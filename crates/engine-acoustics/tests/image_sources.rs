@@ -165,3 +165,76 @@ fn an_occluded_image_path_is_rejected() {
         );
     }
 }
+
+/// Distinct images of exactly three reflections (consecutive walls differ).
+fn analytic_third_order_delays() -> Vec<f32> {
+    let mut images: Vec<[f32; 3]> = vec![];
+    for a in 0..6 {
+        for b in (0..6).filter(|&b| b != a) {
+            for c in (0..6).filter(|&c| c != b) {
+                let p = reflect(reflect(reflect(SOURCE, a), b), c);
+                // Sequences that fold back to a lower order (a, b, a with
+                // parallel walls) land on an image of order 1; keep only true
+                // third-order images.
+                let lower =
+                    (0..6).any(|w| dist(reflect(SOURCE, w), p) < 1e-4) || dist(SOURCE, p) < 1e-4;
+                if !lower && !images.iter().any(|q| dist(*q, p) < 1e-4) {
+                    images.push(p);
+                }
+            }
+        }
+    }
+    let direct = dist(SOURCE, LISTENER);
+    let mut d: Vec<f32> = images
+        .iter()
+        .map(|p| (dist(*p, LISTENER) - direct) / 343.0)
+        .collect();
+    d.sort_by(f32::total_cmp);
+    d
+}
+
+#[test]
+fn third_order_is_ray_guided_and_finds_the_shoebox_images() {
+    let world = reference_shoebox(0.0).unwrap();
+    let expected = analytic_third_order_delays();
+    assert_eq!(expected.len(), 4 * 9 + 2);
+    for rays in [256u16, 4096] {
+        let s = ImageSourceSettings {
+            er_rays: rays,
+            max_paths: 256,
+            ..settings(3)
+        };
+        let started = std::time::Instant::now();
+        let paths = image_sources(&world, SOURCE, &frame(), &s);
+        let elapsed = started.elapsed();
+        let mut third: Vec<f32> = paths
+            .iter()
+            .filter(|p| p.path.order == 3)
+            .map(|p| p.path.delay_s)
+            .collect();
+        third.sort_by(f32::total_cmp);
+        println!(
+            "{rays} rays: {} of {} third-order paths in {elapsed:?}",
+            third.len(),
+            expected.len()
+        );
+        // Every found path is a true image.
+        for d in &third {
+            assert!(expected.iter().any(|e| (e - d).abs() < 1e-4), "{d}");
+        }
+        assert!(third.len() <= expected.len());
+        if third.len() == expected.len() {
+            assert!(
+                third
+                    .iter()
+                    .zip(&expected)
+                    .all(|(a, b)| (a - b).abs() < 1e-4)
+            );
+        }
+        if rays == 4096 {
+            assert_eq!(third.len(), expected.len());
+        } else {
+            assert!(third.len() * 2 >= expected.len(), "{}", third.len());
+        }
+    }
+}

@@ -73,7 +73,7 @@ pub(super) fn tools() -> Vec<Box<dyn Tool>> {
             Spec {
                 name: "acoustics_query",
                 title: "Query acoustic propagation",
-                description: "Trace sound from up to 16 point sources to a listener in a scene on the CPU tier and return, per source, the visible fraction, direct gain in dB per band (8 octave bands, 63 Hz to 8 kHz, occlusion only, excluding the distance law), distance and up to 16 early reflection paths, plus the late reverb (RT60 per band, level, mean free path, escaped fraction) and Sabine/Eyring estimates when the listener is inside a room volume. Positions are in scene units (a 2D proxy maps them). Deterministic: identical calls return identical results. Does not execute game code.",
+                description: "Trace sound from up to 16 point sources to a listener in a scene on the CPU tier and return, per source, the visible fraction, direct gain in dB per band (8 octave bands, 63 Hz to 8 kHz, occlusion only, excluding the distance law), distance and up to 64 early reflection paths, plus the late reverb (RT60 per band, level, mean free path, escaped fraction) and Sabine/Eyring estimates when the listener is inside a room volume. Positions are in scene units (a 2D proxy maps them). Deterministic: identical calls return identical results. Does not execute game code.",
                 input: schema::object(
                     vec![
                         ("scene", scene_arg()),
@@ -139,7 +139,7 @@ pub(super) fn tools() -> Vec<Box<dyn Tool>> {
                                             schema::integer(
                                                 "Reflection paths kept per source.",
                                                 0,
-                                                16,
+                                                64,
                                                 None,
                                             ),
                                         ),

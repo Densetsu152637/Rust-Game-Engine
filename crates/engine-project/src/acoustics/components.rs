@@ -381,7 +381,7 @@ impl AcousticEnvironment {
         }
         if q.occlusion_rays > 256
             || q.reflection_order > 3
-            || q.max_reflections > 16
+            || usize::from(q.max_reflections) > engine_audio::acoustic::MAX_REFLECTION_TAPS
             || q.er_rays > 4096
             || !(64..=1_048_576).contains(&q.reverb_rays)
             || !(1..=256).contains(&q.max_bounces)

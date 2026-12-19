@@ -535,9 +535,11 @@ impl VoiceDsp {
         }
 
         // Per-sample read position shared by every tap (delay plus block age).
+        // Taps read `BASE` further back like the direct path, so a tap of
+        // delay `t` arrives exactly `t` after the direct sound.
         let mut base = [0.0f64; BLOCK];
         for (i, b) in base[..n].iter_mut().enumerate() {
-            *b = dly[i] + age(i) - BASE;
+            *b = dly[i] + age(i);
         }
         self.taps.render(
             &TapBlock {
@@ -545,9 +547,9 @@ impl VoiceDsp {
                 a1,
                 steady,
                 linear,
-                first,
-                last,
-                d0,
+                first: first + BASE,
+                last: last + BASE,
+                d0: d0 + BASE,
                 base: &base[..n],
             },
             &mut vout[..n],

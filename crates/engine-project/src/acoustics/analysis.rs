@@ -23,7 +23,7 @@ pub const MAX_FINDINGS: usize = 64;
 /// Sources per [`query_scene`] call.
 pub const MAX_QUERY_SOURCES: usize = 16;
 /// Reflection paths returned per queried source.
-pub const MAX_QUERY_REFLECTIONS: usize = 16;
+pub const MAX_QUERY_REFLECTIONS: usize = engine_audio::acoustic::MAX_REFLECTION_TAPS;
 /// Late-field rays of a query (the CPU tier's own limit).
 pub const MAX_QUERY_REVERB_RAYS: u32 = 65_536;
 /// A closed room that lets more than this fraction of traced energy escape is

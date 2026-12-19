@@ -51,7 +51,9 @@ pub fn validate_settings(s: &PropagationSettings) -> Result<()> {
         return Err(request_invalid("reflection_order must be at most 3"));
     }
     if usize::from(s.max_reflections) > MAX_REFLECTION_TAPS {
-        return Err(request_invalid("max_reflections must be at most 16"));
+        return Err(request_invalid(format!(
+            "max_reflections must be at most {MAX_REFLECTION_TAPS}"
+        )));
     }
     if s.reflection_order > 0 && s.er_rays == 0 {
         return Err(request_invalid("er_rays must be positive with reflections"));

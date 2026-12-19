@@ -1,8 +1,9 @@
 //! Early-reflection taps of one acoustic voice (section 7.3).
 //!
 //! Published taps are matched to slots by delay (within [`TAP_MATCH_S`]) so a
-//! moving path glides instead of restarting; unmatched slots fade out and new
-//! paths fade in over `PARAM_RAMP_FRAMES`.
+//! moving path glides to its new delay at a constant rate over
+//! `PARAM_RAMP_FRAMES` (at most 5 % pitch) instead of restarting; unmatched
+//! slots fade out and new paths fade in over `PARAM_RAMP_FRAMES`.
 //!
 //! # Spectral groups
 //!
@@ -36,6 +37,10 @@ const TAP_SLOTS: usize = 2 * MAX_REFLECTION_TAPS;
 pub(crate) const EARLY_GROUPS: usize = 2;
 /// Tap delays glide at most this many samples per sample (5 % pitch).
 const TAP_SLEW: f64 = 0.05;
+/// A new tap delay is reached at a constant rate over this many frames (or
+/// faster when the slew limit allows less), so a path that keeps moving glides
+/// smoothly instead of stepping once per update (zipper modulation).
+const TAP_GLIDE_FRAMES: f64 = PARAM_RAMP_FRAMES as f64;
 /// Taps whose delays differ by less than this are treated as the same path.
 const TAP_MATCH_S: f64 = 0.000_5;
 const FRONT: [f64; 3] = [0.0, 0.0, -1.0];
@@ -83,6 +88,8 @@ struct Tap {
     group: usize,
     delay: f64,
     target_delay: f64,
+    /// Delay change per sample while gliding to `target_delay`.
+    step: f64,
     amp: f32,
     gain: Ramp,
     dir: DirRamp,
@@ -99,6 +106,7 @@ impl Tap {
             group: 0,
             delay: 0.0,
             target_delay: 0.0,
+            step: 0.0,
             amp: 0.0,
             gain: Ramp::new(0.0),
             dir: DirRamp::new(FRONT),
@@ -217,6 +225,8 @@ impl TapBank {
                 slot.matched = true;
                 if slot.group == group {
                     slot.target_delay = delay;
+                    slot.step =
+                        ((delay - slot.delay) / TAP_GLIDE_FRAMES).clamp(-TAP_SLEW, TAP_SLEW);
                     slot.amp = amp;
                     slot.dir.set(dir, ramp);
                     continue;
@@ -331,7 +341,12 @@ impl TapBank {
             if !fixed {
                 for (i, p) in pos[..n].iter_mut().enumerate() {
                     if gliding {
-                        tap.delay += (tap.target_delay - tap.delay).clamp(-TAP_SLEW, TAP_SLEW);
+                        let remaining = tap.target_delay - tap.delay;
+                        if remaining.abs() <= tap.step.abs() || tap.step == 0.0 {
+                            tap.delay = tap.target_delay;
+                        } else {
+                            tap.delay += tap.step;
+                        }
                     }
                     *p = block.base[i] + tap.delay;
                 }

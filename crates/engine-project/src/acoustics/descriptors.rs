@@ -75,7 +75,7 @@ fn environment_schema() -> Value {
             "quality": object(json!({
                 "occlusion_rays": integer(0, 256, "Rays per occlusion test."),
                 "reflection_order": integer(0, 3, "Image-source order (at most 3 on CPU)."),
-                "max_reflections": integer(0, 16, "Strongest reflection taps kept per source."),
+                "max_reflections": integer(0, engine_audio::acoustic::MAX_REFLECTION_TAPS as u64, "Strongest reflection taps kept per source (default 8; each tap costs about 2 ms per second of audio per 32 binaural voices)."),
                 "er_rays": integer(0, 4096, "Rays used to find reflecting planes."),
                 "reverb_rays": integer(64, 1_048_576, "Reverb rays per update (cpu backend: at most 65536)."),
                 "max_bounces": integer(1, 256, "Bounces per ray."),

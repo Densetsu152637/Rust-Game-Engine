@@ -63,8 +63,12 @@ pub const BAND_EDGES_HZ: [f32; BANDS - 1] = [
 ];
 /// One value per band.
 pub type BandGains = [f32; BANDS];
-/// Maximum early-reflection taps carried per voice.
-pub const MAX_REFLECTION_TAPS: usize = 16;
+/// Maximum early-reflection taps carried per voice. Each tap costs about 2 ms
+/// (4 ms with moving sources) per second of audio for 32 binaural voices in a
+/// release build (docs/spatial-audio-design.md acceptance 23), so 64 lets a
+/// handful of hero voices carry dense early reflections within the budget that
+/// 32 voices with 8 taps use.
+pub const MAX_REFLECTION_TAPS: usize = 64;
 /// Maximum voices in one published frame.
 pub const MAX_ACOUSTIC_VOICES: usize = 256;
 /// Maximum voices rendered through convolution.
