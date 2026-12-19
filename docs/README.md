@@ -21,6 +21,8 @@
 - [Building quickly on Windows](building.md): measured dev build settings, jobs and target directory advice.
 - [Testing and CI](testing.md): test commands, hardware-gated tests and the GitHub
   Actions workflow.
+- [Coding standards](coding-standards.md): lints, size limits, module layout, errors,
+  unsafe code and dependency checks.
 - [Expansion validation](engine-expansion-validation.md): integrated 2D/3D,
   authoring, simulation and input acceptance results and remaining limitations.
 - [Platforms](platforms.md): native host capabilities, package metadata and
