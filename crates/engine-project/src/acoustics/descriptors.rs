@@ -1,6 +1,7 @@
 //! Catalog descriptors for the acoustic and audio components. The schema subset
 //! of the component catalog has no nullable types, so optional properties are
 //! simply absent when unset.
+use super::audio_components::{AudioEmitter, AudioListener};
 use super::components::*;
 use crate::ComponentDescriptor;
 use serde_json::{Value, json};

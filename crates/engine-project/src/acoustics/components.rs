@@ -3,7 +3,9 @@
 //! Every type is `#[serde(default, deny_unknown_fields)]`, serialized without
 //! nulls (the catalog schema subset has no nullable types, so an absent optional
 //! property means "none"), and checked twice: by the declarative schema in
-//! [`super::descriptors`] and by the typed `validate()` methods here.
+//! [`super::descriptors`] and by the typed `validate()` methods here. The audio
+//! components live in [`super::audio_components`].
+use super::audio_components::{AudioEmitter, AudioListener};
 use crate::{Error, Result};
 use bevy_ecs::prelude::Component;
 use engine_acoustics::{BackendPreference, MaterialPreset};
@@ -34,7 +36,7 @@ pub(super) fn invalid(code: &str, message: impl Into<String>) -> Error {
 fn component_invalid(name: &str, message: impl std::fmt::Display) -> Error {
     invalid("acoustics.component.invalid", format!("{name}: {message}"))
 }
-fn finite_in(value: f32, low: f32, high: f32) -> bool {
+pub(super) fn finite_in(value: f32, low: f32, high: f32) -> bool {
     value.is_finite() && (low..=high).contains(&value)
 }
 fn bands_in_unit(values: &[f32; 4]) -> bool {
@@ -681,199 +683,6 @@ impl AcousticSource {
             reverb_send: self.reverb_send,
             ..VoiceAcoustics::default()
         }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum EmitterBus {
-    Music,
-    #[default]
-    Effects,
-    Dialogue,
-}
-impl From<EmitterBus> for engine_audio::Bus {
-    fn from(value: EmitterBus) -> Self {
-        match value {
-            EmitterBus::Music => Self::Music,
-            EmitterBus::Effects => Self::Effects,
-            EmitterBus::Dialogue => Self::Dialogue,
-        }
-    }
-}
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum EmitterAttenuation {
-    None,
-    Linear,
-    #[default]
-    Inverse,
-}
-impl From<EmitterAttenuation> for engine_audio::Attenuation {
-    fn from(value: EmitterAttenuation) -> Self {
-        match value {
-            EmitterAttenuation::None => Self::None,
-            EmitterAttenuation::Linear => Self::Linear,
-            EmitterAttenuation::Inverse => Self::Inverse,
-        }
-    }
-}
-/// Distance model of a spatial emitter (the fields of `engine_audio::SpatialOptions`).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct EmitterSpatial {
-    pub min_distance: f32,
-    pub max_distance: f32,
-    pub rolloff: f32,
-    pub attenuation: EmitterAttenuation,
-}
-impl Default for EmitterSpatial {
-    fn default() -> Self {
-        Self {
-            min_distance: 1.0,
-            max_distance: 100.0,
-            rolloff: 1.0,
-            attenuation: EmitterAttenuation::Inverse,
-        }
-    }
-}
-
-/// `engine.AudioEmitter`: resident/streamed catalog audio or a procedural graph.
-/// Spatial voices follow the entity and use the common acoustic ownership path.
-#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct AudioEmitter {
-    /// Asset ID of kind `audio`.
-    pub clip: String,
-    /// File-backed streaming instead of resident PCM.
-    pub streamed: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub graph: Option<String>,
-    pub parameters: std::collections::BTreeMap<String, f32>,
-    pub queue_frames: usize,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub duration_frames: Option<u64>,
-    /// Start playing when the scene starts.
-    pub autoplay: bool,
-    pub looped: bool,
-    pub bus: EmitterBus,
-    pub gain: f32,
-    pub pitch: f32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub spatial: Option<EmitterSpatial>,
-    /// Event name that restarts playback, delivered through `audio::notify`
-    /// (including `trigger:<entity>:<enter|stay|exit>` from 2D triggers).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub play_on: Option<String>,
-    /// Event name that stops playback.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub stop_on: Option<String>,
-}
-impl Default for AudioEmitter {
-    fn default() -> Self {
-        Self {
-            clip: String::new(),
-            streamed: false,
-            graph: None,
-            parameters: std::collections::BTreeMap::new(),
-            queue_frames: 4096,
-            duration_frames: None,
-            autoplay: true,
-            looped: false,
-            bus: EmitterBus::Effects,
-            gain: 1.0,
-            pitch: 1.0,
-            spatial: Some(EmitterSpatial::default()),
-            play_on: None,
-            stop_on: None,
-        }
-    }
-}
-impl AudioEmitter {
-    pub fn validate(&self) -> Result<()> {
-        let bad = |m: &str| Err(invalid("audio.emitter.invalid", format!("{EMITTER}: {m}")));
-        // Empty defaults are structurally valid catalog placeholders; runtime requires a source.
-        if !self.clip.is_empty() && !super::identifier(&self.clip) {
-            return bad("clip must name an audio asset");
-        }
-        if self.graph.as_ref().is_some_and(|id| !super::identifier(id)) {
-            return bad("graph must name a graph asset");
-        }
-        if self.graph.is_some() && (!self.clip.is_empty() || self.streamed) {
-            return bad("Select exactly one clip or graph; streamed selects a file only");
-        }
-        if self.graph.is_none() && (!self.parameters.is_empty() || self.duration_frames.is_some()) {
-            return bad("Parameters and duration require a procedural graph");
-        }
-        if self.looped && (self.streamed || self.graph.is_some()) {
-            return bad("Looped nonresident sources are not supported");
-        }
-        if !(2..=65536).contains(&self.queue_frames)
-            || self.duration_frames.is_some_and(|n| n > 192000_u64 * 86400)
-        {
-            return bad("Invalid queue size or duration");
-        }
-        if self.parameters.len() > 64
-            || self.parameters.iter().any(|(name, value)| {
-                name.is_empty()
-                    || name.len() > 64
-                    || name.chars().any(char::is_control)
-                    || !value.is_finite()
-                    || value.abs() > 1e6
-            })
-        {
-            return bad("At most 64 bounded finite graph parameters");
-        }
-        if !finite_in(self.gain, 0.0, 1.0) || !finite_in(self.pitch, 0.125, 8.0) {
-            return bad("gain 0-1 and pitch 0.125-8");
-        }
-        if let Some(s) = &self.spatial
-            && (!finite_in(s.min_distance, 0.0001, 1e6)
-                || !finite_in(s.max_distance, 0.0001, 1e6)
-                || s.max_distance <= s.min_distance
-                || !finite_in(s.rolloff, 0.0, 100.0))
-        {
-            return bad("spatial needs 0 < min_distance < max_distance and rolloff 0-100");
-        }
-        for event in [&self.play_on, &self.stop_on].into_iter().flatten() {
-            if event.is_empty() || event.len() > 128 || event.chars().any(char::is_control) {
-                return bad("play_on and stop_on are event names of 1-128 characters");
-            }
-        }
-        Ok(())
-    }
-    /// Mixer play options for this emitter (acoustics are merged separately).
-    pub fn play_options(&self, owner: &str) -> engine_audio::PlayOptions {
-        let mut options = engine_audio::PlayOptions {
-            looped: self.looped,
-            bus: self.bus.into(),
-            gain: self.gain,
-            owner: owner.into(),
-            pitch: self.pitch,
-            ..Default::default()
-        };
-        if let Some(s) = &self.spatial {
-            options.spatial.enabled = true;
-            options.spatial.min_distance = s.min_distance;
-            options.spatial.max_distance = s.max_distance;
-            options.spatial.rolloff = s.rolloff;
-            options.spatial.attenuation = s.attenuation.into();
-        }
-        options
-    }
-}
-
-/// `engine.AudioListener`: the entity's world pose is the listener. When several
-/// are active the first in authored-ID order wins; a native
-/// `audio::listener` call overrides it.
-#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct AudioListener {
-    pub active: bool,
-}
-impl Default for AudioListener {
-    fn default() -> Self {
-        Self { active: true }
     }
 }
 
