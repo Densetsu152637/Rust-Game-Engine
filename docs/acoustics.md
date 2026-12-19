@@ -62,7 +62,13 @@ Authoring rules:
   (c+d)/2, d]`; saving writes eight values. The rule keeps values in range and
   keeps transmission at or below absorption. Acoustic world documents of
   version 1 (four-band materials) are checked against their stored hash, then
-  migrated the same way and resealed as version 2. When both are given explicitly this is checked at
+  migrated the same way and resealed as version 2. Explicit air absorption
+  (`air.absorption_db_per_m`, dB/m) is the exception: it grows roughly as a
+  power of frequency, so it is interpolated as a power law between the four
+  values (the 4 kHz band becomes the geometric mean of the 2 and 8 kHz values,
+  where the linear rule would roughly double the true value) and the 63 Hz band
+  extends the 125-500 Hz power law downwards; a zero value falls back to the
+  linear rule. Band lists must have exactly 8 or 4 values. When both are given explicitly this is checked at
   edit time; an override against a preset's row is checked when the world is built.
 - Preset names: `default`, `concrete`, `brick`, `plaster`, `wood`, `glass`,
   `metal`, `carpet`, `curtain`, `grass`, `water`, `absorber`, `reflector`.
@@ -328,8 +334,14 @@ single-sided panels, and creases whose faces meet at an angle of 165 degrees or
 less (room corners seen from inside are ignored). A path may bend around up to
 two edges, so both sides of a pillar work. `diffraction_max_detour_m` (0.1 to
 100, default 10) bounds how far around an edge sound is followed; edges fade out
-smoothly as their detour approaches it. Without any usable edge the volumetric
-occlusion and transmission described above apply unchanged.
+smoothly as their detour approaches it. The edge model is blended with the
+volumetric occlusion by the visible fraction of the source sphere
+(`source_radius_m`), so without any usable edge the volumetric soft shadow and
+transmission described above apply unchanged, and near edges the gain stays as
+smooth as that visible fraction. Round pillars (facets turning by less than 15
+degrees) keep the soft volumetric shadow; when one is short, its top rim still
+lets the low bands over. Each path evaluates its 8 nearest edges (4 per leg of
+a two-edge path); an edge leaving that set fades out rather than dropping.
 
 ## Limitations
 
@@ -337,7 +349,9 @@ occlusion and transmission described above apply unchanged.
   the direct path only, with a thin-screen (knife-edge) loss that ignores the
   wedge angle; reflections do not diffract. Smooth curved occluders whose
   facets meet at less than 15 degrees have no edges and keep the soft
-  volumetric shadow.
+  volumetric shadow. A path that would need a third edge (for example over the
+  flat top of a short round pillar) can step slightly, by up to about 0.04 in
+  energy in the lowest band.
 - The binaural model is analytic and not individualized: front/back confusion is
   likely and elevation cues are weak. No HRTF datasets are shipped.
 - One listener-centric late field serves all sources; only up to four `hero`
