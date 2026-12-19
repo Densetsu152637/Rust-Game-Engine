@@ -7,7 +7,9 @@
 mod acoustic_util;
 
 use acoustic_util::*;
-use engine_audio::acoustic::{MixerEnvironment, ReflectionTap, ReverbParams, VoicePropagation};
+use engine_audio::acoustic::{
+    BANDS, MixerEnvironment, ReflectionTap, ReverbParams, VoicePropagation,
+};
 use engine_audio::{AudioControl, AudioEngine, PlayOptions, VoiceHandle};
 use std::time::{Duration, Instant};
 
@@ -41,12 +43,12 @@ fn scene() -> Scene {
         .publish(|frame| {
             for (i, voice) in handles.iter().enumerate() {
                 let mut p = VoicePropagation::new(*voice);
-                p.direct = [0.9, 0.8, 0.6, 0.4];
+                p.direct = [0.95, 0.9, 0.85, 0.8, 0.7, 0.6, 0.5, 0.4];
                 for t in 0..8 {
                     let a = (i * 8 + t) as f32 * 0.37;
                     p.taps[t] = ReflectionTap {
                         delay_s: 0.002 + 0.004 * t as f32,
-                        gains: [0.3, 0.25, 0.2, 0.1],
+                        gains: [0.32, 0.3, 0.28, 0.25, 0.22, 0.2, 0.15, 0.1],
                         direction: [a.cos(), 0.3 * a.sin(), a.sin()],
                     };
                 }
@@ -55,8 +57,8 @@ fn scene() -> Scene {
             }
             frame.reverb = ReverbParams {
                 enabled: true,
-                rt60_s: [1.8, 1.5, 1.2, 0.8],
-                level: [0.3; 4],
+                rt60_s: [2.0, 1.8, 1.6, 1.5, 1.3, 1.2, 1.0, 0.8],
+                level: [0.3; BANDS],
                 predelay_s: 0.02,
                 mean_free_path_m: 6.0,
             };

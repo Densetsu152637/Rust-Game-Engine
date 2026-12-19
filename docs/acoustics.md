@@ -53,8 +53,16 @@ traced energy. World units are metres.
 Authoring rules:
 
 - Absorption, transmission and scattering are energy coefficients in `[0, 1]`
-  for the four bands 125, 500, 2000 and 8000 Hz. Transmission must not exceed
-  absorption in any band. When both are given explicitly this is checked at
+  for the eight octave bands 63, 125, 250, 500, 1000, 2000, 4000 and 8000 Hz.
+  Transmission must not exceed absorption in any band.
+- Band lists written for the former four-band layout (125, 500, 2000 and 8000
+  Hz) still load. Each octave band takes the value interpolated linearly over
+  log-frequency between the two nearest of the four values, and the end value
+  outside them, so `[a, b, c, d]` becomes `[a, a, (a+b)/2, b, (b+c)/2, c,
+  (c+d)/2, d]`; saving writes eight values. The rule keeps values in range and
+  keeps transmission at or below absorption. Acoustic world documents of
+  version 1 (four-band materials) are checked against their stored hash, then
+  migrated the same way and resealed as version 2. When both are given explicitly this is checked at
   edit time; an override against a preset's row is checked when the world is built.
 - Preset names: `default`, `concrete`, `brick`, `plaster`, `wood`, `glass`,
   `metal`, `carpet`, `curtain`, `grass`, `water`, `absorber`, `reflector`.
@@ -76,7 +84,7 @@ Authoring rules:
 | `reverb` / `reverb_source` | `parametric` / `traced` | Late reverb renderer (`off`, `parametric`, `convolution`) and where its parameters come from: `traced` energy, analytic `volumes`, or `off`. |
 | `update_hz`, `reverb_update_hz` | 15, 4 | Occlusion/early reflection and late field update rates. |
 | `speed_of_sound` | 343 | Metres per second, 300 to 400. |
-| `air` | 20 C, 50 % | ISO 9613-1 absorption from `temperature_c` (-20 to 50) and `humidity_percent` at the four exact octave midbands, or explicit `absorption_db_per_m` (4 bands, wins), or `enabled: false`. The mixer and tracer use it as an amplitude coefficient in Np/m (energy decays as `exp(-2 m d)`). |
+| `air` | 20 C, 50 % | ISO 9613-1 absorption from `temperature_c` (-20 to 50) and `humidity_percent` at the eight exact octave midbands (63.1 Hz to 7.94 kHz), or explicit `absorption_db_per_m` (8 bands, or 4 mapped by the rule above; wins), or `enabled: false`. The mixer and tracer use it as an amplitude coefficient in Np/m (energy decays as `exp(-2 m d)`). |
 | `quality` | see schema | `occlusion_rays` 16, `reflection_order` 2, `max_reflections` 8, `er_rays` 256, `reverb_rays` 4096, `max_bounces` 64, `histogram_length_s` 2, `histogram_bin_ms` 1, `late_start_ms` 80, `receiver_radius_m` 1, `time_budget_ms` 4. With `backend: "cpu"`, `reverb_rays` is at most 65,536. |
 | `seed` | 1 | Deterministic tracing seed. |
 | `geometry` | meshes on | `render_meshes`, `physics_bodies` (default false), baked `asset`, `default_material`, `mask`. |

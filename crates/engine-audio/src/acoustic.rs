@@ -29,12 +29,38 @@ use std::sync::{
     atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
-/// Number of frequency bands used by every acoustic quantity.
-pub const BANDS: usize = 4;
-/// Band centre frequencies in hertz.
-pub const BAND_CENTERS_HZ: [f32; BANDS] = [125.0, 500.0, 2000.0, 8000.0];
-/// Crossover frequencies between adjacent bands (geometric means of the centres).
-pub const BAND_EDGES_HZ: [f32; BANDS - 1] = [250.0, 1000.0, 4000.0];
+/// Number of frequency bands used by every acoustic quantity: the octave bands
+/// of ISO 3382 from 63 Hz to 8 kHz. Changing it means changing
+/// [`BAND_CENTERS_HZ`] (and [`EXACT_MIDBANDS_HZ`]) to match; the band filter
+/// supports any power of two.
+pub const BANDS: usize = 8;
+/// Nominal octave-band centre frequencies in hertz (ISO 266).
+pub const BAND_CENTERS_HZ: [f32; BANDS] =
+    [63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0];
+/// Exact base-ten midband frequencies of the nominal centres, `1000 *
+/// 10^(3k/10)` (ISO 266), which ISO 9613-1 prescribes for octave-band air
+/// absorption.
+pub const EXACT_MIDBANDS_HZ: [f64; BANDS] = [
+    63.095_734_448_019_33,
+    125.892_541_179_416_7,
+    251.188_643_150_958,
+    501.187_233_627_272_3,
+    1_000.0,
+    1_995.262_314_968_88,
+    3_981.071_705_534_973,
+    7_943.282_347_242_815,
+];
+/// Crossover frequencies between adjacent bands: the geometric means of
+/// adjacent nominal centres.
+pub const BAND_EDGES_HZ: [f32; BANDS - 1] = [
+    88.741_2,
+    176.776_7,
+    353.553_4,
+    707.106_8,
+    1_414.213_6,
+    2_828.427_2,
+    5_656.854,
+];
 /// One value per band.
 pub type BandGains = [f32; BANDS];
 /// Maximum early-reflection taps carried per voice.

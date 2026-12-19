@@ -7,7 +7,7 @@
 //! boxes (rotation ignored), which the user guide states.
 use super::collect::{Collected, VolumeGeometry};
 use super::components::VolumeKind;
-use engine_acoustics::BandGains;
+use engine_acoustics::{BANDS, BandGains};
 use engine_audio::acoustic::{AcousticFrame, ReverbParams};
 
 #[derive(Clone, Debug)]
@@ -76,14 +76,21 @@ pub fn rooms(collected: &Collected, air_np_per_m: BandGains) -> Vec<Room> {
             .enumerate()
             .map(|(face, area)| {
                 let open = v.open_mask >> face & 1 == 1;
-                (*area, if open { [1.0; 4] } else { material.absorption })
+                (
+                    *area,
+                    if open {
+                        [1.0; BANDS]
+                    } else {
+                        material.absorption
+                    },
+                )
             })
             .collect();
         let Ok(rt60) = engine_acoustics::eyring_rt60(volume, &surfaces, air_np_per_m) else {
             continue;
         };
         let total_area: f32 = areas.iter().sum();
-        let mut level = [0.0; 4];
+        let mut level = [0.0; BANDS];
         for (l, t) in level.iter_mut().zip(rt60) {
             *l = 16.0 * std::f32::consts::PI * t / (0.161 * volume);
         }

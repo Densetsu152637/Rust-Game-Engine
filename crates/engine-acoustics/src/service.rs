@@ -3,7 +3,7 @@ use crate::engine::{
 };
 use crate::{AcousticWorld, AcousticsError, Affine3, CpuBackend, InstanceId, Result};
 use crate::{
-    BackendKind, BackendPreference, BandGains, DirectPath, EnergyHistogram, ListenerPose,
+    BANDS, BackendKind, BackendPreference, BandGains, DirectPath, EnergyHistogram, ListenerPose,
     PropagationBackend, ReflectionPath, TraceStats, WorldStats,
 };
 use engine_audio::VoiceHandle;
@@ -60,7 +60,7 @@ impl Default for PropagationSettings {
             late_start_s: 0.08,
             receiver_radius_m: 1.0,
             speed_of_sound: 343.0,
-            air_np_per_m: [0.0; 4],
+            air_np_per_m: [0.0; BANDS],
             seed: 1,
             time_budget_us: 4_000,
         }

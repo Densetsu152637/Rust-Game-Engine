@@ -22,7 +22,7 @@ fn choice(values: &[&str], description: &str) -> Value {
     json!({"type":"string","enum":values,"description":description})
 }
 fn bands(min: f64, max: f64, description: &str) -> Value {
-    json!({"type":"array","items":{"type":"number","minimum":min,"maximum":max},"minItems":4,"maxItems":4,"description":description})
+    json!({"type":"array","items":{"type":"number","minimum":min,"maximum":max},"minItems":4,"maxItems":engine_acoustics::BANDS,"description":description})
 }
 fn object(properties: Value, description: &str) -> Value {
     json!({"type":"object","properties":properties,"additionalProperties":false,"description":description})
@@ -70,7 +70,7 @@ fn environment_schema() -> Value {
                 "enabled": boolean("false disables air absorption."),
                 "temperature_c": number(-20.0, 50.0, "ISO 9613-1 temperature."),
                 "humidity_percent": number(0.0, 100.0, "ISO 9613-1 relative humidity."),
-                "absorption_db_per_m": bands(0.0, 10.0, "Explicit per-band dB/m (125, 500, 2000, 8000 Hz); overrides the estimate.")
+                "absorption_db_per_m": bands(0.0, 10.0, "Explicit per-band dB/m, 8 octave bands 63 Hz to 8 kHz (4 values for 125, 500, 2000, 8000 Hz are also accepted and interpolated); overrides the estimate.")
             }), "Air absorption."),
             "quality": object(json!({
                 "occlusion_rays": integer(0, 256, "Rays per occlusion test."),
@@ -134,7 +134,7 @@ pub fn descriptors() -> Vec<ComponentDescriptor> {
             object(
                 json!({
                     "preset": choice(&Preset::NAMES, "Published material row; each row cites its source in engine-acoustics."),
-                    "absorption": bands(0.0, 1.0, "Per-band energy absorption override (125, 500, 2000, 8000 Hz)."),
+                    "absorption": bands(0.0, 1.0, "Per-band energy absorption override, 8 octave bands 63 Hz to 8 kHz (4 values for 125, 500, 2000, 8000 Hz are also accepted and interpolated)."),
                     "scattering": number(0.0, 1.0, "Scattering coefficient override."),
                     "transmission": bands(0.0, 1.0, "Per-band transmission override; must not exceed absorption.")
                 }),

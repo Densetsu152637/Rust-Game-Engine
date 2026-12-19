@@ -8,7 +8,7 @@
 use super::audio_components::{AudioEmitter, AudioListener};
 use crate::{Error, Result};
 use bevy_ecs::prelude::Component;
-use engine_acoustics::{BackendPreference, MaterialPreset};
+use engine_acoustics::{BackendPreference, BandGains, MaterialPreset};
 use engine_audio::acoustic::{ReverbRenderer, SpatialRenderer, VoiceAcoustics};
 use serde::{Deserialize, Serialize};
 
@@ -39,7 +39,7 @@ fn component_invalid(name: &str, message: impl std::fmt::Display) -> Error {
 pub(super) fn finite_in(value: f32, low: f32, high: f32) -> bool {
     value.is_finite() && (low..=high).contains(&value)
 }
-fn bands_in_unit(values: &[f32; 4]) -> bool {
+fn bands_in_unit(values: &BandGains) -> bool {
     values.iter().all(|v| finite_in(*v, 0.0, 1.0))
 }
 
@@ -162,6 +162,10 @@ impl Preset {
 }
 
 /// Air properties. Explicit `absorption_db_per_m` wins over the ISO 9613-1 estimate.
+///
+/// Band lists hold one value per octave band from 63 Hz to 8 kHz; a list of four
+/// (the former 125 / 500 / 2000 / 8000 Hz layout) is still accepted and mapped by
+/// the `engine_acoustics::bands` rule.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Air {
@@ -169,8 +173,11 @@ pub struct Air {
     pub enabled: bool,
     pub temperature_c: f32,
     pub humidity_percent: f32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub absorption_db_per_m: Option<[f32; 4]>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        with = "engine_acoustics::bands::serde_bands::option"
+    )]
+    pub absorption_db_per_m: Option<BandGains>,
 }
 impl Default for Air {
     fn default() -> Self {
@@ -423,17 +430,25 @@ impl Proxy2D {
     }
 }
 
-/// `engine.AcousticMaterial`: a preset plus optional explicit overrides.
+/// `engine.AcousticMaterial`: a preset plus optional explicit overrides. Band
+/// overrides accept the current octave bands or the former four-band layout
+/// (mapped by the `engine_acoustics::bands` rule).
 #[derive(Component, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AcousticMaterialSpec {
     pub preset: Preset,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub absorption: Option<[f32; 4]>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        with = "engine_acoustics::bands::serde_bands::option"
+    )]
+    pub absorption: Option<BandGains>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scattering: Option<f32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub transmission: Option<[f32; 4]>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        with = "engine_acoustics::bands::serde_bands::option"
+    )]
+    pub transmission: Option<BandGains>,
 }
 impl AcousticMaterialSpec {
     /// Range checks, plus `transmission <= absorption` when both are explicit.

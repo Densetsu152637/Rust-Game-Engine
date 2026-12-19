@@ -5,7 +5,7 @@ mod acoustic_util;
 
 use acoustic_util::*;
 use engine_audio::acoustic::{
-    BAND_CENTERS_HZ, MixerEnvironment, ReverbRenderer, SpatialRenderer, iso9613_air_np_per_m,
+    BAND_CENTERS_HZ, BANDS, MixerEnvironment, ReverbRenderer, SpatialRenderer, iso9613_air_np_per_m,
 };
 
 const NOISE: usize = 1 << 17;
@@ -14,7 +14,7 @@ const SEG: usize = 8192;
 /// Renders noise through a frontal StereoPan voice whose published direct
 /// gains are `gains`; returns (input, left output aligned to input).
 fn render_gains(
-    gains: [f32; 4],
+    gains: [f32; BANDS],
     env: MixerEnvironment,
     setup_voice: impl Fn(&mut engine_audio::PlayOptions),
 ) -> (Vec<f32>, Vec<f32>) {
@@ -39,16 +39,16 @@ fn measured_db(input: &[f32], left: &[f32], freq: f64) -> f64 {
 
 #[test]
 fn requested_band_gains_hold_at_the_centres() {
-    let sets: [[f32; 4]; 4] = [
-        // Occlusion test 14 transmission levels: -5.2, -10, -15.2, -20 dB.
-        [0.549, 0.316, 0.174, 0.1],
-        [1.0, 0.25, 1.0, 0.1],
-        [0.1, 1.0, 0.1, 1.0],
-        [1.0, 0.5, 0.25, 0.125],
+    let sets: [[f32; BANDS]; 4] = [
+        // Occlusion test 14 transmission levels: -5.2 dB at 63 Hz down to -20 dB.
+        [0.7, 0.549, 0.42, 0.316, 0.24, 0.174, 0.13, 0.1],
+        [1.0, 0.25, 1.0, 0.25, 1.0, 0.25, 1.0, 0.1],
+        [0.1, 1.0, 0.1, 1.0, 0.1, 1.0, 0.1, 1.0],
+        [1.0, 0.7, 0.5, 0.35, 0.25, 0.18, 0.125, 0.09],
     ];
     for gains in sets {
         let (input, left) = render_gains(gains, pan_env(), |_| {});
-        for b in 0..4 {
+        for b in 0..BANDS {
             let got = measured_db(&input, &left, f64::from(BAND_CENTERS_HZ[b]));
             let want = db(f64::from(gains[b]));
             println!("{gains:?} band {b}: {got:.3} dB (want {want:.3})");
@@ -59,7 +59,7 @@ fn requested_band_gains_hold_at_the_centres() {
 
 #[test]
 fn unity_sum_is_flat() {
-    let (input, left) = render_gains([1.0; 4], pan_env(), |_| {});
+    let (input, left) = render_gains([1.0; BANDS], pan_env(), |_| {});
     let mut worst = 0.0f64;
     let mut f = 40.0;
     while f < 18_000.0 {
@@ -79,11 +79,11 @@ fn air_absorption_follows_iso9613_over_distance() {
         ..pan_env()
     };
     let distance = 200.0f32;
-    let (input, left) = render_gains([1.0; 4], env, |o| {
+    let (input, left) = render_gains([1.0; BANDS], env, |o| {
         o.spatial.position = [0.0, 0.0, -distance];
         o.acoustics.air_absorption = true;
     });
-    for b in 0..4 {
+    for b in 0..BANDS {
         let got = measured_db(&input, &left, f64::from(BAND_CENTERS_HZ[b]));
         let want = db((-f64::from(air[b]) * f64::from(distance)).exp());
         println!("air band {b}: {got:.3} dB (want {want:.3})");

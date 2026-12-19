@@ -6,7 +6,10 @@
 //!   Defense, *UFC 3-450-01 Noise and Vibration Control* (8 December 2022), Table C-4
 //!   "Sound Absorption Coefficients of General Building Materials and Furnishings".
 //!   The 8 kHz band uses that document's rule in section C-3.2: "80% of the 4,000
-//!   values for the 8,000 Hz octave band" when no measurement exists.
+//!   values for the 8,000 Hz octave band" when no measurement exists. The other
+//!   octave bands (63, 250 and 1000 Hz) are interpolated from these five values
+//!   by the [`crate::bands`] rule (linear over log-frequency, the 125 Hz value
+//!   held below 125 Hz).
 //! - **Steel**: Table C-4 has no metal row; the values are the "Steel decking" row
 //!   of the akustik.ua *Absorption coefficients* compilation (2014), with the same
 //!   8 kHz rule.
@@ -28,14 +31,20 @@
 //! verified, and no row ships without a citation, so `preset(Grass)` returns
 //! `acoustics.unimplemented`.
 
+use crate::bands::resample_to_bands;
 use crate::{AcousticsError, BANDS, BandGains, Result, unimplemented};
 use engine_audio::acoustic::BAND_CENTERS_HZ;
 
 /// Energy coefficients in `[0, 1]` per band; `transmission[b] <= absorption[b]`.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+///
+/// Serialised band lists may use the former four-band layout; they are mapped
+/// by the [`crate::bands`] rule.
 pub struct AcousticMaterial {
+    #[serde(with = "crate::bands::serde_bands")]
     pub absorption: BandGains,
     pub scattering: f32,
+    #[serde(with = "crate::bands::serde_bands")]
     pub transmission: BandGains,
 }
 /// Preset table entries; each shipped row cites its published source.
@@ -199,8 +208,15 @@ impl AcousticMaterial {
             ));
         };
         let a = r.absorption_4k;
-        // Bands 125, 500, 2000 Hz from the table, 8 kHz as 80% of 4 kHz.
-        let absorption = [a[0], a[1], a[2], 0.8 * a[3]];
+        // 125, 500, 2000 and 4000 Hz from the table, 8 kHz as 80% of 4 kHz,
+        // the other octave bands interpolated.
+        let absorption = resample_to_bands(&[
+            (125.0, a[0]),
+            (500.0, a[1]),
+            (2000.0, a[2]),
+            (4000.0, a[3]),
+            (8000.0, 0.8 * a[3]),
+        ]);
         let mut transmission = [0.0; BANDS];
         if let Some(m) = r.surface_kg_m2 {
             for b in 0..BANDS {
@@ -239,17 +255,20 @@ mod tests {
             "acoustics.unimplemented"
         );
         let brick = AcousticMaterial::preset(Brick).unwrap();
-        assert_eq!(brick.absorption, [0.03, 0.03, 0.05, 0.8 * 0.07]);
+        let want = [0.03, 0.03, 0.03, 0.03, 0.04, 0.05, 0.07, 0.8 * 0.07];
+        for (got, want) in brick.absorption.iter().zip(want) {
+            assert!((got - want).abs() < 1e-6, "{:?}", brick.absorption);
+        }
         // 110 mm brick at 500 Hz: TL = 20 log10(500 * 198) - 47.3 = 52.6 dB.
-        assert!((brick.transmission[1] - 10f32.powf(-5.26)).abs() < 1e-7);
+        assert!((brick.transmission[3] - 10f32.powf(-5.26)).abs() < 1e-7);
         // The light curtain is capped by its absorption at low frequencies and
         // follows the mass law (about 12 dB at 2 kHz) above.
         let curtain = AcousticMaterial::preset(Curtain).unwrap();
-        assert_eq!(curtain.transmission[..2], curtain.absorption[..2]);
-        assert!((curtain.transmission[2] - mass_law_transmission(2000.0, 0.475)).abs() < 1e-7);
+        assert_eq!(curtain.transmission[..4], curtain.absorption[..4]);
+        assert!((curtain.transmission[5] - mass_law_transmission(2000.0, 0.475)).abs() < 1e-7);
         assert_eq!(
             AcousticMaterial::preset(Absorber).unwrap().absorption,
-            [1.0; 4]
+            [1.0; BANDS]
         );
     }
 }

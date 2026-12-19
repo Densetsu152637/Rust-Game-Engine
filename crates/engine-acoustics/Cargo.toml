@@ -11,5 +11,8 @@ engine-audio = { path = "../engine-audio" }
 bytemuck = { workspace = true }
 serde = { version = "1", features = ["derive"] }
 
+[dev-dependencies]
+serde_json = "1"
+
 [lints]
 workspace = true

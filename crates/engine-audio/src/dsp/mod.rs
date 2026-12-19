@@ -18,6 +18,7 @@ pub(crate) mod fft;
 pub(crate) mod hrtf;
 pub(crate) mod ramp;
 pub(crate) mod render;
+pub(crate) mod taps;
 pub(crate) mod voice;
 
 /// Frames processed per internal mixing block.

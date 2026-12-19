@@ -22,7 +22,7 @@ fn settings(order: u8) -> ImageSourceSettings {
         er_rays: 256,
         max_paths: 64,
         speed_of_sound: 343.0,
-        air_np_per_m: [0.0; 4],
+        air_np_per_m: [0.0; BANDS],
     }
 }
 fn reflect(p: [f32; 3], wall: usize) -> [f32; 3] {
@@ -117,7 +117,7 @@ fn an_occluded_image_path_is_rejected() {
         .add_material(AcousticMaterial {
             absorption: SHOEBOX_ABSORPTION,
             scattering: 0.0,
-            transmission: [0.0; 4],
+            transmission: [0.0; BANDS],
         })
         .unwrap();
     let room = b

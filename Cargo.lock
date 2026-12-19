@@ -1542,6 +1542,7 @@ dependencies = [
  "bytemuck",
  "engine-audio",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
