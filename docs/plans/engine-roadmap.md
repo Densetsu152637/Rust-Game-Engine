@@ -1,6 +1,6 @@
 # Engine roadmap
 
-Last updated: 2026-12-20 (plan-gate round 1 fixes and user decisions), against `origin/main` `bf2a9da` (branch heads checked:
+Last updated: 2026-12-20 (plan-gate rounds 1-2 fixes and user decisions), against `origin/main` `bf2a9da` (branch heads checked:
 `feat/acoustics-cathedral` `4c6c4e1`, `chore/standards-batch-0` `3a7aa45`, PR #15 open).
 Plan owner: Claude root (single writer). This document replaces
 `docs/pending-features-plan.md`, `docs/platform-and-steam-plan.md`,
@@ -25,16 +25,17 @@ Each goal is true or false; the named check decides it.
 4. **Coding standards met.** Every `std-*` node is done. Check:
    `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` passes
    and both of these print nothing:
-   `for f in crates/*/src/lib.rs; do grep -q 'deny(missing_docs' "$f" || echo "$f"; done`
+   `for f in crates/*/src/lib.rs; do rg -U -q 'deny\(\s*missing_docs' "$f" || echo "$f"; done`
    (every library root carries the deny attributes listed in
    [std-foundations](#node-std-foundations-standards-batch-3f-foundations-template)) and
    `cargo tree -e normal -i anyhow --workspace --depth 1 --locked | grep -oE 'engine[a-z-]* v0' | grep -vE '^engine-(desktop|tooling) v0'`
    (no workspace crate other than the tooling binary and the desktop runner depends on
    `anyhow`; external crates such as `tract-core` are ignored by the filter).
 5. **Hardware-only checks recorded.** Node `hw-verification` is done: each listed device
-   check has a dated pass, fail or not-available line in `docs/hardware-verification.md`.
-   Check: `grep -c "^| " docs/hardware-verification.md` is at least the number of checks
-   listed in the node (one table row each, header rows excluded).
+   check has a dated pass, fail or not-available row in `docs/hardware-verification.md`
+   (first column the ISO date).
+   Check: `grep -cE '^\| [0-9]{4}-' docs/hardware-verification.md` (rows that start with
+   a date) is at least the number of checks listed in the node.
 
 ## Scope and non-goals
 
@@ -55,14 +56,18 @@ Each goal is true or false; the named check decides it.
 - Parallel implementers are allowed, each in its own worktree (user decision
   2026-12-20, replacing the 2026-11-02 one-implementer rule). Nodes without a path
   between them in the graph may run at the same time.
-- Each worktree builds in its own `target/` (user rule 2026-11-02); `docs/building.md`
-  still recommends an SSD `CARGO_TARGET_DIR` per checkout, see open questions.
+- Build directories (user decision 2026-12-20): every checkout or worktree builds in
+  its own target directory on the F: SSD, `F:/Build-Targets/<checkout-or-task-id>`
+  (set `CARGO_TARGET_DIR`), never shared between checkouts; recorded in
+  [building](../building.md).
 - CI runs on `push: main` and pull requests on GitHub-hosted Windows, Linux and macOS
   runners; CI-dependent nodes are accepted on their PR checks with the run id recorded.
 - GPU, XR, audio-device and Steam live checks run on the Windows host (RTX 5080,
   Vulkan) with the user present; they are never inferred from headless tests.
-- `Cargo.lock` is regenerated, not owned: a node that adds a dependency rebases and
-  re-locks; this is not a same-path conflict. Root `Cargo.toml` is owned per table
+- `Cargo.lock` is not owned: a node that adds a dependency rebases, takes `main`'s
+  `Cargo.lock` as is, and runs `cargo check --workspace` so Cargo adds only the minimal
+  new entries. Never run `cargo update` or regenerate the lock (that can undo PR #15's
+  advisory bumps). This is not a same-path conflict. Root `Cargo.toml` is owned per table
   (`[workspace.dependencies]` entry, `[workspace] members`, `[profile.release]`), as the
   Paths column states.
 - Windows formatting uses `bash scripts/ci/fmt-check.sh` (`cargo fmt --all` hits
@@ -109,7 +114,7 @@ Each goal is true or false; the named check decides it.
 | steam-input-workshop | done | steam-core | Claude root | `crates/engine-steam/`, `crates/engine-project/src/content_roots*` |
 | steam-packaging | done | steam-net-lobbies, steam-input-workshop, packaging-release | Claude root | `crates/engine`, `crates/engine-tooling/src/packaging/steam.rs`, `crates/engine-mcp/src/tools/` |
 | runtime-perf | done | pending-gate | Claude root | `crates/engine-project/src/runtime/`, `crates/engine-project/src/rendering3d.rs` |
-| acoustics-cathedral | in progress | advanced-engine | Claude root (implementer leaf, fix round) | `crates/engine-audio`, `crates/engine-acoustics`, `crates/engine-acoustics-gpu`, `crates/engine-project/src/acoustics*`, `crates/engine-mcp/tests/acoustics.rs`, `docs/acoustics.md`, `docs/spatial-audio-design.md` |
+| acoustics-cathedral | in progress | advanced-engine, standards-batch-0 | Claude root (implementer leaf, fix round) | `crates/engine-audio` (incl. `README.md`), `crates/engine-acoustics` (incl. `Cargo.toml`, `README.md`), `crates/engine-acoustics-gpu`, `crates/engine-project/src/acoustics*`, `crates/engine-project/tests/acoustics.rs`, `crates/engine-mcp/src/tools/acoustics.rs`, `crates/engine-mcp/tests/acoustics.rs`, `docs/acoustics.md`, `docs/mcp.md`, `docs/spatial-audio-design.md` |
 | acoustics-sweep | pending | acoustics-cathedral | unassigned | `crates/engine-acoustics/tests/sweep.rs`, `docs/acoustics.md` |
 | standards-batch-0 | in progress | — | Claude root (PR #15) | `Cargo.toml`, `crates/*/Cargo.toml`, `deny.toml`, `.github/workflows/ci.yml`, `docs/coding-standards.md`, `docs/testing.md` |
 | std-errors-core | pending | standards-batch-0 | unassigned (architect, then implementer) | `crates/engine-core/`, `Cargo.toml` `[workspace.dependencies]` (`thiserror`), `docs/coding-standards.md` (errors section) |
@@ -120,7 +125,7 @@ Each goal is true or false; the named check decides it.
 | std-simulation | pending | std-foundations | unassigned | `crates/engine-{physics,xpbd,fluids,destruction,navigation,ai,gameplay,animation,pcg,terrain,foliage,water,tilemap,mesh-lod,ml,sequencer,script}` |
 | std-audio | pending | std-foundations, acoustics-sweep | unassigned | `crates/engine-{audio,acoustics,acoustics-gpu,voice-audio,video}` |
 | std-network-platform | pending | std-foundations | unassigned | `crates/engine-{network,net-nat,net-predict,net-quic,net-replication,net-voice,online,steam,locale,text,assets,streaming,xr,dlss}` |
-| std-errors-contract | pending | std-foundations, std-render, std-desktop-tooling, std-simulation, std-audio, std-network-platform, std-project-split | unassigned | `crates/engine-core/src/lib.rs` (re-export and `From` impl), `templates/game/`, `examples/`, `docs/using-the-engine.md` |
+| std-errors-contract | pending | std-foundations, std-render, std-desktop-tooling, std-simulation, std-audio, std-network-platform, std-project-split | unassigned | `crates/engine-core/` (alias, re-export, `From` impl, internal `anyhow` use), `crates/engine/src/lib.rs` (re-export), `templates/game/`, `examples/`, `docs/using-the-engine.md` |
 | std-perf | pending | std-render, std-project-split | unassigned | `benches/` in `crates/engine-render-pipeline` and in the crate that holds runtime extraction after the split; `Cargo.toml` `[profile.release]` |
 | platform-closeout | pending | steam-packaging, packaging-release | unassigned | `README.md`, `docs/platforms.md`, `docs/building.md`, `docs/steam.md` |
 | macos-signing | blocked (no Apple Developer ID account or signing secrets) | platform-closeout | user (account), then unassigned | `.github/workflows/release.yml`, `crates/engine-tooling/src/packaging/macos.rs`, `docs/desktop-packaging.md`, `docs/steam.md` |
@@ -129,20 +134,30 @@ Each goal is true or false; the named check decides it.
 | video-sprite-streams | pending | platform-services, std-project-split, std-render, std-audio | unassigned (coarse) | area: project video adapter, 2D sprite extraction, `crates/engine-video`, `docs/video.md` |
 | dlss-completion | pending | render-round2, std-render, std-desktop-tooling, std-network-platform | unassigned (coarse) | area: `crates/engine-dlss`, `crates/engine-desktop/src/renderer/`, `crates/engine-render-rt` |
 | dlss5-neural | blocked (no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24) | dlss-completion | user (access) | area: `crates/engine-dlss` |
-| render-lightmap-baker | pending | render-round2, std-render, std-desktop-tooling | unassigned (coarse) | area: new baker crate or `crates/engine-tooling`, `crates/engine-render-pipeline`, `docs/rendering-lights.md` |
-| render-effects-followups | pending | render-round2, std-render | unassigned (coarse) | area: `crates/engine-render-pipeline` (atmosphere, fog, clouds, particles, decals), `docs/rendering-{atmosphere,fog,clouds,particles,decals}.md` |
+| render-lightmap-baker | pending | render-round2, std-render, std-desktop-tooling, std-project-split | unassigned (coarse) | area: new baker crate or `crates/engine-tooling`, `crates/engine-render-pipeline`, project asset and UV2 import, `docs/rendering-lights.md` |
+| render-effects-followups | pending | render-round2, std-render, std-project-split, std-desktop-tooling | unassigned (coarse) | area: `crates/engine-render-pipeline` (atmosphere, fog, clouds, particles, decals), project authoring (`particles.rs`, schema components, `runtime/render3d.rs`), `crates/engine-desktop/src/renderer/` (atmosphere, decals), `docs/rendering-{atmosphere,fog,clouds,particles,decals}.md` |
 
 User decisions recorded 2026-12-20: refactors go first, so every feature node that
 touches a crate depends on the `std-*` node that owns that crate; parallel
 implementers are allowed; the v0.2.0 breaking boundary (removing `engine_core::anyhow`,
 adding `#[non_exhaustive]`) is approved; `rfd` is allowed for the editor's native file
-dialog. Rows marked coarse are re-planned into detailed nodes before they start; their
-edges to `std-*` nodes already hold.
+dialog; build directories live at `F:/Build-Targets/<checkout-or-task-id>`. Rows
+marked coarse are re-planned into detailed nodes before they start; their edges to
+`std-*` nodes already hold.
 
-Recorded same-path exception: `standards-batch-0` and `acoustics-cathedral` are both in
-progress and both edit `crates/engine-acoustics/Cargo.toml`. Rule: PR #15 merges first,
-then the cathedral branch rebases onto it (a one-table conflict). No edge, because
-neither node consumes the other's output and both started before this plan.
+Housekeeping done 2026-12-20: 34 local branches whose work was on `main` (merged or
+patch-equal) were deleted; kept `codex/ai-scripting` (2 unique commits, superseded V0
+WIP) and `claude/parity-platform-services-video` (integrated as `2bdf9bb` in rewritten
+form). The untracked root files `PACKAGE.txt`, `run.sh`, `runtime` (U+F00D suffix) and
+`generation.json` were deleted from the main checkout (audit F11 stray files resolved).
+
+Merge order as an edge: `acoustics-cathedral` depends on `standards-batch-0` because
+both edit `crates/engine-acoustics/Cargo.toml` and the user ordered PR #15 first; the
+in-progress cathedral branch rebases onto `main` after PR #15 merges.
+
+Exception to refactors first: `acoustics-sweep` runs before `std-audio` (only a new
+test file and a docs table); `std-audio` depends on the sweep instead, so the sweep's
+test is refactored with the crate.
 
 ## Node expansion-baseline: programmable 2D/3D engine baseline
 
@@ -242,8 +257,9 @@ neither node consumes the other's output and both started before this plan.
 - Handoff notes: hardware-only checks moved to node `hw-verification`. Sharing one
   Cargo target directory between `main` and an integration checkout produced stale
   dependency metadata during this gate; use one target directory per checkout
-  ([building](../building.md)). Stale local branches from this phase remain
-  (see open questions).
+  ([building](../building.md)). Stale local branches from this phase were deleted on
+  2026-12-20 except `codex/ai-scripting` and `claude/parity-platform-services-video`
+  (see the housekeeping note under the node table).
 
 ## Node engine-facade: facade crate and git-dependency games (F0, F1)
 
@@ -314,11 +330,12 @@ neither node consumes the other's output and both started before this plan.
   second order), up to 64 early-reflection taps with exact tap timing, and FFT
   comb-filter tests through the real mixer.
 - Edge notes: `advanced-engine` supplies the acoustics crates, the parameter
-  publisher and the band contract this node widens. Same-path exception with
-  `standards-batch-0` (both in progress): PR #15 merges first, this branch rebases.
+  publisher and the band contract this node widens. `standards-batch-0` is a
+  merge-order edge (both edit `crates/engine-acoustics/Cargo.toml`): PR #15 merges
+  first, then this branch rebases onto `main`.
   `std-project-split`, `std-desktop-tooling` and `std-audio` wait for this node
   because it writes `crates/engine-project/src/acoustics*`,
-  `crates/engine-mcp/tests/acoustics.rs` and the audio crates.
+  `crates/engine-mcp/{src/tools,tests}/acoustics.rs` and the audio crates.
 - Acceptance checks (on the PR head):
   - `cargo test -p engine-audio --locked` (includes `acoustic_comb`, `acoustic_band`,
     `acoustic_cost`), `cargo test -p engine-acoustics --locked` (includes
@@ -353,9 +370,14 @@ neither node consumes the other's output and both started before this plan.
     4096-sample window of the steady-state output is a circular convolution and
     `H(k) = Y(k) / X(k)` per bin is exact (bin width 11.7 Hz, no window). Positions:
     16 horizontal distances evenly from 2 m to 8 m. At each position publish the
-    service's result, mix 2 blocks to settle (1024 frames, longer than the largest tap
-    delay), then mix 8 blocks (4096 frames, one probe period) and take `H` from them.
-  - Prediction per position: `dt` = published tap delay minus direct delay (also
+    service's result, mix 4 blocks to settle (2048 frames: the tap glide and parameter
+    ramp take 1024 frames and the direct propagation delay line slews about 1120 frames
+    for a 0.4 m step at `TAP_SLEW` 0.05), then mix 8 blocks (4096 frames, one probe
+    period) and take `H` from them. If a step's tap-delay change comes within
+    `TAP_MATCH_S` (0.5 ms) and the tap is re-matched as a new path, use more positions
+    (smaller steps) rather than a longer settle.
+  - Prediction per position: `dt` = published `ReflectionTap.delay_s` (already
+    relative to the direct path) (also
     checked against `(|S' - L| - |S - L|) / 343` within 0.1 ms); notches at
     `(2k + 1) / (2 dt)`. Expected depth from the published 1 kHz band gains:
     `r = tap_gain / direct_gain`, `depth = 20 log10((1 + r) / (1 - r))`. At 2 m this is
@@ -391,8 +413,9 @@ neither node consumes the other's output and both started before this plan.
 - Handoff notes: Miri is deliberately not added (every `unsafe` is FFI or a wgpu
   device opt-in); recorded in the standards doc. Not covered by batch 0 and still
   open: audit F5 floating versions (`bytemuck = "1"`, `base64 = "0.22"`,
-  `regex = "1"`), F11 stray untracked files in the user's main checkout (owner
-  decision), F11 single module layout (rule recorded; migration happens on touch).
+  `regex = "1"`) and F11 single module layout (rule recorded; migration happens on
+  touch). F11 stray untracked files: resolved 2026-12-20 (deleted from the main
+  checkout).
   The full test suite after the dependency bumps runs only in CI.
 
 ## Node std-errors-core: error strategy decision and engine-core expand step (audit batch 1, F1)
@@ -412,18 +435,19 @@ neither node consumes the other's output and both started before this plan.
     crate's failure modes.
 - Compatibility: breaking for game code that names `anyhow` through `engine_core`
   (`PlayHost` and `configure` return `engine_core::Result`). The user approved the
-  v0.2.0 boundary on 2026-12-20. Expand, migrate, contract: this node adds
-  `engine_core::Error` with `From<anyhow::Error>`, switches `engine_core::Result` to it
-  and keeps `pub use anyhow` marked `#[deprecated]`; each `std-*` node migrates its
-  crates; `std-errors-contract` removes the re-export and the `From` impl.
+  v0.2.0 boundary on 2026-12-20. Expand, migrate, contract: this node only adds
+  `engine_core::Error` (with `From<anyhow::Error>`); `engine_core::Result` stays
+  `anyhow::Result` and `pub use anyhow` stays, so no existing crate or game breaks
+  (for example `engine_core::anyhow::bail!` in `engine-editor/src/lib.rs`). Each `std-*`
+  node migrates its crates to their own error types; `std-errors-contract` switches the
+  `Result` alias and removes the re-export and the `From` impl. The step 1 `rg` check of
+  each crate tracks migration progress.
 - Acceptance checks: decision recorded in `docs/coding-standards.md` (Errors section)
   with the rejected options; `rg -n "pub struct Error|pub enum ErrorKind" crates/engine-core/src`
-  finds the new type; `rg -n "deprecated" crates/engine-core/src/lib.rs` shows the
-  re-export deprecated; `cargo test --workspace --locked`;
+  finds the new type; `rg -n "pub type Result" crates/engine-core/src` still shows the
+  `anyhow` alias; `cargo test --workspace --locked`;
   `bash scripts/ci/check-template.sh`; `bash scripts/ci/check-desktop-examples.sh`;
-  `cargo clippy --workspace --all-targets --locked -- -D warnings` (deprecation
-  warnings at call sites are allowed with a crate-level
-  `#![allow(deprecated)]` until that crate's `std-*` node removes it).
+  `cargo clippy --workspace --all-targets --locked -- -D warnings`.
 
 ## Node std-foundations: standards batch 3f, foundations template
 
@@ -436,9 +460,13 @@ neither node consumes the other's output and both started before this plan.
 - Procedure (the template; each step has a boolean check):
   1. Errors (F1): replace `anyhow` in the crate's public API and internals with a
      `thiserror` enum (or `engine_core::Error` where the crate only forwards), drop
-     `anyhow` from `[dependencies]` and remove any `#![allow(deprecated)]`. Check:
+     `anyhow` from `[dependencies]`. Check:
      `cargo tree -e normal -i anyhow -p <crate> --depth 1 --locked` does not list the
-     crate, and `rg -n "anyhow|allow\(deprecated\)" crates/<crate>/src` prints nothing.
+     crate, and `rg -n "anyhow" crates/<crate>/src` prints nothing. Exempt until
+     `std-errors-contract`: `engine-core` (keeps the re-export, the `From` impl and the
+     `Result` alias) and `engine` (re-exports `engine_core::anyhow` in
+     `crates/engine/src/lib.rs`); those two crates do steps 2-6 here and step 1 in the
+     contract node.
   2. Docs (F4, F10): every public item documented with `# Errors`/`# Panics`; runnable
      doctests for entry types such as `EngineApp`. Check: step 6's clippy and
      `cargo test --doc -p <crate> --locked`.
@@ -458,7 +486,8 @@ neither node consumes the other's output and both started before this plan.
      (crate-root attributes, because a crate with `[lints] workspace = true` cannot add
      its own lint table). Check:
      `cargo clippy -p <crate> --all-targets --all-features --locked -- -D warnings`
-     and `grep -q 'deny(missing_docs' crates/<crate>/src/lib.rs`.
+     and `rg -U -q 'deny\(\s*missing_docs' crates/<crate>/src/lib.rs` (multiline, because
+     rustfmt puts each lint of the long list on its own line).
 - Acceptance checks: steps 1-6 pass for each crate of this node;
   `cargo test -p <crate> --locked` for each; the procedure is a section of
   `docs/coding-standards.md` (only this node edits it).
@@ -548,15 +577,19 @@ neither node consumes the other's output and both started before this plan.
 
 ## Node std-errors-contract: remove the anyhow re-export (v0.2.0 contract step)
 
-- Objective: the contract step of the error migration: delete `pub use anyhow` and the
-  `From<anyhow::Error>` impl from `engine-core`, move the template and examples to
-  `engine_core::Error`, and mark the v0.2.0 boundary (approved by the user 2026-12-20).
+- Objective: the contract step of the error migration: switch `engine_core::Result`
+  to `Result<T, engine_core::Error>`, delete `pub use anyhow` and the
+  `From<anyhow::Error>` impl from `engine-core`, migrate `engine-core`'s own internals,
+  remove `anyhow` from the `engine` facade re-exports (`crates/engine/src/lib.rs`), move
+  the template and examples to `engine_core::Error`, and mark the v0.2.0 boundary
+  (approved by the user 2026-12-20). This is procedure step 1 for `engine-core` and
+  `engine`.
 - Edge notes: consumes the migrated crates from every node that migrates errors:
   `std-foundations`, `std-render`, `std-desktop-tooling`, `std-simulation`,
   `std-audio`, `std-network-platform` and `std-project-split`; until all are done some
   crate still uses `engine_core::anyhow`.
-- Acceptance checks: `rg -n "pub use anyhow|From<anyhow::Error>" crates/engine-core`
-  prints nothing; `rg -n "allow\(deprecated\)" crates` prints nothing; goal 4's
+- Acceptance checks: `rg -n "anyhow" crates/engine-core/src crates/engine/src` prints
+  nothing; `rg -n "anyhow" templates/game examples --glob '*.rs'` prints nothing; goal 4's
   `cargo tree` filter prints nothing; `cargo test --workspace --locked`;
   `bash scripts/ci/check-template.sh`; `bash scripts/ci/check-desktop-examples.sh`;
   `docs/using-the-engine.md` describes the v0.2.0 change for game code. Root tags
@@ -618,8 +651,8 @@ neither node consumes the other's output and both started before this plan.
 ## Node hw-verification: hardware-only and account checks
 
 - Objective: run and record the checks no headless test can establish, in one new
-  doc this node alone writes: `docs/hardware-verification.md` (a table: check, date,
-  machine, result pass/fail/not available, notes). Feature docs are not edited here.
+  doc this node alone writes: `docs/hardware-verification.md` (a table: ISO date
+  first, then check, machine, result pass/fail/not available, notes). Feature docs are not edited here.
 - Edge notes: consumes the features from `pending-gate` and the Workshop content roots
   and Steam host integration from `steam-input-workshop` and its ancestors.
 - Checks: OpenXR headset session ([XR](../xr.md)); microphone capture test
@@ -700,8 +733,9 @@ neither node consumes the other's output and both started before this plan.
   existing `indirect` asset format (up to 8 RGB32F lightmaps, `MeshLightmap` atlas
   regions) that the renderer already consumes.
 - Edge notes: consumes the lightmap consumption format from `render-round2`;
-  refactors first: waits for `std-render` (render pipeline) and `std-desktop-tooling`
-  (if the baker lives in `engine-tooling`).
+  refactors first: waits for `std-render` (render pipeline), `std-desktop-tooling`
+  (if the baker lives in `engine-tooling`) and `std-project-split` (asset and UV2
+  import).
 - Acceptance checks (to refine when re-planned): a baked scene renders within a stated
   error of a reference path trace; the compaction WGSL and instance layout stay
   consistent (Hi-Z residual risk).
@@ -729,27 +763,12 @@ neither node consumes the other's output and both started before this plan.
   - Decals ([decals](../rendering-decals.md)): normal and roughness response, which
     needs a material target the forward renderer lacks.
 - Edge notes: consumes the `OpaqueEffects` stage and the effect passes from
-  `render-round2`; refactors first: waits for `std-render`.
+  `render-round2`; refactors first: waits for `std-render`, `std-project-split`
+  (effects are authored and extracted in the project crate) and `std-desktop-tooling`
+  (desktop renderer adapters for atmosphere and decals).
 - Acceptance checks (to refine when re-planned into one node per effect): per-effect
   GPU readback tests as in the existing `gpu_*` suites; no performance claim without a
   `std-perf` benchmark.
-
-## Open questions
-
-Decisions only the user can make. Decided on 2026-12-20 and recorded under the node
-table: parallel implementers, the v0.2.0 breaking boundary, refactors first, `rfd`.
-
-1. Target directories: the 2026-11-02 rule says each worktree builds in its own
-   `target/`, while [building](../building.md) recommends an SSD `CARGO_TARGET_DIR`
-   per checkout. Which wins?
-2. Delete stale local branches whose work is on `main` or superseded:
-   `codex/*`, `claude/parity-*`, `feat/codex-*`, `feat/render-r9-*`, `feat/p5`..`p9`,
-   `ci/*`, `perf/extraction*`, `fix/flaky-macos-tests`, `feat/s11-steam-packaging`.
-   Only `codex/ai-scripting` (`1d8467e`, superseded V0 WIP) and
-   `claude/parity-platform-services-video` (`cc4e0b8`, integrated as `2bdf9bb`) have
-   commits not patch-equal to `main`.
-3. Audit F11: delete or ignore the untracked files `PACKAGE.txt`, `run.sh`, `runtime`
-   (names end in U+F00D) and `generation.json` in the main checkout?
 
 ## Dependency graph
 
@@ -782,6 +801,7 @@ graph TD
   packaging-release --> steam-packaging
   pending-gate --> runtime-perf
   advanced-engine --> acoustics-cathedral
+  standards-batch-0 --> acoustics-cathedral
   acoustics-cathedral --> acoustics-sweep
   standards-batch-0 --> std-errors-core
   std-errors-core --> std-foundations
@@ -823,8 +843,11 @@ graph TD
   render-round2 --> render-lightmap-baker
   std-render --> render-lightmap-baker
   std-desktop-tooling --> render-lightmap-baker
+  std-project-split --> render-lightmap-baker
   render-round2 --> render-effects-followups
   std-render --> render-effects-followups
+  std-project-split --> render-effects-followups
+  std-desktop-tooling --> render-effects-followups
   classDef done fill:#d4edda,stroke:#2e7d32
   classDef active fill:#fff3cd,stroke:#b8860b
   classDef blocked fill:#f8d7da,stroke:#b71c1c
@@ -841,5 +864,6 @@ Snapshot (non-authoritative, computed from the table on 2026-12-20 by
 - Critical path (longest chain of open nodes, 6): `standards-batch-0` ->
   `std-errors-core` -> `std-foundations` -> `std-render` -> `dlss-completion` ->
   `dlss5-neural` (blocked). Equal-length chains run through `std-desktop-tooling`
-  instead of `std-render`. The longest chain without a blocked node ends at
-  `dlss-completion` or `std-errors-contract` (5).
+  instead of `std-render`. Without the blocked node, chains of 5 end at
+  `dlss-completion`, `std-errors-contract`, `render-effects-followups`,
+  `render-lightmap-baker` and `editor-open-project`.
