@@ -1,7 +1,10 @@
 [package]
 name = "engine-project"
-version = "0.1.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [features]
 default = ["text-scripting"]
@@ -61,3 +64,6 @@ epaint_default_fonts = { version = "=0.37.0", features = ["monochrome_emoji_font
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 engine-ml = { path = "../engine-ml" }
+
+[lints]
+workspace = true
