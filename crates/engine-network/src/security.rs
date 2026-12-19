@@ -150,6 +150,18 @@ pub mod tls {
         server::{NoServerSessionStorage, ProducesTickets, WebPkiClientVerifier},
     };
 
+    /// The one place the engine names rustls' *ring* provider.
+    ///
+    /// rustls 0.23.48 deprecated `crypto::ring::default_provider` because *ring* has no
+    /// post-quantum key exchange, and offers no non-deprecated *ring* constructor; the only
+    /// replacement is the aws-lc-rs provider. The engine deliberately stays on *ring* (TLS 1.3
+    /// only, classical X25519/P-256/P-384, and `quinn-proto`'s `rustls-ring` QUIC suite), so the
+    /// deprecation is acknowledged here, once, instead of at every call site.
+    #[allow(deprecated)]
+    pub fn ring_provider() -> rustls::crypto::CryptoProvider {
+        rustls::crypto::ring::default_provider()
+    }
+
     /// Builds the engine's default server configuration: ring provider, TLS 1.3 only,
     /// mandatory WebPKI client certificates from `client_roots`, hardened per [`harden_server`].
     pub fn server_config(
@@ -158,7 +170,7 @@ pub mod tls {
         client_roots: impl IntoIterator<Item = CertificateDer<'static>>,
         alpn: &[u8],
     ) -> Result<Arc<ServerConfig>> {
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(ring_provider());
         let verifier = WebPkiClientVerifier::builder_with_provider(
             Arc::new(roots(client_roots)?),
             provider.clone(),
@@ -182,13 +194,12 @@ pub mod tls {
         key: PrivateKeyDer<'static>,
         alpn: &[u8],
     ) -> Result<Arc<ClientConfig>> {
-        let config =
-            ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-                .with_protocol_versions(&[&rustls::version::TLS13])
-                .map_err(|_| Error::Invalid("TLS 1.3 unavailable"))?
-                .with_root_certificates(roots(server_roots)?)
-                .with_client_auth_cert(chain, key)
-                .map_err(|_| Error::Invalid("invalid client certificate or key"))?;
+        let config = ClientConfig::builder_with_provider(Arc::new(ring_provider()))
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .map_err(|_| Error::Invalid("TLS 1.3 unavailable"))?
+            .with_root_certificates(roots(server_roots)?)
+            .with_client_auth_cert(chain, key)
+            .map_err(|_| Error::Invalid("invalid client certificate or key"))?;
         harden_client(Arc::new(config), alpn)
     }
 
@@ -302,13 +313,12 @@ mod tests {
     #[test]
     fn caller_configs_with_early_data_tickets_and_no_alpn_are_corrected() {
         let (cert, key) = identity("localhost");
-        let mut server =
-            ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-                .with_safe_default_protocol_versions()
-                .unwrap()
-                .with_no_client_auth()
-                .with_single_cert(vec![cert.clone()], key.clone_key())
-                .unwrap();
+        let mut server = ServerConfig::builder_with_provider(Arc::new(tls::ring_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert.clone()], key.clone_key())
+            .unwrap();
         server.max_early_data_size = 16 * 1024;
         server.send_tls13_tickets = 4;
         server.send_half_rtt_data = true;
@@ -325,11 +335,10 @@ mod tests {
 
         let mut roots = RootCertStore::empty();
         roots.add(cert.clone()).unwrap();
-        let builder =
-            ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-                .with_safe_default_protocol_versions()
-                .unwrap()
-                .with_root_certificates(roots);
+        let builder = ClientConfig::builder_with_provider(Arc::new(tls::ring_provider()))
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots);
         let mut client = builder
             .clone()
             .with_client_auth_cert(vec![cert], key)
