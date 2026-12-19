@@ -55,14 +55,69 @@ fn pillar() -> AcousticWorld {
 }
 
 fn gains(world: &AcousticWorld, listener: [f32; 3], source: [f32; 3]) -> BandGains {
+    gains_with(world, listener, source, 0.0, 16)
+}
+
+/// Direct gains with a source of `radius_m` sampled by `rays` occlusion rays.
+fn gains_with(
+    world: &AcousticWorld,
+    listener: [f32; 3],
+    source: [f32; 3],
+    radius_m: f32,
+    rays: u16,
+) -> BandGains {
     let frame = ListenerFrame::new(&ListenerPose {
         position: listener,
         forward: [1.0, 0.0, 0.0],
         up: [0.0, 1.0, 0.0],
     })
     .unwrap();
-    let direct = direct_path(world, &frame, source, 0.0, 16, true);
+    let direct = direct_path(world, &frame, source, radius_m, rays, true);
     diffract_direct(world, &frame, source, direct, &SETTINGS).gains
+}
+
+/// A round pillar: `segments` side facets of radius 0.5 m around the vertical
+/// axis through (5, y, 0), from y = -10 to `top`, closed by a top cap. The
+/// facets meet at 180 - 360 / segments degrees, flatter than the crease limit
+/// for 32 segments, so only the top rim diffracts. It transmits 1 % (energy)
+/// per face.
+fn round_pillar(segments: u32, top: f32) -> AcousticWorld {
+    let mut b = AcousticWorldBuilder::new(WorldLimits::default());
+    let m = b
+        .add_material(AcousticMaterial {
+            absorption: [0.5; BANDS],
+            scattering: 0.0,
+            transmission: [0.01; BANDS],
+        })
+        .unwrap();
+    let mut positions = Vec::new();
+    let mut triangles = Vec::new();
+    for k in 0..segments {
+        let a = k as f32 / segments as f32 * std::f32::consts::TAU;
+        let (x, z) = (5.0 + 0.5 * a.cos(), 0.5 * a.sin());
+        positions.push([x, -10.0, z]);
+        positions.push([x, top, z]);
+    }
+    positions.push([5.0, top, 0.0]);
+    let centre = 2 * segments;
+    for k in 0..segments {
+        let (b0, t0) = (2 * k, 2 * k + 1);
+        let (b1, t1) = (2 * ((k + 1) % segments), 2 * ((k + 1) % segments) + 1);
+        triangles.push([b0, b1, t1]);
+        triangles.push([b0, t1, t0]);
+        triangles.push([t0, t1, centre]);
+    }
+    let n = triangles.len();
+    let mesh = b
+        .add_mesh(AcousticMesh {
+            positions,
+            triangles,
+            materials: vec![m; n],
+        })
+        .unwrap();
+    b.add_instance(mesh, IDENTITY_AFFINE, Mobility::Static, 1)
+        .unwrap();
+    b.build().unwrap()
 }
 
 fn db(g: f32) -> f32 {
@@ -219,4 +274,90 @@ fn diffraction_cost_per_source() {
         let each = started.elapsed().as_secs_f64() / f64::from(calls) * 1e6;
         println!("{name}: {each:.1} us per source (incl. 16 occlusion rays) {sink}");
     }
+}
+
+#[test]
+fn a_round_pillar_keeps_a_soft_continuous_shadow() {
+    // 1024 occlusion rays make the volumetric visible fraction fine-grained
+    // (each ray is 1/1024 of the energy). Steps are compared as energy: in
+    // amplitude a single ray near the deep shadow (energy 1e-4 through the
+    // two faces) is sqrt quantisation of the sampling, not a model step.
+    let source = [10.0, 0.0, 0.0];
+    for top in [10.0f32, 1.5] {
+        let world = round_pillar(32, top);
+        let steps = 1000;
+        let at = |i: u32| [0.0, 0.0, 2.0 * i as f32 / steps as f32];
+        let mut prev = gains_with(&world, at(0), source, 0.25, 1024);
+        let mut worst = 0.0f32;
+        for i in 1..=steps {
+            let g = gains_with(&world, at(i), source, 0.25, 1024);
+            for b in 0..BANDS {
+                worst = worst.max((g[b] * g[b] - prev[b] * prev[b]).abs());
+            }
+            prev = g;
+        }
+        let behind = gains_with(&world, at(0), source, 0.25, 1024);
+        let clear = gains_with(&world, at(steps), source, 0.25, 1024);
+        println!(
+            "round pillar to y = {top}: largest energy step {worst:.4} per 2 mm; behind {:?} dB; clear {:?}",
+            behind.map(db),
+            clear
+        );
+        // The tall pillar has no usable edge: the volumetric soft shadow.
+        // Over the short one, a two-edge path's last legs are traced hard, so
+        // a third rim facet entering a leg leaves a residual step (about 0.04
+        // in energy at 63 Hz, in view of the source, see the module docs).
+        let bound = if top < 5.0 { 0.05 } else { 0.01 };
+        assert!(worst < bound, "step {worst}");
+        // In view near the rim the low bands dip slightly (lit-side edge term).
+        assert!(clear.iter().all(|g| (g - 1.0).abs() < 0.01), "{clear:?}");
+        if top < 5.0 {
+            // Over the top of a short pillar the low bands reach further.
+            assert!(behind[0] > behind[BANDS - 1], "{behind:?}");
+        }
+    }
+}
+
+#[test]
+fn a_candidate_cut_by_rank_fades_out() {
+    // A screen (top edge y = 0) with twelve side panels beside the path
+    // (planes z = +-d, x from 2 to 8): their vertical edges compete with the
+    // screen's top edge for the eight evaluated places. Walking towards the
+    // screen in its shadow changes the detours of the edges at x = 2 and x = 8
+    // at different rates, so edges overtake each other and leave the set; the
+    // gain must stay continuous.
+    let mut b = AcousticWorldBuilder::new(WorldLimits::default());
+    let m = b.add_material(opaque()).unwrap();
+    let mut panel = |positions: Vec<[f32; 3]>| {
+        let mesh = b
+            .add_mesh(AcousticMesh {
+                positions,
+                triangles: vec![[0, 1, 2], [0, 2, 3]],
+                materials: vec![m],
+            })
+            .unwrap();
+        b.add_instance(mesh, IDENTITY_AFFINE, Mobility::Static, 1)
+            .unwrap();
+    };
+    panel(vec![
+        [5.0, -10.0, -10.0],
+        [5.0, 0.0, -10.0],
+        [5.0, 0.0, 10.0],
+        [5.0, -10.0, 10.0],
+    ]);
+    for k in 0..6 {
+        let d = 0.25 + 0.17 * k as f32;
+        let z = if k % 2 == 0 { d } else { -d };
+        panel(vec![
+            [2.0, -5.0, z],
+            [2.0, 5.0, z],
+            [8.0, 5.0, z],
+            [8.0, -5.0, z],
+        ]);
+    }
+    let world = b.build().unwrap();
+    let source = [10.0, -0.5, 0.0];
+    let (worst, _, _) = sweep(&world, source, |t| [4.0 * t, -0.5, 0.0], 0.5);
+    println!("side panels: largest step {worst:.4}");
+    assert!(worst < 0.01, "step {worst}");
 }

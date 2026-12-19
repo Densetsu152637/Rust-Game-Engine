@@ -18,8 +18,11 @@
 //! into the shadow. With `F^2 = 10^(-J / 10)` and the edge's own transmission
 //! `T_e`, an edge carries `g_e = F^2 + (1 - F^2) T_e`, weighted by a
 //! raised-cosine window `w(delta)` (1 up to half the detour limit, 0 at it) and
-//! by the energy `L_e` of its two legs `A -> E` and `E -> B`, which are
-//! evaluated by the same rule one level down. A segment's energy is
+//! by a rank weight (below) and by the reach of its detour point (1 when the
+//! shortest path over the edge's line crosses the segment, falling to 0 one
+//! edge length past an end, so the facets of a polygonal rim do not each
+//! count), and by the energy `L_e` of its two legs `A -> E` and `E -> B`,
+//! which are evaluated by the same rule one level down. A segment's energy is
 //!
 //! * blocked: `E = max(T_ab, max_e w g_e L_e)`, where `T_ab` is the
 //!   transmission along the segment: the best path around an edge, or through
@@ -34,7 +37,20 @@
 //!
 //! The direct path is the segment source -> listener with two levels, so a path
 //! may bend around two edges (both sides of a pillar, a door jamb then a
-//! corner). Amplitude gains are the square roots of the energies.
+//! corner). It is not chosen by its own hard shadow test: both formulas are
+//! blended by the volumetric visible fraction `v` of the source sphere (from
+//! [`crate::direct::direct_path`]), `E = v E_clear + (1 - v) E_blocked`, with
+//! `T_ab` the mean transmission of the blocked occlusion rays. Without edges
+//! this is exactly the volumetric result `v + (1 - v) T`, so smooth occluders
+//! (round pillars) keep their soft shadow, and with edges the result is as
+//! smooth as `v`. Amplitude gains are the square roots of the energies.
+//!
+//! Each segment evaluates its candidates shortest detour first within a
+//! budget ([`MAX_DIFFRACTION_TESTS`]). The budget is soft: a candidate's rank
+//! is the mass (reach times window) of the candidates before it, those within
+//! `RANK_SOFTNESS` of the detour limit counting partly, and its rank weight
+//! falls from 1 to 0 as that rank goes from `budget - 1` to `budget`. A
+//! candidate overtaken by another therefore fades out instead of dropping.
 //!
 //! # Continuity at the shadow boundary
 //!
@@ -44,9 +60,15 @@
 //! other edge has `delta > 0`: in view its term exceeds `e*`'s (so the minimum
 //! is `e*`), in the shadow it is below (so the maximum is `e*`) when the edges
 //! share a material. The same holds for each leg, so a second edge entering or
-//! leaving a leg's shadow is continuous too, and the window makes edges enter
-//! and leave the candidate set at zero weight. The mixer additionally ramps
-//! every published gain over `PARAM_RAMP_FRAMES`.
+//! leaving a leg's shadow is continuous too, and the window, reach and rank
+//! weight make edges enter and leave the evaluated set at zero weight. For
+//! the direct path the blend by `v` replaces the hard switch; a point source
+//! (radius 0) has a hard `v` and relies on the argument above. Legs are still
+//! traced hard, so a further edge entering a leg of a two-edge path while
+//! that path has weight steps (a path needing three edges, such as over the
+//! cap of a short round pillar: about 0.04 in energy at 63 Hz).
+//! The mixer additionally ramps every published gain over
+//! `PARAM_RAMP_FRAMES`.
 //!
 //! # Limits and cost
 //!
@@ -54,12 +76,14 @@
 //! segment (no separate vertex diffraction); the wedge angle is not used (every
 //! edge diffracts like a thin screen, which overestimates the loss behind wide
 //! wedges by a few dB); curved occluders tessellated finer than
-//! [`crate::edges::MAX_WEDGE_ANGLE_DEG`] have no edges; a blocked direct path
-//! with no usable edge keeps the volumetric occlusion result; the candidate
-//! query stops at [`MAX_DIFFRACTION_CANDIDATES`] edges, so in very dense
-//! geometry the set can depend on traversal order. Per source the work is
-//! bounded by [`MAX_DIFFRACTION_TESTS`]: at most `8 + 8 * 2 * 4` segment
-//! evaluations of a few rays each.
+//! [`crate::edges::MAX_WEDGE_ANGLE_DEG`] have no edges (they keep the
+//! volumetric soft shadow); the candidate query stops at
+//! [`MAX_DIFFRACTION_CANDIDATES`] edges, so in very dense geometry the set can
+//! depend on traversal order; a segment evaluates at most twice its budget
+//! (a hard cap reached only in dense clusters of near-equal detours). Per
+//! source the work is bounded by [`MAX_DIFFRACTION_TESTS`]: typically about
+//! `9 + 9 * 2 * 5` segment evaluations of a few rays each, at most
+//! `1 + 16 * 2 * (1 + 8 * 2)`.
 
 use crate::direct::ListenerFrame;
 use crate::edges::Edge;
@@ -88,6 +112,10 @@ pub struct DiffractionSettings {
 #[derive(Clone, Copy, Debug)]
 struct Candidate {
     delta: f32,
+    /// 1 when the shortest path over the edge's line crosses the segment,
+    /// falling to 0 as it moves one edge length past an end (see
+    /// [`detour_point`]).
+    reach: f32,
     point: Vec3,
     edge: Edge,
 }
@@ -137,8 +165,12 @@ fn lit_energy(g: f32, legs: f32, transmission: f32) -> f32 {
 }
 
 /// Point on segment `a -> b` minimising `|s - p| + |p - l|`, by unfolding the
-/// two distances into one plane around the edge line.
-fn detour_point(a: Vec3, b: Vec3, s: Vec3, l: Vec3) -> Option<Vec3> {
+/// two distances into one plane around the edge line, and its reach: 1 when
+/// the minimum over the whole line lies on the segment, falling linearly to 0
+/// as it moves one segment length past an end. A clamped point is a vertex
+/// the neighbouring edge also reaches (a polygonal rim yields one candidate
+/// per facet otherwise), so far-clamped candidates fade out and are dropped.
+fn detour_point(a: Vec3, b: Vec3, s: Vec3, l: Vec3) -> Option<(Vec3, f32)> {
     let ab = math::sub(b, a);
     let len = math::length(ab);
     let u = math::normalize(ab)?;
@@ -151,7 +183,9 @@ fn detour_point(a: Vec3, b: Vec3, s: Vec3, l: Vec3) -> Option<Vec3> {
     } else {
         0.5 * (ts + tl)
     };
-    Some(math::add(a, math::scale(u, t.clamp(0.0, len))))
+    let clamped = t.clamp(0.0, len);
+    let reach = (1.0 - (t - clamped).abs() / len).clamp(0.0, 1.0);
+    Some((math::add(a, math::scale(u, clamped)), reach))
 }
 
 /// `p` lies strictly inside the solid sector of a two-faced edge at `point`.
@@ -207,6 +241,7 @@ fn candidates(world: &AcousticWorld, s: Vec3, l: Vec3, max: f32) -> Vec<Candidat
                 l,
                 direct,
             ) && c.delta <= max
+                && c.reach > 0.0
             {
                 out.push(c);
             }
@@ -229,10 +264,11 @@ fn to_world(edge: &Edge, m: &crate::Affine3, s: Vec3, l: Vec3, direct: f32) -> O
         let w = math::transform_vector(m, f);
         math::normalize(math::sub(w, math::scale(u, math::dot(w, u)))).unwrap_or([0.0; 3])
     };
-    let point = detour_point(a, b, s, l)?;
+    let (point, reach) = detour_point(a, b, s, l)?;
     let delta = math::length(math::sub(point, s)) + math::length(math::sub(l, point)) - direct;
     Some(Candidate {
         delta: delta.max(0.0),
+        reach,
         point,
         edge: Edge {
             a,
@@ -278,27 +314,70 @@ impl Segment {
     }
 }
 
-/// Energy per band arriving over `segment` with up to `depth` diffracting
-/// edges, by the rule of the module documentation, and whether any edge
-/// contributed (always `true` when the segment is clear).
-fn segment_energy(
+/// One usable edge of a segment: its detour, total weight (detour window
+/// times rank taper), transmission and leg energy.
+struct EdgeTerm {
+    delta: f32,
+    weight: f32,
+    transmission: BandGains,
+    legs: BandGains,
+}
+
+/// Width of the soft rank: candidates whose detours differ by more than this
+/// fraction of the detour limit are strictly ordered.
+const RANK_SOFTNESS: f32 = 0.05;
+
+/// Rank weight of each candidate (sorted by detour) for a budget of `tests`
+/// edges: 1 inside the budget, 0 beyond it, continuous in between. A
+/// candidate's soft rank is the mass (`reach * window`) of the candidates
+/// before it, those within `RANK_SOFTNESS * max` of its detour counting
+/// partly, so a candidate leaving the budget (another overtaking it, or a
+/// candidate ahead gaining mass) fades out instead of dropping. Stops after
+/// `2 * tests` candidates (a hard cap only reached in dense clusters).
+fn rank_weights(found: &[Candidate], tests: usize, max: f32) -> Vec<f32> {
+    let eps = RANK_SOFTNESS * max;
+    let mass = |c: &Candidate| c.reach * window(c.delta, max);
+    let budget = tests as f32;
+    let mut weights = Vec::new();
+    for (i, c) in found.iter().enumerate() {
+        if weights.len() >= 2 * tests {
+            break;
+        }
+        let mut rank = 0.0;
+        for (j, o) in found.iter().enumerate() {
+            if o.delta > c.delta + 0.5 * eps {
+                break;
+            }
+            if j != i {
+                rank += mass(o) * (0.5 + (c.delta - o.delta) / eps).clamp(0.0, 1.0);
+            }
+        }
+        let weight = (budget - rank).clamp(0.0, 1.0);
+        if weight == 0.0 && rank >= budget + 1.0 {
+            break;
+        }
+        weights.push(weight);
+    }
+    weights
+}
+
+/// The usable edges of `segment` (`depth >= 1`), with their legs evaluated
+/// one level down.
+fn edge_terms(
     world: &AcousticWorld,
     segment: Segment,
     depth: usize,
     settings: &DiffractionSettings,
-) -> (BandGains, bool) {
-    let (blocked, through) = segment.trace(world);
-    if depth == 0 {
-        return (if blocked { through } else { [1.0; BANDS] }, !blocked);
-    }
+) -> Vec<EdgeTerm> {
     let max = settings.max_detour_m;
     let tests = MAX_DIFFRACTION_TESTS[MAX_DIFFRACTION_TESTS.len() - depth];
-    let mut energy = if blocked { through } else { [1.0; BANDS] };
-    let mut used = !blocked;
-    for c in candidates(world, segment.a, segment.b, max)
-        .iter()
-        .take(tests)
-    {
+    let found = candidates(world, segment.a, segment.b, max);
+    let ranks = rank_weights(&found, tests, max);
+    let mut terms = Vec::new();
+    for (c, &rank) in found.iter().zip(&ranks) {
+        if rank == 0.0 {
+            continue;
+        }
         // The edge a leg starts or ends on is not a candidate for that leg,
         // and an edge with both ends in its solid sector (a room corner seen
         // from inside) cannot bend sound between them. One end in the sector
@@ -318,45 +397,90 @@ fn segment_energy(
             a_on_edge,
             b_on_edge,
         };
-        let (first, _) = segment_energy(
+        let first = segment_energy(
             world,
             leg(segment.a, segment.a_on_edge, c.point, true),
             depth - 1,
             settings,
         );
-        let (second, _) = segment_energy(
+        let second = segment_energy(
             world,
             leg(c.point, true, segment.b, segment.b_on_edge),
             depth - 1,
             settings,
         );
         let legs: BandGains = std::array::from_fn(|i| first[i] * second[i]);
-        if legs.iter().all(|l| *l == 0.0) {
-            continue;
-        }
-        used = true;
-        let w = window(c.delta, max);
-        let g = edge_energy(
-            c.delta,
-            blocked,
-            &c.edge.transmission,
-            settings.speed_of_sound,
-        );
-        for b in 0..BANDS {
-            energy[b] = if blocked {
-                energy[b].max(w * g[b] * legs[b])
-            } else {
-                energy[b].min(1.0 - w * (1.0 - lit_energy(g[b], legs[b], c.edge.transmission[b])))
-            };
+        let weight = window(c.delta, max) * rank * c.reach;
+        // Blocked legs still count in view: such an edge near grazing
+        // attenuates the direct sound (`f = r`), which is what meets the
+        // shadow side (0) at its boundary.
+        if weight > 0.0 {
+            terms.push(EdgeTerm {
+                delta: c.delta,
+                weight,
+                transmission: c.edge.transmission,
+                legs,
+            });
         }
     }
-    (energy, used)
+    terms
+}
+
+/// Shadow-side energy: the larger of `base` (sound through the occluder)
+/// and each edge's `w g L`.
+fn shadow_energy(terms: &[EdgeTerm], base: BandGains, c: f32) -> BandGains {
+    let mut energy = base;
+    for t in terms {
+        let g = edge_energy(t.delta, true, &t.transmission, c);
+        for b in 0..BANDS {
+            energy[b] = energy[b].max(t.weight * g[b] * t.legs[b]);
+        }
+    }
+    energy
+}
+
+/// In-view energy: the smallest `1 - w (1 - f)` over the edges (1 without).
+fn clear_energy(terms: &[EdgeTerm], c: f32) -> BandGains {
+    let mut energy: BandGains = [1.0; BANDS];
+    for t in terms {
+        let g = edge_energy(t.delta, false, &t.transmission, c);
+        for b in 0..BANDS {
+            let f = lit_energy(g[b], t.legs[b], t.transmission[b]);
+            energy[b] = energy[b].min(1.0 - t.weight * (1.0 - f));
+        }
+    }
+    energy
+}
+
+/// Energy per band arriving over `segment` with up to `depth` diffracting
+/// edges, by the rule of the module documentation (a hard shadow test of the
+/// segment itself chooses the formula).
+fn segment_energy(
+    world: &AcousticWorld,
+    segment: Segment,
+    depth: usize,
+    settings: &DiffractionSettings,
+) -> BandGains {
+    let (blocked, through) = segment.trace(world);
+    if depth == 0 {
+        return if blocked { through } else { [1.0; BANDS] };
+    }
+    let terms = edge_terms(world, segment, depth, settings);
+    if blocked {
+        shadow_energy(&terms, through, settings.speed_of_sound)
+    } else {
+        clear_energy(&terms, settings.speed_of_sound)
+    }
 }
 
 /// Replaces the direct gains of `direct` (from [`crate::direct::direct_path`])
 /// with the diffraction model of the module documentation (paths around up
-/// to two edges). The visible fraction, distance and direction are kept; a
-/// blocked path with no usable edge keeps `direct`.
+/// to two edges), blended by the volumetric visible fraction `v`: `E = v
+/// E_clear + (1 - v) E_shadow`, where the shadow side's base is the mean
+/// transmission of the blocked occlusion rays. Without edges this is exactly
+/// the volumetric result, so smooth occluders keep their soft shadow; with a
+/// source radius the blend is as smooth as the visible fraction. The visible
+/// fraction, distance and direction are kept.
 #[must_use]
 pub fn diffract_direct(
     world: &AcousticWorld,
@@ -371,12 +495,25 @@ pub fn diffract_direct(
         a_on_edge: false,
         b_on_edge: false,
     };
-    let (energy, used) = segment_energy(world, segment, MAX_DIFFRACTION_TESTS.len(), settings);
-    if !used {
-        return direct;
-    }
+    let terms = edge_terms(world, segment, MAX_DIFFRACTION_TESTS.len(), settings);
+    let visible = direct.visible_fraction.clamp(0.0, 1.0);
+    // Volumetric energy is `v + (1 - v) mean(T)`; recover `mean(T)`.
+    let through: BandGains = std::array::from_fn(|b| {
+        let volumetric = direct.gains[b] * direct.gains[b];
+        if visible < 1.0 {
+            ((volumetric - visible) / (1.0 - visible)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    });
+    let c = settings.speed_of_sound;
+    let clear = clear_energy(&terms, c);
+    let shadow = shadow_energy(&terms, through, c);
     DirectPath {
-        gains: energy.map(|e| e.clamp(0.0, 1.0).sqrt()),
+        gains: std::array::from_fn(|b| {
+            let e = visible * clear[b] + (1.0 - visible) * shadow[b];
+            e.clamp(0.0, 1.0).sqrt()
+        }),
         ..direct
     }
 }
@@ -402,7 +539,7 @@ mod tests {
     #[test]
     fn the_detour_point_unfolds_around_the_edge() {
         // Edge along z through the origin; S and L symmetric in x, offset in z.
-        let p = detour_point(
+        let (p, reach) = detour_point(
             [0.0, 0.0, -5.0],
             [0.0, 0.0, 5.0],
             [-1.0, -1.0, 0.0],
@@ -412,8 +549,9 @@ mod tests {
         // Radial distances sqrt(2) and sqrt(10): t = (0 * r_l + 2 * r_s) / (r_s + r_l).
         let (rs, rl) = (2f32.sqrt(), 10f32.sqrt());
         assert!((p[2] - 2.0 * rs / (rs + rl)).abs() < 1e-5, "{p:?}");
+        assert_eq!(reach, 1.0);
         // Clamped to the segment.
-        let q = detour_point(
+        let (q, reach) = detour_point(
             [0.0, 0.0, 0.0],
             [0.0, 0.0, 1.0],
             [1.0, 0.0, 5.0],
@@ -421,6 +559,74 @@ mod tests {
         )
         .unwrap();
         assert_eq!(q, [0.0, 0.0, 1.0]);
+        assert_eq!(reach, 0.0, "the line minimum is four lengths past the end");
+        let (_, half) = detour_point(
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 0.0, 1.5],
+            [-1.0, 0.0, 1.5],
+        )
+        .unwrap();
+        assert!((half - 0.5).abs() < 1e-5, "{half}");
+    }
+
+    #[test]
+    fn rank_weights_fade_a_candidate_out_of_the_budget() {
+        let edge = Edge {
+            a: [0.0; 3],
+            b: [0.0, 0.0, 1.0],
+            faces: [[1.0, 0.0, 0.0], [0.0; 3]],
+            transmission: [0.0; BANDS],
+        };
+        let at = |delta: f32| Candidate {
+            delta,
+            reach: 1.0,
+            point: [0.0; 3],
+            edge,
+        };
+        // Budget 2 of three candidates; the third moves from far behind to
+        // ahead of the second. Every weight changes continuously and the
+        // total weight never exceeds the budget by more than the soft part.
+        let mut prev: Option<[f32; 3]> = None;
+        let mut x = 0.9f32;
+        while x > 0.05 {
+            let mut found = vec![at(0.1), at(0.5), at(x)];
+            found.sort_by(|p, q| p.delta.total_cmp(&q.delta));
+            let w = rank_weights(&found, 2, 10.0);
+            let mut by_delta = [0.0; 3];
+            for (c, w) in found.iter().zip(w.iter().chain(std::iter::repeat(&0.0))) {
+                let k = if c.delta == 0.1 {
+                    0
+                } else if c.delta == 0.5 {
+                    1
+                } else {
+                    2
+                };
+                by_delta[k] = *w;
+            }
+            if let Some(p) = prev {
+                for k in 0..3 {
+                    assert!(
+                        (by_delta[k] - p[k]).abs() < 0.01,
+                        "{x}: {by_delta:?} after {p:?}"
+                    );
+                }
+            }
+            prev = Some(by_delta);
+            x -= 0.0005;
+        }
+        // Far apart the cut is hard: the first two only.
+        assert_eq!(
+            rank_weights(&[at(0.1), at(2.0), at(4.0)], 2, 10.0)[..2],
+            [1.0, 1.0]
+        );
+        assert_eq!(
+            rank_weights(&[at(0.1), at(2.0), at(4.0)], 2, 10.0)
+                .get(2)
+                .copied()
+                .unwrap_or(0.0),
+            0.0
+        );
     }
 
     #[test]
