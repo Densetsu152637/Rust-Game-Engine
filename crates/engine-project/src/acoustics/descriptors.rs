@@ -21,7 +21,14 @@ fn text(max: u64, description: &str) -> Value {
 fn choice(values: &[&str], description: &str) -> Value {
     json!({"type":"string","enum":values,"description":description})
 }
+/// Band array schema. The catalog schema language has no `oneOf`, so the
+/// length range is 4..=8 and the description states the exact rule (8 values,
+/// or the legacy 4); deserialisation rejects any other length.
 fn bands(min: f64, max: f64, description: &str) -> Value {
+    let description = format!(
+        "{description} Exactly {} or 4 values; 5 to 7 are rejected.",
+        engine_acoustics::BANDS
+    );
     json!({"type":"array","items":{"type":"number","minimum":min,"maximum":max},"minItems":4,"maxItems":engine_acoustics::BANDS,"description":description})
 }
 fn object(properties: Value, description: &str) -> Value {

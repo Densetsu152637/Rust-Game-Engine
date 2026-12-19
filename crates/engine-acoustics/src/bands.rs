@@ -17,6 +17,15 @@
 //! in the unit interval, and a pointwise inequality between two lists (such as
 //! `transmission <= absorption`) still holds after both are migrated.
 //!
+//! Air absorption in dB/m is the exception ([`from_legacy_air_bands`],
+//! [`serde_air_bands`]): it grows roughly as a power of frequency, so linear
+//! interpolation of the value overestimates it between samples (about twice
+//! the ISO 9613-1 value at 4 kHz). Air values are interpolated linearly in
+//! `log(value)` over `log2(frequency)` (a power law between samples), and the
+//! 63 Hz band extends the 125-500 Hz power law downwards with its exponent
+//! clamped to `[0, 2]`. A segment with a zero or negative end falls back to
+//! the linear rule (and the low band to the clamped end value).
+//!
 //! Serialised band lists ([`serde_bands`]) accept either length and always
 //! write the current length.
 
@@ -67,6 +76,41 @@ pub fn from_legacy_bands(values: [f32; LEGACY_BANDS]) -> BandGains {
     let samples: [(f32, f32); LEGACY_BANDS] =
         std::array::from_fn(|i| (LEGACY_BAND_CENTERS_HZ[i], values[i]));
     resample_to_bands(&samples)
+}
+
+/// Maps a four-band air absorption list (dB/m at 125 / 500 / 2000 / 8000 Hz)
+/// to the current bands by the power-law rule of the module documentation.
+#[must_use]
+pub fn from_legacy_air_bands(values: [f32; LEGACY_BANDS]) -> BandGains {
+    let linear = from_legacy_bands(values);
+    let log2 = |f: f32| f.log2();
+    std::array::from_fn(|k| {
+        let f = BAND_CENTERS_HZ[k];
+        let i = LEGACY_BAND_CENTERS_HZ
+            .windows(2)
+            .position(|w| f <= w[1])
+            .unwrap_or(LEGACY_BANDS - 2);
+        let (f0, f1) = (LEGACY_BAND_CENTERS_HZ[i], LEGACY_BAND_CENTERS_HZ[i + 1]);
+        let (v0, v1) = (values[i], values[i + 1]);
+        if v0 <= 0.0 || v1 <= 0.0 || f >= f1 {
+            return linear[k];
+        }
+        let slope = (v1 / v0).log2() / (log2(f1) - log2(f0));
+        let slope = if f < f0 { slope.clamp(0.0, 2.0) } else { slope };
+        v0 * (slope * (log2(f) - log2(f0))).exp2()
+    })
+}
+
+/// Converts an air absorption list of either length (four values by
+/// [`from_legacy_air_bands`]); `None` for any other length.
+#[must_use]
+pub fn air_bands_from_slice(values: &[f32]) -> Option<BandGains> {
+    if let Ok(current) = <BandGains>::try_from(values) {
+        return Some(current);
+    }
+    <[f32; LEGACY_BANDS]>::try_from(values)
+        .ok()
+        .map(from_legacy_air_bands)
 }
 
 /// Converts a band list of either length; `None` for any other length.
@@ -128,6 +172,33 @@ pub mod serde_bands {
     }
 }
 
+/// Serde adapter for an optional air absorption list in dB/m: like
+/// [`serde_bands::option`], but four-value lists migrate by
+/// [`from_legacy_air_bands`].
+pub mod serde_air_bands {
+    use super::{BANDS, BandGains, LEGACY_BANDS, air_bands_from_slice};
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    /// Writes `Some` as a sequence and `None` as null.
+    pub fn serialize<S: Serializer>(values: &Option<BandGains>, s: S) -> Result<S::Ok, S::Error> {
+        serde::Serialize::serialize(values, s)
+    }
+
+    /// Reads null or an air absorption list of either layout.
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<BandGains>, D::Error> {
+        Option::<Vec<f32>>::deserialize(d)?
+            .map(|v| {
+                air_bands_from_slice(&v).ok_or_else(|| {
+                    D::Error::custom(format!(
+                        "expected {BANDS} band values (63 Hz to 8 kHz) or {LEGACY_BANDS} (125, 500, 2000, 8000 Hz), got {}",
+                        v.len()
+                    ))
+                })
+            })
+            .transpose()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,6 +209,27 @@ mod tests {
         let want = [0.1, 0.1, 0.2, 0.3, 0.4, 0.5, 0.7, 0.9];
         for (g, w) in got.iter().zip(want) {
             assert!((g - w).abs() < 1e-6, "{got:?}");
+        }
+    }
+
+    #[test]
+    fn legacy_air_lists_follow_a_power_law() {
+        // ISO 9613-1 at 10 C, 70 % humidity, dB/m at 125, 500, 2000, 8000 Hz.
+        let iso = [0.000_36, 0.001_9, 0.009_6, 0.105];
+        let got = from_legacy_air_bands(iso);
+        for (k, f) in [(1, 0), (3, 1), (5, 2), (7, 3)] {
+            assert!((got[k] - iso[f]).abs() < 1e-7, "{got:?}");
+        }
+        // 4 kHz: geometric mean of the 2 and 8 kHz values (ISO about 0.0328),
+        // where the linear rule gives 0.057.
+        assert!((got[6] - (iso[2] * iso[3]).sqrt()).abs() < 1e-6, "{got:?}");
+        // 63 Hz extends the 125-500 Hz power law (exponent 1.2 here).
+        assert!(got[0] < iso[0] && got[0] > iso[0] / 4.0, "{got:?}");
+        // Zeros fall back to the linear rule.
+        let zeros = from_legacy_air_bands([0.0, 1.0, 2.0, 4.0]);
+        let want = [0.0, 0.0, 0.5, 1.0, 2f32.sqrt(), 2.0, 8f32.sqrt(), 4.0];
+        for (g, w) in zeros.iter().zip(want) {
+            assert!((g - w).abs() < 1e-5, "{zeros:?}");
         }
     }
 

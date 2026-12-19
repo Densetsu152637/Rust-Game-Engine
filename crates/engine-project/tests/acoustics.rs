@@ -592,7 +592,8 @@ fn four_band_authored_values_still_load_as_octave_bands() {
         serde_json::from_value(json!({"absorption_db_per_m": [0.0, 1.0, 2.0, 4.0]})).unwrap();
     close(
         air.absorption_db_per_m.unwrap(),
-        [0.0, 0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0],
+        // Air migrates as a power law; a zero end falls back to linear.
+        [0.0, 0.0, 0.5, 1.0, 2f32.sqrt(), 2.0, 8f32.sqrt(), 4.0],
     );
     // Other lengths are rejected.
     assert!(

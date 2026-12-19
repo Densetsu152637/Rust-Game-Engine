@@ -175,7 +175,7 @@ pub struct Air {
     pub humidity_percent: f32,
     #[serde(
         skip_serializing_if = "Option::is_none",
-        with = "engine_acoustics::bands::serde_bands::option"
+        with = "engine_acoustics::bands::serde_air_bands"
     )]
     pub absorption_db_per_m: Option<BandGains>,
 }
