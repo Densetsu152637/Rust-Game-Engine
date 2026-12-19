@@ -33,6 +33,7 @@ use crate::acoustic::{
 
 /// Tap slots per voice: published taps plus as many fading out.
 const TAP_SLOTS: usize = 2 * MAX_REFLECTION_TAPS;
+const _: () = assert!(MAX_REFLECTION_TAPS <= 256, "tap indices are u8");
 /// Spectral groups, each with its own early filter and delay line.
 pub(crate) const EARLY_GROUPS: usize = 2;
 /// Tap delays glide at most this many samples per sample (5 % pitch).
@@ -213,15 +214,19 @@ impl TapBank {
         let fs = f64::from(rate);
         let window = TAP_MATCH_S * fs;
         let taps = &taps[..taps.len().min(MAX_REFLECTION_TAPS)];
-        let gains: Vec<[f32; BANDS]> = taps
-            .iter()
-            .map(|t| t.gains.map(|g| sanitize(g, 0.0, 16.0)))
-            .collect();
-        let groups = group_by_tilt(&gains);
+        // Stack arrays only: this runs on the audio thread when a frame is
+        // adopted.
+        let mut gains = [[0.0f32; BANDS]; MAX_REFLECTION_TAPS];
+        for (g, t) in gains.iter_mut().zip(taps) {
+            *g = t.gains.map(|v| sanitize(v, 0.0, 16.0));
+        }
+        let gains = &gains[..taps.len()];
+        let mut groups = [0u8; MAX_REFLECTION_TAPS];
+        group_by_tilt(gains, &mut groups[..taps.len()]);
         let mut energy = [[0.0f64; BANDS]; EARLY_GROUPS];
         let mut total = [0.0f64; EARLY_GROUPS];
         for (k, t) in taps.iter().enumerate() {
-            let (gains, group) = (gains[k], groups[k]);
+            let (gains, group) = (gains[k], usize::from(groups[k]));
             let amp = (gains.iter().map(|g| g * g).sum::<f32>() / BANDS as f32).sqrt();
             let delay = f64::from(sanitize(t.delay_s, 0.0, 10.0)) * fs;
             let dir = normalize(t.direction.map(f64::from)).unwrap_or(FRONT);
@@ -458,14 +463,23 @@ impl TapBank {
 }
 
 /// Group of each tap: ranked by tilt (ties by index), equal counts per group.
-fn group_by_tilt(gains: &[[f32; BANDS]]) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..gains.len()).collect();
-    order.sort_by(|a, b| tilt(&gains[*a]).total_cmp(&tilt(&gains[*b])).then(a.cmp(b)));
-    let mut groups = vec![0; gains.len()];
-    for (rank, &k) in order.iter().enumerate() {
-        groups[k] = rank * EARLY_GROUPS / gains.len().max(1);
+/// Writes each tap's group to `groups` (`groups.len() == gains.len() <=
+/// MAX_REFLECTION_TAPS`) without allocating.
+fn group_by_tilt(gains: &[[f32; BANDS]], groups: &mut [u8]) {
+    let n = gains.len().min(groups.len());
+    let mut order = [0u8; MAX_REFLECTION_TAPS];
+    for (i, o) in order.iter_mut().enumerate().take(n) {
+        *o = i as u8;
     }
-    groups
+    let order = &mut order[..n];
+    order.sort_unstable_by(|a, b| {
+        tilt(&gains[usize::from(*a)])
+            .total_cmp(&tilt(&gains[usize::from(*b)]))
+            .then(a.cmp(b))
+    });
+    for (rank, &k) in order.iter().enumerate() {
+        groups[usize::from(k)] = (rank * EARLY_GROUPS / n.max(1)) as u8;
+    }
 }
 
 #[cfg(test)]
@@ -476,9 +490,12 @@ mod tests {
     fn taps_are_grouped_by_tilt_in_equal_counts() {
         let dull = [1.0, 1.0, 0.9, 0.8, 0.5, 0.3, 0.2, 0.1];
         let bright = [0.5; BANDS];
-        let groups = group_by_tilt(&[bright, dull, bright, dull]);
-        assert_eq!(groups, vec![1, 0, 1, 0]);
-        assert_eq!(group_by_tilt(&[dull]), vec![0]);
-        assert!(group_by_tilt(&[]).is_empty());
+        let mut groups = [9u8; 4];
+        group_by_tilt(&[bright, dull, bright, dull], &mut groups);
+        assert_eq!(groups, [1, 0, 1, 0]);
+        let mut one = [9u8; 1];
+        group_by_tilt(&[dull], &mut one);
+        assert_eq!(one, [0]);
+        group_by_tilt(&[], &mut []);
     }
 }
