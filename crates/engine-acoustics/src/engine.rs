@@ -3,6 +3,7 @@
 //! fitting, publishing and status. It runs on the worker thread (threaded mode) or
 //! in the caller (synchronous mode); the same code serves both.
 
+use crate::diffraction::{DETOUR_RANGE_M, DiffractionSettings, diffract_direct};
 use crate::direct::{ListenerFrame, direct_path};
 use crate::fit::validate_histogram;
 use crate::image_source::{ImageSourceSettings, MAX_ORDER, image_sources};
@@ -92,6 +93,14 @@ pub fn validate_settings(s: &PropagationSettings) -> Result<()> {
     }
     if s.time_budget_us == 0 {
         return Err(request_invalid("time_budget_us must be positive"));
+    }
+    let (low, high) = DETOUR_RANGE_M;
+    if !(s.diffraction_max_detour_m.is_finite()
+        && (low..=high).contains(&s.diffraction_max_detour_m))
+    {
+        return Err(request_invalid(
+            "diffraction_max_detour_m must be 0.1-100 m",
+        ));
     }
     Ok(())
 }
@@ -509,11 +518,15 @@ impl Engine {
             speed_of_sound: s.speed_of_sound,
             air_np_per_m: s.air_np_per_m,
         };
+        let diffraction = DiffractionSettings {
+            max_detour_m: s.diffraction_max_detour_m,
+            speed_of_sound: s.speed_of_sound,
+        };
         let mut sources: Vec<SourceResult> = ranked
             .iter()
             .map(|&i| {
                 let src = &request.sources[i];
-                let direct = direct_path(
+                let mut direct = direct_path(
                     world,
                     &listener,
                     src.position,
@@ -521,6 +534,9 @@ impl Engine {
                     s.occlusion_rays,
                     src.occlusion,
                 );
+                if s.diffraction && src.occlusion {
+                    direct = diffract_direct(world, &listener, src.position, direct, &diffraction);
+                }
                 let reflections = if src.reflections {
                     image_sources(world, src.position, &listener, &er)
                         .into_iter()

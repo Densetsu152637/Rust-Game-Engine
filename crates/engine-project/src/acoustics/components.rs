@@ -204,6 +204,10 @@ pub struct Quality {
     pub late_start_ms: f32,
     pub receiver_radius_m: f32,
     pub time_budget_ms: f32,
+    /// First-order edge diffraction of occluded direct paths.
+    pub diffraction: bool,
+    /// Largest diffraction detour in metres (0.1 to 100).
+    pub diffraction_max_detour_m: f32,
 }
 impl Default for Quality {
     fn default() -> Self {
@@ -219,6 +223,8 @@ impl Default for Quality {
             late_start_ms: 80.0,
             receiver_radius_m: 1.0,
             time_budget_ms: 4.0,
+            diffraction: true,
+            diffraction_max_detour_m: 10.0,
         }
     }
 }
@@ -385,6 +391,7 @@ impl AcousticEnvironment {
             || q.late_start_ms >= q.histogram_length_s * 1000.0
             || !finite_in(q.receiver_radius_m, 0.1, 10.0)
             || !finite_in(q.time_budget_ms, 0.5, 100.0)
+            || !finite_in(q.diffraction_max_detour_m, 0.1, 100.0)
         {
             return bad("quality value outside its documented range");
         }

@@ -3,6 +3,7 @@
 //! GPU tiers upload unchanged.
 
 use crate::bvh::{self, BuildError};
+use crate::edges::EdgeSet;
 use crate::math::{self, Aabb, Vec3};
 use crate::planes::{self, PlaneCluster};
 use crate::volume::{RoomInfo, RoomSeed};
@@ -441,6 +442,8 @@ impl AcousticWorldBuilder {
         let (top_nodes, top_members) =
             build_top_level(&records, &mut work, budget).map_err(build_error)?;
 
+        let edges = EdgeSet::build(&self.meshes, &self.materials, &mut work, budget)
+            .map_err(build_error)?;
         let gpu_materials = self
             .materials
             .iter()
@@ -474,6 +477,7 @@ impl AcousticWorldBuilder {
             rooms: Vec::new(),
             proxy: self.proxy,
             dropped_degenerate: self.dropped_degenerate,
+            edges,
         };
         let found = planes::discover(&world, self.limits.max_plane_clusters, &mut work, budget)?;
         world.clusters = found.clusters;
@@ -583,6 +587,8 @@ pub struct AcousticWorld {
     rooms: Vec<RoomInfo>,
     proxy: Option<ProxyMapping>,
     dropped_degenerate: u32,
+    /// Diffraction edges and their per-mesh trees.
+    pub(crate) edges: EdgeSet,
 }
 
 /// Absolute part of the offset a ray takes when it leaves a surface (metres).

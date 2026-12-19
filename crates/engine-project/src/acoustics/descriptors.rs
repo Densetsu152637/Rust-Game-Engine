@@ -83,7 +83,9 @@ fn environment_schema() -> Value {
                 "histogram_bin_ms": number(0.5, 10.0, "Histogram bin width."),
                 "late_start_ms": number(10.0, 500.0, "Late field starts here."),
                 "receiver_radius_m": number(0.1, 10.0, "Receiver sphere radius."),
-                "time_budget_ms": number(0.5, 100.0, "Per-update time budget in threaded mode.")
+                "time_budget_ms": number(0.5, 100.0, "Per-update time budget in threaded mode."),
+                "diffraction": boolean("Bend occluded direct sound around edges (low frequencies reach further into the shadow)."),
+                "diffraction_max_detour_m": number(0.1, 100.0, "Longest detour around an edge that is considered, in metres.")
             }), "Propagation quality and cost."),
             "seed": integer(0, u64::MAX >> 11, "Deterministic tracing seed."),
             "geometry": object(json!({

@@ -13,8 +13,10 @@
 
 pub mod bands;
 mod bvh;
+pub mod diffraction;
 pub mod direct;
 mod document;
+mod edges;
 mod engine;
 mod error;
 mod estimate;

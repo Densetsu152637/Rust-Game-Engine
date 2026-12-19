@@ -85,7 +85,7 @@ Authoring rules:
 | `update_hz`, `reverb_update_hz` | 15, 4 | Occlusion/early reflection and late field update rates. |
 | `speed_of_sound` | 343 | Metres per second, 300 to 400. |
 | `air` | 20 C, 50 % | ISO 9613-1 absorption from `temperature_c` (-20 to 50) and `humidity_percent` at the eight exact octave midbands (63.1 Hz to 7.94 kHz), or explicit `absorption_db_per_m` (8 bands, or 4 mapped by the rule above; wins), or `enabled: false`. The mixer and tracer use it as an amplitude coefficient in Np/m (energy decays as `exp(-2 m d)`). |
-| `quality` | see schema | `occlusion_rays` 16, `reflection_order` 2, `max_reflections` 8, `er_rays` 256, `reverb_rays` 4096, `max_bounces` 64, `histogram_length_s` 2, `histogram_bin_ms` 1, `late_start_ms` 80, `receiver_radius_m` 1, `time_budget_ms` 4. With `backend: "cpu"`, `reverb_rays` is at most 65,536. |
+| `quality` | see schema | `occlusion_rays` 16, `reflection_order` 2, `max_reflections` 8, `er_rays` 256, `reverb_rays` 4096, `max_bounces` 64, `histogram_length_s` 2, `histogram_bin_ms` 1, `late_start_ms` 80, `receiver_radius_m` 1, `time_budget_ms` 4, `diffraction` true, `diffraction_max_detour_m` 10. With `backend: "cpu"`, `reverb_rays` is at most 65,536. |
 | `seed` | 1 | Deterministic tracing seed. |
 | `geometry` | meshes on | `render_meshes`, `physics_bodies` (default false), baked `asset`, `default_material`, `mask`. |
 | `proxy2d` | absent | The 2D to 3D proxy (next section). |
@@ -317,10 +317,27 @@ coded errors. Three tools work on the acoustic world without running game code
 The same logic is available to native code as
 `engine_project::acoustics::{inspect_scene, query_scene, bake_scene}`.
 
+## Diffraction
+
+With `quality.diffraction` (default on) the direct sound bends around edges:
+behind a pillar or around a door frame the low bands stay audible while the high
+bands fall away, and walking out of a shadow is smooth (the gain is continuous
+at the line-of-sight boundary, about -6 dB in every band at grazing incidence).
+Edges are found automatically when the world is built: free edges of
+single-sided panels, and creases whose faces meet at an angle of 165 degrees or
+less (room corners seen from inside are ignored). A path may bend around up to
+two edges, so both sides of a pillar work. `diffraction_max_detour_m` (0.1 to
+100, default 10) bounds how far around an edge sound is followed; edges fade out
+smoothly as their detour approaches it. Without any usable edge the volumetric
+occlusion and transmission described above apply unchanged.
+
 ## Limitations
 
-- Geometric acoustics: no edge diffraction, so a wall's edge gives a soft
-  occlusion shadow but sound does not bend around corners.
+- Edge diffraction is first and second order (around at most two edges) on
+  the direct path only, with a thin-screen (knife-edge) loss that ignores the
+  wedge angle; reflections do not diffract. Smooth curved occluders whose
+  facets meet at less than 15 degrees have no edges and keep the soft
+  volumetric shadow.
 - The binaural model is analytic and not individualized: front/back confusion is
   likely and elevation cues are weak. No HRTF datasets are shipped.
 - One listener-centric late field serves all sources; only up to four `hero`
