@@ -17,7 +17,9 @@ STATUSES = ("pending", "in progress", "done", "blocked")
 def parse(text):
     rows = {}
     lines = text.splitlines()
-    start = next(i for i, l in enumerate(lines) if l.startswith("| ID | Status | Depends on |"))
+    start = next((i for i, l in enumerate(lines) if l.startswith("| ID | Status | Depends on |")), None)
+    if start is None:
+        raise SystemExit("ERROR: node table header '| ID | Status | Depends on | ...' not found")
     for line in lines[start + 2:]:
         if not line.startswith("|"):
             break
@@ -30,7 +32,13 @@ def parse(text):
             raise SystemExit(f"duplicate table ID {node_id}")
         rows[node_id] = (status, deps)
     bodies = re.findall(r"^## Node ([a-z0-9-]+):", text, re.M)
-    mermaid = re.search(r"```mermaid\n(.*?)```", text, re.S).group(1)
+    block = re.search(r"```mermaid\n(.*?)```", text, re.S)
+    if block is None:
+        raise SystemExit("ERROR: no mermaid block found")
+    mermaid = block.group(1)
+    for line in mermaid.splitlines():
+        if "-->" in line and not re.match(r"^\s*[a-z0-9-]+\s*-->\s*[a-z0-9-]+\s*$", line):
+            raise SystemExit(f"ERROR: unsupported Mermaid edge (chained or labelled): {line.strip()}")
     edges = set(re.findall(r"^\s*([a-z0-9-]+)\s*-->\s*([a-z0-9-]+)\s*$", mermaid, re.M))
     return rows, bodies, edges
 
