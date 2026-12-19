@@ -3,10 +3,13 @@
 Validated on Windows on 2026-10-24. The tested implementation revision is
 `887848b8744eed220025e2dcad397e1de54beb9a`; subsequent validation-document edits
 do not change executable code. Cargo remains the build and dependency tool.
+This is a point-in-time acceptance record; later work and current open items are
+tracked in the [engine roadmap](plans/engine-roadmap.md).
 
 ## Acceptance results
 
-The nine baseline criteria in [the implementation plan](engine-expansion-plan.md)
+The nine baseline criteria of the former implementation plan (node `expansion-baseline` in the
+[engine roadmap](plans/engine-roadmap.md))
 are met within the capability and validation boundaries below.
 
 | Criterion | Evidence |

@@ -21,6 +21,8 @@
 - [Building quickly on Windows](building.md): measured dev build settings, jobs and target directory advice.
 - [Testing and CI](testing.md): test commands, hardware-gated tests and the GitHub
   Actions workflow.
+- [Engine roadmap](plans/engine-roadmap.md): dependency graph of done and open engine
+  work (status, dependencies, acceptance checks); replaces the earlier plan documents.
 - [Expansion validation](engine-expansion-validation.md): integrated 2D/3D,
   authoring, simulation and input acceptance results and remaining limitations.
 - [Platforms](platforms.md): native host capabilities, package metadata and

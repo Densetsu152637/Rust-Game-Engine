@@ -24,7 +24,7 @@ and only the large differences are meaningful). Raw logs were kept outside the r
 - Put every checkout's `CARGO_TARGET_DIR` on an SSD, for example
   `F:/cargo-targets/<task-id>`. Do not share one target directory across
   worktrees (stale dependency metadata was observed before; see
-  `docs/pending-features-plan.md`). On this machine `D:` is a hard disk.
+  [engine roadmap](plans/engine-roadmap.md#node-pending-gate-combined-pending-features-gate)). On this machine `D:` is a hard disk.
 - Cap jobs at about 12 (`[build] jobs = 12` in `~/.cargo/config.toml`). Workspace
   test builds can exhaust the Windows commit limit (paging file 7.5 GB): rustc
   aborts with "memory allocation failed" or "paging file is too small".

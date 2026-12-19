@@ -9,7 +9,7 @@ achievements and stats (S4), Cloud saves (S5), the Networking Sockets transport 
 lobbies (S7), Steam Input (S8), Workshop (S9), Workshop content roots (S10) and the
 Windows parts of S11 (the `engine::steam` facade feature, the `steam_status` MCP tool,
 CI checks and the Windows Steam-variant procedure) of
-`docs/platform-and-steam-plan.md` exist: the backend trait, the null and fake
+the former platform and Steam plan (now the done `steam-*` nodes of the [engine roadmap](plans/engine-roadmap.md)) exist: the backend trait, the null and fake
 backends, the status and error types, the build feature, and a `RealBackend` that
 initialises Steam, reports identity, issues auth tickets, opens the overlay, sets rich
 presence and turns Steam callbacks into events; `SteamPlugin` runs it inside the desktop
@@ -1031,7 +1031,7 @@ advice.
 
 ## Roadmap (not yet implemented)
 
-Everything below is planned in `docs/platform-and-steam-plan.md` and is not implemented
+Everything below is tracked in the [engine roadmap](plans/engine-roadmap.md) (nodes `platform-closeout` and `macos-signing`) and is not implemented
 at this stage.
 
 - Evidence from real Linux and macOS runs: the CI rows lint and build the feature there,
