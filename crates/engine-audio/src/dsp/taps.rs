@@ -98,6 +98,23 @@ struct Tap {
 }
 
 impl Tap {
+    /// Advances a gliding delay sample by sample and writes each sample's read
+    /// position (`base + delay`) to `pos`.
+    fn glide(&mut self, base: &[f64], pos: &mut [f64]) {
+        let gliding = self.delay != self.target_delay;
+        for (p, b) in pos.iter_mut().zip(base) {
+            if gliding {
+                let remaining = self.target_delay - self.delay;
+                if remaining.abs() <= self.step.abs() || self.step == 0.0 {
+                    self.delay = self.target_delay;
+                } else {
+                    self.delay += self.step;
+                }
+            }
+            *p = b + self.delay;
+        }
+    }
+
     fn idle() -> Self {
         Self {
             live: false,
@@ -324,6 +341,18 @@ impl TapBank {
         }
     }
 
+    /// Runs the shared head-shadow pole over each ear's summed tap numerators
+    /// and adds the result to `vout`.
+    fn run_poles(&mut self, a1: f32, acc: &mut [[f32; BLOCK]; 2], vout: &mut [[f32; 2]]) {
+        let n = vout.len();
+        for (e, sum) in acc.iter_mut().enumerate() {
+            hrtf::run_pole(a1, &mut self.pole[e], &mut sum[..n]);
+            for (o, s) in vout.iter_mut().zip(&sum[..n]) {
+                o[e] += s * EAR_GAIN;
+            }
+        }
+    }
+
     /// Renders every live tap of the block into `vout`.
     pub(crate) fn render(&mut self, block: &TapBlock<'_>, vout: &mut [[f32; 2]]) {
         let n = vout.len();
@@ -339,17 +368,7 @@ impl TapBank {
             let gliding = tap.delay != tap.target_delay;
             let fixed = block.steady && !gliding && tap.gain.settled();
             if !fixed {
-                for (i, p) in pos[..n].iter_mut().enumerate() {
-                    if gliding {
-                        let remaining = tap.target_delay - tap.delay;
-                        if remaining.abs() <= tap.step.abs() || tap.step == 0.0 {
-                            tap.delay = tap.target_delay;
-                        } else {
-                            tap.delay += tap.step;
-                        }
-                    }
-                    *p = block.base[i] + tap.delay;
-                }
+                tap.glide(block.base, &mut pos[..n]);
             }
             let gain_settled = tap.gain.settled();
             let g = tap.gain.value();
@@ -365,9 +384,10 @@ impl TapBank {
                         let (a, b) = (block.first + tap.delay, block.last + tap.delay);
                         line.read_sweep(a, b, false, &mut tmp[..n]);
                     } else {
-                        for i in 0..n {
-                            tmp[i] = line.read_linear(pos[i]);
-                        }
+                        tmp[..n]
+                            .iter_mut()
+                            .zip(&pos[..n])
+                            .for_each(|(t, p)| *t = line.read_linear(*p));
                     }
                     if gain_settled && pan_settled {
                         let (l, r) = (tap.pan[0].value() * g, tap.pan[1].value() * g);
@@ -432,12 +452,7 @@ impl TapBank {
             }
         }
         if block.renderer == SpatialRenderer::Binaural {
-            for (e, sum) in acc.iter_mut().enumerate() {
-                hrtf::run_pole(block.a1, &mut self.pole[e], &mut sum[..n]);
-                for (o, s) in vout.iter_mut().zip(&sum[..n]) {
-                    o[e] += s * EAR_GAIN;
-                }
-            }
+            self.run_poles(block.a1, &mut acc, vout);
         }
     }
 }

@@ -185,6 +185,80 @@ impl Fnv {
     }
 }
 
+/// Hashes the 2D proxy part of a document.
+fn hash_proxy(h: &mut Fnv, p: &DocumentProxy) {
+    h.len(p.footprints.len());
+    for f in &p.footprints {
+        match &f.shape {
+            Footprint2D::Rect {
+                center,
+                half_extents,
+                rotation,
+            } => {
+                h.tag(0);
+                h.floats(center);
+                h.floats(half_extents);
+                h.f32(*rotation);
+            }
+            Footprint2D::Circle { center, radius } => {
+                h.tag(1);
+                h.floats(center);
+                h.f32(*radius);
+            }
+            Footprint2D::Capsule {
+                center,
+                half_height,
+                radius,
+                rotation,
+            } => {
+                h.tag(2);
+                h.floats(center);
+                h.floats(&[*half_height, *radius, *rotation]);
+            }
+            Footprint2D::Polygon { points } => {
+                h.tag(3);
+                h.len(points.len());
+                for p in points {
+                    h.floats(p);
+                }
+            }
+        }
+        h.u32(u32::from(f.material.0));
+        h.tag(matches!(f.mobility, Mobility::Dynamic) as u8);
+    }
+    let s = &p.settings;
+    h.tag(matches!(s.plane, ProxyPlane::TopDown) as u8);
+    h.floats(&[
+        s.units_per_meter,
+        s.depth_m,
+        s.wall_height_m,
+        s.ear_height_m,
+    ]);
+    for b in [s.enclose_depth, s.floor, s.ceiling, s.open_sky] {
+        h.tag(b as u8);
+    }
+    match s.enclosure {
+        Enclosure::None => h.tag(0),
+        Enclosure::Auto { margin_m } => {
+            h.tag(1);
+            h.f32(margin_m);
+        }
+        Enclosure::Bounds { min, max } => {
+            h.tag(2);
+            h.floats(&min);
+            h.floats(&max);
+        }
+    }
+    for m in [
+        s.material,
+        s.floor_material,
+        s.ceiling_material,
+        s.side_material,
+    ] {
+        h.u32(u32::from(m.0));
+    }
+}
+
 impl AcousticWorldDocument {
     pub fn new(source_scene: Option<String>) -> Self {
         Self {
@@ -278,76 +352,7 @@ impl AcousticWorldDocument {
             None => h.tag(0),
             Some(p) => {
                 h.tag(1);
-                h.len(p.footprints.len());
-                for f in &p.footprints {
-                    match &f.shape {
-                        Footprint2D::Rect {
-                            center,
-                            half_extents,
-                            rotation,
-                        } => {
-                            h.tag(0);
-                            h.floats(center);
-                            h.floats(half_extents);
-                            h.f32(*rotation);
-                        }
-                        Footprint2D::Circle { center, radius } => {
-                            h.tag(1);
-                            h.floats(center);
-                            h.f32(*radius);
-                        }
-                        Footprint2D::Capsule {
-                            center,
-                            half_height,
-                            radius,
-                            rotation,
-                        } => {
-                            h.tag(2);
-                            h.floats(center);
-                            h.floats(&[*half_height, *radius, *rotation]);
-                        }
-                        Footprint2D::Polygon { points } => {
-                            h.tag(3);
-                            h.len(points.len());
-                            for p in points {
-                                h.floats(p);
-                            }
-                        }
-                    }
-                    h.u32(u32::from(f.material.0));
-                    mobility(&mut h, f.mobility);
-                }
-                let s = &p.settings;
-                h.tag(matches!(s.plane, ProxyPlane::TopDown) as u8);
-                h.floats(&[
-                    s.units_per_meter,
-                    s.depth_m,
-                    s.wall_height_m,
-                    s.ear_height_m,
-                ]);
-                for b in [s.enclose_depth, s.floor, s.ceiling, s.open_sky] {
-                    h.tag(b as u8);
-                }
-                match s.enclosure {
-                    Enclosure::None => h.tag(0),
-                    Enclosure::Auto { margin_m } => {
-                        h.tag(1);
-                        h.f32(margin_m);
-                    }
-                    Enclosure::Bounds { min, max } => {
-                        h.tag(2);
-                        h.floats(&min);
-                        h.floats(&max);
-                    }
-                }
-                for m in [
-                    s.material,
-                    s.floor_material,
-                    s.ceiling_material,
-                    s.side_material,
-                ] {
-                    h.u32(u32::from(m.0));
-                }
+                hash_proxy(&mut h, p);
             }
         }
         format!("fnv1a64:{:016x}", h.0)

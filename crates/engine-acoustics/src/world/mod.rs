@@ -372,52 +372,12 @@ impl AcousticWorldBuilder {
                 bvh::MAX_BVH_DEPTH
             )),
         };
-        let mut nodes = Vec::new();
-        let mut triangles = Vec::new();
-        let mut triangle_source = Vec::new();
-        let mut mesh_records = Vec::with_capacity(self.meshes.len());
-        let mut order = Vec::new();
-        for mesh in &self.meshes {
-            let triangle_offset = triangles.len() as u32;
-            let node_offset = nodes.len() as u32;
-            let bounds: Vec<Aabb> = mesh
-                .triangles
-                .iter()
-                .map(|t| {
-                    let mut b = Aabb::EMPTY;
-                    for &v in t {
-                        b.grow(mesh.positions[v as usize]);
-                    }
-                    b
-                })
-                .collect();
-            bvh::build(
-                &bounds,
-                bvh::MESH_MAX_LEAF,
-                triangle_offset,
-                &mut nodes,
-                &mut order,
-                &mut work,
-                budget,
-            )
-            .map_err(build_error)?;
-            for &i in &order {
-                let [a, b, c] = mesh.triangles[i as usize].map(|v| mesh.positions[v as usize]);
-                let material = u32::from(mesh.materials[i as usize].0);
-                triangles.push(gpu_layout::GpuTriangle {
-                    v0: [a[0], a[1], a[2], f32::from_bits(material)],
-                    v1: [b[0], b[1], b[2], f32::from_bits(mesh.source[i as usize])],
-                    v2: [c[0], c[1], c[2], 0.0],
-                });
-                triangle_source.push(mesh.source[i as usize]);
-            }
-            mesh_records.push(MeshRecord {
-                node_offset,
-                triangle_offset,
-                triangle_count: mesh.triangles.len() as u32,
-                bounds: mesh.bounds,
-            });
-        }
+        let MeshTrees {
+            nodes,
+            triangles,
+            triangle_source,
+            mesh_records,
+        } = mesh_trees(&self.meshes, &mut work, budget).map_err(build_error)?;
 
         let mut instances = Vec::with_capacity(self.instances.len());
         let mut records = Vec::with_capacity(self.instances.len());
@@ -490,6 +450,75 @@ impl AcousticWorldBuilder {
             .collect();
         Ok(world)
     }
+}
+
+/// Per-mesh BVHs and their leaf-ordered triangles.
+struct MeshTrees {
+    nodes: Vec<gpu_layout::BvhNode>,
+    triangles: Vec<gpu_layout::GpuTriangle>,
+    triangle_source: Vec<u32>,
+    mesh_records: Vec<MeshRecord>,
+}
+
+/// Builds every mesh's BVH into one node array and lays out its triangles in
+/// leaf order.
+fn mesh_trees(
+    meshes: &[MeshData],
+    work: &mut u64,
+    budget: u64,
+) -> std::result::Result<MeshTrees, BuildError> {
+    let mut nodes = Vec::new();
+    let mut triangles = Vec::new();
+    let mut triangle_source = Vec::new();
+    let mut mesh_records = Vec::with_capacity(meshes.len());
+    let mut order = Vec::new();
+    for mesh in meshes {
+        let triangle_offset = triangles.len() as u32;
+        let node_offset = nodes.len() as u32;
+        let bounds: Vec<Aabb> = mesh
+            .triangles
+            .iter()
+            .map(|t| {
+                let mut b = Aabb::EMPTY;
+                for &v in t {
+                    b.grow(mesh.positions[v as usize]);
+                }
+                b
+            })
+            .collect();
+        bvh::build(
+            &bounds,
+            bvh::MESH_MAX_LEAF,
+            triangle_offset,
+            &mut nodes,
+            &mut order,
+            work,
+            budget,
+        )?;
+        for &i in &order {
+            let [a, b, c] = mesh.triangles[i as usize].map(|v| mesh.positions[v as usize]);
+            let material = u32::from(mesh.materials[i as usize].0);
+            triangles.push(gpu_layout::GpuTriangle {
+                v0: [a[0], a[1], a[2], f32::from_bits(material)],
+                v1: [b[0], b[1], b[2], f32::from_bits(mesh.source[i as usize])],
+                v2: [c[0], c[1], c[2], 0.0],
+            });
+            triangle_source.push(mesh.source[i as usize]);
+        }
+        mesh_records.push(MeshRecord {
+            node_offset,
+            triangle_offset,
+            triangle_count: mesh.triangles.len() as u32,
+            bounds: mesh.bounds,
+        });
+    }
+
+    Ok(MeshTrees {
+        nodes,
+        triangles,
+        triangle_source,
+        mesh_records,
+    })
 }
 
 pub(crate) fn validate_transform(

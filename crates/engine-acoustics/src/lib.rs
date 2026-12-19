@@ -33,6 +33,7 @@ pub mod rng;
 mod service;
 mod trace;
 pub mod trace_cpu;
+mod validate;
 mod volume;
 mod world;
 
