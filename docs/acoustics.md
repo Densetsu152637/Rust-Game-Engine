@@ -85,7 +85,7 @@ Authoring rules:
 | `update_hz`, `reverb_update_hz` | 15, 4 | Occlusion/early reflection and late field update rates. |
 | `speed_of_sound` | 343 | Metres per second, 300 to 400. |
 | `air` | 20 C, 50 % | ISO 9613-1 absorption from `temperature_c` (-20 to 50) and `humidity_percent` at the eight exact octave midbands (63.1 Hz to 7.94 kHz), or explicit `absorption_db_per_m` (8 bands, or 4 mapped by the rule above; wins), or `enabled: false`. The mixer and tracer use it as an amplitude coefficient in Np/m (energy decays as `exp(-2 m d)`). |
-| `quality` | see schema | `occlusion_rays` 16, `reflection_order` 2, `max_reflections` 8, `er_rays` 256, `reverb_rays` 4096, `max_bounces` 64, `histogram_length_s` 2, `histogram_bin_ms` 1, `late_start_ms` 80, `receiver_radius_m` 1, `time_budget_ms` 4, `diffraction` true, `diffraction_max_detour_m` 10. With `backend: "cpu"`, `reverb_rays` is at most 65,536. |
+| `quality` | see schema | `occlusion_rays` 16, `reflection_order` 2 (3 is ray-guided and cheap per source), `max_reflections` 8 (up to 64; each tap costs about 2 ms per second of audio for 32 binaural voices), `er_rays` 256, `reverb_rays` 4096, `max_bounces` 64, `histogram_length_s` 2, `histogram_bin_ms` 1, `late_start_ms` 80, `receiver_radius_m` 1, `time_budget_ms` 4, `diffraction` true, `diffraction_max_detour_m` 10. With `backend: "cpu"`, `reverb_rays` is at most 65,536. |
 | `seed` | 1 | Deterministic tracing seed. |
 | `geometry` | meshes on | `render_meshes`, `physics_bodies` (default false), baked `asset`, `default_material`, `mask`. |
 | `proxy2d` | absent | The 2D to 3D proxy (next section). |
@@ -301,7 +301,7 @@ coded errors. Three tools work on the acoustic world without running game code
   volumes with Sabine and Eyring RT60, the proxy summary, up to 256 contributing
   entities and findings such as ignored components or a closed room that leaks.
 - `acoustics_query` (read): for up to 16 point sources and a listener, the visible
-  fraction, direct gain per band in dB, distance, up to 16 early reflections and the
+  fraction, direct gain per band in dB, distance, up to 64 early reflections and the
   reverb (RT60 per band, level, mean free path, escaped fraction), always on the CPU
   tier and deterministic. Positions are scene units; a 2D proxy maps them.
 - `acoustics_bake` (write, `--allow-write`): writes the scene's acoustic source
