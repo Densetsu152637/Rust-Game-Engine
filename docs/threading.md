@@ -292,23 +292,30 @@ cargo test --release -p engine-cpu --test phased_bench -- --ignored --nocapture 
 Results (2026-12-20, i7-13700KF 8P+8E, 24 logical CPUs, x86-64-v3 build, exclusive CPU
 lease but other machine load present, 3 repetitions):
 
-`frame_bench`, median (min..max), before adaptive `auto` existed:
+`frame_bench`, median (min..max), before adaptive `auto` existed (when `auto` was a static
+P/E split). Two runs; each row pairs a split with the `all` result of the same run:
 
-| Scene | `all` mean / 1% low | static hybrid split, 15 compute threads | static split, 7 compute threads |
+| Run | Scene | `all` mean / 1% low | static split mean / 1% low |
 | --- | --- | --- | --- |
-| compute | 5.39 / 7.34 ms | 10.85 / 14.26 ms | 11.95 / 14.80 ms |
-| game | 4.46 / 6.70 ms, 29.1k background tasks | 4.59 / 6.22 ms, 24.4k | 7.08 / 7.96 ms, 37.9k |
-| memory | 12.97 / 13.56 ms | about 13 ms | 12.99 / 14.47 ms |
+| A (15 compute threads) | compute | 5.39 / 7.34 ms | 10.85 / 14.26 ms |
+| A (15 compute threads) | game | 4.46 / 6.70 (5.43..6.87) ms, 29.1k background tasks | 4.59 / 6.22 (5.42..6.32) ms, 24.4k |
+| B (7 compute threads) | compute | 5.07 / 5.97 ms | 11.95 / 14.80 ms |
+| B (7 compute threads) | game | 4.41 / 5.58 ms, 29.7k background tasks | 7.08 / 7.96 ms, 37.9k |
+| B (7 compute threads) | memory | 12.97 / 13.56 ms | 12.99 / 14.47 ms |
 
-These decided the adaptive design: unrestricted wins pure compute by about 2x, the P/E
-split gives the best 1% lows under background load, and fewer compute workers (parking)
-finish the most background work.
+These shaped the adaptive design: unrestricted wins pure compute by about 2x; under
+background load the 15-thread split's 1% low was comparable to `all` (overlapping
+ranges in run A, worse in run B), so the split is used only while background work is
+heavy; fewer compute workers (run B's 7) finished the most background work of the split
+variants, the basis for parking.
 
-`phased_bench` (10 s phases, 6 per repetition): the external load varied strongly
-during the run (the same label's compute phase ranged from 3.5 to 30 ms between
-repetitions, and labels ran in a fixed order), so it is not valid as a cross-label
-performance comparison. It does verify the controller: in every repetition with
-background load it switched to paced within the game phase (background utilization
-0.14 to 0.78), parked 9 compute workers, returned to throughput in the compute phase,
-and reached paced-deep (17 parked) once at utilization 0.78. A clean cross-label
-comparison on an idle machine remains open.
+`phased_bench` (10 s phases, 6 per repetition; rep 2 of `auto-noparking` logged only
+4): the external load varied strongly during the run (the same label's compute phase
+ranged from 3.5 to 30 ms between repetitions, and labels ran in a fixed order), so it is
+not valid as a cross-label performance comparison. It does show the controller acting
+on its rules: in most game phases it switched to paced and parked 9 compute workers
+(0 for `auto-noparking`); in 3 game phases utilization stayed at 0.11-0.13, below the
+0.15 on-threshold, and it stayed in throughput; end-of-phase utilization in paced
+phases ranged 0.09-0.78 (the off-threshold is 0.05); it returned to throughput in every
+compute phase; and it reached paced-deep (17 parked) once, at utilization 0.78. A clean
+cross-label comparison on an idle machine remains open.
