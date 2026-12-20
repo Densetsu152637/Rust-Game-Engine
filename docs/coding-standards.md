@@ -11,7 +11,7 @@ batches, crate by crate.
 - Format with rustfmt. On Windows run `bash scripts/ci/fmt-check.sh`, because
   `cargo fmt --all` can exceed the command-line length limit (`os error 206`).
 - Crates inherit the workspace lints with `[lints] workspace = true`, which sets
-  `unsafe_code = "forbid"` and `clippy::all = "warn"`. The five crates that need
+  `unsafe_code = "forbid"` and `clippy::all = "warn"`. The six crates that need
   `unsafe` (listed under [Unsafe code](#unsafe-code)) declare their own `[lints]` table
   instead: it keeps `clippy::all = "warn"`, relaxes `unsafe_code` to `deny` (or leaves
   it allowed for FFI crates) and adds `unsafe_op_in_unsafe_fn = "deny"`. Any other crate
@@ -66,8 +66,12 @@ lines. A large `match` dispatch is a review trigger even under these limits.
 ## Unsafe code
 
 - Only crates that cannot avoid it use `unsafe`: today `engine-acoustics-gpu`,
-  `engine-render-rt`, `engine-dlss`, `engine-editor` and `engine-xr`. `engine-dlss`,
-  `engine-editor` and `engine-xr` call native libraries through FFI.
+  `engine-render-rt`, `engine-dlss`, `engine-editor`, `engine-xr` and `engine-cpu`.
+  `engine-dlss`, `engine-editor` and `engine-xr` call native libraries through FFI.
+  `engine-cpu` denies `unsafe_code` crate-wide and allows it only in
+  `src/windows_ffi.rs`: the Windows process affinity mask and the calling thread's
+  selected CPU Sets, which its topology and pinning dependency (`gdt-cpus`) does not
+  expose; see [Threading](threading.md).
   `engine-acoustics-gpu` and `engine-render-rt` each have one audited `unsafe` call,
   `wgpu::ExperimentalFeatures::enabled()`, which opts the device into experimental
   ray-tracing features.

@@ -12,6 +12,9 @@ publish = false
 [workspace.dependencies]
 anyhow = "=1.0.104"
 bevy_ecs = { version = "=0.20.0", default-features = false, features = ["std", "async_executor", "multi_threaded", "backtrace"] }
+# Same version bevy_ecs =0.20.0 depends on: the task pools are process-global statics,
+# so a second bevy_tasks version would make engine-cpu's pool set-up a silent no-op.
+bevy_tasks = { version = "=0.20.0", default-features = false, features = ["multi_threaded"] }
 glam = "=0.34.1"
 bytemuck = { version = "1", features = ["derive"] }
 naga = { version = "=30.0.1", default-features = false }

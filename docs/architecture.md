@@ -11,6 +11,7 @@ engine is built this way.
 | --- | --- |
 | `engine-ecs`, `engine-core` | ECS facade, worlds, schedules, simulation time, lifecycle and CPU profiles |
 | `engine-log`, `engine-platform` | Logging/history and explicit host capability contracts |
+| `engine-cpu` | CPU topology, thread pinning and the task-pool thread-affinity plan ([Threading](threading.md)) |
 | `engine-assets` | glTF/GLB import, fingerprints and typed asset ownership |
 | `engine-physics`, `engine-animation`, `engine-navigation` | Independent simulation libraries without ECS or window ownership |
 | `engine-sequencer` | Deterministic authored timeline clocks, transform/FOV curves, camera-cut state and bounded marker crossings; project bindings own ECS authority and cleanup |
@@ -52,6 +53,11 @@ entities, components, resources, archetypes, queries, change detection, deferred
 `Commands` and the access-aware parallel executor. `engine-ecs` re-exports `bevy_ecs`
 and `glam`, and `engine-core` re-exports `engine-ecs` and `anyhow`, so the engine and
 game code use one dependency identity.
+
+The executor runs on bevy's process-global compute task pool. `Runtime::start` builds
+it (and the async-compute and IO pools) through `engine-cpu` before the first schedule
+runs, from the project's `threading.affinity` and the player's override; see
+[Threading](threading.md).
 
 `EngineApp` owns two worlds: a simulation world and a separate render world. It
 exposes one schedule per `Stage`: `Startup`, `Update`, `PostUpdate`, `Extract`,

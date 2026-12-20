@@ -272,6 +272,15 @@ impl Runtime {
         if self.started {
             return Ok(());
         }
+        // Task pools are process-global and must exist before the first schedule
+        // run; every host (desktop runner, packaged/headless runtime, editor play,
+        // MCP) starts its runtime here.
+        let store = self
+            .app
+            .world()
+            .get_resource::<Persistence>()
+            .map(|p| p.0.clone());
+        crate::threading::start_up(&self.project.threading, store.as_deref());
         self.validate_script_bindings(&self.scene)?;
         crate::catalog::hydrate(
             self.app.world_mut(),

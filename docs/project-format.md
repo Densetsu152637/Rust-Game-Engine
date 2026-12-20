@@ -9,7 +9,7 @@ in a derived directory such as `.derived/`.
 ## Manifest
 
 Required fields are `schema` (must be `1`), `name`, `startup_scene` and `assets`.
-Optional fields are `rust`, `inputActions`, `inputBindings` and `steam`. Unknown fields are
+Optional fields are `rust`, `inputActions`, `inputBindings`, `steam` and `threading`. Unknown fields are
 rejected rather than dropped.
 
 ```json
@@ -51,6 +51,16 @@ rejected rather than dropped.
 
   ```json
   "steam": { "app_id": 480, "required": false, "rich_presence": { "status": "Main menu" } }
+  ```
+
+- `threading` (optional) sets the project default for task-pool thread affinity:
+  `affinity` is `"auto"` (default), `"all"`, `"performance"`, `"efficiency"`,
+  `"physical"` or `{"count": n}` with `n >= 1`. The player's `engine.threadAffinity`
+  setting overrides it. It applies when the runtime starts; a change needs a restart.
+  Unknown keys inside the block are rejected. See [Threading](threading.md).
+
+  ```json
+  "threading": { "affinity": "performance" }
   ```
 
 ### Assets

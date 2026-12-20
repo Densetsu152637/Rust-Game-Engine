@@ -159,6 +159,7 @@ impl Project {
             input_bindings: bindings,
             scene,
             steam: raw.steam,
+            threading: raw.threading,
             content_roots: Default::default(),
         };
         Ok(project)
