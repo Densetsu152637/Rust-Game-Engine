@@ -33,15 +33,16 @@ headless `engine run`, editor play, MCP). A changed setting applies at the next 
 of the process. The setting is per process: a second runtime in the same process, such
 as a second project opened in one editor session, keeps the first pools. The MCP
 server is one long-lived process: its physics and water queries start a runtime, so
-the first project queried sets the pools (and, with `auto` on Windows, restricts the
-handler thread) for the life of the server; a later project with a different mode
+the first project queried sets the pools (and, with `auto` on Windows, may restrict
+the handler thread) for the life of the server; a later project with a different mode
 logs the mismatch warning on every query until the server restarts. When a pool
 already exists with a different thread count, or a different mode was applied earlier,
 start-up logs a warning and keeps the existing pools; it never panics.
 
 Start-up logs the resolved plan at info level: mode, platform, architecture, each
-pool's thread count and core set, the main-thread restriction and the `count(n)` seed.
-Fallbacks are logged as warnings or notes.
+pool's thread count and core set, the main-thread restriction, the `count(n)` seed and,
+for hybrid `auto`, the adaptive profiles. Fallbacks are logged as warnings or notes.
+Adaptive profile switches are logged at info level as they happen.
 
 ## Modes
 
@@ -64,38 +65,150 @@ pool has at least one thread.
 
 `auto` classifies the CPUs the process may use (the allowed set):
 
-- **Hybrid P/E** (Intel 12th gen and later, Apple silicon) with at least 4 physical P
-  cores: compute gets P physical cores - 1 threads, restricted to the P cores as a set;
-  IO gets max(1, E/2) and async compute max(1, E - IO) threads (E = physical E cores),
-  restricted to the E cores. With fewer than 2 E cores, IO and async compute share the
-  P set. With fewer than 4 P cores (Lakefield 1P+4E) the CPU is treated as uniform.
-- **Unequal L3 domains** (AMD X3D dual-CCD): the domain with the most L3 is treated
-  like P cores: compute gets its physical cores - 1 threads, restricted to it; IO and
-  async compute are restricted to the other domain(s) at bevy sizing. Sizes within 10%
-  of each other are equal. A large domain with fewer than 4 physical cores means
+- **Hybrid P/E** (Intel 12th gen and later) with at least 4 physical P cores and at
+  least 2 E cores: adaptive, see [Adaptive auto](#adaptive-auto-hybrid). The pools start
+  at bevy sizing, unpinned, exactly like `all`, and the controller moves between that
+  and a paced profile at run time. With fewer than 2 E cores, or on a platform without
+  thread affinity (Apple silicon), `auto` is `all`. With fewer than 4 P cores
+  (Lakefield 1P+4E) the CPU is treated as uniform.
+- **Unequal L3 domains** (AMD X3D dual-CCD): static. The domain with the most L3 is
+  treated like P cores: compute gets its logical CPUs - 1 threads, restricted to it; IO
+  and async compute are restricted to the other domain(s) at bevy sizing. Sizes within
+  10% of each other are equal. A large domain with fewer than 4 physical cores means
   uniform.
-- **Equal L3 domains** (ordinary dual-CCD, multi-socket): when the largest domain has
-  at least 6 physical cores, compute stays inside it (physical cores - 1 threads) and
-  IO and async compute, at bevy sizing, are restricted to the other domains (the
-  spec fixes only their sizing; keeping them off the compute domain is this
-  implementation's choice, as for unequal domains); with smaller domains the whole
+- **Equal L3 domains** (ordinary dual-CCD, multi-socket): static. When the largest
+  domain has at least 6 physical cores, compute stays inside it (logical CPUs - 1
+  threads) and IO and async compute, at bevy sizing, are restricted to the other
+  domains (the spec fixes only their sizing; keeping them off the compute domain is
+  this implementation's choice, as for unequal domains); with smaller domains the whole
   machine is used as uniform.
 - **Uniform** (one core class, one L3 domain), and any shape whose L3 sizes are
-  unknown: compute gets physical cores - 1 threads (at least 1), unpinned; IO and async
-  compute at bevy sizing, unpinned.
-- **Detection failure:** the uniform rule on `available_parallelism`, logged.
+  unknown: `all` (bevy default pools, nothing pinned). The frame benchmark found no
+  rule that beat the OS scheduler here.
+- **Detection failure:** `all`, logged.
 
-On Windows `auto` also restricts the thread doing runtime start-up (the main thread)
-to the compute set, with CPU Sets, which later threads do not inherit. On Linux the
-main thread stays unrestricted: `sched_setaffinity` is inherited by threads created
-afterwards (audio, video decoders, the acoustics service, ML runtimes), which must
-keep the process mask. Pool workers restrict themselves from their own spawn hook,
-so threads created elsewhere keep the process mask. One exception on Linux: a
+For the static L3 rules, on Windows `auto` also restricts the thread doing runtime
+start-up (the main thread) to the compute set, with CPU Sets, which later threads do
+not inherit. On Linux the main thread stays unrestricted: `sched_setaffinity` is
+inherited by threads created afterwards (audio, video decoders, the acoustics service,
+ML runtimes), which must keep the process mask. Pool workers restrict themselves from
+their own spawn hook (static rules) or are restricted by the controller (adaptive), so
+threads created elsewhere keep the process mask. One exception on Linux: a
 `std::thread` spawned from inside an IO or async-compute task inherits that pool's
-mask (the E cores under hybrid `auto`), because `sched_setaffinity` is inherited.
+mask (the E cores in the paced profile), because `sched_setaffinity` is inherited.
 No engine code does this today; such a thread should set its own placement with
 `engine_cpu::pin_current_thread` or `restrict_current_thread`. On Windows, CPU Sets
 are not inherited, so the exception does not apply.
+
+## Adaptive auto (hybrid)
+
+On a hybrid CPU the best placement depends on the load, so `auto` measures it. The
+frame benchmark (Intel 8P with SMT + 8E, AVX2 build, 3 repetitions) found:
+
+- `compute` scene (pure `par_iter`): `all` 5.07-5.39 ms; compute confined to the P
+  cores (15 threads) 10.85 ms; 7 threads 11.95 ms. Using the E cores for frame work
+  doubles throughput.
+- `memory` scene (512 MiB streamed a frame): about 13 ms in every mode; bandwidth
+  bound, the thread count does not matter.
+- `game` scene (about 1 ms serial main thread, `par_iter`, saturated background
+  pools, 5.333 ms audio-like thread): `all` 4.46 ms mean, 6.70 ms 1% low, 29.1k
+  background tasks; compute on P (15 threads) with IO and async compute on E 4.59 ms,
+  6.22 ms, 24.4k; the same with 7 compute threads 7.08 ms, 7.96 ms, 37.9k (the most
+  background work). Background pools on the P cores (`performance`) collapse: 16 ms
+  mean, 40 ms 1% low.
+
+So with little background load unrestricted wins clearly; with heavy background load,
+background on E and compute on P gives the best 1% lows, and fewer compute workers
+give the background more of the machine; background on P cores is always bad.
+
+### Profiles
+
+| Profile | Compute | IO and async compute | Main thread | Active compute workers |
+| --- | --- | --- | --- | --- |
+| throughput (start) | unpinned | unpinned | unrestricted | all (nothing parked) |
+| paced | P set | E set | P set on Windows, unrestricted on Linux | P logical CPUs - 1 (15 on 8P+SMT) |
+| paced-deep | P set | E set | as paced | max(1, P physical cores - 1) (7) |
+
+The compute pool keeps bevy's size (one thread per allowed logical CPU, 24 on 8P+SMT
++8E) in every profile; parking takes the excess out of scheduling instead of
+resizing the pool (pools are per process). The paced count matches the measured
+15-thread configuration (the main thread occupies the remaining P logical CPU). The
+deep floor, P physical cores - 1, is the measured 7-thread configuration that finished
+the most background work, and no fewer: below one worker per physical P core (less
+the main thread) the P cores would sit partly idle while frames wait.
+
+### Rule
+
+The controller samples once a second: the CPU time of every registered IO and
+async-compute thread (background utilization: CPU time used divided by threads x
+wall time, 0 to 1) and the frame times since the last sample (mean, and 1% low: the
+mean of the slowest 1%).
+
+- throughput -> paced: background >= 0.15 for 2 s.
+- paced -> throughput (from either paced profile): background < 0.05 for 5 s.
+- paced -> paced-deep (parking on only): background >= 0.70 for 3 s.
+- paced-deep -> paced: background < 0.45 for 5 s, or the 1% low under the deeper park
+  is more than 10% worse than the paced baseline (mean 1% low of the last 5 paced
+  samples); after the latter the deeper park is blocked for 60 s.
+- Every profile is held at least 5 s (also after start-up) before any switch.
+
+Threshold basis: the `compute` and `memory` scenes run no background work
+(utilization 0.00), while the `game` scene's chains keep every background thread
+runnable, so its utilization is bounded only by contention. Unrestricted, the
+background threads get little CPU against 24 busy compute workers: the frame
+benchmark's 29.1k tasks of 0.5-2 ms over 22 s on 8 threads is about 0.2 in P-core
+time, and a short debug run of the phased benchmark on this machine read 0.25. With
+the E cores to themselves (paced) the same load read 0.44-0.77 depending on other load
+on the host. So 0.15 on is clear of an idle pool and below a saturated one even under
+contention, and 0.05 off gives a 3x hysteresis gap. 0.70 for the deeper park means the
+background still fills most of its E-core time after getting it, which is when giving
+it more of the machine can help. The frame guard exists because the same measurement
+shows the deeper park costs frame time (game scene 1% low 7.96 ms against 6.22 ms, 28%
+worse): it is kept only where frames hold. These values come from task counts and a
+noisy debug run, not from an exclusive release run; the phased benchmark prints the
+controller's utilization per phase so they can be tuned.
+
+### Parking and hints
+
+Parking blocks a compute worker in a park task on a condvar, so it takes no work
+until released; bevy has no API to stop a worker, and `SuspendThread` would freeze a
+worker holding a lock. Park tasks that land on a thread other than a registered
+compute worker (bevy lets the thread waiting in a `scope` run pool tasks) leave at
+once and are respawned at the next sample. Throughput releases every parked worker,
+as does `engine_cpu::suspend_adaptive` (called by `Runtime::stop`). A task a parked
+worker had queued with `spawn_local` waits until release; work-stealing moves
+everything else. At least one compute worker is never parked.
+
+Optional ideal-CPU hints (off by default) give each active worker a preferred logical
+CPU, round-robin over its profile's set: compute over the P set, background over the
+E set (throughput: every allowed CPU, background from the highest id down), parked
+workers skipped, refreshed on every switch and sample. Windows uses
+`SetThreadIdealProcessorEx`, a hint only; Linux and macOS have no such hint, so
+nothing changes there (logged). Hard one-thread-per-core pins are not used:
+`physical` measured 27-30 ms 1% lows against about 6 ms for set restriction.
+
+Switches, read once at start-up (environment):
+
+- `ENGINE_CPU_PARKING`: `0`, `off` or `false` turns parking off (paced profiles then
+  only restrict; no paced-deep). Default on.
+- `ENGINE_CPU_IDEAL_CPU`: `1`, `on` or `true` turns ideal-CPU hints on. Default off.
+
+`engine_cpu::AdaptiveConfig` holds every threshold.
+
+### Wiring and per-OS
+
+Pool threads register at spawn (bevy's `on_thread_spawn`) with a handle usable from
+another thread: on Windows a duplicated real thread handle (CPU Sets, group affinity
+as fallback, `GetThreadTimes`, ideal processor); on Linux the kernel thread id
+(`sched_setaffinity(tid)`, CPU time from `/proc/self/task/<tid>/schedstat`). macOS and
+other platforms have no thread affinity, so `auto` is `all` there and no controller
+runs. `Runtime::tick` calls `engine_cpu::frame_tick` each frame, which records the
+frame time and samples once a second, and publishes the state as the
+`ThreadAffinityStatus` resource (profile, switch count, parked workers, background
+utilization); `engine_cpu::adaptive_status` reads it anywhere. The controller is
+process-global like the pools: `Runtime::stop` suspends it (throughput, nothing
+parked) and the next `Runtime::start` resumes it. Explicit modes (`all`,
+`performance`, `efficiency`, `physical`, `count(n)`) are never adaptive.
 
 Dedicated threads (audio, decoders, acoustics, ML) keep their own placement;
 `engine_cpu::pin_current_thread` and `restrict_current_thread` are there for a later
@@ -146,6 +259,18 @@ the environment variables).
 
 ```text
 cargo test --release -p engine-cpu --test frame_bench -- --ignored --nocapture bench_modes
+```
+
+Phased benchmark for adaptive `auto`: `crates/engine-cpu/tests/phased_bench.rs`
+alternates `compute` and `game` phases (5 s each by default) and reports each phase's
+frame mean and 1% low, background tasks and the profile, switch count and parked
+workers at its end, for `auto`, `auto-noparking` and `all` by default (`auto-ideal`
+adds hints; see its module documentation for the environment variables). With the
+5 s off-hold a 5 s `compute` phase ends about when the controller returns to
+throughput; `ENGINE_CPU_BENCH_PHASE_SECS=10` shows both profiles within a phase.
+
+```text
+cargo test --release -p engine-cpu --test phased_bench -- --ignored --nocapture bench_phased
 ```
 
 Results: to be recorded from an idle machine under an exclusive hardware lease
