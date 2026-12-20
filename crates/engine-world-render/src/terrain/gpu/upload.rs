@@ -312,10 +312,10 @@ fn bind_group(
 
 /// The LOD layout of `item`, or why its settings do not fit the heightfield.
 pub(super) fn lod_layout(item: &TerrainRenderItem) -> Result<LodLayout, WorldRenderError> {
-    LodLayout::for_heightfield(&item.field, &item.lod).map_err(|source| {
+    LodLayout::for_heightfield(&item.field, &item.lod).map_err(|reason| {
         WorldRenderError::TerrainLod {
             id: item.id.clone(),
-            source,
+            reason,
         }
     })
 }

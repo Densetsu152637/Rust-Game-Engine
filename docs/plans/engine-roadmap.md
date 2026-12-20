@@ -206,7 +206,7 @@ blocked (reason) | owner-deferred`.
 | std-render-pipeline-passes | pending | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/builtin/mesh.rs`, `src/post/gpu.rs` and their new submodules |  |
 | std-render-pipeline-passes-lighting | pending | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/lighting.rs`, `src/particles/mod.rs` and their new submodules |  |
 | std-render-shaders | pending | std-render-pipeline-passes-lighting | unassigned | `crates/engine-render-pipeline/src/wgsl/*.wgsl`, `src/sprite_lighting/*.wgsl`, `src/shader.rs`, inline WGSL in `src/particles/`, shader validation tests |  |
-| std-render-pipeline-lints | pending | std-render-pipeline-frame-moves, std-render-pipeline-passes, std-render-pipeline-passes-lighting, std-render-shaders | unassigned | `crates/engine-render-pipeline/` (docs, panics, `src/lib.rs` deny marker, remaining oversize files such as `atmosphere/`) |  |
+| std-render-pipeline-lints | pending | std-render-pipeline-frame-moves, std-render-pipeline-passes, std-render-pipeline-passes-lighting, std-render-shaders, std-render-world | unassigned | `crates/engine-render-pipeline/` (docs, panics, `src/lib.rs` deny marker, remaining oversize files such as `atmosphere/`), `crates/engine-world-render/src/lib.rs` (deny marker order) and the world-render `PipelineFeature` impl signatures |  |
 | std-render-base | pending | std-foundations-core | unassigned | `crates/engine-render/`, `crates/engine-render-wgpu/` | |
 | std-render-rt | pending | std-foundations-core | unassigned | `crates/engine-render-rt/` | |
 | std-render-post-hiz | pending | std-foundations-core | unassigned | `crates/engine-render-post-effects/`, `crates/engine-render-hiz/` | |
@@ -486,6 +486,7 @@ graph TD
   std-render-pipeline-passes --> std-render-pipeline-lints
   std-render-pipeline-passes-lighting --> std-render-pipeline-lints
   std-render-shaders --> std-render-pipeline-lints
+  std-render-world --> std-render-pipeline-lints
   engine-facade --> ci-all-platforms
   engine-facade --> steam-core
   thread-affinity --> simd-baseline
@@ -983,11 +984,18 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   `std-render-shaders` writes `src/shader.rs` and inline WGSL in `src/particles/`, files
   this node owns, so it follows that node too; outside dependents of this node therefore
   also wait for the WGSL deduplication.
+  It also follows `std-render-world`, which left `engine-world-render` typed-result
+  blocked on this chain: that crate lists `missing_docs` last in its step 6 deny line, so
+  it carries no migration marker. Once `PipelineFeature` compiles under
+  `engine_typed_result`, this node moves `missing_docs` first in
+  `crates/engine-world-render/src/lib.rs`, adjusts the world-render `PipelineFeature`
+  impls if the trait's result type changed, and runs
+  `RUSTFLAGS="-D warnings" bash scripts/ci/check-typed-result.sh`.
 - Acceptance checks: procedure steps 1-6 all pass for `engine-render-pipeline`;
   `cargo test --doc -p engine-render-pipeline --locked`;
   `cargo test -p engine-render-pipeline --locked`; `bash scripts/ci/check-typed-result.sh`
-  includes the crate; GPU suite with `--include-ignored --test-threads=1` on the RTX 5080
-  recorded.
+  includes the crate and `engine-world-render`; GPU suite with
+  `--include-ignored --test-threads=1` on the RTX 5080 recorded.
 - Outcome: pending.
 - Handoff notes: outside dependents that need "the render pipeline refactored" point
   here.
@@ -1049,7 +1057,12 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   GPU suites pass with `cargo test -p engine-world-render --locked -- --include-ignored
   --test-threads=1` on the RTX 5080 (local run, recorded).
 - Outcome: pending.
-- Handoff notes: none.
+- Handoff notes: typed-result blocked on `std-render-pipeline-errors`.
+  `PipelineFeature` returns `anyhow::Result`, so the crate's feature impls do not compile
+  under `engine_typed_result`. Per the step 6 rule the crate carries no migration
+  marker: its deny line keeps every lint but lists `missing_docs` last (root to approve
+  this variant over dropping the line). `std-render-pipeline-lints` owns restoring the
+  standard order and the typed-result check for this crate.
 
 ## Node std-render-ui-physics: UI and physics render standards
 

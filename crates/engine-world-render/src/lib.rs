@@ -28,12 +28,13 @@
 //! Failures reach callers as `engine_core::Result`, the error type of the render extension
 //! API; the crate's own failures are [`WorldRenderError`] values inside it.
 //
-// Step 6 lints of the per-crate standards procedure (docs/coding-standards.md). They are
-// listed with `missing_docs` last on purpose: a deny list that opens with `missing_docs` is
-// the typed-result migration marker (scripts/ci/check-typed-result.sh), and this crate
-// cannot compile under `engine_typed_result` until `std-render-pipeline-errors` gives
-// `PipelineFeature` a typed error, because its feature impls must return the trait's
-// untyped result. Restore the standard order in that node.
+// Step 6 lints of the per-crate standards procedure (docs/coding-standards.md). This crate
+// is typed-result blocked on `std-render-pipeline-errors` (docs/plans/engine-roadmap.md):
+// `PipelineFeature` returns an untyped result, so the feature impls here do not compile
+// under `engine_typed_result`. Until then the migration marker of
+// scripts/ci/check-typed-result.sh (a deny list that opens with `missing_docs`) stays out
+// and `missing_docs` is listed last. Node `std-render-pipeline-lints` owns moving it
+// first once the trait compiles under both aliases.
 #![deny(
     clippy::missing_errors_doc,
     clippy::missing_panics_doc,
