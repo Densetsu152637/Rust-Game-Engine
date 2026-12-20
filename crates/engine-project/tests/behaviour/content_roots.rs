@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::Command,
 };
 
 /// A directory that plays the declared parent (Steam's `workshop/content/<app>`).
@@ -97,7 +96,7 @@ fn link(target: &Path, at: &Path, dir: bool) -> bool {
         if made {
             return true;
         }
-        dir && Command::new("cmd")
+        dir && std::process::Command::new("cmd")
             .args(["/C", "mklink", "/J"])
             .arg(at)
             .arg(target)
