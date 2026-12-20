@@ -248,5 +248,8 @@ mod bevy_context_ext_escape_hatch {
         let wrapped: std::result::Result<u32, BevyError> = failing.context("outer");
         let error = wrapped.unwrap_err();
         assert!(format!("{error}").contains("outer"));
+        // The rest of the prelude stays usable beside the explicit bevy import.
+        let engine = Error::msg("still in scope");
+        assert_eq!(engine.to_string(), "still in scope");
     }
 }
