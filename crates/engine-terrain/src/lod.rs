@@ -203,8 +203,9 @@ impl LodLayout {
     ///
     /// # Errors
     ///
-    /// The [`LodSettings::validate`] errors, and `terrain.size` for fewer than two columns
-    /// or rows or a non-positive or non-finite spacing.
+    /// The [`LodSettings::validate`] errors, `terrain.size` for fewer than two columns or
+    /// rows or a non-positive or non-finite spacing, and `terrain.lod.budget` when the root
+    /// nodes exceed `settings.max_nodes`.
     pub fn new(columns: u32, rows: u32, spacing: f32, settings: &LodSettings) -> Result<Self> {
         settings.validate()?;
         if columns < 2 || rows < 2 || !(spacing.is_finite() && spacing > 0.0) {
@@ -491,7 +492,14 @@ mod tests {
             max_nodes: 4,
             ..s
         };
-        assert!(LodLayout::new(257, 257, 1.0, &tiny).is_err());
+        assert_eq!(
+            LodLayout::new(257, 257, 1.0, &tiny).unwrap_err().code,
+            "terrain.lod.budget"
+        );
+        assert_eq!(
+            LodLayout::new(1, 257, 1.0, &s).unwrap_err().code,
+            "terrain.size"
+        );
         assert!(
             LodSettings {
                 lod_distance: 2.5,

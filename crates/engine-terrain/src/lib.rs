@@ -16,6 +16,21 @@
 //!
 //! See docs/terrain.md for the formats and how `engine-project` renders, collides and
 //! edits terrain.
+//!
+//! ```
+//! use engine_terrain::{Brush, Heightfield, SculptOp, sculpt};
+//!
+//! # fn main() -> engine_terrain::Result<()> {
+//! // A flat 33 x 33 grid with 1 m spacing, raised by 2 m at its centre.
+//! let mut field = Heightfield::new(33, 33, 1.0)?;
+//! let brush = Brush { strength: 2.0, ..Brush::new([16.0, 16.0], 4.0) };
+//! let report = sculpt(&mut field, &brush, SculptOp::Raise)?;
+//! assert!(report.region.is_some() && report.changed > 0);
+//! assert!((field.height_at(16.0, 16.0) - 2.0).abs() < 1e-4);
+//! assert_eq!(field.height_at(0.0, 0.0), 0.0);
+//! # Ok(())
+//! # }
+//! ```
 #![deny(
     missing_docs,
     clippy::missing_errors_doc,

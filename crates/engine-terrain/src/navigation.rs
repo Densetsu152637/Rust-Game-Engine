@@ -58,7 +58,8 @@ pub struct NavSoup {
 ///
 /// # Errors
 ///
-/// `terrain.navigation.invalid` for out-of-range options.
+/// `terrain.navigation.invalid` for out-of-range options, and `terrain.navigation.capacity`
+/// when the bake would exceed [`MAX_NAV_CELLS`] cells.
 pub fn navigation_soup(field: &Heightfield, options: &NavInputOptions) -> Result<NavSoup> {
     let c = options.cell_size;
     if !(c.is_finite() && (0.01..=100.0).contains(&c)) {
@@ -192,6 +193,17 @@ mod tests {
             cell_size: 0.1,
             ..options
         };
-        assert!(navigation_soup(&f, &fine).is_err());
+        assert_eq!(
+            navigation_soup(&f, &fine).unwrap_err().code,
+            "terrain.navigation.capacity"
+        );
+        let coarse = NavInputOptions {
+            cell_size: 1000.0,
+            ..options
+        };
+        assert_eq!(
+            navigation_soup(&f, &coarse).unwrap_err().code,
+            "terrain.navigation.invalid"
+        );
     }
 }

@@ -15,6 +15,23 @@
 //! * [`asset`]: the `.foliage` file.
 //!
 //! See docs/world-foliage.md for how `engine-project` and `engine-world-render` use it.
+//!
+//! ```
+//! use engine_foliage::{FoliageType, ScatterParams, scatter};
+//! use engine_pcg::{Aabb, FlatSurface};
+//!
+//! # fn main() -> engine_foliage::Result<()> {
+//! // Scatter grass over a flat 64 m square; the same seed gives the same instances.
+//! let grass = FoliageType::new("grass", "meshes/grass.mesh");
+//! let ground = FlatSurface::new(0.0);
+//! let params = ScatterParams::new(7, Aabb::new([0.0, -10.0, 0.0], [64.0, 10.0, 64.0]));
+//! let first = scatter(&[grass.clone()], &ground, &params)?;
+//! let again = scatter(&[grass], &ground, &params)?;
+//! assert!(!first.field.is_empty());
+//! assert_eq!(first.field.len(), again.field.len());
+//! # Ok(())
+//! # }
+//! ```
 #![deny(
     missing_docs,
     clippy::missing_errors_doc,
