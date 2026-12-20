@@ -4,7 +4,6 @@ use crate::{
     plan::{Pin, Qos},
     topology::{CoreSet, Platform},
 };
-use gdt_cpus::{AffinityMask, ThreadPriority};
 use std::fmt;
 
 /// How a restriction reached the OS.
@@ -29,10 +28,10 @@ pub struct PinError {
 }
 
 impl PinError {
-    fn from_gdt(error: gdt_cpus::Error) -> Self {
+    pub(crate) fn new(message: String, unsupported: bool) -> Self {
         Self {
-            unsupported: matches!(error, gdt_cpus::Error::Unsupported(_)),
-            message: error.to_string(),
+            message,
+            unsupported,
         }
     }
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -57,17 +56,13 @@ impl fmt::Display for PinError {
 
 impl std::error::Error for PinError {}
 
-fn mask(set: &CoreSet) -> AffinityMask {
-    AffinityMask::from_cores(set.ids())
-}
-
 /// Pin the calling thread to one logical CPU (hard affinity).
 ///
 /// # Errors
 ///
 /// Fails when the OS rejects the id or has no thread affinity (macOS).
 pub fn pin_current_thread(id: usize) -> Result<Mechanism, PinError> {
-    gdt_cpus::pin_thread_to_core(id).map_err(PinError::from_gdt)?;
+    crate::backend::pin_to_core(id)?;
     Ok(hard_mechanism())
 }
 
@@ -79,7 +74,7 @@ pub fn pin_current_thread(id: usize) -> Result<Mechanism, PinError> {
 ///
 /// Fails when the set is empty, the OS rejects it, or there is no affinity (macOS).
 pub fn restrict_current_thread(set: &CoreSet) -> Result<Mechanism, PinError> {
-    if cfg!(windows) && gdt_cpus::set_thread_soft_affinity(&mask(set)).is_ok() {
+    if cfg!(windows) && crate::backend::soft_restrict(set).is_ok() {
         return Ok(Mechanism::CpuSets);
     }
     restrict_current_thread_hard(set)
@@ -94,7 +89,7 @@ pub fn restrict_current_thread(set: &CoreSet) -> Result<Mechanism, PinError> {
 /// Fails when the set is empty, the OS rejects it, or there is no affinity (macOS).
 pub fn restrict_current_thread_hard(set: &CoreSet) -> Result<Mechanism, PinError> {
     let (_, within) = largest_group(set);
-    gdt_cpus::set_thread_affinity(&mask(&within)).map_err(PinError::from_gdt)?;
+    crate::backend::hard_restrict(&within)?;
     Ok(hard_mechanism())
 }
 
@@ -145,11 +140,7 @@ pub fn apply_qos(qos: Qos) {
     if Platform::host() != Platform::MacOs {
         return;
     }
-    let priority = match qos {
-        Qos::Interactive => ThreadPriority::Highest,
-        Qos::Utility => ThreadPriority::Lowest,
-    };
-    if let Err(error) = gdt_cpus::set_thread_priority(priority) {
+    if let Err(error) = crate::backend::set_qos(qos) {
         tracing::warn!("thread QoS {qos:?} not applied: {error}");
     }
 }
@@ -166,8 +157,7 @@ pub fn current_thread_affinity() -> Result<CoreSet, PinError> {
     }
     #[cfg(not(windows))]
     {
-        let mask = gdt_cpus::current_affinity().map_err(PinError::from_gdt)?;
-        Ok(CoreSet::new(mask.iter()))
+        crate::backend::current_affinity()
     }
 }
 

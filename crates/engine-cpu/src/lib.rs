@@ -8,6 +8,7 @@
 
 mod adaptive;
 mod auto;
+mod backend;
 mod detect;
 mod explicit;
 mod mode;

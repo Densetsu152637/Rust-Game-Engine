@@ -261,6 +261,11 @@ change that binds them.
   hard affinity: pinning is skipped with a warning and only the thread counts apply,
   plus quality-of-service classes (user-interactive for P-confined pools, utility for
   E-confined pools).
+- **Intel macOS** (`x86_64-apple-darwin`, the Intel slice of the universal app
+  bundle): `gdt-cpus` does not build for it, so `engine-cpu` has no topology backend
+  there. Detection fails with that reason (logged as a warning) and every mode runs as
+  `all`: bevy default pools, nothing pinned, no quality-of-service classes. Thread
+  counts from explicit modes do not apply on Intel Macs.
 
 ## Measurements
 

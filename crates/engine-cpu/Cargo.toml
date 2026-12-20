@@ -9,12 +9,16 @@ description = "CPU topology detection, thread pinning and thread-affinity plans 
 
 [dependencies]
 bevy_tasks.workspace = true
+serde = { version = "1", features = ["derive"] }
+tracing.workspace = true
+
+[target.'cfg(not(all(target_os = "macos", target_arch = "x86_64")))'.dependencies]
 # Topology (logical to physical map, P/E core class, Windows processor groups) and
 # hard thread affinity (SetThreadGroupAffinity, sched_setaffinity) behind a safe
 # API (MIT OR Apache-2.0). Default `rtkit` feature off: no Linux D-Bus priority broker.
+# It refuses to build for Intel macOS (compile_error!), which the universal macOS
+# bundle needs: there src/backend.rs reports no topology and `auto` is `all`.
 gdt-cpus = { version = "=0.2606.1", default-features = false }
-serde = { version = "1", features = ["derive"] }
-tracing.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # Process affinity mask (GetProcessAffinityMask, GetProcessGroupAffinity), the calling

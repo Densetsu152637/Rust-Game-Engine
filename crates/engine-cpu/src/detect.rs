@@ -1,7 +1,8 @@
 //! Host detection: the CPU topology and the CPUs this process may use.
 
-use crate::topology::{CoreClass, CoreSet, LogicalCpu, Platform, Topology};
-use gdt_cpus::{CoreKind, CpuInfo, Lp};
+#[cfg(any(test, target_os = "linux"))]
+use crate::topology::{CoreClass, LogicalCpu};
+use crate::topology::{CoreSet, Platform, Topology};
 use std::fmt;
 
 /// Host topology detection failed.
@@ -22,33 +23,13 @@ impl std::error::Error for DetectError {}
 ///
 /// # Errors
 ///
-/// Fails when the OS interfaces cannot be read or report no CPUs.
+/// Fails when the OS interfaces cannot be read or report no CPUs, and always on
+/// Intel macOS, which has no topology backend (start-up then applies `all`).
 pub fn detect_topology() -> Result<Topology, DetectError> {
-    let info = CpuInfo::detect().map_err(|error| DetectError(error.to_string()))?;
-    let l3_sizes = info
-        .l3_domains
-        .iter()
-        .map(|domain| domain.size_bytes)
-        .collect();
-    let cpus: Vec<LogicalCpu> = info.lps.iter().map(logical_cpu).collect();
+    let (cpus, l3_sizes) = crate::backend::detect().map_err(DetectError)?;
     #[cfg(target_os = "linux")]
     let cpus = linux_hybrid_classes(cpus);
     Topology::new(Platform::host(), cpus, l3_sizes).map_err(|error| DetectError(error.to_string()))
-}
-
-fn logical_cpu(lp: &Lp) -> LogicalCpu {
-    LogicalCpu {
-        id: usize::from(lp.os_id),
-        core: usize::from(lp.core),
-        // `Unknown` only appears on mixed machines the library could not rank;
-        // treating it as a performance core keeps it usable by every mode.
-        class: match lp.kind {
-            CoreKind::Efficiency | CoreKind::LpEfficiency => CoreClass::Efficiency,
-            _ => CoreClass::Performance,
-        },
-        smt_index: lp.smt_index,
-        l3: (lp.l3_domain != Lp::NO_L3).then_some(usize::from(lp.l3_domain)),
-    }
 }
 
 /// Linux Intel hybrids expose neither `topology/core_type` nor `cpu_capacity`, which
