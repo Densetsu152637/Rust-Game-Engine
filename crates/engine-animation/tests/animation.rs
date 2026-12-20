@@ -149,6 +149,33 @@ fn skeleton_hierarchy_and_skinning_deform_geometry() {
     );
 }
 #[test]
+fn non_finite_global_and_skin_matrices_report_overflow() {
+    let skeleton = Skeleton::new(
+        vec![None, Some(0)],
+        vec![Mat4::IDENTITY, Mat4::from_translation(Vec3::X * f32::MAX)],
+        vec![LocalPose::default(); 2],
+    )
+    .unwrap();
+    // Each local pose is finite, so validation passes; their composition is not.
+    let huge = LocalPose {
+        translation: Vec3::X * f32::MAX,
+        ..Default::default()
+    };
+    assert!(matches!(
+        skeleton.global_matrices(&[huge; 2]),
+        Err(Error::Overflow(_))
+    ));
+    assert!(matches!(
+        skeleton.skin_matrices(&[huge; 2]),
+        Err(Error::Overflow(_))
+    ));
+    // Finite globals whose product with a finite inverse bind matrix is not.
+    assert!(matches!(
+        skeleton.skin_matrices(&[huge, LocalPose::default()]),
+        Err(Error::Overflow(_))
+    ));
+}
+#[test]
 fn malformed_keys_skeletons_and_weights_are_rejected() {
     assert!(VectorTrack::new(vec![0., 0.], vec![Vec3::ZERO; 2], Interpolation::Linear).is_err());
     assert!(

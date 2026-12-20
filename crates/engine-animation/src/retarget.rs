@@ -198,8 +198,8 @@ impl RetargetMap {
     /// The errors of [`RetargetDefinition::validate`], and [`Error::Invalid`] when an
     /// index is outside its rig, a mapped ancestry has non-uniform or singular scale, the
     /// mapped ancestor topology differs between rigs, a mapped rest segment is degenerate
-    /// or the root pair is not topmost; [`Error::Overflow`] when a root parent matrix
-    /// cannot be inverted.
+    /// or the root pair is not topmost; [`Error::Overflow`] when a rig's global matrix
+    /// becomes non-finite or a root parent matrix cannot be inverted.
     pub fn new(
         source: Arc<Skeleton>,
         target: Arc<Skeleton>,
