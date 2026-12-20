@@ -8,11 +8,15 @@ use std::collections::BTreeMap;
 /// Axis-aligned box in local space.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Aabb {
+    /// Minimum corner.
     pub min: Vec3,
+    /// Maximum corner.
     pub max: Vec3,
 }
 
 impl Aabb {
+    /// A box from its minimum and maximum corners.
+    #[must_use]
     pub fn new(min: [f32; 3], max: [f32; 3]) -> Self {
         Self {
             min: Vec3::from(min),
@@ -20,12 +24,15 @@ impl Aabb {
         }
     }
     /// A box so large it never clips (used for unbounded flat ground).
+    #[must_use]
     pub fn unbounded() -> Self {
         Self::new([-1.0e9; 3], [1.0e9; 3])
     }
+    /// Extent along each axis.
     pub fn size(&self) -> Vec3 {
         self.max - self.min
     }
+    /// `true` when `p` lies inside or on the boundary.
     pub fn contains(&self, p: Vec3) -> bool {
         p.cmpge(self.min).all() && p.cmple(self.max).all()
     }
@@ -77,11 +84,15 @@ pub fn normal_from_heights(height: &dyn Fn(f32, f32) -> f32, x: f32, z: f32) -> 
 /// Horizontal ground at constant height.
 #[derive(Clone, Copy, Debug)]
 pub struct FlatSurface {
+    /// Ground height everywhere.
     pub height: f32,
+    /// Horizontal extent (unbounded by default).
     pub bounds: Aabb,
 }
 
 impl FlatSurface {
+    /// Unbounded flat ground at `height`.
+    #[must_use]
     pub fn new(height: f32) -> Self {
         Self {
             height,
@@ -112,6 +123,8 @@ pub struct FnSurface {
 }
 
 impl FnSurface {
+    /// A surface over `bounds` whose height at `(x, z)` is `height(x, z)`.
+    #[must_use]
     pub fn new(bounds: Aabb, height: impl Fn(f32, f32) -> f32 + Send + Sync + 'static) -> Self {
         Self {
             bounds,
@@ -120,6 +133,7 @@ impl FnSurface {
         }
     }
     /// Adds a paint layer whose weight is `weight(x, z)` clamped to `[0, 1]`.
+    #[must_use]
     pub fn with_layer(
         mut self,
         name: &str,
