@@ -1,21 +1,23 @@
 # Engine roadmap
 
-Last updated: 2026-12-20 (plan gate converged; standards-batch-0 merged), against `origin/main` `bb113e2` (branch heads checked:
-`feat/acoustics-cathedral` `61efd64`, PR #15 merged as `bb113e2`).
-Plan owner: Claude root (single writer). This document replaces
+Revision: 2026-12-20, node-per-PR migration (doctrine 0.12), plan PR #23 (branch
+`refactor/std-foundations`), against `origin/main` `6e9859b` (contains PRs #15-#19 and #21).
+Plan owner: Claude root (single writer). This document replaced
 `docs/pending-features-plan.md`, `docs/platform-and-steam-plan.md`,
 `docs/advanced-engine-plan.md` and `docs/engine-expansion-plan.md`; their full text is in
-Git history (last revision `bf2a9da`).
+Git history (last revision `bf2a9da`). The pre-migration roadmap (one node per work
+package) is in Git history at `ece2648`.
 
 ## Goals
 
 Each goal is true or false; the named check decides it.
 
-1. **Roadmap integrity.** The node table is acyclic, every Depends-on ID exists, every
-   node has exactly one body, the Mermaid edges equal the table edges and the Mermaid
-   `class` lines match the table statuses. Check:
-   `python docs/plans/check_roadmap.py docs/plans/engine-roadmap.md` prints `OK` and
-   `python docs/plans/check_roadmap.py --self-test docs/plans/engine-roadmap.md` prints `SELF-TEST OK`.
+1. **Roadmap integrity.** The node table has the columns ID, Status, Depends on, Owner,
+   Paths and PR; it is acyclic; every Depends-on ID is a node; every node has exactly one
+   body; the Mermaid edges and classes match the table; groups and aliases resolve.
+   Check: `python docs/plans/check_roadmap.py docs/plans/engine-roadmap.md` prints `OK`
+   and `python docs/plans/check_roadmap.py --self-test docs/plans/engine-roadmap.md`
+   prints `SELF-TEST OK`.
 2. **Platform and Steam plan closed.** Node `platform-closeout` is done: no Linux or macOS
    build-or-test claim is marked unverified. Check:
    `grep -n -i "unverified" README.md docs/platforms.md docs/desktop-packaging.md`
@@ -24,12 +26,15 @@ Each goal is true or false; the named check decides it.
    `acoustics-sweep` are done. Check on `main`:
    `cargo test -p engine-audio --test acoustic_comb --locked` and
    `cargo test -p engine-acoustics --test sweep --locked` pass.
-4. **Coding standards met.** Every `std-*` node is done. Check:
-   `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` passes
-   and both of these print nothing:
+4. **Coding standards met.** Every `std-*` node is done (groups `std-foundations`,
+   `std-render`, `std-desktop-tooling`, `std-simulation`, `std-audio`,
+   `std-network-platform`, `std-perf` and nodes `std-project-split*`,
+   `std-errors-contract`). Check:
+   `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`
+   passes and both of these print nothing:
    `for f in crates/*/src/lib.rs; do rg -U -q 'deny\(\s*missing_docs' "$f" || echo "$f"; done`
-   (every library root carries the deny attributes listed in
-   [std-foundations](#node-std-foundations-standards-batch-3f-foundations-template)) and
+   (every library root carries the deny attributes of step 6 of the
+   [standards procedure](#standards-procedure)) and
    `cargo tree -e normal -i anyhow --workspace --depth 1 --locked | grep -oE 'engine[a-z-]* v0' | grep -vE '^engine-(desktop|tooling) v0'`
    (no workspace crate other than the tooling binary and the desktop runner depends on
    `anyhow`; external crates such as `tract-core` are ignored by the filter).
@@ -42,9 +47,10 @@ Each goal is true or false; the named check decides it.
 ## Scope and non-goals
 
 - In scope: every open item from the four replaced plans and from the coding-standards
-  audit (findings F1-F14), the in-flight acoustics and standards branches, and the
-  optional editor launcher. Done work from those plans is kept as coarse done nodes with
-  merge SHAs as evidence.
+  audit (findings F1-F14), the in-flight standards and thread-affinity branches, and the
+  optional editor launcher. Work done before the node-per-PR rule is kept as done nodes
+  (PR column `pre-rule` or the PR numbers) with merge SHAs as evidence; see group
+  `pre-rule-history`.
 - Not in scope: per-feature limits already documented in feature docs ("Limits",
   "Deferred" sections) that no plan scheduled; those docs stay authoritative for
   behaviour and limits. Add a node here only when a limit gets a concrete next step.
@@ -55,6 +61,11 @@ Each goal is true or false; the named check decides it.
 
 ## Assumptions
 
+- Node rule (doctrine 0.12): a node is one pull request (one branch, one implementer,
+  one critic gate, one PR), typically a few hundred to about 1,500 changed lines, with
+  boolean acceptance checks verifiable in that PR's CI. Sub-steps are a checklist in the
+  node body. Hardware-only checks (RTX 5080, macOS present, devices) are recorded in the
+  PR from a local run with the user present, like `hw-verification`.
 - Parallel implementers are allowed, each in its own worktree (user decision
   2026-12-20, replacing the 2026-11-02 one-implementer rule). Nodes without a path
   between them in the graph may run at the same time.
@@ -74,12 +85,18 @@ Each goal is true or false; the named check decides it.
   Paths column states.
 - Windows formatting uses `bash scripts/ci/fmt-check.sh` (`cargo fmt --all` hits
   os error 206).
+- Every render, simulation, audio and network crate uses its own `anyhow` dependency,
+  not `engine_core::Result` (`rg` count 0), so their typed `--lib` checks have no
+  cross-crate edges and they run in parallel after `std-foundations-core`. Only
+  `engine-desktop` (1 use), `engine-editor` (4) and `engine-tooling` (15) couple through
+  `engine_core::Result`, hence the edges `std-editor` -> `std-desktop-errors` and
+  `std-tooling` -> `std-desktop-errors`, `std-editor`.
 
 ## Relevant paths
 
 `crates/` (59 crates), `.github/workflows/{ci,release}.yml`, `scripts/ci/`,
 `Cargo.toml` (workspace lints and dependencies), `deny.toml`, `templates/game/`,
-`examples/`, `docs/`.
+`examples/`, `docs/`, `docs/plans/check_roadmap.py`.
 
 ## Related docs
 
@@ -91,64 +108,192 @@ Each goal is true or false; the named check decides it.
   point-in-time acceptance record of the 2026-10-24 baseline (`887848b`); it is a
   validation record, not a plan.
 - [Acoustics](../acoustics.md) and its [design record](../spatial-audio-design.md);
-  [DLSS](../dlss.md); [rendering architecture](../rendering-architecture.md).
-- [Coding standards](../coding-standards.md).
+  [DLSS](../dlss.md); [rendering architecture](../rendering-architecture.md);
+  [threading](../threading.md) (once `thread-affinity` merges).
+- [Coding standards](../coding-standards.md): wins on coding rules; this plan wins on
+  scheduling, ownership and acceptance checks. Its per-crate procedure section is
+  written only by node `std-foundations-core`, from the text below.
 
-## Nodes
+## Standards procedure
 
-| ID | Status | Depends on | Owner | Paths |
-| --- | --- | --- | --- | --- |
-| expansion-baseline | done | — | Codex root (historical) | workspace baseline, `examples/` |
-| advanced-engine | done | expansion-baseline | Codex/Claude roots (historical) | `crates/engine-render*`, `engine-navigation`, `engine-network`, `engine-acoustics*`, `engine-audio`, `engine-dlss` |
-| parity-wave | done | advanced-engine | Claude parity managers (historical) | `crates/engine-net-*`, `engine-online`, `engine-physics`, `engine-xpbd`, `engine-render-rt`, `engine-ai`, others |
-| world-suite | done | expansion-baseline | external World manager (historical) | `crates/engine-{tilemap,pcg,streaming,terrain,foliage,water,world-render}` |
-| ai-gameplay-scripting | done | parity-wave | Claude root | `crates/engine-{ai,gameplay,script,graph}` |
-| audio-anim-editor | done | parity-wave | Claude root | `crates/engine-{audio,animation,editor,editor-graph,editor-settings,sequencer,voice-audio}` |
-| platform-services | done | audio-anim-editor | Claude root | `crates/engine-{xr,ml,video,online}` |
-| render-round2 | done | world-suite, parity-wave | Claude root | `crates/engine-render-*`, `engine-material-graph`, `engine-mesh-lod`, `engine-world-render` |
-| pending-gate | done | world-suite, ai-gameplay-scripting, audio-anim-editor, platform-services, render-round2 | Claude root | workspace |
-| engine-facade | done | pending-gate | Claude root | `crates/engine`, `crates/engine-tooling/src/compiler/`, `templates/game/` |
-| ci-all-platforms | done | engine-facade | Claude root | `.github/workflows/ci.yml`, `scripts/ci/` |
-| platform-runtime | done | ci-all-platforms | Claude root | `crates/engine-project/src/persistence/`, `crates/engine-video/`, `crates/engine-tooling/src/runtime_entry.rs` |
-| packaging-release | done | platform-runtime | Claude root | `crates/engine-tooling/src/packaging/`, `.github/workflows/release.yml`, `scripts/package/` |
-| steam-core | done | engine-facade | Claude root | `crates/engine-steam/`, `crates/engine-project/src/persistence/` |
-| steam-net-lobbies | done | steam-core | Claude root | `crates/engine-steam/`, `crates/engine-network/` |
-| steam-input-workshop | done | steam-core | Claude root | `crates/engine-steam/`, `crates/engine-project/src/content_roots*` |
-| steam-packaging | done | steam-net-lobbies, steam-input-workshop, packaging-release | Claude root | `crates/engine`, `crates/engine-tooling/src/packaging/steam.rs`, `crates/engine-mcp/src/tools/` |
-| runtime-perf | done | pending-gate | Claude root | `crates/engine-project/src/runtime/`, `crates/engine-project/src/rendering3d.rs` |
-| acoustics-cathedral | done | advanced-engine, standards-batch-0 | Claude root (implementer leaf, fix round) | `crates/engine-audio` (incl. `README.md`), `crates/engine-acoustics` (incl. `Cargo.toml`, `README.md`), `crates/engine-acoustics-gpu`, `crates/engine-project/src/acoustics*`, `crates/engine-project/tests/acoustics.rs`, `crates/engine-mcp/src/tools/acoustics.rs`, `crates/engine-mcp/tests/acoustics.rs`, `docs/acoustics.md`, `docs/mcp.md`, `docs/spatial-audio-design.md` |
-| acoustics-sweep | done | acoustics-cathedral | Claude root (PR #21, merged 7849027) | `crates/engine-acoustics/tests/sweep.rs`, `docs/acoustics.md` |
-| standards-batch-0 | done | — | Claude root (PR #15) | `Cargo.toml`, `crates/*/Cargo.toml`, `deny.toml`, `.github/workflows/ci.yml`, `docs/coding-standards.md`, `docs/testing.md` |
-| std-errors-core | done | standards-batch-0 | Claude root (PR #19, merged 6e9859b) | `crates/engine-core/`, `Cargo.toml` `[workspace.dependencies]` (`thiserror`) and `[workspace.lints.rust]` (check-cfg for `engine_typed_result`), `scripts/ci/check-typed-result.sh` (new), `scripts/ci/check-anyhow-reexport.sh` (new), the typed-result job in `.github/workflows/ci.yml`, `docs/coding-standards.md` (errors section) |
-| std-foundations | in progress | std-errors-core | Claude root (branch `refactor/std-foundations`) | `crates/engine-{core,ecs,log,graph,material-graph,editor-graph,editor-settings,platform}`, `crates/engine`, `docs/coding-standards.md` (crate procedure section) |
-| std-project-split | pending | std-errors-core, acoustics-cathedral, thread-affinity | unassigned (architect, then lead) | `crates/engine-project/`, new split crates, `Cargo.toml` `[workspace] members` |
-| std-render | pending | std-foundations | unassigned | `crates/engine-render{,-pipeline,-rt,-wgpu,-post-effects,-hiz}`, `crates/engine-{world-render,ui-render,physics-render}` |
-| std-desktop-tooling | pending | std-foundations, std-project-split, acoustics-cathedral, thread-affinity, simd-baseline | unassigned | `crates/engine-{desktop,editor,tooling,mcp}` |
-| std-simulation | pending | std-foundations | unassigned | `crates/engine-{physics,xpbd,fluids,destruction,navigation,ai,gameplay,animation,pcg,terrain,foliage,water,tilemap,mesh-lod,ml,sequencer,script}` |
-| std-audio | pending | std-foundations, acoustics-sweep | unassigned | `crates/engine-{audio,acoustics,acoustics-gpu,voice-audio,video}` |
-| std-network-platform | pending | std-foundations | unassigned | `crates/engine-{network,net-nat,net-predict,net-quic,net-replication,net-voice,online,steam,locale,text,assets,streaming,xr,dlss}` |
-| std-errors-contract | pending | platform-closeout, std-foundations, std-render, std-desktop-tooling, std-simulation, std-audio, std-network-platform, std-project-split, render-pipelining, simd-baseline | unassigned | `crates/engine-core/` (alias, re-export, `engine_typed_result` cfg, expand bridge), `Cargo.toml` `[workspace.lints.rust]` (removes the `engine_typed_result` check-cfg), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample) |
-| std-perf | pending | std-render, std-project-split | unassigned | `benches/` in `crates/engine-render-pipeline` and in the crate that holds runtime extraction after the split; `Cargo.toml` `[profile.release]` |
-| platform-closeout | done | steam-packaging, packaging-release | Claude root (PR #17) | `README.md`, `docs/platforms.md`, `docs/building.md`, `docs/steam.md` |
-| macos-signing | blocked (no Apple Developer ID account or signing secrets) | platform-closeout, simd-baseline | user (account), then unassigned | `.github/workflows/release.yml`, `crates/engine-tooling/src/packaging/macos.rs`, `docs/desktop-packaging.md`, `docs/steam.md` |
-| hw-verification | pending | pending-gate, steam-input-workshop | user (devices), root records | `docs/hardware-verification.md` (new) |
-| editor-open-project | pending | std-desktop-tooling, std-project-split | unassigned (optional) | `crates/engine-editor/src/portable/`, `crates/engine-editor/src/lib.rs`, `crates/engine-editor/Cargo.toml`, `crates/engine-tooling/src/cli/editor.rs`, the user-data accessor in the project crate (`persistence`), `Cargo.toml` `[workspace.dependencies]` (`rfd`), `docs/editor.md`, `docs/portable-editor.md`, `docs/commands.md` |
-| thread-affinity | in progress | pending-gate | Claude root (implementer leaf) | new crate `crates/engine-cpu/` (topology, pinning, pool setup), `Cargo.toml` (members, `[workspace.dependencies]`), the pool set-up in the runtime construction under `crates/engine-project/src/runtime/` (the one choke point every host passes through), the `threads` field in the project manifest schema and in the player settings under `crates/engine-project/src/persistence/`, added lines in `[workspace.dependencies]` (`bevy_tasks`; a shared section, merged like `Cargo.lock`), `docs/threading.md` (new), `docs/coding-standards.md` (unsafe crate list, if a new FFI crate is needed) |
-| simd-baseline | pending | thread-affinity, std-errors-core | unassigned (user decision) | `.cargo/config.toml` (x86_64 targets), `templates/game/.cargo/config.toml` (new), `crates/engine-cpu/` (CPU check and baseline guard test), `crates/engine-tooling/src/compiler/` (rustflags on generated-runtime and packaging builds, CPU check in the generated `main`), the engine CLI `main` and the `engine-desktop` runner entry (CPU check call), `.github/workflows/ci.yml` (`-D warnings` out of `RUSTFLAGS`), `.github/workflows/release.yml`, `scripts/ci/check-typed-result.sh` and `scripts/ci/rustflags.sh` (new), `docs/building.md`, `docs/platforms.md`, `docs/desktop-packaging.md`, `docs/threading.md` |
-| render-pipelining | pending | std-foundations, std-render, std-desktop-tooling, std-project-split, thread-affinity | unassigned (user priority) | `crates/engine-core/src/app.rs` (tick lifecycle, render-world hand-off), `crates/engine-project/src/runtime/` (`retained.rs` `ExtractionDelta` consumer), `crates/engine-desktop/src/runner.rs`, `crates/engine-desktop/src/renderer/`, `crates/engine-desktop/src/pacing.rs`, `crates/engine-desktop/src/interpolation.rs`, `crates/engine-desktop/src/dlss.rs` (frame-generation hand-off), `crates/engine-cpu/` (render-thread placement), `docs/architecture.md`, `docs/rendering-architecture.md`, `docs/profiling.md`, `docs/threading.md` |
-| video-sprite-streams | pending | platform-services, std-project-split, std-render, std-audio | unassigned (coarse) | area: project video adapter, 2D sprite extraction, `crates/engine-video`, `docs/video.md` |
-| dlss-completion | pending | render-round2, std-render, std-desktop-tooling, std-network-platform, render-pipelining | unassigned (coarse) | area: `crates/engine-dlss`, `crates/engine-desktop/src/renderer/`, `crates/engine-render-rt` |
-| dlss5-neural | blocked (no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24) | dlss-completion | user (access) | area: `crates/engine-dlss` |
-| render-lightmap-baker | pending | render-round2, std-render, std-desktop-tooling, std-project-split | unassigned (coarse) | area: new baker crate or `crates/engine-tooling`, `crates/engine-render-pipeline`, project asset and UV2 import, `docs/rendering-lights.md` |
-| render-effects-followups | pending | render-round2, std-render, std-project-split, std-desktop-tooling, render-pipelining | unassigned (coarse) | area: `crates/engine-render-pipeline` (atmosphere, fog, clouds, particles, decals), project authoring (`particles.rs`, schema components, `runtime/render3d.rs`), `crates/engine-desktop/src/renderer/` (atmosphere, decals), `docs/rendering-{atmosphere,fog,clouds,particles,decals}.md` |
+The per-crate procedure every `std-*` PR node applies to the crates it owns (written by
+the old `std-foundations` node; `std-foundations-core` copies it into
+`docs/coding-standards.md`). Each step has a boolean check; "procedure steps 1-6" in a
+node's acceptance checks means these, run for each crate the node owns.
+
+1. Errors (F1): replace `anyhow` in the crate's public API and internals with a
+   `thiserror` enum (or `engine_core::Error` where the crate only forwards), drop
+   `anyhow` from `[dependencies]`. Rule: code that returns `engine_core::Result`
+   must compile under both aliases (use `?`, `engine_core::Context` and
+   `Error::msg`, never `anyhow!`/`bail!`; `Err(Error::msg(..))?` (not `.into()`, which
+   trips `clippy::useless_conversion` under `engine_typed_result`) and a plain
+   `?` work under both through the bridge's `From<Error> for anyhow::Error`). One
+   residual: `.context(..)` on a `Result<T, anyhow::Error>` (engine-core's own
+   default-alias results) needs `.map_err(IntoStdError::into_std).context(..)`. The rule
+   covers the whole crate directory, not only `src`: tests, benches, examples and
+   game-source string fixtures that are compiled at runtime (for example the
+   `configure` fixtures in `engine-tooling` tests) return `engine_core::Result` using
+   only `?`, `Error::msg` and `Context`, because nothing type-checks them under the
+   typed alias before the contract step.
+   Check: `cargo tree -e normal -i anyhow -p <crate> --depth 1 --locked` does not list
+   the crate, `rg -n "anyhow" crates/<crate>/src` prints nothing (for a crate that
+   keeps `anyhow`, such as `engine-tooling`, only its own dependency, never the
+   re-export), `bash scripts/ci/check-anyhow-reexport.sh crates/<crate>` passes (src,
+   tests, benches, examples, READMEs and string fixtures), and once step 6 marks the
+   crate, `bash scripts/ci/check-typed-result.sh` passes (it then includes the crate).
+   Exempt until `std-errors-contract`: `engine-core` (keeps the re-export,
+   `Error::from_anyhow`, the `IntoStdError for anyhow::Error` impl,
+   `From<Error> for anyhow::Error`, the default arm of `lift` and the default `Result`
+   alias; its internals already moved in `std-errors-core`) and `engine` (re-exports
+   `engine_core::anyhow` in `crates/engine/src/lib.rs`); those two crates do steps 2-6
+   in `std-foundations-core` and step 1 in the contract node.
+2. Docs (F4, F10): every public item documented with `# Errors`/`# Panics`; runnable
+   doctests for entry types such as `EngineApp`. Check: step 6's clippy and
+   `cargo test --doc -p <crate> --locked`.
+3. Panics (F8): no `unwrap`/`expect` outside tests unless the invariant is
+   documented on the same line. Check: step 6.
+4. Types (F7, F8b): `#[must_use]` on builders and handles; `#[non_exhaustive]` on
+   growing public enums such as `Stage` and `AppState` (breaking, approved for
+   v0.2.0); options structs instead of more than 6 parameters or bool flags.
+   Check: `rg -n "allow\(clippy::too_many_arguments\)" crates/<crate>` prints nothing.
+5. Size (F2): no non-test file over 800 lines, no function over 100. Check:
+   `find crates/<crate>/src -name '*.rs' | xargs wc -l | awk '$1 > 800 && $2 != "total"'`
+   prints nothing, and step 6 with `clippy::too_many_lines`.
+6. Lints: add to the crate root
+   `#![deny(missing_docs, clippy::missing_errors_doc, clippy::missing_panics_doc,
+   clippy::unwrap_used, clippy::expect_used, clippy::too_many_lines)]` with
+   `#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]`
+   (crate-root attributes, because a crate with `[lints] workspace = true` cannot add
+   its own lint table). Check:
+   `cargo clippy -p <crate> --all-targets --all-features --locked -- -D warnings`
+   and `rg -U -q 'deny\(\s*missing_docs' crates/<crate>/src/lib.rs` (multiline, because
+   rustfmt puts each lint of the long list on its own line).
+
+Every `std-*` PR node records its per-crate status (steps passed, exceptions) in its own
+Outcome, not in the standards doc, to avoid parallel edits of one file.
+
+## Node table
+
+Single authoritative store for status, edges and PRs; node bodies below do not repeat
+them. Status: `pending | in progress (draft PR open) | in review | done (merged) |
+blocked (reason) | owner-deferred`.
+
+| ID | Status | Depends on | Owner | Paths | PR |
+| --- | --- | --- | --- | --- | --- |
+| std-foundations-leaves | in progress | std-errors-core | Claude root (implementer leaf) | `crates/engine-ecs/`, `crates/engine-log/`, `crates/engine-platform/`, `crates/engine-editor-settings/` | draft to open (branch `refactor/std-foundations-leaves`) |
+| std-foundations-graph | in progress | std-errors-core | Claude root (implementer leaf) | `crates/engine-graph/`, `crates/engine-material-graph/`, `crates/engine-editor-graph/`, `crates/engine-ai/src/blackboard.rs` (one `_` arm in `BbValue::from_json` only) | draft to open (branch `refactor/std-foundations-graph`) |
+| std-foundations-core | in progress | std-errors-core | Claude root (implementer leaf) | `crates/engine-core/`, `crates/engine/` (`src/lib.rs` deny marker and doctest), `docs/coding-standards.md` (crate procedure section; only this node edits it) | draft to open (branch `refactor/std-foundations-core`) |
+| std-project-split-decision | pending | std-errors-core | unassigned (architect) | `docs/decisions/` (new decision record), `docs/architecture.md` (crate layout section) | |
+| std-project-split | pending | std-project-split-decision, std-foundations-core, acoustics-cathedral, thread-affinity | unassigned (lead; unrefined placeholder) | `crates/engine-project/`, new split crates, `Cargo.toml` `[workspace] members` | |
+| std-render-pipeline-errors | pending | std-foundations-core | unassigned | `crates/engine-render-pipeline/` (`Cargo.toml`, new `src/error.rs`, `anyhow` call sites across `src/`) | |
+| std-render-pipeline-frame | pending | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/pipeline.rs` and its new submodules, `src/feature.rs` | |
+| std-render-pipeline-passes | pending | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/builtin/mesh.rs`, `src/lighting.rs`, `src/post/gpu.rs`, `src/particles/mod.rs` and their new submodules | |
+| std-render-shaders | pending | std-render-pipeline-passes | unassigned | `crates/engine-render-pipeline/src/wgsl/*.wgsl`, `src/sprite_lighting/*.wgsl`, `src/shader.rs`, inline WGSL in `src/particles/`, shader validation tests | |
+| std-render-pipeline-lints | pending | std-render-pipeline-frame, std-render-pipeline-passes | unassigned | `crates/engine-render-pipeline/` (docs, panics, `src/lib.rs` deny marker, remaining oversize files such as `atmosphere/`) | |
+| std-render-base | pending | std-foundations-core | unassigned | `crates/engine-render/`, `crates/engine-render-wgpu/` | |
+| std-render-rt | pending | std-foundations-core | unassigned | `crates/engine-render-rt/` | |
+| std-render-post-hiz | pending | std-foundations-core | unassigned | `crates/engine-render-post-effects/`, `crates/engine-render-hiz/` | |
+| std-render-world | pending | std-foundations-core | unassigned | `crates/engine-world-render/` | |
+| std-render-ui-physics | pending | std-foundations-core | unassigned | `crates/engine-ui-render/`, `crates/engine-physics-render/` | |
+| std-desktop-errors | pending | std-foundations-core, std-project-split, thread-affinity, simd-baseline | unassigned | `crates/engine-desktop/` (library modules' `anyhow` -> `thiserror`; `src/runner.rs` boundary conversion) | |
+| std-desktop-renderer-split | pending | std-desktop-errors | unassigned | `crates/engine-desktop/src/renderer/mod.rs` and new submodules | |
+| std-desktop-rt-runner-split | pending | std-desktop-errors | unassigned | `crates/engine-desktop/src/rt.rs`, `src/runner.rs`, the other oversize files in `crates/engine-desktop/src/` outside `renderer/` | |
+| std-desktop-lints | pending | std-desktop-renderer-split, std-desktop-rt-runner-split | unassigned | `crates/engine-desktop/` (docs, panics, crate-root deny marker) | |
+| std-editor | pending | std-desktop-errors, std-project-split, std-foundations-leaves, std-foundations-graph | unassigned | `crates/engine-editor/` | |
+| std-tooling | pending | std-desktop-errors, std-editor, std-project-split, thread-affinity, simd-baseline, std-foundations-leaves | unassigned | `crates/engine-tooling/` | |
+| std-mcp-split | pending | std-foundations-core, std-foundations-graph, std-project-split, acoustics-cathedral | unassigned | `crates/engine-mcp/src/tools/` | |
+| std-mcp-lints | pending | std-mcp-split | unassigned | `crates/engine-mcp/` (docs, panics, crate-root deny marker) | |
+| std-sim-physics | pending | std-foundations-core | unassigned | `crates/engine-physics/`, `crates/engine-xpbd/` | |
+| std-sim-fluids-destruction | pending | std-foundations-core | unassigned | `crates/engine-fluids/`, `crates/engine-destruction/` | |
+| std-sim-navigation | pending | std-foundations-core | unassigned | `crates/engine-navigation/` | |
+| std-sim-ai | pending | std-foundations-core, std-foundations-graph | unassigned | `crates/engine-ai/` | |
+| std-sim-gameplay | pending | std-foundations-core, std-foundations-graph | unassigned | `crates/engine-gameplay/` | |
+| std-sim-animation-sequencer | pending | std-foundations-core, std-foundations-graph | unassigned | `crates/engine-animation/`, `crates/engine-sequencer/` | |
+| std-sim-script | pending | std-foundations-core, std-foundations-graph | unassigned | `crates/engine-script/` | |
+| std-sim-terrain | pending | std-foundations-core | unassigned | `crates/engine-terrain/`, `crates/engine-foliage/`, `crates/engine-water/` | |
+| std-sim-procedural | pending | std-foundations-core | unassigned | `crates/engine-pcg/`, `crates/engine-tilemap/` | |
+| std-sim-lod-ml | pending | std-foundations-core | unassigned | `crates/engine-mesh-lod/`, `crates/engine-ml/` | |
+| std-audio-core | pending | std-foundations-core | unassigned | `crates/engine-audio/` (incl. `README.md`) | |
+| std-audio-acoustics | pending | std-foundations-core, acoustics-sweep | unassigned | `crates/engine-acoustics/` (incl. `tests/`, `README.md`) | |
+| std-audio-acoustics-gpu | pending | std-audio-acoustics | unassigned | `crates/engine-acoustics-gpu/` | |
+| std-audio-voice-video | pending | std-foundations-core | unassigned | `crates/engine-voice-audio/`, `crates/engine-video/` | |
+| std-net-core | pending | std-foundations-core | unassigned | `crates/engine-network/`, `crates/engine-net-quic/` | |
+| std-net-nat-voice | pending | std-foundations-core | unassigned | `crates/engine-net-nat/`, `crates/engine-net-voice/` | |
+| std-net-replication | pending | std-foundations-core | unassigned | `crates/engine-net-replication/`, `crates/engine-net-predict/` | |
+| std-online | pending | std-foundations-core | unassigned | `crates/engine-online/` | |
+| std-steam | pending | std-net-core | unassigned | `crates/engine-steam/` | |
+| std-locale-text | pending | std-foundations-core | unassigned | `crates/engine-locale/`, `crates/engine-text/` | |
+| std-assets-streaming | pending | std-foundations-core | unassigned | `crates/engine-assets/`, `crates/engine-streaming/` | |
+| std-xr | pending | std-foundations-core | unassigned | `crates/engine-xr/` | |
+| std-dlss | pending | std-foundations-core | unassigned | `crates/engine-dlss/` | |
+| std-errors-contract | pending | platform-closeout, simd-baseline, render-pipelining-thread, std-foundations-leaves, std-foundations-graph, std-foundations-core, std-project-split, std-render-pipeline-lints, std-render-shaders, std-render-base, std-render-rt, std-render-post-hiz, std-render-world, std-render-ui-physics, std-desktop-lints, std-editor, std-tooling, std-mcp-lints, std-sim-physics, std-sim-fluids-destruction, std-sim-navigation, std-sim-ai, std-sim-gameplay, std-sim-animation-sequencer, std-sim-script, std-sim-terrain, std-sim-procedural, std-sim-lod-ml, std-audio-core, std-audio-acoustics, std-audio-acoustics-gpu, std-audio-voice-video, std-net-core, std-net-nat-voice, std-net-replication, std-online, std-steam, std-locale-text, std-assets-streaming, std-xr, std-dlss | unassigned | `crates/engine-core/` (alias, re-export, `engine_typed_result` cfg, expand bridge), `Cargo.toml` `[workspace.lints.rust]` (removes the check-cfg), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample) | |
+| std-perf-render | pending | std-render-pipeline-lints, std-render-post-hiz | unassigned | `crates/engine-render-pipeline/benches/` and the per-frame paths it measures, allocation counter (dev/test support), `crates/engine-render-hiz/benches/`, `Cargo.toml` `[workspace.dependencies]` (bench harness) | |
+| std-perf-extraction-profile | pending | std-perf-render, std-project-split | unassigned | `benches/` in the crate that holds runtime extraction after the split, `Cargo.toml` `[profile.release]` | |
+| thread-affinity | in progress | pending-gate | Claude root (implementer leaf) | new crate `crates/engine-cpu/`, `Cargo.toml` (members, `[workspace.dependencies]` `bevy_tasks` line), `crates/engine-project/src/threading.rs` and the pool set-up in `crates/engine-project/src/runtime/`, the `threads` field in the project schema and player settings, `docs/threading.md` (new), `docs/project-format.md`, `docs/architecture.md`, `docs/README.md`, `docs/coding-standards.md` (unsafe crate list) | #20 (draft) |
+| simd-baseline | pending | thread-affinity, std-errors-core | unassigned (user decision: x86-64-v3 required) | `.cargo/config.toml` (x86_64 targets), `templates/game/.cargo/config.toml` (new), `crates/engine-cpu/` (CPU check and baseline guard test), `crates/engine-tooling/src/compiler/`, the engine CLI `main` and the `engine-desktop` runner entry (CPU check call), `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/ci/check-typed-result.sh`, `scripts/ci/rustflags.sh` (new), `docs/building.md`, `docs/platforms.md`, `docs/desktop-packaging.md`, `docs/threading.md` | |
+| macos-signing | blocked (no Apple Developer ID certificate or signing secrets; the user must provide them) | platform-closeout, simd-baseline | user (certificate), then unassigned | `.github/workflows/release.yml`, `crates/engine-tooling/src/packaging/macos.rs`, `docs/desktop-packaging.md`, `docs/steam.md` | |
+| hw-verification | pending | pending-gate, steam-input-workshop | user (devices, must be present), root records | `docs/hardware-verification.md` (new; the only file written) | |
+| editor-open-project | pending | std-editor, std-tooling, std-project-split | unassigned (optional) | `crates/engine-editor/src/portable/` (`launcher.rs` new), `crates/engine-editor/src/lib.rs`, `crates/engine-editor/Cargo.toml`, `crates/engine-tooling/src/cli/editor.rs`, the user-data accessor in the project crate's persistence module, `Cargo.toml` `[workspace.dependencies]` (`rfd`), `docs/editor.md`, `docs/portable-editor.md`, `docs/commands.md` | |
+| render-pipelining-baseline | pending | std-desktop-lints | unassigned (user priority) | `crates/engine-desktop/src/runner.rs` (per-frame timing instrumentation only), `docs/profiling.md`, `docs/decisions/` (render-pipelining design record) | |
+| render-pipelining-core-split | pending | std-foundations-core, std-foundations-leaves | unassigned (user priority) | `crates/engine-core/src/app.rs`, `crates/engine-core/tests/`, `crates/engine-ecs/` (only if `RenderWorld` or system-param types need a `Send`/ownership change), `docs/architecture.md` | |
+| render-pipelining-thread | pending | render-pipelining-baseline, render-pipelining-core-split, std-render-pipeline-lints, std-project-split, thread-affinity | unassigned (user priority) | `crates/engine-desktop/src/runner.rs`, `src/renderer/`, `src/pacing.rs`, `src/interpolation.rs`, `src/dlss.rs`, the project crate's `runtime/retained.rs`, `crates/engine-cpu/` (render-thread placement), `docs/rendering-architecture.md`, `docs/threading.md`, `docs/profiling.md` | |
+| video-sprite-streams | pending | platform-services, std-project-split, std-render-pipeline-lints, std-audio-voice-video | unassigned | the project crate's video adapter and 2D sprite extraction, `crates/engine-render-pipeline/src/streams.rs` and the sprite path, `crates/engine-video/` (only for a 2D entry point), `docs/video.md` | |
+| dlss-fg-presentation | pending | render-pipelining-thread, std-dlss, render-round2 | unassigned | `crates/engine-dlss/` (frame-generation lifetime), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/pacing.rs`, `docs/dlss.md` | |
+| dlss-fg-context-params | pending | dlss-fg-presentation | unassigned | `crates/engine-dlss/` (FG-only context, evaluate parameters), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/renderer/hdr.rs`, `docs/dlss.md`, `docs/rendering-hdr-output.md` | |
+| dlss-linux-iq-validation | pending | dlss-fg-context-params | unassigned (needs user hardware) | `crates/engine-dlss/` (Linux runtime lookup), `crates/engine-tooling/src/packaging/` (FG runtime bundling), `crates/engine-desktop/tests/` (image-quality captures), `docs/dlss.md` | |
+| dlss5-neural | blocked (no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24) | dlss-linux-iq-validation | user (access) | `crates/engine-dlss/` | |
+| fx-atmosphere-luts | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split, render-round2 | unassigned | `crates/engine-render-pipeline/src/atmosphere/`, atmosphere WGSL in `src/wgsl/`, `crates/engine-desktop/src/renderer/atmosphere.rs`, `docs/rendering-atmosphere.md` | |
+| fx-atmosphere-integration | pending | fx-atmosphere-luts | unassigned | `crates/engine-render-pipeline/src/atmosphere/`, `src/lighting.rs`, `src/lights.rs`, IBL/probe inputs, the transparent pass, `crates/engine-desktop/src/renderer/atmosphere.rs`, `docs/rendering-atmosphere.md` | |
+| fx-fog-froxel | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split, render-round2 | unassigned | `crates/engine-render-pipeline/src/fog/`, fog WGSL in `src/wgsl/`, `crates/engine-desktop/src/renderer/fog.rs`, `docs/rendering-fog.md` | |
+| fx-fog-volumes-transparency | pending | fx-fog-froxel, fx-atmosphere-integration | unassigned | `crates/engine-render-pipeline/src/fog/`, the transparent pass and water-surface shading, the project crate's fog-volume component and extraction, `crates/engine-desktop/src/renderer/fog.rs`, `docs/rendering-fog.md` | |
+| fx-clouds-lighting | pending | fx-atmosphere-luts | unassigned | `crates/engine-render-pipeline/src/clouds/`, shadow/lighting inputs for ground cloud shadows, `crates/engine-desktop/src/renderer/clouds.rs`, `docs/rendering-clouds.md` | |
+| fx-clouds-temporal-weather | pending | fx-clouds-lighting | unassigned | `crates/engine-render-pipeline/src/clouds/`, the project crate's weather authoring, `crates/engine-desktop/src/renderer/clouds.rs`, `docs/rendering-clouds.md` | |
+| fx-particles-gpu-pools | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split, render-round2 | unassigned | `crates/engine-render-pipeline/src/particles/`, the project crate's `particles.rs` and `runtime/render3d.rs`, `crates/engine-desktop/src/renderer/particles.rs`, `docs/rendering-particles.md` | |
+| fx-particles-shading | pending | fx-particles-gpu-pools | unassigned | `crates/engine-render-pipeline/src/particles/`, the project crate's `particles.rs` (texture and lighting authoring), `crates/engine-desktop/src/renderer/particles.rs`, `docs/rendering-particles.md` | |
+| fx-decals-material-response | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split, render-round2 | unassigned | `crates/engine-render-pipeline/src/decals/`, the forward material target (normal/roughness attachment or decal pre-pass), `crates/engine-desktop/src/renderer/decals.rs`, `docs/rendering-decals.md` | |
+| standards-batch-0 | done | none | Claude root | `Cargo.toml`, `crates/*/Cargo.toml`, `deny.toml`, `.github/workflows/ci.yml`, `docs/coding-standards.md`, `docs/testing.md` | #15 (merged `bb113e2`) |
+| std-errors-core | done | standards-batch-0 | Claude root | `crates/engine-core/`, `Cargo.toml` `[workspace.dependencies]` (`thiserror`) and `[workspace.lints.rust]` (check-cfg `engine_typed_result`), `scripts/ci/check-typed-result.sh`, `scripts/ci/check-anyhow-reexport.sh`, the typed-result job in `.github/workflows/ci.yml`, `docs/coding-standards.md` (Errors section) | #19 (merged `6e9859b`) |
+| acoustics-cathedral | done | advanced-engine, standards-batch-0 | Claude root (implementer leaf, fix round) | `crates/engine-audio`, `crates/engine-acoustics`, `crates/engine-acoustics-gpu`, `crates/engine-project/src/acoustics*`, `crates/engine-project/tests/acoustics.rs`, `crates/engine-mcp/{src/tools,tests}/acoustics.rs`, `docs/acoustics.md`, `docs/mcp.md`, `docs/spatial-audio-design.md` | #18 (merged `ce268cc`) |
+| acoustics-sweep | done | acoustics-cathedral | Claude root | `crates/engine-acoustics/tests/sweep.rs`, `docs/acoustics.md` | #21 (merged `7849027`) |
+| platform-closeout | done | steam-packaging, packaging-release | Claude root | `README.md`, `docs/platforms.md`, `docs/building.md`, `docs/steam.md` | #17 (merged `442b920`) |
+| expansion-baseline | done | none | Codex root (historical) | workspace baseline, `examples/` | pre-rule (`887848b`) |
+| advanced-engine | done | expansion-baseline | Codex/Claude roots (historical) | `crates/engine-render*`, `engine-navigation`, `engine-network`, `engine-acoustics*`, `engine-audio`, `engine-dlss` | pre-rule (`4e818ef`) |
+| parity-wave | done | advanced-engine | Claude parity managers (historical) | `crates/engine-net-*`, `engine-online`, `engine-physics`, `engine-xpbd`, `engine-render-rt`, `engine-ai`, others | pre-rule (`91b961c`) |
+| world-suite | done | expansion-baseline | external World manager (historical) | `crates/engine-{tilemap,pcg,streaming,terrain,foliage,water,world-render}` | pre-rule (`598e395`) |
+| ai-gameplay-scripting | done | parity-wave | Claude root | `crates/engine-{ai,gameplay,script,graph}` | pre-rule (`d10b6a9`) |
+| audio-anim-editor | done | parity-wave | Claude root | `crates/engine-{audio,animation,editor,editor-graph,editor-settings,sequencer,voice-audio}` | pre-rule (`7fc0c85`) |
+| platform-services | done | audio-anim-editor | Claude root | `crates/engine-{xr,ml,video,online}` | pre-rule (`2bdf9bb`) |
+| render-round2 | done | world-suite, parity-wave | Claude root | `crates/engine-render-*`, `engine-material-graph`, `engine-mesh-lod`, `engine-world-render` | pre-rule (`c0ab566`) |
+| pending-gate | done | world-suite, ai-gameplay-scripting, audio-anim-editor, platform-services, render-round2 | Claude root | workspace | pre-rule (gate on `c0ab566`) |
+| engine-facade | done | pending-gate | Claude root | `crates/engine`, `crates/engine-tooling/src/compiler/`, `templates/game/` | pre-rule (`d463fe2`, tag `v0.1.0`) |
+| ci-all-platforms | done | engine-facade | Claude root | `.github/workflows/ci.yml`, `scripts/ci/` | pre-rule (#2, #4, #5) |
+| platform-runtime | done | ci-all-platforms | Claude root | `crates/engine-project/src/persistence/`, `crates/engine-video/`, `crates/engine-tooling/src/runtime_entry.rs` | #6 (merged `b365316`) |
+| packaging-release | done | platform-runtime | Claude root | `crates/engine-tooling/src/packaging/`, `.github/workflows/release.yml`, `scripts/package/` | pre-rule (#7, #8, #10, #13) |
+| steam-core | done | engine-facade | Claude root | `crates/engine-steam/`, `crates/engine-project/src/persistence/` | pre-rule (`f9d4843`) |
+| steam-net-lobbies | done | steam-core | Claude root | `crates/engine-steam/`, `crates/engine-network/` | pre-rule (`2a09345`) |
+| steam-input-workshop | done | steam-core | Claude root | `crates/engine-steam/`, `crates/engine-project/src/content_roots*` | pre-rule (`c9deabf`) |
+| steam-packaging | done | steam-net-lobbies, steam-input-workshop, packaging-release | Claude root | `crates/engine`, `crates/engine-tooling/src/packaging/steam.rs`, `crates/engine-mcp/src/tools/` | #14 (merged `6990336`; Windows parts `a6982c6`) |
+| runtime-perf | done | pending-gate | Claude root | `crates/engine-project/src/runtime/`, `crates/engine-project/src/rendering3d.rs` | pre-rule (`3a768de`, #11, #12) |
 
 User decisions recorded 2026-12-20: refactors go first, so every feature node that
-touches a crate depends on the `std-*` node that owns that crate; parallel
-implementers are allowed; the v0.2.0 breaking boundary (removing `engine_core::anyhow`,
-adding `#[non_exhaustive]`) is approved; `rfd` is allowed for the editor's native file
-dialog; build directories live at `F:/Build-Targets/<checkout-or-task-id>`. Rows
-marked coarse are re-planned into detailed nodes before they start; their edges to
-`std-*` nodes already hold.
+touches a crate depends on the `std-*` node that owns that crate; render-pipelining is a
+user priority (its group sits off the end of the standards chains and ahead of
+`std-errors-contract`); the `x86-64-v3` baseline (`simd-baseline`) is required to ship;
+`hw-verification` needs the user present; `macos-signing` needs an Apple Developer ID
+certificate; parallel implementers are allowed; the v0.2.0 breaking boundary (removing
+`engine_core::anyhow`, adding `#[non_exhaustive]`) is approved; `rfd` is allowed for the
+editor's native file dialog; build directories live at
+`F:/Build-Targets/<checkout-or-task-id>`; `thread-affinity` `auto` is the default mode.
+
+Recorded exceptions to refactors first: `thread-affinity` (asked for directly) writes
+`engine-project` and `engine-cpu` before `std-project-split`; `simd-baseline` writes
+`crates/engine-tooling/src/compiler/` and the desktop runner entry before
+`std-desktop-errors` and `std-tooling`; `acoustics-sweep` ran before `std-audio-acoustics`
+(only a new test file and a docs table), which now depends on it.
+
+Hotfix outside the graph: PR #22 (`fix/rustix-1.1.6`, a `Cargo.lock` pin) is not a
+roadmap node. If it merges before PR #20, `thread-affinity` drops its duplicate rustix
+pin commit `3b62dc9`.
 
 Housekeeping done 2026-12-20: 34 local branches whose work was on `main` (merged or
 patch-equal) were deleted; kept `codex/ai-scripting` (2 unique commits, superseded V0
@@ -156,257 +301,1835 @@ WIP) and `claude/parity-platform-services-video` (integrated as `2bdf9bb` in rew
 form). The untracked root files `PACKAGE.txt`, `run.sh`, `runtime` (U+F00D suffix) and
 `generation.json` were deleted from the main checkout (audit F11 stray files resolved).
 
-Merge order as an edge: `acoustics-cathedral` depends on `standards-batch-0` because
-both edit `crates/engine-acoustics/Cargo.toml` and the user ordered PR #15 first.
-Satisfied: PR #15 merged as `bb113e2`, and the cathedral branch merged `main` at `61efd64`.
+## Groups
 
-Exception to refactors first: `acoustics-sweep` runs before `std-audio` (only a new
-test file and a docs table); `std-audio` depends on the sweep instead, so the sweep's
-test is refactored with the crate.
+Feature or epic headings for orchestration and rollups. A group has no PR and no edges
+and is `done` when all its nodes are done. Group names reuse the old coarse node IDs, so
+links to them still resolve; member nodes carry the old ID as an alias.
 
-## Node expansion-baseline: programmable 2D/3D engine baseline
+| Group | Status | Nodes | Note |
+| --- | --- | --- | --- |
+| `std-foundations` | open | `std-foundations-leaves`, `std-foundations-graph`, `std-foundations-core` | Old node `std-foundations` (standards batch 3f) in the three user-settled packages. Preferred merge order leaves, graph, core (not an edge: changes are additive across packages per the audit). Integration gate before root marks the group done: with all three markers on `main`, `bash scripts/ci/check-typed-result.sh` lists all 9 crates, and `cargo test --workspace --locked` and `cargo clippy --workspace --all-targets --locked -- -D warnings` pass. |
+| `std-render` | open | `std-render-pipeline-errors`, `std-render-pipeline-frame`, `std-render-pipeline-passes`, `std-render-shaders`, `std-render-pipeline-lints`, `std-render-base`, `std-render-rt`, `std-render-post-hiz`, `std-render-world`, `std-render-ui-physics` | Old node `std-render` (batch 3a). Render-pipeline chain: errors -> {frame, passes} -> lints, passes -> shaders; the other crates run in parallel. Outside dependents that need "the render pipeline refactored" point at `std-render-pipeline-lints`. |
+| `std-desktop-tooling` | open | `std-desktop-errors`, `std-desktop-renderer-split`, `std-desktop-rt-runner-split`, `std-desktop-lints`, `std-editor`, `std-tooling`, `std-mcp-split`, `std-mcp-lints` | Old node `std-desktop-tooling` (batch 3b). The final desktop node is `std-desktop-lints`. |
+| `std-simulation` | open | `std-sim-physics`, `std-sim-fluids-destruction`, `std-sim-navigation`, `std-sim-ai`, `std-sim-gameplay`, `std-sim-animation-sequencer`, `std-sim-script`, `std-sim-terrain`, `std-sim-procedural`, `std-sim-lod-ml` | Old node `std-simulation` (batch 3c); all 17 crates covered; all parallel. |
+| `std-audio` | open | `std-audio-core`, `std-audio-acoustics`, `std-audio-acoustics-gpu`, `std-audio-voice-video` | Old node `std-audio` (batch 3d). |
+| `std-network-platform` | open | `std-net-core`, `std-net-nat-voice`, `std-net-replication`, `std-online`, `std-steam`, `std-locale-text`, `std-assets-streaming`, `std-xr`, `std-dlss` | Old node `std-network-platform` (batch 3e); all 14 crates covered. |
+| `std-perf` | open | `std-perf-render`, `std-perf-extraction-profile` | Old node `std-perf` (audit batch 4). |
+| `render-pipelining` | open | `render-pipelining-baseline`, `render-pipelining-core-split`, `render-pipelining-thread` | User priority (2026-12-20). Baseline and core-split run in parallel; thread joins them. See [the group intro](#render-pipelining-group-intro). |
+| `dlss-completion` | open | `dlss-fg-presentation`, `dlss-fg-context-params`, `dlss-linux-iq-validation`, `dlss5-neural` | Old coarse node `dlss-completion`: a serial chain on `engine-dlss` and the desktop DLSS paths. Ray Reconstruction is unrefined (see [unrefined items](#unrefined-roadmap-items)). Every RTX 5080 result is a local run with the user present. |
+| `render-effects-followups` | open | `fx-atmosphere-luts`, `fx-atmosphere-integration`, `fx-fog-froxel`, `fx-fog-volumes-transparency`, `fx-clouds-lighting`, `fx-clouds-temporal-weather`, `fx-particles-gpu-pools`, `fx-particles-shading`, `fx-decals-material-response` | Old coarse node re-planned one effect at a time, as its acceptance text asked; large effects split into two serial PRs. Chains: atmosphere -> clouds (shared transmittance LUT), fog (its second PR after atmosphere integration: shared transparent pass), particles, decals. Every node carries both old checks: per-effect GPU readback tests in `gpu_*` style, and no performance claim without a `std-perf` benchmark. |
+| `platform-shipping` | open | `platform-closeout`, `simd-baseline`, `macos-signing`, `hw-verification` | Ship readiness: docs close-out (done), the x86-64-v3 baseline, macOS signing (blocked on a certificate), user-present hardware checks. |
+| `acoustics` | done | `acoustics-cathedral`, `acoustics-sweep` | PRs #18 and #21. |
+| `pre-rule-history` | done | `expansion-baseline`, `advanced-engine`, `parity-wave`, `world-suite`, `ai-gameplay-scripting`, `audio-anim-editor`, `platform-services`, `render-round2`, `pending-gate`, `engine-facade`, `ci-all-platforms`, `platform-runtime`, `packaging-release`, `steam-core`, `steam-net-lobbies`, `steam-input-workshop`, `steam-packaging`, `runtime-perf` | Work done before the node-per-PR rule, kept as done nodes (several merges or PRs each) so edges and handoff references resolve. Bodies are condensed; merge SHAs and PRs are kept. |
 
-- Objective: the original expansion from the 2D engine: hierarchy and TRS, prefabs,
-  shared MCP/editor document commands, custom native components, bounded events and
-  callbacks, 2D/3D render paths with custom WGSL, physics, animation, assets, UI,
-  grid navigation, loopback replication, profiling, remappable input with
-  accessibility adapters (replaced plan `engine-expansion-plan.md`, criteria 1-9).
-- Outcome: validated at `887848b` on 2026-10-24: 3,327 workspace tests and 102 example
-  tests passed; fmt and Clippy clean. Record:
-  [engine expansion validation](../engine-expansion-validation.md).
-- Handoff notes: the validation record's "Remaining boundaries" list is dated; IBL,
-  cascades, crowd avoidance, prediction/rollback, NAT traversal and matchmaking were
-  delivered later (nodes `parity-wave`, `render-round2`).
+### render-pipelining group intro
 
-## Node advanced-engine: PBR, NavMesh, secure multiplayer, acoustics, DLSS SR/FG
+Objective (old node `render-pipelining`): the desktop runner overlaps redraw K's
+presentation work with redraw K+1's fixed ticks, so frame time approaches
+max(simulation, presentation) instead of their sum. User priority (2026-12-20): the user
+assumed it existed; it does not. Today `Runner::redraw`
+(`engine-desktop/src/runner.rs`) runs the fixed ticks the banked time allows (each
+`EngineApp::tick` runs Update, PostUpdate, Extract and Render in order), records the
+sprite layer of the last two ticks (`extract_scene_sprites`), then once per presented
+frame builds the scene (`extract_scene_frame`) and encodes and submits it
+(`renderer.present_scene(&scene, Some(render_world))`), all on the winit main thread.
+`ExtractionDelta` in `engine-project/src/runtime/retained.rs` was designed as the unit a
+render thread would receive but has no consumer. The unit is a presented frame, which
+can follow zero or several fixed ticks. The design is settled in
+`render-pipelining-baseline`'s design record and built in `render-pipelining-core-split`
+(engine-core half) and `render-pipelining-thread` (desktop half).
 
-- Objective: replaced plan `advanced-engine-plan.md`: metallic-roughness PBR with
-  shadows, layered NavMesh, mutual-certificate TLS 1.3 multiplayer, spatial audio with
-  CPU/GPU acoustics, optional DLSS through official NGX interfaces; Windows, Linux and
-  macOS hosts only.
-- Outcome: PBR `c643098`; NavMesh `a9d1d8a`; TLS transport `7a65727`; dependency
-  resolution `d397788`; DLSS SR `48884c7`, FG `15edeb2`/`48197db`; acoustics merged as
-  `4e818ef`. All ancestors of `origin/main`.
-- Handoff notes: discrepancy: the replaced plan's status table (dated 2026-10-24) says
-  DLSS Frame Generation is not implemented; the code (`crates/engine-dlss/src/framegen/`)
-  and [DLSS](../dlss.md) show native FG with desktop integration. Ray Reconstruction
-  remains open (node `dlss-completion`). Its "known remaining boundaries" (crowd
-  avoidance, prediction/rollback, matchmaking, NAT traversal) are done in
-  `parity-wave`.
+## Unrefined roadmap items
 
-## Node parity-wave: networking, physics, ray tracing and AI parity streams
+Not nodes: no PR, no edges, outside the PR-size check until split into PR nodes.
+`std-project-split` is also unrefined, but stays a placeholder node under its old ID
+because many nodes depend on it (see its body).
 
-- Objective: the 2026-10-25/26 parity streams that no replaced plan tracked as stages:
-  QUIC, replication, prediction/rollback, NAT traversal and relay, online services and
-  matchmaking, voice transport, XPBD cloth/soft bodies, destruction, fluids, vehicles,
-  ray-tracing core, ORCA crowds.
-- Outcome: crates `engine-net-quic` (`8c218cb`), `engine-net-predict` (`3ee5fdf`),
-  `engine-net-nat` (`7d2b117`), `engine-online` (`1b100ce`), `engine-xpbd` (`dbb4394`),
-  `engine-render-rt` (`99a589f`), crowds `ac4a449`; networking merged into the line
-  that became `main` at `91b961c`. All ancestors of `origin/main`.
-- Handoff notes: recorded for completeness so later nodes can name it as a dependency.
+### dlss-ray-reconstruction
 
-## Node world-suite: tilemaps, PCG, streaming, terrain, foliage, water, large worlds
+Part of group `dlss-completion` (old node `dlss-completion`). Ray Reconstruction fed by
+`engine-render-rt` noisy lighting, with albedo, normal and roughness producers. Likely
+over 1,500 lines across `engine-render-rt` (guide-buffer producers), `engine-dlss` (RR
+feature and evaluate) and desktop wiring, and the producer layout is not designed; an
+architect pass splits it (probably `rt-guide-buffers` then `dlss-rr-evaluate`). Carried
+acceptance checks: RR GPU test on the RTX 5080; explicit unsupported error on other
+hardware. Future edges: `std-render-rt` (`engine-render-rt`), `std-dlss` and
+`dlss-fg-context-params` (same `engine-dlss` paths); `dlss5-neural` then also depends on
+its last node.
 
-- Objective: replaced plan `pending-features-plan.md` stage 1 (external owner).
-- Outcome: handoff `255035b` (batch B `38d687f`) integrated into `598e395`: 5,015
-  passed, 0 failed, 153 ignored; 11 World GPU tests on Vulkan passed.
+### render-lightmap-baker
 
-## Node ai-gameplay-scripting: AI gameplay and scripting
+Objective (old node `render-lightmap-baker`): bake lightmaps (UV2 unwrap, atlas packing,
+baking, denoising) into the existing `indirect` asset format (up to 8 RGB32F lightmaps,
+`MeshLightmap` atlas regions) that the renderer already consumes. Roadmap-scale
+(probably 3,000+ lines) and its home is undecided (new baker crate or `engine-tooling`).
+Probable split: `lightmap-uv2-atlas` (unwrap and packing, project UV2 import),
+`lightmap-bake` (GPU or CPU path-traced bake into the indirect format),
+`lightmap-denoise-tooling` (denoise plus CLI/editor/MCP entry). Carried acceptance
+checks: a baked scene renders within a stated error of a reference path trace; the
+compaction WGSL and instance layout stay consistent (Hi-Z residual risk). Future edges:
+`render-round2` (done; consumption format), `std-render-pipeline-lints`, `std-tooling`
+(if the baker lives in `engine-tooling`), `std-desktop-lints` (if it touches the desktop
+renderer), `std-project-split` (asset and UV2 import).
 
-- Objective: stage 2: crowds, BT/ST graphs, perception, EQS, smart objects, abilities,
-  inventory, quests, dialogue; script core V0-V4, visual scripting and the Rhai text
-  backend with an independent security review.
-- Outcome: gameplay `d88464d`, integrated `6f515bd`; visual runtime `a4968ff`; Rhai
-  `cdce954` with adversarial suite `535814a`; recorded `d10b6a9`. Residual risks (no
-  global script heap cap; worker panic propagates; native stack overflow aborts) are in
-  [scripting](../scripting.md).
+## Dependency graph
 
-## Node audio-anim-editor: audio streaming, animation, editor, integrations
+Derived from the node table (`python docs/plans/check_roadmap.py --mermaid
+docs/plans/engine-roadmap.md` prints it); the table wins on any difference.
 
-- Objective: stages 3, 4, 5 and 8: streamed PCM and media clock, compressed decoding,
-  procedural audio, voice capture/Opus, physics audio; pose graphs, blend spaces, IK,
-  retargeting, morphs, sequencer; scene editor, graph canvas, hot reload.
-- Outcome: integration commits `d6823dc`, `b41c636`, `164b9ed`, `b62ef9e`, `8d9b88b`,
-  `f52cf2f`, `2ff6f10` and the assembly series ending `7fc0c85`; accepted by the
-  `pending-gate` run.
+```mermaid
+graph TD
+  expansion-baseline --> advanced-engine
+  expansion-baseline --> world-suite
+  standards-batch-0 --> std-errors-core
+  advanced-engine --> acoustics-cathedral
+  standards-batch-0 --> acoustics-cathedral
+  advanced-engine --> parity-wave
+  std-errors-core --> std-foundations-core
+  std-errors-core --> std-foundations-graph
+  std-errors-core --> std-foundations-leaves
+  std-errors-core --> std-project-split-decision
+  acoustics-cathedral --> acoustics-sweep
+  parity-wave --> ai-gameplay-scripting
+  parity-wave --> audio-anim-editor
+  world-suite --> render-round2
+  parity-wave --> render-round2
+  std-foundations-core --> std-assets-streaming
+  std-foundations-core --> std-audio-core
+  std-foundations-core --> std-audio-voice-video
+  std-foundations-core --> std-dlss
+  std-foundations-core --> std-locale-text
+  std-foundations-core --> std-net-core
+  std-foundations-core --> std-net-nat-voice
+  std-foundations-core --> std-net-replication
+  std-foundations-core --> std-online
+  std-foundations-core --> std-render-base
+  std-foundations-core --> std-render-pipeline-errors
+  std-foundations-core --> std-render-post-hiz
+  std-foundations-core --> std-render-rt
+  std-foundations-core --> std-render-ui-physics
+  std-foundations-core --> std-render-world
+  std-foundations-core --> std-sim-fluids-destruction
+  std-foundations-core --> std-sim-lod-ml
+  std-foundations-core --> std-sim-navigation
+  std-foundations-core --> std-sim-physics
+  std-foundations-core --> std-sim-procedural
+  std-foundations-core --> std-sim-terrain
+  std-foundations-core --> std-xr
+  std-foundations-core --> std-sim-ai
+  std-foundations-graph --> std-sim-ai
+  std-foundations-core --> std-sim-animation-sequencer
+  std-foundations-graph --> std-sim-animation-sequencer
+  std-foundations-core --> std-sim-gameplay
+  std-foundations-graph --> std-sim-gameplay
+  std-foundations-core --> std-sim-script
+  std-foundations-graph --> std-sim-script
+  std-foundations-core --> render-pipelining-core-split
+  std-foundations-leaves --> render-pipelining-core-split
+  std-foundations-core --> std-audio-acoustics
+  acoustics-sweep --> std-audio-acoustics
+  audio-anim-editor --> platform-services
+  std-net-core --> std-steam
+  std-render-pipeline-errors --> std-render-pipeline-frame
+  std-render-pipeline-errors --> std-render-pipeline-passes
+  std-audio-acoustics --> std-audio-acoustics-gpu
+  world-suite --> pending-gate
+  ai-gameplay-scripting --> pending-gate
+  audio-anim-editor --> pending-gate
+  platform-services --> pending-gate
+  render-round2 --> pending-gate
+  std-render-pipeline-frame --> std-render-pipeline-lints
+  std-render-pipeline-passes --> std-render-pipeline-lints
+  std-render-pipeline-passes --> std-render-shaders
+  pending-gate --> engine-facade
+  pending-gate --> runtime-perf
+  pending-gate --> thread-affinity
+  std-render-pipeline-lints --> std-perf-render
+  std-render-post-hiz --> std-perf-render
+  engine-facade --> ci-all-platforms
+  engine-facade --> steam-core
+  thread-affinity --> simd-baseline
+  std-errors-core --> simd-baseline
+  std-project-split-decision --> std-project-split
+  std-foundations-core --> std-project-split
+  acoustics-cathedral --> std-project-split
+  thread-affinity --> std-project-split
+  ci-all-platforms --> platform-runtime
+  steam-core --> steam-input-workshop
+  steam-core --> steam-net-lobbies
+  std-foundations-core --> std-desktop-errors
+  std-project-split --> std-desktop-errors
+  thread-affinity --> std-desktop-errors
+  simd-baseline --> std-desktop-errors
+  std-foundations-core --> std-mcp-split
+  std-foundations-graph --> std-mcp-split
+  std-project-split --> std-mcp-split
+  acoustics-cathedral --> std-mcp-split
+  std-perf-render --> std-perf-extraction-profile
+  std-project-split --> std-perf-extraction-profile
+  platform-services --> video-sprite-streams
+  std-project-split --> video-sprite-streams
+  std-render-pipeline-lints --> video-sprite-streams
+  std-audio-voice-video --> video-sprite-streams
+  platform-runtime --> packaging-release
+  pending-gate --> hw-verification
+  steam-input-workshop --> hw-verification
+  std-desktop-errors --> std-desktop-renderer-split
+  std-desktop-errors --> std-desktop-rt-runner-split
+  std-desktop-errors --> std-editor
+  std-project-split --> std-editor
+  std-foundations-leaves --> std-editor
+  std-foundations-graph --> std-editor
+  std-mcp-split --> std-mcp-lints
+  steam-net-lobbies --> steam-packaging
+  steam-input-workshop --> steam-packaging
+  packaging-release --> steam-packaging
+  std-desktop-renderer-split --> std-desktop-lints
+  std-desktop-rt-runner-split --> std-desktop-lints
+  std-desktop-errors --> std-tooling
+  std-editor --> std-tooling
+  std-project-split --> std-tooling
+  thread-affinity --> std-tooling
+  simd-baseline --> std-tooling
+  std-foundations-leaves --> std-tooling
+  steam-packaging --> platform-closeout
+  packaging-release --> platform-closeout
+  std-desktop-lints --> render-pipelining-baseline
+  std-editor --> editor-open-project
+  std-tooling --> editor-open-project
+  std-project-split --> editor-open-project
+  platform-closeout --> macos-signing
+  simd-baseline --> macos-signing
+  render-pipelining-baseline --> render-pipelining-thread
+  render-pipelining-core-split --> render-pipelining-thread
+  std-render-pipeline-lints --> render-pipelining-thread
+  std-project-split --> render-pipelining-thread
+  thread-affinity --> render-pipelining-thread
+  render-pipelining-thread --> dlss-fg-presentation
+  std-dlss --> dlss-fg-presentation
+  render-round2 --> dlss-fg-presentation
+  render-pipelining-thread --> fx-atmosphere-luts
+  std-render-pipeline-lints --> fx-atmosphere-luts
+  std-render-shaders --> fx-atmosphere-luts
+  std-project-split --> fx-atmosphere-luts
+  render-round2 --> fx-atmosphere-luts
+  render-pipelining-thread --> fx-decals-material-response
+  std-render-pipeline-lints --> fx-decals-material-response
+  std-render-shaders --> fx-decals-material-response
+  std-project-split --> fx-decals-material-response
+  render-round2 --> fx-decals-material-response
+  render-pipelining-thread --> fx-fog-froxel
+  std-render-pipeline-lints --> fx-fog-froxel
+  std-render-shaders --> fx-fog-froxel
+  std-project-split --> fx-fog-froxel
+  render-round2 --> fx-fog-froxel
+  render-pipelining-thread --> fx-particles-gpu-pools
+  std-render-pipeline-lints --> fx-particles-gpu-pools
+  std-render-shaders --> fx-particles-gpu-pools
+  std-project-split --> fx-particles-gpu-pools
+  render-round2 --> fx-particles-gpu-pools
+  platform-closeout --> std-errors-contract
+  simd-baseline --> std-errors-contract
+  render-pipelining-thread --> std-errors-contract
+  std-foundations-leaves --> std-errors-contract
+  std-foundations-graph --> std-errors-contract
+  std-foundations-core --> std-errors-contract
+  std-project-split --> std-errors-contract
+  std-render-pipeline-lints --> std-errors-contract
+  std-render-shaders --> std-errors-contract
+  std-render-base --> std-errors-contract
+  std-render-rt --> std-errors-contract
+  std-render-post-hiz --> std-errors-contract
+  std-render-world --> std-errors-contract
+  std-render-ui-physics --> std-errors-contract
+  std-desktop-lints --> std-errors-contract
+  std-editor --> std-errors-contract
+  std-tooling --> std-errors-contract
+  std-mcp-lints --> std-errors-contract
+  std-sim-physics --> std-errors-contract
+  std-sim-fluids-destruction --> std-errors-contract
+  std-sim-navigation --> std-errors-contract
+  std-sim-ai --> std-errors-contract
+  std-sim-gameplay --> std-errors-contract
+  std-sim-animation-sequencer --> std-errors-contract
+  std-sim-script --> std-errors-contract
+  std-sim-terrain --> std-errors-contract
+  std-sim-procedural --> std-errors-contract
+  std-sim-lod-ml --> std-errors-contract
+  std-audio-core --> std-errors-contract
+  std-audio-acoustics --> std-errors-contract
+  std-audio-acoustics-gpu --> std-errors-contract
+  std-audio-voice-video --> std-errors-contract
+  std-net-core --> std-errors-contract
+  std-net-nat-voice --> std-errors-contract
+  std-net-replication --> std-errors-contract
+  std-online --> std-errors-contract
+  std-steam --> std-errors-contract
+  std-locale-text --> std-errors-contract
+  std-assets-streaming --> std-errors-contract
+  std-xr --> std-errors-contract
+  std-dlss --> std-errors-contract
+  dlss-fg-presentation --> dlss-fg-context-params
+  fx-atmosphere-luts --> fx-atmosphere-integration
+  fx-atmosphere-luts --> fx-clouds-lighting
+  fx-particles-gpu-pools --> fx-particles-shading
+  dlss-fg-context-params --> dlss-linux-iq-validation
+  fx-fog-froxel --> fx-fog-volumes-transparency
+  fx-atmosphere-integration --> fx-fog-volumes-transparency
+  fx-clouds-lighting --> fx-clouds-temporal-weather
+  dlss-linux-iq-validation --> dlss5-neural
+  classDef done fill:#d4edda,stroke:#2e7d32
+  classDef active fill:#fff3cd,stroke:#b8860b
+  classDef review fill:#d1ecf1,stroke:#0c5460
+  classDef blocked fill:#f8d7da,stroke:#b71c1c
+  classDef deferred fill:#e2e3e5,stroke:#6c757d
+  class expansion-baseline,standards-batch-0,advanced-engine,world-suite,std-errors-core,acoustics-cathedral,parity-wave,acoustics-sweep,ai-gameplay-scripting,audio-anim-editor,render-round2,platform-services,pending-gate,engine-facade,runtime-perf,ci-all-platforms,steam-core,platform-runtime,steam-input-workshop,steam-net-lobbies,packaging-release,steam-packaging,platform-closeout done
+  class std-foundations-core,std-foundations-graph,std-foundations-leaves,thread-affinity active
+  class macos-signing,dlss5-neural blocked
+```
 
-## Node platform-services: XR, ML, services, video
+Snapshot (non-authoritative, computed from the table on 2026-12-20 by
+`docs/plans/check_roadmap.py`; recompute at pickup):
 
-- Objective: stage 7: OpenXR, ONNX CPU inference, the existing self-hosted server and
-  FFmpeg video with the shared audio/caption clock.
-- Outcome: services `ebc765c`, XR `8e6701f`, ML `6183242`, video `2bdf9bb`.
-- Handoff notes: video frames reach 3D material texture streams only; sprite
-  texture-stream integration was left outstanding (node `video-sprite-streams`).
-  GPU ML inference is explicitly unavailable ([ML](../ml.md)).
+- Ready (pending, all dependencies done): `hw-verification` (needs the user present),
+  `std-project-split-decision`.
+- In progress: `std-foundations-leaves`, `std-foundations-graph`, `std-foundations-core`
+  (draft PRs to open from their branches), `thread-affinity` (PR #20, draft). Nearly
+  every other standards node waits only on `std-foundations-core`.
+- Blocked: `macos-signing` (Apple certificate), `dlss5-neural` (no SDK).
+- Critical path (longest chain of open nodes, 11): `thread-affinity` ->
+  `std-project-split` -> `std-desktop-errors` -> `std-desktop-rt-runner-split` ->
+  `std-desktop-lints` -> `render-pipelining-baseline` -> `render-pipelining-thread` ->
+  `dlss-fg-presentation` -> `dlss-fg-context-params` -> `dlss-linux-iq-validation` ->
+  `dlss5-neural` (blocked). An equally long chain starts at `std-project-split-decision`.
+  `std-project-split` is still one unrefined placeholder, so the real path is longer by
+  its area nodes.
 
-## Node render-round2: rendering round two and integration seams
+## Open node bodies
 
-- Objective: stages 6 and 9: shared shadows with terrain/foliage casters, ordered UI
-  overlays, `OpaqueEffects` seam, IBL/probes, supplied lightmaps, SSR, DOF/motion blur,
-  spatial AA, native temporal upscaler, atmosphere, fog, clouds, decals, GPU particles,
-  Hi-Z with authored LODs, HDR output, material graph, 2D lighting.
-- Outcome: shared shadows `f56981d`, World casters `6fb2d85`, IBL `2c1c665`, Hi-Z
-  consumer `408328a`, lightmaps `6b6336c`, R9 merges `d5dcb8b`..`ac55656`, clouds
-  `c0ab566`; GPU results recorded by the `pending-gate` run.
-- Handoff notes: no performance numbers exist for Hi-Z or any R9 effect (node
-  `std-perf`); lightmaps consume supplied data only (node `render-lightmap-baker`).
+One body per node, in table order. Bodies do not repeat status, edges or PR (the table owns them).
 
-## Node pending-gate: combined pending-features gate
+## Node std-foundations-leaves: standards procedure for the four leaf crates
 
-- Objective: stage 10: one combined revision passing fmt, strict Clippy, the workspace
-  suite, examples and all GPU suites.
-- Outcome: `main` `c0ab566` on 2026-11-02: 5,880 passed, 0 failed, 358 ignored; all 45
-  `gpu_*.rs` files plus `engine-render-rt` and `engine-render-hiz` with
-  `--include-ignored --test-threads=1`: 686 passed.
-- Handoff notes: hardware-only checks moved to node `hw-verification`. Sharing one
-  Cargo target directory between `main` and an integration checkout produced stale
-  dependency metadata during this gate; use one target directory per checkout
-  ([building](../building.md)). Stale local branches from this phase were deleted on
-  2026-12-20 except `codex/ai-scripting` and `claude/parity-platform-services-video`
-  (see the housekeeping note under the node table).
+- Objective: bring `engine-ecs` (161 lines), `engine-log` (395), `engine-platform` (206)
+  and `engine-editor-settings` (494) to the standard with the
+  [standards procedure](#standards-procedure). Estimated 300-800 changed lines, mostly
+  docs, `# Errors`/`# Panics`, `#[must_use]`, `#[non_exhaustive]` and the lint block; no
+  file splits needed.
+- Checklist:
+  - [ ] one commit per crate: ecs, log, platform, editor-settings (branch so far +294/-6,
+    4 commits);
+  - [ ] `engine-log` `InitError` `#[non_exhaustive]` (and `thiserror` if it moves;
+    `engine-tooling` only Displays it);
+  - [ ] `HostPlatform`/`Capability` `#[non_exhaustive]` (`engine-tooling` `steam.rs`
+    already has a `_` arm); never put `#[non_exhaustive]` on `PackageHost`
+    (`engine-tooling` builds it with struct literals);
+  - [ ] `#[must_use]` on `Buffered::new`;
+  - [ ] crate-root deny marker in each of the four `src/lib.rs`.
+- Aliases: `std-foundations`
+- Edge notes: `std-errors-core` supplies `engine_core::Error` and the
+  `check-typed-result.sh` and `check-anyhow-reexport.sh` scripts that steps 1 and 6 run.
+  No edge to `std-foundations-graph` or `std-foundations-core`: no shared paths, and the
+  audit (`_plan.json`) found every change additive for the other packages.
+- Acceptance checks: procedure steps 1-6 pass for `engine-ecs`, `engine-log`,
+  `engine-platform`, `engine-editor-settings`; `cargo test -p <crate> --locked` for each;
+  `bash scripts/ci/check-typed-result.sh` passes with the four markers in place;
+  `cargo clippy --workspace --all-targets --locked -- -D warnings` passes (downstream
+  crates still compile); PR CI green.
+- Outcome: pending (record per-crate status here).
+- Handoff notes: preferred to merge first of the three packages. Record the
+  `double_must_use` and typed-result-gate lessons for `std-foundations-core`'s procedure
+  section.
 
-## Node engine-facade: facade crate and git-dependency games (F0, F1)
+## Node std-foundations-graph: standards procedure for the graph crates
 
-- Outcome: facade merged `d463fe2`; `engine run` and editor play reuse a game's git
-  engine dependency `e88e37c`, hardened `5b87004`; template compiled in CI by
-  `scripts/ci/check-template.sh`. Tag `v0.1.0` published (`7beaac1`).
+- Objective: bring `engine-graph` (1,926 lines), `engine-material-graph` (456) and
+  `engine-editor-graph` (1,104) to the standard with the
+  [standards procedure](#standards-procedure). Estimated about 1,200-1,600 changed
+  lines, most of it file and function splits; at the top of the PR size rule, accepted
+  because the user settled the three-package shape.
+- Checklist:
+  - [ ] `engine-graph`: docs (185 gaps), types (11), the `edit.rs` mutate split
+    (dispatcher plus `mutate_node`/`mutate_edge`/`mutate_document`);
+  - [ ] `engine-material-graph`: `compile_checked` split, docs;
+  - [ ] `engine-editor-graph`: docs (36 gaps), canvas split (`show`/`inspector`/`canvas`);
+  - [ ] `PortType` `#[non_exhaustive]` plus the one `_ => None` arm in
+    `crates/engine-ai/src/blackboard.rs` `BbValue::from_json`, in the same PR;
+  - [ ] keep the `NodeTypeRegistry::register` (`Result<(), String>`) and
+    `GraphDocument::to_json_pretty` signatures unchanged; document `# Panics` instead, so
+    domain kind modules and `engine-mcp` do not ripple;
+  - [ ] run `check-typed-result.sh` early: marking `engine-editor-graph` compiles
+    `engine-project`'s tree under the typed alias.
+- Aliases: `std-foundations`
+- Edge notes: `std-errors-core` supplies the error type and CI scripts. It writes
+  `crates/engine-ai/src/blackboard.rs`, which `std-sim-ai` owns afterwards (that node
+  depends on this one), and changes the `engine-graph` API consumed by `engine-ai`,
+  `engine-gameplay`, `engine-animation`, `engine-script`, `engine-editor` and
+  `engine-mcp` (their std nodes depend on this one).
+- Acceptance checks: procedure steps 1-6 pass for `engine-graph`,
+  `engine-material-graph`, `engine-editor-graph`; `cargo test -p <crate> --locked` for
+  each; `cargo test -p engine-ai --locked`; `bash scripts/ci/check-typed-result.sh`
+  passes; `cargo clippy --workspace --all-targets --locked -- -D warnings`; PR CI green.
+- Outcome: pending.
+- Handoff notes: if the work grows past about 1,500 lines, split `engine-material-graph`
+  and `engine-editor-graph` into a follow-on node with a hard edge on this one (they
+  consume the migrated `engine-graph`); not needed at the current estimate.
 
-## Node ci-all-platforms: CI repair and green Linux/macOS gate (P1-P4)
+## Node std-foundations-core: engine-core and facade standards, procedure section
 
-- Outcome: P1 disk repair PR #2, run 41442154859, merged `a246c66`; P2 Linux green from
-  run 41437886696; P3 macOS green, run 41461667832, merged `a8fe771`; P4 count gate
-  PR #5 (`502f662`, `eef4f20`), main run 42397311903 (Windows 6066, Linux 6060, macOS
-  6055); flaky-macOS fix PR #4 `68a6ae8`.
-- P3 root causes (preserved from the replaced plan): engine-audio `failure_race` was
-  decode pacing by a 4-frame queue (fixed with 16384 frames); the procedural parameter
-  test was bounded by mix-call count (now a 20 s hang guard); the stalled-writer bound
-  measured preemption (now a 250 ms hang guard); debris sleep was chaotic settling
-  (test waits for all 10 to sleep); `mcp_exec` counted the macOS `__eh_frame` linker
-  warning as a source warning (assertions use `source_warnings()`); BSD sed lacked
-  `\b`, so the macOS test count had always been 0.
-- Handoff notes: deferred low-impact follow-up: `physics_destruction.rs` runs 550
-  ticks where its comment says 7 s (carried into `std-project-split`, which owns the file).
+- Objective: steps 2-6 of the [standards procedure](#standards-procedure) for
+  `engine-core` (1,086 lines) and the `engine` facade (151); step 1 stays exempt until
+  `std-errors-contract`. Write the per-crate procedure as a section of
+  `docs/coding-standards.md`. Estimated 550-900 changed lines.
+- Checklist:
+  - [ ] `engine-core` steps 2-6 (commit `aa65561`, +240/-44 so far): docs (61 gaps),
+    `EngineApp` doctests, panics, `#[must_use]` (`error.rs` attributes only),
+    `#[non_exhaustive]` `Stage`/`AppState` (approved v0.2.0 change), deny marker;
+  - [ ] `engine` facade: `src/lib.rs` deny marker and doctest;
+  - [ ] run `bash scripts/ci/check-typed-result.sh` with the `engine` marker in place
+    before landing: marking `engine` pulls its whole default-feature tree
+    (`engine-desktop`, `engine-project`, about 35 crates) under the typed alias;
+  - [ ] procedure section in `docs/coding-standards.md` (copied from this plan's
+    [standards procedure](#standards-procedure)), with the lessons from leaves and graph
+    (`double_must_use`, typed-result gate) if they have merged; otherwise record them in
+    this node's handoff.
+- Aliases: `std-foundations`
+- Edge notes: `std-errors-core` supplies the error design and the expand bridge this
+  node must not remove. Every later `std-*` node depends on this node because it owns the
+  procedure document; `render-pipelining-core-split` and `std-errors-contract` depend on
+  it because they write `crates/engine-core/`. Soft merge-order preference (not an
+  edge): land after leaves and graph so the procedure records their lessons.
+- Acceptance checks: the procedure is a section of `docs/coding-standards.md` (only this
+  node edits it); procedure steps 2-6 pass for `engine-core` and `engine`;
+  `cargo test -p engine-core -p engine --locked`; `cargo test --doc -p engine-core
+  --locked` runs the `EngineApp` doctests; `bash scripts/ci/check-typed-result.sh`
+  passes; `cargo clippy --workspace --all-targets --locked -- -D warnings`; PR CI green.
+- Outcome: pending.
+- Handoff notes: every later `std-*` PR node records per-crate status in its own Outcome,
+  not in the standards doc.
 
-## Node platform-runtime: macOS data root, bundled FFmpeg, bundled game lookup (P5)
+## Node std-project-split-decision: engine-project decomposition decision
 
-- Outcome: PR #6, run 42397376437, merged `b365316`.
+- Objective: decide how to decompose `engine-project` (224 files, about 84k lines, 45
+  `pub mod`, 31 engine dependencies, 25 oversize files) before any per-file splitting:
+  A) split into crates along existing module groups (schema/document, runtime, ui_tree,
+  simulation/physics, world services, gameplay, networking, render extraction) with
+  `engine-project` kept as a re-exporting facade so downstream paths stay compatible;
+  B) one crate with `pub(crate)` modules and enforced module boundaries; C) hybrid.
+  Criteria: compile time, public surface, downstream breakage (facade, MCP, tooling,
+  desktop), test layout. Docs-only PR, about 300 lines.
+- Checklist:
+  - [ ] measure compile time and the downstream import surface for each option;
+  - [ ] decision record in `docs/decisions/` with the rejected options;
+  - [ ] crate layout section in `docs/architecture.md`;
+  - [ ] the area split of `std-project-split` into PR nodes (IDs, paths, edges), handed
+    to root to replace the placeholder node.
+- Aliases: none (the old ID `std-project-split` stays the placeholder node).
+- Edge notes: `std-errors-core` supplies the error decision (each new crate boundary
+  gets its own error enum).
+- Acceptance checks: the decision record exists with the rejected options
+  (`ls docs/decisions/*project-split*`); the plan proposal lists every area node with
+  paths and estimated size under about 1,500 lines; PR CI green (docs only).
+- Outcome: pending.
+- Handoff notes: `acoustics-cathedral` and `thread-affinity` write
+  `crates/engine-project/`; the code split (not this decision) waits for them.
 
-## Node packaging-release: archives, AppImage, .app, release workflow (P6-P9)
+## Node std-project-split: engine-project decomposition (unrefined placeholder)
 
-- Outcome: P6 PR #7 merged `4721062`; P7 PR #8 merged `de25aa5`; P8 PR #10 merged
-  `cd9cc42` (universal, ad-hoc signed, `codesign --verify --deep` passes); P9 PR #13
-  merged `57bc0a7`, `workflow_dispatch` run 42462203751 green with all artifacts.
+- Objective: carry out the decision of `std-project-split-decision` and apply the
+  [standards procedure](#standards-procedure) to the resulting crates (audit batch 2,
+  F2c). Unrefined: roadmap-scale (about 15,000 changed lines); it stays a placeholder node
+  under its old ID so every outside edge stays valid, and is replaced by area PR nodes
+  (aliased `std-project-split`, with the group of the same name) once the decision
+  merges; then dependents are rewired to the last area nodes that own their paths.
+- Checklist:
+  - [ ] replace this node with area PR nodes from the decision (root, plan update);
+  - [ ] each area node: move modules, error enum per crate, procedure steps 1-6;
+  - [ ] fix the comment in `crates/engine-project/tests/physics_destruction.rs` to match
+    its 550-tick run (moved from the platform plan's P3 follow-up; this node owns the
+    file).
+- Aliases: none
+- Edge notes: `std-project-split-decision` supplies the layout; `std-foundations-core`
+  the procedure; `acoustics-cathedral` (done) wrote `crates/engine-project/src/acoustics*`;
+  `thread-affinity` writes `crates/engine-project/src/{runtime,schema,threading.rs}`,
+  which the split moves.
+- Acceptance checks: each resulting crate passes procedure steps 1-6;
+  `cargo test --workspace --locked`; `bash scripts/ci/check-template.sh` and
+  `bash scripts/ci/check-desktop-examples.sh` pass; the `physics_destruction.rs` comment
+  matches its 550-tick run.
+- Outcome: pending.
+- Handoff notes: dependents that need a specific part (persistence `user_data_base`,
+  `runtime/retained.rs`, video adapter, particles and effect authoring) are rewired to
+  the area node owning it when the split is refined.
 
-## Node steam-core: Steam skeleton, real backend, host, stats, cloud (S1-S5)
+## Node std-render-pipeline-errors: render-pipeline error enum (step 1)
 
-- Outcome: `3502177`, `c469ded`, `a6a28e8`, `671f286`, `f9d4843`, critic improvements
-  `1738deb`, `47ca68a`, `577f025`. Default builds contain no `steamworks` (CI asserts).
+- Objective: procedure step 1 for `engine-render-pipeline` (22.7k lines, 50 files, 80
+  `anyhow` lines): a `thiserror` enum in `src/error.rs`, `anyhow` dropped from
+  `[dependencies]`. It touches most files, so the size and lint PRs follow it.
+- Checklist:
+  - [ ] `src/error.rs` with the crate's error enum;
+  - [ ] replace every `anyhow` call site in `src/`;
+  - [ ] drop `anyhow` from `Cargo.toml` `[dependencies]`.
+- Aliases: `std-render`
+- Edge notes: `std-foundations-core` supplies the procedure. The render crates use their
+  own `anyhow`, not `engine_core::Result`, so no edges to other render nodes.
+- Acceptance checks: step 1 checks for `engine-render-pipeline`
+  (`cargo tree -e normal -i anyhow -p engine-render-pipeline --depth 1 --locked` does not
+  list it, `rg -n anyhow crates/engine-render-pipeline/src` prints nothing,
+  `bash scripts/ci/check-anyhow-reexport.sh crates/engine-render-pipeline` passes);
+  `cargo test -p engine-render-pipeline --locked`; GPU suite
+  `cargo test -p engine-render-pipeline --locked -- --include-ignored --test-threads=1`
+  on the RTX 5080 recorded.
+- Outcome: pending.
+- Handoff notes: none.
 
-## Node steam-net-lobbies: Networking Sockets transport and lobbies (S6-S7)
+## Node std-render-pipeline-frame: frame path split
 
-- Outcome: transport `febd5e9`; lobbies `6d8f614` merged `2a09345`; critic round 2
-  `c2711b5`.
+- Objective: procedure steps 4-5 for the frame path: `src/pipeline.rs` (2,335 lines;
+  `render_view_with_visibility` 526 lines) and `src/feature.rs` (1,013) split into
+  submodules. Mostly moved code, about 1,500 diff lines.
+- Checklist:
+  - [ ] split `render_view_with_visibility` into stage functions under 100 lines;
+  - [ ] split `pipeline.rs` and `feature.rs` under 800 lines per file;
+  - [ ] options structs instead of more than 6 parameters.
+- Aliases: `std-render`
+- Edge notes: consumes the error enum from `std-render-pipeline-errors` (same files).
+  Different files from `std-render-pipeline-passes`, so the two run in parallel.
+- Acceptance checks: step 5 file and function size checks for these files; step 4
+  `rg -n "allow\(clippy::too_many_arguments\)"` prints nothing in them;
+  `cargo test -p engine-render-pipeline --locked`; GPU suite on the RTX 5080 recorded.
+- Outcome: pending.
+- Handoff notes: `std-perf-render` later removes the per-frame view clone and `String`
+  feature keys in `render_view_with_visibility`; keep the split behaviour-neutral.
 
-## Node steam-input-workshop: Steam Input, Workshop, content roots (S8-S10)
+## Node std-render-pipeline-passes: pass module splits
 
-- Outcome: input `cb19b53`, Workshop `795afda`, content roots design `5698f99` and
-  implementation `e3d8e83`, critic fixes `c9deabf`.
-- Handoff notes: the live subscribe-install-load check on App 480 needs a prepared
-  item and changes the account; moved to `hw-verification`.
+- Objective: procedure steps 4-5 for the pass modules: `src/builtin/mesh.rs` (`prepare`
+  528 lines), `src/lighting.rs` (1,415), `src/post/gpu.rs` (`encode` 308),
+  `src/particles/mod.rs` (920). About 1,500 diff lines.
+- Checklist:
+  - [ ] split `prepare`, `encode` and the oversize files into submodules;
+  - [ ] options structs, no `too_many_arguments` allows.
+- Aliases: `std-render`
+- Edge notes: consumes the error enum from `std-render-pipeline-errors`.
+- Acceptance checks: step 4 and step 5 checks for these files;
+  `cargo test -p engine-render-pipeline --locked`; GPU suite on the RTX 5080 recorded.
+- Outcome: pending.
+- Handoff notes: the inline WGSL `pcg` in `particles/mod.rs` moves to the shared shader
+  modules in `std-render-shaders`; leave it in place here.
 
-## Node steam-packaging: facade feature, depot format, Steam CI rows (S11)
+## Node std-render-shaders: WGSL deduplication (F13)
 
-- Outcome: Windows parts merged `a6982c6`; remainder PR #14 merged `6990336`; main CI
-  42558066575 green and `workflow_dispatch` release 42558335188 green with all three
-  Steam depot rows.
+- Objective: deduplicate `engine_light_contribution`, `engine_direct_lighting`,
+  `engine_indirect_lighting`, `engine_world_from_local` and `pcg` through the existing
+  `#import` composition. About 600 lines.
+- Checklist:
+  - [ ] one shared module per function, imported by every user;
+  - [ ] remove the copies from `src/wgsl/`, `src/sprite_lighting/` and inline WGSL in
+    `src/particles/`;
+  - [ ] a naga validation test per composed module.
+- Aliases: `std-render`
+- Edge notes: `std-render-pipeline-passes` owns `particles/mod.rs` (inline `pcg`) and
+  `lighting.rs`, so this node follows it.
+- Acceptance checks: naga validation tests pass for each composed shader module;
+  `rg -c "fn engine_light_contribution" crates/engine-render-pipeline/src` finds one
+  definition; `cargo test -p engine-render-pipeline --locked`; GPU suite on the RTX 5080
+  recorded.
+- Outcome: pending.
+- Handoff notes: none.
 
-## Node runtime-perf: runtime query and extraction performance
+## Node std-render-pipeline-lints: render-pipeline docs, panics and marker
 
-- Objective: unplanned performance work requested for Recursio: runtime walks only
-  entities with engine components; meshes extracted once per handle, culled before
-  copying, per-entity records retained.
-- Outcome: `3a768de`, PR #11 `8224014`, PR #12 `9bea764`.
+- Objective: procedure steps 2, 3 and 6 for `engine-render-pipeline` (docs over 22k
+  lines, `unwrap`/`expect`, deny marker) plus step 5 for the remaining oversize files
+  (`atmosphere/` and others). Final node of the render-pipeline chain.
+- Checklist:
+  - [ ] docs with `# Errors`/`# Panics`;
+  - [ ] remove or justify `unwrap`/`expect`;
+  - [ ] split the remaining oversize files;
+  - [ ] crate-root deny marker.
+- Aliases: `std-render`
+- Edge notes: `clippy::too_many_lines` needs the frame and pass splits merged first.
+- Acceptance checks: procedure steps 1-6 all pass for `engine-render-pipeline`;
+  `cargo test --doc -p engine-render-pipeline --locked`;
+  `cargo test -p engine-render-pipeline --locked`; `bash scripts/ci/check-typed-result.sh`
+  includes the crate; GPU suite with `--include-ignored --test-threads=1` on the RTX 5080
+  recorded.
+- Outcome: pending.
+- Handoff notes: outside dependents that need "the render pipeline refactored" point
+  here.
 
-## Node acoustics-cathedral: 8 bands, diffraction, 64 taps
+## Node std-render-base: engine-render and engine-render-wgpu standards
 
-- Objective: move acoustics from 4 to 8 octave bands (63 Hz-8 kHz) with migration of
-  4-band documents and materials, edge diffraction of the direct path (first and
-  second order), up to 64 early-reflection taps with exact tap timing, and FFT
-  comb-filter tests through the real mixer.
-- Edge notes: `advanced-engine` supplies the acoustics crates, the parameter
-  publisher and the band contract this node widens. `standards-batch-0` is a
-  merge-order edge (both edit `crates/engine-acoustics/Cargo.toml`), satisfied: PR #15
-  merged as `bb113e2` and this branch merged `main` at `61efd64`.
-  `std-project-split`, `std-desktop-tooling` and `std-audio` wait for this node
-  because it writes `crates/engine-project/src/acoustics*`,
-  `crates/engine-mcp/{src/tools,tests}/acoustics.rs` and the audio crates.
-- Acceptance checks (on the PR head):
-  - `cargo test -p engine-audio --locked` (includes `acoustic_comb`, `acoustic_band`,
-    `acoustic_cost`), `cargo test -p engine-acoustics --locked` (includes
-    `diffraction`, `image_sources`), `cargo test -p engine-project --test acoustics --locked`,
-    `cargo test -p engine-mcp --test acoustics --locked`.
-  - GPU parity on the RTX 5080:
-    `cargo test -p engine-acoustics-gpu --locked -- --include-ignored --test-threads=1`.
-  - A 4-band material list and a version-1 acoustic world document load and map to 8
-    bands as documented in [acoustics](../acoustics.md) (covered by `world.rs` tests).
-  - `cargo clippy --workspace --all-targets --locked -- -D warnings`;
-    `bash scripts/ci/fmt-check.sh`; PR CI green on all three OSes.
-- Outcome: merged as `ce268cc` (PR #18, head `61efd64`); all 14 CI checks green.
-  Release cost (acceptance 23): 32 voices x 8 taps 112/126 ms static/moving, 8 x 64
-  taps 66/85 ms (budget 150 ms). Diffraction worst step at the default source radius:
-  screen 0.04 dB, pillar 0.07 dB. Reviewed in three critic rounds.
-- Handoff notes: PR #18, branch head `61efd64` (main merged in; the WIP commit was
-  folded into `b7c4958`). The branch also edits `docs/spatial-audio-design.md`, which
-  this roadmap touched (one line); whichever merges second resolves that line.
+- Objective: the full procedure for `engine-render` (3.5k lines) and
+  `engine-render-wgpu` (3.4k; 1 oversize file, 7 `anyhow` lines). About 1,100 lines.
+- Checklist:
+  - [ ] steps 1-6 per crate, one commit each.
+- Aliases: `std-render`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p engine-render
+  -p engine-render-wgpu --locked`; their GPU suites recorded.
+- Outcome: pending.
+- Handoff notes: none.
 
-## Node acoustics-sweep: measured listener sweep with FFT notch check
+## Node std-render-rt: engine-render-rt standards
 
-- Objective: prove end to end that propagation plus mixing produces the comb-filter
-  notches geometry predicts while a listener moves through a room, without clicks.
-- Edge notes: consumes from `acoustics-cathedral` the 64-tap publisher, exact tap
-  timing and the FFT helpers in `crates/engine-audio/tests/acoustic_util` (copy the
-  needed helpers into the new test; do not depend on another crate's test module).
-  `std-audio` waits for this node because it owns `crates/engine-acoustics/`.
-- Design (decided here; numbers assume 48 kHz and 512-frame mix blocks):
-  - Test file `crates/engine-acoustics/tests/sweep.rs` (engine-acoustics already
-    depends on engine-audio). CPU backend, fixed RNG seed, `reflection_order` 1,
-    diffraction off, air absorption off, reverb renderer off, `StereoPan` voice.
-  - Room: one rigid floor plane (absorption 0 in all bands) under a static source at
-    1.5 m height; listener at 1.5 m height. The image source is 3 m below the source.
-  - Notch part. Probe: a looped clip of exactly 4096 samples of periodic noise built
-    in the frequency domain (unit magnitude per bin, seeded random phase), so every
-    4096-sample window of the steady-state output is a circular convolution and
-    `H(k) = Y(k) / X(k)` per bin is exact (bin width 11.7 Hz, no window). Positions:
-    16 horizontal distances evenly from 2 m to 8 m. At each position publish the
-    service's result, mix 4 blocks to settle (2048 frames: the tap glide and parameter
-    ramp take 1024 frames and the direct propagation delay line slews about 1120 frames
-    for a 0.4 m step at `TAP_SLEW` 0.05), then mix 8 blocks (4096 frames, one probe
-    period) and take `H` from them. If a step's tap-delay change exceeds
-    `TAP_MATCH_S` (0.5 ms) and the tap is re-matched as a new path, use more positions
-    (smaller steps) rather than a longer settle.
-  - Prediction per position: `dt` = published `ReflectionTap.delay_s` (already
-    relative to the direct path) (also
-    checked against `(|S' - L| - |S - L|) / 343` within 0.1 ms); notches at
-    `(2k + 1) / (2 dt)`. Expected depth from the published 1 kHz band gains:
-    `r = tap_gain / direct_gain`, `depth = 20 log10((1 + r) / (1 - r))`. At 2 m this is
-    about 11 dB with 1/r spreading, falling with distance; the test uses the derived
-    value, so it does not depend on the engine's distance law.
-  - Click part. Probe: a looped 250 Hz sine. Render A: the listener glides continuously
-    from 2 m to 8 m over 64 blocks (one update per block). Render B: the listener
-    stays at 2 m for 64 blocks. Click metric: the maximum absolute second difference of
-    the output samples.
-- Acceptance checks: `cargo test -p engine-acoustics --test sweep --locked` asserts:
-  at every position, each predicted notch below 4 kHz with k <= 2 has a minimum of
-  `|H|` within 2 bins, at least `depth - 3 dB` below the mean of `|H|` at the
-  neighbouring peaks `k / dt` and `(k + 1) / dt`; the k = 0 notch frequency rises
-  monotonically with distance; render A's click metric is at most 2x render B's.
-  `cargo clippy -p engine-acoustics --all-targets --locked -- -D warnings`. The
-  measured notch table (position, dt, predicted and measured notch frequencies,
-  expected and measured depth) goes into [acoustics](../acoustics.md).
-- Handoff notes: if the floor gains a band-dependent reflection loss, the derived
-  depth already absorbs it; do not widen the bin tolerance. If the published gains
-  carry pan or HRTF terms, take `r` from the left-channel gains.
+- Objective: the full procedure for `engine-render-rt` (6.4k lines, 1 oversize file, no
+  `anyhow`). About 1,100 lines.
+- Checklist:
+  - [ ] steps 1-6; split the oversize file.
+- Aliases: `std-render`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6; `cargo test -p engine-render-rt --locked`; GPU
+  suite `--include-ignored --test-threads=1` on the RTX 5080 recorded.
+- Outcome: pending.
+- Handoff notes: the unrefined `dlss-ray-reconstruction` will depend on this node.
+
+## Node std-render-post-hiz: post-effects and Hi-Z standards
+
+- Objective: the full procedure for `engine-render-post-effects` (1.5k lines) and
+  `engine-render-hiz` (0.7k); 12 `anyhow` lines, 1 oversize file; merged because each
+  alone is small. About 900 lines.
+- Checklist:
+  - [ ] steps 1-6 per crate.
+- Aliases: `std-render`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p
+  engine-render-post-effects -p engine-render-hiz --locked`; GPU suites recorded.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-render-world: engine-world-render standards
+
+- Objective: the full procedure for `engine-world-render` (3.9k lines, 3 oversize files,
+  12 `anyhow` lines). About 1,400 lines.
+- Checklist:
+  - [ ] steps 1-6; split the three oversize files.
+- Aliases: `std-render`
+- Edge notes: `std-foundations-core` supplies the procedure (`Stage`/`AppState`
+  `#[non_exhaustive]` is visible here).
+- Acceptance checks: procedure steps 1-6; `cargo test -p engine-world-render --locked`;
+  GPU suite recorded.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-render-ui-physics: UI and physics render standards
+
+- Objective: the full procedure for `engine-ui-render` (2.3k lines) and
+  `engine-physics-render` (2.0k); 12 `anyhow` lines, no oversize files. About 1,000
+  lines.
+- Checklist:
+  - [ ] steps 1-6 per crate.
+- Aliases: `std-render`
+- Edge notes: `std-foundations-core` supplies the procedure. `engine-ui-render`
+  dev-depends on `engine-desktop`, so its typed check stays `--lib` only (as
+  `std-errors-core` specifies); no edge to the desktop nodes.
+- Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p
+  engine-ui-render -p engine-physics-render --locked`; GPU suites recorded.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-desktop-errors: engine-desktop error enums and boundary conversion
+
+- Objective: procedure step 1 for `engine-desktop`'s library modules (16.9k lines, 49
+  `anyhow` lines); the runner keeps `anyhow` and converts engine-core errors at the
+  boundary with `.map_err(IntoStdError::into_std)?` (for example `self.tick(..)?` in
+  `crates/engine-desktop/src/runner.rs:513`), which type-checks under both aliases and
+  so passes both the default build and the scoped `--lib` typed check; never through
+  `Error::from_anyhow` or a plain `?`. The contract step deletes `from_anyhow`, the
+  `anyhow::Error` impl of the trait and `From<Error> for anyhow::Error` (so a plain `?`
+  into `anyhow` stops compiling), and these call sites keep compiling. About 600 lines.
+- Checklist:
+  - [ ] `thiserror` enums for the library modules;
+  - [ ] boundary conversions in `runner.rs`.
+- Aliases: `std-desktop-tooling`
+- Edge notes: `std-foundations-core` supplies the procedure; `std-project-split` the
+  final project crate layout (engine-desktop imports it); `thread-affinity` and
+  `simd-baseline` write the desktop runner entry first (recorded user-decision
+  exception). `std-editor` and `std-tooling` depend on this node because their typed
+  `--lib` checks compile `engine-desktop`.
+- Acceptance checks: step 1 for `engine-desktop` library modules;
+  `rg -n "from_anyhow" crates/engine-desktop` prints nothing;
+  `cargo test -p engine-desktop --locked`; PR CI green.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-desktop-renderer-split: desktop renderer split
+
+- Objective: procedure steps 4-5 for `crates/engine-desktop/src/renderer/mod.rs` (2,228
+  lines): submodules, and the `super_resolve` parameters become an options struct.
+  Mostly moved code, about 1,500 lines.
+- Checklist:
+  - [ ] split `renderer/mod.rs` under 800 lines per file;
+  - [ ] `super_resolve` options struct.
+- Aliases: `std-desktop-tooling`
+- Edge notes: consumes the error enums from `std-desktop-errors`; parallel with
+  `std-desktop-rt-runner-split` (different files).
+- Acceptance checks: step 4 (`rg -n "allow\(clippy::too_many_arguments\)"
+  crates/engine-desktop/src/renderer` prints nothing) and step 5 for these files;
+  `cargo test -p engine-desktop --locked`.
+- Outcome: pending.
+- Handoff notes: if the diff is far over about 1,500 lines, split the renderer
+  submodules across two PRs (see unrefined notes).
+
+## Node std-desktop-rt-runner-split: desktop RT and runner split
+
+- Objective: procedure step 5 for `crates/engine-desktop/src/rt.rs` (1,311 lines),
+  `src/runner.rs` (858) and the other oversize desktop files outside `renderer/`. About
+  1,400 lines.
+- Checklist:
+  - [ ] split each file under 800 lines and functions under 100.
+- Aliases: `std-desktop-tooling`
+- Edge notes: consumes the error enums from `std-desktop-errors`.
+- Acceptance checks: step 5 checks for these files; `cargo test -p engine-desktop
+  --locked`.
+- Outcome: pending.
+- Handoff notes: `render-pipelining-baseline` and `render-pipelining-thread` rewrite
+  `runner.rs` afterwards; keep the split behaviour-neutral.
+
+## Node std-desktop-lints: desktop docs, panics and marker
+
+- Objective: procedure steps 2, 3 and 6 for `engine-desktop` after the splits. Final
+  desktop node.
+- Checklist:
+  - [ ] docs, panics, crate-root deny marker.
+- Aliases: `std-desktop-tooling`
+- Edge notes: `clippy::too_many_lines` needs both splits merged.
+- Acceptance checks: procedure steps 1-6 for `engine-desktop` (step 1 for library
+  modules); `cargo test -p engine-desktop --locked`; `bash scripts/ci/check-typed-result.sh`
+  with the crate marked; `bash scripts/ci/check-desktop-examples.sh` passes.
+- Outcome: pending.
+- Handoff notes: `render-pipelining-baseline` and the DLSS chain depend on this node.
+
+## Node std-editor: engine-editor standards
+
+- Objective: the full procedure for `engine-editor` (5.1k lines, 1 oversize file, 26
+  re-export uses), including F6 `// SAFETY:` comments in `native/messages.rs`,
+  `smoke.rs` and `window.rs`. About 1,200 lines.
+- Checklist:
+  - [ ] clear the `engine_core::anyhow` re-export users in `src`: `lib.rs`,
+    `controller.rs:6-8` and `native/mod.rs:13-15` (both rustfmt-split
+    `use engine_core::{..}` groups), `native/win.rs`, `portable/mod.rs`;
+  - [ ] and in tests: `crates/engine-editor/tests/controller.rs:8` and
+    `crates/engine-editor/tests/controller_behavior.rs:7`;
+  - [ ] F6 `// SAFETY:` comments;
+  - [ ] steps 2-6.
+- Aliases: `std-desktop-tooling`
+- Edge notes: `std-desktop-errors` (engine-editor depends on engine-desktop, so its
+  typed `--lib` check needs desktop's boundary conversion); `std-project-split` (project
+  crate layout); `std-foundations-leaves` (`engine-editor-settings`) and
+  `std-foundations-graph` (`engine-editor-graph` `FileError`) supply migrated APIs.
+- Acceptance checks: procedure steps 1-6 for `engine-editor`
+  (`bash scripts/ci/check-anyhow-reexport.sh crates/engine-editor` passes);
+  `cargo test -p engine-editor --locked`.
+- Outcome: pending.
+- Handoff notes: user list found with `rg -U` using the guard script's pattern on
+  `e121afe`.
+
+## Node std-tooling: engine-tooling standards
+
+- Objective: the full procedure for `engine-tooling` (10.3k lines, 2 oversize files).
+  It keeps its own `anyhow` dependency (step 1 adapted: never the re-export) and
+  converts engine-core errors at the boundary with `.map_err(IntoStdError::into_std)?`.
+  About 1,300 lines.
+- Checklist:
+  - [ ] switch re-export users in `src` to tooling's own `anyhow`: `cli/build.rs`,
+    `cli/errors.rs`, `cli/run.rs`, `mcp_tools/support.rs`, `play_host.rs:9-11` (a
+    rustfmt-split group), `runtime_entry.rs`;
+  - [ ] the runtime-compiled game fixture in `tests/runtime_pipeline.rs:88-90`:
+    `engine_core::anyhow::anyhow!` becomes `engine_core::Error::msg`;
+  - [ ] keep the `configure` fixtures in `tests/mcp_exec.rs:117` and
+    `tests/editor_hot_reload.rs:83` returning `engine_core::Result` with `?` only (the
+    script cannot see a future `bail!`);
+  - [ ] steps 2-6; split the two oversize files.
+- Aliases: `std-desktop-tooling`
+- Edge notes: `std-desktop-errors` and `std-editor` (its typed `--lib` check compiles
+  both); `std-project-split` (project layout); `thread-affinity` and `simd-baseline`
+  (the latter writes `src/compiler/` first, user-decision exception);
+  `std-foundations-leaves` (`engine-log` `InitError`, `engine-platform` enums).
+- Acceptance checks: `rg -n "from_anyhow" crates/engine-tooling` prints nothing;
+  procedure steps 1-6 for `engine-tooling` (step 1 adapted);
+  `bash scripts/ci/check-anyhow-reexport.sh crates/engine-tooling` passes;
+  `cargo test -p engine-tooling --locked`; `bash scripts/ci/check-desktop-examples.sh`.
+- Outcome: pending.
+- Handoff notes: `examples/first-project/src/lib.rs:3` (an `engine::core::{..}` group)
+  is cleared by `std-errors-contract` with the other examples, not here.
+
+## Node std-mcp-split: engine-mcp tool registry split
+
+- Objective: procedure steps 4-5 for `engine-mcp` (13.7k lines): 25 oversize `tools()`
+  registries (justify as data tables with a documented exception, or split per tool)
+  and 3 oversize files. About 1,400 lines.
+- Checklist:
+  - [ ] decide per registry: data-table exception or per-tool split;
+  - [ ] split the 3 oversize files.
+- Aliases: `std-desktop-tooling`
+- Edge notes: `std-foundations-core` (procedure); `std-foundations-graph`
+  (`tools/graph.rs` builds `engine-graph` types); `std-project-split` (engine-mcp imports
+  the project crates); `acoustics-cathedral` (done) wrote
+  `crates/engine-mcp/tests/acoustics.rs`.
+- Acceptance checks: step 4 and step 5 checks for `engine-mcp`;
+  `cargo test -p engine-mcp --locked` with tool-count fixtures unchanged unless
+  intentionally updated.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-mcp-lints: engine-mcp errors, docs, panics and marker
+
+- Objective: procedure steps 1, 2, 3 and 6 for `engine-mcp` after the split. About
+  1,200 lines.
+- Checklist:
+  - [ ] error enum, docs, panics, crate-root deny marker.
+- Aliases: `std-desktop-tooling`
+- Edge notes: follows `std-mcp-split` (same crate).
+- Acceptance checks: procedure steps 1-6 for `engine-mcp`; `cargo test -p engine-mcp
+  --locked` (tool-count fixtures again).
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-sim-physics: physics and XPBD standards
+
+- Objective: the full procedure for `engine-physics` (6.1k lines) and `engine-xpbd`
+  (2.2k), including `step_vehicle` (369 lines) and the string-literal error in
+  `engine-physics/src/dim2.rs`. About 1,400 lines.
+- Checklist:
+  - [ ] split `step_vehicle` under 100 lines;
+  - [ ] typed error for `dim2.rs`;
+  - [ ] steps 1-6 per crate.
+- Aliases: `std-simulation`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p engine-physics
+  -p engine-xpbd --locked`; `cargo test --workspace --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-sim-fluids-destruction: fluids and destruction standards
+
+- Objective: the full procedure for `engine-fluids` (2.5k lines) and
+  `engine-destruction` (1.9k; 1 oversize file). About 800 lines.
+- Checklist:
+  - [ ] steps 1-6 per crate.
+- Aliases: `std-simulation`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p engine-fluids
+  -p engine-destruction --locked`; `cargo test --workspace --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-sim-navigation: navigation standards
+
+- Objective: the full procedure for `engine-navigation` (3.0k lines, 16 `anyhow` lines,
+  1 oversize file), including the bare unwraps in `src/crowd.rs`. About 900 lines.
+- Checklist:
+  - [ ] remove or justify the `crowd.rs` unwraps;
+  - [ ] steps 1-6.
+- Aliases: `std-simulation`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6; `cargo test -p engine-navigation --locked`;
+  `cargo test --workspace --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-sim-ai: engine-ai standards
+
+- Objective: the full procedure for `engine-ai` (7.8k lines, 3 oversize files). About
+  1,400 lines.
+- Checklist:
+  - [ ] steps 1-6; split the three oversize files.
+- Aliases: `std-simulation`
+- Edge notes: `std-foundations-core` (procedure); `std-foundations-graph` patches
+  `crates/engine-ai/src/blackboard.rs` (same path) and changes the `engine-graph` API.
+- Acceptance checks: procedure steps 1-6; `cargo test -p engine-ai --locked`;
+  `cargo test --workspace --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-sim-gameplay: engine-gameplay standards
+
+- Objective: the full procedure for `engine-gameplay` (5.4k lines, 3 oversize files).
+  About 1,300 lines.
+- Checklist:
+  - [ ] steps 1-6; split the three oversize files.
+- Aliases: `std-simulation`
+- Edge notes: `std-foundations-core` (procedure); `std-foundations-graph` (migrated
+  `engine-graph` API used by gameplay graph kinds).
+- Acceptance checks: procedure steps 1-6; `cargo test -p engine-gameplay --locked`;
+  `cargo test --workspace --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-sim-animation-sequencer: animation and sequencer standards
+
+- Objective: the full procedure for `engine-animation` (2.4k lines) and
+  `engine-sequencer` (0.6k); 15 `anyhow` lines; merged because both are small. About 800
+  lines.
+- Checklist:
+  - [ ] steps 1-6 per crate.
+- Aliases: `std-simulation`
+- Edge notes: `std-foundations-core` (procedure); `std-foundations-graph` (migrated
+  `engine-graph` API used by the animation graph kind).
+- Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p
+  engine-animation -p engine-sequencer --locked`; `cargo test --workspace --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-sim-script: engine-script standards
+
+- Objective: the full procedure for `engine-script` (5.3k lines), including the
+  `src/graph/compile.rs` (1,609 lines) split and the VM dispatch match. About 1,500
+  lines, at the top of one PR.
+- Checklist:
+  - [ ] split `graph/compile.rs`;
+  - [ ] split the VM dispatch match under 100 lines per function;
+  - [ ] steps 1-6.
+- Aliases: `std-simulation`
+- Edge notes: `std-foundations-core` (procedure); `std-foundations-graph` (migrated
+  `engine-graph` API used by visual scripting).
+- Acceptance checks: procedure steps 1-6; `cargo test -p engine-script --locked`
+  (including the Rhai adversarial suite); `cargo test --workspace --locked`.
+- Outcome: pending.
+- Handoff notes: re-check size at pickup; if the `compile.rs` split alone exceeds about
+  1,500 lines, split into a size PR and a lints PR (two nodes, hard edge).
+
+## Node std-sim-terrain: terrain, foliage and water standards
+
+- Objective: the full procedure for `engine-terrain` (2.7k lines), `engine-foliage`
+  (3.1k) and `engine-water` (2.1k); no oversize files, no `anyhow`: mostly docs and
+  markers. About 1,200 lines.
+- Checklist:
+  - [ ] steps 1-6 per crate.
+- Aliases: `std-simulation`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6 for the three crates; `cargo test -p
+  engine-terrain -p engine-foliage -p engine-water --locked`; `cargo test --workspace
+  --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-sim-procedural: PCG and tilemap standards
+
+- Objective: the full procedure for `engine-pcg` (3.3k lines) and `engine-tilemap`
+  (1.7k; 1 oversize file). About 1,000 lines.
+- Checklist:
+  - [ ] steps 1-6 per crate.
+- Aliases: `std-simulation`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p engine-pcg -p
+  engine-tilemap --locked`; `cargo test --workspace --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-sim-lod-ml: mesh LOD and ML standards
+
+- Objective: the full procedure for `engine-mesh-lod` (2.0k lines) and `engine-ml`
+  (1.0k); no oversize files, no `anyhow`. About 600 lines.
+- Checklist:
+  - [ ] steps 1-6 per crate.
+- Aliases: `std-simulation`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p engine-mesh-lod
+  -p engine-ml --locked`; `cargo test --workspace --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-audio-core: engine-audio standards
+
+- Objective: the full procedure for `engine-audio` (9.4k lines, 1 oversize file),
+  including its `README.md`. About 1,200 lines.
+- Checklist:
+  - [ ] steps 1-6; split the oversize file.
+- Aliases: `std-audio`
+- Edge notes: `std-foundations-core` (procedure). No edge to `std-foundations-graph`:
+  `engine-audio`'s graph kind module only constructs `ParamType`/`GraphEdit`, which the
+  audit confirmed still compiles.
+- Acceptance checks: procedure steps 1-6; `cargo test -p engine-audio --locked`
+  (including `acoustic_comb`, `acoustic_band`, `acoustic_cost`).
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-audio-acoustics: engine-acoustics standards
+
+- Objective: the full procedure for `engine-acoustics` (8.1k lines, 1 oversize file),
+  including `tests/` and `README.md`. About 1,300 lines.
+- Checklist:
+  - [ ] steps 1-6; split the oversize file; refactor the sweep test with the crate.
+- Aliases: `std-audio`
+- Edge notes: `std-foundations-core` (procedure); `acoustics-sweep` (done) and
+  `acoustics-cathedral` (done) wrote `crates/engine-acoustics/tests/`.
+- Acceptance checks: procedure steps 1-6; `cargo test -p engine-acoustics --locked`;
+  `cargo test -p engine-acoustics --test sweep --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-audio-acoustics-gpu: engine-acoustics-gpu standards
+
+- Objective: the full procedure for `engine-acoustics-gpu` (3.0k lines), including F6
+  `// SAFETY:` comments in `src/device.rs`. About 600 lines.
+- Checklist:
+  - [ ] steps 1-6; F6 comments.
+- Aliases: `std-audio`
+- Edge notes: `engine-acoustics-gpu` depends on `engine-acoustics`, and its parity suite
+  consumes that API, which `std-audio-acoustics` changes (`#[non_exhaustive]`,
+  `#[must_use]`).
+- Acceptance checks: procedure steps 1-6; acoustics GPU parity suite as in
+  `acoustics-cathedral`
+  (`cargo test -p engine-acoustics-gpu --locked -- --include-ignored --test-threads=1` on
+  the RTX 5080, recorded).
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-audio-voice-video: voice audio and video standards
+
+- Objective: the full procedure for `engine-voice-audio` (1.0k lines) and
+  `engine-video` (1.1k); merged as two small crates. About 500 lines.
+- Checklist:
+  - [ ] steps 1-6 per crate.
+- Aliases: `std-audio`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p
+  engine-voice-audio -p engine-video --locked` (Linux runner for cmake).
+- Outcome: pending.
+- Handoff notes: `video-sprite-streams` depends on this node (`engine-video`).
+
+## Node std-net-core: network and QUIC standards
+
+- Objective: the full procedure for `engine-network` (3.1k lines) and `engine-net-quic`
+  (2.3k), including F9: move `engine-network/src/contract.rs` behind a `testing` feature
+  (or a test-support crate). About 1,000 lines.
+- Checklist:
+  - [ ] F9 move of `contract.rs`;
+  - [ ] steps 1-6 per crate.
+- Aliases: `std-network-platform`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p engine-network
+  -p engine-net-quic --locked`; a default build of `engine-network` does not compile
+  `contract.rs` (`cargo tree -e features -p engine-network` shows no `testing` by
+  default).
+- Outcome: pending.
+- Handoff notes: `std-steam` follows (its `tests/net.rs` uses the contract).
+
+## Node std-net-nat-voice: NAT traversal and voice transport standards
+
+- Objective: the full procedure for `engine-net-nat` (4.9k lines, 1 oversize file) and
+  `engine-net-voice` (1.2k). About 1,000 lines.
+- Checklist:
+  - [ ] steps 1-6 per crate.
+- Aliases: `std-network-platform`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p engine-net-nat
+  -p engine-net-voice --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-net-replication: replication and prediction standards
+
+- Objective: the full procedure for `engine-net-replication` (5.1k lines) and
+  `engine-net-predict` (3.3k); 1 oversize file. About 1,300 lines.
+- Checklist:
+  - [ ] steps 1-6 per crate.
+- Aliases: `std-network-platform`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p
+  engine-net-replication -p engine-net-predict --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-online: engine-online standards
+
+- Objective: the full procedure for `engine-online` (8.4k lines, 5 oversize files).
+  About 1,500 lines, at the top of one PR.
+- Checklist:
+  - [ ] split the five oversize files;
+  - [ ] steps 1-6.
+- Aliases: `std-network-platform`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6; `cargo test -p engine-online --locked`.
+- Outcome: pending.
+- Handoff notes: re-check size at pickup; split into a size PR and a lints PR if the
+  splits exceed about 1,500 lines.
+
+## Node std-steam: engine-steam standards
+
+- Objective: the full procedure for `engine-steam` (9.0k lines, 2 oversize files),
+  including F9: the Steam `FakeBackend` behind a `testing` feature. About 1,300 lines.
+- Checklist:
+  - [ ] `FakeBackend` behind `testing`; `tests/net.rs` uses the moved contract;
+  - [ ] steps 1-6.
+- Aliases: `std-network-platform`
+- Edge notes: `std-net-core` moves `engine_network::contract` behind a feature, which
+  `tests/net.rs` uses.
+- Acceptance checks: procedure steps 1-6;
+  `cargo clippy -p engine-steam --features steam --all-targets --locked -- -D warnings`;
+  default `cargo tree -p engine` has no `steamworks`; `cargo test -p engine-steam
+  --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-locale-text: locale and text standards
+
+- Objective: the full procedure for `engine-locale` (1.8k lines) and `engine-text`
+  (4.6k; 1 oversize file). About 1,000 lines.
+- Checklist:
+  - [ ] steps 1-6 per crate.
+- Aliases: `std-network-platform`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p engine-locale
+  -p engine-text --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-assets-streaming: assets and streaming standards
+
+- Objective: the full procedure for `engine-assets` (1.5k lines) and `engine-streaming`
+  (1.4k); no oversize files, no `anyhow`. About 600 lines.
+- Checklist:
+  - [ ] steps 1-6 per crate.
+- Aliases: `std-network-platform`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p engine-assets
+  -p engine-streaming --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-xr: engine-xr standards
+
+- Objective: the full procedure for `engine-xr` (4.9k lines, 1 oversize file, unsafe
+  FFI), including F6 `// SAFETY:` comments in `src/vulkan.rs`. About 800 lines.
+- Checklist:
+  - [ ] F6 comments; steps 1-6.
+- Aliases: `std-network-platform`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6; every `unsafe` block in
+  `crates/engine-xr/src/vulkan.rs` has a `// SAFETY:` comment; `cargo test -p engine-xr
+  --locked`.
+- Outcome: pending.
+- Handoff notes: the live OpenXR session check stays in `hw-verification`.
+
+## Node std-dlss: engine-dlss standards
+
+- Objective: the full procedure for `engine-dlss` (2.6k lines, 2 oversize files, unsafe
+  FFI), including F6 `// SAFETY:` comments in `src/native.rs` and
+  `src/framegen/native.rs`. Separate so the DLSS chain waits only on this PR. About 800
+  lines.
+- Checklist:
+  - [ ] F6 comments; steps 1-6.
+- Aliases: `std-network-platform`
+- Edge notes: `std-foundations-core` supplies the procedure.
+- Acceptance checks: procedure steps 1-6; every `unsafe` block in the two files has a
+  `// SAFETY:` comment; `cargo test -p engine-dlss --locked`.
+- Outcome: pending.
+- Handoff notes: `dlss-fg-presentation` depends on this node.
+
+## Node std-errors-contract: remove the anyhow re-export (v0.2.0 contract step)
+
+- Objective: the contract step of the error migration: make the typed alias
+  `Result<T, engine_core::Error>` the default and delete the `engine_typed_result` cfg,
+  delete `pub use anyhow` and the expand bridge (`Error::from_anyhow`, the
+  `impl IntoStdError for anyhow::Error`, `From<Error> for anyhow::Error`, and `lift`,
+  which becomes identity and is inlined away) from `engine-core` and drop `anyhow` from
+  its `[dependencies]` (it stays a dev-dependency for `tests/error_conversion.rs`);
+  engine-core's internals already moved in `std-errors-core`, so nothing else in
+  `engine-core` changes. Turn the typed-result CI job into a plain workspace check
+  `cargo check --workspace --all-targets --locked` (the first run that type-checks test
+  targets under the typed alias), or remove it, and remove `anyhow` from the `engine`
+  facade re-exports (`crates/engine/src/lib.rs`), move the template and examples to
+  `engine_core::Error`, and mark the v0.2.0 boundary (approved by the user 2026-12-20).
+  This is procedure step 1 for `engine-core` and `engine`. One PR (about 900 lines),
+  kept whole because the contract flip must be atomic.
+- Checklist:
+  - [ ] engine-core: alias flip, delete bridge and re-export, drop the dependency;
+  - [ ] `engine` facade re-export;
+  - [ ] CI job and `check-typed-result.sh` replaced; check-cfg removed;
+  - [ ] template, examples (including `examples/first-project/src/lib.rs:3`), README
+    sample and docs.
+- Aliases: none
+- Edge notes: `platform-closeout` (shared `README.md`, whose game-code sample this node
+  updates) and `simd-baseline` (writes `templates/game/.cargo/config.toml` and `ci.yml`)
+  land first; `render-pipelining-thread` (user priority: the contract sweep rebases over
+  the new `app.rs` code, which compiles under both aliases; `render-pipelining-core-split`
+  is reached through it); `std-foundations-core` owns `crates/engine-core/` and
+  `crates/engine/src/lib.rs` before this node; it consumes the migrated crates from
+  every node that migrates errors (the final node of each standards chain, plus
+  `std-project-split`); until all are done some crate still uses `engine_core::anyhow`.
+- Acceptance checks: `rg -n "anyhow" crates/engine-core/src crates/engine/src` prints
+  nothing; `rg -n "typed-result|engine_typed_result" crates scripts .github Cargo.toml`
+  prints nothing (the check-cfg declarations and the script go too);
+  `rg -n "anyhow" templates/game examples --glob '*.rs'` prints nothing; as a final
+  guard over every file kind,
+  `bash scripts/ci/check-anyhow-reexport.sh crates templates examples README.md` passes
+  (today it also fails on `crates/engine-core/README.md`, `crates/engine/src/lib.rs`
+  and `examples/{desktop-2d,first-project,native-extension,programmable-world}`;
+  `templates/` has no match), and
+  `bash scripts/ci/check-anyhow-reexport.sh docs --glob '!**/plans/**'` passes (today
+  `docs/architecture.md` and `docs/profiling.md` fail it); the CI job runs both
+  instead of its per-crate list; goal 4's `cargo tree` filter prints nothing;
+  `cargo test --workspace --locked`; `bash scripts/ci/check-template.sh`;
+  `bash scripts/ci/check-desktop-examples.sh`; `docs/using-the-engine.md` describes the
+  v0.2.0 change for game code.
+- Outcome: pending.
+- Handoff notes: root tags v0.2.0 after merge.
+
+## Node std-perf-render: render benchmarks and measured render changes
+
+- Objective: add benchmarks and an allocation counter, then make measured render
+  changes: the per-frame view clone and `String` feature keys in
+  `render_view_with_visibility`, `&Vec<T>` parameters in `engine-render-pipeline`, and the
+  first Hi-Z culling numbers (audit batch 4, F12). About 1,000 lines.
+- Checklist:
+  - [ ] choose the benchmark harness (criterion or divan; new dev dependency, root
+    approval) and add it to `[workspace.dependencies]`;
+  - [ ] allocation counter (dev/test support);
+  - [ ] before numbers, changes, after numbers;
+  - [ ] Hi-Z bench in `crates/engine-render-hiz`.
+- Aliases: `std-perf`
+- Edge notes: consumes the split render pipeline files from `std-render-pipeline-lints`
+  and the migrated Hi-Z crate from `std-render-post-hiz`.
+- Acceptance checks: `cargo bench -p engine-render-pipeline` before/after numbers and
+  per-frame allocation counts recorded in this node's Outcome; each change shows a
+  measured improvement or is reverted; first Hi-Z numbers recorded;
+  `cargo test --workspace --locked`.
+- Outcome: pending.
+- Handoff notes: the render effect nodes make no performance claim without a benchmark
+  from this harness.
+
+## Node std-perf-extraction-profile: extraction benchmark and release profile
+
+- Objective: first performance numbers for runtime extraction and a release profile
+  chosen by measurement (audit F5 profile). About 600 lines.
+- Checklist:
+  - [ ] extraction bench in the crate that holds runtime extraction after the split;
+  - [ ] measure candidate `[profile.release]` settings; decide `panic = "abort"` only if
+    `EngineApp` supervision does not rely on unwinding.
+- Aliases: `std-perf`
+- Edge notes: consumes the harness from `std-perf-render` and the project crate layout
+  from `std-project-split`.
+- Acceptance checks: extraction numbers recorded in Outcome; the chosen profile's
+  numbers recorded; `cargo build --release -p engine-tooling --locked` with the chosen
+  profile; `cargo test --workspace --locked`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node thread-affinity: CPU core binding for the engine's thread pools
+
+- Objective: the ECS compute pool and the async-compute and IO pools can be bound to
+  chosen physical cores, as a project setting and a player-facing runtime setting
+  (applied at start-up; a change needs a restart). Modes:
+  - `auto` (default, user decision 2026-12-20): resolved from the detected
+    architecture at start-up. As planned: uniform CPU: compute workers = physical cores
+    - 1, no pinning. Hybrid P/E: compute workers = P physical cores - 1, restricted as a
+    set to the P cores; IO and async-compute restricted to the E cores (to the P set when
+    there are fewer than 2 E cores). Unequal L3 domains (AMD X3D): the larger-cache
+    domain plays the P role. Equal multiple L3 domains: compute stays in one domain
+    when it has at least 6 physical cores (else the whole machine, IO and async
+    unpinned). Every pool has at least 1 thread; a P set (or larger-cache domain)
+    under 4 physical cores counts as uniform; on hybrids IO = max(1, E/2) and
+    async-compute = max(1, E - IO); elsewhere IO and async keep bevy's sizing. The
+    start-up (main) thread joins the compute set on Windows only (CPU Sets are not
+    inherited; on Linux `sched_setaffinity` would leak into later dedicated threads).
+    Any detection error, or unknown L3 sizes, falls back to the uniform rule on
+    `available_parallelism`; L3 sizes equal within 10% mean equal domains (the
+    equal-L3 rule above), not an X3D part. macOS takes P/E counts from sysctl
+    `hw.perflevel0/1.physicalcpu` and applies QoS classes only. The resolved plan and
+    any fallback are logged. The branch has since changed `auto` (see handoff notes);
+  - `all`: every logical core, no pinning (the behaviour before this node);
+  - `count(n)`: n worker threads, each pinned to a distinct logical core picked at
+    random from the allowed set (seed logged);
+  - `performance`: only performance cores (set restriction);
+  - `efficiency`: only efficiency cores (set restriction);
+  - `physical`: one thread per physical core, pinned to one logical sibling
+    (simultaneous multithreading siblings left free).
+  Design: a new crate `engine-cpu` detects the topology (logical to physical core map,
+  core class P/E, L3 cache domains and their sizes, processor groups beyond 64 logical
+  cores on Windows) and restricts or pins the current thread. Set restriction uses
+  Windows CPU Sets (group affinity as fallback) and the Linux affinity mask;
+  one-thread-one-core pinning is only for `count(n)` and `physical`. `engine-cpu` is an
+  audited FFI crate under the coding-standards unsafe procedure (Windows
+  `GetLogicalProcessorInformationEx` efficiency class and `SetThreadGroupAffinity`;
+  Linux sysfs `cpu_core`/`cpu_atom` or `cpufreq` capacity and `sched_setaffinity`;
+  macOS sysctl `hw.perflevel*`; the Intel-mac build without `gdt-cpus`). The pools are
+  built before the first tick with `bevy_tasks` `TaskPoolBuilder::on_thread_spawn`, in
+  the engine-project runtime construction before `app.startup()`, the one choke point
+  for the desktop runner, the headless and packaged `runtime_entry.rs` path, editor play
+  and MCP; `engine-core` is not touched. `bevy_tasks` is pinned to the exact version
+  `bevy_ecs` uses (a second version would make pinning a silent no-op). The allowed set
+  is the process affinity mask (Windows process and group affinity; Linux
+  `sched_getaffinity`, which reflects cgroup cpusets), so containers work. The pools
+  are process-global `OnceLock`s that bevy initialises lazily on the first parallel
+  schedule run: after `get_or_init` the runtime compares `thread_num()` and the stored
+  mode with the request and logs a warning on a mismatch (never panics). The setting
+  is per process: a second project opened in the same editor process inherits the
+  first pool. Fallbacks are explicit and logged: a CPU with one core class makes
+  `performance` equal `all` and `efficiency` fall back to `all`; macOS has no hard
+  affinity, so pinning is skipped with a warning and only the thread count and
+  quality-of-service class apply; `count(n)` above the allowed set clamps.
+- Checklist:
+  - [x] topology model and OS detection (Windows, Linux, macOS, Intel mac);
+  - [x] modes, pure resolver, pool builder, mismatch registry;
+  - [x] runtime hook, project and player `threads` setting, `docs/threading.md`;
+  - [x] adaptive `auto` controller with worker parking on hybrid CPUs (commits
+    `c9fd538`, `387ce7b`, `2d5a1d6`, `7e83cda`, `96ada0d`);
+  - [ ] frame-time benchmark run and table recorded (pending);
+  - [ ] node text, PR #20 description and `docs/threading.md` reconciled with the
+    branch's `auto` semantics, and the user's confirmation recorded;
+  - [ ] rebase over `main` (drop `3b62dc9` if hotfix #22 merged first).
+- Aliases: none
+- Edge notes: `pending-gate` supplies the runtime and settings it hooks into. Recorded
+  exception to refactors-first: the user asked for this directly on 2026-12-20; it
+  writes no file a running node owns (`engine-core` is untouched). `std-project-split`,
+  `std-desktop-errors`, `std-tooling`, `simd-baseline` and `render-pipelining-thread`
+  depend on it because they write `crates/engine-project/`, the desktop runner entry,
+  `crates/engine-cpu/` or the render-thread placement.
+- Acceptance checks: `cargo test -p engine-cpu` covers mode resolution on recorded
+  topologies (hybrid 8P+16E with SMT on P only, homogeneous SMT, no SMT, more than 64
+  logical cores, single core, 2 cores without SMT, 1P+4E, AMD dual-CCD X3D 8+8 with
+  SMT, ordinary dual-CCD 8+8 (expected: compute in one domain), 2x4-core equal L3
+  (expected: whole machine), a VM without L3 data, Apple 4P+4E) through a pure function
+  from (mode, topology, allowed set) to a pool plan (thread count and per-thread core
+  list), never the global pools; an ignored host test in its own test binary builds the
+  global pools, pins a thread per mode and reads the restriction back (Windows:
+  `GetThreadSelectedCpuSets` for set modes, affinity for pinned modes; Linux: the
+  affinity mask), and asserts that a thread spawned after set-up keeps the process mask;
+  a test in its own test binary covers the already-initialised mismatch warning;
+  `cargo tree -i bevy_tasks --workspace --locked` lists one version; the crate builds on
+  all CI platforms including `x86_64-apple-darwin`; adaptive rule and controller unit
+  tests pass (`cargo test -p engine-cpu adaptive`) and park tasks are admitted only in a
+  `frame_tick` window; a frame-time benchmark (own binary, a fresh process per mode; a
+  parallel ECS workload of 100k entities and 4 parallel systems, 200 warm-up then 2000
+  measured frames) records the mean and 1%-low table per mode in `docs/threading.md` and
+  in this node's Outcome; `docs/threading.md` documents modes, `auto` per architecture,
+  fallbacks, the per-process scope and the restart rule; `engine-core` is untouched
+  (`git diff --stat origin/main -- crates/engine-core` is empty); workspace clippy
+  `-D warnings`, fmt-check and `cargo deny --locked check` pass.
+- Outcome: in progress on PR #20 (draft, about 5,950 changed lines in 41 files);
+  benchmark pending.
+- Handoff notes: size exception recorded: PR #20 is about four times the PR size rule.
+  It stays one node because carving an open draft into stacked PRs needs branch surgery;
+  the alternative split (detect, plan, runtime, adaptive as four stacked PRs along the
+  module boundaries) is root's call. Open question: the planned `auto` above differs
+  from the branch, where commit `3f77223` makes hybrid and uniform `auto` start
+  unrestricted and commit `96ada0d` makes uniform `auto` equal `all` with an adaptive
+  controller on hybrids; because `auto` as default was a user decision, the user should
+  confirm the change, and PR #20's description (which says the default is `all`) needs
+  updating. Dedicated threads (audio, decode workers, acoustics service, ML runtime) keep
+  their own threads; `engine-cpu` exposes `pin_current_thread` so a later node can bind
+  them. The benchmark numbers inform later tuning of the `auto` rules.
+
+## Node simd-baseline: ship with AVX2 and FMA (x86-64-v3)
+
+- Objective: x86_64 builds (Windows, Linux, Intel macOS) target `x86-64-v3` (AVX, AVX2,
+  FMA, BMI1/2, F16C, MOVBE) so the compiler vectorizes engine and game code. User
+  decision (2026-12-20): AVX is required to ship. AVX-512 is not a baseline (Intel
+  hybrid consumer chips disable it). aarch64 (NEON) and wasm32 are unaffected. One PR,
+  about 700 lines.
+- Checklist (design):
+  - [ ] Flags in the repo: `[target.x86_64-pc-windows-msvc]`,
+    `[target.x86_64-unknown-linux-gnu]` and `[target.x86_64-apple-darwin]` gain
+    `rustflags = ["-C", "target-cpu=x86-64-v3"]` in `.cargo/config.toml` (keeping the
+    existing `rust-lld` linker line).
+  - [ ] `RUSTFLAGS` replaces config rustflags entirely (Cargo uses one source), so any
+    build that sets it silently drops the baseline. CI jobs and scripts stop putting
+    `-D warnings` in `RUSTFLAGS` (today `ci.yml` lines 52 and 199): warnings are denied
+    through `cargo clippy ... -- -D warnings` and the workspace `[lints]`. Scripts that
+    must set `RUSTFLAGS` (`check-typed-result.sh` with `--cfg engine_typed_result`)
+    build it through a shared helper, `scripts/ci/rustflags.sh`, which appends
+    `-C target-cpu=x86-64-v3` on x86_64 hosts.
+  - [ ] Game projects outside the repo, both routes: `templates/game/.cargo/config.toml`
+    carries the same three `[target.<triple>]` rustflags, so a game built with plain
+    `cargo` gets them; and `engine-tooling`'s compiler passes
+    `--config 'target.<triple>.rustflags=["-C", "target-cpu=x86-64-v3"]'` on its cargo
+    invocations for generated runtimes and packaging (`engine run`,
+    `engine project package`), so older projects without the template config agree. A
+    user `RUSTFLAGS` still overrides both; the guard test below catches it in CI, and
+    the start-up check catches it nowhere (the binary then simply lacks the baseline).
+  - [ ] Start-up CPU check, homed in `engine-cpu`: if `is_x86_feature_detected!` reports
+    no `avx2` or `fma`, it returns a clear error ("this CPU does not support AVX2/FMA,
+    required by this game"). It runs as the first statement of every `main`: the
+    generated runtime `main` that `engine-tooling` emits, the engine CLI `main`, and the
+    `engine-desktop` runner entry, not only `Runtime::start`. Residual risk, stated in
+    `docs/platforms.md`: compiler-vectorized code that runs before `main` (static
+    initializers, the Rust runtime start-up, dynamic-library constructors) can still
+    fault with an illegal instruction on such a CPU; packages ship `run.cmd`/`run.sh`
+    and the runtime exe, with no baseline-compiled launcher.
+  - [ ] macOS: CI runs the x86_64 slice under Rosetta (`arch -x86_64`). Rosetta exposes
+    AVX2 only on macOS 15 and later; the `macos-26` runner qualifies. Local Intel-slice
+    runs on older macOS under Rosetta fault; `docs/platforms.md` says so.
+- Aliases: none
+- Edge notes: `thread-affinity` owns `engine-cpu` (same crate) and supplies the frame
+  benchmark this node reruns; `std-errors-core` (done) wrote `ci.yml` and
+  `check-typed-result.sh` first. This node writes `crates/engine-tooling/src/compiler/`
+  and the desktop runner entry before `std-desktop-errors` and `std-tooling` (recorded
+  user-decision exception to refactors-first), `templates/game/` and `ci.yml` before
+  `std-errors-contract`, and `release.yml` before `macos-signing`.
+- Acceptance checks:
+  - `engine-cpu` has a guard test
+    `#[cfg(target_arch = "x86_64")] #[test] fn baseline_is_x86_64_v3()` asserting
+    `cfg!(target_feature = "avx2") && cfg!(target_feature = "fma")`, and it runs in
+    every CI job that builds x86_64 (including the typed-result job and the per-example
+    jobs), so a `RUSTFLAGS` override fails CI.
+  - `rg -n "RUSTFLAGS: -D warnings" .github/workflows` prints nothing; every
+    `RUSTFLAGS=` in `scripts/ci/` goes through `scripts/ci/rustflags.sh`.
+  - `cargo rustc -p engine-core --release -- --print cfg` shows `target_feature="avx2"`
+    and `target_feature="fma"` for each x86_64 target; a game created from
+    `templates/game` and built with `cargo build` shows the same; an `engine-tooling`
+    test asserts the generated-runtime and packaging cargo command lines carry the
+    `--config 'target.<triple>.rustflags=...'` argument.
+  - A unit test covers the check's error path through an injectable feature probe; a
+    test or `rg` check shows the check call is the first statement of the generated
+    runtime `main`, the engine CLI `main` and the desktop runner entry.
+  - Workspace build, clippy and tests pass in CI on all three platforms with the new
+    flags; the thread-affinity frame benchmark is rerun with the baseline and its table
+    recorded in `docs/threading.md` beside the SSE2 one; `docs/platforms.md` and
+    `docs/desktop-packaging.md` state the CPU requirement, the pre-`main` residual risk
+    and the Rosetta note.
+- Outcome: pending.
+- Handoff notes: GitHub-hosted runners support AVX2. Measure before and after on the
+  benchmark scenes; if E cores fall further behind P cores with AVX2, revisit the `auto`
+  rules.
+
+## Node macos-signing: Developer ID signing and notarisation
+
+- Objective: sign the `.app` (plain and Steam variant) with a Developer ID, notarise
+  and staple in `release.yml`, including the library-validation entitlement the
+  Steam variant needs ([Steam](../steam.md#macos-signing-outcome)). One small PR, about
+  250 lines.
+- Checklist:
+  - [ ] codesign, notarise and staple steps in `release.yml`;
+  - [ ] library-validation entitlement for the Steam variant in
+    `crates/engine-tooling/src/packaging/macos.rs`;
+  - [ ] docs in `docs/desktop-packaging.md` and `docs/steam.md`.
+- Aliases: none
+- Edge notes: consumes the finished Steam doc from `platform-closeout` (same file);
+  starts after `simd-baseline`, which writes `release.yml` (x86_64 rustflags).
+- Acceptance checks: a `workflow_dispatch` release run with the secrets passes
+  `codesign --verify --deep --strict`, `spctl -a -vv` (accepted, Developer ID) and
+  `xcrun stapler validate` for both variants.
+- Outcome: blocked.
+- Handoff notes: wiring for the secrets exists from P8; blocked until the user has an
+  Apple Developer ID certificate and adds the secrets.
+
+## Node hw-verification: hardware-only and account checks
+
+- Objective: run and record the checks no headless test can establish, in one new
+  doc this node alone writes: `docs/hardware-verification.md` (a table: ISO date
+  first, then check, machine, result pass/fail/not available, notes). Feature docs are
+  not edited here. One docs-only PR whose rows come from user-present manual runs (user
+  decision).
+- Checklist (one row each): OpenXR headset session ([XR](../xr.md)); microphone capture
+  test (`engine-voice-audio`, ignored); audible output on a device
+  ([audio streaming](../audio-streaming.md)); HDR presentation on an HDR monitor
+  ([HDR output](../rendering-hdr-output.md)); interactive editor use and physical
+  keyboard, controller and assistive devices ([portable editor](../portable-editor.md),
+  [accessibility](../accessibility.md)); DLSS Frame Generation on-screen pacing
+  ([DLSS](../dlss.md)); live Workshop subscribe-install-load on App 480 with an item
+  carrying `content.json` ([Steam](../steam.md)); Steam closed with
+  `steam.required: true`: the Steam-variant runtime exits with code 4 before any window
+  or GPU device, and with `required: false` it runs with state `not_running` and exits 0
+  (platform plan S3, never run locally; [Steam](../steam.md)); interactive runs on real
+  Linux and macOS machines.
+- Aliases: none
+- Edge notes: consumes the features from `pending-gate` and the Workshop content roots
+  and Steam host integration from `steam-input-workshop` and its ancestors.
+- Acceptance checks: goal 5; each check above has one row
+  (`grep -cE '^\| [0-9]{4}-' docs/hardware-verification.md` is at least 9). The roadmap
+  links it; feature docs and `docs/README.md` are not edited by this node.
+- Outcome: pending.
+- Handoff notes: owner-deferred would also fit until the user schedules a session.
+
+## Node editor-open-project: editor "Open Project" launcher (optional)
+
+- Objective: `engine editor` with no argument opens a launcher instead of a usage
+  error; `engine editor <manifest>` keeps working unchanged. One PR, about 800 lines.
+- Checklist (design):
+  - [ ] a small eframe launcher in `crates/engine-editor/src/portable/launcher.rs` with a
+    recent-projects list, an "Open project..." button using the `rfd` native file dialog
+    (dependency allowed by the user 2026-12-20; add to `[workspace.dependencies]`,
+    filter `project.json`) and a manifest path field as a fallback, both validated with
+    the existing project loader;
+  - [ ] choosing a project calls the existing `portable::run` path on the same UI thread
+    (or restarts the eframe app with the chosen manifest);
+  - [ ] recent list: at most 10 canonical paths in `<user data base>/editor/recent.json`,
+    written after a successful open; expose a public accessor for the per-OS user-data
+    base (today `pub(crate) fn user_data_base` in
+    `engine-project/src/persistence/mod.rs`, or wherever the split put it);
+  - [ ] new API `engine_editor::run_launcher(host)`; CLI `editor` accepts zero or one
+    argument;
+  - [ ] docs.
+- Aliases: none
+- Edge notes: refactors first (user decision): consumes the standardised
+  `engine-editor` from `std-editor` and `engine-tooling`'s CLI from `std-tooling`, and
+  the project crate layout (where the user-data base function lives) from
+  `std-project-split` (rewire to the area node owning persistence when it is split).
+- Acceptance checks: unit tests for recent-list bounds, de-duplication, missing-file
+  pruning and invalid JSON; an egui harness test (as in the graph-editor tests) that
+  types a manifest path and opens it (the dialog itself is not driven in tests);
+  `engine editor` with no arguments no longer returns the usage error (CLI test in
+  `engine-tooling`); `cargo deny --locked check` passes with `rfd`; docs updated in
+  `docs/editor.md`, `docs/portable-editor.md` and `docs/commands.md`.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node render-pipelining-baseline: design record and baseline timings
+
+- Objective: the architect-first design of render pipelining (see the
+  [group intro](#render-pipelining-group-intro)) and the "before" numbers. About 450
+  lines.
+- Checklist:
+  - [ ] a design record in `docs/decisions/` settles: the sync point (engine-core
+    Extract plus `extract_scene_frame` / `extract_scene_sprites` on the main thread);
+    what moves to the render thread (the scene, the render world or retained records
+    plus the delta, and the engine-core Render stage, which runs `present_scene`, encode
+    and submit, while the main thread runs the next redraw's ticks; the next sync point
+    waits for the previous presentation to release its inputs); one frame of added
+    latency; the `pipelined` flag (configurable off: `pipelined: false` keeps today's
+    order for tools, tests, headless and editor play); the type-level render/simulation
+    separation; the macOS fallback (presenting off the winit main thread: wgpu surfaces
+    are `Send`, but macOS Metal presentation needs a host check; fall back to
+    `pipelined: false` there if it fails); the render thread joining the `auto` compute
+    core set, excluded from the worker count;
+  - [ ] runner-level timings per presented frame (fixed ticks, scene extraction,
+    `present_scene` CPU time, GPU time, frame time) in `runner.rs`, documented in
+    `docs/profiling.md`;
+  - [ ] the baseline on a named reference scene (the `programmable-world` example at a
+    fixed window size) with today's ordering, recorded in this node's Outcome;
+  - [ ] the input-to-photon baseline (moved here from the old handoff note) recorded.
+- Aliases: `render-pipelining`
+- Edge notes: `std-desktop-lints` owns `crates/engine-desktop/src/runner.rs` until the
+  desktop chain finishes (refactors first). No edge to `render-pipelining-core-split`:
+  paths do not overlap, so the two run in parallel.
+- Acceptance checks: the design record exists and answers each checklist question; the
+  baseline timing table and the input-to-photon number are recorded in Outcome;
+  `cargo clippy --workspace --all-targets --locked -- -D warnings`,
+  `bash scripts/ci/fmt-check.sh` and `cargo test --workspace --locked` pass.
+- Outcome: pending.
+- Handoff notes: one frame of latency matters for input feel; the after number comes in
+  `render-pipelining-thread`.
+
+## Node render-pipelining-core-split: engine-core tick split for a render thread
+
+- Objective: the engine-core half: `EngineApp::tick` is split so that Extract stays on
+  the caller and the Render stage plus its `RenderWorld` can run on another thread as a
+  `Send` render-world bundle. Render systems are limited by type to render-world data.
+  With pipelining off, the existing in-order tick does not change. About 700 lines.
+- Checklist:
+  - [ ] tick lifecycle in `crates/engine-core/src/app.rs`: Extract as the sync point,
+    Render runnable separately;
+  - [ ] the type-level restriction of render systems;
+  - [ ] `RenderWorld`/system-param ownership changes in `engine-ecs` only if needed;
+  - [ ] `docs/architecture.md` tick lifecycle.
+- Aliases: `render-pipelining`
+- Edge notes: `std-foundations-core` owns `crates/engine-core/` and the procedure;
+  `std-foundations-leaves` owns `crates/engine-ecs/`, where `RenderWorld` and `World`
+  live.
+- Acceptance checks: a `compile_fail` doctest or `trybuild` test (dev-dependency named in
+  Outcome) proves a render system cannot reach the simulation world; the engine-core
+  changes pass `bash scripts/ci/check-typed-result.sh`;
+  `cargo test -p engine-core --test determinism --locked` still passes;
+  `cargo clippy --workspace --all-targets --locked -- -D warnings`, fmt-check and
+  `cargo test --workspace --locked` pass.
+- Outcome: pending.
+- Handoff notes: the new code must compile under both result aliases, so
+  `std-errors-contract` stays a mechanical sweep.
+
+## Node render-pipelining-thread: desktop render thread overlapped with simulation
+
+- Objective: the desktop half: `present_scene` for redraw K overlaps the fixed ticks of
+  redraw K+1; the next sync point waits until presentation releases its inputs. It
+  consumes `ExtractionDelta`, carries stop requests and render errors back across the
+  thread boundary, keeps pacing, interpolation and DLSS frame generation correct, puts
+  the render thread in the `auto` compute set (excluded from the worker count), and
+  reports overlapped timings. About 1,400 lines, near the cap.
+- Checklist:
+  - [ ] render thread in `runner.rs` and `renderer/`;
+  - [ ] `ExtractionDelta` consumer in `runtime/retained.rs`;
+  - [ ] stop requests and render errors across the boundary;
+  - [ ] pacing, interpolation and DLSS frame-generation hand-off;
+  - [ ] `pipelined: false` for tools, tests, headless and editor play; macOS fallback;
+  - [ ] render-thread placement through `engine-cpu`;
+  - [ ] docs: `docs/rendering-architecture.md`, `docs/threading.md`, `docs/profiling.md`.
+- Aliases: `render-pipelining`
+- Edge notes: `render-pipelining-baseline` (design record, baseline numbers; reaches
+  `std-desktop-lints`, owner of the desktop runner and renderer);
+  `render-pipelining-core-split` (the split tick); `std-render-pipeline-lints` (the
+  render pipeline the thread drives); `std-project-split` (`runtime/retained.rs`; rewire
+  to the owning area node when split); `thread-affinity` (`engine-cpu` placement).
+  `dlss-fg-presentation` and every `fx-*` chain root depend on this node: they write the
+  same renderer and build on the present thread decided here.
+- Acceptance checks: with pipelining on, frame time on the baseline scene is at most
+  max(ticks, presentation) + sync wait + 10%, recorded; a determinism test drives the
+  redraw path against `OffscreenTarget` or a mock presenter for N redraws with
+  pipelining on and off and compares the simulation state hash; stop requests and render
+  errors propagate within one presented frame; headless and editor-play runs pass with
+  pipelining off; the macOS present check is recorded, pass or fallback taken (a
+  hardware run if CI macOS cannot present a surface; note it in Outcome);
+  input-to-photon is measured after the change and compared with the baseline;
+  `cargo clippy --workspace --all-targets --locked -- -D warnings`, fmt-check and
+  `cargo test --workspace --locked` pass.
+- Outcome: pending.
+- Handoff notes: if the architect pass finds more than about 1,500 lines, split off the
+  pacing/interpolation/DLSS hand-off as a follow-on node.
+
+## Node video-sprite-streams: video on 2D sprites
+
+- Objective: decoded video frames as 2D sprite textures, reusing the existing 3D
+  material texture-stream contract. One PR, about 700 lines; the scope mirrors the 3D
+  path, so it is no longer coarse.
+- Checklist:
+  - [ ] sprite component field or binding for a stream id;
+  - [ ] extraction support;
+  - [ ] render-pipeline sprite sampling from the stream texture;
+  - [ ] `docs/video.md`.
+- Aliases: none
+- Edge notes: consumes the video player and texture-stream contract from
+  `platform-services`; refactors first: waits for `std-project-split` (project video
+  adapter and sprite extraction), `std-render-pipeline-lints` (sprite rendering) and
+  `std-audio-voice-video` (`engine-video`).
+- Acceptance checks: a sprite bound to a video stream shows the decoded frame in a GPU
+  readback test; seek, pause and EOF behave as they do for 3D streams.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node dlss-fg-presentation: DLSS frame-generation presentation
+
+- Objective: the presentation items from "Remaining for renderer integration" in
+  [DLSS](../dlss.md): presentation pacing beyond the sleep/vsync baseline on the present
+  thread decided by `render-pipelining-thread` (or swapchain timing), an asynchronous
+  lifetime replacing the per-frame wait, VSync and frame-rate-limit interaction, and
+  latency reduction (Reflex). About 1,200 lines.
+- Checklist:
+  - [ ] pacing on the present thread;
+  - [ ] asynchronous frame-generation lifetime;
+  - [ ] VSync and frame-limit interaction;
+  - [ ] Reflex.
+- Aliases: `dlss-completion`
+- Edge notes: `render-pipelining-thread` (same desktop `dlss.rs`, `pacing.rs` and present
+  thread; reaches `std-desktop-lints`); `std-dlss` owns `engine-dlss`; `render-round2`
+  (done) supplied the temporal and HDR seams.
+- Acceptance checks: the FG half of "RR and FG GPU tests on the RTX 5080" (FG pacing and
+  lifetime GPU test, local run recorded with the user present); explicit unsupported
+  errors on other hardware for FG paths; workspace clippy and tests pass in CI.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node dlss-fg-context-params: FG-only context and evaluate parameters
+
+- Objective: the remaining FG integration items from [DLSS](../dlss.md): a context that
+  does not need the SR runtime for FG-only use; `OutputReal`, UI-alpha recomposition,
+  `NotRenderingGameFrames`, HDR and dynamic-resolution parameters (this lifts the HDR
+  gate on FG); hardware validation of the replayable overlay/final-composite
+  integration. About 800 lines.
+- Checklist:
+  - [ ] FG-only context;
+  - [ ] the evaluate parameters listed above;
+  - [ ] overlay/final-composite hardware validation.
+- Aliases: `dlss-completion`
+- Edge notes: the same `engine-dlss` and desktop `dlss.rs` paths as
+  `dlss-fg-presentation`.
+- Acceptance checks: FG GPU tests on the RTX 5080 for the FG-only context and the
+  HDR/UI-alpha paths (local run recorded); explicit unsupported errors on other
+  hardware; workspace clippy and tests pass in CI.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node dlss-linux-iq-validation: Linux FG packaging and image-quality validation
+
+- Objective: Linux FG runtime packaging (`libnvidia-ngx-dlssg.so.<ver>`, currently
+  unvalidated) and image-quality validation (disocclusion, transparency, UI, camera
+  motion) as recorded captures or metric tests. About 450 lines.
+- Checklist:
+  - [ ] Linux runtime lookup and bundling;
+  - [ ] image-quality capture set.
+- Aliases: `dlss-completion`
+- Edge notes: the same `engine-dlss` paths and the finished FG parameters from
+  `dlss-fg-context-params`.
+- Acceptance checks: packaging tests pass in CI; hardware evidence on the RTX 5080
+  (Linux FG run and image-quality set) recorded with the user present; unsupported
+  errors elsewhere.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node dlss5-neural: DLSS 5 neural rendering
+
+- Objective: integrate neural rendering only through an official SDK. Size unknown
+  until an SDK exists; re-plan into PR nodes when it unblocks.
+- Checklist:
+  - [ ] re-plan when unblocked.
+- Aliases: none
+- Edge notes: writes `crates/engine-dlss` after the last node of the DLSS chain
+  (`dlss-linux-iq-validation`); when `dlss-ray-reconstruction` is refined, add an edge
+  from its last node too.
+- Acceptance checks: to be defined at re-plan.
+- Outcome: blocked.
+- Handoff notes: revisit when NVIDIA publishes the SDK and the user has runtime and
+  model access; do not infer its ABI.
+
+## Node fx-atmosphere-luts: atmosphere LUTs and sunlight reddening
+
+- Objective: precomputed transmittance, multi-scattering and sky-view LUTs in place of
+  the brute-force per-pixel march (fixes skies and twilight that are too dark), plus
+  extinction reddening of direct sunlight on surfaces
+  ([atmosphere](../rendering-atmosphere.md)). About 1,100 lines.
+- Checklist:
+  - [ ] transmittance, multi-scattering and sky-view LUT passes;
+  - [ ] sky and sun shading from the LUTs;
+  - [ ] extinction reddening of direct sunlight.
+- Aliases: `render-effects-followups`
+- Edge notes: `render-pipelining-thread` (same renderer and present thread; reaches the
+  desktop chain); `std-render-pipeline-lints` and `std-render-shaders` (render pipeline
+  and WGSL); `std-project-split` (effects authored and extracted in the project crate);
+  `render-round2` (done; `OpaqueEffects` stage and effect passes).
+- Acceptance checks: per-effect GPU readback tests in the style of the existing `gpu_*`
+  suites (LUT readback, sky radiance against reference values); no performance claim
+  without a `std-perf` benchmark.
+- Outcome: pending.
+- Handoff notes: `fx-clouds-lighting` consumes the transmittance LUT.
+
+## Node fx-atmosphere-integration: atmosphere in lighting, IBL and transparency
+
+- Objective: aerial perspective on transparent surfaces; the sky feeding ambient, IBL
+  and reflections; more than the first directional light. About 900 lines.
+- Checklist:
+  - [ ] aerial perspective in the transparent pass;
+  - [ ] sky into ambient, IBL and reflections;
+  - [ ] multiple directional lights.
+- Aliases: `render-effects-followups`
+- Edge notes: consumes the LUTs from `fx-atmosphere-luts` and writes the same atmosphere
+  module.
+- Acceptance checks: a GPU readback test for each item; no performance claim without a
+  `std-perf` benchmark.
+- Outcome: pending.
+- Handoff notes: `fx-fog-volumes-transparency` follows because both write the transparent
+  pass.
+
+## Node fx-fog-froxel: froxel fog with shadowed in-scatter
+
+- Objective: a froxel grid with shadowed in-scatter and light shafts, more than the first
+  directional light, more than one noise octave ([fog](../rendering-fog.md)). About
+  1,300 lines.
+- Checklist:
+  - [ ] froxel grid and integration;
+  - [ ] shadowed in-scatter and light shafts;
+  - [ ] multiple lights; noise octaves.
+- Aliases: `render-effects-followups`
+- Edge notes: the same upstream edges as the other effect chain roots (see
+  `fx-atmosphere-luts`); runs in parallel with the atmosphere, particles and decals
+  chains (no overlapping paths).
+- Acceptance checks: GPU readback tests (a shadowed in-scatter shaft visible behind an
+  occluder, multi-light contribution); no performance claim without a `std-perf`
+  benchmark.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node fx-fog-volumes-transparency: fog volumes and fogged transparency
+
+- Objective: authored fog volumes; fogging of transparent geometry and the water
+  surface; reflections fogged by the full view path instead of the reflecting-surface
+  distance only. About 900 lines.
+- Checklist:
+  - [ ] fog-volume component and extraction in the project crate;
+  - [ ] fog in the transparent pass and water-surface shading;
+  - [ ] full-path reflection fog.
+- Aliases: `render-effects-followups`
+- Edge notes: builds on the froxel grid from `fx-fog-froxel` (same fog module);
+  `fx-atmosphere-integration` writes the transparent pass first (same path).
+- Acceptance checks: a GPU readback test for each item; no performance claim without a
+  `std-perf` benchmark.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node fx-clouds-lighting: cloud curvature, shadows and sun transmittance
+
+- Objective: planet curvature, cloud shadows on the ground, light shafts, and sun
+  transmittance and planet occultation ([clouds](../rendering-clouds.md)). About 1,100
+  lines.
+- Checklist:
+  - [ ] planet curvature;
+  - [ ] ground cloud shadows and light shafts;
+  - [ ] sun transmittance from the atmosphere LUT; occultation.
+- Aliases: `render-effects-followups`
+- Edge notes: sun transmittance consumes the transmittance LUT from `fx-atmosphere-luts`;
+  the upstream render-pipelining, render-pipeline and project-split edges are reached
+  through it.
+- Acceptance checks: GPU readback tests (ground shadow under a cloud, curvature at the
+  horizon); no performance claim without a `std-perf` benchmark.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node fx-clouds-temporal-weather: reprojected clouds, weather and noise
+
+- Objective: reduced-resolution march with temporal reprojection; weather; curl/erosion
+  noise; correct interaction with transparent geometry (neither covered nor hidden
+  wrongly). About 1,200 lines.
+- Checklist:
+  - [ ] reduced-resolution march and reprojection;
+  - [ ] weather authoring in the project crate;
+  - [ ] curl/erosion noise;
+  - [ ] transparency ordering.
+- Aliases: `render-effects-followups`
+- Edge notes: the same clouds module as `fx-clouds-lighting`.
+- Acceptance checks: GPU readback tests (reprojected result within tolerance of a
+  full-resolution reference, transparency ordering); no performance claim without a
+  `std-perf` benchmark (the reduced-resolution march is a performance feature, so any
+  speedup claim needs one).
+- Outcome: pending.
+- Handoff notes: if the transparency fix must edit the transparent pass itself, add an
+  edge to `fx-fog-volumes-transparency` (same path) before starting.
+
+## Node fx-particles-gpu-pools: particle indirect draw, sorting and origin shift
+
+- Objective: simulation and draw plumbing: GPU alive-count indirect draw, sorting, and
+  floating-origin translation of live pools ([particles](../rendering-particles.md)).
+  About 900 lines.
+- Checklist:
+  - [ ] alive-count indirect draw;
+  - [ ] sorting;
+  - [ ] floating-origin translation of live pools.
+- Aliases: `render-effects-followups`
+- Edge notes: the same upstream edges as the other effect chain roots (see
+  `fx-atmosphere-luts`).
+- Acceptance checks: GPU readback tests (indirect draw count matches the live count,
+  sorted order, pool positions after an origin shift); no performance claim without a
+  `std-perf` benchmark.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node fx-particles-shading: particle collisions, soft particles, textures, lighting
+
+- Objective: scene-depth collisions, soft particles, textures, lighting. About 1,100
+  lines.
+- Checklist:
+  - [ ] scene-depth collisions;
+  - [ ] soft particles;
+  - [ ] textures and lighting (project authoring).
+- Aliases: `render-effects-followups`
+- Edge notes: the same particles module, building on the sorted indirect path from
+  `fx-particles-gpu-pools`.
+- Acceptance checks: a GPU readback test for each item; no performance claim without a
+  `std-perf` benchmark.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node fx-decals-material-response: decal normal and roughness response
+
+- Objective: decals change normal and roughness response ([decals](../rendering-decals.md)),
+  which needs a material target the forward renderer lacks. About 1,000 lines.
+- Checklist:
+  - [ ] architect decision first: a thin normal/roughness pre-pass target or decals
+    applied in forward shading;
+  - [ ] implement the chosen target and decal response.
+- Aliases: `render-effects-followups`
+- Edge notes: the same upstream edges as the other effect chain roots (see
+  `fx-atmosphere-luts`). It writes the shared forward targets, which no other effect
+  node writes, so it has no edges to them.
+- Acceptance checks: a GPU readback test showing changed normal and roughness response
+  under a decal; no performance claim without a `std-perf` benchmark.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Done node bodies
+
+Merged PR nodes first, then the pre-rule history (several merges each; condensed, SHAs kept).
 
 ## Node standards-batch-0: lint inheritance, cargo-deny, advisories, CI
 
@@ -572,7 +2295,7 @@ test is refactored with the crate.
   and run in the CI job (see below); `bash scripts/ci/check-anyhow-reexport.sh
   crates/engine-editor crates/engine-tooling examples/first-project` fails while those
   users remain, as they do at this node's completion (it must catch the rustfmt-split and `core::{..}` imports listed in
-  `std-desktop-tooling`'s handoff) and `bash scripts/ci/check-anyhow-reexport.sh
+  the `std-editor` and `std-tooling` checklists) and `bash scripts/ci/check-anyhow-reexport.sh
   crates/engine-ecs` passes;
   `rg -n "pub type Result" crates/engine-core/src` shows the `anyhow` alias by default;
   `cargo test --workspace --locked`;
@@ -591,7 +2314,7 @@ test is refactored with the crate.
   `--all-targets` adds dev-dependencies to that graph (for example `engine-ui-render`
   and `engine-steam` dev-depend on `engine-desktop`), so a migrated crate would fail on
   an unmigrated dev-dependency until
-  `std-desktop-tooling` lands. Test, example and bench targets get the typed check only
+  `std-desktop-lints` lands. Test, example and bench targets get the typed check only
   in `std-errors-contract`'s workspace run. A workspace-wide
   `RUSTFLAGS="--cfg engine_typed_result" cargo check --workspace` cannot pass before the
   contract step, because unmigrated crates still use `anyhow::bail!` with
@@ -609,230 +2332,88 @@ test is refactored with the crate.
   arguments pass through (for example `--glob '!**/plans/**'`). The typed-result CI job
   calls it with the directory of every marked crate except `engine-core` and `engine`
   (exempt until the contract step).
+- Outcome: merged as `6e9859b` (PR #19); the typed-result CI job and both scripts run on `main`.
 
-## Node std-foundations: standards batch 3f, foundations template
+## Node acoustics-cathedral: 8 bands, diffraction, 64 taps
 
-- Objective: bring `engine-core`, `engine-ecs`, `engine-log`, `engine-graph`,
-  `engine-material-graph`, `engine-editor-graph`, `engine-editor-settings`,
-  `engine-platform` and `engine` to the standard and write the per-crate procedure the
-  other batches follow.
-- Edge notes: consumes the error decision and `engine_core::Error` from
-  `std-errors-core`.
-- Procedure (the template; each step has a boolean check):
-  1. Errors (F1): replace `anyhow` in the crate's public API and internals with a
-     `thiserror` enum (or `engine_core::Error` where the crate only forwards), drop
-     `anyhow` from `[dependencies]`. Rule: code that returns `engine_core::Result`
-     must compile under both aliases (use `?`, `engine_core::Context` and
-     `Error::msg`, never `anyhow!`/`bail!`; `Err(Error::msg(..))?` (not `.into()`, which trips
-     `clippy::useless_conversion` under `engine_typed_result`) and a plain
-     `?` work under both through the bridge's `From<Error> for anyhow::Error`). One
-     residual: `.context(..)` on a `Result<T, anyhow::Error>` (engine-core's own
-     default-alias results) needs `.map_err(IntoStdError::into_std).context(..)`. The rule covers the whole crate directory,
-     not only `src`: tests, benches, examples and game-source string fixtures that are
-     compiled at runtime (for example the `configure` fixtures in `engine-tooling`
-     tests) return `engine_core::Result` using only `?`, `Error::msg` and `Context`,
-     because nothing type-checks them under the typed alias before the contract step.
-     Check: `cargo tree -e normal -i anyhow -p <crate> --depth 1 --locked` does not list
-     the crate, `rg -n "anyhow" crates/<crate>/src` prints nothing (for a crate that
-     keeps `anyhow`, such as `engine-tooling`, only its own dependency, never the
-     re-export),
-     `bash scripts/ci/check-anyhow-reexport.sh crates/<crate>` passes (src, tests,
-     benches, examples, READMEs and string fixtures), and
-     once step 6 marks
-     the crate, `bash scripts/ci/check-typed-result.sh` passes (it then includes the
-     crate). Exempt until
-     `std-errors-contract`: `engine-core` (keeps the re-export, `Error::from_anyhow`, the
-     `IntoStdError for anyhow::Error` impl, `From<Error> for anyhow::Error`, the default
-     arm of `lift` and the default `Result` alias; its internals already moved in
-     `std-errors-core`) and `engine` (re-exports `engine_core::anyhow` in
-     `crates/engine/src/lib.rs`); those two crates do steps 2-6 here and step 1 in the
-     contract node.
-  2. Docs (F4, F10): every public item documented with `# Errors`/`# Panics`; runnable
-     doctests for entry types such as `EngineApp`. Check: step 6's clippy and
-     `cargo test --doc -p <crate> --locked`.
-  3. Panics (F8): no `unwrap`/`expect` outside tests unless the invariant is
-     documented on the same line. Check: step 6.
-  4. Types (F7, F8b): `#[must_use]` on builders and handles; `#[non_exhaustive]` on
-     growing public enums such as `Stage` and `AppState` (breaking, approved for
-     v0.2.0); options structs instead of more than 6 parameters or bool flags.
-     Check: `rg -n "allow\(clippy::too_many_arguments\)" crates/<crate>` prints nothing.
-  5. Size (F2): no non-test file over 800 lines, no function over 100. Check:
-     `find crates/<crate>/src -name '*.rs' | xargs wc -l | awk '$1 > 800 && $2 != "total"'`
-     prints nothing, and step 6 with `clippy::too_many_lines`.
-  6. Lints: add to the crate root
-     `#![deny(missing_docs, clippy::missing_errors_doc, clippy::missing_panics_doc,
-     clippy::unwrap_used, clippy::expect_used, clippy::too_many_lines)]` with
-     `#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]`
-     (crate-root attributes, because a crate with `[lints] workspace = true` cannot add
-     its own lint table). Check:
-     `cargo clippy -p <crate> --all-targets --all-features --locked -- -D warnings`
-     and `rg -U -q 'deny\(\s*missing_docs' crates/<crate>/src/lib.rs` (multiline, because
-     rustfmt puts each lint of the long list on its own line).
-- Acceptance checks: steps 1-6 pass for each crate of this node;
-  `cargo test -p <crate> --locked` for each; the procedure is a section of
-  `docs/coding-standards.md` (only this node edits it).
-- Handoff notes: later `std-*` nodes record their per-crate status in their outcome
-  here, not in the standards doc, to avoid parallel edits of one file.
+- Objective: move acoustics from 4 to 8 octave bands (63 Hz-8 kHz) with migration of
+  4-band documents and materials, edge diffraction of the direct path (first and
+  second order), up to 64 early-reflection taps with exact tap timing, and FFT
+  comb-filter tests through the real mixer.
+- Edge notes: `advanced-engine` supplies the acoustics crates, the parameter
+  publisher and the band contract this node widens. `standards-batch-0` is a
+  merge-order edge (both edit `crates/engine-acoustics/Cargo.toml`), satisfied: PR #15
+  merged as `bb113e2` and this branch merged `main` at `61efd64`.
+  `std-project-split`, `std-mcp-split` and `std-audio-acoustics` wait for this node
+  because it writes `crates/engine-project/src/acoustics*`,
+  `crates/engine-mcp/{src/tools,tests}/acoustics.rs` and the audio crates.
+- Acceptance checks (on the PR head):
+  - `cargo test -p engine-audio --locked` (includes `acoustic_comb`, `acoustic_band`,
+    `acoustic_cost`), `cargo test -p engine-acoustics --locked` (includes
+    `diffraction`, `image_sources`), `cargo test -p engine-project --test acoustics --locked`,
+    `cargo test -p engine-mcp --test acoustics --locked`.
+  - GPU parity on the RTX 5080:
+    `cargo test -p engine-acoustics-gpu --locked -- --include-ignored --test-threads=1`.
+  - A 4-band material list and a version-1 acoustic world document load and map to 8
+    bands as documented in [acoustics](../acoustics.md) (covered by `world.rs` tests).
+  - `cargo clippy --workspace --all-targets --locked -- -D warnings`;
+    `bash scripts/ci/fmt-check.sh`; PR CI green on all three OSes.
+- Outcome: merged as `ce268cc` (PR #18, head `61efd64`); all 14 CI checks green.
+  Release cost (acceptance 23): 32 voices x 8 taps 112/126 ms static/moving, 8 x 64
+  taps 66/85 ms (budget 150 ms). Diffraction worst step at the default source radius:
+  screen 0.04 dB, pillar 0.07 dB. Reviewed in three critic rounds.
+- Handoff notes: PR #18, branch head `61efd64` (main merged in; the WIP commit was
+  folded into `b7c4958`). The branch also edits `docs/spatial-audio-design.md`, which
+  this roadmap touched (one line); whichever merges second resolves that line.
 
-## Node std-project-split: engine-project decomposition (audit batch 2, F2c)
+## Node acoustics-sweep: measured listener sweep with FFT notch check
 
-- Objective: decompose `engine-project` (223 files, 82,877 non-test lines, 45 `pub mod`,
-  31 engine dependencies, 24 of the 66 oversize files) before any per-file splitting,
-  then apply the `std-foundations` procedure to the resulting crates.
-- Edge notes: consumes the error decision from `std-errors-core` (new crate boundaries
-  get their own error enums); waits for `acoustics-cathedral`, which writes
-  `crates/engine-project/src/acoustics*`.
-- Decision to make first (architect, recorded in this node's handoff): A) split into
-  crates along existing module groups (schema/document, runtime, ui_tree,
-  simulation/physics, world services, gameplay, networking, render extraction) with
-  `engine-project` kept as a re-exporting facade so downstream paths stay compatible;
-  B) one crate with `pub(crate)` modules and enforced module boundaries; C) hybrid.
-  Criteria: compile time, public surface, downstream breakage (facade, MCP, tooling,
-  desktop), test layout.
-- Acceptance checks: decision record with rejected options; each resulting crate
-  passes procedure steps 1-6 of `std-foundations`; `cargo test --workspace --locked`;
-  template and examples scripts pass; the comment in
-  `crates/engine-project/tests/physics_destruction.rs` matches its 550-tick run
-  (moved here from the platform plan's P3 follow-up because this node owns the file).
-- Handoff notes: roadmap-scale; split into area sub-nodes here once the decision lands.
-
-## Node std-render: standards batch 3a, render crates
-
-- Objective: apply the `std-foundations` procedure to the render crates, including
-  `engine-render-pipeline/src/pipeline.rs` (2335 lines; `render_view_with_visibility`
-  526 lines), `builtin/mesh.rs` (`prepare` 528 lines), `lighting.rs`, `post/gpu.rs`
-  (`encode` 308 lines); F13 shader deduplication of `engine_light_contribution`,
-  `engine_direct_lighting`, `engine_indirect_lighting`, `engine_world_from_local` and
-  `pcg` through the existing `#import` composition.
-- Edge notes: consumes the procedure and engine-core error type from `std-foundations`.
-- Acceptance checks: per-crate checks from `std-foundations`; naga validation tests
-  pass for each composed shader module; GPU suites for the touched crates pass with
-  `--include-ignored --test-threads=1` on the RTX 5080.
-
-## Node std-desktop-tooling: standards batch 3b, desktop, editor, tooling, MCP
-
-- Objective: the `std-foundations` procedure for `engine-desktop` (`renderer/mod.rs`
-  2228, `rt.rs` 1311, `runner.rs` 858; `super_resolve` parameters), `engine-editor`
-  (F6 `// SAFETY:` in `native/messages.rs`, `smoke.rs`, `window.rs`), `engine-tooling`,
-  `engine-mcp` (25 oversize `tools()` registries: justify as data tables or split per
-  tool). `engine-tooling` and the `engine-desktop` runner keep `anyhow` (procedure
-  step 1 applies to `engine-desktop`'s library modules only) and convert engine-core
-  errors at the boundary with `.map_err(IntoStdError::into_std)?` (for example
-  `self.tick(..)?` in `crates/engine-desktop/src/runner.rs:513`), which type-checks
-  under both aliases and so passes both the default build and the scoped `--lib`
-  typed check; never through `Error::from_anyhow` or a plain `?`. The contract step
-  deletes `from_anyhow`, the `anyhow::Error` impl of the trait and
-  `From<Error> for anyhow::Error` (so a plain `?` into `anyhow` stops compiling), and these call sites
-  keep compiling. Check:
-  `rg -n "from_anyhow" crates/engine-desktop crates/engine-tooling` prints nothing.
-- Edge notes: consumes the procedure from `std-foundations`; consumes the final
-  project crate layout from `std-project-split` (these crates import it); waits for
-  `acoustics-cathedral`, which writes `crates/engine-mcp/tests/acoustics.rs`; starts
-  after `simd-baseline`, which writes `crates/engine-tooling/src/compiler/` first
-  (recorded user-decision exception to refactors-first, as for `thread-affinity`).
-- Acceptance checks: per-crate procedure checks; `cargo test -p engine-mcp --locked`
-  tool-count fixtures unchanged unless intentionally updated; examples script passes.
-- Handoff notes: known users of the `engine_core::anyhow` re-export outside `src`
-  that step 1's `check-anyhow-reexport.sh` must clear: `crates/engine-editor/tests/controller.rs:8`
-  and `crates/engine-editor/tests/controller_behavior.rs:7`; the runtime-compiled game
-  fixture in `crates/engine-tooling/tests/runtime_pipeline.rs:88-90`
-  (`engine_core::anyhow::anyhow!` becomes `engine_core::Error::msg`). The `configure`
-  fixtures in `crates/engine-tooling/tests/mcp_exec.rs:117` and
-  `crates/engine-tooling/tests/editor_hot_reload.rs:83` return `engine_core::Result`
-  with `?` only; keep them that way (the script cannot see a future `bail!`). Inside
-  `src` the re-export is used by `engine-editor` (`lib.rs`, `controller.rs:6-8` and
-  `native/mod.rs:13-15`, both rustfmt-split `use engine_core::{..}` groups,
-  `native/win.rs`, `portable/mod.rs`) and `engine-tooling` (`cli/build.rs`,
-  `cli/errors.rs`, `cli/run.rs`, `mcp_tools/support.rs`, `play_host.rs:9-11`, a split
-  group, `runtime_entry.rs`); tooling switches to its own `anyhow` dependency there.
-  Outside these crates, `examples/first-project/src/lib.rs:3` (an
-  `engine::core::{..}` group) is cleared by `std-errors-contract` with the other
-  examples. Found with `rg -U` using the script's pattern on e121afe.
-
-## Node std-simulation: standards batch 3c, simulation and gameplay crates
-
-- Objective: the procedure for the simulation, gameplay, world and scripting crates
-  listed in the table, including `engine-physics` vehicle `step_vehicle` (369 lines),
-  the string-literal error in `engine-physics/src/dim2.rs`, bare unwraps in
-  `engine-navigation/src/crowd.rs`, `engine-script/src/graph/compile.rs` (1609) and the
-  VM dispatch match.
-- Edge notes: consumes the procedure from `std-foundations`.
-- Acceptance checks: per-crate checks; `cargo test --workspace --locked`.
-
-## Node std-audio: standards batch 3d, audio and acoustics crates
-
-- Objective: the procedure for `engine-audio`, `engine-acoustics`,
-  `engine-acoustics-gpu` (F6 `device.rs`), `engine-voice-audio`, `engine-video`.
-- Edge notes: consumes the procedure from `std-foundations`; writes the same crates as
-  `acoustics-cathedral` and `acoustics-sweep` (`crates/engine-acoustics/tests/`), so it
-  starts after the sweep, which itself follows the cathedral.
-- Acceptance checks: per-crate procedure checks; acoustics GPU parity suite as in
-  `acoustics-cathedral`; `cargo test -p engine-acoustics --test sweep --locked`.
-
-## Node std-network-platform: standards batch 3e, network and platform services
-
-- Objective: the procedure for the network, online, Steam, locale, text, assets,
-  streaming, XR and DLSS crates; F9 move `engine-network/src/contract.rs` behind a
-  `testing` feature (or a test-support crate) and the Steam `FakeBackend` likewise;
-  F6 `// SAFETY:` in `engine-xr/src/vulkan.rs`, `engine-dlss/src/native.rs`,
-  `engine-dlss/src/framegen/native.rs`.
-- Edge notes: consumes the procedure from `std-foundations`.
-- Acceptance checks: per-crate checks; `cargo clippy -p engine-steam --features steam
-  --all-targets --locked -- -D warnings`; default `cargo tree -p engine` has no
-  `steamworks`.
-
-## Node std-errors-contract: remove the anyhow re-export (v0.2.0 contract step)
-
-- Objective: the contract step of the error migration: make the typed alias
-  `Result<T, engine_core::Error>` the default and delete the `engine_typed_result` cfg,
-  delete `pub use anyhow` and the expand bridge (`Error::from_anyhow`, the
-  `impl IntoStdError for anyhow::Error`, `From<Error> for anyhow::Error`, and `lift`,
-  which becomes identity and is inlined away) from `engine-core` and drop `anyhow` from
-  its `[dependencies]` (it stays a dev-dependency for `tests/error_conversion.rs`);
-  engine-core's internals already moved in `std-errors-core`, so nothing else in
-  `engine-core` changes. Turn the typed-result CI job into a plain workspace check
-  `cargo check --workspace --all-targets --locked` (the first run that type-checks test
-  targets under the typed alias), or remove it, and remove `anyhow` from the `engine` facade re-exports (`crates/engine/src/lib.rs`), move
-  the template and examples to `engine_core::Error`, and mark the v0.2.0 boundary
-  (approved by the user 2026-12-20). This is procedure step 1 for `engine-core` and
-  `engine`.
-- Edge notes: `platform-closeout` (shared `README.md`, whose game-code sample this node updates) lands first; `simd-baseline` (writes `templates/game/.cargo/config.toml` and `ci.yml`) lands first; consumes the migrated crates from every node that migrates errors:
-  `std-foundations`, `std-render`, `std-desktop-tooling`, `std-simulation`,
-  `std-audio`, `std-network-platform` and `std-project-split`; until all are done some
-  crate still uses `engine_core::anyhow`.
-- Acceptance checks: `rg -n "anyhow" crates/engine-core/src crates/engine/src` prints
-  nothing; `rg -n "typed-result|engine_typed_result" crates scripts .github Cargo.toml`
-  prints nothing (the check-cfg declarations and the script go too);
-  `rg -n "anyhow" templates/game examples --glob '*.rs'` prints nothing; as a final
-  guard over every file kind,
-  `bash scripts/ci/check-anyhow-reexport.sh crates templates examples README.md` passes (today
-  it also fails on `crates/engine-core/README.md`, `crates/engine/src/lib.rs` and
-  `examples/{desktop-2d,first-project,native-extension,programmable-world}`;
-  `templates/` has no match), and
-  `bash scripts/ci/check-anyhow-reexport.sh docs --glob '!**/plans/**'` passes (today
-  `docs/architecture.md` and `docs/profiling.md` fail it); the CI job runs both
-  instead of its per-crate list; goal 4's
-  `cargo tree` filter prints nothing; `cargo test --workspace --locked`;
-  `bash scripts/ci/check-template.sh`; `bash scripts/ci/check-desktop-examples.sh`;
-  `docs/using-the-engine.md` describes the v0.2.0 change for game code. Root tags
-  v0.2.0 after merge.
-
-## Node std-perf: measured performance improvements (audit batch 4, F12, F5 profile)
-
-- Objective: add benchmarks and an allocation counter, then make measured changes:
-  per-frame view clone and `String` feature keys in `render_view_with_visibility`,
-  `&Vec<T>` parameters, a release profile chosen by measurement, and the first
-  performance numbers for Hi-Z culling and runtime extraction.
-- Edge notes: consumes the split render pipeline files from `std-render` and the
-  project crate layout from `std-project-split` (benches go into the crate that holds
-  runtime extraction after the split).
-- Decisions inside the node: benchmark harness (criterion or divan; new dev
-  dependency, root approval); `panic = "abort"` only if `EngineApp` supervision does
-  not rely on unwinding.
-- Acceptance checks: `cargo bench -p engine-render-pipeline` before/after numbers and
-  per-frame allocation counts recorded in this node's outcome; each change shows a
-  measured improvement or is reverted; `cargo build --release -p engine-tooling
-  --locked` with the chosen profile; workspace tests pass.
+- Objective: prove end to end that propagation plus mixing produces the comb-filter
+  notches geometry predicts while a listener moves through a room, without clicks.
+- Edge notes: consumes from `acoustics-cathedral` the 64-tap publisher, exact tap
+  timing and the FFT helpers in `crates/engine-audio/tests/acoustic_util` (copy the
+  needed helpers into the new test; do not depend on another crate's test module).
+  `std-audio-acoustics` waits for this node because it owns `crates/engine-acoustics/`.
+- Design (decided here; numbers assume 48 kHz and 512-frame mix blocks):
+  - Test file `crates/engine-acoustics/tests/sweep.rs` (engine-acoustics already
+    depends on engine-audio). CPU backend, fixed RNG seed, `reflection_order` 1,
+    diffraction off, air absorption off, reverb renderer off, `StereoPan` voice.
+  - Room: one rigid floor plane (absorption 0 in all bands) under a static source at
+    1.5 m height; listener at 1.5 m height. The image source is 3 m below the source.
+  - Notch part. Probe: a looped clip of exactly 4096 samples of periodic noise built
+    in the frequency domain (unit magnitude per bin, seeded random phase), so every
+    4096-sample window of the steady-state output is a circular convolution and
+    `H(k) = Y(k) / X(k)` per bin is exact (bin width 11.7 Hz, no window). Positions:
+    16 horizontal distances evenly from 2 m to 8 m. At each position publish the
+    service's result, mix 4 blocks to settle (2048 frames: the tap glide and parameter
+    ramp take 1024 frames and the direct propagation delay line slews about 1120 frames
+    for a 0.4 m step at `TAP_SLEW` 0.05), then mix 8 blocks (4096 frames, one probe
+    period) and take `H` from them. If a step's tap-delay change exceeds
+    `TAP_MATCH_S` (0.5 ms) and the tap is re-matched as a new path, use more positions
+    (smaller steps) rather than a longer settle.
+  - Prediction per position: `dt` = published `ReflectionTap.delay_s` (already
+    relative to the direct path) (also
+    checked against `(|S' - L| - |S - L|) / 343` within 0.1 ms); notches at
+    `(2k + 1) / (2 dt)`. Expected depth from the published 1 kHz band gains:
+    `r = tap_gain / direct_gain`, `depth = 20 log10((1 + r) / (1 - r))`. At 2 m this is
+    about 11 dB with 1/r spreading, falling with distance; the test uses the derived
+    value, so it does not depend on the engine's distance law.
+  - Click part. Probe: a looped 250 Hz sine. Render A: the listener glides continuously
+    from 2 m to 8 m over 64 blocks (one update per block). Render B: the listener
+    stays at 2 m for 64 blocks. Click metric: the maximum absolute second difference of
+    the output samples.
+- Acceptance checks: `cargo test -p engine-acoustics --test sweep --locked` asserts:
+  at every position, each predicted notch below 4 kHz with k <= 2 has a minimum of
+  `|H|` within 2 bins, at least `depth - 3 dB` below the mean of `|H|` at the
+  neighbouring peaks `k / dt` and `(k + 1) / dt`; the k = 0 notch frequency rises
+  monotonically with distance; render A's click metric is at most 2x render B's.
+  `cargo clippy -p engine-acoustics --all-targets --locked -- -D warnings`. The
+  measured notch table (position, dt, predicted and measured notch frequencies,
+  expected and measured depth) goes into [acoustics](../acoustics.md).
+- Handoff notes: if the floor gains a band-dependent reflection loss, the derived
+  depth already absorbs it; do not widen the bin tolerance. If the published gains
+  carry pan or HRTF terms, take `r` from the left-channel gains.
+- Outcome: merged as `7849027` (PR #21); the measured notch table is in [acoustics](../acoustics.md).
 
 ## Node platform-closeout: platform and Steam documentation close-out (P10)
 
@@ -857,456 +2438,178 @@ test is refactored with the crate.
   cause are now in the done nodes above, and live Steam results are in
   [Steam](../steam.md#live-tests). The P3 `physics_destruction.rs` comment fix moved
   to `std-project-split`, which owns that file.
+- Outcome: merged as `442b920` (PR #17); goal 2 holds on `main`.
 
-## Node macos-signing: Developer ID signing and notarisation
+## Node expansion-baseline: programmable 2D/3D engine baseline
 
-- Objective: sign the `.app` (plain and Steam variant) with a Developer ID, notarise
-  and staple in `release.yml`, including the library-validation entitlement the
-  Steam variant needs ([Steam](../steam.md#macos-signing-outcome)).
-- Edge notes: consumes the finished Steam doc from `platform-closeout` (same file);
-  starts after `simd-baseline`, which may write `release.yml` (x86_64 rustflags).
-- Acceptance checks: a `workflow_dispatch` release run with the secrets passes
-  `codesign --verify --deep --strict`, `spctl -a -vv` (accepted, Developer ID) and
-  `xcrun stapler validate` for both variants.
-- Handoff notes: wiring for the secrets exists from P8; blocked until the user has an
-  Apple Developer account and adds the secrets.
+- Objective: the original expansion from the 2D engine: hierarchy and TRS, prefabs,
+  shared MCP/editor document commands, custom native components, bounded events and
+  callbacks, 2D/3D render paths with custom WGSL, physics, animation, assets, UI,
+  grid navigation, loopback replication, profiling, remappable input with
+  accessibility adapters (replaced plan `engine-expansion-plan.md`, criteria 1-9).
+- Outcome: validated at `887848b` on 2026-10-24: 3,327 workspace tests and 102 example
+  tests passed; fmt and Clippy clean. Record:
+  [engine expansion validation](../engine-expansion-validation.md).
+- Handoff notes: the validation record's "Remaining boundaries" list is dated; IBL,
+  cascades, crowd avoidance, prediction/rollback, NAT traversal and matchmaking were
+  delivered later (nodes `parity-wave`, `render-round2`).
 
-## Node hw-verification: hardware-only and account checks
+## Node advanced-engine: PBR, NavMesh, secure multiplayer, acoustics, DLSS SR/FG
 
-- Objective: run and record the checks no headless test can establish, in one new
-  doc this node alone writes: `docs/hardware-verification.md` (a table: ISO date
-  first, then check, machine, result pass/fail/not available, notes). Feature docs are not edited here.
-- Edge notes: consumes the features from `pending-gate` and the Workshop content roots
-  and Steam host integration from `steam-input-workshop` and its ancestors.
-- Checks: OpenXR headset session ([XR](../xr.md)); microphone capture test
-  (`engine-voice-audio`, ignored); audible output on a device ([audio streaming](../audio-streaming.md));
-  HDR presentation on an HDR monitor ([HDR output](../rendering-hdr-output.md));
-  interactive editor use and physical keyboard, controller and assistive devices
-  ([portable editor](../portable-editor.md), [accessibility](../accessibility.md));
-  DLSS Frame Generation on-screen pacing ([DLSS](../dlss.md)); live Workshop
-  subscribe-install-load on App 480 with an item carrying `content.json`
-  ([Steam](../steam.md)); Steam closed with `steam.required: true`: the Steam-variant
-  runtime exits with code 4 before any window or GPU device, and with
-  `required: false` it runs with state `not_running` and exits 0 (platform plan S3,
-  never run locally; [Steam](../steam.md)); interactive runs on real Linux and macOS
-  machines.
-- Acceptance checks: goal 5; each check above has one row. The roadmap links it; feature docs and
-  `docs/README.md` are not edited by this node.
+- Objective: replaced plan `advanced-engine-plan.md`: metallic-roughness PBR with
+  shadows, layered NavMesh, mutual-certificate TLS 1.3 multiplayer, spatial audio with
+  CPU/GPU acoustics, optional DLSS through official NGX interfaces; Windows, Linux and
+  macOS hosts only.
+- Outcome: PBR `c643098`; NavMesh `a9d1d8a`; TLS transport `7a65727`; dependency
+  resolution `d397788`; DLSS SR `48884c7`, FG `15edeb2`/`48197db`; acoustics merged as
+  `4e818ef`. All ancestors of `origin/main`.
+- Handoff notes: discrepancy: the replaced plan's status table (dated 2026-10-24) says
+  DLSS Frame Generation is not implemented; the code (`crates/engine-dlss/src/framegen/`)
+  and [DLSS](../dlss.md) show native FG with desktop integration. Ray Reconstruction
+  remains open (unrefined item `dlss-ray-reconstruction` in group `dlss-completion`). Its "known remaining boundaries" (crowd
+  avoidance, prediction/rollback, matchmaking, NAT traversal) are done in
+  `parity-wave`.
 
-## Node thread-affinity: CPU core binding for the engine's thread pools
+## Node parity-wave: networking, physics, ray tracing and AI parity streams
 
-- Objective: the ECS compute pool and the async-compute and IO pools can be bound to
-  chosen physical cores, as a project setting and a player-facing runtime setting
-  (applied at start-up; a change needs a restart). Modes:
-  - `auto` (default, user decision 2026-12-20): resolved from the detected
-    architecture at start-up. Uniform CPU: compute workers = physical cores - 1, no
-    pinning. Hybrid P/E: compute workers = P physical cores - 1, restricted as a set
-    to the P cores; IO and async-compute restricted to the E cores (to the P set when
-    there are fewer than 2 E cores). Unequal L3 domains (AMD X3D): the larger-cache
-    domain plays the P role. Equal multiple L3 domains: compute stays in one domain
-    when it has at least 6 physical cores (else the whole machine, IO and async
-    unpinned). Every pool has at least 1 thread; a P set (or larger-cache domain)
-    under 4 physical cores counts as uniform; on hybrids IO = max(1, E/2) and
-    async-compute = max(1, E - IO); elsewhere IO and async keep bevy's sizing. The
-    start-up (main) thread joins the compute set on Windows only (CPU Sets are not
-    inherited; on Linux `sched_setaffinity` would leak into later dedicated threads).
-    Any detection error, or unknown L3 sizes, falls back to the uniform rule on
-    `available_parallelism`; L3 sizes equal within 10% mean equal domains (the
-    equal-L3 rule above), not an X3D part. macOS takes P/E counts from sysctl
-    `hw.perflevel0/1.physicalcpu` and applies QoS classes only. The resolved plan and
-    any fallback are logged;
-  - `all`: every logical core, no pinning (the behaviour before this node);
-  - `count(n)`: n worker threads, each pinned to a distinct logical core picked at
-    random from the allowed set (seed logged);
-  - `performance`: only performance cores (set restriction);
-  - `efficiency`: only efficiency cores (set restriction);
-  - `physical`: one thread per physical core, pinned to one logical sibling
-    (simultaneous multithreading siblings left free).
-- Design: a new crate `engine-cpu` detects the topology (logical to physical core map,
-  core class P/E, L3 cache domains and their sizes, processor groups beyond 64 logical
-  cores on Windows) and restricts or pins the current thread. Set restriction uses
-  Windows CPU Sets (group affinity as fallback) and the Linux affinity mask;
-  one-thread-one-core pinning is only for `count(n)` and `physical`. Prefer a vetted dependency that passes `cargo deny`; if none gives
-  the core class safely, `engine-cpu` becomes a sixth audited FFI crate under the
-  coding-standards unsafe procedure (Windows `GetLogicalProcessorInformationEx`
-  efficiency class and `SetThreadGroupAffinity`; Linux sysfs `cpu_core`/`cpu_atom`
-  or `cpufreq` capacity and `sched_setaffinity`). The pools are built before the
-  first tick with `bevy_tasks` `TaskPoolBuilder::on_thread_spawn`, in the engine-project
-  runtime construction before `app.startup()`, the one choke point for the desktop
-  runner, the headless and packaged `runtime_entry.rs` path, editor play and MCP;
-  `engine-core` is not touched. `bevy_tasks` is pinned to the exact version `bevy_ecs`
-  uses (a second version would make pinning a silent no-op). The allowed set is the
-  process affinity mask (Windows process and group affinity; Linux
-  `sched_getaffinity`, which reflects cgroup cpusets), so containers work. The pools
-  are process-global `OnceLock`s that bevy initialises lazily on the first parallel
-  schedule run: after `get_or_init` the runtime compares `thread_num()` and the stored
-  mode with the request and logs a warning on a mismatch (never panics). The setting
-  is per process: a second project opened in the same editor process inherits the
-  first pool. Fallbacks are explicit and logged: a CPU with one core class makes
-  `performance` equal `all` and `efficiency` fall back to `all`; macOS has no hard
-  affinity, so pinning is skipped with a warning and only the thread count and
-  quality-of-service class apply; `count(n)` above the allowed set clamps.
-- Edge notes: `pending-gate` supplies the runtime and settings it hooks into.
-  Recorded exception to refactors-first: the user asked for this directly on
-  2026-12-20; it writes no file a running node owns (`engine-core` stays with
-  `std-errors-core`); the edges to `std-project-split` and `std-desktop-tooling`
-  encode that they start after it, since it writes their crates.
-- Acceptance checks: `cargo test -p engine-cpu` covers mode resolution on recorded
-  topologies (hybrid 8P+16E with SMT on P only, homogeneous SMT, no SMT, more than 64
-  logical cores, single core, 2 cores without SMT, 1P+4E, AMD dual-CCD X3D 8+8 with
-  SMT, ordinary dual-CCD 8+8 (expected: compute in one domain), 2x4-core equal L3
-  (expected: whole machine), a VM without L3 data, Apple 4P+4E)
-  through a pure function from (mode, topology, allowed
-  set) to a pool plan (thread count and per-thread core list), never the global pools;
-  an ignored host test in its own test binary builds the global pools, pins a thread
-  per mode and reads the restriction back (Windows: `GetThreadSelectedCpuSets` for set
-  modes, affinity for pinned modes; Linux: the affinity mask), and asserts that a thread
-  spawned after set-up keeps the process mask; a test in its own test
-  binary covers the already-initialised mismatch warning; `cargo tree -i bevy_tasks --workspace --locked`
-  lists one version; a frame-time benchmark (own binary, a fresh process per mode; a
-  parallel ECS workload of 100k entities and 4 parallel systems, 200 warm-up then 2000
-  measured frames) records the mean and 1%-low table per mode in `docs/threading.md`
-  and in this node's outcome; `docs/threading.md`
-  documents modes, `auto` per architecture, fallbacks, the per-process scope and the
-  restart rule;
-  workspace clippy `-D warnings`, fmt-check and `cargo deny --locked check` pass.
-- Handoff notes: dedicated threads (audio, decode workers, acoustics service, ML
-  runtime) keep their own threads; `engine-cpu` exposes `pin_current_thread` so a
-  later node can bind them. `auto` is the default by user decision; the benchmark
-  numbers inform later tuning of its rules.
+- Objective: the 2026-10-25/26 parity streams that no replaced plan tracked as stages:
+  QUIC, replication, prediction/rollback, NAT traversal and relay, online services and
+  matchmaking, voice transport, XPBD cloth/soft bodies, destruction, fluids, vehicles,
+  ray-tracing core, ORCA crowds.
+- Outcome: crates `engine-net-quic` (`8c218cb`), `engine-net-predict` (`3ee5fdf`),
+  `engine-net-nat` (`7d2b117`), `engine-online` (`1b100ce`), `engine-xpbd` (`dbb4394`),
+  `engine-render-rt` (`99a589f`), crowds `ac4a449`; networking merged into the line
+  that became `main` at `91b961c`. All ancestors of `origin/main`.
+- Handoff notes: recorded for completeness so later nodes can name it as a dependency.
 
-## Node simd-baseline: ship with AVX2 and FMA (x86-64-v3)
+## Node world-suite: tilemaps, PCG, streaming, terrain, foliage, water, large worlds
 
-- Objective: x86_64 builds (Windows, Linux, Intel macOS) target `x86-64-v3` (AVX, AVX2,
-  FMA, BMI1/2, F16C, MOVBE) so the compiler vectorizes engine and game code. User
-  decision (2026-12-20): AVX is required to ship. AVX-512 is not a baseline (Intel
-  hybrid consumer chips disable it). aarch64 (NEON) and wasm32 are unaffected.
-- Design:
-  - Flags in the repo: `[target.x86_64-pc-windows-msvc]`,
-    `[target.x86_64-unknown-linux-gnu]` and `[target.x86_64-apple-darwin]` gain
-    `rustflags = ["-C", "target-cpu=x86-64-v3"]` in `.cargo/config.toml` (keeping the
-    existing `rust-lld` linker line).
-  - `RUSTFLAGS` replaces config rustflags entirely (Cargo uses one source), so any
-    build that sets it silently drops the baseline. CI jobs and scripts stop putting
-    `-D warnings` in `RUSTFLAGS` (today `ci.yml` lines 52 and 199): warnings are denied
-    through `cargo clippy ... -- -D warnings` and the workspace `[lints]`. Scripts that
-    must set `RUSTFLAGS` (`check-typed-result.sh` with `--cfg engine_typed_result`)
-    build it through a shared helper, `scripts/ci/rustflags.sh`, which appends
-    `-C target-cpu=x86-64-v3` on x86_64 hosts.
-  - Game projects outside the repo, both routes: `templates/game/.cargo/config.toml`
-    carries the same three `[target.<triple>]` rustflags, so a game built with plain
-    `cargo` gets them; and `engine-tooling`'s compiler passes
-    `--config 'target.<triple>.rustflags=["-C", "target-cpu=x86-64-v3"]'` on its cargo
-    invocations for generated runtimes and packaging (`engine run`,
-    `engine project package`), so older projects without the template config agree. A
-    user `RUSTFLAGS` still overrides both; the guard test below catches it in CI, and
-    the start-up check catches it nowhere (the binary then simply lacks the baseline).
-  - Start-up CPU check, homed in `engine-cpu`: if `is_x86_feature_detected!` reports no
-    `avx2` or `fma`, it returns a clear error ("this CPU does not support AVX2/FMA,
-    required by this game"). It runs as the first statement of every `main`: the
-    generated runtime `main` that `engine-tooling` emits, the engine CLI `main`, and the
-    `engine-desktop` runner entry, not only `Runtime::start`. Residual risk, stated in
-    `docs/platforms.md`: compiler-vectorized code that runs before `main` (static
-    initializers, the Rust runtime start-up, dynamic-library constructors) can still
-    fault with an illegal instruction on such a CPU; packages ship `run.cmd`/`run.sh`
-    and the runtime exe, with no baseline-compiled launcher.
-  - macOS: CI runs the x86_64 slice under Rosetta (`arch -x86_64`). Rosetta exposes
-    AVX2 only on macOS 15 and later; the `macos-26` runner qualifies. Local Intel-slice
-    runs on older macOS under Rosetta fault; `docs/platforms.md` says so.
-- Edge notes: `thread-affinity` owns `engine-cpu`; `std-errors-core` (in progress,
-  PR #19) writes `ci.yml` and `check-typed-result.sh` first. This node writes
-  `crates/engine-tooling/src/compiler/` before `std-desktop-tooling` (recorded
-  user-decision exception to refactors-first, as for `thread-affinity`),
-  `templates/game/` and `ci.yml` before `std-errors-contract`, and `release.yml` before
-  `macos-signing`.
-- Acceptance checks:
-  - `engine-cpu` has a guard test
-    `#[cfg(target_arch = "x86_64")] #[test] fn baseline_is_x86_64_v3()` asserting
-    `cfg!(target_feature = "avx2") && cfg!(target_feature = "fma")`, and it runs in
-    every CI job that builds x86_64 (including the typed-result job and the per-example
-    jobs), so a `RUSTFLAGS` override fails CI.
-  - `rg -n "RUSTFLAGS: -D warnings" .github/workflows` prints nothing; every
-    `RUSTFLAGS=` in `scripts/ci/` goes through `scripts/ci/rustflags.sh`.
-  - `cargo rustc -p engine-core --release -- --print cfg` shows `target_feature="avx2"`
-    and `target_feature="fma"` for each x86_64 target; a game created from
-    `templates/game` and built with `cargo build` shows the same; an `engine-tooling`
-    test asserts the generated-runtime and packaging cargo command lines carry the
-    `--config 'target.<triple>.rustflags=...'` argument.
-  - A unit test covers the check's error path through an injectable feature probe; a
-    test or `rg` check shows the check call is the first statement of the generated
-    runtime `main`, the engine CLI `main` and the desktop runner entry.
-  - Workspace build, clippy and tests pass in CI on all three platforms with the new
-    flags; the thread-affinity frame benchmark is rerun with the baseline and its table
-    recorded in `docs/threading.md` beside the SSE2 one; `docs/platforms.md` and
-    `docs/desktop-packaging.md` state the CPU requirement, the pre-`main` residual risk
-    and the Rosetta note.
-- Handoff notes: GitHub-hosted runners support AVX2. Measure before and after on the
-  benchmark scenes; if E cores fall further behind P cores with AVX2, revisit the `auto`
-  rules.
+- Objective: replaced plan `pending-features-plan.md` stage 1 (external owner).
+- Outcome: handoff `255035b` (batch B `38d687f`) integrated into `598e395`: 5,015
+  passed, 0 failed, 153 ignored; 11 World GPU tests on Vulkan passed.
 
-## Node render-pipelining: render on its own thread, overlapped with simulation
+## Node ai-gameplay-scripting: AI gameplay and scripting
 
-- Objective: the desktop runner overlaps redraw K's presentation work with redraw K+1's
-  fixed ticks, so frame time approaches max(simulation, presentation) instead of their
-  sum. User priority (2026-12-20): the user assumed it existed; it does not. Today
-  `Runner::redraw` (`engine-desktop/src/runner.rs`) runs the fixed ticks the banked time
-  allows (each `EngineApp::tick` runs Update, PostUpdate, Extract and Render in order),
-  records the sprite layer of the last two ticks (`extract_scene_sprites`), then once per
-  presented frame builds the scene (`extract_scene_frame`) and encodes and submits it
-  (`renderer.present_scene(&scene, Some(render_world))`), all on the winit main thread.
-  `ExtractionDelta` in `engine-project/src/runtime/retained.rs` was designed as the unit
-  a render thread would receive but has no consumer. The unit is a presented frame,
-  which can follow zero or several fixed ticks.
-- Design to settle in the node (architect first): the sync point is engine-core Extract
-  plus `extract_scene_frame` / `extract_scene_sprites` on the main thread; the scene,
-  the render world (or retained records plus the delta) and the engine-core Render stage
-  then move to a render thread that runs `present_scene` (encode and submit) while the
-  main thread runs the next redraw's ticks; the next sync point waits for the previous
-  presentation to release its inputs. One frame of added latency; configurable off
-  (`pipelined: false` keeps today's order for tools, tests, headless and editor play).
-  Render systems may only touch render-world data, enforced by the type system; stop
-  requests and render errors cross the thread boundary; frame pacing, interpolation,
-  DLSS frame generation and present stay correct. Platform risk: presenting off the
-  winit main thread (wgpu surfaces are `Send`, but macOS Metal presentation needs a
-  host check; fall back to `pipelined: false` there if it fails). In `auto` thread
-  affinity the render thread joins the compute core set and is excluded from the
-  worker count. The runner reports the overlapped timings.
-- Edge notes: `std-foundations` owns `engine-core` (tick lifecycle); `std-render` the
-  render crates; `std-desktop-tooling` the desktop runner and renderer;
-  `std-project-split` the runtime's retained extraction; `thread-affinity` supplies
-  `engine-cpu` placement and pool sizing. `dlss-completion` and
-  `render-effects-followups` wait for this node: they write the same renderer and build
-  frame generation and pacing on the present thread decided here. `std-errors-contract`
-  also writes `engine-core` (`app.rs`) and runs after this node: the contract is a
-  mechanical sweep that rebases over the new code, which already compiles under both
-  result aliases (user priority keeps this node off the end of the standards work).
-- Acceptance checks: a baseline first, on a named reference scene (the
-  `programmable-world` example at a fixed window size), with `pipelined: false`:
-  runner-level timings per presented frame (fixed ticks, scene extraction,
-  `present_scene` CPU time, GPU time, frame time) recorded in this node; with
-  pipelining on, the same scene shows frame time at most max(ticks, presentation) plus
-  the sync wait plus 10%, recorded; a determinism test drives the redraw path against
-  an offscreen presenter (`OffscreenTarget`) or a mock presenter for N redraws with
-  pipelining on and off and compares the simulation state hash; the engine-core changes
-  pass `scripts/ci/check-typed-result.sh`;
-  `engine-core/tests/determinism.rs` still passes; a `compile_fail` doctest (or
-  `trybuild` test, dev-dependency named in the node outcome) proves a render system
-  cannot reach the simulation world; stop requests and render errors propagate within
-  one presented frame; headless and editor-play runs pass with pipelining off; the
-  macOS present check is recorded (pass, or fallback taken); workspace clippy
-  `-D warnings`, fmt-check and the workspace tests pass.
-- Handoff notes: one frame of latency matters for input feel; measure input-to-photon
-  before and after and record it.
+- Objective: stage 2: crowds, BT/ST graphs, perception, EQS, smart objects, abilities,
+  inventory, quests, dialogue; script core V0-V4, visual scripting and the Rhai text
+  backend with an independent security review.
+- Outcome: gameplay `d88464d`, integrated `6f515bd`; visual runtime `a4968ff`; Rhai
+  `cdce954` with adversarial suite `535814a`; recorded `d10b6a9`. Residual risks (no
+  global script heap cap; worker panic propagates; native stack overflow aborts) are in
+  [scripting](../scripting.md).
 
-## Node editor-open-project: editor "Open Project" launcher (optional)
+## Node audio-anim-editor: audio streaming, animation, editor, integrations
 
-- Objective: `engine editor` with no argument opens a launcher instead of a usage
-  error; `engine editor <manifest>` keeps working unchanged.
-- Edge notes: refactors first (user decision): consumes the standardised
-  `engine-editor`/`engine-tooling` from `std-desktop-tooling` and the project crate
-  layout (where the user-data base function lives) from `std-project-split`.
-- Design: a small eframe launcher in `crates/engine-editor/src/portable/launcher.rs`
-  with a recent-projects list, an "Open project..." button using the `rfd` native file
-  dialog (dependency allowed by the user 2026-12-20; add to
-  `[workspace.dependencies]`, filter `project.json`) and a manifest path field as a
-  fallback, both validated with the existing project loader. Choosing a project calls
-  the existing `portable::run` path on the same UI thread (or restarts the eframe app
-  with the chosen manifest). Recent list: at most 10 canonical paths in
-  `<user data base>/editor/recent.json`, written after a successful open; expose a
-  public accessor for the per-OS user-data base (today `pub(crate) fn user_data_base`
-  in `engine-project/src/persistence/mod.rs`, or wherever the split put it). New API
-  `engine_editor::run_launcher(host)`; CLI `editor` accepts zero or one argument.
-- Acceptance checks: unit tests for recent-list bounds, de-duplication, missing-file
-  pruning and invalid JSON; an egui harness test (as in the graph-editor tests) that
-  types a manifest path and opens it (the dialog itself is not driven in tests);
-  `engine editor` with no arguments no longer returns the usage error (CLI test in
-  `engine-tooling`); `cargo deny --locked check` passes with `rfd`; docs updated in
-  `docs/editor.md`, `docs/portable-editor.md` and `docs/commands.md`.
+- Objective: stages 3, 4, 5 and 8: streamed PCM and media clock, compressed decoding,
+  procedural audio, voice capture/Opus, physics audio; pose graphs, blend spaces, IK,
+  retargeting, morphs, sequencer; scene editor, graph canvas, hot reload.
+- Outcome: integration commits `d6823dc`, `b41c636`, `164b9ed`, `b62ef9e`, `8d9b88b`,
+  `f52cf2f`, `2ff6f10` and the assembly series ending `7fc0c85`; accepted by the
+  `pending-gate` run.
 
-## Node video-sprite-streams: video on 2D sprites (coarse)
+## Node platform-services: XR, ML, services, video
 
-- Objective: decoded video frames as 2D sprite textures, matching the existing 3D
-  material texture-stream path.
-- Edge notes: consumes the video player and texture-stream contract from
-  `platform-services`; refactors first: waits for `std-project-split` (project video
-  adapter and sprite extraction), `std-render` (sprite rendering) and `std-audio`
-  (`engine-video`).
-- Acceptance checks (to refine when re-planned): a sprite bound to a video stream shows
-  the decoded frame in a GPU readback test; seek/pause/EOF behave as for 3D streams.
+- Objective: stage 7: OpenXR, ONNX CPU inference, the existing self-hosted server and
+  FFmpeg video with the shared audio/caption clock.
+- Outcome: services `ebc765c`, XR `8e6701f`, ML `6183242`, video `2bdf9bb`.
+- Handoff notes: video frames reach 3D material texture streams only; sprite
+  texture-stream integration was left outstanding (node `video-sprite-streams`).
+  GPU ML inference is explicitly unavailable ([ML](../ml.md)).
 
-## Node dlss-completion: DLSS Ray Reconstruction and FG presentation (coarse)
+## Node render-round2: rendering round two and integration seams
 
-- Objective: the items in [DLSS](../dlss.md) "Remaining for renderer integration" plus
-  Ray Reconstruction: presentation pacing (present thread or swapchain timing), an
-  asynchronous lifetime instead of the per-frame wait, VSync/frame-limit interaction
-  and Reflex, an FG-only context, `OutputReal`/UI-alpha/HDR/dynamic-resolution
-  parameters, Linux FG runtime packaging, image-quality validation; RR fed by
-  `engine-render-rt` noisy lighting with albedo, normal and roughness producers.
-- Edge notes: consumes the temporal, HDR and RT pipeline seams from `render-round2`;
-  refactors first: waits for `std-render` (`engine-render-rt`), `std-desktop-tooling`
-  (`engine-desktop` renderer) and `std-network-platform` (`engine-dlss`).
-- Acceptance checks (to refine when re-planned): RR and FG GPU tests on the RTX 5080;
-  explicit unsupported errors on other hardware.
+- Objective: stages 6 and 9: shared shadows with terrain/foliage casters, ordered UI
+  overlays, `OpaqueEffects` seam, IBL/probes, supplied lightmaps, SSR, DOF/motion blur,
+  spatial AA, native temporal upscaler, atmosphere, fog, clouds, decals, GPU particles,
+  Hi-Z with authored LODs, HDR output, material graph, 2D lighting.
+- Outcome: shared shadows `f56981d`, World casters `6fb2d85`, IBL `2c1c665`, Hi-Z
+  consumer `408328a`, lightmaps `6b6336c`, R9 merges `d5dcb8b`..`ac55656`, clouds
+  `c0ab566`; GPU results recorded by the `pending-gate` run.
+- Handoff notes: no performance numbers exist for Hi-Z or any R9 effect (node
+  group `std-perf`); lightmaps consume supplied data only (unrefined item
+  `render-lightmap-baker`).
 
-## Node dlss5-neural: DLSS 5 neural rendering
+## Node pending-gate: combined pending-features gate
 
-- Objective: integrate neural rendering only through an official SDK.
-- Edge notes: writes `crates/engine-dlss` after `dlss-completion`.
-- Handoff notes: revisit when NVIDIA publishes the SDK and the user has runtime and
-  model access; do not infer its ABI.
+- Objective: stage 10: one combined revision passing fmt, strict Clippy, the workspace
+  suite, examples and all GPU suites.
+- Outcome: `main` `c0ab566` on 2026-11-02: 5,880 passed, 0 failed, 358 ignored; all 45
+  `gpu_*.rs` files plus `engine-render-rt` and `engine-render-hiz` with
+  `--include-ignored --test-threads=1`: 686 passed.
+- Handoff notes: hardware-only checks moved to node `hw-verification`. Sharing one
+  Cargo target directory between `main` and an integration checkout produced stale
+  dependency metadata during this gate; use one target directory per checkout
+  ([building](../building.md)). Stale local branches from this phase were deleted on
+  2026-12-20 except `codex/ai-scripting` and `claude/parity-platform-services-video`
+  (see the housekeeping note under the node table).
 
-## Node render-lightmap-baker: lightmap baking (coarse)
+## Node engine-facade: facade crate and git-dependency games (F0, F1)
 
-- Objective: bake lightmaps (UV2 unwrap, atlas packing, baking, denoising) into the
-  existing `indirect` asset format (up to 8 RGB32F lightmaps, `MeshLightmap` atlas
-  regions) that the renderer already consumes.
-- Edge notes: consumes the lightmap consumption format from `render-round2`;
-  refactors first: waits for `std-render` (render pipeline), `std-desktop-tooling`
-  (if the baker lives in `engine-tooling`) and `std-project-split` (asset and UV2
-  import).
-- Acceptance checks (to refine when re-planned): a baked scene renders within a stated
-  error of a reference path trace; the compaction WGSL and instance layout stay
-  consistent (Hi-Z residual risk).
+- Objective: the `engine` facade crate and games that depend on the engine through git.
+- Outcome: facade merged `d463fe2`; `engine run` and editor play reuse a game's git
+  engine dependency `e88e37c`, hardened `5b87004`; template compiled in CI by
+  `scripts/ci/check-template.sh`. Tag `v0.1.0` published (`7beaac1`).
 
-## Node render-effects-followups: atmosphere, fog, clouds, particles and decals follow-ups (coarse)
+## Node ci-all-platforms: CI repair and green Linux/macOS gate (P1-P4)
 
-- Objective: all open work the replaced plan listed for these effects (old
-  `pending-features-plan.md` stage 9 sections) and the feature docs repeat:
-  - Atmosphere ([atmosphere](../rendering-atmosphere.md)): multiple scattering and
-    precomputed LUTs (sky and twilight are darker than a full model; brute force per
-    pixel); aerial perspective on transparent surfaces; extinction reddening of direct
-    sunlight on surfaces; the sky feeding ambient, IBL and reflections; more than the
-    first directional light.
-  - Fog ([fog](../rendering-fog.md)): shadowed in-scatter and light shafts (froxel
-    grid); more than the first directional light; more than one noise octave; fog
-    volumes; fogging of transparent geometry and the water surface; reflections fogged
-    by the reflecting surface distance only.
-  - Clouds ([clouds](../rendering-clouds.md)): planet curvature; cloud shadows on the
-    ground; light shafts; sun transmittance and planet occultation; reduced-resolution
-    march with temporal reprojection; weather; curl/erosion noise; transparent
-    geometry neither covered nor hidden by clouds.
-  - Particles ([particles](../rendering-particles.md)): scene-depth collisions, soft
-    particles, textures, sorting, floating-origin translation of live pools, lighting,
-    GPU alive-count indirect draw.
-  - Decals ([decals](../rendering-decals.md)): normal and roughness response, which
-    needs a material target the forward renderer lacks.
-- Edge notes: consumes the `OpaqueEffects` stage and the effect passes from
-  `render-round2`; refactors first: waits for `std-render`, `std-project-split`
-  (effects are authored and extracted in the project crate) and `std-desktop-tooling`
-  (desktop renderer adapters for atmosphere and decals).
-- Acceptance checks (to refine when re-planned into one node per effect): per-effect
-  GPU readback tests as in the existing `gpu_*` suites; no performance claim without a
-  `std-perf` benchmark.
+- Objective: repair CI disk use and make Linux and macOS green with a test-count gate.
+- Outcome: P1 disk repair PR #2, run 41442154859, merged `a246c66`; P2 Linux green from
+  run 41437886696; P3 macOS green, run 41461667832, merged `a8fe771`; P4 count gate
+  PR #5 (`502f662`, `eef4f20`), main run 42397311903 (Windows 6066, Linux 6060, macOS
+  6055); flaky-macOS fix PR #4 `68a6ae8`.
+- P3 root causes (preserved from the replaced plan): engine-audio `failure_race` was
+  decode pacing by a 4-frame queue (fixed with 16384 frames); the procedural parameter
+  test was bounded by mix-call count (now a 20 s hang guard); the stalled-writer bound
+  measured preemption (now a 250 ms hang guard); debris sleep was chaotic settling
+  (test waits for all 10 to sleep); `mcp_exec` counted the macOS `__eh_frame` linker
+  warning as a source warning (assertions use `source_warnings()`); BSD sed lacked
+  `\b`, so the macOS test count had always been 0.
+- Handoff notes: deferred low-impact follow-up: `physics_destruction.rs` runs 550
+  ticks where its comment says 7 s (carried into `std-project-split`, which owns the file).
 
-## Dependency graph
+## Node platform-runtime: macOS data root, bundled FFmpeg, bundled game lookup (P5)
 
-Derived from the node table; the table wins on any difference.
+- Objective: platform plan P5, one PR.
+- Outcome: PR #6, run 42397376437, merged `b365316`.
 
-```mermaid
-graph TD
-  thread-affinity --> simd-baseline
-  std-errors-core --> simd-baseline
-  simd-baseline --> std-desktop-tooling
-  simd-baseline --> std-errors-contract
-  simd-baseline --> macos-signing
-  render-pipelining --> std-errors-contract
-  render-pipelining --> dlss-completion
-  render-pipelining --> render-effects-followups
-  std-foundations --> render-pipelining
-  std-render --> render-pipelining
-  std-desktop-tooling --> render-pipelining
-  std-project-split --> render-pipelining
-  thread-affinity --> render-pipelining
-  pending-gate --> thread-affinity
-  thread-affinity --> std-project-split
-  thread-affinity --> std-desktop-tooling
-  expansion-baseline --> advanced-engine
-  advanced-engine --> parity-wave
-  expansion-baseline --> world-suite
-  parity-wave --> ai-gameplay-scripting
-  parity-wave --> audio-anim-editor
-  audio-anim-editor --> platform-services
-  world-suite --> render-round2
-  parity-wave --> render-round2
-  world-suite --> pending-gate
-  ai-gameplay-scripting --> pending-gate
-  audio-anim-editor --> pending-gate
-  platform-services --> pending-gate
-  render-round2 --> pending-gate
-  pending-gate --> engine-facade
-  engine-facade --> ci-all-platforms
-  ci-all-platforms --> platform-runtime
-  platform-runtime --> packaging-release
-  engine-facade --> steam-core
-  steam-core --> steam-net-lobbies
-  steam-core --> steam-input-workshop
-  steam-net-lobbies --> steam-packaging
-  steam-input-workshop --> steam-packaging
-  packaging-release --> steam-packaging
-  pending-gate --> runtime-perf
-  advanced-engine --> acoustics-cathedral
-  standards-batch-0 --> acoustics-cathedral
-  acoustics-cathedral --> acoustics-sweep
-  standards-batch-0 --> std-errors-core
-  std-errors-core --> std-foundations
-  std-errors-core --> std-project-split
-  acoustics-cathedral --> std-project-split
-  std-foundations --> std-render
-  std-foundations --> std-desktop-tooling
-  std-project-split --> std-desktop-tooling
-  acoustics-cathedral --> std-desktop-tooling
-  std-foundations --> std-simulation
-  std-foundations --> std-audio
-  acoustics-sweep --> std-audio
-  std-foundations --> std-network-platform
-  platform-closeout --> std-errors-contract
-  std-foundations --> std-errors-contract
-  std-render --> std-errors-contract
-  std-desktop-tooling --> std-errors-contract
-  std-simulation --> std-errors-contract
-  std-audio --> std-errors-contract
-  std-network-platform --> std-errors-contract
-  std-project-split --> std-errors-contract
-  std-render --> std-perf
-  std-project-split --> std-perf
-  steam-packaging --> platform-closeout
-  packaging-release --> platform-closeout
-  platform-closeout --> macos-signing
-  pending-gate --> hw-verification
-  steam-input-workshop --> hw-verification
-  std-desktop-tooling --> editor-open-project
-  std-project-split --> editor-open-project
-  platform-services --> video-sprite-streams
-  std-project-split --> video-sprite-streams
-  std-render --> video-sprite-streams
-  std-audio --> video-sprite-streams
-  render-round2 --> dlss-completion
-  std-render --> dlss-completion
-  std-desktop-tooling --> dlss-completion
-  std-network-platform --> dlss-completion
-  dlss-completion --> dlss5-neural
-  render-round2 --> render-lightmap-baker
-  std-render --> render-lightmap-baker
-  std-desktop-tooling --> render-lightmap-baker
-  std-project-split --> render-lightmap-baker
-  render-round2 --> render-effects-followups
-  std-render --> render-effects-followups
-  std-project-split --> render-effects-followups
-  std-desktop-tooling --> render-effects-followups
-  classDef done fill:#d4edda,stroke:#2e7d32
-  classDef active fill:#fff3cd,stroke:#b8860b
-  classDef blocked fill:#f8d7da,stroke:#b71c1c
-  class acoustics-cathedral,standards-batch-0,expansion-baseline,advanced-engine,parity-wave,world-suite,ai-gameplay-scripting,audio-anim-editor,platform-services,render-round2,pending-gate,engine-facade,ci-all-platforms,platform-runtime,packaging-release,steam-core,steam-net-lobbies,steam-input-workshop,steam-packaging,runtime-perf,acoustics-sweep,platform-closeout,std-errors-core done
-  class thread-affinity,std-foundations active
-  class macos-signing,dlss5-neural blocked
-```
+## Node packaging-release: archives, AppImage, .app, release workflow (P6-P9)
 
-Snapshot (non-authoritative, computed from the table on 2026-12-20 by
-`docs/plans/check_roadmap.py`):
+- Objective: platform plan P6-P9: desktop packages and the release workflow.
+- Outcome: P6 PR #7 merged `4721062`; P7 PR #8 merged `de25aa5`; P8 PR #10 merged
+  `cd9cc42` (universal, ad-hoc signed, `codesign --verify --deep` passes); P9 PR #13
+  merged `57bc0a7`, `workflow_dispatch` run 42462203751 green with all artifacts.
 
-- Ready (pending, all dependencies done): `acoustics-sweep`, `hw-verification`,
-  `platform-closeout`.
-- In progress: `std-errors-core` (PR #19), `thread-affinity`.
-- Critical path (longest chain of open nodes, 6): `std-errors-core` ->
-  `std-foundations` -> `std-render` -> `render-pipelining` -> `dlss-completion` ->
-  `dlss5-neural` (blocked).
+## Node steam-core: Steam skeleton, real backend, host, stats, cloud (S1-S5)
+
+- Objective: Steam plan S1-S5.
+- Outcome: `3502177`, `c469ded`, `a6a28e8`, `671f286`, `f9d4843`, critic improvements
+  `1738deb`, `47ca68a`, `577f025`. Default builds contain no `steamworks` (CI asserts).
+
+## Node steam-net-lobbies: Networking Sockets transport and lobbies (S6-S7)
+
+- Objective: Steam plan S6-S7.
+- Outcome: transport `febd5e9`; lobbies `6d8f614` merged `2a09345`; critic round 2
+  `c2711b5`.
+
+## Node steam-input-workshop: Steam Input, Workshop, content roots (S8-S10)
+
+- Objective: Steam plan S8-S10.
+- Outcome: input `cb19b53`, Workshop `795afda`, content roots design `5698f99` and
+  implementation `e3d8e83`, critic fixes `c9deabf`.
+- Handoff notes: the live subscribe-install-load check on App 480 needs a prepared
+  item and changes the account; moved to `hw-verification`.
+
+## Node steam-packaging: facade feature, depot format, Steam CI rows (S11)
+
+- Objective: Steam plan S11: the facade `steam` feature, depot format and Steam CI rows.
+- Outcome: Windows parts merged `a6982c6`; remainder PR #14 merged `6990336`; main CI
+  42558066575 green and `workflow_dispatch` release 42558335188 green with all three
+  Steam depot rows.
+
+## Node runtime-perf: runtime query and extraction performance
+
+- Objective: unplanned performance work requested for Recursio: runtime walks only
+  entities with engine components; meshes extracted once per handle, culled before
+  copying, per-entity records retained.
+- Outcome: `3a768de`, PR #11 `8224014`, PR #12 `9bea764`.
+
