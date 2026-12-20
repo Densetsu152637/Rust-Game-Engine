@@ -156,6 +156,10 @@ full validation.
 
 Operations are JSON objects: `{"op":"connect","from":{"node":"seq","port":"children"},"to":{"node":"w","port":"parent"},"index":0}`.
 
+In Rust, `GraphEdit`, `PortType` and `ParamType` are `#[non_exhaustive]`: new
+operations and types may arrive in minor releases, so a `match` on them outside
+`engine-graph` needs a wildcard arm.
+
 ## Project integration
 
 - Assets of kind `graph` are validated at `Project::load` at the `complete` level with
