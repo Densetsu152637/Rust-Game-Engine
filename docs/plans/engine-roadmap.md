@@ -517,10 +517,11 @@ test is refactored with the crate.
     `pub use anyhow`, the default alias, `Error::from_anyhow`, the
     `IntoStdError for anyhow::Error` impl, the `cfg(not(typed-result))`
     `From<Error> for anyhow::Error` impl and the default arm of `lift`.
-    `engine_core::prelude` re-exports `Context` and `Error`, and `Context` as
-    `ContextExt`, so ours shadows bevy's glob `ContextExt` in game modules (decided
-    2026-12-20 at the std-errors-core gate; bevy's `ContextExt` for `BevyError` then
-    needs an explicit import).
+    `engine_core::prelude` re-exports `Error`, and `Context` only under the name
+    `ContextExt`, so ours shadows bevy's glob `ContextExt` in game modules while an
+    explicit `use bevy_ecs::error::ContextExt;` still replaces it cleanly for code that
+    wants bevy's version for `BevyError`; code that names the trait uses
+    `engine_core::Context` (decided 2026-12-20 at the std-errors-core gate).
 - Compatibility: breaking for game code that names `anyhow` through `engine_core`
   (`PlayHost` and `configure` return `engine_core::Result`). The user approved the
   v0.2.0 boundary on 2026-12-20. Expand, migrate, contract: this node only adds
