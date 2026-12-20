@@ -117,7 +117,7 @@ Each goal is true or false; the named check decides it.
 | acoustics-cathedral | in progress | advanced-engine, standards-batch-0 | Claude root (implementer leaf, fix round) | `crates/engine-audio` (incl. `README.md`), `crates/engine-acoustics` (incl. `Cargo.toml`, `README.md`), `crates/engine-acoustics-gpu`, `crates/engine-project/src/acoustics*`, `crates/engine-project/tests/acoustics.rs`, `crates/engine-mcp/src/tools/acoustics.rs`, `crates/engine-mcp/tests/acoustics.rs`, `docs/acoustics.md`, `docs/mcp.md`, `docs/spatial-audio-design.md` |
 | acoustics-sweep | pending | acoustics-cathedral | unassigned | `crates/engine-acoustics/tests/sweep.rs`, `docs/acoustics.md` |
 | standards-batch-0 | in progress | — | Claude root (PR #15) | `Cargo.toml`, `crates/*/Cargo.toml`, `deny.toml`, `.github/workflows/ci.yml`, `docs/coding-standards.md`, `docs/testing.md` |
-| std-errors-core | pending | standards-batch-0 | unassigned (architect, then implementer) | `crates/engine-core/`, `Cargo.toml` `[workspace.dependencies]` (`thiserror`), `scripts/ci/check-typed-result.sh` (new), the typed-result job in `.github/workflows/ci.yml`, `docs/coding-standards.md` (errors section) |
+| std-errors-core | pending | standards-batch-0 | unassigned (architect, then implementer) | `crates/engine-core/`, `Cargo.toml` `[workspace.dependencies]` (`thiserror`), `scripts/ci/check-typed-result.sh` (new), `scripts/ci/check-anyhow-reexport.sh` (new), the typed-result job in `.github/workflows/ci.yml`, `docs/coding-standards.md` (errors section) |
 | std-foundations | pending | std-errors-core | unassigned | `crates/engine-{core,ecs,log,graph,material-graph,editor-graph,editor-settings,platform}`, `crates/engine`, `docs/coding-standards.md` (crate procedure section) |
 | std-project-split | pending | std-errors-core, acoustics-cathedral | unassigned (architect, then lead) | `crates/engine-project/`, new split crates, `Cargo.toml` `[workspace] members` |
 | std-render | pending | std-foundations | unassigned | `crates/engine-render{,-pipeline,-rt,-wgpu,-post-effects,-hiz}`, `crates/engine-{world-render,ui-render,physics-render}` |
@@ -527,7 +527,12 @@ test is refactored with the crate.
   message is `boom`, so the pattern is proven under both aliases by
   `cargo test -p engine-core --locked` and the `typed-result` run;
   `cargo test -p engine-core --features typed-result --locked` passes;
-  `scripts/ci/check-typed-result.sh` exists and runs in a CI job (see below);
+  `scripts/ci/check-typed-result.sh` and `scripts/ci/check-anyhow-reexport.sh` exist
+  and run in the CI job (see below); `bash scripts/ci/check-anyhow-reexport.sh
+  crates/engine-editor crates/engine-tooling examples/first-project` fails while those
+  users remain, as they do at this node's completion (it must catch the rustfmt-split and `core::{..}` imports listed in
+  `std-desktop-tooling`'s handoff) and `bash scripts/ci/check-anyhow-reexport.sh
+  crates/engine-ecs` passes;
   `rg -n "pub type Result" crates/engine-core/src` shows the `anyhow` alias by default;
   `cargo test --workspace --locked`;
   `bash scripts/ci/check-template.sh`; `bash scripts/ci/check-desktop-examples.sh`;
@@ -550,6 +555,16 @@ test is refactored with the crate.
   `--lib` check fails only because an unmigrated normal dependency uses `anyhow`,
   record the missing edge here (dev-dependency failures are not edges; the `--lib`
   scope excludes them).
+- Re-export guard, the single source of truth for finding users of the
+  `engine_core::anyhow` re-export (no other node repeats the pattern):
+  `scripts/ci/check-anyhow-reexport.sh [paths...]` runs
+  `rg -U -n 'engine_core::(\{[^}]*)?anyhow|engine(::core)?::(\{[^}]*)?anyhow' "$@"`
+  and exits non-zero on any match (and on an `rg` error), zero when `rg` finds
+  nothing. Multiline mode catches rustfmt-split groups such as
+  `use engine_core::{\n    anyhow,` and `engine::core::{..}` imports; extra `rg`
+  arguments pass through (for example `--glob '!**/plans/**'`). The typed-result CI job
+  calls it with the directory of every marked crate except `engine-core` and `engine`
+  (exempt until the contract step).
 
 ## Node std-foundations: standards batch 3f, foundations template
 
@@ -573,8 +588,8 @@ test is refactored with the crate.
      the crate, `rg -n "anyhow" crates/<crate>/src` prints nothing (for a crate that
      keeps `anyhow`, such as `engine-tooling`, only its own dependency, never the
      re-export),
-     `rg -n "engine_core::(\{[^}]*)?anyhow|engine::(core::)?anyhow" crates/<crate>`
-     prints nothing (src, tests, benches, examples, READMEs and string fixtures), and
+     `bash scripts/ci/check-anyhow-reexport.sh crates/<crate>` passes (src, tests,
+     benches, examples, READMEs and string fixtures), and
      once step 6 marks
      the crate, `bash scripts/ci/check-typed-result.sh` passes (it then includes the
      crate). Exempt until
@@ -666,17 +681,21 @@ test is refactored with the crate.
 - Acceptance checks: per-crate procedure checks; `cargo test -p engine-mcp --locked`
   tool-count fixtures unchanged unless intentionally updated; examples script passes.
 - Handoff notes: known users of the `engine_core::anyhow` re-export outside `src`
-  that step 1's whole-crate `rg` must clear: `crates/engine-editor/tests/controller.rs:8`
+  that step 1's `check-anyhow-reexport.sh` must clear: `crates/engine-editor/tests/controller.rs:8`
   and `crates/engine-editor/tests/controller_behavior.rs:7`; the runtime-compiled game
   fixture in `crates/engine-tooling/tests/runtime_pipeline.rs:88-90`
   (`engine_core::anyhow::anyhow!` becomes `engine_core::Error::msg`). The `configure`
   fixtures in `crates/engine-tooling/tests/mcp_exec.rs:117` and
   `crates/engine-tooling/tests/editor_hot_reload.rs:83` return `engine_core::Result`
-  with `?` only; keep them that way (the `rg` cannot see a future `bail!`). Inside `src`
-  the re-export is used by `engine-editor` (`lib.rs`, `native/win.rs`,
-  `portable/mod.rs`) and `engine-tooling` (`cli/build.rs`, `cli/errors.rs`,
-  `cli/run.rs`, `mcp_tools/support.rs`, `play_host.rs`, `runtime_entry.rs`); tooling
-  switches to its own `anyhow` dependency there.
+  with `?` only; keep them that way (the script cannot see a future `bail!`). Inside
+  `src` the re-export is used by `engine-editor` (`lib.rs`, `controller.rs:6-8` and
+  `native/mod.rs:13-15`, both rustfmt-split `use engine_core::{..}` groups,
+  `native/win.rs`, `portable/mod.rs`) and `engine-tooling` (`cli/build.rs`,
+  `cli/errors.rs`, `cli/run.rs`, `mcp_tools/support.rs`, `play_host.rs:9-11`, a split
+  group, `runtime_entry.rs`); tooling switches to its own `anyhow` dependency there.
+  Outside these crates, `examples/first-project/src/lib.rs:3` (an
+  `engine::core::{..}` group) is cleared by `std-errors-contract` with the other
+  examples. Found with `rg -U` using the script's pattern on e121afe.
 
 ## Node std-simulation: standards batch 3c, simulation and gameplay crates
 
@@ -733,12 +752,13 @@ test is refactored with the crate.
   nothing; `rg -n "typed-result" crates scripts .github` prints nothing;
   `rg -n "anyhow" templates/game examples --glob '*.rs'` prints nothing; as a final
   guard over every file kind,
-  `rg -n "engine_core::(\{[^}]*)?anyhow|engine::(core::)?anyhow" crates templates examples`
-  prints nothing (today it also matches `crates/engine-core/README.md`,
-  `crates/engine/src/lib.rs` and
-  `examples/{desktop-2d,native-extension,programmable-world}`; `templates/` has no
-  match), and the same pattern over `docs --glob '!**/plans/**'` prints nothing (today
-  `docs/architecture.md` and `docs/profiling.md`); goal 4's
+  `bash scripts/ci/check-anyhow-reexport.sh crates templates examples` passes (today
+  it also fails on `crates/engine-core/README.md`, `crates/engine/src/lib.rs` and
+  `examples/{desktop-2d,first-project,native-extension,programmable-world}`;
+  `templates/` has no match), and
+  `bash scripts/ci/check-anyhow-reexport.sh docs --glob '!**/plans/**'` passes (today
+  `docs/architecture.md` and `docs/profiling.md` fail it); the CI job runs both
+  instead of its per-crate list; goal 4's
   `cargo tree` filter prints nothing; `cargo test --workspace --locked`;
   `bash scripts/ci/check-template.sh`; `bash scripts/ci/check-desktop-examples.sh`;
   `docs/using-the-engine.md` describes the v0.2.0 change for game code. Root tags
