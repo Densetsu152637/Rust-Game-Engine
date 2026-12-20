@@ -52,7 +52,8 @@ impl GraphPlayer {
     /// budget or invalid, a clip's joint count differs from its rig, a retarget or IK
     /// binding fails, an override is unknown or mistyped, the graph needs a skeleton, or
     /// the first evaluation fails; [`Error::Missing`] when a clip or rig the graph names
-    /// is absent.
+    /// is absent; [`Error::Overflow`] when the first evaluation's retarget or pose
+    /// computation becomes non-finite.
     pub fn new(
         graph: Arc<Graph>,
         rest: Vec<LocalPose>,

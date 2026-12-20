@@ -101,7 +101,10 @@ fn crossfade_is_continuous_and_events_survive_loop_boundaries() {
         .map(|e| e.name)
         .collect::<Vec<_>>();
     assert_eq!(names, vec!["step", "loop", "step", "loop", "step"]);
-    assert!(clip.events_between(0., 2000., true).is_err());
+    assert!(matches!(
+        clip.events_between(0., 2000., true),
+        Err(Error::Capacity(_))
+    ));
 }
 #[test]
 fn skeleton_hierarchy_and_skinning_deform_geometry() {

@@ -222,13 +222,18 @@ fn invalid_clock_and_event_overflow_leave_pose_and_time_unchanged() {
         )
         .unwrap(),
     );
+    let graph = Arc::new(Graph::compile(&document).unwrap());
+    assert!(matches!(
+        GraphPlayer::new(graph.clone(), vec![LocalPose::default()], BTreeMap::new()),
+        Err(Error::Missing(_))
+    ));
     let mut player = GraphPlayer::new(
-        Arc::new(Graph::compile(&document).unwrap()),
+        graph,
         vec![LocalPose::default()],
         BTreeMap::from([("a".into(), tiny)]),
     )
     .unwrap();
-    assert!(player.update(60.).is_err());
+    assert!(matches!(player.update(60.), Err(Error::Capacity(_))));
     assert_eq!(player.pose(), &[LocalPose::default()]);
     assert!(player.update(f32::NAN).is_err());
     assert_eq!(player.update(0.001).unwrap().len(), 1);
