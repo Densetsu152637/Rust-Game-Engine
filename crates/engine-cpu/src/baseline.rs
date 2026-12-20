@@ -210,6 +210,10 @@ mod tests {
     /// `RUSTFLAGS` environment variable replaced the `.cargo/config.toml` rustflags.
     #[cfg(target_arch = "x86_64")]
     #[test]
+    #[allow(
+        clippy::assertions_on_constants,
+        reason = "the guard checks compile-time target features, which are constants by design"
+    )]
     fn baseline_is_x86_64_v3() {
         assert!(
             cfg!(target_feature = "avx2") && cfg!(target_feature = "fma"),
