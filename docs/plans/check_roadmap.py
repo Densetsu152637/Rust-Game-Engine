@@ -15,9 +15,14 @@ Checks:
 - every Depends-on ID is a node (not a group, not itself) and the graph is acyclic;
 - every dependency of an in progress, in review or done node is done (dependents start
   only after the upstream PR merged);
-- the Mermaid block holds only plain "a --> b" edges, graph, classDef, class and %% lines
-  (-.->, ==> and other arrows are reported);
-- open node acceptance checks name at least one backticked command;
+- only an owner-deferred node may depend on an owner-deferred node (a deferred node never
+  blocks the rest of the roadmap: drop the edge with an edge note or defer the dependent);
+- the Mermaid block holds only plain "a --> b" edges, "graph <direction>", classDef,
+  class and %% lines, one statement per line (-.->, ==>, other arrows and ';'-chained
+  statements are reported);
+- open node acceptance checks name at least one backticked command: a span starting with
+  a command word (cargo, bash, python, rg, grep, find, ls, git, gh, for, sh) or scripts/,
+  so a backticked path alone is not a check;
 - the Mermaid edges equal the table edges and the Mermaid classes match the statuses
   (done -> done, in progress -> active, in review -> review, blocked -> blocked,
   owner-deferred -> deferred, pending -> no class);
@@ -46,11 +51,15 @@ ID_RE = r"[a-z0-9][a-z0-9-]*"
 # A done PR cell names #N, "pre-rule", a backticked SHA or "merged <sha>"; a bare hex-like
 # word such as "defaced" is not a SHA.
 DONE_PR_RE = re.compile(r"#\d+|pre-rule|`[0-9a-f]{7,40}`|\bmerged\s+[0-9a-f]{7,40}\b")
-# Acceptance checks of an open node must name at least one backticked command.
-COMMAND_RE = re.compile(r"`[^`]+`")  # a command may wrap across lines
+# Acceptance checks of an open node must name at least one backticked command: a span that
+# starts with a command word or a scripts/ path (a backticked file path alone is no check).
+COMMAND_WORDS = ("cargo", "bash", "python", "rg", "grep", "find", "ls", "git", "gh", "for", "sh")
+COMMAND_RE = re.compile(r"`\s*(?:(?:" + "|".join(COMMAND_WORDS) + r")\s|scripts/)[^`]*`")  # may wrap
 MERMAID_EDGE_RE = r"^\s*" + ID_RE + r"\s*-->\s*" + ID_RE + r"\s*$"
-# Lines a Mermaid block may hold besides plain edges.
-MERMAID_OTHER_RE = re.compile(r"^\s*($|graph\s|classDef\s|class\s|%%)")
+# Lines a Mermaid block may hold besides plain edges: one statement per line, no ';'
+# (which would chain a second statement, such as an unsupported arrow, onto a valid one).
+MERMAID_OTHER_RE = re.compile(r"^\s*($|graph\s+(TD|TB|BT|LR|RL)\s*$|classDef\s[^;]*$|"
+                              r"class\s+[a-z0-9,-]+\s+[a-z]+\s*$|%%)")
 PR_NUMBER_RE = re.compile(r"#\d+")
 # Placeholder an in progress node may carry until root opens its draft PR (warning only).
 DRAFT_TO_OPEN = "draft to open"
@@ -233,6 +242,9 @@ def check(text):
                 errors.append(f"{node_id}: depends on group {dep} (edges go between nodes)")
             elif dep not in rows:
                 errors.append(f"{node_id}: unknown dependency {dep}")
+            elif status != "owner-deferred" and base_status(rows[dep]["status"]) == "owner-deferred":
+                errors.append(f"{node_id}: depends on owner-deferred {dep}; drop the edge with an "
+                              "edge note or mark the dependent owner-deferred too")
             elif status in ("in progress", "in review", "done") and \
                     base_status(rows[dep]["status"]) != "done":
                 # A dependent starts only after its upstream PR merged into the base.
@@ -306,14 +318,15 @@ def ready_and_critical(rows):
                    if status[n] == "pending" and all(status.get(d) == "done" for d in r["deps"]))
     best, prev = {}, {}
     for n in topo_order(rows):
-        w = 0 if status[n] == "done" else 1
+        # Done and owner-deferred nodes add nothing to the remaining work.
+        w = 0 if status[n] in ("done", "owner-deferred") else 1
         cand = [(best[d], d) for d in rows[n]["deps"] if d in best]
         b, p = max(cand) if cand else (0, None)
         best[n], prev[n] = b + w, p
     path = []
     end = max(best, key=lambda n: (best[n], n)) if best else None
     while end is not None:
-        if status[end] != "done":
+        if status[end] not in ("done", "owner-deferred"):
             path.append(end)
         end = prev[end]
     return ready, list(reversed(path))
@@ -355,6 +368,8 @@ def main(path):
         return 1
     ready, path_nodes = ready_and_critical(rows)
     print("ready:", ", ".join(ready) or "(none)")
+    deferred = sorted(n for n, r in rows.items() if base_status(r["status"]) == "owner-deferred")
+    print("owner-deferred (not required for completion):", ", ".join(deferred) or "(none)")
     print("critical path (%d open nodes): %s" % (len(path_nodes), " -> ".join(path_nodes)))
     print("OK: columns, statuses, PR cells, dependencies, acyclic, Mermaid edges and classes, "
           "bodies, groups and aliases all valid")
@@ -391,6 +406,8 @@ def self_test(path):
     rows, groups = plan["rows"], plan["groups"]
     by_status = lambda s: next(n for n, r in rows.items() if base_status(r["status"]) == s)
     pending, done = by_status("pending"), by_status("done")
+    # The owner-deferred case needs one owner-deferred node in the plan.
+    deferred = next((n for n, r in rows.items() if base_status(r["status"]) == "owner-deferred"), None)
     with_dep = next(n for n, r in rows.items() if r["deps"])
     dep = rows[with_dep]["deps"][0]
     open_group = next(g for g, v in groups.items() if v["status"] == "open")
@@ -463,11 +480,25 @@ def self_test(path):
          "unsupported Mermaid line"),
         ("thick Mermaid arrow", text.replace("graph TD\n", f"graph TD\n  {no_edge[0]} ==> {no_edge[1]}\n", 1),
          "unsupported Mermaid line"),
+        ("Mermaid statement chained with ';'",
+         text.replace("graph TD\n", f"graph TD; {no_edge[0]} -.-> {no_edge[1]}\n", 1),
+         "unsupported Mermaid line"),
+        ("acceptance checks with only a backticked path",
+         re.sub(r"(## Node " + re.escape(pending) + r":.*?)^- Acceptance checks:.*?(?=^- )",
+                r"\1- Acceptance checks: `docs/hardware-verification.md` exists.\n", text,
+                count=1, flags=re.M | re.S),
+         f"{pending}: acceptance checks name no backticked command"),
         ("acceptance checks without a command",
          re.sub(r"(## Node " + re.escape(pending) + r":.*?)^- Acceptance checks:.*?(?=^- )",
                 r"\1- Acceptance checks: it works.\n", text, count=1, flags=re.M | re.S),
          f"{pending}: acceptance checks name no backticked command"),
     ]
+    if deferred is not None:
+        cases.append(("dependency on an owner-deferred node",
+                      set_cell(text, pending, "Depends on", ", ".join(rows[pending]["deps"] + [deferred])),
+                      f"{pending}: depends on owner-deferred {deferred}"))
+    else:
+        print("note: no owner-deferred node in the plan; that case is skipped")
     failed = []
     placeholder = set_cell(set_cell(text, pending, "Status", "in progress"), pending, "PR",
                            DRAFT_TO_OPEN + " (branch `x`)")
