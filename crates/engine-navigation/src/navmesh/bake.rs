@@ -436,7 +436,7 @@ fn rasterize(input: &BakeInput, work: &mut usize) -> Result<BTreeMap<[i32; 2], V
         let z1 = max.y.ceil() as i32;
         ensure!(
             i64::from(x1 - x0) * i64::from(z1 - z0) <= MAX_POLYGONS as i64,
-            Error::Invalid("navigation raster bounds exceeded")
+            Error::LimitExceeded("navigation raster bounds exceeded")
         );
         for z in z0..z1 {
             for x in x0..x1 {
