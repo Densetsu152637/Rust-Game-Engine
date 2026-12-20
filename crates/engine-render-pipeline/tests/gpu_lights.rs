@@ -2,7 +2,7 @@
 //! API. Measured values are printed; run with
 //! `cargo test -p engine-render-pipeline --test gpu_lights -- --ignored --test-threads=1 --nocapture`.
 
-use anyhow::Result;
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;
 use glam::{Mat4, Vec3};
@@ -13,10 +13,7 @@ fn gpu() -> Result<GpuContext> {
     let mut options = WgpuOptions::default();
     let mut request = DeviceFeatureRequest::new("gpu-lights-test");
     request.optional = wgpu::Features::TIMESTAMP_QUERY;
-    options
-        .requirements
-        .request(request)
-        .map_err(anyhow::Error::msg)?;
+    options.requirements.request(request)?;
     let gpu = GpuContext::headless_with_options(&options)?;
     eprintln!("adapter: {:?}", gpu.adapter.get_info().name);
     Ok(gpu)

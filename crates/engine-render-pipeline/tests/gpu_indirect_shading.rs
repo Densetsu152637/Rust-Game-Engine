@@ -1,6 +1,6 @@
 //! Actual native ScenePipeline material readbacks; no authored/desktop adapter.
 //! These tests are source-only until root runs the real-adapter gate.
-use anyhow::Result;
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::{indirect::*, *};
 use engine_render_wgpu::WgpuOptions;
 use glam::{Mat4, Quat, Vec3};
@@ -173,7 +173,7 @@ fn native_constant_environment_affects_lit_mesh_and_absence_restores_baseline() 
     h.pipeline.set_indirect(ViewId::MAIN, None)?;
     let off = h.draw(ViewId::MAIN, std::slice::from_ref(&mesh), [64; 2], ambient)?;
     assert_eq!(at(&off, 0.0), at(&baseline, 0.0));
-    h.gpu.check_errors()
+    Ok(h.gpu.check_errors()?)
 }
 
 // Independent f64 hemisphere integration of the actual engine BRDF, used only
@@ -270,7 +270,7 @@ fn native_specular_uses_mips_brdf_and_environment_rotation() -> Result<()> {
     let factor = specular_reference(center_nv(64), 0.5, 1.0) as f32;
     close(at(&first, 0.0), faces[4].map(|v| v * factor), 0.04);
     close(at(&rotated, 0.0), faces[0].map(|v| v * factor), 0.04);
-    h.gpu.check_errors()
+    Ok(h.gpu.check_errors()?)
 }
 
 #[test]
@@ -355,7 +355,7 @@ fn native_probe_priority_blend_and_per_view_configuration_reach_pixels() -> Resu
         Vec3::splat(0.2),
     )?;
     close(at(&forgotten, 0.0), [0.2; 3], 0.001);
-    h.gpu.check_errors()
+    Ok(h.gpu.check_errors()?)
 }
 
 struct ScreenInputs {
@@ -468,7 +468,7 @@ fn screen_inputs_replace_ibl_instead_of_adding_it_twice() -> Result<()> {
     let metal = h.mesh("metal", 0.0, 1.0, 0.0);
     let image = h.draw(ViewId::MAIN, &[metal], [64; 2], Vec3::ZERO)?;
     close(at(&image, 0.0), [0.0, 1.0, 0.0], 0.002);
-    h.gpu.check_errors()
+    Ok(h.gpu.check_errors()?)
 }
 
 #[test]
@@ -514,7 +514,7 @@ fn native_scene_errors_and_distinct_material_budget_are_explicit() -> Result<()>
         .draw(ViewId::MAIN, &meshes, [64; 2], Vec3::ZERO)
         .expect_err("material budget should reject");
     assert!(format!("{error:#}").contains("distinct indirect materials"));
-    h.gpu.check_errors()
+    Ok(h.gpu.check_errors()?)
 }
 
 #[test]
@@ -581,5 +581,5 @@ fn diffuse_rotation_and_legacy_custom_material_remain_explicit() -> Result<()> {
     let mesh = h.mesh("empty", 0.0, 0.0, 1.0);
     let image = h.draw(ViewId::MAIN, &[mesh], [64; 2], Vec3::splat(0.2))?;
     close(at(&image, 0.0), [0.2; 3], 0.001);
-    h.gpu.check_errors()
+    Ok(h.gpu.check_errors()?)
 }

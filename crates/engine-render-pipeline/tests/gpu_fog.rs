@@ -6,7 +6,7 @@
 //! view depth provides the geometry. Run:
 //! `cargo test -p engine-render-pipeline --test gpu_fog -- --include-ignored --test-threads=1 --nocapture`.
 
-use anyhow::{Context, Result};
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::fog::{
     FOG_FEATURE, FogControls, FogFrame, FogSettings, fogged, height_transmittance,
     register_features,
@@ -127,14 +127,14 @@ impl PipelineFeature for WallProducer {
             .device
             .create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("test wall"),
-                layout: self.layout.as_ref().context("wall layout")?,
+                layout: self.layout.as_ref().ok_or("wall layout")?,
                 entries: &[wgpu::BindGroupEntry {
                     binding: 0,
                     resource: buffer.as_entire_binding(),
                 }],
             });
         let mut pass = ctx.scene_pass("test wall")?;
-        pass.set_pipeline(self.pipeline.as_ref().context("wall pipeline")?);
+        pass.set_pipeline(self.pipeline.as_ref().ok_or("wall pipeline")?);
         pass.set_bind_group(0, &bind, &[]);
         pass.draw(0..3, 0..1);
         Ok(())

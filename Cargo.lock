@@ -2038,7 +2038,6 @@ dependencies = [
 name = "engine-render-pipeline"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bevy_ecs",
  "bytemuck",
  "engine-render",

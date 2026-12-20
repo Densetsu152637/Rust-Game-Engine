@@ -2,7 +2,7 @@
 //! vignette, grain). Run with `--ignored --test-threads=1` on a real adapter.
 //! A test feature fills the HDR scene colour with chosen radiance values.
 
-use anyhow::Result;
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::post::lut::f32_to_f16_bits;
 use engine_render_pipeline::post::tonemap::{srgb_decode, tonemap};
 use engine_render_pipeline::*;
@@ -40,9 +40,7 @@ impl PipelineFeature for HdrSource {
         });
         {
             let slice = buffer.slice(..);
-            let mut mapped = slice
-                .get_mapped_range_mut()
-                .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+            let mut mapped = slice.get_mapped_range_mut().map_err(|e| format!("{e:?}"))?;
             mapped.copy_from_slice(&bytes);
         }
         buffer.unmap();

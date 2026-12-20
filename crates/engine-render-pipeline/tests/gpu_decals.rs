@@ -6,7 +6,7 @@
 //! decal-free render of the same scene. Screen right is +X and screen down is
 //! +Z; 8 pixels per metre at the default 64 x 64 / 8 m view.
 
-use anyhow::Result;
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;
 use glam::{Mat4, Quat, Vec3};
@@ -16,7 +16,7 @@ use std::sync::Arc;
 const GREY: f32 = 0.5;
 
 fn gpu() -> Result<GpuContext> {
-    GpuContext::headless_with_options(&WgpuOptions::default())
+    Ok(GpuContext::headless_with_options(&WgpuOptions::default())?)
 }
 
 /// A horizontal square (`half` metres) facing +Y.

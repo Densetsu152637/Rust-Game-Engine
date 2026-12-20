@@ -1,7 +1,7 @@
 //! GPU tests of the render extension API, written as an external crate
 //! would use it. Run with `--ignored --test-threads=1` on a real adapter.
 
-use anyhow::Result;
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;
 use glam::{Mat4, Vec3};
@@ -491,7 +491,7 @@ fn aborted_scene_resets_camera_and_model_history_together() -> Result<()> {
                     &target.target,
                     host,
                 )
-                .map_err(anyhow::Error::from)
+                .map_err(Into::into)
         };
     let a = render(0.0, 0.0, &mut NoHost)?;
     let b = render(0.1, 0.2, &mut AbortSource)?;
@@ -896,8 +896,7 @@ fn two_views_with_different_eyes_render_into_external_targets() -> Result<()> {
 fn optional_device_features_are_reported_honestly() -> Result<()> {
     let wanted = wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::SHADER_F64;
     let requirements = GpuRequirements::default()
-        .with(DeviceFeatureRequest::new("test.optional").prefer(wanted))
-        .map_err(anyhow::Error::msg)?;
+        .with(DeviceFeatureRequest::new("test.optional").prefer(wanted))?;
     let options = WgpuOptions {
         requirements: requirements.clone(),
         ..Default::default()
@@ -942,9 +941,9 @@ fn optional_device_features_are_reported_honestly() -> Result<()> {
             .enabled,
         supported
     );
-    let strict = GpuRequirements::default()
-        .with(DeviceFeatureRequest::new("test.strict").require(wgpu::Features::all_native_mask()))
-        .map_err(anyhow::Error::msg)?;
+    let strict = GpuRequirements::default().with(
+        DeviceFeatureRequest::new("test.strict").require(wgpu::Features::all_native_mask()),
+    )?;
     let error = GpuContext::adopt(gpu.instance.clone(), adapter, device, queue, &strict)
         .err()
         .unwrap();
@@ -994,7 +993,7 @@ fn motion_vectors_and_normals_are_produced_on_request() -> Result<()> {
                 &target.target,
                 &mut NoHost,
             )
-            .map_err(anyhow::Error::from)
+            .map_err(Into::into)
     };
     let first = render(&mut pipeline, 0.0)?;
     assert_eq!(
@@ -1137,7 +1136,7 @@ fn presentation_pins_only_enabled_participants_and_cleans_up_exactly_once() -> R
                 })
                 .is_err()
         );
-        anyhow::bail!("intentional output failure")
+        Err("intentional output failure".into())
     });
     assert!(result.is_err());
     pipeline.end_presentation_sequence();

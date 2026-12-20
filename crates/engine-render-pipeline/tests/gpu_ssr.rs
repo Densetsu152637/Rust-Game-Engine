@@ -7,7 +7,7 @@
 //!
 //! Run with `cargo test -p engine-render-pipeline --test gpu_ssr --
 //! --ignored --test-threads=1 --nocapture`.
-use anyhow::Result;
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::indirect::*;
 use engine_render_pipeline::visibility::MeshVisibility;
 use engine_render_pipeline::*;

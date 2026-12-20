@@ -1,7 +1,7 @@
 //! Native SpriteLit commands submitted through the existing real wgpu backend.
 //! No desktop adapter or Runtime World tilemap acceptance is claimed here.
-use anyhow::{Result, ensure};
 use engine_render::*;
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::sprite_lighting::*;
 use engine_render_pipeline::{
     EngineVertex, LIT_WGSL, Light, MaterialParams, MaterialTarget, compose_material,
@@ -64,10 +64,9 @@ fn quad(uv: [[f32; 2]; 4]) -> Result<MeshResource> {
             normal: [0.0; 3],
         })
         .collect();
-    ensure!(
-        std::mem::size_of::<EngineVertex>() == 48,
-        "existing sprite vertex stride"
-    );
+    if std::mem::size_of::<EngineVertex>() != 48 {
+        return Err("existing sprite vertex stride".into());
+    }
     Ok(MeshResource::new(
         bytemuck::cast_slice(&vertices).to_vec(),
         layout(),
@@ -194,9 +193,13 @@ impl Harness {
         )?;
         match outcome {
             FrameOutcome::Rendered(stats) => {
-                ensure!(stats.draws == count, "all native draws must submit")
+                if stats.draws != count {
+                    return Err("all native draws must submit".into());
+                }
             }
-            FrameOutcome::Skipped(reason) => anyhow::bail!("offscreen draw skipped: {reason:?}"),
+            FrameOutcome::Skipped(reason) => {
+                return Err(format!("offscreen draw skipped: {reason:?}").into());
+            }
         };
         let image = self.device.read_target(self.target)?;
         self.gpu.check_errors()?;
