@@ -2246,7 +2246,6 @@ dependencies = [
 name = "engine-world-render"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bevy_ecs",
  "bytemuck",
  "engine-core",
@@ -2259,6 +2258,7 @@ dependencies = [
  "glam 0.34.1",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "wgpu",
 ]
 
