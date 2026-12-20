@@ -48,8 +48,10 @@ jobs:
     runs-on: windows-2025-vs2026
     # Each standalone example crate compiles its own dependency graph.
     timeout-minutes: 60
-    env:
-      RUSTFLAGS: -D warnings
+    # No RUSTFLAGS here or in any job: a RUSTFLAGS value replaces the x86-64-v3
+    # rustflags of .cargo/config.toml (docs/platforms.md). Warnings are denied by
+    # `cargo clippy ... -- -D warnings` and the workspace [lints]; scripts that need
+    # RUSTFLAGS build it with scripts/ci/rustflags.sh.
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -84,6 +86,9 @@ jobs:
           done
       - name: cargo clippy (workspace)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # Fails when this job's build lost the x86-64-v3 flags (docs/platforms.md).
+      - name: x86-64-v3 baseline guard
+        run: cargo test -p engine-cpu --lib --locked baseline_is_x86_64_v3
       - name: cargo clippy (standalone example crates)
         run: |
           for crate in examples/desktop-2d examples/first-project examples/native-extension examples/programmable-world assets/scripts/moving_entity; do
@@ -115,8 +120,10 @@ jobs:
 
   # This job deliberately does not set RUSTFLAGS: engine-tooling tests spawn real
   # Cargo builds that inherit the environment (RUSTFLAGS is part of a generation's
-  # build configuration), and their fixtures intentionally compile code with
-  # warnings. The lint job already denies warnings for every workspace target.
+  # build configuration, and would replace the x86-64-v3 rustflags), and their
+  # fixtures intentionally compile code with warnings. The lint job already denies
+  # warnings for every workspace target. cargo test runs the engine-cpu guard
+  # baseline_is_x86_64_v3.
   workspace-tests:
     name: Workspace tests (Windows)
     runs-on: windows-2025-vs2026
@@ -195,8 +202,9 @@ jobs:
             path: examples/programmable-world
           - name: moving-entity
             path: assets/scripts/moving_entity
-    env:
-      RUSTFLAGS: -D warnings
+    # No RUSTFLAGS (see the lint job, which also denies the examples' warnings with
+    # clippy). Cargo reads .cargo/config.toml from the working directory, the
+    # repository root, so the examples build with the x86-64-v3 rustflags.
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -214,6 +222,12 @@ jobs:
         env:
           MANIFEST: ${{ matrix.path }}/Cargo.toml
         run: cargo test --manifest-path "$MANIFEST" 2>&1 | tee "$RUNNER_TEMP/example.log"
+      # The engine-cpu guard in this example's own dependency graph, built the same
+      # way: fails when the example build lost the x86-64-v3 flags.
+      - name: x86-64-v3 baseline guard (${{ matrix.path }})
+        env:
+          MANIFEST: ${{ matrix.path }}/Cargo.toml
+        run: cargo test --manifest-path "$MANIFEST" -p engine-cpu --lib baseline_is_x86_64_v3
       - name: Count passed tests
         if: ${{ !cancelled() }}
         env:
@@ -276,17 +290,16 @@ jobs:
   # Error migration (docs/plans/engine-roadmap.md, std-errors-core): type-checks
   # engine-core and every migrated crate (src/lib.rs carries the standards step 6
   # deny attributes) under the typed engine_core::Result, and guards migrated crates
-  # against the engine_core::anyhow re-export. The script appends
-  # `--cfg engine_typed_result` to RUSTFLAGS (a rustc cfg, so the all-features clippy
-  # cannot flip the alias) and builds into target/typed-result, which rust-cache is
-  # pointed at below. The system packages match linux-tests
-  # so migrated desktop crates can build their native dependencies.
+  # against the engine_core::anyhow re-export. The script sets RUSTFLAGS to
+  # `--cfg engine_typed_result` (a rustc cfg, so the all-features clippy cannot flip
+  # the alias) through scripts/ci/rustflags.sh, which adds back the x86-64-v3 flag,
+  # runs the engine-cpu guard baseline_is_x86_64_v3 with it, and builds into
+  # target/typed-result, which rust-cache is pointed at below. The system packages
+  # match linux-tests so migrated desktop crates can build their native dependencies.
   typed-result:
     name: Typed engine_core::Result check (Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      RUSTFLAGS: -D warnings
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:

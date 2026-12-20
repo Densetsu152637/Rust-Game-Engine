@@ -13,6 +13,12 @@ name: Release
 # Steam, so nothing from them is uploaded, checksummed or released. Package your own
 # app id with `engine project package --format steam-depot` yourself.
 #
+# x86_64 packages (Windows, Linux, the Intel slice of the macOS bundle) are compiled
+# for the x86-64-v3 baseline (AVX2/FMA, docs/platforms.md): the tooling is built under
+# .cargo/config.toml and passes the flag to the generation builds itself. Never set
+# RUSTFLAGS in this workflow: it replaces those rustflags and ships packages without
+# the baseline.
+#
 # Triggers:
 #   workflow_dispatch  package any project: inputs `project` and `profile`. GitHub
 #                      only offers the button once this file is on the default branch.

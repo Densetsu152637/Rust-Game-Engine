@@ -11,6 +11,7 @@ mod native_entry {
     pub fn invoke() { main(); }
 }
 fn main() {
+    engine_cpu::require_cpu_baseline();
     if let Some(ready) = std::env::var_os("ENGINE_GENERATION_READY_FILE") {
         if let Err(error) = std::fs::write(ready, b"ready") { eprintln!("generation readiness: {error}"); std::process::exit(3); }
         let mut start = String::new();
@@ -73,8 +74,10 @@ pub(super) fn generated_manifest(
         toml::Value::Array(features.iter().cloned().map(toml::Value::String).collect()),
     );
     dependencies.insert("gameplay".into(), toml::Value::Table(game));
+    // engine-cpu provides the CPU baseline check that STARTUP_WRAPPER runs first.
     for name in [
         "engine-core",
+        "engine-cpu",
         "engine-project",
         "engine-desktop",
         "engine-tooling",
@@ -154,4 +157,72 @@ pub(super) fn local_package_roots(
     roots.sort();
     roots.dedup();
     Ok(roots)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The first statement of the body of the function whose header starts with
+    /// `header`: the first non-blank line after the body's `{` that is not a `//`
+    /// comment.
+    fn first_statement<'a>(source: &'a str, header: &str) -> &'a str {
+        let start = source
+            .find(header)
+            .unwrap_or_else(|| panic!("`{header}` not found"));
+        let body = &source[start..];
+        // A return type or parameters may contain braces only after `->`; none of
+        // the checked entries has a brace before its body.
+        let open = body.find('{').expect("function body");
+        body[open + 1..]
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty() && !line.starts_with("//"))
+            .expect("a statement")
+    }
+
+    /// The CPU baseline check runs before anything else in every engine `main`:
+    /// the generated runtime, the engine CLI and the desktop runner entry, which
+    /// `engine_desktop::run` and `run_with_wgpu_backends` delegate to.
+    #[test]
+    fn cpu_check_is_the_first_statement_of_every_entry() {
+        assert_eq!(
+            first_statement(STARTUP_WRAPPER, "fn main()"),
+            "engine_cpu::require_cpu_baseline();"
+        );
+        assert_eq!(
+            first_statement(include_str!("../main.rs"), "fn main()"),
+            "engine_cpu::require_cpu_baseline();"
+        );
+        let runner = include_str!("../../../engine-desktop/src/runner.rs");
+        let entry = &runner[runner.find("pub fn run_with_services(").unwrap()..];
+        let body = &entry[entry.find(") -> Result<RunReport> {").unwrap()..];
+        assert_eq!(
+            first_statement(body, ") -> Result<RunReport>"),
+            "engine_cpu::check_cpu_baseline()?;"
+        );
+        for delegate in ["pub fn run(", "pub fn run_with_wgpu_backends("] {
+            let start = runner.find(delegate).unwrap();
+            let statement = first_statement(&runner[start..], delegate);
+            assert!(
+                statement.starts_with("run_with_"),
+                "{delegate} must delegate to run_with_services: {statement}"
+            );
+        }
+    }
+
+    #[test]
+    fn generated_manifest_depends_on_engine_cpu() {
+        let engine = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let manifest =
+            generated_manifest("game", Path::new("game"), &engine, &[], "runtime", &[]).unwrap();
+        let value: toml::Value = manifest.parse().unwrap();
+        assert!(
+            value["dependencies"]["engine-cpu"]["path"]
+                .as_str()
+                .unwrap()
+                .ends_with("engine-cpu"),
+            "{manifest}"
+        );
+    }
 }

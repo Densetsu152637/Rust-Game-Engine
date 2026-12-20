@@ -51,6 +51,13 @@ CI verifies builds and tests on all three. It does not verify interactive execut
   CMake-built native dependencies) linked with it, and an ignored GPU suite passed. The DLSS NGX static link (`engine-dlss` feature
   `ngx-vulkan` with `NGX_SDK_DIR`) is unverified under rust-lld because no SDK was
   available; use the override in the rollback section if it fails.
+- `.cargo/config.toml`: `rustflags = ["-C", "target-cpu=x86-64-v3"]` for the three
+  x86_64 triples (the shipping CPU baseline; see
+  [Platforms](platforms.md#cpu-requirement-x86-64-v3)). Do not set `RUSTFLAGS` for
+  everyday builds: it replaces these rustflags, drops the baseline, fails the
+  `engine-cpu` guard test `baseline_is_x86_64_v3` and rebuilds everything. Pass
+  one-off flags with `cargo --config` instead, which adds to them, or build the
+  value with `scripts/ci/rustflags.sh`.
 
 ## Machine-local recommendations (not in the repo)
 

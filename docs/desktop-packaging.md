@@ -87,6 +87,18 @@ With an archive format the same tree sits inside the archive's top-level folder.
   declared license expression and whether the package is local) in
   `licenses/dependencies.json`. Projects remain responsible for their own content
   and asset licenses.
+- **CPU requirement.** x86_64 packages (Windows, Linux and the Intel slice of the
+  macOS bundle) are compiled for x86-64-v3 and need a CPU with AVX2 and FMA. The
+  runtime checks this as the first statement of `main` and exits with status 1 and
+  `error: this CPU does not support AVX2/FMA, required by this game` otherwise. Code
+  that runs before `main` (static initializers, Rust runtime start-up, dynamic-library
+  constructors) can still fault with an illegal instruction first: the package ships
+  `run.cmd`/`run.sh` and the runtime, with no separately compiled launcher. Rosetta
+  exposes AVX2 only on macOS 15 and later, so the Intel slice of a universal `.app`
+  fails under Rosetta on older macOS (the arm64 slice is unaffected). Packaging passes
+  the flag to Cargo itself; a `RUSTFLAGS` environment variable overrides it and yields
+  a package without the baseline. See
+  [Platforms](platforms.md#cpu-requirement-x86-64-v3).
 - **Player data.** Saves and settings live in the user-data profile, never in the
   package; `--user-data <dir>` selects another root. See
   [Audio and persistence](desktop-services.md).

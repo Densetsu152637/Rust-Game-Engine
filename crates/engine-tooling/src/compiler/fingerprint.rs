@@ -1,6 +1,6 @@
 //! Source fingerprinting that defines generation identity.
 
-use super::cargo::cargo_home;
+use super::cargo::{baseline_config_args, cargo_home};
 use super::workspace::{STARTUP_WRAPPER, STEAM_BUILD_SCRIPT};
 use super::{BuildFailure, CompileRequest, failure, io_error};
 use sha2::{Digest, Sha256};
@@ -62,6 +62,10 @@ pub(super) fn fingerprint(
     field(&mut hash, identity.as_bytes());
     field(&mut hash, request.main_source.as_bytes());
     field(&mut hash, STARTUP_WRAPPER.as_bytes());
+    // The baseline rustflags are build configuration passed on the command line.
+    for argument in baseline_config_args() {
+        field(&mut hash, argument.as_bytes());
+    }
     field(
         &mut hash,
         &fs::read(generation.join("Cargo.lock")).map_err(io_error)?,

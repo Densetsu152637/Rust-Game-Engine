@@ -1,6 +1,8 @@
 use engine_log::LogConfig;
 
 fn main() {
+    // First: everything after this may use AVX2/FMA (docs/platforms.md).
+    engine_cpu::require_cpu_baseline();
     // Logging goes to stderr only: stdout carries JSON-RPC (`engine mcp`) and
     // machine-readable command results. A logging failure must not stop the CLI.
     let _log = engine_log::init(LogConfig::new())
