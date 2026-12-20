@@ -290,7 +290,7 @@ blocked (reason) | owner-deferred`.
 | hw-verification | owner-deferred | pending-gate, steam-input-workshop | user (devices, must be present), root records | `docs/hardware-verification.md` (new; the only file written) |  |
 | editor-open-project | pending | std-editor, std-tooling, std-project-split-core-lints-b | unassigned (optional) | `crates/engine-editor/src/portable/` (`launcher.rs` new), `crates/engine-editor/src/lib.rs`, `crates/engine-editor/Cargo.toml`, `crates/engine-tooling/src/cli/editor.rs`, the user-data accessor in the project crate's persistence module, `Cargo.toml` `[workspace.dependencies]` (`rfd`), `docs/editor.md`, `docs/portable-editor.md`, `docs/commands.md` | |
 | render-pipelining-baseline | pending | std-desktop-lints | unassigned (user priority) | `crates/engine-desktop/src/runner.rs` (per-frame timing instrumentation only), `docs/profiling.md`, `docs/decisions/` (render-pipelining design record) | |
-| render-pipelining-core-split | in progress | std-foundations-core, std-foundations-leaves | unassigned (user priority) | `crates/engine-core/src/app.rs`, `crates/engine-core/tests/`, `crates/engine-ecs/` (only if `RenderWorld` or system-param types need a `Send`/ownership change), `docs/architecture.md` (ECS Lifecycle section: `### Lifecycle` under "ECS and the scheduling model" only) | draft to open (branch `feat/render-pipelining-core-split`) |
+| render-pipelining-core-split | in review | std-foundations-core, std-foundations-leaves | unassigned (user priority) | `crates/engine-core/src/app.rs`, `crates/engine-core/tests/`, `crates/engine-ecs/` (only if `RenderWorld` or system-param types need a `Send`/ownership change), `docs/architecture.md` (ECS Lifecycle section: `### Lifecycle` under "ECS and the scheduling model" only) | #33 |
 | render-pipelining-thread | pending | render-pipelining-baseline, render-pipelining-core-split, std-render-pipeline-lints, std-project-split-project-lints, thread-affinity | unassigned (user priority) | `crates/engine-desktop/src/runner.rs`, `src/renderer/`, `src/pacing.rs`, `src/interpolation.rs`, `src/dlss.rs`, the project crate's `runtime/retained.rs`, `crates/engine-cpu/` (render-thread placement), `docs/rendering-architecture.md`, `docs/threading.md`, `docs/profiling.md` | |
 | video-sprite-streams | pending | platform-services, std-project-split-project-lints, std-render-pipeline-lints, std-audio-voice-video | unassigned | the project crate's video adapter and 2D sprite extraction, `crates/engine-render-pipeline/src/streams.rs` and the sprite path, `crates/engine-video/` (only for a 2D entry point), `docs/video.md` | |
 | dlss-fg-presentation | pending | render-pipelining-thread, std-dlss, render-round2 | unassigned | `crates/engine-dlss/` (frame-generation lifetime), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/pacing.rs`, `docs/dlss.md` | |
@@ -730,8 +730,8 @@ graph TD
   classDef blocked fill:#f8d7da,stroke:#b71c1c
   classDef deferred fill:#e2e3e5,stroke:#6c757d
   class expansion-baseline,standards-batch-0,advanced-engine,world-suite,std-errors-core,acoustics-cathedral,parity-wave,std-foundations-core,std-foundations-graph,std-foundations-leaves,acoustics-sweep,ai-gameplay-scripting,audio-anim-editor,render-round2,std-render-pipeline-errors,platform-services,pending-gate,engine-facade,runtime-perf,thread-affinity,ci-all-platforms,steam-core,std-project-split-decision,platform-runtime,steam-input-workshop,steam-net-lobbies,packaging-release,steam-packaging,platform-closeout done
-  class std-render-post-hiz,std-render-world,render-pipelining-core-split,std-render-pipeline-frame active
-  class simd-baseline review
+  class std-render-post-hiz,std-render-world,std-render-pipeline-frame active
+  class simd-baseline,render-pipelining-core-split review
   class dlss5-neural blocked
   class hw-verification,macos-signing deferred
 ```
