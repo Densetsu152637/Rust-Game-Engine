@@ -14,7 +14,8 @@ Each goal is true or false; the named check decides it.
 1. **Roadmap integrity.** The node table is acyclic, every Depends-on ID exists, every
    node has exactly one body, the Mermaid edges equal the table edges and the Mermaid
    `class` lines match the table statuses. Check:
-   `python docs/plans/check_roadmap.py docs/plans/engine-roadmap.md` prints `OK`.
+   `python docs/plans/check_roadmap.py docs/plans/engine-roadmap.md` prints `OK` and
+   `python docs/plans/check_roadmap.py --self-test` prints `SELF-TEST OK`.
 2. **Platform and Steam plan closed.** Node `platform-closeout` is done: no Linux or macOS
    build-or-test claim is marked unverified. Check:
    `grep -n -i "unverified" README.md docs/platforms.md docs/desktop-packaging.md`
@@ -443,11 +444,15 @@ test is refactored with the crate.
     game code's `?` ergonomics unchanged at the alias switch. The blanket `from`
     unwraps instead of re-wrapping an adapter that carries an `engine_core::Error`, so
     `kind()` survives a tooling-to-core round trip (`Error` -> `into_std()` -> `?` back
-    into `engine_core::Result`): it boxes `e` as `Box<dyn Any + Send + Sync>`
-    (`E: 'static`), tries `downcast::<StdErrorAdapter>()`, then downcasts the adapter's
-    inner `Box<dyn std::error::Error + Send + Sync>` to the private `ErrorBox` (below)
-    and returns the original `Error`; any failed downcast falls back to wrapping, with
-    no `unwrap`.
+    into `engine_core::Result`): it downcasts in place, so `e` is never moved into a box
+    it cannot be recovered from without `unwrap` (`let mut slot = Some(e);` then
+    `(&mut slot as &mut dyn Any).downcast_mut::<Option<StdErrorAdapter>>()
+    .and_then(Option::take)`; `E: 'static`), then downcasts the adapter's inner
+    `Box<dyn std::error::Error + Send + Sync>` to the private `ErrorBox` (below) and
+    returns the original `Error`; otherwise it wraps what remains in `slot`, with no
+    `unwrap`. Known limit: through the expand bridge (`lift`'s default arm and
+    `IntoStdError for anyhow::Error`) the inner box is anyhow's, so default builds fall
+    back to wrapping and lose `kind()`; the round-trip test covers the typed path.
   - `Error` therefore does not implement `std::error::Error` (that would overlap the
     blanket impl with `From<T> for T`). It exposes `kind()` (a `#[non_exhaustive]`
     `ErrorKind` enum), `source()` and `chain()` over the wrapped error,
