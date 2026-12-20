@@ -37,7 +37,12 @@ fn the_frame_carries_the_render_world_and_schedule_and_comes_back() {
     assert_eq!(frame.render_world().get::<Health>(entity), Some(&Health(7)));
     assert_eq!(frame.render_world().resource::<Time>().tick, 1);
     // The app keeps only a placeholder while the frame is lent.
-    assert_eq!(app.render_world().entities().len(), 0);
+    // (A fresh `World` holds internal entities, so compare against one.)
+    assert_eq!(
+        app.render_world().entities().len(),
+        World::default().entities().len()
+    );
+    assert!(app.render_snapshot().entity_for(source).is_none());
     assert_eq!(app.schedule_mut(Stage::Render).systems_len(), 0);
 
     let mut frame = std::thread::spawn(move || {
