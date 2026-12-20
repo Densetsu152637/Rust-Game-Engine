@@ -56,7 +56,8 @@ CI verifies builds and tests on all three. It does not verify interactive execut
   [Platforms](platforms.md#cpu-requirement-x86-64-v3)). Do not set `RUSTFLAGS` for
   everyday builds: it replaces these rustflags, drops the baseline, fails the
   `engine-cpu` guard test `baseline_is_x86_64_v3` and rebuilds everything. Pass
-  one-off flags with `cargo --config` instead, which adds to them, or build the
+  one-off flags with `cargo --config` instead, which adds to them (an empty array
+  there removes nothing), or build the
   value with `scripts/ci/rustflags.sh`. Building on an x86_64 host therefore needs an
   AVX2/FMA CPU too: build scripts and proc-macros get the host rustflags and run on
   the build machine (workarounds in

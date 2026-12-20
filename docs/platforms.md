@@ -44,9 +44,19 @@ silicon, NEON) and `wasm32` builds are unaffected.
 Building on an x86_64 host needs an x86-64-v3 CPU as well: without `--target`, Cargo
 applies the host's `[target.<triple>] rustflags` to build scripts and proc-macros, which
 then run on the build machine. On an older x86_64 machine, build with an explicit
-`--target` from a different host, or override the rustflags locally (for example
-`cargo --config 'target.x86_64-pc-windows-msvc.rustflags=[]'`; the result lacks the
-baseline and fails `baseline_is_x86_64_v3`).
+`--target` from a different host, or override the CPU target locally. Cargo joins
+array values from every config source (`--config` included) instead of replacing them,
+so `--config 'target.<triple>.rustflags=[]'` keeps `-C target-cpu=x86-64-v3`, and
+`--config 'build.rustflags=...'` is ignored while `target.<triple>.rustflags` is set.
+Two overrides work:
+
+- Append a later `target-cpu`; rustc applies the last one:
+  `cargo --config 'target.x86_64-pc-windows-msvc.rustflags=["-C", "target-cpu=x86-64"]'`
+  (with the host's triple).
+- Set `RUSTFLAGS` to an empty value (`RUSTFLAGS= cargo build`). Set but empty, it
+  still replaces all config rustflags.
+
+Either build lacks the baseline and fails `baseline_is_x86_64_v3`.
 
 Where the flag comes from:
 
@@ -76,12 +86,15 @@ cargo rustc -p engine-core --release -- --print cfg
 lists `target_feature="avx2"` and `target_feature="fma"` on an x86_64 host.
 
 Start-up check: `engine_cpu::require_cpu_baseline()` is the first statement of the
-generated runtime `main`, the `engine` CLI `main` and the `engine-desktop` runner entry
-(`run_with_services`, which `run` and `run_with_wgpu_backends` call). On a CPU without
-AVX2 or FMA it prints `error: this CPU does not support AVX2/FMA, required by this game
-(missing: ...)` and exits with status 1 (the runner returns the same error). It reads
-CPUID directly, because `is_x86_feature_detected!` folds to `true` for features the
-build enables.
+generated runtime `main` and the `engine` CLI `main`. On a CPU without AVX2 or FMA it
+prints `error: this CPU does not support AVX2/FMA, required by this game (missing:
+...)` and exits with status 1. The `engine-desktop` runner entry (`run_with_services`,
+which `run` and `run_with_wgpu_backends` call) starts with
+`engine_cpu::check_cpu_baseline()?` instead, for embedders with their own `main`: it
+returns a `CpuBaselineError` with the same text rather than exiting, and builds that
+error with ordinary (allocating) code, so the scalar, allocation-free failure path
+described below applies to `require_cpu_baseline` only. Both read CPUID directly,
+because `is_x86_feature_detected!` folds to `true` for features the build enables.
 
 Residual risk: compiler-vectorized code that runs before `main` (static initializers,
 the Rust runtime start-up, dynamic-library constructors) can still fault with an
@@ -95,8 +108,11 @@ launcher that could check first. A binary built with a `RUSTFLAGS` override lack
 baseline instead; the start-up check then still runs but guards nothing.
 
 macOS: the x86_64 slice of the universal `.app` runs under Rosetta on Apple silicon.
-Rosetta exposes AVX2 only on macOS 15 and later; CI's `macos-26` runner qualifies and
-the App bundle job runs the slice with `arch -x86_64`. On older macOS under Rosetta the
+Rosetta exposes AVX2 only on macOS 15 and later; CI's `macos-26` runner qualifies. The
+App bundle job checks that Rosetta is present (`arch -x86_64 /usr/bin/true`) and then
+runs the `engine-cpu` guard test `baseline_is_x86_64_v3` for `x86_64-apple-darwin`
+under Rosetta, a compile-time check of the flags; CI does not launch the packaged app's
+x86_64 slice. On older macOS under Rosetta the
 Intel slice fails (the start-up check reports the missing features, or code before
 `main` faults), so run the native arm64 slice there.
 
