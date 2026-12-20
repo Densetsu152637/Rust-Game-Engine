@@ -8,7 +8,6 @@ publish.workspace = true
 description = "Render features for world building (world.terrain, world.foliage, world.water) through the render extension API."
 
 [dependencies]
-anyhow.workspace = true
 bevy_ecs.workspace = true
 bytemuck.workspace = true
 engine-core.workspace = true
@@ -18,6 +17,7 @@ engine-render-pipeline = { path = "../engine-render-pipeline" }
 engine-terrain = { path = "../engine-terrain" }
 engine-water = { path = "../engine-water" }
 glam.workspace = true
+thiserror.workspace = true
 wgpu.workspace = true
 
 [dev-dependencies]
