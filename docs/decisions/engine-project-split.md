@@ -1,8 +1,8 @@
 # Decision: engine-project decomposition (project split)
 
 Status: accepted for planning (node `std-project-split-decision`), 2026-12-20, measured
-on `main` `d873830`; the error strategy in Decision phase 3 is a proposed deviation
-from `std-errors-core` that root or the plan owner confirms first. Carried out by the
+on `main` `d873830`; the error strategy in Decision phase 3 is a deviation from
+`std-errors-core`, accepted by root (plan owner) on 2026-12-21. Carried out by the
 `std-project-split-*` area nodes proposed in the [appendix](#appendix-area-nodes-for-std-project-split); the target layout is in
 [Architecture: engine-project crate layout](../architecture.md#engine-project-crate-layout).
 
@@ -412,15 +412,14 @@ counted lines (appendix):
 3. Standards: per new crate, the oversize-file splits (procedure step 5) and the
    docs, panics, types and lints steps (2-4, 6). Step 1 is already met: the crate
    has no `anyhow` and returns its typed diagnostic `engine_project::Error` (a
-   `Vec<Diagnostic>` with codes and paths). **Proposed deviation, pending
-   confirmation:** the `std-errors-core` decision (option A, confirmed by the plan
+   `Vec<Diagnostic>` with codes and paths). **Deviation, accepted by root
+   (plan owner) on 2026-12-21:** the `std-errors-core` decision (option A, confirmed by the plan
    owner) says each library crate exposes a `thiserror` error enum, and this node's
    edge note says new crate boundaries get their own error enums. This record proposes
    instead that the new crates share the core's `engine_project_core::Error`
    (re-exported at `engine_project::Error`) for the failures they already have, and add
    a `thiserror` enum that converts into it only for failure modes of their own; see
-   Consequences for the reasons. Root or the plan owner confirms or rejects this before
-   the placeholder node is replaced. If rejected, each extraction node adds a
+   Consequences for the reasons. The fallback, had it been rejected: each extraction node adds a
    per-crate `thiserror` enum that the crate's functions return, with a `From` into
    `engine_project_core::Error` that keeps every diagnostic code and path; public
    functions that downstream code calls then change their error type, so "no public
@@ -462,7 +461,7 @@ and it needs only `persistence` and `engine-cpu`. `Runtime::start` and the per-t
   is called before any host could register anything (about 90 downstream call sites,
   plus tests), so validation would silently depend on initialisation order.
 - **An error enum per new crate for its existing failures** (the `std-errors-core`
-  option A default, proposed as a deviation pending confirmation, Decision phase 3):
+  option A default; the deviation from it is accepted, Decision phase 3):
   the area functions that move return `engine_project::Result` today and are public
   API, so giving them a per-crate enum either changes their signatures (breaks the
   no-path-change rule and downstream `?` sites) or wraps the same diagnostic list in a
@@ -473,13 +472,12 @@ and it needs only `persistence` and `engine-cpu`. `Runtime::start` and the per-t
 ## Consequences
 
 - No public path changes; the v0.2.0 breaking boundary is not needed for this work.
-- Errors: proposed deviation from the `std-errors-core` decision (option A, one
+- Errors: accepted deviation (root, 2026-12-21) from the `std-errors-core` decision (option A, one
   `thiserror` enum per library crate) and from this node's edge note. The new crates
   share `engine_project_core::Error`, because their public functions already return
   it and its diagnostic codes are the machine contract; a crate adds its own
-  `thiserror` enum, converting into it, only for new failure modes. Root or the plan
-  owner must confirm this before the placeholder node is replaced; the fallback if it
-  is rejected is in Decision phase 3.
+  `thiserror` enum, converting into it, only for new failure modes. The fallback, had it been
+  rejected, is in Decision phase 3.
 - Areas can no longer reach `runtime/mod.rs` or name `Runtime`; code that needs a new
   kernel item adds it to the core, which the layer check makes visible in review. Area
   code that needs live runtime state takes `impl RuntimeHost`; a function that builds a
