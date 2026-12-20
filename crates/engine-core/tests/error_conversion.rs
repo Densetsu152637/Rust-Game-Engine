@@ -237,3 +237,16 @@ mod through_the_prelude {
         assert_eq!(none.context("missing").unwrap_err().to_string(), "missing");
     }
 }
+
+mod bevy_context_ext_escape_hatch {
+    use engine_core::bevy_ecs::error::{BevyError, ContextExt};
+    use engine_core::prelude::*;
+
+    #[test]
+    fn explicit_import_selects_bevys_context() {
+        let failing: std::result::Result<u32, BevyError> = Err(BevyError::from("inner"));
+        let wrapped: std::result::Result<u32, BevyError> = failing.context("outer");
+        let error = wrapped.unwrap_err();
+        assert!(format!("{error}").contains("outer"));
+    }
+}

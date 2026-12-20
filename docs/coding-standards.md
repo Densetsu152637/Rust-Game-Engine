@@ -61,10 +61,12 @@ lines. A large `match` dispatch is a review trigger even under these limits.
   and `AsRef` to `dyn std::error::Error`, `Error::msg` and `Error::new(kind, ..)` for
   ad-hoc messages, and the `engine_core::Context` trait (`.context(..)` and
   `.with_context(..)` on `Result` and `Option`) in place of `anyhow!`, `bail!` and
-  `ensure!`. `engine_core::prelude` exports `Context` and `Error`, and re-exports
-  `Context` as `ContextExt` so it shadows the bevy prelude's `ContextExt` (whose
-  methods have the same names). To use bevy's `ContextExt` for `BevyError`, import
-  `bevy_ecs::error::ContextExt` explicitly.
+  `ensure!`. `engine_core::prelude` exports `Error` and re-exports
+  `Context` only as `ContextExt`, so it shadows the bevy prelude's `ContextExt` (whose
+  methods have the same names) and `.context(..)` works with a prelude glob. Name the
+  trait as `engine_core::Context`. A module that wants bevy's `ContextExt` for
+  `BevyError` imports `bevy_ecs::error::ContextExt` explicitly; that import replaces
+  ours in that module.
 - Outbound: `?` from a `Result<T, engine_core::Error>` works into
   `Box<dyn std::error::Error + Send + Sync>`. For `anyhow::Result` or another
   `std::error::Error` sink, call `.map_err(engine_core::IntoStdError::into_std)?`; the

@@ -34,10 +34,12 @@ pub use app::{AppState, EngineApp, RuntimeControl, Stage, Time};
 pub use profile::{FrameProfile, MAX_PROFILE_CAPACITY, ProfileSnapshot, StageProfile, StageTiming};
 
 pub mod prelude {
-    pub use crate::{AppState, Context, EngineApp, Error, Result, RuntimeControl, Stage, Time};
+    pub use crate::{AppState, EngineApp, Error, Result, RuntimeControl, Stage, Time};
     // Shadows the bevy prelude's `ContextExt` (for `BevyError`), whose `context` and
-    // `with_context` would otherwise be ambiguous with ours. Import
-    // `bevy_ecs::error::ContextExt` explicitly to use bevy's.
+    // `with_context` would otherwise be ambiguous with ours. Only this alias is
+    // exported (not `Context` itself), so a module that also imports
+    // `bevy_ecs::error::ContextExt` explicitly replaces ours cleanly and gets bevy's
+    // methods. Name the trait as `engine_core::Context`.
     pub use crate::Context as ContextExt;
     pub use engine_ecs::prelude::*;
 }
