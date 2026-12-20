@@ -402,8 +402,10 @@ even when an earlier one failed, and the script fails if any did.
   with `ditto -x -k` so the signature of what a user downloads is what is checked:
   `plutil -lint`, `Contents/Resources/<id>.icns` is the only icon, no launcher scripts, `lipo -archs` lists `x86_64` and `arm64`,
   `codesign --verify --deep --strict`, a resolve-only run that prints
-  `.../Resources/game/project.json`, a headless run, and the same two runs under
-  `arch -x86_64` when Rosetta is installed (otherwise the slice is built but not run).
+  `.../Resources/game/project.json`, a headless run, and under `arch -x86_64` when Rosetta is installed
+  the same two runs if the translated CPU meets the x86-64-v3 baseline, otherwise a
+  check that the start-up check refuses cleanly (without Rosetta the slice is built
+  but not run).
   `ditto` is used because `zip` drops the extended attributes and symbolic links a
   signature depends on.
 - Steam depots (`scripts/package/smoke-steam-depot.sh`, after `zip-depot.sh` made the zip:

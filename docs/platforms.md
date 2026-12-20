@@ -109,12 +109,12 @@ baseline instead; the start-up check then still runs but guards nothing.
 
 macOS: the x86_64 slice of the universal `.app` targets Intel Macs with AVX2. On Apple
 silicon macOS runs the native arm64 slice. Under Rosetta the x86_64 slice is not
-supported: on CI's `macos-26` runner Rosetta does not report AVX2/FMA (CPUID and
-`sysctl hw.optional.avx2_0`), so the slice's start-up check refuses to run. The App
+supported: on CI's `macos-26` runner Rosetta does not report AVX2/FMA through
+CPUID, so the slice's start-up check refuses to run. The App
 bundle job checks that Rosetta is present (`arch -x86_64 /usr/bin/true`), runs the
 `engine-cpu` guard test `baseline_is_x86_64_v3` for `x86_64-apple-darwin` (a
 compile-time check of the flags), and its smoke test runs the packaged x86_64 slice
-under Rosetta: headless when Rosetta reports AVX2, otherwise asserting the start-up
+under Rosetta: headless when the slice starts, otherwise asserting the start-up
 check's clear refusal instead of an illegal-instruction fault.
 
 ## Native packages
