@@ -92,7 +92,7 @@ Each goal is true or false; the named check decides it.
   validation record, not a plan.
 - [Acoustics](../acoustics.md) and its [design record](../spatial-audio-design.md);
   [DLSS](../dlss.md); [rendering architecture](../rendering-architecture.md).
-- Coding standards: `docs/coding-standards.md` (added by PR #15, not yet on `main`).
+- [Coding standards](../coding-standards.md).
 
 ## Nodes
 
@@ -118,7 +118,7 @@ Each goal is true or false; the named check decides it.
 | runtime-perf | done | pending-gate | Claude root | `crates/engine-project/src/runtime/`, `crates/engine-project/src/rendering3d.rs` |
 | acoustics-cathedral | in progress | advanced-engine, standards-batch-0 | Claude root (implementer leaf, fix round) | `crates/engine-audio` (incl. `README.md`), `crates/engine-acoustics` (incl. `Cargo.toml`, `README.md`), `crates/engine-acoustics-gpu`, `crates/engine-project/src/acoustics*`, `crates/engine-project/tests/acoustics.rs`, `crates/engine-mcp/src/tools/acoustics.rs`, `crates/engine-mcp/tests/acoustics.rs`, `docs/acoustics.md`, `docs/mcp.md`, `docs/spatial-audio-design.md` |
 | acoustics-sweep | pending | acoustics-cathedral | unassigned | `crates/engine-acoustics/tests/sweep.rs`, `docs/acoustics.md` |
-| standards-batch-0 | in progress | — | Claude root (PR #15) | `Cargo.toml`, `crates/*/Cargo.toml`, `deny.toml`, `.github/workflows/ci.yml`, `docs/coding-standards.md`, `docs/testing.md` |
+| standards-batch-0 | done | — | Claude root (PR #15) | `Cargo.toml`, `crates/*/Cargo.toml`, `deny.toml`, `.github/workflows/ci.yml`, `docs/coding-standards.md`, `docs/testing.md` |
 | std-errors-core | pending | standards-batch-0 | unassigned (architect, then implementer) | `crates/engine-core/`, `Cargo.toml` `[workspace.dependencies]` (`thiserror`), `scripts/ci/check-typed-result.sh` (new), `scripts/ci/check-anyhow-reexport.sh` (new), the typed-result job in `.github/workflows/ci.yml`, `docs/coding-standards.md` (errors section) |
 | std-foundations | pending | std-errors-core | unassigned | `crates/engine-{core,ecs,log,graph,material-graph,editor-graph,editor-settings,platform}`, `crates/engine`, `docs/coding-standards.md` (crate procedure section) |
 | std-project-split | pending | std-errors-core, acoustics-cathedral | unassigned (architect, then lead) | `crates/engine-project/`, new split crates, `Cargo.toml` `[workspace] members` |
@@ -419,6 +419,11 @@ test is refactored with the crate.
   touch). F11 stray untracked files: resolved 2026-12-20 (deleted from the main
   checkout).
   The full test suite after the dependency bumps runs only in CI.
+- Outcome: merged as `bb113e2` (PR #15, head `d5a3f78`); all 14 CI checks green,
+  including Linux all-features Clippy and cargo-deny. CI fixes on the way: ab_glyph
+  0.2.33 lock, `engine_network::tls::ring_provider` with one documented
+  `#[allow(deprecated)]`, a Windows-only import in `content_roots.rs`, and
+  `--keep-going` on the Clippy step. It also moved the yanked `serde =1.0.229` pins.
 
 ## Node std-errors-core: error strategy decision and engine-core expand step (audit batch 1, F1)
 
@@ -1042,8 +1047,8 @@ graph TD
   classDef done fill:#d4edda,stroke:#2e7d32
   classDef active fill:#fff3cd,stroke:#b8860b
   classDef blocked fill:#f8d7da,stroke:#b71c1c
-  class expansion-baseline,advanced-engine,parity-wave,world-suite,ai-gameplay-scripting,audio-anim-editor,platform-services,render-round2,pending-gate,engine-facade,ci-all-platforms,platform-runtime,packaging-release,steam-core,steam-net-lobbies,steam-input-workshop,steam-packaging,runtime-perf done
-  class acoustics-cathedral,standards-batch-0 active
+  class standards-batch-0,expansion-baseline,advanced-engine,parity-wave,world-suite,ai-gameplay-scripting,audio-anim-editor,platform-services,render-round2,pending-gate,engine-facade,ci-all-platforms,platform-runtime,packaging-release,steam-core,steam-net-lobbies,steam-input-workshop,steam-packaging,runtime-perf done
+  class acoustics-cathedral active
   class macos-signing,dlss5-neural blocked
 ```
 
