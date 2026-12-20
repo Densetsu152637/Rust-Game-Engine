@@ -110,7 +110,7 @@ fn bench_modes() {
         let stdout = String::from_utf8_lossy(&output.stdout);
         let line = stdout
             .lines()
-            .find_map(|line| line.strip_prefix("BENCH|"))
+            .find_map(|line| line.split_once("BENCH|").map(|(_, rest)| rest))
             .unwrap_or_else(|| panic!("{mode}: no result\n{stdout}"));
         let fields: Vec<&str> = line.split('|').collect();
         println!(

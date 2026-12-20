@@ -129,7 +129,26 @@ each mode in a fresh process. "1% low" is the mean of the slowest 1% of frames.
 cargo test --release -p engine-cpu --test frame_bench -- --ignored --nocapture bench_modes
 ```
 
-MEASUREMENTS_PLACEHOLDER
+Intel hybrid desktop, 8P (SMT) + 8E, 24 logical CPUs, 30 MiB L3, Windows 11, release
+build, 2026-12-20. Another build job (about 8 cores) was running on the machine, so
+treat the numbers as indicative, not exact:
+
+| Mode | Compute threads | Mean ms | 1% low ms |
+| --- | --- | --- | --- |
+| auto | 7 (P set) | 13.43 | 19.43 |
+| all | 24 (bevy default) | 6.19 | 10.55 |
+| performance | 16 (P set) | 7.37 | 10.07 |
+| efficiency | 8 (E set) | 27.22 | 63.75 |
+| physical | 16 (one per core) | 14.02 | 56.00 |
+| count(4) | 4 | 29.52 | 99.32 |
+
+On this purely CPU-bound scene throughput follows thread count: `all` and
+`performance` are fastest, and `performance` has the best 1% low. `auto` keeps 7
+compute threads on the P cores and leaves the rest for the main thread, IO, async
+compute and the engine's dedicated threads (audio, decoders, acoustics), which this
+scene does not exercise. Hard one-core pinning (`physical`, `count(n)`) has the worst
+1% lows: a pinned thread cannot move away from a core the OS or another process is
+using.
 
 `auto` is the default by decision, not because it wins this benchmark; measure a real
 game before changing it.
