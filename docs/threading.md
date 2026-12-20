@@ -172,12 +172,20 @@ controller's utilization per phase so they can be tuned.
 
 Parking blocks a compute worker in a park task on a condvar, so it takes no work
 until released; bevy has no API to stop a worker, and `SuspendThread` would freeze a
-worker holding a lock. Park tasks that land on a thread other than a registered
-compute worker (bevy lets the thread waiting in a `scope` run pool tasks) leave at
-once and are respawned at the next sample. Throughput releases every parked worker,
-as does `engine_cpu::suspend_adaptive` (called by `Runtime::stop`). A task a parked
-worker had queued with `spawn_local` waits until release; work-stealing moves
-everything else. At least one compute worker is never parked.
+worker holding a lock. A worker waiting on a `scope` (every `par_iter`) runs queued
+pool tasks itself, so a park task taken there would block the system until a release
+that only comes between frames. Park tasks are therefore admitted only in a short
+admission window inside `frame_tick`, between frames, when no system runs: once a
+sample the controller releases every park, opens admission, spawns park tasks up to
+the target, waits until they are parked or 3 ms have passed, and closes admission.
+A park task that runs while admission is closed, or on a thread other than a
+registered compute worker (such as the main thread), leaves at once; the next window
+replaces it. Releasing every park at each window also bounds a park taken by a
+worker inside a non-frame `scope` during a window to one sample period. Throughput
+releases every parked worker, as does `engine_cpu::suspend_adaptive` (called by
+`Runtime::stop`). A task a parked worker had queued with `spawn_local` waits until
+release; work-stealing moves everything else. At least one compute worker is never
+parked.
 
 Optional ideal-CPU hints (off by default) give each active worker a preferred logical
 CPU, round-robin over its profile's set: compute over the P set, background over the
@@ -206,8 +214,11 @@ runs. `Runtime::tick` calls `engine_cpu::frame_tick` each frame, which records t
 frame time and samples once a second, and publishes the state as the
 `ThreadAffinityStatus` resource (profile, switch count, parked workers, background
 utilization); `engine_cpu::adaptive_status` reads it anywhere. The controller is
-process-global like the pools: `Runtime::stop` suspends it (throughput, nothing
-parked) and the next `Runtime::start` resumes it. Explicit modes (`all`,
+process-global like the pools: one controller serves every runtime in the process,
+the main thread it restricts is the one that last ran `Runtime::start`, and any
+`Runtime::stop` suspends it (throughput, nothing parked) for all runtimes until the
+next `Runtime::start` resumes it. Today a process runs one runtime, except the MCP
+server, whose physics and water queries start and stop short-lived runtimes. Explicit modes (`all`,
 `performance`, `efficiency`, `physical`, `count(n)`) are never adaptive.
 
 Dedicated threads (audio, decoders, acoustics, ML) keep their own placement;

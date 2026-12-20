@@ -19,6 +19,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Longest a parking admission window may hold up `frame_tick` (once per sample).
+const ADMISSION_WINDOW: Duration = Duration::from_millis(3);
+
 /// Adaptive `auto`'s controller for one set of pools.
 pub(crate) struct Controller {
     plan: AdaptivePlan,
@@ -178,8 +181,9 @@ impl Controller {
         self.applied = profile;
     }
 
-    /// Keep the parking target of the applied profile (replacing park tasks that
-    /// left a non-worker thread) and refresh ideal-CPU hints.
+    /// Run one parking admission window for the applied profile (called from
+    /// `frame_tick`, between frames, so no system can take a park task) and refresh
+    /// ideal-CPU hints.
     pub(crate) fn maintain(&mut self, threads: &[Arc<Registered>]) {
         let workers = self.compute.thread_num();
         let active = match self.applied {
@@ -193,7 +197,9 @@ impl Controller {
         } else {
             0
         };
-        self.parking.set_target(self.compute, target);
+        if target > 0 || !self.parking.parked().is_empty() {
+            self.parking.admit(self.compute, target, ADMISSION_WINDOW);
+        }
         if self.config.ideal_cpu {
             self.hint(threads);
         }
@@ -325,24 +331,25 @@ mod tests {
         Controller::new(plan, config, registry, pool)
     }
 
-    fn switch(controller: &mut Controller, profile: Profile) {
+    /// Apply `profile`, then run samples' admission windows until `parked`
+    /// workers are parked.
+    fn switch(controller: &mut Controller, profile: Profile, parked: usize) {
         let threads = controller.registry.snapshot();
         controller.apply(profile, &threads);
-        controller.maintain(&threads);
+        wait_for("the parking target", || {
+            controller.maintain(&threads);
+            controller.status().parked == parked
+        });
     }
 
     #[test]
     fn profiles_park_down_to_paced_then_floor_and_throughput_releases_all() {
         let mut controller = controller(true);
-        switch(&mut controller, Profile::Paced);
-        wait_for("2 parked", || controller.status().parked == 2);
-        switch(&mut controller, Profile::PacedDeep);
-        wait_for("3 parked", || controller.status().parked == 3);
+        switch(&mut controller, Profile::Paced, 2);
+        switch(&mut controller, Profile::PacedDeep, 3);
         assert_eq!(controller.status().profile, Profile::PacedDeep);
-        switch(&mut controller, Profile::Throughput);
-        wait_for("none parked", || controller.status().parked == 0);
-        switch(&mut controller, Profile::PacedDeep);
-        wait_for("3 parked", || controller.status().parked == 3);
+        switch(&mut controller, Profile::Throughput, 0);
+        switch(&mut controller, Profile::PacedDeep, 3);
         controller.suspend();
         wait_for("released on suspend", || controller.status().parked == 0);
         assert!(controller.status().suspended);
@@ -354,7 +361,7 @@ mod tests {
     #[test]
     fn parking_off_never_parks() {
         let mut controller = controller(false);
-        switch(&mut controller, Profile::PacedDeep);
+        switch(&mut controller, Profile::PacedDeep, 0);
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(controller.status().parked, 0);
         assert_eq!(controller.parking.target(), 0);

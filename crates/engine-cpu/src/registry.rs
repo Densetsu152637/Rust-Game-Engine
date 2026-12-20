@@ -82,9 +82,14 @@ impl Registry {
     }
 
     /// Record the calling thread as a `kind` thread (once per thread and kind).
+    /// There is one main thread: registering a new one replaces the previous one
+    /// (each `Runtime::start` registers the thread that started it).
     pub(crate) fn register_current(&self, kind: PoolKind) {
         let id = std::thread::current().id();
         let mut threads = self.threads.lock().unwrap_or_else(PoisonError::into_inner);
+        if kind == PoolKind::Main {
+            threads.retain(|thread| thread.kind != PoolKind::Main || thread.id == id);
+        }
         if threads
             .iter()
             .any(|thread| thread.id == id && thread.kind == kind)
@@ -116,5 +121,34 @@ impl Registry {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_main_thread_replaces_the_previous_one() {
+        let registry = Arc::new(Registry::new());
+        let first = {
+            let registry = Arc::clone(&registry);
+            std::thread::spawn(move || {
+                registry.register_current(PoolKind::Main);
+                std::thread::current().id()
+            })
+            .join()
+            .unwrap()
+        };
+        registry.register_current(PoolKind::Main);
+        registry.register_current(PoolKind::Main);
+        let mains: Vec<ThreadId> = registry
+            .snapshot()
+            .iter()
+            .filter(|thread| thread.kind == PoolKind::Main)
+            .map(|thread| thread.id)
+            .collect();
+        assert_eq!(mains, vec![std::thread::current().id()]);
+        assert_ne!(mains[0], first);
     }
 }

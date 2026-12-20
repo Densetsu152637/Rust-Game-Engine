@@ -84,26 +84,39 @@ impl OsThread {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let Some(set) = set else {
             self.handle.select_cpu_sets(&[])?;
-            if let Some(group) = hard_group.take() {
-                self.handle
-                    .set_group_affinity(group, group_mask(allowed, group))?;
-            }
-            return Ok(());
+            return self.restore_hard(&mut hard_group, allowed);
         };
-        let selected =
-            crate::windows_ffi::cpu_set_ids(set).and_then(|ids| self.handle.select_cpu_sets(&ids));
-        if selected.is_ok() {
-            if let Some(group) = hard_group.take() {
-                self.handle
-                    .set_group_affinity(group, group_mask(allowed, group))?;
+        let selected = crate::windows_ffi::cpu_set_ids(set).and_then(|ids| {
+            // No CPU Set for a non-empty set: selecting nothing would clear the
+            // restriction, so fail and fall back to hard affinity instead.
+            if ids.is_empty() && !set.is_empty() {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "no CPU Set for the requested CPUs",
+                ));
             }
-            return Ok(());
+            self.handle.select_cpu_sets(&ids)
+        });
+        if selected.is_ok() {
+            return self.restore_hard(&mut hard_group, allowed);
         }
         let (group, within) = crate::pin::largest_group(set);
         let group = u16::try_from(group).map_err(|_| io::ErrorKind::InvalidInput)?;
         self.handle
             .set_group_affinity(group, group_mask(&within, group))?;
         *hard_group = Some(group);
+        Ok(())
+    }
+
+    /// Lift a hard-affinity fallback still in force back to `allowed`; the group
+    /// is forgotten only once the restore succeeded, so a failure is retried.
+    #[cfg(windows)]
+    fn restore_hard(&self, hard_group: &mut Option<u16>, allowed: &CoreSet) -> io::Result<()> {
+        if let Some(group) = *hard_group {
+            self.handle
+                .set_group_affinity(group, group_mask(allowed, group))?;
+            *hard_group = None;
+        }
         Ok(())
     }
 
