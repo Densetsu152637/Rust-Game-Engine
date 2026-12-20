@@ -248,17 +248,35 @@ counted lines (appendix):
    allowed only for a kernel item name (the core row of the target-crate table). The
    `Runtime` match strips `//` comments and matches only type and path positions, so
    error strings and the `PcgMode::Runtime` variant do not trip it (an import that is
-   never used in one of these positions already fails clippy's `-D warnings`):
+   never used in one of these positions already fails clippy's `-D warnings`). The
+   match scans an explicit list of core and area paths under `crates/engine-project/src`
+   and skips the top crate's files: `lib.rs` (which stays in the top crate and
+   re-exports `Runtime` in its top-level `pub use runtime::{...}`), `runtime/` other
+   than the kernel files, `document.rs`, `acoustics.rs`, `acoustics/`, `audio.rs`,
+   `video.rs`, `xr.rs`, `ml.rs` and `host_service.rs`. seams-kernel adds the new
+   kernel files (`runtime/{spawn,frame,script_registry}.rs`) to the list, and the
+   seams-docs nodes add each document-half file they create:
 
    ```sh
+   core='schema catalog.rs content content_roots.rs persistence threading.rs input
+     events.rs scheduled_events.rs transforms.rs walk.rs services.rs ui.rs gameplay2d.rs
+     graphs.rs model_import.rs model_import rendering3d.rs lights.rs post.rs
+     raytracing.rs indirect.rs particles.rs lighting2d.rs runtime/resources.rs'
+   areas='ui_tree accessibility.rs captions remap_ui.rs localization world_text.rs
+     networking simulation world sequencer.rs sequencer ai gameplay scripting'
    p='(crate::|runtime::|[&(<{,][[:space:]]*|&mut[[:space:]]+|impl[[:space:]]+|for[[:space:]]+|->[[:space:]]*|:[[:space:]]+)Runtime\b|\bRuntime::'
-   for f in $(find <core and area paths> -name '*.rs'); do
+   cd crates/engine-project/src
+   for f in $(find $core $areas -name '*.rs'); do
      sed -E 's://.*$::' "$f" | grep -nE "$p" | sed "s|^|$f:|"
    done
    ```
 
-   On `d873830` it finds exactly the four area files and one core file named in
-   Context. The allowlist has no `simulation` -> `world`, area -> `document`, area or
+   On `d873830` this list covers 199 of the 225 `src` files and the loop prints exactly
+   the four area files and one core file named in Context: `networking/mod.rs` (9
+   lines), `networking/settings.rs` (1), `simulation/physics/request.rs` (3),
+   `world/water/request.rs` (2) and `scheduled_events.rs` (4). Adding `lib.rs` would
+   add a sixth file (`lib.rs:59`, the `Runtime` re-export), which is why it is not in
+   the list. The allowlist has no `simulation` -> `world`, area -> `document`, area or
    core -> `runtime` (other than kernel items), area or core -> `Runtime`, core ->
    area or top module, or `services` -> `networking` edge, so it rejects every edge in
    Context that crosses a layer. Until each is moved,
@@ -467,7 +485,7 @@ crate's size nodes.
 | ID | Owned paths | Depends on | Size |
 | --- | --- | --- | --- |
 | `std-project-split-seams-paths` | `ep/tests/public_paths.rs` (new, compile-only test of every downstream item path, Decision phase 2) | the placeholder's edges: `std-project-split-decision`, `std-foundations-core`, `std-foundations-graph`, `acoustics-cathedral`, `thread-affinity` | 650 |
-| `std-project-split-seams-kernel` | `ep/src/runtime/{resources,scene,render,scripts,mod}.rs` and the new kernel-only `ep/src/runtime/{spawn,frame,script_registry}.rs` (`spawn`, `apply_components` and `collision_from_scene` out of `scene.rs`; the frame types out of `render.rs`; `NativeScript`, `ScriptFactory`, `ScriptRegistry`, `register_script` and `spawn_owned` out of `scripts.rs`, which keeps `ActiveScript`, `invoke_owned`, `despawn_owned`, `destroy_script` and `impl Runtime`; `mod.rs` re-exports them at the same paths), `ep/src/runtime/scheduled.rs` (new: `EventTrace` and the two `impl Runtime` blocks moved out of `scheduled_events.rs`), `scheduled_events.rs`, `world/coordinates/mod.rs` (`WorldOrigin` moved to the kernel, re-exported here), `simulation/navigation.rs` (its import), `services.rs` and `runtime/scene.rs` (the network-attached check moved to `Runtime::prepare_transition`), `ep/src/runtime/host.rs` (new: `impl RuntimeHost for Runtime`), `networking/mod.rs` and `networking/settings.rs` (the `attach_*` functions, their helpers and `from_runtime` retyped to `RuntimeHost`), `transforms.rs`, `input/`, `events.rs`, kernel `use` lines in area files, `scripts/ci/check-project-layers.sh` (new), one step in `.github/workflows/ci.yml` | seams-paths | 1,370 |
+| `std-project-split-seams-kernel` | `ep/src/runtime/{resources,scene,render,scripts,mod}.rs` and the new kernel-only `ep/src/runtime/{spawn,frame,script_registry}.rs` (`spawn`, `apply_components` and `collision_from_scene` out of `scene.rs`; the frame types out of `render.rs`; `NativeScript`, `ScriptFactory`, `ScriptRegistry`, `register_script` and `spawn_owned` out of `scripts.rs`, which keeps `ActiveScript`, `invoke_owned`, `despawn_owned`, `destroy_script` and `impl Runtime`; `mod.rs` re-exports them at the same paths), `ep/src/runtime/scheduled.rs` (new: `EventTrace` and the two `impl Runtime` blocks moved out of `scheduled_events.rs`), `scheduled_events.rs`, `world/coordinates/mod.rs` (`WorldOrigin` moved to the kernel, re-exported here), `simulation/navigation.rs` (its import), `services.rs` and `runtime/scene.rs` (the network-attached check moved to `Runtime::prepare_transition`), `ep/src/runtime/host.rs` (new: `impl RuntimeHost for Runtime`), `networking/mod.rs` and `networking/settings.rs` (the `attach_*` functions, their helpers and `from_runtime` retyped to `RuntimeHost`), `transforms.rs`, `input/`, `events.rs`, kernel `use` lines in area files, `scripts/ci/check-project-layers.sh` (new), one step in `.github/workflows/ci.yml` | seams-paths | 1,090 |
 | `std-project-split-seams-docs-world` | document halves of `ep/src/{world,simulation,networking}/` and `acoustics.rs`, callers in `schema/project.rs`, `catalog.rs`, `graphs.rs`, `document.rs`, the layer script | seams-kernel | 1,400 |
 | `std-project-split-seams-docs-ui` | document halves of `ep/src/{ui_tree,captions,sequencer,ai,gameplay,scripting,localization}/`, `accessibility.rs`, `video.rs`, `xr.rs`, `world_text.rs`, `lighting2d.rs`, same callers and `schema/model.rs` (`ScriptFunctionDecl`); `prefab_entities` and `simulation::remap_animation_bindings` moved out of `document.rs` and `simulation/mod.rs` into the core layer, and the call in `world/pcg/generate.rs`; the layer script | seams-docs-world | 1,400 |
 | `std-project-split-core` | `epc/` (new, `git mv` of the core layer), `ep/src/lib.rs` and `ep/Cargo.toml` (re-exports), `Cargo.toml` `[workspace] members`, the layer script, `ep/tests/public_paths.rs` (add-only) | seams-docs-ui | 1,300 |
@@ -505,22 +523,38 @@ crate's size nodes.
 | `std-project-split-project-size` | `ep/src/runtime/render3d.rs`, `ep/src/acoustics/collect.rs` | logic | 1,250 |
 | `std-project-split-project-lints` | `ep/src/`, marker; `ep/tests/` grouped into one binary per area (below) | project-size, and the six other lints nodes (they move or edit `ep/tests` files) | 1,300 |
 
-38 nodes, about 41,800 counted lines (seams 4,820, extraction 4,250, size 23,550,
+38 nodes, about 41,500 counted lines (seams 4,540, extraction 4,250, size 23,550,
 lints and mixed 9,150; summed from the table), above the placeholder's 15,000 guess because the Assumptions
 count every split move twice. The extraction chain is serial (all six write `ep/src/lib.rs`,
 `ep/Cargo.toml` and `[workspace] members`); after each extraction its crate's size
 nodes run in parallel with the rest of the chain.
 
-The seams-kernel work was one node of about 1,470 lines before the script-registry and
-frame-type edges (Context) were found, and splitting the kernel items into kernel-only
-files would take it to about 2,000, over the 1,500 cap, so the public-path test is its
-own node first. `std-project-split-seams-paths`: about 600 distinct downstream item
-paths (a brace-expanding rerun of the Measurements import scan) at one `use` line each,
-plus the `Runtime` functions and the `from_runtime` call, about 650 lines.
-`std-project-split-seams-kernel`: the former 1,470 less those 650, plus the three
-kernel-only files (`runtime/scripts.rs` about 55 lines, the `render.rs` frame types 83,
-the `scene.rs` spawn block 126, each counted twice as a move) and their `mod.rs`
-re-exports and imports, about 550, so about 1,370.
+The two seams nodes before the docs nodes are counted bottom-up from `d873830` (moved
+lines twice, edited lines as one deletion plus one addition). They are two nodes
+because together they come to about 1,740, over the 1,500 cap.
+
+`std-project-split-seams-paths`: about 600 distinct downstream item paths (a
+brace-expanding rerun of the Measurements import scan) at one `use` line each, plus the
+`Runtime` functions and the `from_runtime` call, about 650 lines.
+
+`std-project-split-seams-kernel`, about 1,090 lines:
+
+| Item | Basis | Counted lines |
+| --- | --- | --- |
+| Three kernel-only files | `runtime/scripts.rs:4-12` and `:53-100` (57 lines), `runtime/render.rs:1-83` (83), `runtime/scene.rs:293-418` (126), moved: 2 x 266 = 532, plus the new files' `use` headers and the `mod.rs` `mod` and `pub use` lines | 550 |
+| `runtime/scheduled.rs` | `scheduled_events.rs:117-202` (86 lines) moved: 172, plus its `use` header, the `mod` line and the import cleanup in `scheduled_events.rs` | 180 |
+| `WorldOrigin` to the kernel | `world/coordinates/mod.rs:62-81` (20 lines) moved: 40, plus the re-export and the `simulation/navigation.rs` import | 45 |
+| `RuntimeHost` | the trait with docs in `runtime/resources.rs` (about 15), `runtime/host.rs` (about 25) and its `mod` line; 13 retyped lines in `networking/mod.rs` (`:8`, `:260`, `:272`, `:284`, `:292`, `:299`, `:330`, `:332`, `:362`, `:375`, `:389`, `:411`) and `networking/settings.rs:235`, 26 | 70 |
+| Attached check to `Runtime::prepare_transition` | `services.rs:140-145` (6 lines) moved: 12, plus the call | 15 |
+| Layer script and CI step | `scripts/ci/check-project-layers.sh`: layer module lists, the `use` join and allowlist loop, the `Runtime` match, the glob ban and about 45 known-violation entries (the largest existing `scripts/ci` checks, `check-typed-result.sh` and `test-count.sh`, are 78 and 111 lines without such a list), about 195; one `ci.yml` step, 5 | 200 |
+| Incidental `use` edits | `transforms.rs`, `input/`, `events.rs` and area files; the kernel items keep their `crate::runtime::` paths through the `mod.rs` re-exports, so few lines change | 30 |
+| Total | | 1,090 |
+
+This replaces an earlier figure of about 1,470 for a single seams node, which had no
+per-item breakdown; its original 900-line base already covered moving kernel items out
+of `scene.rs` and `render.rs`, so adding the kernel-only files to it counted that work
+twice. If the layer script's known-violation list turns out much longer than 45 entries,
+seams-kernel still has about 400 lines of headroom under the cap.
 
 Terminal nodes for rewiring dependents: `std-project-split-project-lints` owns
 `runtime/` (`render-pipelining-thread`'s `runtime/retained.rs`, the
