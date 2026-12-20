@@ -237,7 +237,7 @@ impl Raw {
         let mut roots = rustls::RootCertStore::empty();
         roots.add(credentials.server.cert.clone()).unwrap();
         let builder = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
+            engine_network::tls::ring_provider(),
         ))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap()

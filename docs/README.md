@@ -23,6 +23,8 @@
   Actions workflow.
 - [Engine roadmap](plans/engine-roadmap.md): dependency graph of done and open engine
   work (status, dependencies, acceptance checks); replaces the earlier plan documents.
+- [Coding standards](coding-standards.md): lints, size limits, module layout, errors,
+  unsafe code and dependency checks.
 - [Expansion validation](engine-expansion-validation.md): integrated 2D/3D,
   authoring, simulation and input acceptance results and remaining limitations.
 - [Platforms](platforms.md): native host capabilities, package metadata and

@@ -3,7 +3,8 @@ name = "engine-text"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license = "MIT"
+license.workspace = true
+publish.workspace = true
 description = "CPU text engine: font loading, fallback, shaping, bidi, line breaking, rich-text markup, caret geometry and glyph atlases"
 
 [dependencies]

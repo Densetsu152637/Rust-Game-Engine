@@ -166,7 +166,7 @@ fn client_without_certificate_never_connects_and_policy_never_runs() {
             let mut roots = rustls::RootCertStore::empty();
             roots.add(ids.server_cert.clone()).unwrap();
             let mut config = rustls::ClientConfig::builder_with_provider(Arc::new(
-                rustls::crypto::ring::default_provider(),
+                engine_network::tls::ring_provider(),
             ))
             .with_protocol_versions(&[&rustls::version::TLS13])
             .unwrap()

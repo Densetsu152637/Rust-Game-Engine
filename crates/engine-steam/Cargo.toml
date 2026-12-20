@@ -3,7 +3,8 @@ name = "engine-steam"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license = "MIT"
+license.workspace = true
+publish.workspace = true
 description = "Steamworks integration seam: backend trait, null and fake backends, and an off-by-default real backend behind the steam feature"
 
 [features]

@@ -477,7 +477,7 @@ fn caller_server_config(
     server: &Identity,
     client_roots: Option<&Identity>,
 ) -> rustls::ServerConfig {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(engine_network::tls::ring_provider());
     let builder = rustls::ServerConfig::builder_with_provider(provider.clone())
         .with_protocol_versions(&[&rustls::version::TLS13])
         .unwrap();
@@ -523,14 +523,13 @@ fn caller_rustls_configs_interoperate_after_alpn_and_early_data_are_corrected() 
     // Caller client config: no ALPN, early data requested, resumption left enabled.
     let mut roots = rustls::RootCertStore::empty();
     roots.add(server_id.cert.clone()).unwrap();
-    let mut client_config = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_protocol_versions(&[&rustls::version::TLS13])
-    .unwrap()
-    .with_root_certificates(roots)
-    .with_client_auth_cert(vec![client_id.cert.clone()], client_id.key.clone_key())
-    .unwrap();
+    let mut client_config =
+        rustls::ClientConfig::builder_with_provider(Arc::new(engine_network::tls::ring_provider()))
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_client_auth_cert(vec![client_id.cert.clone()], client_id.key.clone_key())
+            .unwrap();
     client_config.enable_early_data = true;
     let client_security =
         ClientSecurity::from_rustls_config(Arc::new(client_config), "localhost").unwrap();

@@ -3,6 +3,8 @@ name = "engine-core"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 description = "Native app lifecycle, stages, time and run control for the engine"
 
 [dependencies]

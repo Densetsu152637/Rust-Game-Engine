@@ -1,9 +1,10 @@
 [package]
 name = "engine-acoustics"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license = "MIT"
+license.workspace = true
+publish.workspace = true
 description = "Acoustic world, CPU geometric propagation, fitting and the propagation service"
 
 [dependencies]

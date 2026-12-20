@@ -3,6 +3,8 @@ name = "engine-water"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 description = "Surface water model: Gerstner wave sets, a Tessendorf FFT ocean (Phillips/JONSWAP), lakes, spline rivers with a flow field, surface/underwater queries, shoreline attenuation and buoyancy forces."
 
 [dependencies]

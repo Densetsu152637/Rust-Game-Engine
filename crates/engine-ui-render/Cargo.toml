@@ -3,6 +3,8 @@ name = "engine-ui-render"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 description = "GPU render features for the game UI: SDF text, depth-tested world panels and world text, and the colour-vision filter, as engine-render-pipeline features."
 
 [dependencies]

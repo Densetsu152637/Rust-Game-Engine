@@ -3,6 +3,8 @@ name = "engine-physics-render"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 description = "Render features that draw the physics debug view, cloth, soft bodies, particle fluids and destruction fragments through the render extension API."
 
 [dependencies]

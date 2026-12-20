@@ -3,6 +3,8 @@ name = "engine-render-post-effects"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 description = "Depth of field, motion blur, spatial AA and temporal resolve render features for the 3D pipeline."
 
 [dependencies]
