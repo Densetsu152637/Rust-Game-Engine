@@ -13,6 +13,10 @@
 //! never remove one. It cannot catch a path shadowed by a local item; the layer script's glob
 //! ban covers that.
 
+// Each `as _` import exists only to fail path resolution (E0432, not a lint) when a path is
+// dropped, so none is ever used and `unused_imports` would fire on every line.
+#![allow(unused_imports)]
+
 // Downstream item paths from the import scan.
 use engine_project::ActionFrame as _;
 use engine_project::Asset as _;
