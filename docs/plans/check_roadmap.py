@@ -9,7 +9,8 @@ Checks:
 - the node table header is exactly | ID | Status | Depends on | Owner | Paths | PR |;
 - statuses are pending, in progress, in review, done, blocked (with a reason) or owner-deferred;
 - the PR cell is filled for in progress, in review and done nodes; a done node names a PR
-  (#N), a merge SHA or "pre-rule";
+  (#N), a merge SHA or "pre-rule"; in review needs #N; in progress needs #N, or prints a
+  warning while it still says "draft to open"; a pending node has an empty PR cell;
 - every Depends-on ID is a node (not a group, not itself) and the graph is acyclic;
 - the Mermaid edges equal the table edges and the Mermaid classes match the statuses
   (done -> done, in progress -> active, in review -> review, blocked -> blocked,
@@ -18,6 +19,8 @@ Checks:
   bodies carry all seven fields and no body repeats status or edges;
 - groups (| Group | Status | Nodes | Note |) list existing nodes, are not node IDs, and
   are done exactly when all their nodes are done;
+- group Nodes cells and body Aliases lines are comma lists of backticked IDs (or "none"
+  for aliases); any other token is reported, never silently dropped;
 - aliases never equal a node ID, and an alias carried by several nodes is a group name.
 """
 
@@ -35,6 +38,9 @@ DONE_FIELDS = ("Objective", "Outcome")
 NO_DEPS = ("", "-", "—", "none")
 ID_RE = r"[a-z0-9][a-z0-9-]*"
 DONE_PR_RE = re.compile(r"#\d+|pre-rule|\b[0-9a-f]{7,40}\b")
+PR_NUMBER_RE = re.compile(r"#\d+")
+# Placeholder an in progress node may carry until root opens its draft PR (warning only).
+DRAFT_TO_OPEN = "draft to open"
 
 
 def cells_of(line):
@@ -52,6 +58,18 @@ def table_after(lines, header_prefix):
             break
         rows.append(cells_of(line))
     return cells_of(lines[start]), rows
+
+
+def backticked_ids(cell):
+    """Split a comma-separated cell into (IDs, rejected tokens); each entry must be `ID`."""
+    ids, bad = [], []
+    for tok in (t.strip() for t in cell.split(",")):
+        m = re.fullmatch(r"`(" + ID_RE + r")`", tok)
+        if m:
+            ids.append(m.group(1))
+        else:
+            bad.append(tok)
+    return ids, bad
 
 
 def base_status(status):
@@ -90,7 +108,10 @@ def parse(text):
         name = cells[0].strip("`")
         if name in groups:
             errors.append(f"duplicate group {name}")
-        groups[name] = {"status": cells[1], "members": re.findall(r"`(" + ID_RE + r")`", cells[2])}
+        members, bad = backticked_ids(cells[2])
+        for tok in bad:
+            errors.append(f"group {name}: member token {tok!r} is not a backticked ID")
+        groups[name] = {"status": cells[1], "members": members}
 
     bodies, body_order = {}, []
     parts = re.split(r"^(?=## )", text, flags=re.M)
@@ -106,7 +127,10 @@ def parse(text):
         if not m or m.group(1).strip().lower().startswith("none"):
             aliases[node_id] = []
             continue
-        aliases[node_id] = re.findall(r"`(" + ID_RE + r")`", m.group(1))
+        names, bad = backticked_ids(m.group(1))
+        for tok in bad:
+            errors.append(f"{node_id}: alias token {tok!r} is not a backticked ID")
+        aliases[node_id] = names
 
     block = re.search(r"```mermaid\n(.*?)```", text, re.S)
     edges, classes, duplicates = set(), {}, []
@@ -123,7 +147,7 @@ def parse(text):
                 if node_id in classes:
                     duplicates.append(node_id)
                 classes[node_id] = name
-    return {"errors": errors, "rows": rows, "groups": groups, "bodies": bodies,
+    return {"errors": errors, "warnings": [], "rows": rows, "groups": groups, "bodies": bodies,
             "body_order": body_order, "aliases": aliases, "edges": edges,
             "classes": classes, "duplicates": duplicates}
 
@@ -167,6 +191,7 @@ def check(text):
     rows, groups, bodies = plan["rows"], plan["groups"], plan["bodies"]
     errors = list(plan["errors"])
     errors += class_errors(rows, plan["classes"], plan["duplicates"])
+    warnings = plan["warnings"]
 
     for node_id, row in rows.items():
         status, pr = base_status(row["status"]), row["pr"]
@@ -178,6 +203,14 @@ def check(text):
             errors.append(f"{node_id}: status {status!r} needs the PR column filled")
         if status == "done" and pr and not DONE_PR_RE.search(pr):
             errors.append(f"{node_id}: done node PR {pr!r} names no PR, merge SHA or pre-rule")
+        if status == "pending" and pr:
+            errors.append(f"{node_id}: status 'pending' must have an empty PR cell, found {pr!r}")
+        if status in ("in progress", "in review") and pr and not PR_NUMBER_RE.search(pr):
+            if status == "in progress" and DRAFT_TO_OPEN in pr:
+                warnings.append(f"{node_id}: in progress without a PR number ({pr!r}); "
+                                "fill #N when its draft PR opens")
+            else:
+                errors.append(f"{node_id}: status {status!r} needs a PR number (#N), found {pr!r}")
         for dep in row["deps"]:
             if dep == node_id:
                 errors.append(f"{node_id}: depends on itself")
@@ -289,6 +322,8 @@ def main(path):
     for r in rows.values():
         counts[base_status(r["status"])] = counts.get(base_status(r["status"]), 0) + 1
     print("nodes:", len(rows), counts, "groups:", len(plan["groups"]))
+    for w in plan["warnings"]:
+        print("WARNING: " + w)
     if errors:
         print("ERRORS:")
         for e in errors:
@@ -335,6 +370,7 @@ def self_test(path):
     with_dep = next(n for n, r in rows.items() if r["deps"])
     dep = rows[with_dep]["deps"][0]
     open_group = next(g for g, v in groups.items() if v["status"] == "open")
+    done_group = next(g for g, v in groups.items() if v["status"] == "done")
     no_edge = next((a, b) for a in rows for b in rows
                    if a != b and (a, b) not in plan["edges"] and (b, a) not in plan["edges"])
     other_id = next(n for n in rows if n != pending)
@@ -372,8 +408,29 @@ def self_test(path):
                 text, count=1, flags=re.M | re.S),
          f"{pending}: alias {other_id} collides with a node ID"),
         ("bad header", text.replace("| Owner | Paths | PR |", "| Owner | Paths | Link |", 1), "node table columns"),
+        ("unbackticked open member in a done group",
+         re.sub(r"^(\| `" + re.escape(done_group) + r"` \| done \| [^|]*?)( \|)", r"\1, " + pending + r"\2",
+                text, count=1, flags=re.M),
+         f"group {done_group}: member token {pending!r} is not a backticked ID"),
+        ("unbackticked alias",
+         re.sub(r"(## Node " + re.escape(pending) + r":.*?)^- Aliases:.*$", r"\1- Aliases: `x-alias`, bare-alias",
+                text, count=1, flags=re.M | re.S),
+         f"{pending}: alias token 'bare-alias' is not a backticked ID"),
+        ("pending with a PR", set_cell(text, pending, "PR", "#99 (merged)"),
+         f"{pending}: status 'pending' must have an empty PR cell"),
+        ("in review without a PR number",
+         set_cell(set_cell(text, pending, "Status", "in review"), pending, "PR", "soon"),
+         f"{pending}: status 'in review' needs a PR number"),
+        ("in progress without a PR number",
+         set_cell(set_cell(text, pending, "Status", "in progress"), pending, "PR", "branch only"),
+         f"{pending}: status 'in progress' needs a PR number"),
     ]
     failed = []
+    placeholder = set_cell(set_cell(text, pending, "Status", "in progress"), pending, "PR",
+                           DRAFT_TO_OPEN + " (branch `x`)")
+    errs, mplan = check(placeholder)
+    if any("needs a PR number" in e for e in errs) or not any(pending in w for w in mplan["warnings"]):
+        failed.append("in progress placeholder: expected a warning and no PR-number error")
     for name, mutated, wanted in cases:
         if mutated == text:
             failed.append(f"{name}: mutation did not apply")
@@ -386,7 +443,8 @@ def self_test(path):
         for f in failed:
             print("  " + f)
         return 1
-    print(f"SELF-TEST OK: {len(cases)} injected defects are each reported")
+    print(f"SELF-TEST OK: {len(cases)} injected defects are each reported; "
+          "the in progress placeholder warns without an error")
     return 0
 
 

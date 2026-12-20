@@ -181,15 +181,15 @@ blocked (reason) | owner-deferred`.
 | ID | Status | Depends on | Owner | Paths | PR |
 | --- | --- | --- | --- | --- | --- |
 | std-foundations-leaves | in progress | std-errors-core | Claude root (implementer leaf) | `crates/engine-ecs/`, `crates/engine-log/`, `crates/engine-platform/`, `crates/engine-editor-settings/` | draft to open (branch `refactor/std-foundations-leaves`) |
-| std-foundations-graph | in progress | std-errors-core | Claude root (implementer leaf) | `crates/engine-graph/`, `crates/engine-material-graph/`, `crates/engine-editor-graph/`, `crates/engine-ai/src/blackboard.rs` (one `_` arm in `BbValue::from_json` only) | draft to open (branch `refactor/std-foundations-graph`) |
-| std-foundations-core | in progress | std-errors-core | Claude root (implementer leaf) | `crates/engine-core/`, `crates/engine/` (`src/lib.rs` deny marker and doctest), `docs/coding-standards.md` (crate procedure section; only this node edits it) | draft to open (branch `refactor/std-foundations-core`) |
+| std-foundations-graph | in progress | std-errors-core | Claude root (implementer leaf) | `crates/engine-graph/`, `crates/engine-material-graph/`, `crates/engine-editor-graph/`, `crates/engine-ai/src/blackboard.rs` (one `_` arm in `BbValue::from_json` only), `docs/ai-graphs.md` (graph-kind notes) | draft to open (branch `refactor/std-foundations-graph`) |
+| std-foundations-core | in progress | std-errors-core | Claude root (implementer leaf) | `crates/engine-core/`, `crates/engine/` (`src/lib.rs` deny marker and doctest), `docs/coding-standards.md` (crate procedure section; only this node edits that section) | draft to open (branch `refactor/std-foundations-core`) |
 | std-project-split-decision | pending | std-errors-core | unassigned (architect) | `docs/decisions/` (new decision record), `docs/architecture.md` (crate layout section) | |
-| std-project-split | pending | std-project-split-decision, std-foundations-core, acoustics-cathedral, thread-affinity | unassigned (lead; unrefined placeholder) | `crates/engine-project/`, new split crates, `Cargo.toml` `[workspace] members` | |
+| std-project-split | blocked (unrefined: replace with area PR nodes when std-project-split-decision merges) | std-project-split-decision, std-foundations-core, acoustics-cathedral, thread-affinity | unassigned (lead; unrefined placeholder) | `crates/engine-project/`, new split crates, `Cargo.toml` `[workspace] members` | |
 | std-render-pipeline-errors | pending | std-foundations-core | unassigned | `crates/engine-render-pipeline/` (`Cargo.toml`, new `src/error.rs`, `anyhow` call sites across `src/`) | |
 | std-render-pipeline-frame | pending | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/pipeline.rs` and its new submodules, `src/feature.rs` | |
 | std-render-pipeline-passes | pending | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/builtin/mesh.rs`, `src/lighting.rs`, `src/post/gpu.rs`, `src/particles/mod.rs` and their new submodules | |
 | std-render-shaders | pending | std-render-pipeline-passes | unassigned | `crates/engine-render-pipeline/src/wgsl/*.wgsl`, `src/sprite_lighting/*.wgsl`, `src/shader.rs`, inline WGSL in `src/particles/`, shader validation tests | |
-| std-render-pipeline-lints | pending | std-render-pipeline-frame, std-render-pipeline-passes | unassigned | `crates/engine-render-pipeline/` (docs, panics, `src/lib.rs` deny marker, remaining oversize files such as `atmosphere/`) | |
+| std-render-pipeline-lints | pending | std-render-pipeline-frame, std-render-pipeline-passes, std-render-shaders | unassigned | `crates/engine-render-pipeline/` (docs, panics, `src/lib.rs` deny marker, remaining oversize files such as `atmosphere/`) | |
 | std-render-base | pending | std-foundations-core | unassigned | `crates/engine-render/`, `crates/engine-render-wgpu/` | |
 | std-render-rt | pending | std-foundations-core | unassigned | `crates/engine-render-rt/` | |
 | std-render-post-hiz | pending | std-foundations-core | unassigned | `crates/engine-render-post-effects/`, `crates/engine-render-hiz/` | |
@@ -231,7 +231,7 @@ blocked (reason) | owner-deferred`.
 | std-perf-extraction-profile | pending | std-perf-render, std-project-split | unassigned | `benches/` in the crate that holds runtime extraction after the split, `Cargo.toml` `[profile.release]` | |
 | thread-affinity | in progress | pending-gate | Claude root (implementer leaf) | new crate `crates/engine-cpu/`, `Cargo.toml` (members, `[workspace.dependencies]` `bevy_tasks` line), `crates/engine-project/src/threading.rs` and the pool set-up in `crates/engine-project/src/runtime/`, the `threads` field in the project schema and player settings, `docs/threading.md` (new), `docs/project-format.md`, `docs/architecture.md`, `docs/README.md`, `docs/coding-standards.md` (unsafe crate list) | #20 (draft) |
 | simd-baseline | pending | thread-affinity, std-errors-core | unassigned (user decision: x86-64-v3 required) | `.cargo/config.toml` (x86_64 targets), `templates/game/.cargo/config.toml` (new), `crates/engine-cpu/` (CPU check and baseline guard test), `crates/engine-tooling/src/compiler/`, the engine CLI `main` and the `engine-desktop` runner entry (CPU check call), `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/ci/check-typed-result.sh`, `scripts/ci/rustflags.sh` (new), `docs/building.md`, `docs/platforms.md`, `docs/desktop-packaging.md`, `docs/threading.md` | |
-| macos-signing | blocked (no Apple Developer ID certificate or signing secrets; the user must provide them) | platform-closeout, simd-baseline | user (certificate), then unassigned | `.github/workflows/release.yml`, `crates/engine-tooling/src/packaging/macos.rs`, `docs/desktop-packaging.md`, `docs/steam.md` | |
+| macos-signing | blocked (no Apple Developer ID certificate or signing secrets; the user must provide them) | platform-closeout, simd-baseline, std-tooling | user (certificate), then unassigned | `.github/workflows/release.yml`, `crates/engine-tooling/src/packaging/macos.rs`, `docs/desktop-packaging.md`, `docs/steam.md` | |
 | hw-verification | pending | pending-gate, steam-input-workshop | user (devices, must be present), root records | `docs/hardware-verification.md` (new; the only file written) | |
 | editor-open-project | pending | std-editor, std-tooling, std-project-split | unassigned (optional) | `crates/engine-editor/src/portable/` (`launcher.rs` new), `crates/engine-editor/src/lib.rs`, `crates/engine-editor/Cargo.toml`, `crates/engine-tooling/src/cli/editor.rs`, the user-data accessor in the project crate's persistence module, `Cargo.toml` `[workspace.dependencies]` (`rfd`), `docs/editor.md`, `docs/portable-editor.md`, `docs/commands.md` | |
 | render-pipelining-baseline | pending | std-desktop-lints | unassigned (user priority) | `crates/engine-desktop/src/runner.rs` (per-frame timing instrumentation only), `docs/profiling.md`, `docs/decisions/` (render-pipelining design record) | |
@@ -240,17 +240,17 @@ blocked (reason) | owner-deferred`.
 | video-sprite-streams | pending | platform-services, std-project-split, std-render-pipeline-lints, std-audio-voice-video | unassigned | the project crate's video adapter and 2D sprite extraction, `crates/engine-render-pipeline/src/streams.rs` and the sprite path, `crates/engine-video/` (only for a 2D entry point), `docs/video.md` | |
 | dlss-fg-presentation | pending | render-pipelining-thread, std-dlss, render-round2 | unassigned | `crates/engine-dlss/` (frame-generation lifetime), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/pacing.rs`, `docs/dlss.md` | |
 | dlss-fg-context-params | pending | dlss-fg-presentation | unassigned | `crates/engine-dlss/` (FG-only context, evaluate parameters), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/renderer/hdr.rs`, `docs/dlss.md`, `docs/rendering-hdr-output.md` | |
-| dlss-linux-iq-validation | pending | dlss-fg-context-params | unassigned (needs user hardware) | `crates/engine-dlss/` (Linux runtime lookup), `crates/engine-tooling/src/packaging/` (FG runtime bundling), `crates/engine-desktop/tests/` (image-quality captures), `docs/dlss.md` | |
+| dlss-linux-iq-validation | pending | dlss-fg-context-params, std-tooling | unassigned (needs user hardware) | `crates/engine-dlss/` (Linux runtime lookup), `crates/engine-tooling/src/packaging/` (FG runtime bundling), `crates/engine-desktop/tests/` (image-quality captures), `docs/dlss.md` | |
 | dlss5-neural | blocked (no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24) | dlss-linux-iq-validation | user (access) | `crates/engine-dlss/` | |
 | fx-atmosphere-luts | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split, render-round2 | unassigned | `crates/engine-render-pipeline/src/atmosphere/`, atmosphere WGSL in `src/wgsl/`, `crates/engine-desktop/src/renderer/atmosphere.rs`, `docs/rendering-atmosphere.md` | |
-| fx-atmosphere-integration | pending | fx-atmosphere-luts | unassigned | `crates/engine-render-pipeline/src/atmosphere/`, `src/lighting.rs`, `src/lights.rs`, IBL/probe inputs, the transparent pass, `crates/engine-desktop/src/renderer/atmosphere.rs`, `docs/rendering-atmosphere.md` | |
+| fx-atmosphere-integration | pending | fx-atmosphere-luts | unassigned | `crates/engine-render-pipeline/src/atmosphere/`, `src/lighting.rs`, `src/lights.rs`, `src/wgsl/lighting.wgsl` (ambient, IBL and reflection terms), `src/builtin/mesh.rs` (transparent pass), `crates/engine-desktop/src/renderer/atmosphere.rs`, `docs/rendering-atmosphere.md` | |
 | fx-fog-froxel | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split, render-round2 | unassigned | `crates/engine-render-pipeline/src/fog/`, fog WGSL in `src/wgsl/`, `crates/engine-desktop/src/renderer/fog.rs`, `docs/rendering-fog.md` | |
-| fx-fog-volumes-transparency | pending | fx-fog-froxel, fx-atmosphere-integration | unassigned | `crates/engine-render-pipeline/src/fog/`, the transparent pass and water-surface shading, the project crate's fog-volume component and extraction, `crates/engine-desktop/src/renderer/fog.rs`, `docs/rendering-fog.md` | |
-| fx-clouds-lighting | pending | fx-atmosphere-luts | unassigned | `crates/engine-render-pipeline/src/clouds/`, shadow/lighting inputs for ground cloud shadows, `crates/engine-desktop/src/renderer/clouds.rs`, `docs/rendering-clouds.md` | |
+| fx-fog-volumes-transparency | pending | fx-fog-froxel, fx-atmosphere-integration, std-render-world | unassigned | `crates/engine-render-pipeline/src/fog/`, `src/builtin/mesh.rs` (transparent pass), `crates/engine-world-render/src/water/` (water-surface and underwater shading), the project crate's fog-volume component and extraction, `crates/engine-desktop/src/renderer/fog.rs`, `docs/rendering-fog.md` | |
+| fx-clouds-lighting | pending | fx-atmosphere-luts, fx-atmosphere-integration | unassigned | `crates/engine-render-pipeline/src/clouds/`, `src/wgsl/clouds.wgsl`, `src/shadows.rs` and `src/wgsl/shadow.wgsl` (ground cloud shadows), `src/wgsl/lighting.wgsl` (cloud-shadow term), `crates/engine-desktop/src/renderer/clouds.rs`, `docs/rendering-clouds.md` | |
 | fx-clouds-temporal-weather | pending | fx-clouds-lighting | unassigned | `crates/engine-render-pipeline/src/clouds/`, the project crate's weather authoring, `crates/engine-desktop/src/renderer/clouds.rs`, `docs/rendering-clouds.md` | |
 | fx-particles-gpu-pools | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split, render-round2 | unassigned | `crates/engine-render-pipeline/src/particles/`, the project crate's `particles.rs` and `runtime/render3d.rs`, `crates/engine-desktop/src/renderer/particles.rs`, `docs/rendering-particles.md` | |
 | fx-particles-shading | pending | fx-particles-gpu-pools | unassigned | `crates/engine-render-pipeline/src/particles/`, the project crate's `particles.rs` (texture and lighting authoring), `crates/engine-desktop/src/renderer/particles.rs`, `docs/rendering-particles.md` | |
-| fx-decals-material-response | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split, render-round2 | unassigned | `crates/engine-render-pipeline/src/decals/`, the forward material target (normal/roughness attachment or decal pre-pass), `crates/engine-desktop/src/renderer/decals.rs`, `docs/rendering-decals.md` | |
+| fx-decals-material-response | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split, render-round2, fx-fog-volumes-transparency | unassigned | `crates/engine-render-pipeline/src/decals/`, `src/wgsl/decals.wgsl`, `src/targets.rs` (normal/roughness attachment for the pre-pass option), `src/builtin/mesh.rs` and `src/wgsl/mesh.wgsl` (forward-shading option), `crates/engine-desktop/src/renderer/decals.rs`, `docs/rendering-decals.md` | |
 | standards-batch-0 | done | none | Claude root | `Cargo.toml`, `crates/*/Cargo.toml`, `deny.toml`, `.github/workflows/ci.yml`, `docs/coding-standards.md`, `docs/testing.md` | #15 (merged `bb113e2`) |
 | std-errors-core | done | standards-batch-0 | Claude root | `crates/engine-core/`, `Cargo.toml` `[workspace.dependencies]` (`thiserror`) and `[workspace.lints.rust]` (check-cfg `engine_typed_result`), `scripts/ci/check-typed-result.sh`, `scripts/ci/check-anyhow-reexport.sh`, the typed-result job in `.github/workflows/ci.yml`, `docs/coding-standards.md` (Errors section) | #19 (merged `6e9859b`) |
 | acoustics-cathedral | done | advanced-engine, standards-batch-0 | Claude root (implementer leaf, fix round) | `crates/engine-audio`, `crates/engine-acoustics`, `crates/engine-acoustics-gpu`, `crates/engine-project/src/acoustics*`, `crates/engine-project/tests/acoustics.rs`, `crates/engine-mcp/{src/tools,tests}/acoustics.rs`, `docs/acoustics.md`, `docs/mcp.md`, `docs/spatial-audio-design.md` | #18 (merged `ce268cc`) |
@@ -292,8 +292,8 @@ Recorded exceptions to refactors first: `thread-affinity` (asked for directly) w
 (only a new test file and a docs table), which now depends on it.
 
 Hotfix outside the graph: PR #22 (`fix/rustix-1.1.6`, a `Cargo.lock` pin) is not a
-roadmap node. If it merges before PR #20, `thread-affinity` drops its duplicate rustix
-pin commit `3b62dc9`.
+roadmap node; it merged as `9297540`, so `thread-affinity` drops its duplicate rustix pin
+commit `3b62dc9` when it rebases.
 
 Housekeeping done 2026-12-20: 34 local branches whose work was on `main` (merged or
 patch-equal) were deleted; kept `codex/ai-scripting` (2 unique commits, superseded V0
@@ -318,7 +318,7 @@ links to them still resolve; member nodes carry the old ID as an alias.
 | `std-perf` | open | `std-perf-render`, `std-perf-extraction-profile` | Old node `std-perf` (audit batch 4). |
 | `render-pipelining` | open | `render-pipelining-baseline`, `render-pipelining-core-split`, `render-pipelining-thread` | User priority (2026-12-20). Baseline and core-split run in parallel; thread joins them. See [the group intro](#render-pipelining-group-intro). |
 | `dlss-completion` | open | `dlss-fg-presentation`, `dlss-fg-context-params`, `dlss-linux-iq-validation`, `dlss5-neural` | Old coarse node `dlss-completion`: a serial chain on `engine-dlss` and the desktop DLSS paths. Ray Reconstruction is unrefined (see [unrefined items](#unrefined-roadmap-items)). Every RTX 5080 result is a local run with the user present. |
-| `render-effects-followups` | open | `fx-atmosphere-luts`, `fx-atmosphere-integration`, `fx-fog-froxel`, `fx-fog-volumes-transparency`, `fx-clouds-lighting`, `fx-clouds-temporal-weather`, `fx-particles-gpu-pools`, `fx-particles-shading`, `fx-decals-material-response` | Old coarse node re-planned one effect at a time, as its acceptance text asked; large effects split into two serial PRs. Chains: atmosphere -> clouds (shared transmittance LUT), fog (its second PR after atmosphere integration: shared transparent pass), particles, decals. Every node carries both old checks: per-effect GPU readback tests in `gpu_*` style, and no performance claim without a `std-perf` benchmark. |
+| `render-effects-followups` | open | `fx-atmosphere-luts`, `fx-atmosphere-integration`, `fx-fog-froxel`, `fx-fog-volumes-transparency`, `fx-clouds-lighting`, `fx-clouds-temporal-weather`, `fx-particles-gpu-pools`, `fx-particles-shading`, `fx-decals-material-response` | Old coarse node re-planned one effect at a time, as its acceptance text asked; large effects split into two serial PRs. Chains: atmosphere LUTs -> atmosphere integration -> clouds (transmittance LUT, `src/wgsl/lighting.wgsl`); fog froxel -> fog volumes (after atmosphere integration: shared transparent pass `src/builtin/mesh.rs`) -> decals (forward-shading option writes the same `mesh.rs`); particles on their own. Every node carries both old checks: per-effect GPU readback tests in `gpu_*` style, and no performance claim without a `std-perf` benchmark. |
 | `platform-shipping` | open | `platform-closeout`, `simd-baseline`, `macos-signing`, `hw-verification` | Ship readiness: docs close-out (done), the x86-64-v3 baseline, macOS signing (blocked on a certificate), user-present hardware checks. |
 | `acoustics` | done | `acoustics-cathedral`, `acoustics-sweep` | PRs #18 and #21. |
 | `pre-rule-history` | done | `expansion-baseline`, `advanced-engine`, `parity-wave`, `world-suite`, `ai-gameplay-scripting`, `audio-anim-editor`, `platform-services`, `render-round2`, `pending-gate`, `engine-facade`, `ci-all-platforms`, `platform-runtime`, `packaging-release`, `steam-core`, `steam-net-lobbies`, `steam-input-workshop`, `steam-packaging`, `runtime-perf` | Work done before the node-per-PR rule, kept as done nodes (several merges or PRs each) so edges and handoff references resolve. Bodies are condensed; merge SHAs and PRs are kept. |
@@ -344,7 +344,8 @@ can follow zero or several fixed ticks. The design is settled in
 
 Not nodes: no PR, no edges, outside the PR-size check until split into PR nodes.
 `std-project-split` is also unrefined, but stays a placeholder node under its old ID
-because many nodes depend on it (see its body).
+because many nodes depend on it (see its body); its status is blocked (unrefined) so the
+ready set never offers it as a PR.
 
 ### dlss-ray-reconstruction
 
@@ -439,14 +440,13 @@ graph TD
   audio-anim-editor --> pending-gate
   platform-services --> pending-gate
   render-round2 --> pending-gate
-  std-render-pipeline-frame --> std-render-pipeline-lints
-  std-render-pipeline-passes --> std-render-pipeline-lints
   std-render-pipeline-passes --> std-render-shaders
   pending-gate --> engine-facade
   pending-gate --> runtime-perf
   pending-gate --> thread-affinity
-  std-render-pipeline-lints --> std-perf-render
-  std-render-post-hiz --> std-perf-render
+  std-render-pipeline-frame --> std-render-pipeline-lints
+  std-render-pipeline-passes --> std-render-pipeline-lints
+  std-render-shaders --> std-render-pipeline-lints
   engine-facade --> ci-all-platforms
   engine-facade --> steam-core
   thread-affinity --> simd-baseline
@@ -455,6 +455,8 @@ graph TD
   std-foundations-core --> std-project-split
   acoustics-cathedral --> std-project-split
   thread-affinity --> std-project-split
+  std-render-pipeline-lints --> std-perf-render
+  std-render-post-hiz --> std-perf-render
   ci-all-platforms --> platform-runtime
   steam-core --> steam-input-workshop
   steam-core --> steam-net-lobbies
@@ -466,12 +468,12 @@ graph TD
   std-foundations-graph --> std-mcp-split
   std-project-split --> std-mcp-split
   acoustics-cathedral --> std-mcp-split
-  std-perf-render --> std-perf-extraction-profile
-  std-project-split --> std-perf-extraction-profile
   platform-services --> video-sprite-streams
   std-project-split --> video-sprite-streams
   std-render-pipeline-lints --> video-sprite-streams
   std-audio-voice-video --> video-sprite-streams
+  std-perf-render --> std-perf-extraction-profile
+  std-project-split --> std-perf-extraction-profile
   platform-runtime --> packaging-release
   pending-gate --> hw-verification
   steam-input-workshop --> hw-verification
@@ -501,6 +503,7 @@ graph TD
   std-project-split --> editor-open-project
   platform-closeout --> macos-signing
   simd-baseline --> macos-signing
+  std-tooling --> macos-signing
   render-pipelining-baseline --> render-pipelining-thread
   render-pipelining-core-split --> render-pipelining-thread
   std-render-pipeline-lints --> render-pipelining-thread
@@ -514,11 +517,6 @@ graph TD
   std-render-shaders --> fx-atmosphere-luts
   std-project-split --> fx-atmosphere-luts
   render-round2 --> fx-atmosphere-luts
-  render-pipelining-thread --> fx-decals-material-response
-  std-render-pipeline-lints --> fx-decals-material-response
-  std-render-shaders --> fx-decals-material-response
-  std-project-split --> fx-decals-material-response
-  render-round2 --> fx-decals-material-response
   render-pipelining-thread --> fx-fog-froxel
   std-render-pipeline-lints --> fx-fog-froxel
   std-render-shaders --> fx-fog-froxel
@@ -572,13 +570,22 @@ graph TD
   std-dlss --> std-errors-contract
   dlss-fg-presentation --> dlss-fg-context-params
   fx-atmosphere-luts --> fx-atmosphere-integration
-  fx-atmosphere-luts --> fx-clouds-lighting
   fx-particles-gpu-pools --> fx-particles-shading
   dlss-fg-context-params --> dlss-linux-iq-validation
+  std-tooling --> dlss-linux-iq-validation
+  fx-atmosphere-luts --> fx-clouds-lighting
+  fx-atmosphere-integration --> fx-clouds-lighting
   fx-fog-froxel --> fx-fog-volumes-transparency
   fx-atmosphere-integration --> fx-fog-volumes-transparency
-  fx-clouds-lighting --> fx-clouds-temporal-weather
+  std-render-world --> fx-fog-volumes-transparency
   dlss-linux-iq-validation --> dlss5-neural
+  fx-clouds-lighting --> fx-clouds-temporal-weather
+  render-pipelining-thread --> fx-decals-material-response
+  std-render-pipeline-lints --> fx-decals-material-response
+  std-render-shaders --> fx-decals-material-response
+  std-project-split --> fx-decals-material-response
+  render-round2 --> fx-decals-material-response
+  fx-fog-volumes-transparency --> fx-decals-material-response
   classDef done fill:#d4edda,stroke:#2e7d32
   classDef active fill:#fff3cd,stroke:#b8860b
   classDef review fill:#d1ecf1,stroke:#0c5460
@@ -586,7 +593,7 @@ graph TD
   classDef deferred fill:#e2e3e5,stroke:#6c757d
   class expansion-baseline,standards-batch-0,advanced-engine,world-suite,std-errors-core,acoustics-cathedral,parity-wave,acoustics-sweep,ai-gameplay-scripting,audio-anim-editor,render-round2,platform-services,pending-gate,engine-facade,runtime-perf,ci-all-platforms,steam-core,platform-runtime,steam-input-workshop,steam-net-lobbies,packaging-release,steam-packaging,platform-closeout done
   class std-foundations-core,std-foundations-graph,std-foundations-leaves,thread-affinity active
-  class macos-signing,dlss5-neural blocked
+  class std-project-split,macos-signing,dlss5-neural blocked
 ```
 
 Snapshot (non-authoritative, computed from the table on 2026-12-20 by
@@ -597,14 +604,18 @@ Snapshot (non-authoritative, computed from the table on 2026-12-20 by
 - In progress: `std-foundations-leaves`, `std-foundations-graph`, `std-foundations-core`
   (draft PRs to open from their branches), `thread-affinity` (PR #20, draft). Nearly
   every other standards node waits only on `std-foundations-core`.
-- Blocked: `macos-signing` (Apple certificate), `dlss5-neural` (no SDK).
-- Critical path (longest chain of open nodes, 11): `thread-affinity` ->
-  `std-project-split` -> `std-desktop-errors` -> `std-desktop-rt-runner-split` ->
+- Blocked: `macos-signing` (Apple certificate), `dlss5-neural` (no SDK),
+  `std-project-split` (unrefined; replaced by area PR nodes once
+  `std-project-split-decision` merges).
+- Critical path (longest chain of open nodes, 11; several chains tie): `thread-affinity`
+  -> `std-project-split` -> `std-desktop-errors` -> `std-desktop-rt-runner-split` ->
   `std-desktop-lints` -> `render-pipelining-baseline` -> `render-pipelining-thread` ->
+  `fx-atmosphere-luts` -> `fx-atmosphere-integration` -> `fx-fog-volumes-transparency`
+  -> `fx-decals-material-response`. The DLSS chain (`render-pipelining-thread` ->
   `dlss-fg-presentation` -> `dlss-fg-context-params` -> `dlss-linux-iq-validation` ->
-  `dlss5-neural` (blocked). An equally long chain starts at `std-project-split-decision`.
-  `std-project-split` is still one unrefined placeholder, so the real path is longer by
-  its area nodes.
+  `dlss5-neural`, blocked) is equally long, and equally long chains start at
+  `std-project-split-decision`. `std-project-split` is still one unrefined placeholder,
+  so the real path is longer by its area nodes.
 
 ## Open node bodies
 
@@ -700,8 +711,12 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   procedure document; `render-pipelining-core-split` and `std-errors-contract` depend on
   it because they write `crates/engine-core/`. Soft merge-order preference (not an
   edge): land after leaves and graph so the procedure records their lessons.
+  `thread-affinity` also edits `docs/coding-standards.md`, but only the audited unsafe
+  FFI crate list; this node adds the separate procedure section. The sections are
+  disjoint, so there is no edge: whichever of the two merges second rebases over the
+  other.
 - Acceptance checks: the procedure is a section of `docs/coding-standards.md` (only this
-  node edits it); procedure steps 2-6 pass for `engine-core` and `engine`;
+  node edits that section); procedure steps 2-6 pass for `engine-core` and `engine`;
   `cargo test -p engine-core -p engine --locked`; `cargo test --doc -p engine-core
   --locked` runs the `EngineApp` doctests; `bash scripts/ci/check-typed-result.sh`
   passes; `cargo clippy --workspace --all-targets --locked -- -D warnings`; PR CI green.
@@ -740,9 +755,10 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Objective: carry out the decision of `std-project-split-decision` and apply the
   [standards procedure](#standards-procedure) to the resulting crates (audit batch 2,
   F2c). Unrefined: roadmap-scale (about 15,000 changed lines); it stays a placeholder node
-  under its old ID so every outside edge stays valid, and is replaced by area PR nodes
-  (aliased `std-project-split`, with the group of the same name) once the decision
-  merges; then dependents are rewired to the last area nodes that own their paths.
+  under its old ID so every outside edge stays valid, kept out of the ready set until
+  refined, and is replaced by area PR nodes (aliased `std-project-split`, with the group
+  of the same name) once the decision merges; then dependents are rewired to the last
+  area nodes that own their paths.
 - Checklist:
   - [ ] replace this node with area PR nodes from the decision (root, plan update);
   - [ ] each area node: move modules, error enum per crate, procedure steps 1-6;
@@ -832,7 +848,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   - [ ] a naga validation test per composed module.
 - Aliases: `std-render`
 - Edge notes: `std-render-pipeline-passes` owns `particles/mod.rs` (inline `pcg`) and
-  `lighting.rs`, so this node follows it.
+  `lighting.rs`, so this node follows it. `std-render-pipeline-lints` follows this node
+  (it lints the whole crate, including `src/shader.rs` and the WGSL this node moves).
 - Acceptance checks: naga validation tests pass for each composed shader module;
   `rg -c "fn engine_light_contribution" crates/engine-render-pipeline/src` finds one
   definition; `cargo test -p engine-render-pipeline --locked`; GPU suite on the RTX 5080
@@ -852,6 +869,9 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   - [ ] crate-root deny marker.
 - Aliases: `std-render`
 - Edge notes: `clippy::too_many_lines` needs the frame and pass splits merged first.
+  `std-render-shaders` writes `src/shader.rs` and inline WGSL in `src/particles/`, files
+  this node owns, so it follows that node too; outside dependents of this node therefore
+  also wait for the WGSL deduplication.
 - Acceptance checks: procedure steps 1-6 all pass for `engine-render-pipeline`;
   `cargo test --doc -p engine-render-pipeline --locked`;
   `cargo test -p engine-render-pipeline --locked`; `bash scripts/ci/check-typed-result.sh`
@@ -870,7 +890,9 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Aliases: `std-render`
 - Edge notes: `std-foundations-core` supplies the procedure.
 - Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p engine-render
-  -p engine-render-wgpu --locked`; their GPU suites recorded.
+  -p engine-render-wgpu --locked`; GPU suites pass with `cargo test -p engine-render -p
+  engine-render-wgpu --locked -- --include-ignored --test-threads=1` on the RTX 5080
+  (local run, recorded).
 - Outcome: pending.
 - Handoff notes: none.
 
@@ -897,7 +919,9 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Aliases: `std-render`
 - Edge notes: `std-foundations-core` supplies the procedure.
 - Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p
-  engine-render-post-effects -p engine-render-hiz --locked`; GPU suites recorded.
+  engine-render-post-effects -p engine-render-hiz --locked`; GPU suites pass with `cargo
+  test -p engine-render-post-effects -p engine-render-hiz --locked -- --include-ignored
+  --test-threads=1` on the RTX 5080 (local run, recorded).
 - Outcome: pending.
 - Handoff notes: none.
 
@@ -911,7 +935,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Edge notes: `std-foundations-core` supplies the procedure (`Stage`/`AppState`
   `#[non_exhaustive]` is visible here).
 - Acceptance checks: procedure steps 1-6; `cargo test -p engine-world-render --locked`;
-  GPU suite recorded.
+  GPU suites pass with `cargo test -p engine-world-render --locked -- --include-ignored
+  --test-threads=1` on the RTX 5080 (local run, recorded).
 - Outcome: pending.
 - Handoff notes: none.
 
@@ -927,7 +952,9 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   dev-depends on `engine-desktop`, so its typed check stays `--lib` only (as
   `std-errors-core` specifies); no edge to the desktop nodes.
 - Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p
-  engine-ui-render -p engine-physics-render --locked`; GPU suites recorded.
+  engine-ui-render -p engine-physics-render --locked`; GPU suites pass with `cargo test
+  -p engine-ui-render -p engine-physics-render --locked -- --include-ignored
+  --test-threads=1` on the RTX 5080 (local run, recorded).
 - Outcome: pending.
 - Handoff notes: none.
 
@@ -1573,14 +1600,17 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   - [ ] frame-time benchmark run and table recorded (pending);
   - [ ] node text, PR #20 description and `docs/threading.md` reconciled with the
     branch's `auto` semantics, and the user's confirmation recorded;
-  - [ ] rebase over `main` (drop `3b62dc9` if hotfix #22 merged first).
+  - [ ] rebase over `main`, dropping `3b62dc9` (hotfix #22 merged as `9297540`).
 - Aliases: none
 - Edge notes: `pending-gate` supplies the runtime and settings it hooks into. Recorded
   exception to refactors-first: the user asked for this directly on 2026-12-20; it
   writes no file a running node owns (`engine-core` is untouched). `std-project-split`,
   `std-desktop-errors`, `std-tooling`, `simd-baseline` and `render-pipelining-thread`
   depend on it because they write `crates/engine-project/`, the desktop runner entry,
-  `crates/engine-cpu/` or the render-thread placement.
+  `crates/engine-cpu/` or the render-thread placement. It edits only the audited unsafe
+  FFI crate list in `docs/coding-standards.md`, while `std-foundations-core` adds the
+  separate procedure section to the same file: disjoint sections, no edge, and whichever
+  merges second rebases over the other.
 - Acceptance checks: `cargo test -p engine-cpu` covers mode resolution on recorded
   topologies (hybrid 8P+16E with SMT on P only, homogeneous SMT, no SMT, more than 64
   logical cores, single core, 2 cores without SMT, 1P+4E, AMD dual-CCD X3D 8+8 with
@@ -1701,7 +1731,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   - [ ] docs in `docs/desktop-packaging.md` and `docs/steam.md`.
 - Aliases: none
 - Edge notes: consumes the finished Steam doc from `platform-closeout` (same file);
-  starts after `simd-baseline`, which writes `release.yml` (x86_64 rustflags).
+  starts after `simd-baseline`, which writes `release.yml` (x86_64 rustflags), and after
+  `std-tooling`, which owns `crates/engine-tooling/` (`src/packaging/macos.rs`).
 - Acceptance checks: a `workflow_dispatch` release run with the secrets passes
   `codesign --verify --deep --strict`, `spctl -a -vv` (accepted, Developer ID) and
   `xcrun stapler validate` for both variants.
@@ -1942,7 +1973,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   - [ ] image-quality capture set.
 - Aliases: `dlss-completion`
 - Edge notes: the same `engine-dlss` paths and the finished FG parameters from
-  `dlss-fg-context-params`.
+  `dlss-fg-context-params`; `std-tooling` owns `crates/engine-tooling/`, where the Linux
+  FG runtime bundling goes (`src/packaging/`).
 - Acceptance checks: packaging tests pass in CI; hardware evidence on the RTX 5080
   (Linux FG run and image-quality set) recorded with the user present; unsupported
   errors elsewhere.
@@ -1999,8 +2031,9 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Acceptance checks: a GPU readback test for each item; no performance claim without a
   `std-perf` benchmark.
 - Outcome: pending.
-- Handoff notes: `fx-fog-volumes-transparency` follows because both write the transparent
-  pass.
+- Handoff notes: `fx-fog-volumes-transparency` and then `fx-decals-material-response`
+  follow because they also write the transparent pass (`src/builtin/mesh.rs`);
+  `fx-clouds-lighting` follows because it also writes `src/wgsl/lighting.wgsl`.
 
 ## Node fx-fog-froxel: froxel fog with shadowed in-scatter
 
@@ -2013,8 +2046,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   - [ ] multiple lights; noise octaves.
 - Aliases: `render-effects-followups`
 - Edge notes: the same upstream edges as the other effect chain roots (see
-  `fx-atmosphere-luts`); runs in parallel with the atmosphere, particles and decals
-  chains (no overlapping paths).
+  `fx-atmosphere-luts`); runs in parallel with the atmosphere and particles
+  chains (no overlapping paths); `fx-decals-material-response` comes after this chain.
 - Acceptance checks: GPU readback tests (a shadowed in-scatter shaft visible behind an
   occluder, multi-light contribution); no performance claim without a `std-perf`
   benchmark.
@@ -2028,11 +2061,14 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   distance only. About 900 lines.
 - Checklist:
   - [ ] fog-volume component and extraction in the project crate;
-  - [ ] fog in the transparent pass and water-surface shading;
+  - [ ] fog in the transparent pass (`src/builtin/mesh.rs`) and in water-surface and
+    underwater shading (`crates/engine-world-render/src/water/`);
   - [ ] full-path reflection fog.
 - Aliases: `render-effects-followups`
 - Edge notes: builds on the froxel grid from `fx-fog-froxel` (same fog module);
-  `fx-atmosphere-integration` writes the transparent pass first (same path).
+  `fx-atmosphere-integration` writes the transparent pass first (same path);
+  `std-render-world` owns `crates/engine-world-render/`, whose `src/water/` shaders this
+  node changes.
 - Acceptance checks: a GPU readback test for each item; no performance claim without a
   `std-perf` benchmark.
 - Outcome: pending.
@@ -2050,7 +2086,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Aliases: `render-effects-followups`
 - Edge notes: sun transmittance consumes the transmittance LUT from `fx-atmosphere-luts`;
   the upstream render-pipelining, render-pipeline and project-split edges are reached
-  through it.
+  through it. `fx-atmosphere-integration` writes `src/wgsl/lighting.wgsl` first (same
+  path: the ground cloud-shadow term goes into it).
 - Acceptance checks: GPU readback tests (ground shadow under a cloud, curvature at the
   horizon); no performance claim without a `std-perf` benchmark.
 - Outcome: pending.
@@ -2120,8 +2157,10 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   - [ ] implement the chosen target and decal response.
 - Aliases: `render-effects-followups`
 - Edge notes: the same upstream edges as the other effect chain roots (see
-  `fx-atmosphere-luts`). It writes the shared forward targets, which no other effect
-  node writes, so it has no edges to them.
+  `fx-atmosphere-luts`). It writes `src/targets.rs` (no other effect node does) and, for
+  the forward-shading option, `src/builtin/mesh.rs`, which `fx-atmosphere-integration`
+  and `fx-fog-volumes-transparency` write first; it follows the last of them,
+  `fx-fog-volumes-transparency`.
 - Acceptance checks: a GPU readback test showing changed normal and roughness response
   under a decal; no performance claim without a `std-perf` benchmark.
 - Outcome: pending.
