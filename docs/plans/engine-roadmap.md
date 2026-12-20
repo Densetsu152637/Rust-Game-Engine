@@ -877,8 +877,16 @@ test is refactored with the crate.
     to the P cores; IO and async-compute restricted to the E cores (to the P set when
     there are fewer than 2 E cores). Unequal L3 domains (AMD X3D): the larger-cache
     domain plays the P role. Equal multiple L3 domains: compute stays in one domain
-    when it has at least 6 physical cores. The start-up (main) thread joins the
-    compute set. The resolved plan is logged;
+    when it has at least 6 physical cores (else the whole machine, IO and async
+    unpinned). Every pool has at least 1 thread; a P set (or larger-cache domain)
+    under 4 physical cores counts as uniform; on hybrids IO = max(1, E/2) and
+    async-compute = max(1, E - IO); elsewhere IO and async keep bevy's sizing. The
+    start-up (main) thread joins the compute set on Windows only (CPU Sets are not
+    inherited; on Linux `sched_setaffinity` would leak into later dedicated threads).
+    Any detection error, or L3 sizes unknown or equal within 10%, falls back to the
+    uniform rule on `available_parallelism`. macOS takes P/E counts from sysctl
+    `hw.perflevel0/1.physicalcpu` and applies QoS classes only. The resolved plan and
+    any fallback are logged;
   - `all`: every logical core, no pinning (the behaviour before this node);
   - `count(n)`: n worker threads, each pinned to a distinct logical core picked at
     random from the allowed set (seed logged);
@@ -917,14 +925,19 @@ test is refactored with the crate.
   encode that they start after it, since it writes their crates.
 - Acceptance checks: `cargo test -p engine-cpu` covers mode resolution on recorded
   topologies (hybrid 8P+16E with SMT on P only, homogeneous SMT, no SMT, more than 64
-  logical cores, single core, AMD dual-CCD X3D 8+8 with SMT, ordinary dual-CCD 8+8)
+  logical cores, single core, 2 cores without SMT, 1P+4E, AMD dual-CCD X3D 8+8 with
+  SMT, ordinary dual-CCD 8+8, 2x4-core equal L3, a VM without L3 data, Apple 4P+4E)
   through a pure function from (mode, topology, allowed
   set) to a pool plan (thread count and per-thread core list), never the global pools;
   an ignored host test in its own test binary builds the global pools, pins a thread
-  per mode and reads the affinity back (Windows and Linux); a test covers the
+  per mode and reads the restriction back (Windows: `GetThreadSelectedCpuSets` for set
+  modes, affinity for pinned modes; Linux: the affinity mask), and asserts that a thread
+  spawned after set-up keeps the process mask; a test covers the
   already-initialised mismatch warning; `cargo tree -i bevy_tasks --workspace --locked`
-  lists one version; a frame-time benchmark (own binary, a fresh process per mode)
-  reports mean and 1%-low frame times per mode on the host; `docs/threading.md`
+  lists one version; a frame-time benchmark (own binary, a fresh process per mode; a
+  parallel ECS workload of 100k entities and 4 parallel systems, 200 warm-up then 2000
+  measured frames) records the mean and 1%-low table per mode in `docs/threading.md`
+  and in this node's outcome; `docs/threading.md`
   documents modes, `auto` per architecture, fallbacks, the per-process scope and the
   restart rule;
   workspace clippy `-D warnings`, fmt-check and `cargo deny --locked check` pass.
