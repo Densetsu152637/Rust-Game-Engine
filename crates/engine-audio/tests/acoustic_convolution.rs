@@ -5,8 +5,8 @@ mod acoustic_util;
 
 use acoustic_util::*;
 use engine_audio::acoustic::{
-    AcousticPublisher, CONVOLUTION_BLOCK, ConvolutionKernel, ReverbRenderer, SpatialRenderer,
-    StereoImpulseResponse,
+    AcousticPublisher, BANDS, CONVOLUTION_BLOCK, ConvolutionKernel, ReverbRenderer,
+    SpatialRenderer, StereoImpulseResponse,
 };
 use engine_audio::{AudioEngine, VoiceHandle};
 
@@ -31,7 +31,7 @@ fn publish_listener_kernel(
 ) {
     p.publish(|frame| {
         let mut v = engine_audio::acoustic::VoicePropagation::new(voice);
-        v.direct = [0.0; 4];
+        v.direct = [0.0; BANDS];
         frame.voices.push(v);
         frame.listener_kernel = Some(k);
         Ok(())
@@ -126,7 +126,7 @@ fn hero_voice_uses_its_own_kernel() {
     publisher
         .publish(|frame| {
             let mut v = engine_audio::acoustic::VoicePropagation::new(voice);
-            v.direct = [0.0; 4];
+            v.direct = [0.0; BANDS];
             v.kernel = Some(kernel(vec![0.5], vec![-0.5]));
             frame.voices.push(v);
             Ok(())

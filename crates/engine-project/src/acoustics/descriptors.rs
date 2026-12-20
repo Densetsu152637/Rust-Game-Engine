@@ -1,6 +1,7 @@
 //! Catalog descriptors for the acoustic and audio components. The schema subset
 //! of the component catalog has no nullable types, so optional properties are
 //! simply absent when unset.
+use super::audio_components::{AudioEmitter, AudioListener};
 use super::components::*;
 use crate::ComponentDescriptor;
 use serde_json::{Value, json};
@@ -20,8 +21,15 @@ fn text(max: u64, description: &str) -> Value {
 fn choice(values: &[&str], description: &str) -> Value {
     json!({"type":"string","enum":values,"description":description})
 }
+/// Band array schema. The catalog schema language has no `oneOf`, so the
+/// length range is 4..=8 and the description states the exact rule (8 values,
+/// or the legacy 4); deserialisation rejects any other length.
 fn bands(min: f64, max: f64, description: &str) -> Value {
-    json!({"type":"array","items":{"type":"number","minimum":min,"maximum":max},"minItems":4,"maxItems":4,"description":description})
+    let description = format!(
+        "{description} Exactly {} or 4 values; 5 to 7 are rejected.",
+        engine_acoustics::BANDS
+    );
+    json!({"type":"array","items":{"type":"number","minimum":min,"maximum":max},"minItems":4,"maxItems":engine_acoustics::BANDS,"description":description})
 }
 fn object(properties: Value, description: &str) -> Value {
     json!({"type":"object","properties":properties,"additionalProperties":false,"description":description})
@@ -69,12 +77,12 @@ fn environment_schema() -> Value {
                 "enabled": boolean("false disables air absorption."),
                 "temperature_c": number(-20.0, 50.0, "ISO 9613-1 temperature."),
                 "humidity_percent": number(0.0, 100.0, "ISO 9613-1 relative humidity."),
-                "absorption_db_per_m": bands(0.0, 10.0, "Explicit per-band dB/m (125, 500, 2000, 8000 Hz); overrides the estimate.")
+                "absorption_db_per_m": bands(0.0, 10.0, "Explicit per-band dB/m, 8 octave bands 63 Hz to 8 kHz (4 values for 125, 500, 2000, 8000 Hz are also accepted and interpolated); overrides the estimate.")
             }), "Air absorption."),
             "quality": object(json!({
                 "occlusion_rays": integer(0, 256, "Rays per occlusion test."),
                 "reflection_order": integer(0, 3, "Image-source order (at most 3 on CPU)."),
-                "max_reflections": integer(0, 16, "Strongest reflection taps kept per source."),
+                "max_reflections": integer(0, engine_audio::acoustic::MAX_REFLECTION_TAPS as u64, "Strongest reflection taps kept per source (default 8; each tap costs about 2 ms per second of audio per 32 binaural voices)."),
                 "er_rays": integer(0, 4096, "Rays used to find reflecting planes."),
                 "reverb_rays": integer(64, 1_048_576, "Reverb rays per update (cpu backend: at most 65536)."),
                 "max_bounces": integer(1, 256, "Bounces per ray."),
@@ -82,7 +90,9 @@ fn environment_schema() -> Value {
                 "histogram_bin_ms": number(0.5, 10.0, "Histogram bin width."),
                 "late_start_ms": number(10.0, 500.0, "Late field starts here."),
                 "receiver_radius_m": number(0.1, 10.0, "Receiver sphere radius."),
-                "time_budget_ms": number(0.5, 100.0, "Per-update time budget in threaded mode.")
+                "time_budget_ms": number(0.5, 100.0, "Per-update time budget in threaded mode."),
+                "diffraction": boolean("Bend occluded direct sound around edges (low frequencies reach further into the shadow)."),
+                "diffraction_max_detour_m": number(0.1, 100.0, "Longest detour around an edge that is considered, in metres.")
             }), "Propagation quality and cost."),
             "seed": integer(0, u64::MAX >> 11, "Deterministic tracing seed."),
             "geometry": object(json!({
@@ -133,7 +143,7 @@ pub fn descriptors() -> Vec<ComponentDescriptor> {
             object(
                 json!({
                     "preset": choice(&Preset::NAMES, "Published material row; each row cites its source in engine-acoustics."),
-                    "absorption": bands(0.0, 1.0, "Per-band energy absorption override (125, 500, 2000, 8000 Hz)."),
+                    "absorption": bands(0.0, 1.0, "Per-band energy absorption override, 8 octave bands 63 Hz to 8 kHz (4 values for 125, 500, 2000, 8000 Hz are also accepted and interpolated)."),
                     "scattering": number(0.0, 1.0, "Scattering coefficient override."),
                     "transmission": bands(0.0, 1.0, "Per-band transmission override; must not exceed absorption.")
                 }),

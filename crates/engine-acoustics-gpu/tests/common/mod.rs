@@ -8,7 +8,7 @@ use engine_acoustics::{
 
 pub const IDENTITY: Affine3 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 /// Reference absorption of section 8.
-pub const REFERENCE_ALPHA: BandGains = [0.05, 0.1, 0.2, 0.4];
+pub const REFERENCE_ALPHA: BandGains = engine_acoustics::reference::SHOEBOX_ABSORPTION;
 
 pub fn translation(x: f32, y: f32, z: f32) -> Affine3 {
     [1.0, 0.0, 0.0, x, 0.0, 1.0, 0.0, y, 0.0, 0.0, 1.0, z]
@@ -74,10 +74,10 @@ pub fn shoebox_world(absorption: BandGains, scattering: f32, k: u32) -> Acoustic
 pub fn l_room_world() -> (AcousticWorld, InstanceId) {
     let mut b = AcousticWorldBuilder::new(WorldLimits::default());
     let walls = b
-        .add_material(material([0.05, 0.1, 0.2, 0.3], 0.5))
+        .add_material(material([0.05, 0.05, 0.08, 0.1, 0.15, 0.2, 0.25, 0.3], 0.5))
         .expect("material");
     let panel_material = b
-        .add_material(material([0.1, 0.2, 0.3, 0.5], 0.3))
+        .add_material(material([0.1, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5], 0.3))
         .expect("material");
     let h = 3.0;
     // Footprint corners counter-clockwise.

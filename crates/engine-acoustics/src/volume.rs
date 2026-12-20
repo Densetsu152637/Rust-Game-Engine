@@ -4,8 +4,8 @@
 use crate::math::{self, Vec3};
 use crate::world::{AcousticWorld, AcousticWorldBuilder, invalid, limit};
 use crate::{
-    AcousticMesh, AcousticVolume, Affine3, BandGains, InstanceId, MaterialId, Result, VolumeKind,
-    VolumeShape,
+    AcousticMesh, AcousticVolume, Affine3, BANDS, BandGains, InstanceId, MaterialId, Result,
+    VolumeKind, VolumeShape,
 };
 
 /// Face order of box volumes and of `VolumeKind::Room::open_faces` bits.
@@ -25,7 +25,7 @@ pub struct RoomInfo {
     pub instance: InstanceId,
     pub half_extents: [f32; 3],
     pub volume_m3: f32,
-    /// `(area, absorption)` per face; open faces absorb fully (`[1; 4]`).
+    /// `(area, absorption)` per face; open faces absorb fully (`[1; BANDS]`).
     pub surfaces: Vec<(f32, BandGains)>,
     pub open_area_m2: f32,
 }
@@ -35,7 +35,7 @@ impl RoomInfo {
         let h = seed.half_extents;
         let absorption = world
             .material(seed.material)
-            .map_or([1.0; 4], |m| m.absorption);
+            .map_or([1.0; BANDS], |m| m.absorption);
         let mut surfaces = Vec::with_capacity(6);
         let mut open = 0.0;
         for (face, (u, v)) in face_axes().iter().enumerate() {
@@ -44,7 +44,7 @@ impl RoomInfo {
             let area = math::length(math::cross(eu, ev));
             if seed.open_faces & (1 << face) != 0 {
                 open += area;
-                surfaces.push((area, [1.0; 4]));
+                surfaces.push((area, [1.0; BANDS]));
             } else {
                 surfaces.push((area, absorption));
             }

@@ -1,19 +1,10 @@
 //! Atmospheric absorption from ISO 9613-1:1993, equations (1) to (5).
 
-use crate::acoustic::BANDS;
+use crate::acoustic::{BANDS, EXACT_MIDBANDS_HZ};
 use crate::{AudioError, Result};
 
 /// Decibels per neper (20 / ln 10).
 pub(crate) const DB_PER_NEPER: f64 = 8.685_889_638_065_037;
-
-/// Exact base-ten midband frequencies (ISO 266) of the nominal band centres
-/// 125 / 500 / 2000 / 8000 Hz, as ISO 9613 prescribes for octave bands.
-pub(crate) const EXACT_MIDBANDS_HZ: [f64; BANDS] = [
-    125.892_541_179_416_7,
-    501.187_233_627_272_3,
-    1_995.262_314_968_88,
-    7_943.282_347_242_815,
-];
 
 /// Pure-tone attenuation coefficient in dB/m.
 pub(crate) fn alpha_db_per_m(
@@ -79,21 +70,21 @@ pub fn db_per_m_to_np_per_m(db_per_m: [f32; BANDS]) -> [f32; BANDS] {
 mod tests {
     use super::*;
 
-    /// ISO 9613-2:1996 Table 2 (dB/km) at 125, 500, 2000 and 8000 Hz.
-    const TABLE: [(f32, f32, [f64; 4]); 6] = [
-        (10.0, 70.0, [0.4, 1.9, 9.7, 117.0]),
-        (20.0, 70.0, [0.3, 2.8, 9.0, 76.6]),
-        (30.0, 70.0, [0.3, 3.1, 12.7, 59.3]),
-        (15.0, 20.0, [0.6, 2.7, 28.2, 202.0]),
-        (15.0, 50.0, [0.5, 2.2, 10.8, 129.0]),
-        (15.0, 80.0, [0.3, 2.4, 8.3, 82.8]),
+    /// ISO 9613-2:1996 Table 2 (dB/km) at the octave bands 63 Hz to 8 kHz.
+    const TABLE: [(f32, f32, [f64; BANDS]); 6] = [
+        (10.0, 70.0, [0.1, 0.4, 1.0, 1.9, 3.7, 9.7, 32.8, 117.0]),
+        (20.0, 70.0, [0.1, 0.3, 1.1, 2.8, 5.0, 9.0, 22.9, 76.6]),
+        (30.0, 70.0, [0.1, 0.3, 1.0, 3.1, 7.4, 12.7, 23.1, 59.3]),
+        (15.0, 20.0, [0.3, 0.6, 1.2, 2.7, 8.2, 28.2, 88.8, 202.0]),
+        (15.0, 50.0, [0.1, 0.5, 1.2, 2.2, 4.2, 10.8, 36.2, 129.0]),
+        (15.0, 80.0, [0.1, 0.3, 1.1, 2.4, 4.1, 8.3, 23.7, 82.8]),
     ];
 
     #[test]
     fn matches_the_published_table() {
         for (t, h, row) in TABLE {
             let np = iso9613_air_np_per_m(t, h, 101.325).unwrap();
-            for b in 0..4 {
+            for b in 0..BANDS {
                 let db_km = f64::from(np[b]) * DB_PER_NEPER * 1000.0;
                 // The table rounds to 0.1 dB/km or three significant figures.
                 let tol = (row[b] * 0.01).max(0.06);
@@ -110,7 +101,7 @@ mod tests {
     fn rejects_out_of_range_air() {
         assert!(iso9613_air_np_per_m(80.0, 50.0, 101.325).is_err());
         assert!(iso9613_air_np_per_m(20.0, f32::NAN, 101.325).is_err());
-        let np = db_per_m_to_np_per_m([DB_PER_NEPER as f32; 4]);
+        let np = db_per_m_to_np_per_m([DB_PER_NEPER as f32; BANDS]);
         assert!(np.iter().all(|v| (v - 1.0).abs() < 1e-6));
     }
 }

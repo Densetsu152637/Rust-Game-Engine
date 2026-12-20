@@ -6,9 +6,13 @@
 // accumulated with integer atomics as 64-bit fixed point (two u32 words with
 // carry), so the sums do not depend on scheduling order and the histogram is
 // deterministic for a fixed seed.
+//
+// Per-band quantities are `array<vec4<f32>, BAND_VECS>`: BANDS =
+// 4 * BAND_VECS bands, lowest band first. BAND_VECS is prepended by
+// kernel::shader_source from engine_acoustics::BANDS.
 
 struct Settings {
-    air: vec4<f32>,
+    air: array<vec4<f32>, BAND_VECS>,
     bin_s: f32,
     bins: u32,
     speed_of_sound: f32,
@@ -51,8 +55,8 @@ struct Instance {
 }
 
 struct Material {
-    reflect: vec4<f32>,
-    transmission: vec4<f32>,
+    reflect: array<vec4<f32>, BAND_VECS>,
+    transmission: array<vec4<f32>, BAND_VECS>,
     scattering: f32,
     _pad0: f32,
     _pad1: f32,
@@ -90,13 +94,13 @@ const HIT_ABORTED: u32 = 2u;
 @group(0) @binding(6) var<storage, read_write> job_stats: array<atomic<u32>>;
 @group(0) @binding(8) var<storage, read_write> probe: array<ProbeSlot>;
 
-const STATS_WORDS: u32 = 16u;
+const STATS_WORDS: u32 = 8u + 8u * BAND_VECS;
 const STAT_ABORTED: u32 = 0u;
 const STAT_FLAGS: u32 = 1u;
 const STAT_SEGMENTS: u32 = 2u;       // lo, hi: all traced segments
 const STAT_FREE_PATHS: u32 = 4u;     // lo, hi: segments between two reflections
 const STAT_FREE_LENGTH: u32 = 6u;    // lo, hi: their summed length, LENGTH_SCALE per metre
-const STAT_ESCAPED: u32 = 8u;        // 4 x (lo, hi): escaped energy per band
+const STAT_ESCAPED: u32 = 8u;        // BANDS x (lo, hi): escaped energy per band
 const FLAG_SATURATED: u32 = 1u;
 const FLAG_NONFINITE: u32 = 2u;
 
@@ -199,20 +203,24 @@ fn add_count(job_index: u32, word: u32, n: u32) {
     }
 }
 
-fn deposit_energy(job_index: u32, bin: u32, energy: vec4<f32>) {
-    if not_finite(energy) || any(abs(energy) > vec4<f32>(1e30)) {
-        flag(job_index, FLAG_NONFINITE);
-        return;
-    }
-    let base = ((job_index * settings.bins + bin) * 4u) * 2u;
-    for (var b = 0u; b < 4u; b += 1u) {
-        let v = energy[b] * ENERGY_SCALE_HI;
-        if v >= 4294967295.0 {
-            flag(job_index, FLAG_SATURATED);
-            continue;
+fn deposit_energy(job_index: u32, bin: u32, energy: array<vec4<f32>, BAND_VECS>) {
+    for (var k = 0u; k < BAND_VECS; k += 1u) {
+        if not_finite(energy[k]) || any(abs(energy[k]) > vec4<f32>(1e30)) {
+            flag(job_index, FLAG_NONFINITE);
+            return;
         }
-        if v > 0.0 {
-            add_hi_checked(job_index, base + b * 2u, v);
+    }
+    let base = ((job_index * settings.bins + bin) * 4u * BAND_VECS) * 2u;
+    for (var k = 0u; k < BAND_VECS; k += 1u) {
+        for (var b = 0u; b < 4u; b += 1u) {
+            let v = energy[k][b] * ENERGY_SCALE_HI;
+            if v >= 4294967295.0 {
+                flag(job_index, FLAG_SATURATED);
+                continue;
+            }
+            if v > 0.0 {
+                add_hi_checked(job_index, base + (4u * k + b) * 2u, v);
+            }
         }
     }
 }
@@ -254,7 +262,7 @@ fn material_of(hit: Hit) -> Material {
 // Deposits the part of segment [p, p + d * len] inside the receiver sphere.
 // Mirrors engine_acoustics::trace_cpu (sphere_chord and the receiver deposit):
 // e * exp(-2 m t_mid) * 4 pi l / V_rcv / rays into bin floor((path + t_mid) / c / bin_s).
-fn receive(job_index: u32, job: Job, p: vec3<f32>, d: vec3<f32>, len: f32, travelled: f32, energy: vec4<f32>) {
+fn receive(job_index: u32, job: Job, p: vec3<f32>, d: vec3<f32>, len: f32, travelled: f32, energy: array<vec4<f32>, BAND_VECS>) {
     let r = job.receiver.w;
     let oc = p - job.receiver.xyz;
     let b = dot(d, oc);
@@ -276,10 +284,13 @@ fn receive(job_index: u32, job: Job, p: vec3<f32>, d: vec3<f32>, len: f32, trave
         return;
     }
     let t_mid = t0 + 0.5 * inside;
-    let attenuated = energy * exp(-2.0 * settings.air * t_mid);
     // 4 pi l / V_rcv with V_rcv = 4/3 pi r^3, per ray.
     let weight = 3.0 * inside / (r * r * r) / f32(job.rays);
-    deposit_energy(job_index, u32(bin_f), attenuated * weight);
+    var deposit: array<vec4<f32>, BAND_VECS>;
+    for (var k = 0u; k < BAND_VECS; k += 1u) {
+        deposit[k] = energy[k] * exp(-2.0 * settings.air[k] * t_mid) * weight;
+    }
+    deposit_energy(job_index, u32(bin_f), deposit);
 }
 
 @compute @workgroup_size(64)
@@ -300,7 +311,10 @@ fn trace_energy(@builtin(global_invocation_id) gid: vec3<u32>) {
     var dir = sample_sphere(&state);
     var pos = job.emitter.xyz;
     let inv_rays = 1.0 / f32(job.rays);
-    var energy = vec4<f32>(1.0);
+    var energy: array<vec4<f32>, BAND_VECS>;
+    for (var k = 0u; k < BAND_VECS; k += 1u) {
+        energy[k] = vec4<f32>(1.0);
+    }
     var travelled = 0.0;
     var bounces = 0u;
     var segments = 0u;
@@ -319,8 +333,10 @@ fn trace_energy(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         if hit.kind == HIT_MISS {
             let escaped_base = job_index * STATS_WORDS + STAT_ESCAPED;
-            for (var b = 0u; b < 4u; b += 1u) {
-                add_stat_fixed(escaped_base + b * 2u, energy[b] * inv_rays * ENERGY_SCALE_HI);
+            for (var k = 0u; k < BAND_VECS; k += 1u) {
+                for (var b = 0u; b < 4u; b += 1u) {
+                    add_stat_fixed(escaped_base + (4u * k + b) * 2u, energy[k][b] * inv_rays * ENERGY_SCALE_HI);
+                }
             }
             break;
         }
@@ -330,8 +346,13 @@ fn trace_energy(@builtin(global_invocation_id) gid: vec3<u32>) {
         }
         travelled += hit.t;
         let m = material_of(hit);
-        energy = energy * (exp(-2.0 * settings.air * hit.t) * m.reflect);
-        if bounces >= job.max_bounces || max(max(energy.x, energy.y), max(energy.z, energy.w)) < MIN_ENERGY {
+        var strongest = 0.0;
+        for (var k = 0u; k < BAND_VECS; k += 1u) {
+            let e = energy[k] * (exp(-2.0 * settings.air[k] * hit.t) * m.reflect[k]);
+            energy[k] = e;
+            strongest = max(strongest, max(max(e.x, e.y), max(e.z, e.w)));
+        }
+        if bounces >= job.max_bounces || strongest < MIN_ENERGY {
             break;
         }
         bounces += 1u;

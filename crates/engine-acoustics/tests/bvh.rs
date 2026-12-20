@@ -203,7 +203,7 @@ fn builds_are_deterministic_and_layouts_follow_the_conventions() {
     for t in v.triangles {
         assert_eq!(t.v0[3].to_bits(), 0, "material index in v0.w bits");
     }
-    assert_eq!(v.materials[0].reflect, [0.9; 4]);
+    assert_eq!(v.materials[0].reflect, [0.9; BANDS]);
     for inst in v.instances {
         assert_eq!(inst.node_offset, 0, "every instance shares mesh 0");
     }

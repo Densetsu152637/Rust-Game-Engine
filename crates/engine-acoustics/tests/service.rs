@@ -440,7 +440,7 @@ fn cpu_preference_never_initializes_gpu_backends() {
 fn requests_are_validated_before_queueing() {
     let (mut service, _audio) = sync_service(BackendPreference::Cpu, Vec::new());
     let mut bad = request(&[], 1024);
-    bad.settings.max_reflections = 17;
+    bad.settings.max_reflections = 65;
     assert_eq!(
         service.submit(bad).unwrap_err().code,
         "acoustics.request.invalid"

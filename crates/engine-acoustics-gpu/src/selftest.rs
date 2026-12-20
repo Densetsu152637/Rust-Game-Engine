@@ -9,7 +9,7 @@ use crate::kernel::{self, Kernel, ProbeSlot, QueueGuard};
 use crate::scene::{FlatScene, leaf_over};
 use crate::upload::GpuScene;
 use engine_acoustics::gpu_layout::{BvhNode, GpuInstance, GpuMaterial, GpuTriangle};
-use engine_acoustics::{BackendError, EnergyJob, TraceSettings};
+use engine_acoustics::{BANDS, BackendError, EnergyJob, TraceSettings};
 use std::time::Duration;
 
 /// Measured self-test values (kept for status and test output).
@@ -173,8 +173,8 @@ fn shoebox_scene() -> FlatScene {
         // Lossless, fully diffuse walls: the free paths sample the room's mean
         // chord 4V/S.
         GpuMaterial {
-            reflect: [1.0; 4],
-            transmission: [0.0; 4],
+            reflect: [1.0; BANDS],
+            transmission: [0.0; BANDS],
             scattering: 1.0,
             _pad: [0.0; 3],
         },
@@ -296,7 +296,7 @@ pub(crate) fn run(
         bin_s: 0.001,
         bins: 1000,
         speed_of_sound: 343.0,
-        air_np_per_m: [0.0; 4],
+        air_np_per_m: [0.0; BANDS],
     };
     let job = EnergyJob {
         emitter: [3.1, 2.2, 4.3],
