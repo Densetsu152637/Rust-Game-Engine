@@ -6,18 +6,26 @@
 //! pools from it. [`resolve`] is the pure part, testable on recorded topologies.
 //! Modes, fallbacks and per-OS behaviour are documented in `docs/threading.md`.
 
+mod adaptive;
 mod auto;
 mod detect;
 mod explicit;
 mod mode;
+mod os_thread;
+mod parking;
 mod pin;
 mod plan;
 mod pools;
+mod registry;
 mod rng;
 mod topology;
 #[cfg(windows)]
 mod windows_ffi;
 
+pub use adaptive::{
+    AdaptiveConfig, AdaptiveStatus, IDEAL_CPU_ENV, PARKING_ENV, Profile, adaptive_status,
+    frame_tick, suspend_adaptive,
+};
 pub use detect::{DetectError, detect_topology, process_allowed_set};
 pub use mode::{AffinityMode, ParseModeError};
 pub use pin::{
@@ -39,7 +47,9 @@ pub struct StartupReport {
     pub pools: PoolReport,
 }
 
-/// Detect the host, resolve `mode`, log the plan and build the task pools.
+/// Detect the host, resolve `mode`, log the plan and build the task pools; for
+/// hybrid `auto`, also start (or resume) the adaptive controller with
+/// [`AdaptiveConfig::from_env`], which the frame loop drives with [`frame_tick`].
 /// Call it on the thread doing runtime start-up, before the first schedule runs.
 /// Idempotent per process (see [`init_task_pools`]); never fails: a detection
 /// error falls back to the uniform rule on `available_parallelism` (logged).
@@ -60,5 +70,8 @@ pub fn start_up(mode: AffinityMode) -> StartupReport {
         }
     }
     let pools = init_task_pools(&plan);
+    if let Some(adaptive) = &plan.adaptive {
+        adaptive::start(adaptive, AdaptiveConfig::from_env());
+    }
     StartupReport { plan, pools }
 }

@@ -9,6 +9,7 @@ use crate::{
     mode::AffinityMode,
     pin::{apply_pin, apply_qos},
     plan::{Pin, PoolPlan, ThreadPlan},
+    registry::{PoolKind, Registry},
 };
 use bevy_tasks::{AsyncComputeTaskPool, ComputeTaskPool, IoTaskPool, TaskPool, TaskPoolBuilder};
 use std::sync::{
@@ -108,6 +109,7 @@ fn build(name: &'static str, planned: &PoolPlan) -> TaskPool {
         .num_threads(planned.threads())
         .thread_name(label.clone())
         .on_thread_spawn(move || {
+            Registry::global().register_current(PoolKind::from_label(name));
             let index = next.fetch_add(1, Ordering::Relaxed) % pins.len();
             if let Some(qos) = qos {
                 apply_qos(qos);

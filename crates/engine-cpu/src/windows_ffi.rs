@@ -1,18 +1,155 @@
 //! The audited FFI of `engine-cpu` (docs/coding-standards.md, Unsafe code): the
 //! process affinity mask, the calling thread's group affinity and its selected CPU
-//! Sets. `gdt-cpus` covers topology and pinning but exposes none of these reliably
-//! (its thread-affinity read fails with `STATUS_INFO_LENGTH_MISMATCH` on Windows 11).
+//! Sets, and [`ThreadHandle`], a real thread handle the adaptive controller uses to
+//! restrict, hint and time pool threads from another thread. `gdt-cpus` covers
+//! topology and pinning but exposes none of these reliably (its thread-affinity read
+//! fails with `STATUS_INFO_LENGTH_MISMATCH` on Windows 11) and only for the caller.
 #![allow(unsafe_code)]
 
 use crate::topology::CoreSet;
-use std::io;
-use windows_sys::Win32::System::{
-    SystemInformation::{GROUP_AFFINITY, GetSystemCpuSetInformation, SYSTEM_CPU_SET_INFORMATION},
-    Threading::{
-        GetCurrentProcess, GetCurrentThread, GetProcessAffinityMask, GetProcessGroupAffinity,
-        GetThreadGroupAffinity, GetThreadSelectedCpuSets,
+use std::{io, time::Duration};
+use windows_sys::Win32::{
+    Foundation::{CloseHandle, DUPLICATE_SAME_ACCESS, DuplicateHandle, FILETIME, HANDLE},
+    System::{
+        Kernel::PROCESSOR_NUMBER,
+        SystemInformation::{
+            GROUP_AFFINITY, GetSystemCpuSetInformation, SYSTEM_CPU_SET_INFORMATION,
+        },
+        Threading::{
+            GetCurrentProcess, GetCurrentThread, GetProcessAffinityMask, GetProcessGroupAffinity,
+            GetThreadGroupAffinity, GetThreadSelectedCpuSets, GetThreadTimes,
+            SetThreadGroupAffinity, SetThreadIdealProcessorEx, SetThreadSelectedCpuSets,
+        },
     },
 };
+
+/// An owned real handle to one thread (duplicated from the thread's pseudo-handle),
+/// valid from any thread until dropped; it keeps the thread object, not the thread,
+/// alive, so calls on an exited thread fail cleanly or report its final times.
+pub(crate) struct ThreadHandle(HANDLE);
+
+// SAFETY: the value is a process-wide kernel handle, not a pointer to memory; the
+// Win32 thread calls made through it are thread-safe, and it is closed once on drop.
+unsafe impl Send for ThreadHandle {}
+// SAFETY: as for Send; every method takes `&self` and only passes the handle to the OS.
+unsafe impl Sync for ThreadHandle {}
+
+impl ThreadHandle {
+    /// A real handle to the calling thread.
+    pub(crate) fn current() -> io::Result<Self> {
+        let mut handle: HANDLE = std::ptr::null_mut();
+        // SAFETY: the current process and thread pseudo-handles are always valid and
+        // need no close; `handle` is a writable out-pointer; DUPLICATE_SAME_ACCESS
+        // ignores the access argument.
+        let ok = unsafe {
+            DuplicateHandle(
+                GetCurrentProcess(),
+                GetCurrentThread(),
+                GetCurrentProcess(),
+                &mut handle,
+                0,
+                0,
+                DUPLICATE_SAME_ACCESS,
+            )
+        };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Self(handle))
+    }
+
+    /// Kernel plus user CPU time the thread has used.
+    pub(crate) fn cpu_time(&self) -> io::Result<Duration> {
+        let zero = FILETIME {
+            dwLowDateTime: 0,
+            dwHighDateTime: 0,
+        };
+        let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+        // SAFETY: `self.0` is an open thread handle; the four out-pointers are
+        // valid, writable FILETIME locals.
+        let ok =
+            unsafe { GetThreadTimes(self.0, &mut created, &mut exited, &mut kernel, &mut user) };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let ticks =
+            |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+        // FILETIME counts 100 ns intervals.
+        Ok(Duration::from_nanos(
+            (ticks(kernel) + ticks(user)).saturating_mul(100),
+        ))
+    }
+
+    /// Select these CPU Set ids for the thread; an empty slice clears the selection.
+    pub(crate) fn select_cpu_sets(&self, ids: &[u32]) -> io::Result<()> {
+        let pointer = if ids.is_empty() {
+            std::ptr::null()
+        } else {
+            ids.as_ptr()
+        };
+        let count = u32::try_from(ids.len()).map_err(|_| io::ErrorKind::InvalidInput)?;
+        // SAFETY: `self.0` is an open thread handle; `pointer` is null with count 0,
+        // or points to `count` readable u32 ids.
+        let ok = unsafe { SetThreadSelectedCpuSets(self.0, pointer, count) };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    /// Hard affinity: the logical CPUs `mask` of processor `group`.
+    pub(crate) fn set_group_affinity(&self, group: u16, mask: usize) -> io::Result<()> {
+        let affinity = GROUP_AFFINITY {
+            Mask: mask,
+            Group: group,
+            Reserved: [0; 3],
+        };
+        // SAFETY: `self.0` is an open thread handle; `affinity` is a valid
+        // GROUP_AFFINITY; a null previous-affinity pointer is allowed.
+        let ok = unsafe { SetThreadGroupAffinity(self.0, &affinity, std::ptr::null_mut()) };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+
+    /// Scheduling hint: prefer logical CPU `id` (OS id: group * 64 + index).
+    pub(crate) fn set_ideal_processor(&self, id: usize) -> io::Result<()> {
+        let number = PROCESSOR_NUMBER {
+            Group: u16::try_from(id / 64).map_err(|_| io::ErrorKind::InvalidInput)?,
+            Number: (id % 64) as u8,
+            Reserved: 0,
+        };
+        // SAFETY: `self.0` is an open thread handle; `number` is a valid
+        // PROCESSOR_NUMBER; a null previous-processor pointer is allowed.
+        let ok = unsafe { SetThreadIdealProcessorEx(self.0, &number, std::ptr::null_mut()) };
+        if ok == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+}
+
+impl Drop for ThreadHandle {
+    fn drop(&mut self) {
+        // SAFETY: `self.0` came from DuplicateHandle and is closed exactly once, here.
+        unsafe { CloseHandle(self.0) };
+    }
+}
+
+/// The CPU Set ids of the logical CPUs in `set` (CPUs without one are skipped).
+pub(crate) fn cpu_set_ids(set: &CoreSet) -> io::Result<Vec<u32>> {
+    let map = cpu_set_map()?;
+    Ok(set
+        .ids()
+        .iter()
+        .filter_map(|cpu| {
+            map.iter()
+                .find(|(_, os)| os == cpu)
+                .map(|&(set_id, _)| set_id)
+        })
+        .collect())
+}
 
 /// The process's allowed logical CPUs, or `None` when the process spans several
 /// processor groups (its affinity is then every CPU of those groups).

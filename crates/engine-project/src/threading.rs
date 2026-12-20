@@ -2,10 +2,13 @@
 //! `threading.affinity`), the player's override (settings key
 //! [`PLAYER_SETTING_KEY`]) and the start-up call every host passes through
 //! ([`crate::Runtime::start`]). Changes apply at the next start (restart).
+//! Hybrid `auto` adapts at run time: every tick drives the controller
+//! ([`frame_tick`]) and publishes its state as [`ThreadAffinityStatus`].
 //! See `docs/threading.md`.
 
 use crate::{Error, Result, persistence::PersistenceStore, schema::ThreadingManifest};
-pub use engine_cpu::AffinityMode;
+use bevy_ecs::prelude::{Resource, World};
+pub use engine_cpu::{AdaptiveStatus, AffinityMode};
 use engine_cpu::{CoreSet, StartupReport, ThreadPlan, Topology};
 use serde_json::{Map, Value};
 
@@ -110,6 +113,21 @@ pub(crate) fn start_up(
         }
     });
     engine_cpu::start_up(effective_affinity(project, settings.as_ref()))
+}
+
+/// The adaptive thread-affinity controller's state (profile, switches, parked
+/// workers), refreshed by every tick; absent unless hybrid `auto` is running.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct ThreadAffinityStatus(pub AdaptiveStatus);
+
+/// Drive the adaptive controller for one frame and publish its state when it changed.
+pub(crate) fn frame_tick(world: &mut World) {
+    engine_cpu::frame_tick();
+    if let Some(status) = engine_cpu::adaptive_status()
+        && world.get_resource::<ThreadAffinityStatus>().map(|s| s.0) != Some(status)
+    {
+        world.insert_resource(ThreadAffinityStatus(status));
+    }
 }
 
 #[cfg(test)]

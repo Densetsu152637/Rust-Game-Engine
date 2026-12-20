@@ -328,6 +328,7 @@ impl Runtime {
             let _ = self.stop();
             return Err(error);
         }
+        crate::threading::frame_tick(self.app.world_mut());
         let result = self.tick_inner(dt, input);
         if result.is_err() {
             let _ = self.stop();
@@ -496,6 +497,9 @@ impl Runtime {
             self.app.world_mut().despawn(entity);
         }
         crate::acoustics::shutdown(self.app.world_mut());
+        // Back to the throughput profile with every parked worker released; the
+        // next start resumes adapting.
+        engine_cpu::suspend_adaptive();
         if let Err(e) = crate::audio::shutdown(self.app.world_mut())
             && error.is_none()
         {

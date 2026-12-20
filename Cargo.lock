@@ -1617,6 +1617,7 @@ dependencies = [
  "bevy_ecs",
  "bevy_tasks",
  "gdt-cpus",
+ "rustix 1.1.5",
  "serde",
  "serde_json",
  "tracing",

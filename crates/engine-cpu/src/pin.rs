@@ -93,6 +93,14 @@ pub fn restrict_current_thread(set: &CoreSet) -> Result<Mechanism, PinError> {
 ///
 /// Fails when the set is empty, the OS rejects it, or there is no affinity (macOS).
 pub fn restrict_current_thread_hard(set: &CoreSet) -> Result<Mechanism, PinError> {
+    let (_, within) = largest_group(set);
+    gdt_cpus::set_thread_affinity(&mask(&within)).map_err(PinError::from_gdt)?;
+    Ok(hard_mechanism())
+}
+
+/// The host processor group holding most of `set` (lowest on a tie) and the part of
+/// `set` inside it; hard affinity on Windows is single-group.
+pub(crate) fn largest_group(set: &CoreSet) -> (usize, CoreSet) {
     let platform = Platform::host();
     let mut counts = std::collections::BTreeMap::<usize, usize>::new();
     for &id in set.ids() {
@@ -108,8 +116,7 @@ pub fn restrict_current_thread_hard(set: &CoreSet) -> Result<Mechanism, PinError
             .copied()
             .filter(|&id| platform.group_of(id) == group),
     );
-    gdt_cpus::set_thread_affinity(&mask(&within)).map_err(PinError::from_gdt)?;
-    Ok(hard_mechanism())
+    (group, within)
 }
 
 fn hard_mechanism() -> Mechanism {
