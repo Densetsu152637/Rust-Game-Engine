@@ -12,7 +12,8 @@ Git history (last revision `bf2a9da`).
 Each goal is true or false; the named check decides it.
 
 1. **Roadmap integrity.** The node table is acyclic, every Depends-on ID exists, every
-   node has exactly one body and the Mermaid edges equal the table edges. Check:
+   node has exactly one body, the Mermaid edges equal the table edges and the Mermaid
+   `class` lines match the table statuses. Check:
    `python docs/plans/check_roadmap.py docs/plans/engine-roadmap.md` prints `OK`.
 2. **Platform and Steam plan closed.** Node `platform-closeout` is done: no Linux or macOS
    build-or-test claim is marked unverified. Check:
@@ -439,7 +440,14 @@ test is refactored with the crate.
   - A blanket `impl<E: std::error::Error + Send + Sync + 'static> From<E> for Error`,
     so `?` on any crate's `thiserror` enum converts into `engine_core::Error` without
     per-crate `From` impls (engine-core cannot depend on downstream crates). This keeps
-    game code's `?` ergonomics unchanged at the alias switch.
+    game code's `?` ergonomics unchanged at the alias switch. The blanket `from`
+    unwraps instead of re-wrapping an adapter that carries an `engine_core::Error`, so
+    `kind()` survives a tooling-to-core round trip (`Error` -> `into_std()` -> `?` back
+    into `engine_core::Result`): it boxes `e` as `Box<dyn Any + Send + Sync>`
+    (`E: 'static`), tries `downcast::<StdErrorAdapter>()`, then downcasts the adapter's
+    inner `Box<dyn std::error::Error + Send + Sync>` to the private `ErrorBox` (below)
+    and returns the original `Error`; any failed downcast falls back to wrapping, with
+    no `unwrap`.
   - `Error` therefore does not implement `std::error::Error` (that would overlap the
     blanket impl with `From<T> for T`). It exposes `kind()` (a `#[non_exhaustive]`
     `ErrorKind` enum), `source()` and `chain()` over the wrapped error,
@@ -457,7 +465,10 @@ test is refactored with the crate.
     does not compile: a public trait
     `engine_core::IntoStdError { fn into_std(self) -> StdErrorAdapter; }`, where
     `engine_core::StdErrorAdapter` wraps a `Box<dyn std::error::Error + Send + Sync>`
-    and implements `std::error::Error` (`Display` and `Debug` from the wrapped error,
+    (for an `engine_core::Error`, a boxed private `ErrorBox(Error)` that implements
+    `std::error::Error`, so the blanket `from` above can downcast it back; for an
+    `anyhow::Error` in the bridge, anyhow's own box, which wraps as usual) and
+    implements `std::error::Error` (`Display` and `Debug` from the wrapped error,
     `source()` delegating to it, so the whole source chain survives). The return type
     is the adapter, not the bare box, because a `Box<dyn Error>` does not itself
     implement `std::error::Error` and so would not convert into `anyhow::Error` with
@@ -511,7 +522,10 @@ test is refactored with the crate.
   error through `.map_err(IntoStdError::into_std)?` from a function returning
   `anyhow::Result`, asserting that `anyhow::Error::chain` still yields the context
   message and the foreign enum, and through `?` into
-  `Result<T, Box<dyn std::error::Error + Send + Sync>>`;
+  `Result<T, Box<dyn std::error::Error + Send + Sync>>`; a round trip
+  `let back: engine_core::Error = err.into_std().into();` asserts `back.kind()` equals
+  the original `kind()` and the message is unchanged (no extra wrapping layer in
+  `chain()`);
   `rg -n "use anyhow::.*Result" crates/engine-core/src` prints nothing;
   a `#[cfg(feature = "typed-result")]` test in `crates/engine-core/tests/` builds an
   `EngineApp`, binds `let ok: Result<(), engine_core::Error> = app.tick(dt);` and
@@ -543,7 +557,9 @@ test is refactored with the crate.
   then `cargo check -p <crate> --lib --features engine-core/typed-result --locked`
   for every crate that has finished the procedure (marker: its `src/lib.rs` matches
   `rg -U -q 'deny\(\s*missing_docs'`). The crate list is computed from that marker,
-  so parallel `std-*` nodes never edit a shared list. Migrated crates are checked
+  so parallel `std-*` nodes never edit a shared list. Every run prints the marked crate
+  list and the count of unmarked workspace crates (from `cargo metadata --no-deps`), so
+  the CI log shows migration progress without a shared list. Migrated crates are checked
   `--lib` only: with `--all-targets`, Cargo unifies the feature into dev-dependencies
   (for example `engine-ui-render` and `engine-steam` dev-depend on `engine-desktop`),
   so a migrated crate would fail on an unmigrated dev-dependency until
