@@ -5,6 +5,17 @@
 //! This crate owns app lifecycle, stages, simulation time and run control, and
 //! emits `tracing` events for lifecycle transitions (it never installs a
 //! subscriber; see `engine-log`).
+//!
+//! [`EngineApp`] is the entry point; its documentation has a runnable example.
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod app;
 mod error;
@@ -35,6 +46,8 @@ pub use error::{Chain, Context, Error, ErrorKind, IntoStdError, StdErrorAdapter}
 pub use app::{AppState, EngineApp, RuntimeControl, Stage, Time};
 pub use profile::{FrameProfile, MAX_PROFILE_CAPACITY, ProfileSnapshot, StageProfile, StageTiming};
 
+/// The types most engine code needs, plus the `engine-ecs` (bevy) prelude:
+/// `use engine_core::prelude::*;`.
 pub mod prelude {
     pub use crate::{AppState, EngineApp, Error, Result, RuntimeControl, Stage, Time};
     // Shadows the bevy prelude's `ContextExt` (for `BevyError`), whose `context` and
