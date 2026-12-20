@@ -28,9 +28,8 @@ mod gpu;
 pub use extract::extract_terrain;
 pub use gpu::TerrainInstance;
 
-use crate::names;
-use anyhow::Result;
-use engine_core::EngineApp;
+use crate::{WorldRenderError, names};
+use engine_core::{EngineApp, Result};
 use engine_render_pipeline::{
     DrawStats, FeatureContext, FeatureDescriptor, FeatureSetup, Grouping, InstanceBatcher,
     PipelineFeature, PipelineFeatures, Stage, names as engine_names,
@@ -45,8 +44,9 @@ pub struct TerrainRenderStatus {
     pub views: u64,
     /// Terrains drawn in the last view.
     pub terrains: usize,
-    /// Nodes (instances) drawn and nodes culled by the frustum.
+    /// Nodes (instances) drawn in the last view.
     pub nodes: usize,
+    /// Nodes culled by the frustum in the last view.
     pub culled: usize,
     /// Instanced draw calls of the colour pass (one per terrain).
     pub draw_calls: usize,
@@ -54,8 +54,9 @@ pub struct TerrainRenderStatus {
     pub uploads: u64,
     /// Whether the normals prepass ran in the last frame.
     pub normals_pass: bool,
-    /// Whether `world.terrain.shadow` ran for allocated atlas tiles and its draw calls.
+    /// Whether `world.terrain.shadow` ran for allocated atlas tiles.
     pub shadow_pass: bool,
+    /// Draw calls of `world.terrain.shadow` in the last frame.
     pub shadow_draw_calls: usize,
     /// Whether the terrain shadow writer ran for the last colour view.
     pub shadowed: bool,
@@ -70,7 +71,9 @@ pub struct TerrainRenderStatus {
 #[derive(Clone, Debug, Default)]
 pub struct TerrainRenderStatusHandle(Arc<Mutex<TerrainRenderStatus>>);
 impl TerrainRenderStatusHandle {
-    /// A copy of the current status.
+    /// A copy of the current status (the default status if a feature panicked while
+    /// updating it).
+    #[must_use]
     pub fn get(&self) -> TerrainRenderStatus {
         self.0.lock().map(|s| s.clone()).unwrap_or_default()
     }
@@ -110,21 +113,27 @@ pub struct TerrainMotionFeature {
 
 /// The four terrain features over one shared GPU cache, in registration order.
 pub struct TerrainFeatures {
+    /// `world.terrain.shadow`.
     pub shadow: TerrainShadowFeature,
+    /// `world.terrain.normals`.
     pub normals: TerrainNormalsFeature,
+    /// `world.terrain`.
     pub color: TerrainFeature,
+    /// `world.terrain.motion`.
     pub motion: TerrainMotionFeature,
 }
 
 impl TerrainFeature {
     /// The colour and normals features over one shared GPU cache (no caster or motion pass);
     /// [`TerrainFeature::all`] returns every terrain feature.
+    #[must_use]
     pub fn pair(status: TerrainRenderStatusHandle) -> (TerrainFeature, TerrainNormalsFeature) {
         let all = Self::all(status);
         (all.color, all.normals)
     }
 
     /// Every terrain feature over one shared GPU cache.
+    #[must_use]
     pub fn all(status: TerrainRenderStatusHandle) -> TerrainFeatures {
         let shared = Arc::new(Mutex::new(Shared::default()));
         TerrainFeatures {
@@ -154,6 +163,11 @@ impl TerrainFeature {
 
 impl TerrainFeatures {
     /// Registers the four features (shadow, normals, colour, motion).
+    ///
+    /// # Errors
+    ///
+    /// Fails when `features` rejects one of them, for example because a feature of the same
+    /// name is already registered.
     pub fn register(self, features: &mut PipelineFeatures) -> Result<()> {
         features.register(self.shadow)?;
         features.register(self.normals)?;
@@ -162,10 +176,10 @@ impl TerrainFeatures {
     }
 }
 
-fn lock(shared: &Mutex<Shared>) -> Result<std::sync::MutexGuard<'_, Shared>> {
-    shared
-        .lock()
-        .map_err(|_| anyhow::anyhow!("world.terrain state poisoned"))
+fn lock(shared: &Mutex<Shared>) -> Result<std::sync::MutexGuard<'_, Shared>, WorldRenderError> {
+    shared.lock().map_err(|_| WorldRenderError::Poisoned {
+        feature: names::TERRAIN,
+    })
 }
 
 impl PipelineFeature for TerrainFeature {

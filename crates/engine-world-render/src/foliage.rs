@@ -19,9 +19,8 @@ mod gpu;
 pub use extract::extract_foliage;
 pub use gpu::{BatchInfo, FoliageInstance};
 
-use crate::names;
-use anyhow::Result;
-use engine_core::EngineApp;
+use crate::{WorldRenderError, names};
+use engine_core::{EngineApp, Result};
 use engine_render_pipeline::{
     FeatureContext, FeatureDescriptor, FeatureSetup, Grouping, InstanceBatcher, PipelineFeature,
     PipelineFeatures, Stage, names as engine_names,
@@ -36,14 +35,17 @@ pub struct FoliageRenderStatus {
     pub views: u64,
     /// Foliage sets drawn in the last view.
     pub sets: usize,
-    /// Instances drawn (meshes and impostors) and, of those, impostors.
+    /// Instances drawn (meshes and impostors) in the last view.
     pub instances: usize,
+    /// Of the drawn instances, impostors.
     pub impostors: usize,
-    /// Cells visited and rejected as a whole (distance or frustum).
+    /// Cells visited in the last view.
     pub cells_visited: usize,
+    /// Cells rejected as a whole (distance or frustum) in the last view.
     pub cells_culled: usize,
-    /// Instances rejected by the cull distance and by the frustum.
+    /// Instances rejected by the cull distance in the last view.
     pub culled_distance: usize,
+    /// Instances rejected by the frustum in the last view.
     pub culled_frustum: usize,
     /// Instanced draw calls of the last view (one per batch).
     pub draw_calls: usize,
@@ -59,7 +61,9 @@ pub struct FoliageRenderStatus {
 #[derive(Clone, Debug, Default)]
 pub struct FoliageRenderStatusHandle(Arc<Mutex<FoliageRenderStatus>>);
 impl FoliageRenderStatusHandle {
-    /// A copy of the current status.
+    /// A copy of the current status (the default status if a feature panicked while
+    /// updating it).
+    #[must_use]
     pub fn get(&self) -> FoliageRenderStatus {
         self.0.lock().map(|s| s.clone()).unwrap_or_default()
     }
@@ -86,6 +90,8 @@ pub struct FoliageShadowFeature {
 }
 
 impl FoliageFeature {
+    /// The colour feature over a new GPU cache, reporting into `status`.
+    #[must_use]
     pub fn new(status: FoliageRenderStatusHandle) -> Self {
         Self {
             shared: Arc::new(Mutex::new(Shared::default())),
@@ -95,10 +101,10 @@ impl FoliageFeature {
     }
 }
 
-fn lock(shared: &Mutex<Shared>) -> Result<std::sync::MutexGuard<'_, Shared>> {
-    shared
-        .lock()
-        .map_err(|_| anyhow::anyhow!("world.foliage state poisoned"))
+fn lock(shared: &Mutex<Shared>) -> Result<std::sync::MutexGuard<'_, Shared>, WorldRenderError> {
+    shared.lock().map_err(|_| WorldRenderError::Poisoned {
+        feature: names::FOLIAGE,
+    })
 }
 
 impl PipelineFeature for FoliageFeature {

@@ -1,8 +1,8 @@
 //! GPU tests of `world.water` and `world.water.underwater`: render small scenes offscreen and
 //! check pixels. Run with
 //! `cargo test -p engine-world-render --test gpu_water -- --ignored --test-threads=1`.
-use anyhow::Result;
 use bevy_ecs::prelude::*;
+use engine_core::Result;
 use engine_project::world::water::{WaterKind, WaterRenderItem, WaterRenderSet};
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;

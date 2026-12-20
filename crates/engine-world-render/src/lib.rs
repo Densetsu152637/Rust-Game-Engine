@@ -5,24 +5,54 @@
 //!
 //! A host enables the terrain feature in two parts, both before the runner starts:
 //!
-//! ```ignore
+//! ```
+//! use engine_core::EngineApp;
+//! use engine_render_pipeline::PipelineFeatures;
+//! # fn main() -> engine_core::Result<()> {
+//! let mut app = EngineApp::new();
 //! // 1. Simulation side: extract terrain render data into the render world and mark the GPU
 //! //    renderer as present, so `render_mode: auto` terrains stop spawning CPU chunk meshes.
-//! engine_world_render::install(runtime.app_mut());
+//! engine_world_render::install(&mut app);
 //! // 2. Renderer side: register the pipeline features.
 //! let mut features = PipelineFeatures::default();
 //! let status = engine_world_render::register(&mut features)?;
-//! runtime.app_mut().world_mut().insert_resource(features);
+//! app.world_mut().insert_resource(features);
+//! assert!(engine_world_render::installed(app.world()));
+//! assert_eq!(status.get().views, 0);
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! [`enable`] does both and merges into an existing `PipelineFeatures` resource.
+//!
+//! Failures reach callers as `engine_core::Result`, the error type of the render extension
+//! API; the crate's own failures are [`WorldRenderError`] values inside it.
+//
+// Step 6 lints of the per-crate standards procedure (docs/coding-standards.md). They are
+// listed with `missing_docs` last on purpose: a deny list that opens with `missing_docs` is
+// the typed-result migration marker (scripts/ci/check-typed-result.sh), and this crate
+// cannot compile under `engine_typed_result` until `std-render-pipeline-errors` gives
+// `PipelineFeature` a typed error, because its feature impls must return the trait's
+// untyped result. Restore the standard order in that node.
+#![deny(
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines,
+    missing_docs
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+mod error;
 pub mod foliage;
 pub mod terrain;
 pub mod water;
 
-use anyhow::Result;
+pub use error::WorldRenderError;
+
 use bevy_ecs::prelude::*;
-use engine_core::EngineApp;
+use engine_core::{EngineApp, Result};
 use engine_render_pipeline::PipelineFeatures;
 
 /// Feature names registered by this crate.
@@ -71,9 +101,25 @@ pub use terrain::{
 };
 
 /// Registers every world feature (`world.terrain.shadow`, `world.terrain.normals`,
-/// `world.terrain`, `world.terrain.motion`, `world.foliage`, `world.water`,
-/// `world.water.underwater`); returns the terrain status handle. Use
-/// [`register_all`] for every feature's handle.
+/// `world.terrain`, `world.terrain.motion`, `world.foliage`, `world.foliage.shadow`,
+/// `world.water.shadow`, `world.water`, `world.water.underwater`); returns the terrain status
+/// handle. Use [`register_all`] for every feature's handle.
+///
+/// ```
+/// use engine_render_pipeline::PipelineFeatures;
+/// # fn main() -> engine_core::Result<()> {
+/// let mut features = PipelineFeatures::default();
+/// engine_world_render::register(&mut features)?;
+/// let names = features.0.names();
+/// assert!(engine_world_render::names::ALL.iter().all(|n| names.contains(n)));
+/// # Ok(())
+/// # }
+/// ```
+///
+/// # Errors
+///
+/// Fails when `features` rejects a feature, for example because a feature of the same name
+/// is already registered.
 pub fn register(features: &mut PipelineFeatures) -> Result<TerrainRenderStatusHandle> {
     foliage::register(features)?;
     water::register(features)?;
@@ -81,6 +127,10 @@ pub fn register(features: &mut PipelineFeatures) -> Result<TerrainRenderStatusHa
 }
 
 /// [`register`] returning the status handle of every feature.
+///
+/// # Errors
+///
+/// Fails like [`register`].
 pub fn register_all(features: &mut PipelineFeatures) -> Result<RenderStatusHandles> {
     let foliage = foliage::register(features)?;
     let water = water::register(features)?;
@@ -95,8 +145,11 @@ pub fn register_all(features: &mut PipelineFeatures) -> Result<RenderStatusHandl
 /// Status handles of the features [`register_all`] registered.
 #[derive(Clone, Debug)]
 pub struct RenderStatusHandles {
+    /// What the terrain features drew.
     pub terrain: TerrainRenderStatusHandle,
+    /// What the foliage features drew.
     pub foliage: foliage::FoliageRenderStatusHandle,
+    /// What the water features drew.
     pub water: water::WaterRenderStatusHandle,
 }
 
@@ -113,6 +166,11 @@ pub fn install(app: &mut EngineApp) {
 /// [`install`]. Use it when the game does not register other features itself. The GPU markers
 /// are inserted only after registration succeeded, so a failed registration leaves the CPU
 /// fallbacks drawing instead of silently turning them off.
+///
+/// # Errors
+///
+/// Fails like [`register`]; the features registered before the failure stay in the
+/// resource and no GPU marker is inserted.
 pub fn enable(app: &mut EngineApp) -> Result<TerrainRenderStatusHandle> {
     let world = app.world_mut();
     let mut features = world
@@ -129,8 +187,11 @@ pub fn enable(app: &mut EngineApp) -> Result<TerrainRenderStatusHandle> {
 /// already registered, by the game or an earlier call).
 #[derive(Clone, Debug, Default)]
 pub struct MissingStatusHandles {
+    /// What the terrain features drew, when this call registered them.
     pub terrain: Option<TerrainRenderStatusHandle>,
+    /// What the foliage features drew, when this call registered them.
     pub foliage: Option<foliage::FoliageRenderStatusHandle>,
+    /// What the water features drew, when this call registered them.
     pub water: Option<water::WaterRenderStatusHandle>,
 }
 
@@ -138,6 +199,10 @@ pub struct MissingStatusHandles {
 /// names `features` already contains. A module of which any feature is present (the game
 /// registered it itself, perhaps differently) is left alone, so this merges with
 /// game-supplied features without duplicate names and is idempotent.
+///
+/// # Errors
+///
+/// Fails when `features` rejects a feature of a module this call registers.
 pub fn register_missing(features: &mut PipelineFeatures) -> Result<MissingStatusHandles> {
     let absent = |features: &PipelineFeatures, group: &[&str]| {
         let present = features.0.names();
@@ -173,6 +238,7 @@ pub fn install_missing(app: &mut EngineApp) {
 }
 
 /// Whether `world` has the terrain GPU renderer marker.
+#[must_use]
 pub fn installed(world: &World) -> bool {
     world.contains_resource::<engine_project::world::terrain::TerrainGpuRenderer>()
 }

@@ -23,9 +23,8 @@ mod gpu;
 pub use extract::extract_water;
 pub use gpu::{GPU_WAVES, camera_underwater};
 
-use crate::names;
-use anyhow::Result;
-use engine_core::EngineApp;
+use crate::{WorldRenderError, names};
+use engine_core::{EngineApp, Result};
 use engine_render_pipeline::{
     FeatureContext, FeatureDescriptor, FeatureSetup, PipelineFeature, PipelineFeatures, Stage,
     names as engine_names,
@@ -40,13 +39,15 @@ pub struct WaterRenderStatus {
     pub views: u64,
     /// Water bodies drawn in the last view (one draw call each).
     pub bodies: usize,
+    /// Draw calls of the surface pass in the last view.
     pub draw_calls: usize,
     /// Ocean frame and shore grid texture uploads since registration.
     pub uploads: u64,
-    /// Views fogged by the underwater pass since registration, and the body the last view's
-    /// camera was in (`None` above water).
+    /// Views fogged by the underwater pass since registration.
     pub underwater_views: u64,
+    /// The body the last view's camera was in (`None` above water).
     pub underwater: Option<String>,
+    /// Why something was not drawn.
     pub notes: Vec<String>,
 }
 
@@ -54,6 +55,9 @@ pub struct WaterRenderStatus {
 #[derive(Clone, Debug, Default)]
 pub struct WaterRenderStatusHandle(Arc<Mutex<WaterRenderStatus>>);
 impl WaterRenderStatusHandle {
+    /// A copy of the current status (the default status if a feature panicked while
+    /// updating it).
+    #[must_use]
     pub fn get(&self) -> WaterRenderStatus {
         self.0.lock().map(|s| s.clone()).unwrap_or_default()
     }
@@ -64,10 +68,10 @@ impl WaterRenderStatusHandle {
     }
 }
 
-fn lock(shared: &Mutex<Shared>) -> Result<std::sync::MutexGuard<'_, Shared>> {
-    shared
-        .lock()
-        .map_err(|_| anyhow::anyhow!("world.water state poisoned"))
+fn lock(shared: &Mutex<Shared>) -> Result<std::sync::MutexGuard<'_, Shared>, WorldRenderError> {
+    shared.lock().map_err(|_| WorldRenderError::Poisoned {
+        feature: names::WATER,
+    })
 }
 
 /// The surface pass (`world.water`).
@@ -88,6 +92,7 @@ pub struct UnderwaterFeature {
 
 impl WaterFeature {
     /// The surface and underwater features over one shared GPU cache.
+    #[must_use]
     pub fn pair(status: WaterRenderStatusHandle) -> (WaterFeature, UnderwaterFeature) {
         let shared = Arc::new(Mutex::new(Shared::default()));
         (
@@ -163,7 +168,13 @@ impl PipelineFeature for UnderwaterFeature {
     }
 }
 
-/// Registers `world.water` and `world.water.underwater`; the handle reports what they drew.
+/// Registers `world.water.shadow`, `world.water` and `world.water.underwater`; the handle
+/// reports what they drew.
+///
+/// # Errors
+///
+/// Fails when `features` rejects one of them, for example because a feature of the same name
+/// is already registered.
 pub fn register(features: &mut PipelineFeatures) -> Result<WaterRenderStatusHandle> {
     let status = WaterRenderStatusHandle::default();
     let (surface, underwater) = WaterFeature::pair(status.clone());
