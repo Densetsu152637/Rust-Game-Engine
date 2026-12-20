@@ -124,6 +124,24 @@ impl Drop for Fixture {
     }
 }
 
+/// Runs a freshly built executable, retrying while Unix reports ETXTBSY: a child
+/// forked by another test thread can briefly inherit the write handle of the
+/// just-copied file until it execs (the compiler's own spawn retries the same way).
+fn run_built(executable: &Path) -> bool {
+    let mut attempts = 0;
+    loop {
+        match std::process::Command::new(executable).status() {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::ExecutableFileBusy && attempts < 50 =>
+            {
+                attempts += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            result => return result.unwrap().success(),
+        }
+    }
+}
+
 fn compiler() -> NativeCompiler {
     let cargo = PathBuf::from(env!("CARGO"));
     let rustc = cargo
@@ -215,12 +233,7 @@ fn git_dependency_on_the_facade_links_one_engine_copy() {
         .compile(&fixture.request(), &AtomicBool::new(false))
         .unwrap();
     assert_single_engine_copy(&fixture, &artifact.directory, FACADE);
-    assert!(
-        Command::new(&artifact.executable)
-            .status()
-            .unwrap()
-            .success()
-    );
+    assert!(run_built(&artifact.executable));
     let manifest = fs::read_to_string(artifact.directory.join("Cargo.toml")).unwrap();
     assert!(manifest.contains("[patch."), "{manifest}");
     // The game's own manifest is untouched.
@@ -252,12 +265,7 @@ fn git_dependencies_on_individual_engine_crates_are_redirected() {
         &artifact.directory,
         &["engine-project", "engine-core"],
     );
-    assert!(
-        Command::new(&artifact.executable)
-            .status()
-            .unwrap()
-            .success()
-    );
+    assert!(run_built(&artifact.executable));
 }
 
 #[test]
@@ -267,12 +275,7 @@ fn path_dependency_on_the_facade_links_one_engine_copy() {
         .compile(&fixture.request(), &AtomicBool::new(false))
         .unwrap();
     assert_single_engine_copy(&fixture, &artifact.directory, FACADE);
-    assert!(
-        Command::new(&artifact.executable)
-            .status()
-            .unwrap()
-            .success()
-    );
+    assert!(run_built(&artifact.executable));
     let manifest = fs::read_to_string(artifact.directory.join("Cargo.toml")).unwrap();
     assert!(!manifest.contains("[patch"), "{manifest}");
 }
@@ -334,12 +337,7 @@ fn checkout_whose_remote_is_the_games_git_source_compiles_without_a_warning() {
             .unwrap();
         assert_single_engine_copy(&fixture, &artifact.directory, FACADE);
         assert_eq!(unverified_warnings(&artifact), 0);
-        assert!(
-            Command::new(&artifact.executable)
-                .status()
-                .unwrap()
-                .success()
-        );
+        assert!(run_built(&artifact.executable));
     }
 }
 
