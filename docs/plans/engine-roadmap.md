@@ -1,7 +1,7 @@
 # Engine roadmap
 
-Last updated: 2026-12-20 (plan-gate rounds 1-3 fixes and user decisions), against `origin/main` `bf2a9da` (branch heads checked:
-`feat/acoustics-cathedral` `4c6c4e1`, `chore/standards-batch-0` `3a7aa45`, PR #15 open).
+Last updated: 2026-12-20 (plan gate converged; standards-batch-0 merged), against `origin/main` `bb113e2` (branch heads checked:
+`feat/acoustics-cathedral` `61efd64`, PR #15 merged as `bb113e2`).
 Plan owner: Claude root (single writer). This document replaces
 `docs/pending-features-plan.md`, `docs/platform-and-steam-plan.md`,
 `docs/advanced-engine-plan.md` and `docs/engine-expansion-plan.md`; their full text is in
@@ -78,7 +78,7 @@ Each goal is true or false; the named check decides it.
 ## Relevant paths
 
 `crates/` (59 crates), `.github/workflows/{ci,release}.yml`, `scripts/ci/`,
-`Cargo.toml` (workspace lints and dependencies), `deny.toml` (PR #15), `templates/game/`,
+`Cargo.toml` (workspace lints and dependencies), `deny.toml`, `templates/game/`,
 `examples/`, `docs/`.
 
 ## Related docs
@@ -154,8 +154,8 @@ form). The untracked root files `PACKAGE.txt`, `run.sh`, `runtime` (U+F00D suffi
 `generation.json` were deleted from the main checkout (audit F11 stray files resolved).
 
 Merge order as an edge: `acoustics-cathedral` depends on `standards-batch-0` because
-both edit `crates/engine-acoustics/Cargo.toml` and the user ordered PR #15 first; the
-in-progress cathedral branch rebases onto `main` after PR #15 merges.
+both edit `crates/engine-acoustics/Cargo.toml` and the user ordered PR #15 first.
+Satisfied: PR #15 merged as `bb113e2`, and the cathedral branch merged `main` at `61efd64`.
 
 Exception to refactors first: `acoustics-sweep` runs before `std-audio` (only a new
 test file and a docs table); `std-audio` depends on the sweep instead, so the sweep's
@@ -333,8 +333,8 @@ test is refactored with the crate.
   comb-filter tests through the real mixer.
 - Edge notes: `advanced-engine` supplies the acoustics crates, the parameter
   publisher and the band contract this node widens. `standards-batch-0` is a
-  merge-order edge (both edit `crates/engine-acoustics/Cargo.toml`): PR #15 merges
-  first, then this branch rebases onto `main`.
+  merge-order edge (both edit `crates/engine-acoustics/Cargo.toml`), satisfied: PR #15
+  merged as `bb113e2` and this branch merged `main` at `61efd64`.
   `std-project-split`, `std-desktop-tooling` and `std-audio` wait for this node
   because it writes `crates/engine-project/src/acoustics*`,
   `crates/engine-mcp/{src/tools,tests}/acoustics.rs` and the audio crates.
@@ -349,9 +349,9 @@ test is refactored with the crate.
     bands as documented in [acoustics](../acoustics.md) (covered by `world.rs` tests).
   - `cargo clippy --workspace --all-targets --locked -- -D warnings`;
     `bash scripts/ci/fmt-check.sh`; PR CI green on all three OSes.
-- Handoff notes: branch head `4c6c4e1` is titled "WIP fix-r1": reword or squash before
-  merge. The branch also edits `docs/spatial-audio-design.md`, which this roadmap
-  commit touched (one line); expect a small rebase conflict.
+- Handoff notes: PR #18, branch head `61efd64` (main merged in; the WIP commit was
+  folded into `b7c4958`). The branch also edits `docs/spatial-audio-design.md`, which
+  this roadmap touched (one line); whichever merges second resolves that line.
 
 ## Node acoustics-sweep: measured listener sweep with FFT notch check
 
@@ -1055,11 +1055,12 @@ graph TD
 Snapshot (non-authoritative, computed from the table on 2026-12-20 by
 `docs/plans/check_roadmap.py`):
 
-- Ready (pending, all dependencies done): `hw-verification`, `platform-closeout`.
-- In progress: `acoustics-cathedral`, `standards-batch-0`.
-- Critical path (longest chain of open nodes, 6): `standards-batch-0` ->
-  `std-errors-core` -> `std-foundations` -> `std-render` -> `dlss-completion` ->
-  `dlss5-neural` (blocked). Equal-length chains run through `std-desktop-tooling`
-  instead of `std-render`. Without the blocked node, chains of 5 end at
+- Ready (pending, all dependencies done): `hw-verification`, `platform-closeout`,
+  `std-errors-core`.
+- In progress: `acoustics-cathedral`.
+- Critical path (longest chain of open nodes, 5): `std-errors-core` ->
+  `std-foundations` -> `std-render` -> `dlss-completion` -> `dlss5-neural` (blocked).
+  Equal-length chains run through `std-desktop-tooling` instead of `std-render`.
+  Without the blocked node, chains of 4 end at
   `dlss-completion`, `std-errors-contract`, `render-effects-followups`,
   `render-lightmap-baker` and `editor-open-project`.
