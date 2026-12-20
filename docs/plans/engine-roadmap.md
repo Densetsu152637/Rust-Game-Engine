@@ -883,8 +883,9 @@ test is refactored with the crate.
     async-compute = max(1, E - IO); elsewhere IO and async keep bevy's sizing. The
     start-up (main) thread joins the compute set on Windows only (CPU Sets are not
     inherited; on Linux `sched_setaffinity` would leak into later dedicated threads).
-    Any detection error, or L3 sizes unknown or equal within 10%, falls back to the
-    uniform rule on `available_parallelism`. macOS takes P/E counts from sysctl
+    Any detection error, or unknown L3 sizes, falls back to the uniform rule on
+    `available_parallelism`; L3 sizes equal within 10% mean equal domains (the
+    equal-L3 rule above), not an X3D part. macOS takes P/E counts from sysctl
     `hw.perflevel0/1.physicalcpu` and applies QoS classes only. The resolved plan and
     any fallback are logged;
   - `all`: every logical core, no pinning (the behaviour before this node);
@@ -926,14 +927,15 @@ test is refactored with the crate.
 - Acceptance checks: `cargo test -p engine-cpu` covers mode resolution on recorded
   topologies (hybrid 8P+16E with SMT on P only, homogeneous SMT, no SMT, more than 64
   logical cores, single core, 2 cores without SMT, 1P+4E, AMD dual-CCD X3D 8+8 with
-  SMT, ordinary dual-CCD 8+8, 2x4-core equal L3, a VM without L3 data, Apple 4P+4E)
+  SMT, ordinary dual-CCD 8+8 (expected: compute in one domain), 2x4-core equal L3
+  (expected: whole machine), a VM without L3 data, Apple 4P+4E)
   through a pure function from (mode, topology, allowed
   set) to a pool plan (thread count and per-thread core list), never the global pools;
   an ignored host test in its own test binary builds the global pools, pins a thread
   per mode and reads the restriction back (Windows: `GetThreadSelectedCpuSets` for set
   modes, affinity for pinned modes; Linux: the affinity mask), and asserts that a thread
-  spawned after set-up keeps the process mask; a test covers the
-  already-initialised mismatch warning; `cargo tree -i bevy_tasks --workspace --locked`
+  spawned after set-up keeps the process mask; a test in its own test
+  binary covers the already-initialised mismatch warning; `cargo tree -i bevy_tasks --workspace --locked`
   lists one version; a frame-time benchmark (own binary, a fresh process per mode; a
   parallel ECS workload of 100k entities and 4 parallel systems, 200 warm-up then 2000
   measured frames) records the mean and 1%-low table per mode in `docs/threading.md`
