@@ -16,6 +16,15 @@
 //!
 //! See docs/terrain.md for the formats and how `engine-project` renders, collides and
 //! edits terrain.
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 pub mod asset;
 pub mod brush;
 pub mod collision;
@@ -29,8 +38,8 @@ pub mod noise;
 pub use brush::{Brush, EditReport, SculptOp, paint_holes, paint_layer, sculpt};
 pub use error::{Error, Result};
 pub use heightfield::{
-    Heightfield, MAX_ABS_HEIGHT, MAX_LAYERS, MAX_SAMPLES, MAX_SIDE, MAX_SPACING, SampleRect,
-    TerrainLayer, WEIGHT_SUM, triangulated,
+    Heightfield, HeightfieldParts, MAX_ABS_HEIGHT, MAX_LAYERS, MAX_SAMPLES, MAX_SIDE, MAX_SPACING,
+    SampleRect, TerrainLayer, WEIGHT_SUM, triangulated,
 };
 pub use lod::{LodLayout, LodSettings, LodViewer, NodeKey, SelectedNode, Selection};
 pub use mesh::{ChunkMesh, build_chunk_mesh};

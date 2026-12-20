@@ -44,6 +44,7 @@ impl Default for NavInputOptions {
 pub struct NavSoup {
     /// World-space vertices, four per quad.
     pub vertices: Vec<[f32; 3]>,
+    /// Triangles as indices into `vertices`.
     pub triangles: Vec<[u32; 3]>,
     /// Quads emitted.
     pub cells: usize,
@@ -54,6 +55,10 @@ pub struct NavSoup {
 }
 
 /// Builds the walkable soup of `field` placed at `options.origin`.
+///
+/// # Errors
+///
+/// `terrain.navigation.invalid` for out-of-range options.
 pub fn navigation_soup(field: &Heightfield, options: &NavInputOptions) -> Result<NavSoup> {
     let c = options.cell_size;
     if !(c.is_finite() && (0.01..=100.0).contains(&c)) {

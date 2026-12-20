@@ -80,6 +80,10 @@ impl Default for LodSettings {
 }
 impl LodSettings {
     /// Validates the ranges of every field.
+    ///
+    /// # Errors
+    ///
+    /// `terrain.lod.invalid` for any field outside its documented range.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(Error::new("terrain.lod.invalid", m.to_string()));
         if !self.node_resolution.is_power_of_two() || !(4..=128).contains(&self.node_resolution) {
@@ -107,8 +111,11 @@ impl LodSettings {
 /// A quadtree node: level and node coordinate at that level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct NodeKey {
+    /// Level, 0 for the finest.
     pub level: u32,
+    /// Node column at this level.
     pub x: u32,
+    /// Node row at this level.
     pub z: u32,
 }
 
@@ -129,6 +136,7 @@ pub struct LodLayout {
 /// One node chosen for drawing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SelectedNode {
+    /// The node.
     pub key: NodeKey,
     /// Sample coordinate of the node's first vertex.
     pub origin: [u32; 2],
@@ -148,6 +156,7 @@ pub struct LodViewer {
 }
 impl LodViewer {
     /// A viewer at local `position` over a terrain whose heights span `height_range`.
+    #[must_use]
     pub fn new(position: Vec3, height_range: [f32; 2]) -> Self {
         let gap = (position.y - height_range[1])
             .max(height_range[0] - position.y)
@@ -165,7 +174,9 @@ impl LodViewer {
 /// Result of [`LodLayout::select`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Selection {
+    /// The chosen nodes.
     pub nodes: Vec<SelectedNode>,
+    /// The viewer the nodes were chosen for.
     pub viewer: LodViewer,
     /// Finest level the budget allowed (0 unless the budget was hit).
     pub min_level: u32,
@@ -174,6 +185,10 @@ pub struct Selection {
 }
 impl Selection {
     /// Nodes per level, finest first.
+    ///
+    /// # Panics
+    ///
+    /// Panics when a selected node's level is not below `levels`.
     pub fn level_histogram(&self, levels: u32) -> Vec<usize> {
         let mut counts = vec![0; levels as usize];
         for node in &self.nodes {
@@ -185,6 +200,11 @@ impl Selection {
 
 impl LodLayout {
     /// Layout for a `columns` x `rows` grid with `spacing`.
+    ///
+    /// # Errors
+    ///
+    /// The [`LodSettings::validate`] errors, and `terrain.size` for fewer than two columns
+    /// or rows or a non-positive or non-finite spacing.
     pub fn new(columns: u32, rows: u32, spacing: f32, settings: &LodSettings) -> Result<Self> {
         settings.validate()?;
         if columns < 2 || rows < 2 || !(spacing.is_finite() && spacing > 0.0) {
@@ -251,6 +271,10 @@ impl LodLayout {
         })
     }
     /// Layout matching `field`'s size.
+    ///
+    /// # Errors
+    ///
+    /// The [`LodLayout::new`] errors.
     pub fn for_heightfield(field: &Heightfield, settings: &LodSettings) -> Result<Self> {
         Self::new(field.columns(), field.rows(), field.spacing(), settings)
     }
@@ -279,6 +303,10 @@ impl LodLayout {
         &self.ranges
     }
     /// Morph `[start, end]` of `level`.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `level` is not below [`LodLayout::levels`].
     pub fn morph_range(&self, level: u32) -> [f32; 2] {
         self.morph[level as usize]
     }
