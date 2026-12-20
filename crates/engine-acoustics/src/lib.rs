@@ -11,9 +11,12 @@
 // Per-band loops index several parallel arrays by band.
 #![allow(clippy::needless_range_loop)]
 
+pub mod bands;
 mod bvh;
+pub mod diffraction;
 pub mod direct;
 mod document;
+mod edges;
 mod engine;
 mod error;
 mod estimate;
@@ -30,13 +33,14 @@ pub mod rng;
 mod service;
 mod trace;
 pub mod trace_cpu;
+mod validate;
 mod volume;
 mod world;
 
 pub use bvh::{MAX_BVH_DEPTH, MESH_MAX_LEAF, SAH_BINS};
 pub use document::{
     AcousticWorldDocument, DOCUMENT_VERSION, DocumentInstance, DocumentProxy, DocumentVolume,
-    MAX_DOCUMENT_BYTES,
+    LEGACY_DOCUMENT_VERSION, MAX_DOCUMENT_BYTES,
 };
 pub use engine::{
     DEMOTE_AFTER_FAILURES, GPU_MAX_RAYS, MAX_SUBMITTED_SOURCES, MAX_TRACED_SOURCES,

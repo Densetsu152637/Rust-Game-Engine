@@ -133,8 +133,14 @@ transmission twice, so use single panels or author `sqrt(τ)` for thick walls.
   - Each ray multiplies the transmission of up to 4 crossed surfaces. A ray that
     crosses more is fully blocked.
   - The direct gain is `sqrt(mean factor)`, as an amplitude.
+- **Diffraction** (`diffraction`, default on): edges found at build time
+  (`edges.rs`: free edges and creases of at most 165 degrees, per-mesh edge
+  trees) bend the direct path around up to two edges with a per-band
+  knife-edge loss (`diffraction.rs`). The gain is continuous across shadow
+  boundaries; a blocked path without usable edges keeps the occlusion result.
 - **Image sources:** ray-guided discovery, using at most 64 planes from `er_rays`
-  Fibonacci rays.
+  Fibonacci rays. Orders 1 and 2 enumerate every plane sequence; order 3 only
+  the sequences the discovery rays traversed.
   - Paths are validated backwards with segment raycasts: each segment must hit its
     expected cluster, and the final segment to the source must be clear.
   - A path's amplitude is
@@ -185,7 +191,7 @@ Invalid input is an error rather than a fabricated number.
   - Direct paths and image sources are computed for each traced source.
   - The late field is a listener-to-listener job, plus up to 4 hero jobs.
 - **Publishing:** each update publishes one `AcousticFrame`, with voices sorted by
-  `VoiceHandle` and up to 16 taps. `direction` is `Some` only when the world has a
+  `VoiceHandle` and up to 64 taps. `direction` is `Some` only when the world has a
   2D proxy. The `ParamHook` runs before the swap.
 - **Additions to the frozen contract:**
   - `SourceRequest::voice: Option<VoiceHandle>`. engine-audio cannot rebuild a

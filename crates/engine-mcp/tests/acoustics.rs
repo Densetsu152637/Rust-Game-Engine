@@ -109,9 +109,9 @@ fn query_shows_the_divider_occluding_high_frequencies_and_is_deterministic() {
         .iter()
         .map(|v| v.as_f64().unwrap())
         .collect();
-    assert_eq!(gains.len(), 4);
+    assert_eq!(gains.len(), 8, "one gain per octave band, 63 Hz to 8 kHz");
     assert!(
-        gains[3] < gains[0] - 3.0,
+        gains[7] < gains[0] - 3.0,
         "high bands are quieter: {gains:?}"
     );
     assert!(behind["distance_m"].as_f64().unwrap() > 5.9);
@@ -203,7 +203,7 @@ fn bake_writes_a_new_document_that_loads_as_an_acoustics_asset() {
     let document: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(document["instances"].as_array().unwrap().len(), 2);
     assert_eq!(document["content_hash"], result["content_hash"]);
-    assert_eq!(document["version"], 1);
+    assert_eq!(document["version"], 2);
 
     // Register it, then the project (and the asset tools) accept it.
     let mut manifest: Value =

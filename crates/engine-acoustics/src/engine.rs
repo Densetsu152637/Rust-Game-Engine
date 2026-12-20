@@ -3,23 +3,78 @@
 //! fitting, publishing and status. It runs on the worker thread (threaded mode) or
 //! in the caller (synchronous mode); the same code serves both.
 
+use crate::diffraction::{DiffractionSettings, diffract_direct};
 use crate::direct::{ListenerFrame, direct_path};
 use crate::fit::validate_histogram;
-use crate::image_source::{ImageSourceSettings, MAX_ORDER, image_sources};
+use crate::image_source::{ImageSourceSettings, image_sources};
 use crate::rng::job_seed;
-use crate::trace_cpu::{BIN_RANGE_S, CPU_MAX_RAYS, MAX_BOUNCES, MAX_HISTOGRAM_S};
+use crate::trace_cpu::CPU_MAX_RAYS;
 use crate::{
     AcousticState, AcousticStatus, AcousticWorld, AcousticsError, BackendError, BackendKind,
     BackendPreference, EnergyHistogram, EnergyJob, ParamHook, PropagationBackend,
-    PropagationRequest, PropagationResult, PropagationSettings, PropagationSummary, Result,
-    ServiceEvent, SourceResult, SourceStatus, SourceSummary, TraceSettings, TraceStats, fit_reverb,
-    math, synthesize_ir,
+    PropagationRequest, PropagationResult, PropagationSummary, Result, ServiceEvent, SourceResult,
+    SourceStatus, SourceSummary, TraceSettings, TraceStats, fit_reverb, math, synthesize_ir,
 };
 use engine_audio::acoustic::{
     AcousticPublisher, ConvolutionKernel, MAX_ACOUSTIC_VOICES, MAX_CONVOLUTION_VOICES,
     MAX_REFLECTION_TAPS, ReflectionTap, ReverbParams, VoicePropagation,
 };
 use std::time::Instant;
+
+pub use crate::validate::{validate_request, validate_settings};
+
+/// Direct path (occlusion, transmission and diffraction) and early
+/// reflections of one source; the late field is traced separately.
+fn trace_source(
+    world: &AcousticWorld,
+    listener: &ListenerFrame,
+    src: &crate::SourceRequest,
+    s: &crate::PropagationSettings,
+) -> SourceResult {
+    let mut direct = direct_path(
+        world,
+        listener,
+        src.position,
+        src.radius_m,
+        s.occlusion_rays,
+        src.occlusion,
+    );
+    if s.diffraction && src.occlusion {
+        let settings = DiffractionSettings {
+            max_detour_m: s.diffraction_max_detour_m,
+            speed_of_sound: s.speed_of_sound,
+        };
+        direct = diffract_direct(
+            world,
+            listener,
+            src.position,
+            src.radius_m,
+            direct,
+            &settings,
+        );
+    }
+    let reflections = if src.reflections {
+        let er = ImageSourceSettings {
+            order: s.reflection_order,
+            er_rays: s.er_rays,
+            max_paths: usize::from(s.max_reflections),
+            speed_of_sound: s.speed_of_sound,
+            air_np_per_m: s.air_np_per_m,
+        };
+        image_sources(world, src.position, listener, &er)
+            .into_iter()
+            .map(|p| p.path)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    SourceResult {
+        id: src.id,
+        direct,
+        reflections,
+        histogram: None,
+    }
+}
 
 /// Sources submitted per request (section 5.3).
 pub const MAX_SUBMITTED_SOURCES: usize = 256;
@@ -36,96 +91,8 @@ pub const MAX_STATUS_SOURCES: usize = 32;
 /// Queued `ServiceEvent`s kept for `drain_events`.
 pub const MAX_QUEUED_EVENTS: usize = 64;
 
-fn request_invalid(message: impl Into<String>) -> AcousticsError {
+pub(crate) fn request_invalid(message: impl Into<String>) -> AcousticsError {
     AcousticsError::new("acoustics.request.invalid", message)
-}
-
-/// Checks propagation settings against section 5.3.
-pub fn validate_settings(s: &PropagationSettings) -> Result<()> {
-    let finite_pos = |v: f32| v.is_finite() && v > 0.0;
-    if s.occlusion_rays > 4096 {
-        return Err(request_invalid("occlusion_rays must be at most 4096"));
-    }
-    if s.reflection_order > MAX_ORDER {
-        return Err(request_invalid("reflection_order must be at most 3"));
-    }
-    if usize::from(s.max_reflections) > MAX_REFLECTION_TAPS {
-        return Err(request_invalid("max_reflections must be at most 16"));
-    }
-    if s.reflection_order > 0 && s.er_rays == 0 {
-        return Err(request_invalid("er_rays must be positive with reflections"));
-    }
-    if s.reverb_rays > GPU_MAX_RAYS {
-        return Err(request_invalid("reverb_rays must be at most 1,048,576"));
-    }
-    if s.max_bounces > MAX_BOUNCES {
-        return Err(request_invalid("max_bounces must be at most 256"));
-    }
-    if !(s.histogram_bin_s.is_finite()
-        && s.histogram_bin_s >= BIN_RANGE_S.0
-        && s.histogram_bin_s <= BIN_RANGE_S.1)
-    {
-        return Err(request_invalid("histogram_bin_s must be 0.0005-0.01"));
-    }
-    if !(s.histogram_length_s.is_finite()
-        && s.histogram_length_s >= s.histogram_bin_s
-        && s.histogram_length_s <= MAX_HISTOGRAM_S)
-    {
-        return Err(request_invalid("histogram_length_s must be one bin to 4 s"));
-    }
-    if !(s.late_start_s.is_finite()
-        && s.late_start_s >= 0.0
-        && s.late_start_s < s.histogram_length_s)
-    {
-        return Err(request_invalid(
-            "late_start_s must be >= 0 and shorter than the histogram",
-        ));
-    }
-    if !finite_pos(s.receiver_radius_m) || s.receiver_radius_m > 100.0 {
-        return Err(request_invalid("receiver_radius_m must be in (0, 100]"));
-    }
-    if !(s.speed_of_sound.is_finite() && (300.0..=400.0).contains(&s.speed_of_sound)) {
-        return Err(request_invalid("speed_of_sound must be 300-400 m/s"));
-    }
-    if !s.air_np_per_m.iter().all(|m| m.is_finite() && *m >= 0.0) {
-        return Err(request_invalid("air_np_per_m must be finite and >= 0"));
-    }
-    if s.time_budget_us == 0 {
-        return Err(request_invalid("time_budget_us must be positive"));
-    }
-    Ok(())
-}
-
-/// Checks a request: settings, listener pose and at most 256 unique sources with
-/// finite positions, radius `0..=100` m and priority `>= 0`.
-pub fn validate_request(r: &PropagationRequest) -> Result<()> {
-    validate_settings(&r.settings)?;
-    ListenerFrame::new(&r.listener)?;
-    if r.sources.len() > MAX_SUBMITTED_SOURCES {
-        return Err(request_invalid("at most 256 sources per request"));
-    }
-    let mut ids: Vec<u64> = r.sources.iter().map(|s| s.id).collect();
-    ids.sort_unstable();
-    if ids.windows(2).any(|w| w[0] == w[1]) {
-        return Err(request_invalid("source ids must be unique"));
-    }
-    for s in &r.sources {
-        if !math::finite3(s.position) {
-            return Err(request_invalid("source positions must be finite"));
-        }
-        if !(s.radius_m.is_finite() && (0.0..=100.0).contains(&s.radius_m)) {
-            return Err(request_invalid("source radius_m must be 0-100"));
-        }
-        if !(s.priority.is_finite() && s.priority >= 0.0) {
-            return Err(request_invalid("source priority must be finite and >= 0"));
-        }
-        if s.voice.is_some_and(|v| v.get() != s.id) {
-            return Err(request_invalid(
-                "a voice source's id must equal voice.get()",
-            ));
-        }
-    }
-    Ok(())
 }
 
 /// Truncates on a char boundary to at most `max` bytes.
@@ -502,80 +469,17 @@ impl Engine {
         ranked.sort_by(|&a, &b| score(b).total_cmp(&score(a)).then(a.cmp(&b)));
         ranked.truncate(MAX_TRACED_SOURCES);
         ranked.sort_unstable();
-        let er = ImageSourceSettings {
-            order: s.reflection_order,
-            er_rays: s.er_rays,
-            max_paths: usize::from(s.max_reflections),
-            speed_of_sound: s.speed_of_sound,
-            air_np_per_m: s.air_np_per_m,
-        };
         let mut sources: Vec<SourceResult> = ranked
             .iter()
-            .map(|&i| {
-                let src = &request.sources[i];
-                let direct = direct_path(
-                    world,
-                    &listener,
-                    src.position,
-                    src.radius_m,
-                    s.occlusion_rays,
-                    src.occlusion,
-                );
-                let reflections = if src.reflections {
-                    image_sources(world, src.position, &listener, &er)
-                        .into_iter()
-                        .map(|p| p.path)
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-                SourceResult {
-                    id: src.id,
-                    direct,
-                    reflections,
-                    histogram: None,
-                }
-            })
+            .map(|&i| trace_source(world, &listener, &request.sources[i], &s))
             .collect();
         let world_revision = world.revision();
 
         let mut stats = TraceStats::default();
         let mut listener_field = None;
         if self.reverb_due() && s.reverb_rays > 0 {
-            let rays = match self.clock {
-                Clock::Threaded { .. } => ((s.reverb_rays as f32 * self.ray_scale) as u32).max(64),
-                Clock::Steps { .. } => s.reverb_rays,
-            };
-            let bins = (s.histogram_length_s / s.histogram_bin_s).round().max(1.0) as u32;
-            let trace_settings = TraceSettings {
-                bin_s: s.histogram_bin_s,
-                bins,
-                speed_of_sound: s.speed_of_sound,
-                air_np_per_m: s.air_np_per_m,
-            };
-            let mut jobs = vec![EnergyJob {
-                emitter: listener.position,
-                receiver: listener.position,
-                receiver_radius_m: s.receiver_radius_m,
-                rays,
-                max_bounces: s.max_bounces,
-                seed: job_seed(s.seed, 0),
-            }];
-            let heroes: Vec<usize> = ranked
-                .iter()
-                .enumerate()
-                .filter(|(_, i)| request.sources[**i].hero && request.sources[**i].reverb)
-                .map(|(k, _)| k)
-                .take(MAX_CONVOLUTION_VOICES)
-                .collect();
-            for &k in &heroes {
-                let src = &request.sources[ranked[k]];
-                jobs.push(EnergyJob {
-                    emitter: src.position,
-                    seed: job_seed(s.seed, 1 + (src.id as u32 ^ (src.id >> 32) as u32)),
-                    ..jobs[0]
-                });
-            }
+            let (trace_settings, mut jobs, heroes) =
+                self.late_jobs(&s, listener.position, &request, &ranked);
             if let Some((hists, trace_stats)) = self.trace_jobs(&trace_settings, &mut jobs)? {
                 stats = trace_stats;
                 let mut hists = hists.into_iter();
@@ -622,6 +526,52 @@ impl Engine {
             }
         }
         Ok(result)
+    }
+
+    /// The late-field jobs of one update: the listener-centric job first, then
+    /// one per hero source (indices into `ranked` returned alongside).
+    fn late_jobs(
+        &self,
+        s: &crate::PropagationSettings,
+        at: [f32; 3],
+        request: &PropagationRequest,
+        ranked: &[usize],
+    ) -> (TraceSettings, Vec<EnergyJob>, Vec<usize>) {
+        let rays = match self.clock {
+            Clock::Threaded { .. } => ((s.reverb_rays as f32 * self.ray_scale) as u32).max(64),
+            Clock::Steps { .. } => s.reverb_rays,
+        };
+        let bins = (s.histogram_length_s / s.histogram_bin_s).round().max(1.0) as u32;
+        let trace_settings = TraceSettings {
+            bin_s: s.histogram_bin_s,
+            bins,
+            speed_of_sound: s.speed_of_sound,
+            air_np_per_m: s.air_np_per_m,
+        };
+        let mut jobs = vec![EnergyJob {
+            emitter: at,
+            receiver: at,
+            receiver_radius_m: s.receiver_radius_m,
+            rays,
+            max_bounces: s.max_bounces,
+            seed: job_seed(s.seed, 0),
+        }];
+        let heroes: Vec<usize> = ranked
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| request.sources[**i].hero && request.sources[**i].reverb)
+            .map(|(k, _)| k)
+            .take(MAX_CONVOLUTION_VOICES)
+            .collect();
+        for &k in &heroes {
+            let src = &request.sources[ranked[k]];
+            jobs.push(EnergyJob {
+                emitter: src.position,
+                seed: job_seed(s.seed, 1 + (src.id as u32 ^ (src.id >> 32) as u32)),
+                ..jobs[0]
+            });
+        }
+        (trace_settings, jobs, heroes)
     }
 
     fn prepare_irs(&mut self, field: &EnergyHistogram, sources: &[SourceResult], seed: u64) {

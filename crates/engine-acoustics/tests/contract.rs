@@ -8,7 +8,8 @@ fn gpu_layouts_have_the_frozen_sizes() {
     assert_eq!(size_of::<BvhNode>(), 32);
     assert_eq!(size_of::<GpuTriangle>(), 48);
     assert_eq!(size_of::<GpuInstance>(), 112);
-    assert_eq!(size_of::<GpuMaterial>(), 48);
+    // Reflectance and transmission per band (8 x 2 x 4 bytes) plus scattering and padding.
+    assert_eq!(size_of::<GpuMaterial>(), 80);
 }
 
 #[test]

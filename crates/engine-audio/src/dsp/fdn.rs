@@ -17,9 +17,10 @@
 //!   network is still ringing, the length change waits.
 
 use super::{
-    band::{BandDesign, BandFilter},
+    BLOCK,
+    band::{self, BandDesign, BandFilter},
     delay::DelayLine,
-    ramp::{Ramp, Ramp4},
+    ramp::{BandRamp, Ramp},
 };
 use crate::acoustic::{BANDS, ReverbParams};
 
@@ -67,7 +68,7 @@ struct Network {
     lines: [DelayLine; LINES],
     lengths: [usize; LINES],
     filters: [BandFilter; LINES],
-    gains: [Ramp4; LINES],
+    gains: [BandRamp; LINES],
     feed: Ramp,
     active: bool,
     quiet: u64,
@@ -80,7 +81,7 @@ impl Network {
             lines: std::array::from_fn(|_| DelayLine::new(capacity)),
             lengths: [31; LINES],
             filters: [BandFilter::default(); LINES],
-            gains: [Ramp4::new([0.0; BANDS]); LINES],
+            gains: [BandRamp::new([0.0; BANDS]); LINES],
             feed: Ramp::new(0.0),
             active: false,
             quiet: 0,
@@ -111,29 +112,60 @@ impl Network {
         let gd = design.group_delay();
         std::array::from_fn(|b| self.lengths.iter().map(|l| *l as f64 + gd[b]).sum())
     }
-    #[inline(always)]
-    fn tick(&mut self, design: &BandDesign, input: f32) -> [f32; 2] {
-        let x = input * self.feed.next();
-        let mut s = [0.0f32; LINES];
+    /// Adds this network's output for `input` (`input.len() <= BLOCK`) to
+    /// `out`.
+    ///
+    /// Every line is at least 31 samples long, so a chunk of up to the
+    /// shortest line length reads only samples written before the chunk: each
+    /// line's chunk is read and filtered as a block (band split, then the ramped
+    /// decay gains), and only the feedback mix and the writes run per sample.
+    /// The result equals running the network one sample at a time.
+    fn process(&mut self, design: &BandDesign, input: &[f32], out: &mut [[f32; 2]]) {
+        let chunk = self.lengths.iter().copied().min().unwrap_or(1).max(1);
+        let mut start = 0;
+        while start < input.len() {
+            let m = chunk.min(input.len() - start);
+            self.process_chunk(design, &input[start..start + m], &mut out[start..start + m]);
+            start += m;
+        }
+    }
+
+    fn process_chunk(&mut self, design: &BandDesign, input: &[f32], out: &mut [[f32; 2]]) {
+        let m = input.len();
+        let mut s = [[0.0f32; LINES]; BLOCK];
+        let mut rows = [[0.0f32; BANDS]; BLOCK];
+        let mut raw = [0.0f32; BLOCK];
+        let mut filtered = [0.0f32; BLOCK];
         for i in 0..LINES {
-            let raw = self.lines[i].read(self.lengths[i] - 1);
-            s[i] = self.filters[i].tick(design, raw, self.gains[i].next());
+            let len = self.lengths[i];
+            for (k, r) in raw[..m].iter_mut().enumerate() {
+                *r = self.lines[i].read(len - 1 - k);
+            }
+            self.filters[i].split(design, &raw[..m], &mut rows[..m]);
+            band::mix(&rows[..m], &mut filtered[..m], &mut self.gains[i]);
+            for k in 0..m {
+                s[k][i] = filtered[k];
+            }
         }
-        let mut y = [0.0f32; 2];
-        let mut sum = 0.0f32;
-        for i in 0..LINES {
-            y[0] += OUT[0][i] * s[i];
-            y[1] += OUT[1][i] * s[i];
-            sum += s[i];
+        for k in 0..m {
+            let x = input[k] * self.feed.next();
+            let mut y = [0.0f32; 2];
+            let mut sum = 0.0f32;
+            for i in 0..LINES {
+                y[0] += OUT[0][i] * s[k][i];
+                y[1] += OUT[1][i] * s[k][i];
+                sum += s[k][i];
+            }
+            out[k][0] += y[0];
+            out[k][1] += y[1];
+            let reflect = sum * (2.0 / LINES as f32);
+            for i in 0..LINES {
+                self.lines[i].push(s[k][i] - reflect + IN[i] * x);
+            }
+            if x != 0.0 {
+                self.quiet = 0;
+            }
         }
-        let reflect = sum * (2.0 / LINES as f32);
-        for i in 0..LINES {
-            self.lines[i].push(s[i] - reflect + IN[i] * x);
-        }
-        if x != 0.0 {
-            self.quiet = 0;
-        }
-        y
     }
 }
 
@@ -147,7 +179,7 @@ pub(crate) struct LateReverb {
     predelay_line: DelayLine,
     predelay: Ramp,
     eq: BandFilter,
-    eq_gains: Ramp4,
+    eq_gains: BandRamp,
     rt60: [f32; BANDS],
     level: [f32; BANDS],
     mfp_m: f64,
@@ -168,7 +200,7 @@ impl LateReverb {
             predelay_line: DelayLine::new((MAX_PREDELAY_S * f64::from(rate)) as usize + 2),
             predelay: Ramp::new(0.0),
             eq: BandFilter::default(),
-            eq_gains: Ramp4::new([0.0; BANDS]),
+            eq_gains: BandRamp::new([0.0; BANDS]),
             rt60: [1.0; BANDS],
             level: [0.0; BANDS],
             mfp_m: DEFAULT_MFP_M,
@@ -305,20 +337,21 @@ impl LateReverb {
         if fed_input {
             self.nets[self.fed].active = true;
         }
-        for (x, y) in input.iter().zip(out.iter_mut()) {
+        let n = input.len().min(BLOCK);
+        let mut shaped = [0.0f32; BLOCK];
+        for (x, s) in input[..n].iter().zip(shaped.iter_mut()) {
             self.predelay_line.push(if self.on { *x } else { 0.0 });
             let d = self.predelay.next();
-            let delayed = self.predelay_line.read_linear(f64::from(d));
-            let shaped = self.eq.tick(design, delayed, self.eq_gains.next());
-            for net in &mut self.nets {
-                if net.active {
-                    let o = net.tick(design, shaped);
-                    y[0] += o[0];
-                    y[1] += o[1];
-                }
+            *s = self.predelay_line.read_linear(f64::from(d));
+        }
+        let mut rows = [[0.0f32; BANDS]; BLOCK];
+        self.eq.split(design, &shaped[..n], &mut rows[..n]);
+        band::mix(&rows[..n], &mut shaped[..n], &mut self.eq_gains);
+        for net in &mut self.nets {
+            if net.active {
+                net.process(design, &shaped[..n], &mut out[..n]);
             }
         }
-        self.eq.flush();
         for net in &mut self.nets {
             if net.active {
                 net.quiet += input.len() as u64;
@@ -354,8 +387,8 @@ mod tests {
         let mut r = LateReverb::new(48_000);
         let params = ReverbParams {
             enabled: true,
-            rt60_s: [0.2; 4],
-            level: [1.0; 4],
+            rt60_s: [0.2; BANDS],
+            level: [1.0; BANDS],
             predelay_s: 0.0,
             mean_free_path_m: 3.0,
         };

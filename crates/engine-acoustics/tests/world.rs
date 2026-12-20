@@ -8,7 +8,7 @@ fn shoebox_material() -> AcousticMaterial {
     AcousticMaterial {
         absorption: SHOEBOX_ABSORPTION,
         scattering: 0.5,
-        transmission: [0.0; 4],
+        transmission: [0.0; BANDS],
     }
 }
 
@@ -30,7 +30,7 @@ fn room_volumes_give_the_analytic_eyring_time() {
     let info = world.room_at([5.0, 3.0, 4.0]).unwrap();
     assert!((info.volume_m3 - 480.0).abs() < 1e-3);
     assert!((info.surface_m2() - 376.0).abs() < 1e-3);
-    let eyring = info.eyring_rt60([0.0; 4]).unwrap();
+    let eyring = info.eyring_rt60([0.0; BANDS]).unwrap();
     for b in 0..BANDS {
         assert!((eyring[b] - SHOEBOX_EYRING_RT60_S[b]).abs() / SHOEBOX_EYRING_RT60_S[b] < 1e-3);
     }
@@ -104,7 +104,7 @@ fn documents_replay_into_identical_worlds_and_detect_tampering() {
         "acoustics.world.invalid"
     );
     let mut future = doc.clone();
-    future.version = 2;
+    future.version = DOCUMENT_VERSION + 1;
     assert_eq!(
         future.build(WorldLimits::default()).unwrap_err().code,
         "acoustics.world.invalid"
@@ -149,11 +149,11 @@ fn synthesized_ir_carries_the_histogram_energy() {
 fn a_transmitting_wall_attenuates_the_direct_path_per_band() {
     // Free field (no room) with a single 4 x 4 m wall halfway between source and
     // listener 10 m apart.
-    let transmission = [0.3, 0.1, 0.03, 0.01];
+    let transmission = [0.4, 0.3, 0.18, 0.1, 0.055, 0.03, 0.017, 0.01];
     let mut b = AcousticWorldBuilder::new(WorldLimits::default());
     let wall = b
         .add_material(AcousticMaterial {
-            absorption: [0.5; 4],
+            absorption: [0.5; BANDS],
             scattering: 0.0,
             transmission,
         })
@@ -186,7 +186,7 @@ fn a_transmitting_wall_attenuates_the_direct_path_per_band() {
         (blocked.direction[2] + 1.0).abs() < 1e-6,
         "ahead is -z in the listener frame"
     );
-    let expected_db = [-5.2, -10.0, -15.2, -20.0];
+    let expected_db = [-4.0, -5.2, -7.4, -10.0, -12.6, -15.2, -17.7, -20.0];
     for (b, expected) in expected_db.iter().enumerate() {
         let db = 20.0 * blocked.gains[b].log10();
         assert!((db - expected).abs() < 0.1, "band {b}: {db}");
@@ -196,5 +196,5 @@ fn a_transmitting_wall_attenuates_the_direct_path_per_band() {
     println!("edge visible fraction {}", edge.visible_fraction);
     assert!((edge.visible_fraction - 0.5).abs() <= 0.15);
     let clear = direct_path(&world, &listener, [10.0, 9.0, 0.0], 0.25, 64, true);
-    assert_eq!((clear.visible_fraction, clear.gains), (1.0, [1.0; 4]));
+    assert_eq!((clear.visible_fraction, clear.gains), (1.0, [1.0; BANDS]));
 }

@@ -6,8 +6,8 @@ mod acoustic_util;
 
 use acoustic_util::*;
 use engine_audio::acoustic::{
-    BinauralSettings, DspEffect, EffectContext, MixerEnvironment, PARAM_RAMP_FRAMES, ReflectionTap,
-    ReverbParams, ReverbRenderer, SpatialRenderer,
+    BANDS, BinauralSettings, DspEffect, EffectContext, MixerEnvironment, PARAM_RAMP_FRAMES,
+    ReflectionTap, ReverbParams, ReverbRenderer, SpatialRenderer,
 };
 use engine_audio::{Bus, PlayOptions};
 use std::sync::{Arc, Mutex};
@@ -20,10 +20,18 @@ fn gain_step(env: MixerEnvironment) -> (f64, f64, f64) {
     let voice = control
         .play(clip(vec![0.5; 4800]), acoustic_options([0.0, 0.0, -2.0]))
         .unwrap();
-    publish_voices(&mut publisher, &[(voice, &|p| p.direct = [1.0; 4])], None);
+    publish_voices(
+        &mut publisher,
+        &[(voice, &|p| p.direct = [1.0; BANDS])],
+        None,
+    );
     let (settled, _) = render(&mut engine, 24_000, 512);
     let peak = f64::from(settled[settled.len() - 1]);
-    publish_voices(&mut publisher, &[(voice, &|p| p.direct = [0.1; 4])], None);
+    publish_voices(
+        &mut publisher,
+        &[(voice, &|p| p.direct = [0.1; BANDS])],
+        None,
+    );
     let (after, _) = render(&mut engine, 4_800, 512);
     let mut series = settled[settled.len() - 2048..].to_vec();
     series.extend(&after);
@@ -79,14 +87,14 @@ fn stalled_writer_never_blocks_the_mix() {
         .unwrap();
     let reverb = ReverbParams {
         enabled: true,
-        rt60_s: [0.8; 4],
-        level: [0.2; 4],
+        rt60_s: [0.8; BANDS],
+        level: [0.2; BANDS],
         predelay_s: 0.01,
         mean_free_path_m: 4.0,
     };
     publish_voices(
         &mut publisher,
-        &[(voice, &|p| p.direct = [0.5; 4])],
+        &[(voice, &|p| p.direct = [0.5; BANDS])],
         Some(reverb),
     );
     render(&mut engine, 512, 512);
@@ -94,7 +102,7 @@ fn stalled_writer_never_blocks_the_mix() {
     // A newer frame is waiting while the writer holds the slot lock.
     publish_voices(
         &mut publisher,
-        &[(voice, &|p| p.direct = [1.0; 4])],
+        &[(voice, &|p| p.direct = [1.0; BANDS])],
         Some(reverb),
     );
     let slowest = publisher
@@ -141,31 +149,33 @@ fn reflection_taps_arrive_at_their_delay_from_their_direction() {
     publish_voices(
         &mut publisher,
         &[(voice, &|p| {
-            p.direct = [0.0; 4];
+            p.direct = [0.0; BANDS];
             p.taps[0] = ReflectionTap {
-                delay_s: 0.01,
-                gains: [0.5; 4],
+                delay_s: 0.03,
+                gains: [0.5; BANDS],
                 direction: [-1.0, 0.0, 0.0],
             };
             p.tap_count = 1;
         })],
         None,
     );
-    let (left, right) = render(&mut engine, 4800, 512);
-    // The tap fades in over the parameter ramp, so measure a delayed copy:
-    // energy lands at 480 samples, in the left channel only.
+    let (left, right) = render(&mut engine, 9600, 512);
+    // A fresh tap fades in over the parameter ramp; at 30 ms (1440 samples)
+    // it has settled, so the whole (allpass-filtered) impulse arrives at gain
+    // 0.5, in the left channel only.
     let energy =
         |x: &[f32], a: usize, b: usize| x[a..b].iter().map(|v| f64::from(*v).powi(2)).sum::<f64>();
-    let gain = (480.0 / PARAM_RAMP_FRAMES as f64) * 0.5;
-    let el = energy(&left, 470, 1200);
+    const { assert!(1440 > PARAM_RAMP_FRAMES) };
+    let gain = 0.5;
+    let el = energy(&left, 1430, 9600);
     println!(
         "tap energy L {el:.5} (expected {:.5}), R {:.2e}",
         gain * gain,
-        energy(&right, 0, 4800)
+        energy(&right, 0, 9600)
     );
-    assert!((el / (gain * gain) - 1.0).abs() < 0.05, "{el}");
-    assert!(energy(&left, 0, 470) < 1e-12);
-    assert!(energy(&right, 0, 4800) < 1e-12);
+    assert!((el / (gain * gain) - 1.0).abs() < 0.02, "{el}");
+    assert!(energy(&left, 0, 1430) < 1e-12);
+    assert!(energy(&right, 0, 9600) < 1e-12);
 }
 
 struct Invert(Arc<Mutex<Vec<(Bus, usize, u64)>>>);
@@ -260,7 +270,11 @@ fn dropped_publisher_goes_dry_and_can_be_obtained_again() {
         control.acoustic_publisher().unwrap_err().code,
         "audio.acoustic.publisher_taken"
     );
-    publish_voices(&mut publisher, &[(voice, &|p| p.direct = [0.0; 4])], None);
+    publish_voices(
+        &mut publisher,
+        &[(voice, &|p| p.direct = [0.0; BANDS])],
+        None,
+    );
     let (muted, _) = render(&mut engine, 4800, 512);
     assert!(muted[4799].abs() < 1e-6);
     drop(publisher);
@@ -271,7 +285,7 @@ fn dropped_publisher_goes_dry_and_can_be_obtained_again() {
         dry[4799]
     );
     let mut again = control.acoustic_publisher().unwrap();
-    publish_voices(&mut again, &[(voice, &|p| p.direct = [0.0; 4])], None);
+    publish_voices(&mut again, &[(voice, &|p| p.direct = [0.0; BANDS])], None);
     let (muted, _) = render(&mut engine, 4800, 512);
     assert!(muted[4799].abs() < 1e-6);
 }

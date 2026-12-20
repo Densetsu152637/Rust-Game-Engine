@@ -2,9 +2,10 @@
 //! (compute BVH traversal).
 
 use crate::device::{GpuDevice, Tier, tier_name};
-use crate::kernel::{self, JobTotals, Kernel, QueueGuard};
+use crate::kernel::{self, Kernel, QueueGuard};
 use crate::scene::{FlatScene, MeshRange};
 use crate::selftest::{self, SelfTestReport};
+use crate::totals::JobTotals;
 use crate::upload::GpuScene;
 use crate::{GpuOptions, GraphicsApi, error};
 use engine_acoustics::{

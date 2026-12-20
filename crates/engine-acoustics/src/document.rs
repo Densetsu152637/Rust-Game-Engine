@@ -8,6 +8,12 @@
 //! hash is FNV-1a 64 over a canonical little-endian encoding of every field except
 //! `content_hash` itself (floats by their bit patterns), written as
 //! `"fnv1a64:<16 hex digits>"`.
+//!
+//! Version 1 documents stored four-band materials (125 / 500 / 2000 / 8000
+//! Hz). They still load: deserialising one checks its hash over the stored
+//! four-band values, maps the materials to the current bands by the
+//! [`crate::bands`] rule, and yields a current-version document (resealed when
+//! it was sealed).
 
 use crate::{
     AcousticMaterial, AcousticMesh, AcousticVolume, AcousticWorld, AcousticWorldBuilder,
@@ -15,8 +21,10 @@ use crate::{
     ProxyMapping, ProxyPlane, Result, VolumeKind, VolumeShape, WorldLimits,
 };
 
-/// Current document version.
-pub const DOCUMENT_VERSION: u32 = 1;
+/// Current document version (2: materials carry [`crate::BANDS`] bands).
+pub const DOCUMENT_VERSION: u32 = 2;
+/// Version whose materials use the four-band layout; migrated on load.
+pub const LEGACY_DOCUMENT_VERSION: u32 = 1;
 /// Largest serialized document accepted by loaders (section 7.6).
 pub const MAX_DOCUMENT_BYTES: usize = 64 * 1024 * 1024;
 
@@ -39,6 +47,7 @@ pub struct DocumentProxy {
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "RawDocument")]
 pub struct AcousticWorldDocument {
     pub version: u32,
     /// The scene the geometry was baked from (informational).
@@ -60,6 +69,92 @@ pub struct AcousticWorldDocument {
 
 fn invalid(message: impl Into<String>) -> AcousticsError {
     AcousticsError::new("acoustics.world.invalid", message)
+}
+
+/// Absorption, scattering and transmission of one material, as hashed.
+type MaterialFloats<'a> = (&'a [f32], f32, &'a [f32]);
+
+/// A material as stored, with band lists of any length.
+#[derive(serde::Deserialize)]
+struct RawMaterial {
+    absorption: Vec<f32>,
+    scattering: f32,
+    transmission: Vec<f32>,
+}
+
+/// The document as stored, before band migration.
+#[derive(serde::Deserialize)]
+struct RawDocument {
+    version: u32,
+    #[serde(default)]
+    source_scene: Option<String>,
+    materials: Vec<RawMaterial>,
+    #[serde(default)]
+    meshes: Vec<AcousticMesh>,
+    #[serde(default)]
+    instances: Vec<DocumentInstance>,
+    #[serde(default)]
+    volumes: Vec<DocumentVolume>,
+    #[serde(default)]
+    proxy: Option<DocumentProxy>,
+    #[serde(default)]
+    content_hash: String,
+}
+
+impl TryFrom<RawDocument> for AcousticWorldDocument {
+    type Error = AcousticsError;
+
+    /// Converts the stored band lists. A version 1 document has its hash
+    /// checked over the stored values, then becomes a current-version document.
+    fn try_from(raw: RawDocument) -> Result<Self> {
+        let materials = raw
+            .materials
+            .iter()
+            .map(|m| {
+                let bands = |v: &[f32]| {
+                    crate::bands::bands_from_slice(v).ok_or_else(|| {
+                        invalid(format!(
+                            "material band lists need {} or {} values, got {}",
+                            crate::BANDS,
+                            crate::bands::LEGACY_BANDS,
+                            v.len()
+                        ))
+                    })
+                };
+                Ok(AcousticMaterial {
+                    absorption: bands(&m.absorption)?,
+                    scattering: m.scattering,
+                    transmission: bands(&m.transmission)?,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let mut doc = Self {
+            version: raw.version,
+            source_scene: raw.source_scene,
+            materials,
+            meshes: raw.meshes,
+            instances: raw.instances,
+            volumes: raw.volumes,
+            proxy: raw.proxy,
+            content_hash: raw.content_hash,
+        };
+        if doc.version == LEGACY_DOCUMENT_VERSION {
+            let stored: Vec<MaterialFloats<'_>> = raw
+                .materials
+                .iter()
+                .map(|m| (&m.absorption[..], m.scattering, &m.transmission[..]))
+                .collect();
+            if !doc.content_hash.is_empty() {
+                if doc.content_hash != doc.hash_with(LEGACY_DOCUMENT_VERSION, &stored) {
+                    return Err(invalid("acoustic world document content hash mismatch"));
+                }
+                doc.version = DOCUMENT_VERSION;
+                doc.seal();
+            }
+            doc.version = DOCUMENT_VERSION;
+        }
+        Ok(doc)
+    }
 }
 
 struct Fnv(u64);
@@ -90,6 +185,80 @@ impl Fnv {
     }
 }
 
+/// Hashes the 2D proxy part of a document.
+fn hash_proxy(h: &mut Fnv, p: &DocumentProxy) {
+    h.len(p.footprints.len());
+    for f in &p.footprints {
+        match &f.shape {
+            Footprint2D::Rect {
+                center,
+                half_extents,
+                rotation,
+            } => {
+                h.tag(0);
+                h.floats(center);
+                h.floats(half_extents);
+                h.f32(*rotation);
+            }
+            Footprint2D::Circle { center, radius } => {
+                h.tag(1);
+                h.floats(center);
+                h.f32(*radius);
+            }
+            Footprint2D::Capsule {
+                center,
+                half_height,
+                radius,
+                rotation,
+            } => {
+                h.tag(2);
+                h.floats(center);
+                h.floats(&[*half_height, *radius, *rotation]);
+            }
+            Footprint2D::Polygon { points } => {
+                h.tag(3);
+                h.len(points.len());
+                for p in points {
+                    h.floats(p);
+                }
+            }
+        }
+        h.u32(u32::from(f.material.0));
+        h.tag(matches!(f.mobility, Mobility::Dynamic) as u8);
+    }
+    let s = &p.settings;
+    h.tag(matches!(s.plane, ProxyPlane::TopDown) as u8);
+    h.floats(&[
+        s.units_per_meter,
+        s.depth_m,
+        s.wall_height_m,
+        s.ear_height_m,
+    ]);
+    for b in [s.enclose_depth, s.floor, s.ceiling, s.open_sky] {
+        h.tag(b as u8);
+    }
+    match s.enclosure {
+        Enclosure::None => h.tag(0),
+        Enclosure::Auto { margin_m } => {
+            h.tag(1);
+            h.f32(margin_m);
+        }
+        Enclosure::Bounds { min, max } => {
+            h.tag(2);
+            h.floats(&min);
+            h.floats(&max);
+        }
+    }
+    for m in [
+        s.material,
+        s.floor_material,
+        s.ceiling_material,
+        s.side_material,
+    ] {
+        h.u32(u32::from(m.0));
+    }
+}
+
 impl AcousticWorldDocument {
     pub fn new(source_scene: Option<String>) -> Self {
         Self {
@@ -106,8 +275,19 @@ impl AcousticWorldDocument {
 
     /// Canonical content hash of everything except `content_hash`.
     pub fn compute_hash(&self) -> String {
+        let materials: Vec<MaterialFloats<'_>> = self
+            .materials
+            .iter()
+            .map(|m| (&m.absorption[..], m.scattering, &m.transmission[..]))
+            .collect();
+        self.hash_with(self.version, &materials)
+    }
+
+    /// The content hash with `version` and the material values given
+    /// separately (a legacy document hashes its stored four-band values).
+    fn hash_with(&self, version: u32, materials: &[MaterialFloats<'_>]) -> String {
         let mut h = Fnv(0xcbf2_9ce4_8422_2325);
-        h.u32(self.version);
+        h.u32(version);
         match &self.source_scene {
             Some(s) => {
                 h.tag(1);
@@ -116,11 +296,11 @@ impl AcousticWorldDocument {
             }
             None => h.tag(0),
         }
-        h.len(self.materials.len());
-        for m in &self.materials {
-            h.floats(&m.absorption);
-            h.f32(m.scattering);
-            h.floats(&m.transmission);
+        h.len(materials.len());
+        for (absorption, scattering, transmission) in materials {
+            h.floats(absorption);
+            h.f32(*scattering);
+            h.floats(transmission);
         }
         h.len(self.meshes.len());
         for mesh in &self.meshes {
@@ -172,76 +352,7 @@ impl AcousticWorldDocument {
             None => h.tag(0),
             Some(p) => {
                 h.tag(1);
-                h.len(p.footprints.len());
-                for f in &p.footprints {
-                    match &f.shape {
-                        Footprint2D::Rect {
-                            center,
-                            half_extents,
-                            rotation,
-                        } => {
-                            h.tag(0);
-                            h.floats(center);
-                            h.floats(half_extents);
-                            h.f32(*rotation);
-                        }
-                        Footprint2D::Circle { center, radius } => {
-                            h.tag(1);
-                            h.floats(center);
-                            h.f32(*radius);
-                        }
-                        Footprint2D::Capsule {
-                            center,
-                            half_height,
-                            radius,
-                            rotation,
-                        } => {
-                            h.tag(2);
-                            h.floats(center);
-                            h.floats(&[*half_height, *radius, *rotation]);
-                        }
-                        Footprint2D::Polygon { points } => {
-                            h.tag(3);
-                            h.len(points.len());
-                            for p in points {
-                                h.floats(p);
-                            }
-                        }
-                    }
-                    h.u32(u32::from(f.material.0));
-                    mobility(&mut h, f.mobility);
-                }
-                let s = &p.settings;
-                h.tag(matches!(s.plane, ProxyPlane::TopDown) as u8);
-                h.floats(&[
-                    s.units_per_meter,
-                    s.depth_m,
-                    s.wall_height_m,
-                    s.ear_height_m,
-                ]);
-                for b in [s.enclose_depth, s.floor, s.ceiling, s.open_sky] {
-                    h.tag(b as u8);
-                }
-                match s.enclosure {
-                    Enclosure::None => h.tag(0),
-                    Enclosure::Auto { margin_m } => {
-                        h.tag(1);
-                        h.f32(margin_m);
-                    }
-                    Enclosure::Bounds { min, max } => {
-                        h.tag(2);
-                        h.floats(&min);
-                        h.floats(&max);
-                    }
-                }
-                for m in [
-                    s.material,
-                    s.floor_material,
-                    s.ceiling_material,
-                    s.side_material,
-                ] {
-                    h.u32(u32::from(m.0));
-                }
+                hash_proxy(&mut h, p);
             }
         }
         format!("fnv1a64:{:016x}", h.0)
@@ -298,5 +409,60 @@ impl AcousticWorldDocument {
     /// Validates and builds the world (the proxy mapping is also `world.proxy()`).
     pub fn build(&self, limits: WorldLimits) -> Result<AcousticWorld> {
         self.to_builder(limits)?.0.build()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bands::from_legacy_bands;
+
+    /// A sealed version 1 document as a four-band file would contain it.
+    fn legacy_json(tamper: bool) -> (String, [f32; 4], [f32; 4]) {
+        let absorption = [0.1, 0.2, 0.3, 0.4];
+        let transmission = [0.01, 0.02, 0.03, 0.04];
+        let mut doc = AcousticWorldDocument::new(Some("old.json".into()));
+        doc.version = LEGACY_DOCUMENT_VERSION;
+        doc.meshes.push(crate::reference::box_mesh(
+            [0.0; 3],
+            [1.0; 3],
+            crate::MaterialId(0),
+        ));
+        let stored: [MaterialFloats<'_>; 1] = [(&absorption, 0.3, &transmission)];
+        let hash = doc.hash_with(LEGACY_DOCUMENT_VERSION, &stored);
+        let mut value = serde_json::to_value(&doc).unwrap();
+        let scattering = if tamper { 0.31 } else { 0.3 };
+        value["materials"] = serde_json::json!([{
+            "absorption": absorption,
+            "scattering": scattering,
+            "transmission": transmission,
+        }]);
+        value["content_hash"] = serde_json::json!(hash);
+        (value.to_string(), absorption, transmission)
+    }
+
+    #[test]
+    fn version_one_documents_migrate_to_the_current_bands() {
+        let (json, absorption, transmission) = legacy_json(false);
+        let doc: AcousticWorldDocument = serde_json::from_str(&json).unwrap();
+        assert_eq!(doc.version, DOCUMENT_VERSION);
+        assert_eq!(doc.materials[0].absorption, from_legacy_bands(absorption));
+        assert_eq!(
+            doc.materials[0].transmission,
+            from_legacy_bands(transmission)
+        );
+        // Resealed over the migrated values, so it builds and re-serialises.
+        assert_eq!(doc.content_hash, doc.compute_hash());
+        doc.build(WorldLimits::default()).unwrap();
+        let again: AcousticWorldDocument =
+            serde_json::from_str(&serde_json::to_string(&doc).unwrap()).unwrap();
+        assert_eq!(again, doc);
+    }
+
+    #[test]
+    fn a_tampered_version_one_document_is_rejected() {
+        let (json, _, _) = legacy_json(true);
+        let err = serde_json::from_str::<AcousticWorldDocument>(&json).unwrap_err();
+        assert!(err.to_string().contains("content hash mismatch"), "{err}");
     }
 }

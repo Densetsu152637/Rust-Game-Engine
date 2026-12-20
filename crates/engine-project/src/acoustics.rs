@@ -9,6 +9,7 @@ use crate::{Error, Project, Result, Scene};
 
 mod air;
 mod analysis;
+mod audio_components;
 mod collect;
 mod components;
 mod descriptors;
@@ -22,6 +23,7 @@ pub use analysis::{
     QuerySource, SceneAcoustics, bake_scene, inspect_scene, load_scene, query_scene,
     validate_document,
 };
+pub use audio_components::*;
 pub use collect::{
     BakeInclude, Collected, FootprintShape, FootprintSpec, InstanceSpec, MeshLookup, ProxySpec,
     VolumeGeometry, VolumeSpec, WorldBuild, build_world, collect, find_environment, to_document,
