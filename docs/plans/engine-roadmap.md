@@ -127,7 +127,7 @@ Each goal is true or false; the named check decides it.
 | std-simulation | pending | std-foundations | unassigned | `crates/engine-{physics,xpbd,fluids,destruction,navigation,ai,gameplay,animation,pcg,terrain,foliage,water,tilemap,mesh-lod,ml,sequencer,script}` |
 | std-audio | pending | std-foundations, acoustics-sweep | unassigned | `crates/engine-{audio,acoustics,acoustics-gpu,voice-audio,video}` |
 | std-network-platform | pending | std-foundations | unassigned | `crates/engine-{network,net-nat,net-predict,net-quic,net-replication,net-voice,online,steam,locale,text,assets,streaming,xr,dlss}` |
-| std-errors-contract | pending | platform-closeout, std-foundations, std-render, std-desktop-tooling, std-simulation, std-audio, std-network-platform, std-project-split, render-pipelining | unassigned | `crates/engine-core/` (alias, re-export, `typed-result` feature, expand bridge), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample) |
+| std-errors-contract | pending | platform-closeout, std-foundations, std-render, std-desktop-tooling, std-simulation, std-audio, std-network-platform, std-project-split, render-pipelining | unassigned | `crates/engine-core/` (alias, re-export, `engine_typed_result` cfg, expand bridge), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample) |
 | std-perf | pending | std-render, std-project-split | unassigned | `benches/` in `crates/engine-render-pipeline` and in the crate that holds runtime extraction after the split; `Cargo.toml` `[profile.release]` |
 | platform-closeout | pending | steam-packaging, packaging-release | unassigned | `README.md`, `docs/platforms.md`, `docs/building.md`, `docs/steam.md` |
 | macos-signing | blocked (no Apple Developer ID account or signing secrets) | platform-closeout | user (account), then unassigned | `.github/workflows/release.yml`, `crates/engine-tooling/src/packaging/macos.rs`, `docs/desktop-packaging.md`, `docs/steam.md` |
@@ -498,9 +498,12 @@ test is refactored with the crate.
     `self.tick(..)?` in `crates/engine-desktop/src/runner.rs:513`, and tests returning
     `anyhow::Result`) calls engine-core with `.map_err(IntoStdError::into_std)?`
     (trait imported from `engine_core`), valid under both aliases: by default it
-    converts the `anyhow::Error` that `EngineApp` returns, under `typed-result` the
+    converts the `anyhow::Error` that `EngineApp` returns, under `engine_typed_result` the
     `engine_core::Error`.
-  - A cargo feature `engine-core/typed-result` switches `engine_core::Result` to the
+  - A rustc cfg `engine_typed_result` (set through `RUSTFLAGS`; never a Cargo feature,
+    because `--all-features` would flip the alias for every crate, as PR #19's CI
+    showed; its check-cfg is declared in `[workspace.lints.rust]` and in the crates
+    that opt out of workspace lints) switches `engine_core::Result` to the
     typed alias early, so migrated crates prove they compile under both aliases.
   - `engine-core`'s own internals move off `anyhow` in this node, so the feature flips
     the real API: `crates/engine-core/src/app.rs` (today
@@ -511,11 +514,11 @@ test is refactored with the crate.
     `crate::Result`, `Error::msg` and `Context`. Internal helpers return
     `std::result::Result<T, Error>`; where a value crosses into `crate::Result`, a
     crate-private, feature-switched `fn lift(Error) -> <the alias's error type>`
-    converts it (identity under `typed-result`, `anyhow::Error::from(e.into_std())`
+    converts it (identity under `engine_typed_result`, `anyhow::Error::from(e.into_std())`
     otherwise), so the same source compiles under both aliases. The only `anyhow`
     left in `crates/engine-core/src` after this node is the expand bridge:
     `pub use anyhow`, the default alias, `Error::from_anyhow`, the
-    `IntoStdError for anyhow::Error` impl, the `cfg(not(typed-result))`
+    `IntoStdError for anyhow::Error` impl, the `cfg(not(engine_typed_result))`
     `From<Error> for anyhow::Error` impl and the default arm of `lift`.
     `engine_core::prelude` re-exports `Error`, and `Context` only under the name
     `ContextExt`, so ours shadows bevy's glob `ContextExt` in game modules while an
@@ -526,14 +529,14 @@ test is refactored with the crate.
   (`PlayHost` and `configure` return `engine_core::Result`). The user approved the
   v0.2.0 boundary on 2026-12-20. Expand, migrate, contract: this node only adds
   `engine_core::Error`, the context trait, the outbound conversion and the
-  `typed-result` feature, and moves engine-core's internals onto `crate::Result`;
+  `engine_typed_result` cfg, and moves engine-core's internals onto `crate::Result`;
   by default `engine_core::Result` stays
   `anyhow::Result` and `pub use anyhow` stays, so no existing crate or game breaks
   (for example `engine_core::anyhow::bail!` in `engine-editor/src/lib.rs`). Each `std-*`
   node migrates its crates to their own error types; `std-errors-contract` makes the
   typed alias the default and deletes the expand bridge (`Error::from_anyhow`, the
   `IntoStdError for anyhow::Error` impl, `From<Error> for anyhow::Error`, the default
-  arm of `lift`), the re-export and the `typed-result` feature. The step 1 `rg`
+  arm of `lift`), the re-export and the `engine_typed_result` cfg. The step 1 `rg`
   check of each crate tracks migration progress.
 - Acceptance checks: decision recorded in `docs/coding-standards.md` (Errors section)
   with the rejected options; `rg -n "pub struct Error|pub enum ErrorKind" crates/engine-core/src`
@@ -550,7 +553,7 @@ test is refactored with the crate.
   the original `kind()` and the message is unchanged (no extra wrapping layer in
   `chain()`);
   `rg -n "use anyhow::.*Result" crates/engine-core/src` prints nothing;
-  a `#[cfg(feature = "typed-result")]` test in `crates/engine-core/tests/` builds an
+  a `#[cfg(engine_typed_result)]` test in `crates/engine-core/tests/` builds an
   `EngineApp`, binds `let ok: Result<(), engine_core::Error> = app.tick(dt);` and
   asserts it is `Ok`, then calls
   `app.tick_with_post_update(dt, |_| Err(engine_core::Error::msg("boom")))` and asserts
@@ -559,11 +562,11 @@ test is refactored with the crate.
   `EngineApp` result from a function returning `anyhow::Result`:
   `app.tick_with_post_update(dt, failing).map_err(IntoStdError::into_std)?`, where
   `failing` returns `Err(engine_core::Error::msg("boom"))` in the
-  `#[cfg(feature = "typed-result")]` variant and `Err(anyhow::anyhow!("boom"))` in the
-  `#[cfg(not(feature = "typed-result"))]` variant, each asserting the anyhow error's
+  `#[cfg(engine_typed_result)]` variant and `Err(anyhow::anyhow!("boom"))` in the
+  `#[cfg(not(engine_typed_result))]` variant, each asserting the anyhow error's
   message is `boom`, so the pattern is proven under both aliases by
-  `cargo test -p engine-core --locked` and the `typed-result` run;
-  `cargo test -p engine-core --features typed-result --locked` passes;
+  `cargo test -p engine-core --locked` and the `engine_typed_result` run;
+  `RUSTFLAGS="--cfg engine_typed_result" cargo test -p engine-core --locked` passes;
   `scripts/ci/check-typed-result.sh` and `scripts/ci/check-anyhow-reexport.sh` exist
   and run in the CI job (see below); `bash scripts/ci/check-anyhow-reexport.sh
   crates/engine-editor crates/engine-tooling examples/first-project` fails while those
@@ -575,9 +578,9 @@ test is refactored with the crate.
   `bash scripts/ci/check-template.sh`; `bash scripts/ci/check-desktop-examples.sh`;
   `cargo clippy --workspace --all-targets --locked -- -D warnings`.
 - Typed-result CI job: `scripts/ci/check-typed-result.sh` runs
-  `cargo check -p engine-core --features typed-result --all-targets --locked` (engine-core
+  `RUSTFLAGS="--cfg engine_typed_result" cargo check -p engine-core --all-targets --locked` (engine-core
   has no engine dev-dependencies that would unify the feature into unmigrated crates),
-  then `cargo check -p <crate> --lib --features engine-core/typed-result --locked`
+  then `RUSTFLAGS="--cfg engine_typed_result" cargo check -p <crate> --lib --locked`
   for every crate that has finished the procedure (marker: its `src/lib.rs` matches
   `rg -U -q 'deny\(\s*missing_docs'`). The crate list is computed from that marker,
   so parallel `std-*` nodes never edit a shared list. Every run prints the marked crate
@@ -588,7 +591,7 @@ test is refactored with the crate.
   so a migrated crate would fail on an unmigrated dev-dependency until
   `std-desktop-tooling` lands. Test, example and bench targets get the typed check only
   in `std-errors-contract`'s workspace run. A workspace-wide
-  `cargo check --workspace --features engine-core/typed-result` cannot pass before the
+  `RUSTFLAGS="--cfg engine_typed_result" cargo check --workspace` cannot pass before the
   contract step, because unmigrated crates still use `anyhow::bail!` with
   `engine_core::Result`; it becomes the contract node's check. If a marked crate's
   `--lib` check fails only because an unmigrated normal dependency uses `anyhow`,
@@ -619,7 +622,7 @@ test is refactored with the crate.
      `anyhow` from `[dependencies]`. Rule: code that returns `engine_core::Result`
      must compile under both aliases (use `?`, `engine_core::Context` and
      `Error::msg`, never `anyhow!`/`bail!`; `Err(Error::msg(..))?` (not `.into()`, which trips
-     `clippy::useless_conversion` under `typed-result`) and a plain
+     `clippy::useless_conversion` under `engine_typed_result`) and a plain
      `?` work under both through the bridge's `From<Error> for anyhow::Error`). One
      residual: `.context(..)` on a `Result<T, anyhow::Error>` (engine-core's own
      default-alias results) needs `.map_err(IntoStdError::into_std).context(..)`. The rule covers the whole crate directory,
@@ -777,7 +780,7 @@ test is refactored with the crate.
 ## Node std-errors-contract: remove the anyhow re-export (v0.2.0 contract step)
 
 - Objective: the contract step of the error migration: make the typed alias
-  `Result<T, engine_core::Error>` the default and delete the `typed-result` feature,
+  `Result<T, engine_core::Error>` the default and delete the `engine_typed_result` cfg,
   delete `pub use anyhow` and the expand bridge (`Error::from_anyhow`, the
   `impl IntoStdError for anyhow::Error`, `From<Error> for anyhow::Error`, and `lift`,
   which becomes identity and is inlined away) from `engine-core` and drop `anyhow` from
@@ -794,7 +797,8 @@ test is refactored with the crate.
   `std-audio`, `std-network-platform` and `std-project-split`; until all are done some
   crate still uses `engine_core::anyhow`.
 - Acceptance checks: `rg -n "anyhow" crates/engine-core/src crates/engine/src` prints
-  nothing; `rg -n "typed-result" crates scripts .github` prints nothing;
+  nothing; `rg -n "typed-result|engine_typed_result" crates scripts .github Cargo.toml`
+  prints nothing (the check-cfg declarations and the script go too);
   `rg -n "anyhow" templates/game examples --glob '*.rs'` prints nothing; as a final
   guard over every file kind,
   `bash scripts/ci/check-anyhow-reexport.sh crates templates examples README.md` passes (today
