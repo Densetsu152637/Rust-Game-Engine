@@ -21,6 +21,23 @@ fn main() {
 }
 "#;
 
+/// The generated `main` for an engine checkout. The CPU baseline check is included
+/// whenever the checkout has `engine-cpu` (every real engine does), the same
+/// condition under which [`generated_manifest`] adds the dependency; minimal test
+/// checkouts without it get the wrapper without the call.
+pub(super) fn startup_wrapper(engine: &Path) -> std::borrow::Cow<'static, str> {
+    if engine.join("crates/engine-cpu/Cargo.toml").is_file() {
+        std::borrow::Cow::Borrowed(STARTUP_WRAPPER)
+    } else {
+        std::borrow::Cow::Owned(STARTUP_WRAPPER.replacen(
+            "    engine_cpu::require_cpu_baseline();
+",
+            "",
+            1,
+        ))
+    }
+}
+
 /// Build script of a Steam-variant generation (tooling built with `--features
 /// steam`); default generations have none. The runtime links Valve's `steam_api`
 /// library dynamically, so a package can only start it from the directory it is
@@ -184,6 +201,22 @@ mod tests {
     /// The CPU baseline check runs before anything else in every engine `main`:
     /// the generated runtime, the engine CLI and the desktop runner entry, which
     /// `engine_desktop::run` and `run_with_wgpu_backends` delegate to.
+    #[test]
+    fn wrapper_includes_the_cpu_check_only_when_the_engine_has_engine_cpu() {
+        let engine = tempfile::tempdir().unwrap();
+        assert!(!startup_wrapper(engine.path()).contains("engine_cpu"));
+        let manifest = engine.path().join("crates/engine-cpu/Cargo.toml");
+        fs::create_dir_all(manifest.parent().unwrap()).unwrap();
+        fs::write(
+            &manifest,
+            "[package]
+name='engine-cpu'
+",
+        )
+        .unwrap();
+        assert_eq!(startup_wrapper(engine.path()), STARTUP_WRAPPER);
+    }
+
     #[test]
     fn cpu_check_is_the_first_statement_of_every_entry() {
         assert_eq!(
