@@ -160,7 +160,7 @@ fn impostor_quad(device: &wgpu::Device) -> Result<Arc<GpuMesh>> {
         color: [1.0; 4],
         normal: [0.0, 0.0, 1.0],
     };
-    GpuMesh::from_engine_vertices(
+    Ok(GpuMesh::from_engine_vertices(
         device,
         "world.foliage impostor quad",
         &[
@@ -170,7 +170,7 @@ fn impostor_quad(device: &wgpu::Device) -> Result<Arc<GpuMesh>> {
             vertex(-1.0, 1.0),
         ],
         &[0, 1, 2, 0, 2, 3],
-    )
+    )?)
 }
 
 /// Creates every device object of `world.foliage`.

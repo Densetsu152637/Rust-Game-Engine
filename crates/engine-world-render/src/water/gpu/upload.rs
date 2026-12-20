@@ -102,7 +102,12 @@ fn river_mesh(gpu: &GpuContext, river: &RiverSpline, across: u32) -> Result<Arc<
             normal: [0.0, 1.0, 0.0],
         })
         .collect();
-    GpuMesh::from_engine_vertices(&gpu.device, "world.water river", &vertices, &indices)
+    Ok(GpuMesh::from_engine_vertices(
+        &gpu.device,
+        "world.water river",
+        &vertices,
+        &indices,
+    )?)
 }
 
 /// A body's mesh and uniform buffer, with no ocean or shore textures yet.

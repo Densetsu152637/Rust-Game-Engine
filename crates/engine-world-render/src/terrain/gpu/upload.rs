@@ -148,7 +148,12 @@ pub(super) fn patch_mesh(gpu: &GpuContext, n: u32) -> Result<Arc<GpuMesh>> {
             indices.extend_from_slice(&[a, b, c, b, b + 1, c]);
         }
     }
-    GpuMesh::from_engine_vertices(&gpu.device, "world.terrain patch", &vertices, &indices)
+    Ok(GpuMesh::from_engine_vertices(
+        &gpu.device,
+        "world.terrain patch",
+        &vertices,
+        &indices,
+    )?)
 }
 
 /// The heightfield's splat weights as two RGBA8 textures (layers 0-3 and 4-7).
