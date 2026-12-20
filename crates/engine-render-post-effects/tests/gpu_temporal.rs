@@ -721,6 +721,21 @@ fn non_finite_history_is_dropped_and_the_output_stays_finite() -> Result<()> {
         rig.controls
             .poison_history_pixel(&rig.gpu.queue, ViewId(1), pixel, bits)?;
     }
+    let history_size = rig
+        .controls
+        .status(ViewId(1))?
+        .history_size
+        .expect("settled view has committed history");
+    let outside = [history_size[0], 0];
+    assert!(
+        matches!(
+            rig.controls
+                .poison_history_pixel(&rig.gpu.queue, ViewId(1), outside, [0x7e00; 4]),
+            Err(PostEffectsError::PixelOutOfBounds { pixel, size: history })
+                if pixel == outside && history == history_size
+        ),
+        "a pixel outside the history must be PixelOutOfBounds"
+    );
     let mut image = None;
     for index in 40..44u64 {
         let frame = rig.frame(Frame::new(1, size, size, index))?;

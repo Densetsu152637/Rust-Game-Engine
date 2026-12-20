@@ -270,14 +270,14 @@ mod tests {
 
     #[test]
     fn rejects_nonfinite_and_out_of_range_settings() {
-        assert!(
+        assert!(matches!(
             SpatialAaSettings {
                 edge_threshold: f32::NAN,
                 ..Default::default()
             }
-            .validate()
-            .is_err()
-        );
+            .validate(),
+            Err(PostEffectsError::InvalidSettings(_))
+        ));
         assert!(
             SpatialAaSettings {
                 strength: 1.1,
@@ -302,14 +302,14 @@ mod tests {
             .validate()
             .is_err()
         );
-        assert!(
+        assert!(matches!(
             MotionBlurSettings {
                 shutter_scale: -1.0,
                 ..Default::default()
             }
-            .validate()
-            .is_err()
-        );
+            .validate(),
+            Err(PostEffectsError::InvalidSettings(_))
+        ));
         assert!(
             MotionBlurSettings {
                 edge_tolerance: f32::INFINITY,
@@ -330,17 +330,16 @@ mod tests {
             .unwrap();
         assert!(controls.dof(a).unwrap().is_some());
         assert!(controls.dof(b).unwrap().is_none());
-        assert!(
-            controls
-                .set_dof(
-                    a,
-                    Some(DepthOfFieldSettings {
-                        focus_range: 0.0,
-                        ..Default::default()
-                    })
-                )
-                .is_err()
-        );
+        assert!(matches!(
+            controls.set_dof(
+                a,
+                Some(DepthOfFieldSettings {
+                    focus_range: 0.0,
+                    ..Default::default()
+                })
+            ),
+            Err(PostEffectsError::InvalidSettings(_))
+        ));
         assert!(controls.dof(a).unwrap().is_some());
         controls.set_dof(a, None).unwrap();
         assert!(controls.dof(a).unwrap().is_none());
@@ -351,5 +350,25 @@ mod tests {
         assert!(controls.spatial_aa(b).unwrap().is_none());
         controls.set_spatial_aa(a, None).unwrap();
         assert!(controls.spatial_aa(a).unwrap().is_none());
+    }
+
+    #[test]
+    fn controls_report_a_poisoned_lock() {
+        let controls = PostEffects::default();
+        let held = controls.clone();
+        let panicked = std::thread::spawn(move || {
+            let _guard = held.0.write().unwrap();
+            panic!("poison the post-effects lock");
+        })
+        .join();
+        assert!(panicked.is_err());
+        assert!(matches!(
+            controls.dof(ViewId(0)),
+            Err(PostEffectsError::LockPoisoned("post effects"))
+        ));
+        assert!(matches!(
+            controls.set_dof(ViewId(0), None),
+            Err(PostEffectsError::LockPoisoned("post effects"))
+        ));
     }
 }
