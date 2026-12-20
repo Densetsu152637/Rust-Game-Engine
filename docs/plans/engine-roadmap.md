@@ -121,23 +121,25 @@ Each goal is true or false; the named check decides it.
 | standards-batch-0 | done | — | Claude root (PR #15) | `Cargo.toml`, `crates/*/Cargo.toml`, `deny.toml`, `.github/workflows/ci.yml`, `docs/coding-standards.md`, `docs/testing.md` |
 | std-errors-core | pending | standards-batch-0 | unassigned (architect, then implementer) | `crates/engine-core/`, `Cargo.toml` `[workspace.dependencies]` (`thiserror`), `scripts/ci/check-typed-result.sh` (new), `scripts/ci/check-anyhow-reexport.sh` (new), the typed-result job in `.github/workflows/ci.yml`, `docs/coding-standards.md` (errors section) |
 | std-foundations | pending | std-errors-core | unassigned | `crates/engine-{core,ecs,log,graph,material-graph,editor-graph,editor-settings,platform}`, `crates/engine`, `docs/coding-standards.md` (crate procedure section) |
-| std-project-split | pending | std-errors-core, acoustics-cathedral | unassigned (architect, then lead) | `crates/engine-project/`, new split crates, `Cargo.toml` `[workspace] members` |
+| std-project-split | pending | std-errors-core, acoustics-cathedral, thread-affinity | unassigned (architect, then lead) | `crates/engine-project/`, new split crates, `Cargo.toml` `[workspace] members` |
 | std-render | pending | std-foundations | unassigned | `crates/engine-render{,-pipeline,-rt,-wgpu,-post-effects,-hiz}`, `crates/engine-{world-render,ui-render,physics-render}` |
-| std-desktop-tooling | pending | std-foundations, std-project-split, acoustics-cathedral | unassigned | `crates/engine-{desktop,editor,tooling,mcp}` |
+| std-desktop-tooling | pending | std-foundations, std-project-split, acoustics-cathedral, thread-affinity | unassigned | `crates/engine-{desktop,editor,tooling,mcp}` |
 | std-simulation | pending | std-foundations | unassigned | `crates/engine-{physics,xpbd,fluids,destruction,navigation,ai,gameplay,animation,pcg,terrain,foliage,water,tilemap,mesh-lod,ml,sequencer,script}` |
 | std-audio | pending | std-foundations, acoustics-sweep | unassigned | `crates/engine-{audio,acoustics,acoustics-gpu,voice-audio,video}` |
 | std-network-platform | pending | std-foundations | unassigned | `crates/engine-{network,net-nat,net-predict,net-quic,net-replication,net-voice,online,steam,locale,text,assets,streaming,xr,dlss}` |
-| std-errors-contract | pending | platform-closeout, std-foundations, std-render, std-desktop-tooling, std-simulation, std-audio, std-network-platform, std-project-split | unassigned | `crates/engine-core/` (alias, re-export, `typed-result` feature, expand bridge), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample) |
+| std-errors-contract | pending | platform-closeout, std-foundations, std-render, std-desktop-tooling, std-simulation, std-audio, std-network-platform, std-project-split, render-pipelining | unassigned | `crates/engine-core/` (alias, re-export, `typed-result` feature, expand bridge), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample) |
 | std-perf | pending | std-render, std-project-split | unassigned | `benches/` in `crates/engine-render-pipeline` and in the crate that holds runtime extraction after the split; `Cargo.toml` `[profile.release]` |
 | platform-closeout | pending | steam-packaging, packaging-release | unassigned | `README.md`, `docs/platforms.md`, `docs/building.md`, `docs/steam.md` |
 | macos-signing | blocked (no Apple Developer ID account or signing secrets) | platform-closeout | user (account), then unassigned | `.github/workflows/release.yml`, `crates/engine-tooling/src/packaging/macos.rs`, `docs/desktop-packaging.md`, `docs/steam.md` |
 | hw-verification | pending | pending-gate, steam-input-workshop | user (devices), root records | `docs/hardware-verification.md` (new) |
 | editor-open-project | pending | std-desktop-tooling, std-project-split | unassigned (optional) | `crates/engine-editor/src/portable/`, `crates/engine-editor/src/lib.rs`, `crates/engine-editor/Cargo.toml`, `crates/engine-tooling/src/cli/editor.rs`, the user-data accessor in the project crate (`persistence`), `Cargo.toml` `[workspace.dependencies]` (`rfd`), `docs/editor.md`, `docs/portable-editor.md`, `docs/commands.md` |
+| thread-affinity | in progress | pending-gate | Claude root (implementer leaf) | new crate `crates/engine-cpu/` (topology, pinning, pool setup), `Cargo.toml` (members, `[workspace.dependencies]`), the pool set-up in the runtime construction under `crates/engine-project/src/runtime/` (the one choke point every host passes through), the `threads` field in the project manifest schema and in the player settings under `crates/engine-project/src/persistence/`, added lines in `[workspace.dependencies]` (`bevy_tasks`; a shared section, merged like `Cargo.lock`), `docs/threading.md` (new), `docs/coding-standards.md` (unsafe crate list, if a new FFI crate is needed) |
+| render-pipelining | pending | std-foundations, std-render, std-desktop-tooling, std-project-split, thread-affinity | unassigned (user priority) | `crates/engine-core/src/app.rs` (tick lifecycle, render-world hand-off), `crates/engine-project/src/runtime/` (`retained.rs` `ExtractionDelta` consumer), `crates/engine-desktop/src/runner.rs`, `crates/engine-desktop/src/renderer/`, `crates/engine-desktop/src/pacing.rs`, `crates/engine-desktop/src/interpolation.rs`, `crates/engine-desktop/src/dlss.rs` (frame-generation hand-off), `crates/engine-cpu/` (render-thread placement), `docs/architecture.md`, `docs/rendering-architecture.md`, `docs/profiling.md`, `docs/threading.md` |
 | video-sprite-streams | pending | platform-services, std-project-split, std-render, std-audio | unassigned (coarse) | area: project video adapter, 2D sprite extraction, `crates/engine-video`, `docs/video.md` |
-| dlss-completion | pending | render-round2, std-render, std-desktop-tooling, std-network-platform | unassigned (coarse) | area: `crates/engine-dlss`, `crates/engine-desktop/src/renderer/`, `crates/engine-render-rt` |
+| dlss-completion | pending | render-round2, std-render, std-desktop-tooling, std-network-platform, render-pipelining | unassigned (coarse) | area: `crates/engine-dlss`, `crates/engine-desktop/src/renderer/`, `crates/engine-render-rt` |
 | dlss5-neural | blocked (no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24) | dlss-completion | user (access) | area: `crates/engine-dlss` |
 | render-lightmap-baker | pending | render-round2, std-render, std-desktop-tooling, std-project-split | unassigned (coarse) | area: new baker crate or `crates/engine-tooling`, `crates/engine-render-pipeline`, project asset and UV2 import, `docs/rendering-lights.md` |
-| render-effects-followups | pending | render-round2, std-render, std-project-split, std-desktop-tooling | unassigned (coarse) | area: `crates/engine-render-pipeline` (atmosphere, fog, clouds, particles, decals), project authoring (`particles.rs`, schema components, `runtime/render3d.rs`), `crates/engine-desktop/src/renderer/` (atmosphere, decals), `docs/rendering-{atmosphere,fog,clouds,particles,decals}.md` |
+| render-effects-followups | pending | render-round2, std-render, std-project-split, std-desktop-tooling, render-pipelining | unassigned (coarse) | area: `crates/engine-render-pipeline` (atmosphere, fog, clouds, particles, decals), project authoring (`particles.rs`, schema components, `runtime/render3d.rs`), `crates/engine-desktop/src/renderer/` (atmosphere, decals), `docs/rendering-{atmosphere,fog,clouds,particles,decals}.md` |
 
 User decisions recorded 2026-12-20: refactors go first, so every feature node that
 touches a crate depends on the `std-*` node that owns that crate; parallel
@@ -865,6 +867,142 @@ test is refactored with the crate.
 - Acceptance checks: goal 5; each check above has one row. The roadmap links it; feature docs and
   `docs/README.md` are not edited by this node.
 
+## Node thread-affinity: CPU core binding for the engine's thread pools
+
+- Objective: the ECS compute pool and the async-compute and IO pools can be bound to
+  chosen physical cores, as a project setting and a player-facing runtime setting
+  (applied at start-up; a change needs a restart). Modes:
+  - `auto` (default, user decision 2026-12-20): resolved from the detected
+    architecture at start-up. Uniform CPU: compute workers = physical cores - 1, no
+    pinning. Hybrid P/E: compute workers = P physical cores - 1, restricted as a set
+    to the P cores; IO and async-compute restricted to the E cores (to the P set when
+    there are fewer than 2 E cores). Unequal L3 domains (AMD X3D): the larger-cache
+    domain plays the P role. Equal multiple L3 domains: compute stays in one domain
+    when it has at least 6 physical cores (else the whole machine, IO and async
+    unpinned). Every pool has at least 1 thread; a P set (or larger-cache domain)
+    under 4 physical cores counts as uniform; on hybrids IO = max(1, E/2) and
+    async-compute = max(1, E - IO); elsewhere IO and async keep bevy's sizing. The
+    start-up (main) thread joins the compute set on Windows only (CPU Sets are not
+    inherited; on Linux `sched_setaffinity` would leak into later dedicated threads).
+    Any detection error, or unknown L3 sizes, falls back to the uniform rule on
+    `available_parallelism`; L3 sizes equal within 10% mean equal domains (the
+    equal-L3 rule above), not an X3D part. macOS takes P/E counts from sysctl
+    `hw.perflevel0/1.physicalcpu` and applies QoS classes only. The resolved plan and
+    any fallback are logged;
+  - `all`: every logical core, no pinning (the behaviour before this node);
+  - `count(n)`: n worker threads, each pinned to a distinct logical core picked at
+    random from the allowed set (seed logged);
+  - `performance`: only performance cores (set restriction);
+  - `efficiency`: only efficiency cores (set restriction);
+  - `physical`: one thread per physical core, pinned to one logical sibling
+    (simultaneous multithreading siblings left free).
+- Design: a new crate `engine-cpu` detects the topology (logical to physical core map,
+  core class P/E, L3 cache domains and their sizes, processor groups beyond 64 logical
+  cores on Windows) and restricts or pins the current thread. Set restriction uses
+  Windows CPU Sets (group affinity as fallback) and the Linux affinity mask;
+  one-thread-one-core pinning is only for `count(n)` and `physical`. Prefer a vetted dependency that passes `cargo deny`; if none gives
+  the core class safely, `engine-cpu` becomes a sixth audited FFI crate under the
+  coding-standards unsafe procedure (Windows `GetLogicalProcessorInformationEx`
+  efficiency class and `SetThreadGroupAffinity`; Linux sysfs `cpu_core`/`cpu_atom`
+  or `cpufreq` capacity and `sched_setaffinity`). The pools are built before the
+  first tick with `bevy_tasks` `TaskPoolBuilder::on_thread_spawn`, in the engine-project
+  runtime construction before `app.startup()`, the one choke point for the desktop
+  runner, the headless and packaged `runtime_entry.rs` path, editor play and MCP;
+  `engine-core` is not touched. `bevy_tasks` is pinned to the exact version `bevy_ecs`
+  uses (a second version would make pinning a silent no-op). The allowed set is the
+  process affinity mask (Windows process and group affinity; Linux
+  `sched_getaffinity`, which reflects cgroup cpusets), so containers work. The pools
+  are process-global `OnceLock`s that bevy initialises lazily on the first parallel
+  schedule run: after `get_or_init` the runtime compares `thread_num()` and the stored
+  mode with the request and logs a warning on a mismatch (never panics). The setting
+  is per process: a second project opened in the same editor process inherits the
+  first pool. Fallbacks are explicit and logged: a CPU with one core class makes
+  `performance` equal `all` and `efficiency` fall back to `all`; macOS has no hard
+  affinity, so pinning is skipped with a warning and only the thread count and
+  quality-of-service class apply; `count(n)` above the allowed set clamps.
+- Edge notes: `pending-gate` supplies the runtime and settings it hooks into.
+  Recorded exception to refactors-first: the user asked for this directly on
+  2026-12-20; it writes no file a running node owns (`engine-core` stays with
+  `std-errors-core`); the edges to `std-project-split` and `std-desktop-tooling`
+  encode that they start after it, since it writes their crates.
+- Acceptance checks: `cargo test -p engine-cpu` covers mode resolution on recorded
+  topologies (hybrid 8P+16E with SMT on P only, homogeneous SMT, no SMT, more than 64
+  logical cores, single core, 2 cores without SMT, 1P+4E, AMD dual-CCD X3D 8+8 with
+  SMT, ordinary dual-CCD 8+8 (expected: compute in one domain), 2x4-core equal L3
+  (expected: whole machine), a VM without L3 data, Apple 4P+4E)
+  through a pure function from (mode, topology, allowed
+  set) to a pool plan (thread count and per-thread core list), never the global pools;
+  an ignored host test in its own test binary builds the global pools, pins a thread
+  per mode and reads the restriction back (Windows: `GetThreadSelectedCpuSets` for set
+  modes, affinity for pinned modes; Linux: the affinity mask), and asserts that a thread
+  spawned after set-up keeps the process mask; a test in its own test
+  binary covers the already-initialised mismatch warning; `cargo tree -i bevy_tasks --workspace --locked`
+  lists one version; a frame-time benchmark (own binary, a fresh process per mode; a
+  parallel ECS workload of 100k entities and 4 parallel systems, 200 warm-up then 2000
+  measured frames) records the mean and 1%-low table per mode in `docs/threading.md`
+  and in this node's outcome; `docs/threading.md`
+  documents modes, `auto` per architecture, fallbacks, the per-process scope and the
+  restart rule;
+  workspace clippy `-D warnings`, fmt-check and `cargo deny --locked check` pass.
+- Handoff notes: dedicated threads (audio, decode workers, acoustics service, ML
+  runtime) keep their own threads; `engine-cpu` exposes `pin_current_thread` so a
+  later node can bind them. `auto` is the default by user decision; the benchmark
+  numbers inform later tuning of its rules.
+
+## Node render-pipelining: render on its own thread, overlapped with simulation
+
+- Objective: the desktop runner overlaps redraw K's presentation work with redraw K+1's
+  fixed ticks, so frame time approaches max(simulation, presentation) instead of their
+  sum. User priority (2026-12-20): the user assumed it existed; it does not. Today
+  `Runner::redraw` (`engine-desktop/src/runner.rs`) runs the fixed ticks the banked time
+  allows (each `EngineApp::tick` runs Update, PostUpdate, Extract and Render in order),
+  records the sprite layer of the last two ticks (`extract_scene_sprites`), then once per
+  presented frame builds the scene (`extract_scene_frame`) and encodes and submits it
+  (`renderer.present_scene(&scene, Some(render_world))`), all on the winit main thread.
+  `ExtractionDelta` in `engine-project/src/runtime/retained.rs` was designed as the unit
+  a render thread would receive but has no consumer. The unit is a presented frame,
+  which can follow zero or several fixed ticks.
+- Design to settle in the node (architect first): the sync point is engine-core Extract
+  plus `extract_scene_frame` / `extract_scene_sprites` on the main thread; the scene,
+  the render world (or retained records plus the delta) and the engine-core Render stage
+  then move to a render thread that runs `present_scene` (encode and submit) while the
+  main thread runs the next redraw's ticks; the next sync point waits for the previous
+  presentation to release its inputs. One frame of added latency; configurable off
+  (`pipelined: false` keeps today's order for tools, tests, headless and editor play).
+  Render systems may only touch render-world data, enforced by the type system; stop
+  requests and render errors cross the thread boundary; frame pacing, interpolation,
+  DLSS frame generation and present stay correct. Platform risk: presenting off the
+  winit main thread (wgpu surfaces are `Send`, but macOS Metal presentation needs a
+  host check; fall back to `pipelined: false` there if it fails). In `auto` thread
+  affinity the render thread joins the compute core set and is excluded from the
+  worker count. The runner reports the overlapped timings.
+- Edge notes: `std-foundations` owns `engine-core` (tick lifecycle); `std-render` the
+  render crates; `std-desktop-tooling` the desktop runner and renderer;
+  `std-project-split` the runtime's retained extraction; `thread-affinity` supplies
+  `engine-cpu` placement and pool sizing. `dlss-completion` and
+  `render-effects-followups` wait for this node: they write the same renderer and build
+  frame generation and pacing on the present thread decided here. `std-errors-contract`
+  also writes `engine-core` (`app.rs`) and runs after this node: the contract is a
+  mechanical sweep that rebases over the new code, which already compiles under both
+  result aliases (user priority keeps this node off the end of the standards work).
+- Acceptance checks: a baseline first, on a named reference scene (the
+  `programmable-world` example at a fixed window size), with `pipelined: false`:
+  runner-level timings per presented frame (fixed ticks, scene extraction,
+  `present_scene` CPU time, GPU time, frame time) recorded in this node; with
+  pipelining on, the same scene shows frame time at most max(ticks, presentation) plus
+  the sync wait plus 10%, recorded; a determinism test drives the redraw path against
+  an offscreen presenter (`OffscreenTarget`) or a mock presenter for N redraws with
+  pipelining on and off and compares the simulation state hash; the engine-core changes
+  pass `scripts/ci/check-typed-result.sh`;
+  `engine-core/tests/determinism.rs` still passes; a `compile_fail` doctest (or
+  `trybuild` test, dev-dependency named in the node outcome) proves a render system
+  cannot reach the simulation world; stop requests and render errors propagate within
+  one presented frame; headless and editor-play runs pass with pipelining off; the
+  macOS present check is recorded (pass, or fallback taken); workspace clippy
+  `-D warnings`, fmt-check and the workspace tests pass.
+- Handoff notes: one frame of latency matters for input feel; measure input-to-photon
+  before and after and record it.
+
 ## Node editor-open-project: editor "Open Project" launcher (optional)
 
 - Objective: `engine editor` with no argument opens a launcher instead of a usage
@@ -971,6 +1109,17 @@ Derived from the node table; the table wins on any difference.
 
 ```mermaid
 graph TD
+  render-pipelining --> std-errors-contract
+  render-pipelining --> dlss-completion
+  render-pipelining --> render-effects-followups
+  std-foundations --> render-pipelining
+  std-render --> render-pipelining
+  std-desktop-tooling --> render-pipelining
+  std-project-split --> render-pipelining
+  thread-affinity --> render-pipelining
+  pending-gate --> thread-affinity
+  thread-affinity --> std-project-split
+  thread-affinity --> std-desktop-tooling
   expansion-baseline --> advanced-engine
   advanced-engine --> parity-wave
   expansion-baseline --> world-suite
@@ -1048,7 +1197,7 @@ graph TD
   classDef active fill:#fff3cd,stroke:#b8860b
   classDef blocked fill:#f8d7da,stroke:#b71c1c
   class standards-batch-0,expansion-baseline,advanced-engine,parity-wave,world-suite,ai-gameplay-scripting,audio-anim-editor,platform-services,render-round2,pending-gate,engine-facade,ci-all-platforms,platform-runtime,packaging-release,steam-core,steam-net-lobbies,steam-input-workshop,steam-packaging,runtime-perf done
-  class acoustics-cathedral active
+  class acoustics-cathedral,thread-affinity active
   class macos-signing,dlss5-neural blocked
 ```
 
