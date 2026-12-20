@@ -351,7 +351,7 @@ jobs:
       # build script compiles the stub, so no NVIDIA SDK is needed.
       - name: cargo clippy (all features)
         if: ${{ !cancelled() }}
-        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --all-features --locked --keep-going -- -D warnings
       # A default build must not contain steamworks (see the Windows lint job).
       - name: Default features exclude steamworks
         if: ${{ !cancelled() }}
