@@ -85,7 +85,9 @@ fn unsupported_shape_pair_reports_unsupported() {
     );
     assert_eq!(
         overlap.map(|hits| hits.hits.len()),
-        Err(Error::Unsupported("overlap is unsupported for this shape pair"))
+        Err(Error::Unsupported(
+            "overlap is unsupported for this shape pair"
+        ))
     );
 }
 
