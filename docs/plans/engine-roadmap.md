@@ -617,7 +617,8 @@ test is refactored with the crate.
      `thiserror` enum (or `engine_core::Error` where the crate only forwards), drop
      `anyhow` from `[dependencies]`. Rule: code that returns `engine_core::Result`
      must compile under both aliases (use `?`, `engine_core::Context` and
-     `Error::msg`, never `anyhow!`/`bail!`; `Err(Error::msg(..).into())` and a plain
+     `Error::msg`, never `anyhow!`/`bail!`; `Err(Error::msg(..))?` (not `.into()`, which trips
+     `clippy::useless_conversion` under `typed-result`) and a plain
      `?` work under both through the bridge's `From<Error> for anyhow::Error`). One
      residual: `.context(..)` on a `Result<T, anyhow::Error>` (engine-core's own
      default-alias results) needs `.map_err(IntoStdError::into_std).context(..)`. The rule covers the whole crate directory,
