@@ -515,7 +515,12 @@ test is refactored with the crate.
     otherwise), so the same source compiles under both aliases. The only `anyhow`
     left in `crates/engine-core/src` after this node is the expand bridge:
     `pub use anyhow`, the default alias, `Error::from_anyhow`, the
-    `IntoStdError for anyhow::Error` impl and the default arm of `lift`.
+    `IntoStdError for anyhow::Error` impl, the `cfg(not(typed-result))`
+    `From<Error> for anyhow::Error` impl and the default arm of `lift`.
+    `engine_core::prelude` re-exports `Context` and `Error`, and `Context` as
+    `ContextExt`, so ours shadows bevy's glob `ContextExt` in game modules (decided
+    2026-12-20 at the std-errors-core gate; bevy's `ContextExt` for `BevyError` then
+    needs an explicit import).
 - Compatibility: breaking for game code that names `anyhow` through `engine_core`
   (`PlayHost` and `configure` return `engine_core::Result`). The user approved the
   v0.2.0 boundary on 2026-12-20. Expand, migrate, contract: this node only adds
@@ -526,7 +531,8 @@ test is refactored with the crate.
   (for example `engine_core::anyhow::bail!` in `engine-editor/src/lib.rs`). Each `std-*`
   node migrates its crates to their own error types; `std-errors-contract` makes the
   typed alias the default and deletes the expand bridge (`Error::from_anyhow`, the
-  `IntoStdError for anyhow::Error` impl, the default arm of `lift`), the re-export and the `typed-result` feature. The step 1 `rg`
+  `IntoStdError for anyhow::Error` impl, `From<Error> for anyhow::Error`, the default
+  arm of `lift`), the re-export and the `typed-result` feature. The step 1 `rg`
   check of each crate tracks migration progress.
 - Acceptance checks: decision recorded in `docs/coding-standards.md` (Errors section)
   with the rejected options; `rg -n "pub struct Error|pub enum ErrorKind" crates/engine-core/src`
@@ -611,7 +617,10 @@ test is refactored with the crate.
      `thiserror` enum (or `engine_core::Error` where the crate only forwards), drop
      `anyhow` from `[dependencies]`. Rule: code that returns `engine_core::Result`
      must compile under both aliases (use `?`, `engine_core::Context` and
-     `Error::msg`, never `anyhow!`/`bail!`). The rule covers the whole crate directory,
+     `Error::msg`, never `anyhow!`/`bail!`; `Err(Error::msg(..).into())` and a plain
+     `?` work under both through the bridge's `From<Error> for anyhow::Error`). One
+     residual: `.context(..)` on a `Result<T, anyhow::Error>` (engine-core's own
+     default-alias results) needs `.map_err(IntoStdError::into_std).context(..)`. The rule covers the whole crate directory,
      not only `src`: tests, benches, examples and game-source string fixtures that are
      compiled at runtime (for example the `configure` fixtures in `engine-tooling`
      tests) return `engine_core::Result` using only `?`, `Error::msg` and `Context`,
@@ -626,7 +635,8 @@ test is refactored with the crate.
      the crate, `bash scripts/ci/check-typed-result.sh` passes (it then includes the
      crate). Exempt until
      `std-errors-contract`: `engine-core` (keeps the re-export, `Error::from_anyhow`, the
-     `IntoStdError for anyhow::Error` impl, the default arm of `lift` and the default `Result` alias; its internals already moved in
+     `IntoStdError for anyhow::Error` impl, `From<Error> for anyhow::Error`, the default
+     arm of `lift` and the default `Result` alias; its internals already moved in
      `std-errors-core`) and `engine` (re-exports `engine_core::anyhow` in
      `crates/engine/src/lib.rs`); those two crates do steps 2-6 here and step 1 in the
      contract node.
@@ -766,7 +776,7 @@ test is refactored with the crate.
 - Objective: the contract step of the error migration: make the typed alias
   `Result<T, engine_core::Error>` the default and delete the `typed-result` feature,
   delete `pub use anyhow` and the expand bridge (`Error::from_anyhow`, the
-  `impl IntoStdError for anyhow::Error`, and `lift`,
+  `impl IntoStdError for anyhow::Error`, `From<Error> for anyhow::Error`, and `lift`,
   which becomes identity and is inlined away) from `engine-core` and drop `anyhow` from
   its `[dependencies]` (it stays a dev-dependency for `tests/error_conversion.rs`);
   engine-core's internals already moved in `std-errors-core`, so nothing else in
