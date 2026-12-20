@@ -4,30 +4,38 @@
 //! (agents by id, neighbours by distance then index, spatial hash by sorted cell), there is
 //! no HashMap iteration and no randomness, so identical inputs give bitwise-identical output.
 #![allow(clippy::needless_range_loop)] // loops index parallel per-agent arrays
+use crate::error::{Error, Result, ensure};
 use crate::{Agent, LinkId, NavMesh, NavOverlay, NavPath, QuerySettings, RouteLink};
-use anyhow::{Result, ensure};
 use glam::{Vec2, Vec3};
 use std::collections::BTreeMap;
 
 mod formation;
 mod orca;
 mod spatial;
+mod step;
 pub use formation::{FormationAnchor, FormationDesc, MAX_FORMATION_SLOTS};
-use orca::{Line, pair_line, solve};
-use spatial::SpatialHash;
 
+/// Largest [`CrowdSettings::max_agents`].
 pub const MAX_CROWD_AGENTS: usize = 4096;
+/// Largest [`CrowdSettings::max_neighbors`].
 pub const MAX_CROWD_NEIGHBORS: usize = 64;
+/// Most static obstacle segments one [`Crowd`] holds.
 pub const MAX_CROWD_SEGMENTS: usize = 1024;
+/// Most formations one [`Crowd`] holds.
 pub const MAX_CROWD_FORMATIONS: usize = 256;
 const MAX_OBSTACLE_LINES: usize = 16;
 
+/// Identifier of a crowd agent, assigned by [`Crowd::add_agent`] in ascending order.
 pub type AgentId = u32;
+/// Caller-chosen identifier of a static obstacle segment.
 pub type SegmentId = u32;
+/// Caller-chosen identifier of a formation.
 pub type FormationId = u32;
 
+/// Steering parameters shared by every agent of a [`Crowd`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CrowdSettings {
+    /// Most agents the crowd accepts, `1..=MAX_CROWD_AGENTS`.
     pub max_agents: usize,
     /// Neighbours considered per agent (nearest first).
     pub max_neighbors: usize,
@@ -66,6 +74,11 @@ impl Default for CrowdSettings {
     }
 }
 impl CrowdSettings {
+    /// Checks every setting against its range.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a setting is out of range or non-finite.
     pub fn validate(self) -> Result<()> {
         let finite = |v: f32, lo: f32, hi: f32| v.is_finite() && (lo..=hi).contains(&v);
         ensure!(
@@ -78,16 +91,20 @@ impl CrowdSettings {
                 && finite(self.waypoint_tolerance, 0.001, 100.)
                 && finite(self.symmetry_nudge, 0., 1.)
                 && self.contact_iterations <= 16,
-            "invalid crowd settings"
+            Error::Invalid("invalid crowd settings")
         );
         Ok(())
     }
 }
 
+/// The initial state of an agent added with [`Crowd::add_agent`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AgentDesc {
+    /// Start position.
     pub position: Vec3,
+    /// Body radius, `0.01..=100`.
     pub radius: f32,
+    /// Top speed, `0..=1000`.
     pub max_speed: f32,
     /// Distance from the final goal at which the agent counts as arrived.
     pub arrival_radius: f32,
@@ -106,42 +123,67 @@ impl Default for AgentDesc {
 /// Navigation data an update may consult: mesh, optional carving/link overlay, query limits.
 #[derive(Clone, Copy)]
 pub struct NavContext<'a> {
+    /// The baked mesh routes run over.
     pub mesh: &'a NavMesh,
+    /// Carving and off-mesh links, if any.
     pub overlay: Option<&'a NavOverlay>,
+    /// Limits of each route query.
     pub query: QuerySettings,
 }
+/// The outcome of [`Crowd::set_goal`].
+///
+/// It mirrors the three [`NavPath`] outcomes, so the enum is deliberately exhaustive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GoalOutcome {
+    /// A route was found and the agent follows it.
     Reached,
+    /// No route exists; the agent stops.
     Unreachable,
+    /// A query limit was hit; the agent stops.
     BudgetExceeded,
 }
+/// Something that happened to an agent during a crowd update.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CrowdEvent {
+    /// The agent reached its final point.
     Arrived {
+        /// The agent.
         agent: AgentId,
     },
+    /// The agent started crossing an off-mesh link.
     LinkEntered {
+        /// The agent.
         agent: AgentId,
+        /// The link.
         link: LinkId,
     },
+    /// The agent finished crossing an off-mesh link.
     LinkExited {
+        /// The agent.
         agent: AgentId,
+        /// The link.
         link: LinkId,
     },
     /// The route was invalidated (new obstacle, disabled link) and a new one was found.
     Repathed {
+        /// The agent.
         agent: AgentId,
     },
     /// The route was invalidated and no new route exists; the agent stops.
     PathFailed {
+        /// The agent.
         agent: AgentId,
     },
 }
+/// Counters of the last [`Crowd::step`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CrowdStats {
+    /// Steps taken so far.
     pub tick: u64,
+    /// Agents updated by the last step.
     pub agents: usize,
+    /// Neighbour pairs considered by the last step's avoidance.
     pub neighbor_pairs: usize,
     /// Hard overlap corrections applied by the last step (ORCA should keep this at or near 0).
     pub contact_corrections: usize,
@@ -169,14 +211,23 @@ struct CrowdAgent {
 /// Read-only view of an agent.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AgentView {
+    /// The agent's id.
     pub id: AgentId,
+    /// Current position.
     pub position: Vec3,
+    /// Current planar velocity on `(x, z)`.
     pub velocity: Vec2,
+    /// Body radius.
     pub radius: f32,
+    /// Top speed.
     pub max_speed: f32,
+    /// Whether the agent is at its final point.
     pub arrived: bool,
+    /// The NavMesh goal, else the direct steering target.
     pub goal: Option<Vec3>,
+    /// Waypoints not yet reached.
     pub waypoints_remaining: usize,
+    /// The off-mesh link being crossed, if any.
     pub on_link: Option<LinkId>,
 }
 #[derive(Clone, Debug)]
@@ -187,6 +238,8 @@ struct FormationState {
     members: Vec<(AgentId, usize)>,
 }
 
+/// A deterministic ORCA crowd: agents, static segments and formations (see the module
+/// docs).
 #[derive(Clone, Debug)]
 pub struct Crowd {
     settings: CrowdSettings,
@@ -215,6 +268,11 @@ fn nudge(id: AgentId) -> Vec2 {
 }
 
 impl Crowd {
+    /// Creates an empty crowd.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `settings` fails [`CrowdSettings::validate`].
     pub fn new(settings: CrowdSettings) -> Result<Self> {
         settings.validate()?;
         Ok(Self {
@@ -226,25 +284,35 @@ impl Crowd {
             stats: CrowdStats::default(),
         })
     }
+    /// The crowd's settings.
     pub fn settings(&self) -> CrowdSettings {
         self.settings
     }
+    /// Counters of the last step.
     pub fn stats(&self) -> CrowdStats {
         self.stats
     }
+    /// Number of agents.
     pub fn len(&self) -> usize {
         self.agents.len()
     }
+    /// True when the crowd has no agents.
     pub fn is_empty(&self) -> bool {
         self.agents.is_empty()
     }
     fn index(&self, id: AgentId) -> Option<usize> {
         self.agents.binary_search_by_key(&id, |a| a.id).ok()
     }
+    /// Adds an agent and returns its id.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::LimitExceeded`] when the crowd is full or agent ids are exhausted;
+    /// [`Error::Invalid`] when a field of `desc` is out of range.
     pub fn add_agent(&mut self, desc: AgentDesc) -> Result<AgentId> {
         ensure!(
             self.agents.len() < self.settings.max_agents,
-            "crowd agent limit reached"
+            Error::LimitExceeded("crowd agent limit reached")
         );
         ensure!(
             desc.radius.is_finite()
@@ -253,13 +321,13 @@ impl Crowd {
                 && (0.0..=1000.).contains(&desc.max_speed)
                 && desc.arrival_radius.is_finite()
                 && (0.001..=100.).contains(&desc.arrival_radius),
-            "invalid crowd agent"
+            Error::Invalid("invalid crowd agent")
         );
         let id = self.next_id;
         self.next_id = self
             .next_id
             .checked_add(1)
-            .ok_or_else(|| anyhow::anyhow!("agent ids exhausted"))?;
+            .ok_or(Error::LimitExceeded("agent ids exhausted"))?;
         self.agents.push(CrowdAgent {
             id,
             follower: Agent::new(desc.position)?,
@@ -278,6 +346,7 @@ impl Crowd {
         });
         Ok(id)
     }
+    /// Removes agent `id` (and its formation slots); false when it was absent.
     pub fn remove_agent(&mut self, id: AgentId) -> bool {
         let Some(i) = self.index(id) else {
             return false;
@@ -288,6 +357,7 @@ impl Crowd {
         }
         true
     }
+    /// A snapshot of agent `id`, if present.
     pub fn agent(&self, id: AgentId) -> Option<AgentView> {
         let a = &self.agents[self.index(id)?];
         Some(AgentView {
@@ -302,6 +372,7 @@ impl Crowd {
             on_link: a.link_active.map(|k| a.links[k].link),
         })
     }
+    /// Agent ids in ascending order.
     pub fn agent_ids(&self) -> impl Iterator<Item = AgentId> + '_ {
         self.agents.iter().map(|a| a.id)
     }
@@ -312,44 +383,61 @@ impl Crowd {
             .map(|a| (a.id, a.follower.position()))
             .collect()
     }
+    /// Changes the radius and top speed of agent `id`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `radius` is outside `0.01..=100` or `max_speed` outside
+    /// `0..=1000`; [`Error::NotFound`] when no agent has id `id`.
     pub fn set_agent_params(&mut self, id: AgentId, radius: f32, max_speed: f32) -> Result<()> {
         ensure!(
             radius.is_finite()
                 && (0.01..=100.).contains(&radius)
                 && max_speed.is_finite()
                 && (0.0..=1000.).contains(&max_speed),
-            "invalid crowd agent"
+            Error::Invalid("invalid crowd agent")
         );
         let i = self
             .index(id)
-            .ok_or_else(|| anyhow::anyhow!("unknown crowd agent"))?;
+            .ok_or(Error::NotFound("unknown crowd agent"))?;
         self.agents[i].radius = radius;
         self.agents[i].max_speed = max_speed;
         Ok(())
     }
+    /// Moves agent `id` to `position` and stops it, keeping its path.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when no agent has id `id`; [`Error::Invalid`] when `position` is
+    /// non-finite or beyond `1e8`.
     pub fn teleport(&mut self, id: AgentId, position: Vec3) -> Result<()> {
         let i = self
             .index(id)
-            .ok_or_else(|| anyhow::anyhow!("unknown crowd agent"))?;
+            .ok_or(Error::NotFound("unknown crowd agent"))?;
         self.agents[i].follower.set_position(position)?;
         self.agents[i].velocity = Vec2::ZERO;
         Ok(())
     }
 
     /// Paths the agent to `goal` over the NavMesh (honouring carving and links).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when no agent has id `id`; [`Error::Invalid`] when `goal` is
+    /// non-finite or the route query fails (see [`NavMesh::find_route`]).
     pub fn set_goal(&mut self, id: AgentId, goal: Vec3, nav: &NavContext) -> Result<GoalOutcome> {
         let i = self
             .index(id)
-            .ok_or_else(|| anyhow::anyhow!("unknown crowd agent"))?;
-        ensure!(goal.is_finite(), "invalid goal");
+            .ok_or(Error::NotFound("unknown crowd agent"))?;
+        ensure!(goal.is_finite(), Error::Invalid("invalid goal"));
         let a = &mut self.agents[i];
         a.goal = Some(goal);
         a.arrived = false;
         a.target = None;
-        Self::route(a, nav)
+        Self::route(a, goal, nav)
     }
-    fn route(a: &mut CrowdAgent, nav: &NavContext) -> Result<GoalOutcome> {
-        let goal = a.goal.expect("route requires a goal");
+    /// Routes `a` to `goal` (its stored goal) from its current position.
+    fn route(a: &mut CrowdAgent, goal: Vec3, nav: &NavContext) -> Result<GoalOutcome> {
         let position = a.follower.position();
         a.route_revision = nav.overlay.map_or(0, NavOverlay::revision);
         a.link_active = None;
@@ -379,10 +467,15 @@ impl Crowd {
         })
     }
     /// Follows explicit waypoints (no navmesh). Clears any goal.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when no agent has id `id`; [`Error::Invalid`] when the
+    /// waypoints fail [`Agent::set_path`].
     pub fn set_path(&mut self, id: AgentId, waypoints: Vec<Vec3>) -> Result<()> {
         let i = self
             .index(id)
-            .ok_or_else(|| anyhow::anyhow!("unknown crowd agent"))?;
+            .ok_or(Error::NotFound("unknown crowd agent"))?;
         let a = &mut self.agents[i];
         a.follower.set_path(waypoints)?;
         a.origin = a.follower.position();
@@ -395,13 +488,21 @@ impl Crowd {
         Ok(())
     }
     /// Steers straight at `target` (no path). `None` stops steering.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when no agent has id `id`; [`Error::Invalid`] when `target` is
+    /// non-finite.
     pub fn set_target(&mut self, id: AgentId, target: Option<Vec3>) -> Result<()> {
         let i = self
             .index(id)
-            .ok_or_else(|| anyhow::anyhow!("unknown crowd agent"))?;
-        ensure!(target.is_none_or(Vec3::is_finite), "invalid target");
+            .ok_or(Error::NotFound("unknown crowd agent"))?;
+        ensure!(
+            target.is_none_or(Vec3::is_finite),
+            Error::Invalid("invalid target")
+        );
         let a = &mut self.agents[i];
-        a.follower.set_path(Vec::new())?;
+        a.follower.clear_path();
         a.goal = None;
         a.links.clear();
         a.link_active = None;
@@ -411,33 +512,53 @@ impl Crowd {
         a.target = target;
         Ok(())
     }
+    /// Stops agent `id` (same as `set_target(id, None)`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when no agent has id `id`.
     pub fn clear_goal(&mut self, id: AgentId) -> Result<()> {
         self.set_target(id, None)
     }
 
+    /// Adds (or replaces) the static obstacle segment `id` from `a` to `b` on `(x, z)`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::LimitExceeded`] when adding a new id would exceed [`MAX_CROWD_SEGMENTS`];
+    /// [`Error::Invalid`] when a coordinate is non-finite or beyond `1e6`.
     pub fn set_segment(&mut self, id: SegmentId, a: [f32; 2], b: [f32; 2]) -> Result<()> {
         ensure!(
             self.segments.contains_key(&id) || self.segments.len() < MAX_CROWD_SEGMENTS,
-            "crowd obstacle segment limit reached"
+            Error::LimitExceeded("crowd obstacle segment limit reached")
         );
         ensure!(
             a.iter().chain(&b).all(|v| v.is_finite() && v.abs() <= 1e6),
-            "invalid obstacle segment"
+            Error::Invalid("invalid obstacle segment")
         );
         self.segments.insert(id, [Vec2::from(a), Vec2::from(b)]);
         Ok(())
     }
+    /// Removes segment `id`; false when it was absent.
     pub fn remove_segment(&mut self, id: SegmentId) -> bool {
         self.segments.remove(&id).is_some()
     }
+    /// Number of static segments.
     pub fn segment_count(&self) -> usize {
         self.segments.len()
     }
 
+    /// Adds (or replaces) formation `id`, keeping members whose slot still exists.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::LimitExceeded`] when adding a new id would exceed
+    /// [`MAX_CROWD_FORMATIONS`]; [`Error::Invalid`] when `desc` has over
+    /// [`MAX_FORMATION_SLOTS`] slots or a non-finite or out-of-range value.
     pub fn set_formation(&mut self, id: FormationId, desc: FormationDesc) -> Result<()> {
         ensure!(
             self.formations.contains_key(&id) || self.formations.len() < MAX_CROWD_FORMATIONS,
-            "formation limit reached"
+            Error::LimitExceeded("formation limit reached")
         );
         ensure!(
             desc.slots.len() <= MAX_FORMATION_SLOTS
@@ -451,7 +572,7 @@ impl Crowd {
                     FormationAnchor::Fixed(p) => p.iter().all(|v| v.is_finite() && v.abs() <= 1e6),
                     FormationAnchor::Leader(_) => true,
                 },
-            "invalid formation"
+            Error::Invalid("invalid formation")
         );
         let members = self
             .formations
@@ -472,9 +593,11 @@ impl Crowd {
         );
         Ok(())
     }
+    /// Removes formation `id`; false when it was absent.
     pub fn remove_formation(&mut self, id: FormationId) -> bool {
         self.formations.remove(&id).is_some()
     }
+    /// `(agent, slot)` pairs of formation `id` in ascending agent order, if present.
     pub fn formation_members(&self, id: FormationId) -> Option<&[(AgentId, usize)]> {
         self.formations.get(&id).map(|f| f.members.as_slice())
     }
@@ -493,16 +616,23 @@ impl Crowd {
     }
     /// (Re)assigns `members` to slots by greedy nearest matching (see `formation`), replacing
     /// the previous membership. Unknown agents and the leader are ignored.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when no formation has id `id` or its leader is not an agent.
     pub fn assign_formation(&mut self, id: FormationId, members: &[AgentId]) -> Result<()> {
         let f = self
             .formations
             .get(&id)
-            .ok_or_else(|| anyhow::anyhow!("unknown formation"))?;
+            .ok_or(Error::NotFound("unknown formation"))?;
         let anchor = self
             .formation_anchor(f)
-            .ok_or_else(|| anyhow::anyhow!("formation leader is missing"))?;
-        let slots: Vec<Vec2> = (0..f.desc.slots.len())
-            .map(|s| xz(Vec3::from(f.desc.slot_world(anchor, f.yaw, s).unwrap())))
+            .ok_or(Error::NotFound("formation leader is missing"))?;
+        let slots: Vec<Vec2> = f
+            .desc
+            .slots
+            .iter()
+            .map(|&offset| xz(Vec3::from(formation::offset_world(anchor, f.yaw, offset))))
             .collect();
         let mut list: Vec<(AgentId, Vec2)> = members
             .iter()
@@ -513,7 +643,9 @@ impl Crowd {
         list.sort_unstable_by_key(|(m, _)| *m);
         list.dedup_by_key(|(m, _)| *m);
         let assignment = formation::assign_slots(&list, &slots);
-        self.formations.get_mut(&id).unwrap().members = assignment;
+        if let Some(f) = self.formations.get_mut(&id) {
+            f.members = assignment;
+        }
         Ok(())
     }
 
@@ -558,11 +690,16 @@ impl Crowd {
         false
     }
     /// Reroutes every stale agent now; returns the events.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a route query fails (see [`NavMesh::find_route`]).
     pub fn repath_invalidated(&mut self, nav: &NavContext) -> Result<Vec<CrowdEvent>> {
         let mut events = Vec::new();
         for a in &mut self.agents {
-            if Self::stale(a, nav) {
-                events.push(match Self::route(a, nav)? {
+            // `stale` is false for an agent without a goal.
+            if let Some(goal) = a.goal.filter(|_| Self::stale(a, nav)) {
+                events.push(match Self::route(a, goal, nav)? {
                     GoalOutcome::Reached => CrowdEvent::Repathed { agent: a.id },
                     _ => CrowdEvent::PathFailed { agent: a.id },
                 });
@@ -571,379 +708,5 @@ impl Crowd {
             }
         }
         Ok(events)
-    }
-
-    /// Pops reached waypoints, activates/finishes link traversal. Returns true if on a link.
-    fn advance_waypoints(&mut self, i: usize, events: &mut Vec<CrowdEvent>) -> bool {
-        let tolerance = self.settings.waypoint_tolerance;
-        let a = &mut self.agents[i];
-        loop {
-            if a.link_active.is_none()
-                && let Some(k) = a
-                    .links
-                    .iter()
-                    .position(|l| l.exit_index == a.follower.next_index())
-            {
-                a.link_active = Some(k);
-                events.push(CrowdEvent::LinkEntered {
-                    agent: a.id,
-                    link: a.links[k].link,
-                });
-            }
-            if a.link_active.is_some() {
-                return true;
-            }
-            let Some(t) = a.follower.target() else {
-                return false;
-            };
-            let last = a.follower.next_index() + 1 == a.follower.path().len();
-            let tol = if last { a.arrival_radius } else { tolerance };
-            if (xz(t) - xz(a.follower.position())).length() > tol {
-                return false;
-            }
-            if last {
-                // Hold the final point so the agent steers back if pushed away.
-                a.target = Some(t);
-                a.follower
-                    .set_path(Vec::new())
-                    .expect("empty path is valid");
-                a.links.clear();
-                if !a.arrived {
-                    a.arrived = true;
-                    events.push(CrowdEvent::Arrived { agent: a.id });
-                }
-                return false;
-            }
-            a.follower.skip_waypoint();
-        }
-    }
-
-    fn update_formations(&mut self) {
-        let ids: Vec<FormationId> = self.formations.keys().copied().collect();
-        for fid in ids {
-            let f = &self.formations[&fid];
-            let Some(anchor) = self.formation_anchor(f) else {
-                continue;
-            };
-            let mut yaw = f.yaw;
-            if let (FormationAnchor::Leader(l), true) = (f.desc.anchor, f.desc.follow_heading)
-                && let Some(i) = self.index(l)
-                && self.agents[i].velocity.length() > 0.1
-            {
-                let v = self.agents[i].velocity;
-                yaw = v.x.atan2(v.y);
-            }
-            let targets: Vec<(AgentId, [f32; 3])> = f
-                .members
-                .iter()
-                .filter_map(|&(m, s)| Some((m, f.desc.slot_world(anchor, yaw, s)?)))
-                .collect();
-            self.formations.get_mut(&fid).unwrap().yaw = yaw;
-            for (m, p) in targets {
-                let Some(i) = self.index(m) else { continue };
-                let a = &mut self.agents[i];
-                if !a.follower.path().is_empty() || a.goal.is_some() {
-                    a.follower
-                        .set_path(Vec::new())
-                        .expect("empty path is valid");
-                    a.goal = None;
-                    a.links.clear();
-                    a.link_active = None;
-                }
-                a.target = Some(Vec3::from(p));
-            }
-        }
-    }
-
-    /// Advances the crowd by `dt` seconds (0 < dt <= 1). With `nav`, stale routes are repathed
-    /// first (when `auto_repath`). Events are returned in deterministic order.
-    pub fn step(&mut self, dt: f32, nav: Option<&NavContext>) -> Result<Vec<CrowdEvent>> {
-        ensure!(
-            dt.is_finite() && dt > 0. && dt <= 1.,
-            "invalid crowd time step"
-        );
-        let mut events = Vec::new();
-        if let (Some(nav), true) = (nav, self.settings.auto_repath) {
-            events.extend(self.repath_invalidated(nav)?);
-        }
-        self.update_formations();
-        let n = self.agents.len();
-        let s = self.settings;
-        // Preferred velocities.
-        let mut preferred = vec![Vec2::ZERO; n];
-        let mut on_link = vec![false; n];
-        for i in 0..n {
-            on_link[i] = self.advance_waypoints(i, &mut events);
-            let a = &mut self.agents[i];
-            if on_link[i] {
-                continue;
-            }
-            let Some(t) = a.follower.target().or(a.target) else {
-                continue;
-            };
-            let delta = xz(t) - xz(a.follower.position());
-            let d = delta.length();
-            let final_point = a.follower.path().is_empty();
-            if final_point {
-                if d <= a.arrival_radius {
-                    if !a.arrived {
-                        a.arrived = true;
-                        events.push(CrowdEvent::Arrived { agent: a.id });
-                    }
-                    continue;
-                }
-                if d > a.arrival_radius * 2. {
-                    a.arrived = false;
-                }
-            }
-            if d > 1e-6 {
-                let speed = a.max_speed.min(d / dt);
-                preferred[i] = delta / d * speed + nudge(a.id) * (s.symmetry_nudge * a.max_speed);
-            }
-        }
-        // Neighbour search + ORCA, from a snapshot so the result is order independent.
-        let positions: Vec<Vec2> = self
-            .agents
-            .iter()
-            .map(|a| xz(a.follower.position()))
-            .collect();
-        let velocities: Vec<Vec2> = self.agents.iter().map(|a| a.velocity).collect();
-        let hash = SpatialHash::build(s.neighbor_distance, positions.iter().copied());
-        let inv_dt = 1. / dt;
-        let mut new_velocity = vec![Vec2::ZERO; n];
-        let mut pairs = 0;
-        let mut lines: Vec<Line> = Vec::new();
-        let mut near: Vec<(u32, u32)> = Vec::new();
-        for i in 0..n {
-            if on_link[i] {
-                continue;
-            }
-            let a = &self.agents[i];
-            let p = positions[i];
-            near.clear();
-            hash.for_each_near(p, s.neighbor_distance, |j| {
-                let d = positions[j as usize].distance_squared(p);
-                if j as usize != i && d < s.neighbor_distance * s.neighbor_distance {
-                    near.push((d.to_bits(), j));
-                }
-            });
-            near.sort_unstable();
-            near.truncate(s.max_neighbors);
-            pairs += near.len();
-            lines.clear();
-            let reach = s.obstacle_time_horizon * a.max_speed + a.radius;
-            let mut wall_points: Vec<(u32, Vec2)> = self
-                .segments
-                .values()
-                .filter_map(|seg| {
-                    let q = closest_on_segment(p, *seg);
-                    let d = q.distance_squared(p);
-                    (d < reach * reach).then_some((d.to_bits(), q))
-                })
-                .collect();
-            wall_points.sort_by_key(|(d, q)| (*d, q.x.to_bits(), q.y.to_bits()));
-            wall_points.truncate(MAX_OBSTACLE_LINES);
-            for (_, q) in &wall_points {
-                lines.push(pair_line(
-                    *q - p,
-                    velocities[i],
-                    velocities[i],
-                    a.radius + s.safety_margin,
-                    1. / s.obstacle_time_horizon,
-                    inv_dt,
-                    1.,
-                ));
-            }
-            let num_obst = lines.len();
-            for &(_, j) in &near {
-                let j = j as usize;
-                lines.push(pair_line(
-                    positions[j] - p,
-                    velocities[i] - velocities[j],
-                    velocities[i],
-                    a.radius + self.agents[j].radius + s.safety_margin,
-                    1. / s.time_horizon,
-                    inv_dt,
-                    0.5,
-                ));
-            }
-            new_velocity[i] = solve(&lines, num_obst, a.max_speed, preferred[i]);
-        }
-        // Integrate.
-        for i in 0..n {
-            if on_link[i] {
-                self.move_on_link(i, dt, &mut events);
-                continue;
-            }
-            let a = &mut self.agents[i];
-            a.velocity = new_velocity[i];
-            let mut p = a.follower.position();
-            p.x += a.velocity.x * dt;
-            p.z += a.velocity.y * dt;
-            a.follower.set_position(p)?;
-        }
-        let corrections = self.resolve_contacts(&on_link);
-        for i in 0..n {
-            if !on_link[i] {
-                self.settle_height(i);
-                // A waypoint may be reached this step; report arrival/link entry promptly.
-                self.advance_waypoints(i, &mut events);
-            }
-        }
-        self.stats = CrowdStats {
-            tick: self.stats.tick + 1,
-            agents: n,
-            neighbor_pairs: pairs,
-            contact_corrections: corrections,
-        };
-        Ok(events)
-    }
-
-    fn move_on_link(&mut self, i: usize, dt: f32, events: &mut Vec<CrowdEvent>) {
-        let a = &mut self.agents[i];
-        let k = a.link_active.expect("link agent has an active link");
-        let target = a.follower.path()[a.links[k].exit_index];
-        let position = a.follower.position();
-        let delta = target - position;
-        let d = delta.length();
-        let step = a.max_speed * dt;
-        let (next, done) = if d <= step || d <= 1e-6 {
-            (target, true)
-        } else {
-            (position + delta * (step / d), false)
-        };
-        a.velocity = Vec2::new(next.x - position.x, next.z - position.z) * (1. / dt);
-        a.follower
-            .set_position(next)
-            .expect("link position is finite");
-        if done {
-            events.push(CrowdEvent::LinkExited {
-                agent: a.id,
-                link: a.links[k].link,
-            });
-            a.link_active = None;
-            a.follower.skip_waypoint();
-            // Re-evaluates the remaining path (possibly the final point) next advance.
-        }
-    }
-
-    fn settle_height(&mut self, i: usize) {
-        let a = &mut self.agents[i];
-        let p = a.follower.position();
-        let (from, to) = if let Some(t) = a.follower.target() {
-            let next = a.follower.next_index();
-            let prev = if next > 0 {
-                a.follower.path()[next - 1]
-            } else {
-                a.origin
-            };
-            (prev, t)
-        } else if let Some(t) = a.target {
-            (a.origin, t)
-        } else {
-            return;
-        };
-        let seg = xz(to) - xz(from);
-        let l = seg.length_squared();
-        let y = if l > 1e-10 {
-            let t = ((xz(p) - xz(from)).dot(seg) / l).clamp(0., 1.);
-            from.y + (to.y - from.y) * t
-        } else {
-            to.y
-        };
-        let mut q = p;
-        q.y = y;
-        a.follower.set_position(q).expect("height is finite");
-    }
-
-    /// Hard separation backstop plus static-segment projection. Returns corrections applied.
-    fn resolve_contacts(&mut self, on_link: &[bool]) -> usize {
-        let n = self.agents.len();
-        let mut corrections = 0;
-        let segments: Vec<[Vec2; 2]> = self.segments.values().copied().collect();
-        let max_radius = self.agents.iter().map(|a| a.radius).fold(0., f32::max);
-        for _ in 0..self.settings.contact_iterations {
-            let positions: Vec<Vec2> = self
-                .agents
-                .iter()
-                .map(|a| xz(a.follower.position()))
-                .collect();
-            let hash =
-                SpatialHash::build(self.settings.neighbor_distance, positions.iter().copied());
-            let mut changed = false;
-            let mut list: Vec<u32> = Vec::new();
-            for i in 0..n {
-                list.clear();
-                let pi = xz(self.agents[i].follower.position());
-                hash.for_each_near(pi, max_radius * 2. + 0.5, |j| {
-                    if j as usize > i {
-                        list.push(j);
-                    }
-                });
-                list.sort_unstable();
-                for &j in &list {
-                    let j = j as usize;
-                    let pi = xz(self.agents[i].follower.position());
-                    let pj = xz(self.agents[j].follower.position());
-                    let sum = self.agents[i].radius + self.agents[j].radius;
-                    let delta = pj - pi;
-                    let d = delta.length();
-                    if d >= sum {
-                        continue;
-                    }
-                    let dir = if d > 1e-6 {
-                        delta / d
-                    } else {
-                        nudge(self.agents[i].id)
-                    };
-                    let push = sum - d + 1e-4;
-                    let (wi, wj) = match (on_link[i], on_link[j]) {
-                        (true, true) => continue,
-                        (true, false) => (0., 1.),
-                        (false, true) => (1., 0.),
-                        _ => (0.5, 0.5),
-                    };
-                    self.shift(i, -dir * (push * wi));
-                    self.shift(j, dir * (push * wj));
-                    corrections += 1;
-                    changed = true;
-                }
-            }
-            for i in 0..n {
-                if on_link[i] {
-                    continue;
-                }
-                let r = self.agents[i].radius;
-                for seg in &segments {
-                    let p = xz(self.agents[i].follower.position());
-                    let q = closest_on_segment(p, *seg);
-                    let d = p.distance(q);
-                    if d < r {
-                        let dir = if d > 1e-6 {
-                            (p - q) / d
-                        } else {
-                            let e = seg[1] - seg[0];
-                            Vec2::new(-e.y, e.x).normalize_or_zero()
-                        };
-                        self.shift(i, dir * (r - d + 1e-4));
-                        corrections += 1;
-                        changed = true;
-                    }
-                }
-            }
-            if !changed {
-                break;
-            }
-        }
-        corrections
-    }
-    fn shift(&mut self, i: usize, delta: Vec2) {
-        let a = &mut self.agents[i];
-        let mut p = a.follower.position();
-        p.x += delta.x;
-        p.z += delta.y;
-        a.follower
-            .set_position(p)
-            .expect("contact position is finite");
     }
 }

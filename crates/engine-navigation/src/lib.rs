@@ -1,13 +1,48 @@
 //! Bounded deterministic grid, graph and baked polygon navigation.
+//!
+//! [`Grid`] and [`Graph`] run budgeted A* searches; [`bake`] turns explicit floor
+//! triangles into a layered [`NavMesh`] whose [`NavMesh::find_path`] and
+//! [`NavMesh::find_route`] return funnel-smoothed paths, optionally honouring a
+//! [`NavOverlay`] of carved obstacles and off-mesh links. [`Agent`] follows a path and
+//! [`Crowd`] steers many agents with deterministic ORCA avoidance. Every fallible
+//! function returns [`Result`] with this crate's [`Error`].
+//!
+//! ```
+//! use engine_navigation::{Grid, PathResult, SearchBudget};
+//!
+//! # fn main() -> engine_navigation::Result<()> {
+//! let grid = Grid::new(3, 1, vec![Some(1); 3], false)?;
+//! let path = grid.find_path([0, 0], [2, 0], SearchBudget::default())?;
+//! assert_eq!(
+//!     path,
+//!     PathResult::Reached { nodes: vec![[0, 0], [1, 0], [2, 0]], cost: 2 }
+//! );
+//! # Ok(())
+//! # }
+//! ```
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 mod crowd;
+mod error;
 mod navmesh;
-use anyhow::{Result, ensure};
 pub use crowd::*;
+use error::ensure;
+pub use error::{Error, Result};
 use glam::Vec3;
 pub use navmesh::*;
 use std::{cmp::Reverse, collections::BinaryHeap};
+/// Limits one grid or graph search.
 #[derive(Clone, Copy, Debug)]
 pub struct SearchBudget {
+    /// Most nodes expanded before the search gives up with
+    /// [`PathResult::BudgetExceeded`].
     pub max_expansions: usize,
 }
 impl Default for SearchBudget {
@@ -17,10 +52,22 @@ impl Default for SearchBudget {
         }
     }
 }
+/// The outcome of a [`Grid`] or [`Graph`] search.
+///
+/// The three outcomes are the complete set a budgeted search can end in, so the enum is
+/// deliberately exhaustive.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PathResult<T> {
-    Reached { nodes: Vec<T>, cost: u64 },
+    /// The goal was reached.
+    Reached {
+        /// Nodes from start to goal, both included.
+        nodes: Vec<T>,
+        /// Sum of the step costs along `nodes`.
+        cost: u64,
+    },
+    /// No path connects start and goal.
     Unreachable,
+    /// The search expanded [`SearchBudget::max_expansions`] nodes without reaching the goal.
     BudgetExceeded,
 }
 fn search(
@@ -66,6 +113,7 @@ fn search(
     }
     PathResult::Unreachable
 }
+/// A bounded 2D grid of per-cell entry costs (at most 1,000,000 cells).
 #[derive(Clone, Debug)]
 pub struct Grid {
     width: u32,
@@ -74,16 +122,23 @@ pub struct Grid {
     diagonal: bool,
 }
 impl Grid {
-    /// None is blocked; Some(cost) is the positive cost to enter a cell.
+    /// Creates a `width` x `height` grid from row-major `costs`. `None` is blocked;
+    /// `Some(cost)` is the positive cost to enter a cell. With `diagonal`, moves to the
+    /// eight neighbours are allowed (never cutting a blocked corner).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a dimension is zero, the grid exceeds 1,000,000 cells,
+    /// `costs` does not hold exactly `width * height` entries, or a cost is zero.
     pub fn new(width: u32, height: u32, costs: Vec<Option<u32>>, diagonal: bool) -> Result<Self> {
         let count = u64::from(width) * u64::from(height);
         ensure!(
             width > 0 && height > 0 && count <= 1_000_000 && costs.len() as u64 == count,
-            "invalid grid dimensions"
+            Error::Invalid("invalid grid dimensions")
         );
         ensure!(
             costs.iter().all(|c| c.is_none_or(|v| v > 0)),
-            "traversal cost must be positive"
+            Error::Invalid("traversal cost must be positive")
         );
         Ok(Self {
             width,
@@ -93,21 +148,35 @@ impl Grid {
         })
     }
     fn index(&self, p: [u32; 2]) -> Result<usize> {
-        ensure!(p[0] < self.width && p[1] < self.height, "cell outside grid");
+        ensure!(
+            p[0] < self.width && p[1] < self.height,
+            Error::Invalid("cell outside grid")
+        );
         Ok((p[1] * self.width + p[0]) as usize)
     }
     fn point(&self, i: usize) -> [u32; 2] {
         [i as u32 % self.width, i as u32 / self.width]
     }
+    /// Sets the entry cost of cell `p` (`None` blocks it).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when the cost is zero or `p` is outside the grid.
     pub fn set_cost(&mut self, p: [u32; 2], cost: Option<u32>) -> Result<()> {
         ensure!(
             cost.is_none_or(|v| v > 0),
-            "traversal cost must be positive"
+            Error::Invalid("traversal cost must be positive")
         );
         let i = self.index(p)?;
         self.costs[i] = cost;
         Ok(())
     }
+    /// Finds the cheapest path from `start` to `goal` with A* (an admissible octile or
+    /// Manhattan heuristic scaled by the cheapest cell cost).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `start` or `goal` is outside the grid.
     pub fn find_path(
         &self,
         start: [u32; 2],
@@ -171,24 +240,33 @@ impl Grid {
         result
     }
 }
+/// A bounded directed graph with positive edge costs (at most 1,000,000 nodes and
+/// 8,000,000 edges).
 #[derive(Clone, Debug)]
 pub struct Graph {
     edges: Vec<Vec<(usize, u32)>>,
 }
 impl Graph {
+    /// Creates a graph from per-node `(target, cost)` adjacency lists; duplicates are
+    /// removed.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::LimitExceeded`] when the graph is empty or exceeds its node or edge limit;
+    /// [`Error::Invalid`] when an edge targets a missing node or costs zero.
     pub fn new(mut edges: Vec<Vec<(usize, u32)>>) -> Result<Self> {
         ensure!(
             !edges.is_empty()
                 && edges.len() <= 1_000_000
                 && edges.iter().map(Vec::len).sum::<usize>() <= 8_000_000,
-            "graph exceeds limits"
+            Error::LimitExceeded("graph exceeds limits")
         );
         ensure!(
             edges
                 .iter()
                 .flatten()
                 .all(|(i, c)| *i < edges.len() && *c > 0),
-            "invalid edge"
+            Error::Invalid("invalid edge")
         );
         for neighbors in &mut edges {
             neighbors.sort_unstable();
@@ -196,7 +274,12 @@ impl Graph {
         }
         Ok(Self { edges })
     }
-    /// Dijkstra is A* with zero heuristic; arbitrary graph costs need no spatial assumption.
+    /// Finds the cheapest path from `start` to `goal`. Dijkstra is A* with zero heuristic;
+    /// arbitrary graph costs need no spatial assumption.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `start` or `goal` is not a node of the graph.
     pub fn find_path(
         &self,
         start: usize,
@@ -205,7 +288,7 @@ impl Graph {
     ) -> Result<PathResult<usize>> {
         ensure!(
             start < self.edges.len() && goal < self.edges.len(),
-            "invalid node"
+            Error::Invalid("invalid node")
         );
         Ok(search(
             self.edges.len(),
@@ -217,6 +300,7 @@ impl Graph {
         ))
     }
 }
+/// A path follower: a position plus waypoints visited in order.
 #[derive(Clone, Debug)]
 pub struct Agent {
     position: Vec3,
@@ -224,10 +308,15 @@ pub struct Agent {
     next: usize,
 }
 impl Agent {
+    /// Creates an agent at `position` with no path.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `position` is non-finite or a coordinate exceeds `1e8`.
     pub fn new(position: Vec3) -> Result<Self> {
         ensure!(
             position.is_finite() && position.abs().max_element() <= 1e8,
-            "invalid position"
+            Error::Invalid("invalid position")
         );
         Ok(Self {
             position,
@@ -235,30 +324,47 @@ impl Agent {
             next: 0,
         })
     }
+    /// Replaces the path and restarts at its first waypoint.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when the path has over 1,000,000 points or a point is non-finite
+    /// or has a coordinate beyond `1e8`.
     pub fn set_path(&mut self, path: Vec<Vec3>) -> Result<()> {
         ensure!(
             path.len() <= 1_000_000
                 && path
                     .iter()
                     .all(|p| p.is_finite() && p.abs().max_element() <= 1e8),
-            "invalid path"
+            Error::Invalid("invalid path")
         );
         self.path = path;
         self.next = 0;
         Ok(())
     }
+    /// Drops the path (an empty path is always valid).
+    pub(crate) fn clear_path(&mut self) {
+        self.path.clear();
+        self.next = 0;
+    }
+    /// The current position.
     pub fn position(&self) -> Vec3 {
         self.position
     }
     /// Teleports the follower without touching its path (used by steering integrators).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `position` is non-finite or a coordinate exceeds `1e8`.
     pub fn set_position(&mut self, position: Vec3) -> Result<()> {
         ensure!(
             position.is_finite() && position.abs().max_element() <= 1e8,
-            "invalid position"
+            Error::Invalid("invalid position")
         );
         self.position = position;
         Ok(())
     }
+    /// The waypoints, including those already reached.
     pub fn path(&self) -> &[Vec3] {
         &self.path
     }
@@ -274,22 +380,30 @@ impl Agent {
     pub fn skip_waypoint(&mut self) {
         self.next = (self.next + 1).min(self.path.len());
     }
+    /// True when every waypoint has been reached (always true for an empty path).
     pub fn arrived(&self) -> bool {
         self.next == self.path.len()
     }
+    /// Moves up to `dt * speed` along the path, passing reached waypoints, and returns the
+    /// new position.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `dt` is outside `0..=60` or `speed` outside `0..=1e6` (or
+    /// either is non-finite), or a waypoint distance overflows.
     pub fn advance(&mut self, dt: f32, speed: f32) -> Result<Vec3> {
         ensure!(
             dt.is_finite()
                 && (0.0..=60.).contains(&dt)
                 && speed.is_finite()
                 && (0.0..=1e6).contains(&speed),
-            "invalid movement"
+            Error::Invalid("invalid movement")
         );
         let mut remaining = dt * speed;
         while self.next < self.path.len() {
             let delta = self.path[self.next] - self.position;
             let length = delta.length();
-            ensure!(length.is_finite(), "path distance overflow");
+            ensure!(length.is_finite(), Error::Invalid("path distance overflow"));
             if length <= remaining {
                 self.position = self.path[self.next];
                 self.next += 1;

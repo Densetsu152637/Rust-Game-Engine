@@ -6,32 +6,44 @@
 //! footprint inflated by the carve margin is blocked, so a carved path stays outside the
 //! inflated footprint by construction, with at most one `cell_size` of extra blocked area.
 use super::{NavLocation, NavMesh, NavPath, QuerySettings, valid_point};
-use anyhow::{Result, ensure};
+use crate::error::{Error, Result, ensure};
 use glam::Vec2;
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BinaryHeap},
 };
 
+/// Most dynamic obstacles one [`NavOverlay`] holds.
 pub const MAX_DYNAMIC_OBSTACLES: usize = 1024;
+/// Most off-mesh links one [`NavOverlay`] holds.
 pub const MAX_OFF_MESH_LINKS: usize = 1024;
 /// Fixed-point scale: one polygon hop costs 1000 units. Link costs are rounded to this scale.
 const UNIT: u64 = 1000;
 const EPS: f32 = 1e-4;
 
+/// Caller-chosen identifier of a dynamic obstacle.
 pub type ObstacleId = u32;
+/// Caller-chosen identifier of an off-mesh link.
 pub type LinkId = u32;
 
+/// The volume of a dynamic obstacle carved out of a [`NavOverlay`].
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum DynamicShape {
+    /// An axis-aligned box.
     Box {
+        /// Minimum corner; no coordinate may exceed the matching `max` one.
         min: [f32; 3],
+        /// Maximum corner.
         max: [f32; 3],
     },
-    /// `base` is the centre of the bottom disc.
+    /// A vertical cylinder; `base` is the centre of the bottom disc.
     Cylinder {
+        /// Centre of the bottom disc.
         base: [f32; 3],
+        /// Radius, `0..=10_000`.
         radius: f32,
+        /// Height above `base`, `0..=10_000`.
         height: f32,
     },
 }
@@ -40,7 +52,7 @@ impl DynamicShape {
         match self {
             Self::Box { min, max } => ensure!(
                 valid_point(min) && valid_point(max) && (0..3).all(|i| min[i] <= max[i]),
-                "invalid obstacle box"
+                Error::Invalid("invalid obstacle box")
             ),
             Self::Cylinder {
                 base,
@@ -52,7 +64,7 @@ impl DynamicShape {
                     && (0.0..=10_000.).contains(&radius)
                     && height.is_finite()
                     && (0.0..=10_000.).contains(&height),
-                "invalid obstacle cylinder"
+                Error::Invalid("invalid obstacle cylinder")
             ),
         }
         Ok(())
@@ -95,13 +107,18 @@ impl DynamicShape {
     }
 }
 
+/// An off-mesh link as the caller describes it, before its endpoints are snapped.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OffMeshLinkDesc {
+    /// Entry point (snapped to the mesh).
     pub start: [f32; 3],
+    /// Exit point (snapped to the mesh).
     pub end: [f32; 3],
     /// Traversal cost in polygon-hop units (an ordinary adjacent-polygon step costs 1).
     pub cost: f32,
+    /// Whether routes may also cross the link from `end` to `start`.
     pub bidirectional: bool,
+    /// Whether routes may use the link at all.
     pub enabled: bool,
     /// Maximum distance an endpoint may be from the mesh when snapping.
     pub snap_distance: f32,
@@ -118,26 +135,37 @@ impl Default for OffMeshLinkDesc {
         }
     }
 }
+/// A stored off-mesh link with its endpoints snapped to the mesh.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OffMeshLink {
+    /// The description the link was set with (its `enabled` flag kept current).
     pub desc: OffMeshLinkDesc,
+    /// The snapped entry point.
     pub start: NavLocation,
+    /// The snapped exit point.
     pub end: NavLocation,
 }
 
 /// A link crossed by a route. `entry_index`/`exit_index` index `NavRoute::path` points.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RouteLink {
+    /// The link crossed.
     pub link: LinkId,
+    /// True when crossed from `start` to `end`.
     pub forward: bool,
+    /// Index of the path point where the link is entered.
     pub entry_index: usize,
+    /// Index of the path point where the link is left (`entry_index + 1`).
     pub exit_index: usize,
 }
+/// The result of [`NavMesh::find_route`]: a path plus its cost and the links it crosses.
 #[derive(Clone, Debug, PartialEq)]
 pub struct NavRoute {
+    /// The path, or why none was found.
     pub path: NavPath,
     /// Total cost in polygon-hop units (hops plus link costs). Zero unless reached.
     pub cost: f32,
+    /// Links crossed, in path order. Empty unless reached.
     pub links: Vec<RouteLink>,
 }
 impl NavRoute {
@@ -155,6 +183,7 @@ struct ObstacleEntry {
     shape: DynamicShape,
     polygons: Vec<u32>,
 }
+/// Dynamic carving and off-mesh links over one [`NavMesh`] (see the module docs).
 #[derive(Clone, Debug)]
 pub struct NavOverlay {
     polygon_count: usize,
@@ -169,7 +198,9 @@ pub struct NavOverlay {
     revision: u64,
 }
 impl NavOverlay {
-    /// The carve margin defaults to the mesh's baked agent radius.
+    /// Creates an empty overlay for `mesh`. The carve margin defaults to the mesh's baked
+    /// agent radius.
+    #[must_use]
     pub fn new(mesh: &NavMesh) -> Self {
         let mut cells: BTreeMap<[i32; 2], Vec<u32>> = BTreeMap::new();
         for (i, p) in mesh.polygons.iter().enumerate() {
@@ -188,14 +219,21 @@ impl NavOverlay {
             revision: 0,
         }
     }
+    /// Replaces the carve margin; only allowed before any obstacle is added.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `margin` is outside `0..=100`, non-finite, or the overlay
+    /// already holds obstacles.
     pub fn with_margin(mut self, margin: f32) -> Result<Self> {
         ensure!(
             margin.is_finite() && (0.0..=100.).contains(&margin) && self.obstacles.is_empty(),
-            "invalid carve margin"
+            Error::Invalid("invalid carve margin")
         );
         self.margin = margin;
         Ok(self)
     }
+    /// The carve margin footprints are inflated by.
     pub fn margin(&self) -> f32 {
         self.margin
     }
@@ -203,35 +241,48 @@ impl NavOverlay {
     pub fn revision(&self) -> u64 {
         self.revision
     }
+    /// True when at least one obstacle covers `polygon`.
     pub fn is_blocked(&self, polygon: usize) -> bool {
         self.block.get(polygon).is_some_and(|b| *b > 0)
     }
+    /// Number of polygons covered by at least one obstacle.
     pub fn blocked_polygons(&self) -> usize {
         self.blocked_total
     }
+    /// Number of obstacles.
     pub fn obstacle_count(&self) -> usize {
         self.obstacles.len()
     }
+    /// Obstacle ids in ascending order.
     pub fn obstacle_ids(&self) -> impl Iterator<Item = ObstacleId> + '_ {
         self.obstacles.keys().copied()
     }
+    /// The shape of obstacle `id`, if present.
     pub fn obstacle(&self, id: ObstacleId) -> Option<DynamicShape> {
         self.obstacles.get(&id).map(|e| e.shape)
     }
+    /// Link `id`, if present.
     pub fn link(&self, id: LinkId) -> Option<&OffMeshLink> {
         self.links.get(&id)
     }
+    /// Link ids in ascending order.
     pub fn link_ids(&self) -> impl Iterator<Item = LinkId> + '_ {
         self.links.keys().copied()
     }
     fn check_mesh(&self, mesh: &NavMesh) -> Result<()> {
         ensure!(
             mesh.polygons.len() == self.polygon_count,
-            "overlay was built for a different NavMesh"
+            Error::Invalid("overlay was built for a different NavMesh")
         );
         Ok(())
     }
     /// Adds (or replaces) an obstacle; returns how many polygons it covers.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `mesh` is not the mesh the overlay was built for or the
+    /// shape is invalid; [`Error::LimitExceeded`] when adding a new id would exceed
+    /// [`MAX_DYNAMIC_OBSTACLES`].
     pub fn set_obstacle(
         &mut self,
         mesh: &NavMesh,
@@ -242,7 +293,7 @@ impl NavOverlay {
         shape.validate()?;
         ensure!(
             self.obstacles.contains_key(&id) || self.obstacles.len() < MAX_DYNAMIC_OBSTACLES,
-            "dynamic obstacle limit reached"
+            Error::LimitExceeded("dynamic obstacle limit reached")
         );
         let polygons = self.covered(mesh, shape);
         self.remove_obstacle(id);
@@ -258,6 +309,7 @@ impl NavOverlay {
         self.revision += 1;
         Ok(count)
     }
+    /// Removes obstacle `id`; false when it was absent.
     pub fn remove_obstacle(&mut self, id: ObstacleId) -> bool {
         let Some(entry) = self.obstacles.remove(&id) else {
             return false;
@@ -272,6 +324,7 @@ impl NavOverlay {
         self.revision += 1;
         true
     }
+    /// Removes every obstacle.
     pub fn clear_obstacles(&mut self) {
         let ids: Vec<_> = self.obstacles.keys().copied().collect();
         for id in ids {
@@ -313,11 +366,17 @@ impl NavOverlay {
         out
     }
     /// Adds (or replaces) an off-mesh link; endpoints snap to the nearest mesh location.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `mesh` is not the overlay's mesh, the description is out of
+    /// range, or an endpoint is further than `snap_distance` from the mesh;
+    /// [`Error::LimitExceeded`] when adding a new id would exceed [`MAX_OFF_MESH_LINKS`].
     pub fn set_link(&mut self, mesh: &NavMesh, id: LinkId, desc: OffMeshLinkDesc) -> Result<()> {
         self.check_mesh(mesh)?;
         ensure!(
             self.links.contains_key(&id) || self.links.len() < MAX_OFF_MESH_LINKS,
-            "off-mesh link limit reached"
+            Error::LimitExceeded("off-mesh link limit reached")
         );
         ensure!(
             valid_point(desc.start)
@@ -326,15 +385,16 @@ impl NavOverlay {
                 && (0.0..=1e6).contains(&desc.cost)
                 && desc.snap_distance.is_finite()
                 && (0.0..=100.).contains(&desc.snap_distance),
-            "invalid off-mesh link"
+            Error::Invalid("invalid off-mesh link")
         );
         let query = QuerySettings {
             max_distance: desc.snap_distance,
             ..Default::default()
         };
         let snap = |p| -> Result<NavLocation> {
-            mesh.nearest(p, query)?
-                .ok_or_else(|| anyhow::anyhow!("off-mesh link endpoint is not near the NavMesh"))
+            mesh.nearest(p, query)?.ok_or(Error::Invalid(
+                "off-mesh link endpoint is not near the NavMesh",
+            ))
         };
         let link = OffMeshLink {
             desc,
@@ -345,17 +405,23 @@ impl NavOverlay {
         self.revision += 1;
         Ok(())
     }
+    /// Enables or disables link `id` (a change bumps the revision).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when no link has id `id`.
     pub fn set_link_enabled(&mut self, id: LinkId, enabled: bool) -> Result<()> {
         let link = self
             .links
             .get_mut(&id)
-            .ok_or_else(|| anyhow::anyhow!("unknown off-mesh link"))?;
+            .ok_or(Error::NotFound("unknown off-mesh link"))?;
         if link.desc.enabled != enabled {
             link.desc.enabled = enabled;
             self.revision += 1;
         }
         Ok(())
     }
+    /// Removes link `id`; false when it was absent.
     pub fn remove_link(&mut self, id: LinkId) -> bool {
         let removed = self.links.remove(&id).is_some();
         if removed {
@@ -391,6 +457,12 @@ impl NavOverlay {
 impl NavMesh {
     /// Like `find_path`, honouring `overlay` carving and off-mesh links. With `None` (or an empty
     /// overlay) the polygon route equals `find_path`'s. Costs are polygon hops plus link costs.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `query` fails [`QuerySettings::validate`], a point is
+    /// non-finite or beyond `1e5`, `overlay` was built for another mesh, or the funnel
+    /// produces an inconsistent corridor.
     pub fn find_route(
         &self,
         start: [f32; 3],
@@ -401,7 +473,7 @@ impl NavMesh {
         query.validate()?;
         ensure!(
             valid_point(start) && valid_point(goal),
-            "invalid navigation position"
+            Error::Invalid("invalid navigation position")
         );
         if let Some(o) = overlay {
             o.check_mesh(self)?;
@@ -416,29 +488,7 @@ impl NavMesh {
         ) else {
             return Ok(NavRoute::status(NavPath::Unreachable));
         };
-        // Adjacency of enabled links, sorted by (polygon, link id) for determinism.
-        let mut jumps: BTreeMap<usize, Vec<(LinkId, bool, usize, u64)>> = BTreeMap::new();
-        if let Some(o) = overlay {
-            for (&id, l) in &o.links {
-                if !l.desc.enabled {
-                    continue;
-                }
-                let cost = ((l.desc.cost as f64) * UNIT as f64).round() as u64;
-                let cost = cost.max(1);
-                jumps
-                    .entry(l.start.polygon)
-                    .or_default()
-                    .push((id, true, l.end.polygon, cost));
-                if l.desc.bidirectional {
-                    jumps.entry(l.end.polygon).or_default().push((
-                        id,
-                        false,
-                        l.start.polygon,
-                        cost,
-                    ));
-                }
-            }
-        }
+        let jumps = overlay.map(link_jumps).unwrap_or_default();
         let use_heuristic = jumps.is_empty();
         let n = self.polygons.len();
         let mut distance = vec![u64::MAX; n];
@@ -474,7 +524,7 @@ impl NavMesh {
                 continue;
             }
             if node == goal.polygon {
-                return self.assemble_route(start, goal, node, cost, &previous, overlay, query);
+                return self.assemble_route(start, goal, cost, &previous, overlay, query);
             }
             if expanded == query.max_expansions {
                 return Ok(NavRoute::status(NavPath::BudgetExceeded));
@@ -511,21 +561,22 @@ impl NavMesh {
         }
         Ok(NavRoute::status(NavPath::Unreachable))
     }
-    #[allow(clippy::too_many_arguments)]
+    /// Builds the route that reached `goal.polygon` at `cost` by walking `previous` back.
     fn assemble_route(
         &self,
         start: NavLocation,
         goal: NavLocation,
-        end: usize,
         cost: u64,
         previous: &[(usize, Option<(LinkId, bool)>)],
         overlay: Option<&NavOverlay>,
         query: QuerySettings,
     ) -> Result<NavRoute> {
         // Walk back, splitting the polygon chain into corridors at link edges.
+        let end = goal.polygon;
         let mut chain = vec![end];
         let mut via = Vec::new(); // (index in chain after which the link occurs, link)
         let mut cursor = end;
+
         while cursor != start.polygon {
             let (parent, link) = previous[cursor];
             if let Some(l) = link {
@@ -548,7 +599,7 @@ impl NavMesh {
             let corridor = &chain[from..to_index];
             let link = overlay
                 .and_then(|o| o.links.get(&id))
-                .ok_or_else(|| anyhow::anyhow!("route link vanished"))?;
+                .ok_or(Error::NotFound("route link vanished"))?;
             let (entry, exit) = if forward {
                 (link.start.position, link.end.position)
             } else {
@@ -599,4 +650,28 @@ impl NavMesh {
             _ => Ok(false),
         }
     }
+}
+
+/// Adjacency of the overlay's enabled links: `(link, forward, target polygon, cost)` per
+/// source polygon, sorted by (polygon, link id) for determinism.
+fn link_jumps(overlay: &NavOverlay) -> BTreeMap<usize, Vec<(LinkId, bool, usize, u64)>> {
+    let mut jumps: BTreeMap<usize, Vec<(LinkId, bool, usize, u64)>> = BTreeMap::new();
+    for (&id, l) in &overlay.links {
+        if !l.desc.enabled {
+            continue;
+        }
+        let cost = ((l.desc.cost as f64) * UNIT as f64).round() as u64;
+        let cost = cost.max(1);
+        jumps
+            .entry(l.start.polygon)
+            .or_default()
+            .push((id, true, l.end.polygon, cost));
+        if l.desc.bidirectional {
+            jumps
+                .entry(l.end.polygon)
+                .or_default()
+                .push((id, false, l.start.polygon, cost));
+        }
+    }
+    jumps
 }

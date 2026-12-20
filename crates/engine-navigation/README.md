@@ -43,6 +43,12 @@ runtime obstacle carving and off-mesh links consumed by `NavMesh::find_route`. S
 [Crowds, carving and off-mesh links](../../docs/ai-crowds.md). The baked mesh itself is
 immutable; structural geometry changes still require a rebake.
 
+Fallible functions return `engine_navigation::Result`, whose `Error` is a
+`#[non_exhaustive]` enum: `Invalid` (an input failed a precondition), `LimitExceeded`
+(a capacity, limit or work budget was hit) and `NotFound` (an unknown agent, formation
+or link). Each variant's `Display` is the short message naming the failed check, such as
+`invalid crowd agent`. Expected failures never panic.
+
 Validation: `cargo test -p engine-navigation` checks weighted detours,
 deterministic output, unreachable goals, budget exhaustion, corner blocking,
 directed graph costs, invalid input, multisegment following, layered/ramped/stepped

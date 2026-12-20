@@ -534,6 +534,9 @@ impl Crowds {
                         "navigation.failed",
                         serde_json::json!({"reason":"blocked"}),
                     ),
+                    // `CrowdEvent` is `#[non_exhaustive]`; events added later are not
+                    // forwarded until they get a script event name here.
+                    _ => continue,
                 };
                 if let Some(entity) = reverse.get(&agent) {
                     emit(world, *entity, None, name, payload)?;
