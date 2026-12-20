@@ -233,7 +233,7 @@ blocked (reason) | owner-deferred`.
 | std-project-split-logic-lints | pending | std-project-split-logic-size-1, std-project-split-logic-size-2 | unassigned | `crates/engine-project-logic/src/`, step-6 marker | |
 | std-project-split-project-size | pending | std-project-split-logic | unassigned | `crates/engine-project/src/runtime/render3d.rs`, `crates/engine-project/src/acoustics/collect.rs` | |
 | std-project-split-project-lints | pending | std-project-split-project-size, std-project-split-core-lints-b, std-project-split-ui-lints, std-project-split-net-std, std-project-split-sim-lints, std-project-split-world-lints, std-project-split-logic-lints | unassigned | `crates/engine-project/src/`, step-6 marker; `crates/engine-project/tests/` grouped into one binary per area (`crates/engine-project/tests/<area>/main.rs`, `git mv`) | |
-| std-render-pipeline-frame | in progress | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/pipeline.rs` (view path: `render_view_with_visibility` and its helpers) and new `src/pipeline/view*.rs`, options structs in `src/pipeline.rs` and `src/feature.rs` | draft to open (branch `refactor/std-render-pipeline-frame`) |
+| std-render-pipeline-frame | in progress | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/pipeline.rs` (view path: `render_view_with_visibility` and its helpers) and new `src/pipeline/view*.rs`, options structs in `src/pipeline.rs` and `src/feature.rs` | #32 |
 | std-render-pipeline-frame-moves | pending | std-render-pipeline-frame | unassigned | `crates/engine-render-pipeline/src/pipeline.rs` (remaining code), `src/feature.rs` and their new submodules |  |
 | std-render-pipeline-passes | pending | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/builtin/mesh.rs`, `src/post/gpu.rs` and their new submodules |  |
 | std-render-pipeline-passes-lighting | pending | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/lighting.rs`, `src/particles/mod.rs` and their new submodules |  |
@@ -747,8 +747,9 @@ Snapshot (non-authoritative, computed from the table on 2026-12-21 by
   `std-audio-voice-video`, `std-net-core`, `std-net-nat-voice`, `std-net-replication`,
   `std-online-size-lobby`, `std-online-size-token`, `std-locale-text`,
   `std-assets-streaming`, `std-xr` and `std-dlss`.
-- In progress (draft PR to open): `render-pipelining-core-split`, `std-render-post-hiz`,
-  `std-render-world`, `std-render-pipeline-frame`. In review: `simd-baseline` (PR #31).
+- In progress: `std-render-pipeline-frame` (draft PR #32); `std-render-post-hiz` and
+  `std-render-world` (draft PR to open). In review: `simd-baseline` (PR #31),
+  `render-pipelining-core-split` (PR #33).
 - Blocked: `dlss5-neural` (no SDK).
 - Owner-deferred (2026-12-20; no dependents, not required for roadmap completion):
   `hw-verification`, `macos-signing`.
