@@ -871,16 +871,26 @@ test is refactored with the crate.
 - Objective: the ECS compute pool and the async-compute and IO pools can be bound to
   chosen physical cores, as a project setting and a player-facing runtime setting
   (applied at start-up; a change needs a restart). Modes:
-  - `all` (default): every logical core, no pinning (today's behaviour);
+  - `auto` (default, user decision 2026-12-20): resolved from the detected
+    architecture at start-up. Uniform CPU: compute workers = physical cores - 1, no
+    pinning. Hybrid P/E: compute workers = P physical cores - 1, restricted as a set
+    to the P cores; IO and async-compute restricted to the E cores (to the P set when
+    there are fewer than 2 E cores). Unequal L3 domains (AMD X3D): the larger-cache
+    domain plays the P role. Equal multiple L3 domains: compute stays in one domain
+    when it has at least 6 physical cores. The start-up (main) thread joins the
+    compute set. The resolved plan is logged;
+  - `all`: every logical core, no pinning (the behaviour before this node);
   - `count(n)`: n worker threads, each pinned to a distinct logical core picked at
     random from the allowed set (seed logged);
-  - `performance`: only performance cores;
-  - `efficiency`: only efficiency cores;
+  - `performance`: only performance cores (set restriction);
+  - `efficiency`: only efficiency cores (set restriction);
   - `physical`: one thread per physical core, pinned to one logical sibling
     (simultaneous multithreading siblings left free).
 - Design: a new crate `engine-cpu` detects the topology (logical to physical core map,
-  core class P/E, processor groups beyond 64 logical cores on Windows) and pins the
-  current thread. Prefer a vetted dependency that passes `cargo deny`; if none gives
+  core class P/E, L3 cache domains and their sizes, processor groups beyond 64 logical
+  cores on Windows) and restricts or pins the current thread. Set restriction uses
+  Windows CPU Sets (group affinity as fallback) and the Linux affinity mask;
+  one-thread-one-core pinning is only for `count(n)` and `physical`. Prefer a vetted dependency that passes `cargo deny`; if none gives
   the core class safely, `engine-cpu` becomes a sixth audited FFI crate under the
   coding-standards unsafe procedure (Windows `GetLogicalProcessorInformationEx`
   efficiency class and `SetThreadGroupAffinity`; Linux sysfs `cpu_core`/`cpu_atom`
@@ -907,17 +917,21 @@ test is refactored with the crate.
   encode that they start after it, since it writes their crates.
 - Acceptance checks: `cargo test -p engine-cpu` covers mode resolution on recorded
   topologies (hybrid 8P+16E with SMT on P only, homogeneous SMT, no SMT, more than 64
-  logical cores, single core) through a pure function from (mode, topology, allowed
+  logical cores, single core, AMD dual-CCD X3D 8+8 with SMT, ordinary dual-CCD 8+8)
+  through a pure function from (mode, topology, allowed
   set) to a pool plan (thread count and per-thread core list), never the global pools;
   an ignored host test in its own test binary builds the global pools, pins a thread
   per mode and reads the affinity back (Windows and Linux); a test covers the
   already-initialised mismatch warning; `cargo tree -i bevy_tasks --workspace --locked`
-  lists one version; `docs/threading.md` documents modes, fallbacks, the per-process
-  scope and the restart rule;
+  lists one version; a frame-time benchmark (own binary, a fresh process per mode)
+  reports mean and 1%-low frame times per mode on the host; `docs/threading.md`
+  documents modes, `auto` per architecture, fallbacks, the per-process scope and the
+  restart rule;
   workspace clippy `-D warnings`, fmt-check and `cargo deny --locked check` pass.
 - Handoff notes: dedicated threads (audio, decode workers, acoustics service, ML
   runtime) keep their own threads; `engine-cpu` exposes `pin_current_thread` so a
-  later node can bind them. Measure before recommending a default other than `all`.
+  later node can bind them. `auto` is the default by user decision; the benchmark
+  numbers inform later tuning of its rules.
 
 ## Node editor-open-project: editor "Open Project" launcher (optional)
 
