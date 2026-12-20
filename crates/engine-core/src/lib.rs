@@ -43,13 +43,13 @@ pub use engine_ecs::{
 };
 pub use error::{Chain, Context, Error, ErrorKind, IntoStdError, StdErrorAdapter};
 
-pub use app::{AppState, EngineApp, RuntimeControl, Stage, Time};
+pub use app::{AppState, EngineApp, RenderJob, RuntimeControl, Stage, Time};
 pub use profile::{FrameProfile, MAX_PROFILE_CAPACITY, ProfileSnapshot, StageProfile, StageTiming};
 
 /// The types most engine code needs, plus the `engine-ecs` (bevy) prelude:
 /// `use engine_core::prelude::*;`.
 pub mod prelude {
-    pub use crate::{AppState, EngineApp, Error, Result, RuntimeControl, Stage, Time};
+    pub use crate::{AppState, EngineApp, Error, RenderJob, Result, RuntimeControl, Stage, Time};
     // Shadows the bevy prelude's `ContextExt` (for `BevyError`), whose `context` and
     // `with_context` would otherwise be ambiguous with ours. Only this alias is
     // exported (not `Context` itself), so a module that also imports
