@@ -23,7 +23,7 @@ engine is built this way.
 | `engine-acoustics`, `engine-acoustics-gpu` | Acoustic world, CPU ray-traced propagation and the GPU ray-query/compute tiers; the host injects the GPU tiers into `engine-project` |
 | `engine-graph`, `engine-ai` | Independent graph document model with node registries and edit operations, and the behavior tree compiler/executor built on it; no ECS, window or GPU ownership (`engine-project` binds them to the runtime) |
 | `engine-render`, `engine-render-wgpu` | GPU-free rendering contract and real wgpu implementation |
-| `engine-project` | Authored schemas/catalog, runtime adapters, events, UI, content extraction and scene documents |
+| `engine-project` | Authored schemas/catalog, runtime adapters, events, UI, content extraction and scene documents; one crate today, being split as in [engine-project crate layout](#engine-project-crate-layout) |
 | `engine-desktop` | Window/input/device lifecycle, 2D/3D rendering and headless execution |
 | `engine-editor`, `engine-mcp` | Human and agent interfaces over the same scene/document contracts |
 | `engine-tooling` | Cargo compilation, process/generation ownership, packaging and CLI/MCP execution tools |
@@ -33,6 +33,31 @@ Foundation libraries do not depend on authoring or application hosts.
 or editor. `engine-audio` has no ECS
 dependency; `engine-project` owns entity attachments and listener lifecycle while the
 desktop host owns the `AudioEngine` and shares its cloneable `AudioControl`.
+
+### engine-project crate layout
+
+`engine-project` (84k lines) is one crate today. The
+[project split decision](decisions/engine-project-split.md) layers it into the crates
+below; the `std-project-split-*` roadmap nodes create them one at a time. The core
+holds the document half of every area (authored component types, descriptors,
+validation, asset loaders); each area crate holds its runtime half (ECS systems,
+services, extraction). `engine-project` stays the top crate and re-exports
+every moved module at its old path, so `engine_project::<module>::<item>` and
+`engine::project` paths do not change.
+
+| Crate | Responsibility | Depends on (project crates) |
+| --- | --- | --- |
+| `engine-project-core` | Project errors and diagnostics, `schema` (`Project`, `Scene`, load and validation), component catalog, content, persistence, input, events, transforms, render component data, the runtime kernel (`AuthoredId`, `EntityLookup`, `ProjectResource`, spawning) and every area's document half; thread affinity (`threading`, from `crates/engine-project/src/threading.rs`) | none |
+| `engine-project-ui` | Retained game UI tree, accessibility, captions, remapping UI, localization and world text | core |
+| `engine-project-net` | Authoritative sessions, replicas, delta, lag compensation and voice | core |
+| `engine-project-sim` | Physics, animation, navigation and crowd adapters | core, net |
+| `engine-project-world` | Coordinates, terrain, foliage, water, tilemaps, PCG, streaming and sequencer bindings | core, net, sim |
+| `engine-project-logic` | AI, gameplay abilities and progression, script hosts | core, sim |
+| `engine-project` | `Runtime` (start-up, tick, extraction), `SceneDocument`, acoustics, audio, video, XR and ML adapters; re-exports | all of the above |
+
+`Runtime::start` stays in `engine-project` and still builds the task pools through
+`engine_project_core::threading` before the first schedule runs, so the start-up order
+in [Threading](threading.md) does not change.
 
 ## One Rust type universe
 

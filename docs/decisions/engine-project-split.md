@@ -1,0 +1,298 @@
+# Decision: engine-project decomposition (project split)
+
+Status: accepted for planning (node `std-project-split-decision`), 2026-12-20, measured
+on `main` `d873830`. Carried out by the `std-project-split-*` area nodes proposed in
+the [appendix](#appendix-area-nodes-for-std-project-split); the target layout is in
+[Architecture: engine-project crate layout](../architecture.md#engine-project-crate-layout).
+
+## Context
+
+`crates/engine-project` is the authored-project layer: schema and catalog, the
+`Runtime` adapter over `EngineApp`, scene documents, game UI, simulation, world
+services, gameplay, networking and CPU render extraction. Measured with `wc -l`, `rg`
+and the import scan below:
+
+- `src`: 225 files, 84,448 lines, 44 public modules (`ml` is `cfg`-gated) and one
+  private (`walk`), 33 engine dependencies, 25 non-test files over the 800-line limit.
+- `tests`: 80 integration-test files plus `tests/behaviour/` (81 test binaries),
+  45,934 lines, 1,683 `#[test]` functions; `src` has 66 more.
+- The module graph is cyclic at three hubs, so no module group can leave the crate by a
+  plain move:
+  - `runtime` imports 36 sibling modules (it assembles everything, as a top layer
+    should);
+  - `schema` imports 23: `Project::load` and `Project::validate_scene` call the
+    `validate_scene` functions of 14 areas and the asset loaders of `indirect`,
+    `model_import`, `simulation`, `world::pcg`, `world::streaming`, `acoustics` and
+    `graphs`;
+  - `catalog` imports 15: built-in descriptors and `validate_component` of every
+    area;
+  - in the other direction the areas import the runtime kernel: `ProjectResource`,
+    `RuntimeLog`, `AuthoredId`, `EntityLookup` and `OwnedBy` (all in the 59-line
+    `runtime/resources.rs`), `services::find_entity` (50 uses), `walk`, `transforms`,
+    `catalog::register_component` and `events::emit_event(s)`.
+- Areas depend on each other one way only: `simulation` -> `networking`; `world` ->
+  `simulation`; `sequencer` -> `networking`, `simulation`; `ai` -> `gameplay`,
+  `simulation`; `acoustics` -> `simulation`. The two real area cycles stay inside one
+  proposed crate: `world` <-> `sequencer`, and `graphs` <-> `scripting`.
+
+## Measurements
+
+### Compile time
+
+Machine: Windows 11, 24 logical cores, source on an HDD (`D:`), target directory
+`F:/Build-Targets/node-project-split` on an SSD, toolchain 1.99.1 from
+`rust-toolchain.toml`, dev profile, `-j 8` (the machine-wide hardware lock granted 8
+of 24 cores), fresh target directory, one run each, 2026-12-20.
+**Machine-load caveat:** other sessions ran Cargo builds and tests at the same time
+(10-16 of 24 cores in use by other holders, the source HDD saturated), so absolute
+times are inflated and noisy; read the ratios, not the seconds.
+
+| Measurement | Command | Result |
+| --- | --- | --- |
+| Cold build, engine-project and dependencies | `cargo build -j 8 -p engine-project --timings` | 112.9 s |
+| engine-project unit in that build | `--timings` report | 44.4 s (front-end 32.1 s, codegen 12.3 s), starts at 68.3 s, nothing else running |
+| No-op rebuild | `cargo build -j 8 -p engine-project` | 0.9 s |
+| Incremental, private fn added to `ui_tree/tree.rs` | same, `--timings` | 7.6 s (unit 6.8 s: front-end 5.7 s, codegen 1.1 s) |
+| Incremental, private fn added to `threading.rs` | same | 6.9 s |
+| `cargo check`, first run after the build | `cargo check -j 8 -p engine-project` | 60.4 s (re-checks the dependencies too) |
+| Incremental `cargo check`, `ui_tree/tree.rs` edit | same | 10.9 s |
+| Test binaries (81) | `cargo test -j 8 -p engine-project --no-run` | not measured: the shared `F:` SSD ran out of space (96 MB free) while linking, after the target directory had reached 9.1 GB |
+
+What the numbers say:
+
+- **Cold and CI builds:** engine-project is 39% of the cold build and runs alone at
+  the end of it: one rustc front-end thread for 32 s while the other granted jobs sit
+  idle. This is the cost a split can cut. Scaling front-end and codegen time by lines
+  (0.38 s and 0.15 s per 1,000 lines here), C's critical path is core (20.5k) -> net
+  (3.6k) -> sim (13.7k) -> world or logic (8.4k) -> top (8k), about 54k lines or about
+  21 s of front-end plus the last crate's codegen, about 23 s, with `ui` (21k) in
+  parallel: about 21 s (19%) off every cold build and about 12 s off the front-end of
+  every cold `cargo clippy` or `cargo check`, on each CI runner. This is an estimate
+  from one noisy run; `std-project-split-core` re-measures it (appendix).
+- **Incremental edits:** already cheap (7 s) because rustc incremental reuses most of
+  the crate; a split saves at most a few seconds here, and an edit to the core
+  rebuilds every area crate. Incremental time does not decide between the options.
+- **Tests:** 81 binaries each link the whole crate and its dependency tree, which is
+  what filled the disk; integration tests of an area crate link only that crate's
+  subtree.
+
+### Downstream import surface
+
+First-level names after `engine_project::` (modules and root items, braced `use`
+lists expanded), counted by a scan of every `.rs` file outside the crate:
+
+| Dependent | Files | Paths | Modules used | Root items used |
+| --- | --- | --- | --- | --- |
+| `engine-desktop` | 67 | 318 | 18 | 18 |
+| `engine-mcp` | 35 | 145 | 16 | 14 |
+| `engine-tooling` | 25 | 107 | 11 | 17 |
+| `engine-editor` | 11 | 34 | 6 | 7 |
+| `engine-steam` | 8 | 33 | 6 | 8 |
+| `engine-ui-render` | 8 | 30 | 5 | 2 |
+| `engine-world-render` | 15 | 27 | 2 | 3 |
+| `engine-xr` | 5 | 13 | 3 | 1 |
+| `engine` facade | 1 | 9 | 3 | 6 |
+| `engine-physics-render` | 6 | 7 | 1 | 1 |
+| `engine-editor-graph` | 2 | 4 | 2 | 0 |
+
+In total 64 distinct first-level names, 36 of them modules; examples and the game
+template reach the crate as `engine::project` (19 files). `Project::load` alone has
+about 90 call sites outside the crate. Any option that changes a public path breaks
+these; any option that keeps `engine_project::<module>::<item>` paths breaks none.
+
+## Options
+
+Per option, the criteria are compile time, public surface, downstream breakage and
+test layout.
+
+**A. One crate per module group, `engine-project` as a re-exporting facade.** Crates
+along schema/document, runtime, UI tree, simulation, world, gameplay, networking and
+render extraction. Compile time: as C at best (about 23 s instead of 44 s on the
+critical path); the runtime and render-extraction crates sit at the top and add
+crates without shortening it. Public surface: every crate's surface
+becomes public API, including the runtime kernel types the cycles need. Downstream: none
+if the facade re-exports every crate at its old module path. Test layout: tests move
+with their crate and link only it. Blocker: the cycles above. Splitting `schema` from
+the areas whose validators it calls, and `runtime` from the areas that read its kernel,
+needs either a global registration table (stable Rust has none without a link-section
+crate such as `linkme`), a newtype `Project` with `Deref` in the facade (breaks struct
+literals and splits one type into two), or moving the document halves down. A also
+gives the runtime its own crate, which buys nothing because it is the top of the graph.
+
+**B. One crate, `pub(crate)` modules and enforced boundaries.** Split the 25 oversize
+files, narrow each area to a facade module, and check the layer rule with a script.
+Compile time: unchanged, the measurements above are B (44 s serial unit cold, 7 s
+incremental). Public surface: can narrow, but
+only by breaking the 64 names downstream uses, so in practice unchanged. Downstream:
+none. Test layout: unchanged, 81 binaries that each link the whole crate. B fixes file
+size and readability but keeps the 44 s single-threaded unit at the end of every cold
+and CI build.
+
+**C. Hybrid (chosen).** A core crate below the areas, area crates for the large runtime
+groups, and `engine-project` kept as the top crate: it owns `Runtime`, `SceneDocument`
+and the small integration modules and re-exports everything at the old paths. The
+cycles are broken by layering, not registration: the document half of every area
+(authored component types, built-in descriptors, `validate_component`,
+`validate_scene` and asset loaders) lives in the core next to `schema` and `catalog`,
+continuing the existing `schema/light_docs.rs` pattern; the runtime half (ECS systems,
+services, extraction) lives in the area crate. Compile time: about 23 s instead of
+44 s on the cold critical path (estimate above), incremental about the same. Public surface: the
+core exposes the kernel and document types the areas share; area internals stay
+`pub(crate)`. Downstream: none (facade re-exports, checked by `cargo check --workspace`
+in every node). Test layout: tests that need only one area crate move with it;
+tests that drive `Runtime` stay in `engine-project`, grouped into one binary per area
+(appendix).
+
+## Decision
+
+Option C, carried out in three phases, each as PR nodes of at most about 1,500
+counted lines (appendix):
+
+1. Seams, inside the current crate: make the target layering true before any crate
+   exists. Every area's document half imports only core-layer modules; the runtime
+   kernel imports nothing above it. A new `scripts/ci/check-project-layers.sh`
+   (a `grep` allowlist of `crate::<module>` edges per layer) enforces it in CI. This is
+   option B's boundary work, done first so it pays off even if phase 2 stopped.
+2. Extraction: create the crates by `git mv` of whole files. Git counts a rename as
+   only its edited lines (checked: a 500-line file moved with one `use` line changed
+   counts 2 lines in `git diff --shortstat`), so each extraction node is the rewritten
+   paths, manifests and re-exports. `engine-project` re-exports every moved module at its
+   old path (`pub use engine_project_ui::ui_tree;`), so downstream code and the
+   `engine::project` facade do not change. Gate: `std-project-split-core` records a
+   cold `cargo build --timings` of `engine-project`; if the core and top units together
+   do not run shorter than the 44 s single unit measured here (machine load noted),
+   root stops phase 2 after it and the remaining area crates stay modules.
+3. Standards: per new crate, the oversize-file splits (procedure step 5) and the
+   docs, panics, types and lints steps (2-4, 6). Step 1 is already met: the crate
+   has no `anyhow` and returns its typed diagnostic `engine_project::Error`; each new crate re-exports
+   that type from the core instead of adding an enum per crate, because its diagnostic
+   codes and paths are the machine contract
+   ([Project format](../project-format.md#revisions-and-diagnostics)). A crate that gains failure
+   modes of its own adds a `thiserror` enum that converts into it.
+
+Target crates (sizes are current `src` lines of the modules they take):
+
+| Crate | Takes | Lines | Depends on (project crates) |
+| --- | --- | --- | --- |
+| `engine-project-core` | `lib.rs` errors, `schema/`, `catalog`, `content`, `content_roots`, `persistence`, `threading`, `input`, `events`, `scheduled_events`, `transforms`, `walk`, `services`, `ui` (modal UI model), `gameplay2d`, `graphs`, `model_import`, render component data (`rendering3d`, `lights`, `post`, `raytracing`, `indirect`, `particles`, `lighting2d`), the runtime kernel (`runtime/resources.rs`, `spawn`, `collision_from_scene`, the `Draw`/`DrawSpace` frame types), every area's document half | about 20,500 | none |
+| `engine-project-ui` | `ui_tree/`, `accessibility`, `captions/`, `remap_ui`, `localization/`, `world_text` runtime halves | about 21,300 | core |
+| `engine-project-net` | `networking/` runtime half | about 3,600 | core |
+| `engine-project-sim` | `simulation/` runtime half | about 13,700 | core, net |
+| `engine-project-world` | `world/`, `sequencer`, `sequencer/` runtime halves | about 8,300 | core, net, sim |
+| `engine-project-logic` | `ai/`, `gameplay/`, `scripting/` runtime halves | about 8,400 | core, sim |
+| `engine-project` | `runtime/` (without the kernel), `document`, `acoustics` runtime half, `audio`, `video`, `xr`, `ml`, `host_service`; re-exports | about 8,000 | all of the above |
+
+Document halves are estimated at about 6,900 lines (the `component.rs`, descriptor,
+`validate_*` and loader code of the areas); the seams nodes fix the exact cut.
+
+`crates/engine-project/src/threading.rs` (thread affinity, from `thread-affinity`)
+goes to `engine-project-core`: `schema::ThreadingManifest` names its `AffinityMode`,
+and it needs only `persistence` and `engine-cpu`. `Runtime::start` and the per-tick
+`frame_tick` call stay in `engine-project`'s `runtime/`, so the start-up order in
+[Threading](../threading.md) does not change.
+
+## Rejected options
+
+- **A, full split with a facade:** the runtime and schema hubs force either global
+  registration (new dependency and link-order risk), a two-type `Project`, or exactly
+  C's document/runtime layering; with that layering in place, a separate runtime crate
+  and separate render-extraction crate add crates without shortening the critical path
+  (both sit at the top and depend on every area).
+- **B, one crate with enforced boundaries:** keeps the 44 s serial unit on every cold
+  and CI build (incremental cost is about equal across the options) and gives no area a
+  test subtree of its own; its boundary work is kept as phase 1 of C.
+- **Registration table for validators and descriptors** (variant of A or C): `Project::load`
+  is called before any host could register anything (about 90 downstream call sites,
+  plus tests), so validation would silently depend on initialisation order.
+
+## Consequences
+
+- No public path changes; the v0.2.0 breaking boundary is not needed for this work.
+- Areas can no longer reach `runtime/mod.rs`; code that needs a new kernel item adds it
+  to the core, which the layer check makes visible in review.
+- Dependent roadmap nodes that name `engine-project` paths (`render-pipelining-thread`
+  `runtime/retained.rs`, `fx-particles-gpu-pools` `particles.rs` and
+  `runtime/render3d.rs`, `video-sprite-streams` video adapter, `editor-open-project`
+  persistence) are rewired by root to the node that last owns each path.
+
+## Appendix: area nodes for std-project-split
+
+Proposed replacement for the placeholder node `std-project-split` (root edits the
+roadmap; this record does not). Every ID carries the alias `std-project-split` and joins
+a group of that name. Sizes are estimated counted lines (added plus deleted, moved code
+twice, renames only by their edits, per the roadmap Assumptions): splits as
+2 x (N - 650) plus about 10% rewrite, from `wc -l` on `d873830`; docs gaps from a scan
+of public items without `///` (about 2,700 in all, at about 2 lines each). Functions
+over 100 lines (`clippy::too_many_lines`) are not counted and may add a node per crate.
+Abbreviation: `ep` = `crates/engine-project`, `epc`/`epu`/`epn`/`eps`/`epw`/`epl` =
+the new `crates/engine-project-{core,ui,net,sim,world,logic}`.
+
+Every node keeps `cargo test --workspace --locked`, `cargo check --workspace`,
+`bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh`
+green and changes no public `engine_project::` path. Size nodes keep module paths
+(the parent re-exports the new submodules), so they never conflict with a later
+extraction node. A crate's lints node adds the step-6 marker, so it comes after the
+crate's size nodes.
+
+| ID | Owned paths | Depends on | Size |
+| --- | --- | --- | --- |
+| `std-project-split-seams-kernel` | `ep/src/runtime/{resources,scene,render}.rs`, `services.rs`, `transforms.rs`, `input/`, `events.rs`, kernel `use` lines in area files, `scripts/ci/check-project-layers.sh` (new), one step in `.github/workflows/ci.yml` | the placeholder's edges: `std-project-split-decision`, `std-foundations-core`, `std-foundations-graph`, `acoustics-cathedral`, `thread-affinity` | 900 |
+| `std-project-split-seams-docs-world` | document halves of `ep/src/{world,simulation,networking}/` and `acoustics.rs`, callers in `schema/project.rs`, `catalog.rs`, `graphs.rs`, `document.rs`, the layer script | seams-kernel | 1,400 |
+| `std-project-split-seams-docs-ui` | document halves of `ep/src/{ui_tree,captions,sequencer,ai,gameplay,scripting,localization}/`, `accessibility.rs`, `video.rs`, `xr.rs`, `world_text.rs`, `lighting2d.rs`, same callers, the layer script | seams-docs-world | 1,200 |
+| `std-project-split-core` | `epc/` (new, `git mv` of the core layer), `ep/src/lib.rs` and `ep/Cargo.toml` (re-exports), `Cargo.toml` `[workspace] members`, the layer script; records a cold `--timings` run (gate below) | seams-docs-ui | 1,300 |
+| `std-project-split-ui` | `epu/` (new), `ep/src/lib.rs`, `ep/Cargo.toml`, `[workspace] members` | core | 500 |
+| `std-project-split-net` | `epn/` (new), same three files | ui | 400 |
+| `std-project-split-sim` | `eps/` (new), same three files | net | 700 |
+| `std-project-split-world` | `epw/` (new), same three files | sim | 600 |
+| `std-project-split-logic` | `epl/` (new), same three files | world | 500 |
+| `std-project-split-core-size-1` | `epc/src/rendering3d.rs` and new submodules (first half) | core | 1,450 |
+| `std-project-split-core-size-2` | `epc/src/rendering3d/` (rest), `post.rs` | core-size-1 | 1,000 |
+| `std-project-split-core-lints-a` | `epc/src/{lib.rs items,schema,catalog,content,content_roots,persistence,input,events,scheduled_events,transforms,services,ui,gameplay2d,graphs,model_import}` docs and panics | core-size-2 | 1,300 |
+| `std-project-split-core-lints-b` | `epc/src/` render data, document halves, kernel; step-6 marker in `epc/src/lib.rs` | core-lints-a | 1,200 |
+| `std-project-split-ui-size-1` | `epu/src/ui_tree/interaction.rs` (move about 650 lines) | ui | 1,400 |
+| `std-project-split-ui-size-2` | `epu/src/ui_tree/interaction*` (rest), `epu/src/localization/` | ui-size-1 | 1,300 |
+| `std-project-split-ui-size-3` | `epu/src/ui_tree/document.rs` | ui | 1,450 |
+| `std-project-split-ui-size-4` | `epu/src/ui_tree/binding.rs` | ui | 1,400 |
+| `std-project-split-ui-size-5` | `epu/src/ui_tree/accessibility.rs` | ui | 1,100 |
+| `std-project-split-ui-size-6` | `epu/src/ui_tree/{shaped_text,render}.rs` | ui | 1,300 |
+| `std-project-split-ui-size-7` | `epu/src/ui_tree/layout.rs` | ui | 550 |
+| `std-project-split-ui-lints` | `epu/src/`, step-6 marker | ui-size-2 to ui-size-7 | 1,400 |
+| `std-project-split-net-size` | `epn/src/networking/delta.rs` (split in half) | net | 1,450 |
+| `std-project-split-net-std` | `epn/src/networking/mod.rs` split, docs, marker | net-size | 1,200 |
+| `std-project-split-sim-size-1` | `eps/src/simulation/physics/joints.rs` | sim | 1,400 |
+| `std-project-split-sim-size-2` | `eps/src/simulation/physics/destruction.rs` | sim | 1,200 |
+| `std-project-split-sim-size-3` | `eps/src/simulation/physics/ragdoll/mod.rs` | sim | 1,050 |
+| `std-project-split-sim-size-4` | `eps/src/simulation/physics/vehicles.rs` | sim | 800 |
+| `std-project-split-sim-lints` | `eps/src/`, marker; the 550-tick comment in `ep/tests/physics_destruction.rs` | sim-size-1 to sim-size-4 | 1,400 |
+| `std-project-split-world-size-1` | `epw/src/world/{terrain,foliage}/service.rs` | world | 1,300 |
+| `std-project-split-world-size-2` | `epw/src/world/water/service.rs` | world | 850 |
+| `std-project-split-world-size-3` | `epw/src/world/streaming/partition.rs` | world | 800 |
+| `std-project-split-world-lints` | `epw/src/`, marker | world-size-1 to world-size-3 | 700 |
+| `std-project-split-logic-size-1` | `epl/src/gameplay/progression.rs` (split in half) | logic | 1,500 |
+| `std-project-split-logic-size-2` | `epl/src/gameplay/mod.rs`, `epl/src/scripting/runtime.rs` | logic | 1,000 |
+| `std-project-split-logic-lints` | `epl/src/`, marker | logic-size-1, logic-size-2 | 650 |
+| `std-project-split-project-size` | `ep/src/runtime/render3d.rs`, `ep/src/acoustics/collect.rs` | logic | 1,250 |
+| `std-project-split-project-lints` | `ep/src/`, marker; `ep/tests/` grouped into one binary per area (below) | project-size, and the six other lints nodes (they move or edit `ep/tests` files) | 1,300 |
+
+37 nodes, about 40,000 counted lines (seams 3,500, extraction 4,000, size 23,500,
+lints and mixed 9,200), above the placeholder's 15,000 guess because the Assumptions
+count every split move twice. The extraction chain is serial (all six write `ep/src/lib.rs`,
+`ep/Cargo.toml` and `[workspace] members`); after each extraction its crate's size
+nodes run in parallel with the rest of the chain.
+
+Terminal nodes for rewiring dependents: `std-project-split-project-lints` owns
+`runtime/` (`render-pipelining-thread`'s `runtime/retained.rs`, the
+`fx-particles-gpu-pools` `runtime/render3d.rs` half) and the video adapter
+(`video-sprite-streams`); `std-project-split-core-lints-b` owns `particles.rs` and
+`persistence` (`editor-open-project`'s user-data accessor); nodes that need the whole
+split (`std-desktop-errors`, `std-editor`, `std-tooling`, `std-mcp-split`,
+`std-perf-extraction-profile`, `std-errors-contract`) depend on
+`std-project-split-project-lints`, which comes after the other six lints nodes.
+
+Test layout: integration tests stay in `ep/tests`, because nearly all of them load a
+project and drive `Runtime`, which lives in the top crate; only tests that call one
+crate's API without `Runtime` move with that crate's lints node. To cut link time and
+disk use, `std-project-split-project-lints` groups the top crate's test files into one
+binary per area (`ep/tests/<area>/main.rs` with one `mod` per former file, by
+`git mv`); a file-level `#![cfg(..)]` such as `text_scripting_off.rs`'s becomes a
+`#[cfg(..)]` on its `mod` line.
