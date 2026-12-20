@@ -3,7 +3,7 @@
 //! component catalog.
 use engine::core::{bevy_ecs, prelude::*};
 use engine::desktop::render_pipeline::{
-    FeatureContext, FeatureDescriptor, PipelineFeature, Stage as RenderStage,
+    BoxResult, FeatureContext, FeatureDescriptor, PipelineFeature, Stage as RenderStage,
 };
 use engine::desktop::{PipelineFeatures, wgpu};
 
@@ -151,7 +151,7 @@ impl PipelineFeature for CustomTriangle {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("example.triangle", RenderStage::Overlay)
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let world = ctx
             .world
             .ok_or_else(|| engine::core::anyhow::anyhow!("custom pass requires extracted world"))?;

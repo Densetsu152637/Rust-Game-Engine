@@ -125,7 +125,7 @@ impl Harness {
         lighting: &SpriteLighting,
         offsets: &[Vec3],
     ) -> Result<Vec<SpriteLightingUniform>> {
-        lighting.prepare_draws(&self.gpu.device.limits(), offsets)
+        Ok(lighting.prepare_draws(&self.gpu.device.limits(), offsets)?)
     }
     fn command(
         &self,

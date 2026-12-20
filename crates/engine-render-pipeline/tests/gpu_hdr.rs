@@ -32,7 +32,7 @@ impl PipelineFeature for HdrSource {
         FeatureDescriptor::new("test.hdr_source", Stage::Transparent)
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let pixels = self.pixels.lock().unwrap().clone();
         let texture = ctx.hdr()?.texture.clone();
         let bytes = half_bytes(&pixels);

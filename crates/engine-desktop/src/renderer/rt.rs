@@ -980,7 +980,7 @@ impl PipelineFeature for RtFeature {
             })
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let mut shared = lock(&self.shared);
         if shared.passes.is_none() {
             shared.passes = Some(Passes::new(&setup.gpu.device)?);
@@ -988,8 +988,8 @@ impl PipelineFeature for RtFeature {
         Ok(())
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
-        lock(&self.shared).encode(self.effect, ctx)
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
+        Ok(lock(&self.shared).encode(self.effect, ctx)?)
     }
 }
 

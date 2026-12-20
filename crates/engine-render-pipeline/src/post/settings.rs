@@ -5,7 +5,7 @@
 //! `engine.tonemap` (Tonemap stage) instead of the default clamp output.
 
 use super::lut::Lut3d;
-use anyhow::{Result, ensure};
+use crate::error::{Result, ensure};
 use std::sync::Arc;
 
 /// Largest bloom mip chain length.

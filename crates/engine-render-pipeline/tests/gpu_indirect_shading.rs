@@ -92,7 +92,7 @@ impl Harness {
             &target,
             &mut NoHost,
         )?;
-        self.pipeline.read_scene_hdr(id)
+        Ok(self.pipeline.read_scene_hdr(id)?)
     }
     fn mesh<'a>(&self, id: &'a str, x: f32, metallic: f32, roughness: f32) -> SceneMesh<'a> {
         SceneMesh {
@@ -368,7 +368,7 @@ impl PipelineFeature for ScreenInputs {
             ..Default::default()
         })
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let module = setup
             .gpu
             .device
@@ -401,7 +401,7 @@ impl PipelineFeature for ScreenInputs {
         ));
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let screen = ctx.screen_lighting().unwrap();
         let pipeline = self.pipeline.as_ref().unwrap();
         let group = ctx

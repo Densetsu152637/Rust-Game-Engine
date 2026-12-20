@@ -90,9 +90,9 @@ fn hdr(
     frame: &SceneRenderFrame,
 ) -> Result<render_pipeline::HdrImage> {
     renderer.render_scene(frame, &target.view, None)?;
-    renderer
+    Ok(renderer
         .pipeline()?
-        .read_scene_hdr(render_pipeline::ViewId::MAIN)
+        .read_scene_hdr(render_pipeline::ViewId::MAIN)?)
 }
 
 fn centre(image: &render_pipeline::HdrImage) -> [f64; 3] {
@@ -410,9 +410,11 @@ fn a_submerged_camera_is_not_fogged_twice() -> Result<()> {
     let mut renderer = GpuRenderer::new(gpu, target.info, RenderLimits::default())?;
     let render = |renderer: &mut GpuRenderer, frame: &SceneRenderFrame, world: Option<&World>| {
         renderer.render_scene(frame, &target.view, world)?;
-        renderer
-            .pipeline()?
-            .read_scene_hdr(render_pipeline::ViewId::MAIN)
+        Ok::<_, anyhow::Error>(
+            renderer
+                .pipeline()?
+                .read_scene_hdr(render_pipeline::ViewId::MAIN)?,
+        )
     };
 
     // Above the lake (camera at 2 m, surface at 0): the air fog applies.

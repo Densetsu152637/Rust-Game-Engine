@@ -136,7 +136,7 @@ fn quad(gpu: &GpuContext, vertex_color: [f32; 4]) -> Result<std::sync::Arc<GpuMe
         color: vertex_color,
         normal: [0.0, 0.0, 1.0],
     };
-    GpuMesh::from_engine_vertices(
+    Ok(GpuMesh::from_engine_vertices(
         &gpu.device,
         "material graph gpu quad",
         &[
@@ -146,7 +146,7 @@ fn quad(gpu: &GpuContext, vertex_color: [f32; 4]) -> Result<std::sync::Arc<GpuMe
             v(-1.0, 1.0, 0.0, 0.0),
         ],
         &[0, 1, 2, 0, 2, 3],
-    )
+    )?)
 }
 
 fn uniform_layout(binding: u32, visibility: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {

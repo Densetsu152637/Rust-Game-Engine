@@ -2,8 +2,8 @@
 //! constraints, deterministic order and per-view enable state.
 
 use crate::context::{FeatureContext, FeatureSetup};
+use crate::error::{BoxResult, Result, bail, ensure};
 use crate::view::ViewId;
-use anyhow::{Result, bail, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// `(winner, loser)` pairs of features that cannot both run in one view: when
@@ -234,7 +234,7 @@ pub fn validate_feature_name(name: &str) -> Result<()> {
 pub trait PipelineFeature: Send + Sync + 'static {
     fn descriptor(&self) -> FeatureDescriptor;
 
-    fn prepare(&mut self, _setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, _setup: &FeatureSetup<'_>) -> BoxResult<()> {
         Ok(())
     }
 
@@ -249,7 +249,7 @@ pub trait PipelineFeature: Send + Sync + 'static {
 
     /// Pin presentation-only data while a host composites a generated/real
     /// output sequence. End runs even when a begin/encode operation fails.
-    fn begin_presentation_sequence(&mut self) -> Result<()> {
+    fn begin_presentation_sequence(&mut self) -> BoxResult<()> {
         Ok(())
     }
     fn end_presentation_sequence(&mut self) {}
@@ -268,7 +268,7 @@ pub trait PipelineFeature: Send + Sync + 'static {
     fn overlay_items(
         &mut self,
         _view: &crate::ViewData,
-    ) -> Result<Option<Vec<crate::OverlayItem>>> {
+    ) -> BoxResult<Option<Vec<crate::OverlayItem>>> {
         Ok(None)
     }
 
@@ -276,11 +276,11 @@ pub trait PipelineFeature: Send + Sync + 'static {
         &mut self,
         _ctx: &mut FeatureContext<'_>,
         _batch: crate::OverlayBatch<'_>,
-    ) -> Result<()> {
+    ) -> BoxResult<()> {
         bail!("ordered overlay producer did not implement encode_overlay")
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()>;
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()>;
 }
 
 /// Where a registered feature's work comes from.
@@ -746,7 +746,7 @@ mod tests {
         fn descriptor(&self) -> FeatureDescriptor {
             self.0.clone()
         }
-        fn encode(&mut self, _: &mut FeatureContext<'_>) -> Result<()> {
+        fn encode(&mut self, _: &mut FeatureContext<'_>) -> BoxResult<()> {
             Ok(())
         }
     }

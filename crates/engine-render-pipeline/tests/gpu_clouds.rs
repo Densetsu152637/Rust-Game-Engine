@@ -54,7 +54,7 @@ impl PipelineFeature for WallProducer {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.wall", Stage::Opaque)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let device = &setup.gpu.device;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("test wall"),
@@ -114,7 +114,7 @@ impl PipelineFeature for WallProducer {
         self.layout = Some(layout);
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let Some(([r, g, b], depth)) = *self.wall.lock().unwrap() else {
             return Ok(());
         };
@@ -442,7 +442,7 @@ impl Rig {
             &mut NoHost,
         )?;
         self.gpu.check_errors()?;
-        self.scene.read_scene_hdr(shot.id)
+        Ok(self.scene.read_scene_hdr(shot.id)?)
     }
 
     fn set_wall(&self, wall: Option<([f32; 3], f32)>) {

@@ -4,7 +4,7 @@
 use crate::{GpuInstance, GpuMesh};
 pub mod diagnostic;
 pub mod project;
-use anyhow::{Result, ensure};
+use crate::error::{Error, Result, ensure};
 use engine_render_hiz::VisibilityOutput;
 use engine_render_wgpu::GpuContext;
 use std::ops::Range;
@@ -99,7 +99,7 @@ impl IndirectOutput {
         let batch = self
             .batches
             .get(index)
-            .ok_or_else(|| anyhow::anyhow!("indirect batch index out of range"))?;
+            .ok_or_else(|| Error::Invalid("indirect batch index out of range".into()))?;
         pass.set_bind_group(3, &batch.instance_bind_group, &[]);
         batch.mesh.bind_vertex_buffers(pass);
         if let Some(indices) = &batch.mesh.index {
@@ -123,7 +123,7 @@ fn aligned_record(cursor: u64, records_per_alignment: u64) -> Result<u64> {
     cursor
         .checked_add(records_per_alignment - 1)
         .map(|value| value / records_per_alignment * records_per_alignment)
-        .ok_or_else(|| anyhow::anyhow!("aligned instance offset overflow"))
+        .ok_or(Error::Overflow("aligned instance offset"))
 }
 
 fn storage_entry(binding: u32, read_only: bool) -> wgpu::BindGroupLayoutEntry {
@@ -259,7 +259,7 @@ impl HiZIndirect {
         let mask_bytes = (instances.len() as u64)
             .max(1)
             .checked_mul(4)
-            .ok_or_else(|| anyhow::anyhow!("mask byte count overflow"))?;
+            .ok_or(Error::Overflow("mask byte count"))?;
         ensure!(
             masks.buffer.size() >= mask_bytes
                 && mask_bytes <= limits.max_storage_buffer_binding_size,
@@ -272,7 +272,7 @@ impl HiZIndirect {
         let input_bytes = (instances.len() as u64)
             .max(1)
             .checked_mul(INSTANCE_BYTES)
-            .ok_or_else(|| anyhow::anyhow!("source instance bytes overflow"))?;
+            .ok_or(Error::Overflow("source instance bytes"))?;
         ensure!(
             input_bytes <= limits.max_buffer_size
                 && input_bytes <= limits.max_storage_buffer_binding_size,
@@ -301,14 +301,14 @@ impl HiZIndirect {
             let bound_records = count.max(1); // a zero-candidate batch still has a legal binding
             cursor = cursor
                 .checked_add(bound_records)
-                .ok_or_else(|| anyhow::anyhow!("compacted instance count overflow"))?;
+                .ok_or(Error::Overflow("compacted instance count"))?;
             ensure!(
                 start <= u64::from(u32::MAX),
                 "instance output offset exceeds u32 shader indexing"
             );
             let binding_bytes = bound_records
                 .checked_mul(INSTANCE_BYTES)
-                .ok_or_else(|| anyhow::anyhow!("batch binding byte count overflow"))?;
+                .ok_or(Error::Overflow("batch binding byte count"))?;
             ensure!(
                 binding_bytes <= limits.max_storage_buffer_binding_size,
                 "batch group-3 binding exceeds device storage limit"
@@ -324,7 +324,7 @@ impl HiZIndirect {
         let output_bytes = cursor
             .max(1)
             .checked_mul(INSTANCE_BYTES)
-            .ok_or_else(|| anyhow::anyhow!("compacted buffer byte count overflow"))?;
+            .ok_or(Error::Overflow("compacted buffer byte count"))?;
         ensure!(
             output_bytes <= limits.max_buffer_size
                 && output_bytes <= limits.max_storage_buffer_binding_size,

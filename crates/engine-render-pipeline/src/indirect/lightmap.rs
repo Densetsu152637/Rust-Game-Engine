@@ -7,7 +7,7 @@
 //! compaction shader and custom materials are unchanged. This consumes supplied
 //! data only; nothing here bakes, unwraps or denoises.
 use super::MAX_LIGHTMAPS;
-use anyhow::{Result, ensure};
+use crate::error::{Result, ensure};
 
 /// How the baked diffuse combines with the probe/ambient diffuse of the draw.
 /// Specular image-based lighting is never affected.

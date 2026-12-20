@@ -12,7 +12,7 @@
 //! register their own modules with [`ShaderComposer::register_module`] to keep
 //! shared code in separate files.
 
-use anyhow::{Context, Result, bail, ensure};
+use crate::error::{Context, Error, Result, bail, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const VIEW_WGSL: &str = include_str!("wgsl/view.wgsl");
@@ -202,13 +202,13 @@ fn validate_module_name(name: &str) -> Result<()> {
 /// Parse and validate composed WGSL with naga.
 pub fn validate_wgsl(source: &str) -> Result<naga::Module> {
     let module = naga::front::wgsl::parse_str(source)
-        .map_err(|error| anyhow::anyhow!("invalid WGSL: {}", error.emit_to_string(source)))?;
+        .map_err(|error| Error::Wgsl(error.emit_to_string(source)))?;
     naga::valid::Validator::new(
         naga::valid::ValidationFlags::all(),
         naga::valid::Capabilities::all(),
     )
     .validate(&module)
-    .map_err(|error| anyhow::anyhow!("invalid WGSL: {}", error.emit_to_string(source)))?;
+    .map_err(|error| Error::Wgsl(error.emit_to_string(source)))?;
     Ok(module)
 }
 

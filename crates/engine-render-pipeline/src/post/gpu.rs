@@ -4,6 +4,7 @@
 use super::lut::{Lut3d, f32_to_f16_bits};
 use super::settings::{ExposureMode, MAX_BLOOM_MIPS, PostSettings, white_balance};
 use crate::context::{FeatureContext, FeatureSetup};
+use crate::error::{BoxResult, Context, Result};
 use crate::feature::{FeatureBody, FeatureDescriptor, FeatureRegistry, PipelineFeature, Stage};
 use crate::pipeline::names;
 use crate::shader::{
@@ -11,7 +12,6 @@ use crate::shader::{
 };
 use crate::targets::HDR_FORMAT;
 use crate::view::ViewId;
-use anyhow::{Context, Result};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
@@ -405,7 +405,7 @@ impl PipelineFeature for PostFeature {
         FeatureDescriptor::new(names::POST, Stage::PostProcess).disabled_by_default()
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> BoxResult<()> {
         let device = &setup.gpu.device;
         let composer = setup.composer;
         let compute = wgpu::ShaderStages::COMPUTE;
@@ -544,7 +544,7 @@ impl PipelineFeature for PostFeature {
         Ok(())
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let Some(settings) = ctx.view.post.as_ref() else {
             return Ok(());
         };
@@ -896,7 +896,7 @@ impl PipelineFeature for TonemapFeature {
             .disabled_by_default()
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> BoxResult<()> {
         let device = &setup.gpu.device;
         self.layout = Some(
             device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -925,7 +925,7 @@ impl PipelineFeature for TonemapFeature {
         Ok(())
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let settings = ctx.view.post.clone().unwrap_or_default();
         settings.validate()?;
         let device = ctx.gpu.device.clone();
@@ -1012,7 +1012,7 @@ pub(crate) fn install(
         (names::TONEMAP, Box::new(TonemapFeature::new())),
     ];
     for (name, mut feature) in features {
-        crate::scoped(&setup.gpu.device, || feature.prepare(setup))
+        crate::scoped(&setup.gpu.device, || Ok(feature.prepare(setup)?))
             .with_context(|| format!("preparing render feature {name}"))?;
         let registered = registry
             .features

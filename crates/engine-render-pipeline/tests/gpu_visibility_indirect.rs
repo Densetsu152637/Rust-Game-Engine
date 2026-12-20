@@ -41,12 +41,12 @@ fn mesh(gpu: &GpuContext, indexed: bool) -> Result<Arc<GpuMesh>> {
         color: [1.0; 4],
         normal: [0.0, 0.0, 1.0],
     };
-    GpuMesh::from_engine_vertices(
+    Ok(GpuMesh::from_engine_vertices(
         &gpu.device,
         "indirect diagnostic triangle",
         &[vertex(-0.5, -0.5), vertex(0.5, -0.5), vertex(0.0, 0.5)],
         if indexed { &[0, 1, 2] } else { &[] },
-    )
+    )?)
 }
 
 fn instance(id: u32) -> GpuInstance {

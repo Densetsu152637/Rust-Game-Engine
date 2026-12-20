@@ -178,7 +178,7 @@ impl Rig {
     }
 
     fn diagnostic(&self) -> Result<Option<VisibilityDiagnostic>> {
-        self.pipeline.visibility_diagnostic(ViewId::MAIN)
+        Ok(self.pipeline.visibility_diagnostic(ViewId::MAIN)?)
     }
 }
 

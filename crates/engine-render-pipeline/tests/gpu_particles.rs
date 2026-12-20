@@ -147,8 +147,9 @@ impl Rig {
         dt: f32,
         emitters: &[ParticleEmitter],
     ) -> Result<ParticleTickReport> {
-        self.pipeline
-            .advance_particles(ParticleTick { id, dt }, emitters)
+        Ok(self
+            .pipeline
+            .advance_particles(ParticleTick { id, dt }, emitters)?)
     }
 }
 

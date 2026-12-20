@@ -91,9 +91,9 @@ fn hdr(
     frame: &SceneRenderFrame,
 ) -> Result<render_pipeline::HdrImage> {
     renderer.render_scene(frame, &target.view, None)?;
-    renderer
+    Ok(renderer
         .pipeline()?
-        .read_scene_hdr(render_pipeline::ViewId::MAIN)
+        .read_scene_hdr(render_pipeline::ViewId::MAIN)?)
 }
 
 fn centre(image: &render_pipeline::HdrImage) -> [f64; 3] {

@@ -8,7 +8,6 @@ publish.workspace = true
 description = "The 3D frame graph: render feature registration, per-view data, HDR targets, light lists, instanced draws, WGSL composition and device feature composition."
 
 [dependencies]
-anyhow.workspace = true
 bevy_ecs.workspace = true
 bytemuck.workspace = true
 engine-render-wgpu.workspace = true
@@ -16,9 +15,11 @@ engine-render-hiz = { path = "../engine-render-hiz" }
 glam.workspace = true
 naga = { workspace = true, features = ["wgsl-in"] }
 pollster = "0.4"
+thiserror.workspace = true
 wgpu = { workspace = true, features = ["std", "parking_lot", "dx12", "metal", "vulkan", "gles", "wgsl"] }
 
 [dev-dependencies]
+anyhow.workspace = true
 engine-render.workspace = true
 
 [lints]

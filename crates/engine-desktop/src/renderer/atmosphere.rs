@@ -56,7 +56,7 @@ pub(super) fn prepare(
             AtmosphereFrame::new(settings(&authored), altitude)
         })
         .transpose()?;
-    controls.set(view.id, atmosphere)
+    Ok(controls.set(view.id, atmosphere)?)
 }
 
 #[cfg(test)]

@@ -96,7 +96,7 @@ impl Harness {
             &mut NoHost,
         )?;
         self.gpu.check_errors()?;
-        self.pipeline.read_scene_hdr(ViewId::MAIN)
+        Ok(self.pipeline.read_scene_hdr(ViewId::MAIN)?)
     }
 
     fn mesh<'a>(&self, id: &'a str, x: f32, lightmap: Option<LightmapBinding>) -> SceneMesh<'a> {
