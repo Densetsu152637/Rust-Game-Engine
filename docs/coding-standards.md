@@ -189,7 +189,8 @@ Lessons from the first batch (`std-foundations`):
   files is enforced by `check-anyhow-reexport.sh`, not by lints.
 - The step 6 deny line is also the migration marker of
   `scripts/ci/check-typed-result.sh`: once it is present, the gate runs
-  `cargo check -p <crate> --lib` with `RUSTFLAGS="--cfg engine_typed_result"`, which
+  `cargo check -p <crate> --lib` (engine-core: `--all-targets`) with
+  `RUSTFLAGS="--cfg engine_typed_result"`, which
   compiles the crate's whole dependency tree under the typed alias. A marked crate
   therefore fails the gate if any engine crate it depends on, migrated or not, does not
   compile under both aliases. Run

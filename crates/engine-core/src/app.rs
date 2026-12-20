@@ -351,9 +351,10 @@ impl EngineApp {
     /// the errors of [`EngineApp::startup`] and [`EngineApp::shutdown`] when this tick
     /// starts or stops the app, an error if the tick counter overflows, an
     /// [`ErrorKind::Schedule`] error for an invalid stage schedule, an
-    /// [`ErrorKind::InvalidState`] error if an extraction system inserts or removes the
-    /// reserved [`RenderWorld`] resource, and `post_update`'s own error. Every stage
-    /// error marks the app failed.
+    /// [`ErrorKind::InvalidState`] error if the simulation world already holds the
+    /// reserved [`RenderWorld`] resource before extraction or an extraction system
+    /// removes it, and `post_update`'s own error. Every stage error marks the app
+    /// failed.
     ///
     /// # Panics
     ///
