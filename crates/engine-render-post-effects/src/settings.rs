@@ -278,30 +278,30 @@ mod tests {
             .validate(),
             Err(PostEffectsError::InvalidSettings(_))
         ));
-        assert!(
+        assert!(matches!(
             SpatialAaSettings {
                 strength: 1.1,
                 ..Default::default()
             }
-            .validate()
-            .is_err()
-        );
-        assert!(
+            .validate(),
+            Err(PostEffectsError::InvalidSettings(_))
+        ));
+        assert!(matches!(
             DepthOfFieldSettings {
                 focus_distance: f32::NAN,
                 ..Default::default()
             }
-            .validate()
-            .is_err()
-        );
-        assert!(
+            .validate(),
+            Err(PostEffectsError::InvalidSettings(_))
+        ));
+        assert!(matches!(
             DepthOfFieldSettings {
                 max_radius_pixels: MAX_BLUR_RADIUS_PIXELS + 1.0,
                 ..Default::default()
             }
-            .validate()
-            .is_err()
-        );
+            .validate(),
+            Err(PostEffectsError::InvalidSettings(_))
+        ));
         assert!(matches!(
             MotionBlurSettings {
                 shutter_scale: -1.0,
@@ -310,14 +310,14 @@ mod tests {
             .validate(),
             Err(PostEffectsError::InvalidSettings(_))
         ));
-        assert!(
+        assert!(matches!(
             MotionBlurSettings {
                 edge_tolerance: f32::INFINITY,
                 ..Default::default()
             }
-            .validate()
-            .is_err()
-        );
+            .validate(),
+            Err(PostEffectsError::InvalidSettings(_))
+        ));
     }
 
     #[test]

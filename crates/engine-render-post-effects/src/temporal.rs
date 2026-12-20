@@ -711,7 +711,7 @@ mod tests {
                     ..Default::default()
                 }
                 .validate()
-                .is_err()
+                .is_err_and(|e| matches!(e, PostEffectsError::InvalidSettings(_)))
             );
         }
         let low = TemporalResolveSettings::for_sizes([960, 1080], [960, 1080]);
@@ -727,7 +727,7 @@ mod tests {
                     ..Default::default()
                 }
                 .validate()
-                .is_err()
+                .is_err_and(|e| matches!(e, PostEffectsError::InvalidSettings(_)))
             );
         }
         assert!(
@@ -763,7 +763,7 @@ mod tests {
                         ..Default::default()
                     }),
                 )
-                .is_err()
+                .is_err_and(|e| matches!(e, PostEffectsError::InvalidSettings(_)))
         );
         assert_eq!(controls.settings(a).unwrap().unwrap().history_frames, 8);
         assert!(controls.settings(b).unwrap().is_none());

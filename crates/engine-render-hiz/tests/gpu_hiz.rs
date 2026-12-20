@@ -380,28 +380,25 @@ fn input_contract_rejects_wrong_depth_and_viewport() -> Result<()> {
     let view = kernel.create_view(&gpu, [3, 5], 1)?;
     let depth = depth_texture(&gpu, [3, 5], &[1.0; 15]);
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
-    assert!(
-        kernel
-            .encode(&gpu, &mut encoder, &view, &depth, [1, 0, 3, 5], &[])
-            .is_err()
-    );
-    assert!(
-        kernel
-            .encode(&gpu, &mut encoder, &view, &depth, [0, 0, 2, 5], &[])
-            .is_err()
-    );
-    assert!(
-        kernel
-            .encode(
-                &gpu,
-                &mut encoder,
-                &view,
-                &depth,
-                [0, 0, 3, 5],
-                &[VisibilityQuery::new([0, 0, 1, 1], 0.5, false); 2]
-            )
-            .is_err()
-    );
+    assert!(matches!(
+        kernel.encode(&gpu, &mut encoder, &view, &depth, [1, 0, 3, 5], &[]),
+        Err(HiZError::InvalidSource(_))
+    ));
+    assert!(matches!(
+        kernel.encode(&gpu, &mut encoder, &view, &depth, [0, 0, 2, 5], &[]),
+        Err(HiZError::InvalidSource(_))
+    ));
+    assert!(matches!(
+        kernel.encode(
+            &gpu,
+            &mut encoder,
+            &view,
+            &depth,
+            [0, 0, 3, 5],
+            &[VisibilityQuery::new([0, 0, 1, 1], 0.5, false); 2]
+        ),
+        Err(HiZError::TooManyQueries { .. })
+    ));
     let wrong_format = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("hiz wrong-format input"),
         size: wgpu::Extent3d {
@@ -416,11 +413,10 @@ fn input_contract_rejects_wrong_depth_and_viewport() -> Result<()> {
         usage: wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
     });
-    assert!(
-        kernel
-            .encode(&gpu, &mut encoder, &view, &wrong_format, [0, 0, 3, 5], &[])
-            .is_err()
-    );
+    assert!(matches!(
+        kernel.encode(&gpu, &mut encoder, &view, &wrong_format, [0, 0, 3, 5], &[]),
+        Err(HiZError::InvalidSource(_))
+    ));
     let missing_usage = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("hiz missing-usage input"),
         size: wgpu::Extent3d {
@@ -435,11 +431,10 @@ fn input_contract_rejects_wrong_depth_and_viewport() -> Result<()> {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     });
-    assert!(
-        kernel
-            .encode(&gpu, &mut encoder, &view, &missing_usage, [0, 0, 3, 5], &[])
-            .is_err()
-    );
+    assert!(matches!(
+        kernel.encode(&gpu, &mut encoder, &view, &missing_usage, [0, 0, 3, 5], &[]),
+        Err(HiZError::InvalidSource(_))
+    ));
     Ok(())
 }
 #[test]
