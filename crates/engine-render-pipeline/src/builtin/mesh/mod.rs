@@ -1,0 +1,272 @@
+//! The built-in mesh path: material programs, instanced opaque/transparent
+//! draws, the shadow, motion and normal passes of engine meshes.
+
+mod draw;
+mod pipelines;
+mod prepare;
+mod upload;
+
+use crate::error::{Context, Result, ensure};
+use crate::indirect::{IndirectScene, LightmapBinding};
+use crate::resources::{GpuMesh, GpuTexture};
+use crate::visibility::{IndirectOutput, MeshVisibility, VisibilityBatch};
+use engine_render_hiz::VisibilityQuery;
+use glam::Mat4;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// Most meshes one view draws per frame.
+pub const MAX_SCENE_MESHES: usize = 1 << 20;
+
+/// Material values of the built-in contract (`EngineMaterial` + `maps`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MaterialParams {
+    pub tint: [f32; 4],
+    pub unlit: bool,
+    pub metallic: f32,
+    pub roughness: f32,
+    pub normal_scale: f32,
+    pub receive_shadows: bool,
+    pub cast_shadows: bool,
+    pub transparent: bool,
+}
+
+impl Default for MaterialParams {
+    fn default() -> Self {
+        Self {
+            tint: [1.0; 4],
+            unlit: false,
+            metallic: 0.0,
+            roughness: 0.5,
+            normal_scale: 1.0,
+            receive_shadows: true,
+            cast_shadows: true,
+            transparent: false,
+        }
+    }
+}
+
+/// One mesh draw of the built-in path.
+#[derive(Clone, Debug)]
+pub struct SceneMesh<'a> {
+    /// Stable unique id: orders draws and keys motion history.
+    pub id: &'a str,
+    pub mesh: Arc<GpuMesh>,
+    pub world_from_local: Mat4,
+    /// Custom material WGSL (the engine material contract); `None` selects
+    /// [`LIT_WGSL`](crate::shader::LIT_WGSL).
+    pub shader: Option<&'a str>,
+    pub params: MaterialParams,
+    pub base_color: Option<Arc<GpuTexture>>,
+    pub metallic_roughness: Option<Arc<GpuTexture>>,
+    pub normal_map: Option<Arc<GpuTexture>>,
+    /// Supplied lightmap region sampled by the built-in lit shader. Requires an
+    /// indirect scene on the view holding that lightmap, `shader: None` and a
+    /// mesh with a second UV set. `None` leaves the draw exactly as before.
+    pub lightmap: Option<LightmapBinding>,
+}
+
+pub(crate) struct MeshPreparation<'a, 'm> {
+    pub meshes: &'a [SceneMesh<'m>],
+    pub camera: glam::Vec3,
+    pub reset_history: bool,
+    pub indirect: Option<&'a IndirectScene>,
+    pub ambient: glam::Vec3,
+    pub visibility: Option<&'a [MeshVisibility]>,
+    /// Build queries, occluders and indirect batches (`engine.hiz.visibility`
+    /// is enabled); otherwise the metadata only selects shadow geometry.
+    pub cull: bool,
+    pub clip_from_world: Mat4,
+    pub render_size: [u32; 2],
+    /// Build the surface-material pipelines of the built-in lit programs
+    /// (`engine.ssr` runs in this view).
+    pub surface: bool,
+}
+
+/// `EngineInstance` (208 bytes).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct GpuInstance {
+    pub world_from_local: [[f32; 4]; 4],
+    pub normal_from_local: [[f32; 4]; 4],
+    pub previous_world_from_local: [[f32; 4]; 4],
+    pub params: [u32; 4],
+}
+
+struct Program {
+    id: u64,
+    opaque: wgpu::RenderPipeline,
+    transparent: wgpu::RenderPipeline,
+    /// Surface-material variant of the built-in lit program, built the first
+    /// time a view runs screen-space reflections. Custom shaders never have one.
+    surface: Option<wgpu::RenderPipeline>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct TextureKey([u64; 7]);
+
+#[derive(PartialEq, Eq, Hash)]
+struct MaterialKey {
+    program: u64,
+    textures: TextureKey,
+    values: [u32; 12],
+    indirect: Option<Vec<u32>>,
+}
+
+struct Batch {
+    mesh: Arc<GpuMesh>,
+    program: u64,
+    lightmapped: bool,
+    /// The built-in lit shader (custom shaders have no surface-material output).
+    lit: bool,
+    material: u32,
+    textures: TextureKey,
+    instances: std::ops::Range<u32>,
+    casts: bool,
+    /// Index of the batch's first mesh in the frame's mesh slice.
+    source: usize,
+}
+
+/// Per-view GPU state of the mesh path.
+#[derive(Default)]
+pub(crate) struct MeshViewState {
+    instances: Option<(wgpu::Buffer, u64, wgpu::BindGroup)>,
+    params: Option<(wgpu::Buffer, u64, wgpu::BindGroup)>,
+    texture_groups: HashMap<TextureKey, wgpu::BindGroup>,
+    previous_models: HashMap<String, Mat4>,
+    pending_models: Option<HashMap<String, Mat4>>,
+    opaque: Vec<Batch>,
+    opaque_instances: Vec<GpuInstance>,
+    queries: Vec<VisibilityQuery>,
+    visibility_batches: Vec<VisibilityBatch>,
+    indirect_ranges: Vec<std::ops::Range<usize>>,
+    indirect_output: Option<IndirectOutput>,
+    occluders: Vec<(Arc<GpuMesh>, u32)>,
+    shadow_base: Option<Vec<(Arc<GpuMesh>, u32)>>,
+    transparent: Vec<Batch>,
+    pub draws: usize,
+    indirect: bool,
+}
+impl MeshViewState {
+    pub(crate) fn queries(&self) -> &[VisibilityQuery] {
+        &self.queries
+    }
+    pub(crate) fn indirect_output(&self) -> Option<&IndirectOutput> {
+        self.indirect_output.as_ref()
+    }
+    pub(crate) fn occluder_count(&self) -> usize {
+        self.occluders.len()
+    }
+    pub(crate) fn candidate_count(&self) -> usize {
+        self.opaque_instances.len()
+    }
+    pub(crate) fn indirect_batch_count(&self) -> usize {
+        self.visibility_batches.len()
+    }
+    pub(crate) fn commit_scene(&mut self) {
+        if let Some(models) = self.pending_models.take() {
+            self.previous_models = models;
+        }
+    }
+
+    pub(crate) fn abort_scene(&mut self) {
+        self.pending_models = None;
+    }
+    pub(crate) fn invalidate_material_bindings(&mut self) {
+        self.texture_groups.clear();
+        self.params = None;
+    }
+}
+
+/// Shared programs and pipelines of the mesh path.
+pub(crate) struct MeshRenderer {
+    pipeline_layout: wgpu::PipelineLayout,
+    indirect_pipeline_layout: Option<wgpu::PipelineLayout>,
+    uniform_alignment: u32,
+    black_cube: Option<wgpu::TextureView>,
+    black_lightmap: Option<wgpu::TextureView>,
+    /// Legacy, native-indirect and lightmapped (native-indirect) programs.
+    programs: [HashMap<String, Program>; 3],
+    next_program: u64,
+    shadow: wgpu::RenderPipeline,
+    occluder_depth: wgpu::RenderPipeline,
+    diagnostic: wgpu::RenderPipeline,
+    shadow_layout: wgpu::BindGroupLayout,
+    shadow_index: (wgpu::Buffer, wgpu::BindGroup),
+    motion: wgpu::RenderPipeline,
+    normals: wgpu::RenderPipeline,
+    sampler: wgpu::Sampler,
+    white: Arc<GpuTexture>,
+}
+
+impl GpuInstance {
+    fn zeroed_instance() -> Self {
+        bytemuck::Zeroable::zeroed()
+    }
+}
+
+/// `EngineMaterial` (tint, options) and `maps` of a mesh.
+fn material_values(mesh: &SceneMesh<'_>) -> ([f32; 8], [f32; 4]) {
+    let p = &mesh.params;
+    let flag = |b: bool| if b { 1.0 } else { 0.0 };
+    (
+        [
+            p.tint[0],
+            p.tint[1],
+            p.tint[2],
+            p.tint[3],
+            flag(p.unlit),
+            p.metallic,
+            p.roughness,
+            flag(p.receive_shadows),
+        ],
+        [
+            flag(mesh.normal_map.is_some()),
+            p.normal_scale,
+            flag(mesh.metallic_roughness.is_some()),
+            0.0,
+        ],
+    )
+}
+
+/// Checks a mesh's lightmap binding against the draw and the view's indirect set.
+fn validate_lightmap(
+    mesh: &SceneMesh<'_>,
+    binding: &LightmapBinding,
+    indirect: Option<&IndirectScene>,
+) -> Result<()> {
+    ensure!(
+        mesh.shader.is_none(),
+        "lightmaps apply only to the built-in lit shader, not to custom material shaders"
+    );
+    let scene = indirect.context("a lightmap needs an indirect scene configured on the view")?;
+    scene.lightmap(binding)?;
+    ensure!(
+        mesh.mesh.has_uv2(),
+        "the mesh has no second UV set (UV2) to address the lightmap"
+    );
+    Ok(())
+}
+
+/// Range checks of the built-in material values.
+pub fn validate_params(params: &MaterialParams) -> Result<()> {
+    ensure!(
+        params
+            .tint
+            .iter()
+            .all(|v| v.is_finite() && (0.0..=1.0).contains(v))
+            && (0.0..=1.0).contains(&params.metallic)
+            && (0.0..=1.0).contains(&params.roughness)
+            && params.normal_scale.is_finite()
+            && (0.0..=10.0).contains(&params.normal_scale),
+        "material values must be finite: tint, metallic and roughness in 0..1, normal scale in 0..10"
+    );
+    Ok(())
+}
+
+/// FNV-1a of a draw id (the `EngineInstance.params.x` picking id).
+pub fn id_hash(id: &str) -> u32 {
+    id.bytes().fold(0x811c_9dc5u32, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    })
+}
