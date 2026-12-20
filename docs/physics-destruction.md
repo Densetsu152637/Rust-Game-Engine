@@ -44,9 +44,10 @@ counter-clockwise winding, every edge shared by exactly two triangles) and retur
    material), exact `volume`, `centroid`, `inertia` (unit density about the centroid) and
    `hull_volume`.
 
-Limits (`Limits::default()`): 256 fragments, 65 536 vertices, 20 000 input triangles. Over a
-limit, an open mesh or a bad pattern return `Error::LimitExceeded`, `InvalidMesh` or
-`InvalidPattern`; nothing is silently truncated.
+Limits (`Limits::default()`): 256 fragments, 65 536 vertices, 20 000 input triangles. An input
+over the triangle or vertex cap, an open or non-manifold mesh, or a bad pattern returns
+`Error::InvalidMesh` or `InvalidPattern`; output past `max_fragments` or `max_vertices` returns
+`LimitExceeded`; nothing is silently truncated.
 
 The 2D variant `fracture_polygon(points, &Pattern2, &limits)` fractures a convex polygon
 (either winding) into convex `Fragment2` polygons with `fracture_edge` flags, area, centroid

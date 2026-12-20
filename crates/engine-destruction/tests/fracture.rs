@@ -401,6 +401,6 @@ fn empty_inputs_are_invalid_and_messages_name_the_kind() {
     assert!(matches!(too_concave, Error::NonRobust(_)));
     assert_eq!(
         too_concave.to_string(),
-        "non-robust geometry: mesh is too concave: more than 32 splits are needed to make it          convex parts"
+        "non-robust geometry: mesh is too concave: more than 32 splits are needed to make it convex parts"
     );
 }
