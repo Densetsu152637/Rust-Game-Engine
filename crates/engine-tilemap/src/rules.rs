@@ -40,6 +40,7 @@ pub enum Neighbour {
 /// How a rule is expanded into oriented variants. Variants are tried in the listed order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum RuleTransform {
     /// Only the authored orientation.
     #[default]
@@ -121,6 +122,7 @@ impl CompiledRule {
 }
 impl RuleTile {
     /// An empty rule tile showing `default_tile` when nothing matches.
+    #[must_use]
     pub fn new(id: TileId, name: &str, default_tile: TileId) -> Self {
         Self {
             id,
@@ -136,7 +138,7 @@ impl RuleTile {
         &self,
         is_concrete: impl Fn(TileId) -> bool,
     ) -> Result<Vec<CompiledRule>> {
-        let bad = |m: &str| Error::new("tileset.rule", format!("rule tile {}: {m}", self.id));
+        let bad = |m: &str| Error::InvalidRule(format!("rule tile {}: {m}", self.id));
         if self.name.chars().count() > 64
             || self.connects.len() > 64
             || self.rules.len() > MAX_RULES
@@ -156,10 +158,11 @@ impl RuleTile {
                 let mut pattern = [Neighbour::Any; 8];
                 for (k, offset) in OFFSETS.iter().enumerate() {
                     let target = orient::apply_int(flags, *offset);
+                    // The eight orientations permute the eight neighbour offsets.
                     let slot = OFFSETS
                         .iter()
                         .position(|o| *o == target)
-                        .expect("orientation maps neighbours to neighbours");
+                        .ok_or_else(|| bad("orientation left the neighbourhood"))?;
                     pattern[slot] = rule.neighbours[k];
                 }
                 if seen.contains(&pattern) {
@@ -179,6 +182,7 @@ impl RuleTile {
     /// The 16-tile four-neighbour preset. The output for neighbour mask
     /// `N=1, E=2, S=4, W=8` is `first_tile + mask`; corners are ignored. `default_tile` is
     /// `first_tile` (the isolated tile).
+    #[must_use]
     pub fn four_neighbour16(id: TileId, name: &str, first_tile: TileId) -> Self {
         let mut tile = Self::new(id, name, first_tile);
         for mask in 0u32..16 {
@@ -203,6 +207,7 @@ impl RuleTile {
     /// NW=128`; a corner only counts when both adjacent edges are present. The 47 distinct
     /// reduced masks, sorted ascending, map to `first_tile + index` (see [`blob47_masks`]).
     /// `default_tile` is `first_tile` (the isolated tile).
+    #[must_use]
     pub fn blob47(id: TileId, name: &str, first_tile: TileId) -> Self {
         let mut tile = Self::new(id, name, first_tile);
         for (index, mask) in blob47_masks().into_iter().enumerate() {

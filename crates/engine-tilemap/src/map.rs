@@ -5,6 +5,9 @@ use crate::tileset::{MAX_TILE_ID, TileId, Tileset};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod document;
+pub use document::{ChunkDocument, LayerDocument, TilemapDocument};
+
 /// Cells per chunk edge.
 pub const CHUNK_SIZE: i32 = 16;
 const CHUNK_CELLS: usize = (CHUNK_SIZE * CHUNK_SIZE) as usize;
@@ -43,6 +46,7 @@ pub struct CellRect {
 }
 impl CellRect {
     /// Rectangle from corners.
+    #[must_use]
     pub fn new(min: CellPos, max: CellPos) -> Self {
         Self { min, max }
     }
@@ -198,13 +202,12 @@ impl TileLayer {
 
     fn check(&self, cell: CellPos, tile: TileId, flags: u8) -> Result<()> {
         if !self.bounds.contains(cell) {
-            return Err(Error::new(
-                "tilemap.bounds",
-                format!("cell {cell:?} is outside the map bounds"),
-            ));
+            return Err(Error::Bounds(format!(
+                "cell {cell:?} is outside the map bounds"
+            )));
         }
         if tile > MAX_TILE_ID || flags & !orient::MASK != 0 {
-            return Err(Error::new("tilemap.tile", "tile id or flags out of range"));
+            return Err(Error::Tile("tile id or flags out of range".into()));
         }
         Ok(())
     }
@@ -216,10 +219,7 @@ impl TileLayer {
         }
         if tile != 0 && !self.chunks.contains_key(&key) && self.chunks.len() >= MAX_CHUNKS_PER_LAYER
         {
-            return Err(Error::new(
-                "tilemap.capacity",
-                "layer chunk capacity exceeded",
-            ));
+            return Err(Error::Capacity("layer chunk capacity exceeded".into()));
         }
         self.counter += 1;
         let stamp = self.counter;
@@ -255,22 +255,24 @@ impl TileLayer {
             if current.tile == 0 {
                 continue;
             }
-            let (shown, shown_flags) = match tileset {
-                Some(ts) if ts.rule_tile(current.tile).is_some() => ts
-                    .resolve_rule(current.tile, |o| {
+            // `resolve_rule` is `None` exactly for ids that are not rule tiles.
+            let (shown, shown_flags) = tileset
+                .and_then(|ts| {
+                    ts.resolve_rule(current.tile, |o| {
                         ts.connects(current.tile, self.tile_at([cell[0] + o[0], cell[1] + o[1]]))
                     })
-                    .expect("rule tile resolves"),
-                _ => (current.tile, current.flags),
-            };
+                })
+                .unwrap_or((current.tile, current.flags));
             if (shown, shown_flags) != (current.shown, current.shown_flags) {
+                // A non-empty cell always lives in an existing chunk.
+                let Some(chunk) = self.chunks.get_mut(&chunk_of(cell)) else {
+                    continue;
+                };
                 self.counter += 1;
-                let stamp = self.counter;
-                let chunk = self.chunks.get_mut(&chunk_of(cell)).expect("chunk exists");
+                chunk.revision = self.counter;
                 let target = &mut chunk.cells[slot(cell)];
                 target.shown = shown;
                 target.shown_flags = shown_flags;
-                chunk.revision = stamp;
                 changed.push(cell);
             }
         }
@@ -301,6 +303,12 @@ impl TileLayer {
 
     /// Paints one cell (`tile == 0` erases). Rule tiles resolve with `tileset`, and the eight
     /// neighbours re-resolve; no other cell is touched.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Bounds`] when `cell` is outside the bounds, [`Error::Tile`] when the id or
+    /// flags are out of range or the id is not in `tileset`, and [`Error::Capacity`] when the
+    /// layer has no room for another chunk.
     pub fn set(
         &mut self,
         cell: CellPos,
@@ -318,6 +326,10 @@ impl TileLayer {
         Ok(self.finish(written, tileset))
     }
     /// Erases one cell.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Bounds`] when `cell` is outside the bounds.
     pub fn erase(&mut self, cell: CellPos, tileset: Option<&Tileset>) -> Result<PaintReport> {
         self.set(cell, 0, 0, tileset)
     }
@@ -326,15 +338,18 @@ impl TileLayer {
             && tile != 0
             && !ts.contains(tile)
         {
-            return Err(Error::new(
-                "tilemap.tile",
-                format!("tile {tile} is not in the tileset"),
-            ));
+            return Err(Error::Tile(format!("tile {tile} is not in the tileset")));
         }
         Ok(())
     }
     /// Fills `rect` (clipped nowhere: it must lie inside the bounds and hold at most
-    /// [`MAX_EDIT_CELLS`] cells). `tile == 0` clears the rectangle.
+    /// [`MAX_EDIT_CELLS`] cells). `tile == 0` clears the rectangle. On error nothing changes.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Fill`] when `rect` is empty, leaves the bounds or holds more than
+    /// [`MAX_EDIT_CELLS`] cells; [`Error::Tile`] and [`Error::Capacity`] as for
+    /// [`TileLayer::set`].
     pub fn fill_rect(
         &mut self,
         rect: CellRect,
@@ -348,9 +363,8 @@ impl TileLayer {
             || rect.intersect(&self.bounds) != rect
             || area > MAX_EDIT_CELLS as i64
         {
-            return Err(Error::new(
-                "tilemap.fill",
-                "rectangle must be non-empty, inside the bounds and at most 65536 cells",
+            return Err(Error::Fill(
+                "rectangle must be non-empty, inside the bounds and at most 65536 cells".into(),
             ));
         }
         self.check(rect.min, tile, flags)?;
@@ -375,6 +389,12 @@ impl TileLayer {
     /// Flood-fills the 4-connected region of cells that hold the same painted tile as `seed`,
     /// restricted to `limit` (or the whole bounds). The region may hold at most
     /// [`MAX_EDIT_CELLS`] cells; otherwise nothing changes and `tilemap.fill` is returned.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Fill`] when `seed` lies outside `limit` or the region exceeds
+    /// [`MAX_EDIT_CELLS`]; [`Error::Bounds`], [`Error::Tile`] and [`Error::Capacity`] as for
+    /// [`TileLayer::set`].
     pub fn flood_fill(
         &mut self,
         seed: CellPos,
@@ -387,10 +407,7 @@ impl TileLayer {
         self.check_known(tile, tileset)?;
         let region = limit.map_or(self.bounds, |l| l.intersect(&self.bounds));
         if !region.contains(seed) {
-            return Err(Error::new(
-                "tilemap.fill",
-                "seed lies outside the fill limit",
-            ));
+            return Err(Error::Fill("seed lies outside the fill limit".into()));
         }
         let target = self.tile_at(seed);
         if target == tile && (tile == 0 || self.get(seed).flags == flags) {
@@ -407,9 +424,8 @@ impl TileLayer {
             ] {
                 if region.contains(n) && self.tile_at(n) == target && found.insert(n) {
                     if found.len() > MAX_EDIT_CELLS {
-                        return Err(Error::new(
-                            "tilemap.fill",
-                            "flood region exceeds 65536 cells; pass a smaller limit",
+                        return Err(Error::Fill(
+                            "flood region exceeds 65536 cells; pass a smaller limit".into(),
                         ));
                     }
                     stack.push(n);
@@ -503,12 +519,32 @@ impl TileLayer {
 }
 
 /// A multi-layer tile map. Cell `(x, y)` covers `[x, x+1) x [y, y+1)` cell units, y up.
+///
+/// The map is the crate's entry point: create it with fixed bounds, paint its layers, and
+/// save it with [`Tilemap::to_json`].
+///
+/// ```
+/// use engine_tilemap::{CellRect, Tilemap};
+///
+/// let mut map = Tilemap::new(CellRect::new([0, 0], [64, 64]))?;
+/// let ground = map.layer_mut("ground").ok_or("missing ground layer")?;
+/// let report = ground.fill_rect(CellRect::new([0, 0], [4, 2]), 7, 0, None)?;
+/// assert_eq!(report.changed, 8);
+/// let copy = Tilemap::from_json(map.to_json().as_bytes(), None)?;
+/// assert_eq!(copy.layer("ground").map(|l| l.filled_cells()), Some(8));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub struct Tilemap {
     bounds: CellRect,
     layers: Vec<TileLayer>,
 }
 impl Tilemap {
     /// A map with one layer named `ground`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Bounds`] when `bounds` is empty, has an edge over [`MAX_BOUNDS_EDGE`] cells,
+    /// or has a corner beyond +-1,000,000.
     pub fn new(bounds: CellRect) -> Result<Self> {
         let size = bounds.size();
         if size[0] == 0
@@ -521,9 +557,9 @@ impl Tilemap {
                 .chain(&bounds.max)
                 .any(|v| v.abs() > 1_000_000)
         {
-            return Err(Error::new(
-                "tilemap.bounds",
-                "bounds must be non-empty, at most 65536 cells per edge and within +-1,000,000",
+            return Err(Error::Bounds(
+                "bounds must be non-empty, at most 65536 cells per edge and within +-1,000,000"
+                    .into(),
             ));
         }
         let mut map = Self {
@@ -558,21 +594,26 @@ impl Tilemap {
         self.layers.iter_mut().find(|l| l.name == name)
     }
     /// Appends an empty layer; `z_order` defaults to the layer's index.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Layer`] when `name` is empty, longer than 64 characters or already used, or
+    /// the map already has [`MAX_LAYERS`] layers.
     pub fn add_layer(&mut self, name: &str) -> Result<&mut TileLayer> {
         if name.is_empty()
             || name.chars().count() > 64
             || self.layer_index(name).is_some()
             || self.layers.len() >= MAX_LAYERS
         {
-            return Err(Error::new(
-                "tilemap.layer",
-                "layer names must be unique, 1-64 characters, at most 32 layers",
+            return Err(Error::Layer(
+                "layer names must be unique, 1-64 characters, at most 32 layers".into(),
             ));
         }
+        let index = self.layers.len();
         let mut layer = TileLayer::new(name, self.bounds);
-        layer.z_order = self.layers.len() as i32;
+        layer.z_order = index as i32;
         self.layers.push(layer);
-        Ok(self.layers.last_mut().expect("just pushed"))
+        Ok(&mut self.layers[index])
     }
     /// Removes the layer called `name`; returns whether it existed.
     pub fn remove_layer(&mut self, name: &str) -> bool {
@@ -585,167 +626,5 @@ impl Tilemap {
         for layer in &mut self.layers {
             layer.refresh_all(tileset);
         }
-    }
-
-    /// Serializable form.
-    pub fn to_document(&self) -> TilemapDocument {
-        TilemapDocument {
-            version: TILEMAP_VERSION,
-            bounds: self.bounds,
-            layers: self
-                .layers
-                .iter()
-                .map(|l| LayerDocument {
-                    name: l.name.clone(),
-                    z_order: l.z_order,
-                    visible: l.visible,
-                    opacity: l.opacity,
-                    chunks: l
-                        .chunks
-                        .iter()
-                        .map(|(key, chunk)| ChunkDocument {
-                            x: key[0],
-                            y: key[1],
-                            tiles: chunk
-                                .cells
-                                .iter()
-                                .map(|c| c.tile | (u32::from(c.flags) << 24))
-                                .collect(),
-                        })
-                        .collect(),
-                })
-                .collect(),
-        }
-    }
-    /// Validates `doc`; with a tileset, rule tiles resolve immediately and unknown tile ids are
-    /// rejected.
-    pub fn from_document(doc: &TilemapDocument, tileset: Option<&Tileset>) -> Result<Self> {
-        let bad = |m: &str| Error::new("tilemap.invalid", m.to_string());
-        if doc.version != TILEMAP_VERSION {
-            return Err(bad("unsupported tilemap version"));
-        }
-        if doc.layers.len() > MAX_LAYERS {
-            return Err(bad("too many layers"));
-        }
-        let mut map = Self::new(doc.bounds)?;
-        map.layers.clear();
-        for layer_doc in &doc.layers {
-            if !(0.0..=1.0).contains(&layer_doc.opacity) {
-                return Err(bad("opacity must be within 0..=1"));
-            }
-            let layer = map.add_layer(&layer_doc.name)?;
-            layer.z_order = layer_doc.z_order;
-            layer.visible = layer_doc.visible;
-            layer.opacity = layer_doc.opacity;
-            if layer_doc.chunks.len() > MAX_CHUNKS_PER_LAYER {
-                return Err(bad("too many chunks"));
-            }
-            for chunk in &layer_doc.chunks {
-                if chunk.tiles.len() != CHUNK_CELLS {
-                    return Err(bad("each chunk needs exactly 256 tiles"));
-                }
-                for (i, packed) in chunk.tiles.iter().enumerate() {
-                    let tile = packed & MAX_TILE_ID;
-                    let flags = (packed >> 24) as u8;
-                    if tile == 0 {
-                        if *packed != 0 {
-                            return Err(bad("empty cells must be zero"));
-                        }
-                        continue;
-                    }
-                    let i = i as i32;
-                    let cell = [
-                        chunk
-                            .x
-                            .checked_mul(CHUNK_SIZE)
-                            .ok_or_else(|| bad("chunk overflow"))?
-                            + i % CHUNK_SIZE,
-                        chunk
-                            .y
-                            .checked_mul(CHUNK_SIZE)
-                            .ok_or_else(|| bad("chunk overflow"))?
-                            + i / CHUNK_SIZE,
-                    ];
-                    layer.check(cell, tile, flags)?;
-                    layer.check_known(tile, tileset)?;
-                    if layer.get(cell).tile != 0 {
-                        return Err(bad("duplicate chunk"));
-                    }
-                    layer.write(cell, tile, flags)?;
-                }
-            }
-            layer.refresh_all(tileset);
-        }
-        Ok(map)
-    }
-    /// Parses and validates a map JSON file (at most 16 MiB).
-    pub fn from_json(bytes: &[u8], tileset: Option<&Tileset>) -> Result<Self> {
-        if bytes.len() > 16 * 1024 * 1024 {
-            return Err(Error::new("tilemap.invalid", "document exceeds 16 MiB"));
-        }
-        let doc: TilemapDocument = serde_json::from_slice(bytes)
-            .map_err(|e| Error::new("tilemap.malformed", e.to_string()))?;
-        Self::from_document(&doc, tileset)
-    }
-    /// Pretty JSON for the document.
-    pub fn to_json(&self) -> String {
-        serde_json::to_string_pretty(&self.to_document())
-            .expect("tilemap documents always serialize")
-    }
-}
-
-fn yes() -> bool {
-    true
-}
-fn one() -> f32 {
-    1.0
-}
-/// Serialized layer.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LayerDocument {
-    /// Unique layer name.
-    pub name: String,
-    /// Draw order.
-    #[serde(default)]
-    pub z_order: i32,
-    /// Visibility.
-    #[serde(default = "yes")]
-    pub visible: bool,
-    /// Opacity `0..=1`.
-    #[serde(default = "one")]
-    pub opacity: f32,
-    /// Non-empty chunks.
-    #[serde(default)]
-    pub chunks: Vec<ChunkDocument>,
-}
-/// Serialized chunk: 256 packed entries (`tile | flags << 24`), row-major from the bottom-left.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ChunkDocument {
-    /// Chunk x.
-    pub x: i32,
-    /// Chunk y.
-    pub y: i32,
-    /// Packed cells.
-    pub tiles: Vec<u32>,
-}
-/// Serialized tile map (`version` 1).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct TilemapDocument {
-    /// Format version; must be 1.
-    pub version: u32,
-    /// Cell bounds.
-    #[serde(default)]
-    pub bounds: CellRect,
-    /// Layers in creation order.
-    pub layers: Vec<LayerDocument>,
-}
-impl Default for TilemapDocument {
-    fn default() -> Self {
-        Tilemap::new(CellRect::default())
-            .expect("default bounds are valid")
-            .to_document()
     }
 }

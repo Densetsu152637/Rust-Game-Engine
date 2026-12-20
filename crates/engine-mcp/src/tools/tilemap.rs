@@ -327,7 +327,7 @@ fn rect_schema(description: &str) -> Value {
 }
 
 fn failure(error: engine_tilemap::Error) -> ToolFailure {
-    ToolFailure::new(error.code, error.message)
+    ToolFailure::new(error.code(), error.message())
 }
 fn decode<T: serde::de::DeserializeOwned>(value: &Value, field: &str) -> Result<T, ToolFailure> {
     serde_json::from_value(value.clone())
@@ -701,7 +701,10 @@ fn paint(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
     let mut touched = std::collections::BTreeSet::new();
     for (index, op) in ops.into_iter().enumerate() {
         let wrap = |e: engine_tilemap::Error| {
-            ToolFailure::new(e.code, format!("ops[{index}] ({}): {}", op.op, e.message))
+            ToolFailure::new(
+                e.code(),
+                format!("ops[{index}] ({}): {}", op.op, e.message()),
+            )
         };
         if op.op == "layer" {
             let name = op
@@ -817,6 +820,7 @@ fn info(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
                 CollisionKind::Full => "full",
                 CollisionKind::Rect { .. } => "rect",
                 CollisionKind::Polygon { .. } => "polygon",
+                _ => "other",
             };
             *kinds.entry(kind).or_default() += 1;
         }
