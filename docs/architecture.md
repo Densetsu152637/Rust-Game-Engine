@@ -115,6 +115,26 @@ world-transform refresh after native Update systems. A returned service error
 marks the generation failed and skips extraction/render. The measured PostUpdate
 sample includes both the schedule and closure. See [Authored simulation](simulation.md).
 
+For a render thread the tick also runs in two halves. `tick_update(dt, closure)`
+starts the app if needed, advances time and runs Update, PostUpdate and the closure;
+it never touches the render world, so it may overlap the previous tick's render.
+`tick_extract()` is the sync point: it runs Extract on the caller's thread and lends
+the render half out as a `RenderFrame`, a `Send + 'static` bundle that owns the render
+world (with the tick's `Time` and `RuntimeControl` snapshots) and the Render schedule.
+`RenderFrame::run()` executes Render on whichever thread holds the frame, and
+`finish_render(frame)` gives the render world and schedule back, returns a render
+error (marking the app failed) and turns a render stop request into shutdown. The next
+`tick_extract()` refuses to run until the previous frame is back, so extraction never
+races rendering. Render systems reach only render-world data: they are `'static`
+values run against the frame's world, and the frame borrows nothing from the app, so
+neither a render system nor render-thread code can hold a reference to the simulation
+world (compile-fail doctests on `RenderFrame` prove both). While a frame is lent,
+`render_world()` and `schedule_mut(Stage::Render)` see empty placeholders, and
+`tick()` is refused. With pipelining off, `tick()` and `tick_with_post_update()` keep
+the in-order sequence above, unchanged. A split tick's frame profile covers Update,
+PostUpdate and Extract; its Render sample joins the stage aggregates when the frame
+returns.
+
 `EngineApp::profile()` copies bounded CPU frame history and stage aggregates.
 Measurements use a monotonic native clock, while gameplay still uses fixed
 simulation time. They do not measure GPU execution or host work outside core

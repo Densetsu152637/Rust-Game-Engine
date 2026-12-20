@@ -1,4 +1,9 @@
-use std::{any::TypeId, collections::HashSet, time::Instant};
+use std::{
+    any::TypeId,
+    collections::HashSet,
+    sync::atomic::{AtomicU64, Ordering},
+    time::{Duration, Instant},
+};
 
 // Shadows the bevy prelude's `ContextExt` so `.context(..)` resolves to ours.
 use crate::{
@@ -31,7 +36,8 @@ pub enum Stage {
     PostUpdate,
     /// Copies simulation state into the render world.
     Extract,
-    /// Runs on the render world snapshot.
+    /// Runs on the render world snapshot: in order within [`EngineApp::tick`], or on
+    /// any thread through a [`RenderFrame`] lent by [`EngineApp::tick_extract`].
     Render,
     /// Runs once when the app shuts down after it started.
     Shutdown,
@@ -149,7 +155,16 @@ pub struct EngineApp {
     extracted_types: HashSet<TypeId>,
     state: AppState,
     profiler: Profiler,
+    /// Process-unique identity, so [`EngineApp::finish_render`] rejects foreign frames.
+    id: u64,
+    /// Start of a split tick whose update half ran and whose extraction is pending.
+    pending_extract: Option<Instant>,
+    /// Tick of the [`RenderFrame`] currently lent out, if any.
+    lent: Option<u64>,
 }
+
+/// Source of [`EngineApp`] identities; only uniqueness matters.
+static NEXT_APP_ID: AtomicU64 = AtomicU64::new(0);
 
 impl Default for EngineApp {
     fn default() -> Self {
@@ -180,6 +195,9 @@ impl EngineApp {
             extracted_types: HashSet::new(),
             state: AppState::Configuring,
             profiler: Profiler::default(),
+            id: NEXT_APP_ID.fetch_add(1, Ordering::Relaxed),
+            pending_extract: None,
+            lent: None,
         };
         app.schedule_mut(Stage::Extract)
             .configure_sets((ExtractionSet::Cleanup, ExtractionSet::Components).chain())
@@ -199,13 +217,15 @@ impl EngineApp {
         &mut self.world
     }
 
-    /// The render world snapshot that [`Stage::Render`] runs on.
+    /// The render world snapshot that [`Stage::Render`] runs on. While a
+    /// [`RenderFrame`] is lent this is an empty placeholder; the frame holds the snapshot.
     #[must_use]
     pub fn render_world(&self) -> &World {
         self.render.world()
     }
 
-    /// Mutable render world snapshot.
+    /// Mutable render world snapshot (an empty placeholder while a [`RenderFrame`] is
+    /// lent).
     pub fn render_world_mut(&mut self) -> &mut World {
         self.render.world_mut()
     }
@@ -254,7 +274,10 @@ impl EngineApp {
         self.profiler.set_capacity(capacity).map_err(lift)
     }
 
-    /// The schedule of `stage`, for adding systems and configuring sets.
+    /// The schedule of `stage`, for adding systems and configuring sets. While a
+    /// [`RenderFrame`] is lent, the [`Stage::Render`] schedule travels with it and this
+    /// returns an empty placeholder: systems added to it make
+    /// [`EngineApp::finish_render`] return an error.
     pub fn schedule_mut(&mut self, stage: Stage) -> &mut Schedule {
         &mut self.schedules[stage.index()]
     }
@@ -348,7 +371,9 @@ impl EngineApp {
     /// # Errors
     ///
     /// Returns an [`ErrorKind::InvalidInput`] error if `dt` is not finite and positive,
-    /// the errors of [`EngineApp::startup`] and [`EngineApp::shutdown`] when this tick
+    /// an [`ErrorKind::InvalidState`] error (leaving the app unchanged) while a split
+    /// tick awaits [`EngineApp::tick_extract`] or a [`RenderFrame`] is lent, the errors
+    /// of [`EngineApp::startup`] and [`EngineApp::shutdown`] when this tick
     /// starts or stops the app, an error if the tick counter overflows, an
     /// [`ErrorKind::Schedule`] error for an invalid stage schedule, an
     /// [`ErrorKind::InvalidState`] error if the simulation world already holds the
@@ -366,23 +391,207 @@ impl EngineApp {
         post_update: impl FnOnce(&mut World) -> Result<()>,
     ) -> Result<()> {
         check_dt(dt).map_err(lift)?;
-        self.startup()?;
-        if self.stop_requested() {
-            return self.shutdown();
+        if self.pending_extract.is_some() || self.lent.is_some() {
+            return Err(lift(Error::new(
+                ErrorKind::InvalidState,
+                "a split tick is in progress; finish it with tick_extract and finish_render",
+            )));
         }
-        {
-            let mut time = self.world.resource_mut::<Time>();
-            time.tick = time
-                .tick
-                .checked_add(1)
-                .context("simulation tick overflow")
-                .map_err(lift)?;
-            time.dt = dt;
-            time.elapsed += f64::from(dt);
+        if !self.begin_tick(dt)? {
+            return Ok(());
         }
         let started = Instant::now();
         self.profiler.begin_frame(self.time().tick);
         let result = self.tick_stages(post_update);
+        self.end_profile_frame(started, result.is_ok());
+        result
+    }
+
+    /// The simulation half of a split tick: starts the app if needed, advances [`Time`],
+    /// then runs [`Stage::Update`], [`Stage::PostUpdate`] and `post_update` exactly as
+    /// [`EngineApp::tick_with_post_update`] does. It does not touch the render world, so
+    /// it may run while the previous tick's [`RenderFrame`] renders on another thread.
+    /// Returns `true` when the tick reached its extraction sync point; call
+    /// [`EngineApp::tick_extract`] next. Returns `false` when a stop request ended the
+    /// tick (shutdown already ran).
+    ///
+    /// With pipelining off, call [`EngineApp::tick_with_post_update`] instead: it runs
+    /// the same stages in one call and renders in place.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`ErrorKind::InvalidState`] error (leaving the app unchanged) if the
+    /// previous `tick_update` still awaits [`EngineApp::tick_extract`], otherwise the
+    /// errors of [`EngineApp::tick_with_post_update`] for the stages this runs.
+    ///
+    /// # Panics
+    ///
+    /// As [`EngineApp::tick_with_post_update`].
+    pub fn tick_update(
+        &mut self,
+        dt: f32,
+        post_update: impl FnOnce(&mut World) -> Result<()>,
+    ) -> Result<bool> {
+        check_dt(dt).map_err(lift)?;
+        if self.pending_extract.is_some() {
+            return Err(lift(Error::new(
+                ErrorKind::InvalidState,
+                "the previous tick_update still awaits tick_extract",
+            )));
+        }
+        if !self.begin_tick(dt)? {
+            return Ok(false);
+        }
+        let started = Instant::now();
+        self.profiler.begin_frame(self.time().tick);
+        let result = self.update_stages(post_update);
+        if matches!(result, Ok(true)) {
+            self.pending_extract = Some(started);
+        } else {
+            self.end_profile_frame(started, result.is_ok());
+        }
+        result
+    }
+
+    /// The sync point of a split tick: runs [`Stage::Extract`] on the caller's thread,
+    /// then lends the render half out as a [`RenderFrame`] that owns the render world
+    /// and the [`Stage::Render`] schedule. Run it anywhere with [`RenderFrame::run`] and
+    /// return it with [`EngineApp::finish_render`] before the next `tick_extract`.
+    /// Returns `None` when a stop request ended the tick (shutdown ran) or the app
+    /// stopped or failed since [`EngineApp::tick_update`].
+    ///
+    /// The frame profile of a split tick covers Update, PostUpdate and Extract; the
+    /// render half's timing joins the stage aggregates when the frame is returned.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`ErrorKind::InvalidState`] error (leaving the app unchanged) while
+    /// the previous [`RenderFrame`] is lent or when no [`EngineApp::tick_update`]
+    /// reached extraction (unless the app stopped), the extraction errors of
+    /// [`EngineApp::tick_with_post_update`] (marking the app failed), and the error of
+    /// [`EngineApp::shutdown`] when a stop request ends the tick.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the [`Time`] or [`RuntimeControl`] resource was removed through
+    /// [`EngineApp::world_mut`]; a panicking extraction system panics through this call.
+    pub fn tick_extract(&mut self) -> Result<Option<RenderFrame>> {
+        if self.lent.is_some() {
+            return Err(lift(Error::new(
+                ErrorKind::InvalidState,
+                "the previous RenderFrame is still lent; return it with finish_render",
+            )));
+        }
+        let Some(started) = self.pending_extract.take() else {
+            if self.state == AppState::Stopped {
+                return Ok(None);
+            }
+            return Err(lift(Error::new(
+                ErrorKind::InvalidState,
+                "tick_extract needs a tick_update that reached extraction",
+            )));
+        };
+        if self.state != AppState::Running {
+            // A returned frame stopped or failed the app between the two halves.
+            self.end_profile_frame(started, self.state == AppState::Stopped);
+            return Ok(None);
+        }
+        let result = self.run_stage(Stage::Extract).and_then(|()| {
+            if self.stop_requested() {
+                self.shutdown().map(|()| false)
+            } else {
+                Ok(true)
+            }
+        });
+        self.end_profile_frame(started, result.is_ok());
+        if !result? {
+            return Ok(None);
+        }
+        self.world.clear_trackers();
+        Ok(Some(self.lend_render()))
+    }
+
+    /// Takes back a [`RenderFrame`] lent by [`EngineApp::tick_extract`], run or not:
+    /// restores the render world and the [`Stage::Render`] schedule, records the render
+    /// timing, and applies what the render systems did. A render stop request stops
+    /// the app here (shutdown runs), so in a pipelined loop it takes effect within one
+    /// presented frame. Hosts that render on another thread call this before the next
+    /// [`EngineApp::tick_extract`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`ErrorKind::InvalidInput`] error if this app did not lend `frame`
+    /// (the frame is dropped), the frame's [`Stage::Render`] error (an
+    /// [`ErrorKind::Schedule`] error for an invalid schedule; marks a running app
+    /// failed), an [`ErrorKind::InvalidState`] error if systems were added to the
+    /// placeholder [`Stage::Render`] schedule while the frame was lent (they are
+    /// dropped), and the error of [`EngineApp::shutdown`] after a render stop request.
+    ///
+    /// # Panics
+    ///
+    /// As [`EngineApp::shutdown`] when render systems requested a stop.
+    pub fn finish_render(&mut self, frame: RenderFrame) -> Result<()> {
+        if frame.owner != self.id || self.lent != Some(frame.tick) {
+            return Err(lift(Error::new(
+                ErrorKind::InvalidInput,
+                "this RenderFrame was not lent by this app",
+            )));
+        }
+        let RenderFrame {
+            render,
+            schedule,
+            outcome,
+            ..
+        } = frame;
+        let placeholder = std::mem::replace(&mut self.schedules[Stage::Render.index()], schedule);
+        self.render = render;
+        self.lent = None;
+        if let Some(outcome) = outcome {
+            self.profiler.record_detached_stage(
+                Stage::Render,
+                outcome.elapsed,
+                outcome.result.is_ok(),
+            );
+            if outcome.result.is_err() && self.state == AppState::Running {
+                self.state = AppState::Failed;
+            }
+            outcome.result?;
+        }
+        if placeholder.systems_len() > 0 {
+            return Err(lift(Error::new(
+                ErrorKind::InvalidState,
+                "systems added to Stage::Render while its schedule was lent were dropped",
+            )));
+        }
+        if self.state == AppState::Running && render_stop_requested(&self.render) {
+            info!("stop requested by render systems");
+            self.request_stop();
+            return self.shutdown();
+        }
+        self.render.world_mut().clear_trackers();
+        Ok(())
+    }
+
+    /// Starts the app if needed and advances [`Time`] for a new tick. Returns `false`
+    /// when a pending stop request shut the app down instead.
+    fn begin_tick(&mut self, dt: f32) -> Result<bool> {
+        self.startup()?;
+        if self.stop_requested() {
+            self.shutdown()?;
+            return Ok(false);
+        }
+        let mut time = self.world.resource_mut::<Time>();
+        time.tick = time
+            .tick
+            .checked_add(1)
+            .context("simulation tick overflow")
+            .map_err(lift)?;
+        time.dt = dt;
+        time.elapsed += f64::from(dt);
+        Ok(true)
+    }
+
+    fn end_profile_frame(&mut self, started: Instant, succeeded: bool) {
         self.profiler.end_frame(
             started.elapsed(),
             self.world
@@ -396,28 +605,15 @@ impl EngineApp {
                 .iter()
                 .map(|archetype| archetype.len())
                 .sum(),
-            result.is_ok(),
+            succeeded,
         );
-        result
     }
 
+    /// The in-order tick after [`EngineApp::begin_tick`]: the update half, then Extract
+    /// and Render on the caller's thread.
     fn tick_stages(&mut self, post_update: impl FnOnce(&mut World) -> Result<()>) -> Result<()> {
-        self.run_stage(Stage::Update)?;
-        if self.stop_requested() {
-            return self.shutdown();
-        }
-        let started = Instant::now();
-        let result = self
-            .execute_stage(Stage::PostUpdate)
-            .and_then(|_| post_update(&mut self.world));
-        self.profiler
-            .record_stage(Stage::PostUpdate, started.elapsed(), result.is_ok());
-        if result.is_err() {
-            self.state = AppState::Failed;
-        }
-        result?;
-        if self.stop_requested() {
-            return self.shutdown();
+        if !self.update_stages(post_update)? {
+            return Ok(());
         }
         for stage in [Stage::Extract, Stage::Render] {
             self.run_stage(stage)?;
@@ -430,6 +626,61 @@ impl EngineApp {
         self.world.clear_trackers();
         self.render.world_mut().clear_trackers();
         Ok(())
+    }
+
+    /// Update, PostUpdate and the host boundary. Returns `false` when a stop request
+    /// ended the tick (shutdown ran).
+    fn update_stages(
+        &mut self,
+        post_update: impl FnOnce(&mut World) -> Result<()>,
+    ) -> Result<bool> {
+        self.run_stage(Stage::Update)?;
+        if self.stop_requested() {
+            self.shutdown()?;
+            return Ok(false);
+        }
+        let started = Instant::now();
+        let result = self
+            .execute_stage(Stage::PostUpdate)
+            .and_then(|_| post_update(&mut self.world));
+        self.profiler
+            .record_stage(Stage::PostUpdate, started.elapsed(), result.is_ok());
+        if result.is_err() {
+            self.state = AppState::Failed;
+        }
+        result?;
+        if self.stop_requested() {
+            self.shutdown()?;
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
+    /// Moves the render world and the [`Stage::Render`] schedule into a frame.
+    fn lend_render(&mut self) -> RenderFrame {
+        self.stage_render_inputs();
+        let tick = self.time().tick;
+        self.lent = Some(tick);
+        let schedule = std::mem::replace(
+            &mut self.schedules[Stage::Render.index()],
+            Schedule::new(Stage::Render),
+        );
+        RenderFrame {
+            owner: self.id,
+            tick,
+            render: std::mem::take(&mut self.render),
+            schedule,
+            outcome: None,
+        }
+    }
+
+    /// Copies the simulation [`RuntimeControl`] and [`Time`] into the render world.
+    fn stage_render_inputs(&mut self) {
+        let control = self.world.resource::<RuntimeControl>().clone();
+        let time = *self.world.resource::<Time>();
+        let world = self.render.world_mut();
+        world.insert_resource(control);
+        world.insert_resource(time);
     }
 
     /// Runs at most `ticks` updates without sleeping, then shuts down, including
@@ -520,12 +771,7 @@ impl EngineApp {
             self.world.insert_resource(std::mem::take(&mut self.render));
         }
         if stage == Stage::Render {
-            self.render
-                .world_mut()
-                .insert_resource(self.world.resource::<RuntimeControl>().clone());
-            self.render
-                .world_mut()
-                .insert_resource(*self.world.resource::<Time>());
+            self.stage_render_inputs();
         }
         let schedule = &mut self.schedules[stage.index()];
         let world = if stage == Stage::Render {
@@ -533,15 +779,7 @@ impl EngineApp {
         } else {
             &mut self.world
         };
-        let result = schedule
-            .initialize(world)
-            .map_err(|error| {
-                lift(Error::new(
-                    ErrorKind::Schedule,
-                    format!("{stage:?} schedule is invalid: {error}"),
-                ))
-            })
-            .map(|_| schedule.run(world));
+        let result = run_schedule(stage, schedule, world);
         if stage == Stage::Extract {
             self.render = self.world.remove_resource::<RenderWorld>().ok_or_else(|| {
                 lift(Error::new(
@@ -550,13 +788,7 @@ impl EngineApp {
                 ))
             })?;
         }
-        if stage == Stage::Render
-            && self
-                .render
-                .world()
-                .get_resource::<RuntimeControl>()
-                .is_some_and(RuntimeControl::stop_requested)
-        {
+        if stage == Stage::Render && render_stop_requested(&self.render) {
             info!("stop requested by render systems");
             self.request_stop();
         }
@@ -572,5 +804,197 @@ fn check_dt(dt: f32) -> std::result::Result<(), Error> {
             ErrorKind::InvalidInput,
             "dt must be finite and positive seconds",
         ))
+    }
+}
+
+/// Initializes `schedule` against `world` (reporting an invalid graph) and runs it.
+fn run_schedule(stage: Stage, schedule: &mut Schedule, world: &mut World) -> Result<()> {
+    schedule
+        .initialize(world)
+        .map_err(|error| {
+            lift(Error::new(
+                ErrorKind::Schedule,
+                format!("{stage:?} schedule is invalid: {error}"),
+            ))
+        })
+        .map(|_| schedule.run(world))
+}
+
+/// Whether a render system requested a stop through the render world's
+/// [`RuntimeControl`] snapshot.
+fn render_stop_requested(render: &RenderWorld) -> bool {
+    render
+        .world()
+        .get_resource::<RuntimeControl>()
+        .is_some_and(RuntimeControl::stop_requested)
+}
+
+/// The render half of one tick, lent by [`EngineApp::tick_extract`]: the render world
+/// snapshot (with that tick's [`Time`] and a [`RuntimeControl`] snapshot) and the
+/// [`Stage::Render`] schedule. It is `Send + 'static` and holds nothing of the
+/// simulation world, so [`RenderFrame::run`] may execute on a render thread while the
+/// caller runs the next [`EngineApp::tick_update`]. Return it with
+/// [`EngineApp::finish_render`] before the next extraction.
+///
+/// Render systems reach only render-world data. They run on this frame's world, and
+/// a system is a `'static` value, so it cannot borrow the simulation world:
+///
+/// ```compile_fail
+/// use engine_core::prelude::*;
+///
+/// let mut app = EngineApp::new();
+/// let simulation: &World = app.world();
+/// // Rejected: a render system cannot capture a borrow of the simulation world.
+/// app.schedule_mut(Stage::Render)
+///     .add_systems(move || assert_eq!(simulation.entities().len(), 0));
+/// ```
+///
+/// Nor can work on the render thread read the simulation world while the caller
+/// ticks it, because the frame borrows nothing from the app:
+///
+/// ```compile_fail
+/// use engine_core::prelude::*;
+///
+/// # fn main() -> engine_core::Result<()> {
+/// let mut app = EngineApp::new();
+/// app.tick_update(0.5, |_| Ok(()))?;
+/// let mut frame = app.tick_extract()?.ok_or_else(|| Error::msg("app stopped"))?;
+/// std::thread::scope(|scope| -> engine_core::Result<()> {
+///     scope.spawn(|| {
+///         frame.run();
+///         // Rejected: the render thread cannot reach the simulation world.
+///         app.world().entities().len()
+///     });
+///     app.tick_update(0.5, |_| Ok(()))?;
+///     Ok(())
+/// })?;
+/// # Ok(())
+/// # }
+/// ```
+///
+/// A pipelined loop renders tick K on another thread while tick K+1 updates:
+///
+/// ```
+/// use engine_core::prelude::*;
+///
+/// #[derive(Component, Clone)]
+/// struct Sprite(u32);
+///
+/// #[derive(Resource, Default)]
+/// struct Drawn(u32);
+///
+/// fn draw(time: Res<Time>, sprites: Query<&Sprite>, mut drawn: ResMut<Drawn>) {
+///     assert_eq!(time.tick, 1);
+///     drawn.0 += sprites.iter().map(|sprite| sprite.0).sum::<u32>();
+/// }
+///
+/// # fn main() -> engine_core::Result<()> {
+/// let mut app = EngineApp::new();
+/// app.extract_component::<Sprite>();
+/// app.world_mut().spawn(Sprite(3));
+/// app.render_world_mut().init_resource::<Drawn>();
+/// app.schedule_mut(Stage::Render).add_systems(draw);
+///
+/// let dt = 1.0 / 60.0;
+/// app.tick_update(dt, |_| Ok(()))?;
+/// let mut frame = app.tick_extract()?.ok_or_else(|| Error::msg("app stopped"))?;
+/// let render = std::thread::spawn(move || {
+///     frame.run();
+///     frame
+/// });
+/// // Tick 2's simulation half overlaps tick 1's render.
+/// app.tick_update(dt, |_| Ok(()))?;
+/// let frame = render.join().map_err(|_| Error::msg("render thread panicked"))?;
+/// app.finish_render(frame)?;
+/// // Extraction waits for the frame: tick 2 is extracted but not rendered.
+/// let frame = app.tick_extract()?.ok_or_else(|| Error::msg("app stopped"))?;
+/// app.finish_render(frame)?;
+/// app.shutdown()?;
+/// assert_eq!(app.render_world().resource::<Drawn>().0, 3);
+/// # Ok(())
+/// # }
+/// ```
+///
+/// Resources inserted with `insert_non_send_resource` stay bound to the thread that
+/// inserted them; do not put them in the render world of a frame run elsewhere.
+pub struct RenderFrame {
+    /// The lending app's identity.
+    owner: u64,
+    tick: u64,
+    render: RenderWorld,
+    schedule: Schedule,
+    outcome: Option<RenderOutcome>,
+}
+
+/// How a frame's [`Stage::Render`] went, carried back to the app.
+struct RenderOutcome {
+    elapsed: Duration,
+    result: Result<()>,
+}
+
+impl RenderFrame {
+    /// The simulation tick this frame renders.
+    #[must_use]
+    pub fn tick(&self) -> u64 {
+        self.tick
+    }
+
+    /// The render world snapshot.
+    #[must_use]
+    pub fn render_world(&self) -> &World {
+        self.render.world()
+    }
+
+    /// Mutable render world snapshot.
+    pub fn render_world_mut(&mut self) -> &mut World {
+        self.render.world_mut()
+    }
+
+    /// The render world snapshot together with its extraction bookkeeping.
+    #[must_use]
+    pub fn render_snapshot(&self) -> &RenderWorld {
+        &self.render
+    }
+
+    /// Whether [`RenderFrame::run`] already ran.
+    #[must_use]
+    pub fn has_run(&self) -> bool {
+        self.outcome.is_some()
+    }
+
+    /// Runs [`Stage::Render`] on this frame's render world, on the calling thread.
+    /// Runs once; later calls do nothing. Returns whether the stage succeeded: its
+    /// error, like a stop request, travels with the frame and
+    /// [`EngineApp::finish_render`] returns it.
+    ///
+    /// # Panics
+    ///
+    /// A panicking render system panics through this call.
+    pub fn run(&mut self) -> bool {
+        if let Some(outcome) = &self.outcome {
+            return outcome.result.is_ok();
+        }
+        let started = Instant::now();
+        let result = tracing::trace_span!("stage", stage = ?Stage::Render)
+            .in_scope(|| run_schedule(Stage::Render, &mut self.schedule, self.render.world_mut()));
+        if let Err(error) = &result {
+            error!(stage = ?Stage::Render, %error, "render frame failed");
+        }
+        let succeeded = result.is_ok();
+        self.outcome = Some(RenderOutcome {
+            elapsed: started.elapsed(),
+            result,
+        });
+        succeeded
+    }
+}
+
+impl std::fmt::Debug for RenderFrame {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("RenderFrame")
+            .field("tick", &self.tick)
+            .field("has_run", &self.has_run())
+            .finish_non_exhaustive()
     }
 }
