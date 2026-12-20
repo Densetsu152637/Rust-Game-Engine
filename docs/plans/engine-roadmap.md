@@ -15,7 +15,7 @@ Each goal is true or false; the named check decides it.
    node has exactly one body, the Mermaid edges equal the table edges and the Mermaid
    `class` lines match the table statuses. Check:
    `python docs/plans/check_roadmap.py docs/plans/engine-roadmap.md` prints `OK` and
-   `python docs/plans/check_roadmap.py --self-test` prints `SELF-TEST OK`.
+   `python docs/plans/check_roadmap.py --self-test docs/plans/engine-roadmap.md` prints `SELF-TEST OK`.
 2. **Platform and Steam plan closed.** Node `platform-closeout` is done: no Linux or macOS
    build-or-test claim is marked unverified. Check:
    `grep -n -i "unverified" README.md docs/platforms.md docs/desktop-packaging.md`
