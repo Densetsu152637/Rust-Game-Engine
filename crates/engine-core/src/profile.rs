@@ -134,13 +134,7 @@ impl Profiler {
     }
 
     pub(crate) fn record_stage(&mut self, stage: Stage, elapsed: Duration, succeeded: bool) {
-        let duration_ns = nanoseconds(elapsed);
-        let aggregate = &mut self.stages[stage.index()];
-        aggregate.calls = aggregate.calls.saturating_add(1);
-        aggregate.failures = aggregate.failures.saturating_add(u64::from(!succeeded));
-        aggregate.total_ns = aggregate.total_ns.saturating_add(duration_ns);
-        aggregate.max_ns = aggregate.max_ns.max(duration_ns);
-        aggregate.last_ns = duration_ns;
+        let duration_ns = self.record_detached_stage(stage, elapsed, succeeded);
         if let Some(frame) = &mut self.current {
             frame.stages.push(StageTiming {
                 stage,
@@ -148,6 +142,25 @@ impl Profiler {
                 succeeded,
             });
         }
+    }
+
+    /// Adds one stage sample to the aggregates only, not to the open frame: a render
+    /// stage that ran on another thread belongs to an earlier tick than the open frame.
+    /// Returns the sample in nanoseconds.
+    pub(crate) fn record_detached_stage(
+        &mut self,
+        stage: Stage,
+        elapsed: Duration,
+        succeeded: bool,
+    ) -> u64 {
+        let duration_ns = nanoseconds(elapsed);
+        let aggregate = &mut self.stages[stage.index()];
+        aggregate.calls = aggregate.calls.saturating_add(1);
+        aggregate.failures = aggregate.failures.saturating_add(u64::from(!succeeded));
+        aggregate.total_ns = aggregate.total_ns.saturating_add(duration_ns);
+        aggregate.max_ns = aggregate.max_ns.max(duration_ns);
+        aggregate.last_ns = duration_ns;
+        duration_ns
     }
 
     pub(crate) fn end_frame(

@@ -364,3 +364,73 @@ fn energy_transfers_conserve_the_total_regardless_of_executor() {
 
 #[derive(Resource)]
 struct Roster(Vec<Entity>);
+
+/// Sum of extracted `Health` the render stage saw, kept in the render world.
+#[derive(Resource, Default)]
+struct RenderChecksum(i64);
+
+/// `build` plus extraction and a render system that folds what it sees.
+fn build_rendering(seed: u64) -> EngineApp {
+    let mut app = build(seed, 40, Exec::Multi, false);
+    app.extract_component::<Health>();
+    app.render_world_mut().init_resource::<RenderChecksum>();
+    app.schedule_mut(Stage::Render).add_systems(
+        |time: Res<Time>, health: Query<&Health>, mut sum: ResMut<RenderChecksum>| {
+            let seen: i64 = health.iter().map(|h| i64::from(h.0)).sum();
+            sum.0 = sum.0.wrapping_mul(31).wrapping_add(seen ^ time.tick as i64);
+        },
+    );
+    app
+}
+
+fn render_checksum(app: &EngineApp) -> i64 {
+    app.render_world().resource::<RenderChecksum>().0
+}
+
+#[test]
+fn render_on_another_thread_matches_the_in_order_tick() {
+    const TICKS: u64 = 25;
+    let mut in_order = build_rendering(31);
+    for _ in 0..TICKS {
+        in_order.tick(DT).unwrap();
+    }
+    in_order.shutdown().unwrap();
+
+    // Pipelined: tick K renders on a thread while tick K+1's update half runs.
+    let mut pipelined = build_rendering(31);
+    let mut in_flight: Option<std::thread::JoinHandle<RenderJob>> = None;
+    for _ in 0..TICKS {
+        assert!(pipelined.tick_update(DT, |_| Ok(())).unwrap());
+        if let Some(render) = in_flight.take() {
+            pipelined.finish_render(render.join().unwrap()).unwrap();
+        }
+        let mut frame = pipelined.tick_extract().unwrap().unwrap();
+        in_flight = Some(std::thread::spawn(move || {
+            assert!(frame.run());
+            frame
+        }));
+    }
+    if let Some(render) = in_flight.take() {
+        pipelined.finish_render(render.join().unwrap()).unwrap();
+    }
+    pipelined.shutdown().unwrap();
+
+    assert_eq!(fingerprint(&mut pipelined), fingerprint(&mut in_order));
+    assert_eq!(render_checksum(&pipelined), render_checksum(&in_order));
+    assert_eq!(pipelined.time().tick, TICKS);
+}
+
+#[test]
+fn the_split_tick_run_in_place_matches_the_in_order_tick() {
+    let mut in_order = build_rendering(32);
+    let mut split = build_rendering(32);
+    for _ in 0..15 {
+        in_order.tick(DT).unwrap();
+        assert!(split.tick_update(DT, |_| Ok(())).unwrap());
+        let mut frame = split.tick_extract().unwrap().unwrap();
+        assert!(frame.run());
+        split.finish_render(frame).unwrap();
+        assert_eq!(render_checksum(&split), render_checksum(&in_order));
+    }
+    assert_eq!(fingerprint(&mut split), fingerprint(&mut in_order));
+}
