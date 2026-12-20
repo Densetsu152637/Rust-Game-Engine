@@ -1,8 +1,8 @@
 # Engine roadmap
 
 Revision: 2026-12-20, node-per-PR migration (doctrine 0.12), plan PR #23 (branch
-`refactor/std-foundations`), against `origin/main` `9297540` (contains PRs #15-#19, #21
-and #22).
+`refactor/std-foundations`), against `origin/main` `92ad295` (contains PRs #15-#19, #21,
+#22 and #24).
 Plan owner: Claude root (single writer). This document replaced
 `docs/pending-features-plan.md`, `docs/platform-and-steam-plan.md`,
 `docs/advanced-engine-plan.md` and `docs/engine-expansion-plan.md`; their full text is in
@@ -74,7 +74,7 @@ Each goal is true or false; the named check decides it.
   from the old file, added to the new one). Splitting a file of N lines under the
   800-line limit moves about N - 650 lines (about 650 stay, leaving headroom), so it
   counts about 2 x (N - 650) plus the rewritten lines (new `mod`/`use` lines, stage
-  functions, options structs). Measured with `wc -l` on `origin/main` `9297540`. A
+  functions, options structs). Measured with `wc -l` on `origin/main` `92ad295`. A
   mixed node targets about 1,500 counted lines. A size node whose diff is mostly
   verbatim moves (reviewed with
   `git diff --color-moved=dimmed-zebra --color-moved-ws=allow-indentation-change`) may
@@ -195,9 +195,9 @@ blocked (reason) | owner-deferred`.
 
 | ID | Status | Depends on | Owner | Paths | PR |
 | --- | --- | --- | --- | --- | --- |
-| std-foundations-leaves | in progress | std-errors-core | Claude root (implementer leaf) | `crates/engine-ecs/`, `crates/engine-log/`, `crates/engine-platform/`, `crates/engine-editor-settings/` | draft to open (branch `refactor/std-foundations-leaves`) |
-| std-foundations-graph | in progress | std-errors-core | Claude root (implementer leaf) | `crates/engine-graph/`, `crates/engine-material-graph/`, `crates/engine-editor-graph/`, `crates/engine-ai/src/blackboard.rs` (one `_` arm in `BbValue::from_json` only), `docs/ai-graphs.md` (graph-kind notes), `docs/editor-graph.md` | draft to open (branch `refactor/std-foundations-graph`) |
-| std-foundations-core | in progress | std-errors-core | Claude root (implementer leaf) | `crates/engine-core/`, `crates/engine/` (`src/lib.rs` deny marker and doctest), `docs/coding-standards.md` (crate procedure section; only this node edits that section) | draft to open (branch `refactor/std-foundations-core`) |
+| std-foundations-leaves | in review | std-errors-core | Claude root (implementer leaf) | `crates/engine-ecs/`, `crates/engine-log/`, `crates/engine-platform/`, `crates/engine-editor-settings/` | #25 |
+| std-foundations-graph | in review | std-errors-core | Claude root (implementer leaf) | `crates/engine-graph/`, `crates/engine-material-graph/`, `crates/engine-editor-graph/`, `crates/engine-ai/src/blackboard.rs` (one `_` arm in `BbValue::from_json` only), `docs/ai-graphs.md` (graph-kind notes), `docs/editor-graph.md` | #26 |
+| std-foundations-core | in review | std-errors-core | Claude root (implementer leaf) | `crates/engine-core/`, `crates/engine/` (`src/lib.rs` deny marker and doctest), `docs/coding-standards.md` (crate procedure section; only this node edits that section) | #27 |
 | std-project-split-decision | pending | std-errors-core, thread-affinity | unassigned (architect) | `docs/decisions/` (new decision record), `docs/architecture.md` (Layers table: crate layout) |  |
 | std-project-split | blocked (unrefined: replace with area PR nodes when std-project-split-decision merges) | std-project-split-decision, std-foundations-core, std-foundations-graph, acoustics-cathedral, thread-affinity | unassigned (lead; unrefined placeholder) | `crates/engine-project/`, new split crates, `Cargo.toml` `[workspace] members` |  |
 | std-render-pipeline-errors | pending | std-foundations-core | unassigned | `crates/engine-render-pipeline/` (`Cargo.toml`, new `src/error.rs`, `anyhow` call sites across `src/`) | |
@@ -319,10 +319,11 @@ Recorded exceptions to refactors first: `thread-affinity` (asked for directly) w
 
 Hotfix outside the graph: PR #22 (`fix/rustix-1.1.6`, a `Cargo.lock` pin) is not a
 roadmap node; it merged as `9297540`, so `thread-affinity` drops its duplicate rustix pin
-commit `3b62dc9` when it rebases. PR #24 (`fix/tooling-test-etxtbsy`, open) retries
+commit `3b62dc9` when it rebases. PR #24 (`fix/tooling-test-etxtbsy`, test-only) retries
 ETXTBSY when tests run freshly built executables; it touches
 `crates/engine-tooling/tests/git_engine.rs` and `native_compiler.rs` inside
-`std-tooling`'s paths, so `std-tooling` rebases over it if it merges first.
+`std-tooling`'s paths and merged as `92ad295` (2026-12-20 11:34Z), so `std-tooling` starts
+from it and keeps its retry helper.
 
 Housekeeping done 2026-12-20: 34 local branches whose work was on `main` (merged or
 patch-equal) were deleted; kept `codex/ai-scripting` (2 unique commits, superseded V0
@@ -637,8 +638,7 @@ graph TD
   classDef blocked fill:#f8d7da,stroke:#b71c1c
   classDef deferred fill:#e2e3e5,stroke:#6c757d
   class expansion-baseline,standards-batch-0,advanced-engine,world-suite,std-errors-core,acoustics-cathedral,parity-wave,acoustics-sweep,ai-gameplay-scripting,audio-anim-editor,render-round2,platform-services,pending-gate,engine-facade,runtime-perf,ci-all-platforms,steam-core,platform-runtime,steam-input-workshop,steam-net-lobbies,packaging-release,steam-packaging,platform-closeout done
-  class std-foundations-core,std-foundations-graph,std-foundations-leaves active
-  class thread-affinity review
+  class std-foundations-core,std-foundations-graph,std-foundations-leaves,thread-affinity review
   class std-project-split,dlss5-neural blocked
   class hw-verification,macos-signing deferred
 ```
@@ -648,8 +648,8 @@ Snapshot (non-authoritative, computed from the table on 2026-12-20 by
 
 - Ready (pending, all dependencies done): none. `std-project-split-decision` waits on
   `thread-affinity` (PR #20, in review).
-- In progress: `std-foundations-leaves`, `std-foundations-graph`, `std-foundations-core`
-  (draft PRs to open from their branches). In review: `thread-affinity` (PR #20).
+- In progress: none. In review: `std-foundations-leaves` (PR #25), `std-foundations-graph`
+  (PR #26), `std-foundations-core` (PR #27), `thread-affinity` (PR #20).
   Nearly every other standards node waits only on `std-foundations-core`.
 - Blocked: `dlss5-neural` (no SDK), `std-project-split` (unrefined; replaced by area PR
   nodes once `std-project-split-decision` merges).
@@ -696,7 +696,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   `bash scripts/ci/check-typed-result.sh` passes with the four markers in place;
   `cargo clippy --workspace --all-targets --locked -- -D warnings` passes (downstream
   crates still compile); PR CI green.
-- Outcome: pending (record per-crate status here).
+- Outcome: PR #25 open and ready for review (+294/-6 in 8 files, head `1b74195`); record
+  per-crate status here when it merges.
 - Handoff notes: preferred to merge first of the three packages. Record the
   `double_must_use` and typed-result-gate lessons for `std-foundations-core`'s procedure
   section.
@@ -730,7 +731,7 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   `engine-material-graph`, `engine-editor-graph`; `cargo test -p <crate> --locked` for
   each; `cargo test -p engine-ai --locked`; `bash scripts/ci/check-typed-result.sh`
   passes; `cargo clippy --workspace --all-targets --locked -- -D warnings`; PR CI green.
-- Outcome: pending.
+- Outcome: PR #26 open and ready for review (+1,193/-528 in 15 files, head `43c5af1`).
 - Handoff notes: if the work grows past about 1,500 lines, split `engine-material-graph`
   and `engine-editor-graph` into a follow-on node with a hard edge on this one (they
   consume the migrated `engine-graph`); not needed at the current estimate.
@@ -768,7 +769,7 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   `cargo test -p engine-core -p engine --locked`; `cargo test --doc -p engine-core
   --locked` runs the `EngineApp` doctests; `bash scripts/ci/check-typed-result.sh`
   passes; `cargo clippy --workspace --all-targets --locked -- -D warnings`; PR CI green.
-- Outcome: pending.
+- Outcome: PR #27 open and ready for review (+359/-48 in 8 files, head `bbe2e30`).
 - Handoff notes: every later `std-*` PR node records per-crate status in its own Outcome,
   not in the standards doc.
 
