@@ -27,7 +27,7 @@ fi
 # a game created from it) and the checkout's does not.
 target_dir="${CARGO_TARGET_DIR:-$root/target}"
 cd "$work"
-cargo check --all-targets --target-dir "$target_dir"
+cargo clippy --all-targets --target-dir "$target_dir" -- -D warnings
 
 # On x86_64 the template's config must compile the game for the x86-64-v3 baseline
 # (docs/platforms.md), with the same flags as the engine so its artifacts are reused.

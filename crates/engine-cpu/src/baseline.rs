@@ -57,7 +57,8 @@ impl std::error::Error for CpuBaselineError {}
 /// # Errors
 ///
 /// Returns [`CpuBaselineError`] naming the missing features when an x86_64 CPU
-/// lacks AVX2 or FMA (or the OS has not enabled the AVX register state).
+/// lacks AVX2 or FMA, or does not report OSXSAVE (the YMM state in XCR0 is not
+/// verified).
 pub fn check_cpu_baseline() -> Result<(), CpuBaselineError> {
     #[cfg(target_arch = "x86_64")]
     {
