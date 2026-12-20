@@ -43,6 +43,11 @@ impl Default for RiverSettings {
     }
 }
 impl RiverSettings {
+    /// Checks the points, widths, depths, flow speed and subdivisions.
+    ///
+    /// # Errors
+    ///
+    /// `water.river.invalid` for any field outside its documented range.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(Error::new("water.river.invalid", m.to_string()));
         let n = self.points.len();
@@ -87,12 +92,15 @@ impl RiverSettings {
 /// One sample of the sampled centreline.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CentreSample {
+    /// Centreline position.
     pub position: Vec3,
     /// Unit 3D tangent (flow direction).
     pub tangent: Vec3,
     /// Arc length from the source along the 3D centreline (m).
     pub distance: f32,
+    /// River width at the sample (m).
     pub width: f32,
+    /// River depth at the sample (m).
     pub depth: f32,
 }
 
@@ -105,7 +113,9 @@ pub struct RiverPoint {
     pub offset: f32,
     /// Surface height (the interpolated centreline height).
     pub height: f32,
+    /// River width at the closest centreline point (m).
     pub width: f32,
+    /// River depth at the closest centreline point (m).
     pub depth: f32,
     /// Unit 3D flow direction.
     pub tangent: Vec3,
@@ -131,6 +141,11 @@ fn catmull_rom(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: f32) -> Vec3 {
 }
 
 impl RiverSpline {
+    /// Samples the centreline of `settings`.
+    ///
+    /// # Errors
+    ///
+    /// The [`RiverSettings::validate`] errors.
     pub fn new(settings: &RiverSettings) -> Result<Self> {
         settings.validate()?;
         let points: Vec<Vec3> = settings.points.iter().map(|p| Vec3::from(*p)).collect();
@@ -181,6 +196,7 @@ impl RiverSpline {
             discharge: settings.flow_speed * first.width * first.depth,
         })
     }
+    /// The centreline samples, source first.
     pub fn samples(&self) -> &[CentreSample] {
         &self.samples
     }
@@ -188,6 +204,7 @@ impl RiverSpline {
     pub fn discharge(&self) -> f32 {
         self.discharge
     }
+    /// Arc length of the centreline (m).
     pub fn length(&self) -> f32 {
         self.samples.last().map_or(0.0, |s| s.distance)
     }

@@ -27,6 +27,7 @@ pub const OCEAN_RESOLUTIONS: [u32; 6] = [16, 32, 64, 128, 256, 512];
 /// Which spectrum seeds the ocean.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum SpectrumKind {
     /// Fully developed wind sea (Tessendorf's Phillips spectrum); waves in both directions
     /// along the wind axis.
@@ -44,6 +45,7 @@ pub struct OceanSettings {
     pub resolution: u32,
     /// Patch side in metres (1..=10000); the surface tiles with this period.
     pub patch_length: f32,
+    /// Which spectrum seeds the amplitudes.
     pub spectrum: SpectrumKind,
     /// Wind speed at 10 m in m/s (0.1..=60).
     pub wind_speed: f32,
@@ -64,6 +66,7 @@ pub struct OceanSettings {
     /// Quantizes frequencies so the surface repeats every `loop_period` seconds (0 = never;
     /// otherwise 1..=3600).
     pub loop_period: f32,
+    /// Seed of the initial amplitudes.
     pub seed: u64,
 }
 impl Default for OceanSettings {
@@ -91,6 +94,11 @@ fn within(v: f32, lo: f32, hi: f32) -> bool {
 }
 
 impl OceanSettings {
+    /// Checks every field.
+    ///
+    /// # Errors
+    ///
+    /// `water.ocean.invalid` for any field outside its documented range.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(Error::new("water.ocean.invalid", m.to_string()));
         if !OCEAN_RESOLUTIONS.contains(&self.resolution) {

@@ -65,6 +65,11 @@ impl Default for GerstnerWave {
     }
 }
 impl GerstnerWave {
+    /// Checks the direction, phase, wavelength, amplitude and steepness.
+    ///
+    /// # Errors
+    ///
+    /// `water.waves.invalid` for any field outside its documented range.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(Error::new("water.waves.invalid", m.to_string()));
         if !self.direction_degrees.is_finite() || !self.phase.is_finite() {
@@ -133,6 +138,11 @@ pub struct GerstnerSet {
 }
 impl GerstnerSet {
     /// Compiles `waves` for water `depth` (`None` = deep) under `gravity` (m/s^2).
+    ///
+    /// # Errors
+    ///
+    /// `water.waves.invalid` for more than [`MAX_GERSTNER_WAVES`] waves, a non-positive
+    /// gravity or depth, or an invalid wave.
     pub fn new(waves: &[GerstnerWave], depth: Option<f32>, gravity: f32) -> Result<Self> {
         if waves.len() > MAX_GERSTNER_WAVES {
             return Err(Error::new(
@@ -190,12 +200,18 @@ impl GerstnerSet {
         })
     }
     /// Deep-water set under standard gravity.
+    ///
+    /// # Errors
+    ///
+    /// The [`GerstnerSet::new`] errors.
     pub fn deep(waves: &[GerstnerWave]) -> Result<Self> {
         Self::new(waves, None, GRAVITY)
     }
+    /// Number of waves.
     pub fn len(&self) -> usize {
         self.waves.len()
     }
+    /// Whether the set has no waves.
     pub fn is_empty(&self) -> bool {
         self.waves.is_empty()
     }
