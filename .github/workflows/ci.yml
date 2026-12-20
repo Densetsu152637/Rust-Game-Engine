@@ -291,8 +291,9 @@ jobs:
   # engine-core and every migrated crate (src/lib.rs carries the standards step 6
   # deny attributes) under the typed engine_core::Result, and guards migrated crates
   # against the engine_core::anyhow re-export. The script sets RUSTFLAGS to
-  # `--cfg engine_typed_result` (a rustc cfg, so the all-features clippy cannot flip
-  # the alias) through scripts/ci/rustflags.sh, which adds back the x86-64-v3 flag,
+  # `-D warnings --cfg engine_typed_result` (a rustc cfg, so the all-features clippy
+  # cannot flip the alias, and no other job denies warnings under it) through
+  # scripts/ci/rustflags.sh, which adds back the x86-64-v3 flag,
   # runs the engine-cpu guard baseline_is_x86_64_v3 with it, and builds into
   # target/typed-result, which rust-cache is pointed at below. The system packages
   # match linux-tests so migrated desktop crates can build their native dependencies.
@@ -470,6 +471,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # This job builds x86_64 engine-tooling and a release generation, so it checks
+      # the x86-64-v3 baseline flags too (docs/platforms.md).
+      - name: x86-64-v3 baseline guard
+        run: cargo test -p engine-cpu --lib --locked baseline_is_x86_64_v3
       - name: Download pinned appimagetool and type2 runtime
         run: |
           # The pins and their checksums live in the script, which P9 reuses.
@@ -588,6 +593,14 @@ jobs:
         with:
           key: macos-app
           save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The only CI build of x86_64-apple-darwin, so the only check that its
+      # [target.x86_64-apple-darwin] rustflags take effect. The test binary runs under
+      # Rosetta, which exposes AVX2 on macos-26 (docs/platforms.md); without Rosetta the
+      # step fails rather than skip the guard.
+      - name: x86-64-v3 baseline guard (x86_64-apple-darwin)
+        run: |
+          arch -x86_64 /usr/bin/true || { echo "Rosetta is required to run the x86_64 guard" >&2; exit 1; }
+          cargo test -p engine-cpu --lib --locked --target x86_64-apple-darwin baseline_is_x86_64_v3
       - name: Disk space (before build)
         if: ${{ always() }}
         run: df -h

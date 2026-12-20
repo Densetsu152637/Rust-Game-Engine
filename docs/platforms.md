@@ -41,6 +41,13 @@ Intel Pentium, Celeron and Atom parts before Alder Lake-N, and Sandy/Ivy Bridge,
 it. AVX-512 is not required (Intel hybrid consumer chips disable it). aarch64 (Apple
 silicon, NEON) and `wasm32` builds are unaffected.
 
+Building on an x86_64 host needs an x86-64-v3 CPU as well: without `--target`, Cargo
+applies the host's `[target.<triple>] rustflags` to build scripts and proc-macros, which
+then run on the build machine. On an older x86_64 machine, build with an explicit
+`--target` from a different host, or override the rustflags locally (for example
+`cargo --config 'target.x86_64-pc-windows-msvc.rustflags=[]'`; the result lacks the
+baseline and fails `baseline_is_x86_64_v3`).
+
 Where the flag comes from:
 
 - `.cargo/config.toml` gives `x86_64-pc-windows-msvc`, `x86_64-unknown-linux-gnu` and
@@ -58,8 +65,9 @@ config rustflags, both routes above included, and the build silently loses the
 baseline. CI therefore never sets `RUSTFLAGS` directly: scripts that need it build it
 with `scripts/ci/rustflags.sh`, which adds `-C target-cpu=x86-64-v3` back on x86_64
 hosts. The `engine-cpu` guard test `baseline_is_x86_64_v3` asserts
-`target_feature = "avx2"` and `"fma"` and runs in every CI job that builds x86_64, so an
-override fails CI. To check a build by hand:
+`target_feature = "avx2"` and `"fma"` and runs in every CI job that builds x86_64
+(including the AppImage job and, under Rosetta, the macOS App bundle job for
+`x86_64-apple-darwin`), so an override fails CI. To check a build by hand:
 
 ```text
 cargo rustc -p engine-core --release -- --print cfg
@@ -77,7 +85,11 @@ build enables.
 
 Residual risk: compiler-vectorized code that runs before `main` (static initializers,
 the Rust runtime start-up, dynamic-library constructors) can still fault with an
-illegal instruction on such a CPU before the message appears. Packages ship
+illegal instruction on such a CPU before the message appears. The check is itself
+compiled for the baseline, so it is best-effort: it is kept scalar and
+allocation-free (CPUID, one of three static messages written with a single standard
+library `write_all`, then `process::exit`), but the compiler may still use VEX
+encodings there. Packages ship
 `run.cmd`/`run.sh` and the runtime executable only, with no separately compiled
 launcher that could check first. A binary built with a `RUSTFLAGS` override lacks the
 baseline instead; the start-up check then still runs but guards nothing.

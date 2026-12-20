@@ -7,7 +7,9 @@
 //! [`require_cpu_baseline`], called as the first statement of every `main`, turns
 //! that into a clear message instead. Code that runs before `main` (static
 //! initializers, the Rust runtime start-up, dynamic-library constructors) is not
-//! covered; `docs/platforms.md` states this residual risk.
+//! covered, and the check is itself compiled for the baseline, so it is kept scalar and
+//! allocation-free but remains best-effort; `docs/platforms.md` states this residual
+//! risk.
 //!
 //! The probe reads CPUID directly. `is_x86_feature_detected!` cannot be used here:
 //! it folds to `true` for features enabled at compile time, which under the
@@ -91,11 +93,56 @@ pub fn check_cpu_baseline_with(
 /// Stop the process with a clear message when the CPU lacks the baseline: prints
 /// `error: <reason>` to stderr and exits with [`CPU_BASELINE_EXIT_CODE`]. Call it
 /// as the first statement of `main`, before anything else runs.
+///
+/// This crate is itself compiled for x86-64-v3, so the check must not depend on the
+/// compiler leaving AVX out of general code. It therefore stays scalar and
+/// allocation-free: CPUID yields two bools, the message is one of three static
+/// strings, and it is written with a single `write_all` on the (precompiled,
+/// baseline-free) standard library's stderr before `process::exit`. No `Vec`,
+/// `format!` or `Display` code of this crate runs on the failure path. This is
+/// best-effort, as the compiler may still choose VEX encodings for these few
+/// instructions; `docs/platforms.md` records the residual risk.
+#[inline(never)]
 pub fn require_cpu_baseline() {
-    if let Err(error) = check_cpu_baseline() {
-        eprintln!("error: {error}");
-        std::process::exit(CPU_BASELINE_EXIT_CODE);
+    #[cfg(target_arch = "x86_64")]
+    {
+        let features = cpuid::HostFeatures::read();
+        if let Some(message) = baseline_failure_message(features.avx2(), features.fma()) {
+            exit_cpu_baseline(message);
+        }
     }
+}
+
+/// The start-up message for a CPU with the given AVX2 and FMA support, or `None`
+/// when it meets the baseline. The texts equal `error: {CpuBaselineError}` plus a
+/// newline, kept static so the failure path formats nothing.
+#[cfg(any(target_arch = "x86_64", test))]
+#[inline(never)]
+fn baseline_failure_message(avx2: bool, fma: bool) -> Option<&'static str> {
+    match (avx2, fma) {
+        (true, true) => None,
+        (false, true) => Some(
+            "error: this CPU does not support AVX2/FMA, required by this game (missing: avx2)\n",
+        ),
+        (true, false) => Some(
+            "error: this CPU does not support AVX2/FMA, required by this game (missing: fma)\n",
+        ),
+        (false, false) => Some(
+            "error: this CPU does not support AVX2/FMA, required by this game \
+             (missing: avx2, fma)\n",
+        ),
+    }
+}
+
+/// Write `message` to stderr in one call and exit with [`CPU_BASELINE_EXIT_CODE`].
+#[cfg(target_arch = "x86_64")]
+#[cold]
+#[inline(never)]
+fn exit_cpu_baseline(message: &'static str) -> ! {
+    use std::io::Write;
+    // Nothing useful can be done if stderr is closed; exit with the status anyway.
+    let _ = std::io::stderr().write_all(message.as_bytes());
+    std::process::exit(CPU_BASELINE_EXIT_CODE);
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -120,6 +167,7 @@ mod cpuid {
     }
 
     impl HostFeatures {
+        #[inline(never)]
         pub(super) fn read() -> Self {
             let max_leaf = __cpuid(0).eax;
             let leaf1 = __cpuid(1).ecx;
@@ -133,6 +181,14 @@ mod cpuid {
                 avx2: avx_usable && leaf7 & LEAF7_EBX_AVX2 != 0,
                 fma: avx_usable && leaf1 & LEAF1_ECX_FMA != 0,
             }
+        }
+
+        pub(super) fn avx2(&self) -> bool {
+            self.avx2
+        }
+
+        pub(super) fn fma(&self) -> bool {
+            self.fma
         }
 
         pub(super) fn has(&self, feature: &str) -> bool {
@@ -197,6 +253,26 @@ mod tests {
             true
         });
         assert_eq!(*seen.borrow(), REQUIRED_X86_FEATURES);
+    }
+
+    /// The static start-up messages must match `error: {CpuBaselineError}` for every
+    /// combination, so `require_cpu_baseline` and `check_cpu_baseline` agree.
+    #[test]
+    fn static_failure_messages_match_the_error_display() {
+        for (avx2, fma) in [(true, true), (false, true), (true, false), (false, false)] {
+            let expected = check_cpu_baseline_with(|feature| match feature {
+                "avx2" => avx2,
+                "fma" => fma,
+                _ => false,
+            })
+            .err()
+            .map(|error| format!("error: {error}\n"));
+            assert_eq!(
+                baseline_failure_message(avx2, fma).map(str::to_owned),
+                expected,
+                "avx2 {avx2}, fma {fma}"
+            );
+        }
     }
 
     /// The machine running the tests executes x86-64-v3 code already, so its CPUID

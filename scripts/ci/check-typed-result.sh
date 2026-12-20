@@ -5,7 +5,10 @@
 # `anyhow::Result` to `Result<T, engine_core::Error>` ahead of the v0.2.0 contract step
 # (std-errors-core in docs/plans/engine-roadmap.md). It is a cfg passed through
 # RUSTFLAGS, not a Cargo feature, so `--all-features` cannot flip the alias for
-# unmigrated crates. RUSTFLAGS comes from scripts/ci/rustflags.sh, which keeps any
+# unmigrated crates. `-D warnings` rides in the same RUSTFLAGS, because no other job
+# compiles with the typed cfg, so a warning that appears only under it would otherwise
+# pass (the lint job's clippy builds without the cfg). RUSTFLAGS comes from
+# scripts/ci/rustflags.sh, which keeps any
 # RUSTFLAGS already set and adds back the x86-64-v3 baseline that a RUSTFLAGS value
 # otherwise drops (docs/platforms.md); the engine-cpu guard test at the end proves it.
 # The script builds into `${CARGO_TARGET_DIR:-target}/typed-result`, because a
@@ -23,7 +26,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.."
 
-RUSTFLAGS="$(bash scripts/ci/rustflags.sh --cfg engine_typed_result)"
+RUSTFLAGS="$(bash scripts/ci/rustflags.sh -D warnings --cfg engine_typed_result)"
 export RUSTFLAGS
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}/typed-result"
 
