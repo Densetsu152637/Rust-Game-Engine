@@ -44,20 +44,25 @@ validation, asset loaders); each area crate holds its runtime half (ECS systems,
 services, extraction). `engine-project` stays the top crate and re-exports
 every moved module at its old path, so `engine_project::<module>::<item>` and
 `engine::project` paths do not change. A module split between the core and an area
-crate keeps one path: the area crate's module re-exports its core half by name (no
-glob re-exports over modules that share names), and the compile-only test
+crate keeps one path: the area crate's module re-exports its core half by name, and
+`scripts/ci/check-project-layers.sh` rejects glob re-exports from another project
+crate, so no local item can shadow a re-exported one. The compile-only test
 `crates/engine-project/tests/public_paths.rs` names every item path used outside the
-crate.
+crate, so a dropped path fails the test run. Area crates never name `Runtime`: area code
+that needs live runtime state takes the kernel's `RuntimeHost` trait, and the functions
+that build a `Runtime` (`simulation::physics::query_scene` and `debug_scene`,
+`world::water::sample_scene`) live in local `simulation` and `world` modules of the top
+crate at their old paths.
 
 | Crate | Responsibility | Depends on (project crates) |
 | --- | --- | --- |
-| `engine-project-core` | Project errors and diagnostics, `schema` (`Project`, `Scene`, load and validation), component catalog, content, persistence, input, events, the scheduled-event data (`ScheduledEvent`, `EventSchedule`), transforms, render component data, the runtime kernel (`AuthoredId`, `EntityLookup`, `ProjectResource`, `WorldOrigin`, spawning), prefab expansion (`prefab_entities`) and every area's document half; thread affinity (`threading`, from `crates/engine-project/src/threading.rs`) | none |
+| `engine-project-core` | Project errors and diagnostics, `schema` (`Project`, `Scene`, load and validation), component catalog, content, persistence, input, events, the scheduled-event data (`ScheduledEvent`, `EventSchedule`), transforms, render component data, the runtime kernel (`AuthoredId`, `EntityLookup`, `ProjectResource`, `WorldOrigin`, the `RuntimeHost` trait, spawning), prefab expansion (`prefab_entities`) and every area's document half; thread affinity (`threading`, from `crates/engine-project/src/threading.rs`) | none |
 | `engine-project-ui` | Retained game UI tree, accessibility, captions, remapping UI, localization and world text | core |
 | `engine-project-net` | Authoritative sessions, replicas, delta, lag compensation and voice | core |
 | `engine-project-sim` | Physics, animation, navigation and crowd adapters | core, net |
 | `engine-project-world` | Coordinates, terrain, foliage, water, tilemaps, PCG, streaming and sequencer bindings | core, net, sim |
 | `engine-project-logic` | AI, gameplay abilities and progression, script hosts | core, sim |
-| `engine-project` | `Runtime` (start-up, tick, extraction, scheduled-event enqueueing and `EventTrace`), `SceneDocument`, acoustics, audio, video, XR and ML adapters; re-exports | all of the above |
+| `engine-project` | `Runtime` (start-up, tick, extraction, scheduled-event enqueueing and `EventTrace`), the headless scene runs (`query_scene`, `debug_scene`, `sample_scene`), `SceneDocument`, acoustics, audio, video, XR and ML adapters; re-exports | all of the above |
 
 `Runtime::start` stays in `engine-project` and still builds the task pools through
 `engine_project_core::threading` before the first schedule runs, so the start-up order
