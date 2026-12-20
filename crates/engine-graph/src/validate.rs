@@ -19,7 +19,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 /// How much of the rule set a validation applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Strictness {
+    /// Rules that hold at every moment, including mid-edit.
     Structure,
+    /// Structure plus the rules of a finished graph.
     Complete,
 }
 
@@ -83,6 +85,20 @@ pub fn value_conforms(ty: &PortType, value: &Value) -> bool {
 /// Validates `doc` against `kind`. Output order is deterministic: document
 /// header, variables, metadata, nodes in array order, edges in array order, then
 /// whole-graph rules.
+///
+/// ```
+/// use engine_graph::{
+///     GraphDocument, GraphKind, NodeTypeDef, NodeTypeRegistry, Strictness, codes, validate,
+/// };
+///
+/// let registry = NodeTypeRegistry::new().with(NodeTypeDef::new("start", "flow", "Entry").root());
+/// let kind = GraphKind::new("demo", "Demo", registry).single_root();
+/// let doc = GraphDocument::new("demo");
+/// // An empty document is structurally fine but has no root yet.
+/// assert!(validate(&doc, &kind, Strictness::Structure).is_empty());
+/// let complete = validate(&doc, &kind, Strictness::Complete);
+/// assert_eq!(complete[0].code, codes::ROOT_MISSING);
+/// ```
 pub fn validate(doc: &GraphDocument, kind: &GraphKind, level: Strictness) -> Vec<GraphDiagnostic> {
     let mut sink = Sink::default();
     if doc.version != GRAPH_VERSION {
@@ -642,10 +658,12 @@ fn check_cycles(ports: &NodePorts<'_>, linked: &LinkedEdges<'_>, sink: &mut Sink
         while let Some(node) = queue.pop_front() {
             done.insert(node);
             for next in adjacent.get(node).into_iter().flatten() {
-                let d = degree.get_mut(next).expect("every node has a degree");
-                *d -= 1;
-                if *d == 0 {
-                    queue.push_back(next);
+                // Every edge endpoint got a degree entry in the loop above.
+                if let Some(d) = degree.get_mut(next) {
+                    *d -= 1;
+                    if *d == 0 {
+                        queue.push_back(next);
+                    }
                 }
             }
         }

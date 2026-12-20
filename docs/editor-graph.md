@@ -63,6 +63,7 @@ cause `FileError::Conflict` and leave the session dirty. Existing file permissio
 are retained; read-only files are rejected. The temporary file is created in the
 same directory, written and synchronized before atomic publication. New targets
 use no-clobber publication. A failed save does not advance the saved baseline.
+`FileError` is `#[non_exhaustive]`, so a host `match` on it needs a wildcard arm.
 
 As with the MCP graph tool, the final recheck narrows the race window; it is not a
 cross-process compare-and-swap or a filesystem sandbox against a hostile process

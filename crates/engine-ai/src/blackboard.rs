@@ -84,7 +84,8 @@ impl BbValue {
                 }
                 Some(Self::Vec3(out))
             }
-            PortType::Flow | PortType::Any | PortType::Custom(_) => None,
+            // Flow, Any, Custom and types added later hold no blackboard value.
+            _ => None,
         }
     }
 

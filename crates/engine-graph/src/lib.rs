@@ -14,6 +14,16 @@
 //! The crate has no engine, ECS or game dependency. A domain compiles a document
 //! that passed full validation into its own executable form. See
 //! `docs/ai-graphs.md`.
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
 pub mod diagnostic;
 pub mod edit;
 pub mod kind;
