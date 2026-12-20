@@ -206,7 +206,7 @@ blocked (reason) | owner-deferred`.
 | std-render-pipeline-passes | pending | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/builtin/mesh.rs`, `src/post/gpu.rs` and their new submodules |  |
 | std-render-pipeline-passes-lighting | pending | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/lighting.rs`, `src/particles/mod.rs` and their new submodules |  |
 | std-render-shaders | pending | std-render-pipeline-passes-lighting | unassigned | `crates/engine-render-pipeline/src/wgsl/*.wgsl`, `src/sprite_lighting/*.wgsl`, `src/shader.rs`, inline WGSL in `src/particles/`, shader validation tests |  |
-| std-render-pipeline-lints | pending | std-render-pipeline-frame-moves, std-render-pipeline-passes, std-render-pipeline-passes-lighting, std-render-shaders, std-render-world | unassigned | `crates/engine-render-pipeline/` (docs, panics, `src/lib.rs` deny marker, remaining oversize files such as `atmosphere/`), `crates/engine-world-render/src/lib.rs` (deny marker order) and the world-render `PipelineFeature` impl signatures |  |
+| std-render-pipeline-lints | pending | std-render-pipeline-frame-moves, std-render-pipeline-passes, std-render-pipeline-passes-lighting, std-render-shaders, std-render-world | unassigned | `crates/engine-render-pipeline/` (docs, panics, `src/lib.rs` deny marker, remaining oversize files such as `atmosphere/`), `crates/engine-world-render/src/lib.rs` (deny marker order) |  |
 | std-render-base | pending | std-foundations-core | unassigned | `crates/engine-render/`, `crates/engine-render-wgpu/` | |
 | std-render-rt | pending | std-foundations-core | unassigned | `crates/engine-render-rt/` | |
 | std-render-post-hiz | pending | std-foundations-core | unassigned | `crates/engine-render-post-effects/`, `crates/engine-render-hiz/` | |
@@ -856,7 +856,9 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   `cargo test -p engine-render-pipeline --locked -- --include-ignored --test-threads=1`
   on the RTX 5080 recorded.
 - Outcome: pending.
-- Handoff notes: none.
+- Handoff notes: if this node changes the result type of `PipelineFeature`, it patches
+  the `PipelineFeature` impls in `crates/engine-world-render/` in the same PR, so the
+  workspace keeps compiling.
 
 ## Node std-render-pipeline-frame: frame path split
 
@@ -988,8 +990,7 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   blocked on this chain: that crate lists `missing_docs` last in its step 6 deny line, so
   it carries no migration marker. Once `PipelineFeature` compiles under
   `engine_typed_result`, this node moves `missing_docs` first in
-  `crates/engine-world-render/src/lib.rs`, adjusts the world-render `PipelineFeature`
-  impls if the trait's result type changed, and runs
+  `crates/engine-world-render/src/lib.rs` and runs
   `RUSTFLAGS="-D warnings" bash scripts/ci/check-typed-result.sh`.
 - Acceptance checks: procedure steps 1-6 all pass for `engine-render-pipeline`;
   `cargo test --doc -p engine-render-pipeline --locked`;

@@ -25,8 +25,10 @@
 //!
 //! [`enable`] does both and merges into an existing `PipelineFeatures` resource.
 //!
-//! Failures reach callers as `engine_core::Result`, the error type of the render extension
-//! API; the crate's own failures are [`WorldRenderError`] values inside it.
+//! Failures reach callers as `engine_core::Result`, which is `anyhow::Result` in a default
+//! build and so matches the untyped result of the render extension API
+//! (`engine_render_pipeline::PipelineFeature`) until `std-render-pipeline-errors` types
+//! that trait; the crate's own failures are [`WorldRenderError`] values inside it.
 //
 // Step 6 lints of the per-crate standards procedure (docs/coding-standards.md). This crate
 // is typed-result blocked on `std-render-pipeline-errors` (docs/plans/engine-roadmap.md):
