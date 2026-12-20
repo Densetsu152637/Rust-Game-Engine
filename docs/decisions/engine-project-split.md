@@ -29,11 +29,19 @@ and the import scan below:
     area;
   - in the other direction the areas import the runtime kernel: `ProjectResource`,
     `RuntimeLog`, `AuthoredId`, `EntityLookup` and `OwnedBy` (all in the 59-line
-    `runtime/resources.rs`), `services::find_entity` (50 uses), `walk`, `transforms`,
+    `runtime/resources.rs`), `runtime::spawn` (`world/pcg/generate.rs:164`,
+    `world/streaming/partition.rs:749`), the frame types `Draw`, `DrawSpace` and
+    `DrawState` (`ui_tree/render.rs:11`, `ui_tree/world_panel.rs:19`),
+    `services::find_entity` (50 uses), `walk`, `transforms`,
     `catalog::register_component` and `events::emit_event(s)`.
 - Edges to `Runtime` itself, which stays in the top crate, so an area crate below it
-  cannot name it (a non-comment `\bRuntime\b` scan of every area's files finds these
-  three files and no others):
+  cannot name it. The type-and-path `Runtime` scan of Decision phase 1 finds four area
+  files, `networking/mod.rs`, `networking/settings.rs`,
+  `simulation/physics/request.rs` and `world/water/request.rs`, and no others, plus one
+  core file, `scheduled_events.rs` (core-to-top edges below). A plain `\bRuntime\b` match is
+  not usable: it also hits error strings (`catalog.rs:327`, `:450`,
+  `simulation/skinning.rs:157`, `:249`, `:252`) and the enum variant `PcgMode::Runtime`
+  (`world/pcg/component.rs:21`, `:54`, `world/pcg/generate.rs:93`, `:96`). The edges:
   - `networking/mod.rs`: the public `attach_server`, `attach_client`,
     `attach_endpoint_server` and `attach_endpoint_client` take `&mut Runtime`, and the
     private `collect_templates`, `check_attachable`, `attach` and `attach_lane` read
@@ -50,7 +58,38 @@ and the import scan below:
   core, calls `networking::is_attached` to refuse a scene change while a session is
   attached. Its only caller is `Runtime::prepare_transition` (`runtime/scene.rs:123`)
   in the top crate; `ep/tests/networking.rs:366` checks the
-  `runtime.scene.network_attached` error.
+  `runtime.scene.network_attached` error. The same function also reads the
+  `ScriptRegistry` resource (next bullet).
+- Core-to-top edges (a `crate::runtime`, `crate::<top module>` and type-and-path
+  `Runtime` scan of every core file; the kernel items are the core row of the
+  target-crate table):
+  - `services` -> `runtime::ScriptRegistry` (`services.rs:5-6`, read in
+    `prepare_scene` at `:195`). `ScriptRegistry`, `ScriptFactory` and `NativeScript`
+    (`runtime/scripts.rs:55-78`) and the public `register_script` and `spawn_owned`,
+    which use only them, `OwnedBy` and `engine_core::EngineApp`, share the file with the
+    top crate's `ActiveScript`, `invoke_owned`, `despawn_owned`, `destroy_script` and
+    `impl Runtime` (`:13-52`, `:101-193`). seams-kernel moves the five kernel items to
+    a kernel-only file.
+  - `rendering3d` -> `runtime::RenderFrame` (`rendering3d.rs:5`, a field of
+    `SceneRenderFrame` at `:1566`). `RenderFrame` and the types `Draw` holds
+    (`DrawSpace`, `DrawState`, `BlendMode`, `DrawMotion` and `snap_to_pixels`,
+    `runtime/render.rs:1-83`) share the file with the private `Content` and an
+    `impl Runtime`; seams-kernel moves them to a kernel-only file. Likewise `spawn`,
+    the `apply_components` it calls and `collision_from_scene`
+    (`runtime/scene.rs:293-418`, which name only core types) share `scene.rs` with
+    `RuntimeSnapshot` and `impl Runtime`, and move to a kernel-only file.
+  - `scheduled_events` -> `Runtime`: two `impl Runtime` blocks (`:117`, `:196`) and
+    `EventTrace::capture(&Runtime)` (`:161`); seams-kernel moves them to the top
+    crate's `runtime/scheduled.rs`.
+  - Document-half edges: `catalog` -> `video::{descriptor, VIDEO_PLAYER_COMPONENT,
+    VideoPlayerComponent}`, `xr::{descriptor, XR_SETTINGS_COMPONENT, XrSettings}` and
+    `acoustics::{descriptors, validate_component}` (`catalog.rs:53-115`);
+    `schema/project.rs` -> `acoustics::{validate_scene, validate_document,
+    MAX_BAKED_DOCUMENT_BYTES}` (`:305`, `:349-350`); and, into an area,
+    `schema/model.rs:33` -> `scripting::ScriptFunctionDecl` (the `Project` field
+    `script_functions`; `scripting/functions.rs` also holds runtime code over
+    `ScriptState`). These are document halves: seams-docs-world moves the `acoustics`
+    one and seams-docs-ui the `video`, `xr` and `scripting` ones to the core layer.
 - Area-to-area imports (a `crate::<area>` scan of each area's files): `simulation` ->
   `networking`, `graphs`, `world`; `world` -> `simulation`, `sequencer`, `document`;
   `sequencer` -> `networking`, `simulation`, `world`; `ai` -> `gameplay`, `simulation`,
@@ -203,13 +242,38 @@ counted lines (appendix):
 1. Seams, inside the current crate: make the target layering true before any crate
    exists. Every area's document half imports only core-layer modules; the runtime
    kernel imports nothing above it. A new `scripts/ci/check-project-layers.sh`
-   (a `grep` allowlist of `crate::<module>` edges per layer, plus a non-comment
-   `\bRuntime\b` match in area and core files) enforces it in CI; the allowlist has no
-   `simulation` -> `world`, area -> `document`, area -> `runtime` (outside the kernel
-   files), area -> `Runtime` or `services` -> `networking` edge, so it rejects every
-   edge in Context that crosses a layer. Until each is moved,
+   (a `grep` allowlist of `crate::<module>` edges per layer, each `use` statement
+   joined onto one line first, plus a `Runtime` type-and-path match in area and core
+   files) enforces it in CI. A `crate::runtime::` import from an area or core file is
+   allowed only for a kernel item name (the core row of the target-crate table). The
+   `Runtime` match strips `//` comments and matches only type and path positions, so
+   error strings and the `PcgMode::Runtime` variant do not trip it (an import that is
+   never used in one of these positions already fails clippy's `-D warnings`):
+
+   ```sh
+   p='(crate::|runtime::|[&(<{,][[:space:]]*|&mut[[:space:]]+|impl[[:space:]]+|for[[:space:]]+|->[[:space:]]*|:[[:space:]]+)Runtime\b|\bRuntime::'
+   for f in $(find <core and area paths> -name '*.rs'); do
+     sed -E 's://.*$::' "$f" | grep -nE "$p" | sed "s|^|$f:|"
+   done
+   ```
+
+   On `d873830` it finds exactly the four area files and one core file named in
+   Context. The allowlist has no `simulation` -> `world`, area -> `document`, area or
+   core -> `runtime` (other than kernel items), area or core -> `Runtime`, core ->
+   area or top module, or `services` -> `networking` edge, so it rejects every edge in
+   Context that crosses a layer. Until each is moved,
    `std-project-split-seams-kernel` lists it as a named known violation, and the node that removes it deletes the entry, after
    which any such import fails CI:
+   - `services` -> `runtime::ScriptRegistry`, `rendering3d` -> `runtime::RenderFrame`,
+     `ui_tree` -> `runtime::DrawState` and `scheduled_events` -> `Runtime`: none needs
+     an entry, because seams-kernel moves the kernel items of `runtime/scripts.rs`,
+     `runtime/render.rs` and `runtime/scene.rs` into kernel-only files
+     (`runtime/{script_registry,frame,spawn}.rs`, re-exported from `runtime/mod.rs`, so
+     no import path changes) and the `impl Runtime` blocks out of `scheduled_events.rs`
+     in the change that adds the script.
+   - Core document edges (`schema`, `catalog` and `graphs` into area and top modules,
+     Context): listed per importing file; seams-docs-world and seams-docs-ui move each
+     document half to the core layer and delete its entries.
    - `simulation` -> `world::coordinates::WorldOrigin`: seams-kernel moves the resource
      to the kernel.
    - `services` -> `networking::is_attached`: seams-kernel moves the attached check out
@@ -263,7 +327,7 @@ counted lines (appendix):
    (Decision phase 1), so `engine_project::simulation::physics::query_scene` and
    `engine_project::world::water::sample_scene` keep their paths.
    A compile-only test, `ep/tests/public_paths.rs` (added by
-   `std-project-split-seams-kernel`), names every `engine_project::` item path that
+   `std-project-split-seams-paths`), names every `engine_project::` item path that
    code outside the crate uses (the 64 first-level names and their item paths from the
    import scan in Measurements, as `use engine_project::<path> as _;` lines), plus the
    public functions that take or build a `Runtime`, which this split moves or retypes
@@ -315,13 +379,13 @@ Target crates (sizes are current `src` lines of the modules they take):
 
 | Crate | Takes | Lines | Depends on (project crates) |
 | --- | --- | --- | --- |
-| `engine-project-core` | `lib.rs` errors, `schema/`, `catalog`, `content`, `content_roots`, `persistence`, `threading`, `input`, `events`, the `scheduled_events` data (`ScheduledEvent`, `EventSchedule` and their loading; the `impl Runtime` blocks and `EventTrace` stay in the top crate), `transforms`, `walk`, `services`, `ui` (modal UI model), `gameplay2d`, `graphs`, `model_import`, render component data (`rendering3d`, `lights`, `post`, `raytracing`, `indirect`, `particles`, `lighting2d`), the runtime kernel (`runtime/resources.rs` with the `RuntimeHost` trait, `spawn`, `collision_from_scene`, the `Draw`/`DrawSpace` frame types, `WorldOrigin`), `prefab_entities`, every area's document half | about 20,500 | none |
+| `engine-project-core` | `lib.rs` errors, `schema/`, `catalog`, `content`, `content_roots`, `persistence`, `threading`, `input`, `events`, the `scheduled_events` data (`ScheduledEvent`, `EventSchedule` and their loading; the `impl Runtime` blocks and `EventTrace` stay in the top crate), `transforms`, `walk`, `services`, `ui` (modal UI model), `gameplay2d`, `graphs`, `model_import`, render component data (`rendering3d`, `lights`, `post`, `raytracing`, `indirect`, `particles`, `lighting2d`), the runtime kernel (`runtime/resources.rs` with the `RuntimeHost` trait; `spawn`, `apply_components` and `collision_from_scene` from `runtime/scene.rs`; the frame types `RenderFrame`, `Draw`, `DrawSpace`, `DrawState`, `BlendMode`, `DrawMotion` and `snap_to_pixels` from `runtime/render.rs`; `NativeScript`, `ScriptFactory`, `ScriptRegistry`, `register_script` and `spawn_owned` from `runtime/scripts.rs`; `WorldOrigin`), `prefab_entities`, every area's document half | about 20,500 | none |
 | `engine-project-ui` | `ui_tree/`, `accessibility`, `captions/`, `remap_ui`, `localization/`, `world_text` runtime halves | about 21,300 | core |
 | `engine-project-net` | `networking/` runtime half (written against `RuntimeHost`, Decision phase 1) | about 3,600 | core |
 | `engine-project-sim` | `simulation/` runtime half, without `query_scene`, `debug_scene` and `simulate` | about 13,650 | core, net |
 | `engine-project-world` | `world/`, `sequencer`, `sequencer/` runtime halves, without the `Runtime` run of `sample_scene` | about 8,250 | core, net, sim |
 | `engine-project-logic` | `ai/`, `gameplay/`, `scripting/` runtime halves | about 8,400 | core, sim |
-| `engine-project` | `runtime/` (without the kernel; with the new `runtime/scheduled.rs`: `EventTrace` and the `Runtime::enqueue_scheduled_events` and `delivered_events` impls from `scheduled_events.rs`; the new `runtime/host.rs`: `impl RuntimeHost for Runtime`), local `simulation/` and `world/` modules (by-name re-exports plus `simulation::physics::{query_scene, debug_scene}` and `world::water::sample_scene`, Decision phase 2), `document`, `acoustics` runtime half, `audio`, `video`, `xr`, `ml`, `host_service`; re-exports | about 8,100 | all of the above |
+| `engine-project` | `runtime/` (without the kernel: `scene.rs` keeps `RuntimeSnapshot` and its `impl Runtime`, `render.rs` the private `Content` and its `impl Runtime`, `scripts.rs` `ActiveScript`, `invoke_owned`, `despawn_owned`, `destroy_script` and its `impl Runtime`; with the new `runtime/scheduled.rs`: `EventTrace` and the `Runtime::enqueue_scheduled_events` and `delivered_events` impls from `scheduled_events.rs`; the new `runtime/host.rs`: `impl RuntimeHost for Runtime`), local `simulation/` and `world/` modules (by-name re-exports plus `simulation::physics::{query_scene, debug_scene}` and `world::water::sample_scene`, Decision phase 2), `document`, `acoustics` runtime half, `audio`, `video`, `xr`, `ml`, `host_service`; re-exports | about 8,100 | all of the above |
 
 Document halves are estimated at about 6,900 lines (the `component.rs`, descriptor,
 `validate_*` and loader code of the areas); the seams nodes fix the exact cut.
@@ -390,7 +454,7 @@ the new `crates/engine-project-{core,ui,net,sim,world,logic}`.
 
 Every node keeps `cargo test --workspace --locked`, `cargo check --workspace`,
 `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh`
-green and changes no public `engine_project::` path; from `std-project-split-seams-kernel`
+green and changes no public `engine_project::` path; from `std-project-split-seams-paths`
 on, `cargo test` includes the `ep/tests/public_paths.rs` compile test of every
 downstream item path, which nodes extend but never shrink. Each extraction node's
 acceptance also checks the phase-2 re-export rule: every module split between the core
@@ -402,9 +466,10 @@ crate's size nodes.
 
 | ID | Owned paths | Depends on | Size |
 | --- | --- | --- | --- |
-| `std-project-split-seams-kernel` | `ep/src/runtime/{resources,scene,render}.rs`, `ep/src/runtime/scheduled.rs` (new: `EventTrace` and the two `impl Runtime` blocks moved out of `scheduled_events.rs`), `scheduled_events.rs`, `world/coordinates/mod.rs` (`WorldOrigin` moved to the kernel, re-exported here), `simulation/navigation.rs` (its import), `services.rs` and `runtime/scene.rs` (the network-attached check moved to `Runtime::prepare_transition`), `ep/src/runtime/host.rs` (new: `impl RuntimeHost for Runtime`), `networking/mod.rs` and `networking/settings.rs` (the `attach_*` functions, their helpers and `from_runtime` retyped to `RuntimeHost`), `transforms.rs`, `input/`, `events.rs`, kernel `use` lines in area files, `ep/tests/public_paths.rs` (new, compile-only test of every downstream item path), `scripts/ci/check-project-layers.sh` (new), one step in `.github/workflows/ci.yml` | the placeholder's edges: `std-project-split-decision`, `std-foundations-core`, `std-foundations-graph`, `acoustics-cathedral`, `thread-affinity` | 1,470 |
+| `std-project-split-seams-paths` | `ep/tests/public_paths.rs` (new, compile-only test of every downstream item path, Decision phase 2) | the placeholder's edges: `std-project-split-decision`, `std-foundations-core`, `std-foundations-graph`, `acoustics-cathedral`, `thread-affinity` | 650 |
+| `std-project-split-seams-kernel` | `ep/src/runtime/{resources,scene,render,scripts,mod}.rs` and the new kernel-only `ep/src/runtime/{spawn,frame,script_registry}.rs` (`spawn`, `apply_components` and `collision_from_scene` out of `scene.rs`; the frame types out of `render.rs`; `NativeScript`, `ScriptFactory`, `ScriptRegistry`, `register_script` and `spawn_owned` out of `scripts.rs`, which keeps `ActiveScript`, `invoke_owned`, `despawn_owned`, `destroy_script` and `impl Runtime`; `mod.rs` re-exports them at the same paths), `ep/src/runtime/scheduled.rs` (new: `EventTrace` and the two `impl Runtime` blocks moved out of `scheduled_events.rs`), `scheduled_events.rs`, `world/coordinates/mod.rs` (`WorldOrigin` moved to the kernel, re-exported here), `simulation/navigation.rs` (its import), `services.rs` and `runtime/scene.rs` (the network-attached check moved to `Runtime::prepare_transition`), `ep/src/runtime/host.rs` (new: `impl RuntimeHost for Runtime`), `networking/mod.rs` and `networking/settings.rs` (the `attach_*` functions, their helpers and `from_runtime` retyped to `RuntimeHost`), `transforms.rs`, `input/`, `events.rs`, kernel `use` lines in area files, `scripts/ci/check-project-layers.sh` (new), one step in `.github/workflows/ci.yml` | seams-paths | 1,370 |
 | `std-project-split-seams-docs-world` | document halves of `ep/src/{world,simulation,networking}/` and `acoustics.rs`, callers in `schema/project.rs`, `catalog.rs`, `graphs.rs`, `document.rs`, the layer script | seams-kernel | 1,400 |
-| `std-project-split-seams-docs-ui` | document halves of `ep/src/{ui_tree,captions,sequencer,ai,gameplay,scripting,localization}/`, `accessibility.rs`, `video.rs`, `xr.rs`, `world_text.rs`, `lighting2d.rs`, same callers; `prefab_entities` and `simulation::remap_animation_bindings` moved out of `document.rs` and `simulation/mod.rs` into the core layer, and the call in `world/pcg/generate.rs`; the layer script | seams-docs-world | 1,400 |
+| `std-project-split-seams-docs-ui` | document halves of `ep/src/{ui_tree,captions,sequencer,ai,gameplay,scripting,localization}/`, `accessibility.rs`, `video.rs`, `xr.rs`, `world_text.rs`, `lighting2d.rs`, same callers and `schema/model.rs` (`ScriptFunctionDecl`); `prefab_entities` and `simulation::remap_animation_bindings` moved out of `document.rs` and `simulation/mod.rs` into the core layer, and the call in `world/pcg/generate.rs`; the layer script | seams-docs-world | 1,400 |
 | `std-project-split-core` | `epc/` (new, `git mv` of the core layer), `ep/src/lib.rs` and `ep/Cargo.toml` (re-exports), `Cargo.toml` `[workspace] members`, the layer script, `ep/tests/public_paths.rs` (add-only) | seams-docs-ui | 1,300 |
 | `std-project-split-ui` | `epu/` (new), `ep/src/lib.rs`, `ep/Cargo.toml`, `[workspace] members` | core | 500 |
 | `std-project-split-net` | `epn/` (new), same three files; runs the phase-2 gate (Decision) and records its timings in this record; root stops the chain here if it fails | ui | 400 |
@@ -440,11 +505,22 @@ crate's size nodes.
 | `std-project-split-project-size` | `ep/src/runtime/render3d.rs`, `ep/src/acoustics/collect.rs` | logic | 1,250 |
 | `std-project-split-project-lints` | `ep/src/`, marker; `ep/tests/` grouped into one binary per area (below) | project-size, and the six other lints nodes (they move or edit `ep/tests` files) | 1,300 |
 
-37 nodes, about 41,200 counted lines (seams 4,270, extraction 4,250, size 23,550,
+38 nodes, about 41,800 counted lines (seams 4,820, extraction 4,250, size 23,550,
 lints and mixed 9,150; summed from the table), above the placeholder's 15,000 guess because the Assumptions
 count every split move twice. The extraction chain is serial (all six write `ep/src/lib.rs`,
 `ep/Cargo.toml` and `[workspace] members`); after each extraction its crate's size
 nodes run in parallel with the rest of the chain.
+
+The seams-kernel work was one node of about 1,470 lines before the script-registry and
+frame-type edges (Context) were found, and splitting the kernel items into kernel-only
+files would take it to about 2,000, over the 1,500 cap, so the public-path test is its
+own node first. `std-project-split-seams-paths`: about 600 distinct downstream item
+paths (a brace-expanding rerun of the Measurements import scan) at one `use` line each,
+plus the `Runtime` functions and the `from_runtime` call, about 650 lines.
+`std-project-split-seams-kernel`: the former 1,470 less those 650, plus the three
+kernel-only files (`runtime/scripts.rs` about 55 lines, the `render.rs` frame types 83,
+the `scene.rs` spawn block 126, each counted twice as a move) and their `mod.rs`
+re-exports and imports, about 550, so about 1,370.
 
 Terminal nodes for rewiring dependents: `std-project-split-project-lints` owns
 `runtime/` (`render-pipelining-thread`'s `runtime/retained.rs`, the
