@@ -267,7 +267,7 @@ mod tests {
         let on = run(&mut rule, 11, 3, 0.5, 6.0);
         assert_eq!(on, vec![(12, Profile::Paced, Reason::BackgroundBusy)]);
         // Idle right away: the 5 s off-hold (and dwell) apply.
-        let off = run(&mut rule, 14, 8, 0.05, 5.0);
+        let off = run(&mut rule, 14, 8, 0.01, 5.0);
         assert_eq!(off, vec![(18, Profile::Throughput, Reason::BackgroundIdle)]);
         assert_eq!(rule.switches(), 2);
     }
@@ -277,8 +277,8 @@ mod tests {
         let mut rule = Rule::new(config(false));
         run(&mut rule, 1, 10, 0.5, 6.0);
         assert_eq!(rule.profile(), Profile::Paced);
-        // 0.2 is under the on-threshold but above the off-threshold: stay paced.
-        assert!(run(&mut rule, 11, 30, 0.2, 6.0).is_empty());
+        // 0.1 is under the on-threshold but above the off-threshold: stay paced.
+        assert!(run(&mut rule, 11, 30, 0.1, 6.0).is_empty());
         assert_eq!(rule.profile(), Profile::Paced);
     }
 
@@ -325,7 +325,7 @@ mod tests {
         // Within the 10% tolerance: stays.
         assert!(run(&mut rule, 11, 20, 0.95, 6.4).is_empty());
         // Busy but no longer saturated for 5 s: back to paced, not throughput.
-        let eased = run(&mut rule, 31, 6, 0.5, 6.0);
+        let eased = run(&mut rule, 31, 6, 0.3, 6.0);
         assert_eq!(
             eased,
             vec![(35, Profile::Paced, Reason::BackgroundUnsaturated)]

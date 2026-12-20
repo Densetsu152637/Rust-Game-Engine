@@ -10,7 +10,8 @@
 //!
 //! Every frame calls `engine_cpu::frame_tick`, so adaptive `auto` sees the load
 //! change. Each phase reports its frame mean and 1% low, background tasks finished,
-//! cadence misses, and the profile, switch count and parked workers at its end.
+//! cadence misses, and the profile, switch count, parked workers and last background
+//! utilization sample at its end.
 //! `ENGINE_CPU_BENCH_FRAMES`, when set, caps the frames of a phase (a smoke run).
 //!
 //! Modes (`ENGINE_CPU_BENCH_PHASED_MODES`, comma-separated, default
@@ -64,12 +65,14 @@ struct Phase {
     profile: String,
     switches: String,
     parked: String,
+    /// The controller's last background-utilization sample.
+    utilization: String,
 }
 
 impl Phase {
     fn line(&self) -> String {
         format!(
-            "PHASE|{}|{}|{}|{}|{:.3}|{:.3}|{}|{}|{}|{}|{}|{}",
+            "PHASE|{}|{}|{}|{}|{:.3}|{:.3}|{}|{}|{}|{}|{}|{}|{}",
             self.label,
             self.index,
             self.kind,
@@ -81,7 +84,8 @@ impl Phase {
             self.ticks,
             self.profile,
             self.switches,
-            self.parked
+            self.parked,
+            self.utilization
         )
     }
 
@@ -102,6 +106,7 @@ impl Phase {
             profile: f[9].to_owned(),
             switches: f[10].to_owned(),
             parked: f[11].to_owned(),
+            utilization: f[12].to_owned(),
         }
     }
 }
@@ -203,6 +208,7 @@ fn phased_child() {
             profile: status.map_or_else(|| "-".to_owned(), |s| s.profile.to_string()),
             switches: status.map_or_else(|| "-".to_owned(), |s| s.switches.to_string()),
             parked: status.map_or_else(|| "-".to_owned(), |s| s.parked.to_string()),
+            utilization: status.map_or_else(|| "-".to_owned(), |s| format!("{:.2}", s.background)),
         };
         println!("{}", phase.line());
     }
@@ -281,15 +287,15 @@ fn bench_phased() {
     let units_per_ms = calibrate();
     println!("calibration: {units_per_ms} work units per ms; {reps} repetitions");
     println!(
-        "\n| rep | label | phase | kind | frames | mean ms | 1% low ms | background tasks | missed/ticks | profile at end | switches | parked |"
+        "\n| rep | label | phase | kind | frames | mean ms | 1% low ms | background tasks | missed/ticks | profile at end | switches | parked | background utilization |"
     );
-    println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    println!("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
     let mut all = Vec::new();
     for rep in 1..=reps {
         for label in &labels {
             for phase in run_child(&exe, label, units_per_ms) {
                 println!(
-                    "| {rep} | {} | {} | {} | {} | {:.3} | {:.3} | {} | {}/{} | {} | {} | {} |",
+                    "| {rep} | {} | {} | {} | {} | {:.3} | {:.3} | {} | {}/{} | {} | {} | {} | {} |",
                     phase.label,
                     phase.index,
                     phase.kind,
@@ -301,7 +307,8 @@ fn bench_phased() {
                     phase.ticks,
                     phase.profile,
                     phase.switches,
-                    phase.parked
+                    phase.parked,
+                    phase.utilization
                 );
                 all.push(phase);
             }

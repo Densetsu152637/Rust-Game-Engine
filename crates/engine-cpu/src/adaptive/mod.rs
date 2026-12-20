@@ -84,14 +84,14 @@ impl Default for AdaptiveConfig {
     fn default() -> Self {
         Self {
             sample_period: Duration::from_secs(1),
-            on_threshold: 0.30,
+            on_threshold: 0.15,
             on_hold: Duration::from_secs(2),
-            off_threshold: 0.10,
+            off_threshold: 0.05,
             off_hold: Duration::from_secs(5),
             min_dwell: Duration::from_secs(5),
-            deep_threshold: 0.85,
+            deep_threshold: 0.70,
             deep_hold: Duration::from_secs(3),
-            deep_off_threshold: 0.60,
+            deep_off_threshold: 0.45,
             deep_off_hold: Duration::from_secs(5),
             deep_tolerance: 0.10,
             deep_cooldown: Duration::from_secs(60),
