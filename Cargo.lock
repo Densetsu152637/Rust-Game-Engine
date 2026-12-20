@@ -1937,6 +1937,7 @@ version = "0.1.0"
 dependencies = [
  "rapier2d",
  "rapier3d",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2267,6 +2268,7 @@ name = "engine-xpbd"
 version = "0.1.0"
 dependencies = [
  "glam 0.34.1",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

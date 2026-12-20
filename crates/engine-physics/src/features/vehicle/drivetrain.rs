@@ -2,8 +2,9 @@
 //! Pure maths, no Rapier types.
 use crate::{Error, Result};
 
-/// Most torque curve samples and forward gears accepted.
+/// Most torque curve samples accepted.
 pub const MAX_TORQUE_SAMPLES: usize = 64;
+/// Most forward gears accepted.
 pub const MAX_GEARS: usize = 12;
 /// Radians per second to revolutions per minute.
 pub const RAD_S_TO_RPM: f32 = 60. / std::f32::consts::TAU;
@@ -14,6 +15,7 @@ pub struct EngineDesc {
     /// `(rpm, torque in N m)` samples at full throttle, strictly ascending in rpm (at least 2).
     /// Torque is interpolated linearly and held flat outside the sampled range.
     pub torque_curve: Vec<[f32; 2]>,
+    /// Lowest engine speed in rpm (`100..=20_000`, below `max_rpm`).
     pub idle_rpm: f32,
     /// Rev limiter: torque ramps to zero over the last 3% below this speed.
     pub max_rpm: f32,
@@ -37,6 +39,11 @@ impl Default for EngineDesc {
     }
 }
 impl EngineDesc {
+    /// Checks every field against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when the torque curve or a speed limit is out of range.
     pub fn validate(self) -> Result<Self> {
         let curve_ok = (2..=MAX_TORQUE_SAMPLES).contains(&self.torque_curve.len())
             && self.torque_curve.iter().all(|s| {
@@ -52,7 +59,7 @@ impl EngineDesc {
             && self.idle_rpm < self.max_rpm
             && (0. ..=1e5).contains(&self.engine_brake);
         if !ok {
-            return Err(Error("invalid engine settings"));
+            return Err(Error::Invalid("invalid engine settings"));
         }
         Ok(self)
     }
@@ -98,6 +105,7 @@ pub struct GearboxDesc {
     pub final_drive: f32,
     /// Mechanical efficiency of the whole driveline (`0.1..=1`).
     pub efficiency: f32,
+    /// Automatic or manual shifting.
     pub mode: GearboxMode,
     /// Automatic: shift up at or above this rpm.
     pub up_shift_rpm: f32,
@@ -121,6 +129,11 @@ impl Default for GearboxDesc {
     }
 }
 impl GearboxDesc {
+    /// Checks every field against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a ratio, the efficiency or a shift setting is out of range.
     pub fn validate(self) -> Result<Self> {
         let ratio = |r: f32| r.is_finite() && (0.1..=30.).contains(&r);
         let ok = (1..=MAX_GEARS).contains(&self.forward.len())
@@ -137,7 +150,7 @@ impl GearboxDesc {
             && self.shift_time.is_finite()
             && (0. ..=5.).contains(&self.shift_time);
         if !ok {
-            return Err(Error("invalid gearbox settings"));
+            return Err(Error::Invalid("invalid gearbox settings"));
         }
         Ok(self)
     }
@@ -156,6 +169,7 @@ impl GearboxDesc {
                 .map_or(0., |r| r * self.final_drive),
         }
     }
+    /// Whether `gear` exists: `-1` (reverse), `0` (neutral) or `1..=top_gear`.
     pub fn valid_gear(&self, gear: i32) -> bool {
         (-1..=self.top_gear()).contains(&gear)
     }
@@ -163,6 +177,7 @@ impl GearboxDesc {
 
 /// How drive torque is split between the driven wheels.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub enum DifferentialDesc {
     /// Equal torque to every driven wheel; the unloaded wheel spins (see the split-mu test).
     #[default]
@@ -181,6 +196,11 @@ pub enum DifferentialDesc {
     },
 }
 impl DifferentialDesc {
+    /// Checks every field against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a limited-slip setting is out of range.
     pub fn validate(self) -> Result<Self> {
         let ok = match self {
             Self::LimitedSlip {
@@ -193,7 +213,7 @@ impl DifferentialDesc {
             _ => true,
         };
         if !ok {
-            return Err(Error("invalid differential settings"));
+            return Err(Error::Invalid("invalid differential settings"));
         }
         Ok(self)
     }

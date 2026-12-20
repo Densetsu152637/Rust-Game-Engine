@@ -349,6 +349,8 @@ macro_rules! dimension {
                         payload["normal"] = json!(normal);
                         names.push("wall");
                     }
+                    // Event kinds added to engine-physics later have no script event yet.
+                    _ => {}
                 }
                 for name in names {
                     emit(world, feature, name, target, None, payload.clone())?;

@@ -12,6 +12,15 @@
 //! and deriving velocities from the position change. Iteration order is the stable
 //! constraint order built at creation and objects are stepped in ascending id order, so
 //! identical inputs give bitwise-identical results on one machine and build.
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 mod cloth;
 mod mesh;
 mod particles;
@@ -60,14 +69,28 @@ pub const MIN_TRIANGLE_AREA: f32 = 1.0e-10;
 /// Smallest accepted rest tetrahedron volume in cubic meters.
 pub const MIN_TET_VOLUME: f32 = 1.0e-12;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Error(pub &'static str);
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.0)
-    }
+/// Why an XPBD call was rejected.
+///
+/// Each variant carries a short static description; [`std::fmt::Display`] prints it
+/// unchanged, so messages stay stable for logs and script error text.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    /// An argument, descriptor, mesh or setting is out of range, non-finite or
+    /// inconsistent.
+    #[error("{0}")]
+    Invalid(&'static str),
+    /// The object or proxy ID is already in use.
+    #[error("{0}")]
+    AlreadyExists(&'static str),
+    /// An object, particle or proxy limit is reached.
+    #[error("{0}")]
+    CapacityExceeded(&'static str),
+    /// The simulation produced non-finite state; the world is left in that state.
+    #[error("{0}")]
+    Diverged(&'static str),
 }
-impl std::error::Error for Error {}
+/// Result of fallible XPBD calls.
 pub type Result<T> = std::result::Result<T, Error>;
 
 pub(crate) fn finite_bounded(v: glam::Vec3, bound: f32) -> bool {
