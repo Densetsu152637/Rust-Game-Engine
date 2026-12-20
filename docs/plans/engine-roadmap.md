@@ -125,7 +125,7 @@ Each goal is true or false; the named check decides it.
 | std-simulation | pending | std-foundations | unassigned | `crates/engine-{physics,xpbd,fluids,destruction,navigation,ai,gameplay,animation,pcg,terrain,foliage,water,tilemap,mesh-lod,ml,sequencer,script}` |
 | std-audio | pending | std-foundations, acoustics-sweep | unassigned | `crates/engine-{audio,acoustics,acoustics-gpu,voice-audio,video}` |
 | std-network-platform | pending | std-foundations | unassigned | `crates/engine-{network,net-nat,net-predict,net-quic,net-replication,net-voice,online,steam,locale,text,assets,streaming,xr,dlss}` |
-| std-errors-contract | pending | std-foundations, std-render, std-desktop-tooling, std-simulation, std-audio, std-network-platform, std-project-split | unassigned | `crates/engine-core/` (alias, re-export, `typed-result` feature, expand bridge), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md` |
+| std-errors-contract | pending | platform-closeout, std-foundations, std-render, std-desktop-tooling, std-simulation, std-audio, std-network-platform, std-project-split | unassigned | `crates/engine-core/` (alias, re-export, `typed-result` feature, expand bridge), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample) |
 | std-perf | pending | std-render, std-project-split | unassigned | `benches/` in `crates/engine-render-pipeline` and in the crate that holds runtime extraction after the split; `Cargo.toml` `[profile.release]` |
 | platform-closeout | pending | steam-packaging, packaging-release | unassigned | `README.md`, `docs/platforms.md`, `docs/building.md`, `docs/steam.md` |
 | macos-signing | blocked (no Apple Developer ID account or signing secrets) | platform-closeout | user (account), then unassigned | `.github/workflows/release.yml`, `crates/engine-tooling/src/packaging/macos.rs`, `docs/desktop-packaging.md`, `docs/steam.md` |
@@ -744,7 +744,7 @@ test is refactored with the crate.
   the template and examples to `engine_core::Error`, and mark the v0.2.0 boundary
   (approved by the user 2026-12-20). This is procedure step 1 for `engine-core` and
   `engine`.
-- Edge notes: consumes the migrated crates from every node that migrates errors:
+- Edge notes: `platform-closeout` (shared `README.md`, whose game-code sample this node updates) lands first; consumes the migrated crates from every node that migrates errors:
   `std-foundations`, `std-render`, `std-desktop-tooling`, `std-simulation`,
   `std-audio`, `std-network-platform` and `std-project-split`; until all are done some
   crate still uses `engine_core::anyhow`.
@@ -752,7 +752,7 @@ test is refactored with the crate.
   nothing; `rg -n "typed-result" crates scripts .github` prints nothing;
   `rg -n "anyhow" templates/game examples --glob '*.rs'` prints nothing; as a final
   guard over every file kind,
-  `bash scripts/ci/check-anyhow-reexport.sh crates templates examples` passes (today
+  `bash scripts/ci/check-anyhow-reexport.sh crates templates examples README.md` passes (today
   it also fails on `crates/engine-core/README.md`, `crates/engine/src/lib.rs` and
   `examples/{desktop-2d,first-project,native-extension,programmable-world}`;
   `templates/` has no match), and
@@ -984,6 +984,7 @@ graph TD
   std-foundations --> std-audio
   acoustics-sweep --> std-audio
   std-foundations --> std-network-platform
+  platform-closeout --> std-errors-contract
   std-foundations --> std-errors-contract
   std-render --> std-errors-contract
   std-desktop-tooling --> std-errors-contract
