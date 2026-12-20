@@ -61,20 +61,29 @@ lines. A large `match` dispatch is a review trigger even under these limits.
   and `AsRef` to `dyn std::error::Error`, `Error::msg` and `Error::new(kind, ..)` for
   ad-hoc messages, and the `engine_core::Context` trait (`.context(..)` and
   `.with_context(..)` on `Result` and `Option`) in place of `anyhow!`, `bail!` and
-  `ensure!`. The bevy prelude's `ContextExt` has methods of the same names; where both
-  are in scope, call `Context::context(value, ..)`.
+  `ensure!`. `engine_core::prelude` exports `Context` and `Error`, and re-exports
+  `Context` as `ContextExt` so it shadows the bevy prelude's `ContextExt` (whose
+  methods have the same names). To use bevy's `ContextExt` for `BevyError`, import
+  `bevy_ecs::error::ContextExt` explicitly.
 - Outbound: `?` from a `Result<T, engine_core::Error>` works into
   `Box<dyn std::error::Error + Send + Sync>`. For `anyhow::Result` or another
   `std::error::Error` sink, call `.map_err(engine_core::IntoStdError::into_std)?`; the
-  `StdErrorAdapter` it returns keeps the whole source chain, and converting it back into
-  `engine_core::Error` returns the original error with its `kind()`.
+  `StdErrorAdapter` it returns keeps the whole source chain. Converting an adapter made
+  from an `engine_core::Error` back into `engine_core::Error` returns the original error
+  with its `kind()`. An error that passed through `anyhow` (every `EngineApp` error in a
+  default build, and `Error::from_anyhow`) comes back as `ErrorKind::External`.
 - `engine_core::Result` is `anyhow::Result` until the v0.2.0 contract step makes it
   `Result<T, engine_core::Error>`; the `engine-core/typed-result` feature switches it
   early, and `scripts/ci/check-typed-result.sh` checks migrated crates under it. Code
   that returns `engine_core::Result` must compile under both aliases: use `?`,
-  `engine_core::Context`, `Error::msg` and `.map_err(IntoStdError::into_std)?`, never
-  `anyhow!` or `bail!`. `scripts/ci/check-anyhow-reexport.sh <paths>` finds remaining
-  users of the `engine_core::anyhow` re-export.
+  `engine_core::Context` and `Error::msg` (as `Err(Error::msg(..))?`: an `.into()` there
+  trips `clippy::useless_conversion` under `typed-result`), never `anyhow!` or `bail!`.
+  A default build converts `engine_core::Error` into `anyhow::Error` for this (an
+  expand-bridge `From` impl). One residual: `Context` cannot apply to a `Result<T,
+  anyhow::Error>` (it would overlap the blanket `From`, E0119), so adding context to an
+  `engine_core::Result` value from another call needs
+  `.map_err(IntoStdError::into_std).context(..)`. `scripts/ci/check-anyhow-reexport.sh
+  <paths>` finds remaining users of the `engine_core::anyhow` re-export.
 - Rejected alternatives: keeping `pub use anyhow::{self, Result}` in `engine-core` (no
   typed errors in library APIs, and game code depends on `anyhow` through the engine),
   and one workspace-wide error enum (couples every crate to every other crate's failure

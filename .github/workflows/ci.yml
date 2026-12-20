@@ -273,8 +273,6 @@ jobs:
             counts/example-programmable-world.count:1 \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # Portable crates and editor logic on Linux. CI does not open the interactive
-  # editor; legacy Win32 controls and their tests remain cfg(windows).
   # Error migration (docs/plans/engine-roadmap.md, std-errors-core): type-checks
   # engine-core and every migrated crate (src/lib.rs carries the standards step 6
   # deny attributes) under the typed engine_core::Result, and guards migrated crates
@@ -293,7 +291,9 @@ jobs:
       - name: Install system packages
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y             ripgrep pkg-config libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev             libx11-dev libxcursor-dev libxi-dev libxrandr-dev libxcb1-dev
+          sudo apt-get install --no-install-recommends -y \
+            ripgrep pkg-config libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev \
+            libx11-dev libxcursor-dev libxi-dev libxrandr-dev libxcb1-dev
       - name: Install pinned Rust toolchain
         run: bash scripts/ci/install-toolchain.sh
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -304,6 +304,8 @@ jobs:
       - name: Typed-result check
         run: bash scripts/ci/check-typed-result.sh
 
+  # Portable crates and editor logic on Linux. CI does not open the interactive
+  # editor; legacy Win32 controls and their tests remain cfg(windows).
   # The apt packages provide the native audio (ALSA), gamepad
   # (udev) and window-system development libraries the desktop crates link.
   linux-tests:

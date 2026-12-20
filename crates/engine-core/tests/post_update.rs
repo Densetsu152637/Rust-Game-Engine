@@ -1,4 +1,4 @@
-use engine_core::{AppState, EngineApp, Error, IntoStdError, Stage};
+use engine_core::{AppState, EngineApp, Error, Stage};
 use engine_ecs::bevy_ecs::prelude::*;
 #[derive(Resource, Default)]
 struct Value(u32);
@@ -24,10 +24,11 @@ fn host_failure_returns_without_extraction_or_render() {
     app.schedule_mut(Stage::Extract)
         .add_systems(|| panic!("extraction must not run"));
     assert!(
-        app.tick_with_post_update(0.02, |_| Err(Error::msg("service failure")
-            .into_std()
-            .into()))
-            .is_err()
+        app.tick_with_post_update(0.02, |_| {
+            Err(Error::msg("service failure"))?;
+            Ok(())
+        })
+        .is_err()
     );
     assert_eq!(app.state(), AppState::Failed);
     let profile = app.profile();

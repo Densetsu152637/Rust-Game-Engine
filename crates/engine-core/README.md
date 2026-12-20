@@ -22,8 +22,11 @@ reexports `bevy_ecs`, `glam`, `anyhow` and `Result` to keep dependency identitie
 consistent across engine and game code.
 
 `engine_core::Error` is the typed engine error: `?` converts any
-`std::error::Error` into it, `engine_core::Context` adds context messages and
-`IntoStdError::into_std` hands it to `anyhow` or `Box<dyn Error>` sinks.
+`std::error::Error` into it, `engine_core::Context` (also in the prelude, where it
+shadows bevy's `ContextExt`) adds context messages and `IntoStdError::into_std` hands
+it to `anyhow` or other `std::error::Error` sinks. Code returning `engine_core::Result`
+uses `?`, `Context` and `Error::msg` under either alias; adding context to another
+call's `engine_core::Result` needs `.map_err(IntoStdError::into_std).context(..)`.
 `engine_core::Result` stays `anyhow::Result` until v0.2.0; the `typed-result` feature
 switches it to `Result<T, engine_core::Error>` early. See the errors section of
 `docs/coding-standards.md`.

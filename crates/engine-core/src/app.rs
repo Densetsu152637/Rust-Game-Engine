@@ -4,8 +4,9 @@ use std::{
     time::Instant,
 };
 
+// Shadows the bevy prelude's `ContextExt` so `.context(..)` resolves to ours.
 use crate::{
-    Context, Error, ErrorKind, Result,
+    Context as ContextExt, Error, ErrorKind, Result,
     error::lift,
     profile::{ProfileSnapshot, Profiler},
 };
@@ -225,8 +226,10 @@ impl EngineApp {
         }
         {
             let mut time = self.world.resource_mut::<Time>();
-            // Fully qualified: the bevy prelude's `ContextExt` also has `context`.
-            time.tick = Context::context(time.tick.checked_add(1), "simulation tick overflow")
+            time.tick = time
+                .tick
+                .checked_add(1)
+                .context("simulation tick overflow")
                 .map_err(lift)?;
             time.dt = dt;
             time.elapsed += f64::from(dt);

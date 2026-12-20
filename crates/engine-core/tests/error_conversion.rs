@@ -166,3 +166,74 @@ fn into_std_call_site_pattern_works_under_the_active_alias() {
     let error = tick_from_anyhow(&mut app).unwrap_err();
     assert_eq!(error.to_string(), "boom");
 }
+
+fn read_config(fail_at: u8) -> engine_core::Result<u32> {
+    if fail_at == 0 {
+        // `?` converts under either alias; `.into()` would trip clippy's
+        // `useless_conversion` under `typed-result`.
+        Err(Error::msg("config disabled"))?;
+    }
+    let spawn: Option<u32> = (fail_at != 1).then_some(3);
+    let spawn = spawn.context("no spawn point")?;
+    let io: std::io::Result<u32> = if fail_at == 2 {
+        Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "config.ron",
+        ))
+    } else {
+        Ok(4)
+    };
+    let size = io.context("reading config")?;
+    let level = if fail_at == 3 { load_level()? } else { 5 };
+    Ok(spawn + size + level)
+}
+
+#[test]
+fn engine_result_code_compiles_under_the_active_alias() {
+    assert_eq!(read_config(9).unwrap(), 12);
+    let messages = [
+        (0, "config disabled"),
+        (1, "no spawn point"),
+        (2, "reading config"),
+        (3, "asset `level.ron` is missing"),
+    ];
+    for (fail_at, message) in messages {
+        let error = read_config(fail_at).unwrap_err();
+        assert_eq!(error.to_string(), message);
+    }
+    let io_error = read_config(2).unwrap_err();
+    let cause = io_error.chain().nth(1).expect("context keeps the io cause");
+    assert!(cause.downcast_ref::<std::io::Error>().is_some());
+}
+
+fn tick_with_context(app: &mut EngineApp) -> engine_core::Result<()> {
+    app.tick(f32::NAN)
+        .map_err(IntoStdError::into_std)
+        .context("ticking the app")?;
+    Ok(())
+}
+
+#[test]
+fn context_on_an_engine_result_goes_through_into_std() {
+    let error = tick_with_context(&mut EngineApp::new()).unwrap_err();
+    assert_eq!(error.to_string(), "ticking the app");
+    assert!(format!("{error:#}").contains("dt must be finite"));
+}
+
+mod through_the_prelude {
+    use engine_core::prelude::*;
+
+    fn context_resolves() -> Result<u32, Error> {
+        let parsed: std::result::Result<u32, std::num::ParseIntError> = "x".parse();
+        let from_option = Some(1).context("missing")?;
+        let from_result = parsed.context("parsing").unwrap_or(from_option);
+        Ok(from_result)
+    }
+
+    #[test]
+    fn prelude_context_shadows_the_bevy_context_ext() {
+        assert_eq!(context_resolves().unwrap(), 1);
+        let none: Option<u32> = None;
+        assert_eq!(none.context("missing").unwrap_err().to_string(), "missing");
+    }
+}

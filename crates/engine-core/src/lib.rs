@@ -16,7 +16,7 @@ pub use anyhow;
 /// The engine result alias. By default it is `anyhow::Result`; the `typed-result`
 /// feature switches it to `Result<T, engine_core::Error>` ahead of the v0.2.0
 /// contract step. Code that returns it compiles under both aliases when it uses only
-/// `?`, [`Context`], [`Error::msg`] and `.map_err(IntoStdError::into_std)?`.
+/// `?`, [`Context`] and [`Error::msg`].
 #[cfg(not(feature = "typed-result"))]
 pub type Result<T, E = anyhow::Error> = std::result::Result<T, E>;
 
@@ -34,6 +34,10 @@ pub use app::{AppState, EngineApp, RuntimeControl, Stage, Time};
 pub use profile::{FrameProfile, MAX_PROFILE_CAPACITY, ProfileSnapshot, StageProfile, StageTiming};
 
 pub mod prelude {
-    pub use crate::{AppState, EngineApp, Result, RuntimeControl, Stage, Time};
+    pub use crate::{AppState, Context, EngineApp, Error, Result, RuntimeControl, Stage, Time};
+    // Shadows the bevy prelude's `ContextExt` (for `BevyError`), whose `context` and
+    // `with_context` would otherwise be ambiguous with ours. Import
+    // `bevy_ecs::error::ContextExt` explicitly to use bevy's.
+    pub use crate::Context as ContextExt;
     pub use engine_ecs::prelude::*;
 }

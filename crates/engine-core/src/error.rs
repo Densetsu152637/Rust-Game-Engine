@@ -1,10 +1,10 @@
 //! The engine-wide error carrier, its context trait and the outbound conversion.
 //!
-//! [`Error`] is anyhow-style: `?` converts any `std::error::Error + Send + Sync`
+//! `?` converts any `std::error::Error + Send + Sync`
 //! value into it, so a crate's `thiserror` enum needs no per-crate `From` impl.
 //! Because of that blanket conversion, `Error` itself does not implement
 //! `std::error::Error`; [`IntoStdError::into_std`] produces a [`StdErrorAdapter`]
-//! that does, for sinks such as `anyhow::Result` or `Box<dyn std::error::Error>`.
+//! that does, for sinks such as `Box<dyn std::error::Error>` or other error libraries.
 
 use std::{
     any::Any,
@@ -34,7 +34,7 @@ pub enum ErrorKind {
 /// The engine-wide error: a kind plus a wrapped `std::error::Error` chain.
 ///
 /// `Display` prints the outermost message; the alternate form (`{:#}`) prints the
-/// whole chain separated by `": "`, as `anyhow` does.
+/// whole chain separated by `": "`.
 pub struct Error {
     kind: ErrorKind,
     inner: BoxedError,
@@ -285,7 +285,7 @@ impl<T> Context<T> for Option<T> {
 }
 
 /// A `std::error::Error` wrapper, so an engine error can flow into sinks such as
-/// `anyhow::Result` or `Box<dyn std::error::Error>` with `?`.
+/// `Box<dyn std::error::Error>` or other error libraries with `?`.
 ///
 /// `Display` and `Debug` come from the wrapped error and `source()` delegates to
 /// it, so the whole source chain survives. Converting the adapter back into
@@ -321,7 +321,7 @@ impl StdError for StdErrorAdapter {
 
 /// Converts an engine-core failure into a `std::error::Error` value.
 ///
-/// Code that keeps `anyhow` calls engine-core with
+/// Code that uses another error library calls engine-core with
 /// `.map_err(IntoStdError::into_std)?`, which type-checks whichever
 /// `engine_core::Result` alias is active.
 pub trait IntoStdError {
@@ -341,6 +341,16 @@ impl IntoStdError for Error {
 impl IntoStdError for anyhow::Error {
     fn into_std(self) -> StdErrorAdapter {
         StdErrorAdapter { inner: self.into() }
+    }
+}
+
+/// Expand bridge, deleted by the contract step: under the default `anyhow::Result`
+/// alias, `?` and `.into()` turn an [`Error`] into an `anyhow::Error`, so code that
+/// returns `engine_core::Result` compiles under both aliases. The kind is not kept.
+#[cfg(not(feature = "typed-result"))]
+impl From<Error> for anyhow::Error {
+    fn from(error: Error) -> Self {
+        anyhow::Error::from(error.into_std())
     }
 }
 
@@ -434,5 +444,5 @@ pub(crate) fn lift(error: Error) -> Error {
 /// `crate::Result` alias.
 #[cfg(not(feature = "typed-result"))]
 pub(crate) fn lift(error: Error) -> anyhow::Error {
-    anyhow::Error::from(error.into_std())
+    error.into()
 }
