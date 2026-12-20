@@ -11,7 +11,7 @@
 
 mod gpu;
 
-use anyhow::{Result, ensure};
+use crate::error::{Result, ensure};
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec3, Vec4};
 

@@ -1,10 +1,10 @@
 //! Ordered presentation producers and stage execution. Painter keys are
 //! supplied by producers; this module never derives order from geometry.
 use crate::context::FrameIo;
+use crate::error::{Context, Result, ensure};
 use crate::feature::{Activity, FeatureBody, FeatureRegistry, ResolvedFeatures};
 use crate::instancing::DrawStats;
 use crate::{FeatureContext, HostStages, PipelineLayouts, Stage, ViewData};
-use anyhow::{Context, Result, ensure};
 use bevy_ecs::world::World;
 use engine_render_wgpu::GpuContext;
 use std::collections::BTreeSet;

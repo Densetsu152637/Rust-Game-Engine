@@ -67,7 +67,7 @@ pub(super) fn prepare(
             FogFrame::new(settings(&authored), position, frame.scene_time)
         })
         .transpose()?;
-    controls.set(view.id, fog)
+    Ok(controls.set(view.id, fog)?)
 }
 
 #[cfg(test)]

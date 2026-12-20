@@ -213,7 +213,7 @@ impl PipelineFeature for SceneProducer {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.scene", Stage::Opaque)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let layout = uniform_layout(&setup.gpu.device);
         self.pipeline = Some(pipeline(
             &setup.gpu.device,
@@ -225,7 +225,7 @@ impl PipelineFeature for SceneProducer {
         self.layout = Some(layout);
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let scene = self
             .scenes
             .lock()
@@ -257,7 +257,7 @@ impl PipelineFeature for MotionProducer {
                 ..Default::default()
             })
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let layout = uniform_layout(&setup.gpu.device);
         self.pipeline = Some(pipeline(
             &setup.gpu.device,
@@ -269,7 +269,7 @@ impl PipelineFeature for MotionProducer {
         self.layout = Some(layout);
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let scene = self
             .scenes
             .lock()
@@ -305,8 +305,10 @@ impl PipelineFeature for Saboteur {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.saboteur", Stage::PostProcess)
     }
-    fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> Result<()> {
-        anyhow::ensure!(!self.0.load(Ordering::Relaxed), "injected post failure");
+    fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
+        if self.0.load(Ordering::Relaxed) {
+            return Err("injected post failure".into());
+        }
         Ok(())
     }
 }
@@ -437,7 +439,7 @@ impl Rig {
             &mut NoHost,
         )?;
         self.gpu.check_errors()?;
-        self.scene.read_hdr(frame.id)
+        Ok(self.scene.read_hdr(frame.id)?)
     }
 
     fn frame(&mut self, frame: Frame) -> Result<HdrImage> {

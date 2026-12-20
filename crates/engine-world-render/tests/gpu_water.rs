@@ -276,12 +276,12 @@ fn quad(gpu: &GpuContext, corners: [Vec3; 4]) -> Result<Arc<GpuMesh>> {
             normal: [0.0; 3],
         })
         .collect();
-    GpuMesh::from_engine_vertices(
+    Ok(GpuMesh::from_engine_vertices(
         &gpu.device,
         "quad",
         &vertices,
         &[0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2],
-    )
+    )?)
 }
 fn unlit<'a>(id: &'a str, mesh: &Arc<GpuMesh>, tint: [f32; 4]) -> SceneMesh<'a> {
     SceneMesh {

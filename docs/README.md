@@ -8,6 +8,8 @@
   template.
 - [Architecture](architecture.md): crate layering, one Rust type universe, the ECS
   graph scheduling model, render extraction and the desktop host.
+- [Project split decision](decisions/engine-project-split.md): how `engine-project`
+  is layered into core, area and top crates, with compile-time and import measurements.
 - [Scripting](scripting.md): native Rust game crates (trusted), the shared script
   core (typed host functions, capabilities, budgets, staged commits), Rhai text
   scripts (`engine.TextScript`, limits, traps, what is not isolated) and how

@@ -120,9 +120,9 @@ fn hdr(
     frame: &SceneRenderFrame,
 ) -> Result<render_pipeline::HdrImage> {
     renderer.render_scene(frame, &target.view, None)?;
-    renderer
+    Ok(renderer
         .pipeline()?
-        .read_scene_hdr(render_pipeline::ViewId::MAIN)
+        .read_scene_hdr(render_pipeline::ViewId::MAIN)?)
 }
 
 /// The pixel under world point (x, y) of the 4-unit orthographic camera.

@@ -2,7 +2,7 @@
 //! API. Measured values are printed; run with
 //! `cargo test -p engine-render-pipeline --test gpu_lights -- --ignored --test-threads=1 --nocapture`.
 
-use anyhow::Result;
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;
 use glam::{Mat4, Vec3};
@@ -13,10 +13,7 @@ fn gpu() -> Result<GpuContext> {
     let mut options = WgpuOptions::default();
     let mut request = DeviceFeatureRequest::new("gpu-lights-test");
     request.optional = wgpu::Features::TIMESTAMP_QUERY;
-    options
-        .requirements
-        .request(request)
-        .map_err(anyhow::Error::msg)?;
+    options.requirements.request(request)?;
     let gpu = GpuContext::headless_with_options(&options)?;
     eprintln!("adapter: {:?}", gpu.adapter.get_info().name);
     Ok(gpu)
@@ -944,11 +941,11 @@ impl PipelineFeature for ExtensionCaster {
             descriptor.after(names::SHADOWS)
         }
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         self.prepared = Some(shadow_writer_pipeline(setup, false)?);
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         use wgpu::util::DeviceExt;
         let (layout, pipeline) = self.prepared.as_ref().unwrap();
         for tile in ctx.shadow_views()?.to_vec() {
@@ -1154,11 +1151,11 @@ impl PipelineFeature for TileWriter {
             descriptor.before(names::SHADOWS)
         }
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         self.prepared = Some(shadow_writer_pipeline(setup, true)?);
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         use wgpu::util::DeviceExt;
         let views = ctx.shadow_views()?.to_vec();
         *self.seen.lock().unwrap() = views.clone();
@@ -1192,7 +1189,7 @@ impl PipelineFeature for WrongStageProbe {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.shadow.wrong_stage", Stage::Opaque)
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         assert!(
             ctx.shadow_views()
                 .unwrap_err()

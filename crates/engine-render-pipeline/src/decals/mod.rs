@@ -8,8 +8,8 @@
 
 mod gpu;
 
+use crate::error::{Error, Result, bail, ensure};
 use crate::resources::GpuTexture;
-use anyhow::{Result, bail, ensure};
 use glam::{Mat4, Quat, Vec3, Vec4};
 use std::sync::Arc;
 
@@ -369,7 +369,7 @@ pub(crate) fn plan(
     for (index, decal) in decals.iter().enumerate() {
         decal
             .validate()
-            .map_err(|error| anyhow::anyhow!("decal {index}: {error}"))?;
+            .map_err(|error| Error::Invalid(format!("decal {index}: {error}")))?;
     }
     let kept = decals.len().min(MAX_DECALS);
     let mut report = DecalReport {

@@ -177,7 +177,7 @@ impl PipelineFeature for SdfTextFeature {
             .replayable()
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let device = &setup.gpu.device;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("ui sdf bind layout"),
@@ -224,7 +224,7 @@ impl PipelineFeature for SdfTextFeature {
         Ok(())
     }
 
-    fn begin_presentation_sequence(&mut self) -> Result<()> {
+    fn begin_presentation_sequence(&mut self) -> engine_render_pipeline::BoxResult<()> {
         self.sequence = Some(self.queue.frame());
         Ok(())
     }
@@ -233,7 +233,10 @@ impl PipelineFeature for SdfTextFeature {
         self.snapshot = None;
     }
 
-    fn overlay_items(&mut self, view: &ViewData) -> Result<Option<Vec<OverlayItem>>> {
+    fn overlay_items(
+        &mut self,
+        view: &ViewData,
+    ) -> engine_render_pipeline::BoxResult<Option<Vec<OverlayItem>>> {
         if view.kind != ViewKind::Camera {
             return Ok(None);
         }
@@ -260,7 +263,7 @@ impl PipelineFeature for SdfTextFeature {
         &mut self,
         ctx: &mut FeatureContext<'_>,
         batch: OverlayBatch<'_>,
-    ) -> Result<()> {
+    ) -> engine_render_pipeline::BoxResult<()> {
         if batch.first {
             self.pending = UiFeatureReport::default();
         }
@@ -278,7 +281,7 @@ impl PipelineFeature for SdfTextFeature {
         Ok(())
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         if ctx.view.kind != ViewKind::Camera {
             return Ok(());
         }

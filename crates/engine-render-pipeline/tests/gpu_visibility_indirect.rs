@@ -1,6 +1,6 @@
 //! Real GPU tests for the opt-in Hi-Z indirect consumer.
-use anyhow::{Context, Result};
 use engine_render_hiz::{HiZKernel, VisibilityQuery};
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::{
     ENGINE_VERTEX_LAYOUT, EngineVertex, GpuContext, GpuInstance, GpuMesh,
     visibility::{HiZIndirect, MAX_INSTANCES_PER_BATCH, VisibilityBatch, reference_batches},
@@ -41,12 +41,12 @@ fn mesh(gpu: &GpuContext, indexed: bool) -> Result<Arc<GpuMesh>> {
         color: [1.0; 4],
         normal: [0.0, 0.0, 1.0],
     };
-    GpuMesh::from_engine_vertices(
+    Ok(GpuMesh::from_engine_vertices(
         &gpu.device,
         "indirect diagnostic triangle",
         &[vertex(-0.5, -0.5), vertex(0.5, -0.5), vertex(0.0, 0.5)],
         if indexed { &[0, 1, 2] } else { &[] },
-    )
+    )?)
 }
 
 fn instance(id: u32) -> GpuInstance {
@@ -143,10 +143,10 @@ fn read_buffer(gpu: &GpuContext, buffer: &wgpu::Buffer) -> Result<Vec<u8>> {
     gpu.wait_idle()?;
     receive
         .recv()
-        .context("indirect readback callback absent")??;
+        .map_err(|e| format!("indirect readback callback absent: {e}"))??;
     let mapped = slice
         .get_mapped_range()
-        .map_err(|e| anyhow::anyhow!("indirect map: {e:?}"))?;
+        .map_err(|e| format!("indirect map: {e:?}"))?;
     let bytes = mapped.to_vec();
     drop(mapped);
     staging.unmap();
@@ -261,7 +261,7 @@ fn actual_hiz_masks_compact_and_draw_indexed_and_nonindexed_tiles() -> Result<()
     let error = adapter
         .encode(&gpu, &mut encoder, &masks, &records, &overlapping, &group)
         .err()
-        .context("overlapping batch plan accepted")?;
+        .ok_or("overlapping batch plan accepted")?;
     assert!(
         error.to_string().contains("ordered contiguous partition"),
         "{error}"
@@ -410,7 +410,7 @@ fn restricted_storage_caps_reject_cleanly() -> Result<()> {
     let gpu = GpuContext::from_device(instance, adapter, device, queue);
     let error = HiZIndirect::new(&gpu)
         .err()
-        .context("restricted device accepted indirect compaction")?;
+        .ok_or("restricted device accepted indirect compaction")?;
     assert!(error.to_string().contains("six storage"), "{error}");
     gpu.wait_idle()?;
     assert_eq!(MAX_INSTANCES_PER_BATCH, 1024);
@@ -466,7 +466,7 @@ fn oversized_batch_returns_fallback_error_without_encoding_draws() -> Result<()>
     let error = adapter
         .encode(&gpu, &mut encoder, &masks, &records, &batch, &group)
         .err()
-        .context("oversized batch was accepted")?;
+        .ok_or("oversized batch was accepted")?;
     assert!(
         error.to_string().contains("batch candidate capacity"),
         "{error}"
@@ -488,7 +488,7 @@ fn restricted_bind_groups_reject_before_pipeline_creation() -> Result<()> {
     let gpu = GpuContext::from_device(instance, adapter, device, queue);
     let error = HiZIndirect::new(&gpu)
         .err()
-        .context("three-bind-group device accepted group-3 indirect draws")?;
+        .ok_or("three-bind-group device accepted group-3 indirect draws")?;
     assert!(error.to_string().contains("four bind groups"), "{error}");
     gpu.wait_idle()?; // constructor rejected before invalid pipeline creation
     Ok(())

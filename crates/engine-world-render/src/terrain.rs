@@ -172,7 +172,8 @@ impl TerrainFeatures {
         features.register(self.shadow)?;
         features.register(self.normals)?;
         features.register(self.color)?;
-        features.register(self.motion)
+        features.register(self.motion)?;
+        Ok(())
     }
 }
 
@@ -186,10 +187,10 @@ impl PipelineFeature for TerrainFeature {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new(names::TERRAIN, Stage::Opaque).after(engine_names::OPAQUE)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
-        lock(&self.shared)?.prepare(setup)
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
+        Ok(lock(&self.shared)?.prepare(setup)?)
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let mut shared = lock(&self.shared)?;
         let frame = shared.collect(ctx, &mut self.batcher, PassKind::Color, None)?;
         let shadowed = shared.take_shadowed(ctx.view.id);
@@ -226,10 +227,10 @@ impl PipelineFeature for TerrainNormalsFeature {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new(names::TERRAIN_NORMALS, Stage::Prepass).after(engine_names::NORMALS)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
-        lock(&self.shared)?.prepare(setup)
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
+        Ok(lock(&self.shared)?.prepare(setup)?)
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let Some(normals) = ctx.normals().map(|t| t.view.clone()) else {
             self.status.update(|s| s.normals_pass = false);
             return Ok(());
@@ -271,11 +272,11 @@ impl PipelineFeature for TerrainShadowFeature {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new(names::TERRAIN_SHADOW, Stage::Shadow).after(engine_names::SHADOWS)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         self.batchers.clear();
-        lock(&self.shared)?.prepare(setup)
+        Ok(lock(&self.shared)?.prepare(setup)?)
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let mut shared = lock(&self.shared)?;
         let views = ctx.shadow_views()?.to_vec();
         self.batchers.truncate(views.len());
@@ -327,10 +328,10 @@ impl PipelineFeature for TerrainMotionFeature {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new(names::TERRAIN_MOTION, Stage::Opaque).after(names::TERRAIN)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
-        lock(&self.shared)?.prepare(setup)
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
+        Ok(lock(&self.shared)?.prepare(setup)?)
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let mut shared = lock(&self.shared)?;
         // Only over terrain the colour pass drew this frame (its depth is the test).
         let colored = shared.take_colored(ctx.view.id);

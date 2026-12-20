@@ -109,10 +109,10 @@ impl PipelineFeature for WaterFeature {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new(names::WATER, Stage::Transparent).before(engine_names::TRANSPARENT)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
-        lock(&self.shared)?.prepare(setup)
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
+        Ok(lock(&self.shared)?.prepare(setup)?)
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let frame = lock(&self.shared)?.draw_water(ctx)?;
         ctx.record_draws(engine_render_pipeline::DrawStats {
             draw_calls: frame.bodies,
@@ -133,10 +133,10 @@ impl PipelineFeature for WaterShadowFeature {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new(names::WATER_SHADOW, Stage::Shadow).after(engine_names::SHADOWS)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
-        lock(&self.shared)?.prepare(setup)
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
+        Ok(lock(&self.shared)?.prepare(setup)?)
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let (frame, stats) = lock(&self.shared)?.draw_shadow(ctx)?;
         ctx.record_draws(stats);
         self.status.update(|s| s.uploads += frame.uploads);
@@ -150,7 +150,7 @@ impl PipelineFeature for UnderwaterFeature {
             .after(engine_names::TRANSPARENT)
             .after(names::WATER)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         // The surface feature prepares the shared state; prepare again only if it has not.
         let mut shared = lock(&self.shared)?;
         if !shared.is_prepared() {
@@ -158,7 +158,7 @@ impl PipelineFeature for UnderwaterFeature {
         }
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let fogged = lock(&self.shared)?.draw_underwater(ctx)?;
         self.status.update(|s| {
             s.underwater_views += u64::from(fogged.is_some());

@@ -8,6 +8,7 @@
 
 use super::{DECAL_UNIFORM_BYTES, DecalReport, DecalTexture, plan};
 use crate::context::{FeatureContext, FeatureSetup};
+use crate::error::{BoxResult, Context, Result};
 use crate::feature::{FeatureBody, FeatureDescriptor, FeatureNeeds, FeatureRegistry};
 use crate::feature::{PipelineFeature, Stage};
 use crate::pipeline::names;
@@ -15,7 +16,6 @@ use crate::resources::GpuTexture;
 use crate::shader::DECALS_WGSL;
 use crate::targets::HDR_FORMAT;
 use crate::view::ViewId;
-use anyhow::{Context, Result};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -92,7 +92,7 @@ impl PipelineFeature for DecalFeature {
         descriptor()
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> BoxResult<()> {
         let device = &setup.gpu.device;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("engine decals"),
@@ -185,7 +185,7 @@ impl PipelineFeature for DecalFeature {
         }
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let view = ctx.view;
         let render_size = view.render_size;
         let plan = plan(
@@ -323,7 +323,7 @@ pub(crate) fn install(
     shared: Arc<DecalShared>,
 ) -> Result<()> {
     let mut feature = DecalFeature::new(shared);
-    crate::scoped(&setup.gpu.device, || feature.prepare(setup))
+    crate::scoped(&setup.gpu.device, || Ok(feature.prepare(setup)?))
         .context("preparing render feature engine.decals")?;
     let registered = registry
         .features

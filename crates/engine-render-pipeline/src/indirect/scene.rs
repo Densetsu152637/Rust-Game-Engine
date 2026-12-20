@@ -2,7 +2,7 @@
 use super::{
     GpuIndirectResources, GpuRadianceImage, LightmapBinding, MAX_PROBES, ProbeVolume, select_probe,
 };
-use anyhow::{Context, Result, ensure};
+use crate::error::{Context, Result, ensure};
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Quat, Vec3};
 use std::sync::Arc;

@@ -111,10 +111,10 @@ impl PipelineFeature for FoliageFeature {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new(names::FOLIAGE, Stage::Opaque).after(engine_names::OPAQUE)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
-        lock(&self.shared)?.prepare(setup)
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
+        Ok(lock(&self.shared)?.prepare(setup)?)
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let mut shared = lock(&self.shared)?;
         let frame = shared.collect(ctx, &mut self.batcher)?;
         self.status.update(|s| {
@@ -150,11 +150,11 @@ impl PipelineFeature for FoliageShadowFeature {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new(names::FOLIAGE_SHADOW, Stage::Shadow).after(engine_names::SHADOWS)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         self.batchers.clear();
-        lock(&self.shared)?.prepare(setup)
+        Ok(lock(&self.shared)?.prepare(setup)?)
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let views = ctx.shadow_views()?.to_vec();
         self.batchers.truncate(views.len());
         self.batchers.resize_with(views.len(), || {

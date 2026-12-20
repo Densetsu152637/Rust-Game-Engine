@@ -2,6 +2,7 @@
 //! draws, the shadow, motion and normal passes of engine meshes.
 
 use crate::context::PipelineLayouts;
+use crate::error::{Context, Result, ensure};
 use crate::indirect::{
     INDIRECT_UNIFORM_BYTES, IndirectScene, LightmapBinding, MAX_INDIRECT_MATERIALS, MaterialArena,
 };
@@ -20,7 +21,6 @@ use crate::visibility::{
     IndirectOutput, MAX_INSTANCES_PER_BATCH, MAX_OCCLUDER_TRIANGLES, MAX_OCCLUDERS, MeshVisibility,
     VisibilityBatch,
 };
-use anyhow::{Context, Result, ensure};
 use engine_render_hiz::VisibilityQuery;
 use engine_render_wgpu::GpuContext;
 use glam::Mat4;
