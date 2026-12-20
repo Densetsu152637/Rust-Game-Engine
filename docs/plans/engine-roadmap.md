@@ -461,8 +461,8 @@ test is refactored with the crate.
     .and_then(Option::take)`; `E: 'static`), then downcasts the adapter's inner
     `Box<dyn std::error::Error + Send + Sync>` to the private `ErrorBox` (below) and
     returns the original `Error`; otherwise it wraps what remains in `slot`, with no
-    `unwrap`. Known limit: through the expand bridge (`lift`'s default arm and
-    `IntoStdError for anyhow::Error`) the inner box is anyhow's, so default builds fall
+    `unwrap`. Known limit: through the expand bridge (`lift`'s default arm,
+    `IntoStdError for anyhow::Error` and `From<Error> for anyhow::Error`) the inner box is anyhow's, so default builds fall
     back to wrapping and lose `kind()`; the round-trip test covers the typed path.
   - `Error` therefore does not implement `std::error::Error` (that would overlap the
     blanket impl with `From<T> for T`). It exposes `kind()` (a `#[non_exhaustive]`
@@ -714,7 +714,8 @@ test is refactored with the crate.
   `self.tick(..)?` in `crates/engine-desktop/src/runner.rs:513`), which type-checks
   under both aliases and so passes both the default build and the scoped `--lib`
   typed check; never through `Error::from_anyhow` or a plain `?`. The contract step
-  deletes `from_anyhow` and the `anyhow::Error` impl of the trait, and these call sites
+  deletes `from_anyhow`, the `anyhow::Error` impl of the trait and
+  `From<Error> for anyhow::Error` (so a plain `?` into `anyhow` stops compiling), and these call sites
   keep compiling. Check:
   `rg -n "from_anyhow" crates/engine-desktop crates/engine-tooling` prints nothing.
 - Edge notes: consumes the procedure from `std-foundations`; consumes the final
