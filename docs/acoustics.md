@@ -53,8 +53,22 @@ traced energy. World units are metres.
 Authoring rules:
 
 - Absorption, transmission and scattering are energy coefficients in `[0, 1]`
-  for the four bands 125, 500, 2000 and 8000 Hz. Transmission must not exceed
-  absorption in any band. When both are given explicitly this is checked at
+  for the eight octave bands 63, 125, 250, 500, 1000, 2000, 4000 and 8000 Hz.
+  Transmission must not exceed absorption in any band.
+- Band lists written for the former four-band layout (125, 500, 2000 and 8000
+  Hz) still load. Each octave band takes the value interpolated linearly over
+  log-frequency between the two nearest of the four values, and the end value
+  outside them, so `[a, b, c, d]` becomes `[a, a, (a+b)/2, b, (b+c)/2, c,
+  (c+d)/2, d]`; saving writes eight values. The rule keeps values in range and
+  keeps transmission at or below absorption. Acoustic world documents of
+  version 1 (four-band materials) are checked against their stored hash, then
+  migrated the same way and resealed as version 2. Explicit air absorption
+  (`air.absorption_db_per_m`, dB/m) is the exception: it grows roughly as a
+  power of frequency, so it is interpolated as a power law between the four
+  values (the 4 kHz band becomes the geometric mean of the 2 and 8 kHz values,
+  where the linear rule would roughly double the true value) and the 63 Hz band
+  extends the 125-500 Hz power law downwards; a zero value falls back to the
+  linear rule. Band lists must have exactly 8 or 4 values. When both are given explicitly this is checked at
   edit time; an override against a preset's row is checked when the world is built.
 - Preset names: `default`, `concrete`, `brick`, `plaster`, `wood`, `glass`,
   `metal`, `carpet`, `curtain`, `grass`, `water`, `absorber`, `reflector`.
@@ -76,8 +90,8 @@ Authoring rules:
 | `reverb` / `reverb_source` | `parametric` / `traced` | Late reverb renderer (`off`, `parametric`, `convolution`) and where its parameters come from: `traced` energy, analytic `volumes`, or `off`. |
 | `update_hz`, `reverb_update_hz` | 15, 4 | Occlusion/early reflection and late field update rates. |
 | `speed_of_sound` | 343 | Metres per second, 300 to 400. |
-| `air` | 20 C, 50 % | ISO 9613-1 absorption from `temperature_c` (-20 to 50) and `humidity_percent` at the four exact octave midbands, or explicit `absorption_db_per_m` (4 bands, wins), or `enabled: false`. The mixer and tracer use it as an amplitude coefficient in Np/m (energy decays as `exp(-2 m d)`). |
-| `quality` | see schema | `occlusion_rays` 16, `reflection_order` 2, `max_reflections` 8, `er_rays` 256, `reverb_rays` 4096, `max_bounces` 64, `histogram_length_s` 2, `histogram_bin_ms` 1, `late_start_ms` 80, `receiver_radius_m` 1, `time_budget_ms` 4. With `backend: "cpu"`, `reverb_rays` is at most 65,536. |
+| `air` | 20 C, 50 % | ISO 9613-1 absorption from `temperature_c` (-20 to 50) and `humidity_percent` at the eight exact octave midbands (63.1 Hz to 7.94 kHz), or explicit `absorption_db_per_m` (8 bands, or 4 mapped by the rule above; wins), or `enabled: false`. The mixer and tracer use it as an amplitude coefficient in Np/m (energy decays as `exp(-2 m d)`). |
+| `quality` | see schema | `occlusion_rays` 16, `reflection_order` 2 (3 is ray-guided and cheap per source), `max_reflections` 8 (up to 64; each tap costs about 2 ms per second of audio for 32 binaural voices), `er_rays` 256, `reverb_rays` 4096, `max_bounces` 64, `histogram_length_s` 2, `histogram_bin_ms` 1, `late_start_ms` 80, `receiver_radius_m` 1, `time_budget_ms` 4, `diffraction` true, `diffraction_max_detour_m` 10. With `backend: "cpu"`, `reverb_rays` is at most 65,536. |
 | `seed` | 1 | Deterministic tracing seed. |
 | `geometry` | meshes on | `render_meshes`, `physics_bodies` (default false), baked `asset`, `default_material`, `mask`. |
 | `proxy2d` | absent | The 2D to 3D proxy (next section). |
@@ -293,7 +307,7 @@ coded errors. Three tools work on the acoustic world without running game code
   volumes with Sabine and Eyring RT60, the proxy summary, up to 256 contributing
   entities and findings such as ignored components or a closed room that leaks.
 - `acoustics_query` (read): for up to 16 point sources and a listener, the visible
-  fraction, direct gain per band in dB, distance, up to 16 early reflections and the
+  fraction, direct gain per band in dB, distance, up to 64 early reflections and the
   reverb (RT60 per band, level, mean free path, escaped fraction), always on the CPU
   tier and deterministic. Positions are scene units; a 2D proxy maps them.
 - `acoustics_bake` (write, `--allow-write`): writes the scene's acoustic source
@@ -309,10 +323,41 @@ coded errors. Three tools work on the acoustic world without running game code
 The same logic is available to native code as
 `engine_project::acoustics::{inspect_scene, query_scene, bake_scene}`.
 
+## Diffraction
+
+With `quality.diffraction` (default on) the direct sound bends around edges:
+behind a pillar or around a door frame the low bands stay audible while the high
+bands fall away, and walking out of a shadow is smooth (the gain is continuous
+at the line-of-sight boundary, about -6 dB in every band at grazing incidence).
+Edges are found automatically when the world is built: free edges of
+single-sided panels, and creases whose faces meet at an angle of 165 degrees or
+less (room corners seen from inside are ignored). A path may bend around up to
+two edges, so both sides of a pillar work. `diffraction_max_detour_m` (0.1 to
+100, default 10) bounds how far around an edge sound is followed; edges fade out
+smoothly as their detour approaches it. The edge model is blended with the
+volumetric occlusion by the visible fraction of the source sphere (the
+source's `radius_m`), so without any usable edge the volumetric soft shadow and
+transmission described above apply unchanged. Near an edge the visible
+fraction is not counted from the occlusion rays (which change one ray at a
+time) but computed from the geometry: the share of the source sphere on the
+lit side of the plane through the listener and the edge. It therefore changes
+continuously as that plane sweeps across the source, and with the default
+radius of 0.25 m walking past a screen or a square pillar changes the gain by
+well under 0.1 dB per millimetre. A point source (`radius_m` 0) switches at
+the line of sight, smoothed only by the edge model. Round pillars (facets
+turning by less than 15 degrees) keep the soft volumetric shadow; when one is
+short, its top rim still lets the low bands over. Each path evaluates its 8 nearest edges (4 per leg of
+a two-edge path); an edge leaving that set fades out rather than dropping.
+
 ## Limitations
 
-- Geometric acoustics: no edge diffraction, so a wall's edge gives a soft
-  occlusion shadow but sound does not bend around corners.
+- Edge diffraction is first and second order (around at most two edges) on
+  the direct path only, with a thin-screen (knife-edge) loss that ignores the
+  wedge angle; reflections do not diffract. Smooth curved occluders whose
+  facets meet at less than 15 degrees have no edges and keep the soft
+  volumetric shadow. A path that would need a third edge (for example over the
+  flat top of a short round pillar) can step slightly, by up to about 0.04 in
+  energy in the lowest band.
 - The binaural model is analytic and not individualized: front/back confusion is
   likely and elevation cues are weak. No HRTF datasets are shipped.
 - One listener-centric late field serves all sources; only up to four `hero`

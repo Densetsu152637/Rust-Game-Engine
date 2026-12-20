@@ -3,6 +3,7 @@
 //! requested number of frames.
 
 use super::normalize;
+use crate::acoustic::BANDS;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Ramp {
@@ -95,25 +96,25 @@ impl Ramp {
     }
 }
 
-/// Four ramps advanced together (band or lane gains).
+/// One ramp per band advanced together (band or lane gains).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Ramp4 {
-    value: [f32; 4],
-    target: [f32; 4],
-    step: [f32; 4],
+pub(crate) struct BandRamp {
+    value: [f32; BANDS],
+    target: [f32; BANDS],
+    step: [f32; BANDS],
     left: u32,
 }
 
-impl Ramp4 {
-    pub(crate) fn new(value: [f32; 4]) -> Self {
+impl BandRamp {
+    pub(crate) fn new(value: [f32; BANDS]) -> Self {
         Self {
             value,
             target: value,
-            step: [0.0; 4],
+            step: [0.0; BANDS],
             left: 0,
         }
     }
-    pub(crate) fn set(&mut self, target: [f32; 4], frames: usize) {
+    pub(crate) fn set(&mut self, target: [f32; BANDS], frames: usize) {
         if target == self.target {
             return;
         }
@@ -122,31 +123,31 @@ impl Ramp4 {
             self.jump(target);
             return;
         }
-        for i in 0..4 {
+        for i in 0..BANDS {
             self.step[i] = (target[i] - self.value[i]) / frames as f32;
         }
         self.left = frames.min(u32::MAX as usize) as u32;
     }
-    pub(crate) fn jump(&mut self, value: [f32; 4]) {
+    pub(crate) fn jump(&mut self, value: [f32; BANDS]) {
         self.value = value;
         self.target = value;
         self.left = 0;
     }
     #[inline]
-    pub(crate) fn next(&mut self) -> [f32; 4] {
+    pub(crate) fn next(&mut self) -> [f32; BANDS] {
         if self.left > 0 {
             self.left -= 1;
             if self.left == 0 {
                 self.value = self.target;
             } else {
-                for i in 0..4 {
+                for i in 0..BANDS {
                     self.value[i] += self.step[i];
                 }
             }
         }
         self.value
     }
-    pub(crate) fn target(&self) -> [f32; 4] {
+    pub(crate) fn target(&self) -> [f32; BANDS] {
         self.target
     }
 }

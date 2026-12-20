@@ -4,10 +4,13 @@
 //!
 //! ```text
 //! mono -+-> raw line --------(delay D)--> reverb send (shared bus)
-//!       +-> BandFilter(direct x distance x air) -> direct line -(D + ear ITD)-> spatializer
-//!       +-> BandFilter(early-reflection shape) -> early line --(D + tap + ITD)-> per-tap spatializer
+//!       +-> BandFilter split -+-> gains(direct x distance x air) -> direct line -(D + ear ITD)-> spatializer
+//!       |                     +-> gains(group shape) -> group line --(D + tap + ITD)-> per-tap spatializer
 //!       +-> hero send (emission time, when the voice owns a convolution slot)
 //! ```
+//!
+//! One band split per voice feeds the direct path and every reflection group
+//! (see the `taps` module); only the band gains differ.
 //!
 //! `D` is the propagation delay. It is solved at emission time from the
 //! source velocity, `|L(t) - S(t - D)| = c D`, and ramped linearly to each new
@@ -18,13 +21,14 @@
 
 use super::{
     BLOCK,
-    band::{BandDesign, BandFilter},
+    band::{self, BandDesign, BandFilter},
     delay::DelayLine,
     dot,
-    hrtf::{self, EAR_GAIN, HeadModel, PINNA_ECHOES, Pinna, Shadow},
+    hrtf::{self, EAR_GAIN, HeadModel, PINNA_ECHOES, Pinna},
     normalize,
-    ramp::{DirRamp, Ramp, Ramp4},
+    ramp::{BandRamp, DirRamp, Ramp},
     sanitize,
+    taps::{Ear, TapBank, TapBlock, set_ears, set_pan},
 };
 use crate::acoustic::{
     BANDS, MAX_REFLECTION_TAPS, MixerEnvironment, PARAM_RAMP_FRAMES, SpatialRenderer,
@@ -32,15 +36,10 @@ use crate::acoustic::{
 };
 use crate::{Attenuation, SpatialOptions};
 
-const TAP_SLOTS: usize = 2 * MAX_REFLECTION_TAPS;
 /// Minimum read delay (cubic Hermite needs one newer sample).
 const BASE: f64 = 1.0;
 /// Largest delay change per frame before the voice ducks instead of gliding.
 const MAX_SLOPE: f64 = 0.5;
-/// Tap delays glide at most this many samples per sample (5 % pitch).
-const TAP_SLEW: f64 = 0.05;
-/// Taps whose delays differ by less than this are treated as the same path.
-const TAP_MATCH_S: f64 = 0.000_5;
 const SNAP_FRAMES: usize = 128;
 const FRONT: [f64; 3] = [0.0, 0.0, -1.0];
 
@@ -85,62 +84,19 @@ pub(crate) enum Send<'a> {
     Hero(&'a mut [f32]),
 }
 
-#[derive(Clone, Copy, Debug)]
-struct Ear {
-    itd: Ramp,
-    shadow: Shadow,
-}
-
-#[derive(Clone, Copy, Debug)]
-struct Tap {
-    live: bool,
-    fresh: bool,
-    matched: bool,
-    delay: f64,
-    target_delay: f64,
-    amp: f32,
-    gain: Ramp,
-    dir: DirRamp,
-    pan: [Ramp; 2],
-    ears: [Ear; 2],
-}
-
-impl Tap {
-    fn idle() -> Self {
-        Self {
-            live: false,
-            fresh: false,
-            matched: false,
-            delay: 0.0,
-            target_delay: 0.0,
-            amp: 0.0,
-            gain: Ramp::new(0.0),
-            dir: DirRamp::new(FRONT),
-            pan: [Ramp::new(0.0); 2],
-            ears: [Ear {
-                itd: Ramp::new(0.0),
-                shadow: Shadow::new((1.0, 0.0)),
-            }; 2],
-        }
-    }
-}
-
 /// Acoustic state of one voice. Allocated on the control thread.
 pub(crate) struct VoiceDsp {
     raw: DelayLine,
     direct: DelayLine,
-    early: DelayLine,
     max_delay: f64,
-    direct_filter: BandFilter,
-    early_filter: BandFilter,
-    direct_lanes: Ramp4,
-    early_lanes: Ramp4,
+    /// One band split shared by the direct path and the reflection groups.
+    filter: BandFilter,
+    direct_lanes: BandRamp,
     prop_direct: [f32; BANDS],
     prop_send: f32,
-    er_shape: [f32; BANDS],
     override_dir: DirRamp,
     override_blend: Ramp,
-    taps: [Tap; TAP_SLOTS],
+    taps: TapBank,
     send: Ramp,
     pan: [Ramp; 2],
     ears: [Ear; 2],
@@ -204,24 +160,17 @@ impl VoiceDsp {
         Box::new(Self {
             raw: DelayLine::new(capacity),
             direct: DelayLine::new(capacity),
-            early: DelayLine::new(capacity),
             max_delay,
-            direct_filter: BandFilter::default(),
-            early_filter: BandFilter::default(),
-            direct_lanes: Ramp4::new([0.0; BANDS]),
-            early_lanes: Ramp4::new([0.0; BANDS]),
+            filter: BandFilter::default(),
+            direct_lanes: BandRamp::new([0.0; BANDS]),
             prop_direct: [1.0; BANDS],
             prop_send: 1.0,
-            er_shape: [1.0; BANDS],
             override_dir: DirRamp::new(FRONT),
             override_blend: Ramp::new(0.0),
-            taps: [Tap::idle(); TAP_SLOTS],
+            taps: TapBank::new(capacity),
             send: Ramp::new(0.0),
             pan: [Ramp::new(0.0); 2],
-            ears: [Ear {
-                itd: Ramp::new(0.0),
-                shadow: Shadow::new((1.0, 0.0)),
-            }; 2],
+            ears: [Ear::new(); 2],
             pinna: [Pinna::default(), Pinna::default()],
             pinna_delays: [Ramp::new(0.0); PINNA_ECHOES],
             renderer: SpatialRenderer::default(),
@@ -257,10 +206,7 @@ impl VoiceDsp {
             self.prop_direct = [1.0; BANDS];
             self.prop_send = 1.0;
             self.override_blend.set(0.0, ramp);
-            self.taps
-                .iter_mut()
-                .filter(|t| t.live)
-                .for_each(|t| t.amp = 0.0);
+            self.taps.silence();
             return;
         };
         self.prop_direct = p.direct.map(|g| sanitize(g, 0.0, 16.0));
@@ -276,67 +222,8 @@ impl VoiceDsp {
             }
             None => self.override_blend.set(0.0, ramp),
         }
-        for tap in &mut self.taps {
-            tap.matched = false;
-        }
-        let fs = f64::from(rate);
-        let window = TAP_MATCH_S * fs;
-        let mut energy = [0.0f64; BANDS];
-        let mut total = 0.0f64;
-        for t in &p.taps[..usize::from(p.tap_count).min(MAX_REFLECTION_TAPS)] {
-            let gains = t.gains.map(|g| sanitize(g, 0.0, 16.0));
-            let amp = (gains.iter().map(|g| g * g).sum::<f32>() / BANDS as f32).sqrt();
-            let delay = f64::from(sanitize(t.delay_s, 0.0, 10.0)) * fs;
-            let dir = normalize(t.direction.map(f64::from)).unwrap_or(FRONT);
-            for b in 0..BANDS {
-                energy[b] += f64::from(gains[b] * gains[b]);
-            }
-            total += f64::from(amp * amp);
-            let matched = self
-                .taps
-                .iter_mut()
-                .filter(|s| s.live && !s.matched && (s.target_delay - delay).abs() <= window)
-                .min_by(|a, b| {
-                    (a.target_delay - delay)
-                        .abs()
-                        .total_cmp(&(b.target_delay - delay).abs())
-                });
-            if let Some(slot) = matched {
-                slot.matched = true;
-                slot.target_delay = delay;
-                slot.amp = amp;
-                slot.dir.set(dir, ramp);
-                continue;
-            }
-            let slot = match self.taps.iter().position(|s| !s.live) {
-                Some(i) => i,
-                None => self
-                    .taps
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, s)| !s.matched)
-                    .min_by(|a, b| a.1.gain.value().total_cmp(&b.1.gain.value()))
-                    .map_or(0, |(i, _)| i),
-            };
-            self.taps[slot] = Tap {
-                live: true,
-                fresh: true,
-                matched: true,
-                delay,
-                target_delay: delay,
-                amp,
-                dir: DirRamp::new(dir),
-                ..Tap::idle()
-            };
-        }
-        for tap in self.taps.iter_mut().filter(|t| t.live && !t.matched) {
-            tap.amp = 0.0;
-        }
-        self.er_shape = if total > 0.0 {
-            energy.map(|e| (e / total).sqrt() as f32)
-        } else {
-            [1.0; BANDS]
-        };
+        let count = usize::from(p.tap_count).min(MAX_REFLECTION_TAPS);
+        self.taps.apply(&p.taps[..count], rate);
     }
 
     /// Per-mix-call parameter update. `gain` is voice gain times bus gain.
@@ -422,7 +309,6 @@ impl VoiceDsp {
         let direct: [f32; BANDS] =
             std::array::from_fn(|b| volume * gain * self.prop_direct[b] * air[b]);
         self.direct_lanes.set(ctx.design.lanes(direct), ramp);
-        self.early_lanes.set(ctx.design.lanes(self.er_shape), ramp);
         self.send.set(
             gain * acoustics.reverb_send * self.prop_send * audible,
             ramp,
@@ -441,22 +327,15 @@ impl VoiceDsp {
                 }
             }
         }
-        for tap in self.taps.iter_mut().filter(|t| t.live) {
-            let tdir = tap.dir.at(frames);
-            tap.dir.advance(frames);
-            let spread = if tap.fresh || fresh { 0 } else { frames };
-            let gain_ramp = if tap.fresh {
-                PARAM_RAMP_FRAMES
-            } else {
-                ramp.max(1)
-            };
-            match self.renderer {
-                SpatialRenderer::StereoPan => set_pan(&mut tap.pan, tdir, spread),
-                SpatialRenderer::Binaural => set_ears(&mut tap.ears, ctx.head, tdir, spread),
-            }
-            tap.gain.set(tap.amp * gain * audible, gain_ramp);
-            tap.fresh = false;
-        }
+        self.taps.prepare(
+            ctx.design,
+            ctx.head,
+            self.renderer,
+            gain * audible,
+            frames,
+            ramp,
+            fresh,
+        );
         self.started = true;
     }
 
@@ -505,12 +384,7 @@ impl VoiceDsp {
     /// Starts draining after the clip ended (once).
     pub(crate) fn end_input(&mut self) {
         if self.tail.is_none() {
-            let taps = self
-                .taps
-                .iter()
-                .filter(|t| t.live)
-                .map(|t| t.delay)
-                .fold(0.0, f64::max);
+            let taps = self.taps.longest_delay();
             self.tail = Some((self.delay + taps) as u64 + 64 + 2 * BLOCK as u64);
         }
     }
@@ -535,21 +409,14 @@ impl VoiceDsp {
         send: Send<'_>,
     ) {
         let n = mono.len();
+        let mut rows = [[0.0f32; BANDS]; BLOCK];
+        self.filter.split(design, mono, &mut rows[..n]);
         let mut fd = [0.0f32; BLOCK];
-        fd[..n].copy_from_slice(mono);
-        self.direct_filter
-            .process(design, &mut fd[..n], &mut self.direct_lanes);
-        let any_tap = self.taps.iter().any(|t| t.live);
-        let mut fe = [0.0f32; BLOCK];
-        if any_tap {
-            fe[..n].copy_from_slice(mono);
-            self.early_filter
-                .process(design, &mut fe[..n], &mut self.early_lanes);
-        }
+        band::mix(&rows[..n], &mut fd[..n], &mut self.direct_lanes);
+        self.taps.push(&rows[..n]);
         for i in 0..n {
             self.raw.push(mono[i]);
             self.direct.push(fd[i]);
-            self.early.push(fe[i]);
         }
         let steady = self.delay_left == 0 && self.snap_to.is_none() && self.duck.settled();
         // The delay moves linearly across the whole block (constant or ramping).
@@ -667,119 +534,26 @@ impl VoiceDsp {
             }
         }
 
-        let renderer = self.renderer;
         // Per-sample read position shared by every tap (delay plus block age).
+        // Taps read `BASE` further back like the direct path, so a tap of
+        // delay `t` arrives exactly `t` after the direct sound.
         let mut base = [0.0f64; BLOCK];
         for (i, b) in base[..n].iter_mut().enumerate() {
-            *b = dly[i] + age(i) - BASE;
+            *b = dly[i] + age(i);
         }
-        let mut gains = [0.0f32; BLOCK];
-        let mut pos = [0.0f64; BLOCK];
-        let mut itd = [0.0f32; BLOCK];
-        for tap in self.taps.iter_mut().filter(|t| t.live) {
-            let gliding = tap.delay != tap.target_delay;
-            let fixed = steady && !gliding && tap.gain.settled();
-            if !fixed {
-                for (i, p) in pos[..n].iter_mut().enumerate() {
-                    if gliding {
-                        tap.delay += (tap.target_delay - tap.delay).clamp(-TAP_SLEW, TAP_SLEW);
-                    }
-                    *p = base[i] + tap.delay;
-                }
-            }
-            let gain_settled = tap.gain.settled();
-            let g = tap.gain.value();
-            if !gain_settled {
-                tap.gain.fill(&mut gains[..n]);
-            }
-            match renderer {
-                SpatialRenderer::StereoPan => {
-                    let pan_settled = tap.pan[0].settled() && tap.pan[1].settled();
-                    if fixed {
-                        self.early.read_linear_block(d0 + tap.delay, &mut tmp[..n]);
-                    } else if linear && !gliding {
-                        let (a, b) = (first + tap.delay, last + tap.delay);
-                        self.early.read_sweep(a, b, false, &mut tmp[..n]);
-                    } else {
-                        for i in 0..n {
-                            tmp[i] = self.early.read_linear(pos[i]);
-                        }
-                    }
-                    if gain_settled && pan_settled {
-                        let (l, r) = (tap.pan[0].value() * g, tap.pan[1].value() * g);
-                        for (o, s) in vout[..n].iter_mut().zip(&tmp[..n]) {
-                            o[0] += s * l;
-                            o[1] += s * r;
-                        }
-                    } else {
-                        if gain_settled {
-                            gains[..n].fill(g);
-                        }
-                        for i in 0..n {
-                            let s = tmp[i] * gains[i];
-                            vout[i][0] += s * tap.pan[0].next();
-                            vout[i][1] += s * tap.pan[1].next();
-                        }
-                    }
-                }
-                SpatialRenderer::Binaural => {
-                    for (e, ear) in tap.ears.iter_mut().enumerate() {
-                        let ear_fixed = ear.itd.settled();
-                        if fixed && ear_fixed {
-                            let d = d0 + tap.delay + f64::from(ear.itd.value());
-                            self.early.read_linear_block(d, &mut tmp[..n]);
-                        } else if ear_fixed {
-                            let offset = f64::from(ear.itd.value());
-                            if linear && !gliding {
-                                let (a, b) =
-                                    (first + tap.delay + offset, last + tap.delay + offset);
-                                self.early.read_sweep(a, b, false, &mut tmp[..n]);
-                            } else {
-                                for i in 0..n {
-                                    tmp[i] = self.early.read_linear(pos[i] + offset);
-                                }
-                            }
-                        } else {
-                            if fixed {
-                                for (i, p) in pos[..n].iter_mut().enumerate() {
-                                    *p = base[i] + tap.delay;
-                                }
-                            }
-                            ear.itd.fill(&mut itd[..n]);
-                            for i in 0..n {
-                                tmp[i] = self.early.read_linear(pos[i] + f64::from(itd[i]));
-                            }
-                        }
-                        if ear.shadow.settled() {
-                            let scale = if gain_settled { g * EAR_GAIN } else { EAR_GAIN };
-                            ear.shadow.run(a1, &mut tmp[..n], scale);
-                        } else {
-                            ear.shadow.run_ramped(a1, &mut tmp[..n]);
-                            if gain_settled {
-                                tmp[..n].iter_mut().for_each(|t| *t *= g * EAR_GAIN);
-                            } else {
-                                tmp[..n].iter_mut().for_each(|t| *t *= EAR_GAIN);
-                            }
-                        }
-                        if gain_settled {
-                            for (o, s) in vout[..n].iter_mut().zip(&tmp[..n]) {
-                                o[e] += s;
-                            }
-                        } else {
-                            for i in 0..n {
-                                vout[i][e] += tmp[i] * gains[i];
-                            }
-                        }
-                    }
-                }
-            }
-            for ear in &mut tap.ears {
-                ear.shadow.flush();
-            }
-            if tap.gain.settled() && tap.gain.value() == 0.0 && tap.amp == 0.0 {
-                tap.live = false;
-            }
-        }
+        self.taps.render(
+            &TapBlock {
+                renderer: self.renderer,
+                a1,
+                steady,
+                linear,
+                first: first + BASE,
+                last: last + BASE,
+                d0: d0 + BASE,
+                base: &base[..n],
+            },
+            &mut vout[..n],
+        );
 
         for i in 0..n {
             out[i][0] += vout[i][0] * duck[i];
@@ -788,20 +562,6 @@ impl VoiceDsp {
         if let Some(t) = &mut self.tail {
             *t = t.saturating_sub(n as u64);
         }
-    }
-}
-
-fn set_pan(pan: &mut [Ramp; 2], dir: [f64; 3], frames: usize) {
-    let p = dir[0].clamp(-1.0, 1.0);
-    pan[0].set(((1.0 - p) / 2.0).sqrt() as f32, frames);
-    pan[1].set(((1.0 + p) / 2.0).sqrt() as f32, frames);
-}
-
-fn set_ears(ears: &mut [Ear; 2], head: &HeadModel, dir: [f64; 3], frames: usize) {
-    for (e, ear) in ears.iter_mut().enumerate() {
-        let theta = hrtf::incidence(dir, e);
-        ear.itd.set(head.ear_delay(theta), frames);
-        ear.shadow.set(head.shadow(theta), frames);
     }
 }
 

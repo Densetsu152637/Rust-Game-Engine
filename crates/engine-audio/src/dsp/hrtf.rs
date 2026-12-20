@@ -161,6 +161,63 @@ impl Shadow {
     pub(crate) fn flush(&mut self) {
         super::flush(&mut self.state);
     }
+    /// Adds this filter's numerator `b0 x[n] + b1 x[n-1]`, times `gain`
+    /// (`None`: the constant `fixed`), to `acc`, advancing ramping
+    /// coefficients. Every path of one ear shares the pole `a1`, so many paths
+    /// can sum their numerators and run the pole once ([`run_pole`]). `prev`
+    /// carries `x[-1]` across blocks.
+    pub(crate) fn add_numerator(
+        &mut self,
+        x: &[f32],
+        prev: &mut f32,
+        gain: Option<&[f32]>,
+        fixed: f32,
+        acc: &mut [f32],
+    ) {
+        let n = x.len();
+        let mut p = *prev;
+        if self.settled() {
+            let (b0, b1) = (self.b0.value(), self.b1.value());
+            match gain {
+                None => {
+                    let (b0, b1) = (b0 * fixed, b1 * fixed);
+                    for (a, v) in acc.iter_mut().zip(x) {
+                        *a += b0 * *v + b1 * p;
+                        p = *v;
+                    }
+                }
+                Some(g) => {
+                    for i in 0..n {
+                        acc[i] += g[i] * (b0 * x[i] + b1 * p);
+                        p = x[i];
+                    }
+                }
+            }
+        } else {
+            let mut b0 = [0.0f32; super::BLOCK];
+            let mut b1 = [0.0f32; super::BLOCK];
+            self.b0.fill(&mut b0[..n]);
+            self.b1.fill(&mut b1[..n]);
+            for i in 0..n {
+                let g = gain.map_or(fixed, |g| g[i]);
+                acc[i] += g * (b0[i] * x[i] + b1[i] * p);
+                p = x[i];
+            }
+        }
+        *prev = p;
+    }
+}
+
+/// The shared head-shadow pole `y[n] = u[n] - a1 y[n-1]` over summed
+/// numerators, in place; `state` carries `y[-1]`.
+pub(crate) fn run_pole(a1: f32, state: &mut f32, io: &mut [f32]) {
+    let mut y = *state;
+    for v in io.iter_mut() {
+        y = *v - a1 * y;
+        *v = y;
+    }
+    *state = y;
+    super::flush(state);
 }
 
 /// One ear's pinna echo stage.

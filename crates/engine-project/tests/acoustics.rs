@@ -214,7 +214,13 @@ fn authored_components_hydrate_and_round_trip_through_snapshots() {
         .iter()
         .map(|v| v.as_f64().unwrap())
         .collect();
-    for (got, want) in transmission.iter().zip([0.05, 0.1, 0.1, 0.2]) {
+    // Authored as four bands (125 / 500 / 2000 / 8000 Hz); hydration maps them to
+    // the octave bands by the documented interpolation rule.
+    assert_eq!(transmission.len(), 8);
+    for (got, want) in transmission
+        .iter()
+        .zip([0.05, 0.05, 0.075, 0.1, 0.1, 0.1, 0.15, 0.2])
+    {
         assert!((got - want).abs() < 1e-6, "{transmission:?}");
     }
     assert!(material.get("scattering").is_none());
@@ -473,7 +479,7 @@ fn acoustics_assets_are_a_validated_kind() {
         "acoustics.material.invalid"
     );
     assert_eq!(
-        code(load(&write(r#"{"version":2,"materials":[]}"#)).unwrap_err()),
+        code(load(&write(r#"{"version":3,"materials":[]}"#)).unwrap_err()),
         "acoustics.world.invalid"
     );
 }
@@ -526,7 +532,10 @@ fn defaults_choose_the_binaural_renderer_and_parametric_reverb() {
         },
         ..env
     };
-    assert_eq!(acoustics::propagation_settings(&dry).air_np_per_m, [0.0; 4]);
+    assert_eq!(
+        acoustics::propagation_settings(&dry).air_np_per_m,
+        [0.0; engine_acoustics::BANDS]
+    );
 }
 
 #[test]
@@ -542,11 +551,62 @@ fn air_absorption_follows_iso_9613_1() {
             > acoustics::iso9613_db_per_m(8000.0, 20.0, 70.0, 101.325)
     );
     let explicit = acoustics::Air {
-        absorption_db_per_m: Some([0.0, 0.0, 8.685_89, 0.0]),
+        absorption_db_per_m: Some([0.0, 0.0, 0.0, 0.0, 0.0, 8.685_89, 0.0, 0.0]),
         ..Default::default()
     };
     let np = acoustics::air_np_per_m(&explicit);
-    assert!((np[2] - 1.0).abs() < 1e-4 && np[0] == 0.0);
+    assert!((np[5] - 1.0).abs() < 1e-4 && np[0] == 0.0);
+}
+
+#[test]
+fn four_band_authored_values_still_load_as_octave_bands() {
+    // Scenes written for the former 125 / 500 / 2000 / 8000 Hz layout keep
+    // loading; values map to the octave bands 63 Hz - 8 kHz by log-frequency
+    // interpolation with the end values held.
+    let spec: acoustics::AcousticMaterialSpec = serde_json::from_value(json!({
+        "preset": "glass",
+        "absorption": [0.1, 0.2, 0.3, 0.4],
+        "transmission": [0.05, 0.1, 0.1, 0.2]
+    }))
+    .unwrap();
+    spec.validate().unwrap();
+    let close = |got: [f32; 8], want: [f32; 8]| {
+        assert!(
+            got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-6),
+            "{got:?} vs {want:?}"
+        );
+    };
+    let material = spec.resolve().unwrap();
+    close(
+        material.absorption,
+        [0.1, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4],
+    );
+    close(
+        material.transmission,
+        [0.05, 0.05, 0.075, 0.1, 0.1, 0.1, 0.15, 0.2],
+    );
+    // Re-serialised components use the current layout.
+    let written = serde_json::to_value(&spec).unwrap();
+    assert_eq!(written["absorption"].as_array().unwrap().len(), 8);
+    let air: acoustics::Air =
+        serde_json::from_value(json!({"absorption_db_per_m": [0.0, 1.0, 2.0, 4.0]})).unwrap();
+    close(
+        air.absorption_db_per_m.unwrap(),
+        // Air migrates as a power law; a zero end falls back to linear.
+        [0.0, 0.0, 0.5, 1.0, 2f32.sqrt(), 2.0, 8f32.sqrt(), 4.0],
+    );
+    // Other lengths are rejected.
+    assert!(
+        serde_json::from_value::<acoustics::Air>(json!({"absorption_db_per_m": [1.0, 2.0]}))
+            .is_err()
+    );
+    assert!(
+        acoustics::validate_component(
+            acoustics::MATERIAL,
+            &json!({"absorption": [0.1, 0.1, 0.1, 0.1, 0.1]})
+        )
+        .is_err()
+    );
 }
 
 // ---- hysteresis ----------------------------------------------------------------------------

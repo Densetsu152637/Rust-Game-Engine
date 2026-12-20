@@ -14,8 +14,8 @@ fn shoebox_surfaces(absorption: BandGains) -> Vec<(f32, BandGains)> {
 #[test]
 fn sabine_and_eyring_reproduce_the_reference_numbers() {
     let s = shoebox_surfaces(SHOEBOX_ABSORPTION);
-    let sabine = sabine_rt60(480.0, &s, [0.0; 4]).unwrap();
-    let eyring = eyring_rt60(480.0, &s, [0.0; 4]).unwrap();
+    let sabine = sabine_rt60(480.0, &s, [0.0; BANDS]).unwrap();
+    let eyring = eyring_rt60(480.0, &s, [0.0; BANDS]).unwrap();
     for b in 0..BANDS {
         let es = (sabine[b] - SHOEBOX_SABINE_RT60_S[b]).abs() / SHOEBOX_SABINE_RT60_S[b];
         let ee = (eyring[b] - SHOEBOX_EYRING_RT60_S[b]).abs() / SHOEBOX_EYRING_RT60_S[b];
@@ -26,11 +26,11 @@ fn sabine_and_eyring_reproduce_the_reference_numbers() {
         assert!(es < 1e-3 && ee < 1e-3);
     }
     // Air adds 4 m V with m = 2 * np_per_m (energy).
-    let air = sabine_rt60(480.0, &s, [0.001; 4]).unwrap();
+    let air = sabine_rt60(480.0, &s, [0.001; BANDS]).unwrap();
     let expected = 0.161 * 480.0 / (376.0 * 0.05 + 8.0 * 0.001 * 480.0);
     assert!((air[0] - expected).abs() / expected < 1e-5);
-    assert!(sabine_rt60(0.0, &s, [0.0; 4]).is_err());
-    assert!(eyring_rt60(480.0, &[(1.0, [1.5; 4])], [0.0; 4]).is_err());
+    assert!(sabine_rt60(0.0, &s, [0.0; BANDS]).is_err());
+    assert!(eyring_rt60(480.0, &[(1.0, [1.5; BANDS])], [0.0; BANDS]).is_err());
 }
 
 #[test]

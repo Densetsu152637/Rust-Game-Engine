@@ -2,10 +2,12 @@
 //!
 //! 1. `er_rays` Fibonacci-sphere rays leave the source and reflect specularly up to
 //!    `order` times; the plane clusters they hit (at most [`MAX_PLANES`]) are kept.
-//! 2. Every plane sequence up to `order` without consecutive repeats gives an image
-//!    source. Its path is validated backwards from the listener: each segment must
-//!    first hit the expected cluster at the expected point, and the last segment to
-//!    the source must be clear.
+//! 2. Every plane sequence up to [`EXHAUSTIVE_ORDER`] without consecutive repeats
+//!    gives an image source; third-order sequences are only those a discovery ray
+//!    actually traversed (ray-guided), which bounds the search to `er_rays`
+//!    candidates instead of `planes^3`. Each path is validated backwards from the
+//!    listener: each segment must first hit the expected cluster at the expected
+//!    point, and the last segment to the source must be clear.
 //! 3. A path's amplitude per band is
 //!    `sqrt(prod (1 - a_b)(1 - s)) * exp(-m_b L) / max(L, 1 m)` (energy reflectance
 //!    of each wall, amplitude air absorption over the path length `L` in nepers per
@@ -20,11 +22,15 @@ use crate::math::{self, Vec3};
 use crate::rng::fibonacci_sphere;
 use crate::world::ray_offset;
 use crate::{AcousticWorld, BANDS, BandGains, PlaneCluster, ReflectionPath};
+use std::collections::BTreeSet;
 
 /// Most plane clusters discovered per source.
 pub const MAX_PLANES: usize = 64;
 /// Highest reflection order on the CPU.
 pub const MAX_ORDER: u8 = 3;
+/// Orders up to this enumerate every plane sequence; higher orders only the
+/// sequences traversed by discovery rays.
+pub const EXHAUSTIVE_ORDER: u8 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ImageSourceSettings {
@@ -45,30 +51,57 @@ pub struct ImagePath {
 
 /// Plane clusters discovered from `source` (sorted by cluster index).
 pub fn discover_planes(world: &AcousticWorld, source: Vec3, order: u8, er_rays: u16) -> Vec<u32> {
+    discover(world, source, order, er_rays).0
+}
+
+/// Discovered planes (sorted) and the third-order cluster sequences the rays
+/// traversed (only filled for `order >= 3`).
+fn discover(
+    world: &AcousticWorld,
+    source: Vec3,
+    order: u8,
+    er_rays: u16,
+) -> (Vec<u32>, BTreeSet<[u32; 3]>) {
     let mut found: Vec<u32> = Vec::new();
+    let mut triples = BTreeSet::new();
+    let mut full = false;
     'rays: for i in 0..u32::from(er_rays) {
         let mut dir = fibonacci_sphere(i, u32::from(er_rays));
         let mut origin = source;
-        for _ in 0..order.min(MAX_ORDER) {
+        let mut seq = [u32::MAX; 3];
+        for k in 0..usize::from(order.min(MAX_ORDER)) {
             let Some(hit) = world.nearest(origin, dir, 0.0, f32::INFINITY, u8::MAX) else {
                 continue 'rays;
             };
-            if let Some(c) = world.hit_cluster(&hit)
+            let cluster = world.hit_cluster(&hit);
+            if let Some(c) = cluster
                 && !found.contains(&c)
             {
                 if found.len() == MAX_PLANES {
-                    break 'rays;
+                    full = true;
+                } else {
+                    found.push(c);
                 }
-                found.push(c);
+            }
+            seq[k] = cluster.unwrap_or(u32::MAX);
+            if k == 2
+                && seq.iter().all(|c| found.contains(c))
+                && seq[0] != seq[1]
+                && seq[1] != seq[2]
+            {
+                triples.insert(seq);
             }
             let n = world.hit_normal(&hit, dir);
             let p = math::add(origin, math::scale(dir, hit.t));
             dir = math::sub(dir, math::scale(n, 2.0 * math::dot(dir, n)));
             origin = math::add(p, math::scale(n, ray_offset(p)));
         }
+        if full {
+            break;
+        }
     }
     found.sort_unstable();
-    found
+    (found, triples)
 }
 
 /// All validated image-source paths from `source` to the listener.
@@ -82,25 +115,24 @@ pub fn image_sources(
     if order == 0 || settings.max_paths == 0 {
         return Vec::new();
     }
-    let planes = discover_planes(world, source, order, settings.er_rays);
+    let (planes, triples) = discover(world, source, order, settings.er_rays);
     let clusters = world.plane_clusters();
     let direct = math::length(math::sub(source, listener.position));
     let mut out = Vec::new();
     let mut seq: Vec<u32> = Vec::with_capacity(usize::from(order));
     let mut images: Vec<Vec3> = Vec::with_capacity(usize::from(order) + 1);
     images.push(source);
-    enumerate(
+    let search = Search {
         world,
         clusters,
-        &planes,
+        planes: &planes,
+        triples: &triples,
         order,
         listener,
         direct,
         settings,
-        &mut seq,
-        &mut images,
-        &mut out,
-    );
+    };
+    search.enumerate(&mut seq, &mut images, &mut out);
     let strength = |p: &ImagePath| p.path.gains.iter().map(|g| g * g).sum::<f32>();
     out.sort_by(|a, b| {
         strength(b)
@@ -118,39 +150,64 @@ pub fn image_sources(
     out
 }
 
-#[allow(clippy::too_many_arguments)]
-fn enumerate(
-    world: &AcousticWorld,
-    clusters: &[PlaneCluster],
-    planes: &[u32],
+/// Read-only state of one image-source search.
+struct Search<'a> {
+    world: &'a AcousticWorld,
+    clusters: &'a [PlaneCluster],
+    planes: &'a [u32],
+    triples: &'a BTreeSet<[u32; 3]>,
     order: u8,
-    listener: &ListenerFrame,
+    listener: &'a ListenerFrame,
     direct: f32,
-    settings: &ImageSourceSettings,
-    seq: &mut Vec<u32>,
-    images: &mut Vec<Vec3>,
-    out: &mut Vec<ImagePath>,
-) {
-    for &p in planes {
-        if seq.last() == Some(&p) {
-            continue;
+    settings: &'a ImageSourceSettings,
+}
+
+impl Search<'_> {
+    /// Planes that may follow `seq`: every discovered plane up to
+    /// [`EXHAUSTIVE_ORDER`], then only ray-traversed continuations.
+    fn next_planes(&self, seq: &[u32]) -> Vec<u32> {
+        if seq.len() < usize::from(EXHAUSTIVE_ORDER) {
+            return self.planes.to_vec();
         }
-        let image = clusters[p as usize].reflect_point(*images.last().unwrap_or(&[0.0; 3]));
-        seq.push(p);
-        images.push(image);
-        if let Some(path) = validate(world, clusters, seq, images, listener, direct, settings) {
-            out.push(ImagePath {
-                planes: seq.clone(),
-                path,
-            });
+        match seq {
+            [a, b] => self
+                .triples
+                .range([*a, *b, 0]..=[*a, *b, u32::MAX])
+                .map(|t| t[2])
+                .collect(),
+            _ => Vec::new(),
         }
-        if seq.len() < usize::from(order) {
-            enumerate(
-                world, clusters, planes, order, listener, direct, settings, seq, images, out,
-            );
+    }
+
+    fn enumerate(&self, seq: &mut Vec<u32>, images: &mut Vec<Vec3>, out: &mut Vec<ImagePath>) {
+        for p in self.next_planes(seq) {
+            if seq.last() == Some(&p) {
+                continue;
+            }
+            let image =
+                self.clusters[p as usize].reflect_point(*images.last().unwrap_or(&[0.0; 3]));
+            seq.push(p);
+            images.push(image);
+            if let Some(path) = validate(
+                self.world,
+                self.clusters,
+                seq,
+                images,
+                self.listener,
+                self.direct,
+                self.settings,
+            ) {
+                out.push(ImagePath {
+                    planes: seq.clone(),
+                    path,
+                });
+            }
+            if seq.len() < usize::from(self.order) {
+                self.enumerate(seq, images, out);
+            }
+            seq.pop();
+            images.pop();
         }
-        seq.pop();
-        images.pop();
     }
 }
 
