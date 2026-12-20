@@ -125,7 +125,7 @@ Each goal is true or false; the named check decides it.
 | std-simulation | pending | std-foundations | unassigned | `crates/engine-{physics,xpbd,fluids,destruction,navigation,ai,gameplay,animation,pcg,terrain,foliage,water,tilemap,mesh-lod,ml,sequencer,script}` |
 | std-audio | pending | std-foundations, acoustics-sweep | unassigned | `crates/engine-{audio,acoustics,acoustics-gpu,voice-audio,video}` |
 | std-network-platform | pending | std-foundations | unassigned | `crates/engine-{network,net-nat,net-predict,net-quic,net-replication,net-voice,online,steam,locale,text,assets,streaming,xr,dlss}` |
-| std-errors-contract | pending | std-foundations, std-render, std-desktop-tooling, std-simulation, std-audio, std-network-platform, std-project-split | unassigned | `crates/engine-core/` (alias, re-export, `typed-result` feature, expand bridge), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md` |
+| std-errors-contract | pending | std-foundations, std-render, std-desktop-tooling, std-simulation, std-audio, std-network-platform, std-project-split | unassigned | `crates/engine-core/` (alias, re-export, `typed-result` feature, expand bridge), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md` |
 | std-perf | pending | std-render, std-project-split | unassigned | `benches/` in `crates/engine-render-pipeline` and in the crate that holds runtime extraction after the split; `Cargo.toml` `[profile.release]` |
 | platform-closeout | pending | steam-packaging, packaging-release | unassigned | `README.md`, `docs/platforms.md`, `docs/building.md`, `docs/steam.md` |
 | macos-signing | blocked (no Apple Developer ID account or signing secrets) | platform-closeout | user (account), then unassigned | `.github/workflows/release.yml`, `crates/engine-tooling/src/packaging/macos.rs`, `docs/desktop-packaging.md`, `docs/steam.md` |
@@ -564,9 +564,18 @@ test is refactored with the crate.
      `thiserror` enum (or `engine_core::Error` where the crate only forwards), drop
      `anyhow` from `[dependencies]`. Rule: code that returns `engine_core::Result`
      must compile under both aliases (use `?`, `engine_core::Context` and
-     `Error::msg`, never `anyhow!`/`bail!`). Check:
-     `cargo tree -e normal -i anyhow -p <crate> --depth 1 --locked` does not list the
-     crate, `rg -n "anyhow" crates/<crate>/src` prints nothing, and once step 6 marks
+     `Error::msg`, never `anyhow!`/`bail!`). The rule covers the whole crate directory,
+     not only `src`: tests, benches, examples and game-source string fixtures that are
+     compiled at runtime (for example the `configure` fixtures in `engine-tooling`
+     tests) return `engine_core::Result` using only `?`, `Error::msg` and `Context`,
+     because nothing type-checks them under the typed alias before the contract step.
+     Check: `cargo tree -e normal -i anyhow -p <crate> --depth 1 --locked` does not list
+     the crate, `rg -n "anyhow" crates/<crate>/src` prints nothing (for a crate that
+     keeps `anyhow`, such as `engine-tooling`, only its own dependency, never the
+     re-export),
+     `rg -n "engine_core::(\{[^}]*)?anyhow|engine::(core::)?anyhow" crates/<crate>`
+     prints nothing (src, tests, benches, examples, READMEs and string fixtures), and
+     once step 6 marks
      the crate, `bash scripts/ci/check-typed-result.sh` passes (it then includes the
      crate). Exempt until
      `std-errors-contract`: `engine-core` (keeps the re-export, `Error::from_anyhow`, the
@@ -656,6 +665,18 @@ test is refactored with the crate.
   `acoustics-cathedral`, which writes `crates/engine-mcp/tests/acoustics.rs`.
 - Acceptance checks: per-crate procedure checks; `cargo test -p engine-mcp --locked`
   tool-count fixtures unchanged unless intentionally updated; examples script passes.
+- Handoff notes: known users of the `engine_core::anyhow` re-export outside `src`
+  that step 1's whole-crate `rg` must clear: `crates/engine-editor/tests/controller.rs:8`
+  and `crates/engine-editor/tests/controller_behavior.rs:7`; the runtime-compiled game
+  fixture in `crates/engine-tooling/tests/runtime_pipeline.rs:88-90`
+  (`engine_core::anyhow::anyhow!` becomes `engine_core::Error::msg`). The `configure`
+  fixtures in `crates/engine-tooling/tests/mcp_exec.rs:117` and
+  `crates/engine-tooling/tests/editor_hot_reload.rs:83` return `engine_core::Result`
+  with `?` only; keep them that way (the `rg` cannot see a future `bail!`). Inside `src`
+  the re-export is used by `engine-editor` (`lib.rs`, `native/win.rs`,
+  `portable/mod.rs`) and `engine-tooling` (`cli/build.rs`, `cli/errors.rs`,
+  `cli/run.rs`, `mcp_tools/support.rs`, `play_host.rs`, `runtime_entry.rs`); tooling
+  switches to its own `anyhow` dependency there.
 
 ## Node std-simulation: standards batch 3c, simulation and gameplay crates
 
@@ -710,7 +731,14 @@ test is refactored with the crate.
   crate still uses `engine_core::anyhow`.
 - Acceptance checks: `rg -n "anyhow" crates/engine-core/src crates/engine/src` prints
   nothing; `rg -n "typed-result" crates scripts .github` prints nothing;
-  `rg -n "anyhow" templates/game examples --glob '*.rs'` prints nothing; goal 4's
+  `rg -n "anyhow" templates/game examples --glob '*.rs'` prints nothing; as a final
+  guard over every file kind,
+  `rg -n "engine_core::(\{[^}]*)?anyhow|engine::(core::)?anyhow" crates templates examples`
+  prints nothing (today it also matches `crates/engine-core/README.md`,
+  `crates/engine/src/lib.rs` and
+  `examples/{desktop-2d,native-extension,programmable-world}`; `templates/` has no
+  match), and the same pattern over `docs --glob '!**/plans/**'` prints nothing (today
+  `docs/architecture.md` and `docs/profiling.md`); goal 4's
   `cargo tree` filter prints nothing; `cargo test --workspace --locked`;
   `bash scripts/ci/check-template.sh`; `bash scripts/ci/check-desktop-examples.sh`;
   `docs/using-the-engine.md` describes the v0.2.0 change for game code. Root tags
