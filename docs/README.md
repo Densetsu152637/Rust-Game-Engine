@@ -18,6 +18,9 @@
   exit codes.
 - [Project and scene format](project-format.md): version 1 manifest, scene, asset and
   validation contract.
+- [Threading](threading.md): task-pool thread affinity modes (`auto` default, `all`,
+  `count(n)`, `performance`, `efficiency`, `physical`), fallbacks, the restart rule and
+  per-OS behaviour.
 - [Building quickly on Windows](building.md): measured dev build settings, jobs and target directory advice.
 - [Testing and CI](testing.md): test commands, hardware-gated tests and the GitHub
   Actions workflow.

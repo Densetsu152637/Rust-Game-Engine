@@ -36,6 +36,7 @@ pub mod scripting;
 pub mod sequencer;
 pub mod services;
 pub mod simulation;
+pub mod threading;
 pub mod transforms;
 pub mod ui;
 pub mod ui_tree;

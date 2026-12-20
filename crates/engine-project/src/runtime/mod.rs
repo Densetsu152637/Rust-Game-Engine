@@ -272,6 +272,15 @@ impl Runtime {
         if self.started {
             return Ok(());
         }
+        // Task pools are process-global and must exist before the first schedule
+        // run; every host (desktop runner, packaged/headless runtime, editor play,
+        // MCP) starts its runtime here.
+        let store = self
+            .app
+            .world()
+            .get_resource::<Persistence>()
+            .map(|p| p.0.clone());
+        crate::threading::start_up(&self.project.threading, store.as_deref());
         self.validate_script_bindings(&self.scene)?;
         crate::catalog::hydrate(
             self.app.world_mut(),
@@ -319,6 +328,7 @@ impl Runtime {
             let _ = self.stop();
             return Err(error);
         }
+        crate::threading::frame_tick(self.app.world_mut());
         let result = self.tick_inner(dt, input);
         if result.is_err() {
             let _ = self.stop();
@@ -487,6 +497,9 @@ impl Runtime {
             self.app.world_mut().despawn(entity);
         }
         crate::acoustics::shutdown(self.app.world_mut());
+        // Back to the throughput profile with every parked worker released; the
+        // next start resumes adapting.
+        engine_cpu::suspend_adaptive();
         if let Err(e) = crate::audio::shutdown(self.app.world_mut())
             && error.is_none()
         {

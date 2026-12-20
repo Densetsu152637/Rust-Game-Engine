@@ -1613,6 +1613,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-cpu"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_tasks",
+ "gdt-cpus",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "tracing",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "engine-desktop"
 version = "0.1.0"
 dependencies = [
@@ -1961,6 +1975,7 @@ dependencies = [
  "engine-assets",
  "engine-audio",
  "engine-core",
+ "engine-cpu",
  "engine-destruction",
  "engine-fluids",
  "engine-foliage",
@@ -1996,6 +2011,7 @@ dependencies = [
  "serde_json",
  "taffy",
  "tempfile",
+ "tracing",
  "unicode-linebreak",
 ]
 
@@ -2612,6 +2628,18 @@ dependencies = [
  "futures-task",
  "pin-project-lite",
  "slab",
+]
+
+[[package]]
+name = "gdt-cpus"
+version = "0.2606.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f60f6baf9eb03f64b3b2c0ab79160b535c7460f12252e9965a4a67e22c518c27"
+dependencies = [
+ "bitflags 2.13.2",
+ "libc",
+ "raw-cpuid",
+ "windows",
 ]
 
 [[package]]
@@ -4745,6 +4773,15 @@ dependencies = [
  "static_assertions",
  "thiserror 2.0.21",
  "wide",
+]
+
+[[package]]
+name = "raw-cpuid"
+version = "11.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "498cd0dc59d73224351ee52a95fee0f1a617a2eae0e7d9d720cc622c73a54186"
+dependencies = [
+ "bitflags 2.13.2",
 ]
 
 [[package]]

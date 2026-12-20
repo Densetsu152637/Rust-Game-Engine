@@ -1,0 +1,51 @@
+[package]
+name = "engine-cpu"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "CPU topology detection, thread pinning and thread-affinity plans for the engine's task pools"
+
+[dependencies]
+bevy_tasks.workspace = true
+serde = { version = "1", features = ["derive"] }
+tracing.workspace = true
+
+[target.'cfg(not(all(target_os = "macos", target_arch = "x86_64")))'.dependencies]
+# Topology (logical to physical map, P/E core class, Windows processor groups) and
+# hard thread affinity (SetThreadGroupAffinity, sched_setaffinity) behind a safe
+# API (MIT OR Apache-2.0). Default `rtkit` feature off: no Linux D-Bus priority broker.
+# It refuses to build for Intel macOS (compile_error!), which the universal macOS
+# bundle needs: there src/backend.rs reports no topology and `auto` is `all`.
+gdt-cpus = { version = "=0.2606.1", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+# Process affinity mask (GetProcessAffinityMask, GetProcessGroupAffinity), the calling
+# thread's selected CPU Sets, and cross-thread restriction, ideal-processor hints and CPU
+# times for the adaptive controller: the one audited FFI module, src/windows_ffi.rs.
+# Same pin as engine-editor and engine-xr.
+windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_System_Kernel", "Win32_System_SystemInformation", "Win32_System_Threading"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# sched_setaffinity on another thread's id (the adaptive controller); safe API, no
+# `unsafe` here. Same version the workspace already locks.
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "thread"] }
+
+[dev-dependencies]
+# Frame-time benchmark workload (tests/frame_bench.rs).
+bevy_ecs.workspace = true
+serde_json = "1"
+
+# Audited FFI crate (docs/coding-standards.md, Unsafe code): `unsafe` is denied
+# crate-wide and allowed only in the Windows process-affinity module.
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
+
+[lints.clippy]
+all = "warn"
+undocumented_unsafe_blocks = "warn"
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"

@@ -278,6 +278,7 @@ mod tests {
             input_actions: BTreeMap::new(),
             input_bindings: BTreeMap::new(),
             steam: None,
+            threading: Default::default(),
             content_roots: Default::default(),
             scene: Scene {
                 schema: 1,

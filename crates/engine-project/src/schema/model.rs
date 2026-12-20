@@ -43,6 +43,8 @@ pub struct Project {
     pub scene: Scene,
     /// Optional Steam settings; plain data, parsed whether or not Steam is compiled in.
     pub steam: Option<SteamManifest>,
+    /// The `threading` block: task-pool thread affinity (default `auto`).
+    pub threading: ThreadingManifest,
     /// Extra read-only content roots (mods); empty unless a host registers some. Shared by
     /// every clone of the project.
     pub content_roots: crate::content_roots::ContentRoots,
@@ -64,6 +66,15 @@ pub struct SteamManifest {
     #[serde(default)]
     pub rich_presence: BTreeMap<String, String>,
 }
+/// The `threading` manifest block. Unknown keys are rejected. See `docs/threading.md`.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadingManifest {
+    /// Project default for the task-pool thread affinity; the player's
+    /// `engine.threadAffinity` setting overrides it. Applied at start-up.
+    #[serde(default)]
+    pub affinity: crate::threading::AffinityMode,
+}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Manifest {
@@ -83,6 +94,8 @@ pub(super) struct Manifest {
     pub(super) input_bindings: BindingMap,
     #[serde(default)]
     pub(super) steam: Option<SteamManifest>,
+    #[serde(default)]
+    pub(super) threading: ThreadingManifest,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
