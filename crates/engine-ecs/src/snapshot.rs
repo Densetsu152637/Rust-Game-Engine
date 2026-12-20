@@ -5,8 +5,11 @@ use bevy_ecs::prelude::*;
 /// Native extraction systems may join `Components`; custom dependent extraction
 /// work should use an explicit edge before/after that set.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum ExtractionSet {
+    /// Despawns render entities whose simulation source is gone; runs first.
     Cleanup,
+    /// Copies changed components into the render world; runs after `Cleanup`.
     Components,
 }
 
@@ -24,10 +27,12 @@ pub struct RenderWorld {
 }
 
 impl RenderWorld {
+    /// Read access to the owned render snapshot world.
     pub fn world(&self) -> &World {
         &self.world
     }
 
+    /// Mutable access to the owned render snapshot world.
     pub fn world_mut(&mut self) -> &mut World {
         &mut self.world
     }
@@ -76,11 +81,13 @@ pub fn extract_component<T: Component + Clone>(
     mut render: ResMut<RenderWorld>,
 ) {
     for source in removed.read() {
+        // `entity_for` returns only live render entities, so `entity_mut` cannot panic.
         if let Some(entity) = render.entity_for(source) {
             render.world.entity_mut(entity).remove::<T>();
         }
     }
     for (source, value) in &changed {
+        // `entity_or_spawn` returns a live render entity, so `entity_mut` cannot panic.
         let entity = render.entity_or_spawn(source);
         render.world.entity_mut(entity).insert(value.clone());
     }
