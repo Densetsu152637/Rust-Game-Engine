@@ -131,7 +131,25 @@ fn from_anyhow_bridges_with_the_chain() {
 
 const DT: f32 = 1.0 / 60.0;
 
-#[cfg(feature = "typed-result")]
+// Regression guard: the typed alias is switched only by the `engine_typed_result`
+// rustc cfg, never by a Cargo feature, so builds with `--all-features` (CI's
+// all-features clippy compiles this file) keep the anyhow alias for unmigrated crates.
+// The identity fn fails to compile if the default alias is anything else.
+#[cfg(not(engine_typed_result))]
+const _DEFAULT_ALIAS_IS_ANYHOW: fn(engine_core::Result<()>) -> anyhow::Result<()> =
+    std::convert::identity;
+
+#[cfg(not(engine_typed_result))]
+#[test]
+fn default_alias_is_anyhow_without_the_cfg() {
+    fn error_type<T, E: 'static>(_: &std::result::Result<T, E>) -> std::any::TypeId {
+        std::any::TypeId::of::<E>()
+    }
+    let result: engine_core::Result<()> = Ok(());
+    assert_eq!(error_type(&result), std::any::TypeId::of::<anyhow::Error>());
+}
+
+#[cfg(engine_typed_result)]
 #[test]
 fn typed_engine_app_api_returns_engine_errors() {
     let mut app = EngineApp::new();
@@ -144,12 +162,12 @@ fn typed_engine_app_api_returns_engine_errors() {
     assert_eq!(error.kind(), ErrorKind::Message);
 }
 
-#[cfg(feature = "typed-result")]
+#[cfg(engine_typed_result)]
 fn failing(_: &mut engine_core::bevy_ecs::world::World) -> engine_core::Result<()> {
     Err(engine_core::Error::msg("boom"))
 }
 
-#[cfg(not(feature = "typed-result"))]
+#[cfg(not(engine_typed_result))]
 fn failing(_: &mut engine_core::bevy_ecs::world::World) -> engine_core::Result<()> {
     Err(anyhow::anyhow!("boom"))
 }
@@ -170,7 +188,7 @@ fn into_std_call_site_pattern_works_under_the_active_alias() {
 fn read_config(fail_at: u8) -> engine_core::Result<u32> {
     if fail_at == 0 {
         // `?` converts under either alias; `.into()` would trip clippy's
-        // `useless_conversion` under `typed-result`.
+        // `useless_conversion` under `engine_typed_result`.
         Err(Error::msg("config disabled"))?;
     }
     let spawn: Option<u32> = (fail_at != 1).then_some(3);

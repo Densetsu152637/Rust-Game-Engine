@@ -18,10 +18,5 @@ serde = { version = "1", features = ["derive"] }
 engine-log.workspace = true
 thiserror.workspace = true
 
-[features]
-# Switches `engine_core::Result` to `Result<T, engine_core::Error>` before the v0.2.0
-# contract step, so migrated crates prove they compile under both aliases.
-typed-result = []
-
 [lints]
 workspace = true

@@ -28,8 +28,10 @@ bevy's instead) adds context messages and `IntoStdError::into_std` hands
 it to `anyhow` or other `std::error::Error` sinks. Code returning `engine_core::Result`
 uses `?`, `Context` and `Error::msg` under either alias; adding context to another
 call's `engine_core::Result` needs `.map_err(IntoStdError::into_std).context(..)`.
-`engine_core::Result` stays `anyhow::Result` until v0.2.0; the `typed-result` feature
-switches it to `Result<T, engine_core::Error>` early. See the errors section of
+`engine_core::Result` stays `anyhow::Result` until v0.2.0; the `engine_typed_result`
+rustc cfg (`RUSTFLAGS="--cfg engine_typed_result"`) switches it to
+`Result<T, engine_core::Error>` early. It is a cfg, not a Cargo feature, so
+`--all-features` cannot flip the alias for crates that have not migrated. See the errors section of
 `docs/coding-standards.md`.
 
 ```rust

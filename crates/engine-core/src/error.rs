@@ -347,7 +347,7 @@ impl IntoStdError for anyhow::Error {
 /// Expand bridge, deleted by the contract step: under the default `anyhow::Result`
 /// alias, `?` and `.into()` turn an [`Error`] into an `anyhow::Error`, so code that
 /// returns `engine_core::Result` compiles under both aliases. The kind is not kept.
-#[cfg(not(feature = "typed-result"))]
+#[cfg(not(engine_typed_result))]
 impl From<Error> for anyhow::Error {
     fn from(error: Error) -> Self {
         anyhow::Error::from(error.into_std())
@@ -435,14 +435,14 @@ impl<C: Display> StdError for ContextError<C> {
 
 /// Converts an internal [`Error`] into the error type of the active
 /// `crate::Result` alias.
-#[cfg(feature = "typed-result")]
+#[cfg(engine_typed_result)]
 pub(crate) fn lift(error: Error) -> Error {
     error
 }
 
 /// Converts an internal [`Error`] into the error type of the active
 /// `crate::Result` alias.
-#[cfg(not(feature = "typed-result"))]
+#[cfg(not(engine_typed_result))]
 pub(crate) fn lift(error: Error) -> anyhow::Error {
     error.into()
 }

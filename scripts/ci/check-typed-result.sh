@@ -1,20 +1,28 @@
 #!/usr/bin/env bash
 # Type-check engine-core and every migrated crate under the typed engine_core::Result.
 #
-# The `engine-core/typed-result` feature switches `engine_core::Result` from
+# The `engine_typed_result` rustc cfg switches `engine_core::Result` from
 # `anyhow::Result` to `Result<T, engine_core::Error>` ahead of the v0.2.0 contract step
-# (std-errors-core in docs/plans/engine-roadmap.md). A crate counts as migrated once
+# (std-errors-core in docs/plans/engine-roadmap.md). It is a cfg passed through
+# RUSTFLAGS, not a Cargo feature, so `--all-features` cannot flip the alias for
+# unmigrated crates. The script appends it to any RUSTFLAGS already set (CI's
+# `-D warnings`) and builds into `${CARGO_TARGET_DIR:-target}/typed-result`, because a
+# RUSTFLAGS change would otherwise rebuild over the normal build's artifacts. A crate counts as migrated once
 # its src/lib.rs carries the standards procedure's step 6 deny attributes (marker:
 # `deny(` followed by `missing_docs`), so parallel migrations never edit a shared list.
 #
-# Migrated crates are checked `--lib` only: with `--all-targets`, Cargo would unify the
-# feature into unmigrated dev-dependencies. Each run prints the marked crates and the
+# Migrated crates are checked `--lib` only: RUSTFLAGS applies to every crate in the
+# build, so `--all-targets` would compile unmigrated dev-dependencies under the typed
+# alias. Each run prints the marked crates and the
 # number of unmarked workspace crates, so the log shows migration progress. Marked
 # crates other than engine-core and engine (exempt until the contract step) must also
 # pass scripts/ci/check-anyhow-reexport.sh.
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
+
+export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--cfg engine_typed_result"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}/typed-result"
 
 # One "name<TAB>crate directory" line per workspace package, directories relative to
 # the workspace root with forward slashes.
@@ -43,8 +51,9 @@ done <<<"$packages"
 echo "Marked (migrated) crates: ${marked[*]:-none}"
 echo "Unmarked workspace crates: $unmarked"
 
-echo "== cargo check -p engine-core --features typed-result --all-targets"
-cargo check -p engine-core --features typed-result --all-targets --locked
+echo "RUSTFLAGS=$RUSTFLAGS CARGO_TARGET_DIR=$CARGO_TARGET_DIR"
+echo "== cargo check -p engine-core --all-targets (cfg engine_typed_result)"
+cargo check -p engine-core --all-targets --locked
 
 status=0
 reexport_dirs=()
@@ -56,8 +65,8 @@ for entry in "${marked_dirs[@]}"; do
         engine) ;;
         *) reexport_dirs+=("$directory") ;;
     esac
-    echo "== cargo check -p $name --lib --features engine-core/typed-result"
-    cargo check -p "$name" --lib --features engine-core/typed-result --locked || status=1
+    echo "== cargo check -p $name --lib (cfg engine_typed_result)"
+    cargo check -p "$name" --lib --locked || status=1
 done
 
 if [ "${#reexport_dirs[@]}" -gt 0 ]; then

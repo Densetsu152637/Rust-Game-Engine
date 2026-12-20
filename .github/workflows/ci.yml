@@ -276,7 +276,10 @@ jobs:
   # Error migration (docs/plans/engine-roadmap.md, std-errors-core): type-checks
   # engine-core and every migrated crate (src/lib.rs carries the standards step 6
   # deny attributes) under the typed engine_core::Result, and guards migrated crates
-  # against the engine_core::anyhow re-export. The system packages match linux-tests
+  # against the engine_core::anyhow re-export. The script appends
+  # `--cfg engine_typed_result` to RUSTFLAGS (a rustc cfg, so the all-features clippy
+  # cannot flip the alias) and builds into target/typed-result, which rust-cache is
+  # pointed at below. The system packages match linux-tests
   # so migrated desktop crates can build their native dependencies.
   typed-result:
     name: Typed engine_core::Result check (Linux)
@@ -298,6 +301,7 @@ jobs:
         run: bash scripts/ci/install-toolchain.sh
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          workspaces: ". -> target/typed-result"
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Re-export guard self-test
         run: bash scripts/ci/check-anyhow-reexport.sh --self-test

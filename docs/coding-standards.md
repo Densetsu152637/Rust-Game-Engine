@@ -75,11 +75,14 @@ lines. A large `match` dispatch is a review trigger even under these limits.
   with its `kind()`. An error that passed through `anyhow` (every `EngineApp` error in a
   default build, and `Error::from_anyhow`) comes back as `ErrorKind::External`.
 - `engine_core::Result` is `anyhow::Result` until the v0.2.0 contract step makes it
-  `Result<T, engine_core::Error>`; the `engine-core/typed-result` feature switches it
-  early, and `scripts/ci/check-typed-result.sh` checks migrated crates under it. Code
+  `Result<T, engine_core::Error>`; the `engine_typed_result` rustc cfg
+  (`RUSTFLAGS="--cfg engine_typed_result"`) switches it early, and
+  `scripts/ci/check-typed-result.sh` checks migrated crates under it. It is a cfg, not
+  a Cargo feature, because `--all-features` (and any crate enabling a feature) would
+  flip the alias workspace-wide and break unmigrated crates. Code
   that returns `engine_core::Result` must compile under both aliases: use `?`,
   `engine_core::Context` and `Error::msg` (as `Err(Error::msg(..))?`: an `.into()` there
-  trips `clippy::useless_conversion` under `typed-result`), never `anyhow!` or `bail!`.
+  trips `clippy::useless_conversion` under `engine_typed_result`), never `anyhow!` or `bail!`.
   A default build converts `engine_core::Error` into `anyhow::Error` for this (an
   expand-bridge `From` impl). One residual: `Context` cannot apply to a `Result<T,
   anyhow::Error>` (it would overlap the blanket `From`, E0119), so adding context to an
