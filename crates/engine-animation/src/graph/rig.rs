@@ -1,32 +1,47 @@
 //! Explicit named rig bindings and deterministic asset dependencies for retarget sources.
 use super::{Graph, compile::Node};
+use crate::error::{Error, Result, ensure};
 use crate::{
     Clip, Skeleton,
     retarget::{RetargetDefinition, RetargetMap},
 };
-use anyhow::{Result, ensure};
 use serde::Serialize;
 use std::{collections::BTreeMap, sync::Arc};
+/// A compiled `retarget_clip` node: a clip played on a source rig and retargeted.
 #[derive(Clone, Debug)]
 pub struct RetargetClip {
+    /// Clip asset ID, authored for the source rig.
     pub clip: String,
+    /// Source rig asset ID.
     pub source_rig: String,
+    /// Target rig asset ID.
     pub target_rig: String,
+    /// Validated joint mapping.
     pub mapping: RetargetDefinition,
+    /// Playback rate.
     pub speed: f32,
+    /// Whether the clip loops.
     pub looping: bool,
 }
+/// The kind of asset a graph depends on.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GraphAssetKind {
+    /// An animation clip.
     Animation,
+    /// A model providing a rig.
     Model,
 }
+/// One asset a graph needs before it can be bound.
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct GraphDependency<'a> {
+    /// Asset ID.
     pub id: &'a str,
+    /// Asset kind.
     pub kind: GraphAssetKind,
 }
+/// Named rigs for a retarget graph: the target rig and every source rig by asset ID.
 #[derive(Clone, Debug)]
 pub struct GraphRigs {
     pub(super) target_id: String,
@@ -34,6 +49,12 @@ pub struct GraphRigs {
     pub(super) sources: BTreeMap<String, Arc<Skeleton>>,
 }
 impl GraphRigs {
+    /// Binds the target rig and up to 16 source rigs.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when an ID is empty, over 128 bytes or has control characters,
+    /// there are more than 16 sources, or the sources exceed 65536 joints in total.
     pub fn new(
         target_id: String,
         target: Arc<Skeleton>,
@@ -56,6 +77,7 @@ impl GraphRigs {
     }
 }
 impl Graph {
+    /// The graph's retarget nodes in node order.
     pub fn retargets(&self) -> impl Iterator<Item = &RetargetClip> {
         self.nodes.iter().filter_map(|node| {
             if let Node::RetargetClip(source) = node {
@@ -65,12 +87,14 @@ impl Graph {
             }
         })
     }
+    /// Sorted, deduplicated source rig IDs.
     pub fn source_rig_ids(&self) -> impl Iterator<Item = &str> {
         self.retargets()
             .map(|node| node.source_rig.as_str())
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
     }
+    /// Sorted, deduplicated source and target rig IDs.
     pub fn rig_ids(&self) -> impl Iterator<Item = &str> {
         self.retargets()
             .flat_map(|node| [node.source_rig.as_str(), node.target_rig.as_str()])
@@ -91,6 +115,12 @@ impl Graph {
             .collect()
     }
     /// Validates named rigs, map topology and clip counts without evaluating parameter defaults.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a retarget node's target rig differs from the bound one, a
+    /// clip's joint count differs from its rig, or a map fails [`RetargetMap::new`];
+    /// [`Error::Missing`] when a source rig is not bound.
     pub fn validate_retarget_bindings(
         &self,
         rigs: &GraphRigs,
@@ -112,7 +142,7 @@ impl Graph {
                         "retarget target rig differs from bound graph rig"
                     );
                     let source = rigs.sources.get(&spec.source_rig).ok_or_else(|| {
-                        anyhow::anyhow!("missing retarget source rig {}", spec.source_rig)
+                        Error::Missing(format!("missing retarget source rig {}", spec.source_rig))
                     })?;
                     ensure!(
                         clips

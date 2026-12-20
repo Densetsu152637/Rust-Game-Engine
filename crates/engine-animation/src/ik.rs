@@ -1,6 +1,6 @@
 //! Rotation-only two-bone inverse kinematics in skeleton coordinates.
+use crate::error::{Result, ensure};
 use crate::{LocalPose, Quat, Skeleton, Vec3};
-use anyhow::{Result, ensure};
 use glam::DVec3;
 
 /// Bend angle between the two bone directions: zero is straight, PI is folded.
@@ -10,6 +10,11 @@ pub struct BendLimits {
     max: f32,
 }
 impl BendLimits {
+    /// Limits the bend angle to `min..=max` radians.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) unless `0 <= min <= max <= PI`.
     pub fn new(min: f32, max: f32) -> Result<Self> {
         ensure!(
             min.is_finite()
@@ -37,6 +42,13 @@ pub struct TwoBone {
     limits: BendLimits,
 }
 impl TwoBone {
+    /// Validates the `[root, middle, end]` chain against the skeleton's rest pose.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) when an index is out of range or
+    /// repeated, the joints are not a direct parent chain, the chain or an ancestor has
+    /// non-uniform or nonpositive scale, or a bone has zero length.
     pub fn new(skeleton: &Skeleton, chain: [usize; 3], limits: BendLimits) -> Result<Self> {
         let solver = Self { chain, limits };
         solver.topology(skeleton)?;
@@ -91,6 +103,13 @@ impl TwoBone {
     /// Returns a new pose; errors never mutate the input. Target and pole are points in
     /// skeleton space. Unreachable targets clamp to the reachable interval and bend limits.
     /// A zero weight disables directional solving, while still validating the rig and pose.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) when the target, pole or weight is
+    /// invalid, the chain or pose fails validation, the target coincides with the root,
+    /// the pole is collinear with the target, the limits collapse the chain, or the solve
+    /// loses bone length or misses its constrained pose.
     pub fn solve(
         &self,
         skeleton: &Skeleton,

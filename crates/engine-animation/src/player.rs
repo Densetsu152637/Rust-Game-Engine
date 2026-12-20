@@ -1,9 +1,12 @@
+use crate::error::{Result, ensure};
 use crate::{Clip, ClipEvent, LocalPose, blend_poses};
-use anyhow::{Result, ensure};
 use std::sync::Arc;
+/// How an [`Animator`] plays a clip.
 #[derive(Clone, Copy, Debug)]
 pub struct Playback {
+    /// Wrap at the end instead of holding the last pose.
     pub looping: bool,
+    /// Nonnegative playback rate; 1 is authored speed.
     pub speed: f32,
 }
 impl Default for Playback {
@@ -24,6 +27,7 @@ struct Fade {
     elapsed: f32,
     duration: f32,
 }
+/// Plays one clip at a time over a rest pose, with crossfades between clips.
 pub struct Animator {
     rest: Vec<LocalPose>,
     pose: Vec<LocalPose>,
@@ -31,6 +35,12 @@ pub struct Animator {
     fade: Option<Fade>,
 }
 impl Animator {
+    /// Builds an animator that displays `rest` until a clip plays.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) when `rest` is empty, has over 4096
+    /// joints or an entry fails [`LocalPose::validate`].
     pub fn new(rest: Vec<LocalPose>) -> Result<Self> {
         ensure!(
             !rest.is_empty() && rest.len() <= 4096,
@@ -46,13 +56,27 @@ impl Animator {
             fade: None,
         })
     }
+    /// The displayed pose.
+    #[must_use]
     pub fn pose(&self) -> &[LocalPose] {
         &self.pose
     }
+    /// Switches to `clip` immediately, without a crossfade.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Animator::transition`].
     pub fn play(&mut self, clip: Arc<Clip>, options: Playback) -> Result<()> {
         self.transition(clip, options, 0.)
     }
-    /// Crossfades from the currently displayed pose, including interrupted fades.
+    /// Crossfades from the currently displayed pose, including interrupted fades, over
+    /// `duration` seconds.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) when the clip's joint count differs from
+    /// the rest pose, the speed or duration is negative or non-finite, or the first sample
+    /// fails.
     pub fn transition(&mut self, clip: Arc<Clip>, options: Playback, duration: f32) -> Result<()> {
         ensure!(
             clip.joint_count() == self.rest.len()
@@ -80,6 +104,12 @@ impl Animator {
         });
         Ok(())
     }
+    /// Advances playback by `dt` seconds and returns the events crossed.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) when `dt` is outside `0..=60` or the
+    /// sample or blend fails, and the errors of [`Clip::events_between`].
     pub fn update(&mut self, dt: f32) -> Result<Vec<ClipEvent>> {
         ensure!(
             dt.is_finite() && (0.0..=60.).contains(&dt),
