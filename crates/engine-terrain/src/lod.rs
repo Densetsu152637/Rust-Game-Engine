@@ -316,6 +316,10 @@ impl LodLayout {
         1 << level
     }
     /// Morph factor of a vertex of `level` at distance `d`.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `level` is not below [`LodLayout::levels`].
     pub fn morph_factor(&self, level: u32, distance: f32) -> f32 {
         morph_factor(self.morph[level as usize], distance)
     }
@@ -399,6 +403,11 @@ impl LodLayout {
     }
     /// Selects the nodes to draw for a viewer at local `position` over a terrain whose sample
     /// heights span `height_range`. Deterministic (depth-first, fixed child order).
+    ///
+    /// # Panics
+    ///
+    /// Does not panic in practice: [`LodLayout::new`] rejects layouts whose root node count
+    /// exceeds `max_nodes`, so the coarsest selection always fits the budget.
     pub fn select(&self, position: Vec3, height_range: [f32; 2]) -> Selection {
         let viewer = LodViewer::new(position, height_range);
         for min_level in 0..self.levels {
