@@ -28,43 +28,22 @@
 //! per scene and mode the median and the min..max spread. Run with
 //! `cargo test --release -p engine-cpu --test frame_bench -- --ignored --nocapture bench_modes`.
 
+mod bench_support;
+
+use bench_support::*;
 use bevy_ecs::prelude::*;
-use bevy_tasks::{AsyncComputeTaskPool, IoTaskPool, TaskPool, TaskPoolBuilder};
 use engine_cpu::{AffinityMode, start_up};
-use std::{
-    hint::black_box,
-    path::Path,
-    process::Command,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
-    },
-    thread::JoinHandle,
-    time::{Duration, Instant},
-};
+use std::{path::Path, process::Command, sync::atomic::Ordering, time::Instant};
 
 const COMPUTE_ENTITIES: usize = 100_000;
 const MEMORY_ENTITIES: usize = 2_000_000;
-const GAME_ENTITIES: usize = 50_000;
-const WARM_UP: usize = 200;
 const COMPUTE_FRAMES: usize = 10_000;
 const MEMORY_FRAMES: usize = 1_000;
 const GAME_FRAMES: usize = 5_000;
-/// Serial main-thread work per `game` frame.
-const SERIAL_MICROS: u64 = 1_000;
-/// Background task length range (inclusive).
-const BACKGROUND_MICROS: (u64, u64) = (500, 2_000);
-/// Cadence thread period (an audio buffer of 256 frames at 48 kHz) and its work.
-const CADENCE_MICROS: u64 = 5_333;
-const CADENCE_WORK_MICROS: u64 = 300;
-const DEFAULT_REPS: usize = 3;
 const SCENES: [&str; 3] = ["compute", "memory", "game"];
 const MODE_VAR: &str = "ENGINE_CPU_BENCH_MODE";
 const SCENE_VAR: &str = "ENGINE_CPU_BENCH_SCENE";
 const SCENES_VAR: &str = "ENGINE_CPU_BENCH_SCENES";
-const FRAMES_VAR: &str = "ENGINE_CPU_BENCH_FRAMES";
-const REPS_VAR: &str = "ENGINE_CPU_BENCH_REPS";
-const UNITS_VAR: &str = "ENGINE_CPU_BENCH_UNITS_PER_MS";
 const MODES: [&str; 6] = [
     "auto",
     "all",
@@ -73,15 +52,6 @@ const MODES: [&str; 6] = [
     "physical",
     "count(4)",
 ];
-
-#[derive(Component)]
-struct A(f32);
-#[derive(Component)]
-struct B(f32);
-#[derive(Component)]
-struct C(f32);
-#[derive(Component)]
-struct D(f32);
 
 /// One cache line of data per component, so the memory scene streams 512 MiB a frame.
 #[derive(Component)]
@@ -93,32 +63,12 @@ struct WideC([f32; 16]);
 #[derive(Component)]
 struct WideD([f32; 16]);
 
-fn churn(value: f32) -> f32 {
-    let mut x = value;
-    for round in 0..16 {
-        x = (x + round as f32).sin() * 0.5 + x.cos() * 0.5;
-    }
-    x
-}
-
 fn stream(values: &mut [f32; 16]) {
     for value in values {
         *value = *value * 0.999_9 + 0.000_1;
     }
 }
 
-fn system_a(mut query: Query<&mut A>) {
-    query.par_iter_mut().for_each(|mut c| c.0 = churn(c.0));
-}
-fn system_b(mut query: Query<&mut B>) {
-    query.par_iter_mut().for_each(|mut c| c.0 = churn(c.0));
-}
-fn system_c(mut query: Query<&mut C>) {
-    query.par_iter_mut().for_each(|mut c| c.0 = churn(c.0));
-}
-fn system_d(mut query: Query<&mut D>) {
-    query.par_iter_mut().for_each(|mut c| c.0 = churn(c.0));
-}
 fn wide_a(mut query: Query<&mut WideA>) {
     query.par_iter_mut().for_each(|mut c| stream(&mut c.0));
 }
@@ -130,158 +80,6 @@ fn wide_c(mut query: Query<&mut WideC>) {
 }
 fn wide_d(mut query: Query<&mut WideD>) {
     query.par_iter_mut().for_each(|mut c| stream(&mut c.0));
-}
-
-/// `units` calls of [`churn`] in a dependency chain: the calibrated work unit.
-fn work(units: u64) -> f32 {
-    let mut x = 0.5_f32;
-    for _ in 0..black_box(units) {
-        x = churn(x);
-    }
-    black_box(x)
-}
-
-/// Work units per millisecond on the calling thread (fastest of five probes).
-fn calibrate() -> u64 {
-    const PROBE: u64 = 20_000;
-    work(PROBE);
-    let best = (0..5)
-        .map(|_| {
-            let started = Instant::now();
-            work(PROBE);
-            started.elapsed().as_secs_f64() * 1000.0
-        })
-        .fold(f64::MAX, f64::min);
-    ((PROBE as f64 / best).round() as u64).max(1)
-}
-
-fn units_for(units_per_ms: u64, micros: u64) -> u64 {
-    (units_per_ms * micros / 1000).max(1)
-}
-
-/// Serial work units for the `game` scene's exclusive system.
-#[derive(Resource)]
-struct SerialWork(u64);
-
-/// Exclusive system: runs alone, on the thread running the schedule.
-fn serial_main(world: &mut World) {
-    let units = world.resource::<SerialWork>().0;
-    work(units);
-}
-
-/// State shared by the `game` scene's background tasks and cadence thread.
-struct GameLoad {
-    units_per_ms: u64,
-    stop: AtomicBool,
-    measuring: AtomicBool,
-    background_done: AtomicU64,
-    ticks: AtomicU64,
-    missed: AtomicU64,
-    worst_late_micros: AtomicU64,
-}
-
-#[derive(Clone, Copy)]
-enum Background {
-    Async,
-    Io,
-}
-
-impl Background {
-    fn pool(self) -> &'static TaskPool {
-        match self {
-            Self::Async => AsyncComputeTaskPool::get(),
-            Self::Io => IoTaskPool::get(),
-        }
-    }
-}
-
-fn xorshift(mut state: u64) -> u64 {
-    state ^= state << 13;
-    state ^= state >> 7;
-    state ^ (state << 17)
-}
-
-/// Submit one background task; when it finishes it submits its successor until the
-/// scene stops, so each chain keeps one pool thread busy.
-fn submit(kind: Background, load: Arc<GameLoad>, seed: u64) {
-    kind.pool()
-        .spawn(async move {
-            let next = xorshift(seed);
-            let (low, high) = BACKGROUND_MICROS;
-            let micros = low + next % (high - low + 1);
-            work(units_for(load.units_per_ms, micros));
-            if load.measuring.load(Ordering::Relaxed) {
-                load.background_done.fetch_add(1, Ordering::Relaxed);
-            }
-            if !load.stop.load(Ordering::Relaxed) {
-                submit(kind, load, next);
-            }
-        })
-        .detach();
-}
-
-/// Bevy's default auxiliary pool size: a quarter of the logical CPUs, 1 to 4 threads.
-/// Used when the mode left the pool to bevy (`all`).
-fn bevy_default_pool() -> TaskPool {
-    let logical = std::thread::available_parallelism().map_or(1, usize::from);
-    TaskPoolBuilder::new()
-        .num_threads((logical / 4).clamp(1, 4))
-        .build()
-}
-
-/// The audio-like thread: a fixed workload every period; a tick that finishes after
-/// its deadline (the next release) is a miss. Releases stay on the fixed grid, so a
-/// late thread runs its overdue ticks back to back, as an audio queue would drain.
-fn cadence(load: &GameLoad) {
-    let period = Duration::from_micros(CADENCE_MICROS);
-    let units = units_for(load.units_per_ms, CADENCE_WORK_MICROS);
-    let mut release = Instant::now();
-    while !load.stop.load(Ordering::Relaxed) {
-        let deadline = release + period;
-        work(units);
-        let finished = Instant::now();
-        if load.measuring.load(Ordering::Relaxed) {
-            load.ticks.fetch_add(1, Ordering::Relaxed);
-            if finished > deadline {
-                load.missed.fetch_add(1, Ordering::Relaxed);
-                let late = u64::try_from((finished - deadline).as_micros()).unwrap_or(u64::MAX);
-                load.worst_late_micros.fetch_max(late, Ordering::Relaxed);
-            }
-        }
-        release = deadline;
-        if let Some(wait) = release.checked_duration_since(Instant::now()) {
-            std::thread::sleep(wait);
-        }
-    }
-}
-
-/// Start the `game` scene's background chains (one per async-compute and IO pool
-/// thread) and its cadence thread.
-fn start_game_load(units_per_ms: u64) -> (Arc<GameLoad>, JoinHandle<()>) {
-    AsyncComputeTaskPool::get_or_init(bevy_default_pool);
-    IoTaskPool::get_or_init(bevy_default_pool);
-    let load = Arc::new(GameLoad {
-        units_per_ms,
-        stop: AtomicBool::new(false),
-        measuring: AtomicBool::new(false),
-        background_done: AtomicU64::new(0),
-        ticks: AtomicU64::new(0),
-        missed: AtomicU64::new(0),
-        worst_late_micros: AtomicU64::new(0),
-    });
-    let mut seed = 0x2545_F491_4F6C_DD1D_u64;
-    for kind in [Background::Async, Background::Io] {
-        for _ in 0..kind.pool().thread_num().max(1) {
-            seed = xorshift(seed);
-            submit(kind, Arc::clone(&load), seed);
-        }
-    }
-    let cadence_load = Arc::clone(&load);
-    let thread = std::thread::Builder::new()
-        .name("bench cadence".to_owned())
-        .spawn(move || cadence(&cadence_load))
-        .expect("cadence thread");
-    (load, thread)
 }
 
 /// A scene ready to run: world, schedule and default timed frames.
@@ -328,19 +126,6 @@ fn scene(name: &str, units_per_ms: u64) -> Scene {
         schedule,
         frames,
     }
-}
-
-/// Mean of the slowest `share` of frames (frames sorted slowest first).
-fn slowest_mean(sorted: &[f64], share: usize) -> f64 {
-    let count = (sorted.len() / share).max(1);
-    sorted[..count].iter().sum::<f64>() / count as f64
-}
-
-fn env_or<T: std::str::FromStr>(name: &str, default: T) -> T {
-    std::env::var(name)
-        .ok()
-        .and_then(|value| value.trim().parse().ok())
-        .unwrap_or(default)
 }
 
 /// Child process: set up the pools for one mode and time one scene.
@@ -472,25 +257,6 @@ fn run_child(exe: &Path, scene: &str, mode: &str, units_per_ms: u64) -> Run {
             )
         });
     parse_run(line)
-}
-
-/// "median (min..max)" of `values`, two decimals; "-" when there are none.
-fn spread(mut values: Vec<f64>) -> String {
-    if values.is_empty() {
-        return "-".to_owned();
-    }
-    values.sort_by(f64::total_cmp);
-    let middle = values.len() / 2;
-    let median = if values.len().is_multiple_of(2) {
-        (values[middle - 1] + values[middle]) / 2.0
-    } else {
-        values[middle]
-    };
-    format!(
-        "{median:.2} ({:.2}..{:.2})",
-        values[0],
-        values[values.len() - 1]
-    )
 }
 
 fn run_row(rep: usize, run: &Run) -> String {
