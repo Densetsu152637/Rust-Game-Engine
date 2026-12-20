@@ -1,7 +1,10 @@
 [package]
 name = "engine-render-wgpu"
-version = "0.1.0"
-edition = "2024"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 description = "wgpu implementation of the engine-render backend trait, plus the shared native GPU context."
 
 [dependencies]

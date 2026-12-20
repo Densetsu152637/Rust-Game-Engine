@@ -566,7 +566,7 @@ fn garbage_and_malformed_udp_never_panics_or_admits() {
 #[test]
 fn caller_rustls_configs_are_corrected_and_interoperate() {
     let credentials = Credentials::new();
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(engine_network::tls::ring_provider());
     let mut client_roots = rustls::RootCertStore::empty();
     client_roots.add(credentials.client.cert.clone()).unwrap();
     let mut server_config = rustls::ServerConfig::builder_with_provider(provider.clone())

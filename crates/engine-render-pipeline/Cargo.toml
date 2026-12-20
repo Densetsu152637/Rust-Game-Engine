@@ -3,6 +3,8 @@ name = "engine-render-pipeline"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 description = "The 3D frame graph: render feature registration, per-view data, HDR targets, light lists, instanced draws, WGSL composition and device feature composition."
 
 [dependencies]

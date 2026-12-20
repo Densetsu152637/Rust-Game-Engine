@@ -1,8 +1,10 @@
 [package]
 name = "engine-tooling"
-version = "0.1.0"
-edition = "2024"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -39,3 +41,6 @@ steam = ["engine-steam/steam"]
 [[bin]]
 name = "engine"
 path = "src/main.rs"
+
+[lints]
+workspace = true

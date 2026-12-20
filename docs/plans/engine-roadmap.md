@@ -12,8 +12,10 @@ Git history (last revision `bf2a9da`).
 Each goal is true or false; the named check decides it.
 
 1. **Roadmap integrity.** The node table is acyclic, every Depends-on ID exists, every
-   node has exactly one body and the Mermaid edges equal the table edges. Check:
-   `python docs/plans/check_roadmap.py docs/plans/engine-roadmap.md` prints `OK`.
+   node has exactly one body, the Mermaid edges equal the table edges and the Mermaid
+   `class` lines match the table statuses. Check:
+   `python docs/plans/check_roadmap.py docs/plans/engine-roadmap.md` prints `OK` and
+   `python docs/plans/check_roadmap.py --self-test docs/plans/engine-roadmap.md` prints `SELF-TEST OK`.
 2. **Platform and Steam plan closed.** Node `platform-closeout` is done: no Linux or macOS
    build-or-test claim is marked unverified. Check:
    `grep -n -i "unverified" README.md docs/platforms.md docs/desktop-packaging.md`
@@ -90,7 +92,7 @@ Each goal is true or false; the named check decides it.
   validation record, not a plan.
 - [Acoustics](../acoustics.md) and its [design record](../spatial-audio-design.md);
   [DLSS](../dlss.md); [rendering architecture](../rendering-architecture.md).
-- Coding standards: `docs/coding-standards.md` (added by PR #15, not yet on `main`).
+- [Coding standards](../coding-standards.md).
 
 ## Nodes
 
@@ -116,7 +118,7 @@ Each goal is true or false; the named check decides it.
 | runtime-perf | done | pending-gate | Claude root | `crates/engine-project/src/runtime/`, `crates/engine-project/src/rendering3d.rs` |
 | acoustics-cathedral | in progress | advanced-engine, standards-batch-0 | Claude root (implementer leaf, fix round) | `crates/engine-audio` (incl. `README.md`), `crates/engine-acoustics` (incl. `Cargo.toml`, `README.md`), `crates/engine-acoustics-gpu`, `crates/engine-project/src/acoustics*`, `crates/engine-project/tests/acoustics.rs`, `crates/engine-mcp/src/tools/acoustics.rs`, `crates/engine-mcp/tests/acoustics.rs`, `docs/acoustics.md`, `docs/mcp.md`, `docs/spatial-audio-design.md` |
 | acoustics-sweep | pending | acoustics-cathedral | unassigned | `crates/engine-acoustics/tests/sweep.rs`, `docs/acoustics.md` |
-| standards-batch-0 | in progress | — | Claude root (PR #15) | `Cargo.toml`, `crates/*/Cargo.toml`, `deny.toml`, `.github/workflows/ci.yml`, `docs/coding-standards.md`, `docs/testing.md` |
+| standards-batch-0 | done | — | Claude root (PR #15) | `Cargo.toml`, `crates/*/Cargo.toml`, `deny.toml`, `.github/workflows/ci.yml`, `docs/coding-standards.md`, `docs/testing.md` |
 | std-errors-core | pending | standards-batch-0 | unassigned (architect, then implementer) | `crates/engine-core/`, `Cargo.toml` `[workspace.dependencies]` (`thiserror`), `scripts/ci/check-typed-result.sh` (new), `scripts/ci/check-anyhow-reexport.sh` (new), the typed-result job in `.github/workflows/ci.yml`, `docs/coding-standards.md` (errors section) |
 | std-foundations | pending | std-errors-core | unassigned | `crates/engine-{core,ecs,log,graph,material-graph,editor-graph,editor-settings,platform}`, `crates/engine`, `docs/coding-standards.md` (crate procedure section) |
 | std-project-split | pending | std-errors-core, acoustics-cathedral | unassigned (architect, then lead) | `crates/engine-project/`, new split crates, `Cargo.toml` `[workspace] members` |
@@ -417,6 +419,11 @@ test is refactored with the crate.
   touch). F11 stray untracked files: resolved 2026-12-20 (deleted from the main
   checkout).
   The full test suite after the dependency bumps runs only in CI.
+- Outcome: merged as `bb113e2` (PR #15, head `d5a3f78`); all 14 CI checks green,
+  including Linux all-features Clippy and cargo-deny. CI fixes on the way: ab_glyph
+  0.2.33 lock, `engine_network::tls::ring_provider` with one documented
+  `#[allow(deprecated)]`, a Windows-only import in `content_roots.rs`, and
+  `--keep-going` on the Clippy step. It also moved the yanked `serde =1.0.229` pins.
 
 ## Node std-errors-core: error strategy decision and engine-core expand step (audit batch 1, F1)
 
@@ -439,7 +446,18 @@ test is refactored with the crate.
   - A blanket `impl<E: std::error::Error + Send + Sync + 'static> From<E> for Error`,
     so `?` on any crate's `thiserror` enum converts into `engine_core::Error` without
     per-crate `From` impls (engine-core cannot depend on downstream crates). This keeps
-    game code's `?` ergonomics unchanged at the alias switch.
+    game code's `?` ergonomics unchanged at the alias switch. The blanket `from`
+    unwraps instead of re-wrapping an adapter that carries an `engine_core::Error`, so
+    `kind()` survives a tooling-to-core round trip (`Error` -> `into_std()` -> `?` back
+    into `engine_core::Result`): it downcasts in place, so `e` is never moved into a box
+    it cannot be recovered from without `unwrap` (`let mut slot = Some(e);` then
+    `(&mut slot as &mut dyn Any).downcast_mut::<Option<StdErrorAdapter>>()
+    .and_then(Option::take)`; `E: 'static`), then downcasts the adapter's inner
+    `Box<dyn std::error::Error + Send + Sync>` to the private `ErrorBox` (below) and
+    returns the original `Error`; otherwise it wraps what remains in `slot`, with no
+    `unwrap`. Known limit: through the expand bridge (`lift`'s default arm and
+    `IntoStdError for anyhow::Error`) the inner box is anyhow's, so default builds fall
+    back to wrapping and lose `kind()`; the round-trip test covers the typed path.
   - `Error` therefore does not implement `std::error::Error` (that would overlap the
     blanket impl with `From<T> for T`). It exposes `kind()` (a `#[non_exhaustive]`
     `ErrorKind` enum), `source()` and `chain()` over the wrapped error,
@@ -457,7 +475,10 @@ test is refactored with the crate.
     does not compile: a public trait
     `engine_core::IntoStdError { fn into_std(self) -> StdErrorAdapter; }`, where
     `engine_core::StdErrorAdapter` wraps a `Box<dyn std::error::Error + Send + Sync>`
-    and implements `std::error::Error` (`Display` and `Debug` from the wrapped error,
+    (for an `engine_core::Error`, a boxed private `ErrorBox(Error)` that implements
+    `std::error::Error`, so the blanket `from` above can downcast it back; for an
+    `anyhow::Error` in the bridge, anyhow's own box, which wraps as usual) and
+    implements `std::error::Error` (`Display` and `Debug` from the wrapped error,
     `source()` delegating to it, so the whole source chain survives). The return type
     is the adapter, not the bare box, because a `Box<dyn Error>` does not itself
     implement `std::error::Error` and so would not convert into `anyhow::Error` with
@@ -511,7 +532,10 @@ test is refactored with the crate.
   error through `.map_err(IntoStdError::into_std)?` from a function returning
   `anyhow::Result`, asserting that `anyhow::Error::chain` still yields the context
   message and the foreign enum, and through `?` into
-  `Result<T, Box<dyn std::error::Error + Send + Sync>>`;
+  `Result<T, Box<dyn std::error::Error + Send + Sync>>`; a round trip
+  `let back: engine_core::Error = err.into_std().into();` asserts `back.kind()` equals
+  the original `kind()` and the message is unchanged (no extra wrapping layer in
+  `chain()`);
   `rg -n "use anyhow::.*Result" crates/engine-core/src` prints nothing;
   a `#[cfg(feature = "typed-result")]` test in `crates/engine-core/tests/` builds an
   `EngineApp`, binds `let ok: Result<(), engine_core::Error> = app.tick(dt);` and
@@ -543,7 +567,9 @@ test is refactored with the crate.
   then `cargo check -p <crate> --lib --features engine-core/typed-result --locked`
   for every crate that has finished the procedure (marker: its `src/lib.rs` matches
   `rg -U -q 'deny\(\s*missing_docs'`). The crate list is computed from that marker,
-  so parallel `std-*` nodes never edit a shared list. Migrated crates are checked
+  so parallel `std-*` nodes never edit a shared list. Every run prints the marked crate
+  list and the count of unmarked workspace crates (from `cargo metadata --no-deps`), so
+  the CI log shows migration progress without a shared list. Migrated crates are checked
   `--lib` only: with `--all-targets`, Cargo unifies the feature into dev-dependencies
   (for example `engine-ui-render` and `engine-steam` dev-depend on `engine-desktop`),
   so a migrated crate would fail on an unmigrated dev-dependency until
@@ -1021,8 +1047,8 @@ graph TD
   classDef done fill:#d4edda,stroke:#2e7d32
   classDef active fill:#fff3cd,stroke:#b8860b
   classDef blocked fill:#f8d7da,stroke:#b71c1c
-  class expansion-baseline,advanced-engine,parity-wave,world-suite,ai-gameplay-scripting,audio-anim-editor,platform-services,render-round2,pending-gate,engine-facade,ci-all-platforms,platform-runtime,packaging-release,steam-core,steam-net-lobbies,steam-input-workshop,steam-packaging,runtime-perf done
-  class acoustics-cathedral,standards-batch-0 active
+  class standards-batch-0,expansion-baseline,advanced-engine,parity-wave,world-suite,ai-gameplay-scripting,audio-anim-editor,platform-services,render-round2,pending-gate,engine-facade,ci-all-platforms,platform-runtime,packaging-release,steam-core,steam-net-lobbies,steam-input-workshop,steam-packaging,runtime-perf done
+  class acoustics-cathedral active
   class macos-signing,dlss5-neural blocked
 ```
 

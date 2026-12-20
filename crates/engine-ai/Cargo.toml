@@ -1,9 +1,10 @@
 [package]
 name = "engine-ai"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license = "MIT"
+license.workspace = true
+publish.workspace = true
 description = "Pure AI runtimes: behavior trees and blackboards compiled from engine-graph documents"
 
 [dependencies]

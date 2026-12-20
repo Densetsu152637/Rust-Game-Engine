@@ -3,7 +3,8 @@ name = "engine"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license = "MIT"
+license.workspace = true
+publish.workspace = true
 description = "Single-dependency facade for the Rust game engine: re-exports the public API a game needs"
 
 [features]
