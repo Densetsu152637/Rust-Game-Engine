@@ -493,7 +493,11 @@ impl MeshRenderer {
         Ok(id)
     }
 
-    pub(super) fn pipeline(&self, program: u64, transparent: bool) -> Option<&wgpu::RenderPipeline> {
+    pub(super) fn pipeline(
+        &self,
+        program: u64,
+        transparent: bool,
+    ) -> Option<&wgpu::RenderPipeline> {
         self.programs
             .iter()
             .flat_map(|programs| programs.values())

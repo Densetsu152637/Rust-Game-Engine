@@ -351,10 +351,12 @@ fn run_pass(
         &gpu.device,
         &gpu.queue,
         &mut encoder,
-        &source.create_view(&Default::default()),
-        &target.create_view(&Default::default()),
-        target.format(),
-        settings,
+        HdrOutputJob {
+            source: &source.create_view(&Default::default()),
+            target: &target.create_view(&Default::default()),
+            format: target.format(),
+            settings,
+        },
     )?;
     gpu.queue.submit([encoder.finish()]);
     Ok(gpu.check_errors()?)
@@ -509,12 +511,14 @@ fn the_pass_rejects_a_surface_format_that_cannot_carry_the_encoding() -> Result<
             &gpu.device,
             &gpu.queue,
             &mut encoder,
-            &source.create_view(&Default::default()),
-            &target.create_view(&Default::default()),
-            format,
-            &HdrOutputSettings {
-                encoding,
-                ..Default::default()
+            HdrOutputJob {
+                source: &source.create_view(&Default::default()),
+                target: &target.create_view(&Default::default()),
+                format,
+                settings: &HdrOutputSettings {
+                    encoding,
+                    ..Default::default()
+                },
             },
         );
         assert!(result.is_err(), "{encoding:?} into {format:?}");

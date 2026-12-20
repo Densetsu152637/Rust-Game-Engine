@@ -63,7 +63,7 @@ pub mod visibility;
 pub use builtin::mesh::{
     GpuInstance, MAX_SCENE_MESHES, MaterialParams, SceneMesh, id_hash, validate_params,
 };
-pub use builtin::passes::{DepthExport, HdrOutputPass};
+pub use builtin::passes::{DepthExport, HdrOutputJob, HdrOutputPass};
 pub use context::{
     CompositeIo, FeatureContext, FeatureSetup, OutputTarget, PipelineLayouts, PresentationInput,
 };

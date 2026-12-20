@@ -1,8 +1,8 @@
 //! The 3D frame: per-view state, stage execution and host hooks.
 
 use crate::builtin::mesh::{MeshPreparation, MeshRenderer, MeshViewState, SceneMesh};
-use crate::builtin::passes::{OutputPass, UpscalePass};
-use crate::builtin::ssr::SsrPass;
+use crate::builtin::passes::{OutputJob, OutputPass, UpscalePass};
+use crate::builtin::ssr::{SsrJob, SsrPass};
 use crate::context::{
     FeatureContext, FeatureSetup, FrameIo, HdrSource, OutputTarget, PipelineLayouts,
     PresentationInput,
@@ -1213,11 +1213,13 @@ impl ScenePipeline {
                     &device,
                     &queue,
                     &mut encoder,
-                    &base.view,
-                    &composite.colors[0].view,
-                    target.format,
-                    Viewport::full(target.size),
-                    view.linear_output,
+                    OutputJob {
+                        hdr: &base.view,
+                        target: &composite.colors[0].view,
+                        format: target.format,
+                        viewport: Viewport::full(target.size),
+                        linear: view.linear_output,
+                    },
                 )?;
                 io.output.as_mut().context("no output")?.view = composite.colors[0].view.clone();
                 io.composite_index = 0;
@@ -1340,11 +1342,13 @@ impl ScenePipeline {
                 &self.gpu.device,
                 &self.gpu.queue,
                 &mut encoder,
-                &base.view,
-                &composite.colors[0].view,
-                target.format,
-                Viewport::full(target.size),
-                view.linear_output,
+                OutputJob {
+                    hdr: &base.view,
+                    target: &composite.colors[0].view,
+                    format: target.format,
+                    viewport: Viewport::full(target.size),
+                    linear: view.linear_output,
+                },
             )?;
             for stage in [Stage::Overlay, Stage::Composite] {
                 run_presentation(
@@ -1501,11 +1505,13 @@ impl ScenePipeline {
                     &device,
                     &gpu.queue,
                     &mut encoder,
-                    source.view,
-                    &output.view,
-                    output.format,
-                    Viewport::full(size),
-                    linear,
+                    OutputJob {
+                        hdr: source.view,
+                        target: &output.view,
+                        format: output.format,
+                        viewport: Viewport::full(size),
+                        linear,
+                    },
                 )?;
             } else if io.final_output.is_some() {
                 let output = io.output.as_ref().context("no presentation output")?;
@@ -2083,12 +2089,14 @@ fn run_ssr(
         device,
         &run.gpu.queue,
         encoder,
-        run.view,
-        &settings,
-        &source,
-        &targets.depth.view,
-        surface,
-        &destination,
+        SsrJob {
+            view: run.view,
+            settings: &settings,
+            source: &source,
+            depth: &targets.depth.view,
+            surface,
+            destination: &destination,
+        },
     );
     Ok(true)
 }
@@ -2263,11 +2271,13 @@ fn run_builtin(
                 device,
                 &run.gpu.queue,
                 encoder,
-                &hdr,
-                &target.view,
-                target.format,
-                target.viewport,
-                run.view.linear_output,
+                OutputJob {
+                    hdr: &hdr,
+                    target: &target.view,
+                    format: target.format,
+                    viewport: target.viewport,
+                    linear: run.view.linear_output,
+                },
             )?;
             Ok(true)
         }
@@ -2328,11 +2338,13 @@ fn finish_presentation(
             &gpu.device,
             &gpu.queue,
             encoder,
-            source,
-            &target.view,
-            target.format,
-            Viewport::full(target.size),
-            linear,
+            OutputJob {
+                hdr: source,
+                target: &target.view,
+                format: target.format,
+                viewport: Viewport::full(target.size),
+                linear,
+            },
         )?;
     }
     Ok(())
