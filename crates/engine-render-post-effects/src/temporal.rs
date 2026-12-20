@@ -669,29 +669,26 @@ impl Gpu {
         read: &Slot,
         uniform: &wgpu::Buffer,
     ) -> wgpu::BindGroup {
-        let views = [
-            inputs.source,
-            inputs.depth,
-            inputs.motion,
-            &read.color_view,
-            &read.aux_view,
+        let texture = |binding, view| wgpu::BindGroupEntry {
+            binding,
+            resource: wgpu::BindingResource::TextureView(view),
+        };
+        // A fixed array keeps this per-view, per-frame path free of heap allocation.
+        let entries: [wgpu::BindGroupEntry<'_>; 7] = [
+            texture(0, inputs.source),
+            texture(1, inputs.depth),
+            texture(2, inputs.motion),
+            texture(3, &read.color_view),
+            texture(4, &read.aux_view),
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::Sampler(&self.sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: uniform.as_entire_binding(),
+            },
         ];
-        let mut entries: Vec<wgpu::BindGroupEntry<'_>> = views
-            .into_iter()
-            .zip(0u32..)
-            .map(|(view, binding)| wgpu::BindGroupEntry {
-                binding,
-                resource: wgpu::BindingResource::TextureView(view),
-            })
-            .collect();
-        entries.push(wgpu::BindGroupEntry {
-            binding: 5,
-            resource: wgpu::BindingResource::Sampler(&self.sampler),
-        });
-        entries.push(wgpu::BindGroupEntry {
-            binding: 6,
-            resource: uniform.as_entire_binding(),
-        });
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("temporal resolve"),
             layout: &self.layout,
