@@ -32,12 +32,10 @@ pub enum PostEffectsError {
 /// Result alias for this crate, defaulting to [`PostEffectsError`].
 pub type Result<T, E = PostEffectsError> = std::result::Result<T, E>;
 
-/// Return type of the [`engine_render_pipeline::PipelineFeature`] methods.
-///
-/// The trait still returns `anyhow::Result`; this alias keeps that dependency
-/// at the trait boundary until `engine-render-pipeline` has its own error
-/// type. Every [`PostEffectsError`] converts into it with `?`.
-pub(crate) type FeatureResult = anyhow::Result<()>;
+/// Return type of the [`engine_render_pipeline::PipelineFeature`] methods: the
+/// pipeline's boxed [`engine_render_pipeline::BoxResult`]. Every
+/// [`PostEffectsError`] converts into it with `?`.
+pub(crate) type FeatureResult = engine_render_pipeline::BoxResult<()>;
 
 /// Returns `InvalidSettings(message())` unless `condition` holds.
 pub(crate) fn check_setting(condition: bool, message: impl FnOnce() -> String) -> Result<()> {

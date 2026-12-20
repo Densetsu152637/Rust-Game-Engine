@@ -6,7 +6,6 @@ use crate::config::{FluidColorMode, FluidStyle, PhysicsRenderConfig};
 use crate::extract::PhysicsRenderExtract;
 use crate::gpu::{depth_state, shader_module, view_layout};
 use crate::status::{FeatureActivity, FeatureStatus, PhysicsRenderStatusHandle, ShadingReport};
-use anyhow::Result;
 use engine_project::simulation::physics::FluidRender;
 use engine_render_pipeline::{
     DrawStats, FeatureContext, FeatureDescriptor, FeatureSetup, HDR_FORMAT, PipelineFeature, Stage,
@@ -145,7 +144,7 @@ impl PipelineFeature for FluidFeature {
         descriptor
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let module = shader_module(setup, NAME, SHADER)?;
         let layout = view_layout(setup, NAME);
         let attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4];
@@ -179,7 +178,7 @@ impl PipelineFeature for FluidFeature {
         Ok(())
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let cap = self.config.max_fluid_particles;
         let mut status = FeatureStatus {
             cap,

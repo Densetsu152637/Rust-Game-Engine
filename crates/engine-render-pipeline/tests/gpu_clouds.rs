@@ -7,7 +7,7 @@
 //! the noise equals moving the camera against the wind). Run:
 //! `cargo test -p engine-render-pipeline --test gpu_clouds -- --include-ignored --test-threads=1 --nocapture`.
 
-use anyhow::{Context, Result};
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::atmosphere::{
     ATMOSPHERE_AERIAL_FEATURE, ATMOSPHERE_FEATURE, AtmosphereControls, AtmosphereFrame,
 };
@@ -54,7 +54,7 @@ impl PipelineFeature for WallProducer {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.wall", Stage::Opaque)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let device = &setup.gpu.device;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("test wall"),
@@ -114,7 +114,7 @@ impl PipelineFeature for WallProducer {
         self.layout = Some(layout);
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let Some(([r, g, b], depth)) = *self.wall.lock().unwrap() else {
             return Ok(());
         };
@@ -132,14 +132,14 @@ impl PipelineFeature for WallProducer {
             .device
             .create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("test wall"),
-                layout: self.layout.as_ref().context("wall layout")?,
+                layout: self.layout.as_ref().ok_or("wall layout")?,
                 entries: &[wgpu::BindGroupEntry {
                     binding: 0,
                     resource: buffer.as_entire_binding(),
                 }],
             });
         let mut pass = ctx.scene_pass("test wall")?;
-        pass.set_pipeline(self.pipeline.as_ref().context("wall pipeline")?);
+        pass.set_pipeline(self.pipeline.as_ref().ok_or("wall pipeline")?);
         pass.set_bind_group(0, &bind, &[]);
         pass.draw(0..3, 0..1);
         Ok(())
@@ -442,7 +442,7 @@ impl Rig {
             &mut NoHost,
         )?;
         self.gpu.check_errors()?;
-        self.scene.read_scene_hdr(shot.id)
+        Ok(self.scene.read_scene_hdr(shot.id)?)
     }
 
     fn set_wall(&self, wall: Option<([f32; 3], f32)>) {

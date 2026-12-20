@@ -10,8 +10,8 @@
 //! Either way materials and sprites sample the same texture object every
 //! frame, so nothing is re-created per frame.
 
+use crate::error::{Result, ensure};
 use crate::resources::GpuTexture;
-use anyhow::{Result, ensure};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 

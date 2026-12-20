@@ -1,6 +1,7 @@
 //! Fullscreen built-ins: the default output operator, bilinear upscale and
 //! the depth export used by upscaler/generator integrations.
 
+use crate::error::Result;
 use crate::hdr::HdrOutputSettings;
 use crate::scoped;
 use crate::shader::{
@@ -8,7 +9,6 @@ use crate::shader::{
 };
 use crate::targets::HDR_FORMAT;
 use crate::view::Viewport;
-use anyhow::Result;
 use std::collections::HashMap;
 
 pub(super) fn texture_entry(
@@ -423,7 +423,7 @@ impl HdrOutputPass {
         settings: &HdrOutputSettings,
     ) -> Result<()> {
         settings.validate()?;
-        anyhow::ensure!(
+        crate::error::ensure!(
             matches!(
                 (settings.encoding, format),
                 (crate::HdrEncoding::ScRgb, wgpu::TextureFormat::Rgba16Float)

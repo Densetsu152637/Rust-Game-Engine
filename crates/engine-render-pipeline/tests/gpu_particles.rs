@@ -7,7 +7,7 @@
 //! floor (y = 0) seen by an orthographic top view, 8 pixels per metre at the
 //! default 64 x 64 / 8 m view; screen right is +X and screen down is +Z.
 
-use anyhow::Result;
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;
 use glam::{Mat4, Vec3, Vec4};
@@ -17,7 +17,7 @@ use std::sync::Arc;
 const GREY: f32 = 0.5;
 
 fn gpu() -> Result<GpuContext> {
-    GpuContext::headless_with_options(&WgpuOptions::default())
+    Ok(GpuContext::headless_with_options(&WgpuOptions::default())?)
 }
 
 /// A horizontal square (`half` metres) facing +Y.
@@ -147,8 +147,9 @@ impl Rig {
         dt: f32,
         emitters: &[ParticleEmitter],
     ) -> Result<ParticleTickReport> {
-        self.pipeline
-            .advance_particles(ParticleTick { id, dt }, emitters)
+        Ok(self
+            .pipeline
+            .advance_particles(ParticleTick { id, dt }, emitters)?)
     }
 }
 

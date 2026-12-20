@@ -1,8 +1,8 @@
 //! Instanced draw submission: per-instance data grouped by mesh and
 //! material into one buffer and one draw call per group.
 
+use crate::error::{Result, ensure};
 use crate::resources::GpuMesh;
-use anyhow::{Result, ensure};
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;

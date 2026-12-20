@@ -51,9 +51,9 @@ fn draw(
     runtime: &Runtime,
 ) -> Result<render_pipeline::HdrImage> {
     renderer.render_scene(&runtime.extract_scene_frame()?, &target.view, None)?;
-    renderer
+    Ok(renderer
         .pipeline()?
-        .read_scene_hdr(render_pipeline::ViewId::MAIN)
+        .read_scene_hdr(render_pipeline::ViewId::MAIN)?)
 }
 
 /// One scene tick plus the host's once-per-tick particle step, as

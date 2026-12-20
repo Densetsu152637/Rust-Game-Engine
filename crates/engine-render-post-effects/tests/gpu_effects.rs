@@ -1,6 +1,5 @@
 //! Native readbacks for post effects. Run ignored tests on a real adapter.
 
-use anyhow::Context;
 use engine_render_pipeline::*;
 use engine_render_post_effects::*;
 use engine_render_wgpu::WgpuOptions;
@@ -10,7 +9,7 @@ use std::sync::{
     atomic::{AtomicU32, Ordering},
 };
 
-/// Test-rig errors; only the `PipelineFeature` impls return `anyhow::Result`.
+/// Test-rig errors: the same boxed error as [`BoxResult`], so `?` moves values between them.
 type Result<T, E = Box<dyn std::error::Error + Send + Sync>> = std::result::Result<T, E>;
 
 const RENDER: [u32; 2] = [65, 37];
@@ -161,7 +160,7 @@ impl PipelineFeature for SceneProducer {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.scene", Stage::Opaque)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> anyhow::Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> BoxResult<()> {
         self.pipeline = Some(pipeline(
             &setup.gpu.device,
             SCENE_SHADER,
@@ -182,7 +181,7 @@ impl PipelineFeature for SceneProducer {
             .collect();
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> anyhow::Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let mut pass = ctx.scene_pass("test scene depth and colour")?;
         let mode = self.aa_mode.load(Ordering::Relaxed) as usize;
         let selected = match mode {
@@ -190,7 +189,7 @@ impl PipelineFeature for SceneProducer {
             1 => self.aa_pipeline.as_ref(),
             _ => self.aa_variants.get(mode - 2),
         };
-        pass.set_pipeline(selected.context("scene pipeline")?);
+        pass.set_pipeline(selected.ok_or("scene pipeline")?);
         pass.draw(0..3, 0..1);
         Ok(())
     }
@@ -221,7 +220,7 @@ impl PipelineFeature for MotionProducer {
                 ..Default::default()
             })
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> anyhow::Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> BoxResult<()> {
         let device = &setup.gpu.device;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("test motion mode"),
@@ -246,7 +245,7 @@ impl PipelineFeature for MotionProducer {
         self.layout = Some(layout);
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> anyhow::Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let mode = self.mode.load(Ordering::Relaxed) as f32;
         let buffer = ctx.gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("test motion mode"),
@@ -262,13 +261,13 @@ impl PipelineFeature for MotionProducer {
             .device
             .create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("test motion mode"),
-                layout: self.layout.as_ref().context("motion layout")?,
+                layout: self.layout.as_ref().ok_or("motion layout")?,
                 entries: &[wgpu::BindGroupEntry {
                     binding: 0,
                     resource: buffer.as_entire_binding(),
                 }],
             });
-        let target = ctx.motion().context("motion target")?.view.clone();
+        let target = ctx.motion().ok_or("motion target")?.view.clone();
         let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("test motion vectors"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -282,7 +281,7 @@ impl PipelineFeature for MotionProducer {
             })],
             ..Default::default()
         });
-        pass.set_pipeline(self.pipeline.as_ref().context("motion pipeline")?);
+        pass.set_pipeline(self.pipeline.as_ref().ok_or("motion pipeline")?);
         pass.set_bind_group(0, &bind, &[]);
         pass.draw(0..3, 0..1);
         Ok(())
@@ -371,7 +370,7 @@ impl Rig {
             &mut NoHost,
         )?;
         self.gpu.check_errors()?;
-        self.scene.read_hdr(id)
+        Ok(self.scene.read_hdr(id)?)
     }
 }
 

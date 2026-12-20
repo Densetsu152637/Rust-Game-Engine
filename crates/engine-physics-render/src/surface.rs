@@ -6,7 +6,6 @@ use crate::config::{PhysicsRenderConfig, SurfaceShading};
 use crate::extract::{FragmentDraw, PhysicsRenderExtract};
 use crate::gpu::{depth_state, shader_module, view_layout};
 use crate::status::{FeatureActivity, FeatureStatus, PhysicsRenderStatusHandle, ShadingReport};
-use anyhow::Result;
 use engine_render_pipeline::{
     DrawStats, ENGINE_VERTEX_LAYOUT, EngineVertex, FeatureContext, FeatureDescriptor, FeatureSetup,
     HDR_FORMAT, PipelineFeature, Stage, names,
@@ -259,7 +258,7 @@ impl PipelineFeature for SurfaceFeature {
         descriptor
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let name = self.kind.feature_name();
         let source = SHADER.replace("__ROUGHNESS__", &format!("{:?}", self.config.roughness));
         let module = shader_module(setup, name, &source)?;
@@ -295,7 +294,7 @@ impl PipelineFeature for SurfaceFeature {
         Ok(())
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let name = self.kind.feature_name();
         let mut status = FeatureStatus {
             cap: self.config.max_surface_vertices,

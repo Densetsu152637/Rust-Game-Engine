@@ -9,8 +9,8 @@
 //! shown at [`HdrOutputSettings::paper_white_nits`]; `headroom` times that is
 //! the brightest value the display is asked to show.
 
+use crate::error::{Result, ensure};
 use crate::post::tonemap::rec709_to_rec2020;
-use anyhow::{Result, ensure};
 
 /// Luminance of `1.0` in scRGB (IEC 61966-2-2, DXGI
 /// `DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709`): 80 nits.

@@ -223,14 +223,22 @@ struct DesktopHost<'a, 'h> {
 }
 
 impl HostStages for DesktopHost<'_, '_> {
-    fn upscale(&mut self, gpu: &GpuContext, scene: &SceneTextures<'_>) -> Result<HostUpscale> {
+    fn upscale(
+        &mut self,
+        gpu: &GpuContext,
+        scene: &SceneTextures<'_>,
+    ) -> engine_render_pipeline::BoxResult<HostUpscale> {
         match &mut self.upscale {
-            Some(hook) => hook(gpu, scene),
+            Some(hook) => Ok(hook(gpu, scene)?),
             None => Ok(HostUpscale::NotHandled),
         }
     }
 
-    fn overlay_items(&mut self, node: &str, _view: &ViewData) -> Result<Option<Vec<OverlayItem>>> {
+    fn overlay_items(
+        &mut self,
+        node: &str,
+        _view: &ViewData,
+    ) -> engine_render_pipeline::BoxResult<Option<Vec<OverlayItem>>> {
         if node != names::SPRITES {
             return Ok(None);
         }
@@ -240,7 +248,11 @@ impl HostStages for DesktopHost<'_, '_> {
         }))
     }
 
-    fn begin_overlay(&mut self, gpu: &GpuContext, target: &OutputTarget) -> Result<()> {
+    fn begin_overlay(
+        &mut self,
+        gpu: &GpuContext,
+        target: &OutputTarget,
+    ) -> engine_render_pipeline::BoxResult<()> {
         copy_streams(self.sprites, gpu, &self.stream_copies);
         if let SpriteMode::Alone(built) = &self.mode {
             let mut desc = engine_render::FrameDesc::new(RenderTarget::Surface);
@@ -266,7 +278,7 @@ impl HostStages for DesktopHost<'_, '_> {
         _gpu: &GpuContext,
         target: &OutputTarget,
         batch: OverlayBatch<'_>,
-    ) -> Result<()> {
+    ) -> engine_render_pipeline::BoxResult<()> {
         if node != names::SPRITES {
             return Ok(());
         }
@@ -304,7 +316,12 @@ impl HostStages for DesktopHost<'_, '_> {
         Ok(())
     }
 
-    fn overlay(&mut self, node: &str, gpu: &GpuContext, target: &OutputTarget) -> Result<()> {
+    fn overlay(
+        &mut self,
+        node: &str,
+        gpu: &GpuContext,
+        target: &OutputTarget,
+    ) -> engine_render_pipeline::BoxResult<()> {
         self.begin_overlay(gpu, target)?;
         let items = self
             .overlay_items(
@@ -714,7 +731,7 @@ impl GpuRenderer {
                 )?);
                 sprite::add_stats(&mut stats, host.stats);
             }
-            Ok(stats)
+            Ok::<_, anyhow::Error>(stats)
         })?;
         if let Some(report) = last_report {
             let late = status_of(&report, RenderPipelineState::Rendered, &overrides.0);
@@ -748,7 +765,10 @@ impl GpuRenderer {
     /// `queue.write_texture` or render) between frames; materials and
     /// sprites referencing `stream:<name>` sample it.
     pub fn stream_texture(&mut self, name: &str, size: [u32; 2]) -> Result<Arc<GpuTexture>> {
-        self.uploads.streams.external(&self.gpu.device, name, size)
+        Ok(self
+            .uploads
+            .streams
+            .external(&self.gpu.device, name, size)?)
     }
 
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
@@ -1091,7 +1111,7 @@ impl GpuRenderer {
         &self,
     ) -> Result<Option<engine_render_pipeline::visibility::VisibilityDiagnostic>> {
         match &self.scene {
-            Some(scene) => scene.visibility_diagnostic(ViewId::MAIN),
+            Some(scene) => Ok(scene.visibility_diagnostic(ViewId::MAIN)?),
             None => Ok(None),
         }
     }
@@ -2306,15 +2326,20 @@ mod tests {
             engine_render_pipeline::FeatureDescriptor::new("test.host_probe", self.stage)
                 .replayable()
         }
-        fn begin_presentation_sequence(&mut self) -> Result<()> {
+        fn begin_presentation_sequence(&mut self) -> engine_render_pipeline::BoxResult<()> {
             self.calls.lock().unwrap().push("begin");
-            ensure!(!self.fail_begin, "intentional snapshot failure");
+            if self.fail_begin {
+                return Err("intentional snapshot failure".into());
+            }
             Ok(())
         }
         fn end_presentation_sequence(&mut self) {
             self.calls.lock().unwrap().push("end");
         }
-        fn encode(&mut self, _: &mut engine_render_pipeline::FeatureContext<'_>) -> Result<()> {
+        fn encode(
+            &mut self,
+            _: &mut engine_render_pipeline::FeatureContext<'_>,
+        ) -> engine_render_pipeline::BoxResult<()> {
             self.calls.lock().unwrap().push("encode");
             Ok(())
         }

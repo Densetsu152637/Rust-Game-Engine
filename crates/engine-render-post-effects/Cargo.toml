@@ -8,7 +8,6 @@ publish.workspace = true
 description = "Depth of field, motion blur, spatial AA and temporal resolve render features for the 3D pipeline."
 
 [dependencies]
-anyhow.workspace = true
 bytemuck.workspace = true
 engine-render-pipeline = { path = "../engine-render-pipeline" }
 glam.workspace = true

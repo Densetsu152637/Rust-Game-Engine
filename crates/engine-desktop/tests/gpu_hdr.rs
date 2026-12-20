@@ -451,7 +451,7 @@ impl PipelineFeature for IdleComposite {
     fn composite_active(&self, _view: &ViewData) -> bool {
         true
     }
-    fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> anyhow::Result<()> {
+    fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         Ok(())
     }
 }

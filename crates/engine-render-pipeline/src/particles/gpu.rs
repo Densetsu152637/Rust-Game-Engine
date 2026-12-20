@@ -14,13 +14,13 @@ use super::{
     emitter_uniform, validate_tick,
 };
 use crate::context::{FeatureContext, FeatureSetup};
+use crate::error::{BoxResult, Context, Error, Result};
 use crate::feature::{FeatureBody, FeatureDescriptor, FeatureRegistry, PipelineFeature, Stage};
 use crate::instancing::DrawStats;
 use crate::pipeline::names;
 use crate::shader::{PARTICLES_DRAW_WGSL, PARTICLES_SIM_WGSL, validate_wgsl};
 use crate::targets::{DEPTH_FORMAT, HDR_FORMAT};
 use crate::view::ViewId;
-use anyhow::{Context, Result, anyhow};
 use engine_render_wgpu::GpuContext;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -229,7 +229,7 @@ impl ParticleShared {
     fn lock(&self) -> Result<MutexGuard<'_, State>> {
         self.state
             .lock()
-            .map_err(|_| anyhow!("the particle state lock was poisoned"))
+            .map_err(|_| Error::Poisoned("the particle state"))
     }
 
     /// Whether any emitter has spawned (or may have spawned) a particle.
@@ -457,14 +457,15 @@ impl ParticleShared {
         slice.map_async(wgpu::MapMode::Read, move |result| {
             let _ = sender.send(result);
         });
-        self.gpu.wait_idle()?;
+        self.gpu.wait_idle().map_err(Error::external)?;
         receiver
             .recv()
             .context("the particle readback was not mapped")?
             .context("mapping the particle readback")?;
-        let mapped = slice
-            .get_mapped_range()
-            .map_err(|error| anyhow!("reading the particle readback: {error:?}"))?;
+        let mapped = slice.get_mapped_range().map_err(|error| Error::Readback {
+            what: "the particle readback",
+            error,
+        })?;
         let split = pool_bytes as usize;
         let particles = bytemuck::pod_collect_to_vec::<u8, GpuParticle>(&mapped[..split]);
         let counters = bytemuck::pod_collect_to_vec::<u8, ParticleCounters>(&mapped[split..]);
@@ -492,7 +493,7 @@ impl PipelineFeature for ParticleFeature {
         self.shared.forget_view(view);
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let shared = self.shared.clone();
         let state = shared.lock()?;
         let draws: Vec<(&EmitterGpu, u32)> = state

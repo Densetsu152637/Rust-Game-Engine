@@ -791,7 +791,10 @@ impl engine_render_pipeline::PipelineFeature for PublishBetweenOutputs {
         .after(engine_project::ui_tree::FEATURE_COLOR_FILTER)
         .replayable()
     }
-    fn encode(&mut self, _: &mut engine_render_pipeline::FeatureContext<'_>) -> anyhow::Result<()> {
+    fn encode(
+        &mut self,
+        _: &mut engine_render_pipeline::FeatureContext<'_>,
+    ) -> engine_render_pipeline::BoxResult<()> {
         if self.armed.swap(false, std::sync::atomic::Ordering::SeqCst) {
             self.queue.publish(engine_project::ui_tree::UiGpuFrame {
                 ui_size: [320, 180],

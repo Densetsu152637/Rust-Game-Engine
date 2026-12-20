@@ -843,11 +843,7 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Checklist:
   - [ ] `src/error.rs` with the crate's error enum;
   - [ ] replace every `anyhow` call site in `src/`;
-  - [ ] drop `anyhow` from `Cargo.toml` `[dependencies]`;
-  - [ ] once `PipelineFeature` returns the new error, point the `engine-render-post-effects`
-    `error::FeatureResult` alias and its test `PipelineFeature` impls (`tests/gpu_effects.rs`,
-    `tests/gpu_temporal.rs`) at it, then drop `anyhow` from that crate's `[dependencies]`
-    (left over from `std-render-post-hiz`).
+  - [ ] drop `anyhow` from `Cargo.toml` `[dependencies]`.
 - Aliases: `std-render`
 - Edge notes: `std-foundations-core` supplies the procedure. The render crates use their
   own `anyhow`, not `engine_core::Result`, so no edges to other render nodes.
@@ -1037,14 +1033,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   engine-render-post-effects -p engine-render-hiz --locked`; GPU suites pass with `cargo
   test -p engine-render-post-effects -p engine-render-hiz --locked -- --include-ignored
   --test-threads=1` on the RTX 5080 (local run, recorded).
-- Outcome: branch `refactor/std-render-post-hiz`. `engine-render-hiz`: steps 1-6 done.
-  `engine-render-post-effects`: steps 2-6 done; step 1 partial, a recorded deviation from
-  the step 1 acceptance check. `anyhow` stays only at the `PipelineFeature` boundary,
-  because that trait (`engine-render-pipeline/src/feature.rs`) returns `anyhow::Result`:
-  the `error::FeatureResult` alias in `src/error.rs` and the test `PipelineFeature` impls.
-  Every other path uses the crate's `thiserror` enum, and the test rigs use boxed errors.
-- Handoff notes: `std-render-pipeline-errors` owns the remainder (its last checklist item):
-  retarget `FeatureResult` and the test impls, then drop `anyhow` from this crate.
+- Outcome: pending.
+- Handoff notes: none.
 
 ## Node std-render-world: engine-world-render standards
 

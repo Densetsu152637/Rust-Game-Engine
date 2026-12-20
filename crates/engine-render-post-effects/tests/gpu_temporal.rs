@@ -6,7 +6,6 @@
 //! `t + 0.5 - jitter`, exactly like a jittered rasterization, and the motion
 //! producer reports the analytic current-to-previous motion of the moving object.
 
-use anyhow::Context;
 use engine_render_pipeline::jitter::{jitter_offset, jitter_phase_count};
 use engine_render_pipeline::*;
 use engine_render_post_effects::*;
@@ -18,7 +17,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-/// Test-rig errors; only the `PipelineFeature` impls return `anyhow::Result`.
+/// Test-rig errors: the same boxed error as [`BoxResult`], so `?` moves values between them.
 type Result<T, E = Box<dyn std::error::Error + Send + Sync>> = std::result::Result<T, E>;
 
 const OUTPUT: [u32; 2] = [96, 64];
@@ -216,7 +215,7 @@ impl PipelineFeature for SceneProducer {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.scene", Stage::Opaque)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> anyhow::Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> BoxResult<()> {
         let layout = uniform_layout(&setup.gpu.device);
         self.pipeline = Some(pipeline(
             &setup.gpu.device,
@@ -228,7 +227,7 @@ impl PipelineFeature for SceneProducer {
         self.layout = Some(layout);
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> anyhow::Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let scene = self
             .scenes
             .lock()
@@ -236,9 +235,9 @@ impl PipelineFeature for SceneProducer {
             .get(&ctx.view.id)
             .copied()
             .unwrap_or_default();
-        let bind = bind_uniform(ctx, self.layout.as_ref().context("layout")?, scene);
+        let bind = bind_uniform(ctx, self.layout.as_ref().ok_or("layout")?, scene);
         let mut pass = ctx.scene_pass("temporal test scene")?;
-        pass.set_pipeline(self.pipeline.as_ref().context("pipeline")?);
+        pass.set_pipeline(self.pipeline.as_ref().ok_or("pipeline")?);
         pass.set_bind_group(0, &bind, &[]);
         pass.draw(0..3, 0..1);
         Ok(())
@@ -260,7 +259,7 @@ impl PipelineFeature for MotionProducer {
                 ..Default::default()
             })
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> anyhow::Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> BoxResult<()> {
         let layout = uniform_layout(&setup.gpu.device);
         self.pipeline = Some(pipeline(
             &setup.gpu.device,
@@ -272,7 +271,7 @@ impl PipelineFeature for MotionProducer {
         self.layout = Some(layout);
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> anyhow::Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let scene = self
             .scenes
             .lock()
@@ -280,8 +279,8 @@ impl PipelineFeature for MotionProducer {
             .get(&ctx.view.id)
             .copied()
             .unwrap_or_default();
-        let bind = bind_uniform(ctx, self.layout.as_ref().context("layout")?, scene);
-        let target = ctx.motion().context("motion target")?.view.clone();
+        let bind = bind_uniform(ctx, self.layout.as_ref().ok_or("layout")?, scene);
+        let target = ctx.motion().ok_or("motion target")?.view.clone();
         let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("temporal test motion"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -295,7 +294,7 @@ impl PipelineFeature for MotionProducer {
             })],
             ..Default::default()
         });
-        pass.set_pipeline(self.pipeline.as_ref().context("pipeline")?);
+        pass.set_pipeline(self.pipeline.as_ref().ok_or("pipeline")?);
         pass.set_bind_group(0, &bind, &[]);
         pass.draw(0..3, 0..1);
         Ok(())
@@ -308,8 +307,10 @@ impl PipelineFeature for Saboteur {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.saboteur", Stage::PostProcess)
     }
-    fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> anyhow::Result<()> {
-        anyhow::ensure!(!self.0.load(Ordering::Relaxed), "injected post failure");
+    fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
+        if self.0.load(Ordering::Relaxed) {
+            return Err("injected post failure".into());
+        }
         Ok(())
     }
 }
@@ -440,7 +441,7 @@ impl Rig {
             &mut NoHost,
         )?;
         self.gpu.check_errors()?;
-        self.scene.read_hdr(frame.id)
+        Ok(self.scene.read_hdr(frame.id)?)
     }
 
     fn frame(&mut self, frame: Frame) -> Result<HdrImage> {

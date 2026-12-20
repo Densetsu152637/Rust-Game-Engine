@@ -1,7 +1,7 @@
 //! Blocking GPU diagnostics of a view's compacted camera draws, for tests and
 //! tooling. Nothing here runs in normal rendering.
 use super::IndirectOutput;
-use anyhow::{Context, Result, ensure};
+use crate::error::{Context, Error, Result, ensure};
 use engine_render_wgpu::GpuContext;
 use std::ops::Range;
 
@@ -73,14 +73,15 @@ fn map(gpu: &GpuContext, staging: &wgpu::Buffer) -> Result<Vec<u8>> {
     slice.map_async(wgpu::MapMode::Read, move |result| {
         let _ = send.send(result);
     });
-    gpu.wait_idle()?;
+    gpu.wait_idle().map_err(Error::external)?;
     receive
         .recv()
         .context("diagnostic readback callback absent")?
         .context("mapping the diagnostic readback")?;
-    let mapped = slice
-        .get_mapped_range()
-        .map_err(|error| anyhow::anyhow!("reading the diagnostic: {error:?}"))?;
+    let mapped = slice.get_mapped_range().map_err(|error| Error::Readback {
+        what: "the diagnostic",
+        error,
+    })?;
     let bytes = mapped.to_vec();
     drop(mapped);
     staging.unmap();
@@ -95,7 +96,8 @@ pub(crate) fn read_survivors(
     let draws = read_buffer(gpu, &output.draw_args)?;
     let indexed = read_buffer(gpu, &output.indexed_args)?;
     let word = |bytes: &[u8], offset: u64| -> Result<u32> {
-        let at = usize::try_from(offset)?;
+        let at =
+            usize::try_from(offset).map_err(|_| Error::Overflow("indirect argument offset"))?;
         let slice = bytes
             .get(at..at + 4)
             .context("indirect argument out of range")?;

@@ -149,19 +149,19 @@ impl AuthoredIndirectCache {
                             faces
                                 .iter()
                                 .map(|face| RadianceImage::new([face.size; 2], face.pixels.clone()))
-                                .collect::<Result<Vec<_>>>()?
+                                .collect::<Result<Vec<_>, engine_render_pipeline::Error>>()?
                                 .try_into()
                                 .map_err(|_| anyhow::anyhow!("six cube faces required"))
                         })
                         .collect::<Result<Vec<_>>>()?;
-                    EnvironmentData::new(diffuse, mips)
+                    Ok(EnvironmentData::new(diffuse, mips)?)
                 })
                 .collect::<Result<Vec<_>>>()?;
             let lightmaps = source
                 .lightmaps
                 .iter()
                 .map(|lightmap| RadianceImage::new(lightmap.size, lightmap.pixels.clone()))
-                .collect::<Result<Vec<_>>>()?;
+                .collect::<Result<Vec<_>, engine_render_pipeline::Error>>()?;
             if self.lut.is_none() {
                 self.lut = Some(BrdfLut::prepare(64, 256)?);
             }
@@ -255,7 +255,11 @@ fn probe_local(absolute: [f64; 3], applied_origin: [f64; 3]) -> Result<[f32; 3]>
 fn lighting(
     value: &engine_project::indirect::EnvironmentLightingAsset,
 ) -> Result<EnvironmentLighting> {
-    EnvironmentLighting::new(value.environment, quat(value.rotation), value.intensity)
+    Ok(EnvironmentLighting::new(
+        value.environment,
+        quat(value.rotation),
+        value.intensity,
+    )?)
 }
 
 #[cfg(test)]

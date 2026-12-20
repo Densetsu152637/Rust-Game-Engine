@@ -7,7 +7,7 @@
 //! from the indirect commands the GPU wrote, and a depth-disabled replay of
 //! those exact commands shows which instances survive.
 
-use anyhow::Result;
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::visibility::{MeshVisibility, VisibilityDiagnostic};
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;
@@ -178,7 +178,7 @@ impl Rig {
     }
 
     fn diagnostic(&self) -> Result<Option<VisibilityDiagnostic>> {
-        self.pipeline.visibility_diagnostic(ViewId::MAIN)
+        Ok(self.pipeline.visibility_diagnostic(ViewId::MAIN)?)
     }
 }
 
