@@ -3,7 +3,7 @@ use crate::engine::{
 };
 use crate::{AcousticWorld, AcousticsError, Affine3, CpuBackend, InstanceId, Result};
 use crate::{
-    BackendKind, BackendPreference, BandGains, DirectPath, EnergyHistogram, ListenerPose,
+    BANDS, BackendKind, BackendPreference, BandGains, DirectPath, EnergyHistogram, ListenerPose,
     PropagationBackend, ReflectionPath, TraceStats, WorldStats,
 };
 use engine_audio::VoiceHandle;
@@ -44,6 +44,13 @@ pub struct PropagationSettings {
     pub air_np_per_m: BandGains,
     pub seed: u64,
     pub time_budget_us: u32,
+    /// First-order edge diffraction of occluded direct paths
+    /// ([`crate::diffraction`]); default on.
+    pub diffraction: bool,
+    /// Largest detour (path-length excess over the straight path) of a
+    /// diffraction edge, in metres, [`crate::diffraction::DETOUR_RANGE_M`];
+    /// default 10.
+    pub diffraction_max_detour_m: f32,
 }
 impl Default for PropagationSettings {
     /// The documented CPU defaults of section 5.4.
@@ -60,9 +67,11 @@ impl Default for PropagationSettings {
             late_start_s: 0.08,
             receiver_radius_m: 1.0,
             speed_of_sound: 343.0,
-            air_np_per_m: [0.0; 4],
+            air_np_per_m: [0.0; BANDS],
             seed: 1,
             time_budget_us: 4_000,
+            diffraction: true,
+            diffraction_max_detour_m: 10.0,
         }
     }
 }

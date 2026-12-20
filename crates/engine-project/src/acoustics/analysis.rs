@@ -23,7 +23,7 @@ pub const MAX_FINDINGS: usize = 64;
 /// Sources per [`query_scene`] call.
 pub const MAX_QUERY_SOURCES: usize = 16;
 /// Reflection paths returned per queried source.
-pub const MAX_QUERY_REFLECTIONS: usize = 16;
+pub const MAX_QUERY_REFLECTIONS: usize = engine_audio::acoustic::MAX_REFLECTION_TAPS;
 /// Late-field rays of a query (the CPU tier's own limit).
 pub const MAX_QUERY_REVERB_RAYS: u32 = 65_536;
 /// A closed room that lets more than this fraction of traced energy escape is
@@ -78,17 +78,17 @@ fn db(amplitude: f32) -> f32 {
         (20.0 * amplitude.log10()).max(-120.0)
     }
 }
-fn bands_db(gains: BandGains) -> [f32; 4] {
+fn bands_db(gains: BandGains) -> BandGains {
     gains.map(db)
 }
 fn round(value: f32, places: i32) -> f64 {
     let scale = 10f64.powi(places);
     (f64::from(value) * scale).round() / scale
 }
-fn rounded(values: [f32; 4], places: i32) -> Vec<f64> {
+fn rounded(values: BandGains, places: i32) -> Vec<f64> {
     values.iter().map(|v| round(*v, places)).collect()
 }
-fn finite_or_null(values: [f32; 4], places: i32) -> Value {
+fn finite_or_null(values: BandGains, places: i32) -> Value {
     if values.iter().all(|v| v.is_finite()) {
         json!(rounded(values, places))
     } else {

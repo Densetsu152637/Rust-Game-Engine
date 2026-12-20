@@ -11,6 +11,7 @@ publish = false
 
 [workspace.dependencies]
 anyhow = "=1.0.104"
+thiserror = "2"
 bevy_ecs = { version = "=0.20.0", default-features = false, features = ["std", "async_executor", "multi_threaded", "backtrace"] }
 # Same version bevy_ecs =0.20.0 depends on: the task pools are process-global statics,
 # so a second bevy_tasks version would make engine-cpu's pool set-up a silent no-op.
@@ -39,6 +40,10 @@ debug = false
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+# `engine_typed_result` switches `engine_core::Result` to the typed engine error ahead
+# of the v0.2.0 contract step (scripts/ci/check-typed-result.sh). It is a rustc cfg,
+# not a Cargo feature, so `--all-features` cannot flip the alias for unmigrated crates.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(engine_typed_result)"] }
 
 [workspace.lints.clippy]
 all = "warn"

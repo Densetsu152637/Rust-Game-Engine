@@ -160,6 +160,8 @@ pub fn propagation_settings(env: &AcousticEnvironment) -> PropagationSettings {
         air_np_per_m: air_np_per_m(&env.air),
         seed: env.seed,
         time_budget_us: (q.time_budget_ms * 1000.0) as u32,
+        diffraction: q.diffraction,
+        diffraction_max_detour_m: q.diffraction_max_detour_m,
     }
 }
 /// Mixer-wide settings of an environment.

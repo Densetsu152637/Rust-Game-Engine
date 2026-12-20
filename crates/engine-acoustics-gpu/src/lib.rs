@@ -27,9 +27,11 @@ mod capability;
 mod device;
 mod error;
 mod kernel;
+mod plan;
 mod scene;
 mod select;
 mod selftest;
+mod totals;
 mod upload;
 
 pub use backend::{GpuBackend, GpuHit};

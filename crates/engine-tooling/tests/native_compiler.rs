@@ -69,6 +69,24 @@ fn compiler() -> NativeCompiler {
         .join(if cfg!(windows) { "rustc.exe" } else { "rustc" });
     NativeCompiler::new(cargo, rustc)
 }
+/// Runs a freshly built executable, retrying while Unix reports ETXTBSY: a child
+/// forked by another test thread can briefly inherit the write handle of the
+/// just-copied file until it execs (the compiler's own spawn retries the same way).
+fn run_built(executable: &Path) -> bool {
+    let mut attempts = 0;
+    loop {
+        match std::process::Command::new(executable).status() {
+            Err(error)
+                if error.kind() == std::io::ErrorKind::ExecutableFileBusy && attempts < 50 =>
+            {
+                attempts += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            result => return result.unwrap().success(),
+        }
+    }
+}
+
 fn uncancelled() -> AtomicBool {
     AtomicBool::new(false)
 }
@@ -86,12 +104,7 @@ fn compiles_real_external_rust_and_preserves_last_good_on_diagnostics() {
             .cancelled
     );
     assert_eq!(compiler.last_good().unwrap().generation, first.generation);
-    assert!(
-        std::process::Command::new(&first.executable)
-            .status()
-            .unwrap()
-            .success()
-    );
+    assert!(run_built(&first.executable));
     let source = fixture
         .request
         .project_manifest
@@ -114,12 +127,7 @@ fn compiles_real_external_rust_and_preserves_last_good_on_diagnostics() {
         "{failed:?}"
     );
     assert_eq!(compiler.last_good().unwrap().generation, first.generation);
-    assert!(
-        std::process::Command::new(&first.executable)
-            .status()
-            .unwrap()
-            .success()
-    );
+    assert!(run_built(&first.executable));
     write(
         &source,
         "pub fn configure(app: &mut engine_core::EngineApp) -> Result<(),String> { app.value=9; Ok(()) }",
@@ -129,18 +137,8 @@ fn compiles_real_external_rust_and_preserves_last_good_on_diagnostics() {
     let second = compiler.compile(&revised, &uncancelled()).unwrap();
     assert_ne!(first.fingerprint, second.fingerprint);
     assert_ne!(first.executable, second.executable);
-    assert!(
-        std::process::Command::new(&second.executable)
-            .status()
-            .unwrap()
-            .success()
-    );
-    assert!(
-        std::process::Command::new(&first.executable)
-            .status()
-            .unwrap()
-            .success()
-    );
+    assert!(run_built(&second.executable));
+    assert!(run_built(&first.executable));
 }
 
 #[test]
@@ -436,12 +434,7 @@ fn external_game_uses_real_public_ecs_components_bundles_and_system_sets() {
     request.cache_root = root.join("target/native-core-generations");
     request.main_source="fn main(){ let mut app=engine_core::EngineApp::new(); gameplay::configure(&mut app).unwrap(); app.startup().unwrap(); app.tick(1.0/60.0).unwrap(); app.shutdown().unwrap(); }".into();
     let artifact = compiler().compile(&request, &uncancelled()).unwrap();
-    assert!(
-        std::process::Command::new(artifact.executable)
-            .status()
-            .unwrap()
-            .success()
-    );
+    assert!(run_built(&artifact.executable));
 }
 
 fn toml_path(path: &Path) -> String {
@@ -496,12 +489,7 @@ fn ancestor_cargo_config_and_unrelated_workspace_do_not_leak_into_generation() {
     );
     let mut compiler = compiler();
     let first = compiler.compile(&request, &uncancelled()).unwrap();
-    assert!(
-        std::process::Command::new(&first.executable)
-            .status()
-            .unwrap()
-            .success()
-    );
+    assert!(run_built(&first.executable));
     write(
         &outer.join(".cargo/config.toml"),
         "[build]\nrustflags=['--cfg','ancestor_leak','--cfg','changed']\n",

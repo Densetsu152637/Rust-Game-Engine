@@ -8,9 +8,9 @@ const ALPHA: f32 = 0.2;
 
 fn material() -> AcousticMaterial {
     AcousticMaterial {
-        absorption: [ALPHA; 4],
+        absorption: [ALPHA; BANDS],
         scattering: 1.0,
-        transmission: [0.0; 4],
+        transmission: [0.0; BANDS],
     }
 }
 
@@ -78,7 +78,7 @@ fn build(
     (b.build().unwrap(), mapping)
 }
 
-fn trace(world: &AcousticWorld, at: [f32; 3]) -> (EnergyHistogram, [BandFit; 4]) {
+fn trace(world: &AcousticWorld, at: [f32; 3]) -> (EnergyHistogram, [BandFit; BANDS]) {
     let job = EnergyJob {
         emitter: at,
         receiver: at,
@@ -115,7 +115,7 @@ fn side_view_proxy_matches_the_shoebox() {
     let (_, proxy) = trace(&world, p);
     let shoebox = shoebox_world(SHOEBOX_DIMS_M, material()).unwrap();
     let (_, reference) = trace(&shoebox, [3.7, 2.1, 4.0]);
-    let eyring = eyring_rt60(480.0, &[(376.0, [ALPHA; 4])], [0.0; 4]).unwrap();
+    let eyring = eyring_rt60(480.0, &[(376.0, [ALPHA; BANDS])], [0.0; BANDS]).unwrap();
     for b in 0..BANDS {
         let err = (proxy[b].rt60_s - reference[b].rt60_s).abs() / reference[b].rt60_s;
         println!(
@@ -151,7 +151,7 @@ fn halving_units_per_meter_doubles_rt60() {
     let p2 = mapping.to_acoustic([3.7, 2.1, 0.0]);
     let (_, small) = trace(&world1, p1);
     let (_, large) = trace(&world, p2);
-    let eyring = eyring_rt60(3840.0, &[(1504.0, [ALPHA; 4])], [0.0; 4]).unwrap();
+    let eyring = eyring_rt60(3840.0, &[(1504.0, [ALPHA; BANDS])], [0.0; BANDS]).unwrap();
     assert!((eyring[0] - 1.842).abs() < 2e-3, "eyring {}", eyring[0]);
     for b in 0..BANDS {
         let ratio = large[b].rt60_s / small[b].rt60_s;

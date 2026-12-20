@@ -53,8 +53,22 @@ traced energy. World units are metres.
 Authoring rules:
 
 - Absorption, transmission and scattering are energy coefficients in `[0, 1]`
-  for the four bands 125, 500, 2000 and 8000 Hz. Transmission must not exceed
-  absorption in any band. When both are given explicitly this is checked at
+  for the eight octave bands 63, 125, 250, 500, 1000, 2000, 4000 and 8000 Hz.
+  Transmission must not exceed absorption in any band.
+- Band lists written for the former four-band layout (125, 500, 2000 and 8000
+  Hz) still load. Each octave band takes the value interpolated linearly over
+  log-frequency between the two nearest of the four values, and the end value
+  outside them, so `[a, b, c, d]` becomes `[a, a, (a+b)/2, b, (b+c)/2, c,
+  (c+d)/2, d]`; saving writes eight values. The rule keeps values in range and
+  keeps transmission at or below absorption. Acoustic world documents of
+  version 1 (four-band materials) are checked against their stored hash, then
+  migrated the same way and resealed as version 2. Explicit air absorption
+  (`air.absorption_db_per_m`, dB/m) is the exception: it grows roughly as a
+  power of frequency, so it is interpolated as a power law between the four
+  values (the 4 kHz band becomes the geometric mean of the 2 and 8 kHz values,
+  where the linear rule would roughly double the true value) and the 63 Hz band
+  extends the 125-500 Hz power law downwards; a zero value falls back to the
+  linear rule. Band lists must have exactly 8 or 4 values. When both are given explicitly this is checked at
   edit time; an override against a preset's row is checked when the world is built.
 - Preset names: `default`, `concrete`, `brick`, `plaster`, `wood`, `glass`,
   `metal`, `carpet`, `curtain`, `grass`, `water`, `absorber`, `reflector`.
@@ -76,8 +90,8 @@ Authoring rules:
 | `reverb` / `reverb_source` | `parametric` / `traced` | Late reverb renderer (`off`, `parametric`, `convolution`) and where its parameters come from: `traced` energy, analytic `volumes`, or `off`. |
 | `update_hz`, `reverb_update_hz` | 15, 4 | Occlusion/early reflection and late field update rates. |
 | `speed_of_sound` | 343 | Metres per second, 300 to 400. |
-| `air` | 20 C, 50 % | ISO 9613-1 absorption from `temperature_c` (-20 to 50) and `humidity_percent` at the four exact octave midbands, or explicit `absorption_db_per_m` (4 bands, wins), or `enabled: false`. The mixer and tracer use it as an amplitude coefficient in Np/m (energy decays as `exp(-2 m d)`). |
-| `quality` | see schema | `occlusion_rays` 16, `reflection_order` 2, `max_reflections` 8, `er_rays` 256, `reverb_rays` 4096, `max_bounces` 64, `histogram_length_s` 2, `histogram_bin_ms` 1, `late_start_ms` 80, `receiver_radius_m` 1, `time_budget_ms` 4. With `backend: "cpu"`, `reverb_rays` is at most 65,536. |
+| `air` | 20 C, 50 % | ISO 9613-1 absorption from `temperature_c` (-20 to 50) and `humidity_percent` at the eight exact octave midbands (63.1 Hz to 7.94 kHz), or explicit `absorption_db_per_m` (8 bands, or 4 mapped by the rule above; wins), or `enabled: false`. The mixer and tracer use it as an amplitude coefficient in Np/m (energy decays as `exp(-2 m d)`). |
+| `quality` | see schema | `occlusion_rays` 16, `reflection_order` 2 (3 is ray-guided and cheap per source), `max_reflections` 8 (up to 64; each tap costs about 2 ms per second of audio for 32 binaural voices), `er_rays` 256, `reverb_rays` 4096, `max_bounces` 64, `histogram_length_s` 2, `histogram_bin_ms` 1, `late_start_ms` 80, `receiver_radius_m` 1, `time_budget_ms` 4, `diffraction` true, `diffraction_max_detour_m` 10. With `backend: "cpu"`, `reverb_rays` is at most 65,536. |
 | `seed` | 1 | Deterministic tracing seed. |
 | `geometry` | meshes on | `render_meshes`, `physics_bodies` (default false), baked `asset`, `default_material`, `mask`. |
 | `proxy2d` | absent | The 2D to 3D proxy (next section). |
@@ -293,7 +307,7 @@ coded errors. Three tools work on the acoustic world without running game code
   volumes with Sabine and Eyring RT60, the proxy summary, up to 256 contributing
   entities and findings such as ignored components or a closed room that leaks.
 - `acoustics_query` (read): for up to 16 point sources and a listener, the visible
-  fraction, direct gain per band in dB, distance, up to 16 early reflections and the
+  fraction, direct gain per band in dB, distance, up to 64 early reflections and the
   reverb (RT60 per band, level, mean free path, escaped fraction), always on the CPU
   tier and deterministic. Positions are scene units; a 2D proxy maps them.
 - `acoustics_bake` (write, `--allow-write`): writes the scene's acoustic source
@@ -309,10 +323,125 @@ coded errors. Three tools work on the acoustic world without running game code
 The same logic is available to native code as
 `engine_project::acoustics::{inspect_scene, query_scene, bake_scene}`.
 
+## Diffraction
+
+With `quality.diffraction` (default on) the direct sound bends around edges:
+behind a pillar or around a door frame the low bands stay audible while the high
+bands fall away, and walking out of a shadow is smooth (the gain is continuous
+at the line-of-sight boundary, about -6 dB in every band at grazing incidence).
+Edges are found automatically when the world is built: free edges of
+single-sided panels, and creases whose faces meet at an angle of 165 degrees or
+less (room corners seen from inside are ignored). A path may bend around up to
+two edges, so both sides of a pillar work. `diffraction_max_detour_m` (0.1 to
+100, default 10) bounds how far around an edge sound is followed; edges fade out
+smoothly as their detour approaches it. The edge model is blended with the
+volumetric occlusion by the visible fraction of the source sphere (the
+source's `radius_m`), so without any usable edge the volumetric soft shadow and
+transmission described above apply unchanged. Near an edge the visible
+fraction is not counted from the occlusion rays (which change one ray at a
+time) but computed from the geometry: the share of the source sphere on the
+lit side of the plane through the listener and the edge. It therefore changes
+continuously as that plane sweeps across the source, and with the default
+radius of 0.25 m walking past a screen or a square pillar changes the gain by
+well under 0.1 dB per millimetre. A point source (`radius_m` 0) switches at
+the line of sight, smoothed only by the edge model. Round pillars (facets
+turning by less than 15 degrees) keep the soft volumetric shadow; when one is
+short, its top rim still lets the low bands over. Each path evaluates its 8 nearest edges (4 per leg of
+a two-edge path); an edge leaving that set fades out rather than dropping.
+
+## Measured listener sweep
+
+`crates/engine-acoustics/tests/sweep.rs` checks propagation and mixing end to
+end. A static source stands 1.5 m above a rigid floor (absorption 0 in every
+band) and the listener, also at 1.5 m, moves from 2 m to 8 m away in 16 steps.
+The run uses the CPU backend with a fixed seed, `reflection_order` 1, no
+diffraction, no air absorption, reverb off and a `StereoPan` voice with no
+distance law (`Attenuation::None`), so the floor reflection is the only tap and
+the output is a two-path comb filter. The probe is 4096 samples of periodic
+noise with unit magnitude in every bin, so after 4 settle blocks each 4096-sample
+window gives the exact transfer function `H = Y / X` per 11.7 Hz bin.
+
+The prediction uses only what the service publishes: `dt` is the tap's
+`delay_s`, which matches the image-source geometry within 0.1 ms. The notches
+fall at `(2k + 1) / (2 dt)`, and the depth is `20 log10((1 + r) / (1 - r))`
+with `r` the tap's 1 kHz gain divided by the direct gain. The published direct
+gain carries no spreading (the mixer's distance law adds it), while the tap
+carries `1 / L` for its path length `L`. With `Attenuation::None`, `r` is
+therefore `1 / L`, about 0.28 at 2 m and 0.12 at 8 m. Under the default inverse
+law the mixed ratio would be `d / L`. The test asserts that every predicted
+notch below 4 kHz with `k <= 2` has a `|H|` minimum within 2 bins, at least
+`depth - 3 dB` below the mean of the neighbouring peaks at `k / dt` and
+`(k + 1) / dt` and within 1 dB of `depth` either way, and that the `k = 0`
+notch rises with distance. Measured
+frequencies are parabolic-interpolated minima (Rust 1.99.1, 48 kHz, 512-frame
+blocks):
+
+| Distance (m) | dt (ms) | k | Predicted notch (Hz) | Measured notch (Hz) | Expected depth (dB) | Measured depth (dB) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2.0 | 4.681 | 0 | 106.8 | 106.8 | 4.95 | 4.90 |
+| 2.0 | 4.681 | 1 | 320.5 | 320.4 | 4.95 | 4.90 |
+| 2.0 | 4.681 | 2 | 534.1 | 534.1 | 4.95 | 4.88 |
+| 2.4 | 4.204 | 0 | 118.9 | 118.9 | 4.63 | 4.59 |
+| 2.4 | 4.204 | 1 | 356.8 | 356.8 | 4.63 | 4.58 |
+| 2.4 | 4.204 | 2 | 594.7 | 594.8 | 4.63 | 4.61 |
+| 2.8 | 3.801 | 0 | 131.6 | 131.6 | 4.32 | 4.28 |
+| 2.8 | 3.801 | 1 | 394.7 | 394.7 | 4.32 | 4.30 |
+| 2.8 | 3.801 | 2 | 657.8 | 657.7 | 4.32 | 4.31 |
+| 3.2 | 3.459 | 0 | 144.6 | 144.5 | 4.03 | 3.99 |
+| 3.2 | 3.459 | 1 | 433.7 | 433.7 | 4.03 | 4.03 |
+| 3.2 | 3.459 | 2 | 722.8 | 722.8 | 4.03 | 4.01 |
+| 3.6 | 3.167 | 0 | 157.9 | 157.8 | 3.76 | 3.73 |
+| 3.6 | 3.167 | 1 | 473.7 | 473.7 | 3.76 | 3.75 |
+| 3.6 | 3.167 | 2 | 789.5 | 789.5 | 3.76 | 3.75 |
+| 4.0 | 2.915 | 0 | 171.5 | 171.7 | 3.52 | 3.50 |
+| 4.0 | 2.915 | 1 | 514.5 | 514.5 | 3.52 | 3.52 |
+| 4.0 | 2.915 | 2 | 857.5 | 857.5 | 3.52 | 3.51 |
+| 4.4 | 2.698 | 0 | 185.3 | 185.2 | 3.30 | 3.28 |
+| 4.4 | 2.698 | 1 | 556.0 | 555.9 | 3.30 | 3.29 |
+| 4.4 | 2.698 | 2 | 926.6 | 926.6 | 3.30 | 3.30 |
+| 4.8 | 2.508 | 0 | 199.3 | 199.3 | 3.10 | 3.09 |
+| 4.8 | 2.508 | 1 | 598.0 | 598.0 | 3.10 | 3.10 |
+| 4.8 | 2.508 | 2 | 996.6 | 996.6 | 3.10 | 3.10 |
+| 5.2 | 2.342 | 0 | 213.5 | 213.4 | 2.92 | 2.91 |
+| 5.2 | 2.342 | 1 | 640.5 | 640.5 | 2.92 | 2.91 |
+| 5.2 | 2.342 | 2 | 1067.4 | 1067.4 | 2.92 | 2.92 |
+| 5.6 | 2.195 | 0 | 227.8 | 227.9 | 2.76 | 2.74 |
+| 5.6 | 2.195 | 1 | 683.3 | 683.3 | 2.76 | 2.75 |
+| 5.6 | 2.195 | 2 | 1138.9 | 1138.8 | 2.76 | 2.75 |
+| 6.0 | 2.065 | 0 | 242.2 | 242.0 | 2.61 | 2.60 |
+| 6.0 | 2.065 | 1 | 726.5 | 726.5 | 2.61 | 2.61 |
+| 6.0 | 2.065 | 2 | 1210.8 | 1210.8 | 2.61 | 2.60 |
+| 6.4 | 1.948 | 0 | 256.6 | 256.7 | 2.47 | 2.47 |
+| 6.4 | 1.948 | 1 | 769.9 | 769.9 | 2.47 | 2.47 |
+| 6.4 | 1.948 | 2 | 1283.2 | 1283.2 | 2.47 | 2.46 |
+| 6.8 | 1.844 | 0 | 271.2 | 271.3 | 2.35 | 2.35 |
+| 6.8 | 1.844 | 1 | 813.6 | 813.6 | 2.35 | 2.35 |
+| 6.8 | 1.844 | 2 | 1356.0 | 1356.1 | 2.35 | 2.35 |
+| 7.2 | 1.749 | 0 | 285.8 | 285.5 | 2.24 | 2.23 |
+| 7.2 | 1.749 | 1 | 857.5 | 857.4 | 2.24 | 2.23 |
+| 7.2 | 1.749 | 2 | 1429.2 | 1429.1 | 2.24 | 2.23 |
+| 7.6 | 1.664 | 0 | 300.5 | 300.7 | 2.14 | 2.13 |
+| 7.6 | 1.664 | 1 | 901.6 | 901.5 | 2.14 | 2.13 |
+| 7.6 | 1.664 | 2 | 1502.6 | 1502.6 | 2.14 | 2.13 |
+| 8.0 | 1.586 | 0 | 315.3 | 315.3 | 2.04 | 2.04 |
+| 8.0 | 1.586 | 1 | 945.8 | 945.7 | 2.04 | 2.04 |
+| 8.0 | 1.586 | 2 | 1576.3 | 1576.2 | 2.04 | 2.03 |
+
+Every notch is within 0.3 Hz of the prediction and every depth within 0.1 dB of
+the expected value. The click test plays a looped 250 Hz sine while the
+listener glides from 2 m to 8 m over 64 blocks, with one propagation update per
+block. The largest absolute second difference of that render is 1.42 times that
+of a render that holds the listener at 2 m. The limit is 2.
+
 ## Limitations
 
-- Geometric acoustics: no edge diffraction, so a wall's edge gives a soft
-  occlusion shadow but sound does not bend around corners.
+- Edge diffraction is first and second order (around at most two edges) on
+  the direct path only, with a thin-screen (knife-edge) loss that ignores the
+  wedge angle; reflections do not diffract. Smooth curved occluders whose
+  facets meet at less than 15 degrees have no edges and keep the soft
+  volumetric shadow. A path that would need a third edge (for example over the
+  flat top of a short round pillar) can step slightly, by up to about 0.04 in
+  energy in the lowest band.
 - The binaural model is analytic and not individualized: front/back confusion is
   likely and elevation cues are weak. No HRTF datasets are shipped.
 - One listener-centric late field serves all sources; only up to four `hero`

@@ -1542,6 +1542,7 @@ dependencies = [
  "bytemuck",
  "engine-audio",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1607,6 +1608,7 @@ dependencies = [
  "engine-ecs",
  "engine-log",
  "serde",
+ "thiserror 2.0.21",
  "tracing",
 ]
 

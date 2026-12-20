@@ -406,7 +406,7 @@ fn request_fields_are_validated() {
     validate_request(&ok).unwrap();
     let settings: Vec<fn(&mut PropagationSettings)> = vec![
         |s| s.reflection_order = 4,
-        |s| s.max_reflections = 17,
+        |s| s.max_reflections = 65,
         |s| s.occlusion_rays = 5000,
         |s| s.er_rays = 0,
         |s| s.reverb_rays = 1_048_577,

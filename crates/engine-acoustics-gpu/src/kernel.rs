@@ -2,6 +2,8 @@
 
 use crate::device::{GpuDevice, Tier};
 use crate::error;
+pub(crate) use crate::plan::{Piece, plan_dispatches, validate_request};
+use crate::totals::{JobTotals, accumulate};
 use crate::upload::GpuScene;
 use bytemuck::{Pod, Zeroable};
 use engine_acoustics::{BANDS, BackendError, EnergyHistogram, EnergyJob, TraceSettings};
@@ -25,25 +27,33 @@ pub(crate) const DEFAULT_SEGMENT_BUDGET: u64 = 1 << 24;
 pub(crate) const MAX_GPU_RAYS: u32 = 1_048_576;
 pub(crate) const MAX_BOUNCES: u16 = 256;
 const WORKGROUP: u32 = 64;
-const STATS_WORDS: usize = 16;
-const FLAG_SATURATED: u32 = 1;
-const FLAG_NONFINITE: u32 = 2;
+/// Eight counter words, then `(lo, hi)` escaped energy per band.
+pub(crate) const STATS_WORDS: usize = 8 + 2 * BANDS;
+pub(crate) const FLAG_SATURATED: u32 = 1;
+pub(crate) const FLAG_NONFINITE: u32 = 2;
 /// Fixed point: 2^40 counts per unit of energy, 2^16 per metre.
-const ENERGY_SCALE: f64 = (1u64 << 40) as f64;
-const LENGTH_SCALE: f64 = (1u64 << 16) as f64;
+pub(crate) const ENERGY_SCALE: f64 = (1u64 << 40) as f64;
+pub(crate) const LENGTH_SCALE: f64 = (1u64 << 16) as f64;
 
 /// The composed WGSL source for `tier` (the `enable` directive must lead).
+/// `BAND_VECS` (bands in groups of four) is prepended from [`BANDS`].
 pub(crate) fn shader_source(tier: Tier) -> String {
+    let bands = format!("const BAND_VECS: u32 = {}u;", BANDS / 4);
     match tier {
-        Tier::RayQuery => format!("{INTERSECT_RAY_QUERY}\n{COMMON}"),
-        Tier::Compute => format!("{INTERSECT_BVH}\n{COMMON}"),
+        Tier::RayQuery => format!("{INTERSECT_RAY_QUERY}\n{bands}\n{COMMON}"),
+        Tier::Compute => format!("{INTERSECT_BVH}\n{bands}\n{COMMON}"),
     }
 }
+
+const _: () = assert!(
+    BANDS.is_multiple_of(4),
+    "the GPU tracer packs bands in vec4s"
+);
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
 struct SettingsUniform {
-    air: [f32; 4],
+    air: [f32; BANDS],
     bin_s: f32,
     bins: u32,
     speed_of_sound: f32,
@@ -392,105 +402,6 @@ fn init_storage(gpu: &GpuDevice, label: &str, bytes: &[u8]) -> wgpu::Buffer {
         })
 }
 
-/// Rejects settings and jobs outside the documented limits (section 5.3).
-pub(crate) fn validate_request(
-    settings: &TraceSettings,
-    jobs: &[EnergyJob],
-) -> Result<(), BackendError> {
-    let finite3 = |v: [f32; 3]| v.iter().all(|c| c.is_finite());
-    if !(0.0005..=0.010).contains(&settings.bin_s) {
-        return Err(error::invalid("histogram bin must be 0.5-10 ms"));
-    }
-    if settings.bins == 0 || settings.bins as f32 * settings.bin_s > 4.0 + 1e-4 {
-        return Err(error::invalid(
-            "histogram must have 1 or more bins and at most 4 s",
-        ));
-    }
-    if !(settings.speed_of_sound.is_finite() && (300.0..=400.0).contains(&settings.speed_of_sound))
-    {
-        return Err(error::invalid("speed of sound must be 300-400 m/s"));
-    }
-    if settings
-        .air_np_per_m
-        .iter()
-        .any(|a| !(a.is_finite() && *a >= 0.0))
-    {
-        return Err(error::invalid(
-            "air absorption must be finite and non-negative",
-        ));
-    }
-    for (i, job) in jobs.iter().enumerate() {
-        if !(1..=MAX_GPU_RAYS).contains(&job.rays) {
-            return Err(error::invalid(format!(
-                "job {i}: rays must be 1-{MAX_GPU_RAYS}"
-            )));
-        }
-        if job.max_bounces > MAX_BOUNCES {
-            return Err(error::invalid(format!(
-                "job {i}: bounces must be at most {MAX_BOUNCES}"
-            )));
-        }
-        if !(finite3(job.emitter) && finite3(job.receiver)) {
-            return Err(error::invalid(format!("job {i}: positions must be finite")));
-        }
-        if !(job.receiver_radius_m.is_finite() && job.receiver_radius_m > 0.0) {
-            return Err(error::invalid(format!(
-                "job {i}: receiver radius must be positive"
-            )));
-        }
-    }
-    Ok(())
-}
-
-/// Rays `first_ray .. first_ray + rays` of job `job`, traced in one dispatch.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Piece {
-    pub job: usize,
-    pub first_ray: u32,
-    pub rays: u32,
-}
-
-/// Estimated segments of one ray: the emission plus one per reflection.
-fn ray_cost(job: &EnergyJob) -> u64 {
-    u64::from(job.max_bounces) + 1
-}
-
-/// Splits `jobs` into dispatches of at most [`MAX_JOBS_PER_DISPATCH`] pieces and
-/// at most `budget` estimated segments each (a single ray may exceed a budget
-/// smaller than its cost). Pieces keep job order and ray order, so every ray is
-/// traced exactly once.
-pub(crate) fn plan_dispatches(jobs: &[EnergyJob], budget: u64) -> Vec<Vec<Piece>> {
-    let budget = budget.max(1);
-    let mut dispatches = Vec::new();
-    let mut current: Vec<Piece> = Vec::new();
-    let mut used = 0u64;
-    for (job_index, job) in jobs.iter().enumerate() {
-        let cost = ray_cost(job);
-        let mut first = 0u32;
-        while first < job.rays {
-            if current.len() == MAX_JOBS_PER_DISPATCH
-                || (!current.is_empty() && used + cost > budget)
-            {
-                dispatches.push(std::mem::take(&mut current));
-                used = 0;
-            }
-            let fit = ((budget - used.min(budget)) / cost).max(1);
-            let take = u64::from(job.rays - first).min(fit) as u32;
-            current.push(Piece {
-                job: job_index,
-                first_ray: first,
-                rays: take,
-            });
-            used += u64::from(take) * cost;
-            first += take;
-        }
-    }
-    if !current.is_empty() {
-        dispatches.push(current);
-    }
-    dispatches
-}
-
 /// Keeps at most one submission outstanding after a readback timeout: until
 /// the timed-out work completes, new traces return `acoustics.backend.timeout`
 /// without submitting anything.
@@ -642,117 +553,6 @@ fn submit_trace(
     Ok(pending)
 }
 
-fn read_u64(words: &[u32], index: usize) -> u64 {
-    u64::from(words[index]) | (u64::from(words[index + 1]) << 32)
-}
-
-/// Integer accumulators of one job across its pieces. Integer sums make the
-/// result independent of how the job was split.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct JobTotals {
-    bins: Vec<[u64; BANDS]>,
-    escaped: [u64; BANDS],
-    segments: u64,
-    free_paths: u64,
-    free_length: u64,
-    aborted: u64,
-}
-
-impl JobTotals {
-    fn new(bins: usize) -> Self {
-        Self {
-            bins: vec![[0; BANDS]; bins],
-            ..Default::default()
-        }
-    }
-
-    /// The histogram of a job none of whose rays can hit anything (empty
-    /// world): every ray escapes with its full energy on its first segment, as
-    /// on the CPU.
-    pub fn all_escaped(job: &EnergyJob, settings: &TraceSettings) -> EnergyHistogram {
-        EnergyHistogram {
-            bin_s: settings.bin_s,
-            bins: vec![[0.0; BANDS]; settings.bins as usize],
-            rays: job.rays,
-            escaped: 1.0,
-            aborted: 0,
-            mean_free_path_m: 0.0,
-        }
-    }
-
-    fn finish(&self, job: &EnergyJob, settings: &TraceSettings) -> EnergyHistogram {
-        let escaped = self
-            .escaped
-            .iter()
-            .map(|&v| v as f64 / ENERGY_SCALE)
-            .sum::<f64>()
-            / BANDS as f64;
-        EnergyHistogram {
-            bin_s: settings.bin_s,
-            bins: self
-                .bins
-                .iter()
-                .map(|b| b.map(|v| (v as f64 / ENERGY_SCALE) as f32))
-                .collect(),
-            rays: job.rays,
-            escaped: escaped as f32,
-            aborted: self.aborted.min(u64::from(u32::MAX)) as u32,
-            mean_free_path_m: if self.free_paths > 0 {
-                (self.free_length as f64 / LENGTH_SCALE / self.free_paths as f64) as f32
-            } else {
-                0.0
-            },
-        }
-    }
-}
-
-/// Adds a completed dispatch readback to the totals of its pieces' jobs.
-fn accumulate(
-    bytes: &[u8],
-    settings: &TraceSettings,
-    pieces: &[Piece],
-    totals: &mut [JobTotals],
-) -> Result<(), BackendError> {
-    let words: &[u32] = bytemuck::try_cast_slice(bytes)
-        .map_err(|_| error::failed("GPU readback has the wrong size"))?;
-    let bins = settings.bins as usize;
-    let histogram_words = pieces.len() * bins * BANDS * 2;
-    if words.len() != histogram_words + pieces.len() * STATS_WORDS {
-        return Err(error::failed("GPU readback has the wrong size"));
-    }
-    let (histogram, stats) = words.split_at(histogram_words);
-    for (p, piece) in pieces.iter().enumerate() {
-        let s = &stats[p * STATS_WORDS..(p + 1) * STATS_WORDS];
-        if s[1] & FLAG_SATURATED != 0 {
-            return Err(error::failed(format!(
-                "job {}: histogram fixed-point accumulator saturated",
-                piece.job
-            )));
-        }
-        if s[1] & FLAG_NONFINITE != 0 {
-            return Err(error::failed(format!(
-                "job {}: non-finite energy on the GPU",
-                piece.job
-            )));
-        }
-        let total = &mut totals[piece.job];
-        total.aborted += u64::from(s[0]);
-        total.segments += read_u64(s, 2);
-        total.free_paths += read_u64(s, 4);
-        total.free_length += read_u64(s, 6);
-        for (b, escaped) in total.escaped.iter_mut().enumerate() {
-            *escaped += read_u64(s, 8 + 2 * b);
-        }
-        let base = p * bins * BANDS * 2;
-        for (bin, cell) in total.bins.iter_mut().enumerate() {
-            for (band, value) in cell.iter_mut().enumerate() {
-                *value += read_u64(histogram, base + (bin * BANDS + band) * 2);
-            }
-        }
-    }
-    Ok(())
-}
-
 /// Histograms of a blocking trace and its cost.
 pub(crate) struct RawTrace {
     pub histograms: Vec<EnergyHistogram>,
@@ -853,6 +653,7 @@ pub(crate) fn trace_blocking(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plan::ray_cost;
 
     fn job(rays: u32, max_bounces: u16) -> EnergyJob {
         EnergyJob {

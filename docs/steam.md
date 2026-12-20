@@ -6,10 +6,10 @@ nothing in a game changes unless it opts in.
 
 Status: the skeleton (S1), the real backend core (S2), the host integration (S3),
 achievements and stats (S4), Cloud saves (S5), the Networking Sockets transport (S6),
-lobbies (S7), Steam Input (S8), Workshop (S9), Workshop content roots (S10) and the
-Windows parts of S11 (the `engine::steam` facade feature, the `steam_status` MCP tool,
-CI checks and the Windows Steam-variant procedure) of
-`docs/platform-and-steam-plan.md` exist: the backend trait, the null and fake
+lobbies (S7), Steam Input (S8), Workshop (S9), Workshop content roots (S10) and S11 (the `engine::steam` facade feature, the
+`steam_status` MCP tool, CI checks and the Steam-variant packaging procedure for
+Windows, Linux and macOS) of
+the former platform and Steam plan (now the done `steam-*` nodes of the [engine roadmap](plans/engine-roadmap.md)) exist: the backend trait, the null and fake
 backends, the status and error types, the build feature, and a `RealBackend` that
 initialises Steam, reports identity, issues auth tickets, opens the overlay, sets rich
 presence and turns Steam callbacks into events; `SteamPlugin` runs it inside the desktop
@@ -991,8 +991,30 @@ Steam client installed at all, Steam reports a failed initialisation instead, so
 `init_failed` (still soft, exit 0). Neither case is run locally because Steam must stay open;
 the release workflow's Steam rows run on runners with no Steam client installed and accept
 either state (`scripts/package/smoke-steam-depot.sh`).
-The Linux and macOS depots have not been run by a person: they are built, loaded and run only
-by those rows.
+The Linux and macOS depots have not been run by a person on real hardware: they are built,
+loaded and run only by the release workflow's Steam rows (see the next section).
+
+#### Release workflow Steam rows (2026-12, run 42558335188)
+
+`Release` run 42558335188 (`workflow_dispatch` on `main`, commit
+`69903367912e878d5b271e7cd1221f992bdc0854`) concluded success. Read with
+`gh run view 42558335188 --json jobs`, its Steam rows are:
+
+| Row | Runner | Conclusion | Steps that passed |
+| --- | --- | --- | --- |
+| Steam depot (Windows) | `windows-2025-vs2026` | success | Package the Steam-variant depot, Smoke test the depot |
+| Steam depot (Linux) | `ubuntu-22.04` | success | Package the Steam-variant depot, Smoke test the depot |
+| Steam depot (macOS) | `macos-26` | success | Package the Steam-variant depot, Smoke test the depot |
+
+Each row packages the depot with `--format steam-depot` and runs
+`scripts/package/smoke-steam-depot.sh` (layout, library placement, no `steam_appid.txt`,
+and a headless run with no Steam client that exits 0 with `steam.state` `not_running` or
+`init_failed`). The same run's other rows (Linux tar.gz, Linux AppImage, macOS app,
+Windows zip, SHA256SUMS) also succeeded; the draft GitHub release job was skipped.
+The main CI run for the same commit (42558066575) passed every job, including the Steam
+feature clippy, build and facade check steps on Linux and macOS. These runners have no
+Steam client, so the rows establish packaging, library loading and a soft-state start, not
+a connected Steam session on Linux or macOS.
 
 ## MCP `steam_status`
 
@@ -1031,12 +1053,11 @@ advice.
 
 ## Roadmap (not yet implemented)
 
-Everything below is planned in `docs/platform-and-steam-plan.md` and is not implemented
-at this stage.
+The release workflow's Steam rows are recorded above
+([Release workflow Steam rows](#release-workflow-steam-rows-2026-12-run-42558335188)).
+Two items remain open: signing is tracked in the [engine roadmap](plans/engine-roadmap.md)
+(node `macos-signing`), and the upload is manual by design.
 
-- Evidence from real Linux and macOS runs: the CI rows lint and build the feature there,
-  and the release workflow's Steam rows (smoke tests only, nothing is uploaded) package, load and run the depots, but results are
-  recorded in this document only after a `workflow_dispatch` run has been read.
 - Developer ID signing and notarisation of the Steam `.app`, including the library-validation
   entitlement (see [macOS signing outcome](#macos-signing-outcome)).
 - Uploading to SteamPipe stays manual by design (SteamCMD with partner credentials).

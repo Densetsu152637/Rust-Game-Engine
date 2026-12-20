@@ -121,18 +121,26 @@ clip -> mono -+-> raw line ------(D)---------------------------> reverb send (sh
   `acoustic::iso9613_air_np_per_m(temperature_c, humidity_percent, pressure_kpa)`
   evaluates ISO 9613-1 at the exact midband frequencies (checked against
   ISO 9613-2 Table 2); `db_per_m_to_np_per_m` converts explicit values.
-- **Band filter:** an LR4 crossover tree (250 / 1000 / 4000 Hz) with allpass
-  compensation, so the four band outputs share one phase. Band gains are applied
-  after filtering and pre-compensated by the inverse of the centre-weight matrix,
-  which makes the requested gain exact at 125 / 500 / 2000 / 8000 Hz even for
-  strong steps between bands. Unity gain is an allpass.
-- **Early reflections:** each published tap is read from the early line at
-  `D + delay_s`, scaled by its RMS band gain and spatialized individually. The tap
-  sum is coloured by one band filter whose gains are the energy-weighted mean tap
-  spectrum (the design's documented approximation). Taps are matched to the
-  previous frame by delay (within 0.5 ms) and glide at most 0.05 samples per
-  sample; unmatched taps fade in or out over `PARAM_RAMP_FRAMES`. Thirty-two tap
-  slots per voice let 16 old taps fade while 16 new ones fade in.
+- **Band filter:** eight octave bands (63 Hz to 8 kHz, `BANDS`) split by a
+  binary LR4 crossover tree at the geometric-mean edges, with each half taking
+  its sibling's allpasses once, so all band outputs share one phase. Band gains
+  are applied after filtering and pre-compensated by the inverse of the
+  centre-weight matrix, which makes the requested gain exact at every centre
+  even for strong steps between bands. Unity gain is an allpass. Sections
+  below 120 Hz are state-variable filters (exact DC gain in `f32`), the rest
+  biquads. A voice splits its input once per block and mixes the direct path
+  and its reflection groups from that split.
+- **Early reflections:** up to `MAX_REFLECTION_TAPS` (64) taps per voice. Each
+  published tap arrives exactly `delay_s` after the direct sound, scaled by its
+  RMS band gain and spatialized individually. Taps are ranked by spectral tilt
+  into two groups; each group's delay line carries the voice's band split mixed
+  with the group's energy-weighted mean spectrum, so dull and bright
+  reflections keep their colour. Taps are matched to the previous frame by delay
+  (within 0.5 ms) and glide to a new delay at a constant rate over
+  `PARAM_RAMP_FRAMES` (at most 0.05 samples per sample); unmatched taps fade in
+  or out over `PARAM_RAMP_FRAMES`. Twice as many slots as taps let old taps
+  fade while new ones fade in. Binaural taps sum their head-shadow numerators
+  per ear and share one pole filter.
 - **Spatializer:** `StereoPan` applies the equal-power law to the listener-frame
   direction. `Binaural` uses the Brown-Duda (1998) structural model: per-ear
   delays whose difference is Woodworth's ITD, a one-pole/one-zero head shadow

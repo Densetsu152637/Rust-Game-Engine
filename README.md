@@ -75,8 +75,12 @@ workspace tests, clippy and example build cover it.
 - Windows is the locally tested desktop platform. The desktop host and portable
   editor have Windows/Linux/macOS code paths. Linux builds need the ALSA, udev and
   window-system development packages (see `.github/workflows/ci.yml` for the list
-  used by CI). Linux and macOS builds and interactive execution remain unverified
-  until their respective runner/device checks pass. A WebAssembly compile-only
+  used by CI). Linux and macOS builds and workspace tests are CI-verified: every
+  job of main CI run 42558066575 (commit 69903367912e) passed, including the Linux
+  and macOS workspace test jobs and the AppImage and macOS app-bundle jobs. GPU,
+  audio-device and interactive window tests are ignored in CI, so interactive
+  execution on real Linux and macOS hardware remains unverified. Developer ID signing and
+  notarisation of the macOS app are not done. A WebAssembly compile-only
   check covers some portable libraries; it is not a game host.
 - A GPU adapter is needed only for the explicitly ignored rendering tests and for
   visible runs. An audio output device is needed only for native playback.

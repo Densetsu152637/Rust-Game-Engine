@@ -6,18 +6,22 @@
 //! [0, 8]`, with one uniform material.
 
 use crate::{
-    AcousticMaterial, AcousticMesh, AcousticWorld, AcousticWorldBuilder, BandGains, MaterialId,
-    Mobility, Result, WorldLimits,
+    AcousticMaterial, AcousticMesh, AcousticWorld, AcousticWorldBuilder, BANDS, BandGains,
+    MaterialId, Mobility, Result, WorldLimits,
 };
 
 /// Reference shoebox dimensions in metres.
 pub const SHOEBOX_DIMS_M: [f32; 3] = [10.0, 6.0, 8.0];
-/// Per-band absorption of the section 8 reference numbers.
-pub const SHOEBOX_ABSORPTION: BandGains = [0.05, 0.1, 0.2, 0.4];
+/// Per-band absorption of the section 8 reference numbers: 0.05 / 0.1 / 0.2 /
+/// 0.4 at 125 / 500 / 2000 / 8000 Hz, the other octave bands by the
+/// [`crate::bands`] rule.
+pub const SHOEBOX_ABSORPTION: BandGains = [0.05, 0.05, 0.075, 0.1, 0.15, 0.2, 0.3, 0.4];
 /// Section 8 Eyring RT60 for [`SHOEBOX_ABSORPTION`] without air.
-pub const SHOEBOX_EYRING_RT60_S: BandGains = [4.007, 1.951, 0.921, 0.402];
+pub const SHOEBOX_EYRING_RT60_S: BandGains =
+    [4.007, 4.007, 2.636, 1.951, 1.265, 0.921, 0.576, 0.402];
 /// Section 8 Sabine RT60 for [`SHOEBOX_ABSORPTION`] without air.
-pub const SHOEBOX_SABINE_RT60_S: BandGains = [4.111, 2.055, 1.028, 0.514];
+pub const SHOEBOX_SABINE_RT60_S: BandGains =
+    [4.111, 4.111, 2.740, 2.055, 1.370, 1.028, 0.685, 0.514];
 /// Emitter (and listener-centric receiver) position used by the parity fixtures:
 /// off-centre so no symmetry plane passes through it.
 pub const SHOEBOX_LISTENER: [f32; 3] = [3.7, 2.1, 4.9];
@@ -71,7 +75,7 @@ pub fn reference_shoebox(scattering: f32) -> Result<AcousticWorld> {
         AcousticMaterial {
             absorption: SHOEBOX_ABSORPTION,
             scattering,
-            transmission: [0.0; 4],
+            transmission: [0.0; BANDS],
         },
     )
 }
@@ -83,7 +87,7 @@ pub fn reference_trace_settings(length_s: f32) -> crate::TraceSettings {
         bin_s: 0.001,
         bins: (length_s / 0.001).round() as u32,
         speed_of_sound: 343.0,
-        air_np_per_m: [0.0; 4],
+        air_np_per_m: [0.0; BANDS],
     }
 }
 
@@ -116,11 +120,11 @@ pub fn cpu_reference_histogram(
 
 /// Energy per band summed over bins whose start time lies in `[start_s, end_s)`.
 pub fn window_energy(h: &crate::EnergyHistogram, start_s: f32, end_s: f32) -> BandGains {
-    let mut e = [0.0f64; 4];
+    let mut e = [0.0f64; BANDS];
     for (i, bin) in h.bins.iter().enumerate() {
         let t = i as f32 * h.bin_s;
         if t >= start_s && t < end_s {
-            for b in 0..4 {
+            for b in 0..BANDS {
                 e[b] += f64::from(bin[b]);
             }
         }
@@ -128,22 +132,22 @@ pub fn window_energy(h: &crate::EnergyHistogram, start_s: f32, end_s: f32) -> Ba
     e.map(|v| v as f32)
 }
 
-/// CSV dump: a header `time_s,e125,e500,e2000,e8000`, then one row per bin (start
-/// time, energies), then `#` comment lines with rays, escaped, aborted and the mean
-/// free path.
+/// CSV dump: a header `time_s,e63,e125,...,e8000` (one column per band centre),
+/// then one row per bin (start time, energies), then `#` comment lines with rays,
+/// escaped, aborted and the mean free path.
 pub fn histogram_csv(h: &crate::EnergyHistogram) -> String {
     use std::fmt::Write;
-    let mut s = String::from("time_s,e125,e500,e2000,e8000\n");
+    let mut s = String::from("time_s");
+    for f in engine_audio::acoustic::BAND_CENTERS_HZ {
+        let _ = write!(s, ",e{f}");
+    }
+    s.push('\n');
     for (i, b) in h.bins.iter().enumerate() {
-        let _ = writeln!(
-            s,
-            "{:.6},{:e},{:e},{:e},{:e}",
-            i as f32 * h.bin_s,
-            b[0],
-            b[1],
-            b[2],
-            b[3]
-        );
+        let _ = write!(s, "{:.6}", i as f32 * h.bin_s);
+        for e in b {
+            let _ = write!(s, ",{e:e}");
+        }
+        s.push('\n');
     }
     let _ = writeln!(
         s,
