@@ -134,6 +134,7 @@ Each goal is true or false; the named check decides it.
 | hw-verification | pending | pending-gate, steam-input-workshop | user (devices), root records | `docs/hardware-verification.md` (new) |
 | editor-open-project | pending | std-desktop-tooling, std-project-split | unassigned (optional) | `crates/engine-editor/src/portable/`, `crates/engine-editor/src/lib.rs`, `crates/engine-editor/Cargo.toml`, `crates/engine-tooling/src/cli/editor.rs`, the user-data accessor in the project crate (`persistence`), `Cargo.toml` `[workspace.dependencies]` (`rfd`), `docs/editor.md`, `docs/portable-editor.md`, `docs/commands.md` |
 | thread-affinity | in progress | pending-gate | Claude root (implementer leaf) | new crate `crates/engine-cpu/` (topology, pinning, pool setup), `Cargo.toml` (members, `[workspace.dependencies]`), the pool set-up in the runtime construction under `crates/engine-project/src/runtime/` (the one choke point every host passes through), the `threads` field in the project manifest schema and in the player settings under `crates/engine-project/src/persistence/`, added lines in `[workspace.dependencies]` (`bevy_tasks`; a shared section, merged like `Cargo.lock`), `docs/threading.md` (new), `docs/coding-standards.md` (unsafe crate list, if a new FFI crate is needed) |
+| simd-baseline | pending | thread-affinity | unassigned (user decision) | `.cargo/config.toml` (x86_64 targets), `crates/engine-cpu/` (start-up CPU feature check), `.github/workflows/{ci,release}.yml` (if runner flags need it), `docs/building.md`, `docs/platforms.md`, `docs/desktop-packaging.md`, `docs/threading.md` |
 | render-pipelining | pending | std-foundations, std-render, std-desktop-tooling, std-project-split, thread-affinity | unassigned (user priority) | `crates/engine-core/src/app.rs` (tick lifecycle, render-world hand-off), `crates/engine-project/src/runtime/` (`retained.rs` `ExtractionDelta` consumer), `crates/engine-desktop/src/runner.rs`, `crates/engine-desktop/src/renderer/`, `crates/engine-desktop/src/pacing.rs`, `crates/engine-desktop/src/interpolation.rs`, `crates/engine-desktop/src/dlss.rs` (frame-generation hand-off), `crates/engine-cpu/` (render-thread placement), `docs/architecture.md`, `docs/rendering-architecture.md`, `docs/profiling.md`, `docs/threading.md` |
 | video-sprite-streams | pending | platform-services, std-project-split, std-render, std-audio | unassigned (coarse) | area: project video adapter, 2D sprite extraction, `crates/engine-video`, `docs/video.md` |
 | dlss-completion | pending | render-round2, std-render, std-desktop-tooling, std-network-platform, render-pipelining | unassigned (coarse) | area: `crates/engine-dlss`, `crates/engine-desktop/src/renderer/`, `crates/engine-render-rt` |
@@ -970,6 +971,35 @@ test is refactored with the crate.
   later node can bind them. `auto` is the default by user decision; the benchmark
   numbers inform later tuning of its rules.
 
+## Node simd-baseline: ship with AVX2 and FMA (x86-64-v3)
+
+- Objective: x86_64 builds (Windows, Linux, Intel macOS) target `x86-64-v3` (AVX, AVX2,
+  FMA, BMI1/2, F16C, MOVBE) so the compiler vectorizes engine and game code. User
+  decision (2026-12-20): AVX is required to ship. AVX-512 is not a baseline (Intel
+  hybrid consumer chips disable it). aarch64 (NEON) and wasm32 are unaffected.
+- Design: `[target.x86_64-pc-windows-msvc]`, `[target.x86_64-unknown-linux-gnu]` and
+  `[target.x86_64-apple-darwin]` gain `rustflags = ["-C", "target-cpu=x86-64-v3"]` in
+  `.cargo/config.toml` (keeping the existing `rust-lld` linker line), so engine builds,
+  `engine run`, packaging and game builds that use the engine's config all agree; record
+  how game projects outside the repo get the same flags (template config). `engine-cpu`
+  gains a start-up check run first in `Runtime::start`: if `is_x86_feature_detected!`
+  reports no `avx2` or `fma`, the runtime returns a clear error ("this CPU does not
+  support AVX2/FMA, required by this game") instead of crashing later with an illegal
+  instruction; note in docs that code running before `main` could still fault on such a
+  CPU, and the packaged launcher message covers it if it does.
+- Edge notes: `thread-affinity` owns `engine-cpu` and the `Runtime::start` choke point
+  this check joins.
+- Acceptance checks: `cargo rustc -p engine-core --release -- --print cfg` (or
+  `rustc --print cfg -C target-cpu=x86-64-v3`) shows `target_feature="avx2"` and
+  `target_feature="fma"` for each x86_64 target; workspace build, clippy and tests pass
+  in CI on all three platforms with the new flags; a unit test covers the check's error
+  path through an injectable feature probe; the thread-affinity frame benchmark is rerun
+  with the baseline and its table recorded in `docs/threading.md` beside the SSE2 one;
+  `docs/platforms.md` and `docs/desktop-packaging.md` state the CPU requirement.
+- Handoff notes: GitHub-hosted runners support AVX2. Measure before and after on the
+  benchmark scenes; if E cores fall further behind P cores with AVX2, revisit the `auto`
+  rules.
+
 ## Node render-pipelining: render on its own thread, overlapped with simulation
 
 - Objective: the desktop runner overlaps redraw K's presentation work with redraw K+1's
@@ -1130,6 +1160,7 @@ Derived from the node table; the table wins on any difference.
 
 ```mermaid
 graph TD
+  thread-affinity --> simd-baseline
   render-pipelining --> std-errors-contract
   render-pipelining --> dlss-completion
   render-pipelining --> render-effects-followups
