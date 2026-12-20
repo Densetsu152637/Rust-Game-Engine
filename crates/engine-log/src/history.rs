@@ -14,8 +14,11 @@ use tracing_subscriber::{Layer, layer::Context};
 /// One captured event.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LogRecord {
+    /// Wall-clock time the event was recorded.
     pub timestamp: SystemTime,
+    /// Severity of the event.
     pub level: Level,
+    /// The event's `tracing` target (module path unless overridden).
     pub target: String,
     /// The event's `message` field (empty if it had none).
     pub message: String,
@@ -76,6 +79,7 @@ pub struct LogHistory {
 
 impl LogHistory {
     /// A capacity of zero retains nothing.
+    #[must_use]
     pub fn new(capacity: usize) -> Self {
         Self {
             inner: Arc::new(Inner {
@@ -85,18 +89,22 @@ impl LogHistory {
         }
     }
 
+    /// Maximum number of records retained.
     pub fn capacity(&self) -> usize {
         self.inner.capacity
     }
 
+    /// Number of records currently retained.
     pub fn len(&self) -> usize {
         self.lock().len()
     }
 
+    /// Whether no records are retained.
     pub fn is_empty(&self) -> bool {
         self.lock().is_empty()
     }
 
+    /// Drops every retained record; clones share the cleared storage.
     pub fn clear(&self) {
         self.lock().clear();
     }
@@ -155,6 +163,8 @@ pub struct HistoryLayer {
 }
 
 impl HistoryLayer {
+    /// Layer that appends every event it sees to `history`.
+    #[must_use]
     pub fn new(history: LogHistory) -> Self {
         Self { history }
     }

@@ -26,11 +26,23 @@ pub fn publish_buffered<T: Clone + PartialEq + Send + Sync + 'static>(
 /// so a freshly spawned entity never exposes an unpublished default.
 #[derive(Bundle, Clone, Debug, PartialEq)]
 pub struct Buffered<T: Clone + Send + Sync + 'static> {
+    /// Published value readers see.
     pub current: Current<T>,
+    /// Pending value writers update; [`publish_buffered`] copies it into `current`.
     pub next: Next<T>,
 }
 
 impl<T: Clone + Send + Sync + 'static> Buffered<T> {
+    /// Creates the bundle with `current` and `next` both set to `value`.
+    ///
+    /// ```
+    /// use engine_ecs::{Buffered, Current, Next};
+    ///
+    /// let bundle = Buffered::new(3_u8);
+    /// assert_eq!(bundle.current, Current(3));
+    /// assert_eq!(bundle.next, Next(3));
+    /// ```
+    #[must_use]
     pub fn new(value: T) -> Self {
         Self {
             current: Current(value.clone()),

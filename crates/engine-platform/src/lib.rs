@@ -1,21 +1,53 @@
 //! Host capabilities describe code paths, not installed devices or SDKs.
+//!
+//! ```
+//! use engine_platform::{Capability, HostPlatform};
+//!
+//! let web = HostPlatform::Web;
+//! let error = web.require(Capability::DesktopWindow).unwrap_err();
+//! assert_eq!(error.platform, web);
+//! assert!(!error.reason.is_empty());
+//!
+//! let report = HostPlatform::Linux.capabilities();
+//! assert!(report.capabilities.iter().all(|status| status.implemented));
+//! ```
+
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 use serde::{Deserialize, Serialize};
 use std::{error::Error, fmt, str::FromStr};
 
+/// Operating-system family an engine host targets, chosen at compile time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum HostPlatform {
+    /// Microsoft Windows desktop.
     Windows,
+    /// Linux desktop.
     Linux,
+    /// Apple macOS desktop.
     Macos,
+    /// Google Android (no engine host yet).
     Android,
+    /// Apple iOS (no engine host yet).
     Ios,
+    /// Browser via `wasm32` (no engine host yet).
     Web,
+    /// Any other target, such as a console.
     Unknown,
 }
 
 impl HostPlatform {
+    /// Every platform, in declaration order.
     pub const ALL: [Self; 7] = [
         Self::Windows,
         Self::Linux,
@@ -26,6 +58,15 @@ impl HostPlatform {
         Self::Unknown,
     ];
 
+    /// Platform this crate was compiled for.
+    ///
+    /// ```
+    /// use engine_platform::HostPlatform;
+    ///
+    /// let host = HostPlatform::current();
+    /// assert_eq!(host.name().parse::<HostPlatform>(), Ok(host));
+    /// ```
+    #[must_use]
     pub const fn current() -> Self {
         if cfg!(target_os = "windows") {
             Self::Windows
@@ -44,6 +85,8 @@ impl HostPlatform {
         }
     }
 
+    /// Stable lowercase name, as used in CLI arguments and serialized documents.
+    #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
             Self::Windows => "windows",
@@ -56,6 +99,8 @@ impl HostPlatform {
         }
     }
 
+    /// Status of every [`Capability`] on this platform.
+    #[must_use]
     pub fn capabilities(self) -> PlatformCapabilities {
         PlatformCapabilities {
             platform: self,
@@ -66,6 +111,12 @@ impl HostPlatform {
         }
     }
 
+    /// Checks that the engine implements `capability` on this platform.
+    ///
+    /// # Errors
+    ///
+    /// [`UnsupportedCapability`] with the platform's limitation when the engine has
+    /// no implementation of `capability` for this platform.
     pub fn require(self, capability: Capability) -> Result<(), UnsupportedCapability> {
         let status = self.capability_status(capability);
         if status.implemented {
@@ -126,17 +177,25 @@ impl FromStr for HostPlatform {
     }
 }
 
+/// Engine code path whose availability depends on the host platform.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Capability {
+    /// Native desktop window with a GPU surface.
     DesktopWindow,
+    /// Native audio output.
     NativeAudio,
+    /// Gamepad input.
     Gamepad,
+    /// Host-native directory packaging of a project.
     NativePackaging,
+    /// CPU stage timing.
     CpuProfiling,
 }
 
 impl Capability {
+    /// Every capability, in declaration order.
     pub const ALL: [Self; 5] = [
         Self::DesktopWindow,
         Self::NativeAudio,
@@ -146,23 +205,34 @@ impl Capability {
     ];
 }
 
+/// Whether one capability is implemented on a platform, and its limits.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CapabilityStatus {
+    /// The capability described.
     pub capability: Capability,
+    /// Whether the engine has a code path for it on this platform.
     pub implemented: bool,
+    /// What the code path still needs at run time, or why it is missing.
     pub limitation: String,
 }
 
+/// Capability report for one platform.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlatformCapabilities {
+    /// The platform reported on.
     pub platform: HostPlatform,
+    /// One status per [`Capability::ALL`] entry, in that order.
     pub capabilities: Vec<CapabilityStatus>,
 }
 
+/// Error returned when a capability is not implemented on a platform.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnsupportedCapability {
+    /// The platform that lacks the capability.
     pub platform: HostPlatform,
+    /// The capability that was required.
     pub capability: Capability,
+    /// Why the capability is unavailable.
     pub reason: String,
 }
 
@@ -183,14 +253,34 @@ impl Error for UnsupportedCapability {}
 /// an arbitrary executable supplied by a caller of the packaging library.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PackageHost {
+    /// Version of this record's serialized layout.
     pub schema: u32,
+    /// Platform the package was built on and for.
     pub platform: HostPlatform,
+    /// CPU architecture (`std::env::consts::ARCH`).
     pub architecture: String,
+    /// File name of the packaged runtime executable.
     pub runtime_filename: String,
+    /// File name of the packaged launcher script.
     pub launcher_filename: String,
 }
 
 impl PackageHost {
+    /// Describes the packaging host this crate was compiled for.
+    ///
+    /// # Errors
+    ///
+    /// [`UnsupportedCapability`] when the current platform does not implement
+    /// [`Capability::NativePackaging`] (every non-desktop platform).
+    ///
+    /// ```
+    /// use engine_platform::{HostPlatform, PackageHost};
+    ///
+    /// match PackageHost::current() {
+    ///     Ok(host) => assert_eq!(host.platform, HostPlatform::current()),
+    ///     Err(unsupported) => assert!(!unsupported.reason.is_empty()),
+    /// }
+    /// ```
     pub fn current() -> Result<Self, UnsupportedCapability> {
         let platform = HostPlatform::current();
         platform.require(Capability::NativePackaging)?;

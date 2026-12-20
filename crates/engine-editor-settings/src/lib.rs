@@ -4,6 +4,30 @@
 //! numeric value and collection is bounded so a hostile or corrupt file cannot
 //! drive the editor outside a sane range. The editor and the MCP tools share
 //! this one validator.
+//!
+//! ```
+//! use engine_editor_settings::{EditorSettings, GizmoMode};
+//!
+//! let settings = EditorSettings::default();
+//! let patched = settings.merged(&serde_json::json!({"gizmo": {"mode": "rotate"}}))?;
+//! assert_eq!(patched.gizmo.mode, GizmoMode::Rotate);
+//!
+//! let text = patched.to_json()?;
+//! assert_eq!(EditorSettings::parse(text.as_bytes())?, patched);
+//! assert!(EditorSettings::parse(br#"{"schema": 1, "extra": true}"#).is_err());
+//! # Ok::<(), engine_editor_settings::SettingsError>(())
+//! ```
+
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
 use serde::{Deserialize, Serialize};
 use std::{
     fmt,
@@ -41,17 +65,22 @@ fn fail<T>(message: impl Into<String>) -> Result<T> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GizmoMode {
+    /// Move along axes or planes.
     #[default]
     Translate,
+    /// Rotate around axes.
     Rotate,
+    /// Scale along axes.
     Scale,
 }
 /// Whether gizmo axes follow the world or the active entity.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GizmoSpace {
+    /// Axes align with the world.
     #[default]
     World,
+    /// Axes follow the active entity's rotation.
     Local,
 }
 /// Where a multi-selection gizmo is anchored.
@@ -65,9 +94,11 @@ pub enum GizmoPivot {
     Active,
 }
 
+/// Step sizes for snapped gizmo manipulation.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Snapping {
+    /// Whether manipulation snaps to the steps below.
     pub enabled: bool,
     /// World units per translate step.
     pub translate_step: f32,
@@ -87,9 +118,11 @@ impl Default for Snapping {
     }
 }
 
+/// Scene-view grid display.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct GridSettings {
+    /// Whether the grid is drawn.
     pub visible: bool,
     /// World units between grid lines.
     pub spacing: f32,
@@ -103,11 +136,15 @@ impl Default for GridSettings {
     }
 }
 
+/// Scene-view gizmo state.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct GizmoSettings {
+    /// Active manipulator.
     pub mode: GizmoMode,
+    /// Axis orientation.
     pub space: GizmoSpace,
+    /// Multi-selection anchor.
     pub pivot: GizmoPivot,
 }
 
@@ -115,25 +152,38 @@ pub struct GizmoSettings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CameraBookmark {
+    /// Unique name, 1..=[`MAX_BOOKMARK_NAME`] characters without control characters.
     pub name: String,
+    /// Whether the bookmark is a 3D orbit camera (otherwise a 2D view).
     pub three_dimensional: bool,
+    /// World-space point the camera looks at.
     pub center: [f32; 3],
+    /// Orbit yaw in radians.
     pub yaw: f32,
+    /// Orbit pitch in radians, within about ±π/2.
     pub pitch: f32,
+    /// Orbit distance from `center`, in world units.
     pub distance: f32,
+    /// 2D zoom: screen pixels per world unit.
     pub pixels_per_unit: f32,
 }
 
+/// The whole `editor.json` document.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EditorSettings {
+    /// Document version; must equal [`SCHEMA_VERSION`].
     pub schema: u32,
+    /// Snapping steps.
     #[serde(default)]
     pub snapping: Snapping,
+    /// Grid display.
     #[serde(default)]
     pub grid: GridSettings,
+    /// Gizmo state.
     #[serde(default)]
     pub gizmo: GizmoSettings,
+    /// Named cameras, at most [`MAX_BOOKMARKS`] with unique names.
     #[serde(default)]
     pub bookmarks: Vec<CameraBookmark>,
 }
@@ -158,6 +208,11 @@ fn check_range(name: &str, value: f32, min: f32, max: f32) -> Result<()> {
 }
 
 impl CameraBookmark {
+    /// Checks the name and that every value is finite and in range.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError`] naming the first invalid field.
     pub fn validate(&self) -> Result<()> {
         let length = self.name.chars().count();
         if length == 0 || length > MAX_BOOKMARK_NAME || self.name.chars().any(char::is_control) {
@@ -182,6 +237,11 @@ impl CameraBookmark {
 
 impl EditorSettings {
     /// Checks version, ranges and collection bounds.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError`] for a wrong schema, an out-of-range value, too many
+    /// bookmarks, an invalid bookmark or a duplicate bookmark name.
     pub fn validate(&self) -> Result<()> {
         if self.schema != SCHEMA_VERSION {
             return fail(format!(
@@ -219,6 +279,11 @@ impl EditorSettings {
     }
 
     /// Parses and validates a document. Unknown fields are rejected.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError`] when `bytes` exceeds [`MAX_DOCUMENT_BYTES`], is not a valid
+    /// document (including unknown fields) or fails [`Self::validate`].
     pub fn parse(bytes: &[u8]) -> Result<Self> {
         if bytes.len() as u64 > MAX_DOCUMENT_BYTES {
             return fail(format!(
@@ -232,12 +297,18 @@ impl EditorSettings {
     }
 
     /// Path of the document for a project root directory.
+    #[must_use]
     pub fn path(root: &Path) -> PathBuf {
         root.join(SETTINGS_FILE)
     }
 
     /// Loads `editor.json` from a project root. A missing file yields defaults;
     /// a present but invalid file is an error (never silently replaced).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError`] when the file cannot be inspected or read, exceeds
+    /// [`MAX_DOCUMENT_BYTES`], or fails [`Self::parse`].
     pub fn load(root: &Path) -> Result<Self> {
         let path = Self::path(root);
         match std::fs::metadata(&path) {
@@ -262,6 +333,11 @@ impl EditorSettings {
     }
 
     /// Serializes to the canonical pretty form.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError`] when the document fails [`Self::validate`] or cannot be
+    /// serialized.
     pub fn to_json(&self) -> Result<String> {
         self.validate()?;
         let mut text =
@@ -272,6 +348,12 @@ impl EditorSettings {
 
     /// Validates then writes atomically (temporary file in the same directory,
     /// then rename over the target).
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError`] when [`Self::to_json`] fails or the temporary file cannot be
+    /// created, written, synced or renamed over the target (the temporary file is
+    /// removed on failure).
     pub fn save(&self, root: &Path) -> Result<()> {
         let text = self.to_json()?;
         let path = Self::path(root);
@@ -307,6 +389,11 @@ impl EditorSettings {
     /// (`snapping`, `grid`, `gizmo`) merge field by field; `bookmarks`, when
     /// present, replaces the list. The result is validated; on error `self` is
     /// unchanged.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError`] when `patch` is not a JSON object, the merged document does
+    /// not deserialize, or it fails [`Self::validate`].
     pub fn merged(&self, patch: &serde_json::Value) -> Result<Self> {
         let serde_json::Value::Object(patch) = patch else {
             return fail("settings patch must be a JSON object");
@@ -334,11 +421,18 @@ impl EditorSettings {
         Ok(merged)
     }
 
+    /// Bookmark with this exact name, if any.
+    #[must_use]
     pub fn bookmark(&self, name: &str) -> Option<&CameraBookmark> {
         self.bookmarks.iter().find(|bookmark| bookmark.name == name)
     }
 
     /// Saves a bookmark, replacing one with the same name.
+    ///
+    /// # Errors
+    ///
+    /// [`SettingsError`] when the bookmark fails [`CameraBookmark::validate`] or is new
+    /// and the document already holds [`MAX_BOOKMARKS`].
     pub fn save_bookmark(&mut self, bookmark: CameraBookmark) -> Result<()> {
         bookmark.validate()?;
         if let Some(existing) = self.bookmarks.iter_mut().find(|b| b.name == bookmark.name) {

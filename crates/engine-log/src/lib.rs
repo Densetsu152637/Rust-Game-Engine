@@ -7,6 +7,36 @@
 //! output, and records events into a bounded in-memory [`LogHistory`] that tools
 //! can query. [`LogConfig::build`] returns the same subscriber without installing
 //! it, for tests and embedding.
+//!
+//! ```
+//! use engine_log::{Level, LogConfig, LogQuery};
+//!
+//! let (subscriber, history) = LogConfig::new()
+//!     .with_env_directives(Some("info"), None)
+//!     .with_writer(std::io::sink)
+//!     .build();
+//! tracing::subscriber::with_default(subscriber, || {
+//!     tracing::warn!(target: "engine::demo", "low on memory");
+//!     tracing::debug!("filtered out by the info directive");
+//! });
+//!
+//! let warnings = history.query(&LogQuery {
+//!     level: Some(Level::WARN),
+//!     ..LogQuery::default()
+//! });
+//! assert_eq!(warnings.len(), 1);
+//! assert_eq!(warnings[0].message, "low on memory");
+//! ```
+
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod history;
 
@@ -34,7 +64,9 @@ pub enum Colour {
     /// Colour only when stderr is a terminal and `NO_COLOR` is not set.
     #[default]
     Auto,
+    /// Always emit ANSI colour codes.
     Always,
+    /// Never emit ANSI colour codes.
     Never,
 }
 
@@ -52,6 +84,7 @@ impl Colour {
 }
 
 /// Logging configuration. Build with the `with_*` methods.
+#[must_use]
 pub struct LogConfig {
     default_level: LevelFilter,
     colour: Colour,
@@ -87,6 +120,7 @@ impl LogConfig {
         self
     }
 
+    /// Console colour mode; the default is [`Colour::Auto`].
     pub fn with_colour(mut self, colour: Colour) -> Self {
         self.colour = colour;
         self
@@ -117,6 +151,7 @@ impl LogConfig {
     }
 
     /// Builds the subscriber and its history without installing anything.
+    #[must_use]
     pub fn build(self) -> (impl tracing::Subscriber + Send + Sync + 'static, LogHistory) {
         let history = LogHistory::new(self.history_capacity);
         let filter = resolve_filter(
@@ -154,11 +189,13 @@ pub fn resolve_filter(
 
 /// Handle returned by [`init`]; keeps the queryable history.
 #[derive(Debug, Clone)]
+#[must_use]
 pub struct LogHandle {
     history: LogHistory,
 }
 
 impl LogHandle {
+    /// History fed by the installed global subscriber.
     pub fn history(&self) -> &LogHistory {
         &self.history
     }
@@ -166,6 +203,7 @@ impl LogHandle {
 
 /// Why [`init`] failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum InitError {
     /// A global tracing subscriber is already installed in this process.
     AlreadyInitialized,
@@ -185,6 +223,11 @@ impl std::error::Error for InitError {}
 
 /// Installs the global subscriber. A second call (or any other installed global
 /// subscriber) returns [`InitError::AlreadyInitialized`] and changes nothing.
+///
+/// # Errors
+///
+/// [`InitError::AlreadyInitialized`] when a global tracing subscriber is already
+/// installed in this process.
 pub fn init(config: LogConfig) -> Result<LogHandle, InitError> {
     let (subscriber, history) = config.build();
     set_global_default(subscriber).map_err(|_| InitError::AlreadyInitialized)?;
