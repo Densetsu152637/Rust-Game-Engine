@@ -48,10 +48,37 @@ lines. A large `match` dispatch is a review trigger even under these limits.
 
 ## Errors and panics
 
-- Libraries return `Result<T, E>` with a typed error enum (`thiserror`). Binaries
-  (`engine-tooling`, examples) may use `anyhow` for context. Which error type each crate
-  layer exposes is decided crate by crate, starting with `engine-core`; until a crate
-  migrates, do not add new `anyhow` types to its public API.
+- Libraries return `Result<T, E>` with a typed error enum (`thiserror`, from
+  `[workspace.dependencies]`). `anyhow` stays only in `engine-tooling` and the
+  `engine-desktop` runner. Until a crate migrates, do not add new `anyhow` types to its
+  public API.
+- `engine_core::Error` is the engine-wide carrier, for code that only forwards
+  failures (game code, `PlayHost`, `configure`). It is anyhow-style: `?` converts any
+  `std::error::Error + Send + Sync + 'static` value (such as a crate's `thiserror`
+  enum) into it, so no per-crate `From` impls are needed. Because of that blanket
+  conversion it does not implement `std::error::Error` itself. It has `kind()` (a
+  `#[non_exhaustive]` `ErrorKind`), `source()`, `chain()`, `as_dyn_error()`, `Deref`
+  and `AsRef` to `dyn std::error::Error`, `Error::msg` and `Error::new(kind, ..)` for
+  ad-hoc messages, and the `engine_core::Context` trait (`.context(..)` and
+  `.with_context(..)` on `Result` and `Option`) in place of `anyhow!`, `bail!` and
+  `ensure!`. The bevy prelude's `ContextExt` has methods of the same names; where both
+  are in scope, call `Context::context(value, ..)`.
+- Outbound: `?` from a `Result<T, engine_core::Error>` works into
+  `Box<dyn std::error::Error + Send + Sync>`. For `anyhow::Result` or another
+  `std::error::Error` sink, call `.map_err(engine_core::IntoStdError::into_std)?`; the
+  `StdErrorAdapter` it returns keeps the whole source chain, and converting it back into
+  `engine_core::Error` returns the original error with its `kind()`.
+- `engine_core::Result` is `anyhow::Result` until the v0.2.0 contract step makes it
+  `Result<T, engine_core::Error>`; the `engine-core/typed-result` feature switches it
+  early, and `scripts/ci/check-typed-result.sh` checks migrated crates under it. Code
+  that returns `engine_core::Result` must compile under both aliases: use `?`,
+  `engine_core::Context`, `Error::msg` and `.map_err(IntoStdError::into_std)?`, never
+  `anyhow!` or `bail!`. `scripts/ci/check-anyhow-reexport.sh <paths>` finds remaining
+  users of the `engine_core::anyhow` re-export.
+- Rejected alternatives: keeping `pub use anyhow::{self, Result}` in `engine-core` (no
+  typed errors in library APIs, and game code depends on `anyhow` through the engine),
+  and one workspace-wide error enum (couples every crate to every other crate's failure
+  modes).
 - No `unwrap` or `expect` outside tests, except for an invariant documented on the same
   line. Expected failures never panic.
 

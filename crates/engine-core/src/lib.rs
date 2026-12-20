@@ -7,13 +7,28 @@
 //! subscriber; see `engine-log`).
 
 mod app;
+mod error;
 mod profile;
 
-pub use anyhow::{self, Result};
+// Expand bridge: `std-errors-contract` deletes the re-export and the default alias.
+pub use anyhow;
+
+/// The engine result alias. By default it is `anyhow::Result`; the `typed-result`
+/// feature switches it to `Result<T, engine_core::Error>` ahead of the v0.2.0
+/// contract step. Code that returns it compiles under both aliases when it uses only
+/// `?`, [`Context`], [`Error::msg`] and `.map_err(IntoStdError::into_std)?`.
+#[cfg(not(feature = "typed-result"))]
+pub type Result<T, E = anyhow::Error> = std::result::Result<T, E>;
+
+/// The engine result alias, switched to the typed engine error by `typed-result`.
+#[cfg(feature = "typed-result")]
+pub type Result<T, E = Error> = std::result::Result<T, E>;
+
 pub use engine_ecs::{
     self, Buffered, Current, ExtractedFrom, ExtractionSet, Next, RenderWorld, bevy_ecs,
     cleanup_extracted_entities, extract_component, glam, publish_buffered,
 };
+pub use error::{Chain, Context, Error, ErrorKind, IntoStdError, StdErrorAdapter};
 
 pub use app::{AppState, EngineApp, RuntimeControl, Stage, Time};
 pub use profile::{FrameProfile, MAX_PROFILE_CAPACITY, ProfileSnapshot, StageProfile, StageTiming};

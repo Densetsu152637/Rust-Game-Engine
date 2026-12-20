@@ -1,7 +1,7 @@
 //! Bounded CPU wall-clock measurements. No clock values enter simulation state.
 
 use crate::Stage;
-use anyhow::{Result, ensure};
+use crate::{Error, ErrorKind};
 use serde::Serialize;
 use std::{collections::VecDeque, time::Duration};
 
@@ -88,11 +88,13 @@ impl Default for Profiler {
 }
 
 impl Profiler {
-    pub(crate) fn set_capacity(&mut self, capacity: usize) -> Result<()> {
-        ensure!(
-            capacity <= MAX_PROFILE_CAPACITY,
-            "profile capacity exceeds {MAX_PROFILE_CAPACITY}"
-        );
+    pub(crate) fn set_capacity(&mut self, capacity: usize) -> Result<(), Error> {
+        if capacity > MAX_PROFILE_CAPACITY {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                format!("profile capacity exceeds {MAX_PROFILE_CAPACITY}"),
+            ));
+        }
         self.capacity = capacity;
         while self.frames.len() > capacity {
             self.frames.pop_front();

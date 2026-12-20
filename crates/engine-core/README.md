@@ -21,6 +21,13 @@ project; they do not need a serialized scripting representation. The crate
 reexports `bevy_ecs`, `glam`, `anyhow` and `Result` to keep dependency identities
 consistent across engine and game code.
 
+`engine_core::Error` is the typed engine error: `?` converts any
+`std::error::Error` into it, `engine_core::Context` adds context messages and
+`IntoStdError::into_std` hands it to `anyhow` or `Box<dyn Error>` sinks.
+`engine_core::Result` stays `anyhow::Result` until v0.2.0; the `typed-result` feature
+switches it to `Result<T, engine_core::Error>` early. See the errors section of
+`docs/coding-standards.md`.
+
 ```rust
 use engine_core::prelude::*;
 

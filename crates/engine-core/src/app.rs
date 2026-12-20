@@ -4,8 +4,11 @@ use std::{
     time::Instant,
 };
 
-use crate::profile::{ProfileSnapshot, Profiler};
-use anyhow::{Result, anyhow, bail, ensure};
+use crate::{
+    Context, Error, ErrorKind, Result,
+    error::lift,
+    profile::{ProfileSnapshot, Profiler},
+};
 use engine_ecs::{
     ExtractionSet, RenderWorld,
     bevy_ecs::{
@@ -150,7 +153,7 @@ impl EngineApp {
 
     /// Retains the newest frames. Zero disables frame retention, not aggregates.
     pub fn set_profile_capacity(&mut self, capacity: usize) -> Result<()> {
-        self.profiler.set_capacity(capacity)
+        self.profiler.set_capacity(capacity).map_err(lift)
     }
 
     pub fn schedule_mut(&mut self, stage: Stage) -> &mut Schedule {
@@ -185,7 +188,12 @@ impl EngineApp {
         match self.state {
             AppState::Running => return Ok(()),
             AppState::Configuring => {}
-            other => bail!("cannot start app in state {other:?}; create a new generation"),
+            other => {
+                return Err(lift(Error::new(
+                    ErrorKind::InvalidState,
+                    format!("cannot start app in state {other:?}; create a new generation"),
+                )));
+            }
         }
         info!("engine app starting");
         self.state = AppState::Running;
@@ -210,20 +218,16 @@ impl EngineApp {
         dt: f32,
         post_update: impl FnOnce(&mut World) -> Result<()>,
     ) -> Result<()> {
-        ensure!(
-            dt.is_finite() && dt > 0.0,
-            "dt must be finite and positive seconds"
-        );
+        check_dt(dt).map_err(lift)?;
         self.startup()?;
         if self.stop_requested() {
             return self.shutdown();
         }
         {
             let mut time = self.world.resource_mut::<Time>();
-            time.tick = time
-                .tick
-                .checked_add(1)
-                .ok_or_else(|| anyhow!("simulation tick overflow"))?;
+            // Fully qualified: the bevy prelude's `ContextExt` also has `context`.
+            time.tick = Context::context(time.tick.checked_add(1), "simulation tick overflow")
+                .map_err(lift)?;
             time.dt = dt;
             time.elapsed += f64::from(dt);
         }
@@ -282,10 +286,7 @@ impl EngineApp {
     /// Runs at most `ticks` updates without sleeping, then shuts down, including
     /// after a returned graph error. Returns the original error with cleanup context.
     pub fn run_fixed(&mut self, ticks: u64, dt: f32) -> Result<()> {
-        ensure!(
-            dt.is_finite() && dt > 0.0,
-            "dt must be finite and positive seconds"
-        );
+        check_dt(dt).map_err(lift)?;
         let run: Result<()> = (|| {
             self.startup()?;
             for _ in 0..ticks {
@@ -340,10 +341,12 @@ impl EngineApp {
 
     fn execute_stage(&mut self, stage: Stage) -> Result<()> {
         if stage == Stage::Extract {
-            ensure!(
-                !self.world.contains_resource::<RenderWorld>(),
-                "RenderWorld is reserved for extraction"
-            );
+            if self.world.contains_resource::<RenderWorld>() {
+                return Err(lift(Error::new(
+                    ErrorKind::InvalidState,
+                    "RenderWorld is reserved for extraction",
+                )));
+            }
             self.world.insert_resource(std::mem::take(&mut self.render));
         }
         if stage == Stage::Render {
@@ -362,13 +365,20 @@ impl EngineApp {
         };
         let result = schedule
             .initialize(world)
-            .map_err(|error| anyhow!("{stage:?} schedule is invalid: {error}"))
+            .map_err(|error| {
+                lift(Error::new(
+                    ErrorKind::Schedule,
+                    format!("{stage:?} schedule is invalid: {error}"),
+                ))
+            })
             .map(|_| schedule.run(world));
         if stage == Stage::Extract {
-            self.render = self
-                .world
-                .remove_resource::<RenderWorld>()
-                .ok_or_else(|| anyhow!("an extraction system removed the reserved RenderWorld"))?;
+            self.render = self.world.remove_resource::<RenderWorld>().ok_or_else(|| {
+                lift(Error::new(
+                    ErrorKind::InvalidState,
+                    "an extraction system removed the reserved RenderWorld",
+                ))
+            })?;
         }
         if stage == Stage::Render
             && self
@@ -381,5 +391,16 @@ impl EngineApp {
             self.request_stop();
         }
         result
+    }
+}
+
+fn check_dt(dt: f32) -> std::result::Result<(), Error> {
+    if dt.is_finite() && dt > 0.0 {
+        Ok(())
+    } else {
+        Err(Error::new(
+            ErrorKind::InvalidInput,
+            "dt must be finite and positive seconds",
+        ))
     }
 }
