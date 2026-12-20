@@ -76,7 +76,7 @@ impl HdrRequest {
     /// Paper white and peak must be valid (see
     /// [`engine_render_pipeline::hdr::validate_nits`]).
     pub fn validate(&self) -> Result<()> {
-        validate_nits(self.paper_white_nits, self.peak_nits)
+        Ok(validate_nits(self.paper_white_nits, self.peak_nits)?)
     }
 
     /// Parse the values of [`HDR_ENV_VAR`], [`HDR_PAPER_WHITE_ENV_VAR`] and

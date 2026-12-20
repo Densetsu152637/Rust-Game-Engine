@@ -57,7 +57,7 @@ pub(super) fn prepare(
             CloudFrame::new(settings(&authored), position, frame.scene_time)
         })
         .transpose()?;
-    controls.set(view.id, clouds)
+    Ok(controls.set(view.id, clouds)?)
 }
 
 #[cfg(test)]

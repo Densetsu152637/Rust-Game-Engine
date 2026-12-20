@@ -1,6 +1,6 @@
 use super::{BrdfLut, DiffusePolynomial, EnvironmentData, IndirectBudget, RadianceImage};
+use crate::error::{Error, Result, ensure};
 use crate::post::lut::f32_to_f16_bits;
-use anyhow::{Result, ensure};
 use engine_render_wgpu::GpuContext;
 use std::sync::atomic::{AtomicU64, Ordering};
 static NEXT_RESOURCE_ID: AtomicU64 = AtomicU64::new(1);
@@ -188,7 +188,7 @@ impl GpuIndirectResources {
             mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
-        gpu.check_errors()?;
+        gpu.check_errors().map_err(Error::external)?;
         Ok(Self {
             device: gpu.device.clone(),
             environments,

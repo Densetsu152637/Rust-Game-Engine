@@ -1,6 +1,6 @@
 //! Screen-space reflection settings (`engine.ssr`, docs/rendering-ssr.md).
 
-use anyhow::{Result, ensure};
+use crate::error::{Result, ensure};
 
 /// Most trace steps per pixel.
 pub const MAX_SSR_STEPS: u32 = 256;

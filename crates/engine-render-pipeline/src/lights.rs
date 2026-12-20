@@ -7,7 +7,7 @@
 //! them into pixel values with the BRDF, so `intensity = 1` on a directional
 //! light gives a white Lambertian surface facing it `1 / pi`.
 
-use anyhow::{Result, ensure};
+use crate::error::{Error, Result, ensure};
 use glam::{Mat4, Vec3};
 
 /// Most lights one view uploads after culling (directional + local).
@@ -519,7 +519,7 @@ impl LightList {
         for (index, light) in self.lights.iter().enumerate() {
             light
                 .validate()
-                .map_err(|error| anyhow::anyhow!("light {index}: {error}"))?;
+                .map_err(|error| Error::Invalid(format!("light {index}: {error}")))?;
         }
         Ok(())
     }

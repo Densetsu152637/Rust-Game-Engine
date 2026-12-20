@@ -3,8 +3,8 @@
 //! spot lights, six cube faces for point and area lights, and packing of
 //! power-of-two views into atlas pages (layers of one depth texture array).
 
+use crate::error::{Result, ensure};
 use crate::lights::{LightKind, ShadowView};
-use anyhow::{Result, ensure};
 use glam::{Mat4, Vec3, Vec4Swizzles};
 
 /// One allocated atlas tile that a [`crate::PipelineFeature`] may add casters to.

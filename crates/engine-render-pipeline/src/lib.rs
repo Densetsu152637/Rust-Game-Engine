@@ -36,6 +36,7 @@ mod builtin;
 pub mod clouds;
 mod context;
 pub mod decals;
+mod error;
 mod feature;
 pub mod fog;
 pub mod hdr;
@@ -74,6 +75,7 @@ pub use engine_render_wgpu::{
     ComposedDevice, DeviceFeatureReport, DeviceFeatureRequest, GpuContext, GpuRequirements,
     RequestOutcome,
 };
+pub use error::{BoxError, BoxResult, Error, ExternalError, Result};
 pub use feature::{
     Activity, EnableSource, FeatureDescriptor, FeatureNeeds, FeatureOverrides, FeatureRegistry,
     FeatureState, MAX_FEATURE_NAME_BYTES, MAX_FEATURES, PipelineFeature, PipelineFeatures,
@@ -123,8 +125,6 @@ pub use view::{
     Viewport, project,
 };
 
-use anyhow::{Result, bail};
-
 /// Run `body` inside a validation error scope; a captured GPU validation
 /// error fails the call.
 pub(crate) fn scoped<T>(device: &wgpu::Device, body: impl FnOnce() -> Result<T>) -> Result<T> {
@@ -133,7 +133,7 @@ pub(crate) fn scoped<T>(device: &wgpu::Device, body: impl FnOnce() -> Result<T>)
     let captured = pollster::block_on(scope.pop());
     let value = result?;
     if let Some(error) = captured {
-        bail!("GPU validation: {error}");
+        return Err(Error::Validation(error.to_string()));
     }
     Ok(value)
 }

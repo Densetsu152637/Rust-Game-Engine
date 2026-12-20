@@ -158,7 +158,7 @@ impl PipelineFeature for SceneProducer {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.scene", Stage::Opaque)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         self.pipeline = Some(pipeline(
             &setup.gpu.device,
             SCENE_SHADER,
@@ -179,7 +179,7 @@ impl PipelineFeature for SceneProducer {
             .collect();
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let mut pass = ctx.scene_pass("test scene depth and colour")?;
         let mode = self.aa_mode.load(Ordering::Relaxed) as usize;
         let selected = match mode {
@@ -218,7 +218,7 @@ impl PipelineFeature for MotionProducer {
                 ..Default::default()
             })
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let device = &setup.gpu.device;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("test motion mode"),
@@ -243,7 +243,7 @@ impl PipelineFeature for MotionProducer {
         self.layout = Some(layout);
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let mode = self.mode.load(Ordering::Relaxed) as f32;
         let buffer = ctx.gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("test motion mode"),
@@ -380,7 +380,7 @@ impl Rig {
             &mut NoHost,
         )?;
         self.gpu.check_errors()?;
-        self.scene.read_hdr(id)
+        Ok(self.scene.read_hdr(id)?)
     }
 }
 

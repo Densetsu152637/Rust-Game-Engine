@@ -6,7 +6,7 @@
 //! a real adapter. Presenting on a real HDR monitor is a separate manual
 //! check (docs/rendering-hdr-output.md).
 
-use anyhow::Result;
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::hdr::{
     HdrEncoding, HdrOutputSettings, nits_from_scrgb, pq_eotf, pq_oetf,
 };
@@ -32,7 +32,7 @@ impl PipelineFeature for HdrSource {
         FeatureDescriptor::new("test.hdr_source", Stage::Transparent)
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let pixels = self.pixels.lock().unwrap().clone();
         let texture = ctx.hdr()?.texture.clone();
         let bytes = half_bytes(&pixels);
@@ -44,9 +44,7 @@ impl PipelineFeature for HdrSource {
         });
         {
             let slice = buffer.slice(..);
-            let mut mapped = slice
-                .get_mapped_range_mut()
-                .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+            let mut mapped = slice.get_mapped_range_mut().map_err(|e| format!("{e:?}"))?;
             mapped.copy_from_slice(&bytes);
         }
         buffer.unmap();
@@ -163,9 +161,7 @@ fn read_rgb10a2(gpu: &GpuContext, texture: &wgpu::Texture) -> Result<Vec<[f32; 3
     });
     gpu.wait_idle()?;
     receiver.recv()??;
-    let mapped = slice
-        .get_mapped_range()
-        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    let mapped = slice.get_mapped_range().map_err(|e| format!("{e:?}"))?;
     let mut out = Vec::new();
     for y in 0..height as usize {
         for x in 0..width as usize {
@@ -361,7 +357,7 @@ fn run_pass(
         settings,
     )?;
     gpu.queue.submit([encoder.finish()]);
-    gpu.check_errors()
+    Ok(gpu.check_errors()?)
 }
 
 #[test]

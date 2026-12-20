@@ -4,6 +4,7 @@
 //! groups and the per-view [`LightingReport`].
 
 use crate::context::PipelineLayouts;
+use crate::error::{Context, Result};
 use crate::lights::{
     GpuLight, GpuShadow, Light, LightKind, LightList, LightShape, MAX_LIGHTS, MAX_SHADOWS,
     ShadowSettings, ShadowView,
@@ -15,7 +16,6 @@ use crate::shadows::{
 };
 use crate::targets::DEPTH_FORMAT;
 use crate::view::{VIEW_UNIFORM_BYTES, ViewData};
-use anyhow::{Context, Result};
 use bytemuck::Zeroable;
 use engine_render_wgpu::GpuContext;
 use glam::{Mat4, Vec3, Vec4};

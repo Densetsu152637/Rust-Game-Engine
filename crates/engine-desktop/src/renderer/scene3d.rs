@@ -298,7 +298,7 @@ pub(crate) fn validate_meshes(frame: &SceneRenderFrame) -> Result<()> {
 
 /// The pipeline binding of an authored `MeshLightmap` (revalidated natively).
 fn lightmap_binding(lightmap: &MeshLightmap) -> Result<LightmapBinding> {
-    LightmapBinding::new(
+    Ok(LightmapBinding::new(
         lightmap.lightmap,
         lightmap.scale,
         lightmap.offset,
@@ -306,7 +306,7 @@ fn lightmap_binding(lightmap: &MeshLightmap) -> Result<LightmapBinding> {
             engine_project::rendering3d::LightmapMode::Replace => LightmapMode::Replace,
             engine_project::rendering3d::LightmapMode::Add => LightmapMode::Add,
         },
-    )
+    )?)
 }
 
 pub(crate) fn engine_vertices(mesh: &Mesh) -> Vec<EngineVertex> {

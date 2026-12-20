@@ -474,7 +474,7 @@ impl PipelineFeature for DepthOfFieldFeature {
             .disabled_by_default()
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         self.gpu = Some(prepare_fullscreen(
             setup,
             "depth of field",
@@ -484,7 +484,7 @@ impl PipelineFeature for DepthOfFieldFeature {
         Ok(())
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let Some(settings) = self.controls.dof(ctx.view.id)? else {
             return Ok(());
         };
@@ -566,7 +566,7 @@ impl PipelineFeature for MotionBlurFeature {
             .disabled_by_default()
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         self.gpu = Some(prepare_fullscreen(
             setup,
             "motion blur",
@@ -576,7 +576,7 @@ impl PipelineFeature for MotionBlurFeature {
         Ok(())
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let Some(settings) = self.controls.motion(ctx.view.id)? else {
             return Ok(());
         };
@@ -664,12 +664,12 @@ impl PipelineFeature for SpatialAaFeature {
             .disabled_by_default()
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         self.gpu = Some(prepare_color_fullscreen(setup));
         Ok(())
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let Some(settings) = self.controls.spatial_aa(ctx.view.id)? else {
             return Ok(());
         };

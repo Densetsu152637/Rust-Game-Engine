@@ -1,4 +1,4 @@
-use anyhow::{Result, ensure};
+use crate::error::{Error, Result, ensure};
 use glam::Vec3;
 
 pub const MAX_HALF: f32 = 65_504.0;
@@ -129,7 +129,7 @@ impl EnvironmentData {
     pub fn new(diffuse: DiffusePolynomial, mips: Vec<[RadianceImage; 6]>) -> Result<Self> {
         let first = mips
             .first()
-            .ok_or_else(|| anyhow::anyhow!("environment needs a cube mip chain"))?;
+            .ok_or_else(|| Error::Invalid("environment needs a cube mip chain".into()))?;
         let [edge, height] = first[0].size();
         ensure!(
             edge == height && edge.is_power_of_two() && edge <= MAX_CUBE_SIZE,
@@ -232,11 +232,11 @@ impl IndirectBudget {
         let decoded = self
             .decoded_bytes
             .checked_add(decoded)
-            .ok_or_else(|| anyhow::anyhow!("decoded indirect size overflow"))?;
+            .ok_or(Error::Overflow("decoded indirect size"))?;
         let texture = self
             .texture_bytes
             .checked_add(texture)
-            .ok_or_else(|| anyhow::anyhow!("GPU indirect size overflow"))?;
+            .ok_or(Error::Overflow("GPU indirect size"))?;
         ensure!(
             decoded <= MAX_RADIANCE_BYTES && texture <= MAX_RADIANCE_BYTES,
             "indirect decoded/GPU radiance budget exceeds {MAX_RADIANCE_BYTES} bytes"

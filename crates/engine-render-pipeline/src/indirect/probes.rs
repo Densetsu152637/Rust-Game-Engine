@@ -1,5 +1,5 @@
 use super::MAX_PROBES;
-use anyhow::{Result, ensure};
+use crate::error::{Result, ensure};
 use glam::{Mat4, Vec3};
 use std::collections::BTreeSet;
 

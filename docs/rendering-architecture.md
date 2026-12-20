@@ -107,10 +107,20 @@ Verification).
 ```rust
 pub trait PipelineFeature: Send + Sync + 'static {
     fn descriptor(&self) -> FeatureDescriptor;
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> anyhow::Result<()> { Ok(()) }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> anyhow::Result<()>;
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> BoxResult<()> { Ok(()) }
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()>;
 }
 ```
+
+Pipeline functions return `engine_render_pipeline::Result` with the crate's
+`thiserror` enum `engine_render_pipeline::Error`. Feature and `HostStages` methods
+return `BoxResult<T>` (`Result<T, Box<dyn std::error::Error + Send + Sync>>`), so an
+implementation can use `?` on any error type, `anyhow::Error` included. Return an
+ad-hoc failure as `Err("message".into())`; `anyhow::bail!` and `anyhow::ensure!` do
+not convert. The pipeline names the feature in a failed `prepare`, `encode` or
+`encode_overlay` call and the host node in a failed `overlay` or `overlay_batch`
+hook; other failures (`begin_presentation_sequence`, `upscale`, `overlay_items`,
+`begin_overlay`, ...) pass through unnamed as `Error::External`.
 
 `FeatureDescriptor { name, stage, before, after, enabled_by_default, required,
 needs }`:
@@ -514,7 +524,7 @@ impl PipelineFeature for TerrainFeature {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("world.terrain", Stage::Opaque).after(names::OPAQUE)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> anyhow::Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> BoxResult<()> {
         // Shader: "#import engine::view" then engine_view.clip_from_world ...
         let source = setup.composer.compose(include_str!("terrain.wgsl"))?;
         let module = setup.gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -526,7 +536,7 @@ impl PipelineFeature for TerrainFeature {
         self.pipeline = Some(build_pipeline(setup, &module));
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> anyhow::Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let mut pass = ctx.scene_pass("terrain")?;
         pass.set_pipeline(self.pipeline.as_ref().unwrap());
         pass.set_bind_group(0, ctx.view_bind_group, &[]);

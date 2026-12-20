@@ -5,7 +5,6 @@ use crate::config::PhysicsRenderConfig;
 use crate::extract::{DebugState, PhysicsRenderExtract};
 use crate::gpu::{depth_state, shader_module, view_layout};
 use crate::status::{FeatureActivity, FeatureStatus, PhysicsRenderStatusHandle};
-use anyhow::Result;
 use engine_project::simulation::physics::DebugSegment;
 use engine_render_pipeline::{
     DrawStats, FeatureContext, FeatureDescriptor, FeatureSetup, HDR_FORMAT, PipelineFeature, Stage,
@@ -100,7 +99,7 @@ impl PipelineFeature for DebugLinesFeature {
         descriptor
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let module = shader_module(setup, NAME, SHADER)?;
         let layout = view_layout(setup, NAME);
         let attributes = wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4];
@@ -138,7 +137,7 @@ impl PipelineFeature for DebugLinesFeature {
         Ok(())
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let cap = self.config.max_debug_segments;
         let mut status = FeatureStatus {
             cap,

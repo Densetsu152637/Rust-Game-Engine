@@ -1,12 +1,12 @@
 //! What a feature sees: device, encoder, view data, frame textures and the
 //! stage's input/output.
 
+use crate::error::{Context, Error, Result, bail, ensure};
 use crate::feature::Stage;
 use crate::instancing::DrawStats;
 use crate::shader::ShaderComposer;
 use crate::targets::{FrameTargets, Target};
 use crate::view::{ViewData, Viewport};
-use anyhow::{Context, Result, bail, ensure};
 use bevy_ecs::world::World;
 use engine_render_wgpu::GpuContext;
 
@@ -194,11 +194,14 @@ impl<'a> FeatureContext<'a> {
     /// viewport/scissor and Load/Store semantics when adding custom casters.
     pub fn shadow_pass(&mut self, label: &str, index: usize) -> Result<wgpu::RenderPass<'static>> {
         let view = *self.shadow_views()?.get(index).ok_or_else(|| {
-            anyhow::anyhow!("{}: shadow view index {index} is not allocated", self.name)
+            Error::Invalid(format!(
+                "{}: shadow view index {index} is not allocated",
+                self.name
+            ))
         })?;
         let lighting = self
             .shadows
-            .ok_or_else(|| anyhow::anyhow!("{}: no shadow atlas", self.name))?;
+            .ok_or_else(|| Error::Missing(format!("{}: no shadow atlas", self.name)))?;
         let target = &lighting.atlas().layer_views[view.layer as usize];
         let mut pass = self
             .encoder
@@ -325,11 +328,10 @@ impl<'a> FeatureContext<'a> {
             "{}: post_process_io is for the post_process stage",
             self.name
         );
-        let source = self
-            .io
-            .current_hdr
-            .clone()
-            .ok_or_else(|| anyhow::anyhow!("{}: no HDR colour this frame", self.name))?;
+        let source =
+            self.io.current_hdr.clone().ok_or_else(|| {
+                Error::Missing(format!("{}: no HDR colour this frame", self.name))
+            })?;
         let index = match self.io.source {
             HdrSource::Post(0) => 1,
             _ => 0,
@@ -339,7 +341,7 @@ impl<'a> FeatureContext<'a> {
             .io
             .targets
             .as_mut()
-            .ok_or_else(|| anyhow::anyhow!("{}: no 3D view this frame", self.name))?;
+            .ok_or_else(|| Error::Missing(format!("{}: no 3D view this frame", self.name)))?;
         let destination = targets.ensure_post(&device, index).view.clone();
         self.io.current_hdr = Some(destination.clone());
         self.io.source = HdrSource::Post(index);
@@ -359,7 +361,7 @@ impl<'a> FeatureContext<'a> {
             .io
             .targets
             .as_mut()
-            .ok_or_else(|| anyhow::anyhow!("{}: no 3D view this frame", self.name))?;
+            .ok_or_else(|| Error::Missing(format!("{}: no 3D view this frame", self.name)))?;
         let source = if self.io.scene_index == 0 {
             targets.hdr.view.clone()
         } else {
@@ -384,11 +386,10 @@ impl<'a> FeatureContext<'a> {
             "{}: composite_io is for the composite stage",
             self.name
         );
-        let targets = self
-            .io
-            .composite
-            .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("{}: no active final composite", self.name))?;
+        let targets =
+            self.io.composite.as_ref().ok_or_else(|| {
+                Error::Missing(format!("{}: no active final composite", self.name))
+            })?;
         let source = targets.colors[self.io.composite_index].view.clone();
         let next = 1 - self.io.composite_index;
         let destination = targets.colors[next].view.clone();
@@ -408,7 +409,7 @@ impl<'a> FeatureContext<'a> {
         self.io
             .current_hdr
             .clone()
-            .ok_or_else(|| anyhow::anyhow!("{}: no HDR colour this frame", self.name))
+            .ok_or_else(|| Error::Missing(format!("{}: no HDR colour this frame", self.name)))
     }
 
     /// The output target (Tonemap and Overlay stages).
@@ -424,7 +425,7 @@ impl<'a> FeatureContext<'a> {
         self.io
             .output
             .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("{}: no output target", self.name))
+            .ok_or_else(|| Error::Missing(format!("{}: no output target", self.name)))
     }
 
     /// A pass that clears the whole output target to opaque black and sets

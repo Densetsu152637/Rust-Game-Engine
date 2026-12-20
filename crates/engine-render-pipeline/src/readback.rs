@@ -1,7 +1,7 @@
 //! Blocking readback of `Rgba16Float` textures for tests and tools.
 
+use crate::error::{Context, Error, Result};
 use crate::pipeline::HdrImage;
-use anyhow::{Context, Result};
 use engine_render_wgpu::GpuContext;
 
 /// IEEE 754 half to `f32`.
@@ -23,7 +23,9 @@ pub fn read_rgba16f(gpu: &GpuContext, texture: &wgpu::Texture) -> Result<HdrImag
     let channels = match texture.format() {
         wgpu::TextureFormat::Rgba16Float => 4,
         wgpu::TextureFormat::Rg16Float => 2,
-        other => anyhow::bail!("half-float readback needs Rgba16Float or Rg16Float, not {other:?}"),
+        other => {
+            crate::error::bail!("half-float readback needs Rgba16Float or Rg16Float, not {other:?}")
+        }
     };
     let (width, height) = (texture.width(), texture.height());
     let row = width * channels * 2;
@@ -54,14 +56,15 @@ pub fn read_rgba16f(gpu: &GpuContext, texture: &wgpu::Texture) -> Result<HdrImag
     slice.map_async(wgpu::MapMode::Read, move |result| {
         let _ = sender.send(result);
     });
-    gpu.wait_idle()?;
+    gpu.wait_idle().map_err(Error::external)?;
     receiver
         .recv()
         .context("HDR readback was not mapped")?
         .context("mapping the HDR readback")?;
-    let mapped = slice
-        .get_mapped_range()
-        .map_err(|error| anyhow::anyhow!("reading the HDR readback: {error:?}"))?;
+    let mapped = slice.get_mapped_range().map_err(|error| Error::Readback {
+        what: "the HDR readback",
+        error,
+    })?;
     let mut pixels = Vec::with_capacity((width * height) as usize);
     for y in 0..height as usize {
         let start = y * padded as usize;

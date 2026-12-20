@@ -359,7 +359,7 @@ impl PipelineFeature for TemporalResolveFeature {
             .disabled_by_default()
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let device = &setup.gpu.device;
         let unfilterable = wgpu::TextureSampleType::Float { filterable: false };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -475,7 +475,7 @@ impl PipelineFeature for TemporalResolveFeature {
         }
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let gpu = self.gpu.as_ref().context("temporal resolve not prepared")?;
         let view = ctx.view;
         let device = ctx.gpu.device.clone();
@@ -486,10 +486,9 @@ impl PipelineFeature for TemporalResolveFeature {
             .view
             .clone();
         let inverse = view.clip_from_view.inverse();
-        ensure!(
-            inverse.is_finite(),
-            "the temporal resolve requires an invertible projection"
-        );
+        if !inverse.is_finite() {
+            return Err("the temporal resolve requires an invertible projection".into());
+        }
         let (source, destination) = ctx.upscale_io()?;
 
         let mut store = self.controls.lock()?;

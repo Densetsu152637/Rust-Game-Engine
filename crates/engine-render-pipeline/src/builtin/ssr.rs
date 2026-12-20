@@ -1,12 +1,12 @@
 //! `engine.ssr`: the screen-space reflection pass over the opaque scene colour.
 
 use super::passes::{fullscreen_pipeline, module, texture_entry};
+use crate::error::Result;
 use crate::scoped;
 use crate::shader::SSR_WGSL;
 use crate::ssr::SsrSettings;
 use crate::targets::{HDR_FORMAT, SurfaceMaterial};
 use crate::view::ViewData;
-use anyhow::Result;
 
 /// `SsrParams` of `wgsl/ssr.wgsl`.
 #[repr(C)]

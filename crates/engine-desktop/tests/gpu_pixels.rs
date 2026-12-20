@@ -330,7 +330,7 @@ impl PipelineFeature for CustomTriangle {
         FeatureDescriptor::new("game.triangle", Stage::Overlay)
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> anyhow::Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let target = ctx.output()?.clone();
         if self
             .pipeline

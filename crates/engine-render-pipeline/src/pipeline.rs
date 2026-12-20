@@ -7,6 +7,7 @@ use crate::context::{
     FeatureContext, FeatureSetup, FrameIo, HdrSource, OutputTarget, PipelineLayouts,
     PresentationInput,
 };
+use crate::error::{BoxResult, Context, Error, Result, bail, ensure};
 use crate::feature::{
     Activity, FeatureBody, FeatureDescriptor, FeatureRegistry, PipelineFeature, ResolvedFeatures,
     Stage,
@@ -27,7 +28,6 @@ use crate::view::{Presentation, VIEW_UNIFORM_BYTES, ViewData, ViewHistory, ViewI
 use crate::visibility::{
     HiZIndirect, MAX_INDIRECT_BATCHES, MAX_INDIRECT_INSTANCES, MeshVisibility, VisibilityReport,
 };
-use anyhow::{Context, Result, bail, ensure};
 use bevy_ecs::world::World;
 use engine_render_hiz::{HiZKernel, HiZView};
 use engine_render_wgpu::GpuContext;
@@ -93,7 +93,7 @@ pub trait HostStages {
     /// [`HostUpscale::Upscaled`] with an output-size HDR view to replace the
     /// Upscale stage (DLSS), [`HostUpscale::NotHandled`] to run it, or
     /// [`HostUpscale::Abort`] to stop this view's frame without output.
-    fn upscale(&mut self, _gpu: &GpuContext, _scene: &SceneTextures<'_>) -> Result<HostUpscale> {
+    fn upscale(&mut self, _gpu: &GpuContext, _scene: &SceneTextures<'_>) -> BoxResult<HostUpscale> {
         Ok(HostUpscale::NotHandled)
     }
 
@@ -102,12 +102,12 @@ pub trait HostStages {
         &mut self,
         _node: &str,
         _view: &ViewData,
-    ) -> Result<Option<Vec<crate::OverlayItem>>> {
+    ) -> BoxResult<Option<Vec<crate::OverlayItem>>> {
         Ok(None)
     }
 
     /// Initialize the host's shared painter stream before any producer draws.
-    fn begin_overlay(&mut self, _gpu: &GpuContext, _target: &OutputTarget) -> Result<()> {
+    fn begin_overlay(&mut self, _gpu: &GpuContext, _target: &OutputTarget) -> BoxResult<()> {
         Ok(())
     }
 
@@ -117,13 +117,13 @@ pub trait HostStages {
         _gpu: &GpuContext,
         _target: &OutputTarget,
         _batch: crate::OverlayBatch<'_>,
-    ) -> Result<()> {
-        anyhow::bail!("ordered host overlay did not implement overlay_batch")
+    ) -> BoxResult<()> {
+        bail!("ordered host overlay did not implement overlay_batch")
     }
 
     /// Execute a host overlay node (for example [`names::SPRITES`]) into
     /// `target`. Earlier stage work is already submitted.
-    fn overlay(&mut self, _node: &str, _gpu: &GpuContext, _target: &OutputTarget) -> Result<()> {
+    fn overlay(&mut self, _node: &str, _gpu: &GpuContext, _target: &OutputTarget) -> BoxResult<()> {
         Ok(())
     }
 }
@@ -540,7 +540,7 @@ impl ScenePipeline {
         for registered in &mut features.features {
             if let FeatureBody::Owned(feature) = &mut registered.body {
                 let name = registered.descriptor.name.clone();
-                crate::scoped(&self.gpu.device, || feature.prepare(&setup))
+                crate::scoped(&self.gpu.device, || Ok(feature.prepare(&setup)?))
                     .with_context(|| format!("preparing render feature {name}"))?;
                 registered.prepared = true;
             }
@@ -1612,11 +1612,12 @@ impl ScenePipeline {
 
     /// Share a snapshot across all outputs, or join the host's existing
     /// sequence. Releases a locally created sequence on success and error.
-    pub fn with_presentation_sequence<T>(
+    /// `body` may fail with any error type that a pipeline [`Error`] converts into.
+    pub fn with_presentation_sequence<T, E: From<Error>>(
         &mut self,
         overrides: &crate::FeatureOverrides,
-        body: impl FnOnce(&mut Self) -> Result<T>,
-    ) -> Result<T> {
+        body: impl FnOnce(&mut Self) -> Result<T, E>,
+    ) -> Result<T, E> {
         if self.presentation_sequence {
             return body(self);
         }
@@ -1665,15 +1666,16 @@ impl ScenePipeline {
         slice.map_async(wgpu::MapMode::Read, move |result| {
             let _ = sender.send(result);
         });
-        self.gpu.wait_idle()?;
+        self.gpu.wait_idle().map_err(Error::external)?;
         receiver
             .recv()
             .context("auto exposure readback was not mapped")?
             .context("mapping the auto exposure readback")?;
         let values: [f32; 4] = {
-            let mapped = slice
-                .get_mapped_range()
-                .map_err(|error| anyhow::anyhow!("reading auto exposure: {error:?}"))?;
+            let mapped = slice.get_mapped_range().map_err(|error| Error::Readback {
+                what: "auto exposure",
+                error,
+            })?;
             bytemuck::pod_read_unaligned(&mapped[..16])
         };
         buffer.unmap();
@@ -1979,14 +1981,16 @@ fn run_hiz_visibility(
             .as_ref()
             .context("occluder depth missing")?;
         let size = view.size();
-        let masks = kernel.encode(
-            run.gpu,
-            encoder,
-            view,
-            &depth.texture,
-            [0, 0, size[0], size[1]],
-            run.state.mesh.queries(),
-        )?;
+        let masks = kernel
+            .encode(
+                run.gpu,
+                encoder,
+                view,
+                &depth.texture,
+                [0, 0, size[0], size[1]],
+                run.state.mesh.queries(),
+            )
+            .map_err(Error::external)?;
         run.mesh.encode_visibility(
             run.gpu,
             encoder,
