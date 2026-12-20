@@ -222,12 +222,16 @@ jobs:
         env:
           MANIFEST: ${{ matrix.path }}/Cargo.toml
         run: cargo test --manifest-path "$MANIFEST" 2>&1 | tee "$RUNNER_TEMP/example.log"
-      # The engine-cpu guard in this example's own dependency graph, built the same
-      # way: fails when the example build lost the x86-64-v3 flags.
+      # The example is its own workspace (engine-cpu is a dependency there, not a
+      # member, so its guard test cannot run): check instead that the example's own
+      # rustc invocations carry the x86-64-v3 flag.
       - name: x86-64-v3 baseline guard (${{ matrix.path }})
         env:
           MANIFEST: ${{ matrix.path }}/Cargo.toml
-        run: cargo test --manifest-path "$MANIFEST" -p engine-cpu --lib baseline_is_x86_64_v3
+        shell: bash
+        run: |
+          cargo build --manifest-path "$MANIFEST" --locked -v 2>&1 | tee "$RUNNER_TEMP/baseline-build.log" >/dev/null
+          grep -q "target-cpu=x86-64-v3" "$RUNNER_TEMP/baseline-build.log" || { echo "example build lost the x86-64-v3 flags" >&2; exit 1; }
       - name: Count passed tests
         if: ${{ !cancelled() }}
         env:
@@ -594,9 +598,9 @@ jobs:
           key: macos-app
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # The only CI build of x86_64-apple-darwin, so the only check that its
-      # [target.x86_64-apple-darwin] rustflags take effect. The test binary runs under
-      # Rosetta, which exposes AVX2 on macos-26 (docs/platforms.md); without Rosetta the
-      # step fails rather than skip the guard.
+      # [target.x86_64-apple-darwin] rustflags take effect (a compile-time cfg check, so
+      # it passes under Rosetta although Rosetta does not report AVX2 at run time);
+      # without Rosetta the step fails rather than skip the guard.
       - name: x86-64-v3 baseline guard (x86_64-apple-darwin)
         run: |
           arch -x86_64 /usr/bin/true || { echo "Rosetta is required to run the x86_64 guard" >&2; exit 1; }

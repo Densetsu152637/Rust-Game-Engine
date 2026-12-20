@@ -107,14 +107,15 @@ encodings there. Packages ship
 launcher that could check first. A binary built with a `RUSTFLAGS` override lacks the
 baseline instead; the start-up check then still runs but guards nothing.
 
-macOS: the x86_64 slice of the universal `.app` runs under Rosetta on Apple silicon.
-Rosetta exposes AVX2 only on macOS 15 and later; CI's `macos-26` runner qualifies. The
-App bundle job checks that Rosetta is present (`arch -x86_64 /usr/bin/true`) and then
-runs the `engine-cpu` guard test `baseline_is_x86_64_v3` for `x86_64-apple-darwin`
-under Rosetta, a compile-time check of the flags; CI does not launch the packaged app's
-x86_64 slice. On older macOS under Rosetta the
-Intel slice fails (the start-up check reports the missing features, or code before
-`main` faults), so run the native arm64 slice there.
+macOS: the x86_64 slice of the universal `.app` targets Intel Macs with AVX2. On Apple
+silicon macOS runs the native arm64 slice. Under Rosetta the x86_64 slice is not
+supported: on CI's `macos-26` runner Rosetta does not report AVX2/FMA (CPUID and
+`sysctl hw.optional.avx2_0`), so the slice's start-up check refuses to run. The App
+bundle job checks that Rosetta is present (`arch -x86_64 /usr/bin/true`), runs the
+`engine-cpu` guard test `baseline_is_x86_64_v3` for `x86_64-apple-darwin` (a
+compile-time check of the flags), and its smoke test runs the packaged x86_64 slice
+under Rosetta: headless when Rosetta reports AVX2, otherwise asserting the start-up
+check's clear refusal instead of an illegal-instruction fault.
 
 ## Native packages
 

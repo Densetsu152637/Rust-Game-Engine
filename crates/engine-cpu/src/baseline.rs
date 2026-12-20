@@ -82,7 +82,7 @@ pub fn check_cpu_baseline_with(
 ) -> Result<(), CpuBaselineError> {
     let missing: Vec<&'static str> = REQUIRED_X86_FEATURES
         .into_iter()
-        .filter(|feature| !has_feature(*feature))
+        .filter(|feature| !has_feature(feature))
         .collect();
     if missing.is_empty() {
         Ok(())

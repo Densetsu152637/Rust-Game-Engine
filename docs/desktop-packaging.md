@@ -93,9 +93,10 @@ With an archive format the same tree sits inside the archive's top-level folder.
   `error: this CPU does not support AVX2/FMA, required by this game` otherwise. Code
   that runs before `main` (static initializers, Rust runtime start-up, dynamic-library
   constructors) can still fault with an illegal instruction first: the package ships
-  `run.cmd`/`run.sh` and the runtime, with no separately compiled launcher. Rosetta
-  exposes AVX2 only on macOS 15 and later, so the Intel slice of a universal `.app`
-  fails under Rosetta on older macOS (the arm64 slice is unaffected). Packaging passes
+  `run.cmd`/`run.sh` and the runtime, with no separately compiled launcher. The Intel
+  slice of a universal `.app` is not supported under Rosetta, which does not report
+  AVX2/FMA on CI's runner; its start-up check refuses there (the arm64 slice is
+  unaffected). Packaging passes
   the flag to Cargo itself; a `RUSTFLAGS` environment variable overrides it and yields
   a package without the baseline. See
   [Platforms](platforms.md#cpu-requirement-x86-64-v3).
