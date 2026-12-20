@@ -1,19 +1,16 @@
 //! The 3D frame: per-view state, stage execution and host hooks.
 
-use crate::builtin::mesh::{MeshPreparation, MeshRenderer, MeshViewState, SceneMesh};
+use crate::builtin::mesh::{MeshRenderer, MeshViewState, SceneMesh};
 use crate::builtin::passes::{OutputPass, UpscalePass};
 use crate::builtin::ssr::SsrPass;
-use crate::context::{
-    FeatureContext, FeatureSetup, FrameIo, HdrSource, OutputTarget, PipelineLayouts,
-    PresentationInput,
-};
+use crate::context::{FeatureSetup, FrameIo, OutputTarget, PipelineLayouts, PresentationInput};
 use crate::error::{BoxResult, Context, Error, Result, bail, ensure};
 use crate::feature::{
     Activity, FeatureBody, FeatureDescriptor, FeatureRegistry, PipelineFeature, ResolvedFeatures,
     Stage,
 };
 use crate::instancing::DrawStats;
-use crate::lighting::{LightingFrame, LightingRenderer, LightingReport, ViewLighting};
+use crate::lighting::{LightingRenderer, LightingReport, ViewLighting};
 use crate::lights::LightList;
 use crate::overlay::run_presentation;
 use crate::particles::{
@@ -22,16 +19,17 @@ use crate::particles::{
 };
 use crate::shader::ShaderComposer;
 use crate::shadows::ShadowAtlasConfig;
-use crate::ssr::SsrSettings;
 use crate::targets::{CompositeTargets, FrameTargets, Target};
 use crate::view::{Presentation, VIEW_UNIFORM_BYTES, ViewData, ViewHistory, ViewId, Viewport};
-use crate::visibility::{
-    HiZIndirect, MAX_INDIRECT_BATCHES, MAX_INDIRECT_INSTANCES, MeshVisibility, VisibilityReport,
-};
+use crate::visibility::{HiZIndirect, VisibilityReport};
 use bevy_ecs::world::World;
 use engine_render_hiz::{HiZKernel, HiZView};
 use engine_render_wgpu::GpuContext;
 use std::collections::HashMap;
+
+mod view;
+mod view_stages;
+mod view_targets;
 
 /// Stable names of the built-in features.
 pub mod names {
@@ -370,6 +368,17 @@ pub fn builtin_registry() -> Result<FeatureRegistry> {
         FeatureBody::Host,
     )?;
     Ok(registry)
+}
+
+/// One presentation without a 3D scene: overlays and final filters into
+/// `target`, optionally over an already tonemapped `source`.
+struct OverlayPresentation<'a> {
+    source: Option<PresentationInput<'a>>,
+    target: &'a OutputTarget,
+    world: Option<&'a World>,
+    overrides: &'a crate::FeatureOverrides,
+    /// Keep display-linear values above 1.0 in the presentation copies.
+    linear: bool,
 }
 
 /// View id of the overlay-only state used for frames without a 3D view.
@@ -759,536 +768,6 @@ impl ScenePipeline {
         self.render_view_with_visibility(frame, target, host, None)
     }
 
-    /// Opt-in camera visibility input, in exact `frame.meshes` order. Without
-    /// metadata the legacy direct path remains active, even when a camera
-    /// requests the disabled-by-default Hi-Z feature.
-    pub fn render_view_with_visibility(
-        &mut self,
-        frame: &SceneFrame<'_>,
-        target: &OutputTarget,
-        host: &mut dyn HostStages,
-        visibility: Option<&[MeshVisibility]>,
-    ) -> Result<ViewReport> {
-        let view = frame.view;
-        view.validate()?;
-        frame.lights.validate()?;
-        ensure!(
-            view.id != OVERLAY_ONLY,
-            "view id {} is reserved",
-            OVERLAY_ONLY.0
-        );
-        let v = target.viewport;
-        ensure!(
-            v.width == view.output_size[0]
-                && v.height == view.output_size[1]
-                && v.x + v.width <= target.size[0]
-                && v.y + v.height <= target.size[1],
-            "the target viewport must lie inside the target and match the view's output size"
-        );
-        if let Some(post) = &view.post {
-            post.validate()?;
-        }
-        // Post settings turn the post stack on unless the view says otherwise.
-        let mut overrides = view.features.clone();
-        if view.post.is_some() {
-            for name in [names::POST, names::TONEMAP] {
-                overrides.0.entry(name.to_owned()).or_insert(true);
-            }
-        }
-        if view.ssr.is_some() {
-            overrides.0.entry(names::SSR.to_owned()).or_insert(true);
-        }
-        // Decals turn their pass on unless the view says otherwise.
-        if !view.decals.is_empty() {
-            overrides.0.entry(names::DECALS.to_owned()).or_insert(true);
-        }
-        // Particles draw while any emitter has spawned, unless the view says otherwise.
-        if self.particles.has_particles() {
-            overrides
-                .0
-                .entry(names::PARTICLES.to_owned())
-                .or_insert(true);
-        }
-        let mut resolved = self.registry.resolve(&overrides);
-        if !resolved.is_enabled(names::DECALS)
-            && let Ok(mut reports) = self.decals.reports.lock()
-        {
-            reports.remove(&view.id);
-        }
-        if !resolved.is_enabled(names::PARTICLES) {
-            self.particles.forget_view(view.id);
-        }
-        // The traced settings of a view that runs screen-space reflections;
-        // zero intensity runs neither the surface-material pass nor the trace.
-        let ssr = resolved
-            .is_enabled(names::SSR)
-            .then(|| view.ssr.unwrap_or_default())
-            .filter(|settings| settings.intensity > 0.0);
-        let needs = self.registry.needs(&resolved).union(view.host_needs);
-        let device = self.gpu.device.clone();
-        let queue = self.gpu.queue.clone();
-        let layouts = &self.layouts;
-        let gpu = &self.gpu;
-        let lighting = &self.lighting;
-        let state = self
-            .views
-            .entry(view.id)
-            .or_insert_with(|| ViewState::new(gpu, layouts, lighting));
-
-        self.next_evaluation_id = self
-            .next_evaluation_id
-            .checked_add(1)
-            .context("scene evaluation ID exhausted")?;
-        let evaluation_id = self.next_evaluation_id;
-        let resized = state.targets.as_ref().is_some_and(|targets| {
-            targets.render_size != view.render_size || targets.output_size != view.output_size
-        });
-        state.scene_readable = false;
-        state.final_hdr = None;
-        // The attempt will rewrite view uniforms and lighting bindings. A retained
-        // display source from an earlier scene can no longer be composited safely.
-        state.committed_view = None;
-        state.committed_report = None;
-        if resized {
-            state.scene_index = 0;
-        }
-        let mut effective_view = view.clone();
-        effective_view.reset_history |= state.reset_next || resized;
-        let view = &effective_view;
-        if view.reset_history {
-            reset_feature_histories(&mut self.registry, view.id);
-        }
-
-        let indirect = self.indirect.get(&view.id);
-        if view.reset_history && indirect.is_some() {
-            state.mesh.invalidate_material_bindings();
-        }
-        // CPU validation and uploads first: nothing is encoded on failure.
-        if let Err(error) = self
-            .mesh
-            .prepare(
-                &self.gpu,
-                layouts,
-                &mut state.mesh,
-                MeshPreparation {
-                    meshes: frame.meshes,
-                    camera: view.camera_position(),
-                    reset_history: view.reset_history,
-                    indirect: indirect.map(|s| s.as_ref()),
-                    ambient: view.ambient,
-                    visibility,
-                    cull: resolved.is_enabled(names::HIZ_VISIBILITY),
-                    clip_from_world: view.jittered_clip_from_world(),
-                    render_size: view.render_size,
-                    surface: ssr.is_some(),
-                },
-            )
-            .context("preparing scene meshes")
-        {
-            abort_scene(state, &mut self.registry, view.id);
-            return Err(error);
-        }
-        state.hiz_active = false;
-        state.hiz_depth_ready = false;
-        state.hiz_report = VisibilityReport::default();
-        if resolved.is_enabled(names::HIZ_VISIBILITY) && visibility.is_some() {
-            let count = state.mesh.candidate_count();
-            let fallback = if self.hiz.is_none() {
-                Some("the device lacks the Hi-Z or indirect draw capabilities".to_owned())
-            } else if state.mesh.occluder_count() == 0 {
-                Some("no certified occluder was submitted".to_owned())
-            } else if count > MAX_INDIRECT_INSTANCES {
-                Some(format!(
-                    "{count} opaque instances exceed the {MAX_INDIRECT_INSTANCES} query budget"
-                ))
-            } else if state.mesh.indirect_batch_count() > MAX_INDIRECT_BATCHES {
-                Some(format!("more than {MAX_INDIRECT_BATCHES} indirect batches"))
-            } else {
-                None
-            };
-            state.hiz_report = VisibilityReport {
-                requested: true,
-                active: false,
-                occluders: state.mesh.occluder_count(),
-                candidates: count,
-                indirect_batches: state.mesh.indirect_batch_count(),
-                fallback,
-            };
-            if state.hiz_report.fallback.is_none() {
-                let reuse = state.hiz_view.as_ref().is_some_and(|v| {
-                    v.size() == view.render_size && v.capacity() as usize >= count
-                });
-                if !reuse {
-                    state.hiz_view = None;
-                    if let Some((kernel, _)) = &self.hiz {
-                        match kernel.create_view(&self.gpu, view.render_size, count as u32) {
-                            Ok(created) => state.hiz_view = Some(created),
-                            Err(error) => {
-                                state.hiz_report.fallback = Some(format!("Hi-Z view: {error:#}"));
-                            }
-                        }
-                    }
-                }
-                state.hiz_active = state.hiz_view.is_some() && state.hiz_report.fallback.is_none();
-            }
-        }
-        let mut targets = match state.targets.take() {
-            Some(t) if t.render_size == view.render_size && t.output_size == view.output_size => t,
-            _ => FrameTargets::new(&device, view.render_size, view.output_size),
-        };
-        if state.hiz_active {
-            targets.ensure_occluder_depth(&device);
-        }
-        if needs.normals {
-            targets.ensure_normals(&device);
-        }
-        if needs.motion {
-            targets.ensure_motion(&device);
-        }
-        if needs.screen_lighting {
-            targets.ensure_screen_lighting(&device);
-        }
-        if ssr.is_some() {
-            targets.ensure_surface_material(&device);
-        } else {
-            // Release the three render-size targets once the view stops using them.
-            targets.surface_material = None;
-        }
-        state.lighting.set_screen(
-            &device,
-            layouts,
-            &self.lighting,
-            targets
-                .screen_lighting
-                .as_ref()
-                .filter(|_| needs.screen_lighting),
-        );
-        let light_count = state
-            .lighting
-            .prepare(
-                &self.gpu,
-                layouts,
-                &self.lighting,
-                &state.uniform,
-                &LightingFrame {
-                    view,
-                    lights: frame.lights,
-                    shadows: resolved.is_enabled(names::SHADOWS),
-                    clusters: resolved.is_enabled(names::CLUSTERS),
-                    atlas: self.atlas,
-                },
-            )
-            .context("preparing lights");
-        let light_count = match light_count {
-            Ok(count) => count,
-            Err(error) => {
-                abort_scene(state, &mut self.registry, view.id);
-                state.targets = Some(targets);
-                return Err(error);
-            }
-        };
-        let current = view.clip_from_world();
-        let previous = state.history.previous(current, view.reset_history);
-        let uniform = view.uniform(previous, state.history.frame_index(), light_count);
-        queue.write_buffer(&state.uniform, 0, bytemuck::bytes_of(&uniform));
-
-        let mut stats = DrawStats::default();
-        let composite = view.presentation == Presentation::Enabled;
-        let mut io = presentation_io(&device, target, state.composite.take(), composite);
-        if composite {
-            let base = state.display_base.get_or_insert_with(|| {
-                Target::new(
-                    &device,
-                    "engine UI-free display",
-                    target.size,
-                    target.format,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-                )
-            });
-            if base.size() != target.size || base.texture.format() != target.format {
-                *base = Target::new(
-                    &device,
-                    "engine UI-free display",
-                    target.size,
-                    target.format,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-                );
-            }
-            io.output.as_mut().expect("output").view = base.view.clone();
-        }
-        io.targets = Some(targets);
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("engine scene stages"),
-        });
-        clear_scene(
-            &mut encoder,
-            io.targets.as_ref().expect("targets set above"),
-        );
-        let result = (|| -> Result<Option<HostUpscale>> {
-            for stage in [
-                Stage::Prepare,
-                Stage::Shadow,
-                Stage::Prepass,
-                Stage::OccluderDepth,
-                Stage::Visibility,
-                Stage::Opaque,
-                Stage::Sky,
-                Stage::OpaqueEffects,
-                Stage::Transparent,
-            ] {
-                run_stage(
-                    StageRun {
-                        gpu: &self.gpu,
-                        layouts,
-                        registry: &mut self.registry,
-                        mesh: &self.mesh,
-                        hiz: self.hiz.as_ref(),
-                        output: &mut self.output,
-                        upscale: &self.upscale,
-                        ssr_pass: &self.ssr,
-                        shadow_alignment: self.shadow_alignment,
-                        lighting: &self.lighting,
-                        state,
-                        view,
-                        frame,
-                        needs,
-                        ssr,
-                    },
-                    stage,
-                    &mut encoder,
-                    &mut io,
-                    &mut resolved,
-                    &mut stats,
-                )?;
-            }
-            let finished = std::mem::replace(
-                &mut encoder,
-                device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("engine output stages"),
-                }),
-            );
-            queue.submit([finished.finish()]);
-            state.lighting.after_submit();
-            let targets = io.targets.as_ref().expect("targets set above");
-            let textures = SceneTextures {
-                hdr: targets.scene_color(io.scene_index),
-                depth: &targets.depth,
-                motion: targets.motion.as_ref(),
-                reset_history: view.reset_history,
-                render_size: view.render_size,
-                output_size: view.output_size,
-            };
-            let decision = host.upscale(&self.gpu, &textures)?;
-            Ok(Some(decision))
-        })();
-        let decision = match result {
-            Ok(decision) => decision,
-            Err(error) => {
-                abort_scene(state, &mut self.registry, view.id);
-                state.targets = io.targets.take();
-                state.composite = io.composite.take();
-                return Err(error);
-            }
-        };
-        if let Some(HostUpscale::Abort) = decision {
-            abort_scene(state, &mut self.registry, view.id);
-            state.targets = io.targets.take();
-            state.composite = io.composite.take();
-            let report = ViewReport {
-                view: Some(view.id),
-                evaluation_id: Some(evaluation_id),
-                aborted: true,
-                features: resolved,
-                lighting: state.lighting.report.clone(),
-                ..Default::default()
-            };
-            state.report = report.clone();
-            return Ok(report);
-        }
-        io.current_hdr = Some(
-            io.targets
-                .as_ref()
-                .expect("targets")
-                .scene_color(io.scene_index)
-                .view
-                .clone(),
-        );
-        if let Some(HostUpscale::Upscaled(upscaled)) = decision {
-            io.current_hdr = Some(upscaled);
-            io.source = HdrSource::Host;
-            for state in resolved
-                .states
-                .iter_mut()
-                .filter(|s| s.stage == Stage::Upscale && s.enabled)
-            {
-                state.activity = Activity::ReplacedByHost;
-            }
-        }
-        let result = (|| -> Result<()> {
-            let stages: &[Stage] = if io.source == HdrSource::Host {
-                &[Stage::PostProcess, Stage::Tonemap]
-            } else {
-                &[Stage::Upscale, Stage::PostProcess, Stage::Tonemap]
-            };
-            for &stage in stages {
-                run_stage(
-                    StageRun {
-                        gpu: &self.gpu,
-                        layouts,
-                        registry: &mut self.registry,
-                        mesh: &self.mesh,
-                        hiz: self.hiz.as_ref(),
-                        output: &mut self.output,
-                        upscale: &self.upscale,
-                        ssr_pass: &self.ssr,
-                        shadow_alignment: self.shadow_alignment,
-                        lighting: &self.lighting,
-                        state,
-                        view,
-                        frame,
-                        needs,
-                        ssr,
-                    },
-                    stage,
-                    &mut encoder,
-                    &mut io,
-                    &mut resolved,
-                    &mut stats,
-                )?;
-            }
-            Ok(())
-        })();
-        if let Err(error) = result {
-            abort_scene(state, &mut self.registry, view.id);
-            state.targets = io.targets.take();
-            state.composite = io.composite.take();
-            return Err(error);
-        }
-        queue.submit([encoder.finish()]);
-        state.history.commit(current);
-        state.mesh.commit_scene();
-        state.committed_evaluation_id = Some(evaluation_id);
-        state.committed_view = Some(view.clone());
-        state.scene_readable = true;
-        state.reset_next = false;
-        state.report = ViewReport {
-            view: Some(view.id),
-            evaluation_id: Some(evaluation_id),
-            draws: state.mesh.draws,
-            draw_calls: stats.draw_calls,
-            instances: stats.instances,
-            features: resolved.clone(),
-            lighting: state.lighting.report.clone(),
-            aborted: false,
-            visibility: state.hiz_report.clone(),
-        };
-        let mut scene_report = state.report.clone();
-        for feature in &mut scene_report.features.states {
-            if !matches!(feature.stage, Stage::Overlay | Stage::Composite)
-                && feature.activity == Activity::Pending
-            {
-                feature.activity = Activity::Ran;
-            }
-        }
-        state.committed_report = Some(scene_report);
-        for feature in &resolved.states {
-            if feature.runs()
-                && !matches!(feature.stage, Stage::Overlay | Stage::Composite)
-                && let FeatureBody::Owned(owned) = &mut self.registry.features[feature.index].body
-            {
-                owned.finish_scene(view.id, evaluation_id);
-            }
-        }
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("engine late presentation"),
-        });
-        let presentation_result = (|| -> Result<()> {
-            if view.presentation == Presentation::Enabled {
-                let base = state
-                    .display_base
-                    .as_ref()
-                    .context("no retained display source")?;
-                let composite = io.composite.as_ref().context("no presentation targets")?;
-                self.composite_copy.encode_with(
-                    &device,
-                    &queue,
-                    &mut encoder,
-                    &base.view,
-                    &composite.colors[0].view,
-                    target.format,
-                    Viewport::full(target.size),
-                    view.linear_output,
-                )?;
-                io.output.as_mut().context("no output")?.view = composite.colors[0].view.clone();
-                io.composite_index = 0;
-                for stage in [Stage::Overlay, Stage::Composite] {
-                    run_presentation(
-                        stage,
-                        &self.gpu,
-                        layouts,
-                        &mut self.registry,
-                        state.lighting.bind_group(),
-                        view,
-                        frame.world,
-                        &mut encoder,
-                        &mut io,
-                        &mut resolved,
-                        &mut stats,
-                        host,
-                    )?;
-                }
-                finish_presentation(
-                    &mut self.composite_copy,
-                    &self.gpu,
-                    &mut encoder,
-                    &io,
-                    view.linear_output,
-                )?;
-            } else {
-                for feature in resolved
-                    .states
-                    .iter_mut()
-                    .filter(|f| matches!(f.stage, Stage::Overlay | Stage::Composite) && f.enabled)
-                {
-                    feature.activity = Activity::Idle;
-                }
-            }
-            Ok(())
-        })();
-        if presentation_result.is_ok() {
-            queue.submit([encoder.finish()]);
-        }
-        let targets = io.targets.take().expect("targets set above");
-        state.final_hdr = match io.source {
-            HdrSource::Scene => Some(targets.scene_color(io.scene_index).texture.clone()),
-            HdrSource::Upscaled => targets.upscaled.as_ref().map(|t| t.texture.clone()),
-            HdrSource::Post(i) => targets.post[i].as_ref().map(|t| t.texture.clone()),
-            HdrSource::Host => None,
-        };
-        state.targets = Some(targets);
-        state.scene_index = io.scene_index;
-        state.composite = io.composite.take();
-        presentation_result?;
-        for feature in &mut resolved.states {
-            if feature.activity == Activity::Pending {
-                feature.activity = Activity::Ran;
-            }
-        }
-        let report = ViewReport {
-            view: Some(view.id),
-            evaluation_id: Some(evaluation_id),
-            draws: state.mesh.draws,
-            draw_calls: stats.draw_calls,
-            instances: stats.instances,
-            features: resolved,
-            lighting: state.lighting.report.clone(),
-            aborted: false,
-            visibility: state.hiz_report.clone(),
-        };
-        state.report = report.clone();
-        Ok(report)
-    }
-
     /// Retry only the late presentation of the last committed scene.
     /// Scene features, camera/model history, and host upscale are untouched.
     pub fn retry_view_presentation(
@@ -1412,7 +891,16 @@ impl ScenePipeline {
         overrides: &crate::FeatureOverrides,
         host: &mut dyn HostStages,
     ) -> Result<ViewReport> {
-        self.render_presentation(None, target, world, overrides, host, false)
+        self.render_presentation(
+            OverlayPresentation {
+                source: None,
+                target,
+                world,
+                overrides,
+                linear: false,
+            },
+            host,
+        )
     }
 
     /// [`Self::render_overlay_only`] into a display-linear HDR image: the
@@ -1425,7 +913,16 @@ impl ScenePipeline {
         overrides: &crate::FeatureOverrides,
         host: &mut dyn HostStages,
     ) -> Result<ViewReport> {
-        self.render_presentation(None, target, world, overrides, host, true)
+        self.render_presentation(
+            OverlayPresentation {
+                source: None,
+                target,
+                world,
+                overrides,
+                linear: true,
+            },
+            host,
+        )
     }
 
     /// Composite overlays and final filters over an already tonemapped,
@@ -1444,18 +941,30 @@ impl ScenePipeline {
             source.size == target.size,
             "presentation source and target sizes must match"
         );
-        self.render_presentation(Some(source), target, world, overrides, host, false)
+        self.render_presentation(
+            OverlayPresentation {
+                source: Some(source),
+                target,
+                world,
+                overrides,
+                linear: false,
+            },
+            host,
+        )
     }
 
     fn render_presentation(
         &mut self,
-        source: Option<PresentationInput<'_>>,
-        target: &OutputTarget,
-        world: Option<&World>,
-        overrides: &crate::FeatureOverrides,
+        request: OverlayPresentation<'_>,
         host: &mut dyn HostStages,
-        linear: bool,
     ) -> Result<ViewReport> {
+        let OverlayPresentation {
+            source,
+            target,
+            world,
+            overrides,
+            linear,
+        } = request;
         ensure!(
             target.size[0] > 0 && target.size[1] > 0,
             "presentation target must be nonzero"
@@ -1765,513 +1274,6 @@ pub struct HdrImage {
 impl HdrImage {
     pub fn pixel(&self, x: u32, y: u32) -> [f32; 4] {
         self.pixels[(y * self.size[0] + x) as usize]
-    }
-}
-
-fn clear_scene(encoder: &mut wgpu::CommandEncoder, targets: &FrameTargets) {
-    fn clear(
-        view: &wgpu::TextureView,
-        color: wgpu::Color,
-    ) -> Option<wgpu::RenderPassColorAttachment<'_>> {
-        Some(wgpu::RenderPassColorAttachment {
-            view,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(color),
-                store: wgpu::StoreOp::Store,
-            },
-        })
-    }
-    let mut colors = vec![clear(&targets.hdr.view, wgpu::Color::BLACK)];
-    if let Some(normals) = &targets.normals {
-        colors.push(clear(&normals.view, wgpu::Color::TRANSPARENT));
-    }
-    if let Some(motion) = &targets.motion {
-        colors.push(clear(&motion.view, wgpu::Color::TRANSPARENT));
-    }
-    if let Some(screen) = &targets.screen_lighting {
-        // Two passes: four Rgba16Float attachments alone reach the 32-byte
-        // per-sample colour attachment limit.
-        let [shadow, ao, indirect, reflection] = screen.targets();
-        let color = |v: [f32; 4]| wgpu::Color {
-            r: f64::from(v[0]),
-            g: f64::from(v[1]),
-            b: f64::from(v[2]),
-            a: f64::from(v[3]),
-        };
-        let d = crate::targets::SCREEN_LIGHTING_DEFAULTS;
-        for pair in [
-            [(shadow, d[0]), (ao, d[1])],
-            [(indirect, d[2]), (reflection, d[3])],
-        ] {
-            encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("engine clear screen lighting"),
-                color_attachments: &[
-                    clear(&pair[0].0.view, color(pair[0].1)),
-                    clear(&pair[1].0.view, color(pair[1].1)),
-                ],
-                ..Default::default()
-            });
-        }
-    }
-    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("engine clear"),
-        color_attachments: &colors,
-        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-            view: &targets.depth.view,
-            depth_ops: Some(wgpu::Operations {
-                load: wgpu::LoadOp::Clear(1.0),
-                store: wgpu::StoreOp::Store,
-            }),
-            stencil_ops: None,
-        }),
-        ..Default::default()
-    });
-}
-
-struct StageRun<'a, 'f> {
-    gpu: &'a GpuContext,
-    layouts: &'a PipelineLayouts,
-    registry: &'a mut FeatureRegistry,
-    mesh: &'a MeshRenderer,
-    hiz: Option<&'a (HiZKernel, HiZIndirect)>,
-    output: &'a mut OutputPass,
-    upscale: &'a UpscalePass,
-    ssr_pass: &'a SsrPass,
-    shadow_alignment: u32,
-    lighting: &'a LightingRenderer,
-    state: &'a mut ViewState,
-    view: &'a ViewData,
-    frame: &'a SceneFrame<'f>,
-    needs: crate::feature::FeatureNeeds,
-    /// Screen-space reflection settings while `engine.ssr` is active in the view.
-    ssr: Option<SsrSettings>,
-}
-
-fn run_stage(
-    mut run: StageRun<'_, '_>,
-    stage: Stage,
-    encoder: &mut wgpu::CommandEncoder,
-    io: &mut FrameIo,
-    resolved: &mut ResolvedFeatures,
-    stats: &mut DrawStats,
-) -> Result<()> {
-    if stage == Stage::Shadow {
-        run.state.lighting.clear_shadows(encoder);
-    }
-    let order: Vec<usize> = run.registry.ordered().to_vec();
-    for index in order {
-        let registered = &run.registry.features[index];
-        if registered.descriptor.stage != stage {
-            continue;
-        }
-        let name = registered.descriptor.name.clone();
-        if !resolved.is_enabled(&name) {
-            continue;
-        }
-        let builtin = matches!(registered.body, FeatureBody::Builtin);
-        if builtin {
-            let ran = run_builtin(&mut run, &name, encoder, io, stats)
-                .with_context(|| format!("render feature {name}"))?;
-            if !ran {
-                resolved.set_activity(&name, Activity::Idle);
-            }
-            continue;
-        }
-        let registered = &mut run.registry.features[index];
-        match &mut registered.body {
-            FeatureBody::Builtin | FeatureBody::Host | FeatureBody::Descriptor => {}
-            FeatureBody::Owned(feature) => {
-                ensure!(
-                    registered.prepared,
-                    "render feature {name} was not prepared"
-                );
-                let mut context = FeatureContext {
-                    gpu: run.gpu,
-                    encoder,
-                    stage,
-                    view: run.view,
-                    view_bind_group: if stage == Stage::Shadow {
-                        run.state.lighting.shadow_group()
-                    } else {
-                        run.state.lighting.bind_group()
-                    },
-                    layouts: run.layouts,
-                    world: run.frame.world,
-                    shadows: Some(&run.state.lighting),
-                    io,
-                    stats,
-                    name: &name,
-                };
-                feature
-                    .encode(&mut context)
-                    .with_context(|| format!("render feature {name}"))?;
-            }
-        }
-    }
-    Ok(())
-}
-
-fn reset_feature_histories(registry: &mut FeatureRegistry, view: ViewId) {
-    for entry in &mut registry.features {
-        if let FeatureBody::Owned(feature) = &mut entry.body {
-            feature.reset_history(view);
-        }
-    }
-}
-
-fn abort_scene(state: &mut ViewState, registry: &mut FeatureRegistry, view: ViewId) {
-    state.mesh.abort_scene();
-    state.reset_next = true;
-    reset_feature_histories(registry, view);
-}
-
-/// Draw only certified current-frame occluders into the isolated depth target.
-fn run_hiz_depth(
-    run: &mut StageRun<'_, '_>,
-    encoder: &mut wgpu::CommandEncoder,
-    io: &mut FrameIo,
-) -> Result<bool> {
-    if !run.state.hiz_active {
-        return Ok(false);
-    }
-    let targets = io.targets.as_mut().context("no scene targets")?;
-    let depth = targets.ensure_occluder_depth(&run.gpu.device);
-    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some(names::HIZ_DEPTH),
-        color_attachments: &[],
-        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-            view: &depth.view,
-            depth_ops: Some(wgpu::Operations {
-                load: wgpu::LoadOp::Clear(1.0),
-                store: wgpu::StoreOp::Store,
-            }),
-            stencil_ops: None,
-        }),
-        ..Default::default()
-    });
-    run.mesh
-        .draw_occluder_depth(&mut pass, run.state.lighting.bind_group(), &run.state.mesh);
-    drop(pass);
-    run.state.hiz_depth_ready = true;
-    Ok(true)
-}
-
-/// Query the pyramid of the isolated depth and compact the opaque instances.
-/// Any failure leaves the unchanged direct opaque path and says why.
-fn run_hiz_visibility(
-    run: &mut StageRun<'_, '_>,
-    encoder: &mut wgpu::CommandEncoder,
-    io: &mut FrameIo,
-) -> Result<bool> {
-    if !run.state.hiz_active {
-        return Ok(false);
-    }
-    let outcome = (|| -> Result<()> {
-        ensure!(
-            run.state.hiz_depth_ready,
-            "engine.hiz.depth is disabled, so no certified depth exists"
-        );
-        let (kernel, adapter) = run.hiz.context("Hi-Z capabilities unavailable")?;
-        let view = run.state.hiz_view.as_ref().context("Hi-Z view missing")?;
-        let targets = io.targets.as_ref().context("no scene targets")?;
-        let depth = targets
-            .occluder_depth
-            .as_ref()
-            .context("occluder depth missing")?;
-        let size = view.size();
-        let masks = kernel
-            .encode(
-                run.gpu,
-                encoder,
-                view,
-                &depth.texture,
-                [0, 0, size[0], size[1]],
-                run.state.mesh.queries(),
-            )
-            .map_err(Error::external)?;
-        run.mesh.encode_visibility(
-            run.gpu,
-            encoder,
-            adapter,
-            &masks,
-            &mut run.state.mesh,
-            run.layouts,
-        )
-    })();
-    match outcome {
-        Ok(()) => {
-            run.state.hiz_report.active = true;
-            Ok(true)
-        }
-        Err(error) => {
-            run.state.hiz_active = false;
-            run.state.hiz_report.fallback = Some(format!("{error:#}"));
-            Ok(false)
-        }
-    }
-}
-
-/// Describe the visible built-in lit surfaces for screen-space reflections:
-/// after every opaque writer, depth-tested against the final scene depth.
-fn run_surface_material(
-    run: &mut StageRun<'_, '_>,
-    encoder: &mut wgpu::CommandEncoder,
-    io: &mut FrameIo,
-    stats: &mut DrawStats,
-) -> Result<bool> {
-    if run.ssr.is_none() {
-        return Ok(false);
-    }
-    let targets = io.targets.as_ref().context("no scene targets")?;
-    let surface = targets
-        .surface_material
-        .as_ref()
-        .context("surface-material targets")?;
-    fn clear(target: &Target) -> Option<wgpu::RenderPassColorAttachment<'_>> {
-        Some(wgpu::RenderPassColorAttachment {
-            view: &target.view,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                store: wgpu::StoreOp::Store,
-            },
-        })
-    }
-    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some(names::SURFACE_MATERIAL),
-        color_attachments: &[
-            clear(&surface.normal_roughness),
-            clear(&surface.f0_coverage),
-            clear(&surface.fallback_specular),
-        ],
-        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-            view: &targets.depth.view,
-            // Read-only: the scene depth is only tested against.
-            depth_ops: None,
-            stencil_ops: None,
-        }),
-        ..Default::default()
-    });
-    *stats += run.mesh.draw_surface_material(
-        &mut pass,
-        run.state.lighting.bind_group(),
-        &run.state.mesh,
-    )?;
-    Ok(true)
-}
-
-/// Trace and composite screen-space reflections into a distinct scene colour.
-fn run_ssr(
-    run: &mut StageRun<'_, '_>,
-    encoder: &mut wgpu::CommandEncoder,
-    io: &mut FrameIo,
-) -> Result<bool> {
-    let Some(settings) = run.ssr else {
-        return Ok(false);
-    };
-    let device = &run.gpu.device;
-    let (source, destination) = io.swap_scene(device)?;
-    let targets = io.targets.as_ref().context("no scene targets")?;
-    let surface = targets
-        .surface_material
-        .as_ref()
-        .context("surface-material targets")?;
-    run.ssr_pass.encode(
-        device,
-        &run.gpu.queue,
-        encoder,
-        run.view,
-        &settings,
-        &source,
-        &targets.depth.view,
-        surface,
-        &destination,
-    );
-    Ok(true)
-}
-
-/// Built-in work; `Ok(false)` when there was nothing to do.
-fn run_builtin(
-    run: &mut StageRun<'_, '_>,
-    name: &str,
-    encoder: &mut wgpu::CommandEncoder,
-    io: &mut FrameIo,
-    stats: &mut DrawStats,
-) -> Result<bool> {
-    match name {
-        names::HIZ_DEPTH => return run_hiz_depth(run, encoder, io),
-        names::HIZ_VISIBILITY => return run_hiz_visibility(run, encoder, io),
-        names::SURFACE_MATERIAL => return run_surface_material(run, encoder, io, stats),
-        names::SSR => return run_ssr(run, encoder, io),
-        _ => {}
-    }
-    if name == names::CLUSTERS {
-        if !run.state.lighting.dispatch {
-            return Ok(false);
-        }
-        run.lighting
-            .encode_clusters(encoder, &mut run.state.lighting);
-        return Ok(true);
-    }
-    let state = &*run.state;
-    let view_group = state.lighting.bind_group();
-    let device = &run.gpu.device;
-    let scene_index = io.scene_index;
-    let targets = io.targets.as_mut().context("no scene targets")?;
-    let scene_pass = |encoder: &'_ mut wgpu::CommandEncoder, targets: &FrameTargets, label| {
-        encoder
-            .begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some(label),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &targets.scene_color(scene_index).view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &targets.depth.view,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    }),
-                    stencil_ops: None,
-                }),
-                ..Default::default()
-            })
-            .forget_lifetime()
-    };
-    match name {
-        names::SHADOWS => {
-            let draws = &state.lighting.draws;
-            if draws.is_empty() {
-                return Ok(false);
-            }
-            let atlas = state.lighting.atlas();
-            for (layer, target) in atlas.layer_views.iter().enumerate() {
-                if !draws.iter().any(|d| d.layer == layer as u32) {
-                    continue;
-                }
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("engine shadow atlas page"),
-                    color_attachments: &[],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: target,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Load,
-                            store: wgpu::StoreOp::Store,
-                        }),
-                        stencil_ops: None,
-                    }),
-                    ..Default::default()
-                });
-                for draw in draws.iter().filter(|d| d.layer == layer as u32) {
-                    let size = draw.size as f32;
-                    pass.set_viewport(draw.x as f32, draw.y as f32, size, size, 0.0, 1.0);
-                    pass.set_scissor_rect(draw.x, draw.y, draw.size, draw.size);
-                    *stats += run.mesh.draw_shadow(
-                        &mut pass,
-                        state.lighting.shadow_group(),
-                        &state.mesh,
-                        draw.index,
-                        run.shadow_alignment,
-                    );
-                }
-            }
-            Ok(true)
-        }
-        names::NORMALS | names::MOTION => {
-            let normals = name == names::NORMALS;
-            if (normals && !run.needs.normals) || (!normals && !run.needs.motion) {
-                return Ok(false);
-            }
-            let (color, depth, depth_load) = if normals {
-                let target = targets.normals.as_ref().context("normals target")?;
-                (&target.view, &targets.depth.view, wgpu::LoadOp::Load)
-            } else {
-                let target = targets.motion.as_ref().context("motion target")?;
-                let depth = targets.motion_depth.as_ref().context("motion depth")?;
-                (&target.view, &depth.view, wgpu::LoadOp::Clear(1.0))
-            };
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some(name),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: color,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Load,
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: depth,
-                    depth_ops: Some(wgpu::Operations {
-                        load: depth_load,
-                        store: wgpu::StoreOp::Store,
-                    }),
-                    stencil_ops: None,
-                }),
-                ..Default::default()
-            });
-            *stats += run
-                .mesh
-                .draw_prepass(&mut pass, view_group, &state.mesh, normals);
-            Ok(true)
-        }
-        names::OPAQUE => {
-            let mut pass = scene_pass(encoder, targets, "engine opaque");
-            *stats += run.mesh.draw_opaque(&mut pass, view_group, &state.mesh)?;
-            Ok(true)
-        }
-        names::TRANSPARENT => {
-            let mut pass = scene_pass(encoder, targets, "engine transparent");
-            *stats += run
-                .mesh
-                .draw_transparent(&mut pass, view_group, &state.mesh);
-            Ok(true)
-        }
-        names::UPSCALE => {
-            if targets.render_size == targets.output_size {
-                io.current_hdr = Some(targets.scene_color(io.scene_index).view.clone());
-                io.source = HdrSource::Scene;
-                return Ok(false);
-            }
-            let source = targets.scene_color(io.scene_index).view.clone();
-            let destination = targets.ensure_upscaled(device).view.clone();
-            run.upscale.encode(
-                device,
-                &run.gpu.queue,
-                encoder,
-                &source,
-                &destination,
-                run.view.output_size,
-            );
-            io.current_hdr = Some(destination);
-            io.source = HdrSource::Upscaled;
-            Ok(true)
-        }
-        names::OUTPUT => {
-            let hdr = io.current_hdr.clone().context("no HDR colour to output")?;
-            let target = io.output.as_ref().context("no output target")?;
-            run.output.encode_with(
-                device,
-                &run.gpu.queue,
-                encoder,
-                &hdr,
-                &target.view,
-                target.format,
-                target.viewport,
-                run.view.linear_output,
-            )?;
-            Ok(true)
-        }
-        other => bail!("unknown built-in feature {other}"),
     }
 }
 
