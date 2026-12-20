@@ -9,7 +9,7 @@
 //! alone, so the merge never produces duplicate names.
 
 use anyhow::Result;
-use engine_core::EngineApp;
+use engine_core::{EngineApp, IntoStdError};
 use engine_physics_render::{PhysicsRenderConfig, PhysicsRenderStatusHandle};
 use engine_render_pipeline::PipelineFeatures;
 
@@ -39,7 +39,9 @@ pub fn register_default_render_features(
     features: &mut PipelineFeatures,
     physics: &PhysicsRenderConfig,
 ) -> Result<DefaultRenderFeatures> {
-    let world = engine_world_render::register_missing(features)?;
+    // engine-world-render returns `engine_core::Result`; bridge it into this anyhow code
+    // under either alias.
+    let world = engine_world_render::register_missing(features).map_err(IntoStdError::into_std)?;
     let present = features.0.names();
     let physics = if engine_physics_render::names::ALL
         .iter()
