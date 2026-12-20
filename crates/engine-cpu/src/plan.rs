@@ -143,7 +143,7 @@ pub enum Note {
         /// Physical cores in the largest domain.
         physical: usize,
     },
-    /// `auto`: fewer than 2 efficiency cores, so IO and async compute share the P set.
+    /// `auto`: fewer than 2 efficiency cores, so hybrid `auto` stays at `all` (no paced profile).
     FewEfficiencyCores,
     /// The platform has no thread affinity; only thread counts (and macOS QoS) apply.
     NoAffinity(Platform),
@@ -202,7 +202,7 @@ impl fmt::Display for Note {
                 )
             }
             Self::FewEfficiencyCores => f.write_str(
-                "fewer than 2 efficiency cores: IO and async compute share the performance set",
+                "fewer than 2 efficiency cores: auto stays unrestricted (no paced profile)",
             ),
             Self::NoAffinity(platform) => {
                 write!(
@@ -220,6 +220,41 @@ impl fmt::Display for Note {
                 )
             }
         }
+    }
+}
+
+/// What hybrid `auto` needs to switch profiles at run time (see `docs/threading.md`,
+/// Adaptive auto). The pools start in the throughput profile: unpinned, bevy sizes.
+/// The paced profile restricts compute to `performance`, IO and async compute to
+/// `efficiency`, the main thread to `paced_main_thread`, and parks compute workers
+/// down to `paced_compute` active, then `floor_compute` when background stays saturated.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AdaptivePlan {
+    /// Allowed performance cores (logical ids).
+    pub performance: CoreSet,
+    /// Allowed efficiency cores (logical ids).
+    pub efficiency: CoreSet,
+    /// Every allowed CPU: what "unrestricted" restores.
+    pub allowed: CoreSet,
+    /// Active compute workers in the paced profile (P logical CPUs - 1, at least 1).
+    pub paced_compute: usize,
+    /// Fewest active compute workers parking may leave (P physical cores - 1, at least 1).
+    pub floor_compute: usize,
+    /// Main-thread restriction in the paced profile (P set on Windows, free elsewhere).
+    pub paced_main_thread: Pin,
+}
+
+impl fmt::Display for AdaptivePlan {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "adaptive: starts throughput (unpinned); paced = compute on {}, io and async compute on {}, main thread {}, compute workers active {} then {} when background saturates",
+            self.performance,
+            self.efficiency,
+            self.paced_main_thread,
+            self.paced_compute,
+            self.floor_compute
+        )
     }
 }
 
@@ -244,6 +279,8 @@ pub struct ThreadPlan {
     pub notes: Vec<Note>,
     /// The platform the plan is for.
     pub platform: Platform,
+    /// Run-time profile switching (hybrid `auto` only); `None`: the plan is static.
+    pub adaptive: Option<AdaptivePlan>,
 }
 
 impl ThreadPlan {
@@ -262,21 +299,16 @@ impl ThreadPlan {
             seed: None,
             notes: Vec::new(),
             platform,
+            adaptive: None,
         }
     }
 
-    /// The plan when topology detection failed: the uniform rule on `logical`
-    /// logical CPUs (`available_parallelism`), nothing pinned.
+    /// The plan when topology detection failed: every pool at bevy's default
+    /// (sized from `available_parallelism`), nothing pinned, as for `all`.
     #[must_use]
-    pub fn detection_failed(
-        requested: AffinityMode,
-        logical: usize,
-        platform: Platform,
-        reason: String,
-    ) -> Self {
+    pub fn detection_failed(requested: AffinityMode, platform: Platform, reason: String) -> Self {
         let mut plan = Self::new(requested, Architecture::Uniform, platform);
         plan.notes.push(Note::DetectionFailed(reason));
-        uniform_pools(&mut plan, logical, logical);
         plan
     }
 
@@ -307,6 +339,9 @@ impl fmt::Display for ThreadPlan {
         if let Some(seed) = self.seed {
             write!(f, "; seed {seed}")?;
         }
+        if let Some(adaptive) = &self.adaptive {
+            write!(f, "; {adaptive}")?;
+        }
         Ok(())
     }
 }
@@ -315,14 +350,6 @@ impl fmt::Display for ThreadPlan {
 #[must_use]
 pub fn default_aux_threads(logical: usize) -> usize {
     ((logical as f64 * 0.25).round() as usize).clamp(1, 4)
-}
-
-/// Uniform rule: compute = physical - 1 (at least 1), unpinned; IO and async
-/// compute at bevy's default sizing, unpinned.
-pub(crate) fn uniform_pools(plan: &mut ThreadPlan, physical: usize, logical: usize) {
-    plan.compute = Some(PoolPlan::free(physical.saturating_sub(1)));
-    plan.async_compute = Some(PoolPlan::free(default_aux_threads(logical)));
-    plan.io = Some(PoolPlan::free(default_aux_threads(logical)));
 }
 
 /// Resolve `mode` on `topology`, restricted to the process's `allowed` CPUs.

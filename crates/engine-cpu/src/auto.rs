@@ -3,9 +3,7 @@
 
 use crate::{
     mode::AffinityMode,
-    plan::{
-        Architecture, Note, Pin, PoolPlan, Qos, ThreadPlan, default_aux_threads, uniform_pools,
-    },
+    plan::{AdaptivePlan, Architecture, Note, Pin, PoolPlan, Qos, ThreadPlan, default_aux_threads},
     topology::{CoreClass, CoreSet, Platform, Topology},
 };
 
@@ -77,28 +75,71 @@ pub(crate) fn resolve(topology: &Topology, allowed: &CoreSet) -> ThreadPlan {
     let mut notes = Vec::new();
     let architecture = classify(topology, allowed, &mut notes);
     let mut plan = ThreadPlan::new(AffinityMode::Auto, architecture, platform);
-    match split(topology, allowed, architecture, &mut notes) {
+    match split(topology, allowed, architecture) {
         Some((fast, slow, sizes)) => {
-            confine(&mut plan, topology, (&fast, &slow), sizes);
+            confine(&mut plan, (&fast, &slow), sizes);
             match platform {
                 Platform::Windows => plan.main_thread = Pin::Set(fast),
                 Platform::Linux => notes.push(Note::MainThreadUnrestricted),
                 Platform::MacOs | Platform::Other => {}
             }
         }
-        None => uniform_pools(&mut plan, topology.physical_cores(allowed), allowed.len()),
+        None if architecture == Architecture::Hybrid => {
+            adaptive(&mut plan, topology, allowed, &mut notes);
+        }
+        // Uniform CPUs: every pool at bevy's default and nothing pinned, exactly like
+        // `all` (user decision 2026-12-20, from the frame benchmark).
+        None => {}
     }
     plan.notes = notes;
     plan
 }
 
+/// Hybrid `auto`: bevy-default pool sizes, unpinned (the throughput profile), plus
+/// the P and E sets the adaptive controller needs for the paced profile. Without
+/// 2 efficiency cores or without thread affinity the plan stays exactly `all`.
+fn adaptive(plan: &mut ThreadPlan, topology: &Topology, allowed: &CoreSet, notes: &mut Vec<Note>) {
+    let platform = topology.platform();
+    let performance = topology.class_set(allowed, CoreClass::Performance);
+    let efficiency = topology.class_set(allowed, CoreClass::Efficiency);
+    if efficiency.len() < 2 {
+        notes.push(Note::FewEfficiencyCores);
+        return;
+    }
+    if !platform.has_affinity() {
+        return;
+    }
+    let aux = default_aux_threads(allowed.len());
+    plan.compute = Some(PoolPlan::free(allowed.len()));
+    plan.async_compute = Some(PoolPlan::free(aux));
+    plan.io = Some(PoolPlan::free(aux));
+    let paced_main_thread = match platform {
+        Platform::Windows => Pin::Set(performance.clone()),
+        _ => {
+            notes.push(Note::MainThreadUnrestricted);
+            Pin::Free
+        }
+    };
+    plan.adaptive = Some(AdaptivePlan {
+        paced_compute: performance.len().saturating_sub(1).max(1),
+        floor_compute: topology
+            .physical_cores(&performance)
+            .saturating_sub(1)
+            .max(1),
+        performance,
+        efficiency,
+        allowed: allowed.clone(),
+        paced_main_thread,
+    });
+}
+
 /// The fast set for compute, the slow set for IO and async compute, and the
-/// (IO, async compute) thread counts; `None` for the uniform rule.
+/// (IO, async compute) thread counts; `None` when no static confinement applies
+/// (uniform, and hybrid, which adapts at run time instead).
 fn split(
     topology: &Topology,
     allowed: &CoreSet,
     architecture: Architecture,
-    notes: &mut Vec<Note>,
 ) -> Option<(CoreSet, CoreSet, (usize, usize))> {
     let aux = default_aux_threads(allowed.len());
     let rest = |set: &CoreSet| {
@@ -110,34 +151,16 @@ fn split(
                 .filter(|id| !set.contains(*id)),
         )
     };
-    match architecture {
-        Architecture::Hybrid => {
-            let performance = topology.class_set(allowed, CoreClass::Performance);
-            let efficiency = topology.class_set(allowed, CoreClass::Efficiency);
-            let e_physical = topology.physical_cores(&efficiency);
-            let io = (e_physical / 2).max(1);
-            let async_compute = e_physical.saturating_sub(io).max(1);
-            let slow = if e_physical >= 2 {
-                efficiency
-            } else {
-                notes.push(Note::FewEfficiencyCores);
-                performance.clone()
-            };
-            Some((performance, slow, (io, async_compute)))
-        }
-        Architecture::AsymmetricCache { large } => {
-            let fast = domain_set(topology, allowed, large);
-            let slow = rest(&fast);
-            Some((fast, slow, (aux, aux)))
-        }
+    let fast = match architecture {
+        Architecture::Hybrid | Architecture::Uniform => return None,
+        Architecture::AsymmetricCache { large } => domain_set(topology, allowed, large),
         Architecture::SplitCache => {
             let (index, _) = largest_domain(topology, allowed);
-            let fast = domain_set(topology, allowed, index);
-            let slow = rest(&fast);
-            Some((fast, slow, (aux, aux)))
+            domain_set(topology, allowed, index)
         }
-        Architecture::Uniform => None,
-    }
+    };
+    let slow = rest(&fast);
+    Some((fast, slow, (aux, aux)))
 }
 
 /// The L3 domain with the most allowed physical cores (lowest index on a tie).
@@ -149,14 +172,14 @@ fn largest_domain(topology: &Topology, allowed: &CoreSet) -> (usize, usize) {
         .unwrap_or((0, 0))
 }
 
-/// Compute confined to `fast` (physical - 1 threads), IO and async compute to `slow`.
+/// Compute confined to `fast` (logical CPUs - 1 threads, SMT siblings included: the
+/// 2026-12-20 benchmark showed the ECS gains from them), IO and async compute to `slow`.
 fn confine(
     plan: &mut ThreadPlan,
-    topology: &Topology,
     (fast, slow): (&CoreSet, &CoreSet),
     (io, async_compute): (usize, usize),
 ) {
-    let compute = topology.physical_cores(fast).saturating_sub(1);
+    let compute = fast.len().saturating_sub(1).max(1);
     plan.compute = Some(PoolPlan::set(compute, fast, Some(Qos::Interactive)));
     plan.async_compute = Some(PoolPlan::set(async_compute, slow, Some(Qos::Utility)));
     plan.io = Some(PoolPlan::set(io, slow, Some(Qos::Utility)));

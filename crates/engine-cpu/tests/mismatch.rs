@@ -20,7 +20,7 @@ fn a_pool_built_earlier_is_kept_and_reported() {
         })
         .collect();
     let topology = Topology::new(Platform::Other, cpus, vec![1 << 20]).unwrap();
-    let plan = resolve(AffinityMode::Auto, &topology, &topology.all(), 0);
+    let plan = resolve("count(3)".parse().unwrap(), &topology, &topology.all(), 0);
     assert_eq!(plan.compute_threads(), Some(3));
 
     let report = init_task_pools(&plan);

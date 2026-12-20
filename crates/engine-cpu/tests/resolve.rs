@@ -1,8 +1,8 @@
 //! Mode resolution on recorded topologies; nothing here touches the host.
 
 use engine_cpu::{
-    AffinityMode, Architecture, CoreClass, CoreSet, LogicalCpu, Note, Pin, Platform, PoolPlan,
-    ThreadPlan, Topology, resolve,
+    AdaptivePlan, AffinityMode, Architecture, CoreClass, CoreSet, LogicalCpu, Note, Pin, Platform,
+    PoolPlan, ThreadPlan, Topology, resolve,
 };
 use std::num::NonZeroUsize;
 
@@ -97,22 +97,48 @@ fn cores_of(pool: &Option<PoolPlan>) -> Vec<usize> {
 }
 
 #[test]
-fn hybrid_auto_confines_compute_to_p_and_aux_to_e() {
+fn hybrid_auto_starts_unpinned_at_bevy_sizes_and_plans_the_paced_profile() {
     let topology = hybrid_8p16e(Platform::Windows);
     let plan = plan(AffinityMode::Auto, &topology);
     assert_eq!(plan.architecture, Architecture::Hybrid);
-    assert_eq!(threads(&plan.compute), 7);
-    assert!(all_set(&plan.compute, &set(0..16)));
-    assert_eq!((threads(&plan.io), threads(&plan.async_compute)), (8, 8));
-    assert!(all_set(&plan.io, &set(16..32)) && all_set(&plan.async_compute, &set(16..32)));
-    assert_eq!(plan.main_thread, Pin::Set(set(0..16)));
+    assert_eq!(threads(&plan.compute), 32);
+    assert_eq!((threads(&plan.io), threads(&plan.async_compute)), (4, 4));
+    assert!(all_free(&plan.compute) && all_free(&plan.io) && all_free(&plan.async_compute));
+    assert_eq!(plan.main_thread, Pin::Free);
+    assert_eq!(
+        plan.adaptive,
+        Some(AdaptivePlan {
+            performance: set(0..16),
+            efficiency: set(16..32),
+            allowed: set(0..32),
+            paced_compute: 15,
+            floor_compute: 7,
+            paced_main_thread: Pin::Set(set(0..16)),
+        })
+    );
+    assert!(plan.to_string().contains("adaptive: starts throughput"));
 }
 
 #[test]
 fn hybrid_auto_on_linux_leaves_the_main_thread_free() {
     let plan = plan(AffinityMode::Auto, &hybrid_8p16e(Platform::Linux));
     assert_eq!(plan.main_thread, Pin::Free);
+    assert_eq!(plan.adaptive.unwrap().paced_main_thread, Pin::Free);
     assert!(plan.notes.contains(&Note::MainThreadUnrestricted));
+}
+
+#[test]
+fn explicit_modes_are_never_adaptive() {
+    let topology = hybrid_8p16e(Platform::Windows);
+    for mode in [
+        AffinityMode::All,
+        AffinityMode::Performance,
+        AffinityMode::Efficiency,
+        AffinityMode::Physical,
+        count(4),
+    ] {
+        assert!(plan(mode, &topology).adaptive.is_none(), "{mode}");
+    }
 }
 
 #[test]
@@ -156,9 +182,8 @@ fn homogeneous_smt() {
     let topology = topology(Platform::Linux, &[cores(8, 2, P, Some(0))], &[32 * MIB]);
     let auto = plan(AffinityMode::Auto, &topology);
     assert_eq!(auto.architecture, Architecture::Uniform);
-    assert_eq!(threads(&auto.compute), 7);
-    assert!(all_free(&auto.compute) && all_free(&auto.io));
-    assert_eq!((threads(&auto.io), threads(&auto.async_compute)), (4, 4));
+    assert!(auto.compute.is_none() && auto.io.is_none() && auto.async_compute.is_none());
+    assert!(auto.adaptive.is_none());
     let performance = plan(AffinityMode::Performance, &topology);
     assert!(performance.compute.is_none());
     assert!(performance.notes.contains(&Note::SingleCoreClass));
@@ -175,7 +200,7 @@ fn homogeneous_smt() {
 #[test]
 fn no_smt() {
     let topology = topology(Platform::Windows, &[cores(6, 1, P, Some(0))], &[16 * MIB]);
-    assert_eq!(threads(&plan(AffinityMode::Auto, &topology).compute), 5);
+    assert!(plan(AffinityMode::Auto, &topology).compute.is_none());
     assert_eq!(
         cores_of(&plan(AffinityMode::Physical, &topology).compute),
         (0..6).collect::<Vec<_>>()
@@ -192,7 +217,7 @@ fn more_than_64_logical_cpus() {
     );
     let auto = plan(AffinityMode::Auto, &topology);
     assert_eq!(auto.architecture, Architecture::SplitCache);
-    assert_eq!(threads(&auto.compute), 47);
+    assert_eq!(threads(&auto.compute), 95);
     assert!(all_set(&auto.compute, &set(0..96)));
     assert!(all_set(&auto.io, &set(96..192)));
     let clamped = plan(count(200), &topology);
@@ -242,14 +267,7 @@ fn single_core() {
 fn two_cores_without_smt() {
     let topology = topology(Platform::Windows, &[cores(2, 1, P, Some(0))], &[4 * MIB]);
     let auto = plan(AffinityMode::Auto, &topology);
-    assert_eq!(
-        (
-            threads(&auto.compute),
-            threads(&auto.io),
-            threads(&auto.async_compute)
-        ),
-        (1, 1, 1)
-    );
+    assert!(auto.compute.is_none() && auto.io.is_none() && auto.async_compute.is_none());
 }
 
 #[test]
@@ -262,8 +280,7 @@ fn lakefield_1p4e_is_treated_as_uniform() {
     let auto = plan(AffinityMode::Auto, &topology);
     assert_eq!(auto.architecture, Architecture::Uniform);
     assert!(auto.notes.contains(&Note::SmallFastCluster { physical: 1 }));
-    assert_eq!(threads(&auto.compute), 4);
-    assert!(all_free(&auto.compute));
+    assert!(auto.compute.is_none() && auto.adaptive.is_none());
     assert_eq!(auto.main_thread, Pin::Free);
     assert_eq!(
         threads(&plan(AffinityMode::Performance, &topology).compute),
@@ -287,7 +304,7 @@ fn amd_x3d_dual_ccd_uses_the_large_cache_domain() {
         auto.architecture,
         Architecture::AsymmetricCache { large: 0 }
     );
-    assert_eq!(threads(&auto.compute), 7);
+    assert_eq!(threads(&auto.compute), 15);
     assert!(all_set(&auto.compute, &set(0..16)));
     assert!(all_set(&auto.io, &set(16..32)) && all_set(&auto.async_compute, &set(16..32)));
     assert_eq!((threads(&auto.io), threads(&auto.async_compute)), (4, 4));
@@ -318,7 +335,7 @@ fn ordinary_dual_ccd_confines_compute_to_one_domain() {
     );
     let auto = plan(AffinityMode::Auto, &topology);
     assert_eq!(auto.architecture, Architecture::SplitCache);
-    assert_eq!(threads(&auto.compute), 7);
+    assert_eq!(threads(&auto.compute), 15);
     assert!(all_set(&auto.compute, &set(0..16)));
     assert!(all_set(&auto.io, &set(16..32)));
 }
@@ -349,8 +366,7 @@ fn two_small_equal_domains_use_the_whole_machine() {
         auto.notes
             .contains(&Note::SmallCacheDomains { physical: 4 })
     );
-    assert_eq!(threads(&auto.compute), 7);
-    assert!(all_free(&auto.compute) && all_free(&auto.io) && all_free(&auto.async_compute));
+    assert!(auto.compute.is_none() && auto.io.is_none() && auto.async_compute.is_none());
 }
 
 #[test]
@@ -358,7 +374,7 @@ fn vm_without_l3_data_is_uniform() {
     let topology = topology(Platform::Linux, &[cores(8, 1, P, None)], &[]);
     let auto = plan(AffinityMode::Auto, &topology);
     assert_eq!(auto.architecture, Architecture::Uniform);
-    assert_eq!(threads(&auto.compute), 7);
+    assert!(auto.compute.is_none());
 }
 
 #[test]
@@ -371,11 +387,11 @@ fn unknown_l3_sizes_fall_back_to_uniform() {
     let auto = plan(AffinityMode::Auto, &topology);
     assert_eq!(auto.architecture, Architecture::Uniform);
     assert!(auto.notes.contains(&Note::L3SizesUnknown));
-    assert_eq!(threads(&auto.compute), 15);
+    assert!(auto.compute.is_none());
 }
 
 #[test]
-fn apple_4p4e_sizes_pools_without_affinity() {
+fn apple_4p4e_without_affinity_is_all() {
     let topology = topology(
         Platform::MacOs,
         &[cores(4, 1, P, None), cores(4, 1, E, None)],
@@ -383,14 +399,14 @@ fn apple_4p4e_sizes_pools_without_affinity() {
     );
     let auto = plan(AffinityMode::Auto, &topology);
     assert_eq!(auto.architecture, Architecture::Hybrid);
-    assert_eq!(threads(&auto.compute), 3);
-    assert_eq!((threads(&auto.io), threads(&auto.async_compute)), (2, 2));
+    // No affinity to switch: `auto` is `all` (QoS needs a pinned plan to apply).
+    assert!(auto.compute.is_none() && auto.adaptive.is_none());
     assert_eq!(auto.main_thread, Pin::Free);
     assert!(auto.notes.contains(&Note::NoAffinity(Platform::MacOs)));
 }
 
 #[test]
-fn hybrid_with_one_e_core_shares_the_p_set() {
+fn hybrid_with_one_e_core_stays_unrestricted() {
     let topology = topology(
         Platform::Windows,
         &[cores(4, 2, P, Some(0)), cores(1, 1, E, Some(0))],
@@ -398,8 +414,7 @@ fn hybrid_with_one_e_core_shares_the_p_set() {
     );
     let auto = plan(AffinityMode::Auto, &topology);
     assert!(auto.notes.contains(&Note::FewEfficiencyCores));
-    assert!(all_set(&auto.io, &set(0..8)));
-    assert_eq!((threads(&auto.io), threads(&auto.async_compute)), (1, 1));
+    assert!(auto.compute.is_none() && auto.io.is_none() && auto.adaptive.is_none());
 }
 
 #[test]
@@ -409,11 +424,13 @@ fn allowed_set_restricts_and_an_empty_one_falls_back() {
     let performance = resolve(AffinityMode::Performance, &topology, &set(16..32), 1);
     assert!(performance.compute.is_none());
     assert!(performance.notes.contains(&Note::NoPerformanceCores));
+    // E cores only: one core class, so `auto` is `all`.
     let auto = resolve(AffinityMode::Auto, &topology, &set(16..32), 1);
-    assert_eq!(threads(&auto.compute), 15);
+    assert_eq!(auto.architecture, Architecture::Uniform);
+    assert!(auto.compute.is_none());
     let empty = resolve(AffinityMode::Auto, &topology, &set(100..104), 1);
     assert!(empty.notes.contains(&Note::AllowedSetEmpty));
-    assert_eq!(threads(&empty.compute), 7);
+    assert_eq!(threads(&empty.compute), 32);
 }
 
 #[test]

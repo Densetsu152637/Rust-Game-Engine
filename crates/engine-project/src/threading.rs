@@ -153,7 +153,7 @@ mod tests {
 
     #[test]
     fn start_up_thread_count_per_mode() {
-        assert_eq!(compute_threads(AffinityMode::Auto, None), Some(7));
+        assert_eq!(compute_threads(AffinityMode::Auto, None), Some(32));
         assert_eq!(compute_threads(AffinityMode::All, None), None);
         assert_eq!(compute_threads(AffinityMode::Performance, None), Some(16));
         assert_eq!(compute_threads(AffinityMode::Efficiency, None), Some(16));

@@ -24,7 +24,9 @@ pub use pin::{
     Mechanism, PinError, apply_pin, apply_qos, current_thread_affinity, current_thread_cpu_sets,
     pin_current_thread, restrict_current_thread, restrict_current_thread_hard,
 };
-pub use plan::{Architecture, Note, Pin, PoolPlan, Qos, ThreadPlan, default_aux_threads, resolve};
+pub use plan::{
+    AdaptivePlan, Architecture, Note, Pin, PoolPlan, Qos, ThreadPlan, default_aux_threads, resolve,
+};
 pub use pools::{PoolReport, init_task_pools, pool_mismatch};
 pub use topology::{CoreClass, CoreSet, LogicalCpu, Platform, Topology, TopologyError};
 
@@ -47,10 +49,7 @@ pub fn start_up(mode: AffinityMode) -> StartupReport {
             let allowed = process_allowed_set(&topology);
             resolve(mode, &topology, &allowed, rng::clock_seed())
         }
-        Err(error) => {
-            let logical = std::thread::available_parallelism().map_or(1, usize::from);
-            ThreadPlan::detection_failed(mode, logical, Platform::host(), error.to_string())
-        }
+        Err(error) => ThreadPlan::detection_failed(mode, Platform::host(), error.to_string()),
     };
     tracing::info!("{plan}");
     for note in &plan.notes {
