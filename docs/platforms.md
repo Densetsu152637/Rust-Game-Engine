@@ -17,8 +17,8 @@ cross-compilation target or enable a missing host. Names are `windows`, `linux`,
 | Target | Implemented host paths | Validation boundary |
 | --- | --- | --- |
 | Windows | Native window/GPU, audio, gamepad, directory packaging, CPU profiling | Windows CI; real devices require separate tests |
-| Linux | Native window/GPU, ALSA audio, gamepad, directory packaging, CPU profiling | Linux CI; system development packages required |
-| macOS | Native window/GPU, audio, gamepad, directory and `.app` bundle packaging, CPU profiling | Native macOS CI; hosted tests and interactive hardware remain separate evidence |
+| Linux | Native window/GPU, ALSA audio, gamepad, directory packaging, CPU profiling | Linux CI (build, workspace tests, AppImage smoke test); system development packages required; interactive hardware is not verified |
+| macOS | Native window/GPU, audio, gamepad, directory and `.app` bundle packaging, CPU profiling | Native macOS CI (build, workspace tests, `.app` bundle smoke test); interactive hardware is not verified; Developer ID signing and notarisation are not done |
 | WebAssembly | Compile check of core, ECS, backend-neutral render and platform libraries | No browser game host, browser input/audio bridge, or web package |
 | Android / iOS | No complete application host | Lifecycle, device services, platform SDK build and store packaging missing |
 | Console / other | No implemented host | Requires platform access/SDK and host integration; no console support claim |
@@ -96,5 +96,7 @@ Compilation does not establish a runnable browser host. Rust's minimal
 [WebAssembly target](https://doc.rust-lang.org/rustc/platform-support/wasm32-unknown-unknown.html)
 does not provide ordinary OS filesystem/thread services. GPU, audio device and
 interactive window tests remain explicitly ignored in ordinary CI; see
-[testing.md](testing.md). Hosted macOS/Linux execution, caching and permissions
-must be verified on the respective runners, not inferred from a Windows build.
+[testing.md](testing.md). Linux and macOS builds and workspace tests are verified on their own
+runners (main CI run 42558066575, all jobs passed), not inferred from a Windows build.
+Interactive execution (window, GPU, audio device) on real
+Linux and macOS hardware remains unverified.

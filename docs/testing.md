@@ -144,9 +144,10 @@ path, not all drivers/backends or portable-editor physical interaction. The base
 [CI run for `dbfef40`](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/40060400676)
 passed Linux workspace tests. macOS compiled but failed 125 persistence tests
 because its system `/var` alias was rejected. The fix resolves only verified
-macOS system aliases and has explicit save/settings regression coverage; a new
-hosted run is required to validate it on macOS. Interactive Linux/macOS runs remain
-unverified here. Record the revision,
+macOS system aliases and has explicit save/settings regression coverage; main
+[CI run 42558066575](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/42558066575)
+(`69903367912e`) passed the Linux and macOS workspace tests. Interactive Linux/macOS
+runs remain unverified here. Record the revision,
 device/backend, command and result for new platform checks rather than treating
 the existence of a CI job as a passed run.
 

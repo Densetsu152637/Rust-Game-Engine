@@ -5,6 +5,39 @@ rustc 1.99.1 msvc, with other agents building at the same time (3 to 8 rustc and
 2 to 6 link processes were running during most runs, so absolute numbers are noisy
 and only the large differences are meaningful). Raw logs were kept outside the repo.
 
+## Prerequisites per OS
+
+All three need the Rust toolchain pinned in `rust-toolchain.toml` (installed with
+rustup). The commands below are the ones CI runs; the job names are from main CI run
+42558066575 (`.github/workflows/ci.yml`), where every job passed.
+
+- Windows: the MSVC C++ build tools and Git for Windows Bash (CI jobs "Format and
+  Clippy (Windows)" and "Workspace tests (Windows)", which run on the
+  `windows-2025-vs2026` image).
+- Linux (Debian/Ubuntu): install the system packages with the command from the
+  "Install system packages" step of the "Workspace tests (Linux)" job
+  (`ubuntu-24.04`), then build and test:
+
+  ```text
+  sudo apt-get update
+  sudo apt-get install --no-install-recommends -y \
+    pkg-config libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev \
+    libx11-dev libxcursor-dev libxi-dev libxrandr-dev libxcb1-dev
+  cargo test --workspace --locked --no-fail-fast
+  ```
+
+  The AppImage job additionally installs `desktop-file-utils`.
+- macOS: the Xcode command-line developer tools. The "Workspace tests (macOS)" job
+  (`macos-26` runner image) runs `cargo test --workspace --locked --no-fail-fast`
+  with only the toolchain installed by `scripts/ci/install-toolchain.sh` and the
+  runner's preinstalled developer tools; no Homebrew packages are installed. The
+  `xcode-select --install` command itself is not run in CI, so it is not verified
+  here. A universal `.app` also needs both Apple Rust targets (the "Install both
+  Apple Rust targets" step of the "App bundle (macOS)" job).
+
+CI verifies builds and tests on all three. It does not verify interactive execution
+(window, GPU, audio device) on real Linux or macOS hardware.
+
 ## Settings kept in the repo
 
 - `Cargo.toml`: `[profile.dev] debug = "line-tables-only"` and
