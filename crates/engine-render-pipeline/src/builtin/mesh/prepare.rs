@@ -27,6 +27,24 @@ use std::collections::{HashMap, HashSet};
 /// texture set.
 type DrawKey = (u64, u64, bool, TextureKey);
 
+/// Frame-wide program variant: the material path (legacy or indirect) and
+/// whether surface pipelines are needed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ProgramVariant {
+    /// Indirect (native) material layout instead of the legacy one.
+    indirect: bool,
+    /// Compile surface pipelines for built-in materials too.
+    surface: bool,
+}
+
+impl ProgramVariant {
+    /// Program cache slot of this variant's non-lightmapped programs: 0 for
+    /// legacy, 1 for indirect (slot 2 holds lightmapped programs).
+    fn prune_slot(self) -> usize {
+        usize::from(self.indirect)
+    }
+}
+
 /// The frame's distinct materials in first-use order.
 struct MaterialTable {
     /// Material uniform arena, one `arena.stride` slot per material.
@@ -95,7 +113,11 @@ impl MeshRenderer {
         let indirect_enabled = indirect.is_some();
         let arena = MaterialArena::new(self.uniform_alignment, indirect_enabled);
         let sources = validate_meshes(meshes, indirect)?;
-        let programs = self.compile_programs(gpu, meshes, &sources, indirect_enabled, surface)?;
+        let variant = ProgramVariant {
+            indirect: indirect_enabled,
+            surface,
+        };
+        let programs = self.compile_programs(gpu, meshes, &sources, variant)?;
         let order = draw_order(meshes, camera);
         let MaterialTable {
             bytes: material_bytes,
@@ -194,13 +216,11 @@ impl MeshRenderer {
         gpu: &GpuContext,
         meshes: &[SceneMesh<'_>],
         sources: &HashSet<&str>,
-        indirect_enabled: bool,
-        surface: bool,
+        variant: ProgramVariant,
     ) -> Result<Vec<u64>> {
         // Prune only the current variant: alternating native/legacy views must
         // not evict one another's compiled material pipelines every frame.
-        self.programs[indirect_enabled as usize]
-            .retain(|source, _| sources.contains(source.as_str()));
+        self.programs[variant.prune_slot()].retain(|source, _| sources.contains(source.as_str()));
         if !meshes.iter().any(|mesh| mesh.lightmap.is_some()) {
             self.programs[2].clear();
         }
@@ -210,9 +230,9 @@ impl MeshRenderer {
                 self.program(
                     gpu,
                     mesh.shader,
-                    indirect_enabled,
+                    variant.indirect,
                     mesh.lightmap.is_some(),
-                    surface,
+                    variant.surface,
                 )
                 .with_context(|| format!("material of mesh {}", mesh.id))?,
             );
@@ -585,6 +605,27 @@ fn select_occluders(
             state.occluders.push((mesh.mesh.clone(), instance as u32));
             // A certified depth writer must not query against itself.
             state.queries[instance] = VisibilityQuery::new([0; 4], 0.0, true);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ProgramVariant;
+
+    #[test]
+    fn prune_slot_follows_material_path_not_surface() {
+        for surface in [false, true] {
+            let legacy = ProgramVariant {
+                indirect: false,
+                surface,
+            };
+            let indirect = ProgramVariant {
+                indirect: true,
+                surface,
+            };
+            assert_eq!(legacy.prune_slot(), 0);
+            assert_eq!(indirect.prune_slot(), 1);
         }
     }
 }
