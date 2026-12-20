@@ -127,14 +127,14 @@ Each goal is true or false; the named check decides it.
 | std-simulation | pending | std-foundations | unassigned | `crates/engine-{physics,xpbd,fluids,destruction,navigation,ai,gameplay,animation,pcg,terrain,foliage,water,tilemap,mesh-lod,ml,sequencer,script}` |
 | std-audio | pending | std-foundations, acoustics-sweep | unassigned | `crates/engine-{audio,acoustics,acoustics-gpu,voice-audio,video}` |
 | std-network-platform | pending | std-foundations | unassigned | `crates/engine-{network,net-nat,net-predict,net-quic,net-replication,net-voice,online,steam,locale,text,assets,streaming,xr,dlss}` |
-| std-errors-contract | pending | platform-closeout, std-foundations, std-render, std-desktop-tooling, std-simulation, std-audio, std-network-platform, std-project-split | unassigned | `crates/engine-core/` (alias, re-export, `typed-result` feature, expand bridge), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample) |
+| std-errors-contract | pending | platform-closeout, std-foundations, std-render, std-desktop-tooling, std-simulation, std-audio, std-network-platform, std-project-split, render-pipelining | unassigned | `crates/engine-core/` (alias, re-export, `typed-result` feature, expand bridge), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample) |
 | std-perf | pending | std-render, std-project-split | unassigned | `benches/` in `crates/engine-render-pipeline` and in the crate that holds runtime extraction after the split; `Cargo.toml` `[profile.release]` |
 | platform-closeout | pending | steam-packaging, packaging-release | unassigned | `README.md`, `docs/platforms.md`, `docs/building.md`, `docs/steam.md` |
 | macos-signing | blocked (no Apple Developer ID account or signing secrets) | platform-closeout | user (account), then unassigned | `.github/workflows/release.yml`, `crates/engine-tooling/src/packaging/macos.rs`, `docs/desktop-packaging.md`, `docs/steam.md` |
 | hw-verification | pending | pending-gate, steam-input-workshop | user (devices), root records | `docs/hardware-verification.md` (new) |
 | editor-open-project | pending | std-desktop-tooling, std-project-split | unassigned (optional) | `crates/engine-editor/src/portable/`, `crates/engine-editor/src/lib.rs`, `crates/engine-editor/Cargo.toml`, `crates/engine-tooling/src/cli/editor.rs`, the user-data accessor in the project crate (`persistence`), `Cargo.toml` `[workspace.dependencies]` (`rfd`), `docs/editor.md`, `docs/portable-editor.md`, `docs/commands.md` |
 | thread-affinity | in progress | pending-gate | Claude root (implementer leaf) | new crate `crates/engine-cpu/` (topology, pinning, pool setup), `Cargo.toml` (members, `[workspace.dependencies]`), the pool set-up in the runtime construction under `crates/engine-project/src/runtime/` (the one choke point every host passes through), the `threads` field in the project manifest schema and in the player settings under `crates/engine-project/src/persistence/`, added lines in `[workspace.dependencies]` (`bevy_tasks`; a shared section, merged like `Cargo.lock`), `docs/threading.md` (new), `docs/coding-standards.md` (unsafe crate list, if a new FFI crate is needed) |
-| render-pipelining | pending | std-foundations, std-render, std-desktop-tooling, std-project-split, thread-affinity, std-errors-contract | unassigned (user priority) | `crates/engine-core/src/app.rs` (tick lifecycle, render-world hand-off), `crates/engine-project/src/runtime/` (`retained.rs` `ExtractionDelta` consumer), `crates/engine-desktop/src/runner.rs`, `crates/engine-desktop/src/renderer/`, `crates/engine-desktop/src/pacing.rs`, `crates/engine-desktop/src/interpolation.rs`, `crates/engine-desktop/src/dlss.rs` (frame-generation hand-off), `crates/engine-cpu/` (render-thread placement), `docs/architecture.md`, `docs/rendering-architecture.md`, `docs/profiling.md`, `docs/threading.md` |
+| render-pipelining | pending | std-foundations, std-render, std-desktop-tooling, std-project-split, thread-affinity | unassigned (user priority) | `crates/engine-core/src/app.rs` (tick lifecycle, render-world hand-off), `crates/engine-project/src/runtime/` (`retained.rs` `ExtractionDelta` consumer), `crates/engine-desktop/src/runner.rs`, `crates/engine-desktop/src/renderer/`, `crates/engine-desktop/src/pacing.rs`, `crates/engine-desktop/src/interpolation.rs`, `crates/engine-desktop/src/dlss.rs` (frame-generation hand-off), `crates/engine-cpu/` (render-thread placement), `docs/architecture.md`, `docs/rendering-architecture.md`, `docs/profiling.md`, `docs/threading.md` |
 | video-sprite-streams | pending | platform-services, std-project-split, std-render, std-audio | unassigned (coarse) | area: project video adapter, 2D sprite extraction, `crates/engine-video`, `docs/video.md` |
 | dlss-completion | pending | render-round2, std-render, std-desktop-tooling, std-network-platform, render-pipelining | unassigned (coarse) | area: `crates/engine-dlss`, `crates/engine-desktop/src/renderer/`, `crates/engine-render-rt` |
 | dlss5-neural | blocked (no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24) | dlss-completion | user (access) | area: `crates/engine-dlss` |
@@ -976,20 +976,24 @@ test is refactored with the crate.
   host check; fall back to `pipelined: false` there if it fails). In `auto` thread
   affinity the render thread joins the compute core set and is excluded from the
   worker count. The runner reports the overlapped timings.
-- Edge notes: `std-foundations` and `std-errors-contract` own `engine-core` (tick
-  lifecycle, `app.rs` result types; the contract settles them first); `std-render` the
+- Edge notes: `std-foundations` owns `engine-core` (tick lifecycle); `std-render` the
   render crates; `std-desktop-tooling` the desktop runner and renderer;
   `std-project-split` the runtime's retained extraction; `thread-affinity` supplies
   `engine-cpu` placement and pool sizing. `dlss-completion` and
   `render-effects-followups` wait for this node: they write the same renderer and build
-  frame generation and pacing on the present thread decided here.
+  frame generation and pacing on the present thread decided here. `std-errors-contract`
+  also writes `engine-core` (`app.rs`) and runs after this node: the contract is a
+  mechanical sweep that rebases over the new code, which already compiles under both
+  result aliases (user priority keeps this node off the end of the standards work).
 - Acceptance checks: a baseline first, on a named reference scene (the
   `programmable-world` example at a fixed window size), with `pipelined: false`:
   runner-level timings per presented frame (fixed ticks, scene extraction,
   `present_scene` CPU time, GPU time, frame time) recorded in this node; with
   pipelining on, the same scene shows frame time at most max(ticks, presentation) plus
-  the sync wait plus 10%, recorded; a determinism test runs the runner headless with
-  pipelining on and off and compares the simulation state hash after N ticks;
+  the sync wait plus 10%, recorded; a determinism test drives the redraw path against
+  an offscreen presenter (`OffscreenTarget`) or a mock presenter for N redraws with
+  pipelining on and off and compares the simulation state hash; the engine-core changes
+  pass `scripts/ci/check-typed-result.sh`;
   `engine-core/tests/determinism.rs` still passes; a `compile_fail` doctest (or
   `trybuild` test, dev-dependency named in the node outcome) proves a render system
   cannot reach the simulation world; stop requests and render errors propagate within
@@ -1105,7 +1109,7 @@ Derived from the node table; the table wins on any difference.
 
 ```mermaid
 graph TD
-  std-errors-contract --> render-pipelining
+  render-pipelining --> std-errors-contract
   render-pipelining --> dlss-completion
   render-pipelining --> render-effects-followups
   std-foundations --> render-pipelining
