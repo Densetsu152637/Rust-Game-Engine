@@ -3,6 +3,8 @@ name = "engine-log"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 description = "tracing-based logging for the engine: stderr output, env filtering and queryable in-memory history"
 
 [dependencies]

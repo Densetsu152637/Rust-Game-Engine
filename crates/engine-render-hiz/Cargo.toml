@@ -3,6 +3,8 @@ name = "engine-render-hiz"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 description = "Conservative native depth pyramid and bounded GPU visibility queries."
 
 [dependencies]

@@ -22,10 +22,7 @@ use engine_network::rustls::{
     self, CertificateError, ClientConfig, DigitallySignedStruct, Error as TlsError,
     SignatureScheme,
     client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
-    crypto::{
-        WebPkiSupportedAlgorithms, ring::default_provider, verify_tls12_signature,
-        verify_tls13_signature,
-    },
+    crypto::{WebPkiSupportedAlgorithms, verify_tls12_signature, verify_tls13_signature},
     pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime},
 };
 use std::sync::Arc;
@@ -43,7 +40,7 @@ impl HostCertPin {
     pub fn new(fingerprint: CertFingerprint) -> Self {
         Self {
             fingerprint,
-            algorithms: default_provider().signature_verification_algorithms,
+            algorithms: engine_network::tls::ring_provider().signature_verification_algorithms,
         }
     }
 }
@@ -95,7 +92,7 @@ pub fn pinned_client_config(
     chain: Vec<CertificateDer<'static>>,
     key: PrivateKeyDer<'static>,
 ) -> Result<Arc<ClientConfig>, OnlineError> {
-    ClientConfig::builder_with_provider(Arc::new(default_provider()))
+    ClientConfig::builder_with_provider(Arc::new(engine_network::tls::ring_provider()))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|_| OnlineError::Invalid("TLS 1.3 unavailable"))?
         .dangerous()

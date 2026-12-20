@@ -1,9 +1,10 @@
 [package]
 name = "engine-render-rt"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-license = "MIT"
+license.workspace = true
+publish.workspace = true
 description = "Hardware ray-tracing core for the renderer: ray-query capability probing, self-test-gated tiers, BLAS/TLAS management, a WGSL ray-query library and reference RT kernels"
 
 [dependencies]

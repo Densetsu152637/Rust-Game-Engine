@@ -345,6 +345,13 @@ jobs:
       - name: cargo check (facade Steam feature)
         if: ${{ !cancelled() }}
         run: cargo check -p engine --features steam --locked
+      # Every optional feature at once (steam, online, dlss, deterministic physics,
+      # test-support, text scripting), including engine-voice-audio, whose opus build
+      # needs cmake (preinstalled on ubuntu-24.04). Without NGX_SDK_DIR the dlss
+      # build script compiles the stub, so no NVIDIA SDK is needed.
+      - name: cargo clippy (all features)
+        if: ${{ !cancelled() }}
+        run: cargo clippy --workspace --all-targets --all-features --locked --keep-going -- -D warnings
       # A default build must not contain steamworks (see the Windows lint job).
       - name: Default features exclude steamworks
         if: ${{ !cancelled() }}
@@ -583,3 +590,27 @@ jobs:
       # A compile check is not a browser host or a runnable WebAssembly game.
       - name: Check portable library boundaries
         run: cargo check --locked --target wasm32-unknown-unknown -p engine-core -p engine-ecs -p engine-render -p engine-platform
+
+  # Dependency advisories (RustSec), licences, bans and sources, configured in
+  # deny.toml. Advisories change without any commit here, so a new advisory can
+  # fail this job on an unchanged tree: update the dependency, or add a reasoned
+  # ignore to deny.toml.
+  supply-chain:
+    name: Supply chain (cargo-deny)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: bash scripts/ci/install-toolchain.sh
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: supply-chain
+          cache-bin: "true"
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install cargo-deny
+        run: cargo deny --version 2>/dev/null | grep -qx "cargo-deny 0.20.2" || cargo install --locked --force cargo-deny --version 0.20.2
+      - name: cargo deny check
+        run: cargo deny --locked check
