@@ -1,8 +1,8 @@
 # Engine roadmap
 
-Revision: 2026-12-20, node-per-PR migration (doctrine 0.12), plan PR #23 (branch
-`refactor/std-foundations`), against `origin/main` `92ad295` (contains PRs #15-#19, #21,
-#22 and #24).
+Revision: 2026-12-21, status sync and `std-project-split` refinement (branch
+`docs/roadmap-sync-1`), against `origin/main` `790480f` (contains PRs #15-#30).
+Previous revision: 2026-12-20, node-per-PR migration (doctrine 0.12), plan PR #23.
 Plan owner: Claude root (single writer). This document replaced
 `docs/pending-features-plan.md`, `docs/platform-and-steam-plan.md`,
 `docs/advanced-engine-plan.md` and `docs/engine-expansion-plan.md`; their full text is in
@@ -195,13 +195,45 @@ blocked (reason) | owner-deferred`.
 
 | ID | Status | Depends on | Owner | Paths | PR |
 | --- | --- | --- | --- | --- | --- |
-| std-foundations-leaves | in review | std-errors-core | Claude root (implementer leaf) | `crates/engine-ecs/`, `crates/engine-log/`, `crates/engine-platform/`, `crates/engine-editor-settings/` | #25 |
-| std-foundations-graph | in review | std-errors-core | Claude root (implementer leaf) | `crates/engine-graph/`, `crates/engine-material-graph/`, `crates/engine-editor-graph/`, `crates/engine-ai/src/blackboard.rs` (one `_` arm in `BbValue::from_json` only), `docs/ai-graphs.md` (graph-kind notes), `docs/editor-graph.md` | #26 |
-| std-foundations-core | in review | std-errors-core | Claude root (implementer leaf) | `crates/engine-core/`, `crates/engine/` (`src/lib.rs` deny marker and doctest), `docs/coding-standards.md` (crate procedure section; only this node edits that section) | #27 |
-| std-project-split-decision | pending | std-errors-core, thread-affinity | unassigned (architect) | `docs/decisions/` (new decision record), `docs/architecture.md` (Layers table: crate layout) |  |
-| std-project-split | blocked (unrefined: replace with area PR nodes when std-project-split-decision merges) | std-project-split-decision, std-foundations-core, std-foundations-graph, acoustics-cathedral, thread-affinity | unassigned (lead; unrefined placeholder) | `crates/engine-project/`, new split crates, `Cargo.toml` `[workspace] members` |  |
-| std-render-pipeline-errors | pending | std-foundations-core | unassigned | `crates/engine-render-pipeline/` (`Cargo.toml`, new `src/error.rs`, `anyhow` call sites across `src/`) | |
-| std-render-pipeline-frame | pending | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/pipeline.rs` (view path: `render_view_with_visibility` and its helpers) and new `src/pipeline/view*.rs`, options structs in `src/pipeline.rs` and `src/feature.rs` |  |
+| std-project-split-seams-paths | pending | std-project-split-decision, std-foundations-core, std-foundations-graph, acoustics-cathedral, thread-affinity | unassigned | `crates/engine-project/tests/public_paths.rs` (new, compile-only test of every downstream item path, decision phase 2) | |
+| std-project-split-seams-kernel | pending | std-project-split-seams-paths | unassigned | `crates/engine-project/src/runtime/{resources,scene,render,scripts,mod}.rs`, new kernel-only `crates/engine-project/src/runtime/{spawn,frame,script_registry}.rs`, `crates/engine-project/src/runtime/scheduled.rs` (new), `crates/engine-project/src/runtime/host.rs` (new), `crates/engine-project/src/scheduled_events.rs`, `crates/engine-project/src/world/coordinates/mod.rs`, `crates/engine-project/src/simulation/navigation.rs` (its import), `crates/engine-project/src/services.rs`, `crates/engine-project/src/networking/mod.rs`, `crates/engine-project/src/networking/settings.rs`, `crates/engine-project/src/transforms.rs`, `crates/engine-project/src/input/`, `crates/engine-project/src/events.rs`, kernel `use` lines in area files, `scripts/ci/check-project-layers.sh` (new), one step in `.github/workflows/ci.yml` | |
+| std-project-split-seams-docs-world | pending | std-project-split-seams-kernel | unassigned | document halves of `crates/engine-project/src/{world,simulation,networking}/` and `crates/engine-project/src/acoustics.rs`; callers in `crates/engine-project/src/schema/project.rs`, `src/catalog.rs`, `src/graphs.rs`, `src/document.rs`; `scripts/ci/check-project-layers.sh` | |
+| std-project-split-seams-docs-ui | pending | std-project-split-seams-docs-world | unassigned | document halves of `crates/engine-project/src/{ui_tree,captions,sequencer,ai,gameplay,scripting,localization}/`, `src/accessibility.rs`, `src/video.rs`, `src/xr.rs`, `src/world_text.rs`, `src/lighting2d.rs`; the same callers and `src/schema/model.rs` (`ScriptFunctionDecl`); `src/document.rs` and `src/simulation/mod.rs` (`prefab_entities` and `simulation::remap_animation_bindings` moved into the core layer); `src/world/pcg/generate.rs` (the call); `scripts/ci/check-project-layers.sh` | |
+| std-project-split-core | pending | std-project-split-seams-docs-ui | unassigned | `crates/engine-project-core/` (new, `git mv` of the core layer), `crates/engine-project/src/lib.rs` and `crates/engine-project/Cargo.toml` (re-exports), `Cargo.toml` `[workspace] members`, `scripts/ci/check-project-layers.sh`, `crates/engine-project/tests/public_paths.rs` (add-only) | |
+| std-project-split-ui | pending | std-project-split-core | unassigned | `crates/engine-project-ui/` (new), `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml`, `Cargo.toml` `[workspace] members` | |
+| std-project-split-net | pending | std-project-split-ui | unassigned | `crates/engine-project-net/` (new), `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml`, `Cargo.toml` `[workspace] members`; `docs/decisions/engine-project-split.md` (phase-2 gate timings) | |
+| std-project-split-sim | pending | std-project-split-net | unassigned | `crates/engine-project-sim/` (new), `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml`, `Cargo.toml` `[workspace] members`; `crates/engine-project/src/simulation/` (new local module: by-name re-exports, `physics.rs` with `query_scene`, `debug_scene` and `simulate` moved out of `simulation/physics/request.rs`), `scripts/ci/check-project-layers.sh` (deletes its known violation) | |
+| std-project-split-world | pending | std-project-split-sim | unassigned | `crates/engine-project-world/` (new), `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml`, `Cargo.toml` `[workspace] members`; `crates/engine-project/src/world/` (new local module: by-name re-exports, `water.rs` with the `Runtime` run of `sample_scene` over the area crate's new `sample_world`), `scripts/ci/check-project-layers.sh` (deletes its known violation) | |
+| std-project-split-logic | pending | std-project-split-world | unassigned | `crates/engine-project-logic/` (new), `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml`, `Cargo.toml` `[workspace] members` | |
+| std-project-split-core-size-1 | pending | std-project-split-core | unassigned | `crates/engine-project-core/src/rendering3d.rs` and new submodules (first half) | |
+| std-project-split-core-size-2 | pending | std-project-split-core-size-1 | unassigned | `crates/engine-project-core/src/rendering3d/` (rest), `crates/engine-project-core/src/post.rs` | |
+| std-project-split-core-lints-a | pending | std-project-split-core-size-2 | unassigned | `crates/engine-project-core/src/{lib.rs items,schema,catalog,content,content_roots,persistence,input,events,scheduled_events,transforms,services,ui,gameplay2d,graphs,model_import}` docs and panics | |
+| std-project-split-core-lints-b | pending | std-project-split-core-lints-a | unassigned | `crates/engine-project-core/src/` render data, document halves, kernel; step-6 marker in `crates/engine-project-core/src/lib.rs` | |
+| std-project-split-ui-size-1 | pending | std-project-split-ui | unassigned | `crates/engine-project-ui/src/ui_tree/interaction.rs` (move about 650 lines) | |
+| std-project-split-ui-size-2 | pending | std-project-split-ui-size-1 | unassigned | `crates/engine-project-ui/src/ui_tree/interaction*` (rest), `crates/engine-project-ui/src/localization/` | |
+| std-project-split-ui-size-3 | pending | std-project-split-ui | unassigned | `crates/engine-project-ui/src/ui_tree/document.rs` | |
+| std-project-split-ui-size-4 | pending | std-project-split-ui | unassigned | `crates/engine-project-ui/src/ui_tree/binding.rs` | |
+| std-project-split-ui-size-5 | pending | std-project-split-ui | unassigned | `crates/engine-project-ui/src/ui_tree/accessibility.rs` | |
+| std-project-split-ui-size-6 | pending | std-project-split-ui | unassigned | `crates/engine-project-ui/src/ui_tree/{shaped_text,render}.rs` | |
+| std-project-split-ui-size-7 | pending | std-project-split-ui | unassigned | `crates/engine-project-ui/src/ui_tree/layout.rs` | |
+| std-project-split-ui-lints | pending | std-project-split-ui-size-2, std-project-split-ui-size-3, std-project-split-ui-size-4, std-project-split-ui-size-5, std-project-split-ui-size-6, std-project-split-ui-size-7 | unassigned | `crates/engine-project-ui/src/`, step-6 marker | |
+| std-project-split-net-size | pending | std-project-split-net | unassigned | `crates/engine-project-net/src/networking/delta.rs` (split in half) | |
+| std-project-split-net-std | pending | std-project-split-net-size | unassigned | `crates/engine-project-net/src/networking/mod.rs` split, docs, marker | |
+| std-project-split-sim-size-1 | pending | std-project-split-sim | unassigned | `crates/engine-project-sim/src/simulation/physics/joints.rs` | |
+| std-project-split-sim-size-2 | pending | std-project-split-sim | unassigned | `crates/engine-project-sim/src/simulation/physics/destruction.rs` | |
+| std-project-split-sim-size-3 | pending | std-project-split-sim | unassigned | `crates/engine-project-sim/src/simulation/physics/ragdoll/mod.rs` | |
+| std-project-split-sim-size-4 | pending | std-project-split-sim | unassigned | `crates/engine-project-sim/src/simulation/physics/vehicles.rs` | |
+| std-project-split-sim-lints | pending | std-project-split-sim-size-1, std-project-split-sim-size-2, std-project-split-sim-size-3, std-project-split-sim-size-4 | unassigned | `crates/engine-project-sim/src/`, step-6 marker; the 550-tick comment in `crates/engine-project/tests/physics_destruction.rs` | |
+| std-project-split-world-size-1 | pending | std-project-split-world | unassigned | `crates/engine-project-world/src/world/{terrain,foliage}/service.rs` | |
+| std-project-split-world-size-2 | pending | std-project-split-world | unassigned | `crates/engine-project-world/src/world/water/service.rs` | |
+| std-project-split-world-size-3 | pending | std-project-split-world | unassigned | `crates/engine-project-world/src/world/streaming/partition.rs` | |
+| std-project-split-world-lints | pending | std-project-split-world-size-1, std-project-split-world-size-2, std-project-split-world-size-3 | unassigned | `crates/engine-project-world/src/`, step-6 marker | |
+| std-project-split-logic-size-1 | pending | std-project-split-logic | unassigned | `crates/engine-project-logic/src/gameplay/progression.rs` (split in half) | |
+| std-project-split-logic-size-2 | pending | std-project-split-logic | unassigned | `crates/engine-project-logic/src/gameplay/mod.rs`, `crates/engine-project-logic/src/scripting/runtime.rs` | |
+| std-project-split-logic-lints | pending | std-project-split-logic-size-1, std-project-split-logic-size-2 | unassigned | `crates/engine-project-logic/src/`, step-6 marker | |
+| std-project-split-project-size | pending | std-project-split-logic | unassigned | `crates/engine-project/src/runtime/render3d.rs`, `crates/engine-project/src/acoustics/collect.rs` | |
+| std-project-split-project-lints | pending | std-project-split-project-size, std-project-split-core-lints-b, std-project-split-ui-lints, std-project-split-net-std, std-project-split-sim-lints, std-project-split-world-lints, std-project-split-logic-lints | unassigned | `crates/engine-project/src/`, step-6 marker; `crates/engine-project/tests/` grouped into one binary per area (`crates/engine-project/tests/<area>/main.rs`, `git mv`) | |
+| std-render-pipeline-frame | in progress | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/pipeline.rs` (view path: `render_view_with_visibility` and its helpers) and new `src/pipeline/view*.rs`, options structs in `src/pipeline.rs` and `src/feature.rs` | #32 |
 | std-render-pipeline-frame-moves | pending | std-render-pipeline-frame | unassigned | `crates/engine-render-pipeline/src/pipeline.rs` (remaining code), `src/feature.rs` and their new submodules |  |
 | std-render-pipeline-passes | pending | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/builtin/mesh.rs`, `src/post/gpu.rs` and their new submodules |  |
 | std-render-pipeline-passes-lighting | pending | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/lighting.rs`, `src/particles/mod.rs` and their new submodules |  |
@@ -209,18 +241,18 @@ blocked (reason) | owner-deferred`.
 | std-render-pipeline-lints | pending | std-render-pipeline-frame-moves, std-render-pipeline-passes, std-render-pipeline-passes-lighting, std-render-shaders | unassigned | `crates/engine-render-pipeline/` (docs, panics, `src/lib.rs` deny marker, remaining oversize files such as `atmosphere/`) |  |
 | std-render-base | pending | std-foundations-core | unassigned | `crates/engine-render/`, `crates/engine-render-wgpu/` | |
 | std-render-rt | pending | std-foundations-core | unassigned | `crates/engine-render-rt/` | |
-| std-render-post-hiz | pending | std-foundations-core | unassigned | `crates/engine-render-post-effects/`, `crates/engine-render-hiz/` | |
-| std-render-world | pending | std-foundations-core | unassigned | `crates/engine-world-render/` | |
+| std-render-post-hiz | in progress | std-foundations-core | unassigned | `crates/engine-render-post-effects/`, `crates/engine-render-hiz/` | draft to open (branch `refactor/std-render-post-hiz`) |
+| std-render-world | in progress | std-foundations-core | unassigned | `crates/engine-world-render/` | draft to open (branch `refactor/std-render-world`) |
 | std-render-ui-physics | pending | std-foundations-core | unassigned | `crates/engine-ui-render/`, `crates/engine-physics-render/` | |
-| std-desktop-errors | pending | std-foundations-core, std-project-split, thread-affinity, simd-baseline | unassigned | `crates/engine-desktop/` (library modules' `anyhow` -> `thiserror`; `src/runner.rs` boundary conversion) | |
+| std-desktop-errors | pending | std-foundations-core, std-project-split-project-lints, thread-affinity, simd-baseline | unassigned | `crates/engine-desktop/` (library modules' `anyhow` -> `thiserror`; `src/runner.rs` boundary conversion) | |
 | std-desktop-renderer-split | pending | std-desktop-errors | unassigned | `crates/engine-desktop/src/renderer/mod.rs` (first part and the `super_resolve` options struct) and its new submodules; not `renderer/rt.rs` or `renderer/sprite.rs` |  |
 | std-desktop-renderer-split-moves | pending | std-desktop-renderer-split | unassigned | `crates/engine-desktop/src/renderer/mod.rs` (remaining code) and its new submodules; not `renderer/rt.rs` or `renderer/sprite.rs` |  |
 | std-desktop-rt-runner-split | pending | std-desktop-errors | unassigned | `crates/engine-desktop/src/renderer/rt.rs`, `crates/engine-desktop/src/renderer/sprite.rs` and their new submodules (`renderer/rt/`, `renderer/sprite/`) |  |
 | std-desktop-runner-split | pending | std-desktop-errors | unassigned | `crates/engine-desktop/src/runner.rs`, `src/accessibility.rs`, any other file or function over the limits in `crates/engine-desktop/src/` outside `renderer/`, and their new submodules |  |
 | std-desktop-lints | pending | std-desktop-renderer-split-moves, std-desktop-rt-runner-split, std-desktop-runner-split | unassigned | `crates/engine-desktop/` (docs, panics, crate-root deny marker) |  |
-| std-editor | pending | std-desktop-errors, std-project-split, std-foundations-leaves, std-foundations-graph | unassigned | `crates/engine-editor/` | |
-| std-tooling | pending | std-desktop-errors, std-editor, std-project-split, thread-affinity, simd-baseline, std-foundations-leaves | unassigned | `crates/engine-tooling/` | |
-| std-mcp-split | pending | std-foundations-leaves, std-foundations-core, std-foundations-graph, std-project-split, acoustics-cathedral | unassigned | `crates/engine-mcp/src/tools/` | |
+| std-editor | pending | std-desktop-errors, std-project-split-project-lints, std-foundations-leaves, std-foundations-graph | unassigned | `crates/engine-editor/` | |
+| std-tooling | pending | std-desktop-errors, std-editor, std-project-split-project-lints, thread-affinity, simd-baseline, std-foundations-leaves | unassigned | `crates/engine-tooling/` | |
+| std-mcp-split | pending | std-foundations-leaves, std-foundations-core, std-foundations-graph, std-project-split-project-lints, acoustics-cathedral | unassigned | `crates/engine-mcp/src/tools/` | |
 | std-mcp-lints | pending | std-mcp-split | unassigned | `crates/engine-mcp/` (docs, panics, crate-root deny marker) | |
 | std-sim-physics | pending | std-foundations-core | unassigned | `crates/engine-physics/`, `crates/engine-xpbd/` | |
 | std-sim-fluids-destruction | pending | std-foundations-core | unassigned | `crates/engine-fluids/`, `crates/engine-destruction/` | |
@@ -250,36 +282,41 @@ blocked (reason) | owner-deferred`.
 | std-assets-streaming | pending | std-foundations-core | unassigned | `crates/engine-assets/`, `crates/engine-streaming/` | |
 | std-xr | pending | std-foundations-core | unassigned | `crates/engine-xr/` | |
 | std-dlss | pending | std-foundations-core | unassigned | `crates/engine-dlss/` | |
-| std-errors-contract | pending | platform-closeout, simd-baseline, render-pipelining-thread, std-foundations-leaves, std-foundations-graph, std-foundations-core, std-project-split, std-render-pipeline-lints, std-render-shaders, std-render-base, std-render-rt, std-render-post-hiz, std-render-world, std-render-ui-physics, std-desktop-lints, std-editor, std-tooling, std-mcp-lints, std-sim-physics, std-sim-fluids-destruction, std-sim-navigation, std-sim-ai, std-sim-gameplay, std-sim-animation-sequencer, std-sim-script, std-sim-terrain, std-sim-procedural, std-sim-lod-ml, std-audio-core, std-audio-acoustics, std-audio-acoustics-gpu, std-audio-voice-video, std-net-core, std-net-nat-voice, std-net-replication, std-online, std-steam, std-locale-text, std-assets-streaming, std-xr, std-dlss | unassigned | `crates/engine-core/` (alias, re-export, `engine_typed_result` cfg, expand bridge), `Cargo.toml` `[workspace.lints.rust]` (removes the check-cfg), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample) | |
+| std-errors-contract | pending | platform-closeout, simd-baseline, render-pipelining-thread, std-foundations-leaves, std-foundations-graph, std-foundations-core, std-project-split-project-lints, std-render-pipeline-lints, std-render-shaders, std-render-base, std-render-rt, std-render-post-hiz, std-render-world, std-render-ui-physics, std-desktop-lints, std-editor, std-tooling, std-mcp-lints, std-sim-physics, std-sim-fluids-destruction, std-sim-navigation, std-sim-ai, std-sim-gameplay, std-sim-animation-sequencer, std-sim-script, std-sim-terrain, std-sim-procedural, std-sim-lod-ml, std-audio-core, std-audio-acoustics, std-audio-acoustics-gpu, std-audio-voice-video, std-net-core, std-net-nat-voice, std-net-replication, std-online, std-steam, std-locale-text, std-assets-streaming, std-xr, std-dlss | unassigned | `crates/engine-core/` (alias, re-export, `engine_typed_result` cfg, expand bridge), `Cargo.toml` `[workspace.lints.rust]` (removes the check-cfg), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample) | |
 | std-perf-render | pending | std-render-pipeline-lints, std-render-post-hiz | unassigned | `crates/engine-render-pipeline/benches/` and the per-frame paths it measures, allocation counter (dev/test support), `crates/engine-render-hiz/benches/`, `Cargo.toml` `[workspace.dependencies]` (bench harness) | |
-| std-perf-extraction-profile | pending | std-perf-render, std-project-split | unassigned | `benches/` in the crate that holds runtime extraction after the split, `Cargo.toml` `[profile.release]` | |
-| thread-affinity | in review | pending-gate | Claude root (implementer leaf) | new crate `crates/engine-cpu/`, `Cargo.toml` (members, `[workspace.dependencies]` `bevy_tasks` line), `crates/engine-project/src/threading.rs` and the pool set-up in `crates/engine-project/src/runtime/`, the `threads` field in the project schema and player settings, `docs/threading.md` (new), `docs/project-format.md`, `docs/architecture.md` (Layers table row, executor paragraph of "ECS and the scheduling model"), `docs/README.md`, `docs/coding-standards.md` (unsafe crate list) | #20 |
-| simd-baseline | pending | thread-affinity, std-errors-core | unassigned (user decision: x86-64-v3 required) | `.cargo/config.toml` (x86_64 targets), `templates/game/.cargo/config.toml` (new), `crates/engine-cpu/` (CPU check and baseline guard test), `crates/engine-tooling/src/compiler/`, the engine CLI `main` and the `engine-desktop` runner entry (CPU check call), `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/ci/check-typed-result.sh`, `scripts/ci/rustflags.sh` (new), `docs/building.md`, `docs/platforms.md`, `docs/desktop-packaging.md`, `docs/threading.md` | |
+| std-perf-extraction-profile | pending | std-perf-render, std-project-split-project-lints | unassigned | `benches/` in the crate that holds runtime extraction after the split, `Cargo.toml` `[profile.release]` | |
+| simd-baseline | in review | thread-affinity, std-errors-core | unassigned (user decision: x86-64-v3 required) | `.cargo/config.toml` (x86_64 targets), `templates/game/.cargo/config.toml` (new), `crates/engine-cpu/` (CPU check and baseline guard test), `crates/engine-tooling/src/compiler/`, the engine CLI `main` and the `engine-desktop` runner entry (CPU check call), `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/ci/check-typed-result.sh`, `scripts/ci/rustflags.sh` (new), `docs/building.md`, `docs/platforms.md`, `docs/desktop-packaging.md`, `docs/threading.md` | #31 |
 | macos-signing | owner-deferred | platform-closeout, simd-baseline, std-tooling | user (certificate), then unassigned | `.github/workflows/release.yml`, `crates/engine-tooling/src/packaging/macos.rs`, `docs/desktop-packaging.md`, `docs/steam.md` |  |
 | hw-verification | owner-deferred | pending-gate, steam-input-workshop | user (devices, must be present), root records | `docs/hardware-verification.md` (new; the only file written) |  |
-| editor-open-project | pending | std-editor, std-tooling, std-project-split | unassigned (optional) | `crates/engine-editor/src/portable/` (`launcher.rs` new), `crates/engine-editor/src/lib.rs`, `crates/engine-editor/Cargo.toml`, `crates/engine-tooling/src/cli/editor.rs`, the user-data accessor in the project crate's persistence module, `Cargo.toml` `[workspace.dependencies]` (`rfd`), `docs/editor.md`, `docs/portable-editor.md`, `docs/commands.md` | |
+| editor-open-project | pending | std-editor, std-tooling, std-project-split-core-lints-b | unassigned (optional) | `crates/engine-editor/src/portable/` (`launcher.rs` new), `crates/engine-editor/src/lib.rs`, `crates/engine-editor/Cargo.toml`, `crates/engine-tooling/src/cli/editor.rs`, the user-data accessor in the project crate's persistence module, `Cargo.toml` `[workspace.dependencies]` (`rfd`), `docs/editor.md`, `docs/portable-editor.md`, `docs/commands.md` | |
 | render-pipelining-baseline | pending | std-desktop-lints | unassigned (user priority) | `crates/engine-desktop/src/runner.rs` (per-frame timing instrumentation only), `docs/profiling.md`, `docs/decisions/` (render-pipelining design record) | |
-| render-pipelining-core-split | pending | std-foundations-core, std-foundations-leaves | unassigned (user priority) | `crates/engine-core/src/app.rs`, `crates/engine-core/tests/`, `crates/engine-ecs/` (only if `RenderWorld` or system-param types need a `Send`/ownership change), `docs/architecture.md` (ECS Lifecycle section: `### Lifecycle` under "ECS and the scheduling model" only) |  |
-| render-pipelining-thread | pending | render-pipelining-baseline, render-pipelining-core-split, std-render-pipeline-lints, std-project-split, thread-affinity | unassigned (user priority) | `crates/engine-desktop/src/runner.rs`, `src/renderer/`, `src/pacing.rs`, `src/interpolation.rs`, `src/dlss.rs`, the project crate's `runtime/retained.rs`, `crates/engine-cpu/` (render-thread placement), `docs/rendering-architecture.md`, `docs/threading.md`, `docs/profiling.md` | |
-| video-sprite-streams | pending | platform-services, std-project-split, std-render-pipeline-lints, std-audio-voice-video | unassigned | the project crate's video adapter and 2D sprite extraction, `crates/engine-render-pipeline/src/streams.rs` and the sprite path, `crates/engine-video/` (only for a 2D entry point), `docs/video.md` | |
+| render-pipelining-core-split | in review | std-foundations-core, std-foundations-leaves | unassigned (user priority) | `crates/engine-core/src/app.rs`, `crates/engine-core/tests/`, `crates/engine-ecs/` (only if `RenderWorld` or system-param types need a `Send`/ownership change), `docs/architecture.md` (ECS Lifecycle section: `### Lifecycle` under "ECS and the scheduling model" only) | #33 |
+| render-pipelining-thread | pending | render-pipelining-baseline, render-pipelining-core-split, std-render-pipeline-lints, std-project-split-project-lints, thread-affinity | unassigned (user priority) | `crates/engine-desktop/src/runner.rs`, `src/renderer/`, `src/pacing.rs`, `src/interpolation.rs`, `src/dlss.rs`, the project crate's `runtime/retained.rs`, `crates/engine-cpu/` (render-thread placement), `docs/rendering-architecture.md`, `docs/threading.md`, `docs/profiling.md` | |
+| video-sprite-streams | pending | platform-services, std-project-split-project-lints, std-render-pipeline-lints, std-audio-voice-video | unassigned | the project crate's video adapter and 2D sprite extraction, `crates/engine-render-pipeline/src/streams.rs` and the sprite path, `crates/engine-video/` (only for a 2D entry point), `docs/video.md` | |
 | dlss-fg-presentation | pending | render-pipelining-thread, std-dlss, render-round2 | unassigned | `crates/engine-dlss/` (frame-generation lifetime), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/pacing.rs`, `docs/dlss.md` | |
 | dlss-fg-context-params | pending | dlss-fg-presentation | unassigned | `crates/engine-dlss/` (FG-only context, evaluate parameters), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/renderer/hdr.rs`, `docs/dlss.md`, `docs/rendering-hdr-output.md` | |
 | dlss-linux-iq-validation | pending | dlss-fg-context-params, std-tooling | unassigned (needs user hardware) | `crates/engine-dlss/` (Linux runtime lookup), `crates/engine-tooling/src/packaging/appimage.rs` and `archive.rs` (Linux FG runtime bundling), `crates/engine-desktop/tests/` (image-quality captures), `docs/dlss.md` | |
 | dlss5-neural | blocked (no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24) | dlss-linux-iq-validation | user (access) | `crates/engine-dlss/` | |
-| fx-atmosphere-luts | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split, render-round2 | unassigned | `crates/engine-render-pipeline/src/atmosphere/`, atmosphere WGSL in `src/wgsl/`, `crates/engine-desktop/src/renderer/atmosphere.rs`, `docs/rendering-atmosphere.md` | |
+| fx-atmosphere-luts | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split-project-lints, render-round2 | unassigned | `crates/engine-render-pipeline/src/atmosphere/`, atmosphere WGSL in `src/wgsl/`, `crates/engine-desktop/src/renderer/atmosphere.rs`, `docs/rendering-atmosphere.md` | |
 | fx-atmosphere-integration | pending | fx-atmosphere-luts | unassigned | `crates/engine-render-pipeline/src/atmosphere/`, `src/lighting.rs`, `src/lights.rs`, `src/wgsl/lighting.wgsl` (ambient, IBL and reflection terms), `src/builtin/mesh.rs` (transparent pass), `crates/engine-desktop/src/renderer/atmosphere.rs`, `docs/rendering-atmosphere.md` | |
-| fx-fog-froxel | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split, render-round2 | unassigned | `crates/engine-render-pipeline/src/fog/`, fog WGSL in `src/wgsl/`, `crates/engine-desktop/src/renderer/fog.rs`, `docs/rendering-fog.md` | |
+| fx-fog-froxel | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split-project-lints, render-round2 | unassigned | `crates/engine-render-pipeline/src/fog/`, fog WGSL in `src/wgsl/`, `crates/engine-desktop/src/renderer/fog.rs`, `docs/rendering-fog.md` | |
 | fx-fog-volumes-transparency | pending | fx-fog-froxel, fx-atmosphere-integration, std-render-world | unassigned | `crates/engine-render-pipeline/src/fog/`, `src/builtin/mesh.rs` (transparent pass), `crates/engine-world-render/src/water/` (water-surface and underwater shading), the project crate's fog-volume component and extraction, `crates/engine-desktop/src/renderer/fog.rs`, `docs/rendering-fog.md` | |
 | fx-clouds-lighting | pending | fx-atmosphere-luts, fx-atmosphere-integration | unassigned | `crates/engine-render-pipeline/src/clouds/`, `src/wgsl/clouds.wgsl`, `src/shadows.rs` and `src/wgsl/shadow.wgsl` (ground cloud shadows), `src/wgsl/lighting.wgsl` (cloud-shadow term), `crates/engine-desktop/src/renderer/clouds.rs`, `docs/rendering-clouds.md` | |
 | fx-clouds-temporal-weather | pending | fx-clouds-lighting | unassigned | `crates/engine-render-pipeline/src/clouds/`, the project crate's weather authoring, `crates/engine-desktop/src/renderer/clouds.rs`, `docs/rendering-clouds.md` | |
-| fx-particles-gpu-pools | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split, render-round2 | unassigned | `crates/engine-render-pipeline/src/particles/`, the project crate's `particles.rs` and `runtime/render3d.rs`, `crates/engine-desktop/src/renderer/particles.rs`, `docs/rendering-particles.md` | |
+| fx-particles-gpu-pools | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split-project-lints, render-round2 | unassigned | `crates/engine-render-pipeline/src/particles/`, the project crate's `particles.rs` and `runtime/render3d.rs`, `crates/engine-desktop/src/renderer/particles.rs`, `docs/rendering-particles.md` | |
 | fx-particles-shading | pending | fx-particles-gpu-pools | unassigned | `crates/engine-render-pipeline/src/particles/`, the project crate's `particles.rs` (texture and lighting authoring), `crates/engine-desktop/src/renderer/particles.rs`, `docs/rendering-particles.md` | |
-| fx-decals-material-response | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split, render-round2, fx-fog-volumes-transparency | unassigned | `crates/engine-render-pipeline/src/decals/`, `src/wgsl/decals.wgsl`, `src/targets.rs` (normal/roughness attachment for the pre-pass option), `src/builtin/mesh.rs` and `src/wgsl/mesh.wgsl` (forward-shading option), `crates/engine-desktop/src/renderer/decals.rs`, `docs/rendering-decals.md` | |
+| fx-decals-material-response | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split-project-lints, render-round2, fx-fog-volumes-transparency | unassigned | `crates/engine-render-pipeline/src/decals/`, `src/wgsl/decals.wgsl`, `src/targets.rs` (normal/roughness attachment for the pre-pass option), `src/builtin/mesh.rs` and `src/wgsl/mesh.wgsl` (forward-shading option), `crates/engine-desktop/src/renderer/decals.rs`, `docs/rendering-decals.md` | |
 | standards-batch-0 | done | none | Claude root | `Cargo.toml`, `crates/*/Cargo.toml`, `deny.toml`, `.github/workflows/ci.yml`, `docs/coding-standards.md`, `docs/testing.md` | #15 (merged `bb113e2`) |
 | std-errors-core | done | standards-batch-0 | Claude root | `crates/engine-core/`, `Cargo.toml` `[workspace.dependencies]` (`thiserror`) and `[workspace.lints.rust]` (check-cfg `engine_typed_result`), `scripts/ci/check-typed-result.sh`, `scripts/ci/check-anyhow-reexport.sh`, the typed-result job in `.github/workflows/ci.yml`, `docs/coding-standards.md` (Errors section) | #19 (merged `6e9859b`) |
 | acoustics-cathedral | done | advanced-engine, standards-batch-0 | Claude root (implementer leaf, fix round) | `crates/engine-audio`, `crates/engine-acoustics`, `crates/engine-acoustics-gpu`, `crates/engine-project/src/acoustics*`, `crates/engine-project/tests/acoustics.rs`, `crates/engine-mcp/{src/tools,tests}/acoustics.rs`, `docs/acoustics.md`, `docs/mcp.md`, `docs/spatial-audio-design.md` | #18 (merged `ce268cc`) |
 | acoustics-sweep | done | acoustics-cathedral | Claude root | `crates/engine-acoustics/tests/sweep.rs`, `docs/acoustics.md` | #21 (merged `7849027`) |
 | platform-closeout | done | steam-packaging, packaging-release | Claude root | `README.md`, `docs/platforms.md`, `docs/building.md`, `docs/steam.md` | #17 (merged `442b920`) |
+| std-foundations-leaves | done | std-errors-core | Claude root (implementer leaf) | `crates/engine-ecs/`, `crates/engine-log/`, `crates/engine-platform/`, `crates/engine-editor-settings/` | #25 (merged `265ff72`) |
+| std-foundations-graph | done | std-errors-core | Claude root (implementer leaf) | `crates/engine-graph/`, `crates/engine-material-graph/`, `crates/engine-editor-graph/`, `crates/engine-ai/src/blackboard.rs` (one `_` arm in `BbValue::from_json` only), `docs/ai-graphs.md` (graph-kind notes), `docs/editor-graph.md` | #26 (merged `d873830`) |
+| std-foundations-core | done | std-errors-core | Claude root (implementer leaf) | `crates/engine-core/`, `crates/engine/` (`src/lib.rs` deny marker and doctest), `docs/coding-standards.md` (crate procedure section; only this node edits that section) | #27 (merged `b54af1e`) |
+| thread-affinity | done | pending-gate | Claude root (implementer leaf) | new crate `crates/engine-cpu/`, `Cargo.toml` (members, `[workspace.dependencies]` `bevy_tasks` line), `crates/engine-project/src/threading.rs` and the pool set-up in `crates/engine-project/src/runtime/`, the `threads` field in the project schema and player settings, `docs/threading.md` (new), `docs/project-format.md`, `docs/architecture.md` (Layers table row, executor paragraph of "ECS and the scheduling model"), `docs/README.md`, `docs/coding-standards.md` (unsafe crate list) | #20 (merged `99c3be9`) |
+| std-render-pipeline-errors | done | std-foundations-core | unassigned | `crates/engine-render-pipeline/` (`Cargo.toml`, new `src/error.rs`, `anyhow` call sites across `src/`) | #29 (merged `977fa17`) |
+| std-project-split-decision | done | std-errors-core, thread-affinity | unassigned (architect) | `docs/decisions/` (new decision record), `docs/architecture.md` (Layers table: crate layout) | #30 (merged `790480f`) |
 | expansion-baseline | done | none | Codex root (historical) | workspace baseline, `examples/` | pre-rule (`887848b`) |
 | advanced-engine | done | expansion-baseline | Codex/Claude roots (historical) | `crates/engine-render*`, `engine-navigation`, `engine-network`, `engine-acoustics*`, `engine-audio`, `engine-dlss` | pre-rule (`4e818ef`) |
 | parity-wave | done | advanced-engine | Claude parity managers (historical) | `crates/engine-net-*`, `engine-online`, `engine-physics`, `engine-xpbd`, `engine-render-rt`, `engine-ai`, others | pre-rule (`91b961c`) |
@@ -339,12 +376,13 @@ links to them still resolve; member nodes carry the old ID as an alias.
 
 | Group | Status | Nodes | Note |
 | --- | --- | --- | --- |
-| `std-foundations` | open | `std-foundations-leaves`, `std-foundations-graph`, `std-foundations-core` | Old node `std-foundations` (standards batch 3f) in the three user-settled packages. Preferred merge order leaves, graph, core (not an edge: changes are additive across packages per the audit). Integration gate before root marks the group done: with all three markers on `main`, `bash scripts/ci/check-typed-result.sh` lists all 9 crates, and `cargo test --workspace --locked` and `cargo clippy --workspace --all-targets --locked -- -D warnings` pass. |
+| `std-foundations` | done | `std-foundations-leaves`, `std-foundations-graph`, `std-foundations-core` | Old node `std-foundations` (standards batch 3f) in the three user-settled packages. Preferred merge order leaves, graph, core (not an edge: changes are additive across packages per the audit). Integration gate before root marks the group done: with all three markers on `main`, `bash scripts/ci/check-typed-result.sh` lists all 9 crates, and `cargo test --workspace --locked` and `cargo clippy --workspace --all-targets --locked -- -D warnings` pass. All three merged: PRs #25, #26 and #27. |
 | `std-render` | open | `std-render-pipeline-errors`, `std-render-pipeline-frame`, `std-render-pipeline-frame-moves`, `std-render-pipeline-passes`, `std-render-pipeline-passes-lighting`, `std-render-shaders`, `std-render-pipeline-lints`, `std-render-base`, `std-render-rt`, `std-render-post-hiz`, `std-render-world`, `std-render-ui-physics` | Old node `std-render` (batch 3a). Render-pipeline chain: errors -> {frame -> frame-moves, passes, passes-lighting -> shaders} -> lints; the other crates run in parallel. Outside dependents that need "the render pipeline refactored" point at `std-render-pipeline-lints`. |
 | `std-desktop-tooling` | open | `std-desktop-errors`, `std-desktop-renderer-split`, `std-desktop-renderer-split-moves`, `std-desktop-rt-runner-split`, `std-desktop-runner-split`, `std-desktop-lints`, `std-editor`, `std-tooling`, `std-mcp-split`, `std-mcp-lints` | Old node `std-desktop-tooling` (batch 3b). The final desktop node is `std-desktop-lints`. |
 | `std-simulation` | open | `std-sim-physics`, `std-sim-fluids-destruction`, `std-sim-navigation`, `std-sim-ai-size`, `std-sim-ai`, `std-sim-gameplay-size`, `std-sim-gameplay`, `std-sim-animation-sequencer`, `std-sim-script-size`, `std-sim-script`, `std-sim-terrain`, `std-sim-procedural`, `std-sim-lod-ml` | Old node `std-simulation` (batch 3c); all 17 crates covered; parallel except each `-size` node before its crate's lints node. |
 | `std-audio` | open | `std-audio-core`, `std-audio-acoustics`, `std-audio-acoustics-gpu`, `std-audio-voice-video` | Old node `std-audio` (batch 3d). |
 | `std-network-platform` | open | `std-net-core`, `std-net-nat-voice`, `std-net-replication`, `std-online-size-lobby`, `std-online-size-token`, `std-online`, `std-steam`, `std-locale-text`, `std-assets-streaming`, `std-xr`, `std-dlss` | Old node `std-network-platform` (batch 3e); all 14 crates covered. |
+| `std-project-split` | open | `std-project-split-seams-paths`, `std-project-split-seams-kernel`, `std-project-split-seams-docs-world`, `std-project-split-seams-docs-ui`, `std-project-split-core`, `std-project-split-ui`, `std-project-split-net`, `std-project-split-sim`, `std-project-split-world`, `std-project-split-logic`, `std-project-split-core-size-1`, `std-project-split-core-size-2`, `std-project-split-core-lints-a`, `std-project-split-core-lints-b`, `std-project-split-ui-size-1`, `std-project-split-ui-size-2`, `std-project-split-ui-size-3`, `std-project-split-ui-size-4`, `std-project-split-ui-size-5`, `std-project-split-ui-size-6`, `std-project-split-ui-size-7`, `std-project-split-ui-lints`, `std-project-split-net-size`, `std-project-split-net-std`, `std-project-split-sim-size-1`, `std-project-split-sim-size-2`, `std-project-split-sim-size-3`, `std-project-split-sim-size-4`, `std-project-split-sim-lints`, `std-project-split-world-size-1`, `std-project-split-world-size-2`, `std-project-split-world-size-3`, `std-project-split-world-lints`, `std-project-split-logic-size-1`, `std-project-split-logic-size-2`, `std-project-split-logic-lints`, `std-project-split-project-size`, `std-project-split-project-lints` | Old placeholder node `std-project-split` (audit batch 2, F2c), refined 2026-12-21 from the appendix of [the decision record](../decisions/engine-project-split.md): phase 1 seams (seams-paths -> seams-kernel -> seams-docs-world -> seams-docs-ui), phase 2 extraction chain (core -> ui -> net -> sim -> world -> logic, serial; the phase-2 gate runs in net), phase 3 per-crate size and lints nodes. About 41,500 counted lines in 38 nodes. Dependents that need the whole split point at `std-project-split-project-lints`. |
 | `std-perf` | open | `std-perf-render`, `std-perf-extraction-profile` | Old node `std-perf` (audit batch 4). |
 | `render-pipelining` | open | `render-pipelining-baseline`, `render-pipelining-core-split`, `render-pipelining-thread` | User priority (2026-12-20). Baseline and core-split run in parallel; thread joins them. See [the group intro](#render-pipelining-group-intro). |
 | `dlss-completion` | open | `dlss-fg-presentation`, `dlss-fg-context-params`, `dlss-linux-iq-validation`, `dlss5-neural` | Old coarse node `dlss-completion`: a serial chain on `engine-dlss` and the desktop DLSS paths. Ray Reconstruction is unrefined (see [unrefined items](#unrefined-roadmap-items)). Every RTX 5080 result is a local run with the user present. |
@@ -374,9 +412,8 @@ can follow zero or several fixed ticks. The design is settled in
 ## Unrefined roadmap items
 
 Not nodes: no PR, no edges, outside the PR-size check until split into PR nodes.
-`std-project-split` is also unrefined, but stays a placeholder node under its old ID
-because many nodes depend on it (see its body); its status is blocked (unrefined) so the
-ready set never offers it as a PR.
+The former placeholder `std-project-split` was refined on 2026-12-21 into the 38 area
+nodes of group `std-project-split`.
 
 ### dlss-ray-reconstruction
 
@@ -403,7 +440,8 @@ checks: a baked scene renders within a stated error of a reference path trace; t
 compaction WGSL and instance layout stay consistent (Hi-Z residual risk). Future edges:
 `render-round2` (done; consumption format), `std-render-pipeline-lints`, `std-tooling`
 (if the baker lives in `engine-tooling`), `std-desktop-lints` (if it touches the desktop
-renderer), `std-project-split` (asset and UV2 import).
+renderer), the `std-project-split` group (asset and UV2 import; `model_import` is in
+`std-project-split-core-lints-a`).
 
 ## Dependency graph
 
@@ -497,46 +535,100 @@ graph TD
   ci-all-platforms --> platform-runtime
   steam-core --> steam-input-workshop
   steam-core --> steam-net-lobbies
-  std-project-split-decision --> std-project-split
-  std-foundations-core --> std-project-split
-  std-foundations-graph --> std-project-split
-  acoustics-cathedral --> std-project-split
-  thread-affinity --> std-project-split
+  std-project-split-decision --> std-project-split-seams-paths
+  std-foundations-core --> std-project-split-seams-paths
+  std-foundations-graph --> std-project-split-seams-paths
+  acoustics-cathedral --> std-project-split-seams-paths
+  thread-affinity --> std-project-split-seams-paths
   platform-runtime --> packaging-release
   pending-gate --> hw-verification
   steam-input-workshop --> hw-verification
+  std-project-split-seams-paths --> std-project-split-seams-kernel
+  steam-net-lobbies --> steam-packaging
+  steam-input-workshop --> steam-packaging
+  packaging-release --> steam-packaging
+  std-project-split-seams-kernel --> std-project-split-seams-docs-world
+  steam-packaging --> platform-closeout
+  packaging-release --> platform-closeout
+  std-project-split-seams-docs-world --> std-project-split-seams-docs-ui
+  std-project-split-seams-docs-ui --> std-project-split-core
+  std-project-split-core --> std-project-split-core-size-1
+  std-project-split-core --> std-project-split-ui
+  std-project-split-core-size-1 --> std-project-split-core-size-2
+  std-project-split-ui --> std-project-split-net
+  std-project-split-ui --> std-project-split-ui-size-1
+  std-project-split-ui --> std-project-split-ui-size-3
+  std-project-split-ui --> std-project-split-ui-size-4
+  std-project-split-ui --> std-project-split-ui-size-5
+  std-project-split-ui --> std-project-split-ui-size-6
+  std-project-split-ui --> std-project-split-ui-size-7
+  std-project-split-core-size-2 --> std-project-split-core-lints-a
+  std-project-split-net --> std-project-split-net-size
+  std-project-split-net --> std-project-split-sim
+  std-project-split-ui-size-1 --> std-project-split-ui-size-2
+  std-project-split-core-lints-a --> std-project-split-core-lints-b
+  std-project-split-net-size --> std-project-split-net-std
+  std-project-split-sim --> std-project-split-sim-size-1
+  std-project-split-sim --> std-project-split-sim-size-2
+  std-project-split-sim --> std-project-split-sim-size-3
+  std-project-split-sim --> std-project-split-sim-size-4
+  std-project-split-sim --> std-project-split-world
+  std-project-split-ui-size-2 --> std-project-split-ui-lints
+  std-project-split-ui-size-3 --> std-project-split-ui-lints
+  std-project-split-ui-size-4 --> std-project-split-ui-lints
+  std-project-split-ui-size-5 --> std-project-split-ui-lints
+  std-project-split-ui-size-6 --> std-project-split-ui-lints
+  std-project-split-ui-size-7 --> std-project-split-ui-lints
+  std-project-split-sim-size-1 --> std-project-split-sim-lints
+  std-project-split-sim-size-2 --> std-project-split-sim-lints
+  std-project-split-sim-size-3 --> std-project-split-sim-lints
+  std-project-split-sim-size-4 --> std-project-split-sim-lints
+  std-project-split-world --> std-project-split-logic
+  std-project-split-world --> std-project-split-world-size-1
+  std-project-split-world --> std-project-split-world-size-2
+  std-project-split-world --> std-project-split-world-size-3
+  std-project-split-logic --> std-project-split-logic-size-1
+  std-project-split-logic --> std-project-split-logic-size-2
+  std-project-split-logic --> std-project-split-project-size
+  std-project-split-world-size-1 --> std-project-split-world-lints
+  std-project-split-world-size-2 --> std-project-split-world-lints
+  std-project-split-world-size-3 --> std-project-split-world-lints
+  std-project-split-logic-size-1 --> std-project-split-logic-lints
+  std-project-split-logic-size-2 --> std-project-split-logic-lints
+  std-project-split-project-size --> std-project-split-project-lints
+  std-project-split-core-lints-b --> std-project-split-project-lints
+  std-project-split-ui-lints --> std-project-split-project-lints
+  std-project-split-net-std --> std-project-split-project-lints
+  std-project-split-sim-lints --> std-project-split-project-lints
+  std-project-split-world-lints --> std-project-split-project-lints
+  std-project-split-logic-lints --> std-project-split-project-lints
   std-foundations-core --> std-desktop-errors
-  std-project-split --> std-desktop-errors
+  std-project-split-project-lints --> std-desktop-errors
   thread-affinity --> std-desktop-errors
   simd-baseline --> std-desktop-errors
   std-foundations-leaves --> std-mcp-split
   std-foundations-core --> std-mcp-split
   std-foundations-graph --> std-mcp-split
-  std-project-split --> std-mcp-split
+  std-project-split-project-lints --> std-mcp-split
   acoustics-cathedral --> std-mcp-split
   std-perf-render --> std-perf-extraction-profile
-  std-project-split --> std-perf-extraction-profile
+  std-project-split-project-lints --> std-perf-extraction-profile
   platform-services --> video-sprite-streams
-  std-project-split --> video-sprite-streams
+  std-project-split-project-lints --> video-sprite-streams
   std-render-pipeline-lints --> video-sprite-streams
   std-audio-voice-video --> video-sprite-streams
-  steam-net-lobbies --> steam-packaging
-  steam-input-workshop --> steam-packaging
-  packaging-release --> steam-packaging
   std-desktop-errors --> std-desktop-renderer-split
   std-desktop-errors --> std-desktop-rt-runner-split
   std-desktop-errors --> std-desktop-runner-split
   std-desktop-errors --> std-editor
-  std-project-split --> std-editor
+  std-project-split-project-lints --> std-editor
   std-foundations-leaves --> std-editor
   std-foundations-graph --> std-editor
   std-mcp-split --> std-mcp-lints
-  steam-packaging --> platform-closeout
-  packaging-release --> platform-closeout
   std-desktop-renderer-split --> std-desktop-renderer-split-moves
   std-desktop-errors --> std-tooling
   std-editor --> std-tooling
-  std-project-split --> std-tooling
+  std-project-split-project-lints --> std-tooling
   thread-affinity --> std-tooling
   simd-baseline --> std-tooling
   std-foundations-leaves --> std-tooling
@@ -545,7 +637,7 @@ graph TD
   std-desktop-runner-split --> std-desktop-lints
   std-editor --> editor-open-project
   std-tooling --> editor-open-project
-  std-project-split --> editor-open-project
+  std-project-split-core-lints-b --> editor-open-project
   platform-closeout --> macos-signing
   simd-baseline --> macos-signing
   std-tooling --> macos-signing
@@ -553,7 +645,7 @@ graph TD
   render-pipelining-baseline --> render-pipelining-thread
   render-pipelining-core-split --> render-pipelining-thread
   std-render-pipeline-lints --> render-pipelining-thread
-  std-project-split --> render-pipelining-thread
+  std-project-split-project-lints --> render-pipelining-thread
   thread-affinity --> render-pipelining-thread
   render-pipelining-thread --> dlss-fg-presentation
   std-dlss --> dlss-fg-presentation
@@ -561,17 +653,17 @@ graph TD
   render-pipelining-thread --> fx-atmosphere-luts
   std-render-pipeline-lints --> fx-atmosphere-luts
   std-render-shaders --> fx-atmosphere-luts
-  std-project-split --> fx-atmosphere-luts
+  std-project-split-project-lints --> fx-atmosphere-luts
   render-round2 --> fx-atmosphere-luts
   render-pipelining-thread --> fx-fog-froxel
   std-render-pipeline-lints --> fx-fog-froxel
   std-render-shaders --> fx-fog-froxel
-  std-project-split --> fx-fog-froxel
+  std-project-split-project-lints --> fx-fog-froxel
   render-round2 --> fx-fog-froxel
   render-pipelining-thread --> fx-particles-gpu-pools
   std-render-pipeline-lints --> fx-particles-gpu-pools
   std-render-shaders --> fx-particles-gpu-pools
-  std-project-split --> fx-particles-gpu-pools
+  std-project-split-project-lints --> fx-particles-gpu-pools
   render-round2 --> fx-particles-gpu-pools
   platform-closeout --> std-errors-contract
   simd-baseline --> std-errors-contract
@@ -579,7 +671,7 @@ graph TD
   std-foundations-leaves --> std-errors-contract
   std-foundations-graph --> std-errors-contract
   std-foundations-core --> std-errors-contract
-  std-project-split --> std-errors-contract
+  std-project-split-project-lints --> std-errors-contract
   std-render-pipeline-lints --> std-errors-contract
   std-render-shaders --> std-errors-contract
   std-render-base --> std-errors-contract
@@ -629,7 +721,7 @@ graph TD
   render-pipelining-thread --> fx-decals-material-response
   std-render-pipeline-lints --> fx-decals-material-response
   std-render-shaders --> fx-decals-material-response
-  std-project-split --> fx-decals-material-response
+  std-project-split-project-lints --> fx-decals-material-response
   render-round2 --> fx-decals-material-response
   fx-fog-volumes-transparency --> fx-decals-material-response
   classDef done fill:#d4edda,stroke:#2e7d32
@@ -637,225 +729,899 @@ graph TD
   classDef review fill:#d1ecf1,stroke:#0c5460
   classDef blocked fill:#f8d7da,stroke:#b71c1c
   classDef deferred fill:#e2e3e5,stroke:#6c757d
-  class expansion-baseline,standards-batch-0,advanced-engine,world-suite,std-errors-core,acoustics-cathedral,parity-wave,acoustics-sweep,ai-gameplay-scripting,audio-anim-editor,render-round2,platform-services,pending-gate,engine-facade,runtime-perf,ci-all-platforms,steam-core,platform-runtime,steam-input-workshop,steam-net-lobbies,packaging-release,steam-packaging,platform-closeout done
-  class std-foundations-core,std-foundations-graph,std-foundations-leaves,thread-affinity review
-  class std-project-split,dlss5-neural blocked
+  class expansion-baseline,standards-batch-0,advanced-engine,world-suite,std-errors-core,acoustics-cathedral,parity-wave,std-foundations-core,std-foundations-graph,std-foundations-leaves,acoustics-sweep,ai-gameplay-scripting,audio-anim-editor,render-round2,std-render-pipeline-errors,platform-services,pending-gate,engine-facade,runtime-perf,thread-affinity,ci-all-platforms,steam-core,std-project-split-decision,platform-runtime,steam-input-workshop,steam-net-lobbies,packaging-release,steam-packaging,platform-closeout done
+  class std-render-post-hiz,std-render-world,std-render-pipeline-frame active
+  class simd-baseline,render-pipelining-core-split review
+  class dlss5-neural blocked
   class hw-verification,macos-signing deferred
 ```
 
-Snapshot (non-authoritative, computed from the table on 2026-12-20 by
+Snapshot (non-authoritative, computed from the table on 2026-12-21 by
 `docs/plans/check_roadmap.py`; recompute at pickup):
 
-- Ready (pending, all dependencies done): none. `std-project-split-decision` waits on
-  `thread-affinity` (PR #20, in review).
-- In progress: none. In review: `std-foundations-leaves` (PR #25), `std-foundations-graph`
-  (PR #26), `std-foundations-core` (PR #27), `thread-affinity` (PR #20).
-  Nearly every other standards node waits only on `std-foundations-core`.
-- Blocked: `dlss5-neural` (no SDK), `std-project-split` (unrefined; replaced by area PR
-  nodes once `std-project-split-decision` merges).
+- Ready (pending, all dependencies done), 28: `std-project-split-seams-paths` (head of
+  the split chain and of the critical path), `std-render-base`, `std-render-rt`,
+  `std-render-ui-physics`, `std-render-pipeline-passes`,
+  `std-render-pipeline-passes-lighting`, every `std-sim-*` node without a `-size`
+  predecessor plus the three `-size` nodes, `std-audio-core`, `std-audio-acoustics`,
+  `std-audio-voice-video`, `std-net-core`, `std-net-nat-voice`, `std-net-replication`,
+  `std-online-size-lobby`, `std-online-size-token`, `std-locale-text`,
+  `std-assets-streaming`, `std-xr` and `std-dlss`.
+- In progress: `std-render-pipeline-frame` (draft PR #32); `std-render-post-hiz` and
+  `std-render-world` (draft PR to open). In review: `simd-baseline` (PR #31),
+  `render-pipelining-core-split` (PR #33).
+- Blocked: `dlss5-neural` (no SDK).
 - Owner-deferred (2026-12-20; no dependents, not required for roadmap completion):
   `hw-verification`, `macos-signing`.
-- Critical path (longest chain of open nodes, 13; several chains tie): `thread-affinity`
-  -> `std-project-split-decision` -> `std-project-split` -> `std-desktop-errors` ->
-  `std-desktop-renderer-split` -> `std-desktop-renderer-split-moves` ->
-  `std-desktop-lints` -> `render-pipelining-baseline` -> `render-pipelining-thread` ->
-  `fx-atmosphere-luts` -> `fx-atmosphere-integration` -> `fx-fog-volumes-transparency`
-  -> `fx-decals-material-response`. The DLSS chain (`render-pipelining-thread` ->
-  `dlss-fg-presentation` -> `dlss-fg-context-params` -> `dlss-linux-iq-validation` ->
-  `dlss5-neural`, blocked) is equally long. `std-project-split` is still one unrefined
-  placeholder, so the real path is longer by its area nodes.
+- Critical path (longest chain of open nodes, 23): the 13 `std-project-split` nodes
+  seams-paths -> seams-kernel -> seams-docs-world -> seams-docs-ui -> core -> ui -> net
+  -> sim -> world -> logic -> logic-size-2 -> logic-lints -> project-lints, then
+  `std-desktop-errors` -> `std-desktop-renderer-split` ->
+  `std-desktop-renderer-split-moves` -> `std-desktop-lints` ->
+  `render-pipelining-baseline` -> `render-pipelining-thread` -> `fx-atmosphere-luts` ->
+  `fx-atmosphere-integration` -> `fx-fog-volumes-transparency` ->
+  `fx-decals-material-response`. If the phase-2 gate in `std-project-split-net` stops
+  the extraction, root re-plans `sim`, `world` and `logic` and the path shortens.
 
 ## Open node bodies
 
 One body per node, in table order. Bodies do not repeat status, edges or PR (the table owns them).
 
-## Node std-foundations-leaves: standards procedure for the four leaf crates
+## Node std-project-split-seams-paths: public-path compile test
 
-- Objective: bring `engine-ecs` (161 lines), `engine-log` (395), `engine-platform` (206)
-  and `engine-editor-settings` (494) to the standard with the
-  [standards procedure](#standards-procedure). Estimated 300-800 changed lines, mostly
-  docs, `# Errors`/`# Panics`, `#[must_use]`, `#[non_exhaustive]` and the lint block; no
-  file splits needed.
+- Objective: phase 1 (seams, inside `engine-project`) of the [project split
+  decision](../decisions/engine-project-split.md): public-path compile test. Estimated
+  about 650 counted lines (decision appendix).
 - Checklist:
-  - [ ] one commit per crate: ecs, log, platform, editor-settings (branch so far +294/-6,
-    4 commits);
-  - [ ] `engine-log` `InitError` `#[non_exhaustive]` (and `thiserror` if it moves;
-    `engine-tooling` only Displays it);
-  - [ ] `HostPlatform`/`Capability` `#[non_exhaustive]` (`engine-tooling` `steam.rs`
-    already has a `_` arm); never put `#[non_exhaustive]` on `PackageHost`
-    (`engine-tooling` builds it with struct literals);
-  - [ ] `#[must_use]` on `Buffered::new`;
-  - [ ] crate-root deny marker in each of the four `src/lib.rs`.
-- Aliases: `std-foundations`
-- Edge notes: `std-errors-core` supplies `engine_core::Error` and the
-  `check-typed-result.sh` and `check-anyhow-reexport.sh` scripts that steps 1 and 6 run.
-  No edge to `std-foundations-graph` or `std-foundations-core`: no shared paths, and the
-  audit (`_plan.json`) found every change additive for the other packages.
-- Acceptance checks: procedure steps 1-6 pass for `engine-ecs`, `engine-log`,
-  `engine-platform`, `engine-editor-settings`; `cargo test -p <crate> --locked` for each;
-  `bash scripts/ci/check-typed-result.sh` passes with the four markers in place;
-  `cargo clippy --workspace --all-targets --locked -- -D warnings` passes (downstream
-  crates still compile); PR CI green.
-- Outcome: PR #25 open and ready for review (+294/-6 in 8 files, head `1b74195`); record
-  per-crate status here when it merges.
-- Handoff notes: preferred to merge first of the three packages. Record the
-  `double_must_use` and typed-result-gate lessons for `std-foundations-core`'s procedure
-  section.
-
-## Node std-foundations-graph: standards procedure for the graph crates
-
-- Objective: bring `engine-graph` (1,926 lines), `engine-material-graph` (456) and
-  `engine-editor-graph` (1,104) to the standard with the
-  [standards procedure](#standards-procedure). Estimated about 1,200-1,600 changed
-  lines, most of it file and function splits; at the top of the PR size rule, accepted
-  because the user settled the three-package shape.
-- Checklist:
-  - [ ] `engine-graph`: docs (185 gaps), types (11), the `edit.rs` mutate split
-    (dispatcher plus `mutate_node`/`mutate_edge`/`mutate_document`);
-  - [ ] `engine-material-graph`: `compile_checked` split, docs;
-  - [ ] `engine-editor-graph`: docs (36 gaps), canvas split (`show`/`inspector`/`canvas`);
-  - [ ] `PortType` `#[non_exhaustive]` plus the one `_ => None` arm in
-    `crates/engine-ai/src/blackboard.rs` `BbValue::from_json`, in the same PR;
-  - [ ] keep the `NodeTypeRegistry::register` (`Result<(), String>`) and
-    `GraphDocument::to_json_pretty` signatures unchanged; document `# Panics` instead, so
-    domain kind modules and `engine-mcp` do not ripple;
-  - [ ] run `check-typed-result.sh` early: marking `engine-editor-graph` compiles
-    `engine-project`'s tree under the typed alias.
-- Aliases: `std-foundations`
-- Edge notes: `std-errors-core` supplies the error type and CI scripts. It writes
-  `crates/engine-ai/src/blackboard.rs`, which `std-sim-ai` owns afterwards (that node
-  depends on this one), and changes the `engine-graph` API consumed by `engine-ai`,
-  `engine-gameplay`, `engine-animation`, `engine-script`, `engine-editor` and
-  `engine-mcp` (their std nodes depend on this one).
-- Acceptance checks: procedure steps 1-6 pass for `engine-graph`,
-  `engine-material-graph`, `engine-editor-graph`; `cargo test -p <crate> --locked` for
-  each; `cargo test -p engine-ai --locked`; `bash scripts/ci/check-typed-result.sh`
-  passes; `cargo clippy --workspace --all-targets --locked -- -D warnings`; PR CI green.
-- Outcome: PR #26 open and ready for review (+1,193/-528 in 15 files, head `43c5af1`).
-- Handoff notes: if the work grows past about 1,500 lines, split `engine-material-graph`
-  and `engine-editor-graph` into a follow-on node with a hard edge on this one (they
-  consume the migrated `engine-graph`); not needed at the current estimate.
-
-## Node std-foundations-core: engine-core and facade standards, procedure section
-
-- Objective: steps 2-6 of the [standards procedure](#standards-procedure) for
-  `engine-core` (1,086 lines) and the `engine` facade (151); step 1 stays exempt until
-  `std-errors-contract`. Write the per-crate procedure as a section of
-  `docs/coding-standards.md`. Estimated 550-900 changed lines.
-- Checklist:
-  - [ ] `engine-core` steps 2-6 (commit `aa65561`, +240/-44 so far): docs (61 gaps),
-    `EngineApp` doctests, panics, `#[must_use]` (`error.rs` attributes only),
-    `#[non_exhaustive]` `Stage`/`AppState` (approved v0.2.0 change), deny marker;
-  - [ ] `engine` facade: `src/lib.rs` deny marker and doctest;
-  - [ ] run `bash scripts/ci/check-typed-result.sh` with the `engine` marker in place
-    before landing: marking `engine` pulls its whole default-feature tree
-    (`engine-desktop`, `engine-project`, about 35 crates) under the typed alias;
-  - [ ] procedure section in `docs/coding-standards.md` (copied from this plan's
-    [standards procedure](#standards-procedure)), with the lessons from leaves and graph
-    (`double_must_use`, typed-result gate) if they have merged; otherwise record them in
-    this node's handoff.
-- Aliases: `std-foundations`
-- Edge notes: `std-errors-core` supplies the error design and the expand bridge this
-  node must not remove. Every later `std-*` node depends on this node because it owns the
-  procedure document; `render-pipelining-core-split` and `std-errors-contract` depend on
-  it because they write `crates/engine-core/`. Soft merge-order preference (not an
-  edge): land after leaves and graph so the procedure records their lessons.
-  `thread-affinity` also edits `docs/coding-standards.md`, but only the audited unsafe
-  FFI crate list; this node adds the separate procedure section. The sections are
-  disjoint, so there is no edge: whichever of the two merges second rebases over the
-  other.
-- Acceptance checks: the procedure is a section of `docs/coding-standards.md` (only this
-  node edits that section); procedure steps 2-6 pass for `engine-core` and `engine`;
-  `cargo test -p engine-core -p engine --locked`; `cargo test --doc -p engine-core
-  --locked` runs the `EngineApp` doctests; `bash scripts/ci/check-typed-result.sh`
-  passes; `cargo clippy --workspace --all-targets --locked -- -D warnings`; PR CI green.
-- Outcome: PR #27 open and ready for review (+359/-48 in 8 files, head `bbe2e30`).
-- Handoff notes: every later `std-*` PR node records per-crate status in its own Outcome,
-  not in the standards doc.
-
-## Node std-project-split-decision: engine-project decomposition decision
-
-- Objective: decide how to decompose `engine-project` (224 files, about 84k lines, 45
-  `pub mod`, 31 engine dependencies, 25 oversize files) before any per-file splitting:
-  A) split into crates along existing module groups (schema/document, runtime, ui_tree,
-  simulation/physics, world services, gameplay, networking, render extraction) with
-  `engine-project` kept as a re-exporting facade so downstream paths stay compatible;
-  B) one crate with `pub(crate)` modules and enforced module boundaries; C) hybrid.
-  Criteria: compile time, public surface, downstream breakage (facade, MCP, tooling,
-  desktop), test layout. Docs-only PR, about 300 lines.
-- Checklist:
-  - [ ] measure compile time and the downstream import surface for each option;
-  - [ ] decision record in `docs/decisions/` with the rejected options;
-  - [ ] crate layout section in `docs/architecture.md`;
-  - [ ] the area split of `std-project-split` into PR nodes (IDs, paths, edges), handed
-    to root to replace the placeholder node.
-- Aliases: none (the old ID `std-project-split` stays the placeholder node).
-- Edge notes: `std-errors-core` supplies the error decision (each new crate boundary
-  gets its own error enum). `thread-affinity` (PR #20) adds the `engine-cpu` row to the
-  Layers table of `docs/architecture.md`, the same table this node's crate layout
-  rewrites, and adds `crates/engine-project/src/threading.rs`, which the decision must
-  place; so this node starts after it merges. `render-pipelining-core-split` edits only
-  the `### Lifecycle` subsection of that doc (disjoint, no edge).
-- Acceptance checks: the decision record exists with the rejected options
-  (`ls docs/decisions/*project-split*`); the plan proposal lists every area node with
-  paths and estimated size under about 1,500 lines; PR CI green (docs only).
-- Outcome: pending.
-- Handoff notes: `acoustics-cathedral` and `thread-affinity` write
-  `crates/engine-project/`; the code split (not this decision) waits for them.
-
-## Node std-project-split: engine-project decomposition (unrefined placeholder)
-
-- Objective: carry out the decision of `std-project-split-decision` and apply the
-  [standards procedure](#standards-procedure) to the resulting crates (audit batch 2,
-  F2c). Unrefined: roadmap-scale (about 15,000 changed lines); it stays a placeholder node
-  under its old ID so every outside edge stays valid, kept out of the ready set until
-  refined, and is replaced by area PR nodes (aliased `std-project-split`, with the group
-  of the same name) once the decision merges; then dependents are rewired to the last
-  area nodes that own their paths.
-- Checklist:
-  - [ ] replace this node with area PR nodes from the decision (root, plan update);
-  - [ ] each area node: move modules, error enum per crate, procedure steps 1-6;
-  - [ ] fix the comment in `crates/engine-project/tests/physics_destruction.rs` to match
-    its 550-tick run (moved from the platform plan's P3 follow-up; this node owns the
-    file).
-- Aliases: none
-- Edge notes: `std-project-split-decision` supplies the layout; `std-foundations-core`
-  the procedure; `std-foundations-graph` migrates the `engine-graph` and
-  `engine-material-graph` public APIs (procedure steps 1 and 4: error enums,
-  `#[non_exhaustive]`, `#[must_use]`) that `engine-project` imports in 6 source files,
-  so the moved modules compile against the migrated API; `acoustics-cathedral` (done) wrote `crates/engine-project/src/acoustics*`;
-  `thread-affinity` writes `crates/engine-project/src/{runtime,schema,threading.rs}`,
-  which the split moves.
-- Acceptance checks: each resulting crate passes procedure steps 1-6;
-  `cargo test --workspace --locked`; `bash scripts/ci/check-template.sh` and
-  `bash scripts/ci/check-desktop-examples.sh` pass; the `physics_destruction.rs` comment
-  matches its 550-tick run.
-- Outcome: pending.
-- Handoff notes: dependents that need a specific part (persistence `user_data_base`,
-  `runtime/retained.rs`, video adapter, particles and effect authoring) are rewired to
-  the area node owning it when the split is refined.
-
-## Node std-render-pipeline-errors: render-pipeline error enum (step 1)
-
-- Objective: procedure step 1 for `engine-render-pipeline` (22.7k lines, 50 files, 80
-  `anyhow` lines): a `thiserror` enum in `src/error.rs`, `anyhow` dropped from
-  `[dependencies]`. It touches most files, so the size and lint PRs follow it.
-- Checklist:
-  - [ ] `src/error.rs` with the crate's error enum;
-  - [ ] replace every `anyhow` call site in `src/`;
-  - [ ] drop `anyhow` from `Cargo.toml` `[dependencies]`.
-- Aliases: `std-render`
-- Edge notes: `std-foundations-core` supplies the procedure. The render crates use their
-  own `anyhow`, not `engine_core::Result`, so no edges to other render nodes.
-- Acceptance checks: step 1 checks for `engine-render-pipeline`
-  (`cargo tree -e normal -i anyhow -p engine-render-pipeline --depth 1 --locked` does not
-  list it, `rg -n anyhow crates/engine-render-pipeline/src` prints nothing,
-  `bash scripts/ci/check-anyhow-reexport.sh crates/engine-render-pipeline` passes);
-  `cargo test -p engine-render-pipeline --locked`; GPU suite
-  `cargo test -p engine-render-pipeline --locked -- --include-ignored --test-threads=1`
-  on the RTX 5080 recorded.
+  - [ ] `crates/engine-project/tests/public_paths.rs`: one `use` line per downstream item
+    path (about 600, from a brace-expanding rerun of the decision's import scan), plus the
+    `Runtime` functions, the `scheduled_events::EventTrace` path and the `from_runtime`
+    and `capture` calls;
+- Aliases: `std-project-split`
+- Edge notes: the placeholder's edges: `std-project-split-decision` supplies the layout;
+  `std-foundations-core` the procedure; `std-foundations-graph` the migrated
+  `engine-graph` and `engine-material-graph` APIs; `acoustics-cathedral` and
+  `thread-affinity` wrote `crates/engine-project/` first. From this node on, `cargo test`
+  includes `public_paths.rs`, which later nodes extend but never shrink.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs` (new in this node); PR CI green.
 - Outcome: pending.
 - Handoff notes: none.
+
+## Node std-project-split-seams-kernel: runtime kernel, RuntimeHost and layer script
+
+- Objective: phase 1 (seams, inside `engine-project`) of the [project split
+  decision](../decisions/engine-project-split.md): runtime kernel, RuntimeHost and layer
+  script. Estimated about 1,000 counted lines (decision appendix).
+- Checklist:
+  - [ ] kernel-only files: `spawn`, `apply_components` and `collision_from_scene` out of
+    `runtime/scene.rs` into `runtime/spawn.rs`; the frame types out of `runtime/render.rs`
+    into `runtime/frame.rs`; `NativeScript`, `ScriptFactory`, `ScriptRegistry`,
+    `register_script` and `spawn_owned` out of `runtime/scripts.rs` into
+    `runtime/script_registry.rs` (`scripts.rs` keeps `ActiveScript`, `invoke_owned`,
+    `despawn_owned`, `destroy_script` and `impl Runtime`); `runtime/mod.rs` re-exports
+    them at the same paths; the kernel files do not glob-import their parent;
+  - [ ] `runtime/scheduled.rs`: the two `impl Runtime` blocks out of
+    `scheduled_events.rs`, which keeps `EventTrace` with `capture` retyped to `&impl
+    RuntimeHost`;
+  - [ ] `WorldOrigin` moved to the kernel and re-exported from `world/coordinates/mod.rs`;
+    `simulation/navigation.rs` import;
+  - [ ] the network-attached check moved from `services.rs` to
+    `Runtime::prepare_transition`;
+  - [ ] `RuntimeHost` trait in `runtime/resources.rs` and `impl RuntimeHost for Runtime`
+    in `runtime/host.rs`; the `attach_*` functions, their helpers and `from_runtime` in
+    `networking/mod.rs` and `networking/settings.rs` retyped to `RuntimeHost`;
+  - [ ] `scripts/ci/check-project-layers.sh` (layer module lists, `use` join and allowlist
+    loop, the `Runtime` match, the glob ban, about 45 known-violation entries) and its
+    step in `.github/workflows/ci.yml`;
+- Aliases: `std-project-split`
+- Edge notes: `std-project-split-seams-paths` supplies the path guard. Seams-paths and
+  seams-kernel are two nodes because together they come to about 1,650 counted lines, over
+  the 1,500 cap; seams-kernel has about 500 lines of headroom if the known-violation list
+  is much longer than 45 entries.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-project-split-seams-docs-world: world, simulation and networking document halves
+
+- Objective: phase 1 (seams, inside `engine-project`) of the [project split
+  decision](../decisions/engine-project-split.md): world, simulation and networking
+  document halves. Estimated about 1,400 counted lines (decision appendix).
+- Checklist:
+  - [ ] make the document halves of `world`, `simulation`, `networking` and `acoustics`
+    import only core-layer modules; update their callers; delete the matching layer-script
+    known violations;
+- Aliases: `std-project-split`
+- Edge notes: serial with the other seams nodes (each edits the layer script and shared
+  callers such as `document.rs` and `schema/`).
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-project-split-seams-docs-ui: UI, logic and media document halves
+
+- Objective: phase 1 (seams, inside `engine-project`) of the [project split
+  decision](../decisions/engine-project-split.md): UI, logic and media document halves.
+  Estimated about 1,400 counted lines (decision appendix).
+- Checklist:
+  - [ ] make the document halves of the UI, logic and media modules import only core-layer
+    modules; move `prefab_entities` and `simulation::remap_animation_bindings` into the
+    core layer; delete the matching layer-script known violations;
+- Aliases: `std-project-split`
+- Edge notes: serial with the other seams nodes (each edits the layer script and shared
+  callers such as `document.rs` and `schema/`).
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-project-split-core: extract engine-project-core
+
+- Objective: phase 2 (extraction by `git mv` of whole files) of the [project split
+  decision](../decisions/engine-project-split.md): create `engine-project-core`;
+  `engine-project` re-exports every moved module at its old path. Estimated about 1,300
+  counted lines (decision appendix).
+- Checklist:
+  - [ ] `git mv` the layer's whole files into `crates/engine-project-core/`;
+    `engine-project` re-exports each moved module by name at its old path (no glob
+    re-export);
+  - [ ] extend `public_paths.rs` only by adding paths;
+- Aliases: `std-project-split`
+- Edge notes: the extraction chain is serial: all six extraction nodes write
+  `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml` and `[workspace]
+  members`, and each keeps the layer order of the crate chain, so no area imports one
+  extracted after it. After this extraction the crate's size nodes run in parallel with
+  the rest of the chain.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; phase-2 re-export rule: every module split
+  between the core and this crate re-exports the core half by name at the old path, and
+  the layer script's glob ban passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-project-split-ui: extract engine-project-ui
+
+- Objective: phase 2 (extraction by `git mv` of whole files) of the [project split
+  decision](../decisions/engine-project-split.md): create `engine-project-ui`;
+  `engine-project` re-exports every moved module at its old path. Estimated about 500
+  counted lines (decision appendix).
+- Checklist:
+  - [ ] `git mv` the layer's whole files into `crates/engine-project-ui/`;
+    `engine-project` re-exports each moved module by name at its old path (no glob
+    re-export);
+- Aliases: `std-project-split`
+- Edge notes: the extraction chain is serial: all six extraction nodes write
+  `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml` and `[workspace]
+  members`, and each keeps the layer order of the crate chain, so no area imports one
+  extracted after it. After this extraction the crate's size nodes run in parallel with
+  the rest of the chain.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; phase-2 re-export rule: every module split
+  between the core and this crate re-exports the core half by name at the old path, and
+  the layer script's glob ban passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-project-split-net: extract engine-project-net and run the phase-2 gate
+
+- Objective: phase 2 (extraction by `git mv` of whole files) of the [project split
+  decision](../decisions/engine-project-split.md): create `engine-project-net`;
+  `engine-project` re-exports every moved module at its old path. Estimated about 400
+  counted lines (decision appendix).
+- Checklist:
+  - [ ] `git mv` the layer's whole files into `crates/engine-project-net/`;
+    `engine-project` re-exports each moved module by name at its old path (no glob
+    re-export);
+  - [ ] run the phase-2 gate: two cold `cargo build -j 8 -p engine-project --timings` runs
+    of this head and two of a fresh baseline (the commit before `std-project-split-core`),
+    interleaved, same machine and `-j`; record the timings in
+    `docs/decisions/engine-project-split.md`;
+- Aliases: `std-project-split`
+- Edge notes: the extraction chain is serial: all six extraction nodes write
+  `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml` and `[workspace]
+  members`, and each keeps the layer order of the crate chain, so no area imports one
+  extracted after it. After this extraction the crate's size nodes run in parallel with
+  the rest of the chain. Root stops the chain here if the phase-2 gate fails (split span
+  less than 15% shorter than the fresh baseline unit): `sim`, `world` and `logic` then
+  stay modules of the top crate with their seams work kept, and their nodes are
+  re-planned.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; phase-2 re-export rule: every module split
+  between the core and this crate re-exports the core half by name at the old path, and
+  the layer script's glob ban passes; the phase-2 gate timings and verdict are recorded in
+  the decision record; PR CI green.
+- Outcome: pending.
+- Handoff notes: a gate result far from the model's prediction (about 30 s on the 44 s
+  baseline) is recorded with its likely cause either way.
+
+## Node std-project-split-sim: extract engine-project-sim
+
+- Objective: phase 2 (extraction by `git mv` of whole files) of the [project split
+  decision](../decisions/engine-project-split.md): create `engine-project-sim`;
+  `engine-project` re-exports every moved module at its old path. Estimated about 850
+  counted lines (decision appendix).
+- Checklist:
+  - [ ] `git mv` the layer's whole files into `crates/engine-project-sim/`;
+    `engine-project` re-exports each moved module by name at its old path (no glob
+    re-export);
+  - [ ] move `query_scene`, `debug_scene` and `simulate` to the top crate's
+    `simulation/physics.rs`, leaving `run_query` and `summarize` in the area crate; delete
+    the layer-script entry;
+- Aliases: `std-project-split`
+- Edge notes: the extraction chain is serial: all six extraction nodes write
+  `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml` and `[workspace]
+  members`, and each keeps the layer order of the crate chain, so no area imports one
+  extracted after it. After this extraction the crate's size nodes run in parallel with
+  the rest of the chain.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; phase-2 re-export rule: every module split
+  between the core and this crate re-exports the core half by name at the old path, and
+  the layer script's glob ban passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-project-split-world: extract engine-project-world
+
+- Objective: phase 2 (extraction by `git mv` of whole files) of the [project split
+  decision](../decisions/engine-project-split.md): create `engine-project-world`;
+  `engine-project` re-exports every moved module at its old path. Estimated about 700
+  counted lines (decision appendix).
+- Checklist:
+  - [ ] `git mv` the layer's whole files into `crates/engine-project-world/`;
+    `engine-project` re-exports each moved module by name at its old path (no glob
+    re-export);
+  - [ ] split `sample_scene` into a `World`-only `sample_world` in the area crate and the
+    `Runtime` run in the top crate's `world/water.rs`; delete the layer-script entry;
+- Aliases: `std-project-split`
+- Edge notes: the extraction chain is serial: all six extraction nodes write
+  `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml` and `[workspace]
+  members`, and each keeps the layer order of the crate chain, so no area imports one
+  extracted after it. After this extraction the crate's size nodes run in parallel with
+  the rest of the chain.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; phase-2 re-export rule: every module split
+  between the core and this crate re-exports the core half by name at the old path, and
+  the layer script's glob ban passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-project-split-logic: extract engine-project-logic
+
+- Objective: phase 2 (extraction by `git mv` of whole files) of the [project split
+  decision](../decisions/engine-project-split.md): create `engine-project-logic`;
+  `engine-project` re-exports every moved module at its old path. Estimated about 500
+  counted lines (decision appendix).
+- Checklist:
+  - [ ] `git mv` the layer's whole files into `crates/engine-project-logic/`;
+    `engine-project` re-exports each moved module by name at its old path (no glob
+    re-export);
+- Aliases: `std-project-split`
+- Edge notes: the extraction chain is serial: all six extraction nodes write
+  `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml` and `[workspace]
+  members`, and each keeps the layer order of the crate chain, so no area imports one
+  extracted after it. After this extraction the crate's size nodes run in parallel with
+  the rest of the chain.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; phase-2 re-export rule: every module split
+  between the core and this crate re-exports the core half by name at the old path, and
+  the layer script's glob ban passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: none.
+
+## Node std-project-split-core-size-1: engine-project-core rendering3d split (first half)
+
+- Objective: phase 3, procedure step 5 for `engine-project-core`: engine-project-core
+  rendering3d split (first half); module paths are kept (the parent re-exports the new
+  submodules). Estimated about 1,450 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-core`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-core-size-2: engine-project-core rendering3d split (rest) and post
+
+- Objective: phase 3, procedure step 5 for `engine-project-core`: engine-project-core
+  rendering3d split (rest) and post; module paths are kept (the parent re-exports the new
+  submodules). Estimated about 1,000 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-core`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-core-lints-a: engine-project-core docs and panics (data modules)
+
+- Objective: phase 3, procedure steps 2-4 and 6 for `engine-project-core` (docs, panics,
+  types, lints): engine-project-core docs and panics (data modules). Estimated about 1,300
+  counted lines (decision appendix).
+- Checklist:
+  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned
+    files;
+- Aliases: `std-project-split`
+- Edge notes: comes after the crate's size nodes because it adds the step-6 marker.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; procedure steps for `engine-project-core`
+  pass for the owned files; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-core-lints-b: engine-project-core docs, panics and marker (render data, documents, kernel)
+
+- Objective: phase 3, procedure steps 2-4 and 6 for `engine-project-core` (docs, panics,
+  types, lints): engine-project-core docs, panics and marker (render data, documents,
+  kernel). Estimated about 1,200 counted lines (decision appendix).
+- Checklist:
+  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned
+    files;
+  - [ ] step-6 crate-root deny marker in `crates/engine-project-core/src/lib.rs`;
+- Aliases: `std-project-split`
+- Edge notes: comes after the crate's size nodes because it adds the step-6 marker. Owns
+  `particles.rs` and `persistence`: `editor-open-project` (user-data accessor) depends on
+  this node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; procedure steps for `engine-project-core`
+  pass for the owned files; the crate root carries the step-6 deny marker; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-ui-size-1: engine-project-ui interaction split (first part)
+
+- Objective: phase 3, procedure step 5 for `engine-project-ui`: engine-project-ui
+  interaction split (first part); module paths are kept (the parent re-exports the new
+  submodules). Estimated about 1,400 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-ui`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-ui-size-2: engine-project-ui interaction split (rest) and localization
+
+- Objective: phase 3, procedure step 5 for `engine-project-ui`: engine-project-ui
+  interaction split (rest) and localization; module paths are kept (the parent re-exports
+  the new submodules). Estimated about 1,300 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-ui`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-ui-size-3: engine-project-ui document split
+
+- Objective: phase 3, procedure step 5 for `engine-project-ui`: engine-project-ui document
+  split; module paths are kept (the parent re-exports the new submodules). Estimated about
+  1,450 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-ui`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-ui-size-4: engine-project-ui binding split
+
+- Objective: phase 3, procedure step 5 for `engine-project-ui`: engine-project-ui binding
+  split; module paths are kept (the parent re-exports the new submodules). Estimated about
+  1,400 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-ui`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-ui-size-5: engine-project-ui accessibility split
+
+- Objective: phase 3, procedure step 5 for `engine-project-ui`: engine-project-ui
+  accessibility split; module paths are kept (the parent re-exports the new submodules).
+  Estimated about 1,100 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-ui`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-ui-size-6: engine-project-ui shaped text and render split
+
+- Objective: phase 3, procedure step 5 for `engine-project-ui`: engine-project-ui shaped
+  text and render split; module paths are kept (the parent re-exports the new submodules).
+  Estimated about 1,300 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-ui`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-ui-size-7: engine-project-ui layout split
+
+- Objective: phase 3, procedure step 5 for `engine-project-ui`: engine-project-ui layout
+  split; module paths are kept (the parent re-exports the new submodules). Estimated about
+  550 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-ui`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-ui-lints: engine-project-ui docs, panics and marker
+
+- Objective: phase 3, procedure steps 2-4 and 6 for `engine-project-ui` (docs, panics,
+  types, lints): engine-project-ui docs, panics and marker. Estimated about 1,400 counted
+  lines (decision appendix).
+- Checklist:
+  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned
+    files;
+  - [ ] step-6 crate-root deny marker in `crates/engine-project-ui/src/lib.rs`;
+- Aliases: `std-project-split`
+- Edge notes: comes after the crate's size nodes because it adds the step-6 marker.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; procedure steps for `engine-project-ui` pass
+  for the owned files; the crate root carries the step-6 deny marker; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-net-size: engine-project-net delta split
+
+- Objective: phase 3, procedure step 5 for `engine-project-net`: engine-project-net delta
+  split; module paths are kept (the parent re-exports the new submodules). Estimated about
+  1,450 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-net`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-net-std: engine-project-net module split, docs and marker
+
+- Objective: phase 3, procedure steps 2-4 and 6 for `engine-project-net` (docs, panics,
+  types, lints): engine-project-net module split, docs and marker. Estimated about 1,200
+  counted lines (decision appendix).
+- Checklist:
+  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned
+    files;
+  - [ ] step-6 crate-root deny marker in `crates/engine-project-net/src/lib.rs`;
+- Aliases: `std-project-split`
+- Edge notes: comes after the crate's size nodes because it adds the step-6 marker.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; procedure steps for `engine-project-net`
+  pass for the owned files; the crate root carries the step-6 deny marker; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-sim-size-1: engine-project-sim joints split
+
+- Objective: phase 3, procedure step 5 for `engine-project-sim`: engine-project-sim joints
+  split; module paths are kept (the parent re-exports the new submodules). Estimated about
+  1,400 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-sim`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-sim-size-2: engine-project-sim destruction split
+
+- Objective: phase 3, procedure step 5 for `engine-project-sim`: engine-project-sim
+  destruction split; module paths are kept (the parent re-exports the new submodules).
+  Estimated about 1,200 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-sim`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-sim-size-3: engine-project-sim ragdoll split
+
+- Objective: phase 3, procedure step 5 for `engine-project-sim`: engine-project-sim
+  ragdoll split; module paths are kept (the parent re-exports the new submodules).
+  Estimated about 1,050 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-sim`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-sim-size-4: engine-project-sim vehicles split
+
+- Objective: phase 3, procedure step 5 for `engine-project-sim`: engine-project-sim
+  vehicles split; module paths are kept (the parent re-exports the new submodules).
+  Estimated about 800 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-sim`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-sim-lints: engine-project-sim docs, panics and marker
+
+- Objective: phase 3, procedure steps 2-4 and 6 for `engine-project-sim` (docs, panics,
+  types, lints): engine-project-sim docs, panics and marker. Estimated about 1,400 counted
+  lines (decision appendix).
+- Checklist:
+  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned
+    files;
+  - [ ] step-6 crate-root deny marker in `crates/engine-project-sim/src/lib.rs`;
+  - [ ] fix the comment in `crates/engine-project/tests/physics_destruction.rs` to match
+    its 550-tick run (carried from the placeholder; moved from the platform plan's P3
+    follow-up);
+- Aliases: `std-project-split`
+- Edge notes: comes after the crate's size nodes because it adds the step-6 marker.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; procedure steps for `engine-project-sim`
+  pass for the owned files; the crate root carries the step-6 deny marker; the
+  `physics_destruction.rs` comment matches its 550-tick run; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-world-size-1: engine-project-world terrain and foliage service split
+
+- Objective: phase 3, procedure step 5 for `engine-project-world`: engine-project-world
+  terrain and foliage service split; module paths are kept (the parent re-exports the new
+  submodules). Estimated about 1,300 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-world`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-world-size-2: engine-project-world water service split
+
+- Objective: phase 3, procedure step 5 for `engine-project-world`: engine-project-world
+  water service split; module paths are kept (the parent re-exports the new submodules).
+  Estimated about 850 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-world`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-world-size-3: engine-project-world streaming partition split
+
+- Objective: phase 3, procedure step 5 for `engine-project-world`: engine-project-world
+  streaming partition split; module paths are kept (the parent re-exports the new
+  submodules). Estimated about 800 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-world`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-world-lints: engine-project-world docs, panics and marker
+
+- Objective: phase 3, procedure steps 2-4 and 6 for `engine-project-world` (docs, panics,
+  types, lints): engine-project-world docs, panics and marker. Estimated about 700 counted
+  lines (decision appendix).
+- Checklist:
+  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned
+    files;
+  - [ ] step-6 crate-root deny marker in `crates/engine-project-world/src/lib.rs`;
+- Aliases: `std-project-split`
+- Edge notes: comes after the crate's size nodes because it adds the step-6 marker.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; procedure steps for `engine-project-world`
+  pass for the owned files; the crate root carries the step-6 deny marker; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-logic-size-1: engine-project-logic progression split
+
+- Objective: phase 3, procedure step 5 for `engine-project-logic`: engine-project-logic
+  progression split; module paths are kept (the parent re-exports the new submodules).
+  Estimated about 1,500 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-logic`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-logic-size-2: engine-project-logic gameplay and scripting runtime split
+
+- Objective: phase 3, procedure step 5 for `engine-project-logic`: engine-project-logic
+  gameplay and scripting runtime split; module paths are kept (the parent re-exports the
+  new submodules). Estimated about 1,000 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project-logic`. Size nodes keep
+  module paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-logic-lints: engine-project-logic docs, panics and marker
+
+- Objective: phase 3, procedure steps 2-4 and 6 for `engine-project-logic` (docs, panics,
+  types, lints): engine-project-logic docs, panics and marker. Estimated about 650 counted
+  lines (decision appendix).
+- Checklist:
+  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned
+    files;
+  - [ ] step-6 crate-root deny marker in `crates/engine-project-logic/src/lib.rs`;
+- Aliases: `std-project-split`
+- Edge notes: comes after the crate's size nodes because it adds the step-6 marker.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; procedure steps for `engine-project-logic`
+  pass for the owned files; the crate root carries the step-6 deny marker; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-project-size: engine-project render3d and acoustics collect split
+
+- Objective: phase 3, procedure step 5 for `engine-project`: engine-project render3d and
+  acoustics collect split; module paths are kept (the parent re-exports the new
+  submodules). Estimated about 1,250 counted lines (decision appendix).
+- Checklist:
+  - [ ] split the owned files under the size limits; the parent module re-exports the new
+    submodules so module paths do not change;
+- Aliases: `std-project-split`
+- Edge notes: after the extraction that creates `engine-project`. Size nodes keep module
+  paths, so they never conflict with a later extraction node.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
+
+## Node std-project-split-project-lints: engine-project top crate docs, panics, marker and test binaries
+
+- Objective: phase 3, procedure steps 2-4 and 6 for `engine-project` (docs, panics, types,
+  lints): engine-project top crate docs, panics, marker and test binaries. Estimated about
+  1,300 counted lines (decision appendix).
+- Checklist:
+  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned
+    files;
+  - [ ] step-6 crate-root deny marker in `crates/engine-project/src/lib.rs`;
+  - [ ] group the top crate's test files into one binary per area
+    (`crates/engine-project/tests/<area>/main.rs` with one `mod` per former file, by `git
+    mv`); a file-level `#![cfg(..)]` becomes a `#[cfg(..)]` on its `mod` line;
+- Aliases: `std-project-split`
+- Edge notes: comes after the crate's size nodes because it adds the step-6 marker. Comes
+  after the six other lints nodes because they move or edit `crates/engine-project/tests`
+  files. Terminal node of the split: it owns `runtime/` (`runtime/retained.rs` for
+  `render-pipelining-thread`, `runtime/render3d.rs` for `fx-particles-gpu-pools`) and the
+  video adapter (`video-sprite-streams`); nodes that need the whole split
+  (`std-desktop-errors`, `std-editor`, `std-tooling`, `std-mcp-split`,
+  `std-perf-extraction-profile`, `std-errors-contract`, the `fx-*` chain roots) depend on
+  it.
+- Acceptance checks: `cargo test --workspace --locked`, `cargo check --workspace`, `bash
+  scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
+  public `engine_project::` path changes; `cargo test` includes
+  `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
+  scripts/ci/check-project-layers.sh` passes; procedure steps for `engine-project` pass
+  for the owned files; the crate root carries the step-6 deny marker; PR CI green.
+- Outcome: pending.
+- Handoff notes: functions over 100 lines (`clippy::too_many_lines`) are not counted in
+  the size estimate and may add a node per crate.
 
 ## Node std-render-pipeline-frame: frame path split
 
@@ -1083,8 +1849,9 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   - [ ] `thiserror` enums for the library modules;
   - [ ] boundary conversions in `runner.rs`.
 - Aliases: `std-desktop-tooling`
-- Edge notes: `std-foundations-core` supplies the procedure; `std-project-split` the
-  final project crate layout (engine-desktop imports it); `thread-affinity` and
+- Edge notes: `std-foundations-core` supplies the procedure; `std-project-split-project-lints`
+  (last node of the `std-project-split` group) the final project crate layout
+  (engine-desktop imports it); `thread-affinity` and
   `simd-baseline` write the desktop runner entry first (recorded user-decision
   exception). `std-editor` and `std-tooling` depend on this node because their typed
   `--lib` checks compile `engine-desktop`.
@@ -1215,8 +1982,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   - [ ] steps 2-6.
 - Aliases: `std-desktop-tooling`
 - Edge notes: `std-desktop-errors` (engine-editor depends on engine-desktop, so its
-  typed `--lib` check needs desktop's boundary conversion); `std-project-split` (project
-  crate layout); `std-foundations-leaves` (`engine-editor-settings`) and
+  typed `--lib` check needs desktop's boundary conversion); `std-project-split-project-lints`
+  (project crate layout); `std-foundations-leaves` (`engine-editor-settings`) and
   `std-foundations-graph` (`engine-editor-graph` `FileError`) supply migrated APIs.
 - Acceptance checks: procedure steps 1-6 for `engine-editor`
   (`bash scripts/ci/check-anyhow-reexport.sh crates/engine-editor` passes);
@@ -1243,7 +2010,7 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   - [ ] steps 2-6; split the two oversize files.
 - Aliases: `std-desktop-tooling`
 - Edge notes: `std-desktop-errors` and `std-editor` (its typed `--lib` check compiles
-  both); `std-project-split` (project layout); `thread-affinity` and `simd-baseline`
+  both); `std-project-split-project-lints` (project layout); `thread-affinity` and `simd-baseline`
   (the latter writes `src/compiler/` first, user-decision exception);
   `std-foundations-leaves` (`engine-log` `InitError`, `engine-platform` enums).
 - Acceptance checks: `rg -n "from_anyhow" crates/engine-tooling` prints nothing;
@@ -1266,8 +2033,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Edge notes: `std-foundations-core` (procedure); `std-foundations-leaves`
   (`engine-mcp` depends on `engine-editor-settings`, migrated there; `std-mcp-lints`
   reaches it through this node); `std-foundations-graph`
-  (`tools/graph.rs` builds `engine-graph` types); `std-project-split` (engine-mcp imports
-  the project crates); `acoustics-cathedral` (done) wrote
+  (`tools/graph.rs` builds `engine-graph` types); `std-project-split-project-lints` (engine-mcp
+  imports the project crates); `acoustics-cathedral` (done) wrote
   `crates/engine-mcp/tests/acoustics.rs`.
 - Acceptance checks: step 4 and step 5 checks for `engine-mcp`;
   `cargo test -p engine-mcp --locked` with tool-count fixtures unchanged unless
@@ -1734,7 +2501,7 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   is reached through it); `std-foundations-core` owns `crates/engine-core/` and
   `crates/engine/src/lib.rs` before this node; it consumes the migrated crates from
   every node that migrates errors (the final node of each standards chain, plus
-  `std-project-split`); until all are done some crate still uses `engine_core::anyhow`.
+  `std-project-split-project-lints`); until all are done some crate still uses `engine_core::anyhow`.
 - Acceptance checks: `rg -n "anyhow" crates/engine-core/src crates/engine/src` prints
   nothing; `rg -n "typed-result|engine_typed_result" crates scripts .github Cargo.toml`
   prints nothing (the check-cfg declarations and the script go too);
@@ -1786,120 +2553,12 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
     `EngineApp` supervision does not rely on unwinding.
 - Aliases: `std-perf`
 - Edge notes: consumes the harness from `std-perf-render` and the project crate layout
-  from `std-project-split`.
+  from `std-project-split-project-lints`.
 - Acceptance checks: extraction numbers recorded in Outcome; the chosen profile's
   numbers recorded; `cargo build --release -p engine-tooling --locked` with the chosen
   profile; `cargo test --workspace --locked`.
 - Outcome: pending.
 - Handoff notes: none.
-
-## Node thread-affinity: CPU core binding for the engine's thread pools
-
-- Objective: the ECS compute pool and the async-compute and IO pools can be bound to
-  chosen physical cores, as a project setting and a player-facing runtime setting
-  (applied at start-up; a change needs a restart). Modes:
-  - `auto` (default, user decision 2026-12-20): resolved from the detected
-    architecture at start-up. As planned: uniform CPU: compute workers = physical cores
-    - 1, no pinning. Hybrid P/E: compute workers = P physical cores - 1, restricted as a
-    set to the P cores; IO and async-compute restricted to the E cores (to the P set when
-    there are fewer than 2 E cores). Unequal L3 domains (AMD X3D): the larger-cache
-    domain plays the P role. Equal multiple L3 domains: compute stays in one domain
-    when it has at least 6 physical cores (else the whole machine, IO and async
-    unpinned). Every pool has at least 1 thread; a P set (or larger-cache domain)
-    under 4 physical cores counts as uniform; on hybrids IO = max(1, E/2) and
-    async-compute = max(1, E - IO); elsewhere IO and async keep bevy's sizing. The
-    start-up (main) thread joins the compute set on Windows only (CPU Sets are not
-    inherited; on Linux `sched_setaffinity` would leak into later dedicated threads).
-    Any detection error, or unknown L3 sizes, falls back to the uniform rule on
-    `available_parallelism`; L3 sizes equal within 10% mean equal domains (the
-    equal-L3 rule above), not an X3D part. macOS takes P/E counts from sysctl
-    `hw.perflevel0/1.physicalcpu` and applies QoS classes only. The resolved plan and
-    any fallback are logged. The branch has since changed `auto` (see handoff notes);
-  - `all`: every logical core, no pinning (the behaviour before this node);
-  - `count(n)`: n worker threads, each pinned to a distinct logical core picked at
-    random from the allowed set (seed logged);
-  - `performance`: only performance cores (set restriction);
-  - `efficiency`: only efficiency cores (set restriction);
-  - `physical`: one thread per physical core, pinned to one logical sibling
-    (simultaneous multithreading siblings left free).
-  Design: a new crate `engine-cpu` detects the topology (logical to physical core map,
-  core class P/E, L3 cache domains and their sizes, processor groups beyond 64 logical
-  cores on Windows) and restricts or pins the current thread. Set restriction uses
-  Windows CPU Sets (group affinity as fallback) and the Linux affinity mask;
-  one-thread-one-core pinning is only for `count(n)` and `physical`. `engine-cpu` is an
-  audited FFI crate under the coding-standards unsafe procedure (Windows
-  `GetLogicalProcessorInformationEx` efficiency class and `SetThreadGroupAffinity`;
-  Linux sysfs `cpu_core`/`cpu_atom` or `cpufreq` capacity and `sched_setaffinity`;
-  macOS sysctl `hw.perflevel*`; the Intel-mac build without `gdt-cpus`). The pools are
-  built before the first tick with `bevy_tasks` `TaskPoolBuilder::on_thread_spawn`, in
-  the engine-project runtime construction before `app.startup()`, the one choke point
-  for the desktop runner, the headless and packaged `runtime_entry.rs` path, editor play
-  and MCP; `engine-core` is not touched. `bevy_tasks` is pinned to the exact version
-  `bevy_ecs` uses (a second version would make pinning a silent no-op). The allowed set
-  is the process affinity mask (Windows process and group affinity; Linux
-  `sched_getaffinity`, which reflects cgroup cpusets), so containers work. The pools
-  are process-global `OnceLock`s that bevy initialises lazily on the first parallel
-  schedule run: after `get_or_init` the runtime compares `thread_num()` and the stored
-  mode with the request and logs a warning on a mismatch (never panics). The setting
-  is per process: a second project opened in the same editor process inherits the
-  first pool. Fallbacks are explicit and logged: a CPU with one core class makes
-  `performance` equal `all` and `efficiency` fall back to `all`; macOS has no hard
-  affinity, so pinning is skipped with a warning and only the thread count and
-  quality-of-service class apply; `count(n)` above the allowed set clamps.
-- Checklist:
-  - [x] topology model and OS detection (Windows, Linux, macOS, Intel mac);
-  - [x] modes, pure resolver, pool builder, mismatch registry;
-  - [x] runtime hook, project and player `threads` setting, `docs/threading.md`;
-  - [x] adaptive `auto` controller with worker parking on hybrid CPUs (commits
-    `c9fd538`, `387ce7b`, `2d5a1d6`, `7e83cda`, `96ada0d`);
-  - [ ] frame-time benchmark run and table recorded (pending);
-  - [ ] node text, PR #20 description and `docs/threading.md` reconciled with the
-    branch's `auto` semantics, and the user's confirmation recorded;
-  - [ ] rebase over `main`, dropping `3b62dc9` (hotfix #22 merged as `9297540`).
-- Aliases: none
-- Edge notes: `pending-gate` supplies the runtime and settings it hooks into. Recorded
-  exception to refactors-first: the user asked for this directly on 2026-12-20; it
-  writes no file a running node owns (`engine-core` is untouched). `std-project-split`,
-  `std-desktop-errors`, `std-tooling`, `simd-baseline` and `render-pipelining-thread`
-  depend on it because they write `crates/engine-project/`, the desktop runner entry,
-  `crates/engine-cpu/` or the render-thread placement. It edits only the audited unsafe
-  FFI crate list in `docs/coding-standards.md`, while `std-foundations-core` adds the
-  separate procedure section to the same file: disjoint sections, no edge, and whichever
-  merges second rebases over the other.
-- Acceptance checks: `cargo test -p engine-cpu` covers mode resolution on recorded
-  topologies (hybrid 8P+16E with SMT on P only, homogeneous SMT, no SMT, more than 64
-  logical cores, single core, 2 cores without SMT, 1P+4E, AMD dual-CCD X3D 8+8 with
-  SMT, ordinary dual-CCD 8+8 (expected: compute in one domain), 2x4-core equal L3
-  (expected: whole machine), a VM without L3 data, Apple 4P+4E) through a pure function
-  from (mode, topology, allowed set) to a pool plan (thread count and per-thread core
-  list), never the global pools; an ignored host test in its own test binary builds the
-  global pools, pins a thread per mode and reads the restriction back (Windows:
-  `GetThreadSelectedCpuSets` for set modes, affinity for pinned modes; Linux: the
-  affinity mask), and asserts that a thread spawned after set-up keeps the process mask;
-  a test in its own test binary covers the already-initialised mismatch warning;
-  `cargo tree -i bevy_tasks --workspace --locked` lists one version; the crate builds on
-  all CI platforms including `x86_64-apple-darwin`; adaptive rule and controller unit
-  tests pass (`cargo test -p engine-cpu adaptive`) and park tasks are admitted only in a
-  `frame_tick` window; a frame-time benchmark (own binary, a fresh process per mode; a
-  parallel ECS workload of 100k entities and 4 parallel systems, 200 warm-up then 2000
-  measured frames) records the mean and 1%-low table per mode in `docs/threading.md` and
-  in this node's Outcome; `docs/threading.md` documents modes, `auto` per architecture,
-  fallbacks, the per-process scope and the restart rule; `engine-core` is untouched
-  (`git diff --stat origin/main -- crates/engine-core` is empty); workspace clippy
-  `-D warnings`, fmt-check and `cargo deny --locked check` pass.
-- Outcome: PR #20 open and ready for review (about 5,950 changed lines in 41 files);
-  benchmark pending.
-- Handoff notes: size exception recorded: PR #20 is about four times the PR size rule.
-  It stays one node because carving an open PR into stacked PRs needs branch surgery;
-  the alternative split (detect, plan, runtime, adaptive as four stacked PRs along the
-  module boundaries) is root's call. Open question: the planned `auto` above differs
-  from the branch, where commit `3f77223` makes hybrid and uniform `auto` start
-  unrestricted and commit `96ada0d` makes uniform `auto` equal `all` with an adaptive
-  controller on hybrids; because `auto` as default was a user decision, the user should
-  confirm the change, and PR #20's description (which says the default is `all`) needs
-  updating. Dedicated threads (audio, decode workers, acoustics service, ML runtime) keep
-  their own threads; `engine-cpu` exposes `pin_current_thread` so a later node can bind
-  them. The benchmark numbers inform later tuning of the `auto` rules.
 
 ## Node simd-baseline: ship with AVX2 and FMA (x86-64-v3)
 
@@ -1937,9 +2596,11 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
     initializers, the Rust runtime start-up, dynamic-library constructors) can still
     fault with an illegal instruction on such a CPU; packages ship `run.cmd`/`run.sh`
     and the runtime exe, with no baseline-compiled launcher.
-  - [ ] macOS: CI runs the x86_64 slice under Rosetta (`arch -x86_64`). Rosetta exposes
-    AVX2 only on macOS 15 and later; the `macos-26` runner qualifies. Local Intel-slice
-    runs on older macOS under Rosetta fault; `docs/platforms.md` says so.
+  - [ ] macOS: the x86_64 slice of the universal `.app` targets Intel Macs with AVX2 only.
+    Rosetta on CI's `macos-26` runner does not report AVX2/FMA, so the packaged x86_64
+    slice's start-up check refuses to run there; CI asserts that clean refusal (not an
+    illegal-instruction fault) in `scripts/package/smoke-app.sh` under `arch -x86_64`.
+    `docs/platforms.md` says so.
 - Aliases: none
 - Edge notes: `thread-affinity` owns `engine-cpu` (same crate) and supplies the frame
   benchmark this node reruns; `std-errors-core` (done) wrote `ci.yml` and
@@ -1967,8 +2628,10 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
     flags; the thread-affinity frame benchmark is rerun with the baseline and its table
     recorded in `docs/threading.md` beside the SSE2 one; `docs/platforms.md` and
     `docs/desktop-packaging.md` state the CPU requirement, the pre-`main` residual risk
-    and the Rosetta note.
-- Outcome: pending.
+    and the Rosetta note (x86_64 slice for Intel Macs with AVX2 only; refused under
+    Rosetta).
+- Outcome: PR #31 in review (+892/-34 in 23 files, head `38234e0`); record the baseline
+  benchmark table here when it merges.
 - Handoff notes: GitHub-hosted runners support AVX2. Measure before and after on the
   benchmark scenes; if E cores fall further behind P cores with AVX2, revisit the `auto`
   rules.
@@ -2049,7 +2712,7 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Edge notes: refactors first (user decision): consumes the standardised
   `engine-editor` from `std-editor` and `engine-tooling`'s CLI from `std-tooling`, and
   the project crate layout (where the user-data base function lives) from
-  `std-project-split` (rewire to the area node owning persistence when it is split).
+  `std-project-split-core-lints-b` (owns `persistence`).
 - Acceptance checks: unit tests for recent-list bounds, de-duplication, missing-file
   pruning and invalid JSON; an egui harness test (as in the graph-editor tests) that
   types a manifest path and opens it (the dialog itself is not driven in tests);
@@ -2144,8 +2807,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Edge notes: `render-pipelining-baseline` (design record, baseline numbers; reaches
   `std-desktop-lints`, owner of the desktop runner and renderer);
   `render-pipelining-core-split` (the split tick); `std-render-pipeline-lints` (the
-  render pipeline the thread drives); `std-project-split` (`runtime/retained.rs`; rewire
-  to the owning area node when split); `thread-affinity` (`engine-cpu` placement).
+  render pipeline the thread drives); `std-project-split-project-lints` (owns
+  `runtime/retained.rs`); `thread-affinity` (`engine-cpu` placement).
   `dlss-fg-presentation` and every `fx-*` chain root depend on this node: they write the
   same renderer and build on the present thread decided here.
 - Acceptance checks: with pipelining on, frame time on the baseline scene is at most
@@ -2174,8 +2837,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   - [ ] `docs/video.md`.
 - Aliases: none
 - Edge notes: consumes the video player and texture-stream contract from
-  `platform-services`; refactors first: waits for `std-project-split` (project video
-  adapter and sprite extraction), `std-render-pipeline-lints` (sprite rendering) and
+  `platform-services`; refactors first: waits for `std-project-split-project-lints`
+  (project video adapter and sprite extraction), `std-render-pipeline-lints` (sprite rendering) and
   `std-audio-voice-video` (`engine-video`).
 - Acceptance checks: a sprite bound to a video stream shows the decoded frame in a GPU
   readback test (`cargo test -p engine-render-pipeline --locked -- --include-ignored`
@@ -2284,7 +2947,7 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Aliases: `render-effects-followups`
 - Edge notes: `render-pipelining-thread` (same renderer and present thread; reaches the
   desktop chain); `std-render-pipeline-lints` and `std-render-shaders` (render pipeline
-  and WGSL); `std-project-split` (effects authored and extracted in the project crate);
+  and WGSL); `std-project-split-project-lints` (effects authored and extracted in the project crates);
   `render-round2` (done; `OpaqueEffects` stage and effect passes).
 - Acceptance checks: per-effect GPU readback tests in the style of the existing `gpu_*`
   suites (LUT readback, sky radiance against reference values); no performance claim
@@ -2682,7 +3345,8 @@ Merged PR nodes first, then the pre-rule history (several merges each; condensed
   arguments pass through (for example `--glob '!**/plans/**'`). The typed-result CI job
   calls it with the directory of every marked crate except `engine-core` and `engine`
   (exempt until the contract step).
-- Outcome: merged as `6e9859b` (PR #19); the typed-result CI job and both scripts run on `main`.
+- Outcome: merged as `6e9859b` (PR #19); the typed-result CI job and both scripts run on
+  `main`.
 
 ## Node acoustics-cathedral: 8 bands, diffraction, 64 taps
 
@@ -2694,7 +3358,7 @@ Merged PR nodes first, then the pre-rule history (several merges each; condensed
   publisher and the band contract this node widens. `standards-batch-0` is a
   merge-order edge (both edit `crates/engine-acoustics/Cargo.toml`), satisfied: PR #15
   merged as `bb113e2` and this branch merged `main` at `61efd64`.
-  `std-project-split`, `std-mcp-split` and `std-audio-acoustics` wait for this node
+  `std-project-split-seams-paths`, `std-mcp-split` and `std-audio-acoustics` wait for this node
   because it writes `crates/engine-project/src/acoustics*`,
   `crates/engine-mcp/{src/tools,tests}/acoustics.rs` and the audio crates.
 - Acceptance checks (on the PR head):
@@ -2763,7 +3427,8 @@ Merged PR nodes first, then the pre-rule history (several merges each; condensed
 - Handoff notes: if the floor gains a band-dependent reflection loss, the derived
   depth already absorbs it; do not widen the bin tolerance. If the published gains
   carry pan or HRTF terms, take `r` from the left-channel gains.
-- Outcome: merged as `7849027` (PR #21); the measured notch table is in [acoustics](../acoustics.md).
+- Outcome: merged as `7849027` (PR #21); the measured notch table is in
+  [acoustics](../acoustics.md).
 
 ## Node platform-closeout: platform and Steam documentation close-out (P10)
 
@@ -2787,8 +3452,283 @@ Merged PR nodes first, then the pre-rule history (several merges each; condensed
   results, P3 root cause) to be preserved before deletion; run ids and the P3 root
   cause are now in the done nodes above, and live Steam results are in
   [Steam](../steam.md#live-tests). The P3 `physics_destruction.rs` comment fix moved
-  to `std-project-split`, which owns that file.
+  to `std-project-split-sim-lints`, which owns that file.
 - Outcome: merged as `442b920` (PR #17); goal 2 holds on `main`.
+
+## Node std-foundations-leaves: standards procedure for the four leaf crates
+
+- Objective: bring `engine-ecs` (161 lines), `engine-log` (395), `engine-platform` (206)
+  and `engine-editor-settings` (494) to the standard with the
+  [standards procedure](#standards-procedure). Estimated 300-800 changed lines, mostly
+  docs, `# Errors`/`# Panics`, `#[must_use]`, `#[non_exhaustive]` and the lint block; no
+  file splits needed.
+- Checklist:
+  - [ ] one commit per crate: ecs, log, platform, editor-settings (branch so far +294/-6,
+    4 commits);
+  - [ ] `engine-log` `InitError` `#[non_exhaustive]` (and `thiserror` if it moves;
+    `engine-tooling` only Displays it);
+  - [ ] `HostPlatform`/`Capability` `#[non_exhaustive]` (`engine-tooling` `steam.rs`
+    already has a `_` arm); never put `#[non_exhaustive]` on `PackageHost`
+    (`engine-tooling` builds it with struct literals);
+  - [ ] `#[must_use]` on `Buffered::new`;
+  - [ ] crate-root deny marker in each of the four `src/lib.rs`.
+- Aliases: `std-foundations`
+- Edge notes: `std-errors-core` supplies `engine_core::Error` and the
+  `check-typed-result.sh` and `check-anyhow-reexport.sh` scripts that steps 1 and 6 run.
+  No edge to `std-foundations-graph` or `std-foundations-core`: no shared paths, and the
+  audit (`_plan.json`) found every change additive for the other packages.
+- Acceptance checks: procedure steps 1-6 pass for `engine-ecs`, `engine-log`,
+  `engine-platform`, `engine-editor-settings`; `cargo test -p <crate> --locked` for each;
+  `bash scripts/ci/check-typed-result.sh` passes with the four markers in place;
+  `cargo clippy --workspace --all-targets --locked -- -D warnings` passes (downstream
+  crates still compile); PR CI green.
+- Outcome: merged as `265ff72` (PR #25, +294/-6 in 8 files): `engine-ecs`, `engine-log`,
+  `engine-platform` and `engine-editor-settings` meet procedure steps 1-6 with the
+  crate-root deny markers in place.
+- Handoff notes: preferred to merge first of the three packages. Record the
+  `double_must_use` and typed-result-gate lessons for `std-foundations-core`'s procedure
+  section.
+
+## Node std-foundations-graph: standards procedure for the graph crates
+
+- Objective: bring `engine-graph` (1,926 lines), `engine-material-graph` (456) and
+  `engine-editor-graph` (1,104) to the standard with the
+  [standards procedure](#standards-procedure). Estimated about 1,200-1,600 changed
+  lines, most of it file and function splits; at the top of the PR size rule, accepted
+  because the user settled the three-package shape.
+- Checklist:
+  - [ ] `engine-graph`: docs (185 gaps), types (11), the `edit.rs` mutate split
+    (dispatcher plus `mutate_node`/`mutate_edge`/`mutate_document`);
+  - [ ] `engine-material-graph`: `compile_checked` split, docs;
+  - [ ] `engine-editor-graph`: docs (36 gaps), canvas split (`show`/`inspector`/`canvas`);
+  - [ ] `PortType` `#[non_exhaustive]` plus the one `_ => None` arm in
+    `crates/engine-ai/src/blackboard.rs` `BbValue::from_json`, in the same PR;
+  - [ ] keep the `NodeTypeRegistry::register` (`Result<(), String>`) and
+    `GraphDocument::to_json_pretty` signatures unchanged; document `# Panics` instead, so
+    domain kind modules and `engine-mcp` do not ripple;
+  - [ ] run `check-typed-result.sh` early: marking `engine-editor-graph` compiles
+    `engine-project`'s tree under the typed alias.
+- Aliases: `std-foundations`
+- Edge notes: `std-errors-core` supplies the error type and CI scripts. It writes
+  `crates/engine-ai/src/blackboard.rs`, which `std-sim-ai` owns afterwards (that node
+  depends on this one), and changes the `engine-graph` API consumed by `engine-ai`,
+  `engine-gameplay`, `engine-animation`, `engine-script`, `engine-editor` and
+  `engine-mcp` (their std nodes depend on this one).
+- Acceptance checks: procedure steps 1-6 pass for `engine-graph`,
+  `engine-material-graph`, `engine-editor-graph`; `cargo test -p <crate> --locked` for
+  each; `cargo test -p engine-ai --locked`; `bash scripts/ci/check-typed-result.sh`
+  passes; `cargo clippy --workspace --all-targets --locked -- -D warnings`; PR CI green.
+- Outcome: merged as `d873830` (PR #26, +1,193/-528 in 15 files): `engine-graph`,
+  `engine-material-graph` and `engine-editor-graph` meet procedure steps 1-6, including
+  the `edit.rs`, `compile_checked` and canvas splits.
+- Handoff notes: if the work grows past about 1,500 lines, split `engine-material-graph`
+  and `engine-editor-graph` into a follow-on node with a hard edge on this one (they
+  consume the migrated `engine-graph`); not needed at the current estimate.
+
+## Node std-foundations-core: engine-core and facade standards, procedure section
+
+- Objective: steps 2-6 of the [standards procedure](#standards-procedure) for
+  `engine-core` (1,086 lines) and the `engine` facade (151); step 1 stays exempt until
+  `std-errors-contract`. Write the per-crate procedure as a section of
+  `docs/coding-standards.md`. Estimated 550-900 changed lines.
+- Checklist:
+  - [ ] `engine-core` steps 2-6 (commit `aa65561`, +240/-44 so far): docs (61 gaps),
+    `EngineApp` doctests, panics, `#[must_use]` (`error.rs` attributes only),
+    `#[non_exhaustive]` `Stage`/`AppState` (approved v0.2.0 change), deny marker;
+  - [ ] `engine` facade: `src/lib.rs` deny marker and doctest;
+  - [ ] run `bash scripts/ci/check-typed-result.sh` with the `engine` marker in place
+    before landing: marking `engine` pulls its whole default-feature tree
+    (`engine-desktop`, `engine-project`, about 35 crates) under the typed alias;
+  - [ ] procedure section in `docs/coding-standards.md` (copied from this plan's
+    [standards procedure](#standards-procedure)), with the lessons from leaves and graph
+    (`double_must_use`, typed-result gate) if they have merged; otherwise record them in
+    this node's handoff.
+- Aliases: `std-foundations`
+- Edge notes: `std-errors-core` supplies the error design and the expand bridge this
+  node must not remove. Every later `std-*` node depends on this node because it owns the
+  procedure document; `render-pipelining-core-split` and `std-errors-contract` depend on
+  it because they write `crates/engine-core/`. Soft merge-order preference (not an
+  edge): land after leaves and graph so the procedure records their lessons.
+  `thread-affinity` also edits `docs/coding-standards.md`, but only the audited unsafe
+  FFI crate list; this node adds the separate procedure section. The sections are
+  disjoint, so there is no edge: whichever of the two merges second rebases over the
+  other.
+- Acceptance checks: the procedure is a section of `docs/coding-standards.md` (only this
+  node edits that section); procedure steps 2-6 pass for `engine-core` and `engine`;
+  `cargo test -p engine-core -p engine --locked`; `cargo test --doc -p engine-core
+  --locked` runs the `EngineApp` doctests; `bash scripts/ci/check-typed-result.sh`
+  passes; `cargo clippy --workspace --all-targets --locked -- -D warnings`; PR CI green.
+- Outcome: merged as `b54af1e` (PR #27, +359/-48 in 8 files): `engine-core` and the
+  `engine` facade meet procedure steps 2-6 and the per-crate procedure is a section of
+  `docs/coding-standards.md`.
+- Handoff notes: every later `std-*` PR node records per-crate status in its own Outcome,
+  not in the standards doc.
+
+## Node thread-affinity: CPU core binding for the engine's thread pools
+
+- Objective: the ECS compute pool and the async-compute and IO pools can be bound to
+  chosen physical cores, as a project setting and a player-facing runtime setting
+  (applied at start-up; a change needs a restart). Modes:
+  - `auto` (default, user decision 2026-12-20): resolved from the detected
+    architecture at start-up. As planned: uniform CPU: compute workers = physical cores
+    - 1, no pinning. Hybrid P/E: compute workers = P physical cores - 1, restricted as a
+    set to the P cores; IO and async-compute restricted to the E cores (to the P set when
+    there are fewer than 2 E cores). Unequal L3 domains (AMD X3D): the larger-cache
+    domain plays the P role. Equal multiple L3 domains: compute stays in one domain
+    when it has at least 6 physical cores (else the whole machine, IO and async
+    unpinned). Every pool has at least 1 thread; a P set (or larger-cache domain)
+    under 4 physical cores counts as uniform; on hybrids IO = max(1, E/2) and
+    async-compute = max(1, E - IO); elsewhere IO and async keep bevy's sizing. The
+    start-up (main) thread joins the compute set on Windows only (CPU Sets are not
+    inherited; on Linux `sched_setaffinity` would leak into later dedicated threads).
+    Any detection error, or unknown L3 sizes, falls back to the uniform rule on
+    `available_parallelism`; L3 sizes equal within 10% mean equal domains (the
+    equal-L3 rule above), not an X3D part. macOS takes P/E counts from sysctl
+    `hw.perflevel0/1.physicalcpu` and applies QoS classes only. The resolved plan and
+    any fallback are logged. The branch has since changed `auto` (see handoff notes);
+  - `all`: every logical core, no pinning (the behaviour before this node);
+  - `count(n)`: n worker threads, each pinned to a distinct logical core picked at
+    random from the allowed set (seed logged);
+  - `performance`: only performance cores (set restriction);
+  - `efficiency`: only efficiency cores (set restriction);
+  - `physical`: one thread per physical core, pinned to one logical sibling
+    (simultaneous multithreading siblings left free).
+  Design: a new crate `engine-cpu` detects the topology (logical to physical core map,
+  core class P/E, L3 cache domains and their sizes, processor groups beyond 64 logical
+  cores on Windows) and restricts or pins the current thread. Set restriction uses
+  Windows CPU Sets (group affinity as fallback) and the Linux affinity mask;
+  one-thread-one-core pinning is only for `count(n)` and `physical`. `engine-cpu` is an
+  audited FFI crate under the coding-standards unsafe procedure (Windows
+  `GetLogicalProcessorInformationEx` efficiency class and `SetThreadGroupAffinity`;
+  Linux sysfs `cpu_core`/`cpu_atom` or `cpufreq` capacity and `sched_setaffinity`;
+  macOS sysctl `hw.perflevel*`; the Intel-mac build without `gdt-cpus`). The pools are
+  built before the first tick with `bevy_tasks` `TaskPoolBuilder::on_thread_spawn`, in
+  the engine-project runtime construction before `app.startup()`, the one choke point
+  for the desktop runner, the headless and packaged `runtime_entry.rs` path, editor play
+  and MCP; `engine-core` is not touched. `bevy_tasks` is pinned to the exact version
+  `bevy_ecs` uses (a second version would make pinning a silent no-op). The allowed set
+  is the process affinity mask (Windows process and group affinity; Linux
+  `sched_getaffinity`, which reflects cgroup cpusets), so containers work. The pools
+  are process-global `OnceLock`s that bevy initialises lazily on the first parallel
+  schedule run: after `get_or_init` the runtime compares `thread_num()` and the stored
+  mode with the request and logs a warning on a mismatch (never panics). The setting
+  is per process: a second project opened in the same editor process inherits the
+  first pool. Fallbacks are explicit and logged: a CPU with one core class makes
+  `performance` equal `all` and `efficiency` fall back to `all`; macOS has no hard
+  affinity, so pinning is skipped with a warning and only the thread count and
+  quality-of-service class apply; `count(n)` above the allowed set clamps.
+- Checklist:
+  - [x] topology model and OS detection (Windows, Linux, macOS, Intel mac);
+  - [x] modes, pure resolver, pool builder, mismatch registry;
+  - [x] runtime hook, project and player `threads` setting, `docs/threading.md`;
+  - [x] adaptive `auto` controller with worker parking on hybrid CPUs (commits
+    `c9fd538`, `387ce7b`, `2d5a1d6`, `7e83cda`, `96ada0d`);
+  - [ ] frame-time benchmark run and table recorded (pending);
+  - [ ] node text, PR #20 description and `docs/threading.md` reconciled with the
+    branch's `auto` semantics, and the user's confirmation recorded;
+  - [ ] rebase over `main`, dropping `3b62dc9` (hotfix #22 merged as `9297540`).
+- Aliases: none
+- Edge notes: `pending-gate` supplies the runtime and settings it hooks into. Recorded
+  exception to refactors-first: the user asked for this directly on 2026-12-20; it
+  writes no file a running node owns (`engine-core` is untouched). `std-project-split-seams-paths`,
+  `std-desktop-errors`, `std-tooling`, `simd-baseline` and `render-pipelining-thread`
+  depend on it because they write `crates/engine-project/`, the desktop runner entry,
+  `crates/engine-cpu/` or the render-thread placement. It edits only the audited unsafe
+  FFI crate list in `docs/coding-standards.md`, while `std-foundations-core` adds the
+  separate procedure section to the same file: disjoint sections, no edge, and whichever
+  merges second rebases over the other.
+- Acceptance checks: `cargo test -p engine-cpu` covers mode resolution on recorded
+  topologies (hybrid 8P+16E with SMT on P only, homogeneous SMT, no SMT, more than 64
+  logical cores, single core, 2 cores without SMT, 1P+4E, AMD dual-CCD X3D 8+8 with
+  SMT, ordinary dual-CCD 8+8 (expected: compute in one domain), 2x4-core equal L3
+  (expected: whole machine), a VM without L3 data, Apple 4P+4E) through a pure function
+  from (mode, topology, allowed set) to a pool plan (thread count and per-thread core
+  list), never the global pools; an ignored host test in its own test binary builds the
+  global pools, pins a thread per mode and reads the restriction back (Windows:
+  `GetThreadSelectedCpuSets` for set modes, affinity for pinned modes; Linux: the
+  affinity mask), and asserts that a thread spawned after set-up keeps the process mask;
+  a test in its own test binary covers the already-initialised mismatch warning;
+  `cargo tree -i bevy_tasks --workspace --locked` lists one version; the crate builds on
+  all CI platforms including `x86_64-apple-darwin`; adaptive rule and controller unit
+  tests pass (`cargo test -p engine-cpu adaptive`) and park tasks are admitted only in a
+  `frame_tick` window; a frame-time benchmark (own binary, a fresh process per mode; a
+  parallel ECS workload of 100k entities and 4 parallel systems, 200 warm-up then 2000
+  measured frames) records the mean and 1%-low table per mode in `docs/threading.md` and
+  in this node's Outcome; `docs/threading.md` documents modes, `auto` per architecture,
+  fallbacks, the per-process scope and the restart rule; `engine-core` is untouched
+  (`git diff --stat origin/main -- crates/engine-core` is empty); workspace clippy
+  `-D warnings`, fmt-check and `cargo deny --locked check` pass.
+- Outcome: merged as `99c3be9` (PR #20, +5,965/-4 in 41 files): the new `engine-cpu` crate
+  sizes and pins the engine's thread pools, with `auto` as the default mode adapting at
+  runtime on hybrid CPUs.
+- Handoff notes: size exception recorded: PR #20 is about four times the PR size rule.
+  It stays one node because carving an open PR into stacked PRs needs branch surgery;
+  the alternative split (detect, plan, runtime, adaptive as four stacked PRs along the
+  module boundaries) is root's call. Open question: the planned `auto` above differs
+  from the branch, where commit `3f77223` makes hybrid and uniform `auto` start
+  unrestricted and commit `96ada0d` makes uniform `auto` equal `all` with an adaptive
+  controller on hybrids; because `auto` as default was a user decision, the user should
+  confirm the change, and PR #20's description (which says the default is `all`) needs
+  updating. Dedicated threads (audio, decode workers, acoustics service, ML runtime) keep
+  their own threads; `engine-cpu` exposes `pin_current_thread` so a later node can bind
+  them. The benchmark numbers inform later tuning of the `auto` rules.
+
+## Node std-render-pipeline-errors: render-pipeline error enum (step 1)
+
+- Objective: procedure step 1 for `engine-render-pipeline` (22.7k lines, 50 files, 80
+  `anyhow` lines): a `thiserror` enum in `src/error.rs`, `anyhow` dropped from
+  `[dependencies]`. It touches most files, so the size and lint PRs follow it.
+- Checklist:
+  - [ ] `src/error.rs` with the crate's error enum;
+  - [ ] replace every `anyhow` call site in `src/`;
+  - [ ] drop `anyhow` from `Cargo.toml` `[dependencies]`.
+- Aliases: `std-render`
+- Edge notes: `std-foundations-core` supplies the procedure. The render crates use their
+  own `anyhow`, not `engine_core::Result`, so no edges to other render nodes.
+- Acceptance checks: step 1 checks for `engine-render-pipeline`
+  (`cargo tree -e normal -i anyhow -p engine-render-pipeline --depth 1 --locked` does not
+  list it, `rg -n anyhow crates/engine-render-pipeline/src` prints nothing,
+  `bash scripts/ci/check-anyhow-reexport.sh crates/engine-render-pipeline` passes);
+  `cargo test -p engine-render-pipeline --locked`; GPU suite
+  `cargo test -p engine-render-pipeline --locked -- --include-ignored --test-threads=1`
+  on the RTX 5080 recorded.
+- Outcome: merged as `977fa17` (PR #29, +748/-413 in 93 files): `engine-render-pipeline`
+  returns its own `thiserror` `Error` from `src/error.rs` and no longer depends on
+  `anyhow`.
+- Handoff notes: none.
+
+## Node std-project-split-decision: engine-project decomposition decision
+
+- Objective: decide how to decompose `engine-project` (224 files, about 84k lines, 45
+  `pub mod`, 31 engine dependencies, 25 oversize files) before any per-file splitting:
+  A) split into crates along existing module groups (schema/document, runtime, ui_tree,
+  simulation/physics, world services, gameplay, networking, render extraction) with
+  `engine-project` kept as a re-exporting facade so downstream paths stay compatible;
+  B) one crate with `pub(crate)` modules and enforced module boundaries; C) hybrid.
+  Criteria: compile time, public surface, downstream breakage (facade, MCP, tooling,
+  desktop), test layout. Docs-only PR, about 300 lines.
+- Checklist:
+  - [ ] measure compile time and the downstream import surface for each option;
+  - [ ] decision record in `docs/decisions/` with the rejected options;
+  - [ ] crate layout section in `docs/architecture.md`;
+  - [ ] the area split of `std-project-split` into PR nodes (IDs, paths, edges), handed
+    to root to replace the placeholder node.
+- Aliases: none (the old ID `std-project-split` is now the group of the area nodes).
+- Edge notes: `std-errors-core` supplies the error decision (each new crate boundary
+  gets its own error enum). `thread-affinity` (PR #20) adds the `engine-cpu` row to the
+  Layers table of `docs/architecture.md`, the same table this node's crate layout
+  rewrites, and adds `crates/engine-project/src/threading.rs`, which the decision must
+  place; so this node starts after it merges. `render-pipelining-core-split` edits only
+  the `### Lifecycle` subsection of that doc (disjoint, no edge).
+- Acceptance checks: the decision record exists with the rejected options
+  (`ls docs/decisions/*project-split*`); the plan proposal lists every area node with
+  paths and estimated size under about 1,500 lines; PR CI green (docs only).
+- Outcome: merged as `790480f` (PR #30, +644/-1 in 3 files): [the decision
+  record](../decisions/engine-project-split.md) chooses option C (seams, extraction behind
+  re-exports, per-crate standards) and its appendix became the 38 `std-project-split-*`
+  area nodes.
+- Handoff notes: `acoustics-cathedral` and `thread-affinity` write
+  `crates/engine-project/`; the code split (not this decision) waits for them.
 
 ## Node expansion-baseline: programmable 2D/3D engine baseline
 
@@ -2915,7 +3855,7 @@ Merged PR nodes first, then the pre-rule history (several merges each; condensed
   warning as a source warning (assertions use `source_warnings()`); BSD sed lacked
   `\b`, so the macOS test count had always been 0.
 - Handoff notes: deferred low-impact follow-up: `physics_destruction.rs` runs 550
-  ticks where its comment says 7 s (carried into `std-project-split`, which owns the file).
+  ticks where its comment says 7 s (carried into `std-project-split-sim-lints`, which owns the file).
 
 ## Node platform-runtime: macOS data root, bundled FFmpeg, bundled game lookup (P5)
 
