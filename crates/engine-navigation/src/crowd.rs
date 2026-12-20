@@ -424,7 +424,7 @@ impl Crowd {
     /// # Errors
     ///
     /// [`Error::NotFound`] when no agent has id `id`; [`Error::Invalid`] when `goal` is
-    /// non-finite or the route query fails (see [`NavMesh::find_route`]).
+    /// non-finite; any error of [`NavMesh::find_route`] when the route query fails.
     pub fn set_goal(&mut self, id: AgentId, goal: Vec3, nav: &NavContext) -> Result<GoalOutcome> {
         let i = self
             .index(id)
@@ -693,7 +693,7 @@ impl Crowd {
     ///
     /// # Errors
     ///
-    /// [`Error::Invalid`] when a route query fails (see [`NavMesh::find_route`]).
+    /// Any error of [`NavMesh::find_route`] when a route query fails.
     pub fn repath_invalidated(&mut self, nav: &NavContext) -> Result<Vec<CrowdEvent>> {
         let mut events = Vec::new();
         for a in &mut self.agents {

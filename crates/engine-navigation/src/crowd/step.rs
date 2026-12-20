@@ -97,9 +97,9 @@ impl Crowd {
     ///
     /// # Errors
     ///
-    /// [`Error::Invalid`] when `dt` is outside `(0, 1]`, a repath query fails (see
-    /// [`NavMesh::find_route`](crate::NavMesh::find_route)), or an agent position leaves
-    /// the finite range [`Agent::set_position`](crate::Agent::set_position) accepts.
+    /// [`Error::Invalid`] when `dt` is outside `(0, 1]` or an agent position leaves the
+    /// finite range [`Agent::set_position`](crate::Agent::set_position) accepts; any error
+    /// of [`NavMesh::find_route`](crate::NavMesh::find_route) when a repath query fails.
     pub fn step(&mut self, dt: f32, nav: Option<&NavContext>) -> Result<Vec<CrowdEvent>> {
         ensure!(
             dt.is_finite() && dt > 0. && dt <= 1.,

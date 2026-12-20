@@ -462,7 +462,8 @@ impl NavMesh {
     ///
     /// [`Error::Invalid`] when `query` fails [`QuerySettings::validate`], a point is
     /// non-finite or beyond `1e5`, `overlay` was built for another mesh, or the funnel
-    /// produces an inconsistent corridor.
+    /// produces an inconsistent corridor; [`Error::NotFound`] if a link chosen by the
+    /// search is missing from `overlay` (an internal invariant).
     pub fn find_route(
         &self,
         start: [f32; 3],
@@ -675,3 +676,6 @@ fn link_jumps(overlay: &NavOverlay) -> BTreeMap<usize, Vec<(LinkId, bool, usize,
     }
     jumps
 }
+
+#[cfg(test)]
+mod tests;
