@@ -289,5 +289,26 @@ throughput; `ENGINE_CPU_BENCH_PHASE_SECS=10` shows both profiles within a phase.
 cargo test --release -p engine-cpu --test phased_bench -- --ignored --nocapture bench_phased
 ```
 
-Results: to be recorded from an idle machine under an exclusive hardware lease
-(median and min..max over interleaved repetitions).
+Results (2026-12-20, i7-13700KF 8P+8E, 24 logical CPUs, x86-64-v3 build, exclusive CPU
+lease but other machine load present, 3 repetitions):
+
+`frame_bench`, median (min..max), before adaptive `auto` existed:
+
+| Scene | `all` mean / 1% low | static hybrid split, 15 compute threads | static split, 7 compute threads |
+| --- | --- | --- | --- |
+| compute | 5.39 / 7.34 ms | 10.85 / 14.26 ms | 11.95 / 14.80 ms |
+| game | 4.46 / 6.70 ms, 29.1k background tasks | 4.59 / 6.22 ms, 24.4k | 7.08 / 7.96 ms, 37.9k |
+| memory | 12.97 / 13.56 ms | about 13 ms | 12.99 / 14.47 ms |
+
+These decided the adaptive design: unrestricted wins pure compute by about 2x, the P/E
+split gives the best 1% lows under background load, and fewer compute workers (parking)
+finish the most background work.
+
+`phased_bench` (10 s phases, 6 per repetition): the external load varied strongly
+during the run (the same label's compute phase ranged from 3.5 to 30 ms between
+repetitions, and labels ran in a fixed order), so it is not valid as a cross-label
+performance comparison. It does verify the controller: in every repetition with
+background load it switched to paced within the game phase (background utilization
+0.14 to 0.78), parked 9 compute workers, returned to throughput in the compute phase,
+and reached paced-deep (17 parked) once at utilization 0.78. A clean cross-label
+comparison on an idle machine remains open.
