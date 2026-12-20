@@ -11,7 +11,13 @@ Checks:
 - the PR cell is filled for in progress, in review and done nodes; a done node names a PR
   (#N), a merge SHA or "pre-rule"; in review needs #N; in progress needs #N, or prints a
   warning while it still says "draft to open"; a pending node has an empty PR cell;
+- a done PR cell's SHA is backticked or follows "merged" (a bare hex-like word is rejected);
 - every Depends-on ID is a node (not a group, not itself) and the graph is acyclic;
+- every dependency of an in progress, in review or done node is done (dependents start
+  only after the upstream PR merged);
+- the Mermaid block holds only plain "a --> b" edges, graph, classDef, class and %% lines
+  (-.->, ==> and other arrows are reported);
+- open node acceptance checks name at least one backticked command;
 - the Mermaid edges equal the table edges and the Mermaid classes match the statuses
   (done -> done, in progress -> active, in review -> review, blocked -> blocked,
   owner-deferred -> deferred, pending -> no class);
@@ -37,7 +43,14 @@ BODY_FIELDS = ("Objective", "Checklist", "Aliases", "Edge notes", "Acceptance ch
 DONE_FIELDS = ("Objective", "Outcome")
 NO_DEPS = ("", "-", "—", "none")
 ID_RE = r"[a-z0-9][a-z0-9-]*"
-DONE_PR_RE = re.compile(r"#\d+|pre-rule|\b[0-9a-f]{7,40}\b")
+# A done PR cell names #N, "pre-rule", a backticked SHA or "merged <sha>"; a bare hex-like
+# word such as "defaced" is not a SHA.
+DONE_PR_RE = re.compile(r"#\d+|pre-rule|`[0-9a-f]{7,40}`|\bmerged\s+[0-9a-f]{7,40}\b")
+# Acceptance checks of an open node must name at least one backticked command.
+COMMAND_RE = re.compile(r"`[^`]+`")  # a command may wrap across lines
+MERMAID_EDGE_RE = r"^\s*" + ID_RE + r"\s*-->\s*" + ID_RE + r"\s*$"
+# Lines a Mermaid block may hold besides plain edges.
+MERMAID_OTHER_RE = re.compile(r"^\s*($|graph\s|classDef\s|class\s|%%)")
 PR_NUMBER_RE = re.compile(r"#\d+")
 # Placeholder an in progress node may carry until root opens its draft PR (warning only).
 DRAFT_TO_OPEN = "draft to open"
@@ -139,8 +152,10 @@ def parse(text):
     else:
         mermaid = block.group(1)
         for line in mermaid.splitlines():
-            if "-->" in line and not re.match(r"^\s*" + ID_RE + r"\s*-->\s*" + ID_RE + r"\s*$", line):
-                errors.append(f"unsupported Mermaid edge (chained or labelled): {line.strip()}")
+            # Any other arrow (-.->, ==>, ---, chained or labelled) would render an edge the
+            # table does not have, so every line is a plain edge or a known statement.
+            if not re.match(MERMAID_EDGE_RE, line) and not MERMAID_OTHER_RE.match(line):
+                errors.append(f"unsupported Mermaid line (only plain 'a --> b' edges): {line.strip()}")
         edges = set(re.findall(r"^\s*(" + ID_RE + r")\s*-->\s*(" + ID_RE + r")\s*$", mermaid, re.M))
         for ids, name in re.findall(r"^\s*class\s+([a-z0-9,-]+)\s+([a-z]+)\s*$", mermaid, re.M):
             for node_id in ids.split(","):
@@ -218,6 +233,11 @@ def check(text):
                 errors.append(f"{node_id}: depends on group {dep} (edges go between nodes)")
             elif dep not in rows:
                 errors.append(f"{node_id}: unknown dependency {dep}")
+            elif status in ("in progress", "in review", "done") and \
+                    base_status(rows[dep]["status"]) != "done":
+                # A dependent starts only after its upstream PR merged into the base.
+                errors.append(f"{node_id}: status {status!r} but dependency {dep} is "
+                              f"{base_status(rows[dep]['status'])!r}, not done")
 
     order = topo_order(rows)
     if len(order) != len(rows):
@@ -245,6 +265,10 @@ def check(text):
         for field in needed:
             if not re.search(r"^- " + re.escape(field) + r"( \([^)]*\))?:", body, re.M):
                 errors.append(f"{n}: body lacks field '{field}'")
+        if needed is BODY_FIELDS:
+            m = re.search(r"^- Acceptance checks:(.*?)(?=^- |\Z)", body, re.M | re.S)
+            if m and not COMMAND_RE.search(m.group(1)):
+                errors.append(f"{n}: acceptance checks name no backticked command")
         if re.search(r"^- (Status|Depends on):", body, re.M):
             errors.append(f"{n}: body repeats status or edges (the table owns them)")
 
@@ -374,6 +398,9 @@ def self_test(path):
     no_edge = next((a, b) for a in rows for b in rows
                    if a != b and (a, b) not in plan["edges"] and (b, a) not in plan["edges"])
     other_id = next(n for n in rows if n != pending)
+    # A pending node with a dependency that is not done (for the dependency-status cases).
+    blocked_by, open_dep = next((n, d) for n, r in rows.items() if base_status(r["status"]) == "pending"
+                                for d in r["deps"] if base_status(rows[d]["status"]) != "done")
 
     cases = [
         ("status/class mismatch", drop_class(text, done),
@@ -424,6 +451,22 @@ def self_test(path):
         ("in progress without a PR number",
          set_cell(set_cell(text, pending, "Status", "in progress"), pending, "PR", "branch only"),
          f"{pending}: status 'in progress' needs a PR number"),
+        ("done node over an open dependency",
+         set_cell(set_cell(text, blocked_by, "Status", "done"), blocked_by, "PR", "#99 (merged `abcdef1`)"),
+         f"{blocked_by}: status 'done' but dependency {open_dep} is"),
+        ("in review node over an open dependency",
+         set_cell(set_cell(text, blocked_by, "Status", "in review"), blocked_by, "PR", "#98"),
+         f"{blocked_by}: status 'in review' but dependency {open_dep} is"),
+        ("done PR with a hex-like word", set_cell(text, done, "PR", "defaced"),
+         f"{done}: done node PR 'defaced'"),
+        ("dotted Mermaid arrow", text.replace("graph TD\n", f"graph TD\n  {no_edge[0]} -.-> {no_edge[1]}\n", 1),
+         "unsupported Mermaid line"),
+        ("thick Mermaid arrow", text.replace("graph TD\n", f"graph TD\n  {no_edge[0]} ==> {no_edge[1]}\n", 1),
+         "unsupported Mermaid line"),
+        ("acceptance checks without a command",
+         re.sub(r"(## Node " + re.escape(pending) + r":.*?)^- Acceptance checks:.*?(?=^- )",
+                r"\1- Acceptance checks: it works.\n", text, count=1, flags=re.M | re.S),
+         f"{pending}: acceptance checks name no backticked command"),
     ]
     failed = []
     placeholder = set_cell(set_cell(text, pending, "Status", "in progress"), pending, "PR",

@@ -181,7 +181,7 @@ blocked (reason) | owner-deferred`.
 | ID | Status | Depends on | Owner | Paths | PR |
 | --- | --- | --- | --- | --- | --- |
 | std-foundations-leaves | in progress | std-errors-core | Claude root (implementer leaf) | `crates/engine-ecs/`, `crates/engine-log/`, `crates/engine-platform/`, `crates/engine-editor-settings/` | draft to open (branch `refactor/std-foundations-leaves`) |
-| std-foundations-graph | in progress | std-errors-core | Claude root (implementer leaf) | `crates/engine-graph/`, `crates/engine-material-graph/`, `crates/engine-editor-graph/`, `crates/engine-ai/src/blackboard.rs` (one `_` arm in `BbValue::from_json` only), `docs/ai-graphs.md` (graph-kind notes) | draft to open (branch `refactor/std-foundations-graph`) |
+| std-foundations-graph | in progress | std-errors-core | Claude root (implementer leaf) | `crates/engine-graph/`, `crates/engine-material-graph/`, `crates/engine-editor-graph/`, `crates/engine-ai/src/blackboard.rs` (one `_` arm in `BbValue::from_json` only), `docs/ai-graphs.md` (graph-kind notes), `docs/editor-graph.md` | draft to open (branch `refactor/std-foundations-graph`) |
 | std-foundations-core | in progress | std-errors-core | Claude root (implementer leaf) | `crates/engine-core/`, `crates/engine/` (`src/lib.rs` deny marker and doctest), `docs/coding-standards.md` (crate procedure section; only this node edits that section) | draft to open (branch `refactor/std-foundations-core`) |
 | std-project-split-decision | pending | std-errors-core | unassigned (architect) | `docs/decisions/` (new decision record), `docs/architecture.md` (crate layout section) | |
 | std-project-split | blocked (unrefined: replace with area PR nodes when std-project-split-decision merges) | std-project-split-decision, std-foundations-core, acoustics-cathedral, thread-affinity | unassigned (lead; unrefined placeholder) | `crates/engine-project/`, new split crates, `Cargo.toml` `[workspace] members` | |
@@ -201,7 +201,7 @@ blocked (reason) | owner-deferred`.
 | std-desktop-lints | pending | std-desktop-renderer-split, std-desktop-rt-runner-split | unassigned | `crates/engine-desktop/` (docs, panics, crate-root deny marker) | |
 | std-editor | pending | std-desktop-errors, std-project-split, std-foundations-leaves, std-foundations-graph | unassigned | `crates/engine-editor/` | |
 | std-tooling | pending | std-desktop-errors, std-editor, std-project-split, thread-affinity, simd-baseline, std-foundations-leaves | unassigned | `crates/engine-tooling/` | |
-| std-mcp-split | pending | std-foundations-core, std-foundations-graph, std-project-split, acoustics-cathedral | unassigned | `crates/engine-mcp/src/tools/` | |
+| std-mcp-split | pending | std-foundations-leaves, std-foundations-core, std-foundations-graph, std-project-split, acoustics-cathedral | unassigned | `crates/engine-mcp/src/tools/` | |
 | std-mcp-lints | pending | std-mcp-split | unassigned | `crates/engine-mcp/` (docs, panics, crate-root deny marker) | |
 | std-sim-physics | pending | std-foundations-core | unassigned | `crates/engine-physics/`, `crates/engine-xpbd/` | |
 | std-sim-fluids-destruction | pending | std-foundations-core | unassigned | `crates/engine-fluids/`, `crates/engine-destruction/` | |
@@ -240,7 +240,7 @@ blocked (reason) | owner-deferred`.
 | video-sprite-streams | pending | platform-services, std-project-split, std-render-pipeline-lints, std-audio-voice-video | unassigned | the project crate's video adapter and 2D sprite extraction, `crates/engine-render-pipeline/src/streams.rs` and the sprite path, `crates/engine-video/` (only for a 2D entry point), `docs/video.md` | |
 | dlss-fg-presentation | pending | render-pipelining-thread, std-dlss, render-round2 | unassigned | `crates/engine-dlss/` (frame-generation lifetime), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/pacing.rs`, `docs/dlss.md` | |
 | dlss-fg-context-params | pending | dlss-fg-presentation | unassigned | `crates/engine-dlss/` (FG-only context, evaluate parameters), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/renderer/hdr.rs`, `docs/dlss.md`, `docs/rendering-hdr-output.md` | |
-| dlss-linux-iq-validation | pending | dlss-fg-context-params, std-tooling | unassigned (needs user hardware) | `crates/engine-dlss/` (Linux runtime lookup), `crates/engine-tooling/src/packaging/` (FG runtime bundling), `crates/engine-desktop/tests/` (image-quality captures), `docs/dlss.md` | |
+| dlss-linux-iq-validation | pending | dlss-fg-context-params, std-tooling | unassigned (needs user hardware) | `crates/engine-dlss/` (Linux runtime lookup), `crates/engine-tooling/src/packaging/appimage.rs` and `archive.rs` (Linux FG runtime bundling), `crates/engine-desktop/tests/` (image-quality captures), `docs/dlss.md` | |
 | dlss5-neural | blocked (no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24) | dlss-linux-iq-validation | user (access) | `crates/engine-dlss/` | |
 | fx-atmosphere-luts | pending | render-pipelining-thread, std-render-pipeline-lints, std-render-shaders, std-project-split, render-round2 | unassigned | `crates/engine-render-pipeline/src/atmosphere/`, atmosphere WGSL in `src/wgsl/`, `crates/engine-desktop/src/renderer/atmosphere.rs`, `docs/rendering-atmosphere.md` | |
 | fx-atmosphere-integration | pending | fx-atmosphere-luts | unassigned | `crates/engine-render-pipeline/src/atmosphere/`, `src/lighting.rs`, `src/lights.rs`, `src/wgsl/lighting.wgsl` (ambient, IBL and reflection terms), `src/builtin/mesh.rs` (transparent pass), `crates/engine-desktop/src/renderer/atmosphere.rs`, `docs/rendering-atmosphere.md` | |
@@ -293,7 +293,10 @@ Recorded exceptions to refactors first: `thread-affinity` (asked for directly) w
 
 Hotfix outside the graph: PR #22 (`fix/rustix-1.1.6`, a `Cargo.lock` pin) is not a
 roadmap node; it merged as `9297540`, so `thread-affinity` drops its duplicate rustix pin
-commit `3b62dc9` when it rebases.
+commit `3b62dc9` when it rebases. PR #24 (`fix/tooling-test-etxtbsy`, open) retries
+ETXTBSY when tests run freshly built executables; it touches
+`crates/engine-tooling/tests/git_engine.rs` and `native_compiler.rs` inside
+`std-tooling`'s paths, so `std-tooling` rebases over it if it merges first.
 
 Housekeeping done 2026-12-20: 34 local branches whose work was on `main` (merged or
 patch-equal) were deleted; kept `codex/ai-scripting` (2 unique commits, superseded V0
@@ -464,6 +467,7 @@ graph TD
   std-project-split --> std-desktop-errors
   thread-affinity --> std-desktop-errors
   simd-baseline --> std-desktop-errors
+  std-foundations-leaves --> std-mcp-split
   std-foundations-core --> std-mcp-split
   std-foundations-graph --> std-mcp-split
   std-project-split --> std-mcp-split
@@ -1093,7 +1097,9 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   - [ ] decide per registry: data-table exception or per-tool split;
   - [ ] split the 3 oversize files.
 - Aliases: `std-desktop-tooling`
-- Edge notes: `std-foundations-core` (procedure); `std-foundations-graph`
+- Edge notes: `std-foundations-core` (procedure); `std-foundations-leaves`
+  (`engine-mcp` depends on `engine-editor-settings`, migrated there; `std-mcp-lints`
+  reaches it through this node); `std-foundations-graph`
   (`tools/graph.rs` builds `engine-graph` types); `std-project-split` (engine-mcp imports
   the project crates); `acoustics-cathedral` (done) wrote
   `crates/engine-mcp/tests/acoustics.rs`.
@@ -1917,7 +1923,9 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   adapter and sprite extraction), `std-render-pipeline-lints` (sprite rendering) and
   `std-audio-voice-video` (`engine-video`).
 - Acceptance checks: a sprite bound to a video stream shows the decoded frame in a GPU
-  readback test; seek, pause and EOF behave as they do for 3D streams.
+  readback test (`cargo test -p engine-render-pipeline --locked -- --include-ignored`
+  on a GPU runner); seek, pause and EOF behave as they do for 3D streams
+  (`cargo test -p engine-project --locked`).
 - Outcome: pending.
 - Handoff notes: none.
 
@@ -1938,8 +1946,11 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   thread; reaches `std-desktop-lints`); `std-dlss` owns `engine-dlss`; `render-round2`
   (done) supplied the temporal and HDR seams.
 - Acceptance checks: the FG half of "RR and FG GPU tests on the RTX 5080" (FG pacing and
-  lifetime GPU test, local run recorded with the user present); explicit unsupported
-  errors on other hardware for FG paths; workspace clippy and tests pass in CI.
+  lifetime GPU test, `cargo test -p engine-desktop --locked -- --include-ignored` run
+  locally and recorded with the user present); explicit unsupported errors on other
+  hardware for FG paths (`cargo test -p engine-dlss --locked`); workspace clippy and
+  tests pass in CI (`cargo clippy --workspace --all-targets --locked -- -D warnings`,
+  `cargo test --workspace --locked`).
 - Outcome: pending.
 - Handoff notes: none.
 
@@ -1958,8 +1969,11 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Edge notes: the same `engine-dlss` and desktop `dlss.rs` paths as
   `dlss-fg-presentation`.
 - Acceptance checks: FG GPU tests on the RTX 5080 for the FG-only context and the
-  HDR/UI-alpha paths (local run recorded); explicit unsupported errors on other
-  hardware; workspace clippy and tests pass in CI.
+  HDR/UI-alpha paths (`cargo test -p engine-desktop --locked -- --include-ignored`,
+  local run recorded); explicit unsupported errors on other hardware
+  (`cargo test -p engine-dlss --locked`); workspace clippy and tests pass in CI
+  (`cargo clippy --workspace --all-targets --locked -- -D warnings`,
+  `cargo test --workspace --locked`).
 - Outcome: pending.
 - Handoff notes: none.
 
@@ -1974,10 +1988,13 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Aliases: `dlss-completion`
 - Edge notes: the same `engine-dlss` paths and the finished FG parameters from
   `dlss-fg-context-params`; `std-tooling` owns `crates/engine-tooling/`, where the Linux
-  FG runtime bundling goes (`src/packaging/`).
-- Acceptance checks: packaging tests pass in CI; hardware evidence on the RTX 5080
-  (Linux FG run and image-quality set) recorded with the user present; unsupported
-  errors elsewhere.
+  FG runtime bundling goes (`src/packaging/appimage.rs` and `archive.rs` only, so it
+  shares no file with `macos-signing`, which owns `src/packaging/macos.rs`; a change to
+  `src/packaging/mod.rs` needs an edge to `macos-signing` first).
+- Acceptance checks: packaging tests pass in CI (`cargo test -p engine-tooling --locked
+  packaging`); hardware evidence on the RTX 5080 (Linux FG run and image-quality set,
+  `cargo test -p engine-desktop --locked -- --include-ignored`) recorded with the user
+  present; unsupported errors elsewhere (`cargo test -p engine-dlss --locked`).
 - Outcome: pending.
 - Handoff notes: none.
 
@@ -1991,7 +2008,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Edge notes: writes `crates/engine-dlss` after the last node of the DLSS chain
   (`dlss-linux-iq-validation`); when `dlss-ray-reconstruction` is refined, add an edge
   from its last node too.
-- Acceptance checks: to be defined at re-plan.
+- Acceptance checks: to be defined at re-plan; at least `cargo test -p engine-dlss
+  --locked` and an RTX 5080 run recorded with the user present.
 - Outcome: blocked.
 - Handoff notes: revisit when NVIDIA publishes the SDK and the user has runtime and
   model access; do not infer its ABI.
