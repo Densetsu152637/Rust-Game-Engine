@@ -25,25 +25,16 @@
 //!
 //! [`enable`] does both and merges into an existing `PipelineFeatures` resource.
 //!
-//! Failures reach callers as `engine_core::Result`, which is `anyhow::Result` in a default
-//! build and so matches the untyped result of the render extension API
-//! (`engine_render_pipeline::PipelineFeature`) until `std-render-pipeline-errors` types
-//! that trait; the crate's own failures are [`WorldRenderError`] values inside it.
-//
-// Step 6 lints of the per-crate standards procedure (docs/coding-standards.md). This crate
-// is typed-result blocked on `std-render-pipeline-errors` (docs/plans/engine-roadmap.md):
-// `PipelineFeature` returns an untyped result, so the feature impls here do not compile
-// under `engine_typed_result`. Until then the migration marker of
-// scripts/ci/check-typed-result.sh (a deny list that opens with `missing_docs`) stays out
-// and `missing_docs` is listed last. Node `std-render-pipeline-lints` owns moving it
-// first once the trait compiles under both aliases.
+//! Failures reach callers as `engine_core::Result`; the crate's own failures are
+//! [`WorldRenderError`] values inside it. The pipeline feature impls return
+//! `engine_render_pipeline::BoxResult`, the render extension API's result.
 #![deny(
+    missing_docs,
     clippy::missing_errors_doc,
     clippy::missing_panics_doc,
     clippy::unwrap_used,
     clippy::expect_used,
-    clippy::too_many_lines,
-    missing_docs
+    clippy::too_many_lines
 )]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 

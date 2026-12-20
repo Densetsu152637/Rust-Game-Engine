@@ -1,7 +1,5 @@
-//! The crate's own failures. They reach callers through `engine_core::Result`, which is
-//! `anyhow::Result` in a default build and so matches the untyped result of the render
-//! extension API (`engine_render_pipeline::PipelineFeature`) until
-//! `std-render-pipeline-errors` types that trait.
+//! The crate's own failures. They reach callers through `engine_core::Result`, and through
+//! `engine_render_pipeline::BoxResult` from the pipeline feature impls.
 
 /// A failure of a world render feature.
 #[derive(Debug, thiserror::Error)]
