@@ -38,7 +38,7 @@ pub enum Error {
     /// A size or count computation overflowed.
     #[error("{0} overflow")]
     Overflow(&'static str),
-    /// A lock guarding feature controls was poisoned by a panicking thread.
+    /// A lock guarding shared pipeline state was poisoned by a panicking thread.
     #[error("{0} lock poisoned")]
     Poisoned(&'static str),
     /// WGSL source failed to parse or validate.
