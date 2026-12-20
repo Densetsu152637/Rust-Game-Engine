@@ -21,10 +21,11 @@ and only the large differences are meaningful). Raw logs were kept outside the r
 
 ## Machine-local recommendations (not in the repo)
 
-- Put every checkout's `CARGO_TARGET_DIR` on an SSD, for example
-  `F:/cargo-targets/<task-id>`. Do not share one target directory across
-  worktrees (stale dependency metadata was observed before; see
-  `docs/pending-features-plan.md`). On this machine `D:` is a hard disk.
+- Every checkout or worktree builds in its own target directory on the F: SSD:
+  set `CARGO_TARGET_DIR=F:/Build-Targets/<checkout-or-task-id>`. Never share one
+  target directory between checkouts (stale dependency metadata was observed when
+  `main` and an integration checkout shared one; see node `pending-gate` in the
+  [engine roadmap](plans/engine-roadmap.md)). On this machine `D:` is a hard disk.
 - Cap jobs at about 12 (`[build] jobs = 12` in `~/.cargo/config.toml`). Workspace
   test builds can exhaust the Windows commit limit (paging file 7.5 GB): rustc
   aborts with "memory allocation failed" or "paging file is too small".
@@ -89,7 +90,7 @@ are not cached. Opt-in recipe, per shell, not enabled by default:
 ```text
 export RUSTC_WRAPPER=<path>/sccache.exe SCCACHE_DIR=<fast drive>/sccache-cache
 unset CARGO_TARGET_DIR
-cargo build --target-dir <fast drive>/cargo-targets/<task-id> ...
+cargo build --target-dir F:/Build-Targets/<checkout-or-task-id> ...
 ```
 
 ## Other checks

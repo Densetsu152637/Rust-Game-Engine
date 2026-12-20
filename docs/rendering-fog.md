@@ -2,7 +2,7 @@
 
 Status: implemented, merged to main and passed the stage 10 gate (c0ab566); GPU readback
 tests written and run on Windows / RTX 5080 (Vulkan). Second of the stage 9
-"atmosphere, fog, clouds" slices (`pending-features-plan.md`, dependency item
+"atmosphere, fog, clouds" slices (node `render-round2` of the [engine roadmap](plans/engine-roadmap.md), dependency item
 5), built on the merged [atmosphere](rendering-atmosphere.md). Clouds are the
 next slice ([rendering-clouds.md](rendering-clouds.md), implemented): they reuse
 the pieces listed under

@@ -1,7 +1,7 @@
 # Atmosphere: sky and aerial perspective
 
 Status: implemented and GPU-tested on Windows / RTX 5080 (Vulkan). First of the
-stage 9 "atmosphere, fog, clouds" slices (`pending-features-plan.md`, dependency
+stage 9 "atmosphere, fog, clouds" slices (node `render-round2` of the [engine roadmap](plans/engine-roadmap.md), dependency
 item 5). It covers the **sky, the planet below the horizon, the sun disk and
 aerial perspective on opaque meshes**. Fog is the next slice
 ([rendering-fog.md](rendering-fog.md): `engine.fog`, ordered after
