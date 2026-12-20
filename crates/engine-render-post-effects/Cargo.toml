@@ -12,6 +12,7 @@ anyhow.workspace = true
 bytemuck.workspace = true
 engine-render-pipeline = { path = "../engine-render-pipeline" }
 glam.workspace = true
+thiserror.workspace = true
 wgpu = { workspace = true, features = ["std", "parking_lot", "dx12", "metal", "vulkan", "gles", "wgsl"] }
 
 [dev-dependencies]

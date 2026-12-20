@@ -316,32 +316,20 @@ impl Rig {
         })
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn frame(
         &mut self,
         id: ViewId,
         render: [u32; 2],
         output: [u32; 2],
         projection: Mat4,
-        dof: bool,
-        motion: bool,
-        reset: bool,
+        effects: Effects,
     ) -> Result<HdrImage> {
-        self.frame_with_upscale(id, render, output, projection, dof, motion, reset, true)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn frame_with_upscale(
-        &mut self,
-        id: ViewId,
-        render: [u32; 2],
-        output: [u32; 2],
-        projection: Mat4,
-        dof: bool,
-        motion: bool,
-        reset: bool,
-        upscale: bool,
-    ) -> Result<HdrImage> {
+        let Effects {
+            dof,
+            motion,
+            reset,
+            upscale,
+        } = effects;
         let mut view = ViewData::new(id, Mat4::IDENTITY, projection, render, output)?;
         view.features.set(DOF_FEATURE, dof);
         view.features.set(MOTION_BLUR_FEATURE, motion);
@@ -384,6 +372,23 @@ impl Rig {
     }
 }
 
+/// Which effects a test frame enables, and whether it resets history.
+#[derive(Clone, Copy)]
+struct Effects {
+    dof: bool,
+    motion: bool,
+    reset: bool,
+    upscale: bool,
+}
+
+/// No post effects, with the built-in upscale.
+const PLAIN: Effects = Effects {
+    dof: false,
+    motion: false,
+    reset: false,
+    upscale: true,
+};
+
 fn diagonal_coverage(x: u32, y: u32) -> f32 {
     let mut covered = 0;
     for sy in 0..16 {
@@ -404,10 +409,10 @@ fn spatial_aa_tracks_supersampled_diagonal_without_erasing_detail() -> Result<()
     let id = ViewId(41);
     let size = [65, 43];
     let projection = perspective(size[0] as f32 / size[1] as f32);
-    let plain = rig.frame(id, size, size, projection, false, false, false)?;
+    let plain = rig.frame(id, size, size, projection, PLAIN)?;
     rig.controls
         .set_spatial_aa(id, Some(SpatialAaSettings::default()))?;
-    let aa = rig.frame(id, size, size, projection, false, false, false)?;
+    let aa = rig.frame(id, size, size, projection, PLAIN)?;
     let mut plain_error = 0.0;
     let mut aa_error = 0.0;
     for y in 9..40 {
@@ -436,13 +441,13 @@ fn spatial_aa_tracks_supersampled_diagonal_without_erasing_detail() -> Result<()
     );
     assert!(aa.pixel(4, 12)[0] > 0.5, "sampled subpixel sliver erased");
 
-    let other = rig.frame(ViewId(42), size, size, projection, false, false, false)?;
+    let other = rig.frame(ViewId(42), size, size, projection, PLAIN)?;
     assert!(
         close(other.pixel(28, 17), plain.pixel(28, 17), 0.002),
         "per-view settings leaked"
     );
     rig.controls.set_spatial_aa(id, None)?;
-    let disabled = rig.frame(id, size, size, projection, false, false, false)?;
+    let disabled = rig.frame(id, size, size, projection, PLAIN)?;
     assert!(close(disabled.pixel(28, 17), plain.pixel(28, 17), 0.002));
     Ok(())
 }
@@ -460,10 +465,10 @@ fn spatial_aa_blends_bright_hdr_edges_in_a_display_compressed_domain() -> Result
     let id = ViewId(44);
     let size = [65, 43];
     let projection = perspective(size[0] as f32 / size[1] as f32);
-    let plain = rig.frame(id, size, size, projection, false, false, false)?;
+    let plain = rig.frame(id, size, size, projection, PLAIN)?;
     rig.controls
         .set_spatial_aa(id, Some(SpatialAaSettings::default()))?;
-    let aa = rig.frame(id, size, size, projection, false, false, false)?;
+    let aa = rig.frame(id, size, size, projection, PLAIN)?;
     let mut plain_error = 0.0;
     let mut aa_error = 0.0;
     for y in 9..40 {
@@ -508,10 +513,10 @@ fn spatial_aa_keeps_hue_and_error_bound_on_coloured_hdr_edges() -> Result<()> {
     let id = ViewId(46);
     let size = [65, 43];
     let projection = perspective(size[0] as f32 / size[1] as f32);
-    let plain = rig.frame(id, size, size, projection, false, false, false)?;
+    let plain = rig.frame(id, size, size, projection, PLAIN)?;
     rig.controls
         .set_spatial_aa(id, Some(SpatialAaSettings::default()))?;
-    let aa = rig.frame(id, size, size, projection, false, false, false)?;
+    let aa = rig.frame(id, size, size, projection, PLAIN)?;
     let mut plain_error = 0.0;
     let mut aa_error = 0.0;
     let mut filtered = 0;
@@ -556,9 +561,9 @@ fn spatial_aa_off_has_two_colours_and_flat_or_low_contrast_images_are_identity()
     // Hard edge: AA off shows exactly the two source colours; AA on adds
     // intermediate edge pixels and nothing else changes away from the edge.
     rig.aa_mode.store(3, Ordering::Relaxed);
-    let flat = rig.frame(id, size, size, projection, false, false, false)?;
+    let flat = rig.frame(id, size, size, projection, PLAIN)?;
     rig.aa_mode.store(1, Ordering::Relaxed);
-    let plain = rig.frame(id, size, size, projection, false, false, false)?;
+    let plain = rig.frame(id, size, size, projection, PLAIN)?;
     let mut colours: Vec<u32> = (0..size[1])
         .flat_map(|y| (0..size[0]).map(move |x| (x, y)))
         .map(|(x, y)| plain.pixel(x, y)[0].to_bits())
@@ -572,7 +577,7 @@ fn spatial_aa_off_has_two_colours_and_flat_or_low_contrast_images_are_identity()
     );
     rig.controls
         .set_spatial_aa(id, Some(SpatialAaSettings::default()))?;
-    let aa = rig.frame(id, size, size, projection, false, false, false)?;
+    let aa = rig.frame(id, size, size, projection, PLAIN)?;
     let intermediate = (0..size[1])
         .flat_map(|y| (0..size[0]).map(move |x| (x, y)))
         .filter(|&(x, y)| {
@@ -586,7 +591,7 @@ fn spatial_aa_off_has_two_colours_and_flat_or_low_contrast_images_are_identity()
     );
     // A flat image has no contrast anywhere.
     rig.aa_mode.store(3, Ordering::Relaxed);
-    let flat_aa = rig.frame(id, size, size, projection, false, false, false)?;
+    let flat_aa = rig.frame(id, size, size, projection, PLAIN)?;
     for y in 0..size[1] {
         for x in 0..size[0] {
             assert!(
@@ -597,9 +602,9 @@ fn spatial_aa_off_has_two_colours_and_flat_or_low_contrast_images_are_identity()
     }
     // An edge under the relative luma threshold is left untouched.
     rig.aa_mode.store(4, Ordering::Relaxed);
-    let low_aa = rig.frame(id, size, size, projection, false, false, false)?;
+    let low_aa = rig.frame(id, size, size, projection, PLAIN)?;
     rig.controls.set_spatial_aa(id, None)?;
-    let low_plain = rig.frame(id, size, size, projection, false, false, false)?;
+    let low_plain = rig.frame(id, size, size, projection, PLAIN)?;
     for y in 0..size[1] {
         for x in 0..size[0] {
             assert!(
@@ -620,15 +625,15 @@ fn spatial_aa_handles_odd_and_single_pixel_sizes_without_upscale() -> Result<()>
     rig.controls
         .set_spatial_aa(id, Some(SpatialAaSettings::default()))?;
     for (render, output) in [([31, 17], [63, 35]), ([1, 17], [3, 35]), ([31, 1], [63, 3])] {
-        let image = rig.frame_with_upscale(
+        let image = rig.frame(
             id,
             render,
             output,
             perspective(render[0] as f32 / render[1] as f32),
-            false,
-            false,
-            false,
-            false,
+            Effects {
+                upscale: false,
+                ..PLAIN
+            },
         )?;
         assert_eq!(image.size, output);
         for y in 0..output[1] {
@@ -665,10 +670,28 @@ fn effects_expand_render_sized_hdr_when_upscale_is_disabled() -> Result<()> {
     )?;
     rig.controls
         .set_motion_blur(id, Some(MotionBlurSettings::default()))?;
-    let source =
-        rig.frame_with_upscale(id, RENDER, OUTPUT, projection, false, false, false, false)?;
+    let source = rig.frame(
+        id,
+        RENDER,
+        OUTPUT,
+        projection,
+        Effects {
+            upscale: false,
+            ..PLAIN
+        },
+    )?;
     assert_eq!(source.size, RENDER);
-    let dof = rig.frame_with_upscale(id, RENDER, OUTPUT, projection, true, false, false, false)?;
+    let dof = rig.frame(
+        id,
+        RENDER,
+        OUTPUT,
+        projection,
+        Effects {
+            dof: true,
+            upscale: false,
+            ..PLAIN
+        },
+    )?;
     assert_eq!(dof.size, OUTPUT);
     assert!(
         dof.pixel(120, 27)[0] > 0.05,
@@ -678,14 +701,44 @@ fn effects_expand_render_sized_hdr_when_upscale_is_disabled() -> Result<()> {
     // Zero vectors and a camera reset still copy from the correct render-size
     // texel into the output-size post destination.
     rig.motion_mode.store(0, Ordering::Relaxed);
-    let zero = rig.frame_with_upscale(id, RENDER, OUTPUT, projection, false, true, false, false)?;
+    let zero = rig.frame(
+        id,
+        RENDER,
+        OUTPUT,
+        projection,
+        Effects {
+            motion: true,
+            upscale: false,
+            ..PLAIN
+        },
+    )?;
     assert_eq!(zero.size, OUTPUT);
     assert!(close(zero.pixel(120, 27), source.pixel(60, 18), 0.02));
     rig.motion_mode.store(1, Ordering::Relaxed);
-    let cut = rig.frame_with_upscale(id, RENDER, OUTPUT, projection, false, true, true, false)?;
+    let cut = rig.frame(
+        id,
+        RENDER,
+        OUTPUT,
+        projection,
+        Effects {
+            motion: true,
+            reset: true,
+            upscale: false,
+            ..PLAIN
+        },
+    )?;
     assert!(close(cut.pixel(120, 27), source.pixel(60, 18), 0.02));
-    let moving =
-        rig.frame_with_upscale(id, RENDER, OUTPUT, projection, false, true, false, false)?;
+    let moving = rig.frame(
+        id,
+        RENDER,
+        OUTPUT,
+        projection,
+        Effects {
+            motion: true,
+            upscale: false,
+            ..PLAIN
+        },
+    )?;
     assert!(maximum_channel_change(&moving, &zero, 85, 110, 27, 0) > 0.1);
     Ok(())
 }
@@ -707,8 +760,14 @@ fn bilinear_upscale_halo_is_not_attributed_to_dof_gather() -> Result<()> {
             edge_tolerance: (far - focus) * 0.2,
         }),
     )?;
-    let baseline = rig.frame(id, RENDER, OUTPUT, projection, false, false, false)?;
-    let effected = rig.frame(id, RENDER, OUTPUT, projection, true, false, false)?;
+    let baseline = rig.frame(id, RENDER, OUTPUT, projection, PLAIN)?;
+    let effected = rig.frame(
+        id,
+        RENDER,
+        OUTPUT,
+        projection,
+        Effects { dof: true, ..PLAIN },
+    )?;
     // Output x=63 samples between the green foreground texel 31 and red
     // background texel 32 in the bilinear upscale. The centre is focused;
     // DOF leaves that pre-existing red component unchanged.
@@ -756,7 +815,7 @@ fn depth_focus_occlusion_projection_and_views() -> Result<()> {
     .enumerate()
     {
         let id = ViewId(index as u64 + 10);
-        let baseline = rig.frame(id, RENDER, RENDER, projection, false, false, false)?;
+        let baseline = rig.frame(id, RENDER, RENDER, projection, PLAIN)?;
         let focus = distance_for_depth(projection, 0.5);
         let far = distance_for_depth(projection, 0.8);
         rig.controls.set_dof(
@@ -768,7 +827,13 @@ fn depth_focus_occlusion_projection_and_views() -> Result<()> {
                 edge_tolerance: (far - focus) * 0.2,
             }),
         )?;
-        let blurred = rig.frame(id, RENDER, RENDER, projection, true, false, false)?;
+        let blurred = rig.frame(
+            id,
+            RENDER,
+            RENDER,
+            projection,
+            Effects { dof: true, ..PLAIN },
+        )?;
         assert!(
             close(blurred.pixel(12, 18), baseline.pixel(12, 18), 0.02),
             "focused surface changed"
@@ -785,7 +850,7 @@ fn depth_focus_occlusion_projection_and_views() -> Result<()> {
             blurred.pixel(34, 18)[1] < 0.02,
             "background edge received green foreground"
         );
-        let disabled = rig.frame(id, RENDER, RENDER, projection, false, false, false)?;
+        let disabled = rig.frame(id, RENDER, RENDER, projection, PLAIN)?;
         assert!(close(disabled.pixel(48, 18), baseline.pixel(48, 18), 0.02));
     }
     Ok(())
@@ -815,15 +880,33 @@ fn motion_scaling_reset_zero_resize_and_order() -> Result<()> {
             edge_tolerance: 0.01,
         }),
     )?;
-    let baseline = rig.frame(a, RENDER, OUTPUT, projection, false, false, false)?;
+    let baseline = rig.frame(a, RENDER, OUTPUT, projection, PLAIN)?;
     rig.motion_mode.store(0, Ordering::Relaxed);
-    let zero = rig.frame(a, RENDER, OUTPUT, projection, false, true, false)?;
+    let zero = rig.frame(
+        a,
+        RENDER,
+        OUTPUT,
+        projection,
+        Effects {
+            motion: true,
+            ..PLAIN
+        },
+    )?;
     assert!(
         close(zero.pixel(95, 27), baseline.pixel(95, 27), 0.02),
         "zero motion did not copy source"
     );
     rig.motion_mode.store(1, Ordering::Relaxed);
-    let vectors = rig.frame(a, RENDER, OUTPUT, projection, false, true, false)?;
+    let vectors = rig.frame(
+        a,
+        RENDER,
+        OUTPUT,
+        projection,
+        Effects {
+            motion: true,
+            ..PLAIN
+        },
+    )?;
     let produced = rig.scene.read_motion(a)?;
     assert!(
         (produced.pixel(48, 18)[0] - 4.0).abs() < 0.05,
@@ -837,28 +920,76 @@ fn motion_scaling_reset_zero_resize_and_order() -> Result<()> {
         close(vectors.pixel(20, 27), baseline.pixel(20, 27), 0.02),
         "still object changed"
     );
-    let cut = rig.frame(a, RENDER, OUTPUT, projection, false, true, true)?;
+    let cut = rig.frame(
+        a,
+        RENDER,
+        OUTPUT,
+        projection,
+        Effects {
+            motion: true,
+            reset: true,
+            ..PLAIN
+        },
+    )?;
     assert!(
         close(cut.pixel(95, 27), baseline.pixel(95, 27), 0.02),
         "camera reset did not copy source"
     );
     rig.motion_mode.store(2, Ordering::Relaxed);
-    let camera = rig.frame(a, RENDER, OUTPUT, projection, false, true, false)?;
+    let camera = rig.frame(
+        a,
+        RENDER,
+        OUTPUT,
+        projection,
+        Effects {
+            motion: true,
+            ..PLAIN
+        },
+    )?;
     assert!(
         maximum_channel_change(&camera, &baseline, 10, 30, 27, 1) > 0.1,
         "camera-wide vectors did not blur foreground stripes"
     );
-    let both = rig.frame(a, RENDER, OUTPUT, projection, true, true, false)?;
+    let both = rig.frame(
+        a,
+        RENDER,
+        OUTPUT,
+        projection,
+        Effects {
+            dof: true,
+            motion: true,
+            ..PLAIN
+        },
+    )?;
     assert!(
         both.pixel(95, 27)[0].is_finite(),
         "ordered effects produced invalid HDR"
     );
-    let other = rig.frame(b, RENDER, OUTPUT, projection, true, true, false)?;
+    let other = rig.frame(
+        b,
+        RENDER,
+        OUTPUT,
+        projection,
+        Effects {
+            dof: true,
+            motion: true,
+            ..PLAIN
+        },
+    )?;
     assert!(
         close(other.pixel(95, 27), baseline.pixel(95, 27), 0.02),
         "unconfigured view changed"
     );
-    let resized = rig.frame(a, [67, 39], [131, 57], projection, false, true, false)?;
+    let resized = rig.frame(
+        a,
+        [67, 39],
+        [131, 57],
+        projection,
+        Effects {
+            motion: true,
+            ..PLAIN
+        },
+    )?;
     assert_eq!(resized.size, [131, 57]);
     assert!(resized.pixel(100, 28)[0].is_finite());
     Ok(())
