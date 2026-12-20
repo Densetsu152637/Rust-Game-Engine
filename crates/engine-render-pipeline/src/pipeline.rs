@@ -1004,34 +1004,14 @@ impl ScenePipeline {
             label: Some("engine late presentation"),
         });
         let result = (|| -> Result<()> {
-            if let Some(source) = source {
-                let output = io.output.as_ref().context("no presentation output")?;
-                self.composite_copy.encode_with(
-                    &device,
-                    &gpu.queue,
-                    &mut encoder,
-                    source.view,
-                    &output.view,
-                    output.format,
-                    Viewport::full(size),
-                    linear,
-                )?;
-            } else if io.final_output.is_some() {
-                let output = io.output.as_ref().context("no presentation output")?;
-                let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("engine clear presentation"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: &output.view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    ..Default::default()
-                });
-            }
+            begin_presentation(
+                &mut self.composite_copy,
+                gpu,
+                &mut encoder,
+                &io,
+                source,
+                linear,
+            )?;
             for stage in [Stage::Overlay, Stage::Composite] {
                 run_presentation(
                     stage,
@@ -1315,6 +1295,47 @@ fn presentation_io(
         io.composite = Some(targets);
     }
     io
+}
+
+/// Seed the presentation output: copy the source scene into it, or clear it
+/// when an intermediate output exists without a source.
+fn begin_presentation(
+    copy: &mut OutputPass,
+    gpu: &GpuContext,
+    encoder: &mut wgpu::CommandEncoder,
+    io: &FrameIo,
+    source: Option<PresentationInput<'_>>,
+    linear: bool,
+) -> Result<()> {
+    if let Some(source) = source {
+        let output = io.output.as_ref().context("no presentation output")?;
+        copy.encode_with(
+            &gpu.device,
+            &gpu.queue,
+            encoder,
+            source.view,
+            &output.view,
+            output.format,
+            Viewport::full(output.size),
+            linear,
+        )?;
+    } else if io.final_output.is_some() {
+        let output = io.output.as_ref().context("no presentation output")?;
+        let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("engine clear presentation"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: &output.view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+    }
+    Ok(())
 }
 
 fn finish_presentation(
