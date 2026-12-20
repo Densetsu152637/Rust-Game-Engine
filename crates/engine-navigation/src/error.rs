@@ -2,7 +2,8 @@
 //!
 //! Every fallible function returns [`Result`], whose [`Error`] is a `thiserror` enum.
 //! `Display` prints the same short message the crate has always produced (such as
-//! `"invalid crowd agent"`), so callers that format the error see no change.
+//! `"invalid crowd agent"`), except that empty input to `Graph::new` and `bake` now has
+//! its own message (`"graph is empty"`, `"navigation geometry is empty"`).
 
 /// The result of this crate's fallible functions.
 pub type Result<T, E = Error> = std::result::Result<T, E>;

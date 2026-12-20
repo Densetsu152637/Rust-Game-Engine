@@ -87,6 +87,10 @@ fn errors_are_typed_and_keep_their_messages() {
     let error = Grid::new(0, 1, vec![], false).unwrap_err();
     assert_eq!(error, Error::Invalid("invalid grid dimensions"));
     assert_eq!(error.to_string(), "invalid grid dimensions");
+    assert_eq!(
+        Graph::new(vec![]).unwrap_err(),
+        Error::Invalid("graph is empty")
+    );
     let mut crowd = Crowd::new(CrowdSettings {
         max_agents: 1,
         ..Default::default()
