@@ -119,22 +119,22 @@ Each goal is true or false; the named check decides it.
 | acoustics-cathedral | done | advanced-engine, standards-batch-0 | Claude root (implementer leaf, fix round) | `crates/engine-audio` (incl. `README.md`), `crates/engine-acoustics` (incl. `Cargo.toml`, `README.md`), `crates/engine-acoustics-gpu`, `crates/engine-project/src/acoustics*`, `crates/engine-project/tests/acoustics.rs`, `crates/engine-mcp/src/tools/acoustics.rs`, `crates/engine-mcp/tests/acoustics.rs`, `docs/acoustics.md`, `docs/mcp.md`, `docs/spatial-audio-design.md` |
 | acoustics-sweep | pending | acoustics-cathedral | unassigned | `crates/engine-acoustics/tests/sweep.rs`, `docs/acoustics.md` |
 | standards-batch-0 | done | — | Claude root (PR #15) | `Cargo.toml`, `crates/*/Cargo.toml`, `deny.toml`, `.github/workflows/ci.yml`, `docs/coding-standards.md`, `docs/testing.md` |
-| std-errors-core | pending | standards-batch-0 | unassigned (architect, then implementer) | `crates/engine-core/`, `Cargo.toml` `[workspace.dependencies]` (`thiserror`), `scripts/ci/check-typed-result.sh` (new), `scripts/ci/check-anyhow-reexport.sh` (new), the typed-result job in `.github/workflows/ci.yml`, `docs/coding-standards.md` (errors section) |
+| std-errors-core | in progress (PR #19) | standards-batch-0 | Claude root (PR #19, branch `refactor/std-errors-core`) | `crates/engine-core/`, `Cargo.toml` `[workspace.dependencies]` (`thiserror`) and `[workspace.lints.rust]` (check-cfg for `engine_typed_result`), `scripts/ci/check-typed-result.sh` (new), `scripts/ci/check-anyhow-reexport.sh` (new), the typed-result job in `.github/workflows/ci.yml`, `docs/coding-standards.md` (errors section) |
 | std-foundations | pending | std-errors-core | unassigned | `crates/engine-{core,ecs,log,graph,material-graph,editor-graph,editor-settings,platform}`, `crates/engine`, `docs/coding-standards.md` (crate procedure section) |
 | std-project-split | pending | std-errors-core, acoustics-cathedral, thread-affinity | unassigned (architect, then lead) | `crates/engine-project/`, new split crates, `Cargo.toml` `[workspace] members` |
 | std-render | pending | std-foundations | unassigned | `crates/engine-render{,-pipeline,-rt,-wgpu,-post-effects,-hiz}`, `crates/engine-{world-render,ui-render,physics-render}` |
-| std-desktop-tooling | pending | std-foundations, std-project-split, acoustics-cathedral, thread-affinity | unassigned | `crates/engine-{desktop,editor,tooling,mcp}` |
+| std-desktop-tooling | pending | std-foundations, std-project-split, acoustics-cathedral, thread-affinity, simd-baseline | unassigned | `crates/engine-{desktop,editor,tooling,mcp}` |
 | std-simulation | pending | std-foundations | unassigned | `crates/engine-{physics,xpbd,fluids,destruction,navigation,ai,gameplay,animation,pcg,terrain,foliage,water,tilemap,mesh-lod,ml,sequencer,script}` |
 | std-audio | pending | std-foundations, acoustics-sweep | unassigned | `crates/engine-{audio,acoustics,acoustics-gpu,voice-audio,video}` |
 | std-network-platform | pending | std-foundations | unassigned | `crates/engine-{network,net-nat,net-predict,net-quic,net-replication,net-voice,online,steam,locale,text,assets,streaming,xr,dlss}` |
-| std-errors-contract | pending | platform-closeout, std-foundations, std-render, std-desktop-tooling, std-simulation, std-audio, std-network-platform, std-project-split, render-pipelining | unassigned | `crates/engine-core/` (alias, re-export, `engine_typed_result` cfg, expand bridge), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample) |
+| std-errors-contract | pending | platform-closeout, std-foundations, std-render, std-desktop-tooling, std-simulation, std-audio, std-network-platform, std-project-split, render-pipelining, simd-baseline | unassigned | `crates/engine-core/` (alias, re-export, `engine_typed_result` cfg, expand bridge), `Cargo.toml` `[workspace.lints.rust]` (removes the `engine_typed_result` check-cfg), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample) |
 | std-perf | pending | std-render, std-project-split | unassigned | `benches/` in `crates/engine-render-pipeline` and in the crate that holds runtime extraction after the split; `Cargo.toml` `[profile.release]` |
 | platform-closeout | pending | steam-packaging, packaging-release | unassigned | `README.md`, `docs/platforms.md`, `docs/building.md`, `docs/steam.md` |
-| macos-signing | blocked (no Apple Developer ID account or signing secrets) | platform-closeout | user (account), then unassigned | `.github/workflows/release.yml`, `crates/engine-tooling/src/packaging/macos.rs`, `docs/desktop-packaging.md`, `docs/steam.md` |
+| macos-signing | blocked (no Apple Developer ID account or signing secrets) | platform-closeout, simd-baseline | user (account), then unassigned | `.github/workflows/release.yml`, `crates/engine-tooling/src/packaging/macos.rs`, `docs/desktop-packaging.md`, `docs/steam.md` |
 | hw-verification | pending | pending-gate, steam-input-workshop | user (devices), root records | `docs/hardware-verification.md` (new) |
 | editor-open-project | pending | std-desktop-tooling, std-project-split | unassigned (optional) | `crates/engine-editor/src/portable/`, `crates/engine-editor/src/lib.rs`, `crates/engine-editor/Cargo.toml`, `crates/engine-tooling/src/cli/editor.rs`, the user-data accessor in the project crate (`persistence`), `Cargo.toml` `[workspace.dependencies]` (`rfd`), `docs/editor.md`, `docs/portable-editor.md`, `docs/commands.md` |
 | thread-affinity | in progress | pending-gate | Claude root (implementer leaf) | new crate `crates/engine-cpu/` (topology, pinning, pool setup), `Cargo.toml` (members, `[workspace.dependencies]`), the pool set-up in the runtime construction under `crates/engine-project/src/runtime/` (the one choke point every host passes through), the `threads` field in the project manifest schema and in the player settings under `crates/engine-project/src/persistence/`, added lines in `[workspace.dependencies]` (`bevy_tasks`; a shared section, merged like `Cargo.lock`), `docs/threading.md` (new), `docs/coding-standards.md` (unsafe crate list, if a new FFI crate is needed) |
-| simd-baseline | pending | thread-affinity | unassigned (user decision) | `.cargo/config.toml` (x86_64 targets), `crates/engine-cpu/` (start-up CPU feature check), `.github/workflows/{ci,release}.yml` (if runner flags need it), `docs/building.md`, `docs/platforms.md`, `docs/desktop-packaging.md`, `docs/threading.md` |
+| simd-baseline | pending | thread-affinity, std-errors-core | unassigned (user decision) | `.cargo/config.toml` (x86_64 targets), `templates/game/.cargo/config.toml` (new), `crates/engine-cpu/` (CPU check and baseline guard test), `crates/engine-tooling/src/compiler/` (rustflags on generated-runtime and packaging builds, CPU check in the generated `main`), the engine CLI `main` and the `engine-desktop` runner entry (CPU check call), `.github/workflows/ci.yml` (`-D warnings` out of `RUSTFLAGS`), `.github/workflows/release.yml`, `scripts/ci/check-typed-result.sh` and `scripts/ci/rustflags.sh` (new), `docs/building.md`, `docs/platforms.md`, `docs/desktop-packaging.md`, `docs/threading.md` |
 | render-pipelining | pending | std-foundations, std-render, std-desktop-tooling, std-project-split, thread-affinity | unassigned (user priority) | `crates/engine-core/src/app.rs` (tick lifecycle, render-world hand-off), `crates/engine-project/src/runtime/` (`retained.rs` `ExtractionDelta` consumer), `crates/engine-desktop/src/runner.rs`, `crates/engine-desktop/src/renderer/`, `crates/engine-desktop/src/pacing.rs`, `crates/engine-desktop/src/interpolation.rs`, `crates/engine-desktop/src/dlss.rs` (frame-generation hand-off), `crates/engine-cpu/` (render-thread placement), `docs/architecture.md`, `docs/rendering-architecture.md`, `docs/profiling.md`, `docs/threading.md` |
 | video-sprite-streams | pending | platform-services, std-project-split, std-render, std-audio | unassigned (coarse) | area: project video adapter, 2D sprite extraction, `crates/engine-video`, `docs/video.md` |
 | dlss-completion | pending | render-round2, std-render, std-desktop-tooling, std-network-platform, render-pipelining | unassigned (coarse) | area: `crates/engine-dlss`, `crates/engine-desktop/src/renderer/`, `crates/engine-render-rt` |
@@ -506,15 +506,15 @@ test is refactored with the crate.
     showed; its check-cfg is declared in `[workspace.lints.rust]` and in the crates
     that opt out of workspace lints) switches `engine_core::Result` to the
     typed alias early, so migrated crates prove they compile under both aliases.
-  - `engine-core`'s own internals move off `anyhow` in this node, so the feature flips
+  - `engine-core`'s own internals move off `anyhow` in this node, so the cfg flips
     the real API: `crates/engine-core/src/app.rs` (today
     `use anyhow::{Result, anyhow, bail, ensure};`, so `EngineApp::startup`, `tick`,
     `run_fixed`, `shutdown`, `set_profile_capacity` and the `post_update` closure type
-    of `tick_with_post_update` are `anyhow::Result` whatever the feature) and
+    of `tick_with_post_update` are `anyhow::Result` whatever the cfg) and
     `src/profile.rs` use
     `crate::Result`, `Error::msg` and `Context`. Internal helpers return
     `std::result::Result<T, Error>`; where a value crosses into `crate::Result`, a
-    crate-private, feature-switched `fn lift(Error) -> <the alias's error type>`
+    crate-private, cfg-switched `fn lift(Error) -> <the alias's error type>`
     converts it (identity under `engine_typed_result`, `anyhow::Error::from(e.into_std())`
     otherwise), so the same source compiles under both aliases. The only `anyhow`
     left in `crates/engine-core/src` after this node is the expand bridge:
@@ -580,16 +580,17 @@ test is refactored with the crate.
   `cargo clippy --workspace --all-targets --locked -- -D warnings`.
 - Typed-result CI job: `scripts/ci/check-typed-result.sh` runs
   `RUSTFLAGS="--cfg engine_typed_result" cargo check -p engine-core --all-targets --locked` (engine-core
-  has no engine dev-dependencies that would unify the feature into unmigrated crates),
+  has no engine dev-dependencies, so `--all-targets` builds no unmigrated crate),
   then `RUSTFLAGS="--cfg engine_typed_result" cargo check -p <crate> --lib --locked`
   for every crate that has finished the procedure (marker: its `src/lib.rs` matches
   `rg -U -q 'deny\(\s*missing_docs'`). The crate list is computed from that marker,
   so parallel `std-*` nodes never edit a shared list. Every run prints the marked crate
   list and the count of unmarked workspace crates (from `cargo metadata --no-deps`), so
   the CI log shows migration progress without a shared list. Migrated crates are checked
-  `--lib` only: with `--all-targets`, Cargo unifies the feature into dev-dependencies
-  (for example `engine-ui-render` and `engine-steam` dev-depend on `engine-desktop`),
-  so a migrated crate would fail on an unmigrated dev-dependency until
+  `--lib` only: the `RUSTFLAGS` cfg reaches every crate in the build graph, and
+  `--all-targets` adds dev-dependencies to that graph (for example `engine-ui-render`
+  and `engine-steam` dev-depend on `engine-desktop`), so a migrated crate would fail on
+  an unmigrated dev-dependency until
   `std-desktop-tooling` lands. Test, example and bench targets get the typed check only
   in `std-errors-contract`'s workspace run. A workspace-wide
   `RUSTFLAGS="--cfg engine_typed_result" cargo check --workspace` cannot pass before the
@@ -726,7 +727,9 @@ test is refactored with the crate.
   `rg -n "from_anyhow" crates/engine-desktop crates/engine-tooling` prints nothing.
 - Edge notes: consumes the procedure from `std-foundations`; consumes the final
   project crate layout from `std-project-split` (these crates import it); waits for
-  `acoustics-cathedral`, which writes `crates/engine-mcp/tests/acoustics.rs`.
+  `acoustics-cathedral`, which writes `crates/engine-mcp/tests/acoustics.rs`; starts
+  after `simd-baseline`, which writes `crates/engine-tooling/src/compiler/` first
+  (recorded user-decision exception to refactors-first, as for `thread-affinity`).
 - Acceptance checks: per-crate procedure checks; `cargo test -p engine-mcp --locked`
   tool-count fixtures unchanged unless intentionally updated; examples script passes.
 - Handoff notes: known users of the `engine_core::anyhow` re-export outside `src`
@@ -793,7 +796,7 @@ test is refactored with the crate.
   the template and examples to `engine_core::Error`, and mark the v0.2.0 boundary
   (approved by the user 2026-12-20). This is procedure step 1 for `engine-core` and
   `engine`.
-- Edge notes: `platform-closeout` (shared `README.md`, whose game-code sample this node updates) lands first; consumes the migrated crates from every node that migrates errors:
+- Edge notes: `platform-closeout` (shared `README.md`, whose game-code sample this node updates) lands first; `simd-baseline` (writes `templates/game/.cargo/config.toml` and `ci.yml`) lands first; consumes the migrated crates from every node that migrates errors:
   `std-foundations`, `std-render`, `std-desktop-tooling`, `std-simulation`,
   `std-audio`, `std-network-platform` and `std-project-split`; until all are done some
   crate still uses `engine_core::anyhow`.
@@ -860,7 +863,8 @@ test is refactored with the crate.
 - Objective: sign the `.app` (plain and Steam variant) with a Developer ID, notarise
   and staple in `release.yml`, including the library-validation entitlement the
   Steam variant needs ([Steam](../steam.md#macos-signing-outcome)).
-- Edge notes: consumes the finished Steam doc from `platform-closeout` (same file).
+- Edge notes: consumes the finished Steam doc from `platform-closeout` (same file);
+  starts after `simd-baseline`, which may write `release.yml` (x86_64 rustflags).
 - Acceptance checks: a `workflow_dispatch` release run with the secrets passes
   `codesign --verify --deep --strict`, `spctl -a -vv` (accepted, Developer ID) and
   `xcrun stapler validate` for both variants.
@@ -977,25 +981,65 @@ test is refactored with the crate.
   FMA, BMI1/2, F16C, MOVBE) so the compiler vectorizes engine and game code. User
   decision (2026-12-20): AVX is required to ship. AVX-512 is not a baseline (Intel
   hybrid consumer chips disable it). aarch64 (NEON) and wasm32 are unaffected.
-- Design: `[target.x86_64-pc-windows-msvc]`, `[target.x86_64-unknown-linux-gnu]` and
-  `[target.x86_64-apple-darwin]` gain `rustflags = ["-C", "target-cpu=x86-64-v3"]` in
-  `.cargo/config.toml` (keeping the existing `rust-lld` linker line), so engine builds,
-  `engine run`, packaging and game builds that use the engine's config all agree; record
-  how game projects outside the repo get the same flags (template config). `engine-cpu`
-  gains a start-up check run first in `Runtime::start`: if `is_x86_feature_detected!`
-  reports no `avx2` or `fma`, the runtime returns a clear error ("this CPU does not
-  support AVX2/FMA, required by this game") instead of crashing later with an illegal
-  instruction; note in docs that code running before `main` could still fault on such a
-  CPU, and the packaged launcher message covers it if it does.
-- Edge notes: `thread-affinity` owns `engine-cpu` and the `Runtime::start` choke point
-  this check joins.
-- Acceptance checks: `cargo rustc -p engine-core --release -- --print cfg` (or
-  `rustc --print cfg -C target-cpu=x86-64-v3`) shows `target_feature="avx2"` and
-  `target_feature="fma"` for each x86_64 target; workspace build, clippy and tests pass
-  in CI on all three platforms with the new flags; a unit test covers the check's error
-  path through an injectable feature probe; the thread-affinity frame benchmark is rerun
-  with the baseline and its table recorded in `docs/threading.md` beside the SSE2 one;
-  `docs/platforms.md` and `docs/desktop-packaging.md` state the CPU requirement.
+- Design:
+  - Flags in the repo: `[target.x86_64-pc-windows-msvc]`,
+    `[target.x86_64-unknown-linux-gnu]` and `[target.x86_64-apple-darwin]` gain
+    `rustflags = ["-C", "target-cpu=x86-64-v3"]` in `.cargo/config.toml` (keeping the
+    existing `rust-lld` linker line).
+  - `RUSTFLAGS` replaces config rustflags entirely (Cargo uses one source), so any
+    build that sets it silently drops the baseline. CI jobs and scripts stop putting
+    `-D warnings` in `RUSTFLAGS` (today `ci.yml` lines 52 and 199): warnings are denied
+    through `cargo clippy ... -- -D warnings` and the workspace `[lints]`. Scripts that
+    must set `RUSTFLAGS` (`check-typed-result.sh` with `--cfg engine_typed_result`)
+    build it through a shared helper, `scripts/ci/rustflags.sh`, which appends
+    `-C target-cpu=x86-64-v3` on x86_64 hosts.
+  - Game projects outside the repo, both routes: `templates/game/.cargo/config.toml`
+    carries the same three `[target.<triple>]` rustflags, so a game built with plain
+    `cargo` gets them; and `engine-tooling`'s compiler passes
+    `--config 'target.<triple>.rustflags=["-C", "target-cpu=x86-64-v3"]'` on its cargo
+    invocations for generated runtimes and packaging (`engine run`,
+    `engine project package`), so older projects without the template config agree. A
+    user `RUSTFLAGS` still overrides both; the guard test below catches it in CI, and
+    the start-up check catches it nowhere (the binary then simply lacks the baseline).
+  - Start-up CPU check, homed in `engine-cpu`: if `is_x86_feature_detected!` reports no
+    `avx2` or `fma`, it returns a clear error ("this CPU does not support AVX2/FMA,
+    required by this game"). It runs as the first statement of every `main`: the
+    generated runtime `main` that `engine-tooling` emits, the engine CLI `main`, and the
+    `engine-desktop` runner entry, not only `Runtime::start`. Residual risk, stated in
+    `docs/platforms.md`: compiler-vectorized code that runs before `main` (static
+    initializers, the Rust runtime start-up, dynamic-library constructors) can still
+    fault with an illegal instruction on such a CPU; packages ship `run.cmd`/`run.sh`
+    and the runtime exe, with no baseline-compiled launcher.
+  - macOS: CI runs the x86_64 slice under Rosetta (`arch -x86_64`). Rosetta exposes
+    AVX2 only on macOS 15 and later; the `macos-26` runner qualifies. Local Intel-slice
+    runs on older macOS under Rosetta fault; `docs/platforms.md` says so.
+- Edge notes: `thread-affinity` owns `engine-cpu`; `std-errors-core` (in progress,
+  PR #19) writes `ci.yml` and `check-typed-result.sh` first. This node writes
+  `crates/engine-tooling/src/compiler/` before `std-desktop-tooling` (recorded
+  user-decision exception to refactors-first, as for `thread-affinity`),
+  `templates/game/` and `ci.yml` before `std-errors-contract`, and `release.yml` before
+  `macos-signing`.
+- Acceptance checks:
+  - `engine-cpu` has a guard test
+    `#[cfg(target_arch = "x86_64")] #[test] fn baseline_is_x86_64_v3()` asserting
+    `cfg!(target_feature = "avx2") && cfg!(target_feature = "fma")`, and it runs in
+    every CI job that builds x86_64 (including the typed-result job and the per-example
+    jobs), so a `RUSTFLAGS` override fails CI.
+  - `rg -n "RUSTFLAGS: -D warnings" .github/workflows` prints nothing; every
+    `RUSTFLAGS=` in `scripts/ci/` goes through `scripts/ci/rustflags.sh`.
+  - `cargo rustc -p engine-core --release -- --print cfg` shows `target_feature="avx2"`
+    and `target_feature="fma"` for each x86_64 target; a game created from
+    `templates/game` and built with `cargo build` shows the same; an `engine-tooling`
+    test asserts the generated-runtime and packaging cargo command lines carry the
+    `--config 'target.<triple>.rustflags=...'` argument.
+  - A unit test covers the check's error path through an injectable feature probe; a
+    test or `rg` check shows the check call is the first statement of the generated
+    runtime `main`, the engine CLI `main` and the desktop runner entry.
+  - Workspace build, clippy and tests pass in CI on all three platforms with the new
+    flags; the thread-affinity frame benchmark is rerun with the baseline and its table
+    recorded in `docs/threading.md` beside the SSE2 one; `docs/platforms.md` and
+    `docs/desktop-packaging.md` state the CPU requirement, the pre-`main` residual risk
+    and the Rosetta note.
 - Handoff notes: GitHub-hosted runners support AVX2. Measure before and after on the
   benchmark scenes; if E cores fall further behind P cores with AVX2, revisit the `auto`
   rules.
@@ -1161,6 +1205,10 @@ Derived from the node table; the table wins on any difference.
 ```mermaid
 graph TD
   thread-affinity --> simd-baseline
+  std-errors-core --> simd-baseline
+  simd-baseline --> std-desktop-tooling
+  simd-baseline --> std-errors-contract
+  simd-baseline --> macos-signing
   render-pipelining --> std-errors-contract
   render-pipelining --> dlss-completion
   render-pipelining --> render-effects-followups
@@ -1249,19 +1297,16 @@ graph TD
   classDef active fill:#fff3cd,stroke:#b8860b
   classDef blocked fill:#f8d7da,stroke:#b71c1c
   class acoustics-cathedral,standards-batch-0,expansion-baseline,advanced-engine,parity-wave,world-suite,ai-gameplay-scripting,audio-anim-editor,platform-services,render-round2,pending-gate,engine-facade,ci-all-platforms,platform-runtime,packaging-release,steam-core,steam-net-lobbies,steam-input-workshop,steam-packaging,runtime-perf done
-  class thread-affinity active
+  class thread-affinity,std-errors-core active
   class macos-signing,dlss5-neural blocked
 ```
 
 Snapshot (non-authoritative, computed from the table on 2026-12-20 by
 `docs/plans/check_roadmap.py`):
 
-- Ready (pending, all dependencies done): `hw-verification`, `platform-closeout`,
-  `std-errors-core`.
-- In progress: `acoustics-cathedral`.
-- Critical path (longest chain of open nodes, 5): `std-errors-core` ->
-  `std-foundations` -> `std-render` -> `dlss-completion` -> `dlss5-neural` (blocked).
-  Equal-length chains run through `std-desktop-tooling` instead of `std-render`.
-  Without the blocked node, chains of 4 end at
-  `dlss-completion`, `std-errors-contract`, `render-effects-followups`,
-  `render-lightmap-baker` and `editor-open-project`.
+- Ready (pending, all dependencies done): `acoustics-sweep`, `hw-verification`,
+  `platform-closeout`.
+- In progress: `std-errors-core` (PR #19), `thread-affinity`.
+- Critical path (longest chain of open nodes, 6): `std-errors-core` ->
+  `std-foundations` -> `std-render` -> `render-pipelining` -> `dlss-completion` ->
+  `dlss5-neural` (blocked).
