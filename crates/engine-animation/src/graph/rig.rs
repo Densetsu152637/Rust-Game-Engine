@@ -119,8 +119,9 @@ impl Graph {
     /// # Errors
     ///
     /// [`Error::Invalid`] when a retarget node's target rig differs from the bound one, a
-    /// clip's joint count differs from its rig, or a map fails [`RetargetMap::new`];
-    /// [`Error::Missing`] when a source rig is not bound.
+    /// clip's joint count differs from its rig, or a retarget node names an absent clip;
+    /// [`Error::Missing`] when a source rig is not bound; and any error of
+    /// [`RetargetMap::new`] (including [`Error::Overflow`]), passed through.
     pub fn validate_retarget_bindings(
         &self,
         rigs: &GraphRigs,

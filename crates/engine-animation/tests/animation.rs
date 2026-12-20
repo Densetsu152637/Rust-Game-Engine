@@ -101,8 +101,38 @@ fn crossfade_is_continuous_and_events_survive_loop_boundaries() {
         .map(|e| e.name)
         .collect::<Vec<_>>();
     assert_eq!(names, vec!["step", "loop", "step", "loop", "step"]);
+    // More than 1024 loop cycles is rejected as an invalid interval before counting.
     assert!(matches!(
         clip.events_between(0., 2000., true),
+        Err(Error::Invalid(_))
+    ));
+    // 1000 cycles of 5 events exceed the 4096-event capacity.
+    let busy = Clip::new(
+        1.,
+        1,
+        vec![Track {
+            joint: 0,
+            translation: Some(
+                VectorTrack::new(
+                    vec![0., 1.],
+                    vec![Vec3::ZERO, Vec3::X],
+                    Interpolation::Linear,
+                )
+                .unwrap(),
+            ),
+            rotation: None,
+            scale: None,
+        }],
+        (0..5)
+            .map(|i| ClipEvent {
+                time: i as f32 * 0.2,
+                name: format!("e{i}"),
+            })
+            .collect(),
+    )
+    .unwrap();
+    assert!(matches!(
+        busy.events_between(0., 1000., true),
         Err(Error::Capacity(_))
     ));
 }

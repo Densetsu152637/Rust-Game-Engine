@@ -233,7 +233,8 @@ fn invalid_clock_and_event_overflow_leave_pose_and_time_unchanged() {
         BTreeMap::from([("a".into(), tiny)]),
     )
     .unwrap();
-    assert!(matches!(player.update(60.), Err(Error::Capacity(_))));
+    // 60 s over a 1 ms loop spans more than 1024 cycles: an invalid event interval.
+    assert!(matches!(player.update(60.), Err(Error::Invalid(_))));
     assert_eq!(player.pose(), &[LocalPose::default()]);
     assert!(player.update(f32::NAN).is_err());
     assert_eq!(player.update(0.001).unwrap().len(), 1);

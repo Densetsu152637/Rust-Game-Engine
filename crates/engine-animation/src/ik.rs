@@ -48,7 +48,9 @@ impl TwoBone {
     ///
     /// [`Error::Invalid`](crate::Error::Invalid) when an index is out of range or
     /// repeated, the joints are not a direct parent chain, the chain or an ancestor has
-    /// non-uniform or nonpositive scale, or a bone has zero length.
+    /// non-uniform or nonpositive scale, or a bone has zero length;
+    /// [`Error::Overflow`](crate::Error::Overflow) when a global matrix of the rest pose
+    /// becomes non-finite.
     pub fn new(skeleton: &Skeleton, chain: [usize; 3], limits: BendLimits) -> Result<Self> {
         let solver = Self { chain, limits };
         solver.topology(skeleton)?;
@@ -109,7 +111,9 @@ impl TwoBone {
     /// [`Error::Invalid`](crate::Error::Invalid) when the target, pole or weight is
     /// invalid, the chain or pose fails validation, the target coincides with the root,
     /// the pole is collinear with the target, the limits collapse the chain, or the solve
-    /// loses bone length or misses its constrained pose.
+    /// loses bone length or misses its constrained pose;
+    /// [`Error::Overflow`](crate::Error::Overflow) when a global matrix of the pose becomes
+    /// non-finite.
     pub fn solve(
         &self,
         skeleton: &Skeleton,
