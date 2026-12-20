@@ -111,6 +111,9 @@ fn a_frame_from_another_app_is_rejected() {
     assert!(error.contains("not lent by this app"), "{error}");
     second.finish_render(own).unwrap();
     assert_eq!(second.state(), AppState::Running);
+    // The foreign job was dropped, so the app that lent it is wedged until shutdown.
+    assert!(first.tick_extract().is_err());
+    first.shutdown().unwrap();
 }
 
 #[test]

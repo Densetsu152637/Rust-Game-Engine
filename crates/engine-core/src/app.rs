@@ -239,6 +239,9 @@ impl EngineApp {
     }
 
     /// The render world snapshot together with its extraction bookkeeping.
+    ///
+    /// While a [`RenderJob`] is lent the snapshot is an empty placeholder with no
+    /// entity mapping; the real one returns with [`EngineApp::finish_render`].
     #[must_use]
     pub fn render_snapshot(&self) -> &RenderWorld {
         &self.render
@@ -537,7 +540,8 @@ impl EngineApp {
     /// # Errors
     ///
     /// Returns an [`ErrorKind::InvalidInput`] error if this app did not lend `frame`
-    /// (the frame is dropped), the frame's [`Stage::Render`] error (an
+    /// (the frame is dropped, so the app that lent it can no longer tick, as for any
+    /// dropped [`RenderJob`]: call [`EngineApp::shutdown`] on it and build a new app), the frame's [`Stage::Render`] error (an
     /// [`ErrorKind::Schedule`] error for an invalid schedule; marks a running app
     /// failed), an [`ErrorKind::InvalidState`] error if systems were added to the
     /// placeholder [`Stage::Render`] schedule while the job was lent (they are
