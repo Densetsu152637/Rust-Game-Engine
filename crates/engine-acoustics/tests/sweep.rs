@@ -54,6 +54,8 @@ const TAP_MATCH_S: f64 = 0.000_5;
 const NOTCH_LIMIT_HZ: f64 = 4_000.0;
 const MAX_K: usize = 2;
 const BIN_TOLERANCE: usize = 2;
+/// Largest allowed difference between measured and expected notch depth.
+const DEPTH_TOLERANCE_DB: f64 = 1.0;
 const CLICK_BLOCKS: usize = 64;
 const SINE_HZ: f64 = 250.0;
 
@@ -426,6 +428,13 @@ fn analyse(d: f64, published: &Published, h: &[f64]) -> Row {
         assert!(
             measured_db >= expected_db - 3.0,
             "{d} m, k = {k}: notch depth {measured_db:.2} dB < expected {expected_db:.2} - 3 dB"
+        );
+        // Two-sided: the derived depth is exact for a two-path comb, so a
+        // notch much deeper than predicted is as wrong as a shallow one.
+        assert!(
+            (measured_db - expected_db).abs() <= DEPTH_TOLERANCE_DB,
+            "{d} m, k = {k}: notch depth {measured_db:.2} dB not within \
+             {DEPTH_TOLERANCE_DB} dB of expected {expected_db:.2} dB"
         );
         notches.push(Notch {
             k,

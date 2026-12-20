@@ -371,7 +371,8 @@ therefore `1 / L`, about 0.28 at 2 m and 0.12 at 8 m. Under the default inverse
 law the mixed ratio would be `d / L`. The test asserts that every predicted
 notch below 4 kHz with `k <= 2` has a `|H|` minimum within 2 bins, at least
 `depth - 3 dB` below the mean of the neighbouring peaks at `k / dt` and
-`(k + 1) / dt`, and that the `k = 0` notch rises with distance. Measured
+`(k + 1) / dt` and within 1 dB of `depth` either way, and that the `k = 0`
+notch rises with distance. Measured
 frequencies are parabolic-interpolated minima (Rust 1.99.1, 48 kHz, 512-frame
 blocks):
 
