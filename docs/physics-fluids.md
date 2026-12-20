@@ -1,9 +1,9 @@
 # Particle fluids
 
-`crates/engine-fluids` simulates 3D particle fluids on the CPU. It depends only on `glam` and
-`std` and has no ECS, project-format, renderer or rigid-body dependency, so a host adapter
-creates, updates, steps and reads fluid volumes by stable `u64` ids. Units are meters, seconds
-and kilograms. See the crate [README](../crates/engine-fluids/README.md) for a code sample.
+`crates/engine-fluids` simulates 3D particle fluids on the CPU. It depends only on `glam`,
+`thiserror` and `std` and has no ECS, project-format, renderer or rigid-body dependency, so a
+host adapter creates, updates, steps and reads fluid volumes by stable `u64` ids. Units are
+meters, seconds and kilograms. See the crate [README](../crates/engine-fluids/README.md) for a code sample.
 
 The authored `engine.FluidVolume` component (MCP-editable through `component_set`), its
 `physics.fluid.capacity_reached` event, rigid coupling and rendering are wired in

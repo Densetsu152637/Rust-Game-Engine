@@ -4,7 +4,7 @@ Bodies can shatter into debris. Fracturing is computed ahead of time or on deman
 `engine-destruction` crate (Voronoi fracture of a closed mesh), triggered by contact load,
 and the pieces become ordinary dynamic convex-hull bodies that inherit the body's motion.
 
-- `crates/engine-destruction` (glam and std only): the geometry. See its
+- `crates/engine-destruction` (glam, thiserror and std only): the geometry. See its
   [README](../crates/engine-destruction/README.md).
 - `engine-physics`: `World::contact_impulse(id)`, `World::is_sleeping(id)` and
   `World::sleep(id)` (read-back of the solver's contact impulses and forced sleep).

@@ -18,25 +18,9 @@ fn face(points: &[DVec3], v: [usize; 3]) -> Face {
         normal: n.normalize_or_zero(),
     }
 }
-/// Hull of `input`; `None` when fewer than four affinely independent points exist.
-pub(crate) fn convex_hull(input: &[DVec3]) -> Option<Hull> {
-    let mut seen = BTreeSet::new();
-    let pts: Vec<DVec3> = input
-        .iter()
-        .copied()
-        .filter(|p| seen.insert([p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]))
-        .collect();
-    if pts.len() < 4 {
-        return None;
-    }
-    let (lo, hi) = pts
-        .iter()
-        .fold((DVec3::MAX, DVec3::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
-    let scale = (hi - lo).length();
-    if scale <= 0. {
-        return None;
-    }
-    let eps = 1e-10 * scale;
+/// Four affinely independent points of `pts` spanning a large tetrahedron, or `None` when the
+/// points are collinear or coplanar within `eps`.
+fn initial_simplex(pts: &[DVec3], eps: f64, scale: f64) -> Option<[usize; 4]> {
     let i0 = (0..pts.len()).min_by(|&a, &b| pts[a].x.total_cmp(&pts[b].x))?;
     let i1 = (0..pts.len()).max_by(|&a, &b| {
         (pts[a] - pts[i0])
@@ -66,6 +50,46 @@ pub(crate) fn convex_hull(input: &[DVec3]) -> Option<Hull> {
     if plane.dot(pts[i3] - pts[i0]).abs() <= eps {
         return None;
     }
+    Some([i0, i1, i2, i3])
+}
+/// Hull of the faces' vertices only, renumbered in first-use order.
+fn compact(pts: &[DVec3], faces: &[Face]) -> Hull {
+    let mut remap = vec![u32::MAX; pts.len()];
+    let mut points = Vec::new();
+    let mut tris = Vec::new();
+    for f in faces {
+        let mut tri = [0u32; 3];
+        for (slot, &v) in tri.iter_mut().zip(&f.v) {
+            if remap[v] == u32::MAX {
+                remap[v] = points.len() as u32;
+                points.push(pts[v]);
+            }
+            *slot = remap[v];
+        }
+        tris.push(tri);
+    }
+    Hull { points, tris }
+}
+/// Hull of `input`; `None` when fewer than four affinely independent points exist.
+pub(crate) fn convex_hull(input: &[DVec3]) -> Option<Hull> {
+    let mut seen = BTreeSet::new();
+    let pts: Vec<DVec3> = input
+        .iter()
+        .copied()
+        .filter(|p| seen.insert([p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]))
+        .collect();
+    if pts.len() < 4 {
+        return None;
+    }
+    let (lo, hi) = pts
+        .iter()
+        .fold((DVec3::MAX, DVec3::MIN), |(l, h), p| (l.min(*p), h.max(*p)));
+    let scale = (hi - lo).length();
+    if scale <= 0. {
+        return None;
+    }
+    let eps = 1e-10 * scale;
+    let [i0, i1, i2, i3] = initial_simplex(&pts, eps, scale)?;
     let simplex = [i0, i1, i2, i3];
     let mut faces: Vec<Face> = Vec::new();
     for (tri, opposite) in [
@@ -116,19 +140,5 @@ pub(crate) fn convex_hull(input: &[DVec3]) -> Option<Hull> {
             faces.push(face(&pts, [a, b, index]));
         }
     }
-    let mut remap = vec![u32::MAX; pts.len()];
-    let mut points = Vec::new();
-    let mut tris = Vec::new();
-    for f in &faces {
-        let mut tri = [0u32; 3];
-        for (slot, &v) in tri.iter_mut().zip(&f.v) {
-            if remap[v] == u32::MAX {
-                remap[v] = points.len() as u32;
-                points.push(pts[v]);
-            }
-            *slot = remap[v];
-        }
-        tris.push(tri);
-    }
-    Some(Hull { points, tris })
+    Some(compact(&pts, &faces))
 }

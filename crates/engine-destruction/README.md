@@ -1,7 +1,7 @@
 # engine-destruction
 
 Deterministic Voronoi pre-fracture of closed triangle meshes and convex polygons. The crate
-depends on `glam` and `std` only (no Rapier, no ECS); `engine-project` uses it for
+depends on `glam`, `thiserror` and `std` only (no Rapier, no ECS); `engine-project` uses it for
 `engine.Destructible3D` ([docs/physics-destruction.md](../../docs/physics-destruction.md)).
 
 ```rust

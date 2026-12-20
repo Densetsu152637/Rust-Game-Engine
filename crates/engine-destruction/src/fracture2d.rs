@@ -5,20 +5,29 @@ use glam::{DVec2, Vec2};
 
 /// Seed pattern for [`fracture_polygon`].
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Pattern2 {
+    /// `count` seeds uniformly inside the polygon.
     Uniform {
+        /// Number of seeds, `1..=Limits::max_fragments`.
         count: usize,
+        /// Seed of the random stream.
         seed: u64,
     },
     /// 75% of the seeds fall within `radius` of `point`.
     Impact {
+        /// Number of seeds, `1..=Limits::max_fragments`.
         count: usize,
+        /// Seed of the random stream.
         seed: u64,
+        /// Impact point in polygon coordinates (finite).
         point: Vec2,
+        /// Radius of the dense cluster around `point` (finite, positive).
         radius: f32,
     },
 }
 impl Pattern2 {
+    /// Number of seeds the pattern asks for.
     pub fn count(&self) -> usize {
         match *self {
             Self::Uniform { count, .. } | Self::Impact { count, .. } => count,
@@ -41,24 +50,33 @@ impl Pattern2 {
 /// One convex piece of a polygon.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fragment2 {
+    /// Index of the Voronoi seed that owns this piece.
     pub seed_index: usize,
+    /// Position of that seed.
     pub seed: Vec2,
     /// Counter-clockwise vertices.
     pub points: Vec<Vec2>,
     /// `fracture_edge[i]` marks the edge `points[i] -> points[i + 1]` as a cut edge.
     pub fracture_edge: Vec<bool>,
+    /// Area of the piece.
     pub area: f32,
+    /// Centre of mass at uniform density.
     pub centroid: Vec2,
     /// Polar moment of area about `centroid` at unit density.
     pub inertia: f32,
 }
+/// The pieces of a fractured polygon.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fracture2 {
+    /// The pieces, ordered by seed index.
     pub fragments: Vec<Fragment2>,
+    /// The generated seed points.
     pub seeds: Vec<Vec2>,
+    /// Area of the input polygon.
     pub source_area: f32,
 }
 impl Fracture2 {
+    /// Summed area of all fragments; equals `source_area` up to rounding.
     pub fn total_area(&self) -> f32 {
         self.fragments.iter().map(|f| f.area).sum()
     }
@@ -111,8 +129,9 @@ fn clip(poly: &[(DVec2, bool)], normal: DVec2, offset: f64, eps: f64) -> Vec<(DV
     while merged.len() > 1
         && (merged[0].0 - merged[merged.len() - 1].0).length_squared() <= eps * eps
     {
-        let last = merged.pop().expect("length checked");
-        merged[0].1 = last.1;
+        if let Some(last) = merged.pop() {
+            merged[0].1 = last.1;
+        }
     }
     merged
 }
@@ -139,8 +158,95 @@ fn build(index: usize, seed: DVec2, poly: &[(DVec2, bool)]) -> Fragment2 {
         inertia: (polar - a * centroid.length_squared()) as f32,
     }
 }
+/// Seed points for `pattern` inside the convex counter-clockwise polygon `points`, whose
+/// bounding box is `min..max` with diagonal `scale`.
+fn place_seeds(
+    points: &[DVec2],
+    pattern: &Pattern2,
+    min: DVec2,
+    max: DVec2,
+    scale: f64,
+) -> Result<Vec<DVec2>> {
+    let count = pattern.count();
+    let mut rng = Rng::new(match *pattern {
+        Pattern2::Uniform { seed, .. } | Pattern2::Impact { seed, .. } => seed,
+    });
+    let separation = 1e-5 * scale;
+    let mut seeds: Vec<DVec2> = Vec::with_capacity(count);
+    let fresh = |seeds: &[DVec2], c: DVec2| {
+        inside(points, c) && seeds.iter().all(|s| (*s - c).length() > separation)
+    };
+    if let Pattern2::Impact { point, radius, .. } = *pattern {
+        let wanted = ((count as f64) * crate::IMPACT_CLUSTER_FRACTION).ceil() as usize;
+        let mut misses = 0;
+        while seeds.len() < wanted && misses < 60 * count + 600 {
+            let angle = rng.range(0., std::f64::consts::TAU);
+            let r = f64::from(radius) * rng.unit();
+            let c = point.as_dvec2() + DVec2::new(angle.cos(), angle.sin()) * r;
+            if fresh(&seeds, c) {
+                seeds.push(c);
+            } else {
+                misses += 1;
+            }
+        }
+    }
+    let mut budget = 400 * count + 4000;
+    while seeds.len() < count {
+        if budget == 0 {
+            return Err(Error::NonRobust("could not place seed points in polygon"));
+        }
+        budget -= 1;
+        let c = DVec2::new(rng.range(min.x, max.x), rng.range(min.y, max.y));
+        if fresh(&seeds, c) {
+            seeds.push(c);
+        }
+    }
+    Ok(seeds)
+}
+/// The part of `source` closer to `seeds[index]` than to every other seed.
+fn voronoi_cell(
+    source: &[(DVec2, bool)],
+    seeds: &[DVec2],
+    index: usize,
+    eps: f64,
+) -> Vec<(DVec2, bool)> {
+    let seed = seeds[index];
+    let mut cell = source.to_vec();
+    let mut order: Vec<usize> = (0..seeds.len()).filter(|&j| j != index).collect();
+    order.sort_by(|&a, &b| {
+        (seeds[a] - seed)
+            .length_squared()
+            .total_cmp(&(seeds[b] - seed).length_squared())
+            .then(a.cmp(&b))
+    });
+    for other in order {
+        let delta = seeds[other] - seed;
+        let length = delta.length();
+        let reach = cell
+            .iter()
+            .map(|(p, _)| (*p - seed).length())
+            .fold(0., f64::max);
+        if length / 2. > reach + eps {
+            break;
+        }
+        let normal = delta / length;
+        let offset = (seeds[other].length_squared() - seed.length_squared()) / (2. * length);
+        cell = clip(&cell, normal, offset, eps);
+        if cell.len() < 3 {
+            break;
+        }
+    }
+    cell
+}
 /// Fractures a convex polygon (either winding) along Voronoi cells of seeds generated from
 /// `pattern`. Deterministic for a given input.
+///
+/// # Errors
+///
+/// [`Error::InvalidPattern`] when the pattern is invalid, [`Error::InvalidMesh`] when the
+/// polygon has fewer than 3 or more than `limits.max_vertices` points, non-finite or huge
+/// coordinates, no area, or is not convex, and [`Error::NonRobust`] when the seeds cannot be
+/// placed inside the polygon.
 pub fn fracture_polygon(
     polygon: &[Vec2],
     pattern: &Pattern2,
@@ -177,69 +283,12 @@ pub fn fracture_polygon(
     if !convex {
         return Err(Error::InvalidMesh("2D fracture requires a convex polygon"));
     }
-    let count = pattern.count();
-    let mut rng = Rng::new(match *pattern {
-        Pattern2::Uniform { seed, .. } | Pattern2::Impact { seed, .. } => seed,
-    });
-    let separation = 1e-5 * scale;
-    let mut seeds: Vec<DVec2> = Vec::with_capacity(count);
-    let fresh = |seeds: &[DVec2], c: DVec2| {
-        inside(&points, c) && seeds.iter().all(|s| (*s - c).length() > separation)
-    };
-    if let Pattern2::Impact { point, radius, .. } = *pattern {
-        let wanted = ((count as f64) * crate::IMPACT_CLUSTER_FRACTION).ceil() as usize;
-        let mut misses = 0;
-        while seeds.len() < wanted && misses < 60 * count + 600 {
-            let angle = rng.range(0., std::f64::consts::TAU);
-            let r = f64::from(radius) * rng.unit();
-            let c = point.as_dvec2() + DVec2::new(angle.cos(), angle.sin()) * r;
-            if fresh(&seeds, c) {
-                seeds.push(c);
-            } else {
-                misses += 1;
-            }
-        }
-    }
-    let mut budget = 400 * count + 4000;
-    while seeds.len() < count {
-        if budget == 0 {
-            return Err(Error::NonRobust("could not place seed points in polygon"));
-        }
-        budget -= 1;
-        let c = DVec2::new(rng.range(min.x, max.x), rng.range(min.y, max.y));
-        if fresh(&seeds, c) {
-            seeds.push(c);
-        }
-    }
+    let seeds = place_seeds(&points, pattern, min, max, scale)?;
     let source: Vec<(DVec2, bool)> = points.iter().map(|p| (*p, false)).collect();
     let eps = 1e-10 * scale;
     let mut fragments = Vec::new();
     for (index, &seed) in seeds.iter().enumerate() {
-        let mut cell = source.clone();
-        let mut order: Vec<usize> = (0..seeds.len()).filter(|&j| j != index).collect();
-        order.sort_by(|&a, &b| {
-            (seeds[a] - seed)
-                .length_squared()
-                .total_cmp(&(seeds[b] - seed).length_squared())
-                .then(a.cmp(&b))
-        });
-        for other in order {
-            let delta = seeds[other] - seed;
-            let length = delta.length();
-            let reach = cell
-                .iter()
-                .map(|(p, _)| (*p - seed).length())
-                .fold(0., f64::max);
-            if length / 2. > reach + eps {
-                break;
-            }
-            let normal = delta / length;
-            let offset = (seeds[other].length_squared() - seed.length_squared()) / (2. * length);
-            cell = clip(&cell, normal, offset, eps);
-            if cell.len() < 3 {
-                break;
-            }
-        }
+        let cell = voronoi_cell(&source, &seeds, index, eps);
         if cell.len() >= 3 {
             let pts: Vec<DVec2> = cell.iter().map(|(p, _)| *p).collect();
             if area(&pts) > 1e-9 * total {

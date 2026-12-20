@@ -344,3 +344,36 @@ fn polygon_fragments_sum_to_the_polygon_area() {
         Err(Error::InvalidMesh(_))
     ));
 }
+
+#[test]
+fn empty_inputs_are_invalid_and_messages_name_the_kind() {
+    let limits = Limits::default();
+    let empty = fracture(&Mesh::default(), &uniform(4, 1), &limits).unwrap_err();
+    assert!(matches!(empty, Error::InvalidMesh(_)));
+    assert_eq!(empty.to_string(), "invalid mesh: triangle count out of range");
+    let no_seeds = fracture_with_seeds(&cube(), &[], &limits).unwrap_err();
+    assert!(matches!(no_seeds, Error::InvalidPattern(_)));
+    assert_eq!(no_seeds.to_string(), "invalid pattern: seed count out of range");
+    let no_points = fracture_polygon(&[], &Pattern2::Uniform { count: 1, seed: 1 }, &limits);
+    assert!(matches!(no_points, Err(Error::InvalidMesh(_))));
+    let flat = [Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::ONE.with_z(0.)];
+    let degenerate = Mesh::from_convex_points(&flat).unwrap_err();
+    assert!(matches!(degenerate, Error::Degenerate(_)));
+    assert_eq!(
+        degenerate.to_string(),
+        "degenerate input: points do not span a volume"
+    );
+    let tight = Limits {
+        max_vertices: 20,
+        ..Limits::default()
+    };
+    let over = fracture(&cube(), &uniform(20, 1), &tight).unwrap_err();
+    assert!(matches!(over, Error::LimitExceeded(_)));
+    assert_eq!(
+        over.to_string(),
+        "limit exceeded: fragment or vertex limit exceeded"
+    );
+    let non_robust = Error::NonRobust("empty hole");
+    assert!(matches!(non_robust, Error::NonRobust("empty hole")));
+    assert_eq!(non_robust.to_string(), "non-robust geometry: empty hole");
+}
