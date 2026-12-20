@@ -230,6 +230,9 @@ jobs:
           MANIFEST: ${{ matrix.path }}/Cargo.toml
         shell: bash
         run: |
+          # The earlier test step already built the example, so touch its sources to make
+          # Cargo re-run (and print) the example crate's own rustc command line.
+          find "$(dirname "$MANIFEST")" -path "*/target" -prune -o -name "*.rs" -print | xargs touch
           cargo build --manifest-path "$MANIFEST" --locked -v 2>&1 | tee "$RUNNER_TEMP/baseline-build.log" >/dev/null
           grep -q "target-cpu=x86-64-v3" "$RUNNER_TEMP/baseline-build.log" || { echo "example build lost the x86-64-v3 flags" >&2; exit 1; }
       - name: Count passed tests
