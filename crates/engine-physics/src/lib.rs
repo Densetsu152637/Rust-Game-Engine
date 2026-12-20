@@ -19,7 +19,34 @@
 pub mod dim2;
 pub mod dim3;
 mod layers;
+/// Two-dimensional world; see [`dim2`] for its body, shape and pose types.
+///
+/// ```
+/// use engine_physics::{BodyKind, Material, World2D, dim2};
+/// let mut world = World2D::new([0.0, -9.81], 16)?;
+/// let floor = dim2::BodyDesc { kind: BodyKind::Fixed, ..Default::default() };
+/// world.insert(1, floor, dim2::Shape::Box { half_extents: [10.0, 0.5] }, Material::default())?;
+/// let ball = dim2::BodyDesc { position: [0.0, 4.0], ..Default::default() };
+/// world.insert(2, ball, dim2::Shape::Ball { radius: 0.5 }, Material::default())?;
+/// for _ in 0..240 {
+///     world.step(1.0 / 60.0)?;
+/// }
+/// let pose = world.pose(2).ok_or(engine_physics::Error::NotFound("ball"))?;
+/// assert!(pose.position[1] < 4.0 && pose.position[1] > 0.0);
+/// # Ok::<(), engine_physics::Error>(())
+/// ```
 pub use dim2::World as World2D;
+/// Three-dimensional world; see [`dim3`] for its body, shape and pose types.
+///
+/// ```
+/// use engine_physics::{Material, World3D, dim3};
+/// let mut world = World3D::new([0.0, -9.81, 0.0], 1024)?;
+/// world.insert(7, dim3::BodyDesc::default(), dim3::Shape::Ball { radius: 0.5 }, Material::default())?;
+/// world.step(1.0 / 60.0)?;
+/// let pose = world.pose(7).ok_or(engine_physics::Error::NotFound("body 7"))?;
+/// assert!(pose.position[1] < 0.0, "gravity pulls the ball down");
+/// # Ok::<(), engine_physics::Error>(())
+/// ```
 pub use dim3::World as World3D;
 pub use layers::{CollisionLayers, MAX_LAYER_NAME, MAX_LAYERS};
 // Joint value types shared by both dimensions (docs/physics-joints.md).

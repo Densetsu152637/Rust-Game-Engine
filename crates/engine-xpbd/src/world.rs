@@ -86,6 +86,20 @@ impl Object {
 }
 
 /// Cloths and soft bodies sharing settings, a particle budget and collider proxies.
+///
+/// ```
+/// use engine_xpbd::{ClothDesc, XpbdSettings, XpbdWorld};
+/// use glam::Vec3;
+/// let mut world = XpbdWorld::new(XpbdSettings::default(), 1024)?;
+/// let mut cloth = ClothDesc::grid(Vec3::new(0.0, 2.0, 0.0), Vec3::X, Vec3::Z, 4, 4)?;
+/// cloth.pinned = vec![0];
+/// world.insert_cloth(1, cloth)?;
+/// world.step(1.0 / 60.0, &[])?;
+/// let cloth = world.cloth(1).ok_or(engine_xpbd::Error::Invalid("cloth 1"))?;
+/// assert_eq!(cloth.positions()[0], Vec3::new(0.0, 2.0, 0.0), "pinned corner holds");
+/// assert!(cloth.positions().iter().any(|p| p.y < 2.0), "free particles fall");
+/// # Ok::<(), engine_xpbd::Error>(())
+/// ```
 #[derive(Clone, Debug)]
 pub struct XpbdWorld {
     settings: XpbdSettings,
