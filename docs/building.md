@@ -20,7 +20,9 @@ rustup). The commands below are the ones CI runs; the job names are from main CI
 
   ```text
   sudo apt-get update
-  sudo apt-get install --no-install-recommends -y     pkg-config libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev     libx11-dev libxcursor-dev libxi-dev libxrandr-dev libxcb1-dev
+  sudo apt-get install --no-install-recommends -y \
+    pkg-config libasound2-dev libudev-dev libxkbcommon-dev libwayland-dev \
+    libx11-dev libxcursor-dev libxi-dev libxrandr-dev libxcb1-dev
   cargo test --workspace --locked --no-fail-fast
   ```
 
