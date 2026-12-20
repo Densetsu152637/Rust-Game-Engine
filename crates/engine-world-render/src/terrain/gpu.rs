@@ -1,15 +1,18 @@
 //! GPU state of the terrain features: pipelines, per-terrain textures and bind groups, the
 //! shared patch meshes, and per-view node selection.
-use anyhow::{Context, Result, bail};
+mod pipelines;
+mod upload;
+
+use crate::WorldRenderError;
 use bytemuck::{Pod, Zeroable};
+use engine_core::Result;
 use engine_project::world::terrain::{ResolvedLayer, TerrainRenderItem, TerrainRenderSet};
 use engine_render_pipeline::{
-    DEPTH_FORMAT, DrawStats, ENGINE_VERTEX_LAYOUT, EngineVertex, FeatureContext, FeatureSetup,
-    GpuContext, GpuMesh, HDR_FORMAT, InstanceBatcher, MAX_SHADOWS, MOTION_FORMAT, NORMALS_FORMAT,
-    ViewId, frustum_planes, sphere_in_frustum,
+    DrawStats, FeatureContext, FeatureSetup, GpuContext, GpuMesh, InstanceBatcher, ViewId,
+    frustum_planes, sphere_in_frustum,
 };
 use engine_terrain::{Heightfield, LodLayout, LodSettings, LodViewer, MAX_LAYERS};
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec3, Vec4};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
@@ -17,6 +20,7 @@ const SHADER: &str = include_str!("terrain.wgsl");
 /// Edge of every layer albedo texture in the array.
 pub const ALBEDO_SIZE: u32 = 256;
 const ALBEDO_MIPS: u32 = 9;
+const FEATURE: &str = "world.terrain";
 
 /// Per-node instance data (`@location(4..=6)` of the terrain vertex shader).
 #[repr(C)]
@@ -64,9 +68,11 @@ struct Prepared {
 pub(crate) enum PassKind {
     /// Terrain depth into an allocated engine shadow tile.
     Shadow,
+    /// Terrain normals into the normals target.
     Normals,
     /// The colour pass; advances the view's motion history.
     Color,
+    /// Terrain motion vectors into the motion target.
     Motion,
 }
 
@@ -131,372 +137,72 @@ pub(crate) struct Shared {
     colored: HashSet<ViewId>,
 }
 
-fn texture_entry(
-    binding: u32,
-    filterable: bool,
-    visibility: wgpu::ShaderStages,
-) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility,
-        ty: wgpu::BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable },
-            view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled: false,
-        },
-        count: None,
-    }
+/// One terrain seen from one view: what node culling and the instances need.
+struct TerrainView<'a> {
+    item: &'a TerrainRenderItem,
+    world_from_local: Mat4,
+    /// Terrain-local viewer position.
+    viewer: Vec3,
+    /// The viewer state of the view's previous frame (motion history).
+    previous: ViewerState,
+    /// Batch key: the terrain's index in the collection order, which the draw maps back to
+    /// its bind group.
+    order: u64,
 }
 
-/// One terrain pipeline: the patch vertex plus the per-node instance layout.
-struct PipelineSpec<'a> {
-    label: &'a str,
-    vertex: &'a str,
-    fragment: &'a str,
-    /// Colour target, `None` for depth-only passes.
-    format: Option<wgpu::TextureFormat>,
-    depth_write: bool,
-    cull: Option<wgpu::Face>,
-    bias: wgpu::DepthBiasState,
-}
-
-fn pipeline(
-    device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
-    module: &wgpu::ShaderModule,
-    spec: PipelineSpec<'_>,
-) -> wgpu::RenderPipeline {
-    let instance = wgpu::vertex_attr_array![
-        4 => Uint32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4
-    ];
-    let targets = [spec.format.map(wgpu::ColorTargetState::from)];
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(spec.label),
-        layout: Some(layout),
-        vertex: wgpu::VertexState {
-            module,
-            entry_point: Some(spec.vertex),
-            compilation_options: Default::default(),
-            buffers: &[
-                Some(ENGINE_VERTEX_LAYOUT),
-                Some(wgpu::VertexBufferLayout {
-                    array_stride: std::mem::size_of::<TerrainInstance>() as u64,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &instance,
-                }),
-            ],
-        },
-        primitive: wgpu::PrimitiveState {
-            front_face: wgpu::FrontFace::Ccw,
-            cull_mode: spec.cull,
-            ..Default::default()
-        },
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: DEPTH_FORMAT,
-            depth_write_enabled: Some(spec.depth_write),
-            depth_compare: Some(wgpu::CompareFunction::LessEqual),
-            stencil: Default::default(),
-            bias: spec.bias,
-        }),
-        multisample: Default::default(),
-        fragment: Some(wgpu::FragmentState {
-            module,
-            entry_point: Some(spec.fragment),
-            compilation_options: Default::default(),
-            targets: if spec.format.is_some() { &targets } else { &[] },
-        }),
-        multiview_mask: None,
-        cache: None,
-    })
-}
-
-fn uniform_entry(binding: u32, dynamic: bool) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Uniform,
-            has_dynamic_offset: dynamic,
-            min_binding_size: wgpu::BufferSize::new(16),
-        },
-        count: None,
-    }
-}
-
-fn create_texture(
-    gpu: &GpuContext,
-    label: &str,
-    size: [u32; 2],
-    layers: u32,
-    mips: u32,
-    format: wgpu::TextureFormat,
-) -> wgpu::Texture {
-    gpu.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some(label),
-        size: wgpu::Extent3d {
-            width: size[0],
-            height: size[1],
-            depth_or_array_layers: layers,
-        },
-        mip_level_count: mips,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    })
-}
-
-fn write(
-    gpu: &GpuContext,
-    texture: &wgpu::Texture,
-    mip: u32,
-    layer: u32,
-    size: [u32; 2],
-    texel_bytes: u32,
-    data: &[u8],
-) {
-    gpu.queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture,
-            mip_level: mip,
-            origin: wgpu::Origin3d {
-                x: 0,
-                y: 0,
-                z: layer,
+/// Frustum-culls the nodes `terrain` selects for `view` and pushes the survivors into
+/// `batcher` under `order`; returns how many it pushed and counts culled nodes in `frame`.
+fn push_nodes(
+    view: &TerrainView<'_>,
+    terrain: &GpuTerrain,
+    planes: &[Vec4; 6],
+    patch: &Arc<GpuMesh>,
+    batcher: &mut InstanceBatcher<TerrainInstance>,
+    frame: &mut FrameDraw,
+) -> usize {
+    let (item, world_from_local, viewer) = (view.item, view.world_from_local, view.viewer);
+    let range = item.field.height_range();
+    let selection = terrain.layout.select(viewer, range);
+    let scale = world_from_local
+        .x_axis
+        .truncate()
+        .length()
+        .max(world_from_local.y_axis.truncate().length())
+        .max(world_from_local.z_axis.truncate().length());
+    let s = item.field.spacing();
+    let mut drawn = 0;
+    for node in &selection.nodes {
+        let rect = terrain.layout.node_samples(node.key);
+        let lo = Vec3::new(rect.min[0] as f32 * s, range[0], rect.min[1] as f32 * s);
+        let hi = Vec3::new(
+            (rect.max[0] - 1) as f32 * s,
+            range[1],
+            (rect.max[1] - 1) as f32 * s,
+        );
+        let center = world_from_local.transform_point3((lo + hi) * 0.5);
+        let radius = (hi - lo).length() * 0.5 * scale;
+        if !sphere_in_frustum(planes, center, radius) {
+            frame.culled += 1;
+            continue;
+        }
+        batcher.push(
+            patch,
+            view.order,
+            TerrainInstance {
+                node: [node.origin[0], node.origin[1], node.step, node.key.level],
+                morph: [node.morph[0], node.morph[1], selection.viewer.gap, 0.0],
+                viewer: [viewer.x, viewer.y, viewer.z, 0.0],
+                previous_viewer: view.previous.viewer,
             },
-            aspect: wgpu::TextureAspect::All,
-        },
-        data,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(size[0] * texel_bytes),
-            rows_per_image: Some(size[1]),
-        },
-        wgpu::Extent3d {
-            width: size[0],
-            height: size[1],
-            depth_or_array_layers: 1,
-        },
-    );
-}
-
-/// Nearest-resampled `ALBEDO_SIZE`^2 RGBA8 of a layer image (white without one).
-fn albedo_base(layer: &ResolvedLayer) -> Vec<u8> {
-    let n = ALBEDO_SIZE as usize;
-    let mut out = vec![255u8; n * n * 4];
-    let Some(image) = &layer.image else {
-        return out;
-    };
-    let (w, h) = (image.width as usize, image.height as usize);
-    if w == 0 || h == 0 || image.pixels.len() < w * h * 4 {
-        return out;
+        );
+        drawn += 1;
     }
-    for y in 0..n {
-        for x in 0..n {
-            let (sx, sy) = (x * w / n, y * h / n);
-            let from = (sy * w + sx) * 4;
-            out[(y * n + x) * 4..(y * n + x) * 4 + 4]
-                .copy_from_slice(&image.pixels[from..from + 4]);
-        }
-    }
-    out
-}
-fn downsample(level: &[u8], size: usize) -> Vec<u8> {
-    let half = size / 2;
-    let mut out = vec![0u8; half * half * 4];
-    for y in 0..half {
-        for x in 0..half {
-            for c in 0..4 {
-                let at = |xx: usize, yy: usize| level[(yy * size + xx) * 4 + c] as u32;
-                let sum = at(2 * x, 2 * y)
-                    + at(2 * x + 1, 2 * y)
-                    + at(2 * x, 2 * y + 1)
-                    + at(2 * x + 1, 2 * y + 1);
-                out[(y * half + x) * 4 + c] = sum.div_ceil(4).min(255) as u8;
-            }
-        }
-    }
-    out
+    drawn
 }
 
 impl Shared {
     pub(crate) fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
-        let device = &setup.gpu.device;
-        let source = setup.composer.compose(SHADER)?;
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("world.terrain"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
-        });
-        let both = wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT;
-        let fragment = wgpu::ShaderStages::FRAGMENT;
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("world.terrain"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: both,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                texture_entry(1, false, both),
-                texture_entry(2, true, fragment),
-                texture_entry(3, true, fragment),
-                texture_entry(4, false, fragment),
-                wgpu::BindGroupLayoutEntry {
-                    binding: 5,
-                    visibility: fragment,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2Array,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 6,
-                    visibility: fragment,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 7,
-                    visibility: fragment,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-            ],
-        });
-        let cascade_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("world.terrain shadow view index"),
-            entries: &[uniform_entry(3, true)],
-        });
-        let layout_of = |groups: &[Option<&wgpu::BindGroupLayout>]| {
-            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("world.terrain"),
-                bind_group_layouts: groups,
-                immediate_size: 0,
-            })
-        };
-        let base = layout_of(&[Some(&setup.layouts.view), Some(&layout)]);
-        let casting = layout_of(&[
-            Some(&setup.layouts.view),
-            Some(&layout),
-            Some(&cascade_layout),
-        ]);
-        let spec = |label, vertex, fragment, format| PipelineSpec {
-            label,
-            vertex,
-            fragment,
-            format,
-            depth_write: true,
-            cull: Some(wgpu::Face::Back),
-            bias: Default::default(),
-        };
-        let color = pipeline(
-            device,
-            &base,
-            &module,
-            spec("world.terrain", "vs_main", "fs_main", Some(HDR_FORMAT)),
-        );
-        let normals = pipeline(
-            device,
-            &base,
-            &module,
-            spec(
-                "world.terrain.normals",
-                "vs_main",
-                "fs_normals",
-                Some(NORMALS_FORMAT),
-            ),
-        );
-        let shadow = pipeline(
-            device,
-            &casting,
-            &module,
-            PipelineSpec {
-                // Both faces: grazing light sees ridges from the side.
-                cull: None,
-                bias: wgpu::DepthBiasState {
-                    constant: 0,
-                    slope_scale: 1.0,
-                    clamp: 0.0,
-                },
-                ..spec("world.terrain.shadow", "vs_shadow", "fs_shadow", None)
-            },
-        );
-        let motion = pipeline(
-            device,
-            &base,
-            &module,
-            PipelineSpec {
-                // The colour pass wrote this surface's depth: test against it, write none.
-                depth_write: false,
-                ..spec(
-                    "world.terrain.motion",
-                    "vs_motion",
-                    "fs_motion",
-                    Some(MOTION_FORMAT),
-                )
-            },
-        );
-        let clamp = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("world.terrain clamp"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
-        let repeat = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("world.terrain repeat"),
-            address_mode_u: wgpu::AddressMode::Repeat,
-            address_mode_v: wgpu::AddressMode::Repeat,
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::MipmapFilterMode::Linear,
-            ..Default::default()
-        });
-        let cascade_stride = device.limits().min_uniform_buffer_offset_alignment.max(16);
-        let cascade_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("world.terrain shadow indices"),
-            size: u64::from(cascade_stride) * MAX_SHADOWS as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        for cascade in 0..MAX_SHADOWS as u32 {
-            setup.gpu.queue.write_buffer(
-                &cascade_buffer,
-                u64::from(cascade * cascade_stride),
-                bytemuck::cast_slice(&[cascade, 0, 0, 0]),
-            );
-        }
-        let shadow_indices = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("world.terrain shadow indices"),
-            layout: &cascade_layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 3,
-                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                    buffer: &cascade_buffer,
-                    offset: 0,
-                    size: wgpu::BufferSize::new(16),
-                }),
-            }],
-        });
-        self.prepared = Some(Prepared {
-            layout,
-            color,
-            normals,
-            shadow,
-            motion,
-            clamp,
-            repeat,
-            shadow_indices,
-            shadow_index_stride: cascade_stride,
-            _shadow_indices: cascade_buffer,
-        });
+        self.prepared = Some(pipelines::prepared(setup)?);
         self.terrains.clear();
         self.patches.clear();
         self.order.clear();
@@ -510,28 +216,7 @@ impl Shared {
         if let Some(mesh) = self.patches.get(&n) {
             return Ok(mesh.clone());
         }
-        let side = n + 1;
-        let mut vertices = Vec::with_capacity((side * side) as usize);
-        for j in 0..side {
-            for i in 0..side {
-                vertices.push(EngineVertex {
-                    position: [i as f32, 0.0, j as f32],
-                    uv: [0.0; 2],
-                    color: [1.0; 4],
-                    normal: [0.0, 1.0, 0.0],
-                });
-            }
-        }
-        let mut indices = Vec::with_capacity((n * n * 6) as usize);
-        for j in 0..n {
-            for i in 0..n {
-                let a = j * side + i;
-                let (b, c) = (a + side, a + 1);
-                indices.extend_from_slice(&[a, b, c, b, b + 1, c]);
-            }
-        }
-        let mesh =
-            GpuMesh::from_engine_vertices(&gpu.device, "world.terrain patch", &vertices, &indices)?;
+        let mesh = upload::patch_mesh(gpu, n)?;
         self.patches.insert(n, mesh.clone());
         Ok(mesh)
     }
@@ -547,199 +232,62 @@ impl Shared {
         let prepared = self
             .prepared
             .as_ref()
-            .context("world.terrain is not prepared")?;
+            .ok_or(WorldRenderError::not_prepared(FEATURE))?;
         let keys = layer_keys(&item.layers);
-        let fresh = self.terrains.get(&item.id).is_none_or(|t| {
-            !Arc::ptr_eq(&t.field, &item.field)
-                || t.revision != item.field.revision()
-                || t.layers != keys
+        let current = self.terrains.get_mut(&item.id).filter(|t| {
+            Arc::ptr_eq(&t.field, &item.field)
+                && t.revision == item.field.revision()
+                && t.layers == keys
         });
-        if fresh {
-            let field = &item.field;
-            let size = [field.columns(), field.rows()];
-            let heights = create_texture(
-                gpu,
-                "world.terrain heights",
-                size,
-                1,
-                1,
-                wgpu::TextureFormat::R32Float,
-            );
-            write(
-                gpu,
-                &heights,
-                0,
-                0,
-                size,
-                4,
-                bytemuck::cast_slice(field.heights()),
-            );
-            let n = field.layers().len();
-            let mut splat = [
-                vec![0u8; field.sample_count() * 4],
-                vec![0u8; field.sample_count() * 4],
-            ];
-            for (sample, weights) in field.splat().chunks_exact(n).enumerate() {
-                for (layer, &w) in weights.iter().enumerate() {
-                    splat[layer / 4][sample * 4 + layer % 4] = w;
-                }
-            }
-            let mut splats = Vec::new();
-            for data in &splat {
-                let texture = create_texture(
-                    gpu,
-                    "world.terrain splat",
-                    size,
-                    1,
-                    1,
-                    wgpu::TextureFormat::Rgba8Unorm,
-                );
-                write(gpu, &texture, 0, 0, size, 4, data);
-                splats.push(texture);
-            }
-            let cells = [size[0] - 1, size[1] - 1];
-            let hole_bytes: Vec<u8> = field
-                .hole_flags()
-                .iter()
-                .map(|&h| if h { 255 } else { 0 })
-                .collect();
-            let holes = create_texture(
-                gpu,
-                "world.terrain holes",
-                cells,
-                1,
-                1,
-                wgpu::TextureFormat::R8Unorm,
-            );
-            write(gpu, &holes, 0, 0, cells, 1, &hole_bytes);
-            let albedo = create_texture(
-                gpu,
-                "world.terrain albedo",
-                [ALBEDO_SIZE; 2],
-                MAX_LAYERS as u32,
-                ALBEDO_MIPS,
-                wgpu::TextureFormat::Rgba8UnormSrgb,
-            );
-            for layer in 0..MAX_LAYERS {
-                let mut level = item.layers.get(layer).map_or_else(
-                    || vec![255u8; (ALBEDO_SIZE * ALBEDO_SIZE * 4) as usize],
-                    albedo_base,
-                );
-                let mut edge = ALBEDO_SIZE as usize;
-                for mip in 0..ALBEDO_MIPS {
-                    write(gpu, &albedo, mip, layer as u32, [edge as u32; 2], 4, &level);
-                    if edge > 1 {
-                        level = downsample(&level, edge);
-                        edge /= 2;
+        let (terrain, fresh) = match current {
+            Some(terrain) => (terrain, false),
+            None => {
+                let terrain = upload::upload(gpu, prepared, item, keys)?;
+                let slot = match self.terrains.entry(item.id.clone()) {
+                    std::collections::btree_map::Entry::Occupied(mut entry) => {
+                        entry.insert(terrain);
+                        entry.into_mut()
                     }
-                }
+                    std::collections::btree_map::Entry::Vacant(entry) => entry.insert(terrain),
+                };
+                (slot, true)
             }
-            let uniform = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("world.terrain uniform"),
-                size: std::mem::size_of::<TerrainUniform>() as u64,
-                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
-            let view = |t: &wgpu::Texture| t.create_view(&Default::default());
-            let albedo_view = albedo.create_view(&wgpu::TextureViewDescriptor {
-                dimension: Some(wgpu::TextureViewDimension::D2Array),
-                ..Default::default()
-            });
-            let views = [
-                view(&heights),
-                view(&splats[0]),
-                view(&splats[1]),
-                view(&holes),
-            ];
-            let bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("world.terrain"),
-                layout: &prepared.layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: uniform.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&views[0]),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(&views[1]),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::TextureView(&views[2]),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 4,
-                        resource: wgpu::BindingResource::TextureView(&views[3]),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 5,
-                        resource: wgpu::BindingResource::TextureView(&albedo_view),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 6,
-                        resource: wgpu::BindingResource::Sampler(&prepared.clamp),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 7,
-                        resource: wgpu::BindingResource::Sampler(&prepared.repeat),
-                    },
-                ],
-            });
-            let layout = LodLayout::for_heightfield(field, &item.lod)
-                .map_err(|e| anyhow::anyhow!("{}: {e}", item.id))?;
-            let mut textures = vec![heights, holes, albedo];
-            textures.extend(splats);
-            self.terrains.insert(
-                item.id.clone(),
-                GpuTerrain {
-                    field: field.clone(),
-                    revision: field.revision(),
-                    layers: keys,
-                    lod: item.lod,
-                    layout,
-                    uniform,
-                    bind,
-                    _textures: textures,
-                },
-            );
-        }
-        let terrain = self.terrains.get_mut(&item.id).expect("synced");
+        };
         if terrain.lod != item.lod {
-            terrain.layout = LodLayout::for_heightfield(&item.field, &item.lod)
-                .map_err(|e| anyhow::anyhow!("{}: {e}", item.id))?;
+            terrain.layout = upload::lod_layout(item)?;
             terrain.lod = item.lod;
         }
-        let world_from_local = Mat4::from_cols_array_2d(&item.world_from_local);
-        let mut uniform = TerrainUniform {
-            world_from_local: item.world_from_local,
-            normal_from_local: world_from_local.inverse().transpose().to_cols_array_2d(),
-            previous_world_from_local,
-            dims: [
-                item.field.columns(),
-                item.field.rows(),
-                item.layers.len().min(MAX_LAYERS) as u32,
-                0,
-            ],
-            params: [item.field.spacing(), 0.0, 0.0, 0.0],
-            tints: [[0.0; 4]; MAX_LAYERS],
-            layers: [[1.0, 0.0, 0.0, 0.0]; MAX_LAYERS],
-        };
-        for (i, layer) in item.layers.iter().take(MAX_LAYERS).enumerate() {
-            uniform.tints[i] = layer.tint;
-            uniform.layers[i] = [
-                layer.uv_tiling,
-                f32::from(u8::from(layer.image.is_some())),
-                0.0,
-                0.0,
-            ];
-        }
-        gpu.queue
-            .write_buffer(&terrain.uniform, 0, bytemuck::bytes_of(&uniform));
+        upload::write_uniform(gpu, terrain, item, previous_world_from_local);
         Ok(fresh)
+    }
+
+    /// The previous-frame viewer state of `item` in this view; the colour pass advances the
+    /// view's motion history to `now`.
+    fn advance_history(
+        &mut self,
+        key: (ViewId, String),
+        now: ViewerState,
+        kind: PassKind,
+        reset: bool,
+    ) -> ViewerState {
+        match kind {
+            PassKind::Color => {
+                let previous = match self.history.get(&key) {
+                    Some(h) if !reset => h.current,
+                    _ => now,
+                };
+                self.history.insert(
+                    key,
+                    History {
+                        previous,
+                        current: now,
+                    },
+                );
+                previous
+            }
+            PassKind::Motion => self.history.get(&key).map_or(now, |h| h.previous),
+            PassKind::Shadow | PassKind::Normals => now,
+        }
     }
 
     /// Selects and culls the nodes of every GPU terrain for this view and pushes them into
@@ -753,7 +301,7 @@ impl Shared {
         shadow_clip: Option<Mat4>,
     ) -> Result<FrameDraw> {
         if self.prepared.is_none() {
-            bail!("world.terrain is not prepared");
+            Err(WorldRenderError::not_prepared(FEATURE))?;
         }
         let mut frame = FrameDraw {
             terrains: 0,
@@ -782,92 +330,62 @@ impl Shared {
         self.history
             .retain(|(_, id), _| live.contains(&id.as_str()));
         let planes = frustum_planes(shadow_clip.unwrap_or_else(|| ctx.view.clip_from_world()));
-        let camera = ctx.view.camera_position();
-        let view_id = ctx.view.id;
         for item in &set.items {
-            let world_from_local = Mat4::from_cols_array_2d(&item.world_from_local);
-            let local_from_world = world_from_local.inverse();
-            let viewer = local_from_world.transform_point3(camera);
-            let range = item.field.height_range();
-            let gap = LodViewer::new(viewer, range).gap;
-            let now = ViewerState {
-                viewer: [viewer.x, viewer.y, viewer.z, gap],
-                world_from_local: item.world_from_local,
-            };
-            let key = (view_id, item.id.clone());
-            let previous = match kind {
-                PassKind::Color => {
-                    let previous = match self.history.get(&key) {
-                        Some(h) if !ctx.view.reset_history => h.current,
-                        _ => now,
-                    };
-                    self.history.insert(
-                        key,
-                        History {
-                            previous,
-                            current: now,
-                        },
-                    );
-                    previous
-                }
-                PassKind::Motion => self.history.get(&key).map_or(now, |h| h.previous),
-                PassKind::Shadow | PassKind::Normals => now,
-            };
-            match self.sync_terrain(ctx.gpu, item, previous.world_from_local) {
-                Ok(true) => frame.uploads += 1,
-                Ok(false) => {}
-                Err(error) => {
-                    frame.notes.push(error.to_string());
-                    continue;
-                }
-            }
-            let patch = self.patch(ctx.gpu, item.lod.node_resolution)?;
-            let terrain = &self.terrains[&item.id];
-            let selection = terrain.layout.select(viewer, range);
-            let scale = world_from_local
-                .x_axis
-                .truncate()
-                .length()
-                .max(world_from_local.y_axis.truncate().length())
-                .max(world_from_local.z_axis.truncate().length());
-            let order = self.order.len() as u64;
-            let s = item.field.spacing();
-            let mut drawn = 0;
-            for node in &selection.nodes {
-                {
-                    let rect = terrain.layout.node_samples(node.key);
-                    let lo = Vec3::new(rect.min[0] as f32 * s, range[0], rect.min[1] as f32 * s);
-                    let hi = Vec3::new(
-                        (rect.max[0] - 1) as f32 * s,
-                        range[1],
-                        (rect.max[1] - 1) as f32 * s,
-                    );
-                    let center = world_from_local.transform_point3((lo + hi) * 0.5);
-                    let radius = (hi - lo).length() * 0.5 * scale;
-                    if !sphere_in_frustum(&planes, center, radius) {
-                        frame.culled += 1;
-                        continue;
-                    }
-                }
-                batcher.push(
-                    &patch,
-                    order,
-                    TerrainInstance {
-                        node: [node.origin[0], node.origin[1], node.step, node.key.level],
-                        morph: [node.morph[0], node.morph[1], selection.viewer.gap, 0.0],
-                        viewer: [viewer.x, viewer.y, viewer.z, 0.0],
-                        previous_viewer: previous.viewer,
-                    },
-                );
-                drawn += 1;
-            }
-            self.order.push(item.id.clone());
-            if drawn > 0 {
-                frame.terrains += 1;
-                frame.nodes += drawn;
-            }
+            self.collect_item(ctx, item, kind, &planes, batcher, &mut frame)?;
         }
         Ok(frame)
+    }
+
+    /// [`Shared::collect`] for one terrain of the render set.
+    fn collect_item(
+        &mut self,
+        ctx: &FeatureContext<'_>,
+        item: &TerrainRenderItem,
+        kind: PassKind,
+        planes: &[Vec4; 6],
+        batcher: &mut InstanceBatcher<TerrainInstance>,
+        frame: &mut FrameDraw,
+    ) -> Result<()> {
+        let world_from_local = Mat4::from_cols_array_2d(&item.world_from_local);
+        let local_from_world = world_from_local.inverse();
+        let viewer = local_from_world.transform_point3(ctx.view.camera_position());
+        let gap = LodViewer::new(viewer, item.field.height_range()).gap;
+        let now = ViewerState {
+            viewer: [viewer.x, viewer.y, viewer.z, gap],
+            world_from_local: item.world_from_local,
+        };
+        let key = (ctx.view.id, item.id.clone());
+        let previous = self.advance_history(key, now, kind, ctx.view.reset_history);
+        match self.sync_terrain(ctx.gpu, item, previous.world_from_local) {
+            Ok(true) => frame.uploads += 1,
+            Ok(false) => {}
+            Err(error) => {
+                frame.notes.push(error.to_string());
+                return Ok(());
+            }
+        }
+        let patch = self.patch(ctx.gpu, item.lod.node_resolution)?;
+        let view = TerrainView {
+            item,
+            world_from_local,
+            viewer,
+            previous,
+            order: self.order.len() as u64,
+        };
+        let drawn = push_nodes(
+            &view,
+            &self.terrains[&item.id],
+            planes,
+            &patch,
+            batcher,
+            frame,
+        );
+        self.order.push(item.id.clone());
+        if drawn > 0 {
+            frame.terrains += 1;
+            frame.nodes += drawn;
+        }
+        Ok(())
     }
 
     /// Draws the batches `collect` produced; `group2` selects a shared shadow view.
@@ -882,7 +400,7 @@ impl Shared {
         let prepared = self
             .prepared
             .as_ref()
-            .context("world.terrain is not prepared")?;
+            .ok_or(WorldRenderError::not_prepared(FEATURE))?;
         pass.set_pipeline(match kind {
             PassKind::Shadow => &prepared.shadow,
             PassKind::Normals => &prepared.normals,
@@ -910,7 +428,7 @@ impl Shared {
         let prepared = self
             .prepared
             .as_ref()
-            .context("world.terrain is not prepared")?;
+            .ok_or(WorldRenderError::not_prepared(FEATURE))?;
         Ok((
             prepared.shadow_indices.clone(),
             index * prepared.shadow_index_stride,
