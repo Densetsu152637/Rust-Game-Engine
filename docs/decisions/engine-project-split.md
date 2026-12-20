@@ -363,7 +363,12 @@ counted lines (appendix):
    same name silently shadows the glob's item; the layer script rejects them. The top
    crate then re-exports the whole area module
    (`pub use engine_project_ui::ui_tree;`, `pub use engine_project_net::networking;`)
-   wherever it adds nothing to it. A whole-module re-export cannot add items, so the two
+   wherever it adds nothing to it.
+   Each extraction node also makes `pub` (or `#[doc(hidden)] pub` for kernel internals)
+   every `pub(crate)` core or kernel item that area or top-crate files use, such as
+   `spawn`, `collision_from_scene`, `delivered_records` and `walk`, and counts those
+   lines in its size; its brief cross-references `rg -n "pub\(crate\)"` over its paths
+   against the importers. A whole-module re-export cannot add items, so the two
    modules the top crate adds to are local modules instead: `ep/src/simulation/` and
    `ep/src/world/` re-export each item and public submodule of the area module by name
    (`pub use engine_project_sim::simulation::{animation, navigation, ...};`), and their

@@ -56,13 +56,13 @@ crate at their old paths.
 
 | Crate | Responsibility | Depends on (project crates) |
 | --- | --- | --- |
-| `engine-project-core` | Project errors and diagnostics, `schema` (`Project`, `Scene`, load and validation), component catalog, content, persistence, input, events, the scheduled-event data (`ScheduledEvent`, `EventSchedule`), transforms, render component data, the runtime kernel (`AuthoredId`, `EntityLookup`, `ProjectResource`, `WorldOrigin`, the `RuntimeHost` trait, spawning, the draw-frame types such as `RenderFrame` and `Draw`, and the native-script registry: `NativeScript`, `ScriptRegistry`, `register_script`), prefab expansion (`prefab_entities`) and every area's document half; thread affinity (`threading`, from `crates/engine-project/src/threading.rs`) | none |
+| `engine-project-core` | Project errors and diagnostics, `schema` (`Project`, `Scene`, load and validation), component catalog, content, persistence, input, events, the scheduled events (`ScheduledEvent`, `EventSchedule`, `EventTrace`), transforms, render component data, the runtime kernel (`AuthoredId`, `EntityLookup`, `ProjectResource`, `WorldOrigin`, the `RuntimeHost` trait, spawning, the draw-frame types such as `RenderFrame` and `Draw`, and the native-script registry: `NativeScript`, `ScriptRegistry`, `register_script`), prefab expansion (`prefab_entities`) and every area's document half; thread affinity (`threading`, from `crates/engine-project/src/threading.rs`) | none |
 | `engine-project-ui` | Retained game UI tree, accessibility, captions, remapping UI, localization and world text | core |
 | `engine-project-net` | Authoritative sessions, replicas, delta, lag compensation and voice | core |
 | `engine-project-sim` | Physics, animation, navigation and crowd adapters | core, net |
 | `engine-project-world` | Coordinates, terrain, foliage, water, tilemaps, PCG, streaming and sequencer bindings | core, net, sim |
 | `engine-project-logic` | AI, gameplay abilities and progression, script hosts | core, sim |
-| `engine-project` | `Runtime` (start-up, tick, extraction, scheduled-event enqueueing and `EventTrace`), the headless scene runs (`query_scene`, `debug_scene`, `sample_scene`), `SceneDocument`, acoustics, audio, video, XR and ML adapters; re-exports | all of the above |
+| `engine-project` | `Runtime` (start-up, tick, extraction, scheduled-event enqueueing and delivered-event access), the headless scene runs (`query_scene`, `debug_scene`, `sample_scene`), `SceneDocument`, acoustics, audio, video, XR and ML adapters; re-exports | all of the above |
 
 `Runtime::start` stays in `engine-project` and still builds the task pools through
 `engine_project_core::threading` before the first schedule runs, so the start-up order
