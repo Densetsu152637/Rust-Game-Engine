@@ -353,7 +353,7 @@ not single figures, as the result. Median (min..max) over the repetitions:
 | game | `count(4)` | 4 | 44.86 (40.41..46.09) | 222.25 (188.67..301.60) | 305.81 (230.63..428.15) | 1 (0..3) | 152.8k (152.5k..162.7k) |
 
 `auto` and `all` stay within each other's spread on mean frame time in both scenes;
-`auto`'s compute 1% low was lower in every repetition. No non-baseline (SSE2,
+`auto`'s compute 1% low was lower in two of the three repetitions. No non-baseline (SSE2,
 `target-cpu=x86-64`) `frame_bench` table is recorded in this repository: the
 2026-12-20 table above measured the earlier static split, not adaptive `auto`, so the
 two tables do not isolate the effect of the baseline. A same-machine pair (this command
