@@ -6,13 +6,21 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+/// Why opening, creating or saving a graph file failed.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum FileError {
+    /// Reading, writing or resolving the file failed.
     Io(std::io::Error),
+    /// The path is not a `.json` file confined to the project root.
     Path,
+    /// The file changed on disk since it was opened, or already exists.
     Conflict,
+    /// The session or the file is read only.
     ReadOnly,
+    /// The document exceeds `engine_graph::MAX_DOCUMENT_BYTES`.
     TooLarge,
+    /// The document failed to parse or validate.
     Diagnostics(Vec<GraphDiagnostic>),
 }
 impl std::fmt::Display for FileError {
@@ -46,6 +54,26 @@ impl From<std::io::Error> for FileError {
 
 /// One project-confined source file with an optimistic byte revision.
 /// Reopening is explicit: saving never silently replaces external changes.
+///
+/// ```
+/// use engine_editor_graph::{FileError, GraphFile};
+/// use engine_graph::{GraphKind, NodeTypeRegistry};
+/// use std::path::Path;
+///
+/// let project = tempfile::tempdir().unwrap();
+/// let kind = GraphKind::new("demo", "Demo", NodeTypeRegistry::new());
+/// let (mut file, mut session) =
+///     GraphFile::create(project.path(), Path::new("demo.json"), &kind).unwrap();
+/// file.save(&mut session).unwrap();
+/// assert!(!session.is_dirty());
+///
+/// let (reopened, _) = GraphFile::open(project.path(), Path::new("demo.json"), &kind).unwrap();
+/// assert_eq!(reopened.relative(), Path::new("demo.json"));
+/// // Paths must stay inside the project.
+/// let outside = GraphFile::open(project.path(), Path::new("../demo.json"), &kind);
+/// assert!(matches!(outside, Err(FileError::Path)));
+/// ```
+#[must_use]
 pub struct GraphFile {
     root: PathBuf,
     relative: PathBuf,
@@ -53,6 +81,13 @@ pub struct GraphFile {
 }
 impl GraphFile {
     /// Open a project graph using the same builtin registry as project validation and MCP.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FileError::Path`] for a path outside the project or not ending in
+    /// `.json`, [`FileError::Io`] when reading fails, [`FileError::TooLarge`] for an
+    /// oversized file, and [`FileError::Diagnostics`] when the file does not parse or
+    /// names an unregistered graph kind (`graph.kind.unknown`).
     pub fn open_registered(
         root: &Path,
         relative: &Path,
@@ -81,6 +116,12 @@ impl GraphFile {
             session,
         ))
     }
+    /// Open a project graph of a caller-supplied `kind`.
+    ///
+    /// # Errors
+    ///
+    /// As [`open_registered`](Self::open_registered), except that a document of
+    /// another kind is `graph.kind.mismatch`.
     pub fn open(
         root: &Path,
         relative: &Path,
@@ -101,6 +142,13 @@ impl GraphFile {
             session,
         ))
     }
+    /// Start a new, empty graph of `kind` that is written on the first save.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FileError::Path`] for an invalid path, [`FileError::Io`] when the
+    /// project root or parent directory cannot be resolved, and
+    /// [`FileError::Conflict`] when the file already exists.
     pub fn create(
         root: &Path,
         relative: &Path,
@@ -122,10 +170,22 @@ impl GraphFile {
             session,
         ))
     }
+    /// The file path relative to the project root.
     pub fn relative(&self) -> &Path {
         &self.relative
     }
     /// Full validation is required before replacing an active graph asset.
+    ///
+    /// The write goes through a temporary file that replaces the target atomically.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FileError::ReadOnly`] for a read-only session or file,
+    /// [`FileError::Diagnostics`] when full validation fails,
+    /// [`FileError::TooLarge`] for an oversized document, [`FileError::Conflict`]
+    /// when the file changed on disk (or appeared, for a new file) since it was
+    /// opened, [`FileError::Path`] for an invalid path and [`FileError::Io`] when
+    /// writing fails. The file is unchanged on error.
     pub fn save(&mut self, session: &mut GraphSession) -> Result<(), FileError> {
         if session.is_read_only() {
             return Err(FileError::ReadOnly);
@@ -174,6 +234,13 @@ impl GraphFile {
         Ok(())
     }
     /// Export work in progress to a new, separate file. The host must not register it as an active asset.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FileError::Conflict`] when `relative` is the session's own file or
+    /// already exists, [`FileError::TooLarge`] for an oversized document,
+    /// [`FileError::Path`] for an invalid path and [`FileError::Io`] when writing
+    /// fails.
     pub fn export_draft(&self, relative: &Path, session: &GraphSession) -> Result<(), FileError> {
         let path = resolve(&self.root, relative)?;
         if path == resolve(&self.root, &self.relative)? || path.exists() {
