@@ -1,7 +1,7 @@
 # engine-xpbd
 
 Headless extended position-based dynamics (XPBD, small-steps substepping) for triangle-mesh
-cloth and tetrahedral soft bodies. Depends only on `glam`; no ECS, project-format, device or
+cloth and tetrahedral soft bodies. Depends only on `glam` (plus `thiserror` for its error type); no ECS, project-format, device or
 window dependency. Units are meters, seconds and kilograms.
 
 ```rust

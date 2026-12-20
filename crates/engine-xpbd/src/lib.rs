@@ -1,7 +1,7 @@
 //! Extended position-based dynamics (XPBD) for cloth and tetrahedral soft bodies.
 //!
 //! Units are meters, seconds and kilograms. The crate is ECS-free and depends only on
-//! `glam`: a host owns one [`XpbdWorld`], inserts cloth and soft-body objects under stable
+//! `glam` (plus `thiserror` for its error type): a host owns one [`XpbdWorld`], inserts cloth and soft-body objects under stable
 //! `u64` ids, hands it plain-data [`ColliderProxy`] values for the rigid bodies the
 //! particles collide with, steps it with fixed seconds and reads positions, normals,
 //! surface triangles and per-proxy reaction impulses back.
