@@ -48,15 +48,26 @@ pub struct TypeExclusion {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DensityGrid {
+    /// World `[x, z]` of the grid's first corner.
     pub origin: [f32; 2],
+    /// Cell edge in metres, (0, 100000].
     pub cell_size: f32,
+    /// Cells along X (1..=[`MAX_GRID_EDGE`]).
     pub columns: u32,
+    /// Cells along Z (1..=[`MAX_GRID_EDGE`]).
     pub rows: u32,
+    /// Row-major values in 0..=1, `columns * rows` of them.
     pub values: Vec<f32>,
 }
 
 impl DensityGrid {
     /// Checks the dimensions and values.
+    ///
+    /// # Errors
+    ///
+    /// `foliage.density.grid` for dimensions outside 1..=[`MAX_GRID_EDGE`], a value count
+    /// other than `columns * rows` (at most [`MAX_GRID_CELLS`]), a non-finite origin, a
+    /// cell size outside (0, 100000] or a value outside 0..=1.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(Error::new("foliage.density.grid", m.to_string()));
         if self.columns == 0
@@ -109,12 +120,14 @@ impl DensityGrid {
 /// Where a type grows: a 0..=1 multiplier of its `density`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[non_exhaustive]
 pub enum DensityMap {
     /// 1 everywhere.
     #[default]
     Uniform,
     /// The weight of a terrain paint (splat) layer, `Surface::layer_weight`.
     Layer {
+        /// Name of the paint layer.
         layer: String,
         /// Use `1 - weight`.
         #[serde(default)]
@@ -128,14 +141,24 @@ pub enum DensityMap {
     /// A texture asset's red channel mapped onto the world rectangle `origin`, `size` (x, z).
     /// Hosts resolve it into [`DensityMap::Grid`] before scattering; scatter rejects it.
     Texture {
+        /// Texture asset id.
         asset: String,
+        /// World `[x, z]` of the texture's first corner.
         origin: [f32; 2],
+        /// World `[x, z]` extent, each in (0, 100000].
         size: [f32; 2],
     },
 }
 
 impl DensityMap {
     /// Checks the variant's parameters.
+    ///
+    /// # Errors
+    ///
+    /// `foliage.density.layer` for a layer name outside 1..=128 bytes or a threshold
+    /// outside 0..1, the [`DensityGrid::validate`] errors, and `foliage.density.texture`
+    /// for a texture without an asset id, with a non-finite origin or a size outside
+    /// (0, 100000].
     pub fn validate(&self) -> Result<()> {
         match self {
             Self::Uniform => Ok(()),
@@ -249,6 +272,7 @@ pub struct FoliageType {
     /// Instances per square metre before the density map (0..=64).
     #[serde(default = "default_density")]
     pub density: f32,
+    /// Where the type grows (a 0..=1 multiplier of `density`).
     pub density_map: DensityMap,
     /// Uniform scale range (min, max).
     #[serde(default = "default_scale")]
@@ -336,7 +360,42 @@ impl FoliageType {
         1 + self.lod_meshes.len()
     }
 
+    /// Checks the LOD, impostor and cull distances; the error names the type.
+    fn validate_distances(&self) -> Result<()> {
+        let n = &self.name;
+        let bad = |m: &str| Err(invalid(format!("type `{n}`: {m}")));
+        if self.lod_distances.len() != self.lod_meshes.len() {
+            return bad("lod_distances needs exactly one distance per lod_mesh");
+        }
+        let mut last = 0.0f32;
+        for d in &self.lod_distances {
+            if !(d.is_finite() && *d > last && *d <= 1.0e6) {
+                return bad("lod_distances must be positive and strictly increasing");
+            }
+            last = *d;
+        }
+        match (self.impostor.is_some(), self.impostor_distance) {
+            (false, Some(_)) => return bad("impostor_distance needs an impostor"),
+            (true, Some(d)) if !(d.is_finite() && d > last && d <= 1.0e6) => {
+                return bad("impostor_distance must exceed the last lod distance");
+            }
+            _ => {}
+        }
+        let visible_edge = self.impostor_distance.unwrap_or(last);
+        if let Some(c) = self.cull_distance
+            && !(c.is_finite() && c > visible_edge && c <= 1.0e6)
+        {
+            return bad("cull_distance must exceed the last lod and impostor distance");
+        }
+        Ok(())
+    }
+
     /// Checks every field; the error names the type.
+    ///
+    /// # Errors
+    ///
+    /// `foliage.type.invalid` for any field outside its documented range, and the
+    /// [`DensityMap::validate`] errors for the density map.
     pub fn validate(&self) -> Result<()> {
         let n = &self.name;
         let bad = |m: &str| Err(invalid(format!("type `{n}`: {m}")));
@@ -415,29 +474,7 @@ impl FoliageType {
         {
             return bad("excludes name other types and need a radius within (0, 1000]");
         }
-        if self.lod_distances.len() != self.lod_meshes.len() {
-            return bad("lod_distances needs exactly one distance per lod_mesh");
-        }
-        let mut last = 0.0f32;
-        for d in &self.lod_distances {
-            if !(d.is_finite() && *d > last && *d <= 1.0e6) {
-                return bad("lod_distances must be positive and strictly increasing");
-            }
-            last = *d;
-        }
-        match (self.impostor.is_some(), self.impostor_distance) {
-            (false, Some(_)) => return bad("impostor_distance needs an impostor"),
-            (true, Some(d)) if !(d.is_finite() && d > last && d <= 1.0e6) => {
-                return bad("impostor_distance must exceed the last lod distance");
-            }
-            _ => {}
-        }
-        let visible_edge = self.impostor_distance.unwrap_or(last);
-        if let Some(c) = self.cull_distance
-            && !(c.is_finite() && c > visible_edge && c <= 1.0e6)
-        {
-            return bad("cull_distance must exceed the last lod and impostor distance");
-        }
+        self.validate_distances()?;
         if !(self.wind_weight.is_finite() && (0.0..=1.0).contains(&self.wind_weight)) {
             return bad("wind_weight must be within 0..=1");
         }
@@ -446,6 +483,12 @@ impl FoliageType {
 }
 
 /// Checks a whole set: each type, unique names, exclusions naming earlier types.
+///
+/// # Errors
+///
+/// `foliage.type.capacity` above [`MAX_TYPES`] types, the [`FoliageType::validate`]
+/// errors, `foliage.type.invalid` for a duplicate name, and `foliage.exclusion.order` for
+/// an exclusion that does not name an earlier type.
 pub fn validate_types(types: &[FoliageType]) -> Result<()> {
     if types.len() > MAX_TYPES {
         return Err(Error::new(

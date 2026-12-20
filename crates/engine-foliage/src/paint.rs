@@ -6,7 +6,7 @@
 //! therefore idempotent. Erasing removes the instances inside the circle whose brush weight
 //! exceeds a per-instance hash, so strength 1 clears the inner disc.
 use crate::field::FoliageField;
-use crate::scatter::{ExclusionZone, HoleMask, Placement, TypeReport, place_type};
+use crate::scatter::{ExclusionZone, HoleMask, PlaceRequest, Placement, TypeReport, place_type};
 use crate::types::{FoliageType, validate_types};
 use crate::{Error, Result};
 use engine_pcg::{Aabb, Surface, mix64};
@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Brush {
+    /// Centre `[x, z]`.
     pub center: [f32; 2],
     /// Metres (0 < radius <= 10000).
     pub radius: f32,
@@ -36,6 +37,7 @@ fn half() -> f32 {
 
 impl Brush {
     /// A full-strength brush with half falloff.
+    #[must_use]
     pub fn new(center: [f32; 2], radius: f32) -> Self {
         Self {
             center,
@@ -44,6 +46,12 @@ impl Brush {
             falloff: 0.5,
         }
     }
+    /// Validates the centre, radius, strength and falloff.
+    ///
+    /// # Errors
+    ///
+    /// `foliage.brush.invalid` for a non-finite centre, a radius outside (0, 10000], or a
+    /// strength or falloff outside 0..=1.
     pub fn validate(&self) -> Result<()> {
         let ok = self.center.iter().all(|v| v.is_finite())
             && self.radius.is_finite()
@@ -84,20 +92,31 @@ impl Brush {
 /// What a stroke does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+#[non_exhaustive]
 pub enum PaintOp {
     /// Add instances of the type at this index.
-    Add { type_index: usize },
+    Add {
+        /// Index into the type list.
+        type_index: usize,
+    },
     /// Remove instances of the type (all types with `None`).
-    Erase { type_index: Option<usize> },
+    Erase {
+        /// Index into the type list; `None` erases every type.
+        type_index: Option<usize>,
+    },
 }
 
 /// The ground and limits a stroke places against.
 pub struct PaintContext<'a> {
+    /// The ground instances are placed on.
     pub surface: &'a dyn Surface,
     /// Placement box (see [`crate::ScatterParams::bounds`]).
     pub bounds: Aabb,
+    /// Areas where placement is forbidden.
     pub zones: &'a [ExclusionZone],
+    /// Ground that must stay empty (terrain holes), if any.
     pub holes: Option<&'a dyn HoleMask>,
+    /// Instance cap of the whole field (at most [`crate::MAX_INSTANCES`]).
     pub max_instances: usize,
     /// Absolute `[x, z]` of the local origin (see [`crate::ScatterParams::origin`]).
     pub origin: [f64; 2],
@@ -106,7 +125,9 @@ pub struct PaintContext<'a> {
 /// What one stroke changed.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PaintReport {
+    /// Instances added.
     pub added: usize,
+    /// Instances removed.
     pub removed: usize,
     /// Rectangle `[[min x, min z], [max x, max z]]` that may have changed, if anything did.
     pub region: Option<[[f32; 2]; 2]>,
@@ -115,6 +136,13 @@ pub struct PaintReport {
 }
 
 /// Applies one stroke to `field`. `types` must be the set `field`'s type indices refer to.
+///
+/// # Errors
+///
+/// The [`Brush::validate`] and [`validate_types`] errors; when adding,
+/// `foliage.paint.type` for a type index past `types`, and `foliage.limit.candidates`,
+/// `foliage.limit.cells` or `foliage.limit.instances` when the stroke would exceed the
+/// candidate, candidate-cell or instance limits.
 pub fn paint(
     field: &mut FoliageField,
     types: &[FoliageType],
@@ -152,15 +180,18 @@ pub fn paint(
                 ],
             ];
             let before = field.len();
-            place_type(
+            let request = PlaceRequest {
                 types,
                 type_index,
                 seed,
-                clipped,
-                &place,
+                rect: clipped,
+                place: &place,
+                max_instances: ctx.max_instances,
+            };
+            place_type(
+                &request,
                 |x, z| brush.weight(x, z) * brush.strength,
                 field,
-                ctx.max_instances,
                 &mut report.details,
             )?;
             report.added = field.len() - before;

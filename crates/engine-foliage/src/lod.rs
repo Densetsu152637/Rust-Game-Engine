@@ -58,6 +58,7 @@ impl LodBands {
     /// The bands of a validated type. `default_cull` applies when the type has no
     /// `cull_distance`; `scale` multiplies every distance (a global quality bias);
     /// `hysteresis` is a fraction in 0..=0.5.
+    #[must_use]
     pub fn for_type(t: &FoliageType, default_cull: f32, scale: f32, hysteresis: f32) -> Self {
         let mut edges: Vec<f32> = t.lod_distances.iter().map(|d| d * scale).collect();
         let has_impostor = t.impostor.is_some() && t.impostor_distance.is_some();
@@ -77,18 +78,22 @@ impl LodBands {
 
     /// Distance beyond which the instance is culled.
     pub fn cull_distance(&self) -> f32 {
-        *self.edges.last().expect("at least the cull edge")
+        // `for_type` always pushes the cull edge, so the fallback is never taken.
+        self.edges.last().copied().unwrap_or(0.0)
     }
     /// The band edges (mesh handovers, the impostor edge when present, then the cull edge).
     pub fn edges(&self) -> &[f32] {
         &self.edges
     }
+    /// Number of mesh levels.
     pub fn mesh_levels(&self) -> u8 {
         self.mesh_levels
     }
+    /// Whether an impostor band follows the mesh levels.
     pub fn has_impostor(&self) -> bool {
         self.has_impostor
     }
+    /// Hysteresis fraction, 0..=0.5.
     pub fn hysteresis(&self) -> f32 {
         self.hysteresis
     }
@@ -144,6 +149,8 @@ pub struct LodTracker {
 }
 
 impl LodTracker {
+    /// An empty tracker.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -163,12 +170,15 @@ impl LodTracker {
     pub fn retain(&mut self, mut keep: impl FnMut(CellKey) -> bool) {
         self.cells.retain(|k, _| keep(*k));
     }
+    /// Forgets every cell.
     pub fn clear(&mut self) {
         self.cells.clear();
     }
+    /// Number of cells tracked.
     pub fn len(&self) -> usize {
         self.cells.len()
     }
+    /// Whether no cell is tracked.
     pub fn is_empty(&self) -> bool {
         self.cells.is_empty()
     }
