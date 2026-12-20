@@ -252,13 +252,12 @@ impl Graph {
     ///
     /// # Errors
     ///
-    /// [`Error::LimitExceeded`] when the graph is empty or exceeds its node or edge limit;
-    /// [`Error::Invalid`] when an edge targets a missing node or costs zero.
+    /// [`Error::Invalid`] when the graph is empty, an edge targets a missing node or costs
+    /// zero; [`Error::LimitExceeded`] when it exceeds its node or edge limit.
     pub fn new(mut edges: Vec<Vec<(usize, u32)>>) -> Result<Self> {
+        ensure!(!edges.is_empty(), Error::Invalid("graph is empty"));
         ensure!(
-            !edges.is_empty()
-                && edges.len() <= 1_000_000
-                && edges.iter().map(Vec::len).sum::<usize>() <= 8_000_000,
+            edges.len() <= 1_000_000 && edges.iter().map(Vec::len).sum::<usize>() <= 8_000_000,
             Error::LimitExceeded("graph exceeds limits")
         );
         ensure!(

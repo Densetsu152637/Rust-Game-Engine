@@ -117,8 +117,8 @@ fn corners(cell: [i32; 2], size: f32) -> [Vec2; 4] {
 ///
 /// # Errors
 ///
-/// [`Error::Invalid`] when a setting, vertex, obstacle or triangle index is invalid, a
-/// triangle is degenerate, or floor triangles overlap within one layer;
+/// [`Error::Invalid`] when the geometry is empty, a setting, vertex, obstacle or triangle
+/// index is invalid, a triangle is degenerate, or floor triangles overlap within one layer;
 /// [`Error::LimitExceeded`] when the geometry, raster, layer, fragment or polygon
 /// capacity or the work budget is exceeded.
 pub fn bake(input: &BakeInput) -> Result<NavMesh> {
@@ -269,9 +269,11 @@ fn validate_input(input: &BakeInput) -> Result<()> {
         Error::Invalid("invalid navigation bake settings")
     );
     ensure!(
-        !input.vertices.is_empty()
-            && input.vertices.len() <= 65_536
-            && !input.triangles.is_empty()
+        !input.vertices.is_empty() && !input.triangles.is_empty(),
+        Error::Invalid("navigation geometry is empty")
+    );
+    ensure!(
+        input.vertices.len() <= 65_536
             && input.triangles.len() <= 32_768
             && input.obstacles.len() <= 4096,
         Error::LimitExceeded("navigation geometry capacity exceeded")

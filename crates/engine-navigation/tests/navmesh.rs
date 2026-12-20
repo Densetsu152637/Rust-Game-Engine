@@ -192,6 +192,8 @@ fn rejects_invalid_oversized_overlapping_and_nonfinite_geometry() {
     let mut i = base_input();
     floor(&mut i, [0., 0., 0.], [10000., 0., 10000.]);
     assert!(matches!(bake(&i), Err(Error::LimitExceeded(_))));
+    // Empty geometry is an invalid input, not an exceeded capacity.
+    assert!(matches!(bake(&base_input()), Err(Error::Invalid(_))));
     // One triangle whose raster footprint alone exceeds MAX_POLYGONS cells.
     let mut i = base_input();
     i.vertices = vec![[0., 0., 0.], [200., 0., 0.], [0., 0., 200.]];
