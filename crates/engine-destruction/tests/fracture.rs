@@ -350,10 +350,16 @@ fn empty_inputs_are_invalid_and_messages_name_the_kind() {
     let limits = Limits::default();
     let empty = fracture(&Mesh::default(), &uniform(4, 1), &limits).unwrap_err();
     assert!(matches!(empty, Error::InvalidMesh(_)));
-    assert_eq!(empty.to_string(), "invalid mesh: triangle count out of range");
+    assert_eq!(
+        empty.to_string(),
+        "invalid mesh: triangle count out of range"
+    );
     let no_seeds = fracture_with_seeds(&cube(), &[], &limits).unwrap_err();
     assert!(matches!(no_seeds, Error::InvalidPattern(_)));
-    assert_eq!(no_seeds.to_string(), "invalid pattern: seed count out of range");
+    assert_eq!(
+        no_seeds.to_string(),
+        "invalid pattern: seed count out of range"
+    );
     let no_points = fracture_polygon(&[], &Pattern2::Uniform { count: 1, seed: 1 }, &limits);
     assert!(matches!(no_points, Err(Error::InvalidMesh(_))));
     let flat = [Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::ONE.with_z(0.)];
