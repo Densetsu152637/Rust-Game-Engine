@@ -21,6 +21,11 @@ use engine_ecs::{
 };
 use tracing::{debug, error, info};
 
+/// Reported by [`EngineApp::finish_render`] for systems added to the placeholder
+/// [`Stage::Render`] schedule while a [`RenderJob`] was lent.
+const DROPPED_RENDER_SYSTEMS: &str =
+    "systems added to Stage::Render while its schedule was lent were dropped";
+
 /// Startup/update/extract/shutdown use the simulation world; render uses its snapshot.
 ///
 /// Non-exhaustive: later engine versions may add stages, so matches need a `_` arm.
@@ -37,7 +42,7 @@ pub enum Stage {
     /// Copies simulation state into the render world.
     Extract,
     /// Runs on the render world snapshot: in order within [`EngineApp::tick`], or on
-    /// any thread through a [`RenderFrame`] lent by [`EngineApp::tick_extract`].
+    /// any thread through a [`RenderJob`] lent by [`EngineApp::tick_extract`].
     Render,
     /// Runs once when the app shuts down after it started.
     Shutdown,
@@ -161,7 +166,7 @@ pub struct EngineApp {
     /// A duration, not a start instant, so host time between the halves (joining the
     /// render thread, `finish_render`) stays out of the frame profile.
     pending_extract: Option<Duration>,
-    /// Tick of the [`RenderFrame`] currently lent out, if any.
+    /// Tick of the [`RenderJob`] currently lent out, if any.
     lent: Option<u64>,
 }
 
@@ -220,14 +225,15 @@ impl EngineApp {
     }
 
     /// The render world snapshot that [`Stage::Render`] runs on. While a
-    /// [`RenderFrame`] is lent this is an empty placeholder; the frame holds the snapshot.
+    /// [`RenderJob`] is lent this is an empty placeholder; the job holds the snapshot.
     #[must_use]
     pub fn render_world(&self) -> &World {
         self.render.world()
     }
 
-    /// Mutable render world snapshot (an empty placeholder while a [`RenderFrame`] is
-    /// lent).
+    /// Mutable render world snapshot. While a [`RenderJob`] is lent this is an empty
+    /// placeholder that [`EngineApp::finish_render`] discards: entities and resources
+    /// written to it then are lost without an error.
     pub fn render_world_mut(&mut self) -> &mut World {
         self.render.world_mut()
     }
@@ -277,9 +283,10 @@ impl EngineApp {
     }
 
     /// The schedule of `stage`, for adding systems and configuring sets. While a
-    /// [`RenderFrame`] is lent, the [`Stage::Render`] schedule travels with it and this
-    /// returns an empty placeholder: systems added to it make
-    /// [`EngineApp::finish_render`] return an error.
+    /// [`RenderJob`] is lent, the [`Stage::Render`] schedule travels with it and this
+    /// returns an empty placeholder that [`EngineApp::finish_render`] discards: systems
+    /// added to it make that call return an error, and other changes to it (set
+    /// configuration, executor settings) are lost without one.
     pub fn schedule_mut(&mut self, stage: Stage) -> &mut Schedule {
         &mut self.schedules[stage.index()]
     }
@@ -374,7 +381,7 @@ impl EngineApp {
     ///
     /// Returns an [`ErrorKind::InvalidInput`] error if `dt` is not finite and positive,
     /// an [`ErrorKind::InvalidState`] error (leaving the app unchanged) while a split
-    /// tick awaits [`EngineApp::tick_extract`] or a [`RenderFrame`] is lent, the errors
+    /// tick awaits [`EngineApp::tick_extract`] or a [`RenderJob`] is lent, the errors
     /// of [`EngineApp::startup`] and [`EngineApp::shutdown`] when this tick
     /// starts or stops the app, an error if the tick counter overflows, an
     /// [`ErrorKind::Schedule`] error for an invalid stage schedule, an
@@ -412,7 +419,7 @@ impl EngineApp {
     /// The simulation half of a split tick: starts the app if needed, advances [`Time`],
     /// then runs [`Stage::Update`], [`Stage::PostUpdate`] and `post_update` exactly as
     /// [`EngineApp::tick_with_post_update`] does. It does not touch the render world, so
-    /// it may run while the previous tick's [`RenderFrame`] renders on another thread.
+    /// it may run while the previous tick's [`RenderJob`] renders on another thread.
     /// Returns `true` when the tick reached its extraction sync point; call
     /// [`EngineApp::tick_extract`] next. Returns `false` when a stop request ended the
     /// tick (shutdown already ran).
@@ -456,15 +463,15 @@ impl EngineApp {
     }
 
     /// The sync point of a split tick: runs [`Stage::Extract`] on the caller's thread,
-    /// then lends the render half out as a [`RenderFrame`] that owns the render world
-    /// and the [`Stage::Render`] schedule. Run it anywhere with [`RenderFrame::run`] and
+    /// then lends the render half out as a [`RenderJob`] that owns the render world
+    /// and the [`Stage::Render`] schedule. Run it anywhere with [`RenderJob::run`] and
     /// return it with [`EngineApp::finish_render`] before the next `tick_extract`.
     /// Returns `None` when a stop request ended the tick (shutdown ran) or the app
     /// stopped or failed since [`EngineApp::tick_update`].
     ///
     /// If the previous frame is dropped instead of returned (for example with a render
     /// thread that panicked), this refuses for the rest of the app's life: the host must
-    /// call [`EngineApp::shutdown`] and build a new app. See [`RenderFrame`].
+    /// call [`EngineApp::shutdown`] and build a new app. See [`RenderJob`].
     ///
     /// The frame profile of a split tick covers Update, PostUpdate and Extract: its
     /// duration is the update half's measured time plus Extract's, so host time spent
@@ -474,7 +481,7 @@ impl EngineApp {
     /// # Errors
     ///
     /// Returns an [`ErrorKind::InvalidState`] error (leaving the app unchanged) while
-    /// the previous [`RenderFrame`] is lent or when no [`EngineApp::tick_update`]
+    /// the previous [`RenderJob`] is lent or when no [`EngineApp::tick_update`]
     /// reached extraction (unless the app stopped), the extraction errors of
     /// [`EngineApp::tick_with_post_update`] (marking the app failed), and the error of
     /// [`EngineApp::shutdown`] when a stop request ends the tick.
@@ -483,11 +490,11 @@ impl EngineApp {
     ///
     /// Panics if the [`Time`] or [`RuntimeControl`] resource was removed through
     /// [`EngineApp::world_mut`]; a panicking extraction system panics through this call.
-    pub fn tick_extract(&mut self) -> Result<Option<RenderFrame>> {
+    pub fn tick_extract(&mut self) -> Result<Option<RenderJob>> {
         if self.lent.is_some() {
             return Err(lift(Error::new(
                 ErrorKind::InvalidState,
-                "the previous RenderFrame is still lent; return it with finish_render",
+                "the previous RenderJob is still lent; return it with finish_render",
             )));
         }
         let Some(update_elapsed) = self.pending_extract.take() else {
@@ -520,7 +527,7 @@ impl EngineApp {
         Ok(Some(self.lend_render()))
     }
 
-    /// Takes back a [`RenderFrame`] lent by [`EngineApp::tick_extract`], run or not:
+    /// Takes back a [`RenderJob`] lent by [`EngineApp::tick_extract`], run or not:
     /// restores the render world and the [`Stage::Render`] schedule, records the render
     /// timing, and applies what the render systems did. A render stop request stops
     /// the app here (shutdown runs), so in a pipelined loop it takes effect within one
@@ -533,27 +540,30 @@ impl EngineApp {
     /// (the frame is dropped), the frame's [`Stage::Render`] error (an
     /// [`ErrorKind::Schedule`] error for an invalid schedule; marks a running app
     /// failed), an [`ErrorKind::InvalidState`] error if systems were added to the
-    /// placeholder [`Stage::Render`] schedule while the frame was lent (they are
+    /// placeholder [`Stage::Render`] schedule while the job was lent (they are
     /// dropped; a render stop request still stops the app first), and the error of
-    /// [`EngineApp::shutdown`] after a render stop request.
+    /// [`EngineApp::shutdown`] after a render stop request. When the job carries a
+    /// render error and systems were also dropped, the render error is returned with
+    /// the dropped-systems report as context.
     ///
     /// # Panics
     ///
     /// As [`EngineApp::shutdown`] when render systems requested a stop.
-    pub fn finish_render(&mut self, frame: RenderFrame) -> Result<()> {
+    pub fn finish_render(&mut self, frame: RenderJob) -> Result<()> {
         if frame.owner != self.id || self.lent != Some(frame.tick) {
             return Err(lift(Error::new(
                 ErrorKind::InvalidInput,
-                "this RenderFrame was not lent by this app",
+                "this RenderJob was not lent by this app",
             )));
         }
-        let RenderFrame {
+        let RenderJob {
             render,
             schedule,
             outcome,
             ..
         } = frame;
         let placeholder = std::mem::replace(&mut self.schedules[Stage::Render.index()], schedule);
+        let dropped_systems = placeholder.systems_len() != 0;
         self.render = render;
         self.lent = None;
         if let Some(outcome) = outcome {
@@ -562,10 +572,16 @@ impl EngineApp {
                 outcome.elapsed,
                 outcome.result.is_ok(),
             );
-            if outcome.result.is_err() && self.state == AppState::Running {
-                self.state = AppState::Failed;
+            if let Err(error) = outcome.result {
+                if self.state == AppState::Running {
+                    self.state = AppState::Failed;
+                }
+                return Err(if dropped_systems {
+                    error.context(DROPPED_RENDER_SYSTEMS)
+                } else {
+                    error
+                });
             }
-            outcome.result?;
         }
         // Apply the frame's stop request and tracker maintenance before reporting
         // dropped placeholder systems, so that error never hides a stop.
@@ -577,13 +593,10 @@ impl EngineApp {
             self.render.world_mut().clear_trackers();
             Ok(())
         };
-        if placeholder.systems_len() == 0 {
+        if !dropped_systems {
             return result;
         }
-        let dropped = lift(Error::new(
-            ErrorKind::InvalidState,
-            "systems added to Stage::Render while its schedule was lent were dropped",
-        ));
+        let dropped = lift(Error::new(ErrorKind::InvalidState, DROPPED_RENDER_SYSTEMS));
         Err(match result {
             Ok(()) => dropped,
             Err(shutdown) => dropped.context(format!("shutdown also failed: {shutdown:#}")),
@@ -675,7 +688,7 @@ impl EngineApp {
     }
 
     /// Moves the render world and the [`Stage::Render`] schedule into a frame.
-    fn lend_render(&mut self) -> RenderFrame {
+    fn lend_render(&mut self) -> RenderJob {
         self.stage_render_inputs();
         let tick = self.time().tick;
         self.lent = Some(tick);
@@ -683,7 +696,7 @@ impl EngineApp {
             &mut self.schedules[Stage::Render.index()],
             Schedule::new(Stage::Render),
         );
-        RenderFrame {
+        RenderJob {
             owner: self.id,
             tick,
             render: std::mem::take(&mut self.render),
@@ -850,16 +863,16 @@ fn render_stop_requested(render: &RenderWorld) -> bool {
 /// The render half of one tick, lent by [`EngineApp::tick_extract`]: the render world
 /// snapshot (with that tick's [`Time`] and a [`RuntimeControl`] snapshot) and the
 /// [`Stage::Render`] schedule. It is `Send + 'static` and holds nothing of the
-/// simulation world, so [`RenderFrame::run`] may execute on a render thread while the
+/// simulation world, so [`RenderJob::run`] may execute on a render thread while the
 /// caller runs the next [`EngineApp::tick_update`]. Return it with
 /// [`EngineApp::finish_render`] before the next extraction.
 ///
 /// Render systems run against the frame's render world and, being `'static` values,
 /// cannot capture a borrow of the simulation world. The frame itself borrows nothing
 /// from the app, so a render thread that owns only the frame has no path to the
-/// simulation world. This is rejected only because the system borrows `simulation`:
+/// simulation world. This is rejected because the system borrows `simulation`:
 ///
-/// ```compile_fail,E0597
+/// ```compile_fail
 /// use engine_core::prelude::*;
 ///
 /// let mut app = EngineApp::new();
@@ -870,7 +883,10 @@ fn render_stop_requested(render: &RenderWorld) -> bool {
 ///     .add_systems(move || assert_eq!(sim.entities().len(), 0));
 /// ```
 ///
-/// The same system capturing an owned value compiles:
+/// The same system capturing an owned value compiles. This sibling is the control for
+/// the example above: the two differ only in the capture, so the rejection is the
+/// borrow and not some other error. (Stable rustdoc does not check compile-fail error
+/// codes, so the pair, not an error number, carries that guarantee.)
 ///
 /// ```
 /// use engine_core::prelude::*;
@@ -938,7 +954,7 @@ fn render_stop_requested(render: &RenderWorld) -> bool {
 ///
 /// Resources inserted with `insert_non_send_resource` stay bound to the thread that
 /// inserted them; do not put them in the render world of a frame run elsewhere.
-pub struct RenderFrame {
+pub struct RenderJob {
     /// The lending app's identity.
     owner: u64,
     tick: u64,
@@ -953,7 +969,7 @@ struct RenderOutcome {
     result: Result<()>,
 }
 
-impl RenderFrame {
+impl RenderJob {
     /// The simulation tick this frame renders.
     #[must_use]
     pub fn tick(&self) -> u64 {
@@ -977,7 +993,7 @@ impl RenderFrame {
         &self.render
     }
 
-    /// Whether [`RenderFrame::run`] already ran.
+    /// Whether [`RenderJob::run`] already ran.
     #[must_use]
     pub fn has_run(&self) -> bool {
         self.outcome.is_some()
@@ -1010,10 +1026,10 @@ impl RenderFrame {
     }
 }
 
-impl std::fmt::Debug for RenderFrame {
+impl std::fmt::Debug for RenderJob {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("RenderFrame")
+            .debug_struct("RenderJob")
             .field("tick", &self.tick)
             .field("has_run", &self.has_run())
             .finish_non_exhaustive()

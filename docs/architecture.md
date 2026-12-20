@@ -119,25 +119,31 @@ For a render thread the tick also runs in two halves. `tick_update(dt, closure)`
 starts the app if needed, advances time and runs Update, PostUpdate and the closure;
 it never touches the render world, so it may overlap the previous tick's render.
 `tick_extract()` is the sync point: it runs Extract on the caller's thread and lends
-the render half out as a `RenderFrame`, a `Send + 'static` bundle that owns the render
+the render half out as a `RenderJob`, a `Send + 'static` bundle that owns the render
 world (with the tick's `Time` and `RuntimeControl` snapshots) and the Render schedule.
-`RenderFrame::run()` executes Render on whichever thread holds the frame, and
-`finish_render(frame)` gives the render world and schedule back, returns a render
+`RenderJob::run()` executes Render on whichever thread holds the job, and
+`finish_render(job)` gives the render world and schedule back, returns a render
 error (marking the app failed) and turns a render stop request into shutdown. The next
-`tick_extract()` refuses to run until the previous frame is back, so extraction never
-races rendering. Render systems run against the frame's render world and, being
-`'static`, cannot capture a borrow of the simulation world (a compile-fail doctest on
-`RenderFrame` pins this). The frame borrows nothing from the app, so a render thread
-that owns only the frame has no path to the simulation world. Dropping a lent frame
-instead of returning it (for example when a render system panics on the render
-thread) loses the render world and Render schedule: that app can no longer extract or
-tick, so the host calls `shutdown()` and builds a new app. While a frame is lent,
-`render_world()` and `schedule_mut(Stage::Render)` see empty placeholders, and
-`tick()` is refused. With pipelining off, `tick()` and `tick_with_post_update()` keep
-the in-order sequence above, unchanged. A split tick's frame profile covers Update,
-PostUpdate and Extract, timed as the two halves' measured work, so host time between
-`tick_update()` and `tick_extract()` is not counted; its Render sample joins the stage
-aggregates when the frame returns.
+`tick_extract()` refuses to run until the previous job is back, so extraction never
+races rendering. Render systems run against the job's render world and, being
+`'static`, cannot capture a borrow of the simulation world. A compile-fail doctest on
+`RenderJob` shows this, with a compiling sibling (the same system capturing an owned
+value) as its control; stable rustdoc does not check compile-fail error codes, so the
+pair, not an error number, is what ties the failure to the borrow. The job borrows
+nothing from the app, so a render thread that owns only the job has no path to the
+simulation world. Dropping a lent job instead of returning it (for example when a
+render system panics on the render thread) loses the render world and Render
+schedule: that app can no longer extract or tick, so the host calls `shutdown()` and
+builds a new app. While a job is lent, `render_world()` and
+`schedule_mut(Stage::Render)` see empty placeholders and `tick()` is refused.
+`finish_render` discards those placeholders: anything written to the placeholder
+render world or set on the placeholder schedule is lost, and systems added to the
+placeholder schedule are reported as an `InvalidState` error (as context on the render
+error when the job also failed). With pipelining off, `tick()` and
+`tick_with_post_update()` keep the in-order sequence above, unchanged. A split tick's
+frame profile covers Update, PostUpdate and Extract, timed as the two halves' measured
+work, so host time between `tick_update()` and `tick_extract()` is not counted; its
+Render sample joins the stage aggregates when the job returns.
 
 `EngineApp::profile()` copies bounded CPU frame history and stage aggregates.
 Measurements use a monotonic native clock, while gameplay still uses fixed

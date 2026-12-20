@@ -398,7 +398,7 @@ fn render_on_another_thread_matches_the_in_order_tick() {
 
     // Pipelined: tick K renders on a thread while tick K+1's update half runs.
     let mut pipelined = build_rendering(31);
-    let mut in_flight: Option<std::thread::JoinHandle<RenderFrame>> = None;
+    let mut in_flight: Option<std::thread::JoinHandle<RenderJob>> = None;
     for _ in 0..TICKS {
         assert!(pipelined.tick_update(DT, |_| Ok(())).unwrap());
         if let Some(render) = in_flight.take() {

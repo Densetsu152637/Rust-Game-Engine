@@ -8,7 +8,7 @@ fn assert_send_static<T: Send + 'static>() {}
 
 #[test]
 fn the_render_frame_is_send_and_static() {
-    assert_send_static::<RenderFrame>();
+    assert_send_static::<RenderJob>();
 }
 
 fn no_service(_: &mut World) -> Result<()> {
@@ -16,7 +16,7 @@ fn no_service(_: &mut World) -> Result<()> {
 }
 
 /// Runs the update half and extraction, returning the lent frame.
-fn split(app: &mut EngineApp) -> RenderFrame {
+fn split(app: &mut EngineApp) -> RenderJob {
     assert!(app.tick_update(DT, no_service).unwrap());
     app.tick_extract().unwrap().unwrap()
 }
@@ -194,6 +194,34 @@ fn a_render_error_travels_back_and_fails_the_app() {
     assert_eq!(app.state(), AppState::Failed);
     app.shutdown().unwrap();
     assert_eq!(app.state(), AppState::Stopped);
+}
+
+#[test]
+fn a_render_error_still_reports_systems_dropped_from_the_placeholder() {
+    let mut app = app();
+    app.render_world_mut().init_resource::<Counter>();
+    app.schedule_mut(Stage::Render).add_systems((
+        |mut c: ResMut<Counter>| c.0 += 1,
+        |mut c: ResMut<Counter>| c.0 += 1,
+    ));
+    let mut frame = split(&mut app);
+    app.schedule_mut(Stage::Render).add_systems(|| {});
+    assert!(!frame.run());
+    let error = format!("{:#}", app.finish_render(frame).unwrap_err());
+    assert!(error.contains("were dropped"), "{error}");
+    assert!(error.contains("Render schedule is invalid"), "{error}");
+    assert_eq!(app.state(), AppState::Failed);
+}
+
+#[test]
+fn writes_to_the_placeholder_render_world_are_discarded_when_the_job_returns() {
+    let mut app = app();
+    let frame = split(&mut app);
+    app.render_world_mut().insert_resource(Counter(5));
+    assert_eq!(app.render_world().resource::<Counter>().0, 5);
+    app.finish_render(frame).unwrap();
+    assert!(app.render_world().get_resource::<Counter>().is_none());
+    assert_eq!(app.state(), AppState::Running);
 }
 
 #[test]
