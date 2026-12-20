@@ -134,12 +134,12 @@ Each goal is true or false; the named check decides it.
 | hw-verification | pending | pending-gate, steam-input-workshop | user (devices), root records | `docs/hardware-verification.md` (new) |
 | editor-open-project | pending | std-desktop-tooling, std-project-split | unassigned (optional) | `crates/engine-editor/src/portable/`, `crates/engine-editor/src/lib.rs`, `crates/engine-editor/Cargo.toml`, `crates/engine-tooling/src/cli/editor.rs`, the user-data accessor in the project crate (`persistence`), `Cargo.toml` `[workspace.dependencies]` (`rfd`), `docs/editor.md`, `docs/portable-editor.md`, `docs/commands.md` |
 | thread-affinity | in progress | pending-gate | Claude root (implementer leaf) | new crate `crates/engine-cpu/` (topology, pinning, pool setup), `Cargo.toml` (members, `[workspace.dependencies]`), the pool set-up in the runtime construction under `crates/engine-project/src/runtime/` (the one choke point every host passes through), the `threads` field in the project manifest schema and in the player settings under `crates/engine-project/src/persistence/`, added lines in `[workspace.dependencies]` (`bevy_tasks`; a shared section, merged like `Cargo.lock`), `docs/threading.md` (new), `docs/coding-standards.md` (unsafe crate list, if a new FFI crate is needed) |
-| render-pipelining | pending | std-foundations, std-render, std-desktop-tooling, std-project-split, thread-affinity | unassigned (user priority) | `crates/engine-core/src/app.rs` (tick lifecycle, render-world hand-off), `crates/engine-project/src/runtime/` (`retained.rs` `ExtractionDelta` consumer), `crates/engine-desktop/src/runner.rs`, `crates/engine-desktop/src/renderer/`, `crates/engine-desktop/src/pacing.rs`, `crates/engine-desktop/src/interpolation.rs`, `crates/engine-cpu/` (render-thread placement), `docs/architecture.md`, `docs/rendering-architecture.md`, `docs/profiling.md`, `docs/threading.md` |
+| render-pipelining | pending | std-foundations, std-render, std-desktop-tooling, std-project-split, thread-affinity, std-errors-contract | unassigned (user priority) | `crates/engine-core/src/app.rs` (tick lifecycle, render-world hand-off), `crates/engine-project/src/runtime/` (`retained.rs` `ExtractionDelta` consumer), `crates/engine-desktop/src/runner.rs`, `crates/engine-desktop/src/renderer/`, `crates/engine-desktop/src/pacing.rs`, `crates/engine-desktop/src/interpolation.rs`, `crates/engine-desktop/src/dlss.rs` (frame-generation hand-off), `crates/engine-cpu/` (render-thread placement), `docs/architecture.md`, `docs/rendering-architecture.md`, `docs/profiling.md`, `docs/threading.md` |
 | video-sprite-streams | pending | platform-services, std-project-split, std-render, std-audio | unassigned (coarse) | area: project video adapter, 2D sprite extraction, `crates/engine-video`, `docs/video.md` |
-| dlss-completion | pending | render-round2, std-render, std-desktop-tooling, std-network-platform | unassigned (coarse) | area: `crates/engine-dlss`, `crates/engine-desktop/src/renderer/`, `crates/engine-render-rt` |
+| dlss-completion | pending | render-round2, std-render, std-desktop-tooling, std-network-platform, render-pipelining | unassigned (coarse) | area: `crates/engine-dlss`, `crates/engine-desktop/src/renderer/`, `crates/engine-render-rt` |
 | dlss5-neural | blocked (no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24) | dlss-completion | user (access) | area: `crates/engine-dlss` |
 | render-lightmap-baker | pending | render-round2, std-render, std-desktop-tooling, std-project-split | unassigned (coarse) | area: new baker crate or `crates/engine-tooling`, `crates/engine-render-pipeline`, project asset and UV2 import, `docs/rendering-lights.md` |
-| render-effects-followups | pending | render-round2, std-render, std-project-split, std-desktop-tooling | unassigned (coarse) | area: `crates/engine-render-pipeline` (atmosphere, fog, clouds, particles, decals), project authoring (`particles.rs`, schema components, `runtime/render3d.rs`), `crates/engine-desktop/src/renderer/` (atmosphere, decals), `docs/rendering-{atmosphere,fog,clouds,particles,decals}.md` |
+| render-effects-followups | pending | render-round2, std-render, std-project-split, std-desktop-tooling, render-pipelining | unassigned (coarse) | area: `crates/engine-render-pipeline` (atmosphere, fog, clouds, particles, decals), project authoring (`particles.rs`, schema components, `runtime/render3d.rs`), `crates/engine-desktop/src/renderer/` (atmosphere, decals), `docs/rendering-{atmosphere,fog,clouds,particles,decals}.md` |
 
 User decisions recorded 2026-12-20: refactors go first, so every feature node that
 touches a crate depends on the `std-*` node that owns that crate; parallel
@@ -949,43 +949,55 @@ test is refactored with the crate.
   later node can bind them. `auto` is the default by user decision; the benchmark
   numbers inform later tuning of its rules.
 
-## Node render-pipelining: render world on its own thread, overlapped with simulation
+## Node render-pipelining: render on its own thread, overlapped with simulation
 
-- Objective: frame N's Render stage and GPU submission run on a dedicated render thread
-  while the main thread simulates frame N+1, so frame time approaches
-  max(simulation, render) instead of their sum. User priority (2026-12-20): the user
-  assumed it existed; it does not. Today `EngineApp::tick` runs Update, PostUpdate,
-  Extract and Render in order on one thread, and `ExtractionDelta` in
-  `engine-project/src/runtime/retained.rs` was designed as the unit a render thread
-  would receive but has no consumer.
-- Design to settle in the node (architect first): Extract stays the sync point on the
-  main thread (render world borrowed exclusively, simulation world read-only), then the
-  render world (or a double-buffered render world / retained records plus the delta)
-  moves to the render thread for Render and submit; the next tick's Extract waits for
-  the previous render to release it. One frame of added latency, configurable off
-  (`pipelined: false` keeps today's order for tools, tests and headless runs).
-  Render systems may only touch render-world data (enforced by construction, not by
-  convention); `RuntimeControl::request_stop()` and errors from render systems cross
-  the thread boundary; frame pacing, interpolation and present stay correct;
-  `EngineApp::profile()` reports overlapped stage times and the wait at the sync
-  point. In `auto` thread affinity the render thread joins the compute core set
-  (it is frame-critical) and is excluded from the worker count.
-- Edge notes: `std-foundations` owns `engine-core` (tick lifecycle), `std-render` the
-  render crates, `std-desktop-tooling` the desktop runner and renderer,
+- Objective: the desktop runner overlaps redraw K's presentation work with redraw K+1's
+  fixed ticks, so frame time approaches max(simulation, presentation) instead of their
+  sum. User priority (2026-12-20): the user assumed it existed; it does not. Today
+  `Runner::redraw` (`engine-desktop/src/runner.rs`) runs the fixed ticks the banked time
+  allows (each `EngineApp::tick` runs Update, PostUpdate, Extract and Render in order),
+  records the sprite layer of the last two ticks (`extract_scene_sprites`), then once per
+  presented frame builds the scene (`extract_scene_frame`) and encodes and submits it
+  (`renderer.present_scene(&scene, Some(render_world))`), all on the winit main thread.
+  `ExtractionDelta` in `engine-project/src/runtime/retained.rs` was designed as the unit
+  a render thread would receive but has no consumer. The unit is a presented frame,
+  which can follow zero or several fixed ticks.
+- Design to settle in the node (architect first): the sync point is engine-core Extract
+  plus `extract_scene_frame` / `extract_scene_sprites` on the main thread; the scene,
+  the render world (or retained records plus the delta) and the engine-core Render stage
+  then move to a render thread that runs `present_scene` (encode and submit) while the
+  main thread runs the next redraw's ticks; the next sync point waits for the previous
+  presentation to release its inputs. One frame of added latency; configurable off
+  (`pipelined: false` keeps today's order for tools, tests, headless and editor play).
+  Render systems may only touch render-world data, enforced by the type system; stop
+  requests and render errors cross the thread boundary; frame pacing, interpolation,
+  DLSS frame generation and present stay correct. Platform risk: presenting off the
+  winit main thread (wgpu surfaces are `Send`, but macOS Metal presentation needs a
+  host check; fall back to `pipelined: false` there if it fails). In `auto` thread
+  affinity the render thread joins the compute core set and is excluded from the
+  worker count. The runner reports the overlapped timings.
+- Edge notes: `std-foundations` and `std-errors-contract` own `engine-core` (tick
+  lifecycle, `app.rs` result types; the contract settles them first); `std-render` the
+  render crates; `std-desktop-tooling` the desktop runner and renderer;
   `std-project-split` the runtime's retained extraction; `thread-affinity` supplies
-  `engine-cpu` placement and the pool sizing the render thread must fit into.
-- Acceptance checks: a baseline first: profiler Extract and Render stage times and frame
-  time on a reference scene with `pipelined: false`, recorded in this node; with
-  pipelining on, the same scene shows frame time below the serial sum (target: at most
-  max(sim, render) plus the sync wait plus 10%), recorded; determinism tests in
-  `engine-core/tests/determinism.rs` still pass in both modes (simulation results are
-  unchanged by pipelining); a test proves a render system cannot access the simulation
-  world; stop requests and render errors propagate within one frame; headless and
-  editor-play runs pass with pipelining off; workspace clippy `-D warnings`, fmt-check
-  and the workspace tests pass.
+  `engine-cpu` placement and pool sizing. `dlss-completion` and
+  `render-effects-followups` wait for this node: they write the same renderer and build
+  frame generation and pacing on the present thread decided here.
+- Acceptance checks: a baseline first, on a named reference scene (the
+  `programmable-world` example at a fixed window size), with `pipelined: false`:
+  runner-level timings per presented frame (fixed ticks, scene extraction,
+  `present_scene` CPU time, GPU time, frame time) recorded in this node; with
+  pipelining on, the same scene shows frame time at most max(ticks, presentation) plus
+  the sync wait plus 10%, recorded; a determinism test runs the runner headless with
+  pipelining on and off and compares the simulation state hash after N ticks;
+  `engine-core/tests/determinism.rs` still passes; a `compile_fail` doctest (or
+  `trybuild` test, dev-dependency named in the node outcome) proves a render system
+  cannot reach the simulation world; stop requests and render errors propagate within
+  one presented frame; headless and editor-play runs pass with pipelining off; the
+  macOS present check is recorded (pass, or fallback taken); workspace clippy
+  `-D warnings`, fmt-check and the workspace tests pass.
 - Handoff notes: one frame of latency matters for input feel; measure input-to-photon
-  before and after and record it. Pairs with `dlss-completion` and frame pacing work;
-  check whether the DLSS frame-generation path assumes the serial order.
+  before and after and record it.
 
 ## Node editor-open-project: editor "Open Project" launcher (optional)
 
@@ -1093,6 +1105,9 @@ Derived from the node table; the table wins on any difference.
 
 ```mermaid
 graph TD
+  std-errors-contract --> render-pipelining
+  render-pipelining --> dlss-completion
+  render-pipelining --> render-effects-followups
   std-foundations --> render-pipelining
   std-render --> render-pipelining
   std-desktop-tooling --> render-pipelining
