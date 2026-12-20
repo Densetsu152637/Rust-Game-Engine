@@ -555,7 +555,7 @@ impl Tilemap {
                 .min
                 .iter()
                 .chain(&bounds.max)
-                .any(|v| v.abs() > 1_000_000)
+                .any(|v| v.unsigned_abs() > 1_000_000)
         {
             return Err(Error::Bounds(
                 "bounds must be non-empty, at most 65536 cells per edge and within +-1,000,000"

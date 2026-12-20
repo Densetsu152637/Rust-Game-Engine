@@ -562,3 +562,9 @@ fn chunk_capacity_and_layers_are_bounded() {
     );
     assert!(m.remove_layer("l3"));
 }
+
+#[test]
+fn default_document_matches_a_new_default_map() {
+    let map = Tilemap::new(CellRect::default()).unwrap();
+    assert_eq!(TilemapDocument::default(), map.to_document());
+}

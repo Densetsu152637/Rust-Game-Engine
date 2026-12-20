@@ -33,6 +33,11 @@ fn cell_outside_the_bounds_is_bounds() {
     // Empty map bounds are rejected the same way.
     let empty = Tilemap::new(CellRect::new([0, 0], [0, 8])).err().unwrap();
     assert!(matches!(empty, Error::Bounds(_)), "{empty}");
+    // A corner at i32::MIN is out of range; its magnitude must not overflow the check.
+    let extreme = Tilemap::new(CellRect::new([i32::MIN, 0], [i32::MIN + 8, 8]))
+        .err()
+        .unwrap();
+    assert!(matches!(extreme, Error::Bounds(_)), "{extreme}");
 }
 
 #[test]
