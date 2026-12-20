@@ -349,6 +349,90 @@ turning by less than 15 degrees) keep the soft volumetric shadow; when one is
 short, its top rim still lets the low bands over. Each path evaluates its 8 nearest edges (4 per leg of
 a two-edge path); an edge leaving that set fades out rather than dropping.
 
+## Measured listener sweep
+
+`crates/engine-acoustics/tests/sweep.rs` checks propagation and mixing end to
+end. A static source stands 1.5 m above a rigid floor (absorption 0 in every
+band) and the listener, also at 1.5 m, moves from 2 m to 8 m away in 16 steps.
+The run uses the CPU backend with a fixed seed, `reflection_order` 1, no
+diffraction, no air absorption, reverb off and a `StereoPan` voice with no
+distance law (`Attenuation::None`), so the floor reflection is the only tap and
+the output is a two-path comb filter. The probe is 4096 samples of periodic
+noise with unit magnitude in every bin, so after 4 settle blocks each 4096-sample
+window gives the exact transfer function `H = Y / X` per 11.7 Hz bin.
+
+The prediction uses only what the service publishes: `dt` is the tap's
+`delay_s`, which matches the image-source geometry within 0.1 ms. The notches
+fall at `(2k + 1) / (2 dt)`, and the depth is `20 log10((1 + r) / (1 - r))`
+with `r` the tap's 1 kHz gain divided by the direct gain. The published direct
+gain carries no spreading (the mixer's distance law adds it), while the tap
+carries `1 / L` for its path length `L`. With `Attenuation::None`, `r` is
+therefore `1 / L`, about 0.28 at 2 m and 0.12 at 8 m. Under the default inverse
+law the mixed ratio would be `d / L`. The test asserts that every predicted
+notch below 4 kHz with `k <= 2` has a `|H|` minimum within 2 bins, at least
+`depth - 3 dB` below the mean of the neighbouring peaks at `k / dt` and
+`(k + 1) / dt` and within 1 dB of `depth` either way, and that the `k = 0`
+notch rises with distance. Measured
+frequencies are parabolic-interpolated minima (Rust 1.99.1, 48 kHz, 512-frame
+blocks):
+
+| Distance (m) | dt (ms) | k | Predicted notch (Hz) | Measured notch (Hz) | Expected depth (dB) | Measured depth (dB) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2.0 | 4.681 | 0 | 106.8 | 106.8 | 4.95 | 4.90 |
+| 2.0 | 4.681 | 1 | 320.5 | 320.4 | 4.95 | 4.90 |
+| 2.0 | 4.681 | 2 | 534.1 | 534.1 | 4.95 | 4.88 |
+| 2.4 | 4.204 | 0 | 118.9 | 118.9 | 4.63 | 4.59 |
+| 2.4 | 4.204 | 1 | 356.8 | 356.8 | 4.63 | 4.58 |
+| 2.4 | 4.204 | 2 | 594.7 | 594.8 | 4.63 | 4.61 |
+| 2.8 | 3.801 | 0 | 131.6 | 131.6 | 4.32 | 4.28 |
+| 2.8 | 3.801 | 1 | 394.7 | 394.7 | 4.32 | 4.30 |
+| 2.8 | 3.801 | 2 | 657.8 | 657.7 | 4.32 | 4.31 |
+| 3.2 | 3.459 | 0 | 144.6 | 144.5 | 4.03 | 3.99 |
+| 3.2 | 3.459 | 1 | 433.7 | 433.7 | 4.03 | 4.03 |
+| 3.2 | 3.459 | 2 | 722.8 | 722.8 | 4.03 | 4.01 |
+| 3.6 | 3.167 | 0 | 157.9 | 157.8 | 3.76 | 3.73 |
+| 3.6 | 3.167 | 1 | 473.7 | 473.7 | 3.76 | 3.75 |
+| 3.6 | 3.167 | 2 | 789.5 | 789.5 | 3.76 | 3.75 |
+| 4.0 | 2.915 | 0 | 171.5 | 171.7 | 3.52 | 3.50 |
+| 4.0 | 2.915 | 1 | 514.5 | 514.5 | 3.52 | 3.52 |
+| 4.0 | 2.915 | 2 | 857.5 | 857.5 | 3.52 | 3.51 |
+| 4.4 | 2.698 | 0 | 185.3 | 185.2 | 3.30 | 3.28 |
+| 4.4 | 2.698 | 1 | 556.0 | 555.9 | 3.30 | 3.29 |
+| 4.4 | 2.698 | 2 | 926.6 | 926.6 | 3.30 | 3.30 |
+| 4.8 | 2.508 | 0 | 199.3 | 199.3 | 3.10 | 3.09 |
+| 4.8 | 2.508 | 1 | 598.0 | 598.0 | 3.10 | 3.10 |
+| 4.8 | 2.508 | 2 | 996.6 | 996.6 | 3.10 | 3.10 |
+| 5.2 | 2.342 | 0 | 213.5 | 213.4 | 2.92 | 2.91 |
+| 5.2 | 2.342 | 1 | 640.5 | 640.5 | 2.92 | 2.91 |
+| 5.2 | 2.342 | 2 | 1067.4 | 1067.4 | 2.92 | 2.92 |
+| 5.6 | 2.195 | 0 | 227.8 | 227.9 | 2.76 | 2.74 |
+| 5.6 | 2.195 | 1 | 683.3 | 683.3 | 2.76 | 2.75 |
+| 5.6 | 2.195 | 2 | 1138.9 | 1138.8 | 2.76 | 2.75 |
+| 6.0 | 2.065 | 0 | 242.2 | 242.0 | 2.61 | 2.60 |
+| 6.0 | 2.065 | 1 | 726.5 | 726.5 | 2.61 | 2.61 |
+| 6.0 | 2.065 | 2 | 1210.8 | 1210.8 | 2.61 | 2.60 |
+| 6.4 | 1.948 | 0 | 256.6 | 256.7 | 2.47 | 2.47 |
+| 6.4 | 1.948 | 1 | 769.9 | 769.9 | 2.47 | 2.47 |
+| 6.4 | 1.948 | 2 | 1283.2 | 1283.2 | 2.47 | 2.46 |
+| 6.8 | 1.844 | 0 | 271.2 | 271.3 | 2.35 | 2.35 |
+| 6.8 | 1.844 | 1 | 813.6 | 813.6 | 2.35 | 2.35 |
+| 6.8 | 1.844 | 2 | 1356.0 | 1356.1 | 2.35 | 2.35 |
+| 7.2 | 1.749 | 0 | 285.8 | 285.5 | 2.24 | 2.23 |
+| 7.2 | 1.749 | 1 | 857.5 | 857.4 | 2.24 | 2.23 |
+| 7.2 | 1.749 | 2 | 1429.2 | 1429.1 | 2.24 | 2.23 |
+| 7.6 | 1.664 | 0 | 300.5 | 300.7 | 2.14 | 2.13 |
+| 7.6 | 1.664 | 1 | 901.6 | 901.5 | 2.14 | 2.13 |
+| 7.6 | 1.664 | 2 | 1502.6 | 1502.6 | 2.14 | 2.13 |
+| 8.0 | 1.586 | 0 | 315.3 | 315.3 | 2.04 | 2.04 |
+| 8.0 | 1.586 | 1 | 945.8 | 945.7 | 2.04 | 2.04 |
+| 8.0 | 1.586 | 2 | 1576.3 | 1576.2 | 2.04 | 2.03 |
+
+Every notch is within 0.3 Hz of the prediction and every depth within 0.1 dB of
+the expected value. The click test plays a looped 250 Hz sine while the
+listener glides from 2 m to 8 m over 64 blocks, with one propagation update per
+block. The largest absolute second difference of that render is 1.42 times that
+of a render that holds the listener at 2 m. The limit is 2.
+
 ## Limitations
 
 - Edge diffraction is first and second order (around at most two edges) on
