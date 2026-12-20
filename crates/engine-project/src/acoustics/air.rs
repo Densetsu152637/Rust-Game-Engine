@@ -1,6 +1,6 @@
-//! Air absorption: ISO 9613-1 pure-tone attenuation at the four band centres.
+//! Air absorption: ISO 9613-1 pure-tone attenuation at the octave band centres.
 use super::components::Air;
-use engine_acoustics::BandGains;
+use engine_acoustics::{BANDS, BandGains};
 
 /// ISO 9613-1:1993 pure-tone atmospheric absorption in dB/m for frequency `f`
 /// (Hz), temperature (C), relative humidity (percent) and pressure (kPa).
@@ -36,7 +36,7 @@ pub fn iso9613_db_per_m(
 /// validation rejects) give no attenuation instead of a made-up number.
 pub fn air_np_per_m(air: &Air) -> BandGains {
     if !air.enabled {
-        return [0.0; 4];
+        return [0.0; BANDS];
     }
     match air.absorption_db_per_m {
         Some(explicit) => engine_audio::acoustic::db_per_m_to_np_per_m(explicit),
@@ -45,6 +45,6 @@ pub fn air_np_per_m(air: &Air) -> BandGains {
             air.humidity_percent,
             101.325,
         )
-        .unwrap_or([0.0; 4]),
+        .unwrap_or([0.0; BANDS]),
     }
 }

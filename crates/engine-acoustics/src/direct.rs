@@ -100,7 +100,7 @@ pub fn direct_path(
 }
 
 /// Energy transmission factor along the segment `from -> to`.
-fn transmission_to(world: &AcousticWorld, from: Vec3, to: Vec3) -> [f32; BANDS] {
+pub(crate) fn transmission_to(world: &AcousticWorld, from: Vec3, to: Vec3) -> [f32; BANDS] {
     let Some(dir) = math::normalize(math::sub(to, from)) else {
         return [1.0; BANDS];
     };

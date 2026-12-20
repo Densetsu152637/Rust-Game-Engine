@@ -24,7 +24,9 @@ const T30_TOLERANCE: f32 = 0.005;
 const WINDOW_TOLERANCE_DB: f32 = 0.05;
 const MFP_TOLERANCE: f32 = 0.002;
 /// ISO 9613-1-like air absorption (amplitude nepers per metre) at 20 C, 50%.
-const AIR_NP_PER_M: [f32; BANDS] = [0.0002, 0.0007, 0.0025, 0.012];
+const AIR_NP_PER_M: [f32; BANDS] = [
+    0.000_1, 0.000_2, 0.000_4, 0.000_7, 0.001_2, 0.002_5, 0.005_5, 0.012,
+];
 
 fn options() -> GpuOptions {
     GpuOptions {
@@ -181,7 +183,7 @@ fn air_and_small_receiver_against_cpu(kind: BackendKind) {
     );
     println!("{kind:?} air loss in the late window: {loss:.3?} dB");
     assert!(
-        loss[3] < -1.0,
+        loss[BANDS - 1] < -1.0,
         "8 kHz air absorption has no effect: {loss:?}"
     );
 }

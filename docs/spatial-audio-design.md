@@ -19,7 +19,7 @@ callbacks/components/events; no claims of unverified features.
 
 | Topic | Decision |
 | --- | --- |
-| Acoustic world | Two-level triangle world (per-mesh BVH plus an instance level, mirroring BLAS/TLAS) with per-triangle acoustic materials in 4 bands (125/500/2k/8k Hz centres). Fed by render meshes, a 2D→3D proxy synthesizer and explicit acoustic volumes. New crate `engine-acoustics`. |
+| Acoustic world | Two-level triangle world (per-mesh BVH plus an instance level, mirroring BLAS/TLAS) with per-triangle acoustic materials in 8 octave bands (63 Hz to 8 kHz centres; 4 bands until the 2026-12 acoustics update, §11). Fed by render meshes, a 2D→3D proxy synthesizer and explicit acoustic volumes. New crate `engine-acoustics`. |
 | Modern CPU pipeline | Geometric-acoustics hybrid: volumetric BVH occlusion with per-band transmission, ISO 9613-1 air absorption, delay-line Doppler, ray-guided image-source early reflections (order 2), stochastic ray-traced energy histogram that is fitted to a per-band FDN late reverb (Schroeder/T30), with Sabine/Eyring analytic paths for explicit rooms. Binaural output via the analytic Brown–Duda spherical-head model (no dataset), or the existing equal-power stereo law. |
 | GPU ray tracing | The same stochastic energy tracer runs on the GPU. Tiers, in order: **hardware ray query** (wgpu 30 `EXPERIMENTAL_RAY_QUERY`, Vulkan) → **GPU compute BVH traversal** (GPU-accelerated, not hardware RT) → **CPU**. Output is per-band energy-time histograms, consumed as FDN parameters or, optionally, as synthesized impulse responses through uniform partitioned FFT convolution. New crate `engine-acoustics-gpu`. |
 | Ray-query verdict | **Usable in wgpu 30.0.1 on Vulkan, verified on this RTX 5080** by a probe that built a BLAS/TLAS and traced rays from a WGSL compute shader with exact hit results. It requires `unsafe { wgpu::ExperimentalFeatures::enabled() }`. DX12 does not expose it here, and Metal is untested. See §6.1. |
@@ -78,7 +78,7 @@ callbacks/components/events; no claims of unverified features.
 
 ### 4.2 Tradeoffs and revisit conditions
 
-- Geometric acoustics has no edge diffraction. Volumetric occlusion gives soft shadow edges but no sound around corners. Revisit (UTD/BTM edges or portal graphs) if occlusion over corridors is reported as wrong.
+- Edge diffraction is a knife-edge (Fresnel-Kirchhoff, ITU-R P.526) model over found mesh edges, up to two edges per direct path (§5.4.1). UTD and BTM were not chosen: UTD needs complex per-ray-pair coefficients and wedge angles and still needs care at shadow and reflection boundaries; BTM needs per-edge time integration that would exceed the per-update budget at 64 sources. The knife-edge model is continuous through the shadow boundary by construction and costs a few ray casts per edge. Revisit (UTD with wedge angles, or portal graphs) if behind-wedge levels or long corridors are reported as wrong.
 - The analytic HRTF is non-individualized: front/back confusion is likely and elevation cues are weak. Revisit with a measured SOFA dataset if the user permits the download.
 - Listener-centric late reverb (one FDN for all sources) is approximate for sources in another room. Per-pair "hero" convolution covers up to 4 important sources.
 - The mixer keeps its blocking control mutex (existing behaviour). Revisit with a lock-free command queue if underruns are measured.
@@ -87,8 +87,9 @@ callbacks/components/events; no claims of unverified features.
 
 ### 5.1 Data model (engine-acoustics, data-oriented)
 
-- **Bands:** `BANDS = 4` with centres 125, 500, 2000 and 8000 Hz and crossovers 250, 1000 and 4000 Hz (geometric means). These are defined once in `engine_audio::acoustic` and re-exported.
-- **Materials:** `AcousticMaterial { absorption: [f32; 4], scattering: f32, transmission: [f32; 4] }`. All values are energy coefficients in [0, 1], and each band must satisfy `transmission[b] ≤ absorption[b]` (transmitted energy is part of the non-reflected energy). Reflected energy is `1 − absorption`. Transmission applies to occluded direct paths only in v1. Presets live in a data table: `default, concrete, brick, plaster, wood, glass, metal, carpet, curtain, grass, water, absorber (α=1), reflector (α=0, tests)`. Each preset row cites its published source in code (implementer duty), and no preset ships without a citation.
+- **Bands:** `BANDS = 8`, the ISO 3382 octave bands with nominal centres 63, 125, 250, 500, 1000, 2000, 4000 and 8000 Hz and crossovers at the geometric means of adjacent centres (88.7, 176.8, 353.6, 707.1, 1414, 2828, 5657 Hz). They are defined once in `engine_audio::acoustic` (with `EXACT_MIDBANDS_HZ`, the base-ten midbands `1000 · 10^(3k/10)` used for ISO 9613-1) and re-exported; the band filter supports any power of two, the GPU tracer any multiple of four.
+- **Band migration:** values authored for the former four-band layout (125/500/2000/8000 Hz) are mapped by `engine_acoustics::bands`: each octave band takes the value interpolated linearly over log2(frequency) between the two nearest of the four, and the end value outside them (`[a, b, c, d] → [a, a, (a+b)/2, b, (b+c)/2, c, (c+d)/2, d]`). The rule is a convex combination, so ranges and `transmission ≤ absorption` are preserved. Material serde, scene components (`absorption`, `transmission`, `air.absorption_db_per_m`) and world documents accept either length; documents of version 1 are hash-checked over their stored values, migrated and resealed as version 2. Preset rows interpolate their cited 125/500/2000/4000 Hz values plus the 8 kHz rule. Explicit air absorption in dB/m migrates as a power law instead (linear in log(value) over log-frequency, the 63 Hz band extending the 125-500 Hz exponent clamped to [0, 2], zero ends falling back to linear), because the linear rule roughly doubles the ISO 9613-1 value at 4 kHz. Lists of any other length than 8 or 4 are rejected (the catalog schema states the rule in its description because it has no `oneOf`).
+- **Materials:** `AcousticMaterial { absorption: BandGains, scattering: f32, transmission: BandGains }`. All values are energy coefficients in [0, 1], and each band must satisfy `transmission[b] ≤ absorption[b]` (transmitted energy is part of the non-reflected energy). Reflected energy is `1 − absorption`. Transmission applies to occluded direct paths only in v1. Presets live in a data table: `default, concrete, brick, plaster, wood, glass, metal, carpet, curtain, grass, water, absorber (α=1), reflector (α=0, tests)`. Each preset row cites its published source in code (implementer duty), and no preset ships without a citation.
 - **Meshes:** `positions: Vec<[f32;3]>`, `triangles: Vec<[u32;3]>`, per-triangle `MaterialId(u16)`. Meshes are double-sided (rays never cull); normals face the incoming ray.
 - **Instances:** `(MeshId, 3×4 row-major affine, Mobility { Static, Dynamic }, mask: u8)`. Static instances never move after build. Dynamic instances update their transform each tick and trigger an instance-level refit (CPU) or a TLAS rebuild (GPU).
 - **BVH:** per mesh, a binned SAH build into a flat array of 32-byte nodes (layout frozen in §7.2), plus a top-level BVH over instance AABBs. Builds are deterministic: stable partitioning with ties broken by triangle index.
@@ -124,7 +125,8 @@ callbacks/components/events; no claims of unverified features.
 | Request | ≤ 256 sources submitted, ≤ 64 traced per update (ranked by `priority / distance`) |
 | Rays per job | CPU ≤ 65,536; GPU ≤ 1,048,576; bounces ≤ 256 |
 | Histogram | bin 0.5–10 ms (default 1 ms), length ≤ 4 s (default 2 s) |
-| Reflection taps / convolution voices | ≤ 16 per voice (default 8) / ≤ 4 |
+| Reflection taps / convolution voices | ≤ 64 per voice (default 8) / ≤ 4 |
+| Diffraction | ≤ 256 candidate edges queried per segment; 8 edges evaluated for the direct path and 4 per leg; detour 0.1–100 m (default 10) |
 | Events per tick | ≤ 32 acoustics events |
 
 Error codes are prefixed `acoustics.` (`world.invalid`, `world.limit`, `world.budget`, `material.invalid`, `proxy.invalid`, `request.invalid`, `backend.unavailable`, `backend.failed`, `backend.timeout`, `unimplemented`).
@@ -139,24 +141,25 @@ The propagation worker (§7.4) computes the direct path, early reflections and l
 - **Propagation delay and Doppler (mixer):** the mixer computes delay = distance · metres_per_unit / c from the per-tick positions it already receives through `configure`. It reads from a per-voice fractional delay line (cubic Hermite interpolation). The delay target is ramped linearly across each block, so constant velocity produces a constant Doppler shift, f' = f·c/(c − v_radial), for source and listener motion combined. `doppler` (0–4) scales the delay rate relative to its value at play time. The buffer capacity comes from `max_delay_s` (default 0.5 s, about 171 m) and is allocated when the voice is created on the control thread.
 - **Air absorption (mixer):** per band, gain = exp(−m_b · d_m), with m_b in Np/m from ISO 9613-1 (environment temperature and humidity at the band centres) or explicit dB/m values.
 - **Volumetric occlusion and transmission (worker):** cast `occlusion_rays` (default 16) from the listener to deterministic Fibonacci-sphere points on a sphere of radius `radius_m` around the source. The visible fraction is v. Blocked rays multiply the transmission of up to 4 crossed surfaces. The direct band gain is `v + (1 − v) · mean(T)`, as energy, and is applied as an amplitude after a square root.
+- **Edge diffraction (worker, CPU, `diffraction` default on):** the world build extracts diffraction edges per mesh (free edges of single-sided panels, and creases whose interior wedge angle is ≤ 165°, with vertices welded by position) into a per-mesh edge BVH. For the source → listener segment, edges whose detour (path-length excess over the straight path) is within `diffraction_max_detour_m` are found through the ellipsoid's bounding box. Each edge gives the Fresnel-Kirchhoff parameter `v = sqrt(4 δ / λ_b)` per band and the ITU-R P.526 knife-edge loss `J(v) = max(0, 6.9 + 20 log10(sqrt((v − 0.1)² + 1) + v − 0.1))` dB, at `+v` in the geometric shadow and `−v` in view, so low bands reach further into the shadow. An edge's energy `g = F² + (1 − F²) T_e` is weighted by a raised-cosine detour window, a soft rank weight (each segment evaluates 8, or 4 per leg, nearest edges; a candidate's rank is the reach-and-window mass of the candidates before it, near-equal detours counting partly, so an edge leaving the set fades out), the reach of its detour point (1 when the shortest path over the edge's line crosses the segment, falling to 0 one edge length past an end, so each facet of a polygonal rim does not count) and the energy of its two legs, evaluated by the same rule one level down (paths around up to two edges, e.g. both corners of a pillar). Blocked: `E = max(T_los, max_e w g L)`; clear: `E = min_e (1 − w (1 − f))` with `f = g L + (1 − L) r`, `r` rising from 0 at grazing to 1 at `g = 1`. Both formulas give `0.25 + 0.75 T` (−6 dB) for the grazing edge at the boundary, which makes the gain continuous across every line-of-sight boundary of up to two edges (tested on a screen and a pillar, steps ≤ 0.005 per 0.75 mm of listener motion). For the direct path the two formulas are blended by the volumetric visible fraction `v` of the source sphere, `E = v E_clear + (1 − v) E_blocked` with the mean transmission of the blocked occlusion rays as `T_los`: without edges this is exactly the volumetric `v + (1 − v) T`, so smooth occluders keep their soft shadow (a 32-facet round pillar: energy steps ≤ 0.009 per 2 mm at 1024 occlusion rays, the ray quantisation itself). Legs are traced hard at the last level, so a path needing a third edge (over the cap of a short round pillar) leaves a residual step of about 0.04 in energy at 63 Hz. Limits: the wedge angle is ignored (thin-screen loss, a few dB too much behind wide wedges), no vertex diffraction, reflections do not diffract, smooth curved occluders have no edges. Cost (release, this machine): 2.0 µs per source behind the screen and 10.3 µs behind the pillar (two-edge paths), including the 16 occlusion rays (`diffraction_cost_per_source` probe).
 - **Spatializer (mixer):**
   - `StereoPan` (default for speakers) is the existing equal-power law.
   - `Binaural` is the Brown & Duda (1998) structural model with no dataset. ITD follows Woodworth, Δt = (a/c)(θ + sin θ), with a = 0.0875 m and implemented as fractional per-ear delays. Head shadow is a one-pole/one-zero filter per ear with α(θ) = (1 + α_min/2) + (1 − α_min/2)·cos(θ/θ_min · 180°), α_min = 0.1, θ_min = 150°. An optional elevation cue uses Brown–Duda pinna echoes (`pinna_echoes`, default on).
 
 #### 5.4.2 Band filtering
 
-`BandFilter` applies four band gains. Its contract is ±1 dB of the requested gain at the band centres and ±0.5 dB flat sum at unity, measured on rendered noise. The implementation is free; an LR4 crossover tree or a shelf/peak cascade are both acceptable. It is reused for occlusion, air absorption and reflections.
+`BandFilter` applies `BANDS` band gains. Its contract is ±1 dB of the requested gain at the band centres and ±0.5 dB flat sum at unity, measured on rendered noise. It is a binary LR4 crossover tree whose stage width doubles per level; each half takes the allpasses of the crossovers inside its sibling once (38 lane-sections per sample for 8 bands), so all band outputs share one phase and a precomputed inverse weight matrix makes the centre gains exact. Sections below 120 Hz run as trapezoidal state-variable filters (a direct-form f32 biquad at 88 Hz loses about 0.1 % of DC gain), the rest as TDF-II biquads. A voice splits its input once per block and mixes the direct path and its reflection groups from the same split; the FDN filters each line in blocks of up to the shortest line length.
 
 #### 5.4.3 Early reflections: ray-guided image sources (worker)
 
-1. Cast `er_rays` (default 256) specularly from the source. Record the plane clusters hit within `reflection_order` (default 2; ≤ 3 on CPU) bounces. Keep at most 64 planes.
-2. Enumerate plane sequences up to that order without consecutive repeats. Build exact image sources and validate each path by segment raycasts: each reflection point must hit the expected cluster, and the final segment must be unobstructed.
+1. Cast `er_rays` (default 256) specularly from the source. Record the plane clusters hit within `reflection_order` (default 2; ≤ 3 on CPU) bounces, and the third-order cluster sequences the rays traversed. Keep at most 64 planes.
+2. Enumerate plane sequences without consecutive repeats: every sequence up to order 2, and at order 3 only the ray-traversed continuations (ray-guided; at most `er_rays` candidates instead of 64³). Build exact image sources and validate each path by segment raycasts: each reflection point must hit the expected cluster, and the final segment must be unobstructed.
 3. Each path's gain per band is Π(1 − α)(1 − s) per reflection × 1/length (amplitude). Output the delay relative to the direct path and the listener-frame arrival direction.
 4. Keep the `max_reflections` strongest paths (default 8). Sort deterministically by (delay, plane sequence).
 
 For a shoebox this method yields exactly 4n² + 2 image sources of order n (6 for n = 1 and 18 for n = 2), which becomes a test.
 
-The mixer renders each tap from the voice delay line at its delay, panned or ITD-spatialized individually. The summed early reflections pass through one `BandFilter` with energy-weighted mean band gains, a documented approximation.
+The mixer renders each tap from a reflection-group delay line at its delay (exactly `delay_s` after the direct sound), panned or ITD-spatialized individually. Taps are ranked by spectral tilt (high-band over low-band energy) and split into two groups of equal count; each group's line carries the voice's band split mixed with that group's energy-weighted mean band gains, so dull and bright reflections keep their colour at the cost of one gain mix and one delay line. Binaural taps sum their head-shadow numerators per ear and run the shared head-shadow pole once (the pole depends only on the head radius), which halves the per-tap cost. Comb filtering between the direct sound and a tap is verified offline: notches at `(2k + 1) / (2Δt)` within half an FFT bin, and a gliding tap moves them smoothly with no step above the signal's own slope and no energy above 2 kHz from a 300 Hz tone above −80 dB (`tests/acoustic_comb.rs`).
 
 #### 5.4.4 Late field: stochastic ray tracing (the energy model shared by CPU and GPU)
 
@@ -264,11 +267,12 @@ engine-project does not depend on wgpu. The host injects GPU backends as `Box<dy
 `engine_audio::acoustic` (new module `crates/engine-audio/src/acoustic.rs`):
 
 ```rust
-pub const BANDS: usize = 4;
-pub const BAND_CENTERS_HZ: [f32; BANDS] = [125.0, 500.0, 2000.0, 8000.0];
-pub const BAND_EDGES_HZ: [f32; BANDS - 1] = [250.0, 1000.0, 4000.0];
+pub const BANDS: usize = 8;
+pub const BAND_CENTERS_HZ: [f32; BANDS] = [63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0];
+pub const EXACT_MIDBANDS_HZ: [f64; BANDS] = [/* 1000 · 10^(3k/10), k = -4..=3 */];
+pub const BAND_EDGES_HZ: [f32; BANDS - 1] = [88.7412, 176.7767, 353.5534, 707.1068, 1414.2136, 2828.4272, 5656.854];
 pub type BandGains = [f32; BANDS];
-pub const MAX_REFLECTION_TAPS: usize = 16;
+pub const MAX_REFLECTION_TAPS: usize = 64;
 pub const MAX_ACOUSTIC_VOICES: usize = 256;
 pub const MAX_CONVOLUTION_VOICES: usize = 4;
 pub const CONVOLUTION_BLOCK: usize = 256;
@@ -581,7 +585,7 @@ Reference numbers: shoebox 10×6×8 m, V = 480 m³, S = 376 m², 4V/S = 5.106 m.
 | 20 | GPU and render coexistence (C, then root) | With the desktop renderer active and the GPU tracer at defaults, the 95th-percentile frame time increases by ≤ 1 ms (measured, recorded). |
 | 21 | ECS integration (D) | Authored components hydrate and validate. A second `AcousticEnvironment` is rejected. Moving a dynamic occluder emits `acoustics.occlusion_changed` once per crossing (hysteresis). Entity removal removes its geometry. `RuntimeSnapshot.acoustics` is populated and bounded. A headless run is deterministic. |
 | 22 | MCP (D, late) | `acoustics_inspect` gives counts on fixture projects. Two identical `acoustics_query` calls return identical JSON. `acoustics_bake` writes a new file, refuses overwrite, rejects traversal and protected paths, and the result loads as an `"acoustics"` asset. `component_set` rejects out-of-range absorption and transmission > absorption. Tool listings and access levels are updated. |
-| 23 | DSP cost (A, measured) | 32 binaural acoustic voices with 8 taps each, plus the FDN, at 48 kHz release build render 1 s of audio in ≤ 150 ms on this machine (recorded). |
+| 23 | DSP cost (A, measured) | 32 binaural acoustic voices with 8 taps each, plus the FDN, at 48 kHz release build render 1 s of audio in ≤ 150 ms on this machine (recorded), and so do 8 hero voices with the full 64 taps each. Measured 2026-12 with 8 bands (best of 3, static / moving sources): 32 × 8 taps 110 / 131 ms (4-band baseline at the same time 105 / 124 ms); 8 × 64 taps 66 / 96 ms. Per tap for 32 voices: 0 taps 89 / 95, 16 taps 125 / 163, 32 taps 160 / 226, 64 taps 224 / 351 ms (about 2 ms static, 4 ms moving per tap; `tap_cost_probe`). |
 
 Gates: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, plus the ignored hardware tests on the RTX 5080. Untested platforms (Linux Vulkan ray query, macOS) stay explicitly unverified in docs and status.
 
@@ -623,7 +627,7 @@ Each stream documents its crate in that crate's `README.md` from the final code.
 - Parity with commercial middleware (Steam Audio, Wwise Reflect, Project Acoustics, Dolby, and so on).
 - Wave-based simulation.
 - Measured or dataset HRTFs, which are deferred unless the user permits a download.
-- Edge diffraction (UTD/BTM) and portal or pathfinding propagation.
+- UTD/BTM edge diffraction (a knife-edge model over found edges is implemented, §5.4.1) and portal or pathfinding propagation.
 - Ambisonics and multichannel speaker layouts.
 - DX12 and Metal hardware ray query.
 - Skinned or deforming acoustic geometry.
@@ -659,6 +663,8 @@ What the integration added or corrected relative to the design above (all root-a
 **Conventions shared with stream A.** Listener-frame directions are unit vectors from the listener toward the apparent source (+X right, +Y up, −Z forward). Tap gains are absolute amplitudes that already include 1/length, and `direct` multiplies the mixer's distance law. Every publish lists every acoustic voice (a missing one reverts to neutral) and re-supplies its kernels. Acoustics apply only to voices with `spatial.enabled`; a voice with acoustics disabled keeps the legacy bit-identical path. The default renderer is binaural.
 
 **MCP and tooling.** `acoustics_inspect`, `acoustics_query` and `acoustics_bake` live in `engine-mcp` over `engine_project::acoustics::{inspect_scene, query_scene, bake_scene}`; the `acoustics` telemetry object is part of `project_run_headless` and `render_screenshot`. `engine-desktop` supplies `gpu_backends()` through `Runtime::set_acoustics` and exposes `--acoustics-backend auto|ray_query|compute|cpu`. The runtime does not yet build its world from `geometry.asset`; a baked document is validated and loadable by native code and tools.
+
+**Acoustics update (2026-12, branch `feat/acoustics-cathedral`).** Eight octave bands (§5.1, §5.4.2) with four-band migration; edge diffraction of the direct path around up to two edges (§5.4.1); `MAX_REFLECTION_TAPS` 64 (default 8) with taps rendered exactly `delay_s` after the direct sound (they were one sample early), gliding to new delays at a constant rate over `PARAM_RAMP_FRAMES` (stepping once per update left zipper sidebands about −70 dB below a 300 Hz tone, now below −120 dB), two spectral reflection groups per voice and a shared per-ear head-shadow pole; ray-guided third-order image sources (all 38 third-order shoebox images from 256 rays in 0.2 ms); `PropagationSettings.diffraction` and `diffraction_max_detour_m` with matching `quality` fields; `AcousticWorldDocument` version 2. The default `reflection_order` stays 2; order 3 is now cheap enough per source to use for a few hero sources.
 
 **Known limitations.**
 - The default CPU budget does not fit 4,096 rays × 64 bounces in 4 ms on a few threads; the threaded service halves the ray count until the update fits and recovers by ×1.25.

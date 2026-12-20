@@ -129,6 +129,9 @@ the ordinary `cargo test`, so a shader error fails on any machine.
   visits or a stack overflow terminates the ray and counts it in `aborted`.
 - **RNG and sampling:** identical to `engine_acoustics::rng` (PCG hash,
   `ray_state(seed, ray)`, two draws for emission, exactly three per reflection).
+- **Bands:** per-band values (energy, air, reflectance, transmission) are
+  `array<vec4<f32>, BAND_VECS>` with `BAND_VECS = BANDS / 4`, prepended to the
+  shader source from `engine_acoustics::BANDS` (8 octave bands: two vec4s).
 - **Energy model:** `common.wgsl` mirrors `engine_acoustics::trace_cpu` step for step
   (section 5.4.4): relative energy 1 per band, `e *= exp(-2 m t) * reflect` per hit
   (air coefficients are amplitude nepers per metre), diffuse with probability
