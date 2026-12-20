@@ -133,6 +133,7 @@ Each goal is true or false; the named check decides it.
 | macos-signing | blocked (no Apple Developer ID account or signing secrets) | platform-closeout | user (account), then unassigned | `.github/workflows/release.yml`, `crates/engine-tooling/src/packaging/macos.rs`, `docs/desktop-packaging.md`, `docs/steam.md` |
 | hw-verification | pending | pending-gate, steam-input-workshop | user (devices), root records | `docs/hardware-verification.md` (new) |
 | editor-open-project | pending | std-desktop-tooling, std-project-split | unassigned (optional) | `crates/engine-editor/src/portable/`, `crates/engine-editor/src/lib.rs`, `crates/engine-editor/Cargo.toml`, `crates/engine-tooling/src/cli/editor.rs`, the user-data accessor in the project crate (`persistence`), `Cargo.toml` `[workspace.dependencies]` (`rfd`), `docs/editor.md`, `docs/portable-editor.md`, `docs/commands.md` |
+| thread-affinity | in progress | pending-gate | Claude root (implementer leaf) | new crate `crates/engine-cpu/` (topology, pinning, pool setup), `Cargo.toml` (members, `[workspace.dependencies]`), the task-pool start-up call in `crates/engine-desktop/src/runner*` and `crates/engine-project/src/runtime/`, the threads setting in the project schema and runtime settings, `docs/threading.md` (new), `docs/coding-standards.md` (unsafe crate list, if a new FFI crate is needed) |
 | video-sprite-streams | pending | platform-services, std-project-split, std-render, std-audio | unassigned (coarse) | area: project video adapter, 2D sprite extraction, `crates/engine-video`, `docs/video.md` |
 | dlss-completion | pending | render-round2, std-render, std-desktop-tooling, std-network-platform | unassigned (coarse) | area: `crates/engine-dlss`, `crates/engine-desktop/src/renderer/`, `crates/engine-render-rt` |
 | dlss5-neural | blocked (no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24) | dlss-completion | user (access) | area: `crates/engine-dlss` |
@@ -865,6 +866,45 @@ test is refactored with the crate.
 - Acceptance checks: goal 5; each check above has one row. The roadmap links it; feature docs and
   `docs/README.md` are not edited by this node.
 
+## Node thread-affinity: CPU core binding for the engine's thread pools
+
+- Objective: the ECS compute pool and the async-compute and IO pools can be bound to
+  chosen physical cores, as a project setting and a player-facing runtime setting
+  (applied at start-up; a change needs a restart). Modes:
+  - `all` (default): every logical core, no pinning (today's behaviour);
+  - `count(n)`: n worker threads, each pinned to a distinct logical core picked at
+    random from the allowed set (seed logged);
+  - `performance`: only performance cores;
+  - `efficiency`: only efficiency cores;
+  - `physical`: one thread per physical core, pinned to one logical sibling
+    (simultaneous multithreading siblings left free).
+- Design: a new crate `engine-cpu` detects the topology (logical to physical core map,
+  core class P/E, processor groups beyond 64 logical cores on Windows) and pins the
+  current thread. Prefer a vetted dependency that passes `cargo deny`; if none gives
+  the core class safely, `engine-cpu` becomes a sixth audited FFI crate under the
+  coding-standards unsafe procedure (Windows `GetLogicalProcessorInformationEx`
+  efficiency class and `SetThreadGroupAffinity`; Linux sysfs `cpu_core`/`cpu_atom`
+  or `cpufreq` capacity and `sched_setaffinity`). The pools are built before the
+  first tick with `bevy_tasks` `TaskPoolBuilder::on_thread_spawn`, so `engine-core`
+  is not touched. Fallbacks are explicit and logged: a CPU with one core class makes
+  `performance` equal `all` and `efficiency` fall back to `all`; macOS has no hard
+  affinity, so pinning is skipped with a warning and only the thread count and
+  quality-of-service class apply; `count(n)` above the allowed set clamps.
+- Edge notes: `pending-gate` supplies the runtime and settings it hooks into.
+  Recorded exception to refactors-first: the user asked for this directly on
+  2026-12-20; it writes no file a running node owns (`engine-core` stays with
+  `std-errors-core`), and `std-project-split` and `std-desktop-tooling` rebase on it.
+- Acceptance checks: `cargo test -p engine-cpu` covers mode resolution on recorded
+  topologies (hybrid 8P+16E with SMT on P only, homogeneous SMT, no SMT, more than 64
+  logical cores, single core) without touching the host; an ignored host test pins a
+  thread per mode and reads the affinity back (Windows and Linux); the runner builds
+  the pools from the setting (a test asserts the thread count per mode on a recorded
+  topology); `docs/threading.md` documents modes, fallbacks and the restart rule;
+  workspace clippy `-D warnings`, fmt-check and `cargo deny --locked check` pass.
+- Handoff notes: dedicated threads (audio, decode workers, acoustics service, ML
+  runtime) keep their own threads; `engine-cpu` exposes `pin_current_thread` so a
+  later node can bind them. Measure before recommending a default other than `all`.
+
 ## Node editor-open-project: editor "Open Project" launcher (optional)
 
 - Objective: `engine editor` with no argument opens a launcher instead of a usage
@@ -971,6 +1011,7 @@ Derived from the node table; the table wins on any difference.
 
 ```mermaid
 graph TD
+  pending-gate --> thread-affinity
   expansion-baseline --> advanced-engine
   advanced-engine --> parity-wave
   expansion-baseline --> world-suite
@@ -1048,7 +1089,7 @@ graph TD
   classDef active fill:#fff3cd,stroke:#b8860b
   classDef blocked fill:#f8d7da,stroke:#b71c1c
   class standards-batch-0,expansion-baseline,advanced-engine,parity-wave,world-suite,ai-gameplay-scripting,audio-anim-editor,platform-services,render-round2,pending-gate,engine-facade,ci-all-platforms,platform-runtime,packaging-release,steam-core,steam-net-lobbies,steam-input-workshop,steam-packaging,runtime-perf done
-  class acoustics-cathedral active
+  class acoustics-cathedral,thread-affinity active
   class macos-signing,dlss5-neural blocked
 ```
 
