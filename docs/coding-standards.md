@@ -22,8 +22,9 @@ batches, crate by crate.
   `clippy::missing_panics_doc`, `clippy::unwrap_used`, `clippy::expect_used`,
   `clippy::must_use_candidate`, `clippy::too_many_lines`,
   `clippy::undocumented_unsafe_blocks`) are switched on crate by crate as each crate
-  is brought up to them. They are not set workspace-wide yet, because `-D warnings`
-  would fail CI on the existing backlog.
+  is brought up to them, by the [per-crate standards procedure](#per-crate-standards-procedure).
+  They are not set workspace-wide yet, because `-D warnings` would fail CI on the
+  existing backlog.
 
 ## Size and shape
 
@@ -101,8 +102,107 @@ lines. A large `match` dispatch is a review trigger even under these limits.
 - Every public item has a `///` doc comment; fallible functions document `# Errors`,
   and functions that can panic document `# Panics`.
 - Add `#[must_use]` to results and builders that callers must not drop, and
-  `#[non_exhaustive]` to public enums that may grow.
+  `#[non_exhaustive]` to public enums that may grow. Put `#[must_use]` either on a type
+  or on the functions returning it, never both (`clippy::double_must_use`).
 - Wrap domain values in newtypes instead of passing bare primitives.
+
+## Per-crate standards procedure
+
+Each `std-*` node of `docs/plans/engine-roadmap.md` brings its crates up to this
+document with the six steps below, one crate at a time in dependency order (a crate
+after the crates it depends on), one commit per crate. Every step ends in a check that
+either passes or fails; a crate is done when all six pass, together with
+`cargo test -p <crate> --locked` and `bash scripts/ci/fmt-check.sh`. Record per-crate
+status in the node's outcome in the roadmap, not here.
+
+1. **Errors.** Replace `anyhow` in the crate's public API and internals with a
+   `thiserror` enum, or with `engine_core::Error` where the crate only forwards
+   failures, and drop `anyhow` from `[dependencies]`. Code that returns
+   `engine_core::Result` compiles under both aliases (see
+   [Errors and panics](#errors-and-panics)): `?`, `engine_core::Context`,
+   `Err(Error::msg(..))?`, and `.map_err(IntoStdError::into_std).context(..)` to add
+   context to another call's `engine_core::Result`. The rule covers the whole crate
+   directory: `src`, tests, benches, examples, READMEs, and game-source string fixtures
+   compiled at run time.
+   Check: `cargo tree -e normal -i anyhow -p <crate> --depth 1 --locked` does not list
+   the crate; `rg -n "anyhow" crates/<crate>/src` prints nothing (a crate allowed to
+   keep `anyhow`, such as `engine-tooling`, shows only its own dependency, never the
+   `engine_core::anyhow` re-export); `bash scripts/ci/check-anyhow-reexport.sh
+   crates/<crate>` passes; and once step 6 marks the crate,
+   `bash scripts/ci/check-typed-result.sh` passes. `engine-core` and `engine` skip this
+   step until `std-errors-contract`, which removes the expand bridge.
+2. **Docs.** Every public item has a doc comment; fallible functions have `# Errors`
+   and panicking functions `# Panics`. Entry types (such as `EngineApp`) have a runnable
+   doctest. Clippy flags only panics it can see in the function body: document by hand
+   the panics of calls such as bevy's `World::resource` (which panics when the resource
+   was removed) and of functions that forward to a panicking one. A doctest that uses
+   `engine_core::Result` wraps its body in a hidden
+   `# fn main() -> engine_core::Result<()> {` ... `# Ok(())` `# }`, which compiles
+   under both aliases; never end it with `Ok::<(), engine_core::anyhow::Error>(())`.
+   Check: step 6's clippy and `cargo test --doc -p <crate> --locked`.
+3. **Panics.** No `unwrap` or `expect` outside tests unless the invariant is
+   documented on the same line. Prefer a rewrite that cannot panic: index a fixed-size
+   per-variant array by a `const fn index(self) -> usize` with an exhaustive `match`
+   (as `engine_core::Stage` does) instead of looking variants up in a map or array with
+   `expect`. Where an invariant remains, write
+   `#[allow(clippy::expect_used)] // Invariant: <why it holds>.` on the line above the
+   statement, short enough that rustfmt keeps the comment on that line (it moves a
+   trailing comment off an over-long line, and wraps an `allow(.., reason = "..")`
+   over several lines). Check: step 6.
+4. **Types.** `#[must_use]` on builders, handles, iterators and constructors whose
+   result must not be dropped; `#[non_exhaustive]` on public enums that may grow (a
+   breaking change, approved for v0.2.0); an options struct instead of more than six
+   parameters or bool flags. `#[must_use]` goes on a type or on the functions returning
+   it, not both: a `#[must_use]` builder type whose `Self`-returning methods are also
+   `#[must_use]` fails `clippy::double_must_use`. Do not add `#[must_use]` to
+   `&mut Self` chaining methods that callers routinely call as statements.
+   Check: `rg -n "allow\(clippy::too_many_arguments\)" crates/<crate>` prints nothing.
+5. **Size.** No non-test file over 800 lines and no function over 100 (see
+   [Size and shape](#size-and-shape)). Check:
+   `find crates/<crate>/src -name '*.rs' | xargs wc -l | awk '$1 > 800 && $2 != "total"'`
+   prints nothing, and step 6 passes with `clippy::too_many_lines`.
+6. **Lints.** Add to the crate root, after the `//!` crate docs:
+
+   ```rust
+   #![deny(
+       missing_docs,
+       clippy::missing_errors_doc,
+       clippy::missing_panics_doc,
+       clippy::unwrap_used,
+       clippy::expect_used,
+       clippy::too_many_lines
+   )]
+   #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+   ```
+
+   These are crate-root attributes because a crate with `[lints] workspace = true`
+   cannot add its own lint table. Check:
+   `cargo clippy -p <crate> --all-targets --all-features --locked -- -D warnings` and
+   `rg -U -q 'deny\(\s*missing_docs' crates/<crate>/src/lib.rs` (multiline, because
+   rustfmt puts each lint on its own line).
+
+Lessons from the first batch (`std-foundations`):
+
+- The crate-root `#![deny(..)]` reaches only the library and its `#[cfg(test)]`
+  modules. Integration tests, benches and examples are separate crates, so neither the
+  denies nor the `cfg_attr(test, ..)` allowance apply there; the step 1 rule for those
+  files is enforced by `check-anyhow-reexport.sh`, not by lints.
+- The step 6 deny line is also the migration marker of
+  `scripts/ci/check-typed-result.sh`: once it is present, the gate runs
+  `cargo check -p <crate> --lib` with `RUSTFLAGS="--cfg engine_typed_result"`, which
+  compiles the crate's whole dependency tree under the typed alias. A marked crate
+  therefore fails the gate if any engine crate it depends on, migrated or not, does not
+  compile under both aliases. Run
+  `RUSTFLAGS="-D warnings" bash scripts/ci/check-typed-result.sh` right after adding
+  the marker. If it fails only in crates another `std-*` node owns, leave the marker
+  out of this crate, finish the other steps, and record the crate as blocked on the
+  failing crates; never patch another node's crates to get through.
+- Doctests are not built with `RUSTFLAGS`. To check a doctest under the typed alias,
+  run `cargo test --doc -p <crate> --locked` with both
+  `RUSTFLAGS="--cfg engine_typed_result"` and
+  `RUSTDOCFLAGS="--cfg engine_typed_result"`, in a separate target directory.
+- `#[non_exhaustive]` on an enum does not affect matches inside its own crate, so
+  internal exhaustive matches (such as `Stage::index`) keep catching new variants.
 
 ## Unsafe code
 
