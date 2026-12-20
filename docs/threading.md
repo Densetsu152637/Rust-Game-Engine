@@ -319,3 +319,43 @@ on its rules: in most game phases it switched to paced and parked 9 compute work
 phases ranged 0.09-0.78 (the off-threshold is 0.05); it returned to throughput in every
 compute phase; and it reached paced-deep (17 parked) once, at utilization 0.78. A clean
 cross-label comparison on an idle machine remains open.
+
+### Rerun with the x86-64-v3 baseline (2026-12-21)
+
+`frame_bench` rerun on the branch that made x86-64-v3 the shipping baseline
+(`-C target-cpu=x86-64-v3` from `.cargo/config.toml`; see
+[Platforms](platforms.md#cpu-requirement-x86-64-v3)), with adaptive `auto`:
+
+```text
+ENGINE_CPU_BENCH_FRAMES=2000 ENGINE_CPU_BENCH_SCENES=compute,game \
+  cargo test --release -p engine-cpu --test frame_bench -- --ignored --nocapture bench_modes
+```
+
+i7-13700KF 8P+8E, 24 logical CPUs, Windows 11, release build, 2,000 timed frames per
+scene, 3 repetitions, calibration 4,736 work units per ms. An exclusive CPU, RAM and disk
+lease was held, but processes outside the lease (another session's local model on the
+GPU, and work started before the lease) kept loading the machine, so treat the spreads,
+not single figures, as the result. Median (min..max) over the repetitions:
+
+| Scene | Mode | Compute threads | Mean ms | 1% low ms | 0.1% low ms | Missed audio deadlines | Background tasks |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| compute | `auto` | 24 | 6.27 (6.06..6.47) | 9.34 (8.10..12.52) | 11.38 (9.33..19.03) | - | - |
+| compute | `all` | default | 6.86 (6.30..6.88) | 11.72 (11.30..13.04) | 15.91 (15.41..18.20) | - | - |
+| compute | `performance` | 16 | 7.60 (7.38..7.75) | 10.78 (9.78..13.66) | 11.98 (11.97..16.79) | - | - |
+| compute | `efficiency` | 8 | 24.13 (23.71..24.20) | 34.16 (34.09..35.47) | 41.12 (40.53..41.48) | - | - |
+| compute | `physical` | 16 | 11.78 (11.74..15.38) | 48.30 (46.87..51.14) | 76.84 (66.58..85.32) | - | - |
+| compute | `count(4)` | 4 | 28.94 (27.26..30.47) | 62.73 (56.85..115.46) | 128.22 (90.51..158.48) | - | - |
+| game | `auto` | 24 | 4.99 (4.92..5.16) | 9.07 (9.03..9.12) | 13.46 (13.10..14.02) | 17 (10..28) | 32.8k (31.2k..36.8k) |
+| game | `all` | default | 4.92 (4.79..5.78) | 8.09 (7.74..14.74) | 10.50 (9.27..19.60) | 10 (5..54) | 32.9k (31.2k..40.6k) |
+| game | `performance` | 16 | 5.63 (5.58..8.18) | 13.37 (9.37..16.00) | 19.61 (12.67..22.21) | 78 (19..601) | 35.9k (33.7k..57.9k) |
+| game | `efficiency` | 8 | 20.37 (19.91..22.36) | 75.65 (52.26..79.13) | 92.56 (67.38..99.15) | 2 (1..7) | 63.3k (62.0k..70.3k) |
+| game | `physical` | 16 | 11.27 (11.06..11.89) | 49.99 (48.74..60.35) | 99.26 (96.62..153.40) | 0 (0..1) | 95.2k (91.1k..95.8k) |
+| game | `count(4)` | 4 | 44.86 (40.41..46.09) | 222.25 (188.67..301.60) | 305.81 (230.63..428.15) | 1 (0..3) | 152.8k (152.5k..162.7k) |
+
+`auto` and `all` stay within each other's spread on mean frame time in both scenes;
+`auto`'s compute 1% low was lower in every repetition. No non-baseline (SSE2,
+`target-cpu=x86-64`) `frame_bench` table is recorded in this repository: the
+2026-12-20 table above measured the earlier static split, not adaptive `auto`, so the
+two tables do not isolate the effect of the baseline. A same-machine pair (this command
+once with `RUSTFLAGS=` for SSE2 and once with the baseline, on an idle machine) remains
+open.
