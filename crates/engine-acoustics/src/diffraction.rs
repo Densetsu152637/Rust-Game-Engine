@@ -38,12 +38,28 @@
 //! The direct path is the segment source -> listener with two levels, so a path
 //! may bend around two edges (both sides of a pillar, a door jamb then a
 //! corner). It is not chosen by its own hard shadow test: both formulas are
-//! blended by the volumetric visible fraction `v` of the source sphere (from
-//! [`crate::direct::direct_path`]), `E = v E_clear + (1 - v) E_blocked`, with
-//! `T_ab` the mean transmission of the blocked occlusion rays. Without edges
-//! this is exactly the volumetric result `v + (1 - v) T`, so smooth occluders
-//! (round pillars) keep their soft shadow, and with edges the result is as
-//! smooth as `v`. Amplitude gains are the square roots of the energies.
+//! blended by a visible fraction `v` of the source sphere,
+//! `E = v E_clear + (1 - v) E_blocked`, with `T_ab` the mean transmission of
+//! the blocked occlusion rays of [`crate::direct::direct_path`].
+//!
+//! The rays' counted fraction `v_r` moves in steps of one ray, so near an
+//! edge `v` comes from the geometry instead. Each edge's shadow plane runs
+//! through the listener and the edge; at signed distance `x` (in source
+//! radii) from the source centre it leaves the disc coverage
+//! `c(x) = 1 - (acos x - x sqrt(1 - x^2)) / pi` of the source on its lit side
+//! (0 at `x <= -1`, 1/2 at 0, 1 at `x >= 1`). The geometric fraction is
+//! `v_g = prod_e (1 - k_e min(1, 3 - |x_e|)^+ (1 - c(x_e)))`, where the
+//! clarity `k_e` is the edge's term weight times how clearly it is a
+//! silhouette seen from the listener (fading out as a face turns edge-on to
+//! the plane or the listener moves between its faces), and the blend uses
+//! `v = v_r + W (v_g - v_r)` with `W = max_e k_e min(1, 2 - |x_e|)^+`. While a
+//! clear silhouette's plane cuts the source sphere (`|x| < 1`) `v` is the
+//! continuous coverage; between one and two radii the coverage is already 0
+//! or 1 and agrees with the rays while `W` fades out; past three radii an
+//! edge has no effect. A point source (radius 0) uses `v_r` alone (hard).
+//! Without edges this is exactly the volumetric result `v + (1 - v) T`, so
+//! smooth occluders (round pillars) keep their sampled soft shadow.
+//! Amplitude gains are the square roots of the energies.
 //!
 //! Each segment evaluates its candidates shortest detour first within a
 //! budget ([`MAX_DIFFRACTION_TESTS`]). The budget is soft: a candidate's rank
@@ -62,8 +78,13 @@
 //! share a material. The same holds for each leg, so a second edge entering or
 //! leaving a leg's shadow is continuous too, and the window, reach and rank
 //! weight make edges enter and leave the evaluated set at zero weight. For
-//! the direct path the blend by `v` replaces the hard switch; a point source
-//! (radius 0) has a hard `v` and relies on the argument above. Legs are still
+//! the direct path the blend by `v` replaces the hard switch, and across a
+//! box edge `v` is the geometric coverage, so with the default source radius
+//! (0.25 m) a sweep past a screen or square pillar changes by at most about
+//! 0.07 dB per millimetre in any band; the steps of `v_r` (1/16 with the
+//! default 16 rays) only reach the gain where no edge's plane is near. A
+//! point source (radius 0) has a hard `v` and relies on the argument above
+//! (about 0.005 in amplitude at grazing). Legs are still
 //! traced hard, so a further edge entering a leg of a two-edge path while
 //! that path has weight steps (a path needing three edges, such as over the
 //! cap of a short round pillar: about 0.04 in energy at 63 Hz).
@@ -321,6 +342,9 @@ struct EdgeTerm {
     weight: f32,
     transmission: BandGains,
     legs: BandGains,
+    /// Detour point and world-space edge, for the edge's shadow plane.
+    point: Vec3,
+    edge: Edge,
 }
 
 /// Width of the soft rank: candidates whose detours differ by more than this
@@ -420,6 +444,8 @@ fn edge_terms(
                 weight,
                 transmission: c.edge.transmission,
                 legs,
+                point: c.point,
+                edge: c.edge,
             });
         }
     }
@@ -473,19 +499,80 @@ fn segment_energy(
     }
 }
 
-/// Replaces the direct gains of `direct` (from [`crate::direct::direct_path`])
-/// with the diffraction model of the module documentation (paths around up
-/// to two edges), blended by the volumetric visible fraction `v`: `E = v
-/// E_clear + (1 - v) E_shadow`, where the shadow side's base is the mean
-/// transmission of the blocked occlusion rays. Without edges this is exactly
-/// the volumetric result, so smooth occluders keep their soft shadow; with a
-/// source radius the blend is as smooth as the visible fraction. The visible
-/// fraction, distance and direction are kept.
+/// Visible fraction of a disc cut by a straight line at signed distance `x`
+/// radii from its centre (positive: the centre is on the visible side).
+fn disc_coverage(x: f32) -> f32 {
+    let x = x.clamp(-1.0, 1.0);
+    1.0 - (x.acos() - x * (1.0 - x * x).sqrt()) / std::f32::consts::PI
+}
+
+/// Projections below this (sine of the angle between a face and the shadow
+/// plane) fade an edge out of the geometric visible fraction.
+const SILHOUETTE_FADE: f32 = 0.1;
+
+/// Continuous visible fraction of the source sphere from the edges' shadow
+/// planes, and its weight. Each edge contributes the disc coverage of the lit
+/// side of its shadow plane (through the listener and the edge) at the
+/// plane's distance `x` from the source (in radii), weighted by its term
+/// weight and by how clearly it is a silhouette seen from the listener
+/// (together its clarity), and by `clamp(3 - |x|, 0, 1)`. The fractions
+/// multiply (independent occluders). The weight is the largest
+/// `clarity * clamp(2 - |x|, 0, 1)`: 1 while a clear silhouette's plane cuts
+/// the source sphere, 0 once every plane is two radii away.
+fn edge_visibility(terms: &[EdgeTerm], source: Vec3, listener: Vec3, radius: f32) -> (f32, f32) {
+    if radius <= 0.0 {
+        return (1.0, 0.0);
+    }
+    let (mut visible, mut weight) = (1.0f32, 0.0f32);
+    for t in terms {
+        let Some(u) = math::normalize(math::sub(t.edge.b, t.edge.a)) else {
+            continue;
+        };
+        let Some(n) = math::normalize(math::cross(u, math::sub(t.point, listener))) else {
+            continue;
+        };
+        let [f1, f2] = t.edge.faces;
+        let (d1, d2) = (math::dot(f1, n), math::dot(f2, n));
+        let side = (d1 + d2).signum();
+        let mut silhouette = ((d1 + d2).abs() / SILHOUETTE_FADE).clamp(0.0, 1.0);
+        if f2 != [0.0; 3] {
+            // Seen from the listener between its faces the edge is no
+            // silhouette (the solid lies on both sides of the plane).
+            silhouette *= (1.0 + (d1 * side).min(d2 * side) / SILHOUETTE_FADE).clamp(0.0, 1.0);
+        }
+        let x = -side * math::dot(math::sub(source, t.point), n) / radius;
+        let clarity = t.weight * silhouette;
+        // The edge's factor keeps its full coverage out to two radii, where
+        // the coverage is already 0 or 1 and agrees with the rays, and fades
+        // to no effect by three; the blend weight fades from one radius to
+        // two. Fading the factor over the same span as the weight would pull
+        // a dark-side edge towards "visible" while it still has weight (a lit
+        // bump of `w (1 - w)` in the shadow).
+        let factor = clarity * (3.0 - x.abs()).clamp(0.0, 1.0);
+        if factor > 0.0 {
+            visible *= 1.0 - factor * (1.0 - disc_coverage(x));
+            weight = weight.max(clarity * (2.0 - x.abs()).clamp(0.0, 1.0));
+        }
+    }
+    (visible, weight)
+}
+
+/// Replaces the direct gains of `direct` (from [`crate::direct::direct_path`]
+/// for a source of `radius_m`) with the diffraction model of the module
+/// documentation (paths around up to two edges), blended by the visible
+/// fraction `v` of the source sphere: `E = v E_clear + (1 - v) E_shadow`,
+/// where the shadow side's base is the mean transmission of the blocked
+/// occlusion rays. Near an edge's shadow plane `v` comes from the edge
+/// geometry (continuous); elsewhere it is the counted fraction of
+/// `direct`, which only changes at smooth occluders. Without edges this is
+/// exactly the volumetric result. The visible fraction, distance and
+/// direction of `direct` are kept.
 #[must_use]
 pub fn diffract_direct(
     world: &AcousticWorld,
     listener: &ListenerFrame,
     source: Vec3,
+    radius_m: f32,
     direct: DirectPath,
     settings: &DiffractionSettings,
 ) -> DirectPath {
@@ -509,9 +596,11 @@ pub fn diffract_direct(
     let c = settings.speed_of_sound;
     let clear = clear_energy(&terms, c);
     let shadow = shadow_energy(&terms, through, c);
+    let (geometric, weight) = edge_visibility(&terms, source, listener.position, radius_m);
+    let blend = visible + weight * (geometric - visible);
     DirectPath {
         gains: std::array::from_fn(|b| {
-            let e = visible * clear[b] + (1.0 - visible) * shadow[b];
+            let e = blend * clear[b] + (1.0 - blend) * shadow[b];
             e.clamp(0.0, 1.0).sqrt()
         }),
         ..direct

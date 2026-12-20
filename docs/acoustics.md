@@ -335,12 +335,18 @@ less (room corners seen from inside are ignored). A path may bend around up to
 two edges, so both sides of a pillar work. `diffraction_max_detour_m` (0.1 to
 100, default 10) bounds how far around an edge sound is followed; edges fade out
 smoothly as their detour approaches it. The edge model is blended with the
-volumetric occlusion by the visible fraction of the source sphere
-(`source_radius_m`), so without any usable edge the volumetric soft shadow and
-transmission described above apply unchanged, and near edges the gain stays as
-smooth as that visible fraction. Round pillars (facets turning by less than 15
-degrees) keep the soft volumetric shadow; when one is short, its top rim still
-lets the low bands over. Each path evaluates its 8 nearest edges (4 per leg of
+volumetric occlusion by the visible fraction of the source sphere (the
+source's `radius_m`), so without any usable edge the volumetric soft shadow and
+transmission described above apply unchanged. Near an edge the visible
+fraction is not counted from the occlusion rays (which change one ray at a
+time) but computed from the geometry: the share of the source sphere on the
+lit side of the plane through the listener and the edge. It therefore changes
+continuously as that plane sweeps across the source, and with the default
+radius of 0.25 m walking past a screen or a square pillar changes the gain by
+well under 0.1 dB per millimetre. A point source (`radius_m` 0) switches at
+the line of sight, smoothed only by the edge model. Round pillars (facets
+turning by less than 15 degrees) keep the soft volumetric shadow; when one is
+short, its top rim still lets the low bands over. Each path evaluates its 8 nearest edges (4 per leg of
 a two-edge path); an edge leaving that set fades out rather than dropping.
 
 ## Limitations

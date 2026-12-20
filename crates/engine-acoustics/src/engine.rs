@@ -44,7 +44,14 @@ fn trace_source(
             max_detour_m: s.diffraction_max_detour_m,
             speed_of_sound: s.speed_of_sound,
         };
-        direct = diffract_direct(world, listener, src.position, direct, &settings);
+        direct = diffract_direct(
+            world,
+            listener,
+            src.position,
+            src.radius_m,
+            direct,
+            &settings,
+        );
     }
     let reflections = if src.reflections {
         let er = ImageSourceSettings {

@@ -73,7 +73,7 @@ fn gains_with(
     })
     .unwrap();
     let direct = direct_path(world, &frame, source, radius_m, rays, true);
-    diffract_direct(world, &frame, source, direct, &SETTINGS).gains
+    diffract_direct(world, &frame, source, radius_m, direct, &SETTINGS).gains
 }
 
 /// A round pillar: `segments` side facets of radius 0.5 m around the vertical
@@ -148,6 +148,62 @@ fn sweep(
         gains(world, path(boundary - eps), source),
         gains(world, path(boundary + eps), source),
     )
+}
+
+/// Largest per-band step along `path(t)` in `steps` steps for a source of
+/// `radius_m` sampled by `rays` occlusion rays: in amplitude, and in dB over
+/// steps whose gains are both above -40 dB.
+fn sweep_steps(
+    world: &AcousticWorld,
+    source: [f32; 3],
+    path: impl Fn(f32) -> [f32; 3],
+    radius_m: f32,
+    rays: u16,
+    steps: u32,
+) -> (f32, f32) {
+    let mut prev = gains_with(world, path(0.0), source, radius_m, rays);
+    let (mut amplitude, mut decibels) = (0.0f32, 0.0f32);
+    for i in 1..=steps {
+        let g = gains_with(world, path(i as f32 / steps as f32), source, radius_m, rays);
+        for b in 0..BANDS {
+            amplitude = amplitude.max((g[b] - prev[b]).abs());
+            if g[b] > 0.01 && prev[b] > 0.01 {
+                decibels = decibels.max((db(g[b]) - db(prev[b])).abs());
+            }
+        }
+        prev = g;
+    }
+    (amplitude, decibels)
+}
+
+#[test]
+fn box_occluders_stay_continuous_at_the_default_source_size() {
+    // Defaults: source radius 0.25 m, 16 occlusion rays. The visible fraction
+    // the rays count moves in steps of 1/16; the gain must not. Each sweep is
+    // measured at two resolutions: a discontinuity keeps its size when the
+    // sampling is four times finer, while a continuous slope shrinks with it,
+    // so the fine bound (half the coarse one) catches a step that a steep
+    // slope could hide at the coarse resolution.
+    type Path = fn(f32) -> [f32; 3];
+    let screen_path: Path = |t| [0.0, -1.0 + 4.0 * t, 0.0];
+    let pillar_path: Path = |t| [0.0, 0.0, 3.0 * t];
+    let cases = [
+        ("screen", screen(), [10.0, -1.0, 0.0], screen_path),
+        ("pillar", pillar(), [10.0, 0.0, 0.0], pillar_path),
+    ];
+    for (name, world, source, path) in &cases {
+        let (a, d) = sweep_steps(world, *source, path, 0.25, 16, 4000);
+        let (fine_a, fine_d) = sweep_steps(world, *source, path, 0.25, 16, 16000);
+        println!(
+            "{name}, radius 0.25, 16 rays: largest step {a:.4} ({d:.3} dB) per 1/4000 \
+             of the sweep, {fine_a:.4} ({fine_d:.3} dB) per 1/16000"
+        );
+        assert!(a < 0.01 && d < 0.2, "{name}: step {a} ({d} dB)");
+        assert!(
+            fine_a < 0.005 && fine_d < 0.1,
+            "{name}: fine step {fine_a} ({fine_d} dB)"
+        );
+    }
 }
 
 #[test]
@@ -243,7 +299,7 @@ fn diffraction_can_be_switched_off_and_respects_the_detour_limit() {
         ..SETTINGS
     };
     assert_eq!(
-        diffract_direct(&world, &frame, source, direct, &tight).gains,
+        diffract_direct(&world, &frame, source, 0.0, direct, &tight).gains,
         [0.0; BANDS]
     );
     let settings = PropagationSettings {
