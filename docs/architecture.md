@@ -125,15 +125,19 @@ world (with the tick's `Time` and `RuntimeControl` snapshots) and the Render sch
 `finish_render(frame)` gives the render world and schedule back, returns a render
 error (marking the app failed) and turns a render stop request into shutdown. The next
 `tick_extract()` refuses to run until the previous frame is back, so extraction never
-races rendering. Render systems reach only render-world data: they are `'static`
-values run against the frame's world, and the frame borrows nothing from the app, so
-neither a render system nor render-thread code can hold a reference to the simulation
-world (compile-fail doctests on `RenderFrame` prove both). While a frame is lent,
+races rendering. Render systems run against the frame's render world and, being
+`'static`, cannot capture a borrow of the simulation world (a compile-fail doctest on
+`RenderFrame` pins this). The frame borrows nothing from the app, so a render thread
+that owns only the frame has no path to the simulation world. Dropping a lent frame
+instead of returning it (for example when a render system panics on the render
+thread) loses the render world and Render schedule: that app can no longer extract or
+tick, so the host calls `shutdown()` and builds a new app. While a frame is lent,
 `render_world()` and `schedule_mut(Stage::Render)` see empty placeholders, and
 `tick()` is refused. With pipelining off, `tick()` and `tick_with_post_update()` keep
 the in-order sequence above, unchanged. A split tick's frame profile covers Update,
-PostUpdate and Extract; its Render sample joins the stage aggregates when the frame
-returns.
+PostUpdate and Extract, timed as the two halves' measured work, so host time between
+`tick_update()` and `tick_extract()` is not counted; its Render sample joins the stage
+aggregates when the frame returns.
 
 `EngineApp::profile()` copies bounded CPU frame history and stage aggregates.
 Measurements use a monotonic native clock, while gameplay still uses fixed

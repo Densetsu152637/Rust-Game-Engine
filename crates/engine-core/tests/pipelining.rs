@@ -126,6 +126,54 @@ fn systems_added_while_the_render_schedule_is_lent_are_reported() {
 }
 
 #[test]
+fn a_render_stop_request_survives_the_dropped_systems_error() {
+    let mut app = app();
+    app.world_mut().init_resource::<Log>();
+    app.schedule_mut(Stage::Render)
+        .add_systems(|mut control: ResMut<RuntimeControl>| control.request_stop());
+    app.schedule_mut(Stage::Shutdown)
+        .add_systems(|mut log: ResMut<Log>| log.0.push("shutdown"));
+    let mut frame = split(&mut app);
+    app.schedule_mut(Stage::Render).add_systems(|| {});
+    assert!(frame.run());
+    let error = app.finish_render(frame).unwrap_err().to_string();
+    assert!(error.contains("were dropped"), "{error}");
+    // The stop request still applied: shutdown ran and the app stopped.
+    assert_eq!(app.state(), AppState::Stopped);
+    assert_eq!(log(&app), ["shutdown"]);
+}
+
+#[test]
+fn a_dropped_frame_leaves_the_app_unable_to_tick_until_shutdown() {
+    let mut app = app();
+    app.world_mut().init_resource::<Log>();
+    app.schedule_mut(Stage::Shutdown)
+        .add_systems(|mut log: ResMut<Log>| log.0.push("shutdown"));
+    let frame = split(&mut app);
+    // A render thread that panicked drops the frame with it.
+    let joined = std::thread::spawn(move || {
+        let _frame = frame;
+        panic!("render system panicked");
+    })
+    .join();
+    assert!(joined.is_err());
+
+    let error = app.tick(DT).unwrap_err().to_string();
+    assert!(error.contains("split tick is in progress"), "{error}");
+    let error = app.tick_extract().unwrap_err().to_string();
+    assert!(error.contains("still lent"), "{error}");
+    // The update half still runs, but its extraction is refused for good.
+    assert!(app.tick_update(DT, no_service).unwrap());
+    let error = app.tick_extract().unwrap_err().to_string();
+    assert!(error.contains("still lent"), "{error}");
+    assert_eq!(app.state(), AppState::Running);
+
+    app.shutdown().unwrap();
+    assert_eq!(app.state(), AppState::Stopped);
+    assert_eq!(log(&app), ["shutdown"]);
+}
+
+#[test]
 fn a_render_error_travels_back_and_fails_the_app() {
     let mut app = app();
     app.render_world_mut().init_resource::<Counter>();
@@ -225,4 +273,23 @@ fn split_profiles_cover_the_simulation_half_and_aggregate_the_render_half() {
         .find(|aggregate| aggregate.stage == Stage::Render)
         .unwrap();
     assert_eq!(render.calls, 1);
+}
+
+#[test]
+fn split_frame_profiles_exclude_host_time_between_the_halves() {
+    let pause = std::time::Duration::from_millis(100);
+    let mut app = app();
+    assert!(app.tick_update(DT, no_service).unwrap());
+    // Host work between the halves, such as joining the previous render thread.
+    std::thread::sleep(pause);
+    let frame = app.tick_extract().unwrap().unwrap();
+    app.finish_render(frame).unwrap();
+    let profile = app.profile();
+    let frame = profile.frames.last().unwrap();
+    assert_eq!(frame.tick, 1);
+    assert!(
+        u128::from(frame.duration_ns) < pause.as_nanos(),
+        "frame duration {} ns includes the {pause:?} host pause",
+        frame.duration_ns
+    );
 }

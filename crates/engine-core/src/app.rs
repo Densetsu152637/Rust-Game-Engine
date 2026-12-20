@@ -157,8 +157,10 @@ pub struct EngineApp {
     profiler: Profiler,
     /// Process-unique identity, so [`EngineApp::finish_render`] rejects foreign frames.
     id: u64,
-    /// Start of a split tick whose update half ran and whose extraction is pending.
-    pending_extract: Option<Instant>,
+    /// Measured duration of a split tick's update half whose extraction is pending.
+    /// A duration, not a start instant, so host time between the halves (joining the
+    /// render thread, `finish_render`) stays out of the frame profile.
+    pending_extract: Option<Duration>,
     /// Tick of the [`RenderFrame`] currently lent out, if any.
     lent: Option<u64>,
 }
@@ -403,7 +405,7 @@ impl EngineApp {
         let started = Instant::now();
         self.profiler.begin_frame(self.time().tick);
         let result = self.tick_stages(post_update);
-        self.end_profile_frame(started, result.is_ok());
+        self.end_profile_frame(started.elapsed(), result.is_ok());
         result
     }
 
@@ -446,9 +448,9 @@ impl EngineApp {
         self.profiler.begin_frame(self.time().tick);
         let result = self.update_stages(post_update);
         if matches!(result, Ok(true)) {
-            self.pending_extract = Some(started);
+            self.pending_extract = Some(started.elapsed());
         } else {
-            self.end_profile_frame(started, result.is_ok());
+            self.end_profile_frame(started.elapsed(), result.is_ok());
         }
         result
     }
@@ -460,8 +462,14 @@ impl EngineApp {
     /// Returns `None` when a stop request ended the tick (shutdown ran) or the app
     /// stopped or failed since [`EngineApp::tick_update`].
     ///
-    /// The frame profile of a split tick covers Update, PostUpdate and Extract; the
-    /// render half's timing joins the stage aggregates when the frame is returned.
+    /// If the previous frame is dropped instead of returned (for example with a render
+    /// thread that panicked), this refuses for the rest of the app's life: the host must
+    /// call [`EngineApp::shutdown`] and build a new app. See [`RenderFrame`].
+    ///
+    /// The frame profile of a split tick covers Update, PostUpdate and Extract: its
+    /// duration is the update half's measured time plus Extract's, so host time spent
+    /// between [`EngineApp::tick_update`] and this call is not counted. The render
+    /// half's timing joins the stage aggregates when the frame is returned.
     ///
     /// # Errors
     ///
@@ -482,7 +490,7 @@ impl EngineApp {
                 "the previous RenderFrame is still lent; return it with finish_render",
             )));
         }
-        let Some(started) = self.pending_extract.take() else {
+        let Some(update_elapsed) = self.pending_extract.take() else {
             if self.state == AppState::Stopped {
                 return Ok(None);
             }
@@ -493,9 +501,10 @@ impl EngineApp {
         };
         if self.state != AppState::Running {
             // A returned frame stopped or failed the app between the two halves.
-            self.end_profile_frame(started, self.state == AppState::Stopped);
+            self.end_profile_frame(update_elapsed, self.state == AppState::Stopped);
             return Ok(None);
         }
+        let started = Instant::now();
         let result = self.run_stage(Stage::Extract).and_then(|()| {
             if self.stop_requested() {
                 self.shutdown().map(|()| false)
@@ -503,7 +512,7 @@ impl EngineApp {
                 Ok(true)
             }
         });
-        self.end_profile_frame(started, result.is_ok());
+        self.end_profile_frame(update_elapsed + started.elapsed(), result.is_ok());
         if !result? {
             return Ok(None);
         }
@@ -525,7 +534,8 @@ impl EngineApp {
     /// [`ErrorKind::Schedule`] error for an invalid schedule; marks a running app
     /// failed), an [`ErrorKind::InvalidState`] error if systems were added to the
     /// placeholder [`Stage::Render`] schedule while the frame was lent (they are
-    /// dropped), and the error of [`EngineApp::shutdown`] after a render stop request.
+    /// dropped; a render stop request still stops the app first), and the error of
+    /// [`EngineApp::shutdown`] after a render stop request.
     ///
     /// # Panics
     ///
@@ -557,19 +567,27 @@ impl EngineApp {
             }
             outcome.result?;
         }
-        if placeholder.systems_len() > 0 {
-            return Err(lift(Error::new(
-                ErrorKind::InvalidState,
-                "systems added to Stage::Render while its schedule was lent were dropped",
-            )));
-        }
-        if self.state == AppState::Running && render_stop_requested(&self.render) {
+        // Apply the frame's stop request and tracker maintenance before reporting
+        // dropped placeholder systems, so that error never hides a stop.
+        let result = if self.state == AppState::Running && render_stop_requested(&self.render) {
             info!("stop requested by render systems");
             self.request_stop();
-            return self.shutdown();
+            self.shutdown()
+        } else {
+            self.render.world_mut().clear_trackers();
+            Ok(())
+        };
+        if placeholder.systems_len() == 0 {
+            return result;
         }
-        self.render.world_mut().clear_trackers();
-        Ok(())
+        let dropped = lift(Error::new(
+            ErrorKind::InvalidState,
+            "systems added to Stage::Render while its schedule was lent were dropped",
+        ));
+        Err(match result {
+            Ok(()) => dropped,
+            Err(shutdown) => dropped.context(format!("shutdown also failed: {shutdown:#}")),
+        })
     }
 
     /// Starts the app if needed and advances [`Time`] for a new tick. Returns `false`
@@ -591,9 +609,9 @@ impl EngineApp {
         Ok(true)
     }
 
-    fn end_profile_frame(&mut self, started: Instant, succeeded: bool) {
+    fn end_profile_frame(&mut self, elapsed: Duration, succeeded: bool) {
         self.profiler.end_frame(
-            started.elapsed(),
+            elapsed,
             self.world
                 .archetypes()
                 .iter()
@@ -836,41 +854,44 @@ fn render_stop_requested(render: &RenderWorld) -> bool {
 /// caller runs the next [`EngineApp::tick_update`]. Return it with
 /// [`EngineApp::finish_render`] before the next extraction.
 ///
-/// Render systems reach only render-world data. They run on this frame's world, and
-/// a system is a `'static` value, so it cannot borrow the simulation world:
+/// Render systems run against the frame's render world and, being `'static` values,
+/// cannot capture a borrow of the simulation world. The frame itself borrows nothing
+/// from the app, so a render thread that owns only the frame has no path to the
+/// simulation world. This is rejected only because the system borrows `simulation`:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0597
 /// use engine_core::prelude::*;
 ///
 /// let mut app = EngineApp::new();
-/// let simulation: &World = app.world();
+/// let simulation = std::mem::take(app.world_mut());
+/// let sim = &simulation;
 /// // Rejected: a render system cannot capture a borrow of the simulation world.
 /// app.schedule_mut(Stage::Render)
-///     .add_systems(move || assert_eq!(simulation.entities().len(), 0));
+///     .add_systems(move || assert_eq!(sim.entities().len(), 0));
 /// ```
 ///
-/// Nor can work on the render thread read the simulation world while the caller
-/// ticks it, because the frame borrows nothing from the app:
+/// The same system capturing an owned value compiles:
 ///
-/// ```compile_fail
+/// ```
 /// use engine_core::prelude::*;
 ///
-/// # fn main() -> engine_core::Result<()> {
 /// let mut app = EngineApp::new();
-/// app.tick_update(0.5, |_| Ok(()))?;
-/// let mut frame = app.tick_extract()?.ok_or_else(|| Error::msg("app stopped"))?;
-/// std::thread::scope(|scope| -> engine_core::Result<()> {
-///     scope.spawn(|| {
-///         frame.run();
-///         // Rejected: the render thread cannot reach the simulation world.
-///         app.world().entities().len()
-///     });
-///     app.tick_update(0.5, |_| Ok(()))?;
-///     Ok(())
-/// })?;
-/// # Ok(())
-/// # }
+/// let simulation = std::mem::take(app.world_mut());
+/// let count = simulation.entities().len();
+/// app.schedule_mut(Stage::Render)
+///     .add_systems(move || assert_eq!(count, 0));
 /// ```
+///
+/// Other code given a borrow of the app (for example a scoped thread holding `&app`)
+/// can still read [`EngineApp::world`]; the borrow checker then keeps the caller from
+/// ticking until that borrow ends. Only the frame is meant to cross to the render thread.
+///
+/// Dropping a lent frame without returning it (for example when a render system
+/// panics on the render thread, which drops the frame with the thread) loses the render
+/// world and the [`Stage::Render`] schedule for good. That app generation can no longer
+/// extract or tick: [`EngineApp::tick_extract`], [`EngineApp::tick`] and
+/// [`EngineApp::tick_with_post_update`] return [`ErrorKind::InvalidState`] errors. The
+/// host must call [`EngineApp::shutdown`], which still runs, and build a new app.
 ///
 /// A pipelined loop renders tick K on another thread while tick K+1 updates:
 ///
