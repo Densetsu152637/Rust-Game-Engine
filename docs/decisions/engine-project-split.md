@@ -1,8 +1,9 @@
 # Decision: engine-project decomposition (project split)
 
 Status: accepted for planning (node `std-project-split-decision`), 2026-12-20, measured
-on `main` `d873830`. Carried out by the `std-project-split-*` area nodes proposed in
-the [appendix](#appendix-area-nodes-for-std-project-split); the target layout is in
+on `main` `d873830`; the error strategy in Decision phase 3 is a proposed deviation
+from `std-errors-core` that root or the plan owner confirms first. Carried out by the
+`std-project-split-*` area nodes proposed in the [appendix](#appendix-area-nodes-for-std-project-split); the target layout is in
 [Architecture: engine-project crate layout](../architecture.md#engine-project-crate-layout).
 
 ## Context
@@ -30,10 +31,31 @@ and the import scan below:
     `RuntimeLog`, `AuthoredId`, `EntityLookup` and `OwnedBy` (all in the 59-line
     `runtime/resources.rs`), `services::find_entity` (50 uses), `walk`, `transforms`,
     `catalog::register_component` and `events::emit_event(s)`.
-- Areas depend on each other one way only: `simulation` -> `networking`; `world` ->
-  `simulation`; `sequencer` -> `networking`, `simulation`; `ai` -> `gameplay`,
-  `simulation`; `acoustics` -> `simulation`. The two real area cycles stay inside one
-  proposed crate: `world` <-> `sequencer`, and `graphs` <-> `scripting`.
+- Area-to-area imports (a `crate::<area>` scan of each area's files): `simulation` ->
+  `networking`, `graphs`, `world`; `world` -> `simulation`, `sequencer`, `document`;
+  `sequencer` -> `networking`, `simulation`, `world`; `ai` -> `gameplay`, `simulation`,
+  `graphs`; `gameplay` -> `graphs`; `scripting` -> `graphs`; `graphs` -> `simulation`,
+  `scripting`; `acoustics` -> `simulation`; the UI modules import each other inside the
+  proposed UI crate. Four of these are cycles or upward edges in the proposed layout;
+  one stays inside a crate and three need a seams move:
+  - `world` <-> `sequencer`: both go to `engine-project-world`, so the cycle stays
+    inside one crate.
+  - `graphs` <-> `scripting`: broken by layering, not kept in one crate. `graphs` goes
+    to the core, and both of its area imports are document halves that move down with
+    it: `scripting::project_check` (`scripting/check.rs`, the graph kind's project
+    check) and the `simulation::load_clip` and `imported_skeleton` asset loaders. The
+    runtime half of `scripting` (`scripting/runtime.rs`, which calls `graphs`) stays in
+    `engine-project-logic` and imports the core.
+  - `simulation` -> `world`: `simulation/navigation.rs` reads the
+    `world::coordinates::WorldOrigin` resource (`#[derive(Resource)]`,
+    `world/coordinates/mod.rs`), a runtime value, not a document half. `simulation` is
+    extracted before `world`, so `WorldOrigin` moves to the runtime kernel in the core
+    and `world::coordinates` re-exports it.
+  - `world` -> `document`: `world/pcg/generate.rs` calls the `pub(crate)`
+    `document::prefab_entities`, and `document` stays in the top crate. The function
+    reads only `schema` and the `simulation::remap_animation_bindings` JSON remap, so
+    both move to the core (`prefab_entities` beside `schema`, the remap with the
+    simulation document half) and `document` calls them there.
 
 ## Measurements
 
@@ -68,7 +90,15 @@ What the numbers say:
   21 s of front-end plus the last crate's codegen, about 23 s, with `ui` (21k) in
   parallel: about 21 s (19%) off every cold build and about 12 s off the front-end of
   every cold `cargo clippy` or `cargo check`, on each CI runner. This is an estimate
-  from one noisy run; `std-project-split-core` re-measures it (appendix).
+  from one noisy run; the phase-2 gate re-measures it (Decision, appendix).
+- **Where the saving appears:** only when two project crates compile side by side. With
+  only the core extracted, core (20.5k) -> top (64k) is strictly serial: the same 32 s
+  front-end, minus at most the overlap of the core's codegen (about 3 s), so a
+  measurement there cannot show the gain. The first point with parallel work is after
+  `std-project-split-net`: `ui` (21k) and `net` (3.6k) both depend only on the core,
+  and the per-line model predicts core -> net -> top (20.5k + 3.6k + 38.4k = 62.5k
+  lines) at about 24 s of front-end plus the top's 6 s of codegen, about 30 s instead
+  of 44 s, with `ui` beside net and top.
 - **Incremental edits:** already cheap (7 s) because rustc incremental reuses most of
   the crate; a split saves at most a few seconds here, and an edit to the core
   rebuilds every area crate. Incremental time does not decide between the options.
@@ -138,8 +168,10 @@ continuing the existing `schema/light_docs.rs` pattern; the runtime half (ECS sy
 services, extraction) lives in the area crate. Compile time: about 23 s instead of
 44 s on the cold critical path (estimate above), incremental about the same. Public surface: the
 core exposes the kernel and document types the areas share; area internals stay
-`pub(crate)`. Downstream: none (facade re-exports, checked by `cargo check --workspace`
-in every node). Test layout: tests that need only one area crate move with it;
+`pub(crate)`. Downstream: none, provided every module split between the core and an
+area crate re-exports both halves by name at its old path (Decision phase 2); checked
+in every node by the `public_paths` compile test, `cargo check --workspace` and the
+template and examples scripts. Test layout: tests that need only one area crate move with it;
 tests that drive `Runtime` stay in `engine-project`, grouped into one binary per area
 (appendix).
 
@@ -151,36 +183,84 @@ counted lines (appendix):
 1. Seams, inside the current crate: make the target layering true before any crate
    exists. Every area's document half imports only core-layer modules; the runtime
    kernel imports nothing above it. A new `scripts/ci/check-project-layers.sh`
-   (a `grep` allowlist of `crate::<module>` edges per layer) enforces it in CI. This is
+   (a `grep` allowlist of `crate::<module>` edges per layer) enforces it in CI; the
+   allowlist has no `simulation` -> `world`, area -> `document` or area -> `runtime`
+   edge (outside the kernel files), so it rejects the `WorldOrigin` and
+   `prefab_entities` edges in Context. Until each is moved,
+   `std-project-split-seams-kernel` lists it as a named known violation; the node that
+   moves it (`WorldOrigin`: seams-kernel; `prefab_entities`: seams-docs-ui) deletes the
+   entry, after which any such import fails CI. Each extraction also keeps the layer
+   order of the crate chain, so no area imports one extracted after it. This is
    option B's boundary work, done first so it pays off even if phase 2 stopped.
 2. Extraction: create the crates by `git mv` of whole files. Git counts a rename as
    only its edited lines (checked: a 500-line file moved with one `use` line changed
    counts 2 lines in `git diff --shortstat`), so each extraction node is the rewritten
    paths, manifests and re-exports. `engine-project` re-exports every moved module at its
-   old path (`pub use engine_project_ui::ui_tree;`), so downstream code and the
-   `engine::project` facade do not change. Gate: `std-project-split-core` records a
-   cold `cargo build --timings` of `engine-project`; if the core and top units together
-   do not run shorter than the 44 s single unit measured here (machine load noted),
-   root stops phase 2 after it and the remaining area crates stay modules.
+   old path, so downstream code and the `engine::project` facade do not change.
+   Re-export rule, because most areas are split by file between the core and an area
+   crate (for example `world/terrain/{component,assets}.rs` in the core,
+   `world/terrain/service.rs` in `engine-project-world`): each area crate's module tree
+   mirrors the old path, and every module that has a document half re-exports that
+   half from the core explicitly by name at the same path: each item the old module
+   re-exported (`world/terrain/mod.rs` in `epw` keeps `pub use service::{...};` and adds
+   `pub use engine_project_core::world::terrain::{TerrainComponent, TerrainMaterial,
+   load_terrain, mapped, ...};`), and each public submodule as a named module
+   re-export. No glob re-export (`pub use ...::*`) may cover a module that shares a
+   name with a local submodule or item, because a local name silently shadows the
+   glob's item. The top crate then re-exports the whole area
+   module (`pub use engine_project_world::world;`, `pub use engine_project_ui::ui_tree;`).
+   A compile-only test, `ep/tests/public_paths.rs` (added by
+   `std-project-split-seams-kernel`), names every `engine_project::` item path that
+   code outside the crate uses (the 64 first-level names and their item paths from the
+   import scan in Measurements, as `use engine_project::<path> as _;` lines), so a dropped or
+   shadowed path fails `cargo test`. Every extraction node keeps it, `cargo check
+   --workspace` (the in-workspace dependents), `check-template.sh` and
+   `check-desktop-examples.sh` (the game template and examples, which reach the crate
+   as `engine::project` outside the workspace build) green; nodes may add paths to the
+   test but never remove one.
+   Gate, at the first point where project crates compile in parallel:
+   `std-project-split-net` (core, `ui` and `net` extracted; `ui` and `net` depend only
+   on the core) records two cold `cargo build -j 8 -p engine-project --timings` runs of
+   its head and two of a fresh baseline (the commit before `std-project-split-core`,
+   in its own fresh target directory), interleaved baseline, split, baseline, split, on
+   the same machine in the same node so both share the same load, at the same `-j`.
+   It compares the shortest span from the start of the first `engine-project*` unit to
+   the end of the `engine-project` unit against the shortest baseline `engine-project`
+   unit, and against the per-line model's prediction (about 30 s on the 44 s baseline,
+   Measurements). Root continues phase 2 if the split span is at least 15% shorter
+   than the fresh baseline unit (the margin covers run-to-run noise); otherwise root
+   stops phase 2 there and `sim`, `world` and `logic` stay modules of the top crate,
+   with their seams work kept. A result far from the model's prediction is recorded
+   with the likely cause either way.
 3. Standards: per new crate, the oversize-file splits (procedure step 5) and the
    docs, panics, types and lints steps (2-4, 6). Step 1 is already met: the crate
-   has no `anyhow` and returns its typed diagnostic `engine_project::Error`; each new crate re-exports
-   that type from the core instead of adding an enum per crate, because its diagnostic
-   codes and paths are the machine contract
-   ([Project format](../project-format.md#revisions-and-diagnostics)). A crate that gains failure
-   modes of its own adds a `thiserror` enum that converts into it.
+   has no `anyhow` and returns its typed diagnostic `engine_project::Error` (a
+   `Vec<Diagnostic>` with codes and paths). **Proposed deviation, pending
+   confirmation:** the `std-errors-core` decision (option A, confirmed by the plan
+   owner) says each library crate exposes a `thiserror` error enum, and this node's
+   edge note says new crate boundaries get their own error enums. This record proposes
+   instead that the new crates share the core's `engine_project_core::Error`
+   (re-exported at `engine_project::Error`) for the failures they already have, and add
+   a `thiserror` enum that converts into it only for failure modes of their own; see
+   Consequences for the reasons. Root or the plan owner confirms or rejects this before
+   the placeholder node is replaced. If rejected, each extraction node adds a
+   per-crate `thiserror` enum that the crate's functions return, with a `From` into
+   `engine_project_core::Error` that keeps every diagnostic code and path; public
+   functions that downstream code calls then change their error type, so "no public
+   path changes" still holds for paths but those call sites break, and root weighs that
+   against the v0.2.0 breaking boundary.
 
 Target crates (sizes are current `src` lines of the modules they take):
 
 | Crate | Takes | Lines | Depends on (project crates) |
 | --- | --- | --- | --- |
-| `engine-project-core` | `lib.rs` errors, `schema/`, `catalog`, `content`, `content_roots`, `persistence`, `threading`, `input`, `events`, `scheduled_events`, `transforms`, `walk`, `services`, `ui` (modal UI model), `gameplay2d`, `graphs`, `model_import`, render component data (`rendering3d`, `lights`, `post`, `raytracing`, `indirect`, `particles`, `lighting2d`), the runtime kernel (`runtime/resources.rs`, `spawn`, `collision_from_scene`, the `Draw`/`DrawSpace` frame types), every area's document half | about 20,500 | none |
+| `engine-project-core` | `lib.rs` errors, `schema/`, `catalog`, `content`, `content_roots`, `persistence`, `threading`, `input`, `events`, the `scheduled_events` data (`ScheduledEvent`, `EventSchedule` and their loading; the `impl Runtime` blocks and `EventTrace` stay in the top crate), `transforms`, `walk`, `services`, `ui` (modal UI model), `gameplay2d`, `graphs`, `model_import`, render component data (`rendering3d`, `lights`, `post`, `raytracing`, `indirect`, `particles`, `lighting2d`), the runtime kernel (`runtime/resources.rs`, `spawn`, `collision_from_scene`, the `Draw`/`DrawSpace` frame types, `WorldOrigin`), `prefab_entities`, every area's document half | about 20,500 | none |
 | `engine-project-ui` | `ui_tree/`, `accessibility`, `captions/`, `remap_ui`, `localization/`, `world_text` runtime halves | about 21,300 | core |
 | `engine-project-net` | `networking/` runtime half | about 3,600 | core |
 | `engine-project-sim` | `simulation/` runtime half | about 13,700 | core, net |
 | `engine-project-world` | `world/`, `sequencer`, `sequencer/` runtime halves | about 8,300 | core, net, sim |
 | `engine-project-logic` | `ai/`, `gameplay/`, `scripting/` runtime halves | about 8,400 | core, sim |
-| `engine-project` | `runtime/` (without the kernel), `document`, `acoustics` runtime half, `audio`, `video`, `xr`, `ml`, `host_service`; re-exports | about 8,000 | all of the above |
+| `engine-project` | `runtime/` (without the kernel; with the new `runtime/scheduled.rs`: `EventTrace` and the `Runtime::enqueue_scheduled_events` and `delivered_events` impls from `scheduled_events.rs`), `document`, `acoustics` runtime half, `audio`, `video`, `xr`, `ml`, `host_service`; re-exports | about 8,000 | all of the above |
 
 Document halves are estimated at about 6,900 lines (the `component.rs`, descriptor,
 `validate_*` and loader code of the areas); the seams nodes fix the exact cut.
@@ -204,10 +284,25 @@ and it needs only `persistence` and `engine-cpu`. `Runtime::start` and the per-t
 - **Registration table for validators and descriptors** (variant of A or C): `Project::load`
   is called before any host could register anything (about 90 downstream call sites,
   plus tests), so validation would silently depend on initialisation order.
+- **An error enum per new crate for its existing failures** (the `std-errors-core`
+  option A default, proposed as a deviation pending confirmation, Decision phase 3):
+  the area functions that move return `engine_project::Result` today and are public
+  API, so giving them a per-crate enum either changes their signatures (breaks the
+  no-path-change rule and downstream `?` sites) or wraps the same diagnostic list in a
+  second type that adds a conversion and no information; the diagnostic codes and
+  paths are the machine contract
+  ([Project format](../project-format.md#revisions-and-diagnostics)).
 
 ## Consequences
 
 - No public path changes; the v0.2.0 breaking boundary is not needed for this work.
+- Errors: proposed deviation from the `std-errors-core` decision (option A, one
+  `thiserror` enum per library crate) and from this node's edge note. The new crates
+  share `engine_project_core::Error`, because their public functions already return
+  it and its diagnostic codes are the machine contract; a crate adds its own
+  `thiserror` enum, converting into it, only for new failure modes. Root or the plan
+  owner must confirm this before the placeholder node is replaced; the fallback if it
+  is rejected is in Decision phase 3.
 - Areas can no longer reach `runtime/mod.rs`; code that needs a new kernel item adds it
   to the core, which the layer check makes visible in review.
 - Dependent roadmap nodes that name `engine-project` paths (`render-pipelining-thread`
@@ -229,19 +324,24 @@ the new `crates/engine-project-{core,ui,net,sim,world,logic}`.
 
 Every node keeps `cargo test --workspace --locked`, `cargo check --workspace`,
 `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh`
-green and changes no public `engine_project::` path. Size nodes keep module paths
+green and changes no public `engine_project::` path; from `std-project-split-seams-kernel`
+on, `cargo test` includes the `ep/tests/public_paths.rs` compile test of every
+downstream item path, which nodes extend but never shrink. Each extraction node's
+acceptance also checks the phase-2 re-export rule: every module split between the core
+and its crate re-exports the core half by name at the old path, with no glob over a
+module that shares a name. Size nodes keep module paths
 (the parent re-exports the new submodules), so they never conflict with a later
 extraction node. A crate's lints node adds the step-6 marker, so it comes after the
 crate's size nodes.
 
 | ID | Owned paths | Depends on | Size |
 | --- | --- | --- | --- |
-| `std-project-split-seams-kernel` | `ep/src/runtime/{resources,scene,render}.rs`, `services.rs`, `transforms.rs`, `input/`, `events.rs`, kernel `use` lines in area files, `scripts/ci/check-project-layers.sh` (new), one step in `.github/workflows/ci.yml` | the placeholder's edges: `std-project-split-decision`, `std-foundations-core`, `std-foundations-graph`, `acoustics-cathedral`, `thread-affinity` | 900 |
+| `std-project-split-seams-kernel` | `ep/src/runtime/{resources,scene,render}.rs`, `ep/src/runtime/scheduled.rs` (new: `EventTrace` and the two `impl Runtime` blocks moved out of `scheduled_events.rs`), `scheduled_events.rs`, `world/coordinates/mod.rs` (`WorldOrigin` moved to the kernel, re-exported here), `simulation/navigation.rs` (its import), `services.rs`, `transforms.rs`, `input/`, `events.rs`, kernel `use` lines in area files, `ep/tests/public_paths.rs` (new, compile-only test of every downstream item path), `scripts/ci/check-project-layers.sh` (new), one step in `.github/workflows/ci.yml` | the placeholder's edges: `std-project-split-decision`, `std-foundations-core`, `std-foundations-graph`, `acoustics-cathedral`, `thread-affinity` | 1,350 |
 | `std-project-split-seams-docs-world` | document halves of `ep/src/{world,simulation,networking}/` and `acoustics.rs`, callers in `schema/project.rs`, `catalog.rs`, `graphs.rs`, `document.rs`, the layer script | seams-kernel | 1,400 |
-| `std-project-split-seams-docs-ui` | document halves of `ep/src/{ui_tree,captions,sequencer,ai,gameplay,scripting,localization}/`, `accessibility.rs`, `video.rs`, `xr.rs`, `world_text.rs`, `lighting2d.rs`, same callers, the layer script | seams-docs-world | 1,200 |
-| `std-project-split-core` | `epc/` (new, `git mv` of the core layer), `ep/src/lib.rs` and `ep/Cargo.toml` (re-exports), `Cargo.toml` `[workspace] members`, the layer script; records a cold `--timings` run (gate below) | seams-docs-ui | 1,300 |
+| `std-project-split-seams-docs-ui` | document halves of `ep/src/{ui_tree,captions,sequencer,ai,gameplay,scripting,localization}/`, `accessibility.rs`, `video.rs`, `xr.rs`, `world_text.rs`, `lighting2d.rs`, same callers; `prefab_entities` and `simulation::remap_animation_bindings` moved out of `document.rs` and `simulation/mod.rs` into the core layer, and the call in `world/pcg/generate.rs`; the layer script | seams-docs-world | 1,400 |
+| `std-project-split-core` | `epc/` (new, `git mv` of the core layer), `ep/src/lib.rs` and `ep/Cargo.toml` (re-exports), `Cargo.toml` `[workspace] members`, the layer script, `ep/tests/public_paths.rs` (add-only) | seams-docs-ui | 1,300 |
 | `std-project-split-ui` | `epu/` (new), `ep/src/lib.rs`, `ep/Cargo.toml`, `[workspace] members` | core | 500 |
-| `std-project-split-net` | `epn/` (new), same three files | ui | 400 |
+| `std-project-split-net` | `epn/` (new), same three files; runs the phase-2 gate (Decision) and records its timings in this record; root stops the chain here if it fails | ui | 400 |
 | `std-project-split-sim` | `eps/` (new), same three files | net | 700 |
 | `std-project-split-world` | `epw/` (new), same three files | sim | 600 |
 | `std-project-split-logic` | `epl/` (new), same three files | world | 500 |
@@ -274,7 +374,7 @@ crate's size nodes.
 | `std-project-split-project-size` | `ep/src/runtime/render3d.rs`, `ep/src/acoustics/collect.rs` | logic | 1,250 |
 | `std-project-split-project-lints` | `ep/src/`, marker; `ep/tests/` grouped into one binary per area (below) | project-size, and the six other lints nodes (they move or edit `ep/tests` files) | 1,300 |
 
-37 nodes, about 40,000 counted lines (seams 3,500, extraction 4,000, size 23,500,
+37 nodes, about 40,700 counted lines (seams 4,150, extraction 4,000, size 23,500,
 lints and mixed 9,200), above the placeholder's 15,000 guess because the Assumptions
 count every split move twice. The extraction chain is serial (all six write `ep/src/lib.rs`,
 `ep/Cargo.toml` and `[workspace] members`); after each extraction its crate's size
