@@ -116,7 +116,7 @@ Each goal is true or false; the named check decides it.
 | steam-input-workshop | done | steam-core | Claude root | `crates/engine-steam/`, `crates/engine-project/src/content_roots*` |
 | steam-packaging | done | steam-net-lobbies, steam-input-workshop, packaging-release | Claude root | `crates/engine`, `crates/engine-tooling/src/packaging/steam.rs`, `crates/engine-mcp/src/tools/` |
 | runtime-perf | done | pending-gate | Claude root | `crates/engine-project/src/runtime/`, `crates/engine-project/src/rendering3d.rs` |
-| acoustics-cathedral | in progress | advanced-engine, standards-batch-0 | Claude root (implementer leaf, fix round) | `crates/engine-audio` (incl. `README.md`), `crates/engine-acoustics` (incl. `Cargo.toml`, `README.md`), `crates/engine-acoustics-gpu`, `crates/engine-project/src/acoustics*`, `crates/engine-project/tests/acoustics.rs`, `crates/engine-mcp/src/tools/acoustics.rs`, `crates/engine-mcp/tests/acoustics.rs`, `docs/acoustics.md`, `docs/mcp.md`, `docs/spatial-audio-design.md` |
+| acoustics-cathedral | done | advanced-engine, standards-batch-0 | Claude root (implementer leaf, fix round) | `crates/engine-audio` (incl. `README.md`), `crates/engine-acoustics` (incl. `Cargo.toml`, `README.md`), `crates/engine-acoustics-gpu`, `crates/engine-project/src/acoustics*`, `crates/engine-project/tests/acoustics.rs`, `crates/engine-mcp/src/tools/acoustics.rs`, `crates/engine-mcp/tests/acoustics.rs`, `docs/acoustics.md`, `docs/mcp.md`, `docs/spatial-audio-design.md` |
 | acoustics-sweep | pending | acoustics-cathedral | unassigned | `crates/engine-acoustics/tests/sweep.rs`, `docs/acoustics.md` |
 | standards-batch-0 | done | — | Claude root (PR #15) | `Cargo.toml`, `crates/*/Cargo.toml`, `deny.toml`, `.github/workflows/ci.yml`, `docs/coding-standards.md`, `docs/testing.md` |
 | std-errors-core | pending | standards-batch-0 | unassigned (architect, then implementer) | `crates/engine-core/`, `Cargo.toml` `[workspace.dependencies]` (`thiserror`), `scripts/ci/check-typed-result.sh` (new), `scripts/ci/check-anyhow-reexport.sh` (new), the typed-result job in `.github/workflows/ci.yml`, `docs/coding-standards.md` (errors section) |
@@ -351,6 +351,10 @@ test is refactored with the crate.
     bands as documented in [acoustics](../acoustics.md) (covered by `world.rs` tests).
   - `cargo clippy --workspace --all-targets --locked -- -D warnings`;
     `bash scripts/ci/fmt-check.sh`; PR CI green on all three OSes.
+- Outcome: merged as `ce268cc` (PR #18, head `61efd64`); all 14 CI checks green.
+  Release cost (acceptance 23): 32 voices x 8 taps 112/126 ms static/moving, 8 x 64
+  taps 66/85 ms (budget 150 ms). Diffraction worst step at the default source radius:
+  screen 0.04 dB, pillar 0.07 dB. Reviewed in three critic rounds.
 - Handoff notes: PR #18, branch head `61efd64` (main merged in; the WIP commit was
   folded into `b7c4958`). The branch also edits `docs/spatial-audio-design.md`, which
   this roadmap touched (one line); whichever merges second resolves that line.
@@ -1196,8 +1200,8 @@ graph TD
   classDef done fill:#d4edda,stroke:#2e7d32
   classDef active fill:#fff3cd,stroke:#b8860b
   classDef blocked fill:#f8d7da,stroke:#b71c1c
-  class standards-batch-0,expansion-baseline,advanced-engine,parity-wave,world-suite,ai-gameplay-scripting,audio-anim-editor,platform-services,render-round2,pending-gate,engine-facade,ci-all-platforms,platform-runtime,packaging-release,steam-core,steam-net-lobbies,steam-input-workshop,steam-packaging,runtime-perf done
-  class acoustics-cathedral,thread-affinity active
+  class acoustics-cathedral,standards-batch-0,expansion-baseline,advanced-engine,parity-wave,world-suite,ai-gameplay-scripting,audio-anim-editor,platform-services,render-round2,pending-gate,engine-facade,ci-all-platforms,platform-runtime,packaging-release,steam-core,steam-net-lobbies,steam-input-workshop,steam-packaging,runtime-perf done
+  class thread-affinity active
   class macos-signing,dlss5-neural blocked
 ```
 
