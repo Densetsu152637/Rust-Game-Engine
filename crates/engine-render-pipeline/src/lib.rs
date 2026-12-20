@@ -75,7 +75,7 @@ pub use engine_render_wgpu::{
     ComposedDevice, DeviceFeatureReport, DeviceFeatureRequest, GpuContext, GpuRequirements,
     RequestOutcome,
 };
-pub use error::{BoxError, BoxResult, Error, Result};
+pub use error::{BoxError, BoxResult, Error, ExternalError, Result};
 pub use feature::{
     Activity, EnableSource, FeatureDescriptor, FeatureNeeds, FeatureOverrides, FeatureRegistry,
     FeatureState, MAX_FEATURE_NAME_BYTES, MAX_FEATURES, PipelineFeature, PipelineFeatures,

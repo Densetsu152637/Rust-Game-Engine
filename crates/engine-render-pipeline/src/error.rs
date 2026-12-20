@@ -5,7 +5,10 @@
 //! [`PipelineFeature`](crate::PipelineFeature) and [`HostStages`](crate::HostStages)
 //! methods return [`BoxResult`]: `?` converts any `std::error::Error + Send + Sync` value
 //! (this crate's [`Error`], another crate's error enum or its catch-all error type) into it. The
-//! pipeline wraps a failed feature or hook in [`Error::Context`], naming it.
+//! pipeline wraps a failed feature `prepare`, `encode` or `encode_overlay` call and a failed
+//! host `overlay` or `overlay_batch` hook in [`Error::Context`], naming the feature or host
+//! node. Other failures (such as `begin_presentation_sequence`, `upscale`, `overlay_items`
+//! or `begin_overlay`) pass through unnamed as [`Error::External`].
 
 use std::{error::Error as StdError, fmt};
 
@@ -22,8 +25,9 @@ pub type BoxResult<T> = std::result::Result<T, BoxError>;
 
 /// An error from the render pipeline.
 ///
-/// `Display` prints the outermost message. The alternate form (`{:#}`) appends the
-/// source chain separated by `": "`.
+/// `Display` prints the outermost message. The alternate form (`{:#}`) of a
+/// [`Context`](Error::Context) or [`External`](Error::External) error appends the source
+/// chain separated by `": "`; the other variants have no source.
 #[non_exhaustive]
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -66,14 +70,56 @@ pub enum Error {
     /// A failure from a dependency, a render feature or a host hook, passed through
     /// unchanged.
     #[error(transparent)]
-    External(#[from] BoxError),
+    External(ExternalError),
 }
 
 impl Error {
     /// Wraps a dependency's error (for example one from `engine-render-wgpu`)
     /// without adding a message.
     pub fn external(error: impl Into<BoxError>) -> Self {
-        Self::External(error.into())
+        Self::External(ExternalError(error.into()))
+    }
+}
+
+impl From<BoxError> for Error {
+    fn from(error: BoxError) -> Self {
+        Self::External(ExternalError(error))
+    }
+}
+
+/// The error inside [`Error::External`].
+///
+/// `Display` and `source` forward to the wrapped error. The alternate form (`{:#}`)
+/// also appends the wrapped error's source chain separated by `": "`, which a typical
+/// error's own `Display` ignores.
+#[derive(Debug)]
+pub struct ExternalError(BoxError);
+
+impl ExternalError {
+    /// Borrows the wrapped error, for example to downcast it.
+    pub fn get_ref(&self) -> &(dyn StdError + Send + Sync + 'static) {
+        self.0.as_ref()
+    }
+
+    /// Returns the wrapped error.
+    pub fn into_inner(self) -> BoxError {
+        self.0
+    }
+}
+
+impl fmt::Display for ExternalError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)?;
+        if f.alternate() {
+            write_chain(self.0.source(), f)?;
+        }
+        Ok(())
+    }
+}
+
+impl StdError for ExternalError {
+    fn source(&self) -> Option<&(dyn StdError + 'static)> {
+        self.0.source()
     }
 }
 
@@ -81,11 +127,20 @@ impl Error {
 fn fmt_context(message: &str, source: &BoxError, f: &mut fmt::Formatter<'_>) -> fmt::Result {
     f.write_str(message)?;
     if f.alternate() {
-        let mut next: Option<&(dyn StdError + 'static)> = Some(source.as_ref());
-        while let Some(error) = next {
-            write!(f, ": {error}")?;
-            next = error.source();
-        }
+        write_chain(Some(source.as_ref()), f)?;
+    }
+    Ok(())
+}
+
+/// Writes `": {error}"` for `first` and each error in its source chain.
+fn write_chain(
+    first: Option<&(dyn StdError + 'static)>,
+    f: &mut fmt::Formatter<'_>,
+) -> fmt::Result {
+    let mut next = first;
+    while let Some(error) = next {
+        write!(f, ": {error}")?;
+        next = error.source();
     }
     Ok(())
 }
@@ -157,6 +212,39 @@ mod tests {
         let error = inner.context("middle").context("outer").unwrap_err();
         assert_eq!(error.to_string(), "outer");
         assert_eq!(format!("{error:#}"), "outer: middle: inner");
+    }
+
+    /// A std error with a source whose own `Display` ignores the alternate flag.
+    #[derive(Debug)]
+    struct Outer(Error);
+
+    impl fmt::Display for Outer {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("outer")
+        }
+    }
+
+    impl StdError for Outer {
+        fn source(&self) -> Option<&(dyn StdError + 'static)> {
+            Some(&self.0)
+        }
+    }
+
+    #[test]
+    fn alternate_display_of_external_prints_the_inner_chain() {
+        let error = Error::external(Outer(Error::Invalid("inner".into())));
+        assert_eq!(error.to_string(), "outer");
+        assert_eq!(format!("{error:#}"), "outer: inner");
+    }
+
+    #[test]
+    fn external_forwards_source_without_repeating_itself() {
+        let error = Error::external(Outer(Error::Invalid("inner".into())));
+        let source = StdError::source(&error).expect("source forwarded");
+        assert_eq!(source.to_string(), "inner");
+        let wrapped: Result<()> = Err(error);
+        let error = wrapped.context("ctx").unwrap_err();
+        assert_eq!(format!("{error:#}"), "ctx: outer: inner");
     }
 
     #[test]

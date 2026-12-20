@@ -117,7 +117,10 @@ Pipeline functions return `engine_render_pipeline::Result` with the crate's
 return `BoxResult<T>` (`Result<T, Box<dyn std::error::Error + Send + Sync>>`), so an
 implementation can use `?` on any error type, `anyhow::Error` included. Return an
 ad-hoc failure as `Err("message".into())`; `anyhow::bail!` and `anyhow::ensure!` do
-not convert. The pipeline wraps a failure with the feature or hook name.
+not convert. The pipeline names the feature in a failed `prepare`, `encode` or
+`encode_overlay` call and the host node in a failed `overlay` or `overlay_batch`
+hook; other failures (`begin_presentation_sequence`, `upscale`, `overlay_items`,
+`begin_overlay`, ...) pass through unnamed as `Error::External`.
 
 `FeatureDescriptor { name, stage, before, after, enabled_by_default, required,
 needs }`:
