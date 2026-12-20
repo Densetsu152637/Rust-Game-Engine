@@ -20,7 +20,8 @@ in [docs/threading.md](../../docs/threading.md).
 - `pin_current_thread`, `restrict_current_thread`, `apply_pin`: for dedicated threads.
 
 Unsafe code: denied crate-wide, allowed only in `src/windows_ffi.rs`
-(`GetProcessAffinityMask`, `GetProcessGroupAffinity`, `GetThreadSelectedCpuSets`,
+(`GetProcessAffinityMask`, `GetProcessGroupAffinity`, `GetThreadGroupAffinity`,
+`GetThreadSelectedCpuSets`,
 `GetSystemCpuSetInformation`), each call with a `SAFETY:` comment.
 
 Tests: `tests/resolve.rs` (recorded topologies, no host access), `tests/mismatch.rs`

@@ -70,8 +70,8 @@ lines. A large `match` dispatch is a review trigger even under these limits.
   `engine-dlss`, `engine-editor` and `engine-xr` call native libraries through FFI.
   `engine-cpu` denies `unsafe_code` crate-wide and allows it only in
   `src/windows_ffi.rs`: the Windows process affinity mask and the calling thread's
-  selected CPU Sets, which its topology and pinning dependency (`gdt-cpus`) does not
-  expose; see [Threading](threading.md).
+  group affinity and selected CPU Sets, which its topology and pinning dependency
+  (`gdt-cpus`) does not expose reliably; see [Threading](threading.md).
   `engine-acoustics-gpu` and `engine-render-rt` each have one audited `unsafe` call,
   `wgpu::ExperimentalFeatures::enabled()`, which opts the device into experimental
   ray-tracing features.
