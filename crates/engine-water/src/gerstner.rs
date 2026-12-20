@@ -247,6 +247,7 @@ impl GerstnerSet {
     /// The same set with time `t` (f64 seconds) folded into every wave's phase: evaluating the
     /// result at time 0 equals evaluating `self` at `t`. Each `omega * t` is computed in f64 and
     /// wrapped to one turn, so a clock hours past the start loses no phase accuracy to f32.
+    #[must_use]
     pub fn at_time(&self, t: f64) -> Self {
         let tau = std::f64::consts::TAU;
         let mut set = self.clone();

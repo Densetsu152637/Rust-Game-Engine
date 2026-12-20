@@ -28,6 +28,7 @@ impl Complex {
         Self { re, im }
     }
     /// `e^(i theta)`.
+    #[must_use]
     pub fn from_angle(theta: f32) -> Self {
         let (s, c) = theta.sin_cos();
         Self { re: c, im: s }
@@ -43,6 +44,7 @@ impl Complex {
         Self::new(self.re * s, self.im * s)
     }
     /// Multiplication by `i`.
+    #[must_use]
     pub fn times_i(self) -> Self {
         Self::new(-self.im, self.re)
     }

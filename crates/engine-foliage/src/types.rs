@@ -347,6 +347,7 @@ fn range_ok(r: [f32; 2], lo: f32, hi: f32) -> bool {
 
 impl FoliageType {
     /// A type with a name and a mesh and the defaults of every other field.
+    #[must_use]
     pub fn new(name: impl Into<String>, mesh: impl Into<String>) -> Self {
         Self {
             name: name.into(),

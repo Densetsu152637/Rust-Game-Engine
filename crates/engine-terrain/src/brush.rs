@@ -46,8 +46,8 @@ impl Brush {
     ///
     /// # Errors
     ///
-    /// `terrain.brush.invalid` for a non-finite centre, a radius outside (0, 100000], a
-    /// strength outside 0..=10000 or a falloff outside 0..=1.
+    /// `terrain.brush.invalid` for a centre that is not finite within 1e7, a radius outside
+    /// (0, 100000], a strength outside 0..=10000 or a falloff outside 0..=1.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(Error::new("terrain.brush.invalid", m.to_string()));
         if !self
