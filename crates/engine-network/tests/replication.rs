@@ -225,13 +225,19 @@ fn resource_caps_and_zero_budget_are_enforced() {
             .is_empty()
     );
     assert_eq!(server.peer_ids().count(), 0);
-    server
-        .poll(PollBudget {
-            max_messages: 0,
-            max_bytes: 0,
-            max_accepts: 1,
-        })
-        .unwrap();
+    // A returned `connect` does not mean the listener can accept yet: on macOS the loopback
+    // handshake completes asynchronously, so one accept poll may find nothing, and a publish
+    // with no peers succeeds. Wait for the accept; a zero byte budget keeps the welcome queued.
+    until(|| {
+        server
+            .poll(PollBudget {
+                max_messages: 0,
+                max_bytes: 0,
+                max_accepts: 1,
+            })
+            .unwrap();
+        server.peer_ids().count() == 1
+    });
     assert!(matches!(
         server.publish_snapshot(Snapshot {
             tick: 1,
