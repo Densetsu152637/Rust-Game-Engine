@@ -4,8 +4,8 @@
 use super::upload::{UploadInputs, upload_instances, upload_materials};
 use super::{
     Batch, GpuInstance, MAX_SCENE_MESHES, MaterialKey, MeshPreparation, MeshRenderer,
-    MeshViewState, SceneMesh, TextureKey, id_hash, material_values, validate_lightmap,
-    validate_params,
+    MeshViewState, ProgramVariant, SceneMesh, TextureKey, id_hash, material_values,
+    validate_lightmap, validate_params,
 };
 use crate::context::PipelineLayouts;
 use crate::error::{Context, Result, ensure};
@@ -26,24 +26,6 @@ use std::collections::{HashMap, HashSet};
 /// Draw key of one sorted mesh: mesh id, material index, transparency and
 /// texture set.
 type DrawKey = (u64, u64, bool, TextureKey);
-
-/// Frame-wide program variant: the material path (legacy or indirect) and
-/// whether surface pipelines are needed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct ProgramVariant {
-    /// Indirect (native) material layout instead of the legacy one.
-    indirect: bool,
-    /// Compile surface pipelines for built-in materials too.
-    surface: bool,
-}
-
-impl ProgramVariant {
-    /// Program cache slot of this variant's non-lightmapped programs: 0 for
-    /// legacy, 1 for indirect (slot 2 holds lightmapped programs).
-    fn prune_slot(self) -> usize {
-        usize::from(self.indirect)
-    }
-}
 
 /// The frame's distinct materials in first-use order.
 struct MaterialTable {
@@ -220,21 +202,16 @@ impl MeshRenderer {
     ) -> Result<Vec<u64>> {
         // Prune only the current variant: alternating native/legacy views must
         // not evict one another's compiled material pipelines every frame.
-        self.programs[variant.prune_slot()].retain(|source, _| sources.contains(source.as_str()));
+        self.programs[variant.cache_slot(false)]
+            .retain(|source, _| sources.contains(source.as_str()));
         if !meshes.iter().any(|mesh| mesh.lightmap.is_some()) {
-            self.programs[2].clear();
+            self.programs[ProgramVariant::LIGHTMAPPED_SLOT].clear();
         }
         let mut programs = Vec::with_capacity(meshes.len());
         for mesh in meshes {
             programs.push(
-                self.program(
-                    gpu,
-                    mesh.shader,
-                    variant.indirect,
-                    mesh.lightmap.is_some(),
-                    variant.surface,
-                )
-                .with_context(|| format!("material of mesh {}", mesh.id))?,
+                self.program(gpu, mesh.shader, variant, mesh.lightmap.is_some())
+                    .with_context(|| format!("material of mesh {}", mesh.id))?,
             );
         }
         Ok(programs)
@@ -605,27 +582,6 @@ fn select_occluders(
             state.occluders.push((mesh.mesh.clone(), instance as u32));
             // A certified depth writer must not query against itself.
             state.queries[instance] = VisibilityQuery::new([0; 4], 0.0, true);
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::ProgramVariant;
-
-    #[test]
-    fn prune_slot_follows_material_path_not_surface() {
-        for surface in [false, true] {
-            let legacy = ProgramVariant {
-                indirect: false,
-                surface,
-            };
-            let indirect = ProgramVariant {
-                indirect: true,
-                surface,
-            };
-            assert_eq!(legacy.prune_slot(), 0);
-            assert_eq!(indirect.prune_slot(), 1);
         }
     }
 }

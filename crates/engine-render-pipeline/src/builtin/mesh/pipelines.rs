@@ -1,7 +1,7 @@
 //! Programs and pipelines of the mesh path: material programs, the shadow,
 //! motion, normals, occluder-depth and diagnostic pipelines.
 
-use super::{MeshRenderer, Program};
+use super::{MeshRenderer, Program, ProgramVariant};
 use crate::context::PipelineLayouts;
 use crate::error::{Context, Result, ensure};
 use crate::resources::{ENGINE_UV2_LAYOUT, ENGINE_VERTEX_LAYOUT, GpuTexture};
@@ -402,23 +402,23 @@ impl MeshRenderer {
 
     /// Compile (or reuse) the program of a material source. Invalid shaders
     /// fail here, before anything is submitted.
-    fn program(
+    pub(super) fn program(
         &mut self,
         gpu: &GpuContext,
         source: Option<&str>,
-        indirect: bool,
+        variant: ProgramVariant,
         lightmapped: bool,
-        surface: bool,
     ) -> Result<u64> {
         let key = source.unwrap_or(LIT_WGSL);
-        let variant = if lightmapped { 2 } else { indirect as usize };
+        let ProgramVariant { indirect, surface } = variant;
+        let slot = variant.cache_slot(lightmapped);
         let surface = surface && source.is_none();
         let layout = if indirect {
             self.indirect_pipeline_layout.as_ref()
         } else {
             Some(&self.pipeline_layout)
         };
-        if let Some(program) = self.programs[variant].get_mut(key) {
+        if let Some(program) = self.programs[slot].get_mut(key) {
             if surface && program.surface.is_none() {
                 let layout = layout.context("indirect material layout unavailable")?;
                 program.surface = Some(surface_program_pipeline(
@@ -481,7 +481,7 @@ impl MeshRenderer {
         };
         let id = self.next_program;
         self.next_program += 1;
-        self.programs[variant].insert(
+        self.programs[slot].insert(
             key.to_owned(),
             Program {
                 id,
@@ -493,7 +493,7 @@ impl MeshRenderer {
         Ok(id)
     }
 
-    fn pipeline(&self, program: u64, transparent: bool) -> Option<&wgpu::RenderPipeline> {
+    pub(super) fn pipeline(&self, program: u64, transparent: bool) -> Option<&wgpu::RenderPipeline> {
         self.programs
             .iter()
             .flat_map(|programs| programs.values())
@@ -507,7 +507,7 @@ impl MeshRenderer {
             })
     }
 
-    fn surface_pipeline(&self, program: u64) -> Option<&wgpu::RenderPipeline> {
+    pub(super) fn surface_pipeline(&self, program: u64) -> Option<&wgpu::RenderPipeline> {
         self.programs
             .iter()
             .flat_map(|programs| programs.values())

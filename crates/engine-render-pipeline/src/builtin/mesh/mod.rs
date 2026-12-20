@@ -93,6 +93,34 @@ pub struct GpuInstance {
     pub params: [u32; 4],
 }
 
+/// Frame-wide program variant: the material path (legacy or indirect) and
+/// whether surface pipelines are needed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ProgramVariant {
+    /// Indirect (native) material layout instead of the legacy one.
+    indirect: bool,
+    /// Compile surface pipelines for built-in materials too.
+    surface: bool,
+}
+
+impl ProgramVariant {
+    /// Program cache slot of lightmapped (native-indirect) programs.
+    const LIGHTMAPPED_SLOT: usize = 2;
+    /// Number of program cache slots: legacy, indirect and lightmapped.
+    const SLOTS: usize = 3;
+
+    /// Program cache slot of this variant: 0 for legacy, 1 for indirect, and
+    /// [`Self::LIGHTMAPPED_SLOT`] for lightmapped programs. Compilation and
+    /// pruning both key on it, so a frame prunes only the slot it fills.
+    fn cache_slot(self, lightmapped: bool) -> usize {
+        if lightmapped {
+            Self::LIGHTMAPPED_SLOT
+        } else {
+            usize::from(self.indirect)
+        }
+    }
+}
+
 struct Program {
     id: u64,
     opaque: wgpu::RenderPipeline,
@@ -186,7 +214,7 @@ pub(crate) struct MeshRenderer {
     black_cube: Option<wgpu::TextureView>,
     black_lightmap: Option<wgpu::TextureView>,
     /// Legacy, native-indirect and lightmapped (native-indirect) programs.
-    programs: [HashMap<String, Program>; 3],
+    programs: [HashMap<String, Program>; ProgramVariant::SLOTS],
     next_program: u64,
     shadow: wgpu::RenderPipeline,
     occluder_depth: wgpu::RenderPipeline,
@@ -269,4 +297,52 @@ pub fn id_hash(id: &str) -> u32 {
     id.bytes().fold(0x811c_9dc5u32, |hash, byte| {
         (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ProgramVariant;
+    use std::collections::HashSet;
+
+    /// Slots of the three program caches a frame can fill or prune.
+    fn slots(surface: bool) -> [usize; 3] {
+        let legacy = ProgramVariant {
+            indirect: false,
+            surface,
+        };
+        let indirect = ProgramVariant {
+            indirect: true,
+            surface,
+        };
+        [
+            legacy.cache_slot(false),
+            indirect.cache_slot(false),
+            indirect.cache_slot(true),
+        ]
+    }
+
+    /// Pruning keys on `cache_slot(false)` of the frame's variant. If legacy,
+    /// indirect and lightmapped programs shared a slot, views alternating
+    /// between paths would evict each other's pipelines every frame.
+    #[test]
+    fn program_variants_keep_disjoint_cache_slots() {
+        for surface in [false, true] {
+            let slots = slots(surface);
+            let distinct: HashSet<usize> = slots.into_iter().collect();
+            assert_eq!(distinct.len(), slots.len(), "slots collide: {slots:?}");
+            assert_eq!(slots[2], ProgramVariant::LIGHTMAPPED_SLOT);
+            // Every slot indexes the renderer's program cache array.
+            assert!(
+                slots.iter().all(|&slot| slot < ProgramVariant::SLOTS),
+                "slot out of range: {slots:?}"
+            );
+        }
+    }
+
+    /// Surface pipelines are attached to an existing program, so the surface
+    /// flag must not move a program into another cache slot.
+    #[test]
+    fn surface_flag_does_not_change_cache_slot() {
+        assert_eq!(slots(false), slots(true));
+    }
 }
