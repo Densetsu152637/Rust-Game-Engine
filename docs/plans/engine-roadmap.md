@@ -134,6 +134,7 @@ Each goal is true or false; the named check decides it.
 | hw-verification | pending | pending-gate, steam-input-workshop | user (devices), root records | `docs/hardware-verification.md` (new) |
 | editor-open-project | pending | std-desktop-tooling, std-project-split | unassigned (optional) | `crates/engine-editor/src/portable/`, `crates/engine-editor/src/lib.rs`, `crates/engine-editor/Cargo.toml`, `crates/engine-tooling/src/cli/editor.rs`, the user-data accessor in the project crate (`persistence`), `Cargo.toml` `[workspace.dependencies]` (`rfd`), `docs/editor.md`, `docs/portable-editor.md`, `docs/commands.md` |
 | thread-affinity | in progress | pending-gate | Claude root (implementer leaf) | new crate `crates/engine-cpu/` (topology, pinning, pool setup), `Cargo.toml` (members, `[workspace.dependencies]`), the pool set-up in the runtime construction under `crates/engine-project/src/runtime/` (the one choke point every host passes through), the `threads` field in the project manifest schema and in the player settings under `crates/engine-project/src/persistence/`, added lines in `[workspace.dependencies]` (`bevy_tasks`; a shared section, merged like `Cargo.lock`), `docs/threading.md` (new), `docs/coding-standards.md` (unsafe crate list, if a new FFI crate is needed) |
+| render-pipelining | pending | std-foundations, std-render, std-desktop-tooling, std-project-split, thread-affinity | unassigned (user priority) | `crates/engine-core/src/app.rs` (tick lifecycle, render-world hand-off), `crates/engine-project/src/runtime/` (`retained.rs` `ExtractionDelta` consumer), `crates/engine-desktop/src/runner.rs`, `crates/engine-desktop/src/renderer/`, `crates/engine-desktop/src/pacing.rs`, `crates/engine-desktop/src/interpolation.rs`, `crates/engine-cpu/` (render-thread placement), `docs/architecture.md`, `docs/rendering-architecture.md`, `docs/profiling.md`, `docs/threading.md` |
 | video-sprite-streams | pending | platform-services, std-project-split, std-render, std-audio | unassigned (coarse) | area: project video adapter, 2D sprite extraction, `crates/engine-video`, `docs/video.md` |
 | dlss-completion | pending | render-round2, std-render, std-desktop-tooling, std-network-platform | unassigned (coarse) | area: `crates/engine-dlss`, `crates/engine-desktop/src/renderer/`, `crates/engine-render-rt` |
 | dlss5-neural | blocked (no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24) | dlss-completion | user (access) | area: `crates/engine-dlss` |
@@ -948,6 +949,44 @@ test is refactored with the crate.
   later node can bind them. `auto` is the default by user decision; the benchmark
   numbers inform later tuning of its rules.
 
+## Node render-pipelining: render world on its own thread, overlapped with simulation
+
+- Objective: frame N's Render stage and GPU submission run on a dedicated render thread
+  while the main thread simulates frame N+1, so frame time approaches
+  max(simulation, render) instead of their sum. User priority (2026-12-20): the user
+  assumed it existed; it does not. Today `EngineApp::tick` runs Update, PostUpdate,
+  Extract and Render in order on one thread, and `ExtractionDelta` in
+  `engine-project/src/runtime/retained.rs` was designed as the unit a render thread
+  would receive but has no consumer.
+- Design to settle in the node (architect first): Extract stays the sync point on the
+  main thread (render world borrowed exclusively, simulation world read-only), then the
+  render world (or a double-buffered render world / retained records plus the delta)
+  moves to the render thread for Render and submit; the next tick's Extract waits for
+  the previous render to release it. One frame of added latency, configurable off
+  (`pipelined: false` keeps today's order for tools, tests and headless runs).
+  Render systems may only touch render-world data (enforced by construction, not by
+  convention); `RuntimeControl::request_stop()` and errors from render systems cross
+  the thread boundary; frame pacing, interpolation and present stay correct;
+  `EngineApp::profile()` reports overlapped stage times and the wait at the sync
+  point. In `auto` thread affinity the render thread joins the compute core set
+  (it is frame-critical) and is excluded from the worker count.
+- Edge notes: `std-foundations` owns `engine-core` (tick lifecycle), `std-render` the
+  render crates, `std-desktop-tooling` the desktop runner and renderer,
+  `std-project-split` the runtime's retained extraction; `thread-affinity` supplies
+  `engine-cpu` placement and the pool sizing the render thread must fit into.
+- Acceptance checks: a baseline first: profiler Extract and Render stage times and frame
+  time on a reference scene with `pipelined: false`, recorded in this node; with
+  pipelining on, the same scene shows frame time below the serial sum (target: at most
+  max(sim, render) plus the sync wait plus 10%), recorded; determinism tests in
+  `engine-core/tests/determinism.rs` still pass in both modes (simulation results are
+  unchanged by pipelining); a test proves a render system cannot access the simulation
+  world; stop requests and render errors propagate within one frame; headless and
+  editor-play runs pass with pipelining off; workspace clippy `-D warnings`, fmt-check
+  and the workspace tests pass.
+- Handoff notes: one frame of latency matters for input feel; measure input-to-photon
+  before and after and record it. Pairs with `dlss-completion` and frame pacing work;
+  check whether the DLSS frame-generation path assumes the serial order.
+
 ## Node editor-open-project: editor "Open Project" launcher (optional)
 
 - Objective: `engine editor` with no argument opens a launcher instead of a usage
@@ -1054,6 +1093,11 @@ Derived from the node table; the table wins on any difference.
 
 ```mermaid
 graph TD
+  std-foundations --> render-pipelining
+  std-render --> render-pipelining
+  std-desktop-tooling --> render-pipelining
+  std-project-split --> render-pipelining
+  thread-affinity --> render-pipelining
   pending-gate --> thread-affinity
   thread-affinity --> std-project-split
   thread-affinity --> std-desktop-tooling
