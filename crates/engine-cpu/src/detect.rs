@@ -30,7 +30,9 @@ pub fn detect_topology() -> Result<Topology, DetectError> {
         .iter()
         .map(|domain| domain.size_bytes)
         .collect();
-    let cpus = info.lps.iter().map(logical_cpu).collect();
+    let cpus: Vec<LogicalCpu> = info.lps.iter().map(logical_cpu).collect();
+    #[cfg(target_os = "linux")]
+    let cpus = linux_hybrid_classes(cpus);
     Topology::new(Platform::host(), cpus, l3_sizes).map_err(|error| DetectError(error.to_string()))
 }
 
@@ -47,6 +49,77 @@ fn logical_cpu(lp: &Lp) -> LogicalCpu {
         smt_index: lp.smt_index,
         l3: (lp.l3_domain != Lp::NO_L3).then_some(usize::from(lp.l3_domain)),
     }
+}
+
+/// Linux Intel hybrids expose neither `topology/core_type` nor `cpu_capacity`, which
+/// `gdt-cpus` reads for the core class, so every CPU arrives as Performance. When no
+/// CPU was classed Efficiency, the perf PMU device lists (`/sys/devices/cpu_atom/cpus`
+/// for E cores, `/sys/devices/cpu_core/cpus` for P cores) decide instead. Either file
+/// missing or unparsable leaves the classes as detected.
+#[cfg(target_os = "linux")]
+fn linux_hybrid_classes(mut cpus: Vec<LogicalCpu>) -> Vec<LogicalCpu> {
+    if cpus.iter().any(|cpu| cpu.class == CoreClass::Efficiency) {
+        return cpus;
+    }
+    let read = |path: &str| {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| parse_cpu_list(&text))
+    };
+    let (Some(atom), Some(core)) = (
+        read("/sys/devices/cpu_atom/cpus"),
+        read("/sys/devices/cpu_core/cpus"),
+    ) else {
+        return cpus;
+    };
+    if apply_hybrid_lists(&mut cpus, &atom, &core) {
+        tracing::info!("core classes from /sys/devices/cpu_atom and cpu_core");
+    }
+    cpus
+}
+
+/// Classes the CPUs listed in `atom` as Efficiency and those in `core` as
+/// Performance; CPUs in neither keep their class. Returns false, changing nothing,
+/// when either list is empty or no listed CPU is in `atom`.
+#[cfg(any(test, target_os = "linux"))]
+fn apply_hybrid_lists(cpus: &mut [LogicalCpu], atom: &[usize], core: &[usize]) -> bool {
+    if core.is_empty() || !cpus.iter().any(|cpu| atom.contains(&cpu.id)) {
+        return false;
+    }
+    for cpu in cpus {
+        if atom.contains(&cpu.id) {
+            cpu.class = CoreClass::Efficiency;
+        } else if core.contains(&cpu.id) {
+            cpu.class = CoreClass::Performance;
+        }
+    }
+    true
+}
+
+/// Parses a sysfs CPU list such as `0-7,16-23` (trailing newline allowed). `None`
+/// when the text is empty or any entry is malformed or a reversed range.
+#[cfg(any(test, target_os = "linux"))]
+fn parse_cpu_list(text: &str) -> Option<Vec<usize>> {
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    let mut ids = Vec::new();
+    for entry in text.split(',') {
+        let entry = entry.trim();
+        match entry.split_once('-') {
+            Some((first, last)) => {
+                let first: usize = first.parse().ok()?;
+                let last: usize = last.parse().ok()?;
+                if last < first {
+                    return None;
+                }
+                ids.extend(first..=last);
+            }
+            None => ids.push(entry.parse().ok()?),
+        }
+    }
+    Some(ids)
 }
 
 /// The logical CPUs this process may run on: the process affinity mask on Windows
@@ -114,4 +187,62 @@ fn windows_allowed(topology: &Topology) -> Option<CoreSet> {
 #[cfg(not(windows))]
 fn windows_allowed(_topology: &Topology) -> Option<CoreSet> {
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{apply_hybrid_lists, parse_cpu_list};
+    use crate::topology::{CoreClass, LogicalCpu};
+
+    #[test]
+    fn parses_ranges_and_singles() {
+        let expected: Vec<usize> = (0..=7).chain(16..=23).collect();
+        assert_eq!(parse_cpu_list("0-7,16-23\n"), Some(expected));
+        assert_eq!(parse_cpu_list("3"), Some(vec![3]));
+        assert_eq!(parse_cpu_list("0,2,4-5"), Some(vec![0, 2, 4, 5]));
+    }
+
+    #[test]
+    fn rejects_malformed_lists() {
+        assert_eq!(parse_cpu_list(""), None);
+        assert_eq!(parse_cpu_list("\n"), None);
+        assert_eq!(parse_cpu_list("7-3"), None);
+        assert_eq!(parse_cpu_list("0-"), None);
+        assert_eq!(parse_cpu_list("a,1"), None);
+        assert_eq!(parse_cpu_list("1,,2"), None);
+    }
+
+    fn performance(id: usize) -> LogicalCpu {
+        LogicalCpu {
+            id,
+            core: id,
+            class: CoreClass::Performance,
+            smt_index: 0,
+            l3: Some(0),
+        }
+    }
+
+    #[test]
+    fn applies_atom_and_core_lists() {
+        let mut cpus: Vec<LogicalCpu> = (0..4).map(performance).collect();
+        assert!(apply_hybrid_lists(&mut cpus, &[2, 3], &[0, 1]));
+        let classes: Vec<CoreClass> = cpus.iter().map(|cpu| cpu.class).collect();
+        assert_eq!(
+            classes,
+            [
+                CoreClass::Performance,
+                CoreClass::Performance,
+                CoreClass::Efficiency,
+                CoreClass::Efficiency,
+            ]
+        );
+    }
+
+    #[test]
+    fn ignores_lists_that_match_nothing() {
+        let mut cpus: Vec<LogicalCpu> = (0..4).map(performance).collect();
+        assert!(!apply_hybrid_lists(&mut cpus, &[8, 9], &[0, 1]));
+        assert!(!apply_hybrid_lists(&mut cpus, &[2, 3], &[]));
+        assert!(cpus.iter().all(|cpu| cpu.class == CoreClass::Performance));
+    }
 }
