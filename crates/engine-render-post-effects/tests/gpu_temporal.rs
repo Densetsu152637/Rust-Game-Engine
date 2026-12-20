@@ -6,7 +6,7 @@
 //! `t + 0.5 - jitter`, exactly like a jittered rasterization, and the motion
 //! producer reports the analytic current-to-previous motion of the moving object.
 
-use anyhow::{Context, Result};
+use anyhow::Context;
 use engine_render_pipeline::jitter::{jitter_offset, jitter_phase_count};
 use engine_render_pipeline::*;
 use engine_render_post_effects::*;
@@ -17,6 +17,9 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
+
+/// Test-rig errors; only the `PipelineFeature` impls return `anyhow::Result`.
+type Result<T, E = Box<dyn std::error::Error + Send + Sync>> = std::result::Result<T, E>;
 
 const OUTPUT: [u32; 2] = [96, 64];
 
@@ -213,7 +216,7 @@ impl PipelineFeature for SceneProducer {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.scene", Stage::Opaque)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> anyhow::Result<()> {
         let layout = uniform_layout(&setup.gpu.device);
         self.pipeline = Some(pipeline(
             &setup.gpu.device,
@@ -225,7 +228,7 @@ impl PipelineFeature for SceneProducer {
         self.layout = Some(layout);
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> anyhow::Result<()> {
         let scene = self
             .scenes
             .lock()
@@ -257,7 +260,7 @@ impl PipelineFeature for MotionProducer {
                 ..Default::default()
             })
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> anyhow::Result<()> {
         let layout = uniform_layout(&setup.gpu.device);
         self.pipeline = Some(pipeline(
             &setup.gpu.device,
@@ -269,7 +272,7 @@ impl PipelineFeature for MotionProducer {
         self.layout = Some(layout);
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> anyhow::Result<()> {
         let scene = self
             .scenes
             .lock()
@@ -305,7 +308,7 @@ impl PipelineFeature for Saboteur {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.saboteur", Stage::PostProcess)
     }
-    fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> anyhow::Result<()> {
         anyhow::ensure!(!self.0.load(Ordering::Relaxed), "injected post failure");
         Ok(())
     }

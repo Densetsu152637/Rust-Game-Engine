@@ -1,6 +1,6 @@
 //! Native readbacks for post effects. Run ignored tests on a real adapter.
 
-use anyhow::{Context, Result};
+use anyhow::Context;
 use engine_render_pipeline::*;
 use engine_render_post_effects::*;
 use engine_render_wgpu::WgpuOptions;
@@ -9,6 +9,9 @@ use std::sync::{
     Arc,
     atomic::{AtomicU32, Ordering},
 };
+
+/// Test-rig errors; only the `PipelineFeature` impls return `anyhow::Result`.
+type Result<T, E = Box<dyn std::error::Error + Send + Sync>> = std::result::Result<T, E>;
 
 const RENDER: [u32; 2] = [65, 37];
 const OUTPUT: [u32; 2] = [129, 55];
@@ -158,7 +161,7 @@ impl PipelineFeature for SceneProducer {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.scene", Stage::Opaque)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> anyhow::Result<()> {
         self.pipeline = Some(pipeline(
             &setup.gpu.device,
             SCENE_SHADER,
@@ -179,7 +182,7 @@ impl PipelineFeature for SceneProducer {
             .collect();
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> anyhow::Result<()> {
         let mut pass = ctx.scene_pass("test scene depth and colour")?;
         let mode = self.aa_mode.load(Ordering::Relaxed) as usize;
         let selected = match mode {
@@ -218,7 +221,7 @@ impl PipelineFeature for MotionProducer {
                 ..Default::default()
             })
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> anyhow::Result<()> {
         let device = &setup.gpu.device;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("test motion mode"),
@@ -243,7 +246,7 @@ impl PipelineFeature for MotionProducer {
         self.layout = Some(layout);
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> anyhow::Result<()> {
         let mode = self.mode.load(Ordering::Relaxed) as f32;
         let buffer = ctx.gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("test motion mode"),
