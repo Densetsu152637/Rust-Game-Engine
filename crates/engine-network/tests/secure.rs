@@ -470,7 +470,13 @@ fn tiny_tls_budgets_progress_and_zero_budgets_do_not_authenticate() {
     let credentials = Credentials::new();
     let mut server = credentials.server();
     let mut client = credentials.client(&server);
-    server.poll(PollBudget::default()).unwrap();
+    // The connect may not have reached the accept queue yet, and a WouldBlock
+    // drain accepts nothing; wait for the accept before the zero-budget polls,
+    // which cannot accept on their own.
+    until(|| {
+        server.poll(PollBudget::default()).unwrap();
+        server.pending_peers() == 1
+    });
     let zero = PollBudget {
         max_bytes: 0,
         max_messages: 0,
