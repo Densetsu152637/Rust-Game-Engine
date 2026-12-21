@@ -3,7 +3,7 @@ use super::{
     runtime::{Change, error, updates},
 };
 use crate::{
-    AudioControl, AudioError, PlayOptions, Result, StreamConfig, StreamGeneration, StreamState,
+    AudioControl, AudioError, PlayOptions, Result, StreamConfig, StreamGeneration,
     VoiceHandle,
 };
 use std::{
@@ -12,7 +12,6 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread::{self, JoinHandle},
-    time::Duration,
 };
 mod worker;
 use worker::Producer;
@@ -299,5 +298,25 @@ impl ProceduralStream {
 impl Drop for ProceduralStream {
     fn drop(&mut self) {
         let _ = self.stop();
+    }
+}
+
+fn publish(
+    status: &Mutex<ProceduralStatus>,
+    state: ProceduralState,
+    generation: StreamGeneration,
+    generated_frames: u64,
+    error: Option<AudioError>,
+) {
+    if let Ok(mut status) = status.lock() {
+        if generation.0 < status.generation.0 {
+            return;
+        }
+        *status = ProceduralStatus {
+            state,
+            generation,
+            generated_frames,
+            error,
+        };
     }
 }

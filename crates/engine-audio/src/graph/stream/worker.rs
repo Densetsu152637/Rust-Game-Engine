@@ -1,6 +1,6 @@
 //! The producer thread of a procedural voice.
 
-use super::{Commands, ProceduralState, ProceduralStatus};
+use super::{Commands, ProceduralState, ProceduralStatus, publish};
 use crate::graph::{
     GraphInstance, MAX_PARAMETERS,
     runtime::{Change, error},
@@ -172,25 +172,5 @@ impl Producer {
             self.instance.generated_frames(),
             error,
         );
-    }
-}
-
-fn publish(
-    status: &Mutex<ProceduralStatus>,
-    state: ProceduralState,
-    generation: StreamGeneration,
-    generated_frames: u64,
-    error: Option<AudioError>,
-) {
-    if let Ok(mut status) = status.lock() {
-        if generation.0 < status.generation.0 {
-            return;
-        }
-        *status = ProceduralStatus {
-            state,
-            generation,
-            generated_frames,
-            error,
-        };
     }
 }
