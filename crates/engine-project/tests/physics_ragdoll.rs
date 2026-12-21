@@ -382,10 +382,11 @@ fn median(mut values: Vec<f32>) -> f32 {
     }
 }
 
-/// Sixteen pelvis offsets (m) on the X and Z axes, 50 µm apart, up to 0.4 mm: the rest pose
-/// and fifteen others. The limp fall is chaotic: offsets this small, or a last-bit change in
-/// floating-point codegen (FMA under `target-cpu=x86-64-v3`), pick a different landing pose,
-/// so one fall is one draw from a distribution and the test asserts over the set.
+/// Sixteen pelvis offsets (m), alternating X and Z in 50 µm steps (100 µm apart per axis),
+/// within ±0.4 mm: the rest pose and fifteen others. The limp fall is chaotic: offsets this
+/// small, or a last-bit change in floating-point codegen (FMA under `target-cpu=x86-64-v3`),
+/// pick a different landing pose, so one fall is one draw from a distribution and the test
+/// asserts over the set.
 fn limp_offsets() -> Vec<Vec3> {
     (0..16)
         .map(|i| {
@@ -439,14 +440,16 @@ fn a_limp_ragdoll_falls_settles_above_the_floor_and_respects_joint_limits() {
             fall.pelvis_sync
         );
     }
-    // Nearly every fall settles, once. Known weakness (product follow-up): in about 1 fall
-    // in 25 a shin keeps rocking on the floor (~0.3 m/s, ~3 rad/s) and the ragdoll never
-    // settles, so settling is asserted for three falls in four, not all of them.
+    // Nearly every fall settles, once. Known weakness (product follow-up): now and then a
+    // shin keeps rocking on the floor (~0.3 m/s, ~3 rad/s) and the ragdoll never settles.
+    // Over 48 offsets that happened in 0 falls with default codegen and 2 with
+    // `target-cpu=x86-64-v3` (2 in 96), so at most 2 of the 16 falls may stay unsettled.
     let settled: Vec<_> = falls.iter().filter(|f| f.settled_at.is_some()).collect();
     assert!(
-        settled.len() * 4 >= falls.len() * 3,
-        "only {} falls settled",
-        settled.len()
+        falls.len() - settled.len() <= 2,
+        "only {} of {} falls settled",
+        settled.len(),
+        falls.len()
     );
     for fall in settled {
         assert_eq!(fall.settled_events, 1, "{:?}", fall.offset);
@@ -457,8 +460,10 @@ fn a_limp_ragdoll_falls_settles_above_the_floor_and_respects_joint_limits() {
     // 10. So the bounds are on the median fall, whose resting excess is ~1e-5 rad and landing
     // excess ~0.23 rad, plus a ceiling per fall. Over 48 offsets no fall exceeded 0.76 rad;
     // with every limit opened up (twist and hinge ±3.1, swing 1.5) and measured against the
-    // real limits, falls exceed them by 2.5-2.8 rad, so a limit that stops working fails all
-    // three bounds. Tighten them when the spine twist is fixed.
+    // real limits, falls exceed them by 2.5-2.8 rad. Opening only the hinge limits gives a
+    // median landing and resting excess of 1.6 rad, and only the spherical twist and swing
+    // limits a median landing excess of ~2.5 rad (resting ~1.7), so a limit that stops working
+    // in either joint type fails the median bounds. Tighten them when the spine twist is fixed.
     let worst = median(falls.iter().map(|f| f.worst).collect());
     let resting = median(falls.iter().map(|f| f.resting.0).collect());
     println!("limp median: worst excess {worst}, resting {resting}");
