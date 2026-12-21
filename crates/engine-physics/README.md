@@ -112,7 +112,7 @@ pairs never touch while enabled pairs do.
 
 Spatial queries (`raycast_hit`, `raycast_all`, `cast_shape`, `cast_shape_all`, `overlap_shape`,
 `project_point`, `contains_point`) take a `QueryFilter` (layer mask, excluded ids, sensor
-and body-kind filters), scan the collider set so results are exact right after `insert`
+and body-kind filters; shape casts take the swept shape as a `ShapeSweep`), scan the collider set so results are exact right after `insert`
 and `remove`, and sort by `(distance, id)` before truncating to the caller's limit.
 `debug_view(&DebugOptions)` returns a bounded `DebugView` (colliders with state colour keys,
 contacts, joint anchors, optional AABBs, `wireframe(max_lines)` segments) and

@@ -15,6 +15,11 @@ pub struct PacejkaAxis {
     pub e: f32,
 }
 impl PacejkaAxis {
+    /// Checks every field against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a factor is non-finite or out of range.
     pub fn validate(self) -> Result<Self> {
         let ok = self.b.is_finite()
             && self.c.is_finite()
@@ -23,7 +28,7 @@ impl PacejkaAxis {
             && (1.05..=2.).contains(&self.c)
             && (-10. ..=1.).contains(&self.e);
         if !ok {
-            return Err(Error("invalid tyre curve"));
+            return Err(Error::Invalid("invalid tyre curve"));
         }
         Ok(self)
     }
@@ -68,7 +73,9 @@ impl PacejkaAxis {
 /// Tyre settings, shared by every wheel of a vehicle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TyreDesc {
+    /// Force curve over the slip ratio.
     pub longitudinal: PacejkaAxis,
+    /// Force curve over the slip angle.
     pub lateral: PacejkaAxis,
     /// Peak friction coefficient `mu` at the nominal load on a reference surface (`0.05..=5`).
     pub friction: f32,
@@ -109,6 +116,11 @@ impl Default for TyreDesc {
     }
 }
 impl TyreDesc {
+    /// Checks every field against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a curve or a setting is out of range.
     pub fn validate(self) -> Result<Self> {
         self.longitudinal.validate()?;
         self.lateral.validate()?;
@@ -119,7 +131,7 @@ impl TyreDesc {
             && (0.01..=100.).contains(&self.reference_surface_friction)
             && (0.05..=10.).contains(&self.low_speed);
         if !ok {
-            return Err(Error("invalid tyre settings"));
+            return Err(Error::Invalid("invalid tyre settings"));
         }
         Ok(self)
     }
@@ -179,9 +191,12 @@ pub struct TyreForces {
     pub longitudinal: f32,
     /// Along the axle; opposes the sideways slip.
     pub lateral: f32,
+    /// Slip ratio `(surface - forward) / reference speed`.
     pub slip_ratio: f32,
+    /// Slip angle in radians.
     pub slip_angle: f32,
-    /// Friction limits `Dx`, `Dy` used for the ellipse.
+    /// Friction limit `Dx` used for the ellipse.
     pub peak_longitudinal: f32,
+    /// Friction limit `Dy` used for the ellipse.
     pub peak_lateral: f32,
 }

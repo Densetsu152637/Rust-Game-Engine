@@ -41,6 +41,11 @@ impl Default for XpbdSettings {
 }
 
 impl XpbdSettings {
+    /// Checks every field against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a field is non-finite or out of range.
     pub fn validate(&self) -> Result<()> {
         let ok = finite_bounded(self.gravity, MAX_SPEED)
             && finite_bounded(self.wind, MAX_SPEED)
@@ -50,15 +55,18 @@ impl XpbdSettings {
         if ok {
             Ok(())
         } else {
-            Err(Error("invalid xpbd settings"))
+            Err(Error::Invalid("invalid xpbd settings"))
         }
     }
 }
 
 /// What kind of object an id refers to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ObjectKind {
+    /// A [`Cloth`].
     Cloth,
+    /// A [`SoftBody`].
     SoftBody,
 }
 
@@ -78,6 +86,20 @@ impl Object {
 }
 
 /// Cloths and soft bodies sharing settings, a particle budget and collider proxies.
+///
+/// ```
+/// use engine_xpbd::{ClothDesc, XpbdSettings, XpbdWorld};
+/// use glam::Vec3;
+/// let mut world = XpbdWorld::new(XpbdSettings::default(), 1024)?;
+/// let mut cloth = ClothDesc::grid(Vec3::new(0.0, 2.0, 0.0), Vec3::X, Vec3::Z, 4, 4)?;
+/// cloth.pinned = vec![0];
+/// world.insert_cloth(1, cloth)?;
+/// world.step(1.0 / 60.0, &[])?;
+/// let cloth = world.cloth(1).ok_or(engine_xpbd::Error::Invalid("cloth 1"))?;
+/// assert_eq!(cloth.positions()[0], Vec3::new(0.0, 2.0, 0.0), "pinned corner holds");
+/// assert!(cloth.positions().iter().any(|p| p.y < 2.0), "free particles fall");
+/// # Ok::<(), engine_xpbd::Error>(())
+/// ```
 #[derive(Clone, Debug)]
 pub struct XpbdWorld {
     settings: XpbdSettings,
@@ -92,10 +114,14 @@ pub struct XpbdWorld {
 impl XpbdWorld {
     /// Creates an empty world that holds at most `max_particles` particles in total
     /// (1..=[`MAX_WORLD_PARTICLES`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when the settings are invalid or `max_particles` is out of range.
     pub fn new(settings: XpbdSettings, max_particles: usize) -> Result<Self> {
         settings.validate()?;
         if !(1..=MAX_WORLD_PARTICLES).contains(&max_particles) {
-            return Err(Error("world particle capacity out of range"));
+            return Err(Error::Invalid("world particle capacity out of range"));
         }
         Ok(Self {
             settings,
@@ -108,10 +134,16 @@ impl XpbdWorld {
         })
     }
 
+    /// Current solver settings.
     pub fn settings(&self) -> XpbdSettings {
         self.settings
     }
 
+    /// Replaces the solver settings from the next step on.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when [`XpbdSettings::validate`] fails; the world is unchanged.
     pub fn set_settings(&mut self, settings: XpbdSettings) -> Result<()> {
         settings.validate()?;
         self.settings = settings;
@@ -123,11 +155,17 @@ impl XpbdWorld {
         self.particle_count
     }
 
+    /// Particle budget given to [`Self::new`].
     pub fn max_particles(&self) -> usize {
         self.max_particles
     }
 
     /// Validates `desc` and inserts a cloth under a new id.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::AlreadyExists`] when `id` is taken, [`Error::CapacityExceeded`] when the
+    /// object or particle budget is full, and [`Error::Invalid`] when `desc` is invalid.
     pub fn insert_cloth(&mut self, id: u64, desc: ClothDesc) -> Result<()> {
         self.check_insert(id, desc.positions.len())?;
         let cloth = Cloth::new(desc)?;
@@ -137,6 +175,11 @@ impl XpbdWorld {
     }
 
     /// Validates `desc` and inserts a soft body under a new id.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::AlreadyExists`] when `id` is taken, [`Error::CapacityExceeded`] when the
+    /// object or particle budget is full, and [`Error::Invalid`] when `desc` is invalid.
     pub fn insert_soft_body(&mut self, id: u64, desc: SoftBodyDesc) -> Result<()> {
         self.check_insert(id, desc.positions.len())?;
         let body = SoftBody::new(desc)?;
@@ -147,13 +190,15 @@ impl XpbdWorld {
 
     fn check_insert(&self, id: u64, particles: usize) -> Result<()> {
         if self.objects.contains_key(&id) {
-            return Err(Error("xpbd object id already exists"));
+            return Err(Error::AlreadyExists("xpbd object id already exists"));
         }
         if self.objects.len() >= MAX_OBJECTS {
-            return Err(Error("xpbd object capacity exceeded"));
+            return Err(Error::CapacityExceeded("xpbd object capacity exceeded"));
         }
         if particles > self.max_particles - self.particle_count {
-            return Err(Error("xpbd world particle capacity exceeded"));
+            return Err(Error::CapacityExceeded(
+                "xpbd world particle capacity exceeded",
+            ));
         }
         Ok(())
     }
@@ -169,6 +214,7 @@ impl XpbdWorld {
         }
     }
 
+    /// Kind of object `id`, or `None` when there is none.
     pub fn kind(&self, id: u64) -> Option<ObjectKind> {
         self.objects.get(&id).map(|object| match object {
             Object::Cloth(_) => ObjectKind::Cloth,
@@ -181,14 +227,17 @@ impl XpbdWorld {
         self.objects.keys().copied()
     }
 
+    /// Number of objects.
     pub fn len(&self) -> usize {
         self.objects.len()
     }
 
+    /// Whether the world has no objects.
     pub fn is_empty(&self) -> bool {
         self.objects.is_empty()
     }
 
+    /// Cloth `id`, or `None` when it is missing or a soft body.
     pub fn cloth(&self, id: u64) -> Option<&Cloth> {
         match self.objects.get(&id)? {
             Object::Cloth(cloth) => Some(cloth),
@@ -196,6 +245,7 @@ impl XpbdWorld {
         }
     }
 
+    /// Mutable cloth `id`, or `None` when it is missing or a soft body.
     pub fn cloth_mut(&mut self, id: u64) -> Option<&mut Cloth> {
         match self.objects.get_mut(&id)? {
             Object::Cloth(cloth) => Some(cloth),
@@ -203,6 +253,7 @@ impl XpbdWorld {
         }
     }
 
+    /// Soft body `id`, or `None` when it is missing or a cloth.
     pub fn soft_body(&self, id: u64) -> Option<&SoftBody> {
         match self.objects.get(&id)? {
             Object::SoftBody(body) => Some(body),
@@ -210,6 +261,7 @@ impl XpbdWorld {
         }
     }
 
+    /// Mutable soft body `id`, or `None` when it is missing or a cloth.
     pub fn soft_body_mut(&mut self, id: u64) -> Option<&mut SoftBody> {
         match self.objects.get_mut(&id)? {
             Object::SoftBody(body) => Some(body),
@@ -223,9 +275,16 @@ impl XpbdWorld {
     /// ascending id order. Afterwards [`Self::proxy_impulses`] holds the reaction impulse
     /// of every proxy that had contacts. Invalid input leaves the world unchanged; a
     /// non-finite result (not expected for validated input) returns an error.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `dt` is out of range or a proxy is invalid,
+    /// [`Error::CapacityExceeded`] for more than [`crate::MAX_PROXIES`] proxies,
+    /// [`Error::AlreadyExists`] for duplicate proxy ids, and [`Error::Diverged`] when the
+    /// step produced non-finite state.
     pub fn step(&mut self, dt: f32, proxies: &[ColliderProxy]) -> Result<()> {
         if !in_range(dt, f32::MIN_POSITIVE, MAX_STEP) {
-            return Err(Error("xpbd step must be in (0, MAX_STEP] seconds"));
+            return Err(Error::Invalid("xpbd step must be in (0, MAX_STEP] seconds"));
         }
         prepare(proxies, &mut self.prepared)?;
         self.accum.clear();
@@ -262,7 +321,7 @@ impl XpbdWorld {
         if finite {
             Ok(())
         } else {
-            Err(Error("xpbd simulation produced non-finite state"))
+            Err(Error::Diverged("xpbd simulation produced non-finite state"))
         }
     }
 

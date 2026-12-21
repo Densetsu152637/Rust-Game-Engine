@@ -48,7 +48,10 @@ impl Core {
         self.capacity
     }
     pub(crate) fn entry(&self, id: u64) -> Result<BodyEntry> {
-        self.bodies.get(&id).copied().ok_or(Error("unknown body"))
+        self.bodies
+            .get(&id)
+            .copied()
+            .ok_or(Error::NotFound("unknown body"))
     }
     pub(crate) fn body_id(&self, handle: RigidBodyHandle) -> Option<u64> {
         let id = self.rapier.bodies.get(handle)?.user_data as u64;
@@ -60,14 +63,17 @@ impl Core {
     }
     pub(crate) fn body(&self, id: u64) -> Result<&RigidBody> {
         let handle = self.entry(id)?.body;
-        self.rapier.bodies.get(handle).ok_or(Error("unknown body"))
+        self.rapier
+            .bodies
+            .get(handle)
+            .ok_or(Error::NotFound("unknown body"))
     }
     pub(crate) fn body_mut(&mut self, id: u64) -> Result<&mut RigidBody> {
         let handle = self.entry(id)?.body;
         self.rapier
             .bodies
             .get_mut(handle)
-            .ok_or(Error("unknown body"))
+            .ok_or(Error::NotFound("unknown body"))
     }
 }
 
@@ -123,9 +129,12 @@ impl PhysicsHooks for ExclusionHooks {
         }
     }
 }
+/// Linear and angular velocity of a body.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BodyVelocity {
+    /// Linear velocity of the body origin in m/s.
     pub linear: Position,
+    /// Angular velocity in rad/s.
     pub angular: AngularVelocity,
 }
 fn combine(rule: CombineRule) -> CoefficientCombineRule {
@@ -137,9 +146,15 @@ fn combine(rule: CombineRule) -> CoefficientCombineRule {
     }
 }
 impl World {
+    /// Creates an empty world with `gravity` (m/s^2) holding at most `capacity` bodies
+    /// (`1..=100_000`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when gravity is non-finite or `capacity` is out of range.
     pub fn new(gravity: Position, capacity: usize) -> Result<Self> {
         if !crate::finite(&gravity) || capacity == 0 || capacity > 100_000 {
-            return Err(Error("invalid world limits or gravity"));
+            return Err(Error::Invalid("invalid world limits or gravity"));
         }
         let rapier = PhysicsWorld {
             gravity: vector(gravity),
@@ -187,11 +202,20 @@ impl World {
                 index
             }
         };
+        #[allow(clippy::expect_used)] // Invariant: slot `index` holds a `T`.
         let value = (self.extensions[index].value.as_mut() as &mut dyn Any)
             .downcast_mut()
             .expect("extension slot type was checked or inserted above");
         (&mut self.core, value)
     }
+    /// Inserts body `id` with one collider of `shape` and `material`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `desc`, `shape` or `material` is invalid,
+    /// [`Error::WrongBodyKind`] for a dynamic triangle mesh or heightfield,
+    /// [`Error::AlreadyExists`] when `id` is taken and [`Error::CapacityExceeded`] when the
+    /// world is full.
     pub fn insert(
         &mut self,
         id: u64,
@@ -202,16 +226,16 @@ impl World {
         desc.validate()?;
         material.validate()?;
         if desc.kind == BodyKind::Dynamic && shape.static_only() {
-            return Err(Error(
+            return Err(Error::WrongBodyKind(
                 "triangle mesh and heightfield shapes require fixed or kinematic bodies",
             ));
         }
         let shape = shape.shared()?;
         if self.core.bodies.contains_key(&id) {
-            return Err(Error("duplicate body ID"));
+            return Err(Error::AlreadyExists("duplicate body ID"));
         }
         if self.core.bodies.len() >= self.core.capacity {
-            return Err(Error("body capacity exceeded"));
+            return Err(Error::CapacityExceeded("body capacity exceeded"));
         }
         let builder = match desc.kind {
             BodyKind::Fixed => RigidBodyBuilder::fixed(),
@@ -251,6 +275,8 @@ impl World {
         self.core.bodies.insert(id, BodyEntry { body, collider });
         Ok(())
     }
+    /// Removes body `id` with its collider, joints and feature state; returns whether it
+    /// existed.
     pub fn remove(&mut self, id: u64) -> bool {
         let Some(entry) = self.core.bodies.remove(&id) else {
             return false;
@@ -261,6 +287,7 @@ impl World {
         }
         true
     }
+    /// Number of bodies.
     pub fn len(&self) -> usize {
         self.core.bodies.len()
     }
@@ -268,15 +295,19 @@ impl World {
     pub fn capacity(&self) -> usize {
         self.core.capacity
     }
+    /// Whether the world has no bodies.
     pub fn is_empty(&self) -> bool {
         self.core.bodies.is_empty()
     }
+    /// Whether body `id` exists.
     pub fn contains(&self, id: u64) -> bool {
         self.core.bodies.contains_key(&id)
     }
+    /// Pose and linear velocity of body `id`, or `None` when it does not exist.
     pub fn pose(&self, id: u64) -> Option<BodyPose> {
         self.core.body(id).ok().map(body_pose)
     }
+    /// Velocity of body `id`, or `None` when it does not exist.
     pub fn velocity(&self, id: u64) -> Option<BodyVelocity> {
         let body = self.core.body(id).ok()?;
         Some(BodyVelocity {
@@ -289,6 +320,10 @@ impl World {
     /// collision layers say. Group `0` removes the body from its group. Joint-connected
     /// neighbours already ignore each other; groups also cover non-adjacent pairs, such as the
     /// bones of one ragdoll. Set the group before stepping.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when body `id` does not exist.
     pub fn set_contact_exclusion(&mut self, id: u64, group: u64) -> Result<()> {
         let handle = self.core.entry(id)?.collider;
         let collider = self
@@ -296,7 +331,7 @@ impl World {
             .rapier
             .colliders
             .get_mut(handle)
-            .ok_or(Error("unknown body"))?;
+            .ok_or(Error::NotFound("unknown body"))?;
         collider.user_data = u128::from(id) | (u128::from(group) << 64);
         collider.set_active_hooks(if group == 0 {
             ActiveHooks::empty()
@@ -315,18 +350,24 @@ impl World {
     pub fn mass(&self, id: u64) -> Option<f32> {
         Some(self.core.body(id).ok()?.mass())
     }
+    /// Gravity in m/s^2.
     pub fn gravity(&self) -> Position {
         self.core.rapier.gravity.to_array()
     }
     /// Replaces gravity and wakes sleeping bodies so they observe the change.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `gravity` is non-finite.
     pub fn set_gravity(&mut self, gravity: Position) -> Result<()> {
         if !crate::finite(&gravity) {
-            return Err(Error("invalid gravity"));
+            return Err(Error::Invalid("invalid gravity"));
         }
         self.core.rapier.gravity = vector(gravity);
         self.core.rapier.wake_up_all(true);
         Ok(())
     }
+    /// Rapier solver iterations per step.
     pub fn solver_iterations(&self) -> usize {
         self.core
             .rapier
@@ -334,9 +375,13 @@ impl World {
             .num_solver_iterations
     }
     /// Rapier solver iterations per step, 1..=64 (Rapier's default is 4).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `iterations` is out of range.
     pub fn set_solver_iterations(&mut self, iterations: usize) -> Result<()> {
         if !(1..=crate::MAX_SOLVER_ITERATIONS).contains(&iterations) {
-            return Err(Error("solver iterations must be 1..=64"));
+            return Err(Error::Invalid("solver iterations must be 1..=64"));
         }
         self.core
             .rapier
@@ -344,24 +389,39 @@ impl World {
             .num_solver_iterations = iterations;
         Ok(())
     }
+    /// Applies an angular impulse (N m s) to dynamic body `id` and wakes it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for a non-finite impulse, [`Error::NotFound`] for an unknown body
+    /// and [`Error::WrongBodyKind`] when the body is not dynamic.
     pub fn apply_angular_impulse(&mut self, id: u64, impulse: AngularImpulse) -> Result<()> {
         if !valid_angular(impulse) {
-            return Err(Error("invalid angular impulse"));
+            return Err(Error::Invalid("invalid angular impulse"));
         }
         let body = self.core.body_mut(id)?;
         if !body.is_dynamic() {
-            return Err(Error("angular impulse requires dynamic body"));
+            return Err(Error::WrongBodyKind(
+                "angular impulse requires dynamic body",
+            ));
         }
         body.apply_torque_impulse(angular(impulse), true);
         Ok(())
     }
+    /// Applies a linear impulse (N s) at the centre of mass of dynamic body `id` and wakes
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for a non-finite impulse, [`Error::NotFound`] for an unknown body
+    /// and [`Error::WrongBodyKind`] when the body is not dynamic.
     pub fn apply_impulse(&mut self, id: u64, impulse: Position) -> Result<()> {
         if !crate::finite(&impulse) {
-            return Err(Error("invalid impulse"));
+            return Err(Error::Invalid("invalid impulse"));
         }
         let body = self.core.body_mut(id)?;
         if !body.is_dynamic() {
-            return Err(Error("impulse requires dynamic body"));
+            return Err(Error::WrongBodyKind("impulse requires dynamic body"));
         }
         body.apply_impulse(vector(impulse), true);
         Ok(())
@@ -370,6 +430,11 @@ impl World {
     /// `velocity` (linear, angular) the velocities are replaced; with `None` they are kept.
     /// Contacts and joints are not touched, so a joint partner is pulled along by the next
     /// step. Fixed bodies are moved by rebuilding them, not by this call.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for a non-finite pose or velocity, [`Error::NotFound`] for an
+    /// unknown body and [`Error::WrongBodyKind`] for a fixed body.
     pub fn set_pose(
         &mut self,
         id: u64,
@@ -378,16 +443,18 @@ impl World {
         velocity: Option<(Position, AngularVelocity)>,
     ) -> Result<()> {
         if !crate::finite(&position) || !valid_rotation(orientation) {
-            return Err(Error("invalid pose"));
+            return Err(Error::Invalid("invalid pose"));
         }
         if let Some((linear, spin)) = velocity
             && (!crate::finite(&linear) || !valid_angular(spin))
         {
-            return Err(Error("invalid velocity"));
+            return Err(Error::Invalid("invalid velocity"));
         }
         let body = self.core.body_mut(id)?;
         if body.is_fixed() {
-            return Err(Error("set_pose requires a dynamic or kinematic body"));
+            return Err(Error::WrongBodyKind(
+                "set_pose requires a dynamic or kinematic body",
+            ));
         }
         body.set_translation(vector(position), true);
         body.set_rotation(rotation(orientation), true);
@@ -398,6 +465,13 @@ impl World {
         body.wake_up(true);
         Ok(())
     }
+    /// Sets the pose kinematic body `id` reaches at the end of the next step; Rapier derives
+    /// its velocity from the motion.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for a non-finite pose, [`Error::NotFound`] for an unknown body
+    /// and [`Error::WrongBodyKind`] when the body is not kinematic.
     pub fn set_kinematic_target(
         &mut self,
         id: u64,
@@ -405,11 +479,11 @@ impl World {
         orientation: Orientation,
     ) -> Result<()> {
         if !crate::finite(&position) || !valid_rotation(orientation) {
-            return Err(Error("invalid target pose"));
+            return Err(Error::Invalid("invalid target pose"));
         }
         let body = self.core.body_mut(id)?;
         if !body.is_kinematic() {
-            return Err(Error("target requires kinematic body"));
+            return Err(Error::WrongBodyKind("target requires kinematic body"));
         }
         body.set_next_kinematic_translation(vector(position));
         body.set_next_kinematic_rotation(rotation(orientation));
@@ -417,9 +491,13 @@ impl World {
     }
     /// Events are replaced each step, bounding storage even if the host never drains them.
     /// Order: extension `pre_step` hooks, Rapier step, contact events, `post_step` hooks.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `dt` is not in `(0, 0.25]`; the world is unchanged.
     pub fn step(&mut self, dt: f32) -> Result<()> {
         if !dt.is_finite() || !(0.0..=0.25).contains(&dt) || dt == 0.0 {
-            return Err(Error("step requires 0 < dt <= 0.25"));
+            return Err(Error::Invalid("step requires 0 < dt <= 0.25"));
         }
         self.core.rapier.integration_parameters.dt = dt;
         for slot in &mut self.extensions {
@@ -468,11 +546,17 @@ impl World {
         self.contacts = current;
         self.events.sort_by_key(|e| (e.first, e.second, e.started));
     }
+    /// Takes the collision events of the last step, sorted by `(first, second, started)`.
     pub fn drain_events(&mut self) -> impl Iterator<Item = CollisionEvent> + '_ {
         self.events.drain(..)
     }
     /// Normalizes direction so returned distance is in world units.
-    /// Exact linear scan remains fresh immediately after insertion/removal.
+    /// Exact linear scan remains fresh immediately after insertion/removal. Only colliders
+    /// whose layer bits meet `mask` are tested; returns the closest hit.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for a non-finite ray, a negative distance or a zero direction.
     pub fn raycast(
         &self,
         origin: Position,
@@ -485,11 +569,11 @@ impl World {
             || !max_distance.is_finite()
             || max_distance < 0.0
         {
-            return Err(Error("invalid ray"));
+            return Err(Error::Invalid("invalid ray"));
         }
         let direction = vector(direction);
         if direction.length_squared() < 1e-12 {
-            return Err(Error("zero ray direction"));
+            return Err(Error::Invalid("zero ray direction"));
         }
         let ray = Ray::new(vector(origin), direction.normalize());
         let mut closest: Option<RayHit> = None;

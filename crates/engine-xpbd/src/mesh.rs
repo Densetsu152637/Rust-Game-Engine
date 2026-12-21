@@ -17,6 +17,12 @@ const MAX_SEGMENTS: u32 = 1024;
 /// Vertex `(i, j)` has index `j * (segments_u + 1) + i`. Cell diagonals alternate in a
 /// checkerboard so the mesh has no preferred shear direction and is mirror symmetric for
 /// even segment counts. Triangles wind so their normal is `u x v`.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] when a segment count is outside `1..=1024`, the grid exceeds
+/// [`crate::MAX_OBJECT_PARTICLES`], or the origin or axes are non-finite, out of range or
+/// parallel.
 pub fn grid_mesh(
     origin: Vec3,
     u: Vec3,
@@ -25,18 +31,18 @@ pub fn grid_mesh(
     segments_v: u32,
 ) -> Result<(Vec<Vec3>, Vec<[u32; 3]>)> {
     if !(1..=MAX_SEGMENTS).contains(&segments_u) || !(1..=MAX_SEGMENTS).contains(&segments_v) {
-        return Err(Error("grid segment count out of range"));
+        return Err(Error::Invalid("grid segment count out of range"));
     }
     let count = (segments_u as usize + 1) * (segments_v as usize + 1);
     if count > MAX_OBJECT_PARTICLES {
-        return Err(Error("grid exceeds the per-object particle limit"));
+        return Err(Error::Invalid("grid exceeds the per-object particle limit"));
     }
     if !finite_bounded(origin, crate::MAX_COORDINATE)
         || !finite_bounded(u, crate::MAX_COORDINATE)
         || !finite_bounded(v, crate::MAX_COORDINATE)
         || u.cross(v).length() <= 0.0
     {
-        return Err(Error("invalid grid origin or axes"));
+        return Err(Error::Invalid("invalid grid origin or axes"));
     }
     let columns = segments_u + 1;
     let mut positions = Vec::with_capacity(count);
@@ -69,18 +75,23 @@ pub fn grid_mesh(
 /// Builds an axis-aligned box from `min` to `max` split into `segments` cells per axis,
 /// each cut into six positively oriented tetrahedra (Kuhn subdivision, conforming across
 /// cells). Vertex `(i, j, k)` has index `(k * (ny + 1) + j) * (nx + 1) + i`.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] when a segment count is outside `1..=1024`, the box exceeds the
+/// per-object particle or tetrahedron limit, or the bounds are non-finite or empty.
 pub fn box_tet_mesh(
     min: Vec3,
     max: Vec3,
     segments: [u32; 3],
 ) -> Result<(Vec<Vec3>, Vec<[u32; 4]>)> {
     if segments.iter().any(|s| !(1..=MAX_SEGMENTS).contains(s)) {
-        return Err(Error("box segment count out of range"));
+        return Err(Error::Invalid("box segment count out of range"));
     }
     let [nx, ny, nz] = segments.map(|s| s as usize);
     let count = (nx + 1) * (ny + 1) * (nz + 1);
     if count > MAX_OBJECT_PARTICLES || nx * ny * nz * 6 > MAX_OBJECT_TETS {
-        return Err(Error(
+        return Err(Error::Invalid(
             "box exceeds the per-object particle or tetrahedron limit",
         ));
     }
@@ -88,7 +99,7 @@ pub fn box_tet_mesh(
         || !finite_bounded(max, crate::MAX_COORDINATE)
         || !(max - min).cmpgt(Vec3::ZERO).all()
     {
-        return Err(Error("invalid box bounds"));
+        return Err(Error::Invalid("invalid box bounds"));
     }
     let size = max - min;
     let index = |i: usize, j: usize, k: usize| ((k * (ny + 1) + j) * (nx + 1) + i) as u32;
@@ -139,6 +150,11 @@ pub fn box_tet_mesh(
 /// Outward-wound boundary triangles of a tetrahedral mesh: faces that belong to exactly
 /// one tetrahedron, in ascending order of their sorted vertex triple. Tetrahedra of either
 /// orientation are accepted; degenerate ones are rejected.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] when the positions or tetrahedra are invalid: an index out of range,
+/// a repeated vertex or tetrahedron, a degenerate tetrahedron or an unreferenced particle.
 pub fn surface_triangles(positions: &[Vec3], tets: &[[u32; 4]]) -> Result<Vec<[u32; 3]>> {
     let oriented = validate_tets(positions, tets)?;
     Ok(boundary(&oriented))
@@ -153,26 +169,26 @@ pub(crate) fn signed_volume(positions: &[Vec3], tet: [u32; 4]) -> f32 {
 pub(crate) fn validate_tets(positions: &[Vec3], tets: &[[u32; 4]]) -> Result<Vec<[u32; 4]>> {
     validate_positions(positions, MAX_OBJECT_PARTICLES, 4)?;
     if tets.is_empty() || tets.len() > MAX_OBJECT_TETS {
-        return Err(Error("tetrahedron count out of range"));
+        return Err(Error::Invalid("tetrahedron count out of range"));
     }
     let mut referenced = vec![false; positions.len()];
     let mut seen = BTreeSet::new();
     let mut oriented = Vec::with_capacity(tets.len());
     for tet in tets {
         if tet.iter().any(|&i| i as usize >= positions.len()) {
-            return Err(Error("tetrahedron index out of range"));
+            return Err(Error::Invalid("tetrahedron index out of range"));
         }
         let mut key = *tet;
         key.sort_unstable();
         if key.windows(2).any(|pair| pair[0] == pair[1]) {
-            return Err(Error("tetrahedron repeats a vertex"));
+            return Err(Error::Invalid("tetrahedron repeats a vertex"));
         }
         if !seen.insert(key) {
-            return Err(Error("duplicate tetrahedron"));
+            return Err(Error::Invalid("duplicate tetrahedron"));
         }
         let volume = signed_volume(positions, *tet);
         if !volume.is_finite() || volume.abs() < MIN_TET_VOLUME {
-            return Err(Error("degenerate tetrahedron"));
+            return Err(Error::Invalid("degenerate tetrahedron"));
         }
         let mut tet = *tet;
         if volume < 0.0 {
@@ -184,7 +200,7 @@ pub(crate) fn validate_tets(positions: &[Vec3], tets: &[[u32; 4]]) -> Result<Vec
         oriented.push(tet);
     }
     if referenced.contains(&false) {
-        return Err(Error("particle not referenced by any tetrahedron"));
+        return Err(Error::Invalid("particle not referenced by any tetrahedron"));
     }
     Ok(oriented)
 }
@@ -210,33 +226,33 @@ pub(crate) fn boundary(tets: &[[u32; 4]]) -> Vec<[u32; 3]> {
 pub(crate) fn validate_triangles(positions: &[Vec3], triangles: &[[u32; 3]]) -> Result<()> {
     validate_positions(positions, MAX_OBJECT_PARTICLES, 3)?;
     if triangles.is_empty() || triangles.len() > MAX_OBJECT_TRIANGLES {
-        return Err(Error("triangle count out of range"));
+        return Err(Error::Invalid("triangle count out of range"));
     }
     let mut referenced = vec![false; positions.len()];
     let mut seen = BTreeSet::new();
     for triangle in triangles {
         if triangle.iter().any(|&i| i as usize >= positions.len()) {
-            return Err(Error("triangle index out of range"));
+            return Err(Error::Invalid("triangle index out of range"));
         }
         let mut key = *triangle;
         key.sort_unstable();
         if key[0] == key[1] || key[1] == key[2] {
-            return Err(Error("triangle repeats a vertex"));
+            return Err(Error::Invalid("triangle repeats a vertex"));
         }
         if !seen.insert(key) {
-            return Err(Error("duplicate triangle"));
+            return Err(Error::Invalid("duplicate triangle"));
         }
         let [a, b, c] = triangle.map(|i| positions[i as usize]);
         let area = 0.5 * (b - a).cross(c - a).length();
         if !area.is_finite() || area < MIN_TRIANGLE_AREA {
-            return Err(Error("degenerate triangle"));
+            return Err(Error::Invalid("degenerate triangle"));
         }
         for &i in triangle {
             referenced[i as usize] = true;
         }
     }
     if referenced.contains(&false) {
-        return Err(Error("particle not referenced by any triangle"));
+        return Err(Error::Invalid("particle not referenced by any triangle"));
     }
     Ok(())
 }

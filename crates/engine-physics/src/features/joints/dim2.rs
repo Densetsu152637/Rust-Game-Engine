@@ -16,13 +16,15 @@ pub type Angles = f32;
 /// A joint frame: anchor position plus orientation (radians) in a body's local coordinates.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Frame {
+    /// Anchor in body-local meters.
     pub position: Position,
+    /// Orientation in radians.
     pub rotation: f32,
 }
 impl Frame {
     fn pose(self) -> Result<Pose> {
         if !crate::finite(&self.position) || !valid_rotation(self.rotation) {
-            return Err(Error("invalid joint frame"));
+            return Err(Error::Invalid("invalid joint frame"));
         }
         Ok(Pose::from_parts(
             vector(self.position),
@@ -34,18 +36,23 @@ impl Frame {
 /// One of the three joint degrees of freedom, in the joint frame of body one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Dof {
+    /// Translation along X.
     LinX,
+    /// Translation along Y.
     LinY,
     /// Rotation about Z.
     Ang,
 }
 impl Dof {
+    /// Every degree of freedom, in index order.
     pub const ALL: [Self; 3] = [Self::LinX, Self::LinY, Self::Ang];
-    /// Number of linear degrees of freedom.
+    /// Number of linear degrees of freedom; linear ones come first.
     pub const LINEAR: usize = 2;
+    /// Position in [`Self::ALL`].
     pub fn index(self) -> usize {
         self as usize
     }
+    /// Whether this is a rotational degree of freedom.
     pub fn is_angular(self) -> bool {
         self.index() >= Self::LINEAR
     }
@@ -70,50 +77,75 @@ impl Dof {
 /// Anchors, axes and frames are in local body coordinates. Connected contacts are disabled
 /// unless [`crate::JointOptions::contacts_enabled`] says otherwise.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub enum JointDesc {
     /// Locks relative translation and aligns the two bodies' local rotation frames.
     Fixed {
+        /// Anchor in the first body's local frame.
         anchor1: Position,
+        /// Anchor in the second body's local frame.
         anchor2: Position,
     },
     /// A hinge around the out-of-plane Z axis, with optional angle limits in radians.
     Revolute {
+        /// Anchor in the first body's local frame.
         anchor1: Position,
+        /// Anchor in the second body's local frame.
         anchor2: Position,
+        /// Angle range in radians; `None` leaves the rotation free.
         limits: Option<[f32; 2]>,
     },
     /// Slider along `axis` (both local frames) with optional translation limits in meters.
     Prismatic {
+        /// Anchor in the first body's local frame.
         anchor1: Position,
+        /// Anchor in the second body's local frame.
         anchor2: Position,
+        /// Joint axis in both local frames; normalized.
         axis: Position,
+        /// Translation range in meters; `None` leaves the slide free.
         limits: Option<[f32; 2]>,
     },
     /// Spring-damper pulling the anchors to `rest_length` (force based: `k` in N/m).
     Spring {
+        /// Anchor in the first body's local frame.
         anchor1: Position,
+        /// Anchor in the second body's local frame.
         anchor2: Position,
+        /// Spring length with no force, in meters.
         rest_length: f32,
+        /// Spring rate in N/m.
         stiffness: f32,
+        /// Damping in N s/m.
         damping: f32,
     },
     /// Keeps the anchor distance within `min..=max`.
     Distance {
+        /// Anchor in the first body's local frame.
         anchor1: Position,
+        /// Anchor in the second body's local frame.
         anchor2: Position,
+        /// Shortest anchor distance in meters.
         min: f32,
+        /// Longest anchor distance in meters.
         max: f32,
     },
     /// Keeps the anchor distance at most `max`; slack is allowed.
     Rope {
+        /// Anchor in the first body's local frame.
         anchor1: Position,
+        /// Anchor in the second body's local frame.
         anchor2: Position,
+        /// Longest anchor distance in meters.
         max: f32,
     },
     /// Three degrees of freedom in arbitrary joint frames: `axes` is LinX, LinY, Ang.
     Generic {
+        /// Joint frame on the first body.
         frame1: Frame,
+        /// Joint frame on the second body.
         frame2: Frame,
+        /// Mode of each degree of freedom, in [`Dof::ALL`] order.
         axes: [AxisMode; 3],
     },
 }
@@ -150,7 +182,7 @@ impl JointDesc {
             } => (anchor1, anchor2),
         };
         if !crate::finite(&a) || !crate::finite(&b) {
-            return Err(Error("invalid joint anchors"));
+            return Err(Error::Invalid("invalid joint anchors"));
         }
         let (a, b) = (vector(a), vector(b));
         match self {
@@ -161,7 +193,7 @@ impl JointDesc {
                 .into()),
             Self::Revolute { limits, .. } => {
                 if !crate::valid_joint_limits(limits) {
-                    return Err(Error("invalid hinge angle limits"));
+                    return Err(Error::Invalid("invalid hinge angle limits"));
                 }
                 let mut joint = RevoluteJointBuilder::new()
                     .local_anchor1(a)
@@ -174,7 +206,7 @@ impl JointDesc {
             }
             Self::Prismatic { axis, limits, .. } => {
                 if !crate::finite(&axis) || vector(axis).length_squared() < 1e-12 {
-                    return Err(Error("invalid joint axis"));
+                    return Err(Error::Invalid("invalid joint axis"));
                 }
                 let mut joint = PrismaticJointBuilder::new(vector(axis).normalize())
                     .local_anchor1(a)
@@ -182,7 +214,7 @@ impl JointDesc {
                     .contacts_enabled(false);
                 if let Some(limits) = limits {
                     if !crate::valid_linear_limits(limits) {
-                        return Err(Error("invalid slider limits"));
+                        return Err(Error::Invalid("invalid slider limits"));
                     }
                     joint = joint.limits(limits);
                 }
@@ -199,7 +231,7 @@ impl JointDesc {
                     || stiffness < 0.
                     || damping < 0.
                 {
-                    return Err(Error("invalid spring parameters"));
+                    return Err(Error::Invalid("invalid spring parameters"));
                 }
                 Ok(SpringJointBuilder::new(rest_length, stiffness, damping)
                     .local_anchor1(a)
@@ -209,7 +241,7 @@ impl JointDesc {
             }
             Self::Distance { min, max, .. } => distance(a, b, min, max),
             Self::Rope { max, .. } => distance(a, b, 0., max),
-            Self::Generic { .. } => Err(Error("generic joint handled separately")),
+            Self::Generic { .. } => Err(Error::Unsupported("generic joint handled separately")),
         }
     }
 }
@@ -231,7 +263,7 @@ fn generic(frame1: Frame, frame2: Frame, axes: [AxisMode; 3]) -> Result<GenericJ
 }
 fn distance(a: Vector, b: Vector, min: f32, max: f32) -> Result<GenericJoint> {
     if !crate::finite(&[min, max]) || min < 0. || max <= 0. || min > max {
-        return Err(Error("invalid distance range"));
+        return Err(Error::Invalid("invalid distance range"));
     }
     Ok(GenericJointBuilder::new(JointAxesMask::empty())
         .local_anchor1(a)

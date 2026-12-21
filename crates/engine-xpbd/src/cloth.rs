@@ -58,6 +58,11 @@ impl Default for ClothParams {
 }
 
 impl ClothParams {
+    /// Checks every field against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a field is non-finite or out of range.
     pub fn validate(&self) -> Result<()> {
         let ok = in_range(self.stretch_compliance, 0.0, MAX_COMPLIANCE)
             && in_range(self.bend_compliance, 0.0, MAX_COMPLIANCE)
@@ -72,7 +77,7 @@ impl ClothParams {
         if ok {
             Ok(())
         } else {
-            Err(Error("invalid cloth parameters"))
+            Err(Error::Invalid("invalid cloth parameters"))
         }
     }
 }
@@ -81,7 +86,9 @@ impl ClothParams {
 /// `positions`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClothDesc {
+    /// Rest positions of the particles in world meters.
     pub positions: Vec<Vec3>,
+    /// Triangles as particle index triples; every particle must be referenced.
     pub triangles: Vec<[u32; 3]>,
     /// Mass per area in kg/m^2, lumped to vertices (a third of each triangle's mass).
     /// Ignored when `inverse_masses` is set.
@@ -90,11 +97,16 @@ pub struct ClothDesc {
     pub inverse_masses: Option<Vec<f32>>,
     /// Particles pinned at their rest position on creation.
     pub pinned: Vec<u32>,
+    /// Initial material.
     pub params: ClothParams,
 }
 
 impl ClothDesc {
     /// A rectangular cloth from [`grid_mesh`] with default material and no pins.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when [`grid_mesh`] rejects the grid.
     pub fn grid(origin: Vec3, u: Vec3, v: Vec3, segments_u: u32, segments_v: u32) -> Result<Self> {
         let (positions, triangles) = grid_mesh(origin, u, v, segments_u, segments_v)?;
         Ok(Self {
@@ -147,7 +159,7 @@ impl Cloth {
         if desc.inverse_masses.is_none()
             && !in_range(desc.areal_density, f32::MIN_POSITIVE, MAX_AREAL_DENSITY)
         {
-            return Err(Error("invalid cloth areal density"));
+            return Err(Error::Invalid("invalid cloth areal density"));
         }
         let mut masses = vec![0.0f32; desc.positions.len()];
         for &[a, b, c] in &desc.triangles {
@@ -236,6 +248,7 @@ impl Cloth {
         &self.normals
     }
 
+    /// Triangles as particle index triples, as created.
     pub fn triangles(&self) -> &[[u32; 3]] {
         &self.triangles
     }
@@ -245,6 +258,7 @@ impl Cloth {
         self.particles.inverse_masses()
     }
 
+    /// Number of particles.
     pub fn particle_count(&self) -> usize {
         self.particles.len()
     }
@@ -254,10 +268,16 @@ impl Cloth {
         (self.stretch.len(), self.hinges.len(), self.tethers.len())
     }
 
+    /// Current material.
     pub fn params(&self) -> ClothParams {
         self.params
     }
 
+    /// Replaces the material; toggling tethers on or off rebuilds them.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when [`ClothParams::validate`] fails; the cloth is unchanged.
     pub fn set_params(&mut self, params: ClothParams) -> Result<()> {
         params.validate()?;
         let tethers_toggled = params.tether_slack.is_some() != self.params.tether_slack.is_some();
@@ -270,19 +290,36 @@ impl Cloth {
 
     /// Pins `particle` (if needed) and sets the world-space position it reaches at the end
     /// of the next step. Call it before every step to follow a skinned bone.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `particle` is out of range or `target` is non-finite or
+    /// beyond [`crate::MAX_COORDINATE`].
     pub fn set_pin_target(&mut self, particle: usize, target: Vec3) -> Result<()> {
         self.particles.set_pin_target(particle, target)
     }
 
     /// Releases a pinned particle; it keeps the velocity of its last pinned motion.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `particle` is out of range.
     pub fn unpin(&mut self, particle: usize) -> Result<()> {
         self.particles.unpin(particle)
     }
 
+    /// Pin target of `particle`, or `None` when it is free or out of range.
     pub fn pin_target(&self, particle: usize) -> Option<Vec3> {
         self.particles.pin_target(particle)
     }
 
+    /// Sets the authored inverse mass of `particle` in 1/kg (0 = static); a pinned
+    /// particle takes it when released.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `particle` is out of range or `inverse_mass` is negative,
+    /// non-finite or too large.
     pub fn set_inverse_mass(&mut self, particle: usize, inverse_mass: f32) -> Result<()> {
         self.particles.set_inverse_mass(particle, inverse_mass)
     }
