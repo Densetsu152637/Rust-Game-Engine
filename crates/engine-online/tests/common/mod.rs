@@ -390,10 +390,13 @@ impl Net {
     /// Drives the world until `done` holds.
     ///
     /// The wait ends as soon as `done` holds; the deadline is only a hang guard,
-    /// not a latency claim. A datagram dropped by a loaded runner's loopback is
-    /// recovered by QUIC itself (probe timeouts back off exponentially, and a
-    /// lost CONNECTION_CLOSE is re-sent when the 5 s keep-alive reaches the
-    /// closed server), which a 10 s guard did not always cover on macOS CI.
+    /// not a latency claim. A 10 s guard timed out once on macOS CI. The likely
+    /// cause, not yet confirmed, is a datagram dropped by a loaded runner's
+    /// loopback: QUIC recovers it through probe-timeout backoff, or a lost
+    /// CONNECTION_CLOSE surfaces only when the next 5 s keep-alive draws a
+    /// stateless reset from the server, which can exceed 10 s. The panic below
+    /// dumps every connection's pending events so the next failure confirms or
+    /// refutes that.
     /// The guard stays below the 30 s idle timeout, so a disconnect that is only
     /// noticed through the idle timeout still fails.
     pub fn drive(&mut self, conns: &mut [Conn], mut done: impl FnMut(&mut [Conn]) -> bool) {

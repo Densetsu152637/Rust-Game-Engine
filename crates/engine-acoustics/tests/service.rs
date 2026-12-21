@@ -530,6 +530,10 @@ fn a_sleeping_backend_never_blocks_mixing_or_submits() {
         audio.control().acoustic_publisher().unwrap(),
     )
     .unwrap();
+    // Rebind so the gate drops before the service: if an assertion below
+    // fails, the gate releases the worker before the service's drop joins it,
+    // instead of the join stalling until the worker's 60 s gate timeout.
+    let gate = gate;
     service.set_world(reference_shoebox(0.5).unwrap());
     service.submit(request(&[], 1024)).unwrap();
     // The worker reports entering trace and then stays inside it until the
