@@ -1,0 +1,42 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-sim-fluids-destruction",
+      "text": "procedure steps 1-6 for both crates"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-fluids-destruction",
+      "text": "`cargo test -p engine-fluids -p engine-destruction --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-fluids-destruction",
+      "text": "`cargo test --workspace --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-simulation",
+  "id": "std-sim-fluids-destruction",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #47 (merged `0b2031f`)\n**Objective:** the full procedure for `engine-fluids` (2.5k lines) and\n  `engine-destruction` (1.9k; 1 oversize file). About 800 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-simulation`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** merged as `0b2031f` (PR #47): `engine-fluids` and `engine-destruction` pass\n  the per-crate procedure, with hand-written typed `Error` enums and behaviour\n  unchanged.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-destruction/",
+    "crates/engine-fluids/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#47"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "fluids and destruction standards"
+}

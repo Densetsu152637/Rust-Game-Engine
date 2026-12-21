@@ -1,0 +1,35 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "advanced-engine",
+    "standards-batch-0"
+  ],
+  "group": "acoustics",
+  "id": "acoustics-cathedral",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #18 (merged `ce268cc`)\n**Objective:** move acoustics from 4 to 8 octave bands (63 Hz-8 kHz) with migration of\n  4-band documents and materials, edge diffraction of the direct path (first and\n  second order), up to 64 early-reflection taps with exact tap timing, and FFT\n  comb-filter tests through the real mixer.\n**Edge notes:** `advanced-engine` supplies the acoustics crates, the parameter\n  publisher and the band contract this node widens. `standards-batch-0` is a\n  merge-order edge (both edit `crates/engine-acoustics/Cargo.toml`), satisfied: PR #15\n  merged as `bb113e2` and this branch merged `main` at `61efd64`.\n  `std-project-split-seams-paths`, `std-mcp-split` and `std-audio-acoustics` wait for this node\n  because it writes `crates/engine-project/src/acoustics*`,\n  `crates/engine-mcp/{src/tools,tests}/acoustics.rs` and the audio crates.\n- Acceptance checks (on the PR head):\n  - `cargo test -p engine-audio --locked` (includes `acoustic_comb`, `acoustic_band`,\n    `acoustic_cost`), `cargo test -p engine-acoustics --locked` (includes\n    `diffraction`, `image_sources`), `cargo test -p engine-project --test acoustics --locked`,\n    `cargo test -p engine-mcp --test acoustics --locked`.\n  - GPU parity on the RTX 5080:\n    `cargo test -p engine-acoustics-gpu --locked -- --include-ignored --test-threads=1`.\n  - A 4-band material list and a version-1 acoustic world document load and map to 8\n    bands as documented in [acoustics](../../acoustics.md) (covered by `world.rs` tests).\n  - `cargo clippy --workspace --all-targets --locked -- -D warnings`;\n    `bash scripts/ci/fmt-check.sh`; PR CI green on all three OSes.\n**Outcome:** merged as `ce268cc` (PR #18, head `61efd64`); all 14 CI checks green.\n  Release cost (acceptance 23): 32 voices x 8 taps 112/126 ms static/moving, 8 x 64\n  taps 66/85 ms (budget 150 ms). Diffraction worst step at the default source radius:\n  screen 0.04 dB, pillar 0.07 dB. Reviewed in three critic rounds.\n**Handoff notes:** PR #18, branch head `61efd64` (main merged in; the WIP commit was\n  folded into `b7c4958`). The branch also edits `docs/spatial-audio-design.md`, which\n  this roadmap touched (one line); whichever merges second resolves that line.",
+  "paths": [
+    "crates/engine-acoustics",
+    "crates/engine-acoustics-gpu",
+    "crates/engine-audio",
+    "crates/engine-mcp/src/tools/acoustics.rs",
+    "crates/engine-mcp/tests/acoustics.rs",
+    "crates/engine-project/src/acoustics",
+    "crates/engine-project/tests/acoustics.rs",
+    "docs/acoustics.md",
+    "docs/mcp.md",
+    "docs/spatial-audio-design.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#18"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "8 bands, diffraction, 64 taps"
+}

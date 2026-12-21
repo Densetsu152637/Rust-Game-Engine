@@ -1,0 +1,26 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "audio-anim-editor"
+  ],
+  "group": "pre-rule-history",
+  "id": "platform-services",
+  "issues": [],
+  "kind": "pr",
+  "notes": "PR record: pre-rule (`2bdf9bb`)\n**Objective:** stage 7: OpenXR, ONNX CPU inference, the existing self-hosted server and\n  FFmpeg video with the shared audio/caption clock.\n**Outcome:** services `ebc765c`, XR `8e6701f`, ML `6183242`, video `2bdf9bb`.\n**Handoff notes:** video frames reach 3D material texture streams only; sprite\n  texture-stream integration was left outstanding (node `video-sprite-streams`).\n  GPU ML inference is explicitly unavailable ([ML](../../ml.md)).",
+  "paths": [
+    "crates/engine-ml",
+    "crates/engine-online",
+    "crates/engine-video",
+    "crates/engine-xr"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "XR, ML, services, video"
+}

@@ -1,0 +1,27 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "ci-all-platforms"
+  ],
+  "group": "pre-rule-history",
+  "id": "platform-runtime",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #6 (merged `b365316`)\n**Objective:** platform plan P5, one PR.\n**Outcome:** PR #6, run 42397376437, merged `b365316`.",
+  "paths": [
+    "crates/engine-project/src/persistence/",
+    "crates/engine-tooling/src/runtime_entry.rs",
+    "crates/engine-video/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#6"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "macOS data root, bundled FFmpeg, bundled game lookup (P5)"
+}

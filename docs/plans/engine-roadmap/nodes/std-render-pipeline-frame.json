@@ -1,0 +1,49 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-render-pipeline-frame",
+      "text": "`rg -n \"allow\\(clippy::too_many_arguments\\)\" crates/engine-render-pipeline/src/pipeline.rs crates/engine-render-pipeline/src/feature.rs crates/engine-render-pipeline/src/pipeline` prints nothing"
+    },
+    {
+      "done": true,
+      "origin": "std-render-pipeline-frame",
+      "text": "the new `view*.rs` files are under 800 lines and no function in them is over 100 (step 5 checks)"
+    },
+    {
+      "done": true,
+      "origin": "std-render-pipeline-frame",
+      "text": "`cargo test -p engine-render-pipeline --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-render-pipeline-frame",
+      "text": "GPU suite on the RTX 5080 recorded"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-render-pipeline-errors"
+  ],
+  "group": "std-render",
+  "id": "std-render-pipeline-frame",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-render-pipeline/src/pipeline.rs` (view path: `render_view_with_visibility` and its helpers) and new `src/pipeline/view*.rs`, options structs in `src/pipeline.rs` and `src/feature.rs`\nMerged: #32 (merged `c373302`)\n**Objective:** first of two frame-path size PRs: `render_view_with_visibility` (526 lines\n  in `src/pipeline.rs`, 2,335 lines) becomes stage functions under 100 lines in new\n  `src/pipeline/view*.rs` submodules, and the frame path's options structs replace\n  functions with more than 6 parameters in `src/pipeline.rs` and `src/feature.rs`.\n  Estimate (see [size counting](../engine-roadmap.md#assumptions)): about 750 moved lines (1,500 counted)\n  plus about 300 rewritten, about 1,800 counted.\n**Checklist:** \n  - [ ] split `render_view_with_visibility` into stage functions under 100 lines;\n  - [ ] move the view path into `src/pipeline/view*.rs`;\n  - [ ] options structs instead of more than 6 parameters.\n**Aliases:** `std-render`\n**Edge notes:** consumes the error enum from `std-render-pipeline-errors` (same files).\n  Different files from `std-render-pipeline-passes` and\n  `std-render-pipeline-passes-lighting`, so those run in parallel.\n**Outcome:** merged as `c373302` (PR #32): `render_view_with_visibility` is split into\n  stage functions under 100 lines each in view submodules, behaviour-neutral.\n**Handoff notes:** `std-perf-render` later removes the per-frame view clone and `String`\n  feature keys in `render_view_with_visibility`; keep the split behaviour-neutral.\n  `std-render-pipeline-frame-moves` brings the rest of both files under 800 lines.",
+  "paths": [
+    "crates/engine-render-pipeline/src/pipeline.rs",
+    "src/feature.rs",
+    "src/pipeline.rs",
+    "src/pipeline/view.rs"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#32"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "frame path split"
+}

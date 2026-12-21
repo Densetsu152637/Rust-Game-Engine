@@ -1,0 +1,35 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-online",
+      "text": "procedure steps 1-6"
+    },
+    {
+      "done": false,
+      "origin": "std-online",
+      "text": "`cargo test -p engine-online --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-online-size-lobby",
+    "std-online-size-token"
+  ],
+  "group": "std-network-platform",
+  "id": "std-online",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-online/` (docs, panics, types, crate-root deny marker)\n**Objective:** procedure steps 1-4 and 6 for `engine-online` (8.4k lines, no `anyhow`)\n  after its file splits. About 800 lines.\n**Checklist:** \n  - [ ] steps 1-4 and 6 (step 5 done in the two size nodes).\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-online-size-lobby` and `std-online-size-token` split the oversize\n  files first (hard edges, same crate; `clippy::too_many_lines` needs both merged).\n**Outcome:** pending.\n**Handoff notes:** split into two size nodes and this lints node in review round 4.",
+  "paths": [
+    "crates/engine-online/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": true,
+  "securityReason": "panic and type changes on token and protocol handling of untrusted input",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "engine-online standards"
+}

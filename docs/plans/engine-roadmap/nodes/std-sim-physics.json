@@ -1,0 +1,42 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-sim-physics",
+      "text": "procedure steps 1-6 for both crates"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-physics",
+      "text": "`cargo test -p engine-physics -p engine-xpbd --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-physics",
+      "text": "`cargo test --workspace --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-simulation",
+  "id": "std-sim-physics",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #44 (merged `f679723`)\n**Objective:** the full procedure for `engine-physics` (6.1k lines) and `engine-xpbd`\n  (2.2k), including `step_vehicle` (369 lines) and the string-literal error in\n  `engine-physics/src/dim2.rs`. About 1,400 lines.\n**Checklist:** \n  - [ ] split `step_vehicle` under 100 lines;\n  - [ ] typed error for `dim2.rs`;\n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-simulation`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** merged as `f679723` (PR #44): `engine-physics` and `engine-xpbd` pass\n  procedure steps 1-6, with `step_vehicle` split and a typed error replacing the\n  `dim2.rs` string error.\n**Handoff notes:** Known follow-up (recorded, not scheduled): the `engine-xpbd`\n  `ProxyShape` docs diverge from `engine_fluids::ProxyShape`, which is now\n  `#[non_exhaustive]`; fix it in the next node that touches `engine-xpbd`.",
+  "paths": [
+    "crates/engine-physics/",
+    "crates/engine-xpbd/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#44"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "physics and XPBD standards"
+}

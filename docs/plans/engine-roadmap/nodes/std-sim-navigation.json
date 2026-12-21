@@ -1,0 +1,41 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-sim-navigation",
+      "text": "procedure steps 1-6"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-navigation",
+      "text": "`cargo test -p engine-navigation --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-navigation",
+      "text": "`cargo test --workspace --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-simulation",
+  "id": "std-sim-navigation",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #45 (merged `c153ec2`)\n**Objective:** the full procedure for `engine-navigation` (3.0k lines, 16 `anyhow` lines,\n  1 oversize file), including the bare unwraps in `src/crowd.rs`. About 900 lines.\n**Checklist:** \n  - [ ] remove or justify the `crowd.rs` unwraps;\n  - [ ] steps 1-6.\n**Aliases:** `std-simulation`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** merged as `c153ec2` (PR #45): `engine-navigation` passes the per-crate\n  procedure, including the bare unwraps in `src/crowd.rs`, with behaviour unchanged.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-navigation/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#45"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "navigation standards"
+}

@@ -1,0 +1,64 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-foundations-core",
+      "text": "the procedure is a section of `docs/coding-standards.md` (only this node edits that section)"
+    },
+    {
+      "done": true,
+      "origin": "std-foundations-core",
+      "text": "procedure steps 2-6 pass for `engine-core` and `engine`"
+    },
+    {
+      "done": true,
+      "origin": "std-foundations-core",
+      "text": "`cargo test -p engine-core -p engine --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-foundations-core",
+      "text": "`cargo test --doc -p engine-core --locked` runs the `EngineApp` doctests"
+    },
+    {
+      "done": true,
+      "origin": "std-foundations-core",
+      "text": "`bash scripts/ci/check-typed-result.sh` passes"
+    },
+    {
+      "done": true,
+      "origin": "std-foundations-core",
+      "text": "`cargo clippy --workspace --all-targets --locked -- -D warnings`"
+    },
+    {
+      "done": true,
+      "origin": "std-foundations-core",
+      "text": "PR CI green"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-errors-core"
+  ],
+  "group": "std-foundations",
+  "id": "std-foundations-core",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-core/`, `crates/engine/` (`src/lib.rs` deny marker and doctest), `docs/coding-standards.md` (crate procedure section; only this node edits that section)\nMerged: #27 (merged `b54af1e`)\n**Objective:** steps 2-6 of the [standards procedure](../engine-roadmap.md#standards-procedure) for\n  `engine-core` (1,086 lines) and the `engine` facade (151); step 1 stays exempt until\n  `std-errors-contract`. Write the per-crate procedure as a section of\n  `docs/coding-standards.md`. Estimated 550-900 changed lines.\n**Checklist:** \n  - [ ] `engine-core` steps 2-6 (commit `aa65561`, +240/-44 so far): docs (61 gaps),\n    `EngineApp` doctests, panics, `#[must_use]` (`error.rs` attributes only),\n    `#[non_exhaustive]` `Stage`/`AppState` (approved v0.2.0 change), deny marker;\n  - [ ] `engine` facade: `src/lib.rs` deny marker and doctest;\n  - [ ] run `bash scripts/ci/check-typed-result.sh` with the `engine` marker in place\n    before landing: marking `engine` pulls its whole default-feature tree\n    (`engine-desktop`, `engine-project`, about 35 crates) under the typed alias;\n  - [ ] procedure section in `docs/coding-standards.md` (copied from this plan's\n    [standards procedure](../engine-roadmap.md#standards-procedure)), with the lessons from leaves and graph\n    (`double_must_use`, typed-result gate) if they have merged; otherwise record them in\n    this node's handoff.\n**Aliases:** `std-foundations`\n**Edge notes:** `std-errors-core` supplies the error design and the expand bridge this\n  node must not remove. Every later `std-*` node depends on this node because it owns the\n  procedure document; `render-pipelining-core-split` and `std-errors-contract` depend on\n  it because they write `crates/engine-core/`. Soft merge-order preference (not an\n  edge): land after leaves and graph so the procedure records their lessons.\n  `thread-affinity` also edits `docs/coding-standards.md`, but only the audited unsafe\n  FFI crate list; this node adds the separate procedure section. The sections are\n  disjoint, so there is no edge: whichever of the two merges second rebases over the\n  other.\n**Outcome:** merged as `b54af1e` (PR #27, +359/-48 in 8 files): `engine-core` and the\n  `engine` facade meet procedure steps 2-6 and the per-crate procedure is a section of\n  `docs/coding-standards.md`.\n**Handoff notes:** every later `std-*` PR node records per-crate status in its own Outcome,\n  not in the standards doc.",
+  "paths": [
+    "crates/engine-core/",
+    "crates/engine/",
+    "docs/coding-standards.md",
+    "src/lib.rs"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#27"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "engine-core and facade standards, procedure section"
+}

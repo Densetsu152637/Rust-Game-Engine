@@ -1,0 +1,35 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-online-size-lobby",
+      "text": "`find crates/engine-online/src/lobby* crates/engine-online/src/matchmaking* -name '*.rs' | xargs wc -l` shows no file over 800 lines"
+    },
+    {
+      "done": false,
+      "origin": "std-online-size-lobby",
+      "text": "`cargo test -p engine-online --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-network-platform",
+  "id": "std-online-size-lobby",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-online/src/lobby.rs`, `src/matchmaking.rs` and their new submodules\n**Objective:** procedure step 5 for `crates/engine-online/src/lobby.rs` (1,707 lines)\n  and `src/matchmaking.rs` (833): files under 800 lines, functions under 100. Estimate\n  (see [size counting](../engine-roadmap.md#assumptions)): about 1,240 moved lines, about 2,500 counted,\n  mostly moves.\n**Checklist:** \n  - [ ] split `lobby.rs` and `matchmaking.rs` and their functions over 100 lines.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-foundations-core` supplies the procedure. Disjoint files from\n  `std-online-size-token` (parallel).\n**Outcome:** pending.\n**Handoff notes:** behaviour-neutral.",
+  "paths": [
+    "crates/engine-online/src/lobby.rs",
+    "src/matchmaking.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": true,
+  "securityReason": "lobby and matchmaking messages from untrusted peers",
+  "size": "large",
+  "status": "pending",
+  "title": "engine-online lobby and matchmaking splits"
+}

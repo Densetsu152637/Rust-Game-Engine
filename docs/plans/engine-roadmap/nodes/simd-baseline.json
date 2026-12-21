@@ -1,0 +1,94 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "simd-baseline",
+      "text": "`engine-cpu` has a guard test `#[cfg(target_arch = \"x86_64\")] #[test] fn baseline_is_x86_64_v3()` asserting `cfg!(target_feature = \"avx2\") && cfg!(target_feature = \"fma\")`, and it runs in every CI job that builds x86_64 (including the typed-result job and the per-example jobs), so a `RUSTFLAGS` override fails CI"
+    },
+    {
+      "done": true,
+      "origin": "simd-baseline",
+      "text": "`rg -n \"RUSTFLAGS: -D warnings\" .github/workflows` prints nothing"
+    },
+    {
+      "done": true,
+      "origin": "simd-baseline",
+      "text": "every `RUSTFLAGS=` in `scripts/ci/` goes through `scripts/ci/rustflags.sh`"
+    },
+    {
+      "done": true,
+      "origin": "simd-baseline",
+      "text": "`cargo rustc -p engine-core --release -- --print cfg` shows `target_feature=\"avx2\"` and `target_feature=\"fma\"` for each x86_64 target"
+    },
+    {
+      "done": true,
+      "origin": "simd-baseline",
+      "text": "a game created from `templates/game` and built with `cargo build` shows the same"
+    },
+    {
+      "done": true,
+      "origin": "simd-baseline",
+      "text": "an `engine-tooling` test asserts the generated-runtime and packaging cargo command lines carry the `--config 'target.<triple>.rustflags=...'` argument"
+    },
+    {
+      "done": true,
+      "origin": "simd-baseline",
+      "text": "A unit test covers the check's error path through an injectable feature probe"
+    },
+    {
+      "done": true,
+      "origin": "simd-baseline",
+      "text": "a test or `rg` check shows the check call is the first statement of the generated runtime `main`, the engine CLI `main` and the desktop runner entry"
+    },
+    {
+      "done": true,
+      "origin": "simd-baseline",
+      "text": "Workspace build, clippy and tests pass in CI on all three platforms with the new flags"
+    },
+    {
+      "done": true,
+      "origin": "simd-baseline",
+      "text": "the thread-affinity frame benchmark is rerun with the baseline and its table recorded in `docs/threading.md` beside the SSE2 one"
+    },
+    {
+      "done": true,
+      "origin": "simd-baseline",
+      "text": "`docs/platforms.md` and `docs/desktop-packaging.md` state the CPU requirement, the pre-`main` residual risk and the Rosetta note (x86_64 slice for Intel Macs with AVX2 only; refused under Rosetta)"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-errors-core",
+    "thread-affinity"
+  ],
+  "group": "platform-shipping",
+  "id": "simd-baseline",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `.cargo/config.toml` (x86_64 targets), `templates/game/.cargo/config.toml` (new), `crates/engine-cpu/` (CPU check and baseline guard test), `crates/engine-tooling/src/compiler/`, the engine CLI `main` and the `engine-desktop` runner entry (CPU check call), `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/ci/check-typed-result.sh`, `scripts/ci/rustflags.sh` (new), `docs/building.md`, `docs/platforms.md`, `docs/desktop-packaging.md`, `docs/threading.md`, `scripts/ci/check-template.sh` (accepted extension)\n**Objective:** x86_64 builds (Windows, Linux, Intel macOS) target `x86-64-v3` (AVX, AVX2,\n  FMA, BMI1/2, F16C, MOVBE) so the compiler vectorizes engine and game code. User\n  decision (2026-12-20): AVX is required to ship. AVX-512 is not a baseline (Intel\n  hybrid consumer chips disable it). aarch64 (NEON) and wasm32 are unaffected. One PR,\n  about 700 lines.\n- Checklist (design):\n  - [ ] Flags in the repo: `[target.x86_64-pc-windows-msvc]`,\n    `[target.x86_64-unknown-linux-gnu]` and `[target.x86_64-apple-darwin]` gain\n    `rustflags = [\"-C\", \"target-cpu=x86-64-v3\"]` in `.cargo/config.toml` (keeping the\n    existing `rust-lld` linker line).\n  - [ ] `RUSTFLAGS` replaces config rustflags entirely (Cargo uses one source), so any\n    build that sets it silently drops the baseline. CI jobs and scripts stop putting\n    `-D warnings` in `RUSTFLAGS` (today `ci.yml` lines 52 and 199): warnings are denied\n    through `cargo clippy ... -- -D warnings` and the workspace `[lints]`. Scripts that\n    must set `RUSTFLAGS` (`check-typed-result.sh` with `--cfg engine_typed_result`)\n    build it through a shared helper, `scripts/ci/rustflags.sh`, which appends\n    `-C target-cpu=x86-64-v3` on x86_64 hosts.\n  - [ ] Game projects outside the repo, both routes: `templates/game/.cargo/config.toml`\n    carries the same three `[target.<triple>]` rustflags, so a game built with plain\n    `cargo` gets them; and `engine-tooling`'s compiler passes\n    `--config 'target.<triple>.rustflags=[\"-C\", \"target-cpu=x86-64-v3\"]'` on its cargo\n    invocations for generated runtimes and packaging (`engine run`,\n    `engine project package`), so older projects without the template config agree. A\n    user `RUSTFLAGS` still overrides both; the guard test below catches it in CI, and\n    the start-up check catches it nowhere (the binary then simply lacks the baseline).\n  - [ ] Start-up CPU check, homed in `engine-cpu`: if `is_x86_feature_detected!` reports\n    no `avx2` or `fma`, it returns a clear error (\"this CPU does not support AVX2/FMA,\n    required by this game\"). It runs as the first statement of every `main`: the\n    generated runtime `main` that `engine-tooling` emits, the engine CLI `main`, and the\n    `engine-desktop` runner entry, not only `Runtime::start`. Residual risk, stated in\n    `docs/platforms.md`: compiler-vectorized code that runs before `main` (static\n    initializers, the Rust runtime start-up, dynamic-library constructors) can still\n    fault with an illegal instruction on such a CPU; packages ship `run.cmd`/`run.sh`\n    and the runtime exe, with no baseline-compiled launcher.\n  - [ ] macOS: the x86_64 slice of the universal `.app` targets Intel Macs with AVX2 only.\n    Rosetta on CI's `macos-26` runner does not report AVX2/FMA, so the packaged x86_64\n    slice's start-up check refuses to run there; CI asserts that clean refusal (not an\n    illegal-instruction fault) in `scripts/package/smoke-app.sh` under `arch -x86_64`.\n    `docs/platforms.md` says so.\n**Aliases:** none\n**Edge notes:** `thread-affinity` owns `engine-cpu` (same crate) and supplies the frame\n  benchmark this node reruns; `std-errors-core` (done) wrote `ci.yml` and\n  `check-typed-result.sh` first. This node writes `crates/engine-tooling/src/compiler/`\n  and the desktop runner entry before `std-desktop-errors` and `std-tooling` (recorded\n  user-decision exception to refactors-first), `templates/game/` and `ci.yml` before\n  `std-errors-contract`, and `release.yml` before `macos-signing`.\n**Outcome:** PR #31 in review (+892/-34 in 23 files, head `38234e0`); record the baseline\n  benchmark table here when it merges. It waits for the `train/v0.2.0` release train\n  (node `ci-release-train`) and does not merge on its own.\n**Handoff notes:** GitHub-hosted runners support AVX2. Measure before and after on the\n  benchmark scenes; if E cores fall further behind P cores with AVX2, revisit the `auto`\n  rules. Debugger finding (`simd-baseline/ragdoll-debug`, 2026-12-21): the CI failure of\n  `a_limp_ragdoll` is FMA selecting another chaotic sample of a scenario that already\n  fails on main, not a miscompile; `-fma` reproduces the passing sample. The measurement\n  fix is merged as `test-ragdoll-limit-measure` (#51); the product fault (spine twist\n  limit violated at rest) is node `sim-ragdoll-joint-limits`. Accepted ownership\n  extensions: `scripts/ci/check-template.sh` (added to Paths);\n  `crates/engine-tooling/src/compiler/workspace.rs` and `native.rs` are already covered\n  by `crates/engine-tooling/src/compiler/`.\n**Status 2026-12-22:** merged, PR #31.",
+  "paths": [
+    ".cargo/config.toml",
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+    "crates/engine-cpu/",
+    "crates/engine-tooling/src/compiler/",
+    "docs/building.md",
+    "docs/desktop-packaging.md",
+    "docs/platforms.md",
+    "docs/threading.md",
+    "scripts/ci/check-template.sh",
+    "scripts/ci/check-typed-result.sh",
+    "scripts/ci/rustflags.sh",
+    "templates/game/.cargo/config.toml"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#31"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "done",
+  "title": "ship with AVX2 and FMA (x86-64-v3)"
+}

@@ -1,0 +1,21 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "pre-rule-history",
+  "id": "expansion-baseline",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: workspace baseline, `examples/`\nPR record: pre-rule (`887848b`)\n**Objective:** the original expansion from the 2D engine: hierarchy and TRS, prefabs,\n  shared MCP/editor document commands, custom native components, bounded events and\n  callbacks, 2D/3D render paths with custom WGSL, physics, animation, assets, UI,\n  grid navigation, loopback replication, profiling, remappable input with\n  accessibility adapters (replaced plan `engine-expansion-plan.md`, criteria 1-9).\n**Outcome:** validated at `887848b` on 2026-10-24: 3,327 workspace tests and 102 example\n  tests passed; fmt and Clippy clean. Record:\n  [engine expansion validation](../../engine-expansion-validation.md).\n**Handoff notes:** the validation record's \"Remaining boundaries\" list is dated; IBL,\n  cascades, crowd avoidance, prediction/rollback, NAT traversal and matchmaking were\n  delivered later (nodes `parity-wave`, `render-round2`).",
+  "paths": [
+    "examples/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "programmable 2D/3D engine baseline"
+}

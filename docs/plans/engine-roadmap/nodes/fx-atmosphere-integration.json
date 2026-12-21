@@ -1,0 +1,40 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "fx-atmosphere-integration",
+      "text": "a GPU readback test for each item"
+    },
+    {
+      "done": false,
+      "origin": "fx-atmosphere-integration",
+      "text": "no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_atmosphere.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_atmosphere --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "fx-atmosphere-luts"
+  ],
+  "group": "render-effects-followups",
+  "id": "fx-atmosphere-integration",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-render-pipeline/src/atmosphere/`, `src/lighting.rs`, `src/lights.rs`, `src/wgsl/lighting.wgsl` (ambient, IBL and reflection terms), `src/builtin/mesh.rs` (transparent pass), `crates/engine-desktop/src/renderer/atmosphere.rs`, `docs/rendering-atmosphere.md`\n**Objective:** aerial perspective on transparent surfaces; the sky feeding ambient, IBL\n  and reflections; more than the first directional light. About 900 lines.\n**Checklist:** \n  - [ ] aerial perspective in the transparent pass;\n  - [ ] sky into ambient, IBL and reflections;\n  - [ ] multiple directional lights.\n**Aliases:** `render-effects-followups`\n**Edge notes:** consumes the LUTs from `fx-atmosphere-luts` and writes the same atmosphere\n  module.\n**Outcome:** pending.\n**Handoff notes:** `fx-fog-volumes-transparency` and then `fx-decals-material-response`\n  follow because they also write the transparent pass (`src/builtin/mesh.rs`);\n  `fx-clouds-lighting` follows because it also writes `src/wgsl/lighting.wgsl`.",
+  "paths": [
+    "crates/engine-desktop/src/renderer/atmosphere.rs",
+    "crates/engine-render-pipeline/src/atmosphere/",
+    "docs/rendering-atmosphere.md",
+    "src/builtin/mesh.rs",
+    "src/lighting.rs",
+    "src/lights.rs",
+    "src/wgsl/lighting.wgsl"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "atmosphere in lighting, IBL and transparency"
+}

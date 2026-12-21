@@ -1,0 +1,45 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "platform-closeout",
+      "text": "goal 2 grep"
+    },
+    {
+      "done": true,
+      "origin": "platform-closeout",
+      "text": "`gh run view 42558335188 --json jobs` shows the Steam rows the doc cites as green"
+    },
+    {
+      "done": true,
+      "origin": "platform-closeout",
+      "text": "every command added to `docs/building.md` was run on its OS (CI or locally) and noted in the outcome"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "packaging-release",
+    "steam-packaging"
+  ],
+  "group": "platform-shipping",
+  "id": "platform-closeout",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #17 (merged `442b920`)\n**Objective:** finish the platform plan's last stage: README and platform docs state\n  CI-verified Linux/macOS support with exact limits; per-OS build prerequisites;\n  Steam doc reflects the finished S11.\n**Edge notes:** consumes CI and release evidence from `packaging-release` (run\n  42462203751) and `steam-packaging` (main CI 42558066575, release 42558335188).\n**Work:** README \"Prerequisites\" (line 78) replaces \"Linux and macOS builds and\n  interactive execution remain unverified\" with CI-verified build and test, naming the\n  run and keeping interactive hardware execution as unverified; `docs/building.md`\n  gains per-OS prerequisites (Linux packages as installed in `ci.yml`; macOS Xcode\n  command-line tools); `docs/steam.md` intro drops \"the Windows parts of S11\" wording\n  and its Roadmap section records the release run's Steam depot rows (read with\n  `gh run view 42558335188 --json jobs`), leaving only signing (`macos-signing`) and\n  manual SteamPipe upload.\n**Handoff notes:** the replaced plan required its evidence (goal 1/3 run ids, live Steam\n  results, P3 root cause) to be preserved before deletion; run ids and the P3 root\n  cause are now in the done nodes above, and live Steam results are in\n  [Steam](../../steam.md#live-tests). The P3 `physics_destruction.rs` comment fix moved\n  to `std-project-split-sim-lints`, which owns that file.\n**Outcome:** merged as `442b920` (PR #17); goal 2 holds on `main`.",
+  "paths": [
+    "README.md",
+    "docs/building.md",
+    "docs/platforms.md",
+    "docs/steam.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#17"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "platform and Steam documentation close-out (P10)"
+}

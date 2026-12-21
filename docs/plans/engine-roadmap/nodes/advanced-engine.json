@@ -1,0 +1,23 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "expansion-baseline"
+  ],
+  "group": "pre-rule-history",
+  "id": "advanced-engine",
+  "issues": [],
+  "kind": "pr",
+  "notes": "PR record: pre-rule (`4e818ef`)\n**Objective:** replaced plan `advanced-engine-plan.md`: metallic-roughness PBR with\n  shadows, layered NavMesh, mutual-certificate TLS 1.3 multiplayer, spatial audio with\n  CPU/GPU acoustics, optional DLSS through official NGX interfaces; Windows, Linux and\n  macOS hosts only.\n**Outcome:** PBR `c643098`; NavMesh `a9d1d8a`; TLS transport `7a65727`; dependency\n  resolution `d397788`; DLSS SR `48884c7`, FG `15edeb2`/`48197db`; acoustics merged as\n  `4e818ef`. All ancestors of `origin/main`.\n**Handoff notes:** discrepancy: the replaced plan's status table (dated 2026-10-24) says\n  DLSS Frame Generation is not implemented; the code (`crates/engine-dlss/src/framegen/`)\n  and [DLSS](../../dlss.md) show native FG with desktop integration. Ray Reconstruction\n  remains open (unrefined item `dlss-ray-reconstruction` in group `dlss-completion`). Its \"known remaining boundaries\" (crowd\n  avoidance, prediction/rollback, matchmaking, NAT traversal) are done in\n  `parity-wave`.",
+  "paths": [
+    "crates/engine-render"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "PBR, NavMesh, secure multiplayer, acoustics, DLSS SR/FG"
+}

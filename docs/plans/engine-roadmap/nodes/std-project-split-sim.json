@@ -1,0 +1,61 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-project-split-sim",
+      "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-sim",
+      "text": "no public `engine_project::` path changes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-sim",
+      "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-sim",
+      "text": "`bash scripts/ci/check-project-layers.sh` passes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-sim",
+      "text": "phase-2 re-export rule: every module split between the core and this crate re-exports the core half by name at the old path, and the layer script's glob ban passes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-sim",
+      "text": "PR CI green"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-project-split-net"
+  ],
+  "group": "std-project-split",
+  "id": "std-project-split-sim",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-project-sim/` (new), `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml`, `Cargo.toml` `[workspace] members`; `crates/engine-project/src/simulation/` (new local module: by-name re-exports, `physics.rs` with `query_scene`, `debug_scene` and `simulate` moved out of `simulation/physics/request.rs`), `scripts/ci/check-project-layers.sh` (deletes its known violation)\n**Objective:** phase 2 (extraction by `git mv` of whole files) of the [project split\n  decision](../../decisions/engine-project-split.md): create `engine-project-sim`;\n  `engine-project` re-exports every moved module at its old path. Estimated about 850\n  counted lines (decision appendix).\n**Checklist:** \n  - [ ] `git mv` the layer's whole files into `crates/engine-project-sim/`;\n    `engine-project` re-exports each moved module by name at its old path (no glob\n    re-export);\n  - [ ] move `query_scene`, `debug_scene` and `simulate` to the top crate's\n    `simulation/physics.rs`, leaving `run_query` and `summarize` in the area crate; delete\n    the layer-script entry;\n**Aliases:** `std-project-split`\n**Edge notes:** the extraction chain is serial: all six extraction nodes write\n  `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml` and `[workspace]\n  members`, and each keeps the layer order of the crate chain, so no area imports one\n  extracted after it. After this extraction the crate's size nodes run in parallel with\n  the rest of the chain.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "paths": [
+    "Cargo.toml",
+    "crates/engine-project-sim/",
+    "crates/engine-project/Cargo.toml",
+    "crates/engine-project/src/lib.rs",
+    "crates/engine-project/src/simulation/",
+    "physics.rs",
+    "scripts/ci/check-project-layers.sh",
+    "simulation/physics/request.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "extract engine-project-sim"
+}

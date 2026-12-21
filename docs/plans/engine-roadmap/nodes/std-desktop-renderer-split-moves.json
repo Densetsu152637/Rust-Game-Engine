@@ -1,0 +1,41 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-desktop-renderer-split-moves",
+      "text": "`find crates/engine-desktop/src/renderer -maxdepth 1 -name '*.rs' | xargs wc -l` shows `mod.rs` and the new submodules under 800 lines"
+    },
+    {
+      "done": false,
+      "origin": "std-desktop-renderer-split-moves",
+      "text": "`git diff --color-moved=dimmed-zebra` shows only moved blocks and `mod`/`use` lines"
+    },
+    {
+      "done": false,
+      "origin": "std-desktop-renderer-split-moves",
+      "text": "`cargo test -p engine-desktop --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-desktop-renderer-split"
+  ],
+  "group": "std-desktop-tooling",
+  "id": "std-desktop-renderer-split-moves",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-desktop/src/renderer/mod.rs` (remaining code) and its new submodules; not `renderer/rt.rs` or `renderer/sprite.rs`\n**Objective:** second size PR for `crates/engine-desktop/src/renderer/mod.rs`: move the\n  `DesktopHost` stages and `copy_streams`, the frame, 2D and 3D render path\n  (`render` through `render_eyes`), the status helpers (`lighting_status_of` through\n  `auto_temporal_framegen_reason`) and the test module into submodules, so `mod.rs` is\n  under 800 lines (step 5). About 1,100 moved lines, about 2,200 counted, verbatim moves\n  plus `mod`/`use` lines.\n**Checklist:** \n  - [ ] move the listed blocks into new `renderer/` submodules;\n  - [ ] move the test module into a test submodule.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** `std-desktop-renderer-split` writes `renderer/mod.rs` first (same file,\n  hard edge); disjoint from `renderer/rt.rs` and `renderer/sprite.rs`.\n**Outcome:** pending.\n**Handoff notes:** behaviour-neutral; no logic changes in this PR.",
+  "paths": [
+    "crates/engine-desktop/src/renderer/mod.rs",
+    "renderer/rt.rs",
+    "renderer/sprite.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "desktop renderer split (remaining moves)"
+}

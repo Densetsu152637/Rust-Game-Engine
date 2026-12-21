@@ -1,0 +1,24 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "test-replication-queue-flake",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #28 (merged `63102be`)\n**Objective:** stop the macOS CI flake in the replication queue-limit test, where one\n  `poll` does not guarantee the client connection is accepted.\n**Outcome:** merged as `63102be` (PR #28): the queue-limit test waits for the accept\n  before it asserts the queue.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-network/tests/replication.rs",
+    "crates/engine-network/tests/secure.rs"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#28"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "wait for accept in replication queue test"
+}

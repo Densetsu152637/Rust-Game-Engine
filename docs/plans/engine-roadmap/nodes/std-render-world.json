@@ -1,0 +1,41 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-render-world",
+      "text": "procedure steps 1-6"
+    },
+    {
+      "done": true,
+      "origin": "std-render-world",
+      "text": "`cargo test -p engine-world-render --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-render-world",
+      "text": "GPU suites pass with `cargo test -p engine-world-render --locked -- --include-ignored --test-threads=1` on the RTX 5080 (local run, recorded)"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-render",
+  "id": "std-render-world",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #35 (merged `ff18951`)\n**Objective:** the full procedure for `engine-world-render` (3.9k lines, 3 oversize files,\n  12 `anyhow` lines). About 1,400 lines.\n**Checklist:** \n  - [ ] steps 1-6; split the three oversize files.\n**Aliases:** `std-render`\n**Edge notes:** `std-foundations-core` supplies the procedure (`Stage`/`AppState`\n  `#[non_exhaustive]` is visible here).\n**Outcome:** merged as `ff18951` (PR #35): `engine-world-render` gets a `thiserror` error\n  type in `src/error.rs` and its public API moves to `engine_core::Result`.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-world-render/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#35"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "engine-world-render standards"
+}

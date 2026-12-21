@@ -1,0 +1,67 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-project-split-project-lints",
+      "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-project-lints",
+      "text": "no public `engine_project::` path changes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-project-lints",
+      "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-project-lints",
+      "text": "`bash scripts/ci/check-project-layers.sh` passes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-project-lints",
+      "text": "procedure steps for `engine-project` pass for the owned files"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-project-lints",
+      "text": "the crate root carries the step-6 deny marker"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-project-lints",
+      "text": "PR CI green"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-project-split-core-lints-b",
+    "std-project-split-logic-lints",
+    "std-project-split-net-std",
+    "std-project-split-runtime-lints",
+    "std-project-split-sim-lints",
+    "std-project-split-ui-lints",
+    "std-project-split-world-lints"
+  ],
+  "group": "std-project-split",
+  "id": "std-project-split-project-lints",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-project/src/`, step-6 marker; `crates/engine-project/tests/` grouped into one binary per area (`crates/engine-project/tests/<area>/main.rs`, `git mv`)\n**Objective:** phase 3, procedure steps 2-4 and 6 for `engine-project` (docs, panics, types,\n  lints): engine-project top crate docs, panics, marker and test binaries. Estimated about\n  1,300 counted lines (decision appendix).\n**Checklist:** \n  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned\n    files;\n  - [ ] step-6 crate-root deny marker in `crates/engine-project/src/lib.rs`;\n  - [ ] group the top crate's test files into one binary per area\n    (`crates/engine-project/tests/<area>/main.rs` with one `mod` per former file, by `git\n    mv`); a file-level `#![cfg(..)]` becomes a `#[cfg(..)]` on its `mod` line;\n**Aliases:** `std-project-split`\n**Edge notes:** comes after the crate's size nodes because it adds the step-6 marker. Comes\n  after the six other lints nodes because they move or edit `crates/engine-project/tests`\n  files. Terminal node of the split: it owns `runtime/` (`runtime/retained.rs` for\n  `render-pipelining-thread`, `runtime/render3d.rs` for `fx-particles-gpu-pools`) and the\n  video adapter (`video-sprite-streams`); nodes that need the whole split\n  (`std-desktop-errors`, `std-editor`, `std-tooling`, `std-mcp-split`,\n  `std-perf-extraction-profile`, `std-errors-contract`, the `fx-*` chain roots) depend on\n  it.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.\n**Split 2026-12-22:** `runtime/` and `video.rs` (steps 2-4) moved to `std-project-split-runtime-lints`; this node owns the rest of `crates/engine-project/src/`, the step-6 marker and the grouped test binaries. Keep `tests/support/` in place: engine-mcp and engine-tooling tests include it by `#[path]`.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-size`: transitively redundant: std-project-split-project-size is an ancestor of std-project-split-runtime-lints Added edge `std-project-split-runtime-lints`: same crate; the marker needs the runtime docs done",
+  "paths": [
+    "crates/engine-project/src/",
+    "crates/engine-project/tests/",
+    "crates/engine-project/tests/<area>/main.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "engine-project top crate docs, panics, marker and test binaries"
+}

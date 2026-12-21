@@ -1,0 +1,61 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-foundations-graph",
+      "text": "procedure steps 1-6 pass for `engine-graph`, `engine-material-graph`, `engine-editor-graph`"
+    },
+    {
+      "done": true,
+      "origin": "std-foundations-graph",
+      "text": "`cargo test -p <crate> --locked` for each"
+    },
+    {
+      "done": true,
+      "origin": "std-foundations-graph",
+      "text": "`cargo test -p engine-ai --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-foundations-graph",
+      "text": "`bash scripts/ci/check-typed-result.sh` passes"
+    },
+    {
+      "done": true,
+      "origin": "std-foundations-graph",
+      "text": "`cargo clippy --workspace --all-targets --locked -- -D warnings`"
+    },
+    {
+      "done": true,
+      "origin": "std-foundations-graph",
+      "text": "PR CI green"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-errors-core"
+  ],
+  "group": "std-foundations",
+  "id": "std-foundations-graph",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-graph/`, `crates/engine-material-graph/`, `crates/engine-editor-graph/`, `crates/engine-ai/src/blackboard.rs` (one `_` arm in `BbValue::from_json` only), `docs/ai-graphs.md` (graph-kind notes), `docs/editor-graph.md`\nMerged: #26 (merged `d873830`)\n**Objective:** bring `engine-graph` (1,926 lines), `engine-material-graph` (456) and\n  `engine-editor-graph` (1,104) to the standard with the\n  [standards procedure](../engine-roadmap.md#standards-procedure). Estimated about 1,200-1,600 changed\n  lines, most of it file and function splits; at the top of the PR size rule, accepted\n  because the user settled the three-package shape.\n**Checklist:** \n  - [ ] `engine-graph`: docs (185 gaps), types (11), the `edit.rs` mutate split\n    (dispatcher plus `mutate_node`/`mutate_edge`/`mutate_document`);\n  - [ ] `engine-material-graph`: `compile_checked` split, docs;\n  - [ ] `engine-editor-graph`: docs (36 gaps), canvas split (`show`/`inspector`/`canvas`);\n  - [ ] `PortType` `#[non_exhaustive]` plus the one `_ => None` arm in\n    `crates/engine-ai/src/blackboard.rs` `BbValue::from_json`, in the same PR;\n  - [ ] keep the `NodeTypeRegistry::register` (`Result<(), String>`) and\n    `GraphDocument::to_json_pretty` signatures unchanged; document `# Panics` instead, so\n    domain kind modules and `engine-mcp` do not ripple;\n  - [ ] run `check-typed-result.sh` early: marking `engine-editor-graph` compiles\n    `engine-project`'s tree under the typed alias.\n**Aliases:** `std-foundations`\n**Edge notes:** `std-errors-core` supplies the error type and CI scripts. It writes\n  `crates/engine-ai/src/blackboard.rs`, which `std-sim-ai` owns afterwards (that node\n  depends on this one), and changes the `engine-graph` API consumed by `engine-ai`,\n  `engine-gameplay`, `engine-animation`, `engine-script`, `engine-editor` and\n  `engine-mcp` (their std nodes depend on this one).\n**Outcome:** merged as `d873830` (PR #26, +1,193/-528 in 15 files): `engine-graph`,\n  `engine-material-graph` and `engine-editor-graph` meet procedure steps 1-6, including\n  the `edit.rs`, `compile_checked` and canvas splits.\n**Handoff notes:** if the work grows past about 1,500 lines, split `engine-material-graph`\n  and `engine-editor-graph` into a follow-on node with a hard edge on this one (they\n  consume the migrated `engine-graph`); not needed at the current estimate.",
+  "paths": [
+    "crates/engine-ai/src/blackboard.rs",
+    "crates/engine-editor-graph/",
+    "crates/engine-graph/",
+    "crates/engine-material-graph/",
+    "docs/ai-graphs.md",
+    "docs/editor-graph.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#26"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "standards procedure for the graph crates"
+}

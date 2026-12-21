@@ -1,0 +1,61 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-project-split-core-lints-b",
+      "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-core-lints-b",
+      "text": "no public `engine_project::` path changes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-core-lints-b",
+      "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-core-lints-b",
+      "text": "`bash scripts/ci/check-project-layers.sh` passes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-core-lints-b",
+      "text": "procedure steps for `engine-project-core` pass for the owned files"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-core-lints-b",
+      "text": "the crate root carries the step-6 deny marker"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-core-lints-b",
+      "text": "PR CI green"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-project-split-core-lints-a",
+    "std-project-split-core-size-2"
+  ],
+  "group": "std-project-split",
+  "id": "std-project-split-core-lints-b",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-project-core/src/` render data, document halves, kernel; step-6 marker in `crates/engine-project-core/src/lib.rs`\n**Objective:** phase 3, procedure steps 2-4 and 6 for `engine-project-core` (docs, panics,\n  types, lints): engine-project-core docs, panics and marker (render data, documents,\n  kernel). Estimated about 1,200 counted lines (decision appendix).\n**Checklist:** \n  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned\n    files;\n  - [ ] step-6 crate-root deny marker in `crates/engine-project-core/src/lib.rs`;\n**Aliases:** `std-project-split`\n**Edge notes:** comes after the crate's size nodes because it adds the step-6 marker. Owns\n  `particles.rs` and `persistence`: `editor-open-project` (user-data accessor) depends on\n  this node.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.\n**Edge changes 2026-12-22:** Added edge `std-project-split-core-size-2`: marker node: needs the size split (was reached through lints-a)",
+  "paths": [
+    "crates/engine-project-core/src/",
+    "crates/engine-project-core/src/lib.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "engine-project-core docs, panics and marker (render data, documents, kernel)"
+}

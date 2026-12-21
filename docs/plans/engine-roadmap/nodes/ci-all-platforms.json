@@ -1,0 +1,28 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "engine-facade"
+  ],
+  "group": "pre-rule-history",
+  "id": "ci-all-platforms",
+  "issues": [],
+  "kind": "pr",
+  "notes": "PR record: pre-rule (#2, #4, #5)\n**Objective:** repair CI disk use and make Linux and macOS green with a test-count gate.\n**Outcome:** P1 disk repair PR #2, run 41442154859, merged `a246c66`; P2 Linux green from\n  run 41437886696; P3 macOS green, run 41461667832, merged `a8fe771`; P4 count gate\n  PR #5 (`502f662`, `eef4f20`), main run 42397311903 (Windows 6066, Linux 6060, macOS\n  6055); flaky-macOS fix PR #4 `68a6ae8`.\n- P3 root causes (preserved from the replaced plan): engine-audio `failure_race` was\n  decode pacing by a 4-frame queue (fixed with 16384 frames); the procedural parameter\n  test was bounded by mix-call count (now a 20 s hang guard); the stalled-writer bound\n  measured preemption (now a 250 ms hang guard); debris sleep was chaotic settling\n  (test waits for all 10 to sleep); `mcp_exec` counted the macOS `__eh_frame` linker\n  warning as a source warning (assertions use `source_warnings()`); BSD sed lacked\n  `\\b`, so the macOS test count had always been 0.\n**Handoff notes:** deferred low-impact follow-up: `physics_destruction.rs` runs 550\n  ticks where its comment says 7 s (carried into `std-project-split-sim-lints`, which owns the file).",
+  "paths": [
+    ".github/workflows/ci.yml",
+    "scripts/ci/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#2",
+    "Densetsu152637/Rust-Game-Engine#4",
+    "Densetsu152637/Rust-Game-Engine#5"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "CI repair and green Linux/macOS gate (P1-P4)"
+}

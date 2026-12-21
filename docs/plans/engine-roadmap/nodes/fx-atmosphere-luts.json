@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "fx-atmosphere-luts",
+      "text": "per-effect GPU readback tests in the style of the existing `gpu_*` suites (LUT readback, sky radiance against reference values)"
+    },
+    {
+      "done": false,
+      "origin": "fx-atmosphere-luts",
+      "text": "no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_atmosphere.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_atmosphere --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "render-pipelining-thread",
+    "render-round2",
+    "std-perf-render"
+  ],
+  "group": "render-effects-followups",
+  "id": "fx-atmosphere-luts",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-render-pipeline/src/atmosphere/`, atmosphere WGSL in `src/wgsl/`, `crates/engine-desktop/src/renderer/atmosphere.rs`, `docs/rendering-atmosphere.md`\n**Objective:** precomputed transmittance, multi-scattering and sky-view LUTs in place of\n  the brute-force per-pixel march (fixes skies and twilight that are too dark), plus\n  extinction reddening of direct sunlight on surfaces\n  ([atmosphere](../../rendering-atmosphere.md)). About 1,100 lines.\n**Checklist:** \n  - [ ] transmittance, multi-scattering and sky-view LUT passes;\n  - [ ] sky and sun shading from the LUTs;\n  - [ ] extinction reddening of direct sunlight.\n**Aliases:** `render-effects-followups`\n**Edge notes:** `render-pipelining-thread` (same renderer and present thread; reaches the\n  desktop chain); `std-render-pipeline-lints` and `std-render-shaders` (render pipeline\n  and WGSL); `std-project-split-project-lints` (effects authored and extracted in the project crates);\n  `render-round2` (done; `OpaqueEffects` stage and effect passes).\n**Outcome:** pending.\n**Handoff notes:** `fx-clouds-lighting` consumes the transmittance LUT.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: owned paths are render-pipeline, desktop renderer and docs only; no project-crate file Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of render-pipelining-thread Dropped edge `std-render-shaders`: transitively redundant: std-render-shaders is an ancestor of render-pipelining-thread Added edge `std-perf-render`: consumes its benchmark harness (acceptance: no performance claim without it) and both write render-pipeline paths; was unordered",
+  "paths": [
+    "crates/engine-desktop/src/renderer/atmosphere.rs",
+    "crates/engine-render-pipeline/src/atmosphere/",
+    "docs/rendering-atmosphere.md",
+    "src/wgsl/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "atmosphere LUTs and sunlight reddening"
+}

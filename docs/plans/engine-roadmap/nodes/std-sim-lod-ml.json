@@ -1,0 +1,42 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-sim-lod-ml",
+      "text": "procedure steps 1-6 for both crates"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-lod-ml",
+      "text": "`cargo test -p engine-mesh-lod -p engine-ml --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-lod-ml",
+      "text": "`cargo test --workspace --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-simulation",
+  "id": "std-sim-lod-ml",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #49 (merged `f0f2c4c`)\n**Objective:** the full procedure for `engine-mesh-lod` (2.0k lines) and `engine-ml`\n  (1.0k); no oversize files, no `anyhow`. About 600 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-simulation`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** merged as `f0f2c4c` (PR #49): `engine-mesh-lod` and `engine-ml` pass the\n  per-crate procedure, with `MeshLodError` a `#[non_exhaustive]` thiserror enum.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-mesh-lod/",
+    "crates/engine-ml/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#49"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "mesh LOD and ML standards"
+}

@@ -1,0 +1,24 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "engine-facade"
+  ],
+  "group": "pre-rule-history",
+  "id": "steam-core",
+  "issues": [],
+  "kind": "pr",
+  "notes": "PR record: pre-rule (`f9d4843`)\n**Objective:** Steam plan S1-S5.\n**Outcome:** `3502177`, `c469ded`, `a6a28e8`, `671f286`, `f9d4843`, critic improvements\n  `1738deb`, `47ca68a`, `577f025`. Default builds contain no `steamworks` (CI asserts).",
+  "paths": [
+    "crates/engine-project/src/persistence/",
+    "crates/engine-steam/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "Steam skeleton, real backend, host, stats, cloud (S1-S5)"
+}

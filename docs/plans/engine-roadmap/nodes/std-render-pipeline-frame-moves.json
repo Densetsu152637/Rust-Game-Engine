@@ -1,0 +1,45 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-render-pipeline-frame-moves",
+      "text": "`find crates/engine-render-pipeline/src/pipeline* crates/engine-render-pipeline/src/feature* -name '*.rs' | xargs wc -l` shows no file over 800 lines (step 5)"
+    },
+    {
+      "done": false,
+      "origin": "std-render-pipeline-frame-moves",
+      "text": "`git diff --color-moved=dimmed-zebra` shows only moved blocks and `mod`/`use` lines"
+    },
+    {
+      "done": false,
+      "origin": "std-render-pipeline-frame-moves",
+      "text": "`cargo test -p engine-render-pipeline --locked`"
+    },
+    {
+      "done": false,
+      "origin": "std-render-pipeline-frame-moves",
+      "text": "GPU suite on the RTX 5080 recorded"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-render-pipeline-frame"
+  ],
+  "group": "std-render",
+  "id": "std-render-pipeline-frame-moves",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-render-pipeline/src/pipeline.rs` (remaining code), `src/feature.rs` and their new submodules\n**Objective:** second frame-path size PR: the rest of `src/pipeline.rs` and\n  `src/feature.rs` (1,013 lines) moved into submodules so every file is under 800 lines\n  (procedure step 5). Verbatim moves plus `mod`/`use` lines: about 900 lines of\n  `pipeline.rs` and 360 of `feature.rs`, about 2,600 counted (mostly moves).\n**Checklist:** \n  - [ ] split the remaining `pipeline.rs` under 800 lines;\n  - [ ] split `feature.rs` under 800 lines.\n**Aliases:** `std-render`\n**Edge notes:** `std-render-pipeline-frame` writes the same two files first (hard edge).\n**Outcome:** pending.\n**Handoff notes:** behaviour-neutral; no logic changes in this PR.",
+  "paths": [
+    "crates/engine-render-pipeline/src/pipeline.rs",
+    "src/feature.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "frame path file splits"
+}

@@ -1,0 +1,25 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "ai-gameplay-scripting",
+    "audio-anim-editor",
+    "platform-services",
+    "render-round2",
+    "world-suite"
+  ],
+  "group": "pre-rule-history",
+  "id": "pending-gate",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: workspace\nPR record: pre-rule (gate on `c0ab566`)\n**Objective:** stage 10: one combined revision passing fmt, strict Clippy, the workspace\n  suite, examples and all GPU suites.\n**Outcome:** `main` `c0ab566` on 2026-11-02: 5,880 passed, 0 failed, 358 ignored; all 45\n  `gpu_*.rs` files plus `engine-render-rt` and `engine-render-hiz` with\n  `--include-ignored --test-threads=1`: 686 passed.\n**Handoff notes:** hardware-only checks moved to node `hw-verification`. Sharing one\n  Cargo target directory between `main` and an integration checkout produced stale\n  dependency metadata during this gate; use one target directory per checkout\n  ([building](../../building.md)). Stale local branches from this phase were deleted on\n  2026-12-20 except `codex/ai-scripting` and `claude/parity-platform-services-video`\n  (see the housekeeping note under the node table).",
+  "paths": [],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "combined pending-features gate"
+}

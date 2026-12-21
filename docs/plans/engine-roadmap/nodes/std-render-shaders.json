@@ -1,0 +1,47 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-render-shaders",
+      "text": "naga validation tests pass for each composed shader module"
+    },
+    {
+      "done": false,
+      "origin": "std-render-shaders",
+      "text": "`rg -c \"fn engine_light_contribution\" crates/engine-render-pipeline/src` finds one definition"
+    },
+    {
+      "done": false,
+      "origin": "std-render-shaders",
+      "text": "`cargo test -p engine-render-pipeline --locked`"
+    },
+    {
+      "done": false,
+      "origin": "std-render-shaders",
+      "text": "GPU suite on the RTX 5080 recorded"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-render-pipeline-passes-lighting"
+  ],
+  "group": "std-render",
+  "id": "std-render-shaders",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-render-pipeline/src/wgsl/*.wgsl`, `src/sprite_lighting/*.wgsl`, `src/shader.rs`, inline WGSL in `src/particles/`, shader validation tests\n**Objective:** deduplicate `engine_light_contribution`, `engine_direct_lighting`,\n  `engine_indirect_lighting`, `engine_world_from_local` and `pcg` through the existing\n  `#import` composition. About 600 lines.\n**Checklist:** \n  - [ ] one shared module per function, imported by every user;\n  - [ ] remove the copies from `src/wgsl/`, `src/sprite_lighting/` and inline WGSL in\n    `src/particles/`;\n  - [ ] a naga validation test per composed module.\n**Aliases:** `std-render`\n**Edge notes:** `std-render-pipeline-passes-lighting` owns `particles/mod.rs` (inline\n  `pcg`) and `lighting.rs`, so this node follows it. `std-render-pipeline-lints` follows this node\n  (it lints the whole crate, including `src/shader.rs` and the WGSL this node moves).\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-render-pipeline/src/wgsl/.wgsl",
+    "src/particles/",
+    "src/shader.rs",
+    "src/sprite_lighting/.wgsl"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "WGSL deduplication (F13)"
+}

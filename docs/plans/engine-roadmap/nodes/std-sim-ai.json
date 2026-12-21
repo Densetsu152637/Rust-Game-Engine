@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-sim-ai",
+      "text": "procedure steps 1-6"
+    },
+    {
+      "done": false,
+      "origin": "std-sim-ai",
+      "text": "`cargo test -p engine-ai --locked`"
+    },
+    {
+      "done": false,
+      "origin": "std-sim-ai",
+      "text": "`cargo test --workspace --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-sim-ai-size"
+  ],
+  "group": "std-simulation",
+  "id": "std-sim-ai",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-ai/` (docs, panics, types, crate-root deny marker)\n**Objective:** procedure steps 1-4 and 6 for `engine-ai` (7.8k lines, no `anyhow`) after\n  its file splits: docs, panics, types and the crate-root deny marker. About 800 lines.\n**Checklist:** \n  - [ ] steps 1-4 and 6 (step 5 done in `std-sim-ai-size`).\n**Aliases:** `std-simulation`\n**Edge notes:** `std-sim-ai-size` splits the oversize files first (`clippy::too_many_lines`\n  in step 6 needs them merged; hard edge, same crate); `std-foundations-graph` patches\n  `crates/engine-ai/src/blackboard.rs` (same path) before it, through that node.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-ai/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "engine-ai standards"
+}
