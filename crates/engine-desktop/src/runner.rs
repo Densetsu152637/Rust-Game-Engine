@@ -651,7 +651,7 @@ impl ApplicationHandler for DesktopRunner {
             // rendered: temporal history (SR and frame generation) restarts.
             host.renderer.reset_temporal_history();
             if let Err(error) = host.resize(size.width, size.height) {
-                self.fail(event_loop, error);
+                self.fail(event_loop, error.into());
             }
             self.present_skipped = false;
             self.pacer.reset();
@@ -749,7 +749,7 @@ impl ApplicationHandler for DesktopRunner {
         if let Some(host) = &mut self.surface
             && let Err(error) = host.resize(0, 0)
         {
-            self.fail(event_loop, error);
+            self.fail(event_loop, error.into());
         }
     }
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
@@ -803,11 +803,13 @@ impl ApplicationHandler for DesktopRunner {
                     .as_mut()
                     .unwrap()
                     .resize(size.width, size.height)
+                    .map_err(anyhow::Error::from)
             }
             WindowEvent::ScaleFactorChanged { .. } => {
                 let host = self.surface.as_mut().unwrap();
                 let size = host.window.inner_size();
                 host.resize(size.width, size.height)
+                    .map_err(anyhow::Error::from)
             }
             WindowEvent::RedrawRequested => self.redraw(event_loop),
             _ => Ok(()),
