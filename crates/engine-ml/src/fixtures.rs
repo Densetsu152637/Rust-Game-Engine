@@ -2,6 +2,7 @@
 use prost::Message;
 use tract_onnx::pb;
 /// A real ONNX graph computing `output = input + input` for a `[1, 3]` f32 row.
+#[must_use]
 pub fn double_row() -> Vec<u8> {
     fn value(name: &str) -> pb::ValueInfoProto {
         pb::ValueInfoProto {

@@ -9,7 +9,7 @@ use std::sync::Arc;
 #[derive(Resource)]
 struct MlService(std::sync::Mutex<engine_ml::InferenceRuntime>);
 fn convert(error: engine_ml::MlError) -> Error {
-    Error::new(error.code, error.message)
+    Error::new(error.code(), error.message())
 }
 /// Creates bounded CPU workers. Reinstallation closes and joins the previous runtime.
 pub fn install(world: &mut World, config: RuntimeConfig) -> Result<()> {
