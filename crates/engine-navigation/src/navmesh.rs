@@ -1,5 +1,5 @@
 //! Conservative layered heightfield bake into convex polygons with shared portals.
-use anyhow::{Result, ensure};
+use crate::error::{Error, Result, ensure};
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -13,16 +13,23 @@ mod overlay;
 pub use bake::bake;
 pub use overlay::*;
 
+/// Most polygons (and XZ cells) a baked [`NavMesh`] may hold.
 pub const MAX_POLYGONS: usize = 65_536;
 const MAX_WORK: usize = 4_000_000;
 
+/// Raster and agent parameters of a [`bake`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct BakeSettings {
+    /// Side of one square XZ raster cell (and polygon), `0.01..=100`.
     pub cell_size: f32,
+    /// Agent radius the walkable area is eroded by, `0..=100`.
     pub agent_radius: f32,
+    /// Headroom an agent needs above the floor, `0.01..=100`.
     pub agent_height: f32,
+    /// Steepest walkable floor slope in degrees, `0..=80`.
     pub max_slope_degrees: f32,
+    /// Largest height difference an agent can step across between cells, `0..=100`.
     pub max_step: f32,
 }
 impl Default for BakeSettings {
@@ -36,10 +43,13 @@ impl Default for BakeSettings {
         }
     }
 }
+/// A solid axis-aligned box removed from the walkable area at bake time.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Obstacle {
+    /// Minimum corner; every coordinate must be below the matching `max` one.
     pub min: [f32; 3],
+    /// Maximum corner.
     pub max: [f32; 3],
 }
 /// Explicit walkable surfaces, plus solid boxes (including ceiling/headroom blockers).
@@ -47,19 +57,28 @@ pub struct Obstacle {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BakeInput {
+    /// Floor vertices (at most 65,536).
     pub vertices: Vec<[f32; 3]>,
+    /// Floor triangles as indices into `vertices` (at most 32,768).
     pub triangles: Vec<[u32; 3]>,
+    /// Solid boxes (at most 4096).
     #[serde(default)]
     pub obstacles: Vec<Obstacle>,
+    /// Raster and agent parameters.
     #[serde(default)]
     pub settings: BakeSettings,
 }
+/// Limits of one NavMesh query.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct QuerySettings {
+    /// Furthest a query point may be from the mesh when snapping to it, `0..=1000`.
     pub max_distance: f32,
+    /// Largest mesh the query will search, `1..=MAX_POLYGONS`.
     pub max_polygons: usize,
+    /// Most polygons expanded before giving up, at most [`MAX_POLYGONS`].
     pub max_expansions: usize,
+    /// Most points a returned path may have, `2..=65_536`.
     pub max_points: usize,
 }
 impl Default for QuerySettings {
@@ -73,6 +92,11 @@ impl Default for QuerySettings {
     }
 }
 impl QuerySettings {
+    /// Checks every limit against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a limit is out of range or `max_distance` is non-finite.
     pub fn validate(self) -> Result<()> {
         ensure!(
             self.max_distance.is_finite()
@@ -82,24 +106,36 @@ impl QuerySettings {
                 && self.max_expansions <= MAX_POLYGONS
                 && self.max_points >= 2
                 && self.max_points <= 65_536,
-            "invalid navigation query limits"
+            Error::Invalid("invalid navigation query limits")
         );
         Ok(())
     }
 }
+/// The outcome of a NavMesh path query.
+///
+/// The three outcomes are the complete set a budgeted query can end in, so the enum is
+/// deliberately exhaustive.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum NavPath {
+    /// The goal was reached.
     Reached {
+        /// Smoothed path points from the snapped start to the snapped goal.
         points: Vec<[f32; 3]>,
+        /// Polygons in the corridor the path crosses.
         polygons: usize,
     },
+    /// Start or goal is off the mesh, or no corridor connects them.
     Unreachable,
+    /// A [`QuerySettings`] limit was hit before a path was found.
     BudgetExceeded,
 }
+/// A point snapped onto the mesh.
 #[derive(Clone, Copy, Debug, Serialize, PartialEq)]
 pub struct NavLocation {
+    /// Index of the polygon containing the point.
     pub polygon: usize,
+    /// The snapped position on that polygon.
     pub position: [f32; 3],
 }
 #[derive(Clone, Debug)]
@@ -126,12 +162,21 @@ pub struct NavMesh {
     settings: BakeSettings,
 }
 impl NavMesh {
+    /// Number of baked polygons.
     pub fn polygon_count(&self) -> usize {
         self.polygons.len()
     }
+    /// The settings the mesh was baked with.
     pub fn settings(&self) -> &BakeSettings {
         &self.settings
     }
+    /// Snaps `position` to the closest mesh point within `query.max_distance`, if any.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `query` fails [`QuerySettings::validate`] or `position` is
+    /// non-finite or beyond `1e5`; [`Error::LimitExceeded`] when the mesh has more than
+    /// `query.max_polygons` polygons.
     pub fn nearest(&self, position: [f32; 3], query: QuerySettings) -> Result<Option<NavLocation>> {
         self.nearest_filtered(position, query, |_| false)
     }
@@ -143,10 +188,13 @@ impl NavMesh {
         skip: impl Fn(usize) -> bool,
     ) -> Result<Option<NavLocation>> {
         query.validate()?;
-        ensure!(valid_point(position), "invalid navigation position");
+        ensure!(
+            valid_point(position),
+            Error::Invalid("invalid navigation position")
+        );
         ensure!(
             self.polygons.len() <= query.max_polygons,
-            "nearest polygon budget exceeded"
+            Error::LimitExceeded("nearest polygon budget exceeded")
         );
         let p = Vec3::from(position);
         let mut best = None;
@@ -183,6 +231,12 @@ impl NavMesh {
         }
         Ok(best)
     }
+    /// Finds a funnel-smoothed path from `start` to `goal`, each snapped to the mesh first.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `query` fails [`QuerySettings::validate`], a point is
+    /// non-finite or beyond `1e5`, or the funnel produces an inconsistent corridor.
     pub fn find_path(
         &self,
         start: [f32; 3],
@@ -192,7 +246,7 @@ impl NavMesh {
         query.validate()?;
         ensure!(
             valid_point(start) && valid_point(goal),
-            "invalid navigation position"
+            Error::Invalid("invalid navigation position")
         );
         if self.polygons.len() > query.max_polygons {
             return Ok(NavPath::BudgetExceeded);
@@ -213,9 +267,12 @@ impl NavMesh {
             }
             if node == goal.polygon {
                 let mut corridor = vec![node];
-                while *corridor.last().unwrap() != start.polygon {
-                    corridor.push(previous[*corridor.last().unwrap()]);
+                let mut cursor = node;
+                while cursor != start.polygon {
+                    cursor = previous[cursor];
+                    corridor.push(cursor);
                 }
+
                 corridor.reverse();
                 return self.path_points(&corridor, start.position, goal.position, query);
             }
@@ -277,7 +334,7 @@ impl NavMesh {
         for (index, &(left, right)) in portals.iter().enumerate().skip(1).take(corridor.len() - 1) {
             loop {
                 if segment + 1 >= corners.len() {
-                    anyhow::bail!("invalid funnel corridor");
+                    return Err(Error::Invalid("invalid funnel corridor"));
                 }
                 if let Some(p) =
                     funnel::crossing(corners[segment], corners[segment + 1], left, right)

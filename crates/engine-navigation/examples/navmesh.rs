@@ -1,7 +1,7 @@
 //! Run with `cargo run -p engine-navigation --example navmesh`.
 use engine_navigation::{BakeInput, BakeSettings, NavPath, Obstacle, QuerySettings, bake};
 
-fn main() -> anyhow::Result<()> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mesh = bake(&BakeInput {
         vertices: vec![[0., 0., 0.], [10., 0., 0.], [10., 0., 10.], [0., 0., 10.]],
         triangles: vec![[0, 1, 2], [0, 2, 3]],
@@ -21,7 +21,7 @@ fn main() -> anyhow::Result<()> {
                 println!("  {point:?}");
             }
         }
-        result => anyhow::bail!("route failed: {result:?}"),
+        result => return Err(format!("route failed: {result:?}").into()),
     }
     Ok(())
 }
