@@ -422,7 +422,8 @@ fn scene_limits_and_resources(make: &Make) {
 
 /// Run every scene on one API; `None` when it has no adapter here.
 fn run_api(backends: WgpuBackends) -> Option<(String, Vec<Vec<u8>>)> {
-    let make: Box<Make> = Box::new(move |limits| OffscreenSprites::wgpu(backends, 64, 64, limits));
+    let make: Box<Make> =
+        Box::new(move |limits| Ok(OffscreenSprites::wgpu(backends, 64, 64, limits)?));
     let mut sprites = match make(RenderLimits::default()) {
         Ok(sprites) => sprites,
         Err(error) => {
