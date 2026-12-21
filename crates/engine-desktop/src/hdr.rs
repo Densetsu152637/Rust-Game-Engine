@@ -11,7 +11,7 @@
 //! surface is one of those; every other outcome is the SDR sRGB path with the
 //! reason in [`HdrStatus::fallback_reason`].
 
-use anyhow::{Context, Result, bail};
+use crate::error::{Context, Result, bail};
 use engine_render_pipeline::hdr::{
     DEFAULT_PAPER_WHITE_NITS, DEFAULT_PEAK_NITS, HdrEncoding, HdrOutputSettings, validate_nits,
 };

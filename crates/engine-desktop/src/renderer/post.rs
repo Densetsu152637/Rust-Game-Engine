@@ -3,7 +3,7 @@
 //! maps it to the pipeline's [`PostSettings`], caches parsed grading LUTs
 //! and measures the frame delta for auto-exposure.
 
-use anyhow::{Context, Result};
+use crate::error::{Context, Result};
 use engine_project::post::{self as authored, PostStatus, ResolvedPost};
 use engine_project::rendering3d::{RenderPipelineState, SceneRenderFrame};
 use engine_render_pipeline::{

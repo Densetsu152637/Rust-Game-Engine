@@ -1,5 +1,6 @@
 //! Polled gamepad state.
 
+use crate::error::{Error, Result};
 use engine_project::input::RawInput;
 
 fn stable_selection<T: PartialEq>(previous: Option<T>, selected: Option<T>) -> bool {
@@ -11,10 +12,10 @@ pub(crate) struct Gamepads {
     active: Option<gilrs::GamepadId>,
 }
 impl Gamepads {
-    pub fn new() -> anyhow::Result<Self> {
+    pub fn new() -> Result<Self> {
         Ok(Self {
             gilrs: gilrs::Gilrs::new()
-                .map_err(|e| anyhow::anyhow!("gamepad initialization: {e}"))?,
+                .map_err(|e| Error::Invalid(format!("gamepad initialization: {e}")))?,
             active: None,
         })
     }

@@ -35,6 +35,7 @@ mod backend;
 mod camera;
 mod defaults;
 mod dlss;
+mod error;
 pub mod hdr;
 mod input;
 mod interpolation;
@@ -62,6 +63,7 @@ pub use engine_render_wgpu::{
     BACKEND_ENV_VAR, DeviceFeatureReport, DeviceFeatureRequest, GpuContext, GpuRequirements,
     OffscreenTarget, RenderTargetInfo, WgpuBackend, WgpuBackends, WgpuOptions,
 };
+pub use error::{BoxError, Error, ExternalError, Result};
 pub use hdr::{
     HDR_ENV_VAR, HDR_PAPER_WHITE_ENV_VAR, HDR_PEAK_ENV_VAR, HdrChoice, HdrPreference, HdrRequest,
     HdrSelection, HdrStatus, select_hdr_surface,
@@ -84,6 +86,6 @@ pub use winit;
 
 /// Register eligible UI rendering defaults before a GPU host extracts its
 /// first frame. Explicit `engine_ui_render::install_with` options win.
-pub fn install_default_ui_features(app: &mut engine_core::EngineApp) -> anyhow::Result<()> {
-    engine_ui_render::install_defaults(app)
+pub fn install_default_ui_features(app: &mut engine_core::EngineApp) -> Result<()> {
+    engine_ui_render::install_defaults(app).map_err(Error::external)
 }
