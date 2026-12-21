@@ -20,6 +20,8 @@ pollster = "0.4"
 engine-audio = { path = "../engine-audio" }
 engine-project = { path = "../engine-project" }
 engine-core = { path = "../engine-core" }
+# CPU baseline check, the first statement of `main` (docs/platforms.md).
+engine-cpu = { path = "../engine-cpu" }
 engine-platform = { path = "../engine-platform" }
 engine-desktop = { path = "../engine-desktop" }
 engine-editor = { path = "../engine-editor" }

@@ -75,11 +75,18 @@ run_bundle() {
 }
 
 # Rosetta is not installed on every runner; the slice is only built, not run, when it
-# is missing.
+# is missing. The x86_64 slice needs the x86-64-v3 baseline (AVX2/FMA). Rosetta on the
+# macos-26 runner does not report AVX2/FMA, so the slice's start-up check refuses to run
+# there. One resolve-only probe decides: success means the CPU qualifies, so check the
+# resolved path and run headless; a non-zero exit must be the start-up check's refusal
+# message, never a crash (an illegal instruction would mean code ran before the check).
 run_bundle_rosetta() {
-  if arch -x86_64 /usr/bin/true 2>/dev/null; then
-    cd /
-    resolved=$(ENGINE_RESOLVE_ONLY=1 arch -x86_64 "$bundle/Contents/MacOS/runtime")
+  if ! arch -x86_64 /usr/bin/true 2>/dev/null; then
+    echo "Rosetta is not available: the x86_64 slice was built but not executed."
+    return 0
+  fi
+  cd /
+  if resolved=$(ENGINE_RESOLVE_ONLY=1 arch -x86_64 "$bundle/Contents/MacOS/runtime" 2>&1); then
     echo "resolved (x86_64): $resolved"
     case "$resolved" in
       */Resources/game/project.json) ;;
@@ -87,7 +94,14 @@ run_bundle_rosetta() {
     esac
     arch -x86_64 "$bundle/Contents/MacOS/runtime" --headless --ticks 3
   else
-    echo "Rosetta is not available: the x86_64 slice was built but not executed."
+    case "$resolved" in
+      *"does not support AVX2/FMA"*)
+        echo "Rosetta lacks AVX2/FMA: the x86_64 slice refused cleanly." ;;
+      *)
+        echo "$resolved" >&2
+        echo "unexpected failure of the x86_64 slice" >&2
+        return 1 ;;
+    esac
   fi
 }
 

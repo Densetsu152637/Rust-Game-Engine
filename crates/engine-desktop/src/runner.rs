@@ -186,12 +186,16 @@ pub fn run_with_wgpu_backends(
 /// exists (an error ends the run); `before_tick` runs once before every fixed
 /// tick; `after_gpu_idle` runs in reverse order once the runtime has stopped and
 /// the GPU is idle. Services also run in headless mode.
+///
+/// The first thing it does is check the CPU for the x86-64-v3 baseline (AVX2 and
+/// FMA on x86_64; see `engine_cpu::check_cpu_baseline`) and fail with that error.
 pub fn run_with_services(
     mut runtime: Runtime,
     options: RunOptions,
     backends: Option<WgpuBackends>,
     services: Vec<Box<dyn HostService>>,
 ) -> Result<RunReport> {
+    engine_cpu::check_cpu_baseline()?;
     let mut services = ServiceSet(services);
     let backends = resolve_backends_from_environment(backends)?;
     ensure!(

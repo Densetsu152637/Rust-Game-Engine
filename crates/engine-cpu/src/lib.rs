@@ -5,10 +5,14 @@
 //! to a [`ThreadPlan`], logs it and builds bevy's compute, async-compute and IO
 //! pools from it. [`resolve`] is the pure part, testable on recorded topologies.
 //! Modes, fallbacks and per-OS behaviour are documented in `docs/threading.md`.
+//!
+//! [`require_cpu_baseline`] is the start-up check for the x86-64-v3 build baseline
+//! (AVX2 and FMA), called as the first statement of every engine `main`.
 
 mod adaptive;
 mod auto;
 mod backend;
+mod baseline;
 mod detect;
 mod explicit;
 mod mode;
@@ -26,6 +30,10 @@ mod windows_ffi;
 pub use adaptive::{
     AdaptiveConfig, AdaptiveStatus, IDEAL_CPU_ENV, PARKING_ENV, Profile, adaptive_status,
     frame_tick, suspend_adaptive,
+};
+pub use baseline::{
+    CPU_BASELINE_EXIT_CODE, CpuBaselineError, REQUIRED_X86_FEATURES, check_cpu_baseline,
+    check_cpu_baseline_with, require_cpu_baseline,
 };
 pub use detect::{DetectError, detect_topology, process_allowed_set};
 pub use mode::{AffinityMode, ParseModeError};
