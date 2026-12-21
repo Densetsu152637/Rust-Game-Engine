@@ -12,8 +12,9 @@ pub enum MlError {
     /// rejected or panicked on them (`ml.model.invalid`).
     #[error("ml.model.invalid: {0}")]
     InvalidModel(String),
-    /// The model or one of its tensors exceeds a [`ModelLimits`](crate::ModelLimits)
-    /// bound (`ml.model.limit`).
+    /// A resource bound is exceeded (a [`ModelLimits`](crate::ModelLimits) field, or the
+    /// fixed rank-16 or 64-input/output caps), or a shape has a zero dimension
+    /// (`ml.model.limit`).
     #[error("ml.model.limit: {0}")]
     Limit(&'static str),
     /// Reading a model file failed (`ml.model.io`).
@@ -146,39 +147,65 @@ pub type Result<T> = std::result::Result<T, MlError>;
 mod tests {
     use super::MlError;
 
+    /// Every variant with the literal stable code it must keep.
+    fn every_variant() -> Vec<(MlError, &'static str)> {
+        vec![
+            (
+                MlError::InvalidModel("missing graph".into()),
+                "ml.model.invalid",
+            ),
+            (MlError::Limit("node limit exceeded"), "ml.model.limit"),
+            (MlError::Io("not found".into()), "ml.model.io"),
+            (MlError::InputCount, "ml.input.count"),
+            (MlError::InputMismatch, "ml.input.type"),
+            (
+                MlError::InferenceFailed("bad gather".into()),
+                "ml.inference.failed",
+            ),
+            (MlError::InferencePanicked, "ml.inference.panic"),
+            (MlError::JobIdsExhausted, "ml.job.exhausted"),
+            (MlError::Cancelled, "ml.job.cancelled"),
+            (MlError::UnknownJob, "ml.job.unknown"),
+            (MlError::InvalidConfig, "ml.runtime.config"),
+            (
+                MlError::ThreadSpawn("no threads".into()),
+                "ml.runtime.thread",
+            ),
+            (MlError::QueueFull, "ml.runtime.full"),
+            (MlError::RuntimeClosed, "ml.runtime.closed"),
+            (MlError::QueueUnavailable, "ml.runtime.closed"),
+            (MlError::WorkerDisconnected, "ml.runtime.worker"),
+            (
+                MlError::ShapeMismatch {
+                    shape: vec![2, 2],
+                    expected: 4,
+                    actual: 3,
+                },
+                "ml.tensor.shape",
+            ),
+            (MlError::ElementCountOverflow, "ml.tensor.shape"),
+            (MlError::NonFinite, "ml.tensor.non_finite"),
+            (MlError::InvalidImage, "ml.tensor.image"),
+            (MlError::Convert("layout".into()), "ml.tensor.convert"),
+            (
+                MlError::UnsupportedDType {
+                    datum: "F64".into(),
+                },
+                "ml.tensor.dtype",
+            ),
+        ]
+    }
+
+    #[test]
+    fn every_variant_keeps_its_stable_code() {
+        for (error, code) in every_variant() {
+            assert_eq!(error.code(), code, "{error:?}");
+        }
+    }
+
     #[test]
     fn every_message_starts_with_its_code() {
-        let all = [
-            MlError::InvalidModel("missing graph".into()),
-            MlError::Limit("node limit exceeded"),
-            MlError::Io("not found".into()),
-            MlError::InputCount,
-            MlError::InputMismatch,
-            MlError::InferenceFailed("bad gather".into()),
-            MlError::InferencePanicked,
-            MlError::JobIdsExhausted,
-            MlError::Cancelled,
-            MlError::UnknownJob,
-            MlError::InvalidConfig,
-            MlError::ThreadSpawn("no threads".into()),
-            MlError::QueueFull,
-            MlError::RuntimeClosed,
-            MlError::QueueUnavailable,
-            MlError::WorkerDisconnected,
-            MlError::ShapeMismatch {
-                shape: vec![2, 2],
-                expected: 4,
-                actual: 3,
-            },
-            MlError::ElementCountOverflow,
-            MlError::NonFinite,
-            MlError::InvalidImage,
-            MlError::Convert("layout".into()),
-            MlError::UnsupportedDType {
-                datum: "F64".into(),
-            },
-        ];
-        for error in all {
+        for (error, _) in every_variant() {
             let text = error.to_string();
             let prefix = format!("{}: ", error.code());
             assert!(text.starts_with(&prefix), "{text}");

@@ -415,6 +415,8 @@ impl Model {
     /// * [`MlError::ElementCountOverflow`] when an output shape's element count
     ///   overflows `usize`.
     /// * [`MlError::Convert`] when a tensor cannot be converted to or from the runtime.
+    /// * [`MlError::UnsupportedDType`] when an output tensor has an element type the
+    ///   engine does not exchange (load-time output checks normally prevent this).
     ///
     /// # Panics
     ///
