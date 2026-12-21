@@ -1,13 +1,15 @@
 name: CI
 
-# Required jobs run for every pull request and for pushes to main. They are not
-# path filtered, so required checks cannot be left Pending.
+# Fast-feedback jobs run for every pull request; expensive jobs are skipped for pull
+# requests into train/* (see the release trains note below). The jobs are not path
+# filtered, so required checks cannot be left Pending.
 #
 # Release trains (docs/testing.md#release-trains): a pull request whose base branch
-# starts with `train/` runs only the cheap jobs (lint, typed-result, wasm-portable-check,
-# supply-chain). Every job guarded by `if: ${{ github.event_name != 'pull_request' ||
-# !startsWith(github.base_ref, 'train/') }}` is the expensive set; it is skipped for
-# train-base pull requests and runs for pull requests to main and for pushes to main.
+# starts with `train/` runs only the fast-feedback jobs (lint, typed-result,
+# wasm-portable-check, supply-chain). Every job guarded by
+# `if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}`
+# is the expensive set; it is skipped for train-base pull requests and runs for pull
+# requests to main and for pushes to main.
 # A skipped required check counts as passed. test-count-gate also requires success()
 # of its needed jobs, so it is skipped rather than failed when they are skipped.
 on:

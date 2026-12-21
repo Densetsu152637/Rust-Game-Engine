@@ -162,8 +162,8 @@ runs, pinned action SHAs and the toolchain installed from `rust-toolchain.toml` 
 
 | Job | Runner | What it runs | Runs on `train/*` pull requests |
 | --- | --- | --- | --- |
-| Format and Clippy | `windows-latest` | `cargo fmt --check` for the workspace and each example crate, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and clippy for each example crate | Yes (cheap) |
-| Typed engine_core::Result check (Linux) | `ubuntu-latest` | `scripts/ci/check-typed-result.sh` type-checks engine-core and the migrated crates under the typed `engine_core::Result` cfg, and `scripts/ci/check-anyhow-reexport.sh --self-test` guards against the anyhow re-export | Yes (cheap) |
+| Format and Clippy | `windows-latest` | `cargo fmt --check` for the workspace and each example crate, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and clippy for each example crate | Yes (fast feedback) |
+| Typed engine_core::Result check (Linux) | `ubuntu-latest` | `scripts/ci/check-typed-result.sh` type-checks engine-core and the migrated crates under the typed `engine_core::Result` cfg, and `scripts/ci/check-anyhow-reexport.sh --self-test` guards against the anyhow re-export | Yes (fast feedback) |
 | Workspace tests | `windows-latest` | `cargo test --workspace --locked`, `engine project validate` of the data-only `examples/pbr-shadows` project (its renderer example is built by the workspace tests) and a passed-test count | No (skipped) |
 | Example tests | `windows-latest`, one job per example | `cargo test --manifest-path` for `desktop-2d`, `first-project`, `native-extension`, `programmable-world` (default features) and `assets/scripts/moving_entity` (plus the desktop-2d fixture validator) and a passed-test count | No (skipped) |
 | Test count gate | `ubuntu-latest` | Collects the passed-test counts of the three workspace test jobs and the example jobs; fails when any OS is below its own minimum or the total is below the overall minimum | No (skipped) |
@@ -171,8 +171,8 @@ runs, pinned action SHAs and the toolchain installed from `rust-toolchain.toml` 
 | Workspace tests (macOS) | `macos-latest` | `cargo test --workspace --locked` and standalone desktop entry-point checks; hardware-dependent tests remain ignored | No (skipped) |
 | AppImage (Linux) | `ubuntu-22.04` | Downloads `appimagetool` 1.9.1 and the type2 runtime 20251108 (via `scripts/package/fetch-appimagetool.sh`, each checked with `sha256sum -c`), packages `examples/first-project` with `--format appimage --profile dev`, runs the file with `--appimage-extract-and-run --headless --ticks 3`, extracts it, checks `AppRun` is executable and validates the `.desktop` file, then starts the extracted `AppRun` from a read-only tree with `APPDIR` unset. Not part of the test-count gate; uploads nothing | No (skipped) |
 | App bundle (macOS) | `macos-26` | Adds both Apple Rust targets, packages `examples/first-project` with `--format app --profile dev`, then runs `plutil -lint` on `Info.plist`, checks `lipo -archs` lists `x86_64` and `arm64`, runs `ENGINE_RESOLVE_ONLY=1` on the bundle runtime, a headless `--ticks 3` launch with no project argument and `codesign --verify --deep --strict`; the x86_64 slice is also run with `arch -x86_64` when Rosetta is installed. Not part of the test-count gate; uploads nothing | No (skipped) |
-| Portable library compile (WebAssembly) | `ubuntu-latest` | `cargo check --locked --target wasm32-unknown-unknown -p engine-core -p engine-ecs -p engine-render -p engine-platform`; compilation only, no browser host | Yes (cheap) |
-| Supply chain (cargo-deny) | `ubuntu-latest` | `cargo deny --locked check` against `deny.toml`: RustSec advisories (vulnerable, unmaintained, unsound and yanked crates), allowed licences, wildcard bans and crates.io as the only source. A new advisory can fail it on an unchanged tree | Yes (cheap) |
+| Portable library compile (WebAssembly) | `ubuntu-latest` | `cargo check --locked --target wasm32-unknown-unknown -p engine-core -p engine-ecs -p engine-render -p engine-platform`; compilation only, no browser host | Yes (fast feedback) |
+| Supply chain (cargo-deny) | `ubuntu-latest` | `cargo deny --locked check` against `deny.toml`: RustSec advisories (vulnerable, unmaintained, unsound and yanked crates), allowed licences, wildcard bans and crates.io as the only source. A new advisory can fail it on an unchanged tree | Yes (fast feedback) |
 
 ### Release trains
 
@@ -183,8 +183,11 @@ to 32 node pull requests and leaves when it is full or when a new `0.x.y` increm
 can be made. The train's own pull request into `main` is the one place the expensive
 set runs for those changes.
 
-- A pull request whose base starts with `train/` runs only the cheap jobs: Format and
+- A pull request whose base starts with `train/` runs only the fast-feedback jobs: Format and
   Clippy, the typed-result check, the portable WebAssembly compile and supply-chain.
+  These are not free: Format and Clippy still compiles the workspace, a Steam-feature build
+  and each example crate's own dependency graph, so node pull requests still pay a
+  compile cost on every push. The saving is the test runs and packaging, not the compiles.
   The expensive jobs (both Windows and Linux/macOS workspace tests, example tests, the
   test-count gate, the AppImage job and the macOS app bundle) are skipped for it. A
   skipped job counts as passed for required checks, so the skipped jobs do not block
@@ -199,12 +202,14 @@ set runs for those changes.
 
 The workflow decides this per job with the condition
 `github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/')`.
-Adding a new expensive job means adding the same condition; a new cheap job needs none.
+Adding a new expensive job means adding the same condition; a new fast-feedback job needs none.
 
 The package smoke steps of the Linux, AppImage and macOS bundle jobs call
 `scripts/package/smoke-archive.sh`, `smoke-appimage.sh` and `smoke-app.sh`, which
 `.github/workflows/release.yml` also runs on its release artifacts (see
-[desktop packaging](desktop-packaging.md#release-workflow)).
+[desktop packaging](desktop-packaging.md#release-workflow)). Its path-triggered
+pull-request run is skipped for pull requests into `train/*`: its prepare job carries the
+same condition, and every packaging job needs prepare, so none of them run there.
 
 `scripts/ci/test-count.sh` parses libtest `test result:` lines (ANSI colour is
 stripped); tests that are ignored or filtered out never count as passed. The overall
