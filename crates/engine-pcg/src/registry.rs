@@ -1,5 +1,6 @@
 //! Node kinds: port/parameter definitions and the functions that execute them.
 use crate::data::Data;
+use crate::error::PcgError;
 use crate::graph::{Diagnostic, Node};
 use crate::surface::{Aabb, Surface};
 use serde::{Deserialize, Serialize};
@@ -10,16 +11,22 @@ use std::sync::Arc;
 /// Type of data carried by a port. Edges must connect equal types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum PortType {
+    /// A point set ([`Data::Points`]).
     Points,
+    /// A scalar field ([`Data::Field`]).
     Field,
+    /// Spawned instances ([`Data::Instances`]).
     Instances,
 }
 
 /// Declared input or output port.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct PortSpec {
+    /// Port name, unique among the inputs (or outputs) of one kind.
     pub name: String,
+    /// Type of data the port carries.
     #[serde(rename = "type")]
     pub ty: PortType,
     /// Only meaningful for inputs: an unconnected required input is a validation error.
@@ -27,6 +34,8 @@ pub struct PortSpec {
 }
 
 impl PortSpec {
+    /// A port that must be connected (for inputs) or is always produced (for outputs).
+    #[must_use]
     pub fn required(name: &str, ty: PortType) -> Self {
         Self {
             name: name.into(),
@@ -34,6 +43,8 @@ impl PortSpec {
             required: true,
         }
     }
+    /// An input that may stay unconnected.
+    #[must_use]
     pub fn optional(name: &str, ty: PortType) -> Self {
         Self {
             name: name.into(),
@@ -46,23 +57,36 @@ impl PortSpec {
 /// Parameter type with its accepted range.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ParamType {
+    /// Finite number in `[min, max]`.
     Float {
+        /// Smallest accepted value.
         min: f64,
+        /// Largest accepted value.
         max: f64,
     },
+    /// Integer in `[min, max]`.
     Int {
+        /// Smallest accepted value.
         min: i64,
+        /// Largest accepted value.
         max: i64,
     },
+    /// `true` or `false`.
     Bool,
+    /// String of at most 256 bytes.
     Str,
+    /// One of a fixed list of strings.
     Enum {
+        /// The accepted strings.
         values: Vec<String>,
     },
     /// Array of three numbers in `[min, max]`.
     Vec3 {
+        /// Smallest accepted component.
         min: f64,
+        /// Largest accepted component.
         max: f64,
     },
     /// Spawner entry list: `[{asset, kind: prefab|mesh, weight}]`.
@@ -72,25 +96,38 @@ pub enum ParamType {
 /// Declared parameter with default.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct ParamSpec {
+    /// Parameter name, unique within one kind.
     pub name: String,
+    /// Accepted type and range.
     #[serde(flatten)]
     pub ty: ParamType,
+    /// Value used when a node does not set the parameter.
     pub default: Value,
 }
 
 impl ParamSpec {
+    /// A number parameter in `[min, max]`.
+    #[must_use]
     pub fn float(name: &str, default: f64, min: f64, max: f64) -> Self {
         Self::make(name, ParamType::Float { min, max }, json!(default))
     }
+    /// An integer parameter in `[min, max]`.
+    #[must_use]
     pub fn int(name: &str, default: i64, min: i64, max: i64) -> Self {
         Self::make(name, ParamType::Int { min, max }, json!(default))
     }
+    /// A boolean parameter.
+    #[must_use]
     pub fn boolean(name: &str, default: bool) -> Self {
         Self::make(name, ParamType::Bool, json!(default))
     }
+    /// A string parameter of at most 256 bytes.
+    #[must_use]
     pub fn string(name: &str, default: &str) -> Self {
         Self::make(name, ParamType::Str, json!(default))
     }
+    /// A parameter that takes one of `values`.
+    #[must_use]
     pub fn choice(name: &str, values: &[&str], default: &str) -> Self {
         Self::make(
             name,
@@ -100,9 +137,13 @@ impl ParamSpec {
             json!(default),
         )
     }
+    /// A three-component vector parameter with each component in `[min, max]`.
+    #[must_use]
     pub fn vec3(name: &str, default: [f64; 3], min: f64, max: f64) -> Self {
         Self::make(name, ParamType::Vec3 { min, max }, json!(default))
     }
+    /// A spawner entry list. Its default (the empty list) is invalid, so nodes must set it.
+    #[must_use]
     pub fn entries(name: &str) -> Self {
         Self::make(name, ParamType::Entries, json!([]))
     }
@@ -115,7 +156,16 @@ impl ParamSpec {
     }
 
     /// Checks `value` against this parameter's type and range.
-    pub fn check(&self, value: &Value) -> Result<(), String> {
+    ///
+    /// # Errors
+    ///
+    /// [`PcgError::InvalidParam`] when `value` has the wrong JSON type, lies outside the
+    /// declared range, or (for entries) is not a well-formed entry list.
+    pub fn check(&self, value: &Value) -> Result<(), PcgError> {
+        self.check_reason(value).map_err(PcgError::param)
+    }
+
+    fn check_reason(&self, value: &Value) -> Result<(), String> {
         match &self.ty {
             ParamType::Float { min, max } => match value.as_f64() {
                 Some(v) if v.is_finite() && v >= *min && v <= *max => Ok(()),
@@ -199,21 +249,30 @@ fn check_entries(value: &Value) -> Result<(), String> {
 /// Declaration of a node kind.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct NodeDefinition {
+    /// Unique kind name that graph nodes refer to (1..=64 bytes).
     pub kind: String,
+    /// Display title.
     pub title: String,
+    /// One-line description for palettes and tools.
     pub doc: String,
+    /// Input ports.
     pub inputs: Vec<PortSpec>,
+    /// Output ports.
     pub outputs: Vec<PortSpec>,
+    /// Parameters with defaults.
     pub params: Vec<ParamSpec>,
 }
 
 impl NodeDefinition {
+    /// The input port called `name`.
     pub fn input(&self, name: &str) -> Option<&PortSpec> {
         self.inputs.iter().find(|p| p.name == name)
     }
+    /// The output port called `name`.
     pub fn output(&self, name: &str) -> Option<&PortSpec> {
         self.outputs.iter().find(|p| p.name == name)
     }
+    /// The parameter called `name`.
     pub fn param(&self, name: &str) -> Option<&ParamSpec> {
         self.params.iter().find(|p| p.name == name)
     }
@@ -221,11 +280,14 @@ impl NodeDefinition {
 
 /// Resolved parameter values of one node (explicit value or declared default).
 pub struct Params<'a> {
+    /// The node whose explicit values are read.
     pub node: &'a Node,
+    /// The node's kind, which supplies the defaults.
     pub definition: &'a NodeDefinition,
 }
 
 impl Params<'_> {
+    /// The explicit value of `name`, else its default, else `null`.
     pub fn value(&self, name: &str) -> &Value {
         self.node
             .params
@@ -233,18 +295,23 @@ impl Params<'_> {
             .or_else(|| self.definition.param(name).map(|p| &p.default))
             .unwrap_or(&Value::Null)
     }
+    /// `name` as a number (0 when it is not one).
     pub fn float(&self, name: &str) -> f64 {
         self.value(name).as_f64().unwrap_or(0.0)
     }
+    /// `name` as an integer (0 when it is not one).
     pub fn int(&self, name: &str) -> i64 {
         self.value(name).as_i64().unwrap_or(0)
     }
+    /// `name` as a boolean (`false` when it is not one).
     pub fn boolean(&self, name: &str) -> bool {
         self.value(name).as_bool().unwrap_or(false)
     }
+    /// `name` as a string (empty when it is not one).
     pub fn string(&self, name: &str) -> &str {
         self.value(name).as_str().unwrap_or("")
     }
+    /// `name` as three numbers (missing components are 0).
     pub fn vec3(&self, name: &str) -> [f64; 3] {
         let v = self.value(name);
         std::array::from_fn(|i| v.get(i).and_then(Value::as_f64).unwrap_or(0.0))
@@ -278,10 +345,13 @@ pub struct RunSettings {
     pub bounds: Aabb,
     /// Absolute position of the local origin; noise is sampled at `local + offset`.
     pub domain_offset: [f64; 3],
+    /// Output size limits.
     pub limits: Limits,
 }
 
 impl RunSettings {
+    /// Settings with a zero domain offset and default limits.
+    #[must_use]
     pub fn new(seed: u64, bounds: Aabb) -> Self {
         Self {
             seed,
@@ -292,20 +362,28 @@ impl RunSettings {
     }
 }
 
-/// Failure raised by a node implementation.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Failure raised by a node implementation; [`run`](crate::run) reports it as a
+/// [`Diagnostic`] at the failing node.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{code}: {message}")]
 pub struct NodeError {
+    /// Stable machine-readable code, e.g. `pcg.limit.points`.
     pub code: String,
+    /// Human-readable description.
     pub message: String,
 }
 
 impl NodeError {
+    /// An error with an explicit stable `code`.
+    #[must_use]
     pub fn new(code: &str, message: impl Into<String>) -> Self {
         Self {
             code: code.into(),
             message: message.into(),
         }
     }
+    /// A generic node failure (`pcg.node.failed`).
+    #[must_use]
     pub fn failed(message: impl Into<String>) -> Self {
         Self::new("pcg.node.failed", message)
     }
@@ -319,16 +397,26 @@ pub type Outputs = BTreeMap<String, Data>;
 
 /// Everything a node function can see.
 pub struct NodeContext<'a> {
+    /// Id of the node being executed.
     pub node_id: &'a str,
     /// Seed derived from the graph seed and this node's id.
     pub seed: u64,
+    /// The node's resolved parameters.
     pub params: Params<'a>,
+    /// Values on connected inputs, by input port name.
     pub inputs: &'a BTreeMap<String, Data>,
+    /// The ground being generated on.
     pub surface: &'a dyn Surface,
+    /// Settings of the whole run.
     pub run: &'a RunSettings,
 }
 
 impl NodeContext<'_> {
+    /// The points on input `port`.
+    ///
+    /// # Errors
+    ///
+    /// `pcg.node.failed` when `port` carries no points.
     pub fn points(&self, port: &str) -> Result<&Arc<Vec<crate::data::Point>>, NodeError> {
         match self.inputs.get(port) {
             Some(Data::Points(p)) => Ok(p),
@@ -337,6 +425,11 @@ impl NodeContext<'_> {
             ))),
         }
     }
+    /// The field on input `port`.
+    ///
+    /// # Errors
+    ///
+    /// `pcg.node.failed` when `port` carries no field.
     pub fn field(&self, port: &str) -> Result<&Arc<crate::data::Field>, NodeError> {
         match self.inputs.get(port) {
             Some(Data::Field(f)) => Ok(f),
@@ -345,12 +438,14 @@ impl NodeContext<'_> {
             ))),
         }
     }
+    /// The field on input `port`, if one is connected.
     pub fn optional_field(&self, port: &str) -> Option<&Arc<crate::data::Field>> {
         match self.inputs.get(port) {
             Some(Data::Field(f)) => Some(f),
             _ => None,
         }
     }
+    /// Environment for evaluating fields during this run.
     pub fn field_context(&self) -> crate::data::FieldContext<'_> {
         crate::data::FieldContext {
             surface: self.surface,
@@ -364,37 +459,68 @@ pub type NodeFn = Arc<dyn Fn(&NodeContext<'_>) -> Result<Outputs, NodeError> + S
 
 /// All known node kinds. Start from [`Registry::builtin`] and add game-specific kinds with
 /// [`Registry::register`].
+///
+/// The registry is the crate's entry point: build a graph against it, then [`run`](crate::run)
+/// the graph on a [`Surface`]. Equal graphs, seeds and surfaces give identical results.
+///
+/// ```
+/// use engine_pcg::{Aabb, FlatSurface, GraphBuilder, Registry, RunSettings, run};
+/// use serde_json::json;
+///
+/// let registry = Registry::builtin();
+/// let graph = GraphBuilder::new(&registry, 7)
+///     .node("scatter", "random_sampler", [("count", json!(25))])
+///     .node("rocks", "spawner", [("entries", json!([{"asset": "rock"}]))])
+///     .connect("scatter.points", "rocks.points")
+///     .build()
+///     .map_err(|problems| problems[0].to_string())?;
+/// let settings = RunSettings::new(1, Aabb::new([0.0, -1.0, 0.0], [10.0, 1.0, 10.0]));
+/// let first = run(&graph, &registry, &FlatSurface::new(0.0), &settings)?;
+/// let again = run(&graph, &registry, &FlatSurface::new(0.0), &settings)?;
+/// assert_eq!(first.instances.len(), 25);
+/// assert_eq!(first.instances, again.instances);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone)]
 pub struct Registry {
     kinds: BTreeMap<String, (NodeDefinition, NodeFn)>,
 }
 
 impl Registry {
+    /// A registry with no node kinds.
+    #[must_use]
     pub fn empty() -> Self {
         Self {
             kinds: BTreeMap::new(),
         }
     }
     /// The built-in node library.
+    #[must_use]
     pub fn builtin() -> Self {
         let mut registry = Self::empty();
         crate::nodes::register_builtin(&mut registry);
         registry
     }
-    /// Adds a node kind. Fails when the kind already exists or its definition is inconsistent.
+    /// Adds a node kind. On error the registry is unchanged.
+    ///
+    /// # Errors
+    ///
+    /// * [`PcgError::InvalidKind`] when the kind name is empty or longer than 64 bytes.
+    /// * [`PcgError::DuplicateKind`] when the kind is already registered.
+    /// * [`PcgError::DuplicatePort`] when two inputs or two outputs share a name.
+    /// * [`PcgError::InvalidDefault`] when a parameter default fails its own check (entry
+    ///   lists are exempt: their empty default forces nodes to set them).
     pub fn register(
         &mut self,
         definition: NodeDefinition,
         run: impl Fn(&NodeContext<'_>) -> Result<Outputs, NodeError> + Send + Sync + 'static,
-    ) -> Result<(), String> {
-        if definition.kind.is_empty() || definition.kind.len() > 64 {
-            return Err("kind must be 1..=64 characters".into());
+    ) -> Result<(), PcgError> {
+        let kind = &definition.kind;
+        if kind.is_empty() || kind.len() > 64 {
+            return Err(PcgError::InvalidKind { kind: kind.clone() });
         }
-        if self.kinds.contains_key(&definition.kind) {
-            return Err(format!(
-                "node kind `{}` is already registered",
-                definition.kind
-            ));
+        if self.kinds.contains_key(kind) {
+            return Err(PcgError::DuplicateKind { kind: kind.clone() });
         }
         for ports in [&definition.inputs, &definition.outputs] {
             for (i, port) in ports.iter().enumerate() {
@@ -403,30 +529,34 @@ impl Registry {
                     .skip(i + 1)
                     .any(|other| other.name == port.name)
                 {
-                    return Err(format!("duplicate port name `{}`", port.name));
+                    return Err(PcgError::DuplicatePort {
+                        kind: kind.clone(),
+                        port: port.name.clone(),
+                    });
                 }
             }
         }
         for param in &definition.params {
-            param
-                .check(&param.default)
-                .or_else(|e| {
-                    // Entries default is the empty list and is intentionally invalid.
-                    if matches!(param.ty, ParamType::Entries) {
-                        Ok(())
-                    } else {
-                        Err(e)
-                    }
-                })
-                .map_err(|e| format!("default of `{}` is invalid: {e}", param.name))?;
+            if matches!(param.ty, ParamType::Entries) {
+                continue;
+            }
+            if let Err(reason) = param.check_reason(&param.default) {
+                return Err(PcgError::InvalidDefault {
+                    kind: kind.clone(),
+                    param: param.name.clone(),
+                    reason,
+                });
+            }
         }
         self.kinds
             .insert(definition.kind.clone(), (definition, Arc::new(run)));
         Ok(())
     }
+    /// The definition of `kind`.
     pub fn definition(&self, kind: &str) -> Option<&NodeDefinition> {
         self.kinds.get(kind).map(|(d, _)| d)
     }
+    /// Every definition, ordered by kind name.
     pub fn definitions(&self) -> impl Iterator<Item = &NodeDefinition> {
         self.kinds.values().map(|(d, _)| d)
     }

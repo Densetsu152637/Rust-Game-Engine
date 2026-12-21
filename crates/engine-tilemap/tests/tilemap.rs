@@ -225,7 +225,7 @@ fn first_match_wins_and_connects_count_as_this() {
     assert_eq!(layer.get([5, 5]).shown, 9);
     // Unknown tiles are rejected before any change.
     assert_eq!(
-        layer.set([9, 9], 999, 0, Some(&ts)).unwrap_err().code,
+        layer.set([9, 9], 999, 0, Some(&ts)).unwrap_err().code(),
         "tilemap.tile"
     );
 }
@@ -259,28 +259,28 @@ fn rect_and_flood_fill_are_bounded() {
     assert_eq!(layer.filled_cells(), before + 6);
     // Errors: outside bounds, outside limit, oversize rectangle.
     assert_eq!(
-        layer.set([20, 0], 1, 0, None).unwrap_err().code,
+        layer.set([20, 0], 1, 0, None).unwrap_err().code(),
         "tilemap.bounds"
     );
     assert_eq!(
         layer
             .flood_fill([10, 10], 5, 0, Some(CellRect::new([0, 0], [3, 3])), None)
             .unwrap_err()
-            .code,
+            .code(),
         "tilemap.fill"
     );
     assert_eq!(
         layer
             .fill_rect(CellRect::new([0, 0], [21, 5]), 1, 0, None)
             .unwrap_err()
-            .code,
+            .code(),
         "tilemap.fill"
     );
     // A flood region over the 65536-cell cap fails and leaves the layer untouched.
     let mut big = Tilemap::new(CellRect::new([0, 0], [300, 300])).unwrap();
     let layer = big.layer_mut("ground").unwrap();
     let err = layer.flood_fill([0, 0], 1, 0, None, None).unwrap_err();
-    assert_eq!(err.code, "tilemap.fill");
+    assert_eq!(err.code(), "tilemap.fill");
     assert_eq!(layer.filled_cells(), 0);
     // Erase by rectangle.
     let mut m = Tilemap::new(CellRect::new([0, 0], [20, 20])).unwrap();
@@ -473,7 +473,7 @@ fn documents_round_trip_and_reject_bad_input() {
     let mut doc = m.to_document();
     doc.version = 2;
     assert_eq!(
-        Tilemap::from_document(&doc, None).err().unwrap().code,
+        Tilemap::from_document(&doc, None).err().unwrap().code(),
         "tilemap.invalid"
     );
     let mut doc = m.to_document();
@@ -552,13 +552,19 @@ fn chunk_capacity_and_layers_are_bounded() {
         }
     }
     let (cx, cy, error) = failed.expect("4096 chunks is the cap");
-    assert_eq!((cx, cy, error.code), (1, 63, "tilemap.capacity"));
+    assert_eq!((cx, cy, error.code()), (1, 63, "tilemap.capacity"));
     for i in 1..32 {
         m.add_layer(&format!("l{i}")).unwrap();
     }
     assert_eq!(
-        m.add_layer("one-too-many").err().unwrap().code,
+        m.add_layer("one-too-many").err().unwrap().code(),
         "tilemap.layer"
     );
     assert!(m.remove_layer("l3"));
+}
+
+#[test]
+fn default_document_matches_a_new_default_map() {
+    let map = Tilemap::new(CellRect::default()).unwrap();
+    assert_eq!(TilemapDocument::default(), map.to_document());
 }

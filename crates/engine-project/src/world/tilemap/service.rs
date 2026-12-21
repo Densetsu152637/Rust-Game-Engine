@@ -532,9 +532,9 @@ fn on_layer<R>(
     edit: impl FnOnce(&mut engine_tilemap::TileLayer, &Tileset) -> engine_tilemap::Result<R>,
 ) -> Result<R> {
     with_tilemap(world, entity, |map, tileset| {
-        let target = map.layer_mut(layer).ok_or_else(|| {
-            engine_tilemap::Error::new("tilemap.layer", format!("Unknown layer {layer}"))
-        })?;
+        let target = map
+            .layer_mut(layer)
+            .ok_or_else(|| engine_tilemap::Error::Layer(format!("Unknown layer {layer}")))?;
         edit(target, tileset)
     })?
     .map_err(mapped)

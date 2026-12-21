@@ -2,7 +2,7 @@
 
 Deterministic procedural content generation: seeded noise, a typed node graph, a node
 library and a bounded topological executor that runs against a `Surface` (the ground).
-Pure Rust; dependencies are `glam`, `serde` and `serde_json`. It knows nothing about the
+Pure Rust; dependencies are `glam`, `serde`, `serde_json` and `thiserror`. It knows nothing about the
 engine or the terrain: `engine-project` runs graphs in scenes (`engine.PcgVolume`) and
 `engine-mcp` edits them (`pcg_create`, `pcg_edit`, `pcg_validate`, `pcg_run`). See
 [docs/pcg.md](../../docs/pcg.md) for the full guide.
@@ -14,7 +14,7 @@ engine or the terrain: `engine-project` runs graphs in scenes (`engine.PcgVolume
 | `graph` | `Graph`, `Node`, `Edge`, `Diagnostic`; versioned JSON (`GRAPH_VERSION = 1`) |
 | `registry` | `Registry` of node kinds, `NodeDefinition`, `PortSpec`, `ParamSpec`, `Limits`, `RunSettings`; `Registry::register` adds game-defined kinds |
 | `nodes` | the built-in samplers, fields, filters, modifiers, set operations and weighted spawner |
-| `exec` | `validate` (precise diagnostics) and `run` (deterministic, bounded) |
+| `validate`, `exec` | `validate` (precise diagnostics) and `run` (deterministic, bounded) |
 | `edit` | `EditOp`/`apply_edit` and the fluent `GraphBuilder` |
 | `surface` | `Surface` trait, `Aabb`, `FlatSurface`, `FnSurface` |
 
@@ -42,6 +42,12 @@ placement uses `f32` trigonometry whose last bit may differ between math librari
 Bounds: 512 nodes, 2048 edges per graph; `Limits` caps points and instances per node and in
 total (default 262 144); the Poisson acceleration grid is capped at 16 M cells.
 
+Errors: graph problems are `Diagnostic`s with stable codes (`Graph::from_json`,
+`apply_edit` and `GraphBuilder::build` return them; `run` collects them in `RunError`), node
+implementations fail with `NodeError`, and `Registry::register` / `ParamSpec::check` return
+the typed `PcgError` enum. All of them implement `std::error::Error`.
+
 Validation: `cargo test -p engine-pcg` covers noise range, determinism, seed sensitivity,
 continuity, pinned golden values, mean and variance bands, every built-in node, validation
-diagnostics, limits, edits, JSON round trips and custom node registration.
+diagnostics, limits, edits, JSON round trips, custom node registration and every
+`PcgError` variant.

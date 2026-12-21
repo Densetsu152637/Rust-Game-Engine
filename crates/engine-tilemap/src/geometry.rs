@@ -37,6 +37,11 @@ impl ChunkGeometry {
 }
 
 /// Builds the quads of `key`. Cells whose displayed tile is unknown are skipped.
+///
+/// # Errors
+///
+/// [`Error::Geometry`] when a texture dimension is zero or a cell dimension is not a
+/// positive finite number.
 pub fn chunk_geometry(
     layer: &TileLayer,
     key: ChunkKey,
@@ -45,9 +50,8 @@ pub fn chunk_geometry(
     texture_size: [u32; 2],
 ) -> Result<ChunkGeometry> {
     if texture_size.contains(&0) || !cell_size.iter().all(|v| v.is_finite() && *v > 0.0) {
-        return Err(Error::new(
-            "tilemap.geometry",
-            "texture size and cell size must be positive",
+        return Err(Error::Geometry(
+            "texture size and cell size must be positive".into(),
         ));
     }
     let mut out = ChunkGeometry::default();

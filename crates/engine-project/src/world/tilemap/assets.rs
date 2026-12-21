@@ -6,7 +6,7 @@ const MAX_ASSET_BYTES: u64 = 16 * 1024 * 1024;
 
 /// Converts a tilemap-crate failure into a project diagnostic with the same code.
 pub(crate) fn mapped(error: engine_tilemap::Error) -> Error {
-    Error::new(error.code, error.message)
+    Error::new(error.code(), error.message())
 }
 
 /// Loads and validates the `tileset` asset `id`, including that its texture asset exists and
