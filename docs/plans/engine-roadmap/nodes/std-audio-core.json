@@ -22,8 +22,8 @@
   "kind": "pr",
   "notes": "Owned paths: `crates/engine-audio/` (incl. `README.md`)\n**Objective:** the full procedure for `engine-audio` (9.4k lines, 1 oversize file),\n  including its `README.md`. About 1,200 lines.\n**Checklist:** \n  - [ ] steps 1-6; split the oversize file.\n**Aliases:** `std-audio`\n**Edge notes:** `std-foundations-core` (procedure). No edge to `std-foundations-graph`:\n  `engine-audio`'s graph kind module only constructs `ParamType`/`GraphEdit`, which the\n  audit confirmed still compiles.\n**Outcome:** pending.\n**Handoff notes:** Pause lifted by the owner on 2026-12-22; an earlier attempt left work in a kept worktree.",
   "paths": [
-    "README.md",
-    "crates/engine-audio/"
+    "crates/engine-audio/",
+    "crates/engine-audio/README.md"
   ],
   "prs": [],
   "repos": [],

@@ -47,9 +47,8 @@
     "crates/engine-project/Cargo.toml",
     "crates/engine-project/src/lib.rs",
     "crates/engine-project/src/simulation/",
-    "physics.rs",
-    "scripts/ci/check-project-layers.sh",
-    "simulation/physics/request.rs"
+    "crates/engine-project/src/simulation/physics/request.rs",
+    "scripts/ci/check-project-layers.sh"
   ],
   "prs": [],
   "repos": [],

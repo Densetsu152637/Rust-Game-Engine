@@ -24,12 +24,12 @@
   "notes": "Owned paths: `crates/engine-render-pipeline/src/decals/`, `src/wgsl/decals.wgsl`, `src/targets.rs` (normal/roughness attachment for the pre-pass option), `src/builtin/mesh.rs` and `src/wgsl/mesh.wgsl` (forward-shading option), `crates/engine-desktop/src/renderer/decals.rs`, `docs/rendering-decals.md`\n**Objective:** decals change normal and roughness response ([decals](../../rendering-decals.md)),\n  which needs a material target the forward renderer lacks. About 1,000 lines.\n**Checklist:** \n  - [ ] architect decision first: a thin normal/roughness pre-pass target or decals\n    applied in forward shading;\n  - [ ] implement the chosen target and decal response.\n**Aliases:** `render-effects-followups`\n**Edge notes:** the same upstream edges as the other effect chain roots (see\n  `fx-atmosphere-luts`). It writes `src/targets.rs` (no other effect node does) and, for\n  the forward-shading option, `src/builtin/mesh.rs`, which `fx-atmosphere-integration`\n  and `fx-fog-volumes-transparency` write first; it follows the last of them,\n  `fx-fog-volumes-transparency`.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: owned paths are render-pipeline, desktop renderer and docs only; no project-crate file Dropped edge `render-pipelining-thread`: transitively redundant: render-pipelining-thread is an ancestor of fx-fog-volumes-transparency Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of render-pipelining-thread Dropped edge `std-render-shaders`: transitively redundant: std-render-shaders is an ancestor of render-pipelining-thread",
   "paths": [
     "crates/engine-desktop/src/renderer/decals.rs",
+    "crates/engine-render-pipeline/src/builtin/mesh/",
     "crates/engine-render-pipeline/src/decals/",
-    "docs/rendering-decals.md",
-    "src/builtin/mesh.rs",
-    "src/targets.rs",
-    "src/wgsl/decals.wgsl",
-    "src/wgsl/mesh.wgsl"
+    "crates/engine-render-pipeline/src/targets.rs",
+    "crates/engine-render-pipeline/src/wgsl/decals.wgsl",
+    "crates/engine-render-pipeline/src/wgsl/mesh.wgsl",
+    "docs/rendering-decals.md"
   ],
   "prs": [],
   "repos": [],

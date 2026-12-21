@@ -22,11 +22,13 @@
   "paths": [
     "docs/plans/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#55"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
-  "size": null,
-  "status": "pending",
+  "size": "minor-set",
+  "status": "in progress",
   "title": "roadmap as plan data, edges re-cut for parallel work"
 }

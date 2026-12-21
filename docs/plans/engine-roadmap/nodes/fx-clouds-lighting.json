@@ -24,11 +24,11 @@
   "paths": [
     "crates/engine-desktop/src/renderer/clouds.rs",
     "crates/engine-render-pipeline/src/clouds/",
-    "docs/rendering-clouds.md",
-    "src/shadows.rs",
-    "src/wgsl/clouds.wgsl",
-    "src/wgsl/lighting.wgsl",
-    "src/wgsl/shadow.wgsl"
+    "crates/engine-render-pipeline/src/shadows.rs",
+    "crates/engine-render-pipeline/src/wgsl/clouds.wgsl",
+    "crates/engine-render-pipeline/src/wgsl/lighting.wgsl",
+    "crates/engine-render-pipeline/src/wgsl/shadow.wgsl",
+    "docs/rendering-clouds.md"
   ],
   "prs": [],
   "repos": [],

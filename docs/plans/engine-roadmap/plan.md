@@ -9,8 +9,8 @@ Nodes: 151. Revision: 4.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 92 |
-| in progress | 0 |
+| pending | 91 |
+| in progress | 1 |
 | in review | 0 |
 | blocked | 1 |
 | done | 56 |
@@ -108,18 +108,18 @@ Open gates: none.
 | std-project-split-core | extract engine-project-core | pr | large | pending | std-project-split-seams-docs-ui |  |  |
 | std-project-split-core-lints-a | engine-project-core docs and panics (data modules) | pr | large | pending | std-project-split-core |  |  |
 | std-project-split-core-lints-b | engine-project-core docs, panics and marker (render data, documents, kernel) | pr | large | pending | std-project-split-core-lints-a, std-project-split-core-size-2 |  |  |
-| std-project-split-core-size-2 | engine-project-core rendering3d split (rest) and post | pr | large | pending | std-project-split-core |  |  |
+| std-project-split-core-size-2 | engine-project-core rendering3d split and post | pr | large | pending | std-project-split-core |  |  |
 | std-project-split-decision | engine-project decomposition decision | pr |  | done | std-errors-core, thread-affinity |  | Densetsu152637/Rust-Game-Engine#30 |
-| std-project-split-logic | extract engine-project-logic | pr | large | pending | std-project-split-sim |  |  |
+| std-project-split-logic | extract engine-project-world, then engine-project-logic | pr | large | pending | std-project-split-sim |  |  |
 | std-project-split-logic-lints | engine-project-logic docs, panics and marker | pr | few-medium | pending | std-project-split-logic-size-1, std-project-split-logic-size-2 |  |  |
 | std-project-split-logic-size-1 | engine-project-logic progression split | pr | large | pending | std-project-split-logic |  |  |
 | std-project-split-logic-size-2 | engine-project-logic gameplay and scripting runtime split | pr | large | pending | std-project-split-logic |  |  |
-| std-project-split-net | extract engine-project-net and run the phase-2 gate | pr | few-medium | pending | std-project-split-core |  |  |
+| std-project-split-net | extract engine-project-ui and engine-project-net, then run the phase-2 gate | pr | few-medium | pending | std-project-split-core |  |  |
 | std-project-split-net-size | engine-project-net delta split | pr | large | pending | std-project-split-net | yes |  |
 | std-project-split-net-std | engine-project-net module split, docs and marker | pr | large | pending | std-project-split-net-size | yes |  |
 | std-project-split-project-lints | engine-project top crate docs, panics, marker and test binaries | pr | few-medium | pending | std-project-split-core-lints-b, std-project-split-logic-lints, std-project-split-net-std, std-project-split-runtime-lints, std-project-split-sim-lints, std-project-split-ui-lints, std-project-split-world-lints |  |  |
 | std-project-split-project-size | engine-project render3d and acoustics collect split | pr | large | pending | std-project-split-seams-docs-ui |  |  |
-| std-project-split-runtime-lints | engine-project runtime and video docs and panics | pr | few-medium | pending | std-project-split-project-size |  |  |
+| std-project-split-runtime-lints | engine-project runtime and video docs and panics | pr | few-medium | pending | std-project-split-core, std-project-split-project-size |  |  |
 | std-project-split-seams-docs-ui | UI, logic and media document halves | pr | large | pending | std-project-split-seams-docs-world |  |  |
 | std-project-split-seams-docs-world | world, simulation and networking document halves | pr | large | pending | std-project-split-seams-kernel |  |  |
 | std-project-split-seams-kernel | runtime kernel, RuntimeHost and layer script | pr | large | pending | std-project-split-seams-paths |  |  |
@@ -207,7 +207,7 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| plan-data-migration | roadmap as plan data, edges re-cut for parallel work | pr |  | pending | none |  |  |
+| plan-data-migration | roadmap as plan data, edges re-cut for parallel work | pr | minor-set | in progress | none |  | Densetsu152637/Rust-Game-Engine#55 |
 | plan-node-per-pr | roadmap as one node per PR (doctrine 0.12) | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#23 |
 | plan-roadmap-sync-1 | roadmap status sync and std-project-split refinement | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#34 |
 | plan-roadmap-sync-2 | roadmap bookkeeping sync (PR-to-node mapping) | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#53 |
@@ -602,6 +602,7 @@ graph TD
   n101 --> n88
   n109 --> n88
   n91 --> n89
+  n76 --> n90
   n89 --> n90
   n92 --> n91
   n93 --> n92
@@ -800,7 +801,7 @@ graph TD
 Acceptance:
 - [x] `cargo test -p engine-acoustics --test sweep --locked` asserts: at every position, each predicted notch below 4 kHz with k <= 2 has a minimum of `|H|` within 2 bins, at least `depth - 3 dB` below the mean of `|H|` at the neighbouring peaks `k / dt` and `(k + 1) / dt`
 - [x] the k = 0 notch frequency rises monotonically with distance
-- [x] render A's click metric is at most 2x render B's. `cargo clippy -p engine-acoustics --all-targets --locked -- -D warnings`. The measured notch table (position, dt, predicted and measured notch frequencies, expected and measured depth) goes into [acoustics](../acoustics.md)
+- [x] render A's click metric is at most 2x render B's. `cargo clippy -p engine-acoustics --all-targets --locked -- -D warnings`. The measured notch table (position, dt, predicted and measured notch frequencies, expected and measured depth) goes into [acoustics](../../acoustics.md)
 
 ### advanced-engine: PBR, NavMesh, secure multiplayer, acoustics, DLSS SR/FG
 
@@ -1025,7 +1026,7 @@ Acceptance:
 - Depends on: `dlss-fg-presentation`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/dlss.rs`, `crates/engine-dlss/`, `docs/dlss.md`, `docs/rendering-hdr-output.md`, `src/renderer/framegen.rs`, `src/renderer/hdr.rs`
+- Paths: `crates/engine-desktop/src/dlss.rs`, `crates/engine-desktop/src/renderer/framegen.rs`, `crates/engine-desktop/src/renderer/hdr.rs`, `crates/engine-dlss/`, `docs/dlss.md`, `docs/rendering-hdr-output.md`
 - PRs: none
 - Issues: none
 
@@ -1060,7 +1061,7 @@ Acceptance:
 - Depends on: `render-pipelining-thread`, `render-round2`, `std-dlss`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/dlss.rs`, `crates/engine-dlss/`, `docs/dlss.md`, `src/pacing.rs`, `src/renderer/framegen.rs`
+- Paths: `crates/engine-desktop/src/dlss.rs`, `crates/engine-desktop/src/pacing.rs`, `crates/engine-desktop/src/renderer/framegen.rs`, `crates/engine-dlss/`, `docs/dlss.md`
 - PRs: none
 - Issues: none
 
@@ -1097,7 +1098,7 @@ Acceptance:
 - Depends on: `dlss-fg-context-params`, `std-tooling`
 - Aliases: none
 - Repos: none
-- Paths: `archive.rs`, `crates/engine-desktop/tests/`, `crates/engine-dlss/`, `crates/engine-tooling/src/packaging/appimage.rs`, `docs/dlss.md`
+- Paths: `crates/engine-desktop/tests/`, `crates/engine-dlss/`, `crates/engine-tooling/src/packaging/appimage.rs`, `crates/engine-tooling/src/packaging/archive.rs`, `docs/dlss.md`
 - PRs: none
 - Issues: none
 
@@ -1158,7 +1159,7 @@ Acceptance:
 - Depends on: `std-project-split-core-lints-b`, `std-tooling`
 - Aliases: none
 - Repos: none
-- Paths: `Cargo.toml`, `[workspace.dependencies]`, `crates/engine-editor/Cargo.toml`, `crates/engine-editor/src/lib.rs`, `crates/engine-editor/src/portable/`, `crates/engine-tooling/src/cli/editor.rs`, `docs/commands.md`, `docs/editor.md`, `docs/portable-editor.md`, `launcher.rs`
+- Paths: `Cargo.toml`, `crates/engine-editor/Cargo.toml`, `crates/engine-editor/src/lib.rs`, `crates/engine-editor/src/portable/`, `crates/engine-tooling/src/cli/editor.rs`, `docs/commands.md`, `docs/editor.md`, `docs/portable-editor.md`
 - PRs: none
 - Issues: none
 
@@ -1254,7 +1255,7 @@ Acceptance:
 - Depends on: `fx-atmosphere-luts`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/renderer/atmosphere.rs`, `crates/engine-render-pipeline/src/atmosphere/`, `docs/rendering-atmosphere.md`, `src/builtin/mesh.rs`, `src/lighting.rs`, `src/lights.rs`, `src/wgsl/lighting.wgsl`
+- Paths: `crates/engine-desktop/src/renderer/atmosphere.rs`, `crates/engine-render-pipeline/src/atmosphere/`, `crates/engine-render-pipeline/src/builtin/mesh/`, `crates/engine-render-pipeline/src/lighting/`, `crates/engine-render-pipeline/src/lights.rs`, `crates/engine-render-pipeline/src/wgsl/lighting.wgsl`, `docs/rendering-atmosphere.md`
 - PRs: none
 - Issues: none
 
@@ -1287,7 +1288,7 @@ Acceptance:
 - Depends on: `render-pipelining-thread`, `render-round2`, `std-perf-render`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/renderer/atmosphere.rs`, `crates/engine-render-pipeline/src/atmosphere/`, `docs/rendering-atmosphere.md`, `src/wgsl/`
+- Paths: `crates/engine-desktop/src/renderer/atmosphere.rs`, `crates/engine-render-pipeline/src/atmosphere/`, `crates/engine-render-pipeline/src/wgsl/atmosphere.wgsl`, `crates/engine-render-pipeline/src/wgsl/atmosphere_aerial.wgsl`, `crates/engine-render-pipeline/src/wgsl/atmosphere_sky.wgsl`, `docs/rendering-atmosphere.md`
 - PRs: none
 - Issues: none
 
@@ -1303,7 +1304,7 @@ Acceptance:
 > **Aliases:** `render-effects-followups`
 > **Edge notes:** `render-pipelining-thread` (same renderer and present thread; reaches the
 >   desktop chain); `std-render-pipeline-lints` and `std-render-shaders` (render pipeline
->   and WGSL); `std-project-split-project-lints` (effects authored and extracted in the project crates);
+>   and WGSL); 
 >   `render-round2` (done; `OpaqueEffects` stage and effect passes).
 > **Outcome:** pending.
 > **Handoff notes:** `fx-clouds-lighting` consumes the transmittance LUT.
@@ -1323,7 +1324,7 @@ Acceptance:
 - Depends on: `fx-atmosphere-integration`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/renderer/clouds.rs`, `crates/engine-render-pipeline/src/clouds/`, `docs/rendering-clouds.md`, `src/shadows.rs`, `src/wgsl/clouds.wgsl`, `src/wgsl/lighting.wgsl`, `src/wgsl/shadow.wgsl`
+- Paths: `crates/engine-desktop/src/renderer/clouds.rs`, `crates/engine-render-pipeline/src/clouds/`, `crates/engine-render-pipeline/src/shadows.rs`, `crates/engine-render-pipeline/src/wgsl/clouds.wgsl`, `crates/engine-render-pipeline/src/wgsl/lighting.wgsl`, `crates/engine-render-pipeline/src/wgsl/shadow.wgsl`, `docs/rendering-clouds.md`
 - PRs: none
 - Issues: none
 
@@ -1392,7 +1393,7 @@ Acceptance:
 - Depends on: `fx-fog-volumes-transparency`, `render-round2`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/renderer/decals.rs`, `crates/engine-render-pipeline/src/decals/`, `docs/rendering-decals.md`, `src/builtin/mesh.rs`, `src/targets.rs`, `src/wgsl/decals.wgsl`, `src/wgsl/mesh.wgsl`
+- Paths: `crates/engine-desktop/src/renderer/decals.rs`, `crates/engine-render-pipeline/src/builtin/mesh/`, `crates/engine-render-pipeline/src/decals/`, `crates/engine-render-pipeline/src/targets.rs`, `crates/engine-render-pipeline/src/wgsl/decals.wgsl`, `crates/engine-render-pipeline/src/wgsl/mesh.wgsl`, `docs/rendering-decals.md`
 - PRs: none
 - Issues: none
 
@@ -1427,7 +1428,7 @@ Acceptance:
 - Depends on: `render-pipelining-thread`, `render-round2`, `std-perf-render`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/renderer/fog.rs`, `crates/engine-render-pipeline/src/fog/`, `docs/rendering-fog.md`, `src/wgsl/`
+- Paths: `crates/engine-desktop/src/renderer/fog.rs`, `crates/engine-render-pipeline/src/fog/`, `crates/engine-render-pipeline/src/wgsl/fog.wgsl`, `docs/rendering-fog.md`
 - PRs: none
 - Issues: none
 
@@ -1442,7 +1443,7 @@ Acceptance:
 > **Aliases:** `render-effects-followups`
 > **Edge notes:** the same upstream edges as the other effect chain roots (see
 >   `fx-atmosphere-luts`); runs in parallel with the atmosphere and particles
->   chains (no overlapping paths); `fx-decals-material-response` comes after this chain.
+>   chains (separate WGSL files: `fog.wgsl` here, `atmosphere*.wgsl` there); `fx-decals-material-response` comes after this chain.
 > **Outcome:** pending.
 > **Handoff notes:** none.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: owned paths are render-pipeline, desktop renderer and docs only; no project-crate file Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of render-pipelining-thread Dropped edge `std-render-shaders`: transitively redundant: std-render-shaders is an ancestor of render-pipelining-thread Added edge `std-perf-render`: consumes its benchmark harness (acceptance: no performance claim without it) and both write render-pipeline paths; was unordered
@@ -1461,7 +1462,7 @@ Acceptance:
 - Depends on: `fx-atmosphere-integration`, `fx-fog-froxel`, `fx-particles-gpu-pools`, `std-render-world`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/renderer/fog.rs`, `crates/engine-render-pipeline/src/fog/`, `crates/engine-world-render/src/water/`, `docs/rendering-fog.md`, `src/builtin/mesh.rs`
+- Paths: `crates/engine-desktop/src/renderer/fog.rs`, `crates/engine-project-core/src/rendering3d.rs`, `crates/engine-render-pipeline/src/builtin/mesh/`, `crates/engine-render-pipeline/src/fog/`, `crates/engine-world-render/src/water/`, `docs/rendering-fog.md`
 - PRs: none
 - Issues: none
 
@@ -1497,7 +1498,7 @@ Acceptance:
 - Depends on: `render-pipelining-thread`, `render-round2`, `video-sprite-streams`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/renderer/particles.rs`, `crates/engine-render-pipeline/src/particles/`, `docs/rendering-particles.md`, `particles.rs`, `runtime/render3d.rs`
+- Paths: `crates/engine-desktop/src/renderer/particles.rs`, `crates/engine-project-core/src/particles.rs`, `crates/engine-project/src/runtime/render3d.rs`, `crates/engine-render-pipeline/src/particles/`, `docs/rendering-particles.md`
 - PRs: none
 - Issues: none
 
@@ -1530,7 +1531,7 @@ Acceptance:
 - Depends on: `fx-particles-gpu-pools`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/renderer/particles.rs`, `crates/engine-render-pipeline/src/particles/`, `docs/rendering-particles.md`, `particles.rs`
+- Paths: `crates/engine-desktop/src/renderer/particles.rs`, `crates/engine-project-core/src/particles.rs`, `crates/engine-render-pipeline/src/particles/`, `docs/rendering-particles.md`
 - PRs: none
 - Issues: none
 
@@ -1709,14 +1710,14 @@ Acceptance:
 
 - Group: plan-maintenance
 - Kind: pr
-- Size: unset
-- Status: pending
+- Size: minor-set
+- Status: in progress
 - Security: no
 - Depends on: none
 - Aliases: none
 - Repos: none
 - Paths: `docs/plans/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#55`
 - Issues: none
 
 > **Objective:** move the roadmap from one Markdown file to plan data kept with Doctrine's plan.mjs, and re-cut edges so more nodes run in parallel.
@@ -2012,7 +2013,7 @@ Acceptance:
 - Depends on: `render-pipelining-baseline`, `render-pipelining-core-split`, `std-project-split-runtime-lints`, `std-render-pipeline-lints`, `thread-affinity`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-cpu/`, `crates/engine-desktop/src/runner.rs`, `docs/profiling.md`, `docs/rendering-architecture.md`, `docs/threading.md`, `runtime/retained.rs`, `src/dlss.rs`, `src/interpolation.rs`, `src/pacing.rs`, `src/renderer/`
+- Paths: `crates/engine-cpu/`, `crates/engine-desktop/src/dlss.rs`, `crates/engine-desktop/src/interpolation.rs`, `crates/engine-desktop/src/pacing.rs`, `crates/engine-desktop/src/renderer/`, `crates/engine-desktop/src/runner.rs`, `crates/engine-project/src/runtime/retained.rs`, `docs/profiling.md`, `docs/rendering-architecture.md`, `docs/threading.md`
 - PRs: none
 - Issues: none
 
@@ -2035,7 +2036,7 @@ Acceptance:
 > **Edge notes:** `render-pipelining-baseline` (design record, baseline numbers; reaches
 >   `std-desktop-lints`, owner of the desktop runner and renderer);
 >   `render-pipelining-core-split` (the split tick); `std-render-pipeline-lints` (the
->   render pipeline the thread drives); `std-project-split-project-lints` (owns
+>   render pipeline the thread drives); `std-project-split-runtime-lints` (owns
 >   `runtime/retained.rs`); `thread-affinity` (`engine-cpu` placement).
 >   `dlss-fg-presentation` and every `fx-*` chain root depend on this node: they write the
 >   same renderer and build on the present thread decided here.
@@ -2109,7 +2110,7 @@ Acceptance:
 - Depends on: `std-project-split-sim-size-3`, `std-sim-physics`
 - Aliases: none
 - Repos: none
-- Paths: `api.rs`, `build.rs`, `component.rs`, `crates/engine-project/src/simulation/physics/ragdoll/`, `crates/engine-project/tests/physics_ragdoll.rs`, `docs/physics-ragdoll.md`
+- Paths: `crates/engine-project/src/simulation/physics/ragdoll/`, `crates/engine-project/src/simulation/physics/ragdoll/api.rs`, `crates/engine-project/src/simulation/physics/ragdoll/build.rs`, `crates/engine-project/src/simulation/physics/ragdoll/component.rs`, `crates/engine-project/tests/physics_ragdoll.rs`, `docs/physics-ragdoll.md`
 - PRs: none
 - Issues: none
 
@@ -2304,7 +2305,7 @@ Acceptance:
 - Depends on: `acoustics-sweep`, `std-foundations-core`
 - Aliases: none
 - Repos: none
-- Paths: `README.md`, `crates/engine-acoustics/`, `tests/`
+- Paths: `crates/engine-acoustics/`, `crates/engine-acoustics/README.md`, `crates/engine-acoustics/tests/`
 - PRs: none
 - Issues: none
 
@@ -2363,7 +2364,7 @@ Acceptance:
 - Depends on: `std-foundations-core`
 - Aliases: none
 - Repos: none
-- Paths: `README.md`, `crates/engine-audio/`
+- Paths: `crates/engine-audio/`, `crates/engine-audio/README.md`
 - PRs: none
 - Issues: none
 
@@ -2420,7 +2421,7 @@ Acceptance:
 - Depends on: `simd-baseline`, `std-foundations-core`, `thread-affinity`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/`, `src/runner.rs`
+- Paths: `crates/engine-desktop/`, `crates/engine-desktop/src/runner.rs`
 - PRs: none
 - Issues: none
 
@@ -2437,9 +2438,7 @@ Acceptance:
 >   - [ ] `thiserror` enums for the library modules;
 >   - [ ] boundary conversions in `runner.rs`.
 > **Aliases:** `std-desktop-tooling`
-> **Edge notes:** `std-foundations-core` supplies the procedure; `std-project-split-project-lints`
->   (last node of the `std-project-split` group) the final project crate layout
->   (engine-desktop imports it); `thread-affinity` and
+> **Edge notes:** `std-foundations-core` supplies the procedure; the `engine-project` split keeps every public path, so it needs no edge; `thread-affinity` and
 >   `simd-baseline` write the desktop runner entry first (recorded user-decision
 >   exception). `std-editor` and `std-tooling` depend on this node because their typed
 >   `--lib` checks compile `engine-desktop`.
@@ -2495,7 +2494,7 @@ Acceptance:
 - Depends on: `std-desktop-errors`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/renderer/mod.rs`, `renderer/rt.rs`, `renderer/sprite.rs`
+- Paths: `crates/engine-desktop/src/renderer/mod.rs`
 - PRs: none
 - Issues: none
 
@@ -2537,7 +2536,7 @@ Acceptance:
 - Depends on: `std-desktop-renderer-split`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/renderer/mod.rs`, `renderer/rt.rs`, `renderer/sprite.rs`
+- Paths: `crates/engine-desktop/src/renderer/mod.rs`
 - PRs: none
 - Issues: none
 
@@ -2572,7 +2571,7 @@ Acceptance:
 - Depends on: `std-desktop-errors`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/renderer/rt.rs`, `crates/engine-desktop/src/renderer/sprite.rs`, `renderer/rt/`, `renderer/sprite/`
+- Paths: `crates/engine-desktop/src/renderer/rt.rs`, `crates/engine-desktop/src/renderer/rt/`, `crates/engine-desktop/src/renderer/sprite.rs`, `crates/engine-desktop/src/renderer/sprite/`
 - PRs: none
 - Issues: none
 
@@ -2608,7 +2607,7 @@ Acceptance:
 - Depends on: `std-desktop-errors`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/`, `crates/engine-desktop/src/runner.rs`, `renderer/`, `src/accessibility.rs`
+- Paths: `crates/engine-desktop/src/accessibility.rs`, `crates/engine-desktop/src/runner.rs`, `crates/engine-desktop/src/runner/`
 - PRs: none
 - Issues: none
 
@@ -2688,8 +2687,7 @@ Acceptance:
 >   - [ ] steps 2-6.
 > **Aliases:** `std-desktop-tooling`
 > **Edge notes:** `std-desktop-errors` (engine-editor depends on engine-desktop, so its
->   typed `--lib` check needs desktop's boundary conversion); `std-project-split-project-lints`
->   (project crate layout); `std-foundations-leaves` (`engine-editor-settings`) and
+>   typed `--lib` check needs desktop's boundary conversion);  `std-foundations-leaves` (`engine-editor-settings`) and
 >   `std-foundations-graph` (`engine-editor-graph` `FileError`) supply migrated APIs.
 > **Outcome:** pending.
 > **Handoff notes:** user list found with `rg -U` using the guard script's pattern on
@@ -2710,7 +2708,7 @@ Acceptance:
 - Depends on: `platform-closeout`, `render-pipelining-thread`, `std-assets-streaming`, `std-audio-acoustics-gpu`, `std-audio-core`, `std-audio-voice-video`, `std-dlss`, `std-foundations-core`, `std-foundations-graph`, `std-foundations-leaves`, `std-locale-text`, `std-mcp-lints`, `std-net-nat-voice`, `std-net-replication`, `std-online`, `std-render-base`, `std-render-post-hiz`, `std-render-rt`, `std-render-ui-physics`, `std-render-world`, `std-sim-ai`, `std-sim-animation-sequencer`, `std-sim-fluids-destruction`, `std-sim-gameplay`, `std-sim-lod-ml`, `std-sim-navigation`, `std-sim-physics`, `std-sim-procedural`, `std-sim-script`, `std-sim-terrain`, `std-steam`, `std-tooling`, `std-xr`
 - Aliases: none
 - Repos: none
-- Paths: `.github/workflows/ci.yml`, `Cargo.toml`, `README.md`, `[workspace.lints.rust]`, `crates/engine-core/`, `crates/engine/src/lib.rs`, `docs/architecture.md`, `docs/profiling.md`, `docs/using-the-engine.md`, `examples/`, `scripts/ci/check-typed-result.sh`, `templates/game/`
+- Paths: `.github/workflows/ci.yml`, `Cargo.toml`, `crates/engine-core/`, `crates/engine/src/lib.rs`, `docs/README.md`, `docs/architecture.md`, `docs/profiling.md`, `docs/using-the-engine.md`, `examples/`, `scripts/ci/check-typed-result.sh`, `templates/game/`
 - PRs: none
 - Issues: none
 
@@ -2742,8 +2740,7 @@ Acceptance:
 >   the new `app.rs` code, which compiles under both aliases; `render-pipelining-core-split`
 >   is reached through it); `std-foundations-core` owns `crates/engine-core/` and
 >   `crates/engine/src/lib.rs` before this node; it consumes the migrated crates from
->   every node that migrates errors (the final node of each standards chain, plus
->   `std-project-split-project-lints`); until all are done some crate still uses `engine_core::anyhow`.
+>   every node that migrates errors (the final node of each standards chain; `engine-project` has no `anyhow` use); until all are done some crate still uses `engine_core::anyhow`.
 > **Outcome:** pending.
 > **Handoff notes:** root tags v0.2.0 after merge.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: engine-project has no anyhow use or dependency (git grep on origin/train/v0.2.0 is empty), so the split migrates no errors Dropped edge `simd-baseline`: transitively redundant: simd-baseline is an ancestor of render-pipelining-thread Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of render-pipelining-thread Dropped edge `std-render-shaders`: transitively redundant: std-render-shaders is an ancestor of render-pipelining-thread Dropped edge `std-desktop-lints`: transitively redundant: std-desktop-lints is an ancestor of render-pipelining-thread Dropped edge `std-editor`: transitively redundant: std-editor is an ancestor of std-tooling Dropped edge `std-audio-acoustics`: transitively redundant: std-audio-acoustics is an ancestor of std-audio-acoustics-gpu Dropped edge `std-net-core`: transitively redundant: std-net-core is an ancestor of std-steam
@@ -3146,8 +3143,7 @@ Acceptance:
 > **Edge notes:** `std-foundations-core` (procedure); `std-foundations-leaves`
 >   (`engine-mcp` depends on `engine-editor-settings`, migrated there; `std-mcp-lints`
 >   reaches it through this node); `std-foundations-graph`
->   (`tools/graph.rs` builds `engine-graph` types); `std-project-split-project-lints` (engine-mcp
->   imports the project crates); `acoustics-cathedral` (done) wrote
+>   (`tools/graph.rs` builds `engine-graph` types);  `acoustics-cathedral` (done) wrote
 >   `crates/engine-mcp/tests/acoustics.rs`.
 > **Outcome:** pending.
 > **Handoff notes:** none.
@@ -3280,7 +3276,7 @@ Acceptance:
 - Depends on: `std-foundations-core`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-online/src/lobby.rs`, `src/matchmaking.rs`
+- Paths: `crates/engine-online/src/lobby.rs`, `crates/engine-online/src/matchmaking.rs`
 - PRs: none
 - Issues: none
 
@@ -3311,7 +3307,7 @@ Acceptance:
 - Depends on: `std-foundations-core`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-online/src/token.rs`, `src/protocol.rs`, `src/service.rs`
+- Paths: `crates/engine-online/src/protocol.rs`, `crates/engine-online/src/service.rs`, `crates/engine-online/src/token.rs`
 - PRs: none
 - Issues: none
 
@@ -3353,8 +3349,7 @@ Acceptance:
 >   - [ ] measure candidate `[profile.release]` settings; decide `panic = "abort"` only if
 >     `EngineApp` supervision does not rely on unwinding.
 > **Aliases:** `std-perf`
-> **Edge notes:** consumes the harness from `std-perf-render` and the project crate layout
->   from `std-project-split-project-lints`.
+> **Edge notes:** consumes the harness from `std-perf-render` and the final project crate layout from the last extraction, `std-project-split-logic`.
 > **Outcome:** pending.
 > **Handoff notes:** none.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: bench and release profile need the final crate layout, which the last extraction fixes, not the lints Added edge `std-project-split-logic`: final crate layout; also writes crates/engine-project/Cargo.toml after the last extraction
@@ -3520,7 +3515,7 @@ Acceptance:
 - [ ] the crate root carries the step-6 deny marker
 - [ ] PR CI green
 
-### std-project-split-core-size-2: engine-project-core rendering3d split (rest) and post
+### std-project-split-core-size-2: engine-project-core rendering3d split and post
 
 - Group: std-project-split
 - Kind: pr
@@ -3534,6 +3529,7 @@ Acceptance:
 - PRs: none
 - Issues: none
 
+> This node covers the whole `rendering3d.rs` split and post: it absorbed `std-project-split-core-size-1`, so both objectives and checklists below apply (about 2,450 counted lines, mostly moves).
 > Owned paths: `crates/engine-project-core/src/rendering3d/` (rest), `crates/engine-project-core/src/post.rs`
 > **Objective:** phase 3, procedure step 5 for `engine-project-core`: engine-project-core
 >   rendering3d split (rest) and post; module paths are kept (the parent re-exports the new
@@ -3622,7 +3618,7 @@ Acceptance:
 - [x] the plan proposal lists every area node with paths and estimated size under about 1,500 lines
 - [x] PR CI green (docs only)
 
-### std-project-split-logic: extract engine-project-logic
+### std-project-split-logic: extract engine-project-world, then engine-project-logic
 
 - Group: std-project-split
 - Kind: pr
@@ -3632,7 +3628,7 @@ Acceptance:
 - Depends on: `std-project-split-sim`
 - Aliases: `std-project-split-world`
 - Repos: none
-- Paths: `Cargo.toml`, `crates/engine-project-logic/`, `crates/engine-project-world/`, `crates/engine-project/Cargo.toml`, `crates/engine-project/src/lib.rs`, `crates/engine-project/src/world/`, `scripts/ci/check-project-layers.sh`, `water.rs`
+- Paths: `Cargo.toml`, `crates/engine-project-logic/`, `crates/engine-project-world/`, `crates/engine-project/Cargo.toml`, `crates/engine-project/src/lib.rs`, `crates/engine-project/src/world/`, `scripts/ci/check-project-layers.sh`
 - PRs: none
 - Issues: none
 
@@ -3793,7 +3789,7 @@ Acceptance:
 - [ ] `bash scripts/ci/check-project-layers.sh` passes
 - [ ] PR CI green
 
-### std-project-split-net: extract engine-project-net and run the phase-2 gate
+### std-project-split-net: extract engine-project-ui and engine-project-net, then run the phase-2 gate
 
 - Group: std-project-split
 - Kind: pr
@@ -3965,12 +3961,7 @@ Acceptance:
 > **Aliases:** `std-project-split`
 > **Edge notes:** comes after the crate's size nodes because it adds the step-6 marker. Comes
 >   after the six other lints nodes because they move or edit `crates/engine-project/tests`
->   files. Terminal node of the split: it owns `runtime/` (`runtime/retained.rs` for
->   `render-pipelining-thread`, `runtime/render3d.rs` for `fx-particles-gpu-pools`) and the
->   video adapter (`video-sprite-streams`); nodes that need the whole split
->   (`std-desktop-errors`, `std-editor`, `std-tooling`, `std-mcp-split`,
->   `std-perf-extraction-profile`, `std-errors-contract`, the `fx-*` chain roots) depend on
->   it.
+>   files. Terminal node of the split; nodes outside the group depend on the earliest node that supplies what they use, not on this one.
 > **Outcome:** pending.
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
@@ -4028,7 +4019,7 @@ Acceptance:
 - Size: few-medium
 - Status: pending
 - Security: no
-- Depends on: `std-project-split-project-size`
+- Depends on: `std-project-split-core`, `std-project-split-project-size`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project/src/runtime/`, `crates/engine-project/src/video.rs`
@@ -4037,6 +4028,7 @@ Acceptance:
 
 > **Objective:** standards procedure steps 2-4 for `crates/engine-project/src/runtime/` and `src/video.rs`, split out of `std-project-split-project-lints` on 2026-12-22 so features that edit only these files need not wait for the other crates' lints or the test regrouping. Estimated about 600 counted lines.
 > **Edge notes:** `std-project-split-project-size` writes `runtime/render3d.rs` first. The step-6 crate marker and the test-binary grouping stay with `std-project-split-project-lints`; checks naming them apply there.
+> After `std-project-split-core`, which moves the kernel files (`resources`, `spawn`, `frame`, `script_registry`) out of `runtime/`; `std-project-split-core-lints-b` documents those.
 
 Acceptance:
 - [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
@@ -4056,7 +4048,7 @@ Acceptance:
 - Depends on: `std-project-split-seams-docs-world`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-project/src/ai/`, `crates/engine-project/src/captions/`, `crates/engine-project/src/gameplay/`, `crates/engine-project/src/localization/`, `crates/engine-project/src/scripting/`, `crates/engine-project/src/sequencer/`, `crates/engine-project/src/ui_tree/`, `scripts/ci/check-project-layers.sh`, `src/accessibility.rs`, `src/document.rs`, `src/lighting2d.rs`, `src/schema/model.rs`, `src/simulation/mod.rs`, `src/video.rs`, `src/world/pcg/generate.rs`, `src/world_text.rs`, `src/xr.rs`
+- Paths: `crates/engine-project/src/accessibility.rs`, `crates/engine-project/src/ai/`, `crates/engine-project/src/captions/`, `crates/engine-project/src/document.rs`, `crates/engine-project/src/gameplay/`, `crates/engine-project/src/lighting2d.rs`, `crates/engine-project/src/localization/`, `crates/engine-project/src/schema/model.rs`, `crates/engine-project/src/scripting/`, `crates/engine-project/src/sequencer/`, `crates/engine-project/src/simulation/mod.rs`, `crates/engine-project/src/ui_tree/`, `crates/engine-project/src/video.rs`, `crates/engine-project/src/world/pcg/generate.rs`, `crates/engine-project/src/world_text.rs`, `crates/engine-project/src/xr.rs`, `scripts/ci/check-project-layers.sh`
 - PRs: none
 - Issues: none
 
@@ -4091,7 +4083,7 @@ Acceptance:
 - Depends on: `std-project-split-seams-kernel`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-project/src/acoustics.rs`, `crates/engine-project/src/networking/`, `crates/engine-project/src/schema/project.rs`, `crates/engine-project/src/simulation/`, `crates/engine-project/src/world/`, `scripts/ci/check-project-layers.sh`, `src/catalog.rs`, `src/document.rs`, `src/graphs.rs`
+- Paths: `crates/engine-project/src/acoustics.rs`, `crates/engine-project/src/catalog.rs`, `crates/engine-project/src/document.rs`, `crates/engine-project/src/graphs.rs`, `crates/engine-project/src/networking/`, `crates/engine-project/src/schema/project.rs`, `crates/engine-project/src/simulation/`, `crates/engine-project/src/world/`, `scripts/ci/check-project-layers.sh`
 - PRs: none
 - Issues: none
 
@@ -4220,7 +4212,7 @@ Acceptance:
 - Depends on: `std-project-split-net`
 - Aliases: none
 - Repos: none
-- Paths: `Cargo.toml`, `crates/engine-project-sim/`, `crates/engine-project/Cargo.toml`, `crates/engine-project/src/lib.rs`, `crates/engine-project/src/simulation/`, `physics.rs`, `scripts/ci/check-project-layers.sh`, `simulation/physics/request.rs`
+- Paths: `Cargo.toml`, `crates/engine-project-sim/`, `crates/engine-project/Cargo.toml`, `crates/engine-project/src/lib.rs`, `crates/engine-project/src/simulation/`, `crates/engine-project/src/simulation/physics/request.rs`, `scripts/ci/check-project-layers.sh`
 - PRs: none
 - Issues: none
 
@@ -4513,7 +4505,7 @@ Acceptance:
 - Depends on: `std-project-split-ui-size-1`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-project-ui/src/localization/`, `crates/engine-project-ui/src/ui_tree/interaction`
+- Paths: `crates/engine-project-ui/src/localization/`, `crates/engine-project-ui/src/ui_tree/interaction.rs`, `crates/engine-project-ui/src/ui_tree/interaction/`
 - PRs: none
 - Issues: none
 
@@ -4963,7 +4955,7 @@ Acceptance:
 - Depends on: `std-render-pipeline-frame`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-render-pipeline/src/pipeline.rs`, `src/feature.rs`
+- Paths: `crates/engine-render-pipeline/src/feature.rs`, `crates/engine-render-pipeline/src/pipeline.rs`
 - PRs: none
 - Issues: none
 
@@ -4996,7 +4988,7 @@ Acceptance:
 - Depends on: `std-render-pipeline-frame-moves`, `std-render-pipeline-passes`, `std-render-pipeline-passes-lighting`, `std-render-shaders`
 - Aliases: none
 - Repos: none
-- Paths: `atmosphere/`, `crates/engine-render-pipeline/`, `src/lib.rs`
+- Paths: `crates/engine-render-pipeline/`, `crates/engine-render-pipeline/src/atmosphere/`, `crates/engine-render-pipeline/src/lib.rs`
 - PRs: none
 - Issues: none
 
@@ -5172,7 +5164,7 @@ Acceptance:
 - Depends on: `std-render-pipeline-passes-lighting`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-render-pipeline/src/wgsl/.wgsl`, `src/particles/`, `src/shader.rs`, `src/sprite_lighting/.wgsl`
+- Paths: `crates/engine-render-pipeline/src/particles/`, `crates/engine-render-pipeline/src/shader.rs`, `crates/engine-render-pipeline/src/sprite_lighting/`, `crates/engine-render-pipeline/src/wgsl/`
 - PRs: none
 - Issues: none
 
@@ -5738,7 +5730,7 @@ Acceptance:
 >   - [ ] steps 2-6; split the two oversize files.
 > **Aliases:** `std-desktop-tooling`
 > **Edge notes:** `std-desktop-errors` and `std-editor` (its typed `--lib` check compiles
->   both); `std-project-split-project-lints` (project layout); `thread-affinity` and `simd-baseline`
+>   both);  `thread-affinity` and `simd-baseline`
 >   (the latter writes `src/compiler/` first, user-decision exception);
 >   `std-foundations-leaves` (`engine-log` `InitError`, `engine-platform` enums).
 > **Outcome:** pending.
@@ -6064,8 +6056,7 @@ Acceptance:
 >   - [ ] `docs/video.md`.
 > **Aliases:** none
 > **Edge notes:** consumes the video player and texture-stream contract from
->   `platform-services`; refactors first: waits for `std-project-split-project-lints`
->   (project video adapter and sprite extraction), `std-render-pipeline-lints` (sprite rendering) and
+>   `platform-services`; refactors first: waits for `std-project-split-runtime-lints` (project video adapter and sprite extraction), `std-project-split-core-lints-b` (sprite component), `std-render-pipeline-lints` (sprite rendering) and
 >   `std-audio-voice-video` (`engine-video`).
 > **Outcome:** pending.
 > **Handoff notes:** none.

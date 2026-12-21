@@ -23,10 +23,10 @@
   "kind": "pr",
   "notes": "Owned paths: `crates/engine-project/src/simulation/physics/ragdoll/` (`build.rs` joint limit softness and solver settings, `api.rs` and `component.rs` only where joint setup needs it), `crates/engine-project/tests/physics_ragdoll.rs` (the spine bound assertion), `docs/physics-ragdoll.md` (the documented bound)\n**Objective:** fix the product fault behind the limp-ragdoll test: under load at rest the\n  spine twist limit (±0.3 rad) is violated by 0.17 and 0.63 rad across the fixed pose\n  set in `physics_ragdoll.rs`. Make the limit hold within a documented bound.\n**Checklist:** \n  - [ ] measure spine twist and swing in rapier's convention for every pose in the fixed\n    set;\n  - [ ] choose one option and implement it: stiffer joint-limit softness for ragdoll\n    joints in `ragdoll/build.rs`, more solver iterations for ragdolls, or a cone/twist\n    limit formulation;\n  - [ ] document the bound and the chosen option in `docs/physics-ragdoll.md`.\n**Aliases:** none\n**Edge notes:** `std-sim-physics` supplies the procedure. The ragdoll code lives at\n  `crates/engine-project/src/simulation/physics/ragdoll/` before the split; if\n  `std-project-split-sim-size-3` merges first, these paths move with it, and the\n  implementer follows them instead of editing both locations.\n**Outcome:** pending.\n**Handoff notes:** do not disable FMA or add `-fma` for the physics crates: that only\n  reselects a lucky sample (see `simd-baseline` Handoff). The test-side measurement fix\n  is merged as `test-ragdoll-limit-measure` (PR #51). Evidence: the debugger result\n  `simd-baseline/ragdoll-debug` (2026-12-21, not committed).\n**Edge changes 2026-12-22:** Added edge `std-project-split-sim-size-3`: ragdoll files move to engine-project-sim and ragdoll/mod.rs is split first",
   "paths": [
-    "api.rs",
-    "build.rs",
-    "component.rs",
     "crates/engine-project/src/simulation/physics/ragdoll/",
+    "crates/engine-project/src/simulation/physics/ragdoll/api.rs",
+    "crates/engine-project/src/simulation/physics/ragdoll/build.rs",
+    "crates/engine-project/src/simulation/physics/ragdoll/component.rs",
     "crates/engine-project/tests/physics_ragdoll.rs",
     "docs/physics-ragdoll.md"
   ],

@@ -25,10 +25,10 @@
   "notes": "Owned paths: `crates/engine-render-pipeline/src/particles/`, the project crate's `particles.rs` and `runtime/render3d.rs`, `crates/engine-desktop/src/renderer/particles.rs`, `docs/rendering-particles.md`\n**Objective:** simulation and draw plumbing: GPU alive-count indirect draw, sorting, and\n  floating-origin translation of live pools ([particles](../../rendering-particles.md)).\n  About 900 lines.\n**Checklist:** \n  - [ ] alive-count indirect draw;\n  - [ ] sorting;\n  - [ ] floating-origin translation of live pools.\n**Aliases:** `render-effects-followups`\n**Edge notes:** the same upstream edges as the other effect chain roots (see\n  `fx-atmosphere-luts`).\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: needs only its own project files refactored: particles.rs (core, CB) and runtime/render3d.rs (runtime lints) Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of render-pipelining-thread Dropped edge `std-render-shaders`: transitively redundant: std-render-shaders is an ancestor of render-pipelining-thread Added edge `video-sprite-streams`: both edit project extraction in runtime/render3d.rs (extract_scene_sprites, render3d.rs:71)",
   "paths": [
     "crates/engine-desktop/src/renderer/particles.rs",
+    "crates/engine-project-core/src/particles.rs",
+    "crates/engine-project/src/runtime/render3d.rs",
     "crates/engine-render-pipeline/src/particles/",
-    "docs/rendering-particles.md",
-    "particles.rs",
-    "runtime/render3d.rs"
+    "docs/rendering-particles.md"
   ],
   "prs": [],
   "repos": [],

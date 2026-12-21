@@ -24,11 +24,11 @@
   "paths": [
     "crates/engine-desktop/src/renderer/atmosphere.rs",
     "crates/engine-render-pipeline/src/atmosphere/",
-    "docs/rendering-atmosphere.md",
-    "src/builtin/mesh.rs",
-    "src/lighting.rs",
-    "src/lights.rs",
-    "src/wgsl/lighting.wgsl"
+    "crates/engine-render-pipeline/src/builtin/mesh/",
+    "crates/engine-render-pipeline/src/lighting/",
+    "crates/engine-render-pipeline/src/lights.rs",
+    "crates/engine-render-pipeline/src/wgsl/lighting.wgsl",
+    "docs/rendering-atmosphere.md"
   ],
   "prs": [],
   "repos": [],

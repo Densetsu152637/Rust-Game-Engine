@@ -13,7 +13,7 @@
     {
       "done": true,
       "origin": "acoustics-sweep",
-      "text": "render A's click metric is at most 2x render B's. `cargo clippy -p engine-acoustics --all-targets --locked -- -D warnings`. The measured notch table (position, dt, predicted and measured notch frequencies, expected and measured depth) goes into [acoustics](../acoustics.md)"
+      "text": "render A's click metric is at most 2x render B's. `cargo clippy -p engine-acoustics --all-targets --locked -- -D warnings`. The measured notch table (position, dt, predicted and measured notch frequencies, expected and measured depth) goes into [acoustics](../../acoustics.md)"
     }
   ],
   "aliases": [],

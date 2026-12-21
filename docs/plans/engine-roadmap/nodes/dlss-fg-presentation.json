@@ -30,10 +30,10 @@
   "notes": "Owned paths: `crates/engine-dlss/` (frame-generation lifetime), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/pacing.rs`, `docs/dlss.md`\n**Objective:** the presentation items from \"Remaining for renderer integration\" in\n  [DLSS](../../dlss.md): presentation pacing beyond the sleep/vsync baseline on the present\n  thread decided by `render-pipelining-thread` (or swapchain timing), an asynchronous\n  lifetime replacing the per-frame wait, VSync and frame-rate-limit interaction, and\n  latency reduction (Reflex). About 1,200 lines.\n**Checklist:** \n  - [ ] pacing on the present thread;\n  - [ ] asynchronous frame-generation lifetime;\n  - [ ] VSync and frame-limit interaction;\n  - [ ] Reflex.\n**Aliases:** `dlss-completion`\n**Edge notes:** `render-pipelining-thread` (same desktop `dlss.rs`, `pacing.rs` and present\n  thread; reaches `std-desktop-lints`); `std-dlss` owns `engine-dlss`; `render-round2`\n  (done) supplied the temporal and HDR seams.\n**Outcome:** pending.\n**Handoff notes:** none.",
   "paths": [
     "crates/engine-desktop/src/dlss.rs",
+    "crates/engine-desktop/src/pacing.rs",
+    "crates/engine-desktop/src/renderer/framegen.rs",
     "crates/engine-dlss/",
-    "docs/dlss.md",
-    "src/pacing.rs",
-    "src/renderer/framegen.rs"
+    "docs/dlss.md"
   ],
   "prs": [],
   "repos": [],

@@ -38,14 +38,14 @@
   "notes": "Owned paths: document halves of `crates/engine-project/src/{world,simulation,networking}/` and `crates/engine-project/src/acoustics.rs`; callers in `crates/engine-project/src/schema/project.rs`, `src/catalog.rs`, `src/graphs.rs`, `src/document.rs`; `scripts/ci/check-project-layers.sh`\n**Objective:** phase 1 (seams, inside `engine-project`) of the [project split\n  decision](../../decisions/engine-project-split.md): world, simulation and networking\n  document halves. Estimated about 1,400 counted lines (decision appendix).\n**Checklist:** \n  - [ ] make the document halves of `world`, `simulation`, `networking` and `acoustics`\n    import only core-layer modules; update their callers; delete the matching layer-script\n    known violations;\n**Aliases:** `std-project-split`\n**Edge notes:** serial with the other seams nodes (each edits the layer script and shared\n  callers such as `document.rs` and `schema/`).\n**Outcome:** pending.\n**Handoff notes:** none.",
   "paths": [
     "crates/engine-project/src/acoustics.rs",
+    "crates/engine-project/src/catalog.rs",
+    "crates/engine-project/src/document.rs",
+    "crates/engine-project/src/graphs.rs",
     "crates/engine-project/src/networking/",
     "crates/engine-project/src/schema/project.rs",
     "crates/engine-project/src/simulation/",
     "crates/engine-project/src/world/",
-    "scripts/ci/check-project-layers.sh",
-    "src/catalog.rs",
-    "src/document.rs",
-    "src/graphs.rs"
+    "scripts/ci/check-project-layers.sh"
   ],
   "prs": [],
   "repos": [],

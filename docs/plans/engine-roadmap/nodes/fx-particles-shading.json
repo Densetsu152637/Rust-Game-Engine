@@ -23,9 +23,9 @@
   "notes": "Owned paths: `crates/engine-render-pipeline/src/particles/`, the project crate's `particles.rs` (texture and lighting authoring), `crates/engine-desktop/src/renderer/particles.rs`, `docs/rendering-particles.md`\n**Objective:** scene-depth collisions, soft particles, textures, lighting. About 1,100\n  lines.\n**Checklist:** \n  - [ ] scene-depth collisions;\n  - [ ] soft particles;\n  - [ ] textures and lighting (project authoring).\n**Aliases:** `render-effects-followups`\n**Edge notes:** the same particles module, building on the sorted indirect path from\n  `fx-particles-gpu-pools`.\n**Outcome:** pending.\n**Handoff notes:** none.",
   "paths": [
     "crates/engine-desktop/src/renderer/particles.rs",
+    "crates/engine-project-core/src/particles.rs",
     "crates/engine-render-pipeline/src/particles/",
-    "docs/rendering-particles.md",
-    "particles.rs"
+    "docs/rendering-particles.md"
   ],
   "prs": [],
   "repos": [],

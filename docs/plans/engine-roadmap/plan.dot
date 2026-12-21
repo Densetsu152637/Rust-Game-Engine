@@ -32,7 +32,7 @@ digraph plan {
   "packaging-release" [label="packaging-release\ndone"];
   "parity-wave" [label="parity-wave\ndone"];
   "pending-gate" [label="pending-gate\ndone"];
-  "plan-data-migration" [label="plan-data-migration\npending"];
+  "plan-data-migration" [label="plan-data-migration\nin progress"];
   "plan-node-per-pr" [label="plan-node-per-pr\ndone"];
   "plan-roadmap-sync-1" [label="plan-roadmap-sync-1\ndone"];
   "plan-roadmap-sync-2" [label="plan-roadmap-sync-2\ndone"];
@@ -316,6 +316,7 @@ digraph plan {
   "std-project-split-ui-lints" -> "std-project-split-project-lints";
   "std-project-split-world-lints" -> "std-project-split-project-lints";
   "std-project-split-seams-docs-ui" -> "std-project-split-project-size";
+  "std-project-split-core" -> "std-project-split-runtime-lints";
   "std-project-split-project-size" -> "std-project-split-runtime-lints";
   "std-project-split-seams-docs-world" -> "std-project-split-seams-docs-ui";
   "std-project-split-seams-kernel" -> "std-project-split-seams-docs-world";

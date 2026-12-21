@@ -92,5 +92,5 @@
   "securityReason": "",
   "size": "few-medium",
   "status": "pending",
-  "title": "extract engine-project-net and run the phase-2 gate"
+  "title": "extract engine-project-ui and engine-project-net, then run the phase-2 gate"
 }

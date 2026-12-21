@@ -40,9 +40,9 @@
   "kind": "pr",
   "notes": "Owned paths: `crates/engine-render-pipeline/` (docs, panics, `src/lib.rs` deny marker, remaining oversize files such as `atmosphere/`)\n**Objective:** procedure steps 2, 3 and 6 for `engine-render-pipeline` (docs over 22k\n  lines, `unwrap`/`expect`, deny marker) plus step 5 for the remaining oversize files\n  (`atmosphere/` and others). Final node of the render-pipeline chain.\n**Checklist:** \n  - [ ] docs with `# Errors`/`# Panics`;\n  - [ ] remove or justify `unwrap`/`expect`;\n  - [ ] split the remaining oversize files;\n  - [ ] crate-root deny marker.\n**Aliases:** `std-render`\n**Edge notes:** `clippy::too_many_lines` needs the frame and pass splits merged first\n  (`std-render-pipeline-frame-moves`, which follows `std-render-pipeline-frame`,\n  `std-render-pipeline-passes` and `std-render-pipeline-passes-lighting`).\n  `std-render-shaders` writes `src/shader.rs` and inline WGSL in `src/particles/`, files\n  this node owns, so it follows that node too; outside dependents of this node therefore\n  also wait for the WGSL deduplication.\n**Outcome:** pending.\n**Handoff notes:** outside dependents that need \"the render pipeline refactored\" point\n  here.",
   "paths": [
-    "atmosphere/",
     "crates/engine-render-pipeline/",
-    "src/lib.rs"
+    "crates/engine-render-pipeline/src/atmosphere/",
+    "crates/engine-render-pipeline/src/lib.rs"
   ],
   "prs": [],
   "repos": [],

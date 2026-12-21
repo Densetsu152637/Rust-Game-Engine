@@ -136,7 +136,7 @@ Each goal is true or false; the named check decides it.
   validation record, not a plan.
 - [Acoustics](../acoustics.md) and its [design record](../spatial-audio-design.md);
   [DLSS](../dlss.md); [rendering architecture](../rendering-architecture.md);
-  [threading](../threading.md) (once `thread-affinity` merges).
+  [threading](../threading.md).
 - [Coding standards](../coding-standards.md): wins on coding rules; this plan wins on
   scheduling, ownership and acceptance checks. Its per-crate procedure section is
   written only by node `std-foundations-core`, from the text below.
@@ -211,7 +211,7 @@ coarse node IDs.
 - `std-simulation`: Old node `std-simulation` (batch 3c); all 17 crates covered; parallel except each `-size` node before its crate's lints node.
 - `std-audio`: Old node `std-audio` (batch 3d).
 - `std-network-platform`: Old node `std-network-platform` (batch 3e); all 14 crates covered.
-- `std-project-split`: Old placeholder node `std-project-split` (audit batch 2, F2c), refined 2026-12-21 from the appendix of [the decision record](../decisions/engine-project-split.md): phase 1 seams (seams-paths -> seams-kernel -> seams-docs-world -> seams-docs-ui), phase 2 extraction chain (core -> ui -> net -> sim -> world -> logic, serial; the phase-2 gate runs in net), phase 3 per-crate size and lints nodes. About 41,500 counted lines in 38 nodes. Dependents that need the whole split point at `std-project-split-project-lints`.
+- `std-project-split`: Old placeholder node `std-project-split` (audit batch 2, F2c), refined 2026-12-21 from the appendix of [the decision record](../decisions/engine-project-split.md): phase 1 seams (seams-paths -> seams-kernel -> seams-docs-world -> seams-docs-ui), phase 2 extraction chain (core -> net, which also extracts ui -> sim -> logic, which also extracts world; serial; the phase-2 gate runs in net), phase 3 per-crate size and lints nodes. About 41,500 counted lines. Nodes outside the group depend on the earliest split node that supplies what they use.
 - `std-perf`: Old node `std-perf` (audit batch 4).
 - `render-pipelining`: User priority (2026-12-20). Baseline and core-split run in parallel; thread joins them. See [the group intro](#render-pipelining-group-intro).
 - `dlss-completion`: Old coarse node `dlss-completion`: a serial chain on `engine-dlss` and the desktop DLSS paths. Ray Reconstruction is the unrefined node `dlss-ray-reconstruction`. Every RTX 5080 result is a local run with the user present.

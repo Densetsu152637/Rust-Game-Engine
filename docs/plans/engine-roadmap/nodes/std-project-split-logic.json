@@ -80,8 +80,7 @@
     "crates/engine-project/Cargo.toml",
     "crates/engine-project/src/lib.rs",
     "crates/engine-project/src/world/",
-    "scripts/ci/check-project-layers.sh",
-    "water.rs"
+    "scripts/ci/check-project-layers.sh"
   ],
   "prs": [],
   "repos": [],
@@ -89,5 +88,5 @@
   "securityReason": "",
   "size": "large",
   "status": "pending",
-  "title": "extract engine-project-logic"
+  "title": "extract engine-project-world, then engine-project-logic"
 }

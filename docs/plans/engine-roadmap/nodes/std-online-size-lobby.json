@@ -23,7 +23,7 @@
   "notes": "Owned paths: `crates/engine-online/src/lobby.rs`, `src/matchmaking.rs` and their new submodules\n**Objective:** procedure step 5 for `crates/engine-online/src/lobby.rs` (1,707 lines)\n  and `src/matchmaking.rs` (833): files under 800 lines, functions under 100. Estimate\n  (see [size counting](../engine-roadmap.md#assumptions)): about 1,240 moved lines, about 2,500 counted,\n  mostly moves.\n**Checklist:** \n  - [ ] split `lobby.rs` and `matchmaking.rs` and their functions over 100 lines.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-foundations-core` supplies the procedure. Disjoint files from\n  `std-online-size-token` (parallel).\n**Outcome:** pending.\n**Handoff notes:** behaviour-neutral.",
   "paths": [
     "crates/engine-online/src/lobby.rs",
-    "src/matchmaking.rs"
+    "crates/engine-online/src/matchmaking.rs"
   ],
   "prs": [],
   "repos": [],

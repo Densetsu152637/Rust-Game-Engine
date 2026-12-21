@@ -27,9 +27,7 @@
   "kind": "pr",
   "notes": "Owned paths: `crates/engine-desktop/src/renderer/mod.rs` (first part and the `super_resolve` options struct) and its new submodules; not `renderer/rt.rs` or `renderer/sprite.rs`\n**Objective:** first of two size PRs for `crates/engine-desktop/src/renderer/mod.rs`\n  (2,648 lines, of which about 435 are the test module): procedure steps 4-5 for the\n  temporal, upscale and super-resolution path (`render_temporal` through `super_resolve`)\n  and the frame-generation path (`render_generated` through `capture_generated_frames`),\n  moved into new submodules; `super_resolve` (178 lines) and `generate_with_stage` (292)\n  split under 100 lines; the `super_resolve` parameters become an options struct.\n  Estimate (see [size counting](../engine-roadmap.md#assumptions)): about 900 moved lines (1,800 counted)\n  plus about 300 rewritten, about 2,100 counted, mostly moves.\n**Checklist:** \n  - [ ] move the temporal/upscale/super-resolution and frame-generation paths into new\n    `renderer/` submodules;\n  - [ ] split `super_resolve` and `generate_with_stage` under 100 lines;\n  - [ ] `super_resolve` options struct.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** consumes the error enums from `std-desktop-errors`; parallel with\n  `std-desktop-rt-runner-split` and `std-desktop-runner-split` (disjoint files: this\n  node never edits `renderer/rt.rs` or `renderer/sprite.rs`, and their `mod rt;` and\n  `mod sprite;` lines in `mod.rs` stay unchanged when those files become directories).\n**Outcome:** pending.\n**Handoff notes:** `std-desktop-renderer-split-moves` brings `mod.rs` itself under 800\n  lines.",
   "paths": [
-    "crates/engine-desktop/src/renderer/mod.rs",
-    "renderer/rt.rs",
-    "renderer/sprite.rs"
+    "crates/engine-desktop/src/renderer/mod.rs"
   ],
   "prs": [],
   "repos": [],

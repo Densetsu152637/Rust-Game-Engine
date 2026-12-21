@@ -34,13 +34,14 @@
   "aliases": [],
   "blockedReason": "",
   "depends": [
+    "std-project-split-core",
     "std-project-split-project-size"
   ],
   "group": "std-project-split",
   "id": "std-project-split-runtime-lints",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** standards procedure steps 2-4 for `crates/engine-project/src/runtime/` and `src/video.rs`, split out of `std-project-split-project-lints` on 2026-12-22 so features that edit only these files need not wait for the other crates' lints or the test regrouping. Estimated about 600 counted lines.\n**Edge notes:** `std-project-split-project-size` writes `runtime/render3d.rs` first. The step-6 crate marker and the test-binary grouping stay with `std-project-split-project-lints`; checks naming them apply there.",
+  "notes": "**Objective:** standards procedure steps 2-4 for `crates/engine-project/src/runtime/` and `src/video.rs`, split out of `std-project-split-project-lints` on 2026-12-22 so features that edit only these files need not wait for the other crates' lints or the test regrouping. Estimated about 600 counted lines.\n**Edge notes:** `std-project-split-project-size` writes `runtime/render3d.rs` first. The step-6 crate marker and the test-binary grouping stay with `std-project-split-project-lints`; checks naming them apply there.\nAfter `std-project-split-core`, which moves the kernel files (`resources`, `spawn`, `frame`, `script_registry`) out of `runtime/`; `std-project-split-core-lints-b` documents those.",
   "paths": [
     "crates/engine-project/src/runtime/",
     "crates/engine-project/src/video.rs"
