@@ -175,7 +175,7 @@ Open gates: none.
 | fx-atmosphere-integration | atmosphere in lighting, IBL and transparency | pr | few-medium | pending | fx-atmosphere-luts |  |  |
 | fx-atmosphere-luts | atmosphere LUTs and sunlight reddening | pr | large | pending | render-pipelining-thread, render-round2, std-perf-render |  |  |
 | fx-clouds-lighting | cloud curvature, shadows and sun transmittance | pr | large | pending | fx-atmosphere-integration |  |  |
-| fx-clouds-temporal-weather | reprojected clouds, weather and noise | pr | large | pending | fx-clouds-lighting, std-project-split-core-lints-b |  |  |
+| fx-clouds-temporal-weather | reprojected clouds, weather and noise | pr | large | pending | fx-clouds-lighting, fx-fog-volumes-transparency, std-project-split-core-lints-b |  |  |
 | fx-decals-material-response | decal normal and roughness response | pr | large | pending | fx-fog-volumes-transparency, render-round2 |  |  |
 | fx-fog-froxel | froxel fog with shadowed in-scatter | pr | large | pending | render-pipelining-thread, render-round2, std-perf-render |  |  |
 | fx-fog-volumes-transparency | fog volumes and fogged transparency | pr | few-medium | pending | fx-atmosphere-integration, fx-fog-froxel, fx-particles-gpu-pools, std-render-world |  |  |
@@ -461,6 +461,7 @@ graph TD
   n75 --> n18
   n17 --> n19
   n19 --> n20
+  n23 --> n20
   n78 --> n20
   n23 --> n21
   n42 --> n21
@@ -1356,10 +1357,10 @@ Acceptance:
 - Size: large
 - Status: pending
 - Security: no
-- Depends on: `fx-clouds-lighting`, `std-project-split-core-lints-b`
+- Depends on: `fx-clouds-lighting`, `fx-fog-volumes-transparency`, `std-project-split-core-lints-b`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/renderer/clouds.rs`, `crates/engine-render-pipeline/src/clouds/`, `docs/rendering-clouds.md`
+- Paths: `crates/engine-desktop/src/renderer/clouds.rs`, `crates/engine-project-core/src/rendering3d.rs`, `crates/engine-render-pipeline/src/clouds/`, `docs/rendering-clouds.md`
 - PRs: none
 - Issues: none
 
@@ -2607,7 +2608,7 @@ Acceptance:
 - Depends on: `std-desktop-errors`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-desktop/src/accessibility.rs`, `crates/engine-desktop/src/runner.rs`, `crates/engine-desktop/src/runner/`
+- Paths: `crates/engine-desktop/src/accessibility.rs`, `crates/engine-desktop/src/accessibility/`, `crates/engine-desktop/src/runner.rs`, `crates/engine-desktop/src/runner/`
 - PRs: none
 - Issues: none
 
@@ -2708,7 +2709,7 @@ Acceptance:
 - Depends on: `platform-closeout`, `render-pipelining-thread`, `std-assets-streaming`, `std-audio-acoustics-gpu`, `std-audio-core`, `std-audio-voice-video`, `std-dlss`, `std-foundations-core`, `std-foundations-graph`, `std-foundations-leaves`, `std-locale-text`, `std-mcp-lints`, `std-net-nat-voice`, `std-net-replication`, `std-online`, `std-render-base`, `std-render-post-hiz`, `std-render-rt`, `std-render-ui-physics`, `std-render-world`, `std-sim-ai`, `std-sim-animation-sequencer`, `std-sim-fluids-destruction`, `std-sim-gameplay`, `std-sim-lod-ml`, `std-sim-navigation`, `std-sim-physics`, `std-sim-procedural`, `std-sim-script`, `std-sim-terrain`, `std-steam`, `std-tooling`, `std-xr`
 - Aliases: none
 - Repos: none
-- Paths: `.github/workflows/ci.yml`, `Cargo.toml`, `crates/engine-core/`, `crates/engine/src/lib.rs`, `docs/README.md`, `docs/architecture.md`, `docs/profiling.md`, `docs/using-the-engine.md`, `examples/`, `scripts/ci/check-typed-result.sh`, `templates/game/`
+- Paths: `.github/workflows/ci.yml`, `Cargo.toml`, `README.md`, `crates/engine-core/`, `crates/engine/src/lib.rs`, `docs/architecture.md`, `docs/profiling.md`, `docs/using-the-engine.md`, `examples/`, `scripts/ci/check-typed-result.sh`, `templates/game/`
 - PRs: none
 - Issues: none
 
@@ -3943,7 +3944,7 @@ Acceptance:
 - Depends on: `std-project-split-core-lints-b`, `std-project-split-logic-lints`, `std-project-split-net-std`, `std-project-split-runtime-lints`, `std-project-split-sim-lints`, `std-project-split-ui-lints`, `std-project-split-world-lints`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-project/src/`, `crates/engine-project/tests/`, `crates/engine-project/tests/<area>/main.rs`
+- Paths: `crates/engine-project/src/acoustics.rs`, `crates/engine-project/src/acoustics/`, `crates/engine-project/src/audio.rs`, `crates/engine-project/src/document.rs`, `crates/engine-project/src/host_service.rs`, `crates/engine-project/src/lib.rs`, `crates/engine-project/src/ml.rs`, `crates/engine-project/src/simulation/`, `crates/engine-project/src/world/`, `crates/engine-project/src/world_text.rs`, `crates/engine-project/src/xr.rs`, `crates/engine-project/tests/`
 - PRs: none
 - Issues: none
 

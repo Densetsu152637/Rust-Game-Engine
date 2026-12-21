@@ -175,6 +175,7 @@ digraph plan {
   "std-perf-render" -> "fx-atmosphere-luts";
   "fx-atmosphere-integration" -> "fx-clouds-lighting";
   "fx-clouds-lighting" -> "fx-clouds-temporal-weather";
+  "fx-fog-volumes-transparency" -> "fx-clouds-temporal-weather";
   "std-project-split-core-lints-b" -> "fx-clouds-temporal-weather";
   "fx-fog-volumes-transparency" -> "fx-decals-material-response";
   "render-round2" -> "fx-decals-material-response";

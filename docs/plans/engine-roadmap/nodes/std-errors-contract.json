@@ -96,9 +96,9 @@
   "paths": [
     ".github/workflows/ci.yml",
     "Cargo.toml",
+    "README.md",
     "crates/engine-core/",
     "crates/engine/src/lib.rs",
-    "docs/README.md",
     "docs/architecture.md",
     "docs/profiling.md",
     "docs/using-the-engine.md",

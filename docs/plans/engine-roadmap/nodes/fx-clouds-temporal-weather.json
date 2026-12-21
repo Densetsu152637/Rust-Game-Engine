@@ -15,6 +15,7 @@
   "blockedReason": "",
   "depends": [
     "fx-clouds-lighting",
+    "fx-fog-volumes-transparency",
     "std-project-split-core-lints-b"
   ],
   "group": "render-effects-followups",
@@ -24,6 +25,7 @@
   "notes": "Owned paths: `crates/engine-render-pipeline/src/clouds/`, the project crate's weather authoring, `crates/engine-desktop/src/renderer/clouds.rs`, `docs/rendering-clouds.md`\n**Objective:** reduced-resolution march with temporal reprojection; weather; curl/erosion\n  noise; correct interaction with transparent geometry (neither covered nor hidden\n  wrongly). About 1,200 lines.\n**Checklist:** \n  - [ ] reduced-resolution march and reprojection;\n  - [ ] weather authoring in the project crate;\n  - [ ] curl/erosion noise;\n  - [ ] transparency ordering.\n**Aliases:** `render-effects-followups`\n**Edge notes:** the same clouds module as `fx-clouds-lighting`.\n**Outcome:** pending.\n**Handoff notes:** if the transparency fix must edit the transparent pass itself, add an\n  edge to `fx-fog-volumes-transparency` (same path) before starting.\n**Edge changes 2026-12-22:** Added edge `std-project-split-core-lints-b`: adds an authored component/authoring in the project core crate; was ordered only through the dropped chain-root edge",
   "paths": [
     "crates/engine-desktop/src/renderer/clouds.rs",
+    "crates/engine-project-core/src/rendering3d.rs",
     "crates/engine-render-pipeline/src/clouds/",
     "docs/rendering-clouds.md"
   ],

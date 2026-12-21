@@ -23,6 +23,7 @@
   "notes": "Owned paths: `crates/engine-desktop/src/runner.rs`, `src/accessibility.rs`, any other file or function over the limits in `crates/engine-desktop/src/` outside `renderer/`, and their new submodules\n**Objective:** procedure step 5 for `crates/engine-desktop/src/runner.rs` (953 lines),\n  `src/accessibility.rs` (864) and any other file or function over the limits in\n  `crates/engine-desktop/src/` outside `renderer/`. About 520 moved lines plus function\n  splits, about 1,200 counted.\n**Checklist:** \n  - [ ] split `runner.rs` and `accessibility.rs` under 800 lines;\n  - [ ] functions under 100 lines outside `renderer/`.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** consumes the error enums from `std-desktop-errors` (which edits the\n  boundary conversions in `runner.rs` first).\n**Outcome:** pending.\n**Handoff notes:** `render-pipelining-baseline` and `render-pipelining-thread` rewrite\n  `runner.rs` afterwards; keep the split behaviour-neutral.",
   "paths": [
     "crates/engine-desktop/src/accessibility.rs",
+    "crates/engine-desktop/src/accessibility/",
     "crates/engine-desktop/src/runner.rs",
     "crates/engine-desktop/src/runner/"
   ],
