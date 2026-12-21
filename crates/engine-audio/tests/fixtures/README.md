@@ -1,7 +1,7 @@
 # Synthetic compressed-audio fixtures
 
 These files contain a generated 440 Hz mono sine, not recorded media. They are
-project-owned test data under the crate's MIT license. FFmpeg/FFprobe 7.0.2 were
+project-owned test data under the crate's license (see the root LICENSE). FFmpeg/FFprobe 7.0.2 were
 used once to generate them; running Rust tests requires neither executable.
 No local machine paths are part of the fixture contract.
 
