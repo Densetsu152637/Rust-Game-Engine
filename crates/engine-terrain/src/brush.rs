@@ -55,7 +55,7 @@ impl Brush {
             .iter()
             .all(|v| v.is_finite() && v.abs() <= 1.0e7)
         {
-            return bad("brush centre must be finite");
+            return bad("brush centre must be finite and within 1e7");
         }
         if !(self.radius.is_finite() && self.radius > 0.0 && self.radius <= MAX_RADIUS) {
             return bad("brush radius must be within (0, 100000]");
@@ -428,6 +428,13 @@ mod tests {
 
     fn field() -> Heightfield {
         Heightfield::new(33, 33, 1.0).unwrap()
+    }
+
+    #[test]
+    fn a_centre_beyond_1e7_is_rejected() {
+        let err = Brush::new([2.0e7, 0.0], 4.0).validate().unwrap_err();
+        assert_eq!(err.code, "terrain.brush.invalid");
+        assert_eq!(err.message, "brush centre must be finite and within 1e7");
     }
 
     #[test]
