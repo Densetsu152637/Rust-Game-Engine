@@ -227,7 +227,18 @@ dimension-specific names (`Position`, `Orientation`, `BodyDesc`, `Shape`, `vecto
    `drain_*` method.
 
 The crate allows `clippy::duplicate_mod` because sharing one source between the two
-dimension modules is deliberate.
+dimension modules is deliberate. A feature too large for one file keeps its descriptors,
+step logic and `World` API in sibling files under `src/features/<feature>/`, included with
+`#[path]` from the feature file (`features/vehicle/{desc,step}.rs`,
+`features/character/step.rs`).
+
+Fallible calls return `engine_physics::Result<T>` with the `#[non_exhaustive]`
+`engine_physics::Error` enum: `Invalid`, `NotFound`, `AlreadyExists`, `CapacityExceeded`,
+`WrongBodyKind` and `Unsupported`, each carrying a short static description that
+`Display` prints unchanged (so script error text such as `invalid body` is stable).
+`engine-xpbd` has its own `Error` with `Invalid`, `AlreadyExists`, `CapacityExceeded` and
+`Diverged`. Both crates are under the per-crate standards lints of
+`docs/coding-standards.md`.
 
 ### engine-project (`crates/engine-project/src/simulation/physics/`)
 

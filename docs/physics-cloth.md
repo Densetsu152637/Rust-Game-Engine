@@ -3,7 +3,7 @@
 `crates/engine-xpbd` simulates triangle-mesh cloth and tetrahedral soft bodies with
 extended position-based dynamics. This page covers the shared world, the collider proxies
 and rigid-body coupling, and cloth. Soft bodies are described in
-[Soft bodies](physics-softbody.md). The crate is ECS-free and depends only on `glam`; the
+[Soft bodies](physics-softbody.md). The crate is ECS-free and depends only on `glam` (plus `thiserror` for its error type); the
 crate [README](../crates/engine-xpbd/README.md) has a short example.
 
 Units are meters, seconds and kilograms. The crate is a CPU reference implementation with a

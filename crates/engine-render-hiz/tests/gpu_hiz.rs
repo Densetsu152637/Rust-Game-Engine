@@ -1,7 +1,8 @@
 //! Real-adapter readback tests. Run with --ignored --test-threads=1.
-use anyhow::{Context, Result, ensure};
 use engine_render_hiz::*;
 use engine_render_wgpu::{GpuContext, WgpuOptions};
+
+type Result<T, E = Box<dyn std::error::Error + Send + Sync>> = std::result::Result<T, E>;
 
 fn gpu() -> Result<GpuContext> {
     let gpu = GpuContext::headless_with_options(&WgpuOptions::default())?;
@@ -176,10 +177,10 @@ fn read_buffer(gpu: &GpuContext, source: &wgpu::Buffer, bytes: u64) -> Result<Ve
         let _ = send.send(result);
     });
     gpu.wait_idle()?;
-    receive.recv().context("readback callback absent")??;
+    receive.recv().map_err(|_| "readback callback absent")??;
     let mapped = slice
         .get_mapped_range()
-        .map_err(|e| anyhow::anyhow!("readback mapping: {e:?}"))?;
+        .map_err(|e| format!("readback mapping: {e:?}"))?;
     let values = mapped.to_vec();
     drop(mapped);
     readback.unmap();
@@ -231,10 +232,10 @@ fn read_mip(
         let _ = send.send(result);
     });
     gpu.wait_idle()?;
-    receive.recv().context("mip callback absent")??;
+    receive.recv().map_err(|_| "mip callback absent")??;
     let mapped = slice
         .get_mapped_range()
-        .map_err(|e| anyhow::anyhow!("mip mapping: {e:?}"))?;
+        .map_err(|e| format!("mip mapping: {e:?}"))?;
     let mut values = Vec::with_capacity(size[0] as usize * size[1] as usize);
     for y in 0..size[1] as usize {
         for x in 0..size[0] as usize {
@@ -342,7 +343,7 @@ fn all_mips_queries_resize_and_independent_views() -> Result<()> {
         let mut values: Vec<f32> = (0..size[0] * size[1])
             .map(|i| (i * 37 % 97) as f32 / 100.0)
             .collect();
-        *values.last_mut().context("empty depth")? = 0.8;
+        *values.last_mut().ok_or("empty depth")? = 0.8;
         run_case(&gpu, &kernel, &view, &values, &queries(size))?;
         values.fill(1.0); // a fresh frame must fully replace all old mip contents
         run_case(&gpu, &kernel, &view, &values, &queries(size))?;
@@ -354,12 +355,18 @@ fn all_mips_queries_resize_and_independent_views() -> Result<()> {
     let second = kernel.create_view(&gpu, [3, 5], 4096)?;
     run_case(&gpu, &kernel, &first, &[0.1; 15], &queries([3, 5]))?;
     run_case(&gpu, &kernel, &second, &[0.9; 15], &queries([3, 5]))?;
-    ensure!(
-        kernel.create_view(&gpu, [0, 1], 1).is_err(),
+    assert!(
+        matches!(
+            kernel.create_view(&gpu, [0, 1], 1),
+            Err(HiZError::InvalidSize([0, 1]))
+        ),
         "invalid size accepted"
     );
-    ensure!(
-        kernel.create_view(&gpu, [1, 1], MAX_QUERIES + 1).is_err(),
+    assert!(
+        matches!(
+            kernel.create_view(&gpu, [1, 1], MAX_QUERIES + 1),
+            Err(HiZError::CapacityTooLarge(_))
+        ),
         "excess capacity accepted"
     );
     Ok(())
@@ -373,28 +380,25 @@ fn input_contract_rejects_wrong_depth_and_viewport() -> Result<()> {
     let view = kernel.create_view(&gpu, [3, 5], 1)?;
     let depth = depth_texture(&gpu, [3, 5], &[1.0; 15]);
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
-    assert!(
-        kernel
-            .encode(&gpu, &mut encoder, &view, &depth, [1, 0, 3, 5], &[])
-            .is_err()
-    );
-    assert!(
-        kernel
-            .encode(&gpu, &mut encoder, &view, &depth, [0, 0, 2, 5], &[])
-            .is_err()
-    );
-    assert!(
-        kernel
-            .encode(
-                &gpu,
-                &mut encoder,
-                &view,
-                &depth,
-                [0, 0, 3, 5],
-                &[VisibilityQuery::new([0, 0, 1, 1], 0.5, false); 2]
-            )
-            .is_err()
-    );
+    assert!(matches!(
+        kernel.encode(&gpu, &mut encoder, &view, &depth, [1, 0, 3, 5], &[]),
+        Err(HiZError::InvalidSource(_))
+    ));
+    assert!(matches!(
+        kernel.encode(&gpu, &mut encoder, &view, &depth, [0, 0, 2, 5], &[]),
+        Err(HiZError::InvalidSource(_))
+    ));
+    assert!(matches!(
+        kernel.encode(
+            &gpu,
+            &mut encoder,
+            &view,
+            &depth,
+            [0, 0, 3, 5],
+            &[VisibilityQuery::new([0, 0, 1, 1], 0.5, false); 2]
+        ),
+        Err(HiZError::TooManyQueries { .. })
+    ));
     let wrong_format = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("hiz wrong-format input"),
         size: wgpu::Extent3d {
@@ -409,11 +413,10 @@ fn input_contract_rejects_wrong_depth_and_viewport() -> Result<()> {
         usage: wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
     });
-    assert!(
-        kernel
-            .encode(&gpu, &mut encoder, &view, &wrong_format, [0, 0, 3, 5], &[])
-            .is_err()
-    );
+    assert!(matches!(
+        kernel.encode(&gpu, &mut encoder, &view, &wrong_format, [0, 0, 3, 5], &[]),
+        Err(HiZError::InvalidSource(_))
+    ));
     let missing_usage = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some("hiz missing-usage input"),
         size: wgpu::Extent3d {
@@ -428,11 +431,10 @@ fn input_contract_rejects_wrong_depth_and_viewport() -> Result<()> {
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     });
-    assert!(
-        kernel
-            .encode(&gpu, &mut encoder, &view, &missing_usage, [0, 0, 3, 5], &[])
-            .is_err()
-    );
+    assert!(matches!(
+        kernel.encode(&gpu, &mut encoder, &view, &missing_usage, [0, 0, 3, 5], &[]),
+        Err(HiZError::InvalidSource(_))
+    ));
     Ok(())
 }
 #[test]
@@ -489,7 +491,7 @@ fn restricted_compute_workgroups_reject_before_pipeline_creation() -> Result<()>
     let gpu = GpuContext::from_device(instance, adapter, device, queue);
     let error = HiZKernel::new(&gpu)
         .err()
-        .context("restricted device accepted Hi-Z")?;
+        .ok_or("restricted device accepted Hi-Z")?;
     assert!(error.to_string().contains("workgroup"), "{error}");
     gpu.wait_idle()?; // rejected cleanly, without uncaptured validation errors
     Ok(())

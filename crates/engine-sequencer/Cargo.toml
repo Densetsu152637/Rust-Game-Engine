@@ -7,9 +7,9 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-anyhow.workspace = true
 engine-animation = { path = "../engine-animation" }
 glam.workspace = true
+thiserror.workspace = true
 serde = { version = "1", features = ["derive"] }
 
 [lints]

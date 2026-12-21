@@ -148,9 +148,10 @@ fn explicit_rig_labels_clip_counts_and_map_shape_are_validated_before_evaluation
     let target = rig(&[2., 2.]);
     let clips = BTreeMap::from([("foreign_clip".into(), clip())]);
     let missing = GraphRigs::new("target".into(), target.clone(), BTreeMap::new()).unwrap();
-    assert!(
-        GraphPlayer::with_rigs(graph.clone(), missing, clips.clone(), &BTreeMap::new()).is_err()
-    );
+    assert!(matches!(
+        GraphPlayer::with_rigs(graph.clone(), missing, clips.clone(), &BTreeMap::new()),
+        Err(Error::Missing(_))
+    ));
     let wrong = GraphRigs::new(
         "other".into(),
         target.clone(),

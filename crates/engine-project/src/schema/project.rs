@@ -365,7 +365,7 @@ impl Project {
                         &read_bounded(&file, 16 * 1024 * 1024)?,
                         None,
                     )
-                    .map_err(|e| Error::new(e.code, e.message))?;
+                    .map_err(|e| Error::new(e.code(), e.message()))?;
                 }
                 "gameplay" => {
                     crate::gameplay::load_definitions(self, &asset.id)?;

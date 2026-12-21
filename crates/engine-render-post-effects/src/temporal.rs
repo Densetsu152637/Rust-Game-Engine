@@ -17,11 +17,11 @@
 //! pipeline's own `reset_history`, `finish_scene` and `forget_view` callbacks
 //! discard, commit and release it.
 
-use anyhow::{Context, Result, ensure};
+use crate::error::{FeatureResult, PostEffectsError, Result, check_setting};
 use bytemuck::{Pod, Zeroable};
 use engine_render_pipeline::{
     FeatureContext, FeatureDescriptor, FeatureNeeds, FeatureSetup, HDR_FORMAT, PipelineFeature,
-    Stage, ViewId, names,
+    Stage, ViewData, ViewId, names,
 };
 use glam::Mat4;
 use std::collections::HashMap;
@@ -64,6 +64,7 @@ impl TemporalResolveSettings {
     /// The host's settings for a render/output ratio: the accumulation window
     /// covers one jitter period (see [`engine_render_pipeline::jitter`]), at
     /// least 16 and at most [`MAX_HISTORY_FRAMES`] frames.
+    #[must_use]
     pub fn for_sizes(render: [u32; 2], output: [u32; 2]) -> Self {
         Self {
             history_frames: engine_render_pipeline::jitter::jitter_phase_count(render, output)
@@ -72,16 +73,21 @@ impl TemporalResolveSettings {
         }
     }
 
+    /// Checks every field against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`PostEffectsError::InvalidSettings`] when `history_frames` is outside
+    /// `1..=`[`MAX_HISTORY_FRAMES`] or `filter_sharpness` outside `0.5..=12`.
     pub fn validate(&self) -> Result<()> {
-        ensure!(
+        check_setting(
             (1..=MAX_HISTORY_FRAMES).contains(&self.history_frames),
-            "temporal history frames must be 1..={MAX_HISTORY_FRAMES}"
-        );
-        ensure!(
+            || format!("temporal history frames must be 1..={MAX_HISTORY_FRAMES}"),
+        )?;
+        check_setting(
             self.filter_sharpness.is_finite() && (0.5..=12.0).contains(&self.filter_sharpness),
-            "temporal filter sharpness must be 0.5..=12"
-        );
-        Ok(())
+            || "temporal filter sharpness must be 0.5..=12".into(),
+        )
     }
 }
 
@@ -190,6 +196,19 @@ struct Store {
 }
 
 /// Cloneable host handle to the per-view settings and history of the resolve.
+///
+/// ```
+/// use engine_render_pipeline::ViewId;
+/// use engine_render_post_effects::{TemporalControls, TemporalResolveSettings};
+///
+/// let controls = TemporalControls::default();
+/// let view = ViewId(0);
+/// let settings = TemporalResolveSettings::for_sizes([960, 540], [1920, 1080]);
+/// controls.set(view, Some(settings))?;
+/// assert_eq!(controls.settings(view)?, Some(settings));
+/// assert!(!controls.status(view)?.history_valid);
+/// # Ok::<(), engine_render_post_effects::PostEffectsError>(())
+/// ```
 #[derive(Clone, Default)]
 pub struct TemporalControls(Arc<Mutex<Store>>);
 
@@ -197,13 +216,20 @@ impl TemporalControls {
     fn lock(&self) -> Result<std::sync::MutexGuard<'_, Store>> {
         self.0
             .lock()
-            .map_err(|_| anyhow::anyhow!("temporal controls lock poisoned"))
+            .map_err(|_| PostEffectsError::LockPoisoned("temporal controls"))
     }
 
     /// Declare how the view's Upscale stage is owned this frame: `Some` while
     /// the native temporal resolve runs, `None` for any other owner or mode.
     /// `None` releases the view's history textures at once, so a later
     /// re-enable starts from a fresh resolve. Invalid settings change nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`PostEffectsError::InvalidSettings`] for settings that fail
+    /// [`TemporalResolveSettings::validate`], and
+    /// [`PostEffectsError::LockPoisoned`] after a panic while the controls
+    /// were locked.
     pub fn set(&self, view: ViewId, settings: Option<TemporalResolveSettings>) -> Result<()> {
         if let Some(settings) = settings {
             settings.validate()?;
@@ -222,6 +248,12 @@ impl TemporalControls {
         Ok(())
     }
 
+    /// The view's settings, `None` while another owner runs its Upscale stage.
+    ///
+    /// # Errors
+    ///
+    /// [`PostEffectsError::LockPoisoned`] after a panic while the controls
+    /// were locked.
     pub fn settings(&self, view: ViewId) -> Result<Option<TemporalResolveSettings>> {
         Ok(self.lock()?.views.get(&view).and_then(|e| e.settings))
     }
@@ -230,6 +262,12 @@ impl TemporalControls {
     /// `Rgba16Float` bits (for example NaN `0x7e00` or infinity `0x7c00`) to
     /// show that non-finite history never reaches the output. Does nothing when
     /// the view has no committed history; errors when `pixel` is outside it.
+    ///
+    /// # Errors
+    ///
+    /// [`PostEffectsError::PixelOutOfBounds`] for a pixel outside the
+    /// committed history, and [`PostEffectsError::LockPoisoned`] after a panic
+    /// while the controls were locked.
     #[doc(hidden)]
     pub fn poison_history_pixel(
         &self,
@@ -247,10 +285,12 @@ impl TemporalControls {
         else {
             return Ok(());
         };
-        ensure!(
-            pixel[0] < history.size[0] && pixel[1] < history.size[1],
-            "poisoned pixel {pixel:?} is outside the history"
-        );
+        if pixel[0] >= history.size[0] || pixel[1] >= history.size[1] {
+            return Err(PostEffectsError::PixelOutOfBounds {
+                pixel,
+                size: history.size,
+            });
+        }
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &history.slots[history.committed].color_texture,
@@ -277,6 +317,12 @@ impl TemporalControls {
         Ok(())
     }
 
+    /// What the resolve did for the view; the default for an unknown view.
+    ///
+    /// # Errors
+    ///
+    /// [`PostEffectsError::LockPoisoned`] after a panic while the controls
+    /// were locked.
     pub fn status(&self, view: ViewId) -> Result<TemporalStatus> {
         Ok(self
             .lock()?
@@ -315,6 +361,8 @@ pub struct TemporalResolveFeature {
 }
 
 impl TemporalResolveFeature {
+    /// A resolve keeping its per-view settings and history in `controls`.
+    #[must_use]
     pub fn new(controls: TemporalControls) -> Self {
         Self {
             controls,
@@ -359,7 +407,7 @@ impl PipelineFeature for TemporalResolveFeature {
             .disabled_by_default()
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> FeatureResult {
         let device = &setup.gpu.device;
         let unfilterable = wgpu::TextureSampleType::Float { filterable: false };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -475,71 +523,35 @@ impl PipelineFeature for TemporalResolveFeature {
         }
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
-        let gpu = self.gpu.as_ref().context("temporal resolve not prepared")?;
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> FeatureResult {
+        let gpu = self
+            .gpu
+            .as_ref()
+            .ok_or(PostEffectsError::NotPrepared("temporal resolve"))?;
         let view = ctx.view;
         let device = ctx.gpu.device.clone();
         let depth = ctx.depth()?.view.clone();
         let motion = ctx
             .motion()
-            .context("the temporal resolve requires motion vectors")?
+            .ok_or(PostEffectsError::MissingMotionVectors(
+                "the temporal resolve",
+            ))?
             .view
             .clone();
         let inverse = view.clip_from_view.inverse();
         if !inverse.is_finite() {
-            return Err("the temporal resolve requires an invertible projection".into());
+            return Err(PostEffectsError::InvalidProjection(
+                "the temporal resolve requires an invertible projection",
+            )
+            .into());
         }
         let (source, destination) = ctx.upscale_io()?;
 
         let mut store = self.controls.lock()?;
         let entry = store.views.entry(view.id).or_default();
         let settings = entry.settings.unwrap_or_default();
-        if entry
-            .history
-            .as_ref()
-            .is_some_and(|h| h.size != view.output_size)
-        {
-            entry.discard();
-            entry.history = None;
-        }
-        if entry
-            .history
-            .as_ref()
-            .is_some_and(|h| h.valid && h.clip_from_view != view.clip_from_view)
-        {
-            entry.discard();
-        }
-        let history = entry
-            .history
-            .get_or_insert_with(|| History::new(&device, view.output_size));
-        let valid = history.valid;
-        let previous_view_from_view = if valid {
-            history.world_from_view.inverse() * view.world_from_view
-        } else {
-            Mat4::IDENTITY
-        };
-        let params = Uniform {
-            inverse_projection: inverse.to_cols_array_2d(),
-            previous_view_from_view: previous_view_from_view.to_cols_array_2d(),
-            sizes: [
-                view.render_size[0] as f32,
-                view.render_size[1] as f32,
-                view.output_size[0] as f32,
-                view.output_size[1] as f32,
-            ],
-            jitter: [
-                view.jitter[0],
-                view.jitter[1],
-                if valid { 1.0 } else { 0.0 },
-                settings.history_frames as f32,
-            ],
-            tuning: [
-                CLIP_GAMMA,
-                DEPTH_TOLERANCE,
-                HALF_HISTORY_SPEED_PIXELS,
-                settings.filter_sharpness,
-            ],
-        };
+        let history = current_history(entry, &device, view);
+        let params = resolve_params(view, inverse, history, settings);
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("temporal resolve params"),
             size: std::mem::size_of::<Uniform>() as u64,
@@ -551,40 +563,12 @@ impl PipelineFeature for TemporalResolveFeature {
             .write_buffer(&uniform, 0, bytemuck::bytes_of(&params));
         let read = &history.slots[history.committed];
         let write = &history.slots[1 - history.committed];
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("temporal resolve"),
-            layout: &gpu.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&source),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&depth),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::TextureView(&motion),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&read.color_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: wgpu::BindingResource::TextureView(&read.aux_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: wgpu::BindingResource::Sampler(&gpu.sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 6,
-                    resource: uniform.as_entire_binding(),
-                },
-            ],
-        });
+        let inputs = Inputs {
+            source: &source,
+            depth: &depth,
+            motion: &motion,
+        };
+        let bind = gpu.bind_group(&device, &inputs, read, &uniform);
         {
             let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("temporal resolve"),
@@ -604,6 +588,115 @@ impl PipelineFeature for TemporalResolveFeature {
     }
 }
 
+/// Discards a history the view can no longer reproject (resized output or a
+/// changed projection), then returns the view's history, allocated at the
+/// output size when absent.
+fn current_history<'a>(
+    entry: &'a mut ViewEntry,
+    device: &wgpu::Device,
+    view: &ViewData,
+) -> &'a mut History {
+    if entry
+        .history
+        .as_ref()
+        .is_some_and(|h| h.size != view.output_size)
+    {
+        entry.discard();
+        entry.history = None;
+    }
+    if entry
+        .history
+        .as_ref()
+        .is_some_and(|h| h.valid && h.clip_from_view != view.clip_from_view)
+    {
+        entry.discard();
+    }
+    entry
+        .history
+        .get_or_insert_with(|| History::new(device, view.output_size))
+}
+
+/// The shader parameters of one resolve.
+fn resolve_params(
+    view: &ViewData,
+    inverse: Mat4,
+    history: &History,
+    settings: TemporalResolveSettings,
+) -> Uniform {
+    let valid = history.valid;
+    let previous_view_from_view = if valid {
+        history.world_from_view.inverse() * view.world_from_view
+    } else {
+        Mat4::IDENTITY
+    };
+    Uniform {
+        inverse_projection: inverse.to_cols_array_2d(),
+        previous_view_from_view: previous_view_from_view.to_cols_array_2d(),
+        sizes: [
+            view.render_size[0] as f32,
+            view.render_size[1] as f32,
+            view.output_size[0] as f32,
+            view.output_size[1] as f32,
+        ],
+        jitter: [
+            view.jitter[0],
+            view.jitter[1],
+            if valid { 1.0 } else { 0.0 },
+            settings.history_frames as f32,
+        ],
+        tuning: [
+            CLIP_GAMMA,
+            DEPTH_TOLERANCE,
+            HALF_HISTORY_SPEED_PIXELS,
+            settings.filter_sharpness,
+        ],
+    }
+}
+
+/// This frame's render-size inputs of the resolve.
+struct Inputs<'a> {
+    source: &'a wgpu::TextureView,
+    depth: &'a wgpu::TextureView,
+    motion: &'a wgpu::TextureView,
+}
+
+impl Gpu {
+    /// Binds this frame's inputs, the committed history and the parameters.
+    fn bind_group(
+        &self,
+        device: &wgpu::Device,
+        inputs: &Inputs<'_>,
+        read: &Slot,
+        uniform: &wgpu::Buffer,
+    ) -> wgpu::BindGroup {
+        let texture = |binding, view| wgpu::BindGroupEntry {
+            binding,
+            resource: wgpu::BindingResource::TextureView(view),
+        };
+        // A fixed array keeps this per-view, per-frame path free of heap allocation.
+        let entries: [wgpu::BindGroupEntry<'_>; 7] = [
+            texture(0, inputs.source),
+            texture(1, inputs.depth),
+            texture(2, inputs.motion),
+            texture(3, &read.color_view),
+            texture(4, &read.aux_view),
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::Sampler(&self.sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: uniform.as_entire_binding(),
+            },
+        ];
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("temporal resolve"),
+            layout: &self.layout,
+            entries: &entries,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -618,7 +711,7 @@ mod tests {
                     ..Default::default()
                 }
                 .validate()
-                .is_err()
+                .is_err_and(|e| matches!(e, PostEffectsError::InvalidSettings(_)))
             );
         }
         let low = TemporalResolveSettings::for_sizes([960, 1080], [960, 1080]);
@@ -634,7 +727,7 @@ mod tests {
                     ..Default::default()
                 }
                 .validate()
-                .is_err()
+                .is_err_and(|e| matches!(e, PostEffectsError::InvalidSettings(_)))
             );
         }
         assert!(
@@ -670,7 +763,7 @@ mod tests {
                         ..Default::default()
                     }),
                 )
-                .is_err()
+                .is_err_and(|e| matches!(e, PostEffectsError::InvalidSettings(_)))
         );
         assert_eq!(controls.settings(a).unwrap().unwrap().history_frames, 8);
         assert!(controls.settings(b).unwrap().is_none());

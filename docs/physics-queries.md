@@ -34,7 +34,7 @@ sync and gone after the sync that noticed its removal.
 | --- | --- | --- | --- |
 | Closest ray | `raycast_hit(origin, dir, max, &filter)` | `ray_cast` | id/entity, `distance`, `point`, `normal` |
 | All rays | `raycast_all(.., limit)` | `ray_cast_all` | sorted hits + `truncated` |
-| Shape sweep | `cast_shape` / `cast_shape_all(shape, pos, rot, dir, max, &filter[, limit])` | `shape_cast` / `shape_cast_all` | `distance` (time of impact), `point`, `normal`, `shape_point`, `penetrating` |
+| Shape sweep | `cast_shape` / `cast_shape_all(&ShapeSweep { shape, position, orientation, direction, max_distance }, &filter[, limit])` | `shape_cast` / `shape_cast_all` | `distance` (time of impact), `point`, `normal`, `shape_point`, `penetrating` |
 | Overlap | `overlap_shape(shape, pos, rot, &filter, limit)` | `overlap` | id/entity, `distance` |
 | Nearest point | `project_point(point, &filter)` | `project_point` | `point`, `distance`, `inside` |
 | Containment | `contains_point(point, &filter, limit)` | `contains_point` | colliders with `inside` |

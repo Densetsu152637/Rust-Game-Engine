@@ -9,35 +9,56 @@ use std::collections::BTreeMap;
 /// input is only reported by [`crate::validate`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+#[non_exhaustive]
 pub enum EditOp {
+    /// Adds a node; its kind and parameters must be valid.
     AddNode {
+        /// New, unused node id.
         id: String,
+        /// Registered kind.
         kind: String,
+        /// Explicit parameter values.
         #[serde(default)]
         params: BTreeMap<String, Value>,
     },
+    /// Removes a node and every edge touching it.
     RemoveNode {
+        /// Id of the node to remove.
         id: String,
     },
+    /// Connects an output to an input, replacing any edge already into that input.
     Connect {
+        /// Source output port.
         from: PortRef,
+        /// Target input port.
         to: PortRef,
     },
+    /// Removes one edge.
     Disconnect {
+        /// Source output port.
         from: PortRef,
+        /// Target input port.
         to: PortRef,
     },
+    /// Sets an explicit parameter value (checked against the parameter's type and range).
     SetParameter {
+        /// Node id.
         node: String,
+        /// Parameter name.
         name: String,
+        /// New value.
         value: Value,
     },
     /// Removes an explicit value so the default applies again.
     ClearParameter {
+        /// Node id.
         node: String,
+        /// Parameter name.
         name: String,
     },
+    /// Replaces the graph seed.
     SetSeed {
+        /// New graph seed.
         seed: u64,
     },
 }
@@ -47,6 +68,13 @@ fn missing_node(id: &str) -> Diagnostic {
 }
 
 /// Applies `op`. On error the graph is unchanged.
+///
+/// # Errors
+///
+/// A [`Diagnostic`] describing the first problem the edit would introduce: `pcg.limit.*` when
+/// the graph is full, `pcg.node.*`, `pcg.param.*` or `pcg.edge.*` validation codes for the
+/// affected node or edge, `pcg.graph.cycle` for a connection that closes a cycle, and
+/// `pcg.edit.unknown_node` or `pcg.edit.unknown_edge` when the target does not exist.
 pub fn apply(graph: &mut Graph, registry: &Registry, op: EditOp) -> Result<(), Diagnostic> {
     match op {
         EditOp::AddNode { id, kind, params } => {
@@ -120,16 +148,16 @@ pub fn apply(graph: &mut Graph, registry: &Registry, op: EditOp) -> Result<(), D
             }
         }
         EditOp::SetParameter { node, name, value } => {
-            let kind = graph
-                .node(&node)
-                .ok_or_else(|| missing_node(&node))?
-                .kind
-                .clone();
-            if let Some(definition) = registry.definition(&kind) {
+            let target = graph
+                .nodes
+                .iter_mut()
+                .find(|n| n.id == node)
+                .ok_or_else(|| missing_node(&node))?;
+            if let Some(definition) = registry.definition(&target.kind) {
                 let spec = definition.param(&name).ok_or_else(|| {
                     Diagnostic::new(
                         "pcg.param.unknown",
-                        format!("`{kind}` has no parameter `{name}`"),
+                        format!("`{}` has no parameter `{name}`", target.kind),
                     )
                     .at_node(&node)
                 })?;
@@ -138,13 +166,7 @@ pub fn apply(graph: &mut Graph, registry: &Registry, op: EditOp) -> Result<(), D
                         .at_node(&node)
                 })?;
             }
-            graph
-                .nodes
-                .iter_mut()
-                .find(|n| n.id == node)
-                .expect("node exists")
-                .params
-                .insert(name, value);
+            target.params.insert(name, value);
         }
         EditOp::ClearParameter { node, name } => {
             let target = graph
@@ -159,7 +181,8 @@ pub fn apply(graph: &mut Graph, registry: &Registry, op: EditOp) -> Result<(), D
     Ok(())
 }
 
-/// Fluent construction of graphs from native code.
+/// Fluent construction of graphs from native code. Problems are collected and reported
+/// together by [`GraphBuilder::build`].
 ///
 /// ```
 /// use engine_pcg::{GraphBuilder, Registry};
@@ -172,6 +195,7 @@ pub fn apply(graph: &mut Graph, registry: &Registry, op: EditOp) -> Result<(), D
 ///     .unwrap();
 /// assert_eq!(graph.nodes.len(), 2);
 /// ```
+#[must_use = "a builder does nothing until `build` is called"]
 pub struct GraphBuilder<'a> {
     registry: &'a Registry,
     graph: Graph,
@@ -179,6 +203,7 @@ pub struct GraphBuilder<'a> {
 }
 
 impl<'a> GraphBuilder<'a> {
+    /// An empty graph with `seed`, checked against `registry`.
     pub fn new(registry: &'a Registry, seed: u64) -> Self {
         Self {
             registry,
@@ -215,6 +240,11 @@ impl<'a> GraphBuilder<'a> {
         }
     }
     /// Returns the graph when every edit applied and the whole graph validates.
+    ///
+    /// # Errors
+    ///
+    /// Every rejected edit (including `pcg.edit.port_syntax` for a malformed `node.port`)
+    /// followed by every [`validate`](crate::validate) diagnostic of the final graph.
     pub fn build(self) -> Result<Graph, Vec<Diagnostic>> {
         let mut problems = self.errors;
         problems.extend(crate::validate(&self.graph, self.registry));

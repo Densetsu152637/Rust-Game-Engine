@@ -40,6 +40,11 @@ impl Default for SoftBodyParams {
 }
 
 impl SoftBodyParams {
+    /// Checks every field against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a field is non-finite or out of range.
     pub fn validate(&self) -> Result<()> {
         let ok = in_range(self.edge_compliance, 0.0, MAX_COMPLIANCE)
             && in_range(self.volume_compliance, 0.0, MAX_COMPLIANCE)
@@ -49,7 +54,7 @@ impl SoftBodyParams {
         if ok {
             Ok(())
         } else {
-            Err(Error("invalid soft-body parameters"))
+            Err(Error::Invalid("invalid soft-body parameters"))
         }
     }
 }
@@ -58,7 +63,9 @@ impl SoftBodyParams {
 /// accepted (negative ones are reoriented); rest lengths and volumes come from `positions`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SoftBodyDesc {
+    /// Rest positions of the particles in world meters.
     pub positions: Vec<Vec3>,
+    /// Tetrahedra as particle index quadruples; every particle must be referenced.
     pub tets: Vec<[u32; 4]>,
     /// Density in kg/m^3, lumped to vertices (a quarter of each tetrahedron's mass).
     /// Ignored when `inverse_masses` is set.
@@ -67,11 +74,16 @@ pub struct SoftBodyDesc {
     pub inverse_masses: Option<Vec<f32>>,
     /// Particles pinned at their rest position on creation.
     pub pinned: Vec<u32>,
+    /// Initial material.
     pub params: SoftBodyParams,
 }
 
 impl SoftBodyDesc {
     /// A box from [`crate::box_tet_mesh`] with default material and no pins.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when [`crate::box_tet_mesh`] rejects the box.
     pub fn cuboid(min: Vec3, max: Vec3, segments: [u32; 3], density: f32) -> Result<Self> {
         let (positions, tets) = crate::box_tet_mesh(min, max, segments)?;
         Ok(Self {
@@ -111,7 +123,7 @@ impl SoftBody {
         desc.params.validate()?;
         if desc.inverse_masses.is_none() && !in_range(desc.density, f32::MIN_POSITIVE, MAX_DENSITY)
         {
-            return Err(Error("invalid soft-body density"));
+            return Err(Error::Invalid("invalid soft-body density"));
         }
         let mut masses = vec![0.0f32; desc.positions.len()];
         let volumes: Vec<Volume> = tets
@@ -175,6 +187,7 @@ impl SoftBody {
         self.particles.inverse_masses()
     }
 
+    /// Number of particles.
     pub fn particle_count(&self) -> usize {
         self.particles.len()
     }
@@ -192,10 +205,16 @@ impl SoftBody {
             .sum()
     }
 
+    /// Current material.
     pub fn params(&self) -> SoftBodyParams {
         self.params
     }
 
+    /// Replaces the material.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when [`SoftBodyParams::validate`] fails; the body is unchanged.
     pub fn set_params(&mut self, params: SoftBodyParams) -> Result<()> {
         params.validate()?;
         self.params = params;
@@ -204,18 +223,36 @@ impl SoftBody {
 
     /// Pins `particle` (if needed) and sets the world-space position it reaches at the end
     /// of the next step.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `particle` is out of range or `target` is non-finite or
+    /// beyond [`crate::MAX_COORDINATE`].
     pub fn set_pin_target(&mut self, particle: usize, target: Vec3) -> Result<()> {
         self.particles.set_pin_target(particle, target)
     }
 
+    /// Releases a pinned particle; it keeps the velocity of its last pinned motion.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `particle` is out of range.
     pub fn unpin(&mut self, particle: usize) -> Result<()> {
         self.particles.unpin(particle)
     }
 
+    /// Pin target of `particle`, or `None` when it is free or out of range.
     pub fn pin_target(&self, particle: usize) -> Option<Vec3> {
         self.particles.pin_target(particle)
     }
 
+    /// Sets the authored inverse mass of `particle` in 1/kg (0 = static); a pinned
+    /// particle takes it when released.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `particle` is out of range or `inverse_mass` is negative,
+    /// non-finite or too large.
     pub fn set_inverse_mass(&mut self, particle: usize, inverse_mass: f32) -> Result<()> {
         self.particles.set_inverse_mass(particle, inverse_mass)
     }

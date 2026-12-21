@@ -41,11 +41,15 @@ pub enum SensorFilter {
 /// Which body kinds a query reports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KindFilter {
+    /// Report fixed bodies.
     pub fixed: bool,
+    /// Report dynamic bodies.
     pub dynamic: bool,
+    /// Report kinematic bodies.
     pub kinematic: bool,
 }
 impl KindFilter {
+    /// Every body kind.
     pub const ALL: Self = Self {
         fixed: true,
         dynamic: true,
@@ -71,7 +75,9 @@ pub struct QueryFilter {
     pub mask: u32,
     /// Body ids that are never reported (at most [`MAX_QUERY_EXCLUDES`]).
     pub exclude: Vec<u64>,
+    /// Which sensor colliders are reported.
     pub sensors: SensorFilter,
+    /// Which body kinds are reported.
     pub kinds: KindFilter,
 }
 impl Default for QueryFilter {
@@ -86,6 +92,7 @@ impl Default for QueryFilter {
 }
 impl QueryFilter {
     /// Everything on the layers selected by `mask`.
+    #[must_use]
     pub fn with_mask(mask: u32) -> Self {
         Self {
             mask,
@@ -94,7 +101,7 @@ impl QueryFilter {
     }
     fn validate(&self) -> Result<()> {
         if self.exclude.len() > MAX_QUERY_EXCLUDES {
-            return Err(Error("query excludes at most 1024 bodies"));
+            return Err(Error::Invalid("query excludes at most 1024 bodies"));
         }
         Ok(())
     }
@@ -104,9 +111,13 @@ impl QueryFilter {
 /// side of the hit shape; a ray starting inside a solid collider reports distance 0.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RayCastHit {
+    /// The body that was hit.
     pub id: u64,
+    /// Distance from the ray origin in meters.
     pub distance: f32,
+    /// World hit point.
     pub point: Position,
+    /// Surface normal at the hit point.
     pub normal: Position,
 }
 /// A swept-shape impact. `distance` is the travel distance until first touch (the time of
@@ -116,37 +127,66 @@ pub struct RayCastHit {
 /// `point`/`normal` come from the closest features and are only approximate.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShapeCastHit {
+    /// The body that was hit.
     pub id: u64,
+    /// Travel distance until first touch in meters.
     pub distance: f32,
+    /// Touching point on the hit collider.
     pub point: Position,
+    /// Outward normal of the hit collider at `point`.
     pub normal: Position,
+    /// Touching point on the swept shape.
     pub shape_point: Position,
+    /// The shapes already overlapped at distance 0.
     pub penetrating: bool,
 }
 /// A collider intersecting a query shape. `distance` is the query-origin to body-origin distance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OverlapHit {
+    /// The overlapping body.
     pub id: u64,
+    /// Distance from the query position to the body origin in meters.
     pub distance: f32,
 }
 /// Nearest point on a collider. `distance` is 0 and `point` is the query point when inside.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointHit {
+    /// The nearest body.
     pub id: u64,
+    /// Nearest point on its collider.
     pub point: Position,
+    /// Distance to that point in meters (0 when inside).
     pub distance: f32,
+    /// The query point is inside the collider.
     pub inside: bool,
+}
+/// A shape swept along a direction, for [`World::cast_shape`] and
+/// [`World::cast_shape_all`].
+#[derive(Clone, Copy, Debug)]
+pub struct ShapeSweep<'a> {
+    /// The swept shape.
+    pub shape: &'a Shape,
+    /// Start position of the shape in meters.
+    pub position: Position,
+    /// Orientation of the shape, fixed during the sweep.
+    pub orientation: Orientation,
+    /// Sweep direction; normalized, so distances are world units.
+    pub direction: Position,
+    /// Longest travel distance in meters.
+    pub max_distance: f32,
 }
 /// Sorted multi-hit result; `truncated` is set when more hits than `limit` existed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct QueryHits<T> {
+    /// Hits in the query's sort order.
     pub hits: Vec<T>,
+    /// More hits than `limit` existed.
     pub truncated: bool,
 }
 
 fn check_limit(limit: usize) -> Result<()> {
     if !(1..=MAX_QUERY_HITS).contains(&limit) {
-        return Err(Error("query limit must be 1..=65536"));
+        return Err(Error::Invalid("query limit must be 1..=65536"));
     }
     Ok(())
 }
@@ -166,17 +206,17 @@ fn sort_and_limit<T>(
 }
 fn unit(direction: Position, max_distance: f32) -> Result<Vector> {
     if !crate::finite(&direction) || !max_distance.is_finite() || max_distance < 0.0 {
-        return Err(Error("invalid query direction or distance"));
+        return Err(Error::Invalid("invalid query direction or distance"));
     }
     let direction = vector(direction);
     if direction.length_squared() < 1e-12 {
-        return Err(Error("zero query direction"));
+        return Err(Error::Invalid("zero query direction"));
     }
     Ok(direction.normalize())
 }
 fn query_pose(position: Position, orientation: Orientation) -> Result<Pose> {
     if !crate::finite(&position) || !valid_rotation(orientation) {
-        return Err(Error("invalid query pose"));
+        return Err(Error::Invalid("invalid query pose"));
     }
     Ok(Pose::from_parts(vector(position), rotation(orientation)))
 }
@@ -219,6 +259,11 @@ impl World {
     }
     /// Closest ray hit with point and normal. `direction` is normalized, so distances are
     /// world units. Equal distances resolve to the lowest id.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for a non-finite ray, a negative distance, a zero direction or an
+    /// invalid filter.
     pub fn raycast_hit(
         &self,
         origin: Position,
@@ -232,6 +277,11 @@ impl World {
             .min_by(|a, b| a.distance.total_cmp(&b.distance).then(a.id.cmp(&b.id))))
     }
     /// Every ray hit sorted by `(distance, id)`, nearest `limit` kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for a `limit` outside `1..=`[`MAX_QUERY_HITS`], an invalid ray or
+    /// an invalid filter.
     pub fn raycast_all(
         &self,
         origin: Position,
@@ -253,7 +303,7 @@ impl World {
     ) -> Result<Vec<RayCastHit>> {
         filter.validate()?;
         if !crate::finite(&origin) {
-            return Err(Error("invalid ray"));
+            return Err(Error::Invalid("invalid ray"));
         }
         let direction = unit(direction, max_distance)?;
         let ray = Ray::new(vector(origin), direction);
@@ -276,63 +326,48 @@ impl World {
     /// Sweeps `shape` posed at `position`/`orientation` along `direction` (normalized) for up
     /// to `max_distance` and returns the first impact, equal distances resolving to the
     /// lowest id. The orientation stays fixed during the sweep.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for an invalid sweep, shape or filter and [`Error::Unsupported`]
+    /// when Parry cannot cast the shape against a collider.
     pub fn cast_shape(
         &self,
-        shape: &Shape,
-        position: Position,
-        orientation: Orientation,
-        direction: Position,
-        max_distance: f32,
+        sweep: &ShapeSweep<'_>,
         filter: &QueryFilter,
     ) -> Result<Option<ShapeCastHit>> {
         Ok(self
-            .shape_hits(
-                shape,
-                position,
-                orientation,
-                direction,
-                max_distance,
-                filter,
-            )?
+            .shape_hits(sweep, filter)?
             .into_iter()
             .min_by(|a, b| a.distance.total_cmp(&b.distance).then(a.id.cmp(&b.id))))
     }
     /// Every collider the sweep touches, sorted by `(distance, id)`, nearest `limit` kept.
-    #[allow(clippy::too_many_arguments)]
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for a `limit` outside `1..=`[`MAX_QUERY_HITS`] or an invalid sweep,
+    /// shape or filter, and [`Error::Unsupported`] when Parry cannot cast the shape against
+    /// a collider.
     pub fn cast_shape_all(
         &self,
-        shape: &Shape,
-        position: Position,
-        orientation: Orientation,
-        direction: Position,
-        max_distance: f32,
+        sweep: &ShapeSweep<'_>,
         filter: &QueryFilter,
         limit: usize,
     ) -> Result<QueryHits<ShapeCastHit>> {
         check_limit(limit)?;
-        let hits = self.shape_hits(
-            shape,
-            position,
-            orientation,
-            direction,
-            max_distance,
-            filter,
-        )?;
+        let hits = self.shape_hits(sweep, filter)?;
         Ok(sort_and_limit(hits, limit, |h| (h.distance, h.id)))
     }
     fn shape_hits(
         &self,
-        shape: &Shape,
-        position: Position,
-        orientation: Orientation,
-        direction: Position,
-        max_distance: f32,
+        sweep: &ShapeSweep<'_>,
         filter: &QueryFilter,
     ) -> Result<Vec<ShapeCastHit>> {
         filter.validate()?;
-        let direction = unit(direction, max_distance)?;
-        let pose = query_pose(position, orientation)?;
-        let shared = shape.shared()?;
+        let max_distance = sweep.max_distance;
+        let direction = unit(sweep.direction, max_distance)?;
+        let pose = query_pose(sweep.position, sweep.orientation)?;
+        let shared = sweep.shape.shared()?;
         let start = shared.compute_aabb(&pose);
         let end = shared.compute_aabb(&Pose::from_parts(
             pose.translation + direction * max_distance,
@@ -359,7 +394,7 @@ impl World {
                 collider.shape(),
                 options,
             )
-            .map_err(|_| Error("shape cast is unsupported for this shape pair"))?;
+            .map_err(|_| Error::Unsupported("shape cast is unsupported for this shape pair"))?;
             let Some(hit) = hit else { continue };
             hits.push(ShapeCastHit {
                 id,
@@ -374,6 +409,11 @@ impl World {
     }
     /// Colliders intersecting `shape` posed at `position`/`orientation`, sorted by the
     /// distance from the query position to each body origin, then id; nearest `limit` kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for an invalid `limit`, pose, shape or filter and
+    /// [`Error::Unsupported`] when Parry cannot test the shape against a collider.
     pub fn overlap_shape(
         &self,
         shape: &Shape,
@@ -393,7 +433,7 @@ impl World {
                 continue;
             }
             let touching = intersection_test(&pose, &*shared, &body_pose, collider.shape())
-                .map_err(|_| Error("overlap is unsupported for this shape pair"))?;
+                .map_err(|_| Error::Unsupported("overlap is unsupported for this shape pair"))?;
             if touching.intersecting {
                 hits.push(OverlapHit {
                     id,
@@ -404,6 +444,10 @@ impl World {
         Ok(sort_and_limit(hits, limit, |h| (h.distance, h.id)))
     }
     /// Nearest collider to `point` (distance 0 when inside), equal distances to the lowest id.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for a non-finite point or an invalid filter.
     pub fn project_point(&self, point: Position, filter: &QueryFilter) -> Result<Option<PointHit>> {
         Ok(self
             .point_hits(point, filter)?
@@ -411,6 +455,10 @@ impl World {
             .min_by(|a, b| a.distance.total_cmp(&b.distance).then(a.id.cmp(&b.id))))
     }
     /// Colliders containing `point`, ordered by id, first `limit` kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for an invalid `limit`, a non-finite point or an invalid filter.
     pub fn contains_point(
         &self,
         point: Position,
@@ -428,7 +476,7 @@ impl World {
     fn point_hits(&self, point: Position, filter: &QueryFilter) -> Result<Vec<PointHit>> {
         filter.validate()?;
         if !crate::finite(&point) {
-            return Err(Error("invalid query point"));
+            return Err(Error::Invalid("invalid query point"));
         }
         let target = vector(point);
         Ok(self
