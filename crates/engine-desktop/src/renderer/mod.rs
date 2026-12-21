@@ -2602,7 +2602,8 @@ mod tests {
             renderer.pipeline()?.end_presentation_sequence();
             return Err(error);
         }
-        let before = engine_render_wgpu::read_texture_rgba(&gpu, &texture, 64, 64)?;
+        let before = engine_render_wgpu::read_texture_rgba(&gpu, &texture, 64, 64)
+            .map_err(Error::external)?;
         let output = OutputTarget {
             view: target.view.clone(),
             format: target.info.format,
