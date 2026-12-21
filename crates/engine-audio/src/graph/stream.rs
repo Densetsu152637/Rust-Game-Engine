@@ -16,19 +16,31 @@ use std::{
 };
 mod worker;
 use worker::Producer;
+/// State of a procedural voice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ProceduralState {
+    /// Rendering and queueing PCM.
     Running,
+    /// Waiting for queue space.
     Backpressure,
+    /// The requested duration was delivered.
     Finished,
+    /// Rendering or queueing failed.
     Failed,
+    /// Stopped.
     Stopped,
 }
+/// Snapshot of a procedural voice.
 #[derive(Clone, Debug)]
 pub struct ProceduralStatus {
+    /// Current stream generation.
     pub generation: StreamGeneration,
+    /// Current state.
     pub state: ProceduralState,
+    /// Frames rendered in this generation.
     pub generated_frames: u64,
+    /// Failure, when `state` is `Failed`.
     pub error: Option<AudioError>,
 }
 struct Commands {
@@ -37,6 +49,7 @@ struct Commands {
     finish: bool,
 }
 /// Owns a producer thread and normal streamed voice. Dropping it stops and joins both.
+#[must_use = "dropping the stream stops playback"]
 pub struct ProceduralStream {
     observer: crate::stream::StreamObserver,
     program: Arc<CompiledGraph>,
@@ -48,6 +61,11 @@ pub struct ProceduralStream {
     worker: Option<JoinHandle<()>>,
 }
 impl ProceduralStream {
+    /// Starts a procedural voice with the graph's default parameters.
+    ///
+    /// # Errors
+    ///
+    /// See [`spawn_with_parameters`](Self::spawn_with_parameters).
     pub fn spawn(
         program: Arc<CompiledGraph>,
         control: AudioControl,
@@ -65,6 +83,12 @@ impl ProceduralStream {
         )
     }
     /// Applies initial overrides atomically before the worker can generate PCM.
+    ///
+    /// # Errors
+    ///
+    /// Invalid duration or parameters, the errors of
+    /// [`AudioControl::play_stream`](crate::AudioControl::play_stream), and
+    /// `audio.graph.worker` when the thread cannot start.
     pub fn spawn_with_parameters(
         program: Arc<CompiledGraph>,
         control: AudioControl,
@@ -137,9 +161,15 @@ impl ProceduralStream {
     pub(crate) fn cancellation(&self) -> Arc<std::sync::atomic::AtomicBool> {
         self.stop.clone()
     }
+    /// Voice that plays the generated stream.
     pub fn voice(&self) -> VoiceHandle {
         self.voice
     }
+    /// Returns the current producer status.
+    ///
+    /// # Errors
+    ///
+    /// `audio.graph.worker` when the status lock is poisoned.
     pub fn status(&self) -> Result<ProceduralStatus> {
         self.status
             .lock()
@@ -155,6 +185,11 @@ impl ProceduralStream {
         }
     }
     /// Latest update per variable replaces earlier pending values; storage never grows.
+    ///
+    /// # Errors
+    ///
+    /// `audio.graph.stopped`, `audio.graph.finished`, `audio.graph.worker`, or an invalid
+    /// parameter batch.
     pub fn set_parameters(&self, values: &[ParameterUpdate<'_>]) -> Result<()> {
         self.live()?;
         let changes = updates(&self.program, values)?;
@@ -184,11 +219,20 @@ impl ProceduralStream {
         Ok(())
     }
     /// Clears queued PCM with a fresh epoch, then restores defaults, phase/seeds and DSP state.
+    ///
+    /// # Errors
+    ///
+    /// See [`reset_with_parameters`](Self::reset_with_parameters).
     pub fn reset(&mut self) -> Result<StreamGeneration> {
         self.reset_with_parameters(&[])
     }
     /// Atomically resets state and applies overrides before the first new-generation sample.
     /// Invalid overrides leave the current epoch and queued PCM unchanged.
+    ///
+    /// # Errors
+    ///
+    /// `audio.graph.stopped`, `audio.graph.worker`, an invalid parameter batch, or the
+    /// errors of the stream seek.
     pub fn reset_with_parameters(
         &mut self,
         values: &[ParameterUpdate<'_>],
@@ -210,6 +254,10 @@ impl ProceduralStream {
         Ok(generation)
     }
     /// Stops generation after any already-rendered pending block, then drains normal stream EOF.
+    ///
+    /// # Errors
+    ///
+    /// `audio.graph.stopped` or `audio.graph.worker`.
     pub fn finish(&self) -> Result<()> {
         self.live()?;
         self.commands
@@ -221,6 +269,11 @@ impl ProceduralStream {
         }
         Ok(())
     }
+    /// Stops the voice and joins the producer. Later calls do nothing.
+    ///
+    /// # Errors
+    ///
+    /// `audio.graph.worker` when the producer thread panicked.
     pub fn stop(&mut self) -> Result<()> {
         self.stop.store(true, Ordering::Release);
         self.control.stop(self.voice);

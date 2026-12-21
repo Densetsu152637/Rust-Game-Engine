@@ -29,6 +29,12 @@ impl AudioControl {
         mixer.retired.clear();
         Ok(mixer)
     }
+    /// Starts playing a resident clip.
+    ///
+    /// # Errors
+    ///
+    /// `audio.play.invalid` for invalid options, `audio.voice.limit` at the voice limit, and
+    /// the errors of a shut down or failed engine.
     pub fn play(&self, clip: Arc<Clip>, mut options: PlayOptions) -> Result<VoiceHandle> {
         options.validate()?;
         options.gain = gain(options.gain);
@@ -59,6 +65,11 @@ impl AudioControl {
         Ok(handle)
     }
     /// Starts a bounded PCM queue. All producer work runs outside the audio callback.
+    ///
+    /// # Errors
+    ///
+    /// Invalid stream or play options, `audio.stream.loop`, `audio.voice.limit`, and the
+    /// errors of a shut down or failed engine.
     pub fn play_stream(
         &self,
         config: StreamConfig,
@@ -99,6 +110,11 @@ impl AudioControl {
         }
         Ok((handle, writer))
     }
+    /// Snapshot of a streamed voice; `None` for other or unknown voices.
+    ///
+    /// # Errors
+    ///
+    /// `audio.state.poisoned` or `audio.stream.poisoned` when a lock is poisoned.
     pub fn stream_snapshot(&self, handle: VoiceHandle) -> Result<Option<StreamSnapshot>> {
         let m = self.lock()?;
         match m
@@ -112,6 +128,11 @@ impl AudioControl {
         }
     }
     /// Invalidates buffered PCM and old producer work; decoding must resume at `source_frame`.
+    ///
+    /// # Errors
+    ///
+    /// `audio.stream.unknown`, `audio.stream.seek` or `audio.stream.generation`, and the
+    /// errors of a shut down or failed engine.
     pub fn seek_stream(&self, handle: VoiceHandle, source_frame: u64) -> Result<StreamGeneration> {
         let mut m = self.control()?;
         m.ready()?;
@@ -137,6 +158,7 @@ impl AudioControl {
         m.reapply_frame();
         Ok(generation)
     }
+    /// Stops a voice; returns whether it existed.
     pub fn stop(&self, handle: VoiceHandle) -> bool {
         self.control().is_ok_and(|mut m| {
             let len = m.voices.len();
@@ -144,9 +166,11 @@ impl AudioControl {
             len != m.voices.len()
         })
     }
+    /// Pauses a voice; returns whether it exists.
     pub fn pause(&self, handle: VoiceHandle) -> bool {
         self.set_paused(handle, true)
     }
+    /// Resumes a paused voice; returns whether it exists.
     pub fn resume(&self, handle: VoiceHandle) -> bool {
         self.set_paused(handle, false)
     }
@@ -164,6 +188,7 @@ impl AudioControl {
                 })
         })
     }
+    /// Sets a voice's gain; returns whether it exists.
     pub fn set_gain(&self, handle: VoiceHandle, value: f32) -> bool {
         self.control().is_ok_and(|mut m| {
             m.voices
@@ -175,6 +200,12 @@ impl AudioControl {
                 })
         })
     }
+    /// Replaces a voice's options; returns `false` for an unknown voice.
+    ///
+    /// # Errors
+    ///
+    /// `audio.play.invalid` for invalid options, `audio.stream.loop` when looping a stream,
+    /// and the errors of a shut down or failed engine.
     pub fn configure(&self, handle: VoiceHandle, mut options: PlayOptions) -> Result<bool> {
         options.validate()?;
         options.gain = gain(options.gain);
@@ -203,6 +234,12 @@ impl AudioControl {
         }
         Ok(true)
     }
+    /// Moves the listener.
+    ///
+    /// # Errors
+    ///
+    /// `audio.listener.invalid` for unusable vectors, and the errors of a shut down or failed
+    /// engine.
     pub fn set_listener(&self, listener: Listener) -> Result<()> {
         listener.validate()?;
         let mut m = self.control()?;
@@ -210,15 +247,27 @@ impl AudioControl {
         m.listener = listener;
         Ok(())
     }
+    /// Restores the default listener.
+    ///
+    /// # Errors
+    ///
+    /// The errors of a shut down or failed engine.
     pub fn reset_listener(&self) -> Result<()> {
         self.set_listener(Listener::default())
     }
+    /// Returns the current listener.
+    ///
+    /// # Errors
+    ///
+    /// `audio.state.poisoned` when the mixer lock is poisoned.
     pub fn listener(&self) -> Result<Listener> {
         Ok(self.lock()?.listener)
     }
+    /// State of a voice; `Stopped` for unknown voices.
     pub fn voice_state(&self, handle: VoiceHandle) -> VoiceState {
         self.voice(handle).map_or(VoiceState::Stopped, |v| v.state)
     }
+    /// Snapshot of a live voice.
     pub fn voice(&self, handle: VoiceHandle) -> Option<VoiceSnapshot> {
         self.lock()
             .ok()?
@@ -238,19 +287,27 @@ impl AudioControl {
                 options: v.options.clone(),
             })
     }
+    /// Number of playing or paused voices.
     pub fn voice_count(&self) -> usize {
         self.lock().map_or(0, |m| m.voices.len())
     }
+    /// Stops every voice of `owner`.
     pub fn stop_owner(&self, owner: &str) {
         if let Ok(mut mixer) = self.control() {
             mixer.voices.retain(|v| v.options.owner != owner);
         }
     }
+    /// Stops every voice.
     pub fn stop_all(&self) {
         if let Ok(mut mixer) = self.control() {
             mixer.voices.clear();
         }
     }
+    /// Sets a bus gain, clamped to `0..=1`.
+    ///
+    /// # Errors
+    ///
+    /// The errors of a shut down or failed engine.
     pub fn set_bus_gain(&self, bus: Bus, value: f32) -> Result<()> {
         let mut m = self.control()?;
         m.ready()?;
@@ -259,6 +316,10 @@ impl AudioControl {
     }
     /// Sets the mixer-wide acoustic environment after validating it. Selecting
     /// `ReverbRenderer::Convolution` allocates the convolution state here.
+    ///
+    /// # Errors
+    ///
+    /// `audio.environment.invalid`, and the errors of a shut down or failed engine.
     pub fn set_environment(&self, environment: MixerEnvironment) -> Result<()> {
         environment.validate()?;
         let mut m = self.control()?;
@@ -269,6 +330,11 @@ impl AudioControl {
         drop(released);
         Ok(())
     }
+    /// Returns the acoustic environment.
+    ///
+    /// # Errors
+    ///
+    /// `audio.state.poisoned` when the mixer lock is poisoned.
     pub fn environment(&self) -> Result<MixerEnvironment> {
         Ok(self.lock()?.engine.env)
     }
@@ -277,6 +343,10 @@ impl AudioControl {
     /// before it is installed. `process` receives blocks of at most 256 frames;
     /// bus effects see that bus after voice and bus gains, and the `Master`
     /// effect sees the sum of all buses plus the late reverb after master gain.
+    ///
+    /// # Errors
+    ///
+    /// The errors of a shut down or failed engine.
     pub fn set_bus_effect(
         &self,
         bus: Bus,
@@ -291,6 +361,11 @@ impl AudioControl {
     }
     /// Returns the parameter writer. Only one can exist at a time: a second call
     /// fails while the first is alive and succeeds again once it is dropped.
+    ///
+    /// # Errors
+    ///
+    /// `audio.acoustic.publisher_taken` while a publisher exists, and the errors of a shut
+    /// down or failed engine.
     pub fn acoustic_publisher(&self) -> Result<AcousticPublisher> {
         let mut m = self.control()?;
         m.ready()?;
@@ -311,12 +386,21 @@ impl AudioControl {
         drop(previous);
         Ok(publisher)
     }
+    /// Returns a bus gain.
+    ///
+    /// # Errors
+    ///
+    /// `audio.state.poisoned` when the mixer lock is poisoned.
     pub fn bus_gain(&self, bus: Bus) -> Result<f32> {
         Ok(self.lock()?.gains[bus.index()])
     }
     /// Caps voices rendered through the acoustic path (0..=256, default 32).
     /// Applies to later `play`/`configure` calls; voices over the cap use the
     /// legacy path and are counted in `AcousticMixStats::over_cap_fallbacks`.
+    ///
+    /// # Errors
+    ///
+    /// `audio.options.invalid` above 256, or `audio.state.poisoned`.
     pub fn set_max_acoustic_voices(&self, limit: usize) -> Result<()> {
         if limit > MAX_ACOUSTIC_VOICES {
             return Err(AudioError::new(
@@ -328,6 +412,10 @@ impl AudioControl {
         Ok(())
     }
     /// Mixer-side acoustic counters.
+    ///
+    /// # Errors
+    ///
+    /// `audio.state.poisoned` when the mixer lock is poisoned.
     pub fn acoustic_stats(&self) -> Result<AcousticMixStats> {
         let m = self.lock()?;
         Ok(AcousticMixStats {

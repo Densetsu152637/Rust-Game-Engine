@@ -11,30 +11,43 @@ use std::{
     sync::Arc,
 };
 
+/// Identifier of a source in [`AudioSources`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SourceHandle(u64);
 impl SourceHandle {
+    /// Numeric value of the handle.
     pub fn get(self) -> u64 {
         self.0
     }
 }
+/// Identifier of an event observer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ObserverHandle(u64);
 impl ObserverHandle {
+    /// Numeric value of the handle.
     pub fn get(self) -> u64 {
         self.0
     }
 }
+/// Action applied to a source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SourceAction {
+    /// Starts or restarts the source.
     Play,
+    /// Pauses the voice.
     Pause,
+    /// Resumes the voice.
     Resume,
+    /// Stops the voice.
     Stop,
 }
+/// Configuration of a file source.
 #[derive(Clone, Debug)]
 pub struct SourceStreamConfig {
+    /// Stream queue length in frames.
     pub queue_frames: usize,
+    /// Decoder resource bounds.
     pub decode_limits: DecodeLimits,
 }
 impl Default for SourceStreamConfig {
@@ -45,10 +58,14 @@ impl Default for SourceStreamConfig {
         }
     }
 }
+/// Configuration of a procedural source.
 #[derive(Clone, Debug)]
 pub struct ProceduralSourceConfig {
+    /// Stream queue length in frames.
     pub queue_frames: usize,
+    /// Frames to generate; `None` runs until stopped.
     pub duration_frames: Option<u64>,
+    /// Initial parameter values.
     pub parameters: BTreeMap<String, f32>,
 }
 impl Default for ProceduralSourceConfig {
@@ -143,6 +160,7 @@ struct Observer {
 /// Lifecycle controller: one voice per reusable source. Play restarts a voice.
 /// Registration order defines notification order; a failed notification may
 /// already have executed earlier observers. Drop releases only its own voices.
+#[must_use = "dropping the controller stops its voices"]
 pub struct AudioSources {
     control: AudioControl,
     owner: String,
@@ -150,6 +168,11 @@ pub struct AudioSources {
     observers: BTreeMap<ObserverHandle, Observer>,
 }
 impl AudioSources {
+    /// Creates a controller whose voices are tagged with `owner`.
+    ///
+    /// # Errors
+    ///
+    /// `audio.play.invalid` when the owner exceeds 256 bytes.
     pub fn new(control: AudioControl, owner: impl Into<String>) -> Result<Self> {
         let owner = owner.into();
         if owner.len() > 256 {
@@ -165,6 +188,11 @@ impl AudioSources {
             observers: BTreeMap::new(),
         })
     }
+    /// Adds a resident clip source.
+    ///
+    /// # Errors
+    ///
+    /// `audio.source.limit` at 1024 sources and `audio.play.invalid` for invalid options.
     pub fn create(&mut self, clip: Arc<Clip>, options: PlayOptions) -> Result<SourceHandle> {
         self.insert(Prepared::Clip(clip), options)
     }
@@ -194,6 +222,12 @@ impl AudioSources {
         );
         Ok(handle)
     }
+    /// Adds a source decoded from a file while it plays; the file is probed now.
+    ///
+    /// # Errors
+    ///
+    /// Invalid options or queue size, the source limit, and the errors of
+    /// [`AudioDecoder::open`].
     pub fn create_stream(
         &mut self,
         path: impl AsRef<Path>,
@@ -209,6 +243,12 @@ impl AudioSources {
         drop(AudioDecoder::open(&path, config.decode_limits)?);
         self.insert(Prepared::File(path, config), options)
     }
+    /// Adds a source synthesised by a compiled graph.
+    ///
+    /// # Errors
+    ///
+    /// Invalid options, queue, duration or parameters, the source limit, and graph
+    /// allocation limits.
     pub fn create_procedural(
         &mut self,
         program: Arc<CompiledGraph>,
@@ -240,6 +280,12 @@ impl AudioSources {
         drop(GraphInstance::new(program.clone(), rate)?);
         self.insert(Prepared::Graph(program, config), options)
     }
+    /// Replaces a source's options, including those of its live voice.
+    ///
+    /// # Errors
+    ///
+    /// `audio.source.missing`, invalid options, or the errors of
+    /// [`AudioControl::configure`].
     pub fn configure(&mut self, handle: SourceHandle, mut options: PlayOptions) -> Result<()> {
         let source = self.sources.get_mut(&handle).ok_or_else(missing)?;
         options.owner.clone_from(&self.owner);
@@ -253,6 +299,11 @@ impl AudioSources {
         source.options = options;
         Ok(())
     }
+    /// Applies a lifecycle action.
+    ///
+    /// # Errors
+    ///
+    /// `audio.source.missing`, and the errors of starting, pausing or resuming the voice.
     pub fn control(&mut self, handle: SourceHandle, action: SourceAction) -> Result<()> {
         let source = self.sources.get_mut(&handle).ok_or_else(missing)?;
         match action {
@@ -298,6 +349,7 @@ impl AudioSources {
         }
         Ok(())
     }
+    /// Removes a source and stops its voice; returns whether it existed.
     pub fn remove(&mut self, handle: SourceHandle) -> bool {
         if let Some(mut source) = self.sources.remove(&handle) {
             let _ = stop_active(&self.control, &mut source.active);
@@ -308,18 +360,22 @@ impl AudioSources {
             false
         }
     }
+    /// Playback state of a source's voice.
     pub fn state(&self, handle: SourceHandle) -> VoiceState {
         self.sources
             .get(&handle)
             .and_then(|s| s.active.as_ref().map(Active::voice))
             .map_or(VoiceState::Stopped, |v| self.control.voice_state(v))
     }
+    /// Whether the source exists.
     pub fn contains(&self, handle: SourceHandle) -> bool {
         self.sources.contains_key(&handle)
     }
+    /// Options of a source.
     pub fn options(&self, handle: SourceHandle) -> Option<&PlayOptions> {
         self.sources.get(&handle).map(|s| &s.options)
     }
+    /// Live voice of a source.
     pub fn voice(&self, handle: SourceHandle) -> Option<VoiceHandle> {
         self.sources
             .get(&handle)
@@ -338,6 +394,7 @@ impl AudioSources {
             }
         }
     }
+    /// Last failure of a source.
     pub fn failure(&self, handle: SourceHandle) -> Option<AudioError> {
         self.sources.get(&handle).and_then(|s| {
             s.failure
@@ -345,12 +402,23 @@ impl AudioSources {
                 .or_else(|| s.active.as_ref().and_then(Active::failure))
         })
     }
+    /// Snapshot of a streamed source; `None` without a streamed voice.
+    ///
+    /// # Errors
+    ///
+    /// `audio.source.missing`, or a poisoned stream lock.
     pub fn stream_snapshot(&self, handle: SourceHandle) -> Result<Option<StreamSnapshot>> {
         match self.voice(handle) {
             Some(voice) => self.control.stream_snapshot(voice),
             None => Ok(None),
         }
     }
+    /// Seeks an active decoded source, or restarts a procedural one at frame zero.
+    ///
+    /// # Errors
+    ///
+    /// `audio.source.missing`, `audio.source.seek` when the source cannot seek, and the
+    /// errors of the worker.
     pub fn seek(&mut self, handle: SourceHandle, frame: u64) -> Result<StreamGeneration> {
         let source = self.sources.get_mut(&handle).ok_or_else(missing)?;
         match (&source.prepared, &mut source.active) {
@@ -364,6 +432,12 @@ impl AudioSources {
             )),
         }
     }
+    /// Applies parameters to a procedural source and keeps them for later plays.
+    ///
+    /// # Errors
+    ///
+    /// `audio.source.missing`, `audio.source.parameters` for another source kind, and the
+    /// errors of the parameter batch.
     pub fn set_parameters(
         &mut self,
         handle: SourceHandle,
@@ -386,6 +460,12 @@ impl AudioSources {
         }
         Ok(())
     }
+    /// Registers `action` to run when `event` is notified.
+    ///
+    /// # Errors
+    ///
+    /// `audio.observer.invalid` for a bad event name, `audio.source.missing`, or
+    /// `audio.observer.limit`.
     pub fn observe(
         &mut self,
         event: impl Into<String>,
@@ -414,11 +494,16 @@ impl AudioSources {
         );
         Ok(handle)
     }
+    /// Removes an observer; returns whether it existed.
     pub fn unobserve(&mut self, handle: ObserverHandle) -> bool {
         self.observers.remove(&handle).is_some()
     }
     /// Unknown valid events are a successful no-op. Processing stops at the
     /// first failed action and keeps earlier effects; this is not a transaction.
+    ///
+    /// # Errors
+    ///
+    /// `audio.observer.invalid` for a bad event name, and the errors of the actions.
     pub fn notify(&mut self, event: &str) -> Result<usize> {
         validate_event(event)?;
         // Actions modify source state only; observers stay in registration order.
@@ -435,6 +520,7 @@ impl AudioSources {
         }
         Ok(count)
     }
+    /// Stops every voice and removes all sources and observers.
     pub fn clear(&mut self) {
         for source in self.sources.values_mut() {
             let _ = stop_active(&self.control, &mut source.active);

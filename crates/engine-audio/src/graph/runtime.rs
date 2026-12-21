@@ -4,10 +4,14 @@ use super::{
 };
 use crate::{AudioError, Result};
 use std::sync::Arc;
+/// One parameter change of an atomic batch.
 #[derive(Clone, Copy, Debug)]
 pub struct ParameterUpdate<'a> {
+    /// Graph variable name.
     pub name: &'a str,
+    /// Target value.
     pub value: f32,
+    /// Frames over which the value ramps.
     pub ramp_frames: u32,
 }
 #[derive(Clone, Copy)]
@@ -178,6 +182,12 @@ pub struct GraphInstance {
     failed: bool,
 }
 impl GraphInstance {
+    /// Allocates the DSP state of one voice.
+    ///
+    /// # Errors
+    ///
+    /// `audio.graph.rate` for an unsupported sample rate and `audio.graph.delay_limit` when
+    /// the delay storage exceeds [`MAX_DELAY_FRAMES`](super::MAX_DELAY_FRAMES).
     pub fn new(program: Arc<CompiledGraph>, sample_rate: u32) -> Result<Self> {
         if !crate::valid_rate(sample_rate) {
             return Err(error("audio.graph.rate", "Expected 8-192 kHz sample rate"));
@@ -231,6 +241,7 @@ impl GraphInstance {
         instance.reset();
         Ok(instance)
     }
+    /// Sample rate the instance renders at.
     pub fn sample_rate(&self) -> u32 {
         self.rate
     }
@@ -238,6 +249,11 @@ impl GraphInstance {
     pub fn generated_frames(&self) -> u64 {
         self.frames
     }
+    /// Applies a parameter batch atomically.
+    ///
+    /// # Errors
+    ///
+    /// See [`CompiledGraph::validate_parameters`](super::CompiledGraph::validate_parameters).
     pub fn set_parameters(&mut self, values: &[ParameterUpdate<'_>]) -> Result<()> {
         let pending = updates(&self.program, values)?;
         self.apply(&pending);
@@ -281,6 +297,11 @@ impl GraphInstance {
         self.failed = false;
     }
     /// Renders at most 4096 stereo frames. Success allocates nothing; errors silence a valid-sized block and require reset.
+    ///
+    /// # Errors
+    ///
+    /// `audio.graph.block_limit`, `audio.graph.failed`, or a signal, frequency, cutoff or
+    /// gain outside its bounds.
     pub fn render(&mut self, out: &mut [[f32; 2]]) -> Result<()> {
         if out.len() > MAX_RENDER_FRAMES {
             return Err(error(

@@ -24,24 +24,34 @@ impl VoiceInput {
     }
 }
 
+/// Identifier of one voice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct VoiceHandle(pub(crate) u64);
 impl VoiceHandle {
+    /// Numeric value of the handle.
     pub fn get(self) -> u64 {
         self.0
     }
 }
+/// Playback state of a voice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum VoiceState {
+    /// Finished, stopped or unknown.
     Stopped,
+    /// Playing.
     Playing,
+    /// Paused.
     Paused,
 }
 /// Cursor is measured in source PCM frames (possibly fractional after resampling).
 #[derive(Clone, Debug, PartialEq)]
 pub struct VoiceSnapshot {
+    /// Playback state.
     pub state: VoiceState,
+    /// Position in source frames.
     pub cursor: f64,
+    /// Options in force.
     pub options: PlayOptions,
 }
 pub(crate) struct Voice {

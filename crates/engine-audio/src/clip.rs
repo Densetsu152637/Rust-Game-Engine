@@ -13,6 +13,12 @@ pub struct Clip {
     samples: Box<[f32]>,
 }
 impl Clip {
+    /// Builds a resident clip from interleaved PCM.
+    ///
+    /// # Errors
+    ///
+    /// `audio.clip.invalid` for an unsupported rate or channel count, empty or oversized
+    /// input, or samples outside `[-1, 1]`.
     pub fn new(sample_rate: u32, channels: u16, samples: Vec<f32>) -> Result<Arc<Self>> {
         if !valid_rate(sample_rate)
             || !(channels == 1 || channels == 2)
@@ -34,15 +40,19 @@ impl Clip {
             samples: samples.into_boxed_slice(),
         }))
     }
+    /// Sample rate in hertz.
     pub fn sample_rate(&self) -> u32 {
         self.sample_rate
     }
+    /// Channel count, 1 or 2.
     pub fn channels(&self) -> u16 {
         self.channels
     }
+    /// Interleaved PCM samples.
     pub fn samples(&self) -> &[f32] {
         &self.samples
     }
+    /// Number of sample frames.
     pub fn frames(&self) -> usize {
         self.samples.len() / self.channels as usize
     }
@@ -61,6 +71,11 @@ fn u32_at(bytes: &[u8], at: usize) -> u32 {
 /// Strict bounded RIFF framing is engine policy: reject duplicate chunks,
 /// inconsistent byte rates and trailing/truncated bytes before Hound decodes.
 /// Only 16-bit integer PCM mono/stereo at 8-192 kHz is accepted.
+///
+/// # Errors
+///
+/// `audio.wav.invalid` for malformed framing and `audio.wav.unsupported` for a format
+/// other than 16-bit PCM mono or stereo at 8-192 kHz.
 pub fn decode_wav(bytes: &[u8]) -> Result<Arc<Clip>> {
     if bytes.len() < 12
         || bytes.len() > MAX_WAV_BYTES
@@ -138,6 +153,12 @@ pub fn decode_wav(bytes: &[u8]) -> Result<Arc<Clip>> {
     Clip::new(rate, channels, samples)
 }
 
+/// Reads and decodes a 16-bit PCM WAV file.
+///
+/// # Errors
+///
+/// `audio.file.unreadable` when the file cannot be read, `audio.file.size` above 64 MiB,
+/// and the errors of [`decode_wav`](crate::decode_wav).
 pub fn load_wav(path: impl AsRef<Path>) -> Result<Arc<Clip>> {
     let mut file = std::fs::File::open(path)
         .map_err(|e| AudioError::new("audio.file.unreadable", e.to_string()))?;

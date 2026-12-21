@@ -17,13 +17,20 @@ use symphonia::core::{
     meta::MetadataOptions,
 };
 
+/// Resource bounds of an [`AudioDecoder`].
 #[derive(Clone, Copy, Debug)]
 pub struct DecodeLimits {
+    /// Largest accepted file.
     pub max_file_bytes: u64,
+    /// Largest compressed packet.
     pub max_packet_bytes: usize,
+    /// Largest decoded packet, in frames.
     pub max_packet_frames: usize,
+    /// Largest container metadata.
     pub max_metadata_bytes: usize,
+    /// Longest accepted duration.
     pub max_duration_seconds: u32,
+    /// Most packets read from one file.
     pub max_packets: u64,
 }
 impl Default for DecodeLimits {
@@ -56,25 +63,36 @@ impl DecodeLimits {
         Ok(())
     }
 }
+/// Stream properties found when a file was opened.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecoderInfo {
+    /// Container name.
     pub format: &'static str,
+    /// Codec name.
     pub codec: &'static str,
+    /// Sample rate in hertz.
     pub sample_rate: u32,
+    /// Channel count, 1 or 2.
     pub channels: u16,
     /// Exact container-declared playable frame count, when available.
     pub total_frames: Option<u64>,
     /// Informational bitrate estimate; never used for trimming, EOF, or seek bounds.
     pub estimated_total_frames: Option<u64>,
 }
+/// Result of one [`AudioDecoder::pump`] call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DecodeProgress {
+    /// PCM was accepted by the stream.
     Queued {
+        /// Frames appended by this call.
         frames: usize,
     },
+    /// The stream queue is full; call again later.
     Backpressure,
     /// One packet was processed without output (another track, codec delay, or seek preroll).
     Skipped,
+    /// All PCM was delivered and the stream was finished.
     Finished,
 }
 fn failure(code: &'static str, message: &str) -> AudioError {
@@ -282,6 +300,12 @@ pub struct AudioDecoder {
     pub(crate) cancel: Arc<AtomicBool>,
 }
 impl AudioDecoder {
+    /// Opens and probes a local file without decoding it.
+    ///
+    /// # Errors
+    ///
+    /// `audio.decode.*`: invalid limits, an unreadable, oversized or unsupported file, or a
+    /// declared stream outside the limits.
     pub fn open(path: impl AsRef<Path>, limits: DecodeLimits) -> Result<Self> {
         Self::open_inner(path.as_ref(), limits, Arc::new(AtomicBool::new(false)))
     }
@@ -365,6 +389,7 @@ impl AudioDecoder {
             cancel,
         })
     }
+    /// Properties of the opened stream.
     pub fn info(&self) -> &DecoderInfo {
         &self.info
     }
@@ -372,14 +397,20 @@ impl AudioDecoder {
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Release);
     }
-    /// Restart decoding and incrementally discard preroll for an exact source-frame seek.
-    /// The caller separately obtains a fresh playback generation with `seek_stream`.
+    /// Last frame a seek may target.
     pub(crate) fn max_seek_frame(&self) -> u64 {
         self.info
             .total_frames
             .unwrap_or(u64::MAX)
             .min(u64::from(self.info.sample_rate) * u64::from(self.limits.max_duration_seconds))
     }
+    /// Restart decoding and incrementally discard preroll for an exact source-frame seek.
+    /// The caller separately obtains a fresh playback generation with `seek_stream`.
+    ///
+    /// # Errors
+    ///
+    /// `audio.decode.seek` past the end, `audio.decode.cancelled`, a stored terminal
+    /// failure, or a container seek failure.
     pub fn seek(&mut self, source_frame: u64) -> Result<()> {
         if source_frame
             > u64::from(self.info.sample_rate) * u64::from(self.limits.max_duration_seconds)
@@ -413,6 +444,11 @@ impl AudioDecoder {
         Ok(())
     }
     /// Processes at most one demux packet, or retries the pending PCM suffix.
+    ///
+    /// # Errors
+    ///
+    /// `audio.decode.*` for cancellation, damaged or oversized input, and the errors of
+    /// the stream writer. Decode failures are terminal.
     pub fn pump(
         &mut self,
         writer: &mut StreamWriter,
@@ -620,6 +656,11 @@ fn audio_signature(
 
 /// Fully decodes a resident clip, with a cumulative PCM byte cap checked before each retained packet.
 /// This is intentionally resident loading, not streamed playback. The strict WAV APIs are unchanged.
+///
+/// # Errors
+///
+/// The errors of [`AudioDecoder::open`], `audio.resident.limit` for an invalid cap or
+/// one that is exceeded, and `audio.resident.memory` when allocation fails.
 pub fn load_resident(
     path: impl AsRef<Path>,
     limits: DecodeLimits,

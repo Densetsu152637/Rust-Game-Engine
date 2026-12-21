@@ -11,17 +11,27 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
+/// Progress of a decode worker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DecodeWorkerState {
+    /// Decoding and queueing PCM.
     Running,
+    /// Waiting for queue space.
     Backpressure,
+    /// All PCM was delivered.
     Finished,
+    /// Decoding failed.
     Failed,
+    /// Cancelled or stopped.
     Cancelled,
 }
+/// Snapshot of a decode worker.
 #[derive(Clone, Debug)]
 pub struct DecodeWorkerStatus {
+    /// Current progress.
     pub state: DecodeWorkerState,
+    /// Failure, when `state` is `Failed`.
     pub error: Option<AudioError>,
 }
 struct SeekRequest {
@@ -29,6 +39,7 @@ struct SeekRequest {
     generation: StreamGeneration,
 }
 /// Owns its worker and voice. Drop cancels playback, wakes backpressure, and joins the worker.
+#[must_use = "dropping the stream cancels playback"]
 pub struct DecodedStream {
     observer: crate::stream::StreamObserver,
     control: AudioControl,
@@ -120,6 +131,11 @@ fn run_worker(
 }
 impl DecodedStream {
     /// `decoder` is opened/probed on the caller thread; decoding runs only on the new worker.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`AudioControl::play_stream`](crate::AudioControl::play_stream) and
+    /// `audio.decode.worker` when the thread cannot start.
     pub fn spawn(
         decoder: AudioDecoder,
         control: AudioControl,
@@ -184,12 +200,19 @@ impl DecodedStream {
     pub(crate) fn cancellation(&self) -> Arc<std::sync::atomic::AtomicBool> {
         self.cancel.clone()
     }
+    /// Voice that plays the decoded stream.
     pub fn voice(&self) -> VoiceHandle {
         self.voice
     }
+    /// Properties of the decoded file.
     pub fn info(&self) -> &DecoderInfo {
         &self.info
     }
+    /// Returns the current worker status.
+    ///
+    /// # Errors
+    ///
+    /// `audio.decode.worker` when the status lock is poisoned.
     pub fn status(&self) -> Result<DecodeWorkerStatus> {
         self.status
             .lock()
@@ -197,6 +220,11 @@ impl DecodedStream {
             .map_err(|_| worker_error("Status lock poisoned"))
     }
     /// Validates cancellation before changing the source epoch. Replaces any queued seek.
+    ///
+    /// # Errors
+    ///
+    /// `audio.decode.worker` when the worker stopped, `audio.decode.seek` past the end, and
+    /// the errors of the stream seek.
     pub fn seek(&mut self, source_frame: u64) -> Result<StreamGeneration> {
         if self.cancel.load(Ordering::Acquire)
             || self.worker.as_ref().is_none_or(|w| w.is_finished())
@@ -223,6 +251,11 @@ impl DecodedStream {
         }
         Ok(generation)
     }
+    /// Stops the voice and joins the worker. Later calls do nothing.
+    ///
+    /// # Errors
+    ///
+    /// `audio.decode.worker` when the worker thread panicked.
     pub fn cancel(&mut self) -> Result<()> {
         self.cancel.store(true, Ordering::Release);
         self.control.stop(self.voice);

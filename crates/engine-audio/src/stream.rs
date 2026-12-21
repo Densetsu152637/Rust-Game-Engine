@@ -7,10 +7,14 @@ use std::sync::{
 
 /// Queue memory is fixed at construction; at most eight MiB of stereo PCM.
 pub const MAX_STREAM_FRAMES: usize = 1_048_576;
+/// Format and capacity of a PCM stream.
 #[derive(Clone, Copy, Debug)]
 pub struct StreamConfig {
+    /// Sample rate in hertz.
     pub sample_rate: u32,
+    /// Channel count, 1 or 2.
     pub channels: u16,
+    /// Queue capacity in frames.
     pub capacity_frames: usize,
 }
 impl StreamConfig {
@@ -27,33 +31,52 @@ impl StreamConfig {
         Ok(())
     }
 }
+/// Producer epoch; a seek or reset starts a new one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StreamGeneration(pub u64);
+/// State of a PCM stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StreamState {
+    /// Delivering PCM.
     Playing,
+    /// Waiting for the producer.
     Starved,
+    /// Paused.
     Paused,
+    /// All finished PCM was consumed.
     Drained,
+    /// The producer failed.
     Failed,
+    /// Stopped.
     Stopped,
 }
 /// Source time is PCM submitted to the mixer, not hardware presentation time.
 #[derive(Clone, Debug)]
 pub struct StreamSnapshot {
+    /// Sample rate in hertz.
     pub sample_rate: u32,
+    /// Channel count.
     pub channels: u16,
+    /// Current producer epoch.
     pub generation: StreamGeneration,
+    /// Current state.
     pub state: StreamState,
+    /// Position in source frames.
     pub source_frame: f64,
+    /// Position in seconds.
     pub source_seconds: f64,
     /// Successfully rendered output frames in this generation, excluding underrun silence.
     pub submitted_output_frames: u64,
+    /// Frames waiting in the queue.
     pub queued_frames: usize,
+    /// Queue capacity in frames.
     pub capacity_frames: usize,
+    /// Output frames that found the queue empty.
     pub underrun_output_frames: u64,
     /// No hardware presentation estimate is available from this source queue.
     pub presentation_seconds: Option<f64>,
+    /// Producer failure, if any.
     pub error: Option<AudioError>,
 }
 struct Queue {
@@ -105,11 +128,21 @@ impl StreamWriter {
             shared: self.shared.clone(),
         }
     }
+    /// Returns the current stream status.
+    ///
+    /// # Errors
+    ///
+    /// `audio.stream.poisoned` when the queue lock is poisoned.
     pub fn snapshot(&self) -> Result<StreamSnapshot> {
         snapshot(&self.shared)
     }
     /// Appends as many complete frames as fit, returning the accepted frame count.
     /// Zero means backpressure; retry the unaccepted suffix outside the callback.
+    ///
+    /// # Errors
+    ///
+    /// `audio.stream.pcm` for incomplete or out-of-range frames, `audio.stream.stale`,
+    /// `audio.stream.stopped` or `audio.stream.poisoned`.
     pub fn write(&mut self, generation: StreamGeneration, samples: &[f32]) -> Result<usize> {
         let channels = usize::from(self.shared.config.channels);
         if !samples.len().is_multiple_of(channels)
@@ -139,6 +172,11 @@ impl StreamWriter {
         }
         Ok(count)
     }
+    /// Marks the end of input for `generation`.
+    ///
+    /// # Errors
+    ///
+    /// `audio.stream.stale`, `audio.stream.stopped` or `audio.stream.poisoned`.
     pub fn finish(&mut self, generation: StreamGeneration) -> Result<()> {
         let mut q = self
             .shared
@@ -150,6 +188,10 @@ impl StreamWriter {
         Ok(())
     }
     /// Fails immediately; already queued PCM is discarded by the next mixer call.
+    ///
+    /// # Errors
+    ///
+    /// `audio.stream.stale`, `audio.stream.stopped` or `audio.stream.poisoned`.
     pub fn fail(&mut self, generation: StreamGeneration, failure: AudioError) -> Result<()> {
         let mut q = self
             .shared

@@ -90,6 +90,7 @@ fn finite_in(value: f32, low: f32, high: f32) -> bool {
 /// output bit-identical to the pre-acoustics mixer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct VoiceAcoustics {
+    /// Renders this voice through the acoustic path (default false).
     pub enabled: bool,
     /// Delay line providing latency and Doppler (default true).
     pub propagation_delay: bool,
@@ -119,6 +120,10 @@ impl Default for VoiceAcoustics {
 }
 impl VoiceAcoustics {
     /// Range checks. Disabled options are validated too so a later enable cannot fail.
+    ///
+    /// # Errors
+    ///
+    /// `audio.play.invalid` when a value is out of range or not finite.
     pub fn validate(&self) -> Result<()> {
         if finite_in(self.doppler, 0.0, 4.0)
             && finite_in(self.max_delay_s, 0.01, 2.0)
@@ -140,23 +145,32 @@ impl VoiceAcoustics {
 /// headphones; `StereoPan` is the equal-power speaker law. Voices with acoustics
 /// disabled always use the legacy equal-power path, whatever the renderer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SpatialRenderer {
+    /// Equal-power speaker panning.
     StereoPan,
+    /// Structural binaural model for headphones.
     #[default]
     Binaural,
 }
 /// Late-reverb renderer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ReverbRenderer {
+    /// No late reverb.
     Off,
+    /// Parametric feedback delay network.
     #[default]
     Parametric,
+    /// Convolution with published impulse responses.
     Convolution,
 }
 /// Binaural model settings.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BinauralSettings {
+    /// Head radius in metres, `0.05..=0.12`.
     pub head_radius_m: f32,
+    /// Adds pinna echoes to the binaural model.
     pub pinna_echoes: bool,
 }
 impl Default for BinauralSettings {
@@ -170,8 +184,11 @@ impl Default for BinauralSettings {
 /// Mixer-wide acoustic environment (`AudioControl::set_environment`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MixerEnvironment {
+    /// Spatialisation law of acoustic voices.
     pub renderer: SpatialRenderer,
+    /// Late-reverb renderer.
     pub reverb: ReverbRenderer,
+    /// Binaural model settings.
     pub binaural: BinauralSettings,
     /// Metres per second, `300..=400`, default 343.
     pub speed_of_sound: f32,
@@ -190,6 +207,11 @@ impl Default for MixerEnvironment {
     }
 }
 impl MixerEnvironment {
+    /// Checks the environment ranges.
+    ///
+    /// # Errors
+    ///
+    /// `audio.environment.invalid` when a value is out of range or not finite.
     pub fn validate(&self) -> Result<()> {
         if finite_in(self.speed_of_sound, 300.0, 400.0)
             && finite_in(self.binaural.head_radius_m, 0.05, 0.12)
@@ -208,19 +230,26 @@ impl MixerEnvironment {
 /// One early reflection. `direction` is in the listener frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ReflectionTap {
+    /// Delay after the direct sound, in seconds.
     pub delay_s: f32,
+    /// Absolute amplitude gain per band.
     pub gains: BandGains,
+    /// Listener-frame direction of arrival.
     pub direction: [f32; 3],
 }
 /// Propagation parameters for one voice. Not `Clone`: it may own a kernel box.
 pub struct VoicePropagation {
+    /// Voice these parameters belong to.
     pub voice: VoiceHandle,
     /// Occlusion times transmission, as amplitude per band.
     pub direct: BandGains,
     /// Listener-frame direction override (proxy space); `None` uses mixer geometry.
     pub direction: Option<[f32; 3]>,
+    /// Early reflections; only the first `tap_count` are used.
     pub taps: [ReflectionTap; MAX_REFLECTION_TAPS],
+    /// Number of valid entries in `taps`.
     pub tap_count: u8,
+    /// Reverb send, `0..=1`.
     pub reverb_send: f32,
     /// Hero voices only.
     pub kernel: Option<Box<ConvolutionKernel>>,
@@ -242,20 +271,28 @@ impl VoicePropagation {
 /// Fitted late-field parameters.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ReverbParams {
+    /// Whether the late field is rendered.
     pub enabled: bool,
+    /// Reverberation time per band, in seconds.
     pub rt60_s: BandGains,
+    /// Late-field level per band.
     pub level: BandGains,
+    /// Delay before the late field, in seconds.
     pub predelay_s: f32,
+    /// Mean free path of the room, in metres.
     pub mean_free_path_m: f32,
 }
 
 /// One published parameter set. Capacities are reserved at construction; the audio
 /// thread never allocates or frees one.
 pub struct AcousticFrame {
+    /// Publication sequence number; 0 is the dry state.
     pub sequence: u64,
     /// Sorted by voice, at most [`MAX_ACOUSTIC_VOICES`].
     pub voices: Vec<VoicePropagation>,
+    /// Late-field parameters.
     pub reverb: ReverbParams,
+    /// Impulse response of the listener's room, if convolution is used.
     pub listener_kernel: Option<Box<ConvolutionKernel>>,
 }
 impl AcousticFrame {
@@ -285,8 +322,11 @@ impl Default for AcousticFrame {
 /// Stereo impulse response, at most [`MAX_IMPULSE_SECONDS`] long.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StereoImpulseResponse {
+    /// Sample rate of the response in hertz.
     pub sample_rate: u32,
+    /// Left-ear samples.
     pub left: Vec<f32>,
+    /// Right-ear samples.
     pub right: Vec<f32>,
 }
 /// Frequency-domain partitions of an impulse response for [`CONVOLUTION_BLOCK`].
@@ -311,6 +351,10 @@ impl ConvolutionKernel {
     /// Prepares partitions off the audio thread: validates the response (1 sample
     /// to [`MAX_IMPULSE_SECONDS`], finite, 8-192 kHz), resamples it linearly to
     /// `output_rate` and transforms each `CONVOLUTION_BLOCK` partition.
+    ///
+    /// # Errors
+    ///
+    /// `audio.kernel.invalid` for an empty, too long, nonfinite or unsupported-rate response.
     pub fn prepare(ir: &StereoImpulseResponse, output_rate: u32) -> Result<Self> {
         crate::dsp::convolver::prepare(ir, output_rate)
     }
@@ -347,8 +391,11 @@ pub use crate::dsp::air::{db_per_m_to_np_per_m, iso9613_air_np_per_m};
 /// Counters visible to the writer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PublisherStats {
+    /// Frames published so far.
     pub published: u64,
+    /// Frames the mixer has adopted.
     pub consumed: u64,
+    /// Mix calls that found the slot locked.
     pub audio_try_lock_misses: u64,
 }
 
@@ -364,6 +411,7 @@ struct ParamSlot {
 
 /// Single writer, obtained through `AudioControl::acoustic_publisher`. Dropping
 /// it publishes the dry state and frees the slot for a later publisher.
+#[must_use = "dropping the publisher makes the mixer dry"]
 pub struct AcousticPublisher {
     slot: Arc<ParamSlot>,
     staging: Box<AcousticFrame>,
@@ -379,6 +427,11 @@ impl std::fmt::Debug for AcousticPublisher {
 impl AcousticPublisher {
     /// Clears and fills the staging frame, then swaps it into the slot under a
     /// short lock. A failed `fill` publishes nothing. Returns the new sequence.
+    ///
+    /// # Errors
+    ///
+    /// The error of `fill`, `audio.acoustic.invalid` for an unsorted or over-capacity
+    /// frame, or `audio.state.poisoned`.
     pub fn publish(&mut self, fill: impl FnOnce(&mut AcousticFrame) -> Result<()>) -> Result<u64> {
         self.staging.clear();
         fill(&mut self.staging)?;
@@ -409,6 +462,7 @@ impl AcousticPublisher {
         self.published = sequence;
         Ok(sequence)
     }
+    /// Returns the publication counters.
     pub fn stats(&self) -> PublisherStats {
         PublisherStats {
             published: self.published,
@@ -417,10 +471,18 @@ impl AcousticPublisher {
         }
     }
     /// Publishes the neutral state: no voices, reverb disabled, no kernels.
+    ///
+    /// # Errors
+    ///
+    /// `audio.state.poisoned` when the parameter slot is poisoned.
     pub fn reset_to_dry(&mut self) -> Result<u64> {
         self.publish(|_| Ok(()))
     }
     /// Holds the slot lock while `stall` runs, simulating a stalled writer.
+    ///
+    /// # Errors
+    ///
+    /// `audio.state.poisoned` when the parameter slot is poisoned.
     #[doc(hidden)]
     pub fn stall_for_test<R>(&self, stall: impl FnOnce() -> R) -> Result<R> {
         let _guard = self.slot.frame.lock().map_err(|_| poisoned())?;
@@ -520,254 +582,20 @@ pub(crate) fn channel() -> (AcousticPublisher, AcousticConsumer) {
 /// Context passed to a native effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EffectContext {
+    /// Output sample rate in hertz.
     pub sample_rate: u32,
+    /// Bus being processed.
     pub bus: Bus,
+    /// Output frame index of the first frame of the block.
     pub frame_cursor: u64,
 }
 /// Native per-bus effect. `process` runs on the audio thread: it must not block or allocate.
 pub trait DspEffect: Send + 'static {
+    /// Processes one block of interleaved stereo frames in place.
     fn process(&mut self, frames: &mut [[f32; 2]], context: &EffectContext);
+    /// Clears internal state before the effect is installed.
     fn reset(&mut self) {}
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::time::{Duration, Instant};
-
-    fn voice(n: u64) -> VoiceHandle {
-        VoiceHandle(n)
-    }
-
-    #[test]
-    fn publish_then_poll_adopts_the_frame() {
-        let (mut publisher, mut consumer) = channel();
-        assert!(!consumer.poll());
-        let sequence = publisher
-            .publish(|frame| {
-                frame.voices.push(VoicePropagation::new(voice(7)));
-                frame.reverb.enabled = true;
-                Ok(())
-            })
-            .unwrap();
-        assert_eq!(sequence, 1);
-        assert!(consumer.poll());
-        assert_eq!(consumer.active().sequence, 1);
-        assert_eq!(consumer.active().voices[0].voice, voice(7));
-        assert!(consumer.active().reverb.enabled);
-        assert!(!consumer.poll(), "no news means no change");
-        let stats = publisher.stats();
-        assert_eq!((stats.published, stats.consumed), (1, 1));
-    }
-
-    #[test]
-    fn latest_wins_and_previous_frame_is_kept_for_fading() {
-        let (mut publisher, mut consumer) = channel();
-        for n in 1..=3u64 {
-            publisher
-                .publish(|frame| {
-                    frame.voices.push(VoicePropagation::new(voice(n)));
-                    Ok(())
-                })
-                .unwrap();
-        }
-        assert!(consumer.poll());
-        assert_eq!(consumer.active().sequence, 3);
-        assert_eq!(consumer.active().voices.len(), 1);
-        assert_eq!(consumer.active().voices[0].voice, voice(3));
-        publisher.publish(|_| Ok(())).unwrap();
-        assert!(consumer.poll());
-        assert_eq!(consumer.active().sequence, 4);
-        assert_eq!(consumer.fading().sequence, 3);
-        assert_eq!(publisher.stats().consumed, 2);
-    }
-
-    #[test]
-    fn staging_is_cleared_between_publishes() {
-        let (mut publisher, mut consumer) = channel();
-        publisher
-            .publish(|frame| {
-                frame.voices.push(VoicePropagation::new(voice(1)));
-                frame.reverb.enabled = true;
-                Ok(())
-            })
-            .unwrap();
-        publisher
-            .publish(|frame| {
-                assert!(frame.voices.is_empty() && !frame.reverb.enabled);
-                Ok(())
-            })
-            .unwrap();
-        consumer.poll();
-        assert!(consumer.active().voices.is_empty());
-    }
-
-    #[test]
-    fn failed_fill_and_invalid_frames_publish_nothing() {
-        let (mut publisher, mut consumer) = channel();
-        let err = publisher
-            .publish(|_| Err(AudioError::new("test.fill", "boom")))
-            .unwrap_err();
-        assert_eq!(err.code(), "test.fill");
-        let unsorted = publisher.publish(|frame| {
-            frame.voices.push(VoicePropagation::new(voice(2)));
-            frame.voices.push(VoicePropagation::new(voice(1)));
-            Ok(())
-        });
-        assert_eq!(unsorted.unwrap_err().code(), "audio.acoustic.invalid");
-        let too_many_taps = publisher.publish(|frame| {
-            let mut v = VoicePropagation::new(voice(1));
-            v.tap_count = (MAX_REFLECTION_TAPS + 1) as u8;
-            frame.voices.push(v);
-            Ok(())
-        });
-        assert_eq!(too_many_taps.unwrap_err().code(), "audio.acoustic.invalid");
-        assert!(!consumer.poll());
-        assert_eq!(publisher.stats().published, 0);
-    }
-
-    #[test]
-    fn reset_to_dry_clears_voices_and_reverb() {
-        let (mut publisher, mut consumer) = channel();
-        publisher
-            .publish(|frame| {
-                frame.voices.push(VoicePropagation::new(voice(1)));
-                frame.reverb.enabled = true;
-                Ok(())
-            })
-            .unwrap();
-        consumer.poll();
-        assert_eq!(publisher.reset_to_dry().unwrap(), 2);
-        consumer.poll();
-        assert!(consumer.active().voices.is_empty());
-        assert_eq!(consumer.active().reverb, ReverbParams::default());
-    }
-
-    #[test]
-    fn stalled_writer_never_blocks_the_consumer() {
-        let (mut publisher, mut consumer) = channel();
-        publisher.publish(|_| Ok(())).unwrap();
-        let started = Instant::now();
-        let (adopted, polls) = publisher
-            .stall_for_test(|| {
-                let mut adopted = false;
-                for _ in 0..200 {
-                    adopted |= consumer.poll();
-                }
-                (adopted, 200u64)
-            })
-            .unwrap();
-        assert!(!adopted);
-        assert!(started.elapsed() < Duration::from_secs(1));
-        assert_eq!(publisher.stats().audio_try_lock_misses, polls);
-        assert_eq!(
-            consumer.active().sequence,
-            0,
-            "stale parameters stay in force"
-        );
-        assert!(consumer.poll(), "adopts once the lock is free");
-        assert_eq!(consumer.active().sequence, 1);
-    }
-
-    #[test]
-    fn publisher_and_consumer_work_across_threads() {
-        let (mut publisher, mut consumer) = channel();
-        let writer = std::thread::spawn(move || {
-            for _ in 0..500 {
-                publisher.publish(|_| Ok(())).unwrap();
-            }
-            publisher
-        });
-        let mut last = 0;
-        while last < 500 {
-            if consumer.poll() {
-                assert!(consumer.active().sequence > last, "sequence is monotonic");
-                last = consumer.active().sequence;
-            }
-            std::thread::yield_now();
-        }
-        let publisher = writer.join().unwrap();
-        assert_eq!(publisher.stats().published, 500);
-    }
-
-    #[test]
-    fn defaults_validate_and_bad_values_are_rejected() {
-        VoiceAcoustics::default().validate().unwrap();
-        MixerEnvironment::default().validate().unwrap();
-        for bad in [
-            VoiceAcoustics {
-                doppler: 5.0,
-                ..Default::default()
-            },
-            VoiceAcoustics {
-                max_delay_s: 0.0,
-                ..Default::default()
-            },
-            VoiceAcoustics {
-                metres_per_unit: f32::NAN,
-                ..Default::default()
-            },
-            VoiceAcoustics {
-                reverb_send: 1.5,
-                ..Default::default()
-            },
-        ] {
-            assert_eq!(bad.validate().unwrap_err().code(), "audio.play.invalid");
-        }
-        let env = MixerEnvironment {
-            speed_of_sound: 100.0,
-            ..Default::default()
-        };
-        assert_eq!(
-            env.validate().unwrap_err().code(),
-            "audio.environment.invalid"
-        );
-    }
-
-    #[test]
-    fn kernel_preparation_validates_and_fingerprints() {
-        let ir = StereoImpulseResponse {
-            sample_rate: 48_000,
-            left: vec![1.0],
-            right: vec![1.0],
-        };
-        let a = ConvolutionKernel::prepare(&ir, 48_000).unwrap();
-        assert_eq!(a.sample_rate(), 48_000);
-        assert_eq!(a.fingerprint(), a.clone().fingerprint());
-        let other = StereoImpulseResponse {
-            left: vec![0.5],
-            ..ir.clone()
-        };
-        assert_ne!(
-            ConvolutionKernel::prepare(&other, 48_000)
-                .unwrap()
-                .fingerprint(),
-            a.fingerprint()
-        );
-        let bad = StereoImpulseResponse {
-            left: vec![f32::NAN],
-            ..ir
-        };
-        assert_eq!(
-            ConvolutionKernel::prepare(&bad, 48_000).unwrap_err().code(),
-            "audio.kernel.invalid"
-        );
-    }
-
-    #[test]
-    fn dropping_the_publisher_goes_dry_and_frees_the_slot() {
-        let (mut publisher, mut consumer) = channel();
-        publisher
-            .publish(|frame| {
-                frame.reverb.enabled = true;
-                Ok(())
-            })
-            .unwrap();
-        consumer.poll();
-        assert!(consumer.writer_alive());
-        drop(publisher);
-        assert!(!consumer.writer_alive());
-        assert!(consumer.poll());
-        assert!(!consumer.active().reverb.enabled);
-    }
-}
+mod tests;

@@ -68,17 +68,29 @@ pub struct CompiledGraph {
     pub(super) parameters: Vec<(String, f32)>,
 }
 impl CompiledGraph {
+    /// Checks a parameter batch against this graph without applying it.
+    ///
+    /// # Errors
+    ///
+    /// `audio.graph.updates` or `audio.graph.parameter` for an oversized batch, unknown or
+    /// duplicate names, or values out of range.
     pub fn validate_parameters(&self, values: &[super::ParameterUpdate<'_>]) -> crate::Result<()> {
         super::runtime::updates(self, values).map(|_| ())
     }
+    /// Names of the graph's parameters, sorted.
     pub fn parameter_names(&self) -> impl Iterator<Item = &str> {
         self.parameters.iter().map(|(n, _)| n.as_str())
     }
+    /// Number of compiled nodes.
     pub fn node_count(&self) -> usize {
         self.ops.len()
     }
 }
 /// Full shared validation and domain compilation; all allocation occurs outside playback callbacks.
+///
+/// # Errors
+///
+/// Returns one diagnostic per problem found in the document; the graph is not compiled.
 pub fn compile(document: &GraphDocument) -> Result<Arc<CompiledGraph>, Vec<GraphDiagnostic>> {
     let diagnostics = engine_graph::validate(document, &super::kind(), Strictness::Complete);
     if !diagnostics.is_empty() {
