@@ -8,6 +8,7 @@ use crate::simplify::{SimplifyOptions, simplify};
 
 /// How one LOD level is specified relative to the original mesh.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum LodTarget {
     /// Fraction of the original triangle count, in `(0, 1]`.
     Ratio(f32),
@@ -20,7 +21,9 @@ pub enum LodTarget {
 /// One generated level.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LodLevel {
+    /// The level's mesh (level 0 is a copy of the original).
     pub mesh: MeshData,
+    /// Triangles in `mesh`.
     pub triangle_count: usize,
     /// Approximate Hausdorff error against the original mesh, object units.
     /// Non-decreasing along the chain; 0 for level 0.
@@ -30,6 +33,7 @@ pub struct LodLevel {
 /// Ordered LODs, finest first, with the original as level 0.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LodChain {
+    /// The levels, finest (the original) first.
     pub levels: Vec<LodLevel>,
     /// Bounding sphere of the original mesh (used for selection).
     pub bounds: BoundingSphere,
@@ -47,6 +51,15 @@ impl LodChain {
 /// Each level is simplified from the previous one but its `error` is measured
 /// against the original, and forced to be non-decreasing. `base` supplies the
 /// weights and locking flags; its target fields are ignored.
+///
+/// # Errors
+///
+/// * Any error of [`MeshData::validate`] for `mesh`.
+/// * [`MeshLodError::InvalidOption`] for a [`LodTarget::Ratio`] outside `(0, 1]`, and
+///   from [`simplify`] for a [`LodTarget::Triangles`] of 0, a negative or non-finite
+///   [`LodTarget::Error`], or a negative or non-finite weight in `base`.
+/// * [`MeshLodError::EmptyMesh`] from [`simplify`] when `targets` is not empty and
+///   every triangle of `mesh` is degenerate.
 pub fn build_lod_chain(
     mesh: &MeshData,
     targets: &[LodTarget],
@@ -55,11 +68,12 @@ pub fn build_lod_chain(
     mesh.validate()?;
     let original_tris = mesh.triangle_count();
     let bounds = BoundingSphere::from_points(&mesh.positions).ok_or(MeshLodError::EmptyMesh)?;
-    let mut levels = vec![LodLevel {
+    let mut levels = Vec::with_capacity(targets.len() + 1);
+    let mut prev = LodLevel {
         mesh: mesh.clone(),
         triangle_count: original_tris,
         error: 0.0,
-    }];
+    };
     for target in targets {
         let mut opts = *base;
         opts.target_triangles = None;
@@ -67,9 +81,7 @@ pub fn build_lod_chain(
         match *target {
             LodTarget::Ratio(r) => {
                 if !(r.is_finite() && r > 0.0 && r <= 1.0) {
-                    return Err(MeshLodError::InvalidOption {
-                        reason: "LodTarget::Ratio must be in (0, 1]".into(),
-                    });
+                    return Err(MeshLodError::invalid("LodTarget::Ratio must be in (0, 1]"));
                 }
                 opts.target_triangles =
                     Some(((original_tris as f64 * f64::from(r)).ceil() as usize).max(1));
@@ -77,15 +89,16 @@ pub fn build_lod_chain(
             LodTarget::Triangles(n) => opts.target_triangles = Some(n),
             LodTarget::Error(e) => opts.max_error = Some(e),
         }
-        let prev = levels.last().expect("level 0 exists");
         let result = simplify(&prev.mesh, &opts)?;
         let error = mesh_error(mesh, &result.mesh)?.max(prev.error);
-        levels.push(LodLevel {
+        let next = LodLevel {
             triangle_count: result.final_triangles,
             mesh: result.mesh,
             error,
-        });
+        };
+        levels.push(std::mem::replace(&mut prev, next));
     }
+    levels.push(prev);
     Ok(LodChain { levels, bounds })
 }
 
@@ -207,12 +220,14 @@ pub struct ScreenSizeLods {
 
 impl ScreenSizeLods {
     /// Validates ordering and ranges.
+    ///
+    /// # Errors
+    ///
+    /// [`MeshLodError::InvalidOption`] when `thresholds` is empty, has a value outside
+    /// `(0, 1]` or is not strictly decreasing, when `hysteresis` is outside `[0, 1)`, or
+    /// when `cull_below` is negative, non-finite or not below the last threshold.
     pub fn validate(&self) -> Result<()> {
-        let bad = |reason: &str| {
-            Err(MeshLodError::InvalidOption {
-                reason: reason.into(),
-            })
-        };
+        let bad = |reason: &str| Err(MeshLodError::invalid(reason));
         if self.thresholds.is_empty() {
             return bad("thresholds must not be empty");
         }

@@ -11,6 +11,7 @@ description = "ONNX model loading and bounded CPU inference (tract) with an asyn
 tract-onnx = { version = "=0.23.9", default-features = false }
 prost = "0.14"
 serde = { version = "1", features = ["derive"] }
+thiserror.workspace = true
 
 [lints]
 workspace = true

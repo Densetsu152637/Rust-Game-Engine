@@ -108,7 +108,10 @@ fn build_is_deterministic_and_validates_input() {
         mesh: 0,
         transform: Mat4::ZERO,
     }];
-    assert!(build_hlod(&meshes, &bad, &HlodOptions::default()).is_err());
+    assert!(matches!(
+        build_hlod(&meshes, &bad, &HlodOptions::default()),
+        Err(MeshLodError::InvalidOption { .. })
+    ));
     let bad = [HlodInstance {
         mesh: 0,
         transform: Mat4::from_translation(Vec3::NAN),
@@ -121,7 +124,10 @@ fn build_is_deterministic_and_validates_input() {
         proxy_ratio: 0.0,
         ..HlodOptions::default()
     };
-    assert!(build_hlod(&meshes, &instances, &opts).is_err());
+    assert!(matches!(
+        build_hlod(&meshes, &instances, &opts),
+        Err(MeshLodError::InvalidOption { .. })
+    ));
     assert!(
         build_hlod(&meshes, &[], &HlodOptions::default())
             .unwrap()

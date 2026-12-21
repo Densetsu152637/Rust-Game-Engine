@@ -1,3 +1,4 @@
+//! ONNX pre-validation, metadata inspection and compiled CPU models.
 use crate::{DType, MlError, Result, Tensor, tensor::element_count};
 use prost::Message;
 use std::{
@@ -7,10 +8,15 @@ use std::{
 };
 use tract_onnx::{pb, prelude::*};
 
+/// Resource bounds checked before and after compiling a model.
 #[derive(Clone, Debug)]
 pub struct ModelLimits {
+    /// Largest accepted encoded model, in bytes (default 16 MiB).
     pub max_model_bytes: usize,
+    /// Most graph nodes, before and after optimisation (default 1,024).
     pub max_nodes: usize,
+    /// Most elements in any declared, initializer, intermediate or output tensor, and in
+    /// any single dimension (default 1,048,576).
     pub max_tensor_elements: usize,
 }
 impl Default for ModelLimits {
@@ -22,37 +28,52 @@ impl Default for ModelLimits {
         }
     }
 }
+/// Options for [`Model::load`] and [`Model::load_path`].
 #[derive(Clone, Debug, Default)]
 pub struct LoadOptions {
+    /// Resource bounds for the model.
     pub limits: ModelLimits,
     /// Concrete shapes by input name; required for symbolic or unknown dimensions.
     pub input_shapes: BTreeMap<String, Vec<usize>>,
 }
+/// One declared dimension of a model input or output.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DimInfo {
+    /// A concrete size.
     Fixed(usize),
+    /// A named symbolic size, such as `batch`.
     Symbol(String),
+    /// A dimension with neither a size nor a name.
     Unknown,
 }
+/// Declared name, element type and shape of a model input or output.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TensorInfo {
+    /// The tensor's graph name.
     pub name: String,
+    /// The element type.
     pub dtype: DType,
+    /// The declared dimensions, outermost first.
     pub shape: Vec<DimInfo>,
 }
+/// Metadata decoded from an ONNX model without compiling it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelInfo {
+    /// The graph name.
     pub name: String,
+    /// Graph inputs that are not initializers, in declaration order.
     pub inputs: Vec<TensorInfo>,
+    /// Graph outputs, in declaration order.
     pub outputs: Vec<TensorInfo>,
+    /// Number of graph nodes.
     pub nodes: usize,
 }
 
 fn error(message: impl ToString) -> MlError {
-    MlError::new("ml.model.invalid", message.to_string())
+    MlError::invalid(message)
 }
-fn limit(message: impl Into<String>) -> MlError {
-    MlError::new("ml.model.limit", message)
+fn limit(message: &'static str) -> MlError {
+    MlError::Limit(message)
 }
 fn check_shape(shape: &[usize], limits: &ModelLimits) -> Result<()> {
     if shape.len() > 16
@@ -224,27 +245,50 @@ fn info(proto: &pb::ModelProto) -> Result<ModelInfo> {
         outputs: g.output.iter().map(tensor_info).collect::<Result<_>>()?,
     })
 }
+/// Decodes and pre-validates ONNX `bytes` and returns their metadata, without compiling.
+///
+/// # Errors
+///
+/// * [`MlError::Limit`] when `bytes`, the node count or a declared or initializer tensor
+///   exceeds `limits`, when there are more than 64 inputs or outputs or a rank above 16,
+///   or when a declared or initializer shape has a zero dimension.
+/// * [`MlError::ElementCountOverflow`] when a declared or initializer shape's element
+///   count overflows `usize`.
+/// * [`MlError::InvalidModel`] when the bytes do not decode (empty bytes decode to a
+///   model with no graph, which is rejected), or the model has training graphs, local
+///   functions, external or sparse tensor data, nested graphs, unsupported element
+///   types, missing types or ranks, negative dimensions, or empty, duplicate, missing
+///   or non-topological names.
 pub fn inspect(bytes: &[u8], limits: &ModelLimits) -> Result<ModelInfo> {
     info(&decode(bytes, limits)?)
 }
 fn read(path: &Path, limits: &ModelLimits) -> Result<Vec<u8>> {
-    let file = std::fs::File::open(path).map_err(|e| MlError::new("ml.model.io", e.to_string()))?;
+    let file = std::fs::File::open(path).map_err(|e| MlError::Io(e.to_string()))?;
     let bound = u64::try_from(limits.max_model_bytes)
         .unwrap_or(u64::MAX)
         .saturating_add(1);
     let mut bytes = Vec::new();
     file.take(bound)
         .read_to_end(&mut bytes)
-        .map_err(|e| MlError::new("ml.model.io", e.to_string()))?;
+        .map_err(|e| MlError::Io(e.to_string()))?;
     if bytes.len() > limits.max_model_bytes {
         return Err(limit("model byte limit exceeded"));
     }
     Ok(bytes)
 }
+/// [`inspect`] for a model file, reading at most `limits.max_model_bytes + 1` bytes.
+///
+/// # Errors
+///
+/// [`MlError::Io`] when the file cannot be opened or read, [`MlError::Limit`] when it
+/// is larger than `limits.max_model_bytes`, then any error of [`inspect`].
 pub fn inspect_path(path: impl AsRef<Path>, limits: &ModelLimits) -> Result<ModelInfo> {
     inspect(&read(path.as_ref(), limits)?, limits)
 }
 
+/// A validated ONNX model compiled to a CPU plan with every input shape fixed.
+///
+/// Share it between jobs with `Arc`; [`Model::run`] takes `&self`.
 pub struct Model {
     info: ModelInfo,
     plan: std::sync::Arc<TypedRunnableModel>,
@@ -252,6 +296,24 @@ pub struct Model {
     limits: ModelLimits,
 }
 impl Model {
+    /// Decodes, validates, compiles and optimises an ONNX model.
+    ///
+    /// Inputs with a symbolic or unknown dimension need a concrete shape in
+    /// `options.input_shapes`. A panic inside the ONNX compiler is caught and reported
+    /// as an error.
+    ///
+    /// # Errors
+    ///
+    /// * Any error of [`inspect`].
+    /// * [`MlError::InvalidModel`] when a shape override names an unknown input, conflicts
+    ///   with the declared shape, or a dynamic input has none; when the compiler rejects
+    ///   or panics on the graph; when an intermediate or output tensor stays dynamic; or
+    ///   when compiled outputs disagree with the declared outputs.
+    /// * [`MlError::Limit`] when an input shape, intermediate tensor or the compiled node
+    ///   count exceeds `options.limits`, or a shape override has rank above 16 or a zero
+    ///   dimension.
+    /// * [`MlError::ElementCountOverflow`] when a shape override's or intermediate
+    ///   tensor's element count overflows `usize`.
     pub fn load(bytes: &[u8], options: LoadOptions) -> Result<Self> {
         std::panic::catch_unwind(|| Self::load_inner(bytes, options))
             .unwrap_or_else(|_| Err(error("ONNX compiler panicked while loading model")))
@@ -317,26 +379,53 @@ impl Model {
             limits: options.limits,
         })
     }
+    /// [`Model::load`] for a model file, reading at most `max_model_bytes + 1` bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`MlError::Io`] when the file cannot be opened or read, [`MlError::Limit`] when it
+    /// is larger than `options.limits.max_model_bytes`, then any error of
+    /// [`Model::load`].
     pub fn load_path(path: impl AsRef<Path>, options: LoadOptions) -> Result<Self> {
         Self::load(&read(path.as_ref(), &options.limits)?, options)
     }
+    /// The model's metadata.
     pub fn info(&self) -> &ModelInfo {
         &self.info
     }
     pub(crate) fn validate_inputs(&self, inputs: &[Tensor]) -> Result<()> {
         if inputs.len() != self.inputs.len() {
-            return Err(MlError::new("ml.input.count", "wrong number of inputs"));
+            return Err(MlError::InputCount);
         }
         for ((tensor, shape), expected) in inputs.iter().zip(&self.inputs).zip(&self.info.inputs) {
             if tensor.shape() != shape || tensor.dtype() != expected.dtype {
-                return Err(MlError::new(
-                    "ml.input.type",
-                    "input shape or dtype mismatch",
-                ));
+                return Err(MlError::InputMismatch);
             }
         }
         Ok(())
     }
+    /// Runs the plan on the calling thread and returns the outputs in declaration order.
+    ///
+    /// # Errors
+    ///
+    /// * [`MlError::InputCount`] or [`MlError::InputMismatch`] when `inputs` do not match
+    ///   the model's inputs in number, shape or dtype.
+    /// * [`MlError::InferenceFailed`] when the CPU runtime reports an error.
+    /// * [`MlError::Limit`] when an output exceeds `max_tensor_elements` or has a zero
+    ///   dimension.
+    /// * [`MlError::ElementCountOverflow`] when an output shape's element count
+    ///   overflows `usize`.
+    /// * [`MlError::Convert`] when a tensor cannot be converted to or from the runtime.
+    /// * [`MlError::UnsupportedDType`] when an output tensor has an element type the
+    ///   engine does not exchange (load-time output checks normally prevent this).
+    ///
+    /// # Panics
+    ///
+    /// The CPU runtime panics on some data-dependent faults, such as an out-of-range
+    /// `Gather` index, and this call does not catch them. [`InferenceRuntime`] jobs
+    /// report such a panic as [`MlError::InferencePanicked`] instead.
+    ///
+    /// [`InferenceRuntime`]: crate::InferenceRuntime
     pub fn run(&self, inputs: &[Tensor]) -> Result<Vec<Tensor>> {
         self.validate_inputs(inputs)?;
         let values = inputs
@@ -345,7 +434,7 @@ impl Model {
             .collect::<Result<TVec<_>>>()?;
         self.plan
             .run(values)
-            .map_err(|e| MlError::new("ml.inference.failed", e.to_string()))?
+            .map_err(|e| MlError::InferenceFailed(e.to_string()))?
             .iter()
             .map(|v| {
                 check_shape(v.shape(), &self.limits)?;
@@ -391,4 +480,21 @@ fn validate_outputs(model: &TypedModel, outputs: &[TensorInfo]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures;
+
+    #[test]
+    fn runtime_errors_from_the_plan_are_inference_failures() {
+        let mut model = Model::load(&fixtures::double_row(), LoadOptions::default()).unwrap();
+        // Desynchronise the recorded input shape from the compiled plan, so the input
+        // passes `validate_inputs` and reaches the runtime, which rejects it.
+        model.inputs[0] = vec![1, 4];
+        let input = Tensor::row(&[1.0, 2.0, 3.0, 4.0]).unwrap();
+        let error = model.run(&[input]).unwrap_err();
+        assert!(matches!(error, MlError::InferenceFailed(_)), "{error}");
+    }
 }
