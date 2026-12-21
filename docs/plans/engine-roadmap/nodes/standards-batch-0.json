@@ -1,0 +1,44 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "standards-batch-0",
+      "text": "PR #15 checks all green (`gh pr checks 15`)"
+    },
+    {
+      "done": true,
+      "origin": "standards-batch-0",
+      "text": "`cargo deny --locked check` passes"
+    },
+    {
+      "done": true,
+      "origin": "standards-batch-0",
+      "text": "`cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` passes on the Linux runner (it covers `engine-voice-audio`, which needs cmake)"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "coding-standards",
+  "id": "standards-batch-0",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #15 (merged `bb113e2`)\n**Objective:** audit batch 0: every crate inherits workspace package metadata and lints\n  (`engine-desktop`, `engine-project`, `engine-tooling` gain `[lints] workspace = true`),\n  `deny.toml` with a CI `supply-chain` job (`cargo deny --locked check`), advisory and\n  yanked-crate bumps (`serde_json`, `tokio`, `serde` and five others), an\n  all-features Clippy step on Linux, and `docs/coding-standards.md`.\n**Handoff notes:** Miri is deliberately not added (every `unsafe` is FFI or a wgpu\n  device opt-in); recorded in the standards doc. Not covered by batch 0 and still\n  open: audit F5 floating versions (`bytemuck = \"1\"`, `base64 = \"0.22\"`,\n  `regex = \"1\"`) and F11 single module layout (rule recorded; migration happens on\n  touch). F11 stray untracked files: resolved 2026-12-20 (deleted from the main\n  checkout).\n  The full test suite after the dependency bumps runs only in CI.\n**Outcome:** merged as `bb113e2` (PR #15, head `d5a3f78`); all 14 CI checks green,\n  including Linux all-features Clippy and cargo-deny. CI fixes on the way: ab_glyph\n  0.2.33 lock, `engine_network::tls::ring_provider` with one documented\n  `#[allow(deprecated)]`, a Windows-only import in `content_roots.rs`, and\n  `--keep-going` on the Clippy step. It also moved the yanked `serde =1.0.229` pins.",
+  "paths": [
+    ".github/workflows/ci.yml",
+    "Cargo.toml",
+    "crates//Cargo.toml",
+    "deny.toml",
+    "docs/coding-standards.md",
+    "docs/testing.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#15"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "lint inheritance, cargo-deny, advisories, CI"
+}

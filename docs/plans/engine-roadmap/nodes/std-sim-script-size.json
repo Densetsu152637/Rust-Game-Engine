@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-sim-script-size",
+      "text": "`find crates/engine-script/src -name '*.rs' | xargs wc -l | awk '$1 > 800 && $2 != \"total\"'` prints nothing"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-script-size",
+      "text": "`cargo test -p engine-script --locked` (including the Rhai adversarial suite)"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core",
+    "std-foundations-graph"
+  ],
+  "group": "std-simulation",
+  "id": "std-sim-script-size",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-script/src/graph/compile.rs`, `src/graph/vm.rs` (dispatch match), `src/text/instance.rs` and their new submodules\nMerged: #42 (merged `9f10d36`)\n**Objective:** procedure step 5 for `engine-script`: `src/graph/compile.rs` (1,609\n  lines) and `src/text/instance.rs` (969) split under 800 lines per file, and the VM\n  dispatch match in `src/graph/vm.rs` split under 100 lines per function. Estimate:\n  about 1,280 moved lines (2,560 counted) plus about 200 for the dispatch split, about\n  2,750 counted, mostly moves.\n**Checklist:** \n  - [ ] split `graph/compile.rs` and `text/instance.rs`;\n  - [ ] split the VM dispatch match under 100 lines per function.\n**Aliases:** `std-simulation`\n**Edge notes:** `std-foundations-core` (procedure); `std-foundations-graph` (migrated\n  `engine-graph` API used by visual scripting).\n**Outcome:** merged as `9f10d36` (PR #42): oversize `engine-script` files and the VM\n  dispatch are split, with script semantics, error messages and the Rhai sandbox\n  unchanged.\n**Handoff notes:** behaviour-neutral; `std-sim-script` follows with the rest of the procedure.",
+  "paths": [
+    "crates/engine-script/src/graph/compile.rs",
+    "src/graph/vm.rs",
+    "src/text/instance.rs"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#42"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "engine-script file splits"
+}

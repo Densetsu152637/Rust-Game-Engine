@@ -1,0 +1,23 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "plan-maintenance",
+  "id": "plan-roadmap-sync-1",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #34 (merged `9c28695`)\n**Objective:** sync statuses and PR cells to what merged, and refine `std-project-split`\n  into area nodes.\n**Outcome:** merged as `9c28695` (PR #34): statuses and PR cells match the merged PRs, and\n  `std-project-split` is refined into phase nodes.\n**Handoff notes:** none.",
+  "paths": [
+    "docs/plans/engine-roadmap.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#34"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "roadmap status sync and std-project-split refinement"
+}

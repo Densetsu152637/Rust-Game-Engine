@@ -1,0 +1,29 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "packaging-release",
+    "steam-input-workshop",
+    "steam-net-lobbies"
+  ],
+  "group": "pre-rule-history",
+  "id": "steam-packaging",
+  "issues": [],
+  "kind": "pr",
+  "notes": "PR record: #14 (merged `6990336`; Windows parts `a6982c6`)\n**Objective:** Steam plan S11: the facade `steam` feature, depot format and Steam CI rows.\n**Outcome:** Windows parts merged `a6982c6`; remainder PR #14 merged `6990336`; main CI\n  42558066575 green and `workflow_dispatch` release 42558335188 green with all three\n  Steam depot rows.",
+  "paths": [
+    "crates/engine",
+    "crates/engine-mcp/src/tools/",
+    "crates/engine-tooling/src/packaging/steam.rs"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#14"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "facade feature, depot format, Steam CI rows (S11)"
+}

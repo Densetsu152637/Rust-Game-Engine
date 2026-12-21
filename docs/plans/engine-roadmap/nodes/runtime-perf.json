@@ -1,0 +1,27 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "pending-gate"
+  ],
+  "group": "pre-rule-history",
+  "id": "runtime-perf",
+  "issues": [],
+  "kind": "pr",
+  "notes": "PR record: pre-rule (`3a768de`, #11, #12)\n**Objective:** unplanned performance work requested for Recursio: runtime walks only\n  entities with engine components; meshes extracted once per handle, culled before\n  copying, per-entity records retained.\n**Outcome:** `3a768de`, PR #11 `8224014`, PR #12 `9bea764`.",
+  "paths": [
+    "crates/engine-project/src/rendering3d.rs",
+    "crates/engine-project/src/runtime/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#11",
+    "Densetsu152637/Rust-Game-Engine#12"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "runtime query and extraction performance"
+}

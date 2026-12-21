@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-sim-gameplay",
+      "text": "procedure steps 1-6"
+    },
+    {
+      "done": false,
+      "origin": "std-sim-gameplay",
+      "text": "`cargo test -p engine-gameplay --locked`"
+    },
+    {
+      "done": false,
+      "origin": "std-sim-gameplay",
+      "text": "`cargo test --workspace --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-sim-gameplay-size"
+  ],
+  "group": "std-simulation",
+  "id": "std-sim-gameplay",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-gameplay/` (docs, panics, types, crate-root deny marker)\n**Objective:** procedure steps 1-4 and 6 for `engine-gameplay` (5.4k lines, no `anyhow`)\n  after its file splits. About 700 lines.\n**Checklist:** \n  - [ ] steps 1-4 and 6 (step 5 done in `std-sim-gameplay-size`).\n**Aliases:** `std-simulation`\n**Edge notes:** `std-sim-gameplay-size` splits the oversize files first (hard edge, same\n  crate), and carries the `std-foundations-graph` API dependency.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-gameplay/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "engine-gameplay standards"
+}

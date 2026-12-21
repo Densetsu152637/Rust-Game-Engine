@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-xr",
+      "text": "procedure steps 1-6"
+    },
+    {
+      "done": false,
+      "origin": "std-xr",
+      "text": "every `unsafe` block in `crates/engine-xr/src/vulkan.rs` has a `// SAFETY:` comment"
+    },
+    {
+      "done": false,
+      "origin": "std-xr",
+      "text": "`cargo test -p engine-xr --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-network-platform",
+  "id": "std-xr",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** the full procedure for `engine-xr` (4.9k lines, 1 oversize file, unsafe\n  FFI), including F6 `// SAFETY:` comments in `src/vulkan.rs`. About 800 lines.\n**Checklist:** \n  - [ ] F6 comments; steps 1-6.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** the live OpenXR session check stays in `hw-verification`.",
+  "paths": [
+    "crates/engine-xr/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "engine-xr standards"
+}

@@ -1,0 +1,23 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "deps-rustix-advisory",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #22 (merged `9297540`)\n**Objective:** bump `rustix` 1.1.5 to 1.1.6, because cargo-deny rejected the lockfile on\n  every branch for a soundness advisory on zero-length xattr buffers.\n**Outcome:** merged as `9297540` (PR #22): a lockfile-only patch bump of `rustix` to\n  1.1.6; no other crate version moved.\n**Handoff notes:** none.",
+  "paths": [
+    "Cargo.lock"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#22"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "rustix 1.1.6 soundness advisory"
+}

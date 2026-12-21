@@ -1,0 +1,57 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "editor-open-project",
+      "text": "unit tests for recent-list bounds, de-duplication, missing-file pruning and invalid JSON"
+    },
+    {
+      "done": false,
+      "origin": "editor-open-project",
+      "text": "an egui harness test (as in the graph-editor tests) that types a manifest path and opens it (the dialog itself is not driven in tests)"
+    },
+    {
+      "done": false,
+      "origin": "editor-open-project",
+      "text": "`engine editor` with no arguments no longer returns the usage error (CLI test in `engine-tooling`)"
+    },
+    {
+      "done": false,
+      "origin": "editor-open-project",
+      "text": "`cargo deny --locked check` passes with `rfd`"
+    },
+    {
+      "done": false,
+      "origin": "editor-open-project",
+      "text": "docs updated in `docs/editor.md`, `docs/portable-editor.md` and `docs/commands.md`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-project-split-core-lints-b",
+    "std-tooling"
+  ],
+  "group": "editor-features",
+  "id": "editor-open-project",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-editor/src/portable/` (`launcher.rs` new), `crates/engine-editor/src/lib.rs`, `crates/engine-editor/Cargo.toml`, `crates/engine-tooling/src/cli/editor.rs`, the user-data accessor in the project crate's persistence module, `Cargo.toml` `[workspace.dependencies]` (`rfd`), `docs/editor.md`, `docs/portable-editor.md`, `docs/commands.md`\n**Objective:** `engine editor` with no argument opens a launcher instead of a usage\n  error; `engine editor <manifest>` keeps working unchanged. One PR, about 800 lines.\n- Checklist (design):\n  - [ ] a small eframe launcher in `crates/engine-editor/src/portable/launcher.rs` with a\n    recent-projects list, an \"Open project...\" button using the `rfd` native file dialog\n    (dependency allowed by the user 2026-12-20; add to `[workspace.dependencies]`,\n    filter `project.json`) and a manifest path field as a fallback, both validated with\n    the existing project loader;\n  - [ ] choosing a project calls the existing `portable::run` path on the same UI thread\n    (or restarts the eframe app with the chosen manifest);\n  - [ ] recent list: at most 10 canonical paths in `<user data base>/editor/recent.json`,\n    written after a successful open; expose a public accessor for the per-OS user-data\n    base (today `pub(crate) fn user_data_base` in\n    `engine-project/src/persistence/mod.rs`, or wherever the split put it);\n  - [ ] new API `engine_editor::run_launcher(host)`; CLI `editor` accepts zero or one\n    argument;\n  - [ ] docs.\n**Aliases:** none\n**Edge notes:** refactors first (user decision): consumes the standardised\n  `engine-editor` from `std-editor` and `engine-tooling`'s CLI from `std-tooling`, and\n  the project crate layout (where the user-data base function lives) from\n  `std-project-split-core-lints-b` (owns `persistence`).\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `std-editor`: transitively redundant: std-editor is an ancestor of std-tooling",
+  "paths": [
+    "Cargo.toml",
+    "crates/engine-editor/Cargo.toml",
+    "crates/engine-editor/src/lib.rs",
+    "crates/engine-editor/src/portable/",
+    "crates/engine-tooling/src/cli/editor.rs",
+    "docs/commands.md",
+    "docs/editor.md",
+    "docs/portable-editor.md"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "editor \"Open Project\" launcher (optional)"
+}

@@ -1,0 +1,42 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-audio-acoustics",
+      "text": "procedure steps 1-6"
+    },
+    {
+      "done": false,
+      "origin": "std-audio-acoustics",
+      "text": "`cargo test -p engine-acoustics --locked`"
+    },
+    {
+      "done": false,
+      "origin": "std-audio-acoustics",
+      "text": "`cargo test -p engine-acoustics --test sweep --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "acoustics-sweep",
+    "std-foundations-core"
+  ],
+  "group": "std-audio",
+  "id": "std-audio-acoustics",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-acoustics/` (incl. `tests/`, `README.md`)\n**Objective:** the full procedure for `engine-acoustics` (8.1k lines, 1 oversize file),\n  including `tests/` and `README.md`. About 1,300 lines.\n**Checklist:** \n  - [ ] steps 1-6; split the oversize file; refactor the sweep test with the crate.\n**Aliases:** `std-audio`\n**Edge notes:** `std-foundations-core` (procedure); `acoustics-sweep` (done) and\n  `acoustics-cathedral` (done) wrote `crates/engine-acoustics/tests/`.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-acoustics/",
+    "crates/engine-acoustics/README.md",
+    "crates/engine-acoustics/tests/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "engine-acoustics standards"
+}

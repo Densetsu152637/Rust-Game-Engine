@@ -1,0 +1,96 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-project-split-net",
+      "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-net",
+      "text": "no public `engine_project::` path changes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-net",
+      "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-net",
+      "text": "`bash scripts/ci/check-project-layers.sh` passes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-net",
+      "text": "phase-2 re-export rule: every module split between the core and this crate re-exports the core half by name at the old path, and the layer script's glob ban passes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-net",
+      "text": "the phase-2 gate timings and verdict are recorded in the decision record"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-net",
+      "text": "PR CI green"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-ui",
+      "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-ui",
+      "text": "no public `engine_project::` path changes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-ui",
+      "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-ui",
+      "text": "`bash scripts/ci/check-project-layers.sh` passes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-ui",
+      "text": "phase-2 re-export rule: every module split between the core and this crate re-exports the core half by name at the old path, and the layer script's glob ban passes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-ui",
+      "text": "PR CI green"
+    }
+  ],
+  "aliases": [
+    "std-project-split-ui"
+  ],
+  "blockedReason": "",
+  "depends": [
+    "std-project-split-core"
+  ],
+  "group": "std-project-split",
+  "id": "std-project-split-net",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-project-net/` (new), `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml`, `Cargo.toml` `[workspace] members`; `docs/decisions/engine-project-split.md` (phase-2 gate timings)\n**Objective:** phase 2 (extraction by `git mv` of whole files) of the [project split\n  decision](../../decisions/engine-project-split.md): create `engine-project-net`;\n  `engine-project` re-exports every moved module at its old path. Estimated about 400\n  counted lines (decision appendix).\n**Checklist:** \n  - [ ] `git mv` the layer's whole files into `crates/engine-project-net/`;\n    `engine-project` re-exports each moved module by name at its old path (no glob\n    re-export);\n  - [ ] run the phase-2 gate: two cold `cargo build -j 8 -p engine-project --timings` runs\n    of this head and two of a fresh baseline (the commit before `std-project-split-core`),\n    interleaved, same machine and `-j`; record the timings in\n    `docs/decisions/engine-project-split.md`;\n**Aliases:** `std-project-split`\n**Edge notes:** the extraction chain is serial: all six extraction nodes write\n  `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml` and `[workspace]\n  members`, and each keeps the layer order of the crate chain, so no area imports one\n  extracted after it. After this extraction the crate's size nodes run in parallel with\n  the rest of the chain. Root stops the chain here if the phase-2 gate fails (split span\n  less than 15% shorter than the fresh baseline unit): `sim`, `world` and `logic` then\n  stay modules of the top crate with their seams work kept, and their nodes are\n  re-planned.\n**Outcome:** pending.\n**Handoff notes:** a gate result far from the model's prediction (about 30 s on the 44 s\n  baseline) is recorded with its likely cause either way.\n[from std-project-split-ui] Owned paths: `crates/engine-project-ui/` (new), `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml`, `Cargo.toml` `[workspace] members`\n**Objective:** phase 2 (extraction by `git mv` of whole files) of the [project split\n  decision](../../decisions/engine-project-split.md): create `engine-project-ui`;\n  `engine-project` re-exports every moved module at its old path. Estimated about 500\n  counted lines (decision appendix).\n**Checklist:** \n  - [ ] `git mv` the layer's whole files into `crates/engine-project-ui/`;\n    `engine-project` re-exports each moved module by name at its old path (no glob\n    re-export);\n**Aliases:** `std-project-split`\n**Edge notes:** the extraction chain is serial: all six extraction nodes write\n  `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml` and `[workspace]\n  members`, and each keeps the layer order of the crate chain, so no area imports one\n  extracted after it. After this extraction the crate's size nodes run in parallel with\n  the rest of the chain.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "paths": [
+    "Cargo.toml",
+    "crates/engine-project-net/",
+    "crates/engine-project-ui/",
+    "crates/engine-project/Cargo.toml",
+    "crates/engine-project/src/lib.rs",
+    "docs/decisions/engine-project-split.md"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "extract engine-project-ui and engine-project-net, then run the phase-2 gate"
+}

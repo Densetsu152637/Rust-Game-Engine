@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-sim-gameplay-size",
+      "text": "`find crates/engine-gameplay/src -name '*.rs' | xargs wc -l | awk '$1 > 800 && $2 != \"total\"'` prints nothing"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-gameplay-size",
+      "text": "`cargo test -p engine-gameplay --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core",
+    "std-foundations-graph"
+  ],
+  "group": "std-simulation",
+  "id": "std-sim-gameplay-size",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-gameplay/src/ability/system.rs`, `src/ability/abilities.rs`, `src/dialogue.rs` and their new submodules\nMerged: #41 (merged `fb476a1`)\n**Objective:** procedure step 5 for `engine-gameplay`: `src/ability/system.rs`\n  (1,375 lines), `src/dialogue.rs` (947) and `src/ability/abilities.rs` (848) split under\n  800 lines per file and 100 per function. Estimate: about 1,220 moved lines, about\n  2,440 counted, mostly moves.\n**Checklist:** \n  - [ ] split the three files and their functions over 100 lines.\n**Aliases:** `std-simulation`\n**Edge notes:** `std-foundations-core` (procedure); `std-foundations-graph` (migrated\n  `engine-graph` API used by gameplay graph kinds).\n**Outcome:** merged as `fb476a1` (PR #41): oversize ability and dialogue files in\n  `engine-gameplay` are split into size-compliant modules, behaviour-neutral.\n**Handoff notes:** behaviour-neutral; `std-sim-gameplay` follows with the rest of the procedure.",
+  "paths": [
+    "crates/engine-gameplay/src/ability/system.rs",
+    "src/ability/abilities.rs",
+    "src/dialogue.rs"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#41"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "engine-gameplay file splits"
+}

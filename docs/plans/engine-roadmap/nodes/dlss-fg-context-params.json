@@ -1,0 +1,44 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "dlss-fg-context-params",
+      "text": "FG GPU tests on the RTX 5080 for the FG-only context and the HDR/UI-alpha paths (`cargo test -p engine-desktop --locked -- --include-ignored`, local run recorded)"
+    },
+    {
+      "done": false,
+      "origin": "dlss-fg-context-params",
+      "text": "explicit unsupported errors on other hardware (`cargo test -p engine-dlss --locked`)"
+    },
+    {
+      "done": false,
+      "origin": "dlss-fg-context-params",
+      "text": "workspace clippy and tests pass in CI (`cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`)"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "dlss-fg-presentation"
+  ],
+  "group": "dlss-completion",
+  "id": "dlss-fg-context-params",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-dlss/` (FG-only context, evaluate parameters), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/renderer/hdr.rs`, `docs/dlss.md`, `docs/rendering-hdr-output.md`\n**Objective:** the remaining FG integration items from [DLSS](../../dlss.md): a context that\n  does not need the SR runtime for FG-only use; `OutputReal`, UI-alpha recomposition,\n  `NotRenderingGameFrames`, HDR and dynamic-resolution parameters (this lifts the HDR\n  gate on FG); hardware validation of the replayable overlay/final-composite\n  integration. About 800 lines.\n**Checklist:** \n  - [ ] FG-only context;\n  - [ ] the evaluate parameters listed above;\n  - [ ] overlay/final-composite hardware validation.\n**Aliases:** `dlss-completion`\n**Edge notes:** the same `engine-dlss` and desktop `dlss.rs` paths as\n  `dlss-fg-presentation`.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-desktop/src/dlss.rs",
+    "crates/engine-desktop/src/renderer/framegen.rs",
+    "crates/engine-desktop/src/renderer/hdr.rs",
+    "crates/engine-dlss/",
+    "docs/dlss.md",
+    "docs/rendering-hdr-output.md"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "FG-only context and evaluate parameters"
+}

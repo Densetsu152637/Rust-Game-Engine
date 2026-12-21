@@ -1,0 +1,30 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "platform-runtime"
+  ],
+  "group": "pre-rule-history",
+  "id": "packaging-release",
+  "issues": [],
+  "kind": "pr",
+  "notes": "PR record: pre-rule (#7, #8, #10, #13)\n**Objective:** platform plan P6-P9: desktop packages and the release workflow.\n**Outcome:** P6 PR #7 merged `4721062`; P7 PR #8 merged `de25aa5`; P8 PR #10 merged\n  `cd9cc42` (universal, ad-hoc signed, `codesign --verify --deep` passes); P9 PR #13\n  merged `57bc0a7`, `workflow_dispatch` run 42462203751 green with all artifacts.",
+  "paths": [
+    ".github/workflows/release.yml",
+    "crates/engine-tooling/src/packaging/",
+    "scripts/package/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#7",
+    "Densetsu152637/Rust-Game-Engine#8",
+    "Densetsu152637/Rust-Game-Engine#10",
+    "Densetsu152637/Rust-Game-Engine#13"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "archives, AppImage, .app, release workflow (P6-P9)"
+}

@@ -1,0 +1,43 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-sim-terrain",
+      "text": "procedure steps 1-6 for the three crates"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-terrain",
+      "text": "`cargo test -p engine-terrain -p engine-foliage -p engine-water --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-terrain",
+      "text": "`cargo test --workspace --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-simulation",
+  "id": "std-sim-terrain",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #46 (merged `afddbde`)\n**Objective:** the full procedure for `engine-terrain` (2.7k lines), `engine-foliage`\n  (3.1k) and `engine-water` (2.1k); no oversize files, no `anyhow`: mostly docs and\n  markers. About 1,200 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-simulation`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** merged as `afddbde` (PR #46): `engine-terrain`, `engine-foliage` and\n  `engine-water` pass the per-crate procedure with behaviour unchanged.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-foliage/",
+    "crates/engine-terrain/",
+    "crates/engine-water/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#46"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "terrain, foliage and water standards"
+}

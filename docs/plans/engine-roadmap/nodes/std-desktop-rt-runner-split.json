@@ -1,0 +1,37 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-desktop-rt-runner-split",
+      "text": "`find crates/engine-desktop/src/renderer/rt* crates/engine-desktop/src/renderer/sprite* -name '*.rs' | xargs wc -l` shows no file over 800 lines"
+    },
+    {
+      "done": false,
+      "origin": "std-desktop-rt-runner-split",
+      "text": "`cargo test -p engine-desktop --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-desktop-errors"
+  ],
+  "group": "std-desktop-tooling",
+  "id": "std-desktop-rt-runner-split",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-desktop/src/renderer/rt.rs`, `crates/engine-desktop/src/renderer/sprite.rs` and their new submodules (`renderer/rt/`, `renderer/sprite/`)\n**Objective:** procedure step 5 for `crates/engine-desktop/src/renderer/rt.rs` (1,359\n  lines) and `crates/engine-desktop/src/renderer/sprite.rs` (1,307): each becomes a\n  directory module (`renderer/rt/`, `renderer/sprite/`) with files under 800 lines and\n  functions under 100. About 1,370 moved lines, about 2,750 counted, mostly moves.\n  The ID keeps \"runner\" for history; `runner.rs` moved to `std-desktop-runner-split`.\n**Checklist:** \n  - [ ] split `renderer/rt.rs` under 800 lines per file;\n  - [ ] split `renderer/sprite.rs` under 800 lines per file;\n  - [ ] functions under 100 lines in both.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** consumes the error enums from `std-desktop-errors`. These two files are\n  owned by this node alone; `renderer/mod.rs` (the other renderer split nodes) and\n  `src/runner.rs` (`std-desktop-runner-split`) are disjoint, so all three run in\n  parallel.\n**Outcome:** pending.\n**Handoff notes:** keep the split behaviour-neutral.",
+  "paths": [
+    "crates/engine-desktop/src/renderer/rt.rs",
+    "crates/engine-desktop/src/renderer/rt/",
+    "crates/engine-desktop/src/renderer/sprite.rs",
+    "crates/engine-desktop/src/renderer/sprite/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "desktop renderer RT and sprite split"
+}

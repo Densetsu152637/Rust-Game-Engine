@@ -1,0 +1,43 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-sim-animation-sequencer",
+      "text": "procedure steps 1-6 for both crates"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-animation-sequencer",
+      "text": "`cargo test -p engine-animation -p engine-sequencer --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-animation-sequencer",
+      "text": "`cargo test --workspace --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core",
+    "std-foundations-graph"
+  ],
+  "group": "std-simulation",
+  "id": "std-sim-animation-sequencer",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #43 (merged `cdcce15`)\n**Objective:** the full procedure for `engine-animation` (2.4k lines) and\n  `engine-sequencer` (0.6k); 15 `anyhow` lines; merged because both are small. About 800\n  lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-simulation`\n**Edge notes:** `std-foundations-core` (procedure); `std-foundations-graph` (migrated\n  `engine-graph` API used by the animation graph kind).\n**Outcome:** merged as `cdcce15` (PR #43): `engine-animation` and `engine-sequencer` pass\n  procedure steps 1-6, one commit per crate, with `thiserror` enums replacing `anyhow`.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-animation/",
+    "crates/engine-sequencer/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#43"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "animation and sequencer standards"
+}

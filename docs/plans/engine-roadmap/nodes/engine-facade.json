@@ -1,0 +1,25 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "pending-gate"
+  ],
+  "group": "pre-rule-history",
+  "id": "engine-facade",
+  "issues": [],
+  "kind": "pr",
+  "notes": "PR record: pre-rule (`d463fe2`, tag `v0.1.0`)\n**Objective:** the `engine` facade crate and games that depend on the engine through git.\n**Outcome:** facade merged `d463fe2`; `engine run` and editor play reuse a game's git\n  engine dependency `e88e37c`, hardened `5b87004`; template compiled in CI by\n  `scripts/ci/check-template.sh`. Tag `v0.1.0` published (`7beaac1`).",
+  "paths": [
+    "crates/engine",
+    "crates/engine-tooling/src/compiler/",
+    "templates/game/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "facade crate and git-dependency games (F0, F1)"
+}

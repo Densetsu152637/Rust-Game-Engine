@@ -1,0 +1,24 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "test-tooling-etxtbsy",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #24 (merged `92ad295`)\n**Objective:** stop the Linux CI flake where a freshly built executable fails with\n  `ETXTBSY` because another test thread's fork briefly holds its write handle.\n**Outcome:** merged as `92ad295` (PR #24): the native compiler test retries `ETXTBSY` when\n  it runs a freshly built executable.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-tooling/tests/git_engine.rs",
+    "crates/engine-tooling/tests/native_compiler.rs"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#24"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "retry ETXTBSY in native compiler tests"
+}
