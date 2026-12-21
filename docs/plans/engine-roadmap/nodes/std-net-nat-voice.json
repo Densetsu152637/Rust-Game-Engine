@@ -1,0 +1,35 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-net-nat-voice",
+      "text": "procedure steps 1-6 for both crates"
+    },
+    {
+      "done": false,
+      "origin": "std-net-nat-voice",
+      "text": "`cargo test -p engine-net-nat -p engine-net-voice --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-network-platform",
+  "id": "std-net-nat-voice",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** the full procedure for `engine-net-nat` (4.9k lines, 1 oversize file) and\n  `engine-net-voice` (1.2k). About 1,000 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-net-nat/",
+    "crates/engine-net-voice/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": true,
+  "securityReason": "NAT traversal and voice packets from peers",
+  "size": "large",
+  "status": "pending",
+  "title": "NAT traversal and voice transport standards"
+}

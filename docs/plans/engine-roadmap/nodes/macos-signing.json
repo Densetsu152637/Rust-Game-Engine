@@ -1,0 +1,33 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "macos-signing",
+      "text": "a release run started with `gh workflow run release.yml --ref main` with the secrets passes `codesign --verify --deep --strict`, `spctl -a -vv` (accepted, Developer ID) and `xcrun stapler validate` for both variants"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "platform-closeout",
+    "std-tooling"
+  ],
+  "group": "owner-deferred",
+  "id": "macos-signing",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** sign the `.app` (plain and Steam variant) with a Developer ID, notarise\n  and staple in `release.yml`, including the library-validation entitlement the\n  Steam variant needs ([Steam](../../steam.md#macos-signing-outcome)). One small PR, about\n  250 lines.\n**Checklist:** \n  - [ ] codesign, notarise and staple steps in `release.yml`;\n  - [ ] library-validation entitlement for the Steam variant in\n    `crates/engine-tooling/src/packaging/macos.rs`;\n  - [ ] docs in `docs/desktop-packaging.md` and `docs/steam.md`.\n**Aliases:** none\n**Edge notes:** consumes the finished Steam doc from `platform-closeout` (same file);\n  starts after `simd-baseline`, which writes `release.yml` (x86_64 rustflags), and after\n  `std-tooling`, which owns `crates/engine-tooling/` (`src/packaging/macos.rs`).\n**Outcome:** not started.\n**Handoff notes:** deferred by the owner 2026-12-20 (no node depends on it, so no edge\n  was dropped). Wiring for the secrets exists from P8; reinstating it needs an Apple\n  Developer ID certificate and the signing secrets from the user.\n**Edge changes 2026-12-22:** Dropped edge `simd-baseline`: transitively redundant: simd-baseline is an ancestor of std-tooling",
+  "paths": [
+    ".github/workflows/release.yml",
+    "crates/engine-tooling/src/packaging/macos.rs",
+    "docs/desktop-packaging.md",
+    "docs/steam.md"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "owner-deferred",
+  "title": "Developer ID signing and notarisation"
+}

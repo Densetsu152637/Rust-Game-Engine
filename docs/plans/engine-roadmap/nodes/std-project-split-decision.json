@@ -1,0 +1,43 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-project-split-decision",
+      "text": "the decision record exists with the rejected options (`ls docs/decisions/*project-split*`)"
+    },
+    {
+      "done": true,
+      "origin": "std-project-split-decision",
+      "text": "the plan proposal lists every area node with paths and estimated size under about 1,500 lines"
+    },
+    {
+      "done": true,
+      "origin": "std-project-split-decision",
+      "text": "PR CI green (docs only)"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-errors-core",
+    "thread-affinity"
+  ],
+  "group": "std-project-split",
+  "id": "std-project-split-decision",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `docs/decisions/` (new decision record), `docs/architecture.md` (Layers table: crate layout)\nMerged: #30 (merged `790480f`)\n**Objective:** decide how to decompose `engine-project` (224 files, about 84k lines, 45\n  `pub mod`, 31 engine dependencies, 25 oversize files) before any per-file splitting:\n  A) split into crates along existing module groups (schema/document, runtime, ui_tree,\n  simulation/physics, world services, gameplay, networking, render extraction) with\n  `engine-project` kept as a re-exporting facade so downstream paths stay compatible;\n  B) one crate with `pub(crate)` modules and enforced module boundaries; C) hybrid.\n  Criteria: compile time, public surface, downstream breakage (facade, MCP, tooling,\n  desktop), test layout. Docs-only PR, about 300 lines.\n**Checklist:** \n  - [ ] measure compile time and the downstream import surface for each option;\n  - [ ] decision record in `docs/decisions/` with the rejected options;\n  - [ ] crate layout section in `docs/architecture.md`;\n  - [ ] the area split of `std-project-split` into PR nodes (IDs, paths, edges), handed\n    to root to replace the placeholder node.\n**Aliases:** none (the old ID `std-project-split` is now the group of the area nodes).\n**Edge notes:** `std-errors-core` supplies the error decision (each new crate boundary\n  gets its own error enum). `thread-affinity` (PR #20) adds the `engine-cpu` row to the\n  Layers table of `docs/architecture.md`, the same table this node's crate layout\n  rewrites, and adds `crates/engine-project/src/threading.rs`, which the decision must\n  place; so this node starts after it merges. `render-pipelining-core-split` edits only\n  the `### Lifecycle` subsection of that doc (disjoint, no edge).\n**Outcome:** merged as `790480f` (PR #30, +644/-1 in 3 files): [the decision\n  record](../../decisions/engine-project-split.md) chooses option C (seams, extraction behind\n  re-exports, per-crate standards) and its appendix became the 38 `std-project-split-*`\n  area nodes.\n**Handoff notes:** `acoustics-cathedral` and `thread-affinity` write\n  `crates/engine-project/`; the code split (not this decision) waits for them.",
+  "paths": [
+    "docs/architecture.md",
+    "docs/decisions/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#30"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "engine-project decomposition decision"
+}

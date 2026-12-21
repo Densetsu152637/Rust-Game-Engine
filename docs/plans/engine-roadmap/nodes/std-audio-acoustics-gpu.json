@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-audio-acoustics-gpu",
+      "text": "procedure steps 1-6"
+    },
+    {
+      "done": false,
+      "origin": "std-audio-acoustics-gpu",
+      "text": "acoustics GPU parity suite as in `acoustics-cathedral` (`cargo test -p engine-acoustics-gpu --locked -- --include-ignored --test-threads=1` on the RTX 5080, recorded)"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-audio-acoustics"
+  ],
+  "group": "std-audio",
+  "id": "std-audio-acoustics-gpu",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** the full procedure for `engine-acoustics-gpu` (3.0k lines), including F6\n  `// SAFETY:` comments in `src/device.rs`. About 600 lines.\n**Checklist:** \n  - [ ] steps 1-6; F6 comments.\n**Aliases:** `std-audio`\n**Edge notes:** `engine-acoustics-gpu` depends on `engine-acoustics`, and its parity suite\n  consumes that API, which `std-audio-acoustics` changes (`#[non_exhaustive]`,\n  `#[must_use]`).\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-acoustics-gpu/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "engine-acoustics-gpu standards"
+}

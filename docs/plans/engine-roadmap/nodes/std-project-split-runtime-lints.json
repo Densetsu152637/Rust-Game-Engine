@@ -1,0 +1,56 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-project-split-runtime-lints",
+      "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-runtime-lints",
+      "text": "no public `engine_project::` path changes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-runtime-lints",
+      "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-runtime-lints",
+      "text": "`bash scripts/ci/check-project-layers.sh` passes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-runtime-lints",
+      "text": "procedure steps for `engine-project` pass for the owned files"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-runtime-lints",
+      "text": "PR CI green"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-project-split-core",
+    "std-project-split-project-size"
+  ],
+  "group": "std-project-split",
+  "id": "std-project-split-runtime-lints",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** standards procedure steps 2-4 for `crates/engine-project/src/runtime/` and `src/video.rs`, split out of `std-project-split-project-lints` on 2026-12-22 so features that edit only these files need not wait for the other crates' lints or the test regrouping. Estimated about 600 counted lines.\n**Edge notes:** `std-project-split-project-size` writes `runtime/render3d.rs` first. The step-6 crate marker and the test-binary grouping stay with `std-project-split-project-lints`; checks naming them apply there.\nAfter `std-project-split-core`, which moves the kernel files (`resources`, `spawn`, `frame`, `script_registry`) out of `runtime/`; `std-project-split-core-lints-b` documents those.",
+  "paths": [
+    "crates/engine-project/src/runtime/",
+    "crates/engine-project/src/video.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "engine-project runtime and video docs and panics"
+}

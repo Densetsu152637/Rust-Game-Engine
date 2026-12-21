@@ -1,0 +1,42 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "acoustics-sweep",
+      "text": "`cargo test -p engine-acoustics --test sweep --locked` asserts: at every position, each predicted notch below 4 kHz with k <= 2 has a minimum of `|H|` within 2 bins, at least `depth - 3 dB` below the mean of `|H|` at the neighbouring peaks `k / dt` and `(k + 1) / dt`"
+    },
+    {
+      "done": true,
+      "origin": "acoustics-sweep",
+      "text": "the k = 0 notch frequency rises monotonically with distance"
+    },
+    {
+      "done": true,
+      "origin": "acoustics-sweep",
+      "text": "render A's click metric is at most 2x render B's. `cargo clippy -p engine-acoustics --all-targets --locked -- -D warnings`. The measured notch table (position, dt, predicted and measured notch frequencies, expected and measured depth) goes into [acoustics](../../acoustics.md)"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "acoustics-cathedral"
+  ],
+  "group": "acoustics",
+  "id": "acoustics-sweep",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #21 (merged `7849027`)\n**Objective:** prove end to end that propagation plus mixing produces the comb-filter\n  notches geometry predicts while a listener moves through a room, without clicks.\n**Edge notes:** consumes from `acoustics-cathedral` the 64-tap publisher, exact tap\n  timing and the FFT helpers in `crates/engine-audio/tests/acoustic_util` (copy the\n  needed helpers into the new test; do not depend on another crate's test module).\n  `std-audio-acoustics` waits for this node because it owns `crates/engine-acoustics/`.\n- Design (decided here; numbers assume 48 kHz and 512-frame mix blocks):\n  - Test file `crates/engine-acoustics/tests/sweep.rs` (engine-acoustics already\n    depends on engine-audio). CPU backend, fixed RNG seed, `reflection_order` 1,\n    diffraction off, air absorption off, reverb renderer off, `StereoPan` voice.\n  - Room: one rigid floor plane (absorption 0 in all bands) under a static source at\n    1.5 m height; listener at 1.5 m height. The image source is 3 m below the source.\n  - Notch part. Probe: a looped clip of exactly 4096 samples of periodic noise built\n    in the frequency domain (unit magnitude per bin, seeded random phase), so every\n    4096-sample window of the steady-state output is a circular convolution and\n    `H(k) = Y(k) / X(k)` per bin is exact (bin width 11.7 Hz, no window). Positions:\n    16 horizontal distances evenly from 2 m to 8 m. At each position publish the\n    service's result, mix 4 blocks to settle (2048 frames: the tap glide and parameter\n    ramp take 1024 frames and the direct propagation delay line slews about 1120 frames\n    for a 0.4 m step at `TAP_SLEW` 0.05), then mix 8 blocks (4096 frames, one probe\n    period) and take `H` from them. If a step's tap-delay change exceeds\n    `TAP_MATCH_S` (0.5 ms) and the tap is re-matched as a new path, use more positions\n    (smaller steps) rather than a longer settle.\n  - Prediction per position: `dt` = published `ReflectionTap.delay_s` (already\n    relative to the direct path) (also\n    checked against `(|S' - L| - |S - L|) / 343` within 0.1 ms); notches at\n    `(2k + 1) / (2 dt)`. Expected depth from the published 1 kHz band gains:\n    `r = tap_gain / direct_gain`, `depth = 20 log10((1 + r) / (1 - r))`. At 2 m this is\n    about 11 dB with 1/r spreading, falling with distance; the test uses the derived\n    value, so it does not depend on the engine's distance law.\n  - Click part. Probe: a looped 250 Hz sine. Render A: the listener glides continuously\n    from 2 m to 8 m over 64 blocks (one update per block). Render B: the listener\n    stays at 2 m for 64 blocks. Click metric: the maximum absolute second difference of\n    the output samples.\n**Handoff notes:** if the floor gains a band-dependent reflection loss, the derived\n  depth already absorbs it; do not widen the bin tolerance. If the published gains\n  carry pan or HRTF terms, take `r` from the left-channel gains.\n**Outcome:** merged as `7849027` (PR #21); the measured notch table is in\n  [acoustics](../../acoustics.md).",
+  "paths": [
+    "crates/engine-acoustics/tests/sweep.rs",
+    "docs/acoustics.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#21"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "measured listener sweep with FFT notch check"
+}

@@ -1,0 +1,42 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-sim-procedural",
+      "text": "procedure steps 1-6 for both crates"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-procedural",
+      "text": "`cargo test -p engine-pcg -p engine-tilemap --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-sim-procedural",
+      "text": "`cargo test --workspace --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-simulation",
+  "id": "std-sim-procedural",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #48 (merged `e22b159`)\n**Objective:** the full procedure for `engine-pcg` (3.3k lines) and `engine-tilemap`\n  (1.7k; 1 oversize file). About 1,000 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-simulation`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** merged as `e22b159` (PR #48): `engine-pcg` and `engine-tilemap` pass the\n  per-crate procedure, with a `PcgError` thiserror enum in `engine-pcg`.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-pcg/",
+    "crates/engine-tilemap/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#48"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "PCG and tilemap standards"
+}

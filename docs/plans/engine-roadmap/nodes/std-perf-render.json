@@ -1,0 +1,48 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-perf-render",
+      "text": "`cargo bench -p engine-render-pipeline` before/after numbers and per-frame allocation counts recorded in this node's Outcome"
+    },
+    {
+      "done": false,
+      "origin": "std-perf-render",
+      "text": "each change shows a measured improvement or is reverted"
+    },
+    {
+      "done": false,
+      "origin": "std-perf-render",
+      "text": "first Hi-Z numbers recorded"
+    },
+    {
+      "done": false,
+      "origin": "std-perf-render",
+      "text": "`cargo test --workspace --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-render-pipeline-lints",
+    "std-render-post-hiz"
+  ],
+  "group": "std-perf",
+  "id": "std-perf-render",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-render-pipeline/benches/` and the per-frame paths it measures, allocation counter (dev/test support), `crates/engine-render-hiz/benches/`, `Cargo.toml` `[workspace.dependencies]` (bench harness)\n**Objective:** add benchmarks and an allocation counter, then make measured render\n  changes: the per-frame view clone and `String` feature keys in\n  `render_view_with_visibility`, `&Vec<T>` parameters in `engine-render-pipeline`, and the\n  first Hi-Z culling numbers (audit batch 4, F12). About 1,000 lines.\n**Checklist:** \n  - [ ] choose the benchmark harness (criterion or divan; new dev dependency, root\n    approval) and add it to `[workspace.dependencies]`;\n  - [ ] allocation counter (dev/test support);\n  - [ ] before numbers, changes, after numbers;\n  - [ ] Hi-Z bench in `crates/engine-render-hiz`.\n**Aliases:** `std-perf`\n**Edge notes:** consumes the split render pipeline files from `std-render-pipeline-lints`\n  and the migrated Hi-Z crate from `std-render-post-hiz`.\n**Outcome:** pending.\n**Handoff notes:** the render effect nodes make no performance claim without a benchmark\n  from this harness.",
+  "paths": [
+    "Cargo.toml",
+    "[workspace.dependencies]",
+    "crates/engine-render-hiz/benches/",
+    "crates/engine-render-pipeline/benches/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "render benchmarks and measured render changes"
+}

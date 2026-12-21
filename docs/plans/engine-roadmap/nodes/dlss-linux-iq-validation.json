@@ -1,0 +1,44 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "dlss-linux-iq-validation",
+      "text": "packaging tests pass in CI (`cargo test -p engine-tooling --locked packaging`)"
+    },
+    {
+      "done": false,
+      "origin": "dlss-linux-iq-validation",
+      "text": "hardware evidence on the RTX 5080 (Linux FG run and image-quality set, `cargo test -p engine-desktop --locked -- --include-ignored`) recorded with the user present"
+    },
+    {
+      "done": false,
+      "origin": "dlss-linux-iq-validation",
+      "text": "unsupported errors elsewhere (`cargo test -p engine-dlss --locked`)"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "dlss-fg-context-params",
+    "std-tooling"
+  ],
+  "group": "dlss-completion",
+  "id": "dlss-linux-iq-validation",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-dlss/` (Linux runtime lookup), `crates/engine-tooling/src/packaging/appimage.rs` and `archive.rs` (Linux FG runtime bundling), `crates/engine-desktop/tests/` (image-quality captures), `docs/dlss.md`\n**Objective:** Linux FG runtime packaging (`libnvidia-ngx-dlssg.so.<ver>`, currently\n  unvalidated) and image-quality validation (disocclusion, transparency, UI, camera\n  motion) as recorded captures or metric tests. About 450 lines.\n**Checklist:** \n  - [ ] Linux runtime lookup and bundling;\n  - [ ] image-quality capture set.\n**Aliases:** `dlss-completion`\n**Edge notes:** the same `engine-dlss` paths and the finished FG parameters from\n  `dlss-fg-context-params`; `std-tooling` owns `crates/engine-tooling/`, where the Linux\n  FG runtime bundling goes (`src/packaging/appimage.rs` and `archive.rs` only, so it\n  shares no file with `macos-signing`, which owns `src/packaging/macos.rs`). Do not\n  edit `src/packaging/mod.rs` here: `macos-signing` is owner-deferred, and an edge to it\n  would block this node; if `mod.rs` must change, `macos-signing` rebases over this node\n  when the owner reinstates it).\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-desktop/tests/",
+    "crates/engine-dlss/",
+    "crates/engine-tooling/src/packaging/appimage.rs",
+    "crates/engine-tooling/src/packaging/archive.rs",
+    "docs/dlss.md"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "Linux FG packaging and image-quality validation"
+}

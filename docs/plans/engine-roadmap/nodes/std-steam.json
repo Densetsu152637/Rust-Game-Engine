@@ -1,0 +1,44 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-steam",
+      "text": "procedure steps 1-6"
+    },
+    {
+      "done": false,
+      "origin": "std-steam",
+      "text": "`cargo clippy -p engine-steam --features steam --all-targets --locked -- -D warnings`"
+    },
+    {
+      "done": false,
+      "origin": "std-steam",
+      "text": "default `cargo tree -p engine` has no `steamworks`"
+    },
+    {
+      "done": false,
+      "origin": "std-steam",
+      "text": "`cargo test -p engine-steam --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-net-core"
+  ],
+  "group": "std-network-platform",
+  "id": "std-steam",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** the full procedure for `engine-steam` (9.0k lines, 2 oversize files),\n  including F9: the Steam `FakeBackend` behind a `testing` feature. About 1,300 lines.\n**Checklist:** \n  - [ ] `FakeBackend` behind `testing`; `tests/net.rs` uses the moved contract;\n  - [ ] steps 1-6.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-net-core` moves `engine_network::contract` behind a feature, which\n  `tests/net.rs` uses.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-steam/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": true,
+  "securityReason": "Steam networking and Workshop content from other users",
+  "size": "large",
+  "status": "pending",
+  "title": "engine-steam standards"
+}

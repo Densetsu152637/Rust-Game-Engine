@@ -1,0 +1,44 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-render-pipeline-errors",
+      "text": "step 1 checks for `engine-render-pipeline` (`cargo tree -e normal -i anyhow -p engine-render-pipeline --depth 1 --locked` does not list it, `rg -n anyhow crates/engine-render-pipeline/src` prints nothing, `bash scripts/ci/check-anyhow-reexport.sh crates/engine-render-pipeline` passes)"
+    },
+    {
+      "done": true,
+      "origin": "std-render-pipeline-errors",
+      "text": "`cargo test -p engine-render-pipeline --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-render-pipeline-errors",
+      "text": "GPU suite `cargo test -p engine-render-pipeline --locked -- --include-ignored --test-threads=1` on the RTX 5080 recorded"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-render",
+  "id": "std-render-pipeline-errors",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-render-pipeline/` (`Cargo.toml`, new `src/error.rs`, `anyhow` call sites across `src/`)\nMerged: #29 (merged `977fa17`)\n**Objective:** procedure step 1 for `engine-render-pipeline` (22.7k lines, 50 files, 80\n  `anyhow` lines): a `thiserror` enum in `src/error.rs`, `anyhow` dropped from\n  `[dependencies]`. It touches most files, so the size and lint PRs follow it.\n**Checklist:** \n  - [ ] `src/error.rs` with the crate's error enum;\n  - [ ] replace every `anyhow` call site in `src/`;\n  - [ ] drop `anyhow` from `Cargo.toml` `[dependencies]`.\n**Aliases:** `std-render`\n**Edge notes:** `std-foundations-core` supplies the procedure. The render crates use their\n  own `anyhow`, not `engine_core::Result`, so no edges to other render nodes.\n**Outcome:** merged as `977fa17` (PR #29, +748/-413 in 93 files): `engine-render-pipeline`\n  returns its own `thiserror` `Error` from `src/error.rs` and no longer depends on\n  `anyhow`.\n**Handoff notes:** none.",
+  "paths": [
+    "Cargo.toml",
+    "crates/engine-render-pipeline/",
+    "src/",
+    "src/error.rs"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#29"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "render-pipeline error enum (step 1)"
+}

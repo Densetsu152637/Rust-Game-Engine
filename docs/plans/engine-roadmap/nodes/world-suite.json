@@ -1,0 +1,29 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "expansion-baseline"
+  ],
+  "group": "pre-rule-history",
+  "id": "world-suite",
+  "issues": [],
+  "kind": "pr",
+  "notes": "PR record: pre-rule (`598e395`)\n**Objective:** replaced plan `pending-features-plan.md` stage 1 (external owner).\n**Outcome:** handoff `255035b` (batch B `38d687f`) integrated into `598e395`: 5,015\n  passed, 0 failed, 153 ignored; 11 World GPU tests on Vulkan passed.",
+  "paths": [
+    "crates/engine-foliage",
+    "crates/engine-pcg",
+    "crates/engine-streaming",
+    "crates/engine-terrain",
+    "crates/engine-tilemap",
+    "crates/engine-water",
+    "crates/engine-world-render"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "tilemaps, PCG, streaming, terrain, foliage, water, large worlds"
+}

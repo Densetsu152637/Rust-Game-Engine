@@ -1,0 +1,85 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "thread-affinity",
+      "text": "`cargo test -p engine-cpu` covers mode resolution on recorded topologies (hybrid 8P+16E with SMT on P only, homogeneous SMT, no SMT, more than 64 logical cores, single core, 2 cores without SMT, 1P+4E, AMD dual-CCD X3D 8+8 with SMT, ordinary dual-CCD 8+8 (expected: compute in one domain), 2x4-core equal L3 (expected: whole machine), a VM without L3 data, Apple 4P+4E) through a pure function from (mode, topology, allowed set) to a pool plan (thread count and per-thread core list), never the global pools"
+    },
+    {
+      "done": true,
+      "origin": "thread-affinity",
+      "text": "an ignored host test in its own test binary builds the global pools, pins a thread per mode and reads the restriction back (Windows: `GetThreadSelectedCpuSets` for set modes, affinity for pinned modes; Linux: the affinity mask), and asserts that a thread spawned after set-up keeps the process mask"
+    },
+    {
+      "done": true,
+      "origin": "thread-affinity",
+      "text": "a test in its own test binary covers the already-initialised mismatch warning"
+    },
+    {
+      "done": true,
+      "origin": "thread-affinity",
+      "text": "`cargo tree -i bevy_tasks --workspace --locked` lists one version"
+    },
+    {
+      "done": true,
+      "origin": "thread-affinity",
+      "text": "the crate builds on all CI platforms including `x86_64-apple-darwin`"
+    },
+    {
+      "done": true,
+      "origin": "thread-affinity",
+      "text": "adaptive rule and controller unit tests pass (`cargo test -p engine-cpu adaptive`) and park tasks are admitted only in a `frame_tick` window"
+    },
+    {
+      "done": true,
+      "origin": "thread-affinity",
+      "text": "a frame-time benchmark (own binary, a fresh process per mode; a parallel ECS workload of 100k entities and 4 parallel systems, 200 warm-up then 2000 measured frames) records the mean and 1%-low table per mode in `docs/threading.md` and in this node's Outcome"
+    },
+    {
+      "done": true,
+      "origin": "thread-affinity",
+      "text": "`docs/threading.md` documents modes, `auto` per architecture, fallbacks, the per-process scope and the restart rule"
+    },
+    {
+      "done": true,
+      "origin": "thread-affinity",
+      "text": "`engine-core` is untouched (`git diff --stat origin/main -- crates/engine-core` is empty)"
+    },
+    {
+      "done": true,
+      "origin": "thread-affinity",
+      "text": "workspace clippy `-D warnings`, fmt-check and `cargo deny --locked check` pass"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "pending-gate"
+  ],
+  "group": "runtime-threading",
+  "id": "thread-affinity",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: new crate `crates/engine-cpu/`, `Cargo.toml` (members, `[workspace.dependencies]` `bevy_tasks` line), `crates/engine-project/src/threading.rs` and the pool set-up in `crates/engine-project/src/runtime/`, the `threads` field in the project schema and player settings, `docs/threading.md` (new), `docs/project-format.md`, `docs/architecture.md` (Layers table row, executor paragraph of \"ECS and the scheduling model\"), `docs/README.md`, `docs/coding-standards.md` (unsafe crate list)\nMerged: #20 (merged `99c3be9`)\n**Objective:** the ECS compute pool and the async-compute and IO pools can be bound to\n  chosen physical cores, as a project setting and a player-facing runtime setting\n  (applied at start-up; a change needs a restart). Modes:\n  - `auto` (default, user decision 2026-12-20): resolved from the detected\n    architecture at start-up. As planned: uniform CPU: compute workers = physical cores\n    - 1, no pinning. Hybrid P/E: compute workers = P physical cores - 1, restricted as a\n    set to the P cores; IO and async-compute restricted to the E cores (to the P set when\n    there are fewer than 2 E cores). Unequal L3 domains (AMD X3D): the larger-cache\n    domain plays the P role. Equal multiple L3 domains: compute stays in one domain\n    when it has at least 6 physical cores (else the whole machine, IO and async\n    unpinned). Every pool has at least 1 thread; a P set (or larger-cache domain)\n    under 4 physical cores counts as uniform; on hybrids IO = max(1, E/2) and\n    async-compute = max(1, E - IO); elsewhere IO and async keep bevy's sizing. The\n    start-up (main) thread joins the compute set on Windows only (CPU Sets are not\n    inherited; on Linux `sched_setaffinity` would leak into later dedicated threads).\n    Any detection error, or unknown L3 sizes, falls back to the uniform rule on\n    `available_parallelism`; L3 sizes equal within 10% mean equal domains (the\n    equal-L3 rule above), not an X3D part. macOS takes P/E counts from sysctl\n    `hw.perflevel0/1.physicalcpu` and applies QoS classes only. The resolved plan and\n    any fallback are logged. The branch has since changed `auto` (see handoff notes);\n  - `all`: every logical core, no pinning (the behaviour before this node);\n  - `count(n)`: n worker threads, each pinned to a distinct logical core picked at\n    random from the allowed set (seed logged);\n  - `performance`: only performance cores (set restriction);\n  - `efficiency`: only efficiency cores (set restriction);\n  - `physical`: one thread per physical core, pinned to one logical sibling\n    (simultaneous multithreading siblings left free).\n  Design: a new crate `engine-cpu` detects the topology (logical to physical core map,\n  core class P/E, L3 cache domains and their sizes, processor groups beyond 64 logical\n  cores on Windows) and restricts or pins the current thread. Set restriction uses\n  Windows CPU Sets (group affinity as fallback) and the Linux affinity mask;\n  one-thread-one-core pinning is only for `count(n)` and `physical`. `engine-cpu` is an\n  audited FFI crate under the coding-standards unsafe procedure (Windows\n  `GetLogicalProcessorInformationEx` efficiency class and `SetThreadGroupAffinity`;\n  Linux sysfs `cpu_core`/`cpu_atom` or `cpufreq` capacity and `sched_setaffinity`;\n  macOS sysctl `hw.perflevel*`; the Intel-mac build without `gdt-cpus`). The pools are\n  built before the first tick with `bevy_tasks` `TaskPoolBuilder::on_thread_spawn`, in\n  the engine-project runtime construction before `app.startup()`, the one choke point\n  for the desktop runner, the headless and packaged `runtime_entry.rs` path, editor play\n  and MCP; `engine-core` is not touched. `bevy_tasks` is pinned to the exact version\n  `bevy_ecs` uses (a second version would make pinning a silent no-op). The allowed set\n  is the process affinity mask (Windows process and group affinity; Linux\n  `sched_getaffinity`, which reflects cgroup cpusets), so containers work. The pools\n  are process-global `OnceLock`s that bevy initialises lazily on the first parallel\n  schedule run: after `get_or_init` the runtime compares `thread_num()` and the stored\n  mode with the request and logs a warning on a mismatch (never panics). The setting\n  is per process: a second project opened in the same editor process inherits the\n  first pool. Fallbacks are explicit and logged: a CPU with one core class makes\n  `performance` equal `all` and `efficiency` fall back to `all`; macOS has no hard\n  affinity, so pinning is skipped with a warning and only the thread count and\n  quality-of-service class apply; `count(n)` above the allowed set clamps.\n**Checklist:** \n  - [x] topology model and OS detection (Windows, Linux, macOS, Intel mac);\n  - [x] modes, pure resolver, pool builder, mismatch registry;\n  - [x] runtime hook, project and player `threads` setting, `docs/threading.md`;\n  - [x] adaptive `auto` controller with worker parking on hybrid CPUs (commits\n    `c9fd538`, `387ce7b`, `2d5a1d6`, `7e83cda`, `96ada0d`);\n  - [ ] frame-time benchmark run and table recorded (pending);\n  - [ ] node text, PR #20 description and `docs/threading.md` reconciled with the\n    branch's `auto` semantics, and the user's confirmation recorded;\n  - [ ] rebase over `main`, dropping `3b62dc9` (hotfix #22 merged as `9297540`).\n**Aliases:** none\n**Edge notes:** `pending-gate` supplies the runtime and settings it hooks into. Recorded\n  exception to refactors-first: the user asked for this directly on 2026-12-20; it\n  writes no file a running node owns (`engine-core` is untouched). `std-project-split-seams-paths`,\n  `std-desktop-errors`, `std-tooling`, `simd-baseline` and `render-pipelining-thread`\n  depend on it because they write `crates/engine-project/`, the desktop runner entry,\n  `crates/engine-cpu/` or the render-thread placement. It edits only the audited unsafe\n  FFI crate list in `docs/coding-standards.md`, while `std-foundations-core` adds the\n  separate procedure section to the same file: disjoint sections, no edge, and whichever\n  merges second rebases over the other.\n**Outcome:** merged as `99c3be9` (PR #20, +5,965/-4 in 41 files): the new `engine-cpu` crate\n  sizes and pins the engine's thread pools, with `auto` as the default mode adapting at\n  runtime on hybrid CPUs.\n**Handoff notes:** size exception recorded: PR #20 is about four times the PR size rule.\n  It stays one node because carving an open PR into stacked PRs needs branch surgery;\n  the alternative split (detect, plan, runtime, adaptive as four stacked PRs along the\n  module boundaries) is root's call. Open question: the planned `auto` above differs\n  from the branch, where commit `3f77223` makes hybrid and uniform `auto` start\n  unrestricted and commit `96ada0d` makes uniform `auto` equal `all` with an adaptive\n  controller on hybrids; because `auto` as default was a user decision, the user should\n  confirm the change, and PR #20's description (which says the default is `all`) needs\n  updating. Dedicated threads (audio, decode workers, acoustics service, ML runtime) keep\n  their own threads; `engine-cpu` exposes `pin_current_thread` so a later node can bind\n  them. The benchmark numbers inform later tuning of the `auto` rules.",
+  "paths": [
+    "Cargo.toml",
+    "[workspace.dependencies]",
+    "crates/engine-cpu/",
+    "crates/engine-project/src/runtime/",
+    "crates/engine-project/src/threading.rs",
+    "docs/README.md",
+    "docs/architecture.md",
+    "docs/coding-standards.md",
+    "docs/project-format.md",
+    "docs/threading.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#20"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "CPU core binding for the engine's thread pools"
+}

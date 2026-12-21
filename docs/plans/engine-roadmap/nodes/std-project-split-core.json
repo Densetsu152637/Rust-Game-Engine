@@ -1,0 +1,59 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-project-split-core",
+      "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-core",
+      "text": "no public `engine_project::` path changes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-core",
+      "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-core",
+      "text": "`bash scripts/ci/check-project-layers.sh` passes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-core",
+      "text": "phase-2 re-export rule: every module split between the core and this crate re-exports the core half by name at the old path, and the layer script's glob ban passes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-core",
+      "text": "PR CI green"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-project-split-seams-docs-ui"
+  ],
+  "group": "std-project-split",
+  "id": "std-project-split-core",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-project-core/` (new, `git mv` of the core layer), `crates/engine-project/src/lib.rs` and `crates/engine-project/Cargo.toml` (re-exports), `Cargo.toml` `[workspace] members`, `scripts/ci/check-project-layers.sh`, `crates/engine-project/tests/public_paths.rs` (add-only)\n**Objective:** phase 2 (extraction by `git mv` of whole files) of the [project split\n  decision](../../decisions/engine-project-split.md): create `engine-project-core`;\n  `engine-project` re-exports every moved module at its old path. Estimated about 1,300\n  counted lines (decision appendix).\n**Checklist:** \n  - [ ] `git mv` the layer's whole files into `crates/engine-project-core/`;\n    `engine-project` re-exports each moved module by name at its old path (no glob\n    re-export);\n  - [ ] extend `public_paths.rs` only by adding paths;\n**Aliases:** `std-project-split`\n**Edge notes:** the extraction chain is serial: all six extraction nodes write\n  `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml` and `[workspace]\n  members`, and each keeps the layer order of the crate chain, so no area imports one\n  extracted after it. After this extraction the crate's size nodes run in parallel with\n  the rest of the chain.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "paths": [
+    "Cargo.toml",
+    "crates/engine-project-core/",
+    "crates/engine-project/Cargo.toml",
+    "crates/engine-project/src/lib.rs",
+    "crates/engine-project/tests/public_paths.rs",
+    "scripts/ci/check-project-layers.sh"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "extract engine-project-core"
+}

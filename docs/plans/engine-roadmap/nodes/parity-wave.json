@@ -1,0 +1,23 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "advanced-engine"
+  ],
+  "group": "pre-rule-history",
+  "id": "parity-wave",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-net-*`, `engine-online`, `engine-physics`, `engine-xpbd`, `engine-render-rt`, `engine-ai`, others\nPR record: pre-rule (`91b961c`)\n**Objective:** the 2026-10-25/26 parity streams that no replaced plan tracked as stages:\n  QUIC, replication, prediction/rollback, NAT traversal and relay, online services and\n  matchmaking, voice transport, XPBD cloth/soft bodies, destruction, fluids, vehicles,\n  ray-tracing core, ORCA crowds.\n**Outcome:** crates `engine-net-quic` (`8c218cb`), `engine-net-predict` (`3ee5fdf`),\n  `engine-net-nat` (`7d2b117`), `engine-online` (`1b100ce`), `engine-xpbd` (`dbb4394`),\n  `engine-render-rt` (`99a589f`), crowds `ac4a449`; networking merged into the line\n  that became `main` at `91b961c`. All ancestors of `origin/main`.\n**Handoff notes:** recorded for completeness so later nodes can name it as a dependency.",
+  "paths": [
+    "crates/engine-net-"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "networking, physics, ray tracing and AI parity streams"
+}

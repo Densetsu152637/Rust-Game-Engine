@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "dlss5-neural",
+      "text": "to be defined at re-plan"
+    },
+    {
+      "done": false,
+      "origin": "dlss5-neural",
+      "text": "at least `cargo test -p engine-dlss --locked` and an RTX 5080 run recorded with the user present"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "no NVIDIA neural-rendering SDK or runtime access; user confirmed 2026-10-24",
+  "depends": [
+    "dlss-linux-iq-validation"
+  ],
+  "group": "dlss-completion",
+  "id": "dlss5-neural",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** integrate neural rendering only through an official SDK. Size unknown\n  until an SDK exists; re-plan into PR nodes when it unblocks.\n**Checklist:** \n  - [ ] re-plan when unblocked.\n**Aliases:** none\n**Edge notes:** writes `crates/engine-dlss` after the last node of the DLSS chain\n  (`dlss-linux-iq-validation`); when `dlss-ray-reconstruction` is refined, add an edge\n  from its last node too.\n**Outcome:** blocked.\n**Handoff notes:** revisit when NVIDIA publishes the SDK and the user has runtime and\n  model access; do not infer its ABI.",
+  "paths": [
+    "crates/engine-dlss/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "blocked",
+  "title": "DLSS 5 neural rendering"
+}

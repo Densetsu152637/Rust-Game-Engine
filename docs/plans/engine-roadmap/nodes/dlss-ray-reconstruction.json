@@ -1,0 +1,19 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "dlss-completion",
+  "id": "dlss-ray-reconstruction",
+  "issues": [],
+  "kind": "unrefined",
+  "notes": "Part of group `dlss-completion` (old node `dlss-completion`). Ray Reconstruction fed by\n`engine-render-rt` noisy lighting, with albedo, normal and roughness producers. Likely\nover 1,500 lines across `engine-render-rt` (guide-buffer producers), `engine-dlss` (RR\nfeature and evaluate) and desktop wiring, and the producer layout is not designed; an\narchitect pass splits it (probably `rt-guide-buffers` then `dlss-rr-evaluate`). Carried\nacceptance checks: RR GPU test on the RTX 5080; explicit unsupported error on other\nhardware. Future edges: `std-render-rt` (`engine-render-rt`), `std-dlss` and\n`dlss-fg-context-params` (same `engine-dlss` paths); `dlss5-neural` then also depends on\nits last node.",
+  "paths": [],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "pending",
+  "title": "DLSS Ray Reconstruction (needs an architect split)"
+}
