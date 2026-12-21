@@ -176,7 +176,7 @@ fn source_prepared(
             let bytes =
                 crate::schema::read_bounded(&path, engine_graph::MAX_DOCUMENT_BYTES as u64)?;
             let document = engine_graph::GraphDocument::from_json(&bytes)
-                .map_err(|e| Error::new(e.code(), e.message().to_owned()))?;
+                .map_err(|e| Error::new(&e.code, e.message))?;
             let program = engine_audio::graph::compile(&document)
                 .map_err(|e| crate::graphs::into_error(e, &path))?;
             Ready::Graph(program, config)
