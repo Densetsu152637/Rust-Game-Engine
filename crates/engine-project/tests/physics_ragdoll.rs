@@ -271,11 +271,14 @@ fn limit_excess(angle: f32, [min, max]: [f32; 2]) -> f32 {
 /// The largest limit excess over the ragdoll's joints, with the bone it occurs at.
 fn worst_limit_excess(rig: &Rig, bones: &[RagdollBone]) -> (f32, String) {
     let mut worst = (0f32, String::new());
+    let mut measured = 0;
     for bone in bones {
-        let Ok(state) = physics::ragdoll_joint_state(rig.world(), rig.rig, rig.bone(&bone.bone))
-        else {
+        if bone.bone == "pelvis" {
             continue; // the root bone has no joint
-        };
+        }
+        let state = physics::ragdoll_joint_state(rig.world(), rig.rig, rig.bone(&bone.bone))
+            .unwrap_or_else(|e| panic!("joint state of bone {}: {e:?}", bone.bone));
+        measured += 1;
         let a = rapier_axis_angles(state.angles);
         let swing = [-bone.swing_limit, bone.swing_limit];
         let limits = match bone.joint {
@@ -293,6 +296,12 @@ fn worst_limit_excess(rig: &Rig, bones: &[RagdollBone]) -> (f32, String) {
             }
         }
     }
+    // An empty or short measurement must never pass as "no excess".
+    assert_eq!(
+        measured,
+        bones.len() - 1,
+        "limit check must measure every non-root joint"
+    );
     worst
 }
 
