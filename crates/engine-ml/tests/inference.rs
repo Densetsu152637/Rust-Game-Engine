@@ -31,26 +31,35 @@ fn actual_onnx_inspection_and_cpu_inference() {
     );
     let output = model().run(&[input()]).unwrap();
     assert_eq!(output[0].as_f32().unwrap(), &[2.0, -4.0, 1.0]);
-    assert_eq!(model().run(&[]).unwrap_err().code, "ml.input.count");
-    assert_eq!(
-        model()
-            .run(&[Tensor::row(&[1.0]).unwrap()])
-            .unwrap_err()
-            .code,
-        "ml.input.type"
-    );
+    assert!(matches!(model().run(&[]), Err(MlError::InputCount)));
+    assert!(matches!(
+        model().run(&[Tensor::row(&[1.0]).unwrap()]),
+        Err(MlError::InputMismatch)
+    ));
+    assert_eq!(model().run(&[]).unwrap_err().code(), "ml.input.count");
     assert!(!backend_status().gpu_available);
 }
 #[test]
 fn rejects_bad_models_and_resources_before_execution() {
-    assert!(inspect(b"garbage", &ModelLimits::default()).is_err());
-    assert!(Model::load(&[], LoadOptions::default()).is_err());
+    assert!(matches!(
+        inspect(b"garbage", &ModelLimits::default()),
+        Err(MlError::InvalidModel(_))
+    ));
+    assert!(matches!(
+        Model::load(&[], LoadOptions::default()),
+        Err(MlError::InvalidModel(_))
+    ));
+    assert!(matches!(
+        inspect(&[], &ModelLimits::default()),
+        Err(MlError::InvalidModel(_))
+    ));
     let bytes = fixtures::double_row();
     let tiny = ModelLimits {
         max_model_bytes: bytes.len() - 1,
         ..Default::default()
     };
-    assert_eq!(inspect(&bytes, &tiny).unwrap_err().code, "ml.model.limit");
+    assert_eq!(inspect(&bytes, &tiny).unwrap_err().code(), "ml.model.limit");
+    assert!(matches!(inspect(&bytes, &tiny), Err(MlError::Limit(_))));
     let tiny = LoadOptions {
         limits: ModelLimits {
             max_tensor_elements: 2,
@@ -58,12 +67,12 @@ fn rejects_bad_models_and_resources_before_execution() {
         },
         ..Default::default()
     };
-    assert!(Model::load(&bytes, tiny).is_err());
+    assert!(matches!(Model::load(&bytes, tiny), Err(MlError::Limit(_))));
     let tiny = ModelLimits {
         max_nodes: 0,
         ..Default::default()
     };
-    assert_eq!(inspect(&bytes, &tiny).unwrap_err().code, "ml.model.limit");
+    assert!(matches!(inspect(&bytes, &tiny), Err(MlError::Limit(_))));
     let mut proto = pb::ModelProto::decode(bytes.as_slice()).unwrap();
     proto
         .graph
@@ -80,7 +89,10 @@ fn rejects_bad_models_and_resources_before_execution() {
             }],
             ..Default::default()
         });
-    assert!(inspect(&proto.encode_to_vec(), &ModelLimits::default()).is_err());
+    assert!(matches!(
+        inspect(&proto.encode_to_vec(), &ModelLimits::default()),
+        Err(MlError::InvalidModel(_))
+    ));
     proto.graph.as_mut().unwrap().initializer.clear();
     proto.graph.as_mut().unwrap().node[0]
         .attribute
@@ -88,7 +100,10 @@ fn rejects_bad_models_and_resources_before_execution() {
             g: Some(pb::GraphProto::default()),
             ..Default::default()
         });
-    assert!(inspect(&proto.encode_to_vec(), &ModelLimits::default()).is_err());
+    assert!(matches!(
+        inspect(&proto.encode_to_vec(), &ModelLimits::default()),
+        Err(MlError::InvalidModel(_))
+    ));
 }
 #[test]
 fn bounded_jobs_cancel_poll_and_reuse() {
@@ -99,21 +114,19 @@ fn bounded_jobs_cancel_poll_and_reuse() {
     .unwrap();
     let model = Arc::new(model());
     let id = runtime.submit(model.clone(), vec![input()]).unwrap();
-    assert_eq!(
-        runtime
-            .submit(model.clone(), vec![input()])
-            .unwrap_err()
-            .code,
-        "ml.runtime.full"
-    );
+    assert!(matches!(
+        runtime.submit(model.clone(), vec![input()]),
+        Err(MlError::QueueFull)
+    ));
     runtime.cancel(id).unwrap();
     runtime.cancel(id).unwrap();
     assert_eq!(runtime.outstanding(), 1);
     let done = completion(&mut runtime);
     assert_eq!(done.id, id);
-    assert_eq!(done.result.unwrap_err().code, "ml.job.cancelled");
+    assert!(matches!(done.result, Err(MlError::Cancelled)));
     assert!(runtime.poll().is_none());
-    assert_eq!(runtime.cancel(id).unwrap_err().code, "ml.job.unknown");
+    assert!(matches!(runtime.cancel(id), Err(MlError::UnknownJob)));
+    assert_eq!(runtime.cancel(id).unwrap_err().code(), "ml.job.unknown");
     let next = runtime.submit(model, vec![input()]).unwrap();
     assert_ne!(next, id);
     assert_eq!(
@@ -122,13 +135,21 @@ fn bounded_jobs_cancel_poll_and_reuse() {
             .unwrap(),
         &[2.0, -4.0, 1.0]
     );
-    assert!(
-        InferenceRuntime::new(RuntimeConfig {
+    for config in [
+        RuntimeConfig {
             workers: 0,
-            max_jobs: 1
-        })
-        .is_err()
-    );
+            max_jobs: 1,
+        },
+        RuntimeConfig {
+            workers: 1,
+            max_jobs: 0,
+        },
+    ] {
+        assert!(matches!(
+            InferenceRuntime::new(config),
+            Err(MlError::InvalidConfig)
+        ));
+    }
 }
 #[test]
 fn runtime_drop_acknowledges_queued_jobs() {
@@ -207,7 +228,7 @@ fn intermediate_tensor_expansion_is_rejected() {
         Ok(_) => panic!("oversized intermediate was accepted"),
         Err(error) => error,
     };
-    assert_eq!(error.code, "ml.model.limit");
+    assert!(matches!(error, MlError::Limit(_)));
 }
 #[test]
 fn malformed_graph_references_return_errors() {
@@ -256,9 +277,112 @@ fn stale_job_ids_cannot_address_a_different_runtime() {
     let mut second = InferenceRuntime::new(config).unwrap();
     let current = second.submit(model, vec![input()]).unwrap();
     assert_ne!(stale, current);
-    assert_eq!(second.cancel(stale).unwrap_err().code, "ml.job.unknown");
+    assert!(matches!(second.cancel(stale), Err(MlError::UnknownJob)));
     assert_eq!(
         completion(&mut second).result.unwrap()[0].as_f32().unwrap(),
         &[2.0, -4.0, 1.0]
     );
+}
+
+#[test]
+fn missing_model_files_are_io_errors() {
+    let path = std::env::temp_dir().join("engine-ml-missing-model-7f3a.onnx");
+    assert!(matches!(
+        inspect_path(&path, &ModelLimits::default()),
+        Err(MlError::Io(_))
+    ));
+    assert!(matches!(
+        Model::load_path(&path, LoadOptions::default()),
+        Err(MlError::Io(_))
+    ));
+}
+
+/// `output = table[index]` for a 3-entry f32 table and a `[1]` i64 index input.
+fn gather_model() -> Vec<u8> {
+    let value = |name: &str, elem_type: i32| pb::ValueInfoProto {
+        name: name.into(),
+        r#type: Some(pb::TypeProto {
+            value: Some(pb::type_proto::Value::TensorType(pb::type_proto::Tensor {
+                elem_type,
+                shape: Some(pb::TensorShapeProto {
+                    dim: vec![pb::tensor_shape_proto::Dimension {
+                        value: Some(pb::tensor_shape_proto::dimension::Value::DimValue(1)),
+                        ..Default::default()
+                    }],
+                }),
+            })),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut proto = pb::ModelProto::decode(fixtures::double_row().as_slice()).unwrap();
+    let graph = proto.graph.as_mut().unwrap();
+    graph.input = vec![value("index", 7)];
+    graph.output = vec![value("output", 1)];
+    graph.initializer = vec![pb::TensorProto {
+        name: "table".into(),
+        dims: vec![3],
+        data_type: 1,
+        float_data: vec![10.0, 20.0, 30.0],
+        ..Default::default()
+    }];
+    graph.node = vec![pb::NodeProto {
+        input: vec!["table".into(), "index".into()],
+        output: vec!["output".into()],
+        op_type: "Gather".into(),
+        ..Default::default()
+    }];
+    proto.encode_to_vec()
+}
+
+#[test]
+fn panics_inside_the_cpu_runtime_are_contained_by_workers() {
+    let model = Arc::new(Model::load(&gather_model(), LoadOptions::default()).unwrap());
+    let index = |i: i64| vec![Tensor::i64(vec![1], vec![i]).unwrap()];
+    assert_eq!(model.run(&index(2)).unwrap()[0].as_f32().unwrap(), &[30.0]);
+    // tract panics on an out-of-range Gather index; the worker reports it as an error
+    // and keeps serving jobs.
+    let mut runtime = InferenceRuntime::new(RuntimeConfig::default()).unwrap();
+    runtime.submit(model.clone(), index(7)).unwrap();
+    assert!(matches!(
+        completion(&mut runtime).result,
+        Err(MlError::InferencePanicked)
+    ));
+    runtime.submit(model, index(0)).unwrap();
+    assert_eq!(
+        completion(&mut runtime).result.unwrap()[0]
+            .as_f32()
+            .unwrap(),
+        &[10.0]
+    );
+}
+
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn declared_shape_element_count_overflow_is_reported() {
+    let mut proto = pb::ModelProto::decode(fixtures::double_row().as_slice()).unwrap();
+    let pb::type_proto::Value::TensorType(tensor) = proto.graph.as_mut().unwrap().input[0]
+        .r#type
+        .as_mut()
+        .unwrap()
+        .value
+        .as_mut()
+        .unwrap();
+    // Each dimension is within the per-dimension limit, but the product overflows usize.
+    tensor.shape.as_mut().unwrap().dim = (0..4)
+        .map(|_| pb::tensor_shape_proto::Dimension {
+            value: Some(pb::tensor_shape_proto::dimension::Value::DimValue(
+                1_000_000,
+            )),
+            ..Default::default()
+        })
+        .collect();
+    let bytes = proto.encode_to_vec();
+    let error = inspect(&bytes, &ModelLimits::default()).unwrap_err();
+    assert!(matches!(error, MlError::ElementCountOverflow));
+    assert_eq!(error.code(), "ml.tensor.shape");
+    assert!(matches!(
+        Model::load(&bytes, LoadOptions::default()),
+        Err(MlError::ElementCountOverflow)
+    ));
 }

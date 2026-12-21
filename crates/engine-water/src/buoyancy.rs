@@ -21,6 +21,7 @@ use glam::Vec3;
 /// One buoyancy sample point in world space.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BuoyancyPoint {
+    /// World position of the point.
     pub position: Vec3,
     /// Displaced volume this point stands for when fully submerged (m^3).
     pub volume: f32,
@@ -42,17 +43,24 @@ pub struct WaterAt {
 /// Rigid-body state the forces depend on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BodyMotion {
+    /// World centre of mass.
     pub center: Vec3,
+    /// Linear velocity (m/s).
     pub linear_velocity: Vec3,
+    /// Angular velocity (rad/s).
     pub angular_velocity: Vec3,
+    /// Mass (kg).
     pub mass: f32,
 }
 
 /// Drag coefficients (per second) and gravity.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DragParams {
+    /// Linear drag against the body's own velocity (per second).
     pub linear_drag: f32,
+    /// Angular drag against the rotational velocity of each point (per second).
     pub angular_drag: f32,
+    /// Drag toward the water's flow velocity (per second).
     pub flow_drag: f32,
     /// Gravity vector (m/s^2); buoyancy points against it.
     pub gravity: Vec3,
@@ -65,8 +73,9 @@ pub struct BuoyancyImpulse {
     pub linear: Vec3,
     /// Angular impulse (N m s).
     pub angular: Vec3,
-    /// Submerged volume (m^3) and mean submerged fraction of the points.
+    /// Submerged volume (m^3).
     pub submerged_volume: f32,
+    /// Mean submerged fraction of the points.
     pub submerged_fraction: f32,
     /// Buoyant force magnitude (N).
     pub buoyant_force: f32,

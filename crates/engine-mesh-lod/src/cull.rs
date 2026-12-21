@@ -22,6 +22,7 @@ pub enum Containment {
 /// is stored as zero and accepts everything.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Frustum {
+    /// The six planes, in the order above.
     pub planes: [Vec4; 6],
 }
 
@@ -38,6 +39,7 @@ impl Frustum {
     /// Extracts planes from a view-projection matrix (Gribb-Hartmann) for
     /// right-handed, WebGPU clip space: `-w <= x,y <= w`, `0 <= z <= w`.
     /// Works for reversed-Z and infinite far planes.
+    #[must_use]
     pub fn from_view_projection(vp: &Mat4) -> Self {
         let r0 = vp.row(0);
         let r1 = vp.row(1);
@@ -98,10 +100,12 @@ impl Frustum {
         result
     }
 
+    /// `true` unless [`Frustum::test_sphere`] reports [`Containment::Outside`].
     pub fn intersects_sphere(&self, s: &BoundingSphere) -> bool {
         self.test_sphere(s) != Containment::Outside
     }
 
+    /// `true` unless [`Frustum::test_aabb`] reports [`Containment::Outside`].
     pub fn intersects_aabb(&self, b: &Aabb) -> bool {
         self.test_aabb(b) != Containment::Outside
     }

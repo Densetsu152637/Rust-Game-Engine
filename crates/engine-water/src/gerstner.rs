@@ -65,6 +65,11 @@ impl Default for GerstnerWave {
     }
 }
 impl GerstnerWave {
+    /// Checks the direction, phase, wavelength, amplitude and steepness.
+    ///
+    /// # Errors
+    ///
+    /// `water.waves.invalid` for any field outside its documented range.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(Error::new("water.waves.invalid", m.to_string()));
         if !self.direction_degrees.is_finite() || !self.phase.is_finite() {
@@ -133,6 +138,11 @@ pub struct GerstnerSet {
 }
 impl GerstnerSet {
     /// Compiles `waves` for water `depth` (`None` = deep) under `gravity` (m/s^2).
+    ///
+    /// # Errors
+    ///
+    /// `water.waves.invalid` for more than [`MAX_GERSTNER_WAVES`] waves, a non-positive
+    /// gravity or depth, or an invalid wave.
     pub fn new(waves: &[GerstnerWave], depth: Option<f32>, gravity: f32) -> Result<Self> {
         if waves.len() > MAX_GERSTNER_WAVES {
             return Err(Error::new(
@@ -190,12 +200,18 @@ impl GerstnerSet {
         })
     }
     /// Deep-water set under standard gravity.
+    ///
+    /// # Errors
+    ///
+    /// The [`GerstnerSet::new`] errors.
     pub fn deep(waves: &[GerstnerWave]) -> Result<Self> {
         Self::new(waves, None, GRAVITY)
     }
+    /// Number of waves.
     pub fn len(&self) -> usize {
         self.waves.len()
     }
+    /// Whether the set has no waves.
     pub fn is_empty(&self) -> bool {
         self.waves.is_empty()
     }
@@ -231,6 +247,7 @@ impl GerstnerSet {
     /// The same set with time `t` (f64 seconds) folded into every wave's phase: evaluating the
     /// result at time 0 equals evaluating `self` at `t`. Each `omega * t` is computed in f64 and
     /// wrapped to one turn, so a clock hours past the start loses no phase accuracy to f32.
+    #[must_use]
     pub fn at_time(&self, t: f64) -> Self {
         let tau = std::f64::consts::TAU;
         let mut set = self.clone();

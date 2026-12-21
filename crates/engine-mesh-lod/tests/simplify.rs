@@ -226,6 +226,12 @@ fn invalid_input_is_rejected() {
         simplify(&MeshData::default(), &opts),
         Err(MeshLodError::EmptyMesh)
     ));
+    // Valid indices, but every triangle collapses to a point once vertices are welded.
+    let degenerate = MeshData::new(vec![Vec3::ZERO; 3], vec![0, 1, 2]);
+    assert!(matches!(
+        simplify(&degenerate, &opts),
+        Err(MeshLodError::EmptyMesh)
+    ));
     assert!(matches!(
         simplify(&ok, &SimplifyOptions::default()),
         Err(MeshLodError::InvalidOption { .. })

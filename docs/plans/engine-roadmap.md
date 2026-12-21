@@ -1,7 +1,10 @@
 # Engine roadmap
 
-Revision: 2026-12-21, status sync and `std-project-split` refinement (branch
-`docs/roadmap-sync-1`), against `origin/main` `790480f` (contains PRs #15-#30).
+Revision: 2026-12-21, PR bookkeeping sync (branch `docs/roadmap-sync-2`): every merged
+PR #22-#51 maps to one node, and statuses and PR cells match GitHub, against
+`origin/main` `0b2031f` (contains PRs #15-#51). Previous revision: 2026-12-21, status
+sync and `std-project-split` refinement (branch `docs/roadmap-sync-1`), against
+`origin/main` `790480f` (contains PRs #15-#30).
 Previous revision: 2026-12-20, node-per-PR migration (doctrine 0.12), plan PR #23.
 Plan owner: Claude root (single writer). This document replaced
 `docs/pending-features-plan.md`, `docs/platform-and-steam-plan.md`,
@@ -106,6 +109,8 @@ Each goal is true or false; the named check decides it.
   `engine-desktop` (1 use), `engine-editor` (4) and `engine-tooling` (15) couple through
   `engine_core::Result`, hence the edges `std-editor` -> `std-desktop-errors` and
   `std-tooling` -> `std-desktop-errors`, `std-editor`.
+- Release trains (owner decision 2026-12-21, node `ci-release-train`): node PRs target the train branch `train/v0.2.0` (up to 32 node PRs; the train leaves at a 0.x.y
+  increment or when full). Node PRs run cheap CI only; the train PR into `main` runs the full suite. When a train's CI fails, one implementer fixes the whole train.
 
 ## Relevant paths
 
@@ -195,7 +200,7 @@ blocked (reason) | owner-deferred`.
 
 | ID | Status | Depends on | Owner | Paths | PR |
 | --- | --- | --- | --- | --- | --- |
-| std-project-split-seams-paths | pending | std-project-split-decision, std-foundations-core, std-foundations-graph, acoustics-cathedral, thread-affinity | unassigned | `crates/engine-project/tests/public_paths.rs` (new, compile-only test of every downstream item path, decision phase 2) | |
+| std-project-split-seams-paths | done | std-project-split-decision, std-foundations-core, std-foundations-graph, acoustics-cathedral, thread-affinity | unassigned | `crates/engine-project/tests/public_paths.rs` (new, compile-only test of every downstream item path, decision phase 2) | #36 (merged `538ef60`) |
 | std-project-split-seams-kernel | pending | std-project-split-seams-paths | unassigned | `crates/engine-project/src/runtime/{resources,scene,render,scripts,mod}.rs`, new kernel-only `crates/engine-project/src/runtime/{spawn,frame,script_registry}.rs`, `crates/engine-project/src/runtime/scheduled.rs` (new), `crates/engine-project/src/runtime/host.rs` (new), `crates/engine-project/src/scheduled_events.rs`, `crates/engine-project/src/world/coordinates/mod.rs`, `crates/engine-project/src/simulation/navigation.rs` (its import), `crates/engine-project/src/services.rs`, `crates/engine-project/src/networking/mod.rs`, `crates/engine-project/src/networking/settings.rs`, `crates/engine-project/src/transforms.rs`, `crates/engine-project/src/input/`, `crates/engine-project/src/events.rs`, kernel `use` lines in area files, `scripts/ci/check-project-layers.sh` (new), one step in `.github/workflows/ci.yml` | |
 | std-project-split-seams-docs-world | pending | std-project-split-seams-kernel | unassigned | document halves of `crates/engine-project/src/{world,simulation,networking}/` and `crates/engine-project/src/acoustics.rs`; callers in `crates/engine-project/src/schema/project.rs`, `src/catalog.rs`, `src/graphs.rs`, `src/document.rs`; `scripts/ci/check-project-layers.sh` | |
 | std-project-split-seams-docs-ui | pending | std-project-split-seams-docs-world | unassigned | document halves of `crates/engine-project/src/{ui_tree,captions,sequencer,ai,gameplay,scripting,localization}/`, `src/accessibility.rs`, `src/video.rs`, `src/xr.rs`, `src/world_text.rs`, `src/lighting2d.rs`; the same callers and `src/schema/model.rs` (`ScriptFunctionDecl`); `src/document.rs` and `src/simulation/mod.rs` (`prefab_entities` and `simulation::remap_animation_bindings` moved into the core layer); `src/world/pcg/generate.rs` (the call); `scripts/ci/check-project-layers.sh` | |
@@ -233,16 +238,16 @@ blocked (reason) | owner-deferred`.
 | std-project-split-logic-lints | pending | std-project-split-logic-size-1, std-project-split-logic-size-2 | unassigned | `crates/engine-project-logic/src/`, step-6 marker | |
 | std-project-split-project-size | pending | std-project-split-logic | unassigned | `crates/engine-project/src/runtime/render3d.rs`, `crates/engine-project/src/acoustics/collect.rs` | |
 | std-project-split-project-lints | pending | std-project-split-project-size, std-project-split-core-lints-b, std-project-split-ui-lints, std-project-split-net-std, std-project-split-sim-lints, std-project-split-world-lints, std-project-split-logic-lints | unassigned | `crates/engine-project/src/`, step-6 marker; `crates/engine-project/tests/` grouped into one binary per area (`crates/engine-project/tests/<area>/main.rs`, `git mv`) | |
-| std-render-pipeline-frame | in progress | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/pipeline.rs` (view path: `render_view_with_visibility` and its helpers) and new `src/pipeline/view*.rs`, options structs in `src/pipeline.rs` and `src/feature.rs` | #32 |
+| std-render-pipeline-frame | done | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/pipeline.rs` (view path: `render_view_with_visibility` and its helpers) and new `src/pipeline/view*.rs`, options structs in `src/pipeline.rs` and `src/feature.rs` | #32 (merged `c373302`) |
 | std-render-pipeline-frame-moves | pending | std-render-pipeline-frame | unassigned | `crates/engine-render-pipeline/src/pipeline.rs` (remaining code), `src/feature.rs` and their new submodules |  |
-| std-render-pipeline-passes | pending | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/builtin/mesh.rs`, `src/post/gpu.rs` and their new submodules |  |
-| std-render-pipeline-passes-lighting | pending | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/lighting.rs`, `src/particles/mod.rs` and their new submodules |  |
+| std-render-pipeline-passes | done | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/builtin/mesh.rs`, `src/post/gpu.rs` and their new submodules, added in #39: `crates/engine-render-pipeline/src/builtin/passes.rs`, `crates/engine-render-pipeline/src/builtin/ssr.rs` | #39 (merged `41a7a66`) |
+| std-render-pipeline-passes-lighting | done | std-render-pipeline-errors | unassigned | `crates/engine-render-pipeline/src/lighting.rs`, `src/particles/mod.rs` and their new submodules | #38 (merged `6bac950`) |
 | std-render-shaders | pending | std-render-pipeline-passes-lighting | unassigned | `crates/engine-render-pipeline/src/wgsl/*.wgsl`, `src/sprite_lighting/*.wgsl`, `src/shader.rs`, inline WGSL in `src/particles/`, shader validation tests |  |
 | std-render-pipeline-lints | pending | std-render-pipeline-frame-moves, std-render-pipeline-passes, std-render-pipeline-passes-lighting, std-render-shaders | unassigned | `crates/engine-render-pipeline/` (docs, panics, `src/lib.rs` deny marker, remaining oversize files such as `atmosphere/`) |  |
 | std-render-base | pending | std-foundations-core | unassigned | `crates/engine-render/`, `crates/engine-render-wgpu/` | |
 | std-render-rt | pending | std-foundations-core | unassigned | `crates/engine-render-rt/` | |
-| std-render-post-hiz | in progress | std-foundations-core | unassigned | `crates/engine-render-post-effects/`, `crates/engine-render-hiz/` | draft to open (branch `refactor/std-render-post-hiz`) |
-| std-render-world | in progress | std-foundations-core | unassigned | `crates/engine-world-render/` | draft to open (branch `refactor/std-render-world`) |
+| std-render-post-hiz | done | std-foundations-core | unassigned | `crates/engine-render-post-effects/`, `crates/engine-render-hiz/` | #37 (merged `cf32348`) |
+| std-render-world | done | std-foundations-core | unassigned | `crates/engine-world-render/` | #35 (merged `ff18951`) |
 | std-render-ui-physics | pending | std-foundations-core | unassigned | `crates/engine-ui-render/`, `crates/engine-physics-render/` | |
 | std-desktop-errors | pending | std-foundations-core, std-project-split-project-lints, thread-affinity, simd-baseline | unassigned | `crates/engine-desktop/` (library modules' `anyhow` -> `thiserror`; `src/runner.rs` boundary conversion) | |
 | std-desktop-renderer-split | pending | std-desktop-errors | unassigned | `crates/engine-desktop/src/renderer/mod.rs` (first part and the `super_resolve` options struct) and its new submodules; not `renderer/rt.rs` or `renderer/sprite.rs` |  |
@@ -254,19 +259,20 @@ blocked (reason) | owner-deferred`.
 | std-tooling | pending | std-desktop-errors, std-editor, std-project-split-project-lints, thread-affinity, simd-baseline, std-foundations-leaves | unassigned | `crates/engine-tooling/` | |
 | std-mcp-split | pending | std-foundations-leaves, std-foundations-core, std-foundations-graph, std-project-split-project-lints, acoustics-cathedral | unassigned | `crates/engine-mcp/src/tools/` | |
 | std-mcp-lints | pending | std-mcp-split | unassigned | `crates/engine-mcp/` (docs, panics, crate-root deny marker) | |
-| std-sim-physics | pending | std-foundations-core | unassigned | `crates/engine-physics/`, `crates/engine-xpbd/` | |
-| std-sim-fluids-destruction | pending | std-foundations-core | unassigned | `crates/engine-fluids/`, `crates/engine-destruction/` | |
-| std-sim-navigation | pending | std-foundations-core | unassigned | `crates/engine-navigation/` | |
-| std-sim-ai-size | pending | std-foundations-core, std-foundations-graph | unassigned | `crates/engine-ai/src/state_tree/exec.rs`, `src/state_tree/compile.rs`, `src/behavior_tree/exec.rs` and their new submodules |  |
+| std-sim-physics | done | std-foundations-core | unassigned | `crates/engine-physics/`, `crates/engine-xpbd/` | #44 (merged `f679723`) |
+| std-sim-fluids-destruction | done | std-foundations-core | unassigned | `crates/engine-fluids/`, `crates/engine-destruction/` | #47 (merged `0b2031f`) |
+| std-sim-navigation | done | std-foundations-core | unassigned | `crates/engine-navigation/` | #45 (merged `c153ec2`) |
+| std-sim-ai-size | done | std-foundations-core, std-foundations-graph | unassigned | `crates/engine-ai/src/state_tree/exec.rs`, `src/state_tree/compile.rs`, `src/behavior_tree/exec.rs` and their new submodules | #40 (merged `14d97b5`) |
 | std-sim-ai | pending | std-sim-ai-size | unassigned | `crates/engine-ai/` (docs, panics, types, crate-root deny marker) |  |
-| std-sim-gameplay-size | pending | std-foundations-core, std-foundations-graph | unassigned | `crates/engine-gameplay/src/ability/system.rs`, `src/ability/abilities.rs`, `src/dialogue.rs` and their new submodules |  |
+| std-sim-gameplay-size | done | std-foundations-core, std-foundations-graph | unassigned | `crates/engine-gameplay/src/ability/system.rs`, `src/ability/abilities.rs`, `src/dialogue.rs` and their new submodules | #41 (merged `fb476a1`) |
 | std-sim-gameplay | pending | std-sim-gameplay-size | unassigned | `crates/engine-gameplay/` (docs, panics, types, crate-root deny marker) |  |
-| std-sim-animation-sequencer | pending | std-foundations-core, std-foundations-graph | unassigned | `crates/engine-animation/`, `crates/engine-sequencer/` | |
-| std-sim-script-size | pending | std-foundations-core, std-foundations-graph | unassigned | `crates/engine-script/src/graph/compile.rs`, `src/graph/vm.rs` (dispatch match), `src/text/instance.rs` and their new submodules |  |
+| std-sim-animation-sequencer | done | std-foundations-core, std-foundations-graph | unassigned | `crates/engine-animation/`, `crates/engine-sequencer/` | #43 (merged `cdcce15`) |
+| std-sim-script-size | done | std-foundations-core, std-foundations-graph | unassigned | `crates/engine-script/src/graph/compile.rs`, `src/graph/vm.rs` (dispatch match), `src/text/instance.rs` and their new submodules | #42 (merged `9f10d36`) |
 | std-sim-script | pending | std-sim-script-size | unassigned | `crates/engine-script/` (docs, panics, types, crate-root deny marker) |  |
-| std-sim-terrain | pending | std-foundations-core | unassigned | `crates/engine-terrain/`, `crates/engine-foliage/`, `crates/engine-water/` | |
-| std-sim-procedural | pending | std-foundations-core | unassigned | `crates/engine-pcg/`, `crates/engine-tilemap/` | |
-| std-sim-lod-ml | pending | std-foundations-core | unassigned | `crates/engine-mesh-lod/`, `crates/engine-ml/` | |
+| std-sim-terrain | done | std-foundations-core | unassigned | `crates/engine-terrain/`, `crates/engine-foliage/`, `crates/engine-water/` | #46 (merged `afddbde`) |
+| std-sim-procedural | done | std-foundations-core | unassigned | `crates/engine-pcg/`, `crates/engine-tilemap/` | #48 (merged `e22b159`) |
+| std-sim-lod-ml | done | std-foundations-core | unassigned | `crates/engine-mesh-lod/`, `crates/engine-ml/` | #49 (merged `f0f2c4c`) |
+| sim-ragdoll-joint-limits | pending | std-sim-physics | unassigned | `crates/engine-project/src/simulation/physics/ragdoll/` (`build.rs` joint limit softness and solver settings, `api.rs` and `component.rs` only where joint setup needs it), `crates/engine-project/tests/physics_ragdoll.rs` (the spine bound assertion), `docs/physics-ragdoll.md` (the documented bound) | |
 | std-audio-core | pending | std-foundations-core | unassigned | `crates/engine-audio/` (incl. `README.md`) | |
 | std-audio-acoustics | pending | std-foundations-core, acoustics-sweep | unassigned | `crates/engine-acoustics/` (incl. `tests/`, `README.md`) | |
 | std-audio-acoustics-gpu | pending | std-audio-acoustics | unassigned | `crates/engine-acoustics-gpu/` | |
@@ -285,12 +291,12 @@ blocked (reason) | owner-deferred`.
 | std-errors-contract | pending | platform-closeout, simd-baseline, render-pipelining-thread, std-foundations-leaves, std-foundations-graph, std-foundations-core, std-project-split-project-lints, std-render-pipeline-lints, std-render-shaders, std-render-base, std-render-rt, std-render-post-hiz, std-render-world, std-render-ui-physics, std-desktop-lints, std-editor, std-tooling, std-mcp-lints, std-sim-physics, std-sim-fluids-destruction, std-sim-navigation, std-sim-ai, std-sim-gameplay, std-sim-animation-sequencer, std-sim-script, std-sim-terrain, std-sim-procedural, std-sim-lod-ml, std-audio-core, std-audio-acoustics, std-audio-acoustics-gpu, std-audio-voice-video, std-net-core, std-net-nat-voice, std-net-replication, std-online, std-steam, std-locale-text, std-assets-streaming, std-xr, std-dlss | unassigned | `crates/engine-core/` (alias, re-export, `engine_typed_result` cfg, expand bridge), `Cargo.toml` `[workspace.lints.rust]` (removes the check-cfg), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample) | |
 | std-perf-render | pending | std-render-pipeline-lints, std-render-post-hiz | unassigned | `crates/engine-render-pipeline/benches/` and the per-frame paths it measures, allocation counter (dev/test support), `crates/engine-render-hiz/benches/`, `Cargo.toml` `[workspace.dependencies]` (bench harness) | |
 | std-perf-extraction-profile | pending | std-perf-render, std-project-split-project-lints | unassigned | `benches/` in the crate that holds runtime extraction after the split, `Cargo.toml` `[profile.release]` | |
-| simd-baseline | in review | thread-affinity, std-errors-core | unassigned (user decision: x86-64-v3 required) | `.cargo/config.toml` (x86_64 targets), `templates/game/.cargo/config.toml` (new), `crates/engine-cpu/` (CPU check and baseline guard test), `crates/engine-tooling/src/compiler/`, the engine CLI `main` and the `engine-desktop` runner entry (CPU check call), `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/ci/check-typed-result.sh`, `scripts/ci/rustflags.sh` (new), `docs/building.md`, `docs/platforms.md`, `docs/desktop-packaging.md`, `docs/threading.md` | #31 |
+| simd-baseline | in review | thread-affinity, std-errors-core | unassigned (user decision: x86-64-v3 required) | `.cargo/config.toml` (x86_64 targets), `templates/game/.cargo/config.toml` (new), `crates/engine-cpu/` (CPU check and baseline guard test), `crates/engine-tooling/src/compiler/`, the engine CLI `main` and the `engine-desktop` runner entry (CPU check call), `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/ci/check-typed-result.sh`, `scripts/ci/rustflags.sh` (new), `docs/building.md`, `docs/platforms.md`, `docs/desktop-packaging.md`, `docs/threading.md`, `scripts/ci/check-template.sh` (accepted extension) | #31 |
 | macos-signing | owner-deferred | platform-closeout, simd-baseline, std-tooling | user (certificate), then unassigned | `.github/workflows/release.yml`, `crates/engine-tooling/src/packaging/macos.rs`, `docs/desktop-packaging.md`, `docs/steam.md` |  |
 | hw-verification | owner-deferred | pending-gate, steam-input-workshop | user (devices, must be present), root records | `docs/hardware-verification.md` (new; the only file written) |  |
 | editor-open-project | pending | std-editor, std-tooling, std-project-split-core-lints-b | unassigned (optional) | `crates/engine-editor/src/portable/` (`launcher.rs` new), `crates/engine-editor/src/lib.rs`, `crates/engine-editor/Cargo.toml`, `crates/engine-tooling/src/cli/editor.rs`, the user-data accessor in the project crate's persistence module, `Cargo.toml` `[workspace.dependencies]` (`rfd`), `docs/editor.md`, `docs/portable-editor.md`, `docs/commands.md` | |
 | render-pipelining-baseline | pending | std-desktop-lints | unassigned (user priority) | `crates/engine-desktop/src/runner.rs` (per-frame timing instrumentation only), `docs/profiling.md`, `docs/decisions/` (render-pipelining design record) | |
-| render-pipelining-core-split | in review | std-foundations-core, std-foundations-leaves | unassigned (user priority) | `crates/engine-core/src/app.rs`, `crates/engine-core/tests/`, `crates/engine-ecs/` (only if `RenderWorld` or system-param types need a `Send`/ownership change), `docs/architecture.md` (ECS Lifecycle section: `### Lifecycle` under "ECS and the scheduling model" only) | #33 |
+| render-pipelining-core-split | done | std-foundations-core, std-foundations-leaves | unassigned (user priority) | `crates/engine-core/src/app.rs`, `crates/engine-core/tests/`, `crates/engine-ecs/` (only if `RenderWorld` or system-param types need a `Send`/ownership change), `docs/architecture.md` (ECS Lifecycle section: `### Lifecycle` under "ECS and the scheduling model" only), added in #33: `crates/engine-core/src/lib.rs`, `crates/engine-core/src/profile.rs` | #33 (merged `17226ef`) |
 | render-pipelining-thread | pending | render-pipelining-baseline, render-pipelining-core-split, std-render-pipeline-lints, std-project-split-project-lints, thread-affinity | unassigned (user priority) | `crates/engine-desktop/src/runner.rs`, `src/renderer/`, `src/pacing.rs`, `src/interpolation.rs`, `src/dlss.rs`, the project crate's `runtime/retained.rs`, `crates/engine-cpu/` (render-thread placement), `docs/rendering-architecture.md`, `docs/threading.md`, `docs/profiling.md` | |
 | video-sprite-streams | pending | platform-services, std-project-split-project-lints, std-render-pipeline-lints, std-audio-voice-video | unassigned | the project crate's video adapter and 2D sprite extraction, `crates/engine-render-pipeline/src/streams.rs` and the sprite path, `crates/engine-video/` (only for a 2D entry point), `docs/video.md` | |
 | dlss-fg-presentation | pending | render-pipelining-thread, std-dlss, render-round2 | unassigned | `crates/engine-dlss/` (frame-generation lifetime), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/pacing.rs`, `docs/dlss.md` | |
@@ -335,6 +341,15 @@ blocked (reason) | owner-deferred`.
 | steam-input-workshop | done | steam-core | Claude root | `crates/engine-steam/`, `crates/engine-project/src/content_roots*` | pre-rule (`c9deabf`) |
 | steam-packaging | done | steam-net-lobbies, steam-input-workshop, packaging-release | Claude root | `crates/engine`, `crates/engine-tooling/src/packaging/steam.rs`, `crates/engine-mcp/src/tools/` | #14 (merged `6990336`; Windows parts `a6982c6`) |
 | runtime-perf | done | pending-gate | Claude root | `crates/engine-project/src/runtime/`, `crates/engine-project/src/rendering3d.rs` | pre-rule (`3a768de`, #11, #12) |
+| plan-node-per-pr | done | none | unrecorded (retroactive) | `docs/plans/engine-roadmap.md`, `docs/plans/check_roadmap.py` | #23 (merged `5a741e5`) |
+| plan-roadmap-sync-1 | done | none | unrecorded (retroactive) | `docs/plans/engine-roadmap.md` | #34 (merged `9c28695`) |
+| deps-rustix-advisory | done | none | unrecorded (retroactive) | `Cargo.lock` | #22 (merged `9297540`) |
+| test-tooling-etxtbsy | done | none | unrecorded (retroactive) | `crates/engine-tooling/tests/native_compiler.rs`, `crates/engine-tooling/tests/git_engine.rs` | #24 (merged `92ad295`) |
+| test-replication-queue-flake | done | none | unrecorded (retroactive) | `crates/engine-network/tests/replication.rs`, `crates/engine-network/tests/secure.rs` | #28 (merged `63102be`) |
+| ci-timing-flakes | done | none | unrecorded (retroactive) | `crates/engine-acoustics/tests/service.rs`, `crates/engine-online/tests/common/mod.rs`, `crates/engine-online/tests/e2e.rs`, `crates/engine-tooling/src/compiler/process.rs`, `crates/engine-tooling/tests/native_compiler.rs`, `docs/spatial-audio-design.md` | #50 (merged `2309771`) |
+| test-ragdoll-limit-measure | done | none | unrecorded (retroactive) | `crates/engine-project/tests/physics_ragdoll.rs` | #51 (merged `b9050ca`) |
+| plan-roadmap-sync-2 | in progress | none | unrecorded (retroactive) | `docs/plans/engine-roadmap.md` | draft to open (branch `docs/roadmap-sync-2`) |
+| ci-release-train | in review | none | Claude root | `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `docs/testing.md` | #52 |
 
 User decisions recorded 2026-12-20: refactors go first, so every feature node that
 touches a crate depends on the `std-*` node that owns that crate; render-pipelining is a
@@ -387,9 +402,12 @@ links to them still resolve; member nodes carry the old ID as an alias.
 | `render-pipelining` | open | `render-pipelining-baseline`, `render-pipelining-core-split`, `render-pipelining-thread` | User priority (2026-12-20). Baseline and core-split run in parallel; thread joins them. See [the group intro](#render-pipelining-group-intro). |
 | `dlss-completion` | open | `dlss-fg-presentation`, `dlss-fg-context-params`, `dlss-linux-iq-validation`, `dlss5-neural` | Old coarse node `dlss-completion`: a serial chain on `engine-dlss` and the desktop DLSS paths. Ray Reconstruction is unrefined (see [unrefined items](#unrefined-roadmap-items)). Every RTX 5080 result is a local run with the user present. |
 | `render-effects-followups` | open | `fx-atmosphere-luts`, `fx-atmosphere-integration`, `fx-fog-froxel`, `fx-fog-volumes-transparency`, `fx-clouds-lighting`, `fx-clouds-temporal-weather`, `fx-particles-gpu-pools`, `fx-particles-shading`, `fx-decals-material-response` | Old coarse node re-planned one effect at a time, as its acceptance text asked; large effects split into two serial PRs. Chains: atmosphere LUTs -> atmosphere integration -> clouds (transmittance LUT, `src/wgsl/lighting.wgsl`); fog froxel -> fog volumes (after atmosphere integration: shared transparent pass `src/builtin/mesh.rs`) -> decals (forward-shading option writes the same `mesh.rs`); particles on their own. Every node carries both old checks: per-effect GPU readback tests in `gpu_*` style, and no performance claim without a `std-perf` benchmark. |
-| `platform-shipping` | open | `platform-closeout`, `simd-baseline` | Ship readiness: docs close-out (done) and the x86-64-v3 baseline. |
+| `platform-shipping` | open | `platform-closeout`, `simd-baseline` | Ship readiness: docs close-out (done) and the x86-64-v3 baseline, which waits for the `train/v0.2.0` release train (node `ci-release-train`). |
 | `owner-deferred` | open | `macos-signing`, `hw-verification` | Deferred by the owner 2026-12-20: macOS Developer ID signing (no certificate) and the user-present hardware checks. No node depends on them, so they block neither other nodes nor roadmap completion; the group stays open until the owner reinstates them (status back to pending). |
 | `acoustics` | done | `acoustics-cathedral`, `acoustics-sweep` | PRs #18 and #21. |
+| `plan-maintenance` | open | `plan-node-per-pr`, `plan-roadmap-sync-1`, `plan-roadmap-sync-2` | Retroactive nodes for the roadmap's own sync PRs (#23 migration, #34 sync, this sync). Done when the sync PR merges. |
+| `ci-hygiene` | open | `deps-rustix-advisory`, `test-tooling-etxtbsy`, `test-replication-queue-flake`, `ci-timing-flakes`, `test-ragdoll-limit-measure`, `ci-release-train` | Retroactive nodes for the CI and test fixes #22, #24, #28, #50 and #51 (not roadmap work, but each merged PR maps to one node), plus the release-train workflow (#52, in review). Open until `ci-release-train` merges. |
+| `simulation-correctness` | open | `sim-ragdoll-joint-limits` | Product follow-up to the ragdoll test fix (#51): the spine twist limit under load at rest, found by the `simd-baseline` debugger run. Pending. |
 | `pre-rule-history` | done | `expansion-baseline`, `advanced-engine`, `parity-wave`, `world-suite`, `ai-gameplay-scripting`, `audio-anim-editor`, `platform-services`, `render-round2`, `pending-gate`, `engine-facade`, `ci-all-platforms`, `platform-runtime`, `packaging-release`, `steam-core`, `steam-net-lobbies`, `steam-input-workshop`, `steam-packaging`, `runtime-perf` | Work done before the node-per-PR rule, kept as done nodes (several merges or PRs each) so edges and handoff references resolve. Bodies are condensed; merge SHAs and PRs are kept. |
 
 ### render-pipelining group intro
@@ -506,6 +524,7 @@ graph TD
   std-render-pipeline-errors --> std-render-pipeline-frame
   std-render-pipeline-errors --> std-render-pipeline-passes
   std-render-pipeline-errors --> std-render-pipeline-passes-lighting
+  std-sim-physics --> sim-ragdoll-joint-limits
   std-sim-ai-size --> std-sim-ai
   std-sim-gameplay-size --> std-sim-gameplay
   std-sim-script-size --> std-sim-script
@@ -729,9 +748,9 @@ graph TD
   classDef review fill:#d1ecf1,stroke:#0c5460
   classDef blocked fill:#f8d7da,stroke:#b71c1c
   classDef deferred fill:#e2e3e5,stroke:#6c757d
-  class expansion-baseline,standards-batch-0,advanced-engine,world-suite,std-errors-core,acoustics-cathedral,parity-wave,std-foundations-core,std-foundations-graph,std-foundations-leaves,acoustics-sweep,ai-gameplay-scripting,audio-anim-editor,render-round2,std-render-pipeline-errors,platform-services,pending-gate,engine-facade,runtime-perf,thread-affinity,ci-all-platforms,steam-core,std-project-split-decision,platform-runtime,steam-input-workshop,steam-net-lobbies,packaging-release,steam-packaging,platform-closeout done
-  class std-render-post-hiz,std-render-world,std-render-pipeline-frame active
-  class simd-baseline,render-pipelining-core-split review
+  class ci-timing-flakes,deps-rustix-advisory,expansion-baseline,plan-node-per-pr,plan-roadmap-sync-1,standards-batch-0,test-ragdoll-limit-measure,test-replication-queue-flake,test-tooling-etxtbsy,advanced-engine,world-suite,std-errors-core,acoustics-cathedral,parity-wave,std-foundations-core,std-foundations-graph,std-foundations-leaves,acoustics-sweep,ai-gameplay-scripting,audio-anim-editor,render-round2,std-render-pipeline-errors,std-render-post-hiz,std-render-world,std-sim-fluids-destruction,std-sim-lod-ml,std-sim-navigation,std-sim-physics,std-sim-procedural,std-sim-terrain,std-sim-ai-size,std-sim-animation-sequencer,std-sim-gameplay-size,std-sim-script-size,render-pipelining-core-split,platform-services,std-render-pipeline-frame,std-render-pipeline-passes,std-render-pipeline-passes-lighting,pending-gate,engine-facade,runtime-perf,thread-affinity,ci-all-platforms,steam-core,std-project-split-decision,platform-runtime,steam-input-workshop,steam-net-lobbies,std-project-split-seams-paths,packaging-release,steam-packaging,platform-closeout done
+  class plan-roadmap-sync-2 active
+  class ci-release-train,simd-baseline review
   class dlss5-neural blocked
   class hw-verification,macos-signing deferred
 ```
@@ -739,29 +758,30 @@ graph TD
 Snapshot (non-authoritative, computed from the table on 2026-12-21 by
 `docs/plans/check_roadmap.py`; recompute at pickup):
 
-- Ready (pending, all dependencies done), 28: `std-project-split-seams-paths` (head of
-  the split chain and of the critical path), `std-render-base`, `std-render-rt`,
-  `std-render-ui-physics`, `std-render-pipeline-passes`,
-  `std-render-pipeline-passes-lighting`, every `std-sim-*` node without a `-size`
-  predecessor plus the three `-size` nodes, `std-audio-core`, `std-audio-acoustics`,
-  `std-audio-voice-video`, `std-net-core`, `std-net-nat-voice`, `std-net-replication`,
-  `std-online-size-lobby`, `std-online-size-token`, `std-locale-text`,
-  `std-assets-streaming`, `std-xr` and `std-dlss`.
-- In progress: `std-render-pipeline-frame` (draft PR #32); `std-render-post-hiz` and
-  `std-render-world` (draft PR to open). In review: `simd-baseline` (PR #31),
-  `render-pipelining-core-split` (PR #33).
+- Ready (pending, all dependencies done), 22: `sim-ragdoll-joint-limits` (new, depends
+  on `std-sim-physics`), `std-render-base`, `std-render-rt`, `std-render-ui-physics`,
+  `std-render-pipeline-frame-moves`, `std-render-shaders`, `std-sim-ai`,
+  `std-sim-gameplay`, `std-sim-script`, `std-audio-acoustics`, `std-net-core`,
+  `std-net-nat-voice`, `std-net-replication`, `std-online-size-lobby`,
+  `std-online-size-token`, `std-audio-voice-video`, `std-assets-streaming`,
+  `std-locale-text`, `std-xr` and `std-dlss`. Paused by the owner (no PR, not scheduled until the weekly reset):
+  `std-audio-core` and `std-project-split-seams-kernel`, which are ready but stay
+  pending.
+- In progress: `plan-roadmap-sync-2` (this sync, draft PR to open). In review:
+  `simd-baseline` (PR #31, waits for the `train/v0.2.0` release train) and
+  `ci-release-train` (PR #52).
 - Blocked: `dlss5-neural` (no SDK).
 - Owner-deferred (2026-12-20; no dependents, not required for roadmap completion):
   `hw-verification`, `macos-signing`.
-- Critical path (longest chain of open nodes, 23): the 13 `std-project-split` nodes
-  seams-paths -> seams-kernel -> seams-docs-world -> seams-docs-ui -> core -> ui -> net
-  -> sim -> world -> logic -> logic-size-2 -> logic-lints -> project-lints, then
-  `std-desktop-errors` -> `std-desktop-renderer-split` ->
-  `std-desktop-renderer-split-moves` -> `std-desktop-lints` ->
-  `render-pipelining-baseline` -> `render-pipelining-thread` -> `fx-atmosphere-luts` ->
-  `fx-atmosphere-integration` -> `fx-fog-volumes-transparency` ->
-  `fx-decals-material-response`. If the phase-2 gate in `std-project-split-net` stops
-  the extraction, root re-plans `sim`, `world` and `logic` and the path shortens.
+- Critical path (longest chain of open nodes, 22): the 12 `std-project-split` nodes
+  seams-kernel -> seams-docs-world -> seams-docs-ui -> core -> ui -> net -> sim -> world
+  -> logic -> logic-size-2 -> logic-lints -> project-lints, then `std-desktop-errors` ->
+  `std-desktop-renderer-split` -> `std-desktop-renderer-split-moves` ->
+  `std-desktop-lints` -> `render-pipelining-baseline` -> `render-pipelining-thread` ->
+  `fx-atmosphere-luts` -> `fx-atmosphere-integration` -> `fx-fog-volumes-transparency`
+  -> `fx-decals-material-response`. `std-project-split-seams-paths` (done) is no longer
+  the head. If the phase-2 gate in `std-project-split-net` stops the extraction, root
+  re-plans `sim`, `world` and `logic` and the path shortens.
 
 ## Open node bodies
 
@@ -787,7 +807,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass; no
   public `engine_project::` path changes; `cargo test` includes
   `crates/engine-project/tests/public_paths.rs` (new in this node); PR CI green.
-- Outcome: pending.
+- Outcome: merged as `538ef60` (PR #36): the compile-only `tests/public_paths.rs` guard
+  covers every downstream item path before any split node moves code.
 - Handoff notes: none.
 
 ## Node std-project-split-seams-kernel: runtime kernel, RuntimeHost and layer script
@@ -827,7 +848,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   `crates/engine-project/tests/public_paths.rs`, extended but never shrunk; `bash
   scripts/ci/check-project-layers.sh` passes; PR CI green.
 - Outcome: pending.
-- Handoff notes: none.
+- Handoff notes: Paused by the owner until the weekly reset; no PR is open or planned
+  until it lifts.
 
 ## Node std-project-split-seams-docs-world: world, simulation and networking document halves
 
@@ -1644,7 +1666,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   crates/engine-render-pipeline/src/pipeline` prints nothing; the new `view*.rs` files
   are under 800 lines and no function in them is over 100 (step 5 checks);
   `cargo test -p engine-render-pipeline --locked`; GPU suite on the RTX 5080 recorded.
-- Outcome: pending.
+- Outcome: merged as `c373302` (PR #32): `render_view_with_visibility` is split into
+  stage functions under 100 lines each in view submodules, behaviour-neutral.
 - Handoff notes: `std-perf-render` later removes the per-frame view clone and `String`
   feature keys in `render_view_with_visibility`; keep the split behaviour-neutral.
   `std-render-pipeline-frame-moves` brings the rest of both files under 800 lines.
@@ -1687,7 +1710,9 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   crates/engine-render-pipeline/src/post -name '*.rs' | xargs wc -l` shows no file over
   800 lines (step 5); `cargo test -p engine-render-pipeline --locked`; GPU suite on the
   RTX 5080 recorded.
-- Outcome: pending.
+- Outcome: merged as `41a7a66` (PR #39): `builtin/mesh.rs` and `post/gpu.rs` are split
+  under the size limits, with options structs replacing the functions over six
+  parameters.
 - Handoff notes: behaviour-neutral apart from the function splits.
 
 ## Node std-render-pipeline-passes-lighting: lighting and particle module splits
@@ -1707,7 +1732,9 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   crates/engine-render-pipeline/src/lighting* -name '*.rs' | xargs wc -l` shows no file
   over 800 lines; `cargo test -p engine-render-pipeline --locked`; GPU
   suite on the RTX 5080 recorded.
-- Outcome: pending.
+- Outcome: merged as `6bac950` (PR #38): `lighting.rs` and `particles/mod.rs` are split
+  into submodules, so no file exceeds 800 lines and no function 100 lines, as
+  behaviour-neutral moves.
 - Handoff notes: the inline WGSL `pcg` in `particles/mod.rs` moves to the shared shader
   modules in `std-render-shaders`; leave it in place here.
 
@@ -1799,7 +1826,9 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   engine-render-post-effects -p engine-render-hiz --locked`; GPU suites pass with `cargo
   test -p engine-render-post-effects -p engine-render-hiz --locked -- --include-ignored
   --test-threads=1` on the RTX 5080 (local run, recorded).
-- Outcome: pending.
+- Outcome: merged as `cf32348` (PR #37): `engine-render-post-effects` and
+  `engine-render-hiz` return typed `thiserror` errors instead of `anyhow`, with the
+  review round 2 fixes.
 - Handoff notes: none.
 
 ## Node std-render-world: engine-world-render standards
@@ -1814,7 +1843,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Acceptance checks: procedure steps 1-6; `cargo test -p engine-world-render --locked`;
   GPU suites pass with `cargo test -p engine-world-render --locked -- --include-ignored
   --test-threads=1` on the RTX 5080 (local run, recorded).
-- Outcome: pending.
+- Outcome: merged as `ff18951` (PR #35): `engine-world-render` gets a `thiserror` error
+  type in `src/error.rs` and its public API moves to `engine_core::Result`.
 - Handoff notes: none.
 
 ## Node std-render-ui-physics: UI and physics render standards
@@ -2068,8 +2098,12 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Edge notes: `std-foundations-core` supplies the procedure.
 - Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p engine-physics
   -p engine-xpbd --locked`; `cargo test --workspace --locked`.
-- Outcome: pending.
-- Handoff notes: none.
+- Outcome: merged as `f679723` (PR #44): `engine-physics` and `engine-xpbd` pass
+  procedure steps 1-6, with `step_vehicle` split and a typed error replacing the
+  `dim2.rs` string error.
+- Handoff notes: Known follow-up (recorded, not scheduled): the `engine-xpbd`
+  `ProxyShape` docs diverge from `engine_fluids::ProxyShape`, which is now
+  `#[non_exhaustive]`; fix it in the next node that touches `engine-xpbd`.
 
 ## Node std-sim-fluids-destruction: fluids and destruction standards
 
@@ -2081,7 +2115,9 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Edge notes: `std-foundations-core` supplies the procedure.
 - Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p engine-fluids
   -p engine-destruction --locked`; `cargo test --workspace --locked`.
-- Outcome: pending.
+- Outcome: merged as `0b2031f` (PR #47): `engine-fluids` and `engine-destruction` pass
+  the per-crate procedure, with hand-written typed `Error` enums and behaviour
+  unchanged.
 - Handoff notes: none.
 
 ## Node std-sim-navigation: navigation standards
@@ -2095,7 +2131,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Edge notes: `std-foundations-core` supplies the procedure.
 - Acceptance checks: procedure steps 1-6; `cargo test -p engine-navigation --locked`;
   `cargo test --workspace --locked`.
-- Outcome: pending.
+- Outcome: merged as `c153ec2` (PR #45): `engine-navigation` passes the per-crate
+  procedure, including the bare unwraps in `src/crowd.rs`, with behaviour unchanged.
 - Handoff notes: none.
 
 ## Node std-sim-ai-size: engine-ai file splits
@@ -2112,7 +2149,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   `engine-graph` API the state and behaviour trees compile against.
 - Acceptance checks: `find crates/engine-ai/src -name '*.rs' | xargs wc -l | awk '$1 > 800
   && $2 != "total"'` prints nothing; `cargo test -p engine-ai --locked`.
-- Outcome: pending.
+- Outcome: merged as `14d97b5` (PR #40): oversize `engine-ai` files and functions are
+  split by behaviour-neutral moves (`state_tree/exec.rs` becomes `exec/`).
 - Handoff notes: behaviour-neutral; `std-sim-ai` follows with the rest of the procedure.
 
 ## Node std-sim-ai: engine-ai standards
@@ -2143,7 +2181,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   `engine-graph` API used by gameplay graph kinds).
 - Acceptance checks: `find crates/engine-gameplay/src -name '*.rs' | xargs wc -l | awk '$1 >
   800 && $2 != "total"'` prints nothing; `cargo test -p engine-gameplay --locked`.
-- Outcome: pending.
+- Outcome: merged as `fb476a1` (PR #41): oversize ability and dialogue files in
+  `engine-gameplay` are split into size-compliant modules, behaviour-neutral.
 - Handoff notes: behaviour-neutral; `std-sim-gameplay` follows with the rest of the procedure.
 
 ## Node std-sim-gameplay: engine-gameplay standards
@@ -2172,7 +2211,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   `engine-graph` API used by the animation graph kind).
 - Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p
   engine-animation -p engine-sequencer --locked`; `cargo test --workspace --locked`.
-- Outcome: pending.
+- Outcome: merged as `cdcce15` (PR #43): `engine-animation` and `engine-sequencer` pass
+  procedure steps 1-6, one commit per crate, with `thiserror` enums replacing `anyhow`.
 - Handoff notes: none.
 
 ## Node std-sim-script-size: engine-script file splits
@@ -2191,7 +2231,9 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Acceptance checks: `find crates/engine-script/src -name '*.rs' | xargs wc -l | awk '$1 >
   800 && $2 != "total"'` prints nothing; `cargo test -p engine-script --locked`
   (including the Rhai adversarial suite).
-- Outcome: pending.
+- Outcome: merged as `9f10d36` (PR #42): oversize `engine-script` files and the VM
+  dispatch are split, with script semantics, error messages and the Rhai sandbox
+  unchanged.
 - Handoff notes: behaviour-neutral; `std-sim-script` follows with the rest of the procedure.
 
 ## Node std-sim-script: engine-script standards
@@ -2222,7 +2264,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Acceptance checks: procedure steps 1-6 for the three crates; `cargo test -p
   engine-terrain -p engine-foliage -p engine-water --locked`; `cargo test --workspace
   --locked`.
-- Outcome: pending.
+- Outcome: merged as `afddbde` (PR #46): `engine-terrain`, `engine-foliage` and
+  `engine-water` pass the per-crate procedure with behaviour unchanged.
 - Handoff notes: none.
 
 ## Node std-sim-procedural: PCG and tilemap standards
@@ -2235,7 +2278,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Edge notes: `std-foundations-core` supplies the procedure.
 - Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p engine-pcg -p
   engine-tilemap --locked`; `cargo test --workspace --locked`.
-- Outcome: pending.
+- Outcome: merged as `e22b159` (PR #48): `engine-pcg` and `engine-tilemap` pass the
+  per-crate procedure, with a `PcgError` thiserror enum in `engine-pcg`.
 - Handoff notes: none.
 
 ## Node std-sim-lod-ml: mesh LOD and ML standards
@@ -2248,8 +2292,76 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Edge notes: `std-foundations-core` supplies the procedure.
 - Acceptance checks: procedure steps 1-6 for both crates; `cargo test -p engine-mesh-lod
   -p engine-ml --locked`; `cargo test --workspace --locked`.
-- Outcome: pending.
+- Outcome: merged as `f0f2c4c` (PR #49): `engine-mesh-lod` and `engine-ml` pass the
+  per-crate procedure, with `MeshLodError` a `#[non_exhaustive]` thiserror enum.
 - Handoff notes: none.
+
+## Node ci-release-train: release trains: cheap CI on node PRs, full CI on the train PR
+
+- Objective: cut CI congestion from node pull requests. Node PRs target a release train
+  branch `train/<version>` (`train/v0.2.0` now; up to 32 node PRs per train, and the
+  train leaves at a 0.x.y increment or when full). Node PRs run only cheap CI; the
+  train's single PR into `main` runs the full suite (owner's release-train workflow,
+  2026-12-21).
+- Checklist:
+  - [ ] `.github/workflows/ci.yml`: node PRs into `train/*` run cheap CI only; the train
+    PR into `main` runs the full suite;
+  - [ ] `.github/workflows/release.yml`: release gating follows the train;
+  - [ ] `docs/testing.md`: describe the two CI tiers.
+- Aliases: none
+- Edge notes: none. The `ci.yml` edits sit beside those of merged nodes; `simd-baseline`
+  waits for the train (see its Handoff notes), which is process, not a graph edge.
+- Acceptance checks: `gh pr checks 52` shows the cheap set on a node PR into
+  `train/v0.2.0` and the full set on the train PR into `main`; `rg -n "train/"
+  .github/workflows/ci.yml` shows the branch filter.
+- Outcome: PR #52 in review (`ci/release-train`); not merged.
+- Handoff notes: when a train's CI fails, one implementer fixes the whole train. Record
+  the train's node PRs here when it leaves.
+
+## Node plan-roadmap-sync-2: roadmap bookkeeping sync (PR-to-node mapping)
+
+- Objective: restore exact one-node-per-PR bookkeeping: every merged PR from #22 to #51
+  maps to exactly one node, and every node's status and PR cell matches GitHub; add the
+  release-train note and the ragdoll follow-up node.
+- Checklist:
+  - [ ] merged PRs #22-#51 mapped to nodes, with merge SHAs and outcomes;
+  - [ ] `simd-baseline` Handoff: waits for the train, ragdoll finding, ownership
+    extensions;
+  - [ ] `sim-ragdoll-joint-limits` pending node and `ci-release-train` node.
+- Aliases: none
+- Edge notes: none. Plan maintenance only; touches no product path.
+- Acceptance checks: `python docs/plans/check_roadmap.py docs/plans/engine-roadmap.md`
+  prints `OK`, and `python docs/plans/check_roadmap.py --self-test
+  docs/plans/engine-roadmap.md` prints `SELF-TEST OK`.
+- Outcome: pending (this PR, `docs/roadmap-sync-2`); root opens it and fills the PR
+  cell.
+- Handoff notes: none.
+
+## Node sim-ragdoll-joint-limits: ragdoll spine twist limit holds at rest
+
+- Objective: fix the product fault behind the limp-ragdoll test: under load at rest the
+  spine twist limit (±0.3 rad) is violated by 0.17 and 0.63 rad across the fixed pose
+  set in `physics_ragdoll.rs`. Make the limit hold within a documented bound.
+- Checklist:
+  - [ ] measure spine twist and swing in rapier's convention for every pose in the fixed
+    set;
+  - [ ] choose one option and implement it: stiffer joint-limit softness for ragdoll
+    joints in `ragdoll/build.rs`, more solver iterations for ragdolls, or a cone/twist
+    limit formulation;
+  - [ ] document the bound and the chosen option in `docs/physics-ragdoll.md`.
+- Aliases: none
+- Edge notes: `std-sim-physics` supplies the procedure. The ragdoll code lives at
+  `crates/engine-project/src/simulation/physics/ragdoll/` before the split; if
+  `std-project-split-sim-size-3` merges first, these paths move with it, and the
+  implementer follows them instead of editing both locations.
+- Acceptance checks: `cargo test -p engine-project --test physics_ragdoll --locked`
+  passes with the spine twist bound asserted for every fixed pose, with no `-fma` or
+  `RUSTFLAGS` workaround; `rg -n "twist" docs/physics-ragdoll.md` shows the bound.
+- Outcome: pending.
+- Handoff notes: do not disable FMA or add `-fma` for the physics crates: that only
+  reselects a lucky sample (see `simd-baseline` Handoff). The test-side measurement fix
+  is merged as `test-ragdoll-limit-measure` (PR #51). Evidence: the debugger result
+  `simd-baseline/ragdoll-debug` (2026-12-21, not committed).
 
 ## Node std-audio-core: engine-audio standards
 
@@ -2264,7 +2376,8 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
 - Acceptance checks: procedure steps 1-6; `cargo test -p engine-audio --locked`
   (including `acoustic_comb`, `acoustic_band`, `acoustic_cost`).
 - Outcome: pending.
-- Handoff notes: none.
+- Handoff notes: Paused by the owner until the weekly reset; no PR is open or planned
+  until it lifts.
 
 ## Node std-audio-acoustics: engine-acoustics standards
 
@@ -2631,10 +2744,18 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
     and the Rosetta note (x86_64 slice for Intel Macs with AVX2 only; refused under
     Rosetta).
 - Outcome: PR #31 in review (+892/-34 in 23 files, head `38234e0`); record the baseline
-  benchmark table here when it merges.
+  benchmark table here when it merges. It waits for the `train/v0.2.0` release train
+  (node `ci-release-train`) and does not merge on its own.
 - Handoff notes: GitHub-hosted runners support AVX2. Measure before and after on the
   benchmark scenes; if E cores fall further behind P cores with AVX2, revisit the `auto`
-  rules.
+  rules. Debugger finding (`simd-baseline/ragdoll-debug`, 2026-12-21): the CI failure of
+  `a_limp_ragdoll` is FMA selecting another chaotic sample of a scenario that already
+  fails on main, not a miscompile; `-fma` reproduces the passing sample. The measurement
+  fix is merged as `test-ragdoll-limit-measure` (#51); the product fault (spine twist
+  limit violated at rest) is node `sim-ragdoll-joint-limits`. Accepted ownership
+  extensions: `scripts/ci/check-template.sh` (added to Paths);
+  `crates/engine-tooling/src/compiler/workspace.rs` and `native.rs` are already covered
+  by `crates/engine-tooling/src/compiler/`.
 
 ## Node macos-signing: Developer ID signing and notarisation
 
@@ -2783,7 +2904,9 @@ One body per node, in table order. Bodies do not repeat status, edges or PR (the
   `cargo test -p engine-core --test determinism --locked` still passes;
   `cargo clippy --workspace --all-targets --locked -- -D warnings`, fmt-check and
   `cargo test --workspace --locked` pass.
-- Outcome: pending.
+- Outcome: merged as `17226ef` (PR #33): `EngineApp::tick` splits into `tick_update` and
+  `tick_extract`, and a `Send` `RenderJob` lets the Render stage run on another thread;
+  with pipelining off the in-order tick is unchanged.
 - Handoff notes: the new code must compile under both result aliases, so
   `std-errors-contract` stays a mechanical sweep.
 
@@ -3902,4 +4025,63 @@ Merged PR nodes first, then the pre-rule history (several merges each; condensed
   entities with engine components; meshes extracted once per handle, culled before
   copying, per-entity records retained.
 - Outcome: `3a768de`, PR #11 `8224014`, PR #12 `9bea764`.
+
+## Node plan-node-per-pr: roadmap as one node per PR (doctrine 0.12)
+
+- Objective: migrate this roadmap to the node-per-PR format: PR column, groups, aliases,
+  and the checker rules in `docs/plans/check_roadmap.py`.
+- Outcome: merged as `5a741e5` (PR #23): the node table, bodies and checker that every
+  later plan sync is held to.
+- Handoff notes: none.
+
+## Node plan-roadmap-sync-1: roadmap status sync and std-project-split refinement
+
+- Objective: sync statuses and PR cells to what merged, and refine `std-project-split`
+  into area nodes.
+- Outcome: merged as `9c28695` (PR #34): statuses and PR cells match the merged PRs, and
+  `std-project-split` is refined into phase nodes.
+- Handoff notes: none.
+
+## Node deps-rustix-advisory: rustix 1.1.6 soundness advisory
+
+- Objective: bump `rustix` 1.1.5 to 1.1.6, because cargo-deny rejected the lockfile on
+  every branch for a soundness advisory on zero-length xattr buffers.
+- Outcome: merged as `9297540` (PR #22): a lockfile-only patch bump of `rustix` to
+  1.1.6; no other crate version moved.
+- Handoff notes: none.
+
+## Node test-tooling-etxtbsy: retry ETXTBSY in native compiler tests
+
+- Objective: stop the Linux CI flake where a freshly built executable fails with
+  `ETXTBSY` because another test thread's fork briefly holds its write handle.
+- Outcome: merged as `92ad295` (PR #24): the native compiler test retries `ETXTBSY` when
+  it runs a freshly built executable.
+- Handoff notes: none.
+
+## Node test-replication-queue-flake: wait for accept in replication queue test
+
+- Objective: stop the macOS CI flake in the replication queue-limit test, where one
+  `poll` does not guarantee the client connection is accepted.
+- Outcome: merged as `63102be` (PR #28): the queue-limit test waits for the accept
+  before it asserts the queue.
+- Handoff notes: none.
+
+## Node ci-timing-flakes: harden timing-sensitive tests against runner jitter
+
+- Objective: stop three tests flaking on shared runners, which assert wall-clock bounds
+  or race a fixed sleep.
+- Outcome: merged as `2309771` (PR #50): each test waits on a condition it controls or
+  keeps a justified bound, and the PR fixed a real EPERM bug in engine-tooling
+  `terminate_tree`.
+- Handoff notes: none.
+
+## Node test-ragdoll-limit-measure: measure ragdoll limits like rapier, over several poses
+
+- Objective: make the limp-ragdoll test measure joint-limit excess with rapier's
+  convention and stop asserting one chaotic landing sample, so `simd-baseline` is not
+  blocked by it.
+- Outcome: merged as `b9050ca` (PR #51): the test measures per-axis quaternion limits
+  over several starting poses; the underlying spine twist violation is left to
+  `sim-ragdoll-joint-limits`.
+- Handoff notes: none.
 

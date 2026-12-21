@@ -10,6 +10,48 @@
 //!   submit work and poll completions without blocking a frame.
 //! * [`BackendStatus`] reports which execution backend is in use. Only the CPU backend
 //!   exists; GPU execution is reported as unavailable with its reason.
+//!
+//! Every failure is an [`MlError`] with a stable `ml.<area>.<reason>` code. Dependencies:
+//! `tract-onnx` (runtime and ONNX protobuf types), `prost` (protobuf decoding), `serde`
+//! (tensor serialisation) and `thiserror` (the error type).
+//!
+//! ```
+//! use engine_ml::{InferenceRuntime, LoadOptions, Model, RuntimeConfig, Tensor, fixtures};
+//! use std::sync::Arc;
+//!
+//! // `double_row` computes `output = input + input` for a `[1, 3]` f32 row.
+//! let model = Arc::new(Model::load(&fixtures::double_row(), LoadOptions::default())?);
+//! let input = Tensor::row(&[1.0, -2.0, 0.5])?;
+//! let output = model.run(std::slice::from_ref(&input))?;
+//! assert_eq!(output[0].as_f32(), Some(&[2.0, -4.0, 1.0][..]));
+//!
+//! // The same job on a worker thread: submit, then poll once per frame.
+//! let mut runtime = InferenceRuntime::new(RuntimeConfig::default())?;
+//! let id = runtime.submit(model, vec![input])?;
+//! let done = loop {
+//!     if let Some(done) = runtime.poll() {
+//!         break done;
+//!     }
+//!     std::thread::yield_now();
+//! };
+//! assert_eq!(done.id, id);
+//! assert_eq!(done.result?[0].as_f32(), Some(&[2.0, -4.0, 1.0][..]));
+//!
+//! // Empty bytes are not a model.
+//! let error = Model::load(&[], LoadOptions::default()).err().map(|e| e.code());
+//! assert_eq!(error, Some("ml.model.invalid"));
+//! # Ok::<(), engine_ml::MlError>(())
+//! ```
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
 mod error;
 pub mod fixtures;
 mod model;

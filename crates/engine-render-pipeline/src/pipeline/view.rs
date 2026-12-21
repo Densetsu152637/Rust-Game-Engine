@@ -9,7 +9,7 @@ use super::{
     ViewState, finish_presentation, names,
 };
 use crate::builtin::mesh::MeshPreparation;
-use crate::builtin::passes::OutputPass;
+use crate::builtin::passes::{OutputJob, OutputPass};
 use crate::context::{HdrSource, OutputTarget};
 use crate::error::{Context, Result, ensure};
 use crate::feature::{
@@ -559,11 +559,13 @@ fn encode_late_presentation(
         &gpu.device,
         &gpu.queue,
         encoder,
-        &base.view,
-        &composite.colors[0].view,
-        target.format,
-        Viewport::full(target.size),
-        view.linear_output,
+        OutputJob {
+            hdr: &base.view,
+            target: &composite.colors[0].view,
+            format: target.format,
+            viewport: Viewport::full(target.size),
+            linear: view.linear_output,
+        },
     )?;
     io.output.as_mut().context("no output")?.view = composite.colors[0].view.clone();
     io.composite_index = 0;

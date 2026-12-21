@@ -1,0 +1,13 @@
+# Engine games ship for x86-64-v3 on x86_64 (AVX2 and FMA; see the engine's
+# docs/platforms.md): the engine is compiled with these flags and the game runtime
+# checks the CPU at start-up. `engine run` and `engine project package` pass the
+# same flags themselves; this file gives plain `cargo build` the same result.
+# A RUSTFLAGS environment variable replaces these rustflags entirely.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "target-cpu=x86-64-v3"]

@@ -1,5 +1,21 @@
-# Use the LLVM linker that ships with the pinned toolchain (rust-lld) instead of
-# link.exe on Windows MSVC. Measured faster links; see docs/building.md.
-# Rollback: delete this section.
+# x86_64 builds target the x86-64-v3 baseline (AVX, AVX2, FMA, BMI1/2, F16C, MOVBE) so
+# the compiler vectorizes engine and game code; the start-up check in engine-cpu
+# (`require_cpu_baseline`) rejects older CPUs with a clear message. See
+# docs/platforms.md. A RUSTFLAGS environment variable replaces these rustflags
+# entirely: CI scripts build theirs through scripts/ci/rustflags.sh, and the
+# engine-cpu guard test `baseline_is_x86_64_v3` fails any build that lost them.
+# Keep the three triples in step with templates/game/.cargo/config.toml and
+# BASELINE_TRIPLES in crates/engine-tooling/src/compiler/cargo.rs.
+#
+# Windows MSVC also uses the LLVM linker that ships with the pinned toolchain
+# (rust-lld) instead of link.exe. Measured faster links; see docs/building.md.
+# Rollback: delete the linker line.
 [target.x86_64-pc-windows-msvc]
 linker = "rust-lld"
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-C", "target-cpu=x86-64-v3"]
+
+[target.x86_64-apple-darwin]
+rustflags = ["-C", "target-cpu=x86-64-v3"]

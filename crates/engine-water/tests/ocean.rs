@@ -45,13 +45,13 @@ fn parseval_holds_at_every_time() {
 /// realized variance averaged over seeds matches the expected discrete variance.
 #[test]
 fn spectrum_energy_matches_the_continuum_and_the_realizations() {
-    for kind in [SpectrumKind::Phillips, SpectrumKind::Jonswap] {
+    for (kind, resolution, patch_length) in [
+        (SpectrumKind::Phillips, 128, 400.0),
+        (SpectrumKind::Jonswap, 256, 1000.0),
+    ] {
         let mut s = settings();
         s.spectrum = kind;
-        (s.resolution, s.patch_length) = match kind {
-            SpectrumKind::Phillips => (128, 400.0),
-            SpectrumKind::Jonswap => (256, 1000.0),
-        };
+        (s.resolution, s.patch_length) = (resolution, patch_length);
         let ocean = OceanSpectrum::new(&s, GRAVITY).unwrap();
         let stats = ocean.stats();
         let ratio = stats.variance / stats.continuum_variance;

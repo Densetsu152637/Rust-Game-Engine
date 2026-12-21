@@ -1641,6 +1641,7 @@ dependencies = [
  "engine-acoustics-gpu",
  "engine-audio",
  "engine-core",
+ "engine-cpu",
  "engine-dlss",
  "engine-mesh-lod",
  "engine-physics-render",
@@ -1672,6 +1673,7 @@ name = "engine-destruction"
 version = "0.1.0"
 dependencies = [
  "glam 0.34.1",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1733,6 +1735,7 @@ name = "engine-fluids"
 version = "0.1.0"
 dependencies = [
  "glam 0.34.1",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1827,6 +1830,7 @@ name = "engine-mesh-lod"
 version = "0.1.0"
 dependencies = [
  "glam 0.34.1",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1836,6 +1840,7 @@ dependencies = [
  "prost",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
  "tract-onnx",
 ]
 
@@ -2175,6 +2180,7 @@ dependencies = [
  "base64",
  "engine-audio",
  "engine-core",
+ "engine-cpu",
  "engine-desktop",
  "engine-editor",
  "engine-log",

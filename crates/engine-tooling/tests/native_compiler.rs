@@ -380,7 +380,7 @@ fn in_flight_cargo_cancellation_terminates_build_script_tree_and_retains_last_go
         let cancellation_start = Instant::now();
         cancel.store(true, Ordering::Release);
         let result = build.join().unwrap().unwrap_err();
-        assert!(result.cancelled);
+        assert!(result.cancelled, "cancellation reported {result:?}");
         // Far below the build script's 60-second sleep, so cancellation must
         // have terminated the tree rather than waited for it.
         assert!(cancellation_start.elapsed() < Duration::from_secs(20));

@@ -14,6 +14,29 @@
 //!
 //! See docs/world-water.md for the formulas, bounds and how `engine-project` and
 //! `engine-world-render` use the model.
+//!
+//! ```
+//! use engine_water::{GerstnerSet, GerstnerWave};
+//! use glam::Vec2;
+//!
+//! # fn main() -> engine_water::Result<()> {
+//! // One deep-water wave; the surface height at a world position stays within its amplitude.
+//! let wave = GerstnerWave { wavelength: 20.0, amplitude: 0.5, ..GerstnerWave::default() };
+//! let set = GerstnerSet::deep(&[wave])?;
+//! let (point, _inversion) = set.sample(Vec2::new(3.0, 4.0), 1.5, 1.0);
+//! assert!(point.offset.y.abs() <= 0.5 + 1e-4);
+//! # Ok(())
+//! # }
+//! ```
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 pub mod buoyancy;
 pub mod displace;
 mod error;

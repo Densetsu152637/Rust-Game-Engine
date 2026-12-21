@@ -1,7 +1,7 @@
 //! The 3D frame: per-view state, stage execution and host hooks.
 
 use crate::builtin::mesh::{MeshRenderer, MeshViewState, SceneMesh};
-use crate::builtin::passes::{OutputPass, UpscalePass};
+use crate::builtin::passes::{OutputJob, OutputPass, UpscalePass};
 use crate::builtin::ssr::SsrPass;
 use crate::context::{FeatureSetup, FrameIo, OutputTarget, PipelineLayouts, PresentationInput};
 use crate::error::{BoxResult, Context, Error, Result, bail, ensure};
@@ -819,11 +819,13 @@ impl ScenePipeline {
                 &self.gpu.device,
                 &self.gpu.queue,
                 &mut encoder,
-                &base.view,
-                &composite.colors[0].view,
-                target.format,
-                Viewport::full(target.size),
-                view.linear_output,
+                OutputJob {
+                    hdr: &base.view,
+                    target: &composite.colors[0].view,
+                    format: target.format,
+                    viewport: Viewport::full(target.size),
+                    linear: view.linear_output,
+                },
             )?;
             for stage in [Stage::Overlay, Stage::Composite] {
                 run_presentation(
@@ -1313,11 +1315,13 @@ fn begin_presentation(
             &gpu.device,
             &gpu.queue,
             encoder,
-            source.view,
-            &output.view,
-            output.format,
-            Viewport::full(output.size),
-            linear,
+            OutputJob {
+                hdr: source.view,
+                target: &output.view,
+                format: output.format,
+                viewport: Viewport::full(output.size),
+                linear,
+            },
         )?;
     } else if io.final_output.is_some() {
         let output = io.output.as_ref().context("no presentation output")?;
@@ -1351,11 +1355,13 @@ fn finish_presentation(
             &gpu.device,
             &gpu.queue,
             encoder,
-            source,
-            &target.view,
-            target.format,
-            Viewport::full(target.size),
-            linear,
+            OutputJob {
+                hdr: source,
+                target: &target.view,
+                format: target.format,
+                viewport: Viewport::full(target.size),
+                linear,
+            },
         )?;
     }
     Ok(())

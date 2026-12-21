@@ -16,6 +16,30 @@
 //!
 //! See docs/terrain.md for the formats and how `engine-project` renders, collides and
 //! edits terrain.
+//!
+//! ```
+//! use engine_terrain::{Brush, Heightfield, SculptOp, sculpt};
+//!
+//! # fn main() -> engine_terrain::Result<()> {
+//! // A flat 33 x 33 grid with 1 m spacing, raised by 2 m at its centre.
+//! let mut field = Heightfield::new(33, 33, 1.0)?;
+//! let brush = Brush { strength: 2.0, ..Brush::new([16.0, 16.0], 4.0) };
+//! let report = sculpt(&mut field, &brush, SculptOp::Raise)?;
+//! assert!(report.region.is_some() && report.changed > 0);
+//! assert!((field.height_at(16.0, 16.0) - 2.0).abs() < 1e-4);
+//! assert_eq!(field.height_at(0.0, 0.0), 0.0);
+//! # Ok(())
+//! # }
+//! ```
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 pub mod asset;
 pub mod brush;
 pub mod collision;
@@ -29,8 +53,8 @@ pub mod noise;
 pub use brush::{Brush, EditReport, SculptOp, paint_holes, paint_layer, sculpt};
 pub use error::{Error, Result};
 pub use heightfield::{
-    Heightfield, MAX_ABS_HEIGHT, MAX_LAYERS, MAX_SAMPLES, MAX_SIDE, MAX_SPACING, SampleRect,
-    TerrainLayer, WEIGHT_SUM, triangulated,
+    Heightfield, HeightfieldParts, MAX_ABS_HEIGHT, MAX_LAYERS, MAX_SAMPLES, MAX_SIDE, MAX_SPACING,
+    SampleRect, TerrainLayer, WEIGHT_SUM, triangulated,
 };
 pub use lod::{LodLayout, LodSettings, LodViewer, NodeKey, SelectedNode, Selection};
 pub use mesh::{ChunkMesh, build_chunk_mesh};
