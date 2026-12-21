@@ -146,6 +146,7 @@ pub(super) fn read(world: &World, target: Entity, property: Property) -> Result<
                 _ => Err(invalid("Camera FOV target must be a perspective Camera3D")),
             }
         }
+        _ => Err(invalid("Unsupported sequence property")),
     }
 }
 pub(super) fn write(

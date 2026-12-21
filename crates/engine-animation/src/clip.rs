@@ -1,17 +1,23 @@
+use crate::error::{Result, ensure};
 use crate::{LocalPose, Quat, Vec3};
-use anyhow::{Result, ensure};
 use std::collections::BTreeSet;
+/// How a track samples between keys.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug)]
 pub enum Interpolation {
+    /// Hold the previous key's value until the next key.
     Step,
+    /// Interpolate linearly (slerp for rotations).
     Linear,
 }
+/// Validated translation or scale keys.
 #[derive(Clone, Debug)]
 pub struct VectorTrack {
     times: Vec<f32>,
     values: Vec<Vec3>,
     interpolation: Interpolation,
 }
+/// Validated normalized quaternion keys.
 #[derive(Clone, Debug)]
 pub struct RotationTrack {
     times: Vec<f32>,
@@ -45,6 +51,13 @@ fn segment(times: &[f32], time: f32, interpolation: Interpolation) -> (usize, us
     )
 }
 impl VectorTrack {
+    /// Builds a track from key times and values.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) when the key count is zero, over one
+    /// million or differs from `values`, the times are not finite, nonnegative and
+    /// strictly increasing, or a value is non-finite.
     pub fn new(times: Vec<f32>, values: Vec<Vec3>, interpolation: Interpolation) -> Result<Self> {
         validate_times(&times, values.len())?;
         ensure!(values.iter().all(|v| v.is_finite()), "nonfinite vector key");
@@ -63,6 +76,13 @@ impl VectorTrack {
     }
 }
 impl RotationTrack {
+    /// Builds a track from key times and rotations.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) when the key count is zero, over one
+    /// million or differs from `values`, the times are not finite, nonnegative and
+    /// strictly increasing, or a rotation is non-finite or not normalized.
     pub fn new(times: Vec<f32>, values: Vec<Quat>, interpolation: Interpolation) -> Result<Self> {
         validate_times(&times, values.len())?;
         ensure!(
@@ -85,18 +105,27 @@ impl RotationTrack {
         self.times[self.times.len() - 1]
     }
 }
+/// The optional channels that animate one joint.
 #[derive(Clone, Debug)]
 pub struct Track {
+    /// Index of the animated joint.
     pub joint: usize,
+    /// Translation keys; `None` keeps the rest translation.
     pub translation: Option<VectorTrack>,
+    /// Rotation keys; `None` keeps the rest rotation.
     pub rotation: Option<RotationTrack>,
+    /// Scale keys; `None` keeps the rest scale.
     pub scale: Option<VectorTrack>,
 }
+/// A named event at a time in a clip.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClipEvent {
+    /// Time in seconds, in `0..duration`.
     pub time: f32,
+    /// Event name, 1 to 256 bytes.
     pub name: String,
 }
+/// A validated animation clip: per-joint tracks and sorted events.
 #[derive(Clone, Debug)]
 pub struct Clip {
     duration: f32,
@@ -105,6 +134,14 @@ pub struct Clip {
     events: Vec<ClipEvent>,
 }
 impl Clip {
+    /// Builds a clip for a skeleton of `joints` joints; events are sorted by time.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) when the duration is not positive and
+    /// finite, `joints` is 0 or over 4096, there are more tracks than joints or over 4096
+    /// events, a track's joint is out of range or repeated, a key lies past the duration,
+    /// or an event's time or name is invalid.
     pub fn new(
         duration: f32,
         joints: usize,
@@ -152,13 +189,24 @@ impl Clip {
             events,
         })
     }
+    /// Clip length in seconds.
+    #[must_use]
     pub fn duration(&self) -> f32 {
         self.duration
     }
+    /// Number of joints the clip animates.
+    #[must_use]
     pub fn joint_count(&self) -> usize {
         self.joints
     }
-    /// Unanimated channels retain the supplied rest pose.
+    /// Samples the pose at `time`, looping or clamping past the end. Unanimated channels
+    /// retain the supplied rest pose.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) when `time` is negative or non-finite,
+    /// `rest` does not have one pose per joint, or a sampled pose fails
+    /// [`LocalPose::validate`].
     pub fn sample(&self, time: f32, looping: bool, rest: &[LocalPose]) -> Result<Vec<LocalPose>> {
         ensure!(
             time.is_finite() && time >= 0. && rest.len() == self.joints,
@@ -187,7 +235,13 @@ impl Clip {
         }
         Ok(pose)
     }
-    /// Events use the interval (from,to]; zero-time events fire on loop crossings.
+    /// Events in the interval (from,to]; zero-time events fire on loop crossings.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) when the interval is negative, reversed,
+    /// non-finite or spans more than 1024 loops, and
+    /// [`Error::Capacity`](crate::Error::Capacity) past 4096 events.
     pub fn events_between(&self, from: f32, to: f32, looping: bool) -> Result<Vec<ClipEvent>> {
         ensure!(
             from.is_finite() && to.is_finite() && from >= 0. && to >= from,
@@ -212,7 +266,7 @@ impl Clip {
             for event in &self.events {
                 let absolute = f64::from(cycle) * f64::from(self.duration) + f64::from(event.time);
                 if absolute > f64::from(from) && absolute <= f64::from(to) {
-                    ensure!(result.len() < 4096, "event capacity exceeded");
+                    ensure!(result.len() < 4096, Capacity, "event capacity exceeded");
                     result.push(event.clone());
                 }
             }

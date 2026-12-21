@@ -42,6 +42,12 @@ in [Animation retargeting](../../docs/animation-retargeting.md).
 A glTF adapter must explicitly reject unsupported interpolation and preserve
 non-joint ancestor transforms when constructing skin palettes.
 
+Fallible functions return `engine_animation::Result` with the `Error` enum:
+`Invalid` (failed validation), `Missing` (absent clip, rig or skeleton binding),
+`Overflow` (non-finite computed value) and `Capacity` (too many events). Its
+`Display` text names the failed check. Graph compilation keeps returning
+`engine_graph::GraphDiagnostic` values.
+
 Validation: `cargo test -p engine-animation` checks interpolation, quaternion
 rotation, looping/clamping, fades, event wrap, hierarchy composition, actual
 vertex deformation, and malformed data.

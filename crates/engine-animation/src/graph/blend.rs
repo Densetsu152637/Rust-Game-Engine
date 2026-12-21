@@ -1,4 +1,4 @@
-use anyhow::{Result, ensure};
+use crate::error::{Result, ensure};
 use glam::DVec2;
 
 const MAX_SAMPLES: usize = 64;
@@ -6,6 +6,12 @@ const MAX_SAMPLES: usize = 64;
 #[derive(Clone, Debug)]
 pub struct BlendSpace1D(Vec<f32>);
 impl BlendSpace1D {
+    /// Builds a space from sample positions.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) unless there are 2 to 64 finite,
+    /// strictly increasing positions.
     pub fn new(points: Vec<f32>) -> Result<Self> {
         ensure!(
             (2..=MAX_SAMPLES).contains(&points.len()),
@@ -17,6 +23,11 @@ impl BlendSpace1D {
         );
         Ok(Self(points))
     }
+    /// One weight per sample for `value`, clamped to the end samples outside the range.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) when `value` is non-finite.
     pub fn weights(&self, value: f32) -> Result<Vec<f32>> {
         ensure!(value.is_finite(), "nonfinite blend1d parameter");
         let mut weights = vec![0.; self.0.len()];
@@ -42,6 +53,13 @@ pub struct BlendSpace2D {
     triangles: Vec<[usize; 3]>,
 }
 impl BlendSpace2D {
+    /// Builds a space from sample positions and triangles over them.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) unless there are 3 to 64 finite, distinct
+    /// positions and 1 to 128 distinct, nondegenerate triangles whose indices are in range
+    /// and together use every sample.
     pub fn new(points: Vec<[f32; 2]>, triangles: Vec<[usize; 3]>) -> Result<Self> {
         ensure!(
             (3..=MAX_SAMPLES).contains(&points.len()) && (1..=128).contains(&triangles.len()),
@@ -86,6 +104,12 @@ impl BlendSpace2D {
         ensure!(used.into_iter().all(|v| v), "unused blend2d sample");
         Ok(Self { points, triangles })
     }
+    /// One weight per sample for `value`: barycentric inside a triangle, otherwise
+    /// clamped to the nearest triangle edge.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) when `value` is non-finite.
     pub fn weights(&self, value: [f32; 2]) -> Result<Vec<f32>> {
         let p = DVec2::new(f64::from(value[0]), f64::from(value[1]));
         ensure!(p.is_finite(), "nonfinite blend2d parameter");

@@ -1569,11 +1569,11 @@ dependencies = [
 name = "engine-animation"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "engine-graph",
  "glam 0.34.1",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2101,10 +2101,10 @@ dependencies = [
 name = "engine-sequencer"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "engine-animation",
  "glam 0.34.1",
  "serde",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
