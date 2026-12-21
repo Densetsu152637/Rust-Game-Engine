@@ -1,8 +1,8 @@
 # engine-fluids
 
 Headless 3D particle fluids solved with Position Based Fluids (Macklin & Mueller
-2013). The crate depends only on `glam` and `std`: no ECS, renderer, GPU or
-rigid-body dependency. Units are meters, seconds and kilograms.
+2013). The crate depends only on `glam`, `thiserror` and `std`: no ECS, renderer,
+GPU or rigid-body dependency. Units are meters, seconds and kilograms.
 
 ```rust
 use engine_fluids::{Domain, FluidParams, FluidWorld, Region, VolumeDesc};

@@ -7,14 +7,19 @@ use std::collections::{BTreeMap, BTreeSet};
 /// An indexed triangle mesh. Closed meshes wind counter-clockwise seen from outside.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Mesh {
+    /// Vertex positions.
     pub positions: Vec<Vec3>,
+    /// Triangles indexing `positions`.
     pub triangles: Vec<[u32; 3]>,
 }
 /// Vertex, edge and face counts plus closure of a triangle list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Topology {
+    /// Distinct vertices referenced by a triangle.
     pub vertices: usize,
+    /// Distinct undirected edges.
     pub edges: usize,
+    /// Triangles.
     pub faces: usize,
     /// Every edge is used exactly once in each direction (closed and consistently wound).
     pub watertight: bool,
@@ -50,6 +55,8 @@ pub fn topology(triangles: &[[u32; 3]]) -> Topology {
     }
 }
 impl Mesh {
+    /// Mesh from raw positions and triangles; validated only when fractured.
+    #[must_use]
     pub fn new(positions: Vec<Vec3>, triangles: Vec<[u32; 3]>) -> Self {
         Self {
             positions,
@@ -57,6 +64,7 @@ impl Mesh {
         }
     }
     /// Axis-aligned box centred on the origin.
+    #[must_use]
     pub fn cuboid(half_extents: Vec3) -> Self {
         let positions = (0..8)
             .map(|i| {
@@ -87,6 +95,11 @@ impl Mesh {
         }
     }
     /// Convex hull of `points` as a closed mesh.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Degenerate`] when the points do not span a volume (fewer than four, or all
+    /// coplanar).
     pub fn from_convex_points(points: &[Vec3]) -> Result<Self> {
         let wide: Vec<DVec3> = points.iter().map(|p| p.as_dvec3()).collect();
         let hull = convex_hull(&wide).ok_or(Error::Degenerate("points do not span a volume"))?;
@@ -95,13 +108,19 @@ impl Mesh {
             triangles: hull.tris,
         })
     }
+    /// Topology of the triangles (see [`topology`]).
     pub fn topology(&self) -> Topology {
         topology(&self.triangles)
     }
+    /// Whether the mesh is closed and consistently wound.
     pub fn is_watertight(&self) -> bool {
         self.topology().watertight
     }
     /// Signed volume (positive for outward counter-clockwise winding).
+    ///
+    /// # Panics
+    ///
+    /// When a triangle index is out of range of `positions`.
     pub fn volume(&self) -> f32 {
         let p = |i: u32| self.positions[i as usize].as_dvec3();
         let sum: f64 = self

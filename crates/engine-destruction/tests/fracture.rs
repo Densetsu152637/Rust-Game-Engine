@@ -10,24 +10,16 @@ fn cube() -> Mesh {
 fn uniform(count: usize, seed: u64) -> Pattern {
     Pattern::Uniform { count, seed }
 }
-/// L-shaped prism: the polygon (0,0) (2,0) (2,1) (1,1) (1,2) (0,2) extruded 1 m along Z.
-fn l_prism() -> Mesh {
-    let outline = [
-        Vec2::new(0., 0.),
-        Vec2::new(2., 0.),
-        Vec2::new(2., 1.),
-        Vec2::new(1., 1.),
-        Vec2::new(1., 2.),
-        Vec2::new(0., 2.),
-    ];
+/// `outline` (counter-clockwise, star-shaped from its first point) extruded 1 m along Z,
+/// with both caps fanned from the first point.
+fn prism(outline: &[Vec2]) -> Mesh {
     let n = outline.len() as u32;
     let mut positions: Vec<Vec3> = outline.iter().map(|p| p.extend(0.)).collect();
     positions.extend(outline.iter().map(|p| p.extend(1.)));
-    let cap = [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5]];
     let mut triangles = Vec::new();
-    for t in cap {
-        triangles.push([t[0] + n, t[1] + n, t[2] + n]);
-        triangles.push([t[0], t[2], t[1]]);
+    for k in 1..n - 1 {
+        triangles.push([n, k + n, k + 1 + n]);
+        triangles.push([0, k + 1, k]);
     }
     for k in 0..n {
         let next = (k + 1) % n;
@@ -35,6 +27,31 @@ fn l_prism() -> Mesh {
         triangles.push([k, next + n, k + n]);
     }
     Mesh::new(positions, triangles)
+}
+/// L-shaped prism: the polygon (0,0) (2,0) (2,1) (1,1) (1,2) (0,2) extruded 1 m along Z.
+fn l_prism() -> Mesh {
+    prism(&[
+        Vec2::new(0., 0.),
+        Vec2::new(2., 0.),
+        Vec2::new(2., 1.),
+        Vec2::new(1., 1.),
+        Vec2::new(1., 2.),
+        Vec2::new(0., 2.),
+    ])
+}
+/// Prism over a staircase of `steps` unit steps descending from (0, steps) to (steps, 0).
+/// Each of its `steps - 1` inner corners needs its own splitting plane, because no plane
+/// through one inner corner passes through another.
+fn staircase(steps: u16) -> Mesh {
+    let n = f32::from(steps);
+    let mut outline = vec![Vec2::ZERO];
+    for i in 0..steps {
+        let i = f32::from(i);
+        outline.push(Vec2::new(n - i, i));
+        outline.push(Vec2::new(n - i, i + 1.));
+    }
+    outline.push(Vec2::new(0., n));
+    prism(&outline)
 }
 fn assert_closed_convex_pieces(result: &Fracture) {
     for fragment in &result.fragments {
@@ -343,4 +360,47 @@ fn polygon_fragments_sum_to_the_polygon_area() {
         fracture_polygon(&concave, &Pattern2::Uniform { count: 3, seed: 1 }, &limits),
         Err(Error::InvalidMesh(_))
     ));
+}
+
+#[test]
+fn empty_inputs_are_invalid_and_messages_name_the_kind() {
+    let limits = Limits::default();
+    let empty = fracture(&Mesh::default(), &uniform(4, 1), &limits).unwrap_err();
+    assert!(matches!(empty, Error::InvalidMesh(_)));
+    assert_eq!(
+        empty.to_string(),
+        "invalid mesh: triangle count out of range"
+    );
+    let no_seeds = fracture_with_seeds(&cube(), &[], &limits).unwrap_err();
+    assert!(matches!(no_seeds, Error::InvalidPattern(_)));
+    assert_eq!(
+        no_seeds.to_string(),
+        "invalid pattern: seed count out of range"
+    );
+    let no_points = fracture_polygon(&[], &Pattern2::Uniform { count: 1, seed: 1 }, &limits);
+    assert!(matches!(no_points, Err(Error::InvalidMesh(_))));
+    let flat = [Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::ONE.with_z(0.)];
+    let degenerate = Mesh::from_convex_points(&flat).unwrap_err();
+    assert!(matches!(degenerate, Error::Degenerate(_)));
+    assert_eq!(
+        degenerate.to_string(),
+        "degenerate input: points do not span a volume"
+    );
+    let tight = Limits {
+        max_vertices: 20,
+        ..Limits::default()
+    };
+    let over = fracture(&cube(), &uniform(20, 1), &tight).unwrap_err();
+    assert!(matches!(over, Error::LimitExceeded(_)));
+    assert_eq!(
+        over.to_string(),
+        "limit exceeded: fragment or vertex limit exceeded"
+    );
+    // 39 inner corners need more than the 32 splitting planes the decomposition allows.
+    let too_concave = fracture(&staircase(40), &uniform(1, 1), &limits).unwrap_err();
+    assert!(matches!(too_concave, Error::NonRobust(_)));
+    assert_eq!(
+        too_concave.to_string(),
+        "non-robust geometry: mesh is too concave: more than 32 splits are needed to make it convex parts"
+    );
 }

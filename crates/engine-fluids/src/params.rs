@@ -79,6 +79,11 @@ impl FluidParams {
         self.spacing() * self.kernel_scale
     }
 
+    /// Check every parameter against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] naming the first field that is non-finite or out of range.
     pub fn validate(&self) -> Result<()> {
         let (min_r, max_r) = PARTICLE_RADIUS_RANGE;
         in_range(
@@ -166,7 +171,9 @@ impl FluidParams {
 /// one particle radius inside, add boundary density, and apply restitution and friction.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Domain {
+    /// Lower corner in meters.
     pub min: Vec3,
+    /// Upper corner in meters.
     pub max: Vec3,
     /// Normal restitution of wall contacts, `0..=1`.
     pub restitution: f32,
@@ -175,6 +182,8 @@ pub struct Domain {
 }
 
 impl Domain {
+    /// Box from `min` to `max` with no restitution and wall friction 0.1.
+    #[must_use]
     pub fn new(min: Vec3, max: Vec3) -> Self {
         Self {
             min,
@@ -185,6 +194,12 @@ impl Domain {
     }
 
     /// Validate against the particle spacing: every axis must hold at least two particles.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a bound is non-finite or farther than 1e6 m from the origin,
+    /// an axis is narrower than two particle spacings, or restitution or friction is out of
+    /// range.
     pub fn validate(&self, params: &FluidParams) -> Result<()> {
         if !self.min.is_finite() || !self.max.is_finite() {
             return Err(Error::Invalid("domain bounds must be finite"));
@@ -215,6 +230,7 @@ impl Domain {
         )
     }
 
+    /// Whether `p` lies inside the box or on its boundary.
     pub fn contains(&self, p: Vec3) -> bool {
         p.cmpge(self.min).all() && p.cmple(self.max).all()
     }

@@ -1,7 +1,7 @@
 //! Headless 3D particle fluids solved with Position Based Fluids (Macklin & Mueller 2013).
 //!
-//! Units are meters, seconds and kilograms. The crate depends only on `glam` and `std` and has
-//! no ECS, renderer or rigid-body dependency:
+//! Units are meters, seconds and kilograms. The crate depends only on `glam`, `thiserror` and
+//! `std` and has no ECS, renderer or rigid-body dependency:
 //!
 //! - [`FluidWorld`] owns fluid volumes keyed by stable `u64` ids (the shape an ECS adapter
 //!   needs: create, update, step and read by id).
@@ -36,6 +36,15 @@
 //! assert_eq!(report.volumes[0].1.particle_count, 480);
 //! # Ok::<(), engine_fluids::Error>(())
 //! ```
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod emitter;
 mod grid;
@@ -78,35 +87,28 @@ pub const MAX_GRID_SAMPLES: usize = 1 << 22;
 pub const PARTICLE_RADIUS_RANGE: (f32, f32) = (1.0e-3, 10.0);
 
 /// Errors returned by the fluid API. Every rejected call leaves the volume unchanged.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
-    /// An input was non-finite, out of range or inconsistent; the text names it.
+    /// An input was non-finite, out of range, inconsistent or over a count limit such as
+    /// [`MAX_EMITTERS`]; the text names it.
+    #[error("{0}")]
     Invalid(&'static str),
     /// An explicit spawn would exceed the volume capacity.
-    CapacityExceeded { requested: usize, available: usize },
+    #[error("fluid capacity exceeded: requested {requested}, available {available}")]
+    CapacityExceeded {
+        /// Particles the call asked for.
+        requested: usize,
+        /// Free particle slots left in the volume.
+        available: usize,
+    },
     /// No volume with this id exists.
+    #[error("unknown fluid volume {0}")]
     UnknownVolume(u64),
     /// A volume with this id already exists.
+    #[error("fluid volume {0} already exists")]
     DuplicateVolume(u64),
 }
 
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Invalid(what) => f.write_str(what),
-            Self::CapacityExceeded {
-                requested,
-                available,
-            } => write!(
-                f,
-                "fluid capacity exceeded: requested {requested}, available {available}"
-            ),
-            Self::UnknownVolume(id) => write!(f, "unknown fluid volume {id}"),
-            Self::DuplicateVolume(id) => write!(f, "fluid volume {id} already exists"),
-        }
-    }
-}
-
-impl std::error::Error for Error {}
-
+/// Result type of the fluid API.
 pub type Result<T> = std::result::Result<T, Error>;
