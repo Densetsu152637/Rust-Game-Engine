@@ -6,7 +6,7 @@ use engine_acoustics::*;
 use engine_audio::{AudioConfig, AudioEngine, Clip, PlayOptions};
 use std::result::Result;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 fn assert_send_sync<T: Send + Sync>() {}
@@ -208,7 +208,21 @@ enum Behaviour {
     Ok,
     Fatal,
     Timeout,
-    Sleep(Duration),
+    /// Report entry, then hold inside `trace` until the test opens the gate.
+    Gated,
+}
+
+/// The test's side of a [`Behaviour::Gated`] trace: `entered` fires each time
+/// the worker enters `trace`; [`TraceGate::open`] lets every held trace finish.
+struct TraceGate {
+    entered: mpsc::Receiver<()>,
+    release: mpsc::Sender<()>,
+}
+impl TraceGate {
+    /// Disconnects the release channel, so held and later traces return at once.
+    fn open(self) {
+        drop(self.release);
+    }
 }
 
 /// A fake GPU tier that traces with the CPU so its results are real.
@@ -218,6 +232,7 @@ struct Fake {
     behaviour: Arc<Mutex<Behaviour>>,
     inits: Arc<AtomicU32>,
     cpu: CpuBackend,
+    gate: Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>,
 }
 impl Fake {
     fn new(
@@ -233,10 +248,19 @@ impl Fake {
                 behaviour: behaviour.clone(),
                 inits: inits.clone(),
                 cpu: CpuBackend::new(2).unwrap(),
+                gate: None,
             },
             behaviour,
             inits,
         )
+    }
+
+    /// Wires the channels a [`Behaviour::Gated`] trace reports and waits on.
+    fn gate(&mut self) -> TraceGate {
+        let (entered_tx, entered) = mpsc::channel();
+        let (release, release_rx) = mpsc::channel();
+        self.gate = Some((entered_tx, release_rx));
+        TraceGate { entered, release }
     }
 }
 impl PropagationBackend for Fake {
@@ -279,8 +303,12 @@ impl PropagationBackend for Fake {
                 message: "readback timed out after 100 ms".into(),
                 fatal: false,
             }),
-            Behaviour::Sleep(d) => {
-                std::thread::sleep(d);
+            Behaviour::Gated => {
+                let (entered, release) = self.gate.as_ref().expect("Fake::gate wired");
+                let _ = entered.send(());
+                // Returns at once when the test drops its sender; the timeout
+                // only stops a broken test from wedging the worker forever.
+                let _ = release.recv_timeout(Duration::from_secs(60));
                 self.cpu.trace(world, settings, jobs, out)
             }
         }
@@ -486,8 +514,9 @@ fn requests_are_validated_before_queueing() {
 
 #[test]
 fn a_sleeping_backend_never_blocks_mixing_or_submits() {
-    let (rq, behaviour, _) = Fake::new(BackendKind::GpuCompute, Ok(()));
-    *behaviour.lock().unwrap() = Behaviour::Sleep(Duration::from_millis(500));
+    let (mut rq, behaviour, _) = Fake::new(BackendKind::GpuCompute, Ok(()));
+    *behaviour.lock().unwrap() = Behaviour::Gated;
+    let gate = rq.gate();
     let mut audio = AudioEngine::offline(AudioConfig::default()).unwrap();
     let mut service = AcousticsService::new(
         ServiceConfig {
@@ -503,9 +532,21 @@ fn a_sleeping_backend_never_blocks_mixing_or_submits() {
     .unwrap();
     service.set_world(reference_shoebox(0.5).unwrap());
     service.submit(request(&[], 1024)).unwrap();
-    std::thread::sleep(Duration::from_millis(50)); // The worker is now inside trace.
+    // The worker reports entering trace and then stays inside it until the
+    // gate opens below, so every call in the loop overlaps a trace in flight.
+    gate.entered
+        .recv_timeout(Duration::from_secs(30))
+        .expect("the worker never entered trace");
+    // A call that waited on propagation would stall until the gate opens (up
+    // to 60 s), so any bound far below that catches blocking. The audio
+    // deadline for 512 frames is ~10.7 ms, but a debug build sharing a 2-4
+    // core CI runner with other test binaries can be descheduled for tens of
+    // milliseconds; 5 ms flaked on Windows CI. 250 ms survives that jitter
+    // and is still orders of magnitude below a blocked call.
+    let bound = Duration::from_millis(250);
     let mut buffer = vec![0.0f32; 1024];
     let mut worst = Duration::ZERO;
+    let mut worst_call = Duration::ZERO;
     for i in 0..200 {
         let t = Instant::now();
         audio.mix(&mut buffer).unwrap();
@@ -515,14 +556,18 @@ fn a_sleeping_backend_never_blocks_mixing_or_submits() {
             service.submit(request(&[], 1024)).unwrap();
             let _ = service.latest();
             let _ = service.status();
-            assert!(
-                t.elapsed() < Duration::from_millis(5),
-                "service calls never wait"
-            );
+            worst_call = worst_call.max(t.elapsed());
         }
     }
-    println!("worst mix of 512 frames while tracing: {worst:?}");
-    assert!(worst < Duration::from_millis(5));
+    println!(
+        "worst mix of 512 frames while tracing: {worst:?}; worst service calls: {worst_call:?}"
+    );
+    assert!(worst < bound, "mixing waited on propagation: {worst:?}");
+    assert!(worst_call < bound, "service calls waited: {worst_call:?}");
+    // Nothing published while the trace was held, so the loop really ran
+    // against an in-flight trace.
+    assert_eq!(service.status().publishes, 0);
+    gate.open();
     // Parameters publish once the slow trace finishes.
     let deadline = Instant::now() + Duration::from_secs(10);
     while service.status().publishes == 0 {

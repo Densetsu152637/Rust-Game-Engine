@@ -387,15 +387,27 @@ impl Net {
         }
         thread::sleep(Duration::from_millis(1));
     }
-    /// Drives the world until `done` holds (10 s deadline).
+    /// Drives the world until `done` holds.
+    ///
+    /// The wait ends as soon as `done` holds; the deadline is only a hang guard,
+    /// not a latency claim. A datagram dropped by a loaded runner's loopback is
+    /// recovered by QUIC itself (probe timeouts back off exponentially, and a
+    /// lost CONNECTION_CLOSE is re-sent when the 5 s keep-alive reaches the
+    /// closed server), which a 10 s guard did not always cover on macOS CI.
+    /// The guard stays below the 30 s idle timeout, so a disconnect that is only
+    /// noticed through the idle timeout still fails.
     pub fn drive(&mut self, conns: &mut [Conn], mut done: impl FnMut(&mut [Conn]) -> bool) {
-        let end = Instant::now() + Duration::from_secs(10);
+        const HANG_GUARD: Duration = Duration::from_secs(25);
+        let start = Instant::now();
         loop {
             self.step(conns);
             if done(conns) {
                 return;
             }
-            assert!(Instant::now() < end, "loopback world timed out");
+            if start.elapsed() >= HANG_GUARD {
+                let pending: Vec<_> = conns.iter().map(|c| (c.idx, &c.events)).collect();
+                panic!("loopback world timed out after {HANG_GUARD:?}; pending events {pending:?}");
+            }
         }
     }
     pub fn connect_all(&mut self, conns: &mut [Conn]) {
