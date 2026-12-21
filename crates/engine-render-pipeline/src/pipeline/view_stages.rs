@@ -3,8 +3,8 @@
 
 use super::{SceneFrame, ViewState, names};
 use crate::builtin::mesh::MeshRenderer;
-use crate::builtin::passes::{OutputPass, UpscalePass};
-use crate::builtin::ssr::SsrPass;
+use crate::builtin::passes::{OutputJob, OutputPass, UpscalePass};
+use crate::builtin::ssr::{SsrJob, SsrPass};
 use crate::context::{FeatureContext, FrameIo, HdrSource, PipelineLayouts};
 use crate::error::{Context, Error, Result, bail, ensure};
 use crate::feature::{
@@ -271,12 +271,14 @@ fn run_ssr(
         device,
         &run.gpu.queue,
         encoder,
-        run.view,
-        &settings,
-        &source,
-        &targets.depth.view,
-        surface,
-        &destination,
+        SsrJob {
+            view: run.view,
+            settings: &settings,
+            source: &source,
+            depth: &targets.depth.view,
+            surface,
+            destination: &destination,
+        },
     );
     Ok(true)
 }
@@ -502,11 +504,13 @@ fn run_output(
         &run.gpu.device,
         &run.gpu.queue,
         encoder,
-        &hdr,
-        &target.view,
-        target.format,
-        target.viewport,
-        run.view.linear_output,
+        OutputJob {
+            hdr: &hdr,
+            target: &target.view,
+            format: target.format,
+            viewport: target.viewport,
+            linear: run.view.linear_output,
+        },
     )?;
     Ok(true)
 }

@@ -48,6 +48,19 @@ impl SsrUniform {
     }
 }
 
+/// Inputs of [`SsrPass::encode`]: one view's reflection pass.
+pub(crate) struct SsrJob<'a> {
+    pub view: &'a ViewData,
+    pub settings: &'a SsrSettings,
+    /// The opaque scene colour.
+    pub source: &'a wgpu::TextureView,
+    /// The scene depth, rasterized with the jittered projection.
+    pub depth: &'a wgpu::TextureView,
+    pub surface: &'a SurfaceMaterial,
+    /// The output, distinct from `source`; every pixel is written.
+    pub destination: &'a wgpu::TextureView,
+}
+
 /// Device-level state of the SSR pass: one fullscreen pipeline and a
 /// uniform buffer rewritten for every view before its scene submission.
 pub(crate) struct SsrPass {
@@ -104,21 +117,24 @@ impl SsrPass {
         })
     }
 
-    /// Read `source` (the opaque scene colour), the scene `depth` and the
-    /// surface material, and write every pixel of the distinct `destination`.
-    #[allow(clippy::too_many_arguments)]
+    /// Read `job.source` (the opaque scene colour), the scene `job.depth` and
+    /// the surface material, and write every pixel of the distinct
+    /// `job.destination`.
     pub fn encode(
         &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
-        view: &ViewData,
-        settings: &SsrSettings,
-        source: &wgpu::TextureView,
-        depth: &wgpu::TextureView,
-        surface: &SurfaceMaterial,
-        destination: &wgpu::TextureView,
+        job: SsrJob<'_>,
     ) {
+        let SsrJob {
+            view,
+            settings,
+            source,
+            depth,
+            surface,
+            destination,
+        } = job;
         queue.write_buffer(
             &self.params,
             0,
