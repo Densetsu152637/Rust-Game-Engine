@@ -282,6 +282,13 @@ impl Conn {
             .iter()
             .any(|e| matches!(e, ClientEvent::Disconnected(_)))
     }
+    /// Whether the response to `id` has arrived, without consuming it, so a
+    /// timed-out [`Net::drive`] still prints it in its pending-events dump.
+    pub fn has_response(&self, id: u32) -> bool {
+        self.events
+            .iter()
+            .any(|e| matches!(e, ClientEvent::Response { id: got, .. } if *got == id))
+    }
     pub fn take_response(&mut self, id: u32) -> Option<ServerBody> {
         let position = self
             .events
