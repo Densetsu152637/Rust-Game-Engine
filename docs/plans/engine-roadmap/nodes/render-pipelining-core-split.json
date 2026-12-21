@@ -1,0 +1,52 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "render-pipelining-core-split",
+      "text": "a `compile_fail` doctest or `trybuild` test (dev-dependency named in Outcome) proves a render system cannot reach the simulation world"
+    },
+    {
+      "done": true,
+      "origin": "render-pipelining-core-split",
+      "text": "the engine-core changes pass `bash scripts/ci/check-typed-result.sh`"
+    },
+    {
+      "done": true,
+      "origin": "render-pipelining-core-split",
+      "text": "`cargo test -p engine-core --test determinism --locked` still passes"
+    },
+    {
+      "done": true,
+      "origin": "render-pipelining-core-split",
+      "text": "`cargo clippy --workspace --all-targets --locked -- -D warnings`, fmt-check and `cargo test --workspace --locked` pass"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core",
+    "std-foundations-leaves"
+  ],
+  "group": "render-pipelining",
+  "id": "render-pipelining-core-split",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-core/src/app.rs`, `crates/engine-core/tests/`, `crates/engine-ecs/` (only if `RenderWorld` or system-param types need a `Send`/ownership change), `docs/architecture.md` (ECS Lifecycle section: `### Lifecycle` under \"ECS and the scheduling model\" only), added in #33: `crates/engine-core/src/lib.rs`, `crates/engine-core/src/profile.rs`\nMerged: #33 (merged `17226ef`)\n**Objective:** the engine-core half: `EngineApp::tick` is split so that Extract stays on\n  the caller and the Render stage plus its `RenderWorld` can run on another thread as a\n  `Send` render-world bundle. Render systems are limited by type to render-world data.\n  With pipelining off, the existing in-order tick does not change. About 700 lines.\n**Checklist:** \n  - [ ] tick lifecycle in `crates/engine-core/src/app.rs`: Extract as the sync point,\n    Render runnable separately;\n  - [ ] the type-level restriction of render systems;\n  - [ ] `RenderWorld`/system-param ownership changes in `engine-ecs` only if needed;\n  - [ ] `docs/architecture.md` tick lifecycle (`### Lifecycle` subsection only).\n**Aliases:** `render-pipelining`\n**Edge notes:** `std-foundations-core` owns `crates/engine-core/` and the procedure;\n  `std-foundations-leaves` owns `crates/engine-ecs/`, where `RenderWorld` and `World`\n  live. `docs/architecture.md`: this node edits only the `### Lifecycle` subsection of\n  \"ECS and the scheduling model\"; `thread-affinity` edits the Layers table and the\n  executor paragraph above that subsection, `std-project-split-decision` the Layers\n  table (crate layout), so the sections are disjoint and need no edge.\n**Outcome:** merged as `17226ef` (PR #33): `EngineApp::tick` splits into `tick_update` and\n  `tick_extract`, and a `Send` `RenderJob` lets the Render stage run on another thread;\n  with pipelining off the in-order tick is unchanged.\n**Handoff notes:** the new code must compile under both result aliases, so\n  `std-errors-contract` stays a mechanical sweep.",
+  "paths": [
+    "crates/engine-core/src/app.rs",
+    "crates/engine-core/src/lib.rs",
+    "crates/engine-core/src/profile.rs",
+    "crates/engine-core/tests/",
+    "crates/engine-ecs/",
+    "docs/architecture.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#33"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "engine-core tick split for a render thread"
+}

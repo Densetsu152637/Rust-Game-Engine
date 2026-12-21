@@ -1,0 +1,50 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-project-split-seams-paths",
+      "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
+    },
+    {
+      "done": true,
+      "origin": "std-project-split-seams-paths",
+      "text": "no public `engine_project::` path changes"
+    },
+    {
+      "done": true,
+      "origin": "std-project-split-seams-paths",
+      "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs` (new in this node)"
+    },
+    {
+      "done": true,
+      "origin": "std-project-split-seams-paths",
+      "text": "PR CI green"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "acoustics-cathedral",
+    "std-foundations-core",
+    "std-foundations-graph",
+    "std-project-split-decision",
+    "thread-affinity"
+  ],
+  "group": "std-project-split",
+  "id": "std-project-split-seams-paths",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-project/tests/public_paths.rs` (new, compile-only test of every downstream item path, decision phase 2)\nMerged: #36 (merged `538ef60`)\n**Objective:** phase 1 (seams, inside `engine-project`) of the [project split\n  decision](../../decisions/engine-project-split.md): public-path compile test. Estimated\n  about 650 counted lines (decision appendix).\n**Checklist:** \n  - [ ] `crates/engine-project/tests/public_paths.rs`: one `use` line per downstream item\n    path (about 600, from a brace-expanding rerun of the decision's import scan), plus the\n    `Runtime` functions, the `scheduled_events::EventTrace` path and the `from_runtime`\n    and `capture` calls;\n**Aliases:** `std-project-split`\n**Edge notes:** the placeholder's edges: `std-project-split-decision` supplies the layout;\n  `std-foundations-core` the procedure; `std-foundations-graph` the migrated\n  `engine-graph` and `engine-material-graph` APIs; `acoustics-cathedral` and\n  `thread-affinity` wrote `crates/engine-project/` first. From this node on, `cargo test`\n  includes `public_paths.rs`, which later nodes extend but never shrink.\n**Outcome:** merged as `538ef60` (PR #36): the compile-only `tests/public_paths.rs` guard\n  covers every downstream item path before any split node moves code.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-project/tests/public_paths.rs"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#36"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "public-path compile test"
+}

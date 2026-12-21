@@ -1,0 +1,40 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-net-core",
+      "text": "procedure steps 1-6 for both crates"
+    },
+    {
+      "done": false,
+      "origin": "std-net-core",
+      "text": "`cargo test -p engine-network -p engine-net-quic --locked`"
+    },
+    {
+      "done": false,
+      "origin": "std-net-core",
+      "text": "a default build of `engine-network` does not compile `contract.rs` (`cargo tree -e features -p engine-network` shows no `testing` by default)"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-network-platform",
+  "id": "std-net-core",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** the full procedure for `engine-network` (3.1k lines) and `engine-net-quic`\n  (2.3k), including F9: move `engine-network/src/contract.rs` behind a `testing` feature\n  (or a test-support crate). About 1,000 lines.\n**Checklist:** \n  - [ ] F9 move of `contract.rs`;\n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** `std-steam` follows (its `tests/net.rs` uses the contract).",
+  "paths": [
+    "crates/engine-net-quic/",
+    "crates/engine-network/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": true,
+  "securityReason": "network and QUIC transport",
+  "size": "large",
+  "status": "pending",
+  "title": "network and QUIC standards"
+}

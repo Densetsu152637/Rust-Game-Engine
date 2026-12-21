@@ -1,0 +1,49 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-render-pipeline-passes",
+      "text": "`rg -n \"allow\\(clippy::too_many_arguments\\)\" crates/engine-render-pipeline/src/builtin crates/engine-render-pipeline/src/post` prints nothing"
+    },
+    {
+      "done": true,
+      "origin": "std-render-pipeline-passes",
+      "text": "`find crates/engine-render-pipeline/src/builtin crates/engine-render-pipeline/src/post -name '*.rs' | xargs wc -l` shows no file over 800 lines (step 5)"
+    },
+    {
+      "done": true,
+      "origin": "std-render-pipeline-passes",
+      "text": "`cargo test -p engine-render-pipeline --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-render-pipeline-passes",
+      "text": "GPU suite on the RTX 5080 recorded"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-render-pipeline-errors"
+  ],
+  "group": "std-render",
+  "id": "std-render-pipeline-passes",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-render-pipeline/src/builtin/mesh.rs`, `src/post/gpu.rs` and their new submodules, added in #39: `crates/engine-render-pipeline/src/builtin/passes.rs`, `crates/engine-render-pipeline/src/builtin/ssr.rs`\nMerged: #39 (merged `41a7a66`)\n**Objective:** procedure steps 4-5 for the mesh and post passes: `src/builtin/mesh.rs`\n  (1,544 lines; `prepare` 528) and `src/post/gpu.rs` (1,026; `encode` 308). Estimate:\n  about 1,270 moved lines (2,540 counted) plus about 300 rewritten for the stage\n  functions, about 2,850 counted, mostly moves.\n**Checklist:** \n  - [ ] split `prepare` and `encode` into functions under 100 lines;\n  - [ ] split both files into submodules under 800 lines;\n  - [ ] options structs, no `too_many_arguments` allows.\n**Aliases:** `std-render`\n**Edge notes:** consumes the error enum from `std-render-pipeline-errors`. Disjoint files\n  from `std-render-pipeline-passes-lighting` and `std-render-pipeline-frame` (parallel).\n**Outcome:** merged as `41a7a66` (PR #39): `builtin/mesh.rs` and `post/gpu.rs` are split\n  under the size limits, with options structs replacing the functions over six\n  parameters.\n**Handoff notes:** behaviour-neutral apart from the function splits.",
+  "paths": [
+    "crates/engine-render-pipeline/src/builtin/mesh.rs",
+    "crates/engine-render-pipeline/src/builtin/passes.rs",
+    "crates/engine-render-pipeline/src/builtin/ssr.rs",
+    "src/post/gpu.rs"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#39"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "pass module splits"
+}

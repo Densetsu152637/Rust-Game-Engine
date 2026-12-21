@@ -1,0 +1,24 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "steam-core"
+  ],
+  "group": "pre-rule-history",
+  "id": "steam-input-workshop",
+  "issues": [],
+  "kind": "pr",
+  "notes": "PR record: pre-rule (`c9deabf`)\n**Objective:** Steam plan S8-S10.\n**Outcome:** input `cb19b53`, Workshop `795afda`, content roots design `5698f99` and\n  implementation `e3d8e83`, critic fixes `c9deabf`.\n**Handoff notes:** the live subscribe-install-load check on App 480 needs a prepared\n  item and changes the account; moved to `hw-verification`.",
+  "paths": [
+    "crates/engine-project/src/content_roots",
+    "crates/engine-steam/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "Steam Input, Workshop, content roots (S8-S10)"
+}

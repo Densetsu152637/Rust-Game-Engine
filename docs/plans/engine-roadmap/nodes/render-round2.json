@@ -1,0 +1,24 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "parity-wave",
+    "world-suite"
+  ],
+  "group": "pre-rule-history",
+  "id": "render-round2",
+  "issues": [],
+  "kind": "pr",
+  "notes": "PR record: pre-rule (`c0ab566`)\n**Objective:** stages 6 and 9: shared shadows with terrain/foliage casters, ordered UI\n  overlays, `OpaqueEffects` seam, IBL/probes, supplied lightmaps, SSR, DOF/motion blur,\n  spatial AA, native temporal upscaler, atmosphere, fog, clouds, decals, GPU particles,\n  Hi-Z with authored LODs, HDR output, material graph, 2D lighting.\n**Outcome:** shared shadows `f56981d`, World casters `6fb2d85`, IBL `2c1c665`, Hi-Z\n  consumer `408328a`, lightmaps `6b6336c`, R9 merges `d5dcb8b`..`ac55656`, clouds\n  `c0ab566`; GPU results recorded by the `pending-gate` run.\n**Handoff notes:** no performance numbers exist for Hi-Z or any R9 effect (node\n  group `std-perf`); lightmaps consume supplied data only (unrefined item\n  `render-lightmap-baker`).",
+  "paths": [
+    "crates/engine-render-"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "rendering round two and integration seams"
+}

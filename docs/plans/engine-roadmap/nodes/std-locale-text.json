@@ -1,0 +1,35 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-locale-text",
+      "text": "procedure steps 1-6 for both crates"
+    },
+    {
+      "done": false,
+      "origin": "std-locale-text",
+      "text": "`cargo test -p engine-locale -p engine-text --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-network-platform",
+  "id": "std-locale-text",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** the full procedure for `engine-locale` (1.8k lines) and `engine-text`\n  (4.6k; 1 oversize file). About 1,000 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-locale/",
+    "crates/engine-text/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "locale and text standards"
+}

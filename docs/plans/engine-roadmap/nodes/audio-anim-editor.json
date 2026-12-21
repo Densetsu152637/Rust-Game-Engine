@@ -1,0 +1,29 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "parity-wave"
+  ],
+  "group": "pre-rule-history",
+  "id": "audio-anim-editor",
+  "issues": [],
+  "kind": "pr",
+  "notes": "PR record: pre-rule (`7fc0c85`)\n**Objective:** stages 3, 4, 5 and 8: streamed PCM and media clock, compressed decoding,\n  procedural audio, voice capture/Opus, physics audio; pose graphs, blend spaces, IK,\n  retargeting, morphs, sequencer; scene editor, graph canvas, hot reload.\n**Outcome:** integration commits `d6823dc`, `b41c636`, `164b9ed`, `b62ef9e`, `8d9b88b`,\n  `f52cf2f`, `2ff6f10` and the assembly series ending `7fc0c85`; accepted by the\n  `pending-gate` run.",
+  "paths": [
+    "crates/engine-animation",
+    "crates/engine-audio",
+    "crates/engine-editor",
+    "crates/engine-editor-graph",
+    "crates/engine-editor-settings",
+    "crates/engine-sequencer",
+    "crates/engine-voice-audio"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "audio streaming, animation, editor, integrations"
+}

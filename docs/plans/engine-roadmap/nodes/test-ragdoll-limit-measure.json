@@ -1,0 +1,23 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "test-ragdoll-limit-measure",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #51 (merged `b9050ca`)\n**Objective:** make the limp-ragdoll test measure joint-limit excess with rapier's\n  convention and stop asserting one chaotic landing sample, so `simd-baseline` is not\n  blocked by it.\n**Outcome:** merged as `b9050ca` (PR #51): the test measures per-axis quaternion limits\n  over several starting poses; the underlying spine twist violation is left to\n  `sim-ragdoll-joint-limits`.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-project/tests/physics_ragdoll.rs"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#51"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "measure ragdoll limits like rapier, over several poses"
+}

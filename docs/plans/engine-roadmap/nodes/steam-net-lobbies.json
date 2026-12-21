@@ -1,0 +1,24 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "steam-core"
+  ],
+  "group": "pre-rule-history",
+  "id": "steam-net-lobbies",
+  "issues": [],
+  "kind": "pr",
+  "notes": "PR record: pre-rule (`2a09345`)\n**Objective:** Steam plan S6-S7.\n**Outcome:** transport `febd5e9`; lobbies `6d8f614` merged `2a09345`; critic round 2\n  `c2711b5`.",
+  "paths": [
+    "crates/engine-network/",
+    "crates/engine-steam/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "Networking Sockets transport and lobbies (S6-S7)"
+}

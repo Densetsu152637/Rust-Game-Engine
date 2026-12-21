@@ -1,0 +1,46 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-desktop-lints",
+      "text": "procedure steps 1-6 for `engine-desktop` (step 1 for library modules)"
+    },
+    {
+      "done": false,
+      "origin": "std-desktop-lints",
+      "text": "`cargo test -p engine-desktop --locked`"
+    },
+    {
+      "done": false,
+      "origin": "std-desktop-lints",
+      "text": "`bash scripts/ci/check-typed-result.sh` with the crate marked"
+    },
+    {
+      "done": false,
+      "origin": "std-desktop-lints",
+      "text": "`bash scripts/ci/check-desktop-examples.sh` passes"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-desktop-renderer-split-moves",
+    "std-desktop-rt-runner-split",
+    "std-desktop-runner-split"
+  ],
+  "group": "std-desktop-tooling",
+  "id": "std-desktop-lints",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-desktop/` (docs, panics, crate-root deny marker)\n**Objective:** procedure steps 2, 3 and 6 for `engine-desktop` after the splits. Final\n  desktop node.\n**Checklist:** \n  - [ ] docs, panics, crate-root deny marker.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** `clippy::too_many_lines` needs all four split nodes merged\n  (`std-desktop-renderer-split-moves`, which follows `std-desktop-renderer-split`,\n  `std-desktop-rt-runner-split` and `std-desktop-runner-split`).\n**Outcome:** pending.\n**Handoff notes:** `render-pipelining-baseline` and the DLSS chain depend on this node.",
+  "paths": [
+    "crates/engine-desktop/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "desktop docs, panics and marker"
+}

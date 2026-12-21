@@ -1,0 +1,24 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "plan-maintenance",
+  "id": "plan-node-per-pr",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #23 (merged `5a741e5`)\n**Objective:** migrate this roadmap to the node-per-PR format: PR column, groups, aliases,\n  and the checker rules in `docs/plans/check_roadmap.py`.\n**Outcome:** merged as `5a741e5` (PR #23): the node table, bodies and checker that every\n  later plan sync is held to.\n**Handoff notes:** none.",
+  "paths": [
+    "docs/plans/check_roadmap.py",
+    "docs/plans/engine-roadmap.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#23"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "roadmap as one node per PR (doctrine 0.12)"
+}

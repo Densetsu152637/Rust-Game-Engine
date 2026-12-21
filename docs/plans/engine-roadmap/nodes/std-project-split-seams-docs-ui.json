@@ -1,0 +1,65 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-project-split-seams-docs-ui",
+      "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-seams-docs-ui",
+      "text": "no public `engine_project::` path changes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-seams-docs-ui",
+      "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-seams-docs-ui",
+      "text": "`bash scripts/ci/check-project-layers.sh` passes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-seams-docs-ui",
+      "text": "PR CI green"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-project-split-seams-docs-world"
+  ],
+  "group": "std-project-split",
+  "id": "std-project-split-seams-docs-ui",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: document halves of `crates/engine-project/src/{ui_tree,captions,sequencer,ai,gameplay,scripting,localization}/`, `src/accessibility.rs`, `src/video.rs`, `src/xr.rs`, `src/world_text.rs`, `src/lighting2d.rs`; the same callers and `src/schema/model.rs` (`ScriptFunctionDecl`); `src/document.rs` and `src/simulation/mod.rs` (`prefab_entities` and `simulation::remap_animation_bindings` moved into the core layer); `src/world/pcg/generate.rs` (the call); `scripts/ci/check-project-layers.sh`\n**Objective:** phase 1 (seams, inside `engine-project`) of the [project split\n  decision](../../decisions/engine-project-split.md): UI, logic and media document halves.\n  Estimated about 1,400 counted lines (decision appendix).\n**Checklist:** \n  - [ ] make the document halves of the UI, logic and media modules import only core-layer\n    modules; move `prefab_entities` and `simulation::remap_animation_bindings` into the\n    core layer; delete the matching layer-script known violations;\n**Aliases:** `std-project-split`\n**Edge notes:** serial with the other seams nodes (each edits the layer script and shared\n  callers such as `document.rs` and `schema/`).\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-project/src/accessibility.rs",
+    "crates/engine-project/src/ai/",
+    "crates/engine-project/src/captions/",
+    "crates/engine-project/src/document.rs",
+    "crates/engine-project/src/gameplay/",
+    "crates/engine-project/src/lighting2d.rs",
+    "crates/engine-project/src/localization/",
+    "crates/engine-project/src/schema/model.rs",
+    "crates/engine-project/src/scripting/",
+    "crates/engine-project/src/sequencer/",
+    "crates/engine-project/src/simulation/mod.rs",
+    "crates/engine-project/src/ui_tree/",
+    "crates/engine-project/src/video.rs",
+    "crates/engine-project/src/world/pcg/generate.rs",
+    "crates/engine-project/src/world_text.rs",
+    "crates/engine-project/src/xr.rs",
+    "scripts/ci/check-project-layers.sh"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "UI, logic and media document halves"
+}

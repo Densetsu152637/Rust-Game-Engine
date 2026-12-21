@@ -1,0 +1,35 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-audio-voice-video",
+      "text": "procedure steps 1-6 for both crates"
+    },
+    {
+      "done": false,
+      "origin": "std-audio-voice-video",
+      "text": "`cargo test -p engine-voice-audio -p engine-video --locked` (Linux runner for cmake)"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-audio",
+  "id": "std-audio-voice-video",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** the full procedure for `engine-voice-audio` (1.0k lines) and\n  `engine-video` (1.1k); merged as two small crates. About 500 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-audio`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** `video-sprite-streams` depends on this node (`engine-video`).",
+  "paths": [
+    "crates/engine-video/",
+    "crates/engine-voice-audio/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": true,
+  "securityReason": "decodes voice data from the network and video files",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "voice audio and video standards"
+}

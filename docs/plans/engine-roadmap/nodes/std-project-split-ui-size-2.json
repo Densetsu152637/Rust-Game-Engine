@@ -1,0 +1,51 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-project-split-ui-size-2",
+      "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-ui-size-2",
+      "text": "no public `engine_project::` path changes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-ui-size-2",
+      "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-ui-size-2",
+      "text": "`bash scripts/ci/check-project-layers.sh` passes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-ui-size-2",
+      "text": "PR CI green"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-project-split-ui-size-1"
+  ],
+  "group": "std-project-split",
+  "id": "std-project-split-ui-size-2",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-project-ui/src/ui_tree/interaction*` (rest), `crates/engine-project-ui/src/localization/`\n**Objective:** phase 3, procedure step 5 for `engine-project-ui`: engine-project-ui\n  interaction split (rest) and localization; module paths are kept (the parent re-exports\n  the new submodules). Estimated about 1,300 counted lines (decision appendix).\n**Checklist:** \n  - [ ] split the owned files under the size limits; the parent module re-exports the new\n    submodules so module paths do not change;\n**Aliases:** `std-project-split`\n**Edge notes:** after the extraction that creates `engine-project-ui`. Size nodes keep\n  module paths, so they never conflict with a later extraction node.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.",
+  "paths": [
+    "crates/engine-project-ui/src/localization/",
+    "crates/engine-project-ui/src/ui_tree/interaction.rs",
+    "crates/engine-project-ui/src/ui_tree/interaction/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "engine-project-ui interaction split (rest) and localization"
+}

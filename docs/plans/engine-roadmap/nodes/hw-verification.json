@@ -1,0 +1,40 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "hw-verification",
+      "text": "goal 5"
+    },
+    {
+      "done": false,
+      "origin": "hw-verification",
+      "text": "each check above has one row (`grep -cE '^\\| [0-9]{4}-' docs/hardware-verification.md` is at least 9). The roadmap links it"
+    },
+    {
+      "done": false,
+      "origin": "hw-verification",
+      "text": "feature docs and `docs/README.md` are not edited by this node"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "pending-gate",
+    "steam-input-workshop"
+  ],
+  "group": "owner-deferred",
+  "id": "hw-verification",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `docs/hardware-verification.md` (new; the only file written)\n**Objective:** run and record the checks no headless test can establish, in one new\n  doc this node alone writes: `docs/hardware-verification.md` (a table: ISO date\n  first, then check, machine, result pass/fail/not available, notes). Feature docs are\n  not edited here. One docs-only PR whose rows come from user-present manual runs (user\n  decision).\n- Checklist (one row each): OpenXR headset session ([XR](../../xr.md)); microphone capture\n  test (`engine-voice-audio`, ignored); audible output on a device\n  ([audio streaming](../../audio-streaming.md)); HDR presentation on an HDR monitor\n  ([HDR output](../../rendering-hdr-output.md)); interactive editor use and physical\n  keyboard, controller and assistive devices ([portable editor](../../portable-editor.md),\n  [accessibility](../../accessibility.md)); DLSS Frame Generation on-screen pacing\n  ([DLSS](../../dlss.md)); live Workshop subscribe-install-load on App 480 with an item\n  carrying `content.json` ([Steam](../../steam.md)); Steam closed with\n  `steam.required: true`: the Steam-variant runtime exits with code 4 before any window\n  or GPU device, and with `required: false` it runs with state `not_running` and exits 0\n  (platform plan S3, never run locally; [Steam](../../steam.md)); interactive runs on real\n  Linux and macOS machines.\n**Aliases:** none\n**Edge notes:** consumes the features from `pending-gate` and the Workshop content roots\n  and Steam host integration from `steam-input-workshop` and its ancestors.\n**Outcome:** pending.\n**Handoff notes:** deferred by the owner 2026-12-20 (no node depends on it, so no edge\n  was dropped); reinstate it (status pending) when the user schedules a session.",
+  "paths": [
+    "docs/hardware-verification.md"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "owner-deferred",
+  "title": "hardware-only and account checks"
+}

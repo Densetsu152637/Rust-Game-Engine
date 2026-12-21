@@ -1,0 +1,36 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "ci-release-train",
+      "text": "`gh pr checks 52` shows the cheap set on a node PR into `train/v0.2.0` and the full set on the train PR into `main`"
+    },
+    {
+      "done": true,
+      "origin": "ci-release-train",
+      "text": "`rg -n \"train/\" .github/workflows/ci.yml` shows the branch filter"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "ci-release-train",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** cut CI congestion from node pull requests. Node PRs target a release train\n  branch `train/<version>` (`train/v0.2.0` now; up to 32 node PRs per train, and the\n  train leaves at a 0.x.y increment or when full). Node PRs run only cheap CI; the\n  train's single PR into `main` runs the full suite (owner's release-train workflow,\n  2026-12-21).\n**Checklist:** \n  - [ ] `.github/workflows/ci.yml`: node PRs into `train/*` run cheap CI only; the train\n    PR into `main` runs the full suite;\n  - [ ] `.github/workflows/release.yml`: release gating follows the train;\n  - [ ] `docs/testing.md`: describe the two CI tiers.\n**Aliases:** none\n**Edge notes:** none. The `ci.yml` edits sit beside those of merged nodes; `simd-baseline`\n  waits for the train (see its Handoff notes), which is process, not a graph edge.\n**Outcome:** PR #52 in review (`ci/release-train`); not merged.\n**Handoff notes:** when a train's CI fails, one implementer fixes the whole train. Record\n  the train's node PRs here when it leaves.\n**Status 2026-12-22:** merged, PR #52.",
+  "paths": [
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+    "docs/testing.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#52"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "done",
+  "title": "release trains: cheap CI on node PRs, full CI on the train PR"
+}

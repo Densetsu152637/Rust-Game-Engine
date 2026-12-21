@@ -1,0 +1,54 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-foundations-leaves",
+      "text": "procedure steps 1-6 pass for `engine-ecs`, `engine-log`, `engine-platform`, `engine-editor-settings`"
+    },
+    {
+      "done": true,
+      "origin": "std-foundations-leaves",
+      "text": "`cargo test -p <crate> --locked` for each"
+    },
+    {
+      "done": true,
+      "origin": "std-foundations-leaves",
+      "text": "`bash scripts/ci/check-typed-result.sh` passes with the four markers in place"
+    },
+    {
+      "done": true,
+      "origin": "std-foundations-leaves",
+      "text": "`cargo clippy --workspace --all-targets --locked -- -D warnings` passes (downstream crates still compile)"
+    },
+    {
+      "done": true,
+      "origin": "std-foundations-leaves",
+      "text": "PR CI green"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-errors-core"
+  ],
+  "group": "std-foundations",
+  "id": "std-foundations-leaves",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #25 (merged `265ff72`)\n**Objective:** bring `engine-ecs` (161 lines), `engine-log` (395), `engine-platform` (206)\n  and `engine-editor-settings` (494) to the standard with the\n  [standards procedure](../engine-roadmap.md#standards-procedure). Estimated 300-800 changed lines, mostly\n  docs, `# Errors`/`# Panics`, `#[must_use]`, `#[non_exhaustive]` and the lint block; no\n  file splits needed.\n**Checklist:** \n  - [ ] one commit per crate: ecs, log, platform, editor-settings (branch so far +294/-6,\n    4 commits);\n  - [ ] `engine-log` `InitError` `#[non_exhaustive]` (and `thiserror` if it moves;\n    `engine-tooling` only Displays it);\n  - [ ] `HostPlatform`/`Capability` `#[non_exhaustive]` (`engine-tooling` `steam.rs`\n    already has a `_` arm); never put `#[non_exhaustive]` on `PackageHost`\n    (`engine-tooling` builds it with struct literals);\n  - [ ] `#[must_use]` on `Buffered::new`;\n  - [ ] crate-root deny marker in each of the four `src/lib.rs`.\n**Aliases:** `std-foundations`\n**Edge notes:** `std-errors-core` supplies `engine_core::Error` and the\n  `check-typed-result.sh` and `check-anyhow-reexport.sh` scripts that steps 1 and 6 run.\n  No edge to `std-foundations-graph` or `std-foundations-core`: no shared paths, and the\n  audit (`_plan.json`) found every change additive for the other packages.\n**Outcome:** merged as `265ff72` (PR #25, +294/-6 in 8 files): `engine-ecs`, `engine-log`,\n  `engine-platform` and `engine-editor-settings` meet procedure steps 1-6 with the\n  crate-root deny markers in place.\n**Handoff notes:** preferred to merge first of the three packages. Record the\n  `double_must_use` and typed-result-gate lessons for `std-foundations-core`'s procedure\n  section.",
+  "paths": [
+    "crates/engine-ecs/",
+    "crates/engine-editor-settings/",
+    "crates/engine-log/",
+    "crates/engine-platform/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#25"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "standards procedure for the four leaf crates"
+}

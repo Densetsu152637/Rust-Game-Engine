@@ -1,0 +1,116 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-errors-contract",
+      "text": "`rg -n \"anyhow\" crates/engine-core/src crates/engine/src` prints nothing"
+    },
+    {
+      "done": false,
+      "origin": "std-errors-contract",
+      "text": "`rg -n \"typed-result|engine_typed_result\" crates scripts .github Cargo.toml` prints nothing (the check-cfg declarations and the script go too)"
+    },
+    {
+      "done": false,
+      "origin": "std-errors-contract",
+      "text": "`rg -n \"anyhow\" templates/game examples --glob '*.rs'` prints nothing"
+    },
+    {
+      "done": false,
+      "origin": "std-errors-contract",
+      "text": "as a final guard over every file kind, `bash scripts/ci/check-anyhow-reexport.sh crates templates examples README.md` passes (today it also fails on `crates/engine-core/README.md`, `crates/engine/src/lib.rs` and `examples/{desktop-2d,first-project,native-extension,programmable-world}`; `templates/` has no match), and `bash scripts/ci/check-anyhow-reexport.sh docs --glob '!**/plans/**'` passes (today `docs/architecture.md` and `docs/profiling.md` fail it)"
+    },
+    {
+      "done": false,
+      "origin": "std-errors-contract",
+      "text": "the CI job runs both instead of its per-crate list"
+    },
+    {
+      "done": false,
+      "origin": "std-errors-contract",
+      "text": "goal 4's `cargo tree` filter prints nothing"
+    },
+    {
+      "done": false,
+      "origin": "std-errors-contract",
+      "text": "`cargo test --workspace --locked`"
+    },
+    {
+      "done": false,
+      "origin": "std-errors-contract",
+      "text": "`bash scripts/ci/check-template.sh`"
+    },
+    {
+      "done": false,
+      "origin": "std-errors-contract",
+      "text": "`bash scripts/ci/check-desktop-examples.sh`"
+    },
+    {
+      "done": false,
+      "origin": "std-errors-contract",
+      "text": "`docs/using-the-engine.md` describes the v0.2.0 change for game code"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "platform-closeout",
+    "render-pipelining-thread",
+    "std-assets-streaming",
+    "std-audio-acoustics-gpu",
+    "std-audio-core",
+    "std-audio-voice-video",
+    "std-dlss",
+    "std-foundations-core",
+    "std-foundations-graph",
+    "std-foundations-leaves",
+    "std-locale-text",
+    "std-mcp-lints",
+    "std-net-nat-voice",
+    "std-net-replication",
+    "std-online",
+    "std-render-base",
+    "std-render-post-hiz",
+    "std-render-rt",
+    "std-render-ui-physics",
+    "std-render-world",
+    "std-sim-ai",
+    "std-sim-animation-sequencer",
+    "std-sim-fluids-destruction",
+    "std-sim-gameplay",
+    "std-sim-lod-ml",
+    "std-sim-navigation",
+    "std-sim-physics",
+    "std-sim-procedural",
+    "std-sim-script",
+    "std-sim-terrain",
+    "std-steam",
+    "std-tooling",
+    "std-xr"
+  ],
+  "group": "coding-standards",
+  "id": "std-errors-contract",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-core/` (alias, re-export, `engine_typed_result` cfg, expand bridge), `Cargo.toml` `[workspace.lints.rust]` (removes the check-cfg), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample)\n**Objective:** the contract step of the error migration: make the typed alias\n  `Result<T, engine_core::Error>` the default and delete the `engine_typed_result` cfg,\n  delete `pub use anyhow` and the expand bridge (`Error::from_anyhow`, the\n  `impl IntoStdError for anyhow::Error`, `From<Error> for anyhow::Error`, and `lift`,\n  which becomes identity and is inlined away) from `engine-core` and drop `anyhow` from\n  its `[dependencies]` (it stays a dev-dependency for `tests/error_conversion.rs`);\n  engine-core's internals already moved in `std-errors-core`, so nothing else in\n  `engine-core` changes. Turn the typed-result CI job into a plain workspace check\n  `cargo check --workspace --all-targets --locked` (the first run that type-checks test\n  targets under the typed alias), or remove it, and remove `anyhow` from the `engine`\n  facade re-exports (`crates/engine/src/lib.rs`), move the template and examples to\n  `engine_core::Error`, and mark the v0.2.0 boundary (approved by the user 2026-12-20).\n  This is procedure step 1 for `engine-core` and `engine`. One PR (about 900 lines),\n  kept whole because the contract flip must be atomic.\n**Checklist:** \n  - [ ] engine-core: alias flip, delete bridge and re-export, drop the dependency;\n  - [ ] `engine` facade re-export;\n  - [ ] CI job and `check-typed-result.sh` replaced; check-cfg removed;\n  - [ ] template, examples (including `examples/first-project/src/lib.rs:3`), README\n    sample and docs.\n**Aliases:** none\n**Edge notes:** `platform-closeout` (shared `README.md`, whose game-code sample this node\n  updates) and `simd-baseline` (writes `templates/game/.cargo/config.toml` and `ci.yml`)\n  land first; `render-pipelining-thread` (user priority: the contract sweep rebases over\n  the new `app.rs` code, which compiles under both aliases; `render-pipelining-core-split`\n  is reached through it); `std-foundations-core` owns `crates/engine-core/` and\n  `crates/engine/src/lib.rs` before this node; it consumes the migrated crates from\n  every node that migrates errors (the final node of each standards chain; `engine-project` has no `anyhow` use); until all are done some crate still uses `engine_core::anyhow`.\n**Outcome:** pending.\n**Handoff notes:** root tags v0.2.0 after merge.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: engine-project has no anyhow use or dependency (git grep on origin/train/v0.2.0 is empty), so the split migrates no errors Dropped edge `simd-baseline`: transitively redundant: simd-baseline is an ancestor of render-pipelining-thread Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of render-pipelining-thread Dropped edge `std-render-shaders`: transitively redundant: std-render-shaders is an ancestor of render-pipelining-thread Dropped edge `std-desktop-lints`: transitively redundant: std-desktop-lints is an ancestor of render-pipelining-thread Dropped edge `std-editor`: transitively redundant: std-editor is an ancestor of std-tooling Dropped edge `std-audio-acoustics`: transitively redundant: std-audio-acoustics is an ancestor of std-audio-acoustics-gpu Dropped edge `std-net-core`: transitively redundant: std-net-core is an ancestor of std-steam",
+  "paths": [
+    ".github/workflows/ci.yml",
+    "Cargo.toml",
+    "README.md",
+    "crates/engine-core/",
+    "crates/engine/src/lib.rs",
+    "docs/architecture.md",
+    "docs/profiling.md",
+    "docs/using-the-engine.md",
+    "examples/",
+    "scripts/ci/check-typed-result.sh",
+    "templates/game/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "remove the anyhow re-export (v0.2.0 contract step)"
+}

@@ -1,0 +1,42 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-render-post-hiz",
+      "text": "procedure steps 1-6 for both crates"
+    },
+    {
+      "done": true,
+      "origin": "std-render-post-hiz",
+      "text": "`cargo test -p engine-render-post-effects -p engine-render-hiz --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-render-post-hiz",
+      "text": "GPU suites pass with `cargo test -p engine-render-post-effects -p engine-render-hiz --locked -- --include-ignored --test-threads=1` on the RTX 5080 (local run, recorded)"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-render",
+  "id": "std-render-post-hiz",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #37 (merged `cf32348`)\n**Objective:** the full procedure for `engine-render-post-effects` (1.5k lines) and\n  `engine-render-hiz` (0.7k); 12 `anyhow` lines, 1 oversize file; merged because each\n  alone is small. About 900 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-render`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** merged as `cf32348` (PR #37): `engine-render-post-effects` and\n  `engine-render-hiz` return typed `thiserror` errors instead of `anyhow`, with the\n  review round 2 fixes.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-render-hiz/",
+    "crates/engine-render-post-effects/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#37"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "post-effects and Hi-Z standards"
+}
