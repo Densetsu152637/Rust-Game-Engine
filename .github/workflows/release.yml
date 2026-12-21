@@ -64,8 +64,12 @@ env:
 jobs:
   # Validates the inputs once and derives the artifact name parts for every job.
   # Inputs reach the script only through env:, never through the shell text.
+  # Release trains (docs/testing.md#release-trains): a pull request into train/* must not
+  # run packaging. Skipping this job skips every job that needs it, since their default
+  # condition requires success() of their needs.
   prepare:
     name: Prepare
+    if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:

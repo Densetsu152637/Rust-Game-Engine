@@ -1,7 +1,17 @@
 name: CI
 
-# Required jobs run for every pull request and for pushes to main. They are not
-# path filtered, so required checks cannot be left Pending.
+# Fast-feedback jobs run for every pull request; expensive jobs are skipped for pull
+# requests into train/* (see the release trains note below). The jobs are not path
+# filtered, so required checks cannot be left Pending.
+#
+# Release trains (docs/testing.md#release-trains): a pull request whose base branch
+# starts with `train/` runs only the fast-feedback jobs (lint, typed-result,
+# wasm-portable-check, supply-chain). Every job guarded by
+# `if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}`
+# is the expensive set; it is skipped for train-base pull requests and runs for pull
+# requests to main and for pushes to main.
+# A skipped required check counts as passed. test-count-gate also requires success()
+# of its needed jobs, so it is skipped rather than failed when they are skipped.
 on:
   push:
     branches: [main]
@@ -119,6 +129,7 @@ jobs:
   # warnings. The lint job already denies warnings for every workspace target.
   workspace-tests:
     name: Workspace tests (Windows)
+    if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
     runs-on: windows-2025-vs2026
     timeout-minutes: 90
     steps:
@@ -178,6 +189,7 @@ jobs:
   # Cargo.lock, so these jobs resolve dependencies without --locked.
   example-tests:
     name: Example tests (${{ matrix.name }})
+    if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
     strategy:
@@ -240,6 +252,10 @@ jobs:
   test-count-gate:
     name: Test count gate
     needs: [workspace-tests, example-tests, linux-tests, macos-tests]
+    # success() is explicit because a custom if without a status function would not
+    # carry the implicit one. A skipped dependency (a train-base pull request) must
+    # skip this gate, never make it fail or run on partial counts.
+    if: ${{ success() && (github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -314,6 +330,7 @@ jobs:
   # (udev) and window-system development libraries the desktop crates link.
   linux-tests:
     name: Workspace tests (Linux)
+    if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -432,6 +449,7 @@ jobs:
   #   https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
   appimage:
     name: AppImage (Linux)
+    if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     steps:
@@ -491,6 +509,7 @@ jobs:
 
   macos-tests:
     name: Workspace tests (macOS)
+    if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -561,6 +580,7 @@ jobs:
   # lipo, codesign and the bundle itself. Not part of the test-count gate.
   macos-app:
     name: App bundle (macOS)
+    if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
