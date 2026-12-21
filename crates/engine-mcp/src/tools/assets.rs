@@ -284,7 +284,7 @@ fn details(cx: &ToolContext<'_>, project: &Project, asset: &Asset) -> Result<Val
                     .map_err(|_| ToolFailure::new("file_too_large", "tilemap is too large"))?,
                 None,
             )
-            .map_err(|e| ToolFailure::new(e.code, e.message))?;
+            .map_err(|e| ToolFailure::new(e.code(), e.message()))?;
             let layers: Vec<_> = map
                 .layers()
                 .iter()

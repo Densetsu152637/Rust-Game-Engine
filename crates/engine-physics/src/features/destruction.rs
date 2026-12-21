@@ -24,6 +24,10 @@ impl World {
     /// The value is the magnitude along contact normals, summed over all contact points and
     /// pairs, so a hit shared across several substeps must be read after each one. Sensor
     /// colliders produce no contacts and contribute nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when body `id` does not exist.
     pub fn contact_impulse(&self, id: u64) -> Result<ContactImpulse> {
         let collider = self.core.entry(id)?.collider;
         let mut total = 0.;
@@ -65,15 +69,24 @@ impl World {
         })
     }
     /// Whether Rapier has put the body to sleep. Fixed bodies never sleep.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when body `id` does not exist.
     pub fn is_sleeping(&self, id: u64) -> Result<bool> {
         Ok(self.core.body(id)?.is_sleeping())
     }
     /// Puts a dynamic body to sleep at once, zeroing its velocity. Any contact or impulse
     /// wakes it again.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] for an unknown body and [`Error::WrongBodyKind`] when it is not
+    /// dynamic.
     pub fn sleep(&mut self, id: u64) -> Result<()> {
         let body = self.core.body_mut(id)?;
         if !body.is_dynamic() {
-            return Err(Error("sleep requires dynamic body"));
+            return Err(Error::WrongBodyKind("sleep requires dynamic body"));
         }
         body.sleep();
         Ok(())

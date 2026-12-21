@@ -149,6 +149,7 @@ against obstacles, so a platform can carry a character into a wall.
   pressed into a moving kinematic platform by a wall may receive that motion twice.
 - In 2D Rapier's slope handling has no horizontal tangent and can drop all horizontal
   movement when float noise tilts a floor contact normal; the controller avoids the trigger
-  by not pushing into walkable ground (see the notes in `features/character.rs`).
+  by not pushing into walkable ground (see the `apply_gravity` notes in
+  `features/character/step.rs`).
 - Debug view: a contributor named `character` adds an anchor per character plus a green
   ground-normal line (grounded) and a red wall-normal line (wall contact).

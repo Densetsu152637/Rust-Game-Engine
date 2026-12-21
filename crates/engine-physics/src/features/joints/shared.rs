@@ -224,6 +224,13 @@ impl World {
     /// configured body-capacity slot may be allocated in the world. Contacts between the
     /// connected bodies are disabled and the joint never breaks; see
     /// [`World::insert_joint_with`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for the same body twice, invalid options or an invalid `desc`,
+    /// [`Error::AlreadyExists`] when `id` is taken, [`Error::CapacityExceeded`] when the
+    /// joint table is full (four joints per body slot) and [`Error::NotFound`] for an
+    /// unknown body.
     pub fn insert_joint(
         &mut self,
         id: u64,
@@ -236,6 +243,13 @@ impl World {
     /// [`World::insert_joint`] with break thresholds and contact options. After each step a
     /// joint whose constraint force or torque magnitude exceeds its threshold is removed and
     /// reported through [`World::drain_joint_broken`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for the same body twice, invalid options or an invalid `desc`,
+    /// [`Error::AlreadyExists`] when `id` is taken, [`Error::CapacityExceeded`] when the
+    /// joint table is full (four joints per body slot) and [`Error::NotFound`] for an
+    /// unknown body.
     pub fn insert_joint_with(
         &mut self,
         id: u64,
@@ -245,23 +259,23 @@ impl World {
         options: JointOptions,
     ) -> Result<()> {
         if first == second {
-            return Err(Error("joint requires distinct bodies"));
+            return Err(Error::Invalid("joint requires distinct bodies"));
         }
         options.break_limits.validate()?;
         let (core, table) = self.extension_mut::<Joints>();
         if table.joints.contains_key(&id) {
-            return Err(Error("duplicate joint ID"));
+            return Err(Error::AlreadyExists("duplicate joint ID"));
         }
         if table.joints.len() >= core.capacity() * 4 {
-            return Err(Error("joint capacity exceeded"));
+            return Err(Error::CapacityExceeded("joint capacity exceeded"));
         }
         let a = core
             .entry(first)
-            .map_err(|_| Error("unknown first joint body"))?
+            .map_err(|_| Error::NotFound("unknown first joint body"))?
             .body;
         let b = core
             .entry(second)
-            .map_err(|_| Error("unknown second joint body"))?
+            .map_err(|_| Error::NotFound("unknown second joint body"))?
             .body;
         let min_distance = desc.min_distance();
         let mut joint = desc.build()?;
@@ -283,6 +297,7 @@ impl World {
         );
         Ok(())
     }
+    /// Removes joint `id`; returns whether it was live. Its break record is forgotten too.
     pub fn remove_joint(&mut self, id: u64) -> bool {
         let (core, table) = self.extension_mut::<Joints>();
         if table.broken.remove(&id).is_some() {
@@ -295,9 +310,11 @@ impl World {
             false
         }
     }
+    /// Number of live joints.
     pub fn joint_count(&self) -> usize {
         self.extension::<Joints>().map_or(0, |t| t.joints.len())
     }
+    /// Whether joint `id` is live.
     pub fn has_joint(&self, id: u64) -> bool {
         self.extension::<Joints>()
             .is_some_and(|t| t.joints.contains_key(&id))
@@ -319,13 +336,16 @@ impl World {
         edit: impl FnOnce(&mut GenericJoint) -> Result<R>,
     ) -> Result<R> {
         let (core, table) = self.extension_mut::<Joints>();
-        let record = table.joints.get(&id).ok_or(Error("unknown joint"))?;
+        let record = table
+            .joints
+            .get(&id)
+            .ok_or(Error::NotFound("unknown joint"))?;
         let (handle, first, second) = (record.handle, record.first, record.second);
         let joint = core
             .rapier
             .impulse_joints
             .get_mut(handle, true)
-            .ok_or(Error("unknown joint"))?;
+            .ok_or(Error::NotFound("unknown joint"))?;
         let result = edit(&mut joint.data)?;
         for body in [first, second] {
             if let Ok(body) = core.body_mut(body) {
@@ -345,7 +365,7 @@ impl World {
             .and_then(|t| t.joints.get(&id))
             .is_some_and(|r| r.min_distance.is_some());
         if reserved && dof == Dof::LinX {
-            return Err(Error(
+            return Err(Error::Invalid(
                 "distance joints with a minimum reserve the linear motor",
             ));
         }
@@ -353,13 +373,18 @@ impl World {
     }
     /// Replaces the motor on one degree of freedom (target, gains and force cap) without
     /// rebuilding the joint. Locked axes cannot be driven.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for an invalid motor, a locked axis or the reserved `LinX` motor
+    /// of a distance joint with a minimum, and [`Error::NotFound`] for an unknown joint.
     pub fn set_joint_motor(&mut self, id: u64, dof: Dof, motor: MotorDesc) -> Result<()> {
         motor.validate()?;
         self.check_motor_free(id, dof)?;
         self.update_joint(id, |joint| {
             let axis = dof.axis();
             if joint.locked_axes.contains(axis.into()) {
-                return Err(Error("cannot drive a locked joint axis"));
+                return Err(Error::Invalid("cannot drive a locked joint axis"));
             }
             joint
                 .set_motor(
@@ -375,6 +400,11 @@ impl World {
         })
     }
     /// Turns the motor on `dof` off.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for the reserved `LinX` motor of a distance joint with a minimum
+    /// and [`Error::NotFound`] for an unknown joint.
     pub fn clear_joint_motor(&mut self, id: u64, dof: Dof) -> Result<()> {
         self.check_motor_free(id, dof)?;
         self.update_joint(id, |joint| {
@@ -399,6 +429,11 @@ impl World {
     }
     /// Sets or clears (`None`) the limits on `dof`. Angular limits must lie within
     /// -pi..=pi; locked axes cannot be limited.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for invalid limits or a locked axis and [`Error::NotFound`] for an
+    /// unknown joint.
     pub fn set_joint_limits(&mut self, id: u64, dof: Dof, limits: Option<[f32; 2]>) -> Result<()> {
         if let Some([min, max]) = limits {
             AxisMode::Limited { min, max }.validate(dof.is_angular())?;
@@ -406,7 +441,7 @@ impl World {
         self.update_joint(id, |joint| {
             let axis = dof.axis();
             if joint.locked_axes.contains(axis.into()) {
-                return Err(Error("cannot limit a locked joint axis"));
+                return Err(Error::Invalid("cannot limit a locked joint axis"));
             }
             match limits {
                 Some(limits) => {
@@ -425,16 +460,22 @@ impl World {
         .flatten()
     }
     /// Replaces the break thresholds of a live joint.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for invalid thresholds and [`Error::NotFound`] for an unknown
+    /// joint.
     pub fn set_joint_break_limits(&mut self, id: u64, limits: BreakLimits) -> Result<()> {
         limits.validate()?;
         let (_, table) = self.extension_mut::<Joints>();
         table
             .joints
             .get_mut(&id)
-            .ok_or(Error("unknown joint"))?
+            .ok_or(Error::NotFound("unknown joint"))?
             .break_limits = limits;
         Ok(())
     }
+    /// Break thresholds of live joint `id`.
     pub fn joint_break_limits(&self, id: u64) -> Option<BreakLimits> {
         Some(self.extension::<Joints>()?.joints.get(&id)?.break_limits)
     }

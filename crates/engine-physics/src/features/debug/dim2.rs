@@ -14,33 +14,48 @@ const CIRCLE_STEPS: usize = 24;
 /// Collider geometry in body-local coordinates. Hulls, polylines and heightfields are
 /// described only by their local bounds so a view stays small.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum DebugShape {
+    /// Ball (circle in 2D) around the body origin.
     Ball {
+        /// Radius in meters.
         radius: f32,
     },
+    /// Axis-aligned box.
     Box {
+        /// Half extents in meters.
         half_extents: Position,
     },
     /// Y-axis capsule.
     Capsule {
+        /// Half the segment or cylinder height in meters.
         half_height: f32,
+        /// Radius in meters.
         radius: f32,
     },
+    /// Compound of posed parts.
     Compound {
+        /// The parts, in body-local coordinates.
         parts: Vec<DebugPart>,
     },
     /// `kind` is `convex_hull`, `trimesh`, `heightfield` or `other`.
     Bounded {
+        /// Source shape kind.
         kind: &'static str,
+        /// Lower corner of the local bounds.
         min: Position,
+        /// Upper corner of the local bounds.
         max: Position,
     },
 }
 /// One compound part in body-local coordinates.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DebugPart {
+    /// Part position in body-local meters.
     pub position: Position,
+    /// Part orientation.
     pub rotation: Orientation,
+    /// Part geometry.
     pub shape: DebugShape,
 }
 pub(super) fn describe(shape: &dyn ParryShape) -> DebugShape {

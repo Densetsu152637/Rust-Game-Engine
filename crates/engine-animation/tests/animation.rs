@@ -101,7 +101,40 @@ fn crossfade_is_continuous_and_events_survive_loop_boundaries() {
         .map(|e| e.name)
         .collect::<Vec<_>>();
     assert_eq!(names, vec!["step", "loop", "step", "loop", "step"]);
-    assert!(clip.events_between(0., 2000., true).is_err());
+    // More than 1024 loop cycles is rejected as an invalid interval before counting.
+    assert!(matches!(
+        clip.events_between(0., 2000., true),
+        Err(Error::Invalid(_))
+    ));
+    // 1000 cycles of 5 events exceed the 4096-event capacity.
+    let busy = Clip::new(
+        1.,
+        1,
+        vec![Track {
+            joint: 0,
+            translation: Some(
+                VectorTrack::new(
+                    vec![0., 1.],
+                    vec![Vec3::ZERO, Vec3::X],
+                    Interpolation::Linear,
+                )
+                .unwrap(),
+            ),
+            rotation: None,
+            scale: None,
+        }],
+        (0..5)
+            .map(|i| ClipEvent {
+                time: i as f32 * 0.2,
+                name: format!("e{i}"),
+            })
+            .collect(),
+    )
+    .unwrap();
+    assert!(matches!(
+        busy.events_between(0., 1000., true),
+        Err(Error::Capacity(_))
+    ));
 }
 #[test]
 fn skeleton_hierarchy_and_skinning_deform_geometry() {
@@ -144,6 +177,33 @@ fn skeleton_hierarchy_and_skinning_deform_geometry() {
         )
         .is_err()
     );
+}
+#[test]
+fn non_finite_global_and_skin_matrices_report_overflow() {
+    let skeleton = Skeleton::new(
+        vec![None, Some(0)],
+        vec![Mat4::IDENTITY, Mat4::from_translation(Vec3::X * f32::MAX)],
+        vec![LocalPose::default(); 2],
+    )
+    .unwrap();
+    // Each local pose is finite, so validation passes; their composition is not.
+    let huge = LocalPose {
+        translation: Vec3::X * f32::MAX,
+        ..Default::default()
+    };
+    assert!(matches!(
+        skeleton.global_matrices(&[huge; 2]),
+        Err(Error::Overflow(_))
+    ));
+    assert!(matches!(
+        skeleton.skin_matrices(&[huge; 2]),
+        Err(Error::Overflow(_))
+    ));
+    // Finite globals whose product with a finite inverse bind matrix is not.
+    assert!(matches!(
+        skeleton.skin_matrices(&[huge, LocalPose::default()]),
+        Err(Error::Overflow(_))
+    ));
 }
 #[test]
 fn malformed_keys_skeletons_and_weights_are_rejected() {

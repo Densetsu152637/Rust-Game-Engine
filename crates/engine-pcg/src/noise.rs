@@ -9,9 +9,12 @@ use serde::{Deserialize, Serialize};
 /// Basis noise function.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum NoiseKind {
+    /// Perlin gradient noise.
     #[default]
     Perlin,
+    /// Simplex noise.
     Simplex,
     /// Distance to the nearest feature point.
     WorleyF1,
@@ -24,7 +27,9 @@ pub enum NoiseKind {
 /// Fractal wrapper applied over the basis noise.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Fractal {
+    /// A single octave of the basis noise.
     #[default]
     None,
     /// Fractional Brownian motion.
@@ -36,9 +41,12 @@ pub enum Fractal {
 /// Distance metric for Worley noise.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Distance {
+    /// Straight-line distance.
     #[default]
     Euclidean,
+    /// Sum of the per-axis distances.
     Manhattan,
 }
 
@@ -46,14 +54,21 @@ pub enum Distance {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct NoiseParams {
+    /// Basis function.
     pub kind: NoiseKind,
+    /// Fractal wrapper.
     pub fractal: Fractal,
+    /// Seed of the permutation table and feature points.
     pub seed: u64,
     /// Lattice cells per unit length of the first octave.
     pub frequency: f64,
+    /// Octaves summed by a fractal (clamped to `1..=16`; ignored without a fractal).
     pub octaves: u32,
+    /// Frequency multiplier from one octave to the next.
     pub lacunarity: f64,
+    /// Amplitude multiplier from one octave to the next.
     pub gain: f64,
+    /// Worley distance metric.
     pub distance: Distance,
     /// Worley feature point jitter in `[0, 1]`.
     pub jitter: f64,
@@ -110,6 +125,8 @@ fn floor_i(x: f64) -> i64 {
 }
 
 impl Noise {
+    /// Builds the seeded permutation table for `params`.
+    #[must_use]
     pub fn new(params: NoiseParams) -> Self {
         let mut table: [u8; 256] = std::array::from_fn(|i| i as u8);
         let mut rng = Rng::new(params.seed ^ 0x5851_f42d_4c95_7f2d);
@@ -120,6 +137,7 @@ impl Noise {
         let perm = std::array::from_fn(|i| table[i & 255]);
         Self { params, perm }
     }
+    /// The parameters this noise was built from.
     pub fn params(&self) -> &NoiseParams {
         &self.params
     }

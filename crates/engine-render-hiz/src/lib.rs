@@ -1,7 +1,44 @@
 //! Per-view forward-Z maximum-depth pyramid and conservative visibility queries.
 //! The caller owns frame ordering and must encode after scene depth is complete.
+//!
+//! [`HiZKernel`] holds the device-wide compute pipelines, [`HiZView`] the
+//! pyramid of one view, and [`HiZKernel::encode`] rebuilds the pyramid and
+//! answers a batch of [`VisibilityQuery`] values into a [`VisibilityOutput`].
+//! [`reference_pyramid`] and [`reference_visibility`] are the exact CPU
+//! reference of the GPU path.
+//!
+//! ```
+//! use engine_render_hiz::{HiZKernel, VisibilityQuery};
+//! use engine_render_wgpu::GpuContext;
+//!
+//! /// Encodes one query against `depth`, a 1280x720 `Depth32Float` texture.
+//! fn occlusion(gpu: &GpuContext, depth: &wgpu::Texture) -> engine_render_hiz::Result<u32> {
+//!     let kernel = HiZKernel::new(gpu)?;
+//!     let view = kernel.create_view(gpu, [1280, 720], 1024)?;
+//!     let mut encoder = gpu.device.create_command_encoder(&Default::default());
+//!     let queries = [VisibilityQuery::new([0, 0, 64, 64], 0.5, false)];
+//!     let output = kernel.encode(gpu, &mut encoder, &view, depth, [0, 0, 1280, 720], &queries)?;
+//!     gpu.queue.submit([encoder.finish()]);
+//!     Ok(output.count)
+//! }
+//! ```
 
-use anyhow::{Result, ensure};
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
+mod error;
+mod reference;
+
+pub use error::{HiZError, Result};
+pub use reference::{reference_pyramid, reference_visibility};
+
 use bytemuck::{Pod, Zeroable};
 use engine_render_wgpu::GpuContext;
 use wgpu::util::DeviceExt;
@@ -25,13 +62,26 @@ const QUERY_WORKGROUP: u32 = 64;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct VisibilityQuery {
+    /// Half-open `[x0, y0, x1, y1]` pixel rectangle, viewport-local.
     pub rect: [i32; 4],
+    /// Nearest possible forward-Z depth of the object, `0..=1`.
     pub nearest_depth: f32,
+    /// Nonzero when the projection is uncertain; such queries stay visible.
     pub uncertain: u32,
+    /// Keeps the GPU layout 16-byte aligned; always zero.
     pub padding: [u32; 2],
 }
 
 impl VisibilityQuery {
+    /// A query for `rect` at `nearest_depth`; `uncertain` forces it visible.
+    ///
+    /// ```
+    /// use engine_render_hiz::VisibilityQuery;
+    ///
+    /// let query = VisibilityQuery::new([0, 0, 4, 4], 0.5, true);
+    /// assert_eq!(query.uncertain, 1);
+    /// ```
+    #[must_use]
     pub fn new(rect: [i32; 4], nearest_depth: f32, uncertain: bool) -> Self {
         Self {
             rect,
@@ -46,7 +96,9 @@ impl VisibilityQuery {
 /// The caller can copy this buffer or bind it as a storage input to later GPU
 /// work. Merely encoding a query does not suppress any renderer draw.
 pub struct VisibilityOutput {
+    /// Storage buffer of `count` little-endian `u32` results (at least 4 bytes).
     pub buffer: wgpu::Buffer,
+    /// Number of queries encoded.
     pub count: u32,
 }
 
@@ -149,52 +201,114 @@ pub struct HiZKernel {
     query: wgpu::ComputePipeline,
 }
 
-impl HiZKernel {
-    pub fn new(gpu: &GpuContext) -> Result<Self> {
-        let features = gpu
-            .adapter
-            .get_texture_format_features(wgpu::TextureFormat::R32Float);
-        ensure!(
-            features.allowed_usages.contains(
-                wgpu::TextureUsages::STORAGE_BINDING
-                    | wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::COPY_SRC
-            ),
-            "R32Float storage and sampled texture usage unavailable"
-        );
-        let limits = gpu.device.limits();
-        ensure!(
+/// Returns `error` unless `condition` holds.
+fn ensure(condition: bool, error: HiZError) -> Result<()> {
+    if condition { Ok(()) } else { Err(error) }
+}
+
+/// Checks the adapter and device capabilities the kernels need.
+fn check_device(gpu: &GpuContext) -> Result<()> {
+    let features = gpu
+        .adapter
+        .get_texture_format_features(wgpu::TextureFormat::R32Float);
+    ensure(
+        features.allowed_usages.contains(
+            wgpu::TextureUsages::STORAGE_BINDING
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+        ),
+        HiZError::Unsupported("R32Float storage and sampled texture usage unavailable"),
+    )?;
+    let limits = gpu.device.limits();
+    let checks = [
+        (
             limits.max_compute_workgroup_size_x >= 64
                 && limits.max_compute_workgroup_size_y >= 8
                 && limits.max_compute_workgroup_size_z >= 1
                 && limits.max_compute_invocations_per_workgroup >= 64,
-            "Hi-Z compute kernels require workgroups up to 64x1x1 and 8x8x1"
-        );
-        ensure!(
+            "Hi-Z compute kernels require workgroups up to 64x1x1 and 8x8x1",
+        ),
+        (
             limits.max_bind_groups >= 1 && limits.max_bindings_per_bind_group >= 4,
-            "one bind group with four bindings required"
-        );
-        ensure!(
+            "one bind group with four bindings required",
+        ),
+        (
             limits.max_uniform_buffer_binding_size >= 16,
-            "16-byte uniform buffer binding required"
-        );
-        ensure!(
+            "16-byte uniform buffer binding required",
+        ),
+        (
             limits.max_storage_textures_per_shader_stage >= 1,
-            "one storage texture binding required"
-        );
-        ensure!(
+            "one storage texture binding required",
+        ),
+        (
             limits.max_sampled_textures_per_shader_stage >= 1,
-            "one sampled texture binding required"
-        );
-        ensure!(
+            "one sampled texture binding required",
+        ),
+        (
             limits.max_storage_buffers_per_shader_stage >= 2,
-            "two storage buffer bindings required"
-        );
-        ensure!(
+            "two storage buffer bindings required",
+        ),
+        (
             limits.max_uniform_buffers_per_shader_stage >= 1,
-            "one uniform binding required"
-        );
+            "one uniform binding required",
+        ),
+    ];
+    for (supported, requirement) in checks {
+        ensure(supported, HiZError::Unsupported(requirement))?;
+    }
+    Ok(())
+}
 
+/// Checks the source depth texture, viewport and query count of an encode.
+fn check_source(
+    view: &HiZView,
+    depth: &wgpu::Texture,
+    viewport: [u32; 4],
+    queries: usize,
+) -> Result<()> {
+    ensure(
+        viewport[2] == view.size[0] && viewport[3] == view.size[1],
+        HiZError::InvalidSource("viewport must match Hi-Z view size"),
+    )?;
+    ensure(
+        depth.format() == wgpu::TextureFormat::Depth32Float,
+        HiZError::InvalidSource("source must be Depth32Float"),
+    )?;
+    ensure(
+        depth.dimension() == wgpu::TextureDimension::D2
+            && depth.sample_count() == 1
+            && depth.size().depth_or_array_layers == 1,
+        HiZError::InvalidSource("source must be single-layer, single-sample 2D"),
+    )?;
+    ensure(
+        depth.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING),
+        HiZError::InvalidSource("source depth needs TEXTURE_BINDING usage"),
+    )?;
+    let end_x = viewport[0].checked_add(viewport[2]);
+    let end_y = viewport[1].checked_add(viewport[3]);
+    ensure(
+        end_x.is_some_and(|x| x <= depth.width()) && end_y.is_some_and(|y| y <= depth.height()),
+        HiZError::InvalidSource("viewport exceeds source depth"),
+    )?;
+    ensure(
+        queries <= view.capacity as usize,
+        HiZError::TooManyQueries {
+            count: queries,
+            capacity: view.capacity,
+        },
+    )
+}
+
+impl HiZKernel {
+    /// Creates the compute pipelines on `gpu`'s device.
+    ///
+    /// # Errors
+    ///
+    /// [`HiZError::Unsupported`] when the adapter lacks `R32Float` storage and
+    /// sampled usage, or the device lacks the workgroup sizes or bindings the
+    /// kernels need. Nothing is created on the device then.
+    pub fn new(gpu: &GpuContext) -> Result<Self> {
+        check_device(gpu)?;
         let depth = texture_entry(0, wgpu::TextureSampleType::Depth);
         let float = texture_entry(0, wgpu::TextureSampleType::Float { filterable: false });
         let storage = storage_texture_entry();
@@ -250,6 +364,15 @@ impl HiZKernel {
         })
     }
 
+    /// Allocates the pyramid of one `size` view answering up to `capacity`
+    /// queries per encode.
+    ///
+    /// # Errors
+    ///
+    /// [`HiZError::InvalidSize`], [`HiZError::PyramidTooLarge`] or
+    /// [`HiZError::CapacityTooLarge`] for sizes and capacities outside the
+    /// crate limits, and [`HiZError::DeviceLimit`] when the view or its query
+    /// buffers exceed a limit of this device.
     pub fn create_view(&self, gpu: &GpuContext, size: [u32; 2], capacity: u32) -> Result<HiZView> {
         HiZView::new(gpu, size, capacity)
     }
@@ -258,6 +381,13 @@ impl HiZKernel {
     /// buffer. Submit this encoder after all depth writes for this view.
     /// The source must be a single-sample Depth32Float 2D texture with
     /// TEXTURE_BINDING usage. The viewport is [x, y, width, height] within it.
+    ///
+    /// # Errors
+    ///
+    /// [`HiZError::InvalidSource`] when the viewport size differs from the
+    /// view or exceeds the source, or the source breaks the texture contract
+    /// above; [`HiZError::TooManyQueries`] when `queries` exceeds the view
+    /// capacity. Nothing is encoded then.
     pub fn encode(
         &self,
         gpu: &GpuContext,
@@ -267,35 +397,33 @@ impl HiZKernel {
         viewport: [u32; 4],
         queries: &[VisibilityQuery],
     ) -> Result<VisibilityOutput> {
-        ensure!(
-            viewport[2] == view.size[0] && viewport[3] == view.size[1],
-            "viewport must match Hi-Z view size"
-        );
-        ensure!(
-            depth.format() == wgpu::TextureFormat::Depth32Float,
-            "source must be Depth32Float"
-        );
-        ensure!(
-            depth.dimension() == wgpu::TextureDimension::D2
-                && depth.sample_count() == 1
-                && depth.size().depth_or_array_layers == 1,
-            "source must be single-layer, single-sample 2D"
-        );
-        ensure!(
-            depth.usage().contains(wgpu::TextureUsages::TEXTURE_BINDING),
-            "source depth needs TEXTURE_BINDING usage"
-        );
-        let end_x = viewport[0].checked_add(viewport[2]);
-        let end_y = viewport[1].checked_add(viewport[3]);
-        ensure!(
-            end_x.is_some_and(|x| x <= depth.width()) && end_y.is_some_and(|y| y <= depth.height()),
-            "viewport exceeds source depth"
-        );
-        ensure!(
-            queries.len() <= view.capacity as usize,
-            "query count exceeds view capacity"
-        );
+        check_source(view, depth, viewport, queries.len())?;
+        self.encode_pyramid(gpu, encoder, view, depth, viewport);
+        let bytes = (queries.len() as u64).max(1) * 4;
+        let output = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hiz visibility"),
+            size: bytes,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        if !queries.is_empty() {
+            self.encode_queries(gpu, encoder, view, queries, &output);
+        }
+        Ok(VisibilityOutput {
+            buffer: output,
+            count: queries.len() as u32,
+        })
+    }
 
+    /// Writes mip 0 from the source viewport, then reduces every later mip.
+    fn encode_pyramid(
+        &self,
+        gpu: &GpuContext,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &HiZView,
+        depth: &wgpu::Texture,
+        viewport: [u32; 4],
+    ) {
         let source = depth.create_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2),
             ..Default::default()
@@ -359,57 +487,54 @@ impl HiZKernel {
             pass.set_bind_group(0, &bind, &[]);
             pass.dispatch_workgroups(dst[0].div_ceil(WORKGROUP), dst[1].div_ceil(WORKGROUP), 1);
         }
+    }
 
-        let bytes = (queries.len() as u64).max(1) * 4;
-        let output = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("hiz visibility"),
-            size: bytes,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        if !queries.is_empty() {
-            let input = gpu
-                .device
-                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("hiz queries"),
-                    contents: bytemuck::cast_slice(queries),
-                    usage: wgpu::BufferUsages::STORAGE,
-                });
-            let params = gpu
-                .device
-                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("hiz query params"),
-                    contents: bytemuck::bytes_of(&Params([
-                        view.size[0],
-                        view.size[1],
-                        queries.len() as u32,
-                        view.mips.len() as u32,
-                    ])),
-                    usage: wgpu::BufferUsages::UNIFORM,
-                });
-            let bind = group(
-                &gpu.device,
-                "hiz query",
-                &self.query_layout,
-                &[
-                    wgpu::BindingResource::TextureView(&view.all),
-                    input.as_entire_binding(),
-                    output.as_entire_binding(),
-                    params.as_entire_binding(),
-                ],
-            );
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("hiz query"),
-                timestamp_writes: None,
+    /// Answers a non-empty query batch against the finished pyramid.
+    fn encode_queries(
+        &self,
+        gpu: &GpuContext,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &HiZView,
+        queries: &[VisibilityQuery],
+        output: &wgpu::Buffer,
+    ) {
+        let input = gpu
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("hiz queries"),
+                contents: bytemuck::cast_slice(queries),
+                usage: wgpu::BufferUsages::STORAGE,
             });
-            pass.set_pipeline(&self.query);
-            pass.set_bind_group(0, &bind, &[]);
-            pass.dispatch_workgroups((queries.len() as u32).div_ceil(QUERY_WORKGROUP), 1, 1);
-        }
-        Ok(VisibilityOutput {
-            buffer: output,
-            count: queries.len() as u32,
-        })
+        let params = gpu
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("hiz query params"),
+                contents: bytemuck::bytes_of(&Params([
+                    view.size[0],
+                    view.size[1],
+                    queries.len() as u32,
+                    view.mips.len() as u32,
+                ])),
+                usage: wgpu::BufferUsages::UNIFORM,
+            });
+        let bind = group(
+            &gpu.device,
+            "hiz query",
+            &self.query_layout,
+            &[
+                wgpu::BindingResource::TextureView(&view.all),
+                input.as_entire_binding(),
+                output.as_entire_binding(),
+                params.as_entire_binding(),
+            ],
+        );
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("hiz query"),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.query);
+        pass.set_bind_group(0, &bind, &[]);
+        pass.dispatch_workgroups((queries.len() as u32).div_ceil(QUERY_WORKGROUP), 1, 1);
     }
 }
 
@@ -424,41 +549,51 @@ pub struct HiZView {
     capacity: u32,
 }
 
+/// Checks a view's size and capacity against this device's limits.
+fn check_view_limits(
+    gpu: &GpuContext,
+    size: [u32; 2],
+    dimensions: &[[u32; 2]],
+    capacity: u32,
+) -> Result<()> {
+    let limits = gpu.device.limits();
+    ensure(
+        size[0] <= limits.max_texture_dimension_2d && size[1] <= limits.max_texture_dimension_2d,
+        HiZError::DeviceLimit("view exceeds device 2D texture limit"),
+    )?;
+    ensure(
+        dimensions.iter().all(|d| {
+            d[0].div_ceil(WORKGROUP) <= limits.max_compute_workgroups_per_dimension
+                && d[1].div_ceil(WORKGROUP) <= limits.max_compute_workgroups_per_dimension
+        }),
+        HiZError::DeviceLimit("view exceeds compute dispatch limit"),
+    )?;
+    ensure(
+        capacity.div_ceil(QUERY_WORKGROUP) <= limits.max_compute_workgroups_per_dimension,
+        HiZError::DeviceLimit("query count exceeds compute dispatch limit"),
+    )?;
+    let input_bytes = u64::from(capacity) * std::mem::size_of::<VisibilityQuery>() as u64;
+    let output_bytes = u64::from(capacity).max(1) * 4;
+    ensure(
+        input_bytes <= limits.max_buffer_size
+            && input_bytes <= limits.max_storage_buffer_binding_size,
+        HiZError::DeviceLimit("query input exceeds device storage buffer limit"),
+    )?;
+    ensure(
+        output_bytes <= limits.max_buffer_size
+            && output_bytes <= limits.max_storage_buffer_binding_size,
+        HiZError::DeviceLimit("query output exceeds device storage buffer limit"),
+    )
+}
+
 impl HiZView {
     fn new(gpu: &GpuContext, size: [u32; 2], capacity: u32) -> Result<Self> {
         let dimensions = mip_dimensions(size)?;
-        ensure!(
+        ensure(
             capacity <= MAX_QUERIES,
-            "query capacity exceeds {MAX_QUERIES}"
-        );
-        let limits = gpu.device.limits();
-        ensure!(
-            size[0] <= limits.max_texture_dimension_2d
-                && size[1] <= limits.max_texture_dimension_2d,
-            "view exceeds device 2D texture limit"
-        );
-        ensure!(
-            dimensions.iter().all(|d| d[0].div_ceil(WORKGROUP)
-                <= limits.max_compute_workgroups_per_dimension
-                && d[1].div_ceil(WORKGROUP) <= limits.max_compute_workgroups_per_dimension),
-            "view exceeds compute dispatch limit"
-        );
-        ensure!(
-            capacity.div_ceil(QUERY_WORKGROUP) <= limits.max_compute_workgroups_per_dimension,
-            "query count exceeds compute dispatch limit"
-        );
-        let input_bytes = u64::from(capacity) * std::mem::size_of::<VisibilityQuery>() as u64;
-        let output_bytes = u64::from(capacity).max(1) * 4;
-        ensure!(
-            input_bytes <= limits.max_buffer_size
-                && input_bytes <= limits.max_storage_buffer_binding_size,
-            "query input exceeds device storage buffer limit"
-        );
-        ensure!(
-            output_bytes <= limits.max_buffer_size
-                && output_bytes <= limits.max_storage_buffer_binding_size,
-            "query output exceeds device storage buffer limit"
-        );
+            HiZError::CapacityTooLarge(capacity),
+        )?;
+        check_view_limits(gpu, size, &dimensions, capacity)?;
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("hiz pyramid"),
             size: wgpu::Extent3d {
@@ -496,6 +631,12 @@ impl HiZView {
         })
     }
 
+    /// Reallocates the pyramid for `size`, keeping the capacity. Does nothing
+    /// when the size is unchanged.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`HiZKernel::create_view`]; the view is unchanged then.
     pub fn resize(&mut self, gpu: &GpuContext, size: [u32; 2]) -> Result<()> {
         if self.size != size {
             *self = Self::new(gpu, size, self.capacity)?;
@@ -503,37 +644,56 @@ impl HiZView {
         Ok(())
     }
 
+    /// Viewport size of the pyramid's base mip.
+    #[must_use]
     pub fn size(&self) -> [u32; 2] {
         self.size
     }
+
+    /// Most queries one encode may answer.
+    #[must_use]
     pub fn capacity(&self) -> u32 {
         self.capacity
     }
+
+    /// Dimensions of every mip, base first.
+    #[must_use]
     pub fn mip_dimensions(&self) -> &[[u32; 2]] {
         &self.dimensions
     }
+
+    /// The `R32Float` pyramid texture, for readback or later GPU work.
+    #[must_use]
     pub fn texture(&self) -> &wgpu::Texture {
         &self.texture
     }
 }
 
 /// Standard wgpu mip dimensions, with checked memory accounting.
+///
+/// ```
+/// let mips = engine_render_hiz::mip_dimensions([5, 3])?;
+/// assert_eq!(mips, [[5, 3], [2, 1], [1, 1]]);
+/// # Ok::<(), engine_render_hiz::HiZError>(())
+/// ```
+///
+/// # Errors
+///
+/// [`HiZError::InvalidSize`] when an edge is zero or above [`MAX_EDGE`], and
+/// [`HiZError::PyramidTooLarge`] when the mips exceed [`MAX_PYRAMID_BYTES`].
 pub fn mip_dimensions(size: [u32; 2]) -> Result<Vec<[u32; 2]>> {
-    ensure!(
+    ensure(
         size[0] > 0 && size[1] > 0 && size[0] <= MAX_EDGE && size[1] <= MAX_EDGE,
-        "view size must be 1..={MAX_EDGE} on each axis"
-    );
+        HiZError::InvalidSize(size),
+    )?;
     let mut dimensions = Vec::new();
     let mut current = size;
     let mut bytes = 0u64;
     loop {
         bytes = bytes
             .checked_add(u64::from(current[0]) * u64::from(current[1]) * 4)
-            .ok_or_else(|| anyhow::anyhow!("pyramid byte count overflow"))?;
-        ensure!(
-            bytes <= MAX_PYRAMID_BYTES,
-            "pyramid exceeds {MAX_PYRAMID_BYTES} bytes"
-        );
+            .ok_or(HiZError::PyramidTooLarge)?;
+        ensure(bytes <= MAX_PYRAMID_BYTES, HiZError::PyramidTooLarge)?;
         dimensions.push(current);
         if current == [1, 1] {
             break;
@@ -541,180 +701,4 @@ pub fn mip_dimensions(size: [u32; 2]) -> Result<Vec<[u32; 2]>> {
         current = [(current[0] / 2).max(1), (current[1] / 2).max(1)];
     }
     Ok(dimensions)
-}
-
-/// CPU reference used for exact footprint and visibility tests.
-pub fn reference_pyramid(size: [u32; 2], depth: &[f32]) -> Result<Vec<Vec<f32>>> {
-    let dimensions = mip_dimensions(size)?;
-    ensure!(
-        depth.len() == size[0] as usize * size[1] as usize,
-        "depth length differs from size"
-    );
-    let mut levels: Vec<Vec<f32>> = Vec::with_capacity(dimensions.len());
-    levels.push(
-        depth
-            .iter()
-            .map(|&d| if (0.0..=1.0).contains(&d) { d } else { 1.0 })
-            .collect(),
-    );
-    for pair in dimensions.windows(2) {
-        let src = pair[0];
-        let dst = pair[1];
-        let previous = levels
-            .last()
-            .ok_or_else(|| anyhow::anyhow!("missing base mip"))?;
-        let mut next = vec![0.0f32; dst[0] as usize * dst[1] as usize];
-        for y in 0..dst[1] {
-            for x in 0..dst[0] {
-                let x0 = x * src[0] / dst[0];
-                let x1 = (x + 1) * src[0] / dst[0];
-                let y0 = y * src[1] / dst[1];
-                let y1 = (y + 1) * src[1] / dst[1];
-                let mut greatest = 0.0f32;
-                for sy in y0..y1 {
-                    for sx in x0..x1 {
-                        greatest = greatest.max(previous[(sy * src[0] + sx) as usize]);
-                    }
-                }
-                next[(y * dst[0] + x) as usize] = greatest;
-            }
-        }
-        levels.push(next);
-    }
-    Ok(levels)
-}
-
-/// CPU query reference. 1 means visible, 0 means safely occluded.
-pub fn reference_visibility(
-    size: [u32; 2],
-    levels: &[Vec<f32>],
-    query: VisibilityQuery,
-) -> Result<u32> {
-    let dimensions = mip_dimensions(size)?;
-    ensure!(
-        levels.len() == dimensions.len(),
-        "level count differs from dimensions"
-    );
-    let [rx0, ry0, rx1, ry1] = query.rect;
-    if query.uncertain != 0
-        || !(0.0..=1.0).contains(&query.nearest_depth)
-        || rx0 < 0
-        || ry0 < 0
-        || rx0 >= rx1
-        || ry0 >= ry1
-        || rx1 as u32 > size[0]
-        || ry1 as u32 > size[1]
-    {
-        return Ok(1);
-    }
-    let [mut x0, mut y0, mut x1, mut y1] = [rx0 as u32, ry0 as u32, rx1 as u32, ry1 as u32];
-    let mut level = 0usize;
-    while (x1 - x0 > 4 || y1 - y0 > 4) && level + 1 < dimensions.len() {
-        let src = dimensions[level];
-        let dst = dimensions[level + 1];
-        x0 = ((x0 + 1) * dst[0]).div_ceil(src[0]) - 1;
-        y0 = ((y0 + 1) * dst[1]).div_ceil(src[1]) - 1;
-        x1 = (x1 * dst[0]).div_ceil(src[0]);
-        y1 = (y1 * dst[1]).div_ceil(src[1]);
-        level += 1;
-    }
-    let width = dimensions[level][0];
-    let mut greatest = 0.0f32;
-    for y in y0..y1 {
-        for x in x0..x1 {
-            greatest = greatest.max(levels[level][(y * width + x) as usize]);
-        }
-    }
-    Ok(u32::from(query.nearest_depth <= greatest))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn odd_mips_cover_every_edge_and_match_reference() {
-        for size in [[3, 5], [9, 7], [1, 17], [17, 1]] {
-            let mut depth = vec![0.0; size[0] as usize * size[1] as usize];
-            *depth.last_mut().unwrap() = 0.93;
-            let levels = reference_pyramid(size, &depth).unwrap();
-            assert_eq!(*levels.last().unwrap(), vec![0.93]);
-            assert_eq!(levels.len(), mip_dimensions(size).unwrap().len());
-        }
-    }
-
-    #[test]
-    fn invalid_depth_and_uncertain_queries_remain_visible() {
-        let levels = reference_pyramid([3, 5], &[f32::NAN; 15]).unwrap();
-        assert!(levels.iter().all(|l| l.iter().all(|&x| x == 1.0)));
-        for query in [
-            VisibilityQuery::new([0, 0, 3, 5], 0.9, false),
-            VisibilityQuery::new([0, 0, 3, 5], 0.9, true),
-            VisibilityQuery::new([0, 0, 4, 5], 0.9, false),
-            VisibilityQuery::new([1, 1, 1, 2], 0.9, false),
-            VisibilityQuery::new([-1, 0, 1, 2], 0.9, false),
-            VisibilityQuery::new([0, 0, 3, 5], f32::NAN, false),
-        ] {
-            assert_eq!(reference_visibility([3, 5], &levels, query).unwrap(), 1);
-        }
-    }
-
-    #[test]
-    fn query_never_culls_a_directly_visible_depth_sample() {
-        for size in [[3, 5], [9, 7], [1, 17], [17, 1]] {
-            for variant in 0..3 {
-                let mut depth: Vec<f32> = (0..size[0] * size[1])
-                    .map(|i| match variant {
-                        0 => 0.2,
-                        1 => (i * 37 % 97) as f32 / 100.0,
-                        _ => 0.1,
-                    })
-                    .collect();
-                if variant == 2 {
-                    *depth.last_mut().unwrap() = 0.8;
-                }
-                let levels = reference_pyramid(size, &depth).unwrap();
-                for y0 in 0..size[1] {
-                    for x0 in 0..size[0] {
-                        for y1 in y0 + 1..=size[1] {
-                            for x1 in x0 + 1..=size[0] {
-                                // This reads the original base depth directly,
-                                // independent of the mip/query footprint mapping.
-                                let mut exact_max = 0.0f32;
-                                for y in y0..y1 {
-                                    for x in x0..x1 {
-                                        exact_max =
-                                            exact_max.max(depth[(y * size[0] + x) as usize]);
-                                    }
-                                }
-                                for nearest in [0.0, 0.2, 0.5, exact_max, 1.0] {
-                                    let query = VisibilityQuery::new(
-                                        [x0 as i32, y0 as i32, x1 as i32, y1 as i32],
-                                        nearest,
-                                        false,
-                                    );
-                                    if nearest <= exact_max {
-                                        assert_eq!(
-                                            reference_visibility(size, &levels, query).unwrap(),
-                                            1,
-                                            "size={size:?} variant={variant} rect={:?} nearest={nearest} exact_max={exact_max}",
-                                            query.rect
-                                        );
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn allocation_limits_reject_invalid_extents() {
-        assert!(mip_dimensions([0, 1]).is_err());
-        assert!(mip_dimensions([MAX_EDGE + 1, 1]).is_err());
-        assert!(mip_dimensions([MAX_EDGE, MAX_EDGE]).is_ok());
-        assert!(reference_pyramid([3, 5], &[0.0; 14]).is_err());
-    }
 }

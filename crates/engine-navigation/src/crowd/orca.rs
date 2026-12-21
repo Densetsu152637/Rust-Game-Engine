@@ -9,17 +9,33 @@ pub(super) struct Line {
     pub direction: Vec2,
 }
 
+/// The inputs of one ORCA constraint.
+pub(super) struct PairConstraint {
+    /// Points from me to the other.
+    pub relative_position: Vec2,
+    /// `v_me - v_other`.
+    pub relative_velocity: Vec2,
+    /// My current velocity.
+    pub velocity: Vec2,
+    pub combined_radius: f32,
+    pub inv_horizon: f32,
+    pub inv_dt: f32,
+    /// Share of the avoidance I take on (1 for a static point).
+    pub responsibility: f32,
+}
+
 /// ORCA constraint of `me` against a neighbour (or a static point when `responsibility == 1`).
-/// `relative_position` points from me to the other; `relative_velocity = v_me - v_other`.
-pub(super) fn pair_line(
-    relative_position: Vec2,
-    relative_velocity: Vec2,
-    velocity: Vec2,
-    combined_radius: f32,
-    inv_horizon: f32,
-    inv_dt: f32,
-    responsibility: f32,
-) -> Line {
+pub(super) fn pair_line(c: &PairConstraint) -> Line {
+    let &PairConstraint {
+        relative_position,
+        relative_velocity,
+        velocity,
+        combined_radius,
+        inv_horizon,
+        inv_dt,
+        responsibility,
+    } = c;
+
     let dist_sq = relative_position.length_squared();
     let radius_sq = combined_radius * combined_radius;
     let direction;

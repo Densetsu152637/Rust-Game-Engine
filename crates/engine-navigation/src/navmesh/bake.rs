@@ -40,12 +40,12 @@ fn covered(square: &[DVec2; 4], floors: &[&Fragment], work: &mut usize) -> Resul
                 spend(work, inside.len())?;
                 ensure!(
                     next.len() < MAX_REMAINDERS && inside.len() <= MAX_VERTICES,
-                    "navigation coverage fragment capacity exceeded"
+                    Error::LimitExceeded("navigation coverage fragment capacity exceeded")
                 );
                 let outside = clip(&inside, b, a);
                 ensure!(
                     outside.len() <= MAX_VERTICES,
-                    "navigation coverage vertex capacity exceeded"
+                    Error::LimitExceeded("navigation coverage vertex capacity exceeded")
                 );
                 if area(&outside) > 0. {
                     next.push(outside);
@@ -91,7 +91,10 @@ fn intersection(mut polygon: Vec<DVec2>, boundary: &[DVec2]) -> Vec<DVec2> {
 }
 fn spend(work: &mut usize, amount: usize) -> Result<()> {
     *work += amount;
-    ensure!(*work <= MAX_WORK, "navigation bake work budget exceeded");
+    ensure!(
+        *work <= MAX_WORK,
+        Error::LimitExceeded("navigation bake work budget exceeded")
+    );
     Ok(())
 }
 fn same_plane(a: [f32; 3], b: [f32; 3], corners: &[Vec2]) -> bool {
@@ -111,6 +114,13 @@ fn corners(cell: [i32; 2], size: f32) -> [Vec2; 4] {
 /// Bake explicit triangle floors into a conservative layered polygon mesh.
 /// At most 65,536 XZ cells/polygons, eight planar layers per cell, and four
 /// million raster/clearance operations are accepted. Incomplete cells are holes.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] when the geometry is empty, a setting, vertex, obstacle or triangle
+/// index is invalid, a triangle is degenerate, or floor triangles overlap within one layer;
+/// [`Error::LimitExceeded`] when the geometry, raster, layer, fragment or polygon
+/// capacity or the work budget is exceeded.
 pub fn bake(input: &BakeInput) -> Result<NavMesh> {
     validate_input(input)?;
     let settings = &input.settings;
@@ -130,7 +140,10 @@ pub fn bake(input: &BakeInput) -> Result<NavMesh> {
             {
                 group.push(fragment);
             } else {
-                ensure!(groups.len() < 8, "navigation layer capacity exceeded");
+                ensure!(
+                    groups.len() < 8,
+                    Error::LimitExceeded("navigation layer capacity exceeded")
+                );
                 groups.push(vec![fragment]);
             }
         }
@@ -141,7 +154,7 @@ pub fn bake(input: &BakeInput) -> Result<NavMesh> {
                     spend(&mut work, 1)?;
                     ensure!(
                         area(&intersection(a.polygon.clone(), &b.polygon)) <= cell_area * 1e-12,
-                        "overlapping navigation floor triangles"
+                        Error::Invalid("overlapping navigation floor triangles")
                     );
                 }
             }
@@ -149,66 +162,12 @@ pub fn bake(input: &BakeInput) -> Result<NavMesh> {
                 continue;
             }
             let plane = group[0].plane;
-            let low = square
-                .iter()
-                .map(|p| height(plane, *p))
-                .fold(f32::INFINITY, f32::min);
-            let high = square
-                .iter()
-                .map(|p| height(plane, *p))
-                .fold(f32::NEG_INFINITY, f32::max);
-            let mut blocked = false;
-            let mut ceiling = f64::INFINITY;
-            for other in fragments {
-                spend(&mut work, 1)?;
-                if same_plane(plane, other.plane, &square) {
-                    continue;
-                }
-                // A partial upper surface is also a ceiling, not only a complete layer.
-                for p in &other.polygon {
-                    let delta = height64(other.plane, *p) - height64(plane, *p);
-                    if delta > 0.0001 {
-                        ceiling = ceiling.min(height64(other.plane, *p));
-                    }
-                    if delta > 0.0001 && delta < f64::from(settings.agent_height) {
-                        blocked = true;
-                    }
-                }
-                // Crossing planes are unsuitable as overlapping floors in one cell.
-                let min = other
-                    .polygon
-                    .iter()
-                    .map(|p| height64(other.plane, *p) - height64(plane, *p))
-                    .fold(f64::INFINITY, f64::min);
-                let max = other
-                    .polygon
-                    .iter()
-                    .map(|p| height64(other.plane, *p) - height64(plane, *p))
-                    .fold(f64::NEG_INFINITY, f64::max);
-                if min <= 0.0001 && max > 0.0001 {
-                    blocked = true;
-                }
-            }
-            for obstacle in &input.obstacles {
-                spend(&mut work, 1)?;
-                if obstacle.min[0] < square[2].x
-                    && obstacle.max[0] > square[0].x
-                    && obstacle.min[2] < square[2].y
-                    && obstacle.max[2] > square[0].y
-                    && obstacle.max[1] > low
-                {
-                    ceiling = ceiling.min(f64::from(obstacle.min[1]));
-                    if obstacle.min[1] < high + settings.agent_height {
-                        blocked = true;
-                    }
-                }
-            }
-            if blocked {
+            let Some(ceiling) = clearance(plane, &square, fragments, input, &mut work)? else {
                 continue;
-            }
+            };
             ensure!(
                 polygons.len() < MAX_POLYGONS,
-                "navigation polygon capacity exceeded"
+                Error::LimitExceeded("navigation polygon capacity exceeded")
             );
             cells.entry(*cell).or_default().push(polygons.len());
             polygons.push(Polygon {
@@ -227,6 +186,73 @@ pub fn bake(input: &BakeInput) -> Result<NavMesh> {
     })
 }
 
+/// The lowest overhead surface over a floor of `plane` in the cell `square`, or `None`
+/// when another surface or an obstacle leaves less than the agent height above it.
+fn clearance(
+    plane: [f32; 3],
+    square: &[Vec2; 4],
+    fragments: &[Fragment],
+    input: &BakeInput,
+    work: &mut usize,
+) -> Result<Option<f64>> {
+    let settings = &input.settings;
+    let low = square
+        .iter()
+        .map(|p| height(plane, *p))
+        .fold(f32::INFINITY, f32::min);
+    let high = square
+        .iter()
+        .map(|p| height(plane, *p))
+        .fold(f32::NEG_INFINITY, f32::max);
+    let mut blocked = false;
+    let mut ceiling = f64::INFINITY;
+    for other in fragments {
+        spend(work, 1)?;
+        if same_plane(plane, other.plane, square) {
+            continue;
+        }
+        // A partial upper surface is also a ceiling, not only a complete layer.
+        for p in &other.polygon {
+            let delta = height64(other.plane, *p) - height64(plane, *p);
+            if delta > 0.0001 {
+                ceiling = ceiling.min(height64(other.plane, *p));
+            }
+            if delta > 0.0001 && delta < f64::from(settings.agent_height) {
+                blocked = true;
+            }
+        }
+        // Crossing planes are unsuitable as overlapping floors in one cell.
+        let min = other
+            .polygon
+            .iter()
+            .map(|p| height64(other.plane, *p) - height64(plane, *p))
+            .fold(f64::INFINITY, f64::min);
+        let max = other
+            .polygon
+            .iter()
+            .map(|p| height64(other.plane, *p) - height64(plane, *p))
+            .fold(f64::NEG_INFINITY, f64::max);
+        if min <= 0.0001 && max > 0.0001 {
+            blocked = true;
+        }
+    }
+    for obstacle in &input.obstacles {
+        spend(work, 1)?;
+        if obstacle.min[0] < square[2].x
+            && obstacle.max[0] > square[0].x
+            && obstacle.min[2] < square[2].y
+            && obstacle.max[2] > square[0].y
+            && obstacle.max[1] > low
+        {
+            ceiling = ceiling.min(f64::from(obstacle.min[1]));
+            if obstacle.min[1] < high + settings.agent_height {
+                blocked = true;
+            }
+        }
+    }
+    Ok((!blocked).then_some(ceiling))
+}
+
 fn validate_input(input: &BakeInput) -> Result<()> {
     let settings = &input.settings;
     ensure!(
@@ -240,26 +266,28 @@ fn validate_input(input: &BakeInput) -> Result<()> {
             && (0.0..=80.).contains(&settings.max_slope_degrees)
             && settings.max_step.is_finite()
             && (0.0..=100.).contains(&settings.max_step),
-        "invalid navigation bake settings"
+        Error::Invalid("invalid navigation bake settings")
     );
     ensure!(
-        !input.vertices.is_empty()
-            && input.vertices.len() <= 65_536
-            && !input.triangles.is_empty()
+        !input.vertices.is_empty() && !input.triangles.is_empty(),
+        Error::Invalid("navigation geometry is empty")
+    );
+    ensure!(
+        input.vertices.len() <= 65_536
             && input.triangles.len() <= 32_768
             && input.obstacles.len() <= 4096,
-        "navigation geometry capacity exceeded"
+        Error::LimitExceeded("navigation geometry capacity exceeded")
     );
     ensure!(
         input.vertices.iter().all(|p| valid_point(*p)),
-        "invalid navigation vertex"
+        Error::Invalid("invalid navigation vertex")
     );
     for obstacle in &input.obstacles {
         ensure!(
             valid_point(obstacle.min)
                 && valid_point(obstacle.max)
                 && obstacle.min.iter().zip(obstacle.max).all(|(a, b)| *a < b),
-            "invalid navigation obstacle"
+            Error::Invalid("invalid navigation obstacle")
         );
     }
     Ok(())
@@ -275,7 +303,10 @@ fn erode(
     // radius neighborhood must have a compatible floor. This deliberately rounds
     // radius up to a cell and can remove narrow traversable passages.
     let radius = (settings.agent_radius / settings.cell_size).ceil() as i32;
-    ensure!(radius <= 128, "navigation radius/cell ratio exceeds limit");
+    ensure!(
+        radius <= 128,
+        Error::LimitExceeded("navigation radius/cell ratio exceeds limit")
+    );
     let mut keep = vec![true; polygons.len()];
     for (index, polygon) in polygons.iter().enumerate() {
         let top = corners(polygon.cell, settings.cell_size)
@@ -366,13 +397,13 @@ fn rasterize(input: &BakeInput, work: &mut usize) -> Result<BTreeMap<[i32; 2], V
             triangle
                 .iter()
                 .all(|i| (*i as usize) < input.vertices.len()),
-            "invalid navigation triangle index"
+            Error::Invalid("invalid navigation triangle index")
         );
         let vertices = triangle.map(|i| Vec3::from(input.vertices[i as usize]));
         let normal = (vertices[1] - vertices[0]).cross(vertices[2] - vertices[0]);
         ensure!(
             normal.length_squared() > 1e-12,
-            "degenerate navigation triangle"
+            Error::Invalid("degenerate navigation triangle")
         );
         // Vertical triangles have no walkable footprint; walls belong in obstacles.
         if normal.y.abs() <= 1e-8 {
@@ -407,7 +438,7 @@ fn rasterize(input: &BakeInput, work: &mut usize) -> Result<BTreeMap<[i32; 2], V
         let z1 = max.y.ceil() as i32;
         ensure!(
             i64::from(x1 - x0) * i64::from(z1 - z0) <= MAX_POLYGONS as i64,
-            "navigation raster bounds exceeded"
+            Error::LimitExceeded("navigation raster bounds exceeded")
         );
         for z in z0..z1 {
             for x in x0..x1 {
@@ -420,17 +451,17 @@ fn rasterize(input: &BakeInput, work: &mut usize) -> Result<BTreeMap<[i32; 2], V
                 }
                 ensure!(
                     cells.len() < MAX_POLYGONS || cells.contains_key(&cell),
-                    "navigation raster cell capacity exceeded"
+                    Error::LimitExceeded("navigation raster cell capacity exceeded")
                 );
                 let fragments = cells.entry(cell).or_default();
                 fragment_count += 1;
                 ensure!(
                     fragment_count <= 262_144,
-                    "navigation fragment storage capacity exceeded"
+                    Error::LimitExceeded("navigation fragment storage capacity exceeded")
                 );
                 ensure!(
                     fragments.len() < 128,
-                    "navigation cell fragment capacity exceeded"
+                    Error::LimitExceeded("navigation cell fragment capacity exceeded")
                 );
                 fragments.push(Fragment {
                     polygon,

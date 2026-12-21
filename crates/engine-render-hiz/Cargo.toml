@@ -8,7 +8,7 @@ publish.workspace = true
 description = "Conservative native depth pyramid and bounded GPU visibility queries."
 
 [dependencies]
-anyhow.workspace = true
+thiserror.workspace = true
 bytemuck.workspace = true
 engine-render-wgpu.workspace = true
 wgpu = { workspace = true, features = ["std", "parking_lot", "dx12", "metal", "vulkan", "gles", "wgsl"] }

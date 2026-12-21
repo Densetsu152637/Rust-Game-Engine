@@ -81,3 +81,27 @@ fn follower_consumes_distance_across_multiple_segments_without_overshoot() {
     assert!(agent.advance(-1., 2.).is_err());
     assert!(agent.set_path(vec![Vec3::NAN]).is_err());
 }
+
+#[test]
+fn errors_are_typed_and_keep_their_messages() {
+    let error = Grid::new(0, 1, vec![], false).unwrap_err();
+    assert_eq!(error, Error::Invalid("invalid grid dimensions"));
+    assert_eq!(error.to_string(), "invalid grid dimensions");
+    assert_eq!(
+        Graph::new(vec![]).unwrap_err(),
+        Error::Invalid("graph is empty")
+    );
+    let mut crowd = Crowd::new(CrowdSettings {
+        max_agents: 1,
+        ..Default::default()
+    })
+    .unwrap();
+    assert_eq!(
+        crowd.clear_goal(7).unwrap_err(),
+        Error::NotFound("unknown crowd agent")
+    );
+    crowd.add_agent(AgentDesc::default()).unwrap();
+    let error = crowd.add_agent(AgentDesc::default()).unwrap_err();
+    assert_eq!(error, Error::LimitExceeded("crowd agent limit reached"));
+    assert_eq!(error.to_string(), "crowd agent limit reached");
+}

@@ -1,5 +1,5 @@
 use super::{BlendSpace1D, BlendSpace2D, RetargetClip};
-use engine_graph::{GraphDiagnostic, GraphDocument, PortType, Strictness};
+use engine_graph::{GraphDiagnostic, GraphDocument, GraphNode, PortType, Strictness};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -125,6 +125,13 @@ pub struct Graph {
     clips: BTreeSet<String>,
 }
 impl Graph {
+    /// Validates `document` against the `animation` kind and compiles it.
+    ///
+    /// # Errors
+    ///
+    /// Every structural diagnostic of [`engine_graph::validate`], or else the first
+    /// semantic one (code `animation.graph.invalid`), such as a bad blend space, IK chain,
+    /// state machine, retarget map or pose cycle.
     pub fn compile(document: &GraphDocument) -> Result<Self, Vec<GraphDiagnostic>> {
         let mut kind = super::kind();
         kind.check = None;
@@ -134,14 +141,19 @@ impl Graph {
         }
         compile_semantics(document).map_err(|error| vec![error])
     }
+    /// Whether the graph has IK or retarget nodes and so needs a skeleton binding.
+    #[must_use]
     pub fn requires_skeleton(&self) -> bool {
         self.nodes
             .iter()
             .any(|node| matches!(node, Node::Ik { .. } | Node::RetargetClip(_)))
     }
+    /// Sorted, deduplicated clip asset IDs the graph plays.
     pub fn clip_ids(&self) -> impl Iterator<Item = &str> {
         self.clips.iter().map(String::as_str)
     }
+    /// Authored parameter defaults by variable name.
+    #[must_use]
     pub fn parameter_defaults(&self) -> &BTreeMap<String, Value> {
         &self.parameters
     }
@@ -175,6 +187,55 @@ pub(super) fn valid_parameter(default: &Value, value: &Value) -> bool {
 }
 pub(super) fn compile_semantics(document: &GraphDocument) -> Result<Graph, GraphDiagnostic> {
     let kind = super::kind();
+    let parameters = parameter_defaults(document)?;
+    let ids: BTreeMap<_, _> = document
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (n.id.as_str(), i))
+        .collect();
+    let outputs: Vec<_> = document
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.node_type == "output")
+        .map(|(i, _)| i)
+        .collect();
+    let [output] = outputs[..] else {
+        return Err(problem("/nodes", "exactly one output node is required"));
+    };
+    let mut nodes = Vec::new();
+    let mut clips = BTreeSet::new();
+    for node in &document.nodes {
+        let path = format!("/nodes/{}", node.id);
+        let definition = kind
+            .registry
+            .get(&node.node_type)
+            .ok_or_else(|| problem(&path, "unknown node type"))?;
+        let scope = Scope {
+            document,
+            node,
+            ids: &ids,
+            params: definition.effective_params(node),
+            path,
+            parameters: &parameters,
+        };
+        nodes.push(scope.compile(&mut clips)?);
+    }
+    check_rig_counts(&nodes)?;
+    let order = pose_order(&nodes, output)?;
+    Ok(Graph {
+        nodes,
+        order,
+        output,
+        parameters,
+        clips,
+    })
+}
+/// Authored variable defaults, with type defaults for variables that omit one.
+fn parameter_defaults(
+    document: &GraphDocument,
+) -> Result<BTreeMap<String, Value>, GraphDiagnostic> {
     let mut parameters = BTreeMap::new();
     for variable in &document.variables {
         let default = variable
@@ -193,264 +254,245 @@ pub(super) fn compile_semantics(document: &GraphDocument) -> Result<Graph, Graph
         }
         parameters.insert(variable.name.clone(), default);
     }
-    let ids: BTreeMap<_, _> = document
-        .nodes
-        .iter()
-        .enumerate()
-        .map(|(i, n)| (n.id.as_str(), i))
-        .collect();
-    let outputs: Vec<_> = document
-        .nodes
-        .iter()
-        .enumerate()
-        .filter(|(_, n)| n.node_type == "output")
-        .map(|(i, _)| i)
-        .collect();
-    if outputs.len() != 1 {
-        return Err(problem("/nodes", "exactly one output node is required"));
+    Ok(parameters)
+}
+/// One authored node being compiled, with its effective params and diagnostic path.
+struct Scope<'a> {
+    document: &'a GraphDocument,
+    node: &'a GraphNode,
+    ids: &'a BTreeMap<&'a str, usize>,
+    params: BTreeMap<String, Value>,
+    path: String,
+    parameters: &'a BTreeMap<String, Value>,
+}
+impl Scope<'_> {
+    fn problem(&self, message: impl Into<String>) -> GraphDiagnostic {
+        problem(&self.path, message)
     }
-    let mut nodes = Vec::new();
-    let mut clips = BTreeSet::new();
-    for node in &document.nodes {
-        let path = format!("/nodes/{}", node.id);
-        let definition = kind
-            .registry
-            .get(&node.node_type)
-            .ok_or_else(|| problem(&path, "unknown node type"))?;
-        let p = definition.effective_params(node);
-        let incoming = |port: &str| -> Vec<usize> {
-            document
-                .edges
-                .iter()
-                .filter(|e| e.to.node == node.id && e.to.port == port)
-                .map(|e| ids[e.from.node.as_str()])
-                .collect()
-        };
-        let input = |port: &str| -> Result<usize, GraphDiagnostic> {
-            let values = incoming(port);
-            if values.len() != 1 {
-                Err(problem(&path, format!("exactly one {port} input required")))
-            } else {
-                Ok(values[0])
-            }
-        };
-        let parameter = |name: &str| -> Result<String, GraphDiagnostic> {
-            let name: String = parsed(&p, name, &path)?;
-            if !parameters.get(&name).is_some_and(Value::is_number) {
-                return Err(problem(&path, "float parameter required"));
-            }
-            Ok(name)
-        };
-        nodes.push(match node.node_type.as_str() {
-            "output" => Node::Output(input("pose")?),
+    fn parsed<T: serde::de::DeserializeOwned>(&self, name: &str) -> Result<T, GraphDiagnostic> {
+        parsed(&self.params, name, &self.path)
+    }
+    fn incoming(&self, port: &str) -> Vec<usize> {
+        self.document
+            .edges
+            .iter()
+            .filter(|e| e.to.node == self.node.id && e.to.port == port)
+            .map(|e| self.ids[e.from.node.as_str()])
+            .collect()
+    }
+    fn input(&self, port: &str) -> Result<usize, GraphDiagnostic> {
+        match self.incoming(port)[..] {
+            [value] => Ok(value),
+            _ => Err(self.problem(format!("exactly one {port} input required"))),
+        }
+    }
+    /// The name of a float graph variable bound by the `name` param.
+    fn parameter(&self, name: &str) -> Result<String, GraphDiagnostic> {
+        let name: String = self.parsed(name)?;
+        if !self.parameters.get(&name).is_some_and(Value::is_number) {
+            return Err(self.problem("float parameter required"));
+        }
+        Ok(name)
+    }
+    /// The name of a vec3 graph variable bound by the `name` param.
+    fn vector(&self, name: &str) -> Result<String, GraphDiagnostic> {
+        let variable: String = self.parsed(name)?;
+        if !self.parameters.get(&variable).is_some_and(Value::is_array) {
+            return Err(self.problem("IK requires a vec3 parameter"));
+        }
+        Ok(variable)
+    }
+    fn compile(&self, clips: &mut BTreeSet<String>) -> Result<Node, GraphDiagnostic> {
+        Ok(match self.node.node_type.as_str() {
+            "output" => Node::Output(self.input("pose")?),
             "clip" => {
-                let id: String = parsed(&p, "clip", &path)?;
+                let id: String = self.parsed("clip")?;
                 if id.is_empty() || id.chars().any(char::is_control) {
-                    return Err(problem(&path, "clip asset id is empty or invalid"));
+                    return Err(self.problem("clip asset id is empty or invalid"));
                 }
                 clips.insert(id.clone());
                 Node::Clip {
                     id,
-                    speed: parsed(&p, "speed", &path)?,
-                    looping: parsed(&p, "looping", &path)?,
+                    speed: self.parsed("speed")?,
+                    looping: self.parsed("looping")?,
                 }
             }
-            "retarget_clip" => {
-                let clip: String = parsed(&p, "clip", &path)?;
-                let source_rig: String = parsed(&p, "source_rig", &path)?;
-                let target_rig: String = parsed(&p, "target_rig", &path)?;
-                if [&clip, &source_rig, &target_rig]
-                    .iter()
-                    .any(|id| id.is_empty() || id.chars().any(char::is_control))
-                {
-                    return Err(problem(
-                        &path,
-                        "retarget asset identifier is empty or invalid",
-                    ));
-                }
-                let mapping: crate::retarget::RetargetDefinition = parsed(&p, "mapping", &path)?;
-                mapping
-                    .validate()
-                    .map_err(|e| problem(&path, e.to_string()))?;
-                clips.insert(clip.clone());
-                Node::RetargetClip(RetargetClip {
-                    clip,
-                    source_rig,
-                    target_rig,
-                    mapping,
-                    speed: parsed(&p, "speed", &path)?,
-                    looping: parsed(&p, "looping", &path)?,
-                })
-            }
+            "retarget_clip" => self.retarget_clip(clips)?,
             "blend" => Node::Blend {
-                a: input("a")?,
-                b: input("b")?,
-                parameter: parameter("parameter")?,
+                a: self.input("a")?,
+                b: self.input("b")?,
+                parameter: self.parameter("parameter")?,
             },
-            "blend1d" => {
-                let positions: Vec<f32> = parsed(&p, "positions", &path)?;
-                let inputs = incoming("samples");
-                if inputs.len() != positions.len() {
-                    return Err(problem(
-                        &path,
-                        "blend1d positions and ordered sample inputs differ",
-                    ));
-                }
-                Node::One {
-                    inputs,
-                    parameter: parameter("parameter")?,
-                    space: BlendSpace1D::new(positions)
-                        .map_err(|e| problem(&path, e.to_string()))?,
-                }
-            }
-            "blend2d" => {
-                let positions: Vec<[f32; 2]> = parsed(&p, "positions", &path)?;
-                let triangles: Vec<[usize; 3]> = parsed(&p, "triangles", &path)?;
-                let inputs = incoming("samples");
-                if inputs.len() != positions.len() {
-                    return Err(problem(
-                        &path,
-                        "blend2d positions and ordered sample inputs differ",
-                    ));
-                }
-                Node::Two {
-                    inputs,
-                    x: parameter("x")?,
-                    y: parameter("y")?,
-                    space: BlendSpace2D::new(positions, triangles)
-                        .map_err(|e| problem(&path, e.to_string()))?,
-                }
-            }
-            "ik_two_bone" => {
-                let vector = |name: &str| -> Result<String, GraphDiagnostic> {
-                    let variable: String = parsed(&p, name, &path)?;
-                    if !parameters.get(&variable).is_some_and(Value::is_array) {
-                        return Err(problem(&path, "IK requires a vec3 parameter"));
-                    }
-                    Ok(variable)
-                };
-                let chain = [
-                    parsed(&p, "root", &path)?,
-                    parsed(&p, "mid", &path)?,
-                    parsed(&p, "end", &path)?,
-                ];
-                if chain.iter().collect::<BTreeSet<_>>().len() != 3 {
-                    return Err(problem(&path, "IK joint indices must be distinct"));
-                }
-                let weight = parameter("weight")?;
-                if !parameters[&weight]
-                    .as_f64()
-                    .is_some_and(|v| (0.0..=1.).contains(&v))
-                {
-                    return Err(problem(&path, "IK weight default must be in 0..1"));
-                }
-                let limits = crate::ik::BendLimits::new(
-                    parsed(&p, "min_bend", &path)?,
-                    parsed(&p, "max_bend", &path)?,
-                )
-                .map_err(|e| problem(&path, e.to_string()))?;
-                Node::Ik {
-                    input: input("input")?,
-                    chain,
-                    limits,
-                    target: vector("target")?,
-                    pole: vector("pole")?,
-                    weight,
-                }
-            }
-            "state_machine" => {
-                let states: Vec<String> = parsed(&p, "states", &path)?;
-                let inputs = incoming("states");
-                if states.len() != inputs.len()
-                    || states.is_empty()
-                    || states.len() > 64
-                    || states.iter().any(|s| !engine_graph::valid_name(s))
-                    || states.iter().collect::<BTreeSet<_>>().len() != states.len()
-                {
-                    return Err(problem(
-                        &path,
-                        "state names must be unique and match 1..64 ordered inputs",
-                    ));
-                }
-                let state_index = |name: &str| {
-                    states
-                        .iter()
-                        .position(|s| s == name)
-                        .ok_or_else(|| problem(&path, format!("unknown state {name}")))
-                };
-                let initial = state_index(&parsed::<String>(&p, "initial", &path)?)?;
-                let authored: Vec<TransitionDocument> = parsed(&p, "transitions", &path)?;
-                if authored.len() > 128 {
-                    return Err(problem(&path, "transition limit exceeded"));
-                }
-                let transitions = authored
-                    .into_iter()
-                    .map(|t| {
-                        let from = state_index(&t.from)?;
-                        let to = state_index(&t.to)?;
-                        let default = parameters
-                            .get(&t.parameter)
-                            .ok_or_else(|| problem(&path, "unknown transition parameter"))?;
-                        if from == to
-                            || default.is_array()
-                            || !valid_parameter(default, &t.value)
-                            || (default.is_boolean()
-                                && !matches!(t.op, Operator::Eq | Operator::Ne))
-                            || !t.duration.is_finite()
-                            || !(0.0..=60.).contains(&t.duration)
-                        {
-                            return Err(problem(
-                                &path,
-                                "invalid transition condition, state or duration",
-                            ));
-                        }
-                        Ok(Transition {
-                            from,
-                            to,
-                            parameter: t.parameter,
-                            op: t.op,
-                            value: t.value,
-                            duration: t.duration,
-                        })
-                    })
-                    .collect::<Result<_, _>>()?;
-                Node::Machine {
-                    inputs,
-                    initial,
-                    transitions,
-                }
-            }
-            _ => return Err(problem(&path, "unknown animation node")),
-        });
+            "blend1d" => self.blend1d()?,
+            "blend2d" => self.blend2d()?,
+            "ik_two_bone" => self.ik()?,
+            "state_machine" => self.state_machine()?,
+            _ => return Err(self.problem("unknown animation node")),
+        })
     }
-    let sources = nodes
-        .iter()
-        .filter_map(|node| {
-            if let Node::RetargetClip(spec) = node {
-                Some(spec.source_rig.as_str())
-            } else {
-                None
-            }
+    fn retarget_clip(&self, clips: &mut BTreeSet<String>) -> Result<Node, GraphDiagnostic> {
+        let clip: String = self.parsed("clip")?;
+        let source_rig: String = self.parsed("source_rig")?;
+        let target_rig: String = self.parsed("target_rig")?;
+        if [&clip, &source_rig, &target_rig]
+            .iter()
+            .any(|id| id.is_empty() || id.chars().any(char::is_control))
+        {
+            return Err(self.problem("retarget asset identifier is empty or invalid"));
+        }
+        let mapping: crate::retarget::RetargetDefinition = self.parsed("mapping")?;
+        mapping
+            .validate()
+            .map_err(|e| self.problem(e.to_string()))?;
+        clips.insert(clip.clone());
+        Ok(Node::RetargetClip(RetargetClip {
+            clip,
+            source_rig,
+            target_rig,
+            mapping,
+            speed: self.parsed("speed")?,
+            looping: self.parsed("looping")?,
+        }))
+    }
+    fn blend1d(&self) -> Result<Node, GraphDiagnostic> {
+        let positions: Vec<f32> = self.parsed("positions")?;
+        let inputs = self.incoming("samples");
+        if inputs.len() != positions.len() {
+            return Err(self.problem("blend1d positions and ordered sample inputs differ"));
+        }
+        Ok(Node::One {
+            inputs,
+            parameter: self.parameter("parameter")?,
+            space: BlendSpace1D::new(positions).map_err(|e| self.problem(e.to_string()))?,
         })
-        .collect::<BTreeSet<_>>();
-    let targets = nodes
-        .iter()
-        .filter_map(|node| {
-            if let Node::RetargetClip(spec) = node {
-                Some(spec.target_rig.as_str())
-            } else {
-                None
-            }
+    }
+    fn blend2d(&self) -> Result<Node, GraphDiagnostic> {
+        let positions: Vec<[f32; 2]> = self.parsed("positions")?;
+        let triangles: Vec<[usize; 3]> = self.parsed("triangles")?;
+        let inputs = self.incoming("samples");
+        if inputs.len() != positions.len() {
+            return Err(self.problem("blend2d positions and ordered sample inputs differ"));
+        }
+        Ok(Node::Two {
+            inputs,
+            x: self.parameter("x")?,
+            y: self.parameter("y")?,
+            space: BlendSpace2D::new(positions, triangles)
+                .map_err(|e| self.problem(e.to_string()))?,
         })
-        .collect::<BTreeSet<_>>();
+    }
+    fn ik(&self) -> Result<Node, GraphDiagnostic> {
+        let chain = [
+            self.parsed("root")?,
+            self.parsed("mid")?,
+            self.parsed("end")?,
+        ];
+        if chain.iter().collect::<BTreeSet<_>>().len() != 3 {
+            return Err(self.problem("IK joint indices must be distinct"));
+        }
+        let weight = self.parameter("weight")?;
+        if !self.parameters[&weight]
+            .as_f64()
+            .is_some_and(|v| (0.0..=1.).contains(&v))
+        {
+            return Err(self.problem("IK weight default must be in 0..1"));
+        }
+        let limits = crate::ik::BendLimits::new(self.parsed("min_bend")?, self.parsed("max_bend")?)
+            .map_err(|e| self.problem(e.to_string()))?;
+        Ok(Node::Ik {
+            input: self.input("input")?,
+            chain,
+            limits,
+            target: self.vector("target")?,
+            pole: self.vector("pole")?,
+            weight,
+        })
+    }
+    fn state_machine(&self) -> Result<Node, GraphDiagnostic> {
+        let states: Vec<String> = self.parsed("states")?;
+        let inputs = self.incoming("states");
+        if states.len() != inputs.len()
+            || states.is_empty()
+            || states.len() > 64
+            || states.iter().any(|s| !engine_graph::valid_name(s))
+            || states.iter().collect::<BTreeSet<_>>().len() != states.len()
+        {
+            return Err(self.problem("state names must be unique and match 1..64 ordered inputs"));
+        }
+        let state_index = |name: &str| {
+            states
+                .iter()
+                .position(|s| s == name)
+                .ok_or_else(|| self.problem(format!("unknown state {name}")))
+        };
+        let initial = state_index(&self.parsed::<String>("initial")?)?;
+        let authored: Vec<TransitionDocument> = self.parsed("transitions")?;
+        if authored.len() > 128 {
+            return Err(self.problem("transition limit exceeded"));
+        }
+        let transitions = authored
+            .into_iter()
+            .map(|t| {
+                let from = state_index(&t.from)?;
+                let to = state_index(&t.to)?;
+                self.transition(t, from, to)
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Node::Machine {
+            inputs,
+            initial,
+            transitions,
+        })
+    }
+    fn transition(
+        &self,
+        t: TransitionDocument,
+        from: usize,
+        to: usize,
+    ) -> Result<Transition, GraphDiagnostic> {
+        let default = self
+            .parameters
+            .get(&t.parameter)
+            .ok_or_else(|| self.problem("unknown transition parameter"))?;
+        if from == to
+            || default.is_array()
+            || !valid_parameter(default, &t.value)
+            || (default.is_boolean() && !matches!(t.op, Operator::Eq | Operator::Ne))
+            || !t.duration.is_finite()
+            || !(0.0..=60.).contains(&t.duration)
+        {
+            return Err(self.problem("invalid transition condition, state or duration"));
+        }
+        Ok(Transition {
+            from,
+            to,
+            parameter: t.parameter,
+            op: t.op,
+            value: t.value,
+            duration: t.duration,
+        })
+    }
+}
+/// Retarget graphs bind at most 16 source rigs and one target rig.
+fn check_rig_counts(nodes: &[Node]) -> Result<(), GraphDiagnostic> {
+    let mut sources = BTreeSet::new();
+    let mut targets = BTreeSet::new();
+    for node in nodes {
+        if let Node::RetargetClip(spec) = node {
+            sources.insert(spec.source_rig.as_str());
+            targets.insert(spec.target_rig.as_str());
+        }
+    }
     if sources.len() > 16 || targets.len() > 1 {
         return Err(problem(
             "/nodes",
             "retarget graph requires at most 16 source rigs and one target rig",
         ));
     }
-    drop(sources);
-    drop(targets);
+    Ok(())
+}
+/// Dependency-first evaluation order from `output`; every node must contribute.
+fn pose_order(nodes: &[Node], output: usize) -> Result<Vec<usize>, GraphDiagnostic> {
     fn visit(
         i: usize,
         nodes: &[Node],
@@ -473,15 +515,9 @@ pub(super) fn compile_semantics(document: &GraphDocument) -> Result<Graph, Graph
     }
     let mut marks = vec![0; nodes.len()];
     let mut order = Vec::new();
-    visit(outputs[0], &nodes, &mut marks, &mut order)?;
+    visit(output, nodes, &mut marks, &mut order)?;
     if order.len() != nodes.len() {
         return Err(problem("/nodes", "every node must contribute to output"));
     }
-    Ok(Graph {
-        nodes,
-        order,
-        output: outputs[0],
-        parameters,
-        clips,
-    })
+    Ok(order)
 }

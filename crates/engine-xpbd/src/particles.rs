@@ -59,10 +59,10 @@ impl Particles {
 
     pub fn set_pin_target(&mut self, particle: usize, target: Vec3) -> Result<()> {
         if particle >= self.len() {
-            return Err(Error("particle index out of range"));
+            return Err(Error::Invalid("particle index out of range"));
         }
         if !finite_bounded(target, MAX_COORDINATE) {
-            return Err(Error("invalid pin target"));
+            return Err(Error::Invalid("invalid pin target"));
         }
         if self.pin[particle].is_none() {
             self.pins_changed = true;
@@ -74,7 +74,7 @@ impl Particles {
 
     pub fn unpin(&mut self, particle: usize) -> Result<()> {
         if particle >= self.len() {
-            return Err(Error("particle index out of range"));
+            return Err(Error::Invalid("particle index out of range"));
         }
         if self.pin[particle].take().is_some() {
             self.pins_changed = true;
@@ -85,10 +85,10 @@ impl Particles {
 
     pub fn set_inverse_mass(&mut self, particle: usize, inverse_mass: f32) -> Result<()> {
         if particle >= self.len() {
-            return Err(Error("particle index out of range"));
+            return Err(Error::Invalid("particle index out of range"));
         }
         if !in_range(inverse_mass, 0.0, MAX_INVERSE_MASS) {
-            return Err(Error("invalid inverse mass"));
+            return Err(Error::Invalid("invalid inverse mass"));
         }
         self.authored_w[particle] = inverse_mass;
         if self.pin[particle].is_none() {
@@ -290,10 +290,10 @@ pub(crate) fn solve_distances(
 /// Validates the particle count and that every position is finite and bounded.
 pub(crate) fn validate_positions(positions: &[Vec3], max: usize, min: usize) -> Result<()> {
     if positions.len() < min || positions.len() > max {
-        return Err(Error("particle count out of range"));
+        return Err(Error::Invalid("particle count out of range"));
     }
     if !positions.iter().all(|p| finite_bounded(*p, MAX_COORDINATE)) {
-        return Err(Error("invalid particle positions"));
+        return Err(Error::Invalid("invalid particle positions"));
     }
     Ok(())
 }
@@ -303,10 +303,12 @@ pub(crate) fn inverse_masses(explicit: Option<&[f32]>, derived_masses: &[f32]) -
     match explicit {
         Some(values) => {
             if values.len() != derived_masses.len() {
-                return Err(Error("inverse mass count must match particle count"));
+                return Err(Error::Invalid(
+                    "inverse mass count must match particle count",
+                ));
             }
             if !values.iter().all(|w| in_range(*w, 0.0, MAX_INVERSE_MASS)) {
-                return Err(Error("invalid inverse mass"));
+                return Err(Error::Invalid("invalid inverse mass"));
             }
             Ok(values.to_vec())
         }
@@ -317,7 +319,7 @@ pub(crate) fn inverse_masses(explicit: Option<&[f32]>, derived_masses: &[f32]) -
                 if m.is_finite() && *m > 0.0 && w <= MAX_INVERSE_MASS {
                     Ok(w)
                 } else {
-                    Err(Error("derived particle mass out of range"))
+                    Err(Error::Invalid("derived particle mass out of range"))
                 }
             })
             .collect(),
@@ -329,7 +331,7 @@ pub(crate) fn apply_initial_pins(particles: &mut Particles, pinned: &[u32]) -> R
     for &index in pinned {
         let index = index as usize;
         let Some(&position) = particles.x.get(index) else {
-            return Err(Error("pinned particle index out of range"));
+            return Err(Error::Invalid("pinned particle index out of range"));
         };
         particles.set_pin_target(index, position)?;
     }

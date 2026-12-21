@@ -24,6 +24,7 @@ const MAX_PROPERTIES: usize = 64;
 /// origin at the bottom-left, y up, within `0..=1`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum CollisionKind {
     /// Does not block.
     #[default]
@@ -47,6 +48,7 @@ pub enum CollisionKind {
 /// A free-form tile property value.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
+#[non_exhaustive]
 pub enum PropertyValue {
     /// Boolean flag.
     Bool(bool),
@@ -99,6 +101,7 @@ pub struct TilesetDocument {
 }
 impl TilesetDocument {
     /// An empty document for `texture`.
+    #[must_use]
     pub fn new(name: &str, texture: &str, tile_size: [u32; 2]) -> Self {
         Self {
             version: TILESET_VERSION,
@@ -126,8 +129,14 @@ pub struct Tileset {
 }
 impl Tileset {
     /// Validates `doc` and builds lookups.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidTileset`] for a broken format rule (version, name or texture length,
+    /// tile size, tile counts, zero or duplicate ids, tile names, properties or collision
+    /// shapes) and [`Error::InvalidRule`] for an invalid rule tile.
     pub fn from_document(doc: TilesetDocument) -> Result<Self> {
-        let bad = |m: String| Error::new("tileset.invalid", m);
+        let bad = |m: String| Error::InvalidTileset(m);
         if doc.version != TILESET_VERSION {
             return Err(bad(format!("unsupported tileset version {}", doc.version)));
         }
@@ -175,16 +184,27 @@ impl Tileset {
         })
     }
     /// Parses and validates a tileset JSON file (at most 16 MiB).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidTileset`] for an oversized file, [`Error::MalformedTileset`] for JSON
+    /// that does not match the format, and the errors of [`Tileset::from_document`].
     pub fn from_json(bytes: &[u8]) -> Result<Self> {
         if bytes.len() > 16 * 1024 * 1024 {
-            return Err(Error::new("tileset.invalid", "document exceeds 16 MiB"));
+            return Err(Error::InvalidTileset("document exceeds 16 MiB".into()));
         }
-        let doc = serde_json::from_slice(bytes)
-            .map_err(|e| Error::new("tileset.malformed", e.to_string()))?;
+        let doc =
+            serde_json::from_slice(bytes).map_err(|e| Error::MalformedTileset(e.to_string()))?;
         Self::from_document(doc)
     }
     /// Pretty JSON for the document.
+    ///
+    /// # Panics
+    ///
+    /// Never in practice: a tileset document is plain string-keyed data, which always
+    /// serializes.
     pub fn to_json(&self) -> String {
+        #[allow(clippy::expect_used)] // Invariant: string-keyed plain data always serializes.
         serde_json::to_string_pretty(&self.doc).expect("tileset documents always serialize")
     }
     /// The serializable document.
@@ -195,14 +215,23 @@ impl Tileset {
     pub fn texture(&self) -> &str {
         &self.doc.texture
     }
-    /// Adds a concrete tile (revalidates everything).
+    /// Adds a concrete tile (revalidates everything). On error the tileset is unchanged.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Tileset::from_document`] for the extended document.
     pub fn add_tile(&mut self, tile: TileDef) -> Result<()> {
         let mut doc = self.doc.clone();
         doc.tiles.push(tile);
         *self = Self::from_document(doc)?;
         Ok(())
     }
-    /// Adds or replaces a rule tile with the same id (revalidates everything).
+    /// Adds or replaces a rule tile with the same id (revalidates everything). On error the
+    /// tileset is unchanged.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Tileset::from_document`] for the changed document.
     pub fn set_rule_tile(&mut self, rule: RuleTile) -> Result<()> {
         let mut doc = self.doc.clone();
         doc.rule_tiles.retain(|r| r.id != rule.id);
@@ -268,26 +297,27 @@ impl Tileset {
         self.index.keys().copied().collect()
     }
     /// Checks every atlas rectangle fits a texture of `width` x `height` pixels.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Texture`] naming the first tile whose rectangle does not fit.
     pub fn validate_texture(&self, width: u32, height: u32) -> Result<()> {
         for tile in &self.doc.tiles {
             let [x, y, w, h] = tile.source;
             if x.checked_add(w).is_none_or(|v| v > width)
                 || y.checked_add(h).is_none_or(|v| v > height)
             {
-                return Err(Error::new(
-                    "tileset.texture",
-                    format!(
-                        "tile {} source exceeds the {width}x{height} texture",
-                        tile.id
-                    ),
-                ));
+                return Err(Error::Texture(format!(
+                    "tile {} source exceeds the {width}x{height} texture",
+                    tile.id
+                )));
             }
         }
         Ok(())
     }
 }
 fn validate_tile(tile: &TileDef) -> Result<()> {
-    let bad = |m: &str| Error::new("tileset.invalid", format!("tile {}: {m}", tile.id));
+    let bad = |m: &str| Error::InvalidTileset(format!("tile {}: {m}", tile.id));
     if tile.name.chars().count() > 64 || tile.source[2] == 0 || tile.source[3] == 0 {
         return Err(bad("name too long or empty source rectangle"));
     }

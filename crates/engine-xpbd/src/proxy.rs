@@ -13,15 +13,31 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ProxyShape {
     /// Ball of `radius` meters around the proxy position.
-    Sphere { radius: f32 },
+    Sphere {
+        /// Radius in meters.
+        radius: f32,
+    },
     /// Capsule whose segment runs along the local Y axis from `-half_height` to
     /// `+half_height`, inflated by `radius`.
-    Capsule { half_height: f32, radius: f32 },
+    Capsule {
+        /// Half the segment length in meters.
+        half_height: f32,
+        /// Radius in meters.
+        radius: f32,
+    },
     /// Oriented box with `half_extents` along the local axes.
-    Box { half_extents: Vec3 },
+    Box {
+        /// Half extents along the local axes in meters.
+        half_extents: Vec3,
+    },
     /// World-space half-space: points with `normal . x < offset` are solid. The proxy pose
     /// and velocities are ignored.
-    Plane { normal: Vec3, offset: f32 },
+    Plane {
+        /// Outward normal; it need not be unit length.
+        normal: Vec3,
+        /// Plane offset along `normal`.
+        offset: f32,
+    },
 }
 
 /// A rigid collider supplied by the host for one step.
@@ -30,17 +46,29 @@ pub enum ProxyShape {
 /// motion used for friction (`linear_velocity + angular_velocity x (p - position)`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ColliderProxy {
+    /// Host id, unique per step; reported back in [`ProxyImpulse::id`].
     pub id: u64,
+    /// World position of the collider origin in meters.
     pub position: Vec3,
+    /// World orientation (unit quaternion).
     pub rotation: Quat,
+    /// Linear velocity of the collider origin in m/s.
     pub linear_velocity: Vec3,
+    /// Angular velocity in rad/s.
     pub angular_velocity: Vec3,
+    /// Collision shape.
     pub shape: ProxyShape,
+    /// Friction coefficient, averaged with the object's coefficient per contact.
     pub friction: f32,
 }
 
 impl ColliderProxy {
     /// Checks finite, bounded values, a unit rotation (within 1e-3) and positive extents.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when the pose, a velocity, the friction or the shape is out of
+    /// range.
     pub fn validate(&self) -> Result<()> {
         let pose_ok = finite_bounded(self.position, MAX_COORDINATE)
             && self.rotation.is_finite()
@@ -49,7 +77,9 @@ impl ColliderProxy {
             && finite_bounded(self.angular_velocity, MAX_SPEED)
             && in_range(self.friction, 0.0, MAX_FRICTION);
         if !pose_ok {
-            return Err(Error("invalid collider proxy pose, velocity or friction"));
+            return Err(Error::Invalid(
+                "invalid collider proxy pose, velocity or friction",
+            ));
         }
         let shape_ok = match self.shape {
             ProxyShape::Sphere { radius } => in_range(radius, f32::MIN_POSITIVE, MAX_EXTENT),
@@ -72,7 +102,7 @@ impl ColliderProxy {
         if shape_ok {
             Ok(())
         } else {
-            Err(Error("invalid collider proxy shape"))
+            Err(Error::Invalid("invalid collider proxy shape"))
         }
     }
 }
@@ -87,10 +117,15 @@ impl ColliderProxy {
 /// `contacts` counts particle contacts summed over substeps.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ProxyImpulse {
+    /// [`ColliderProxy::id`] of the proxy.
     pub id: u64,
+    /// Reaction impulse on the proxy's body in N s.
     pub impulse: Vec3,
+    /// Impulse-weighted contact point in world meters.
     pub point: Vec3,
+    /// Torque impulse about [`ColliderProxy::position`] in N m s.
     pub angular_impulse: Vec3,
+    /// Particle contacts summed over substeps.
     pub contacts: u32,
 }
 
@@ -225,7 +260,7 @@ fn length_and_direction(v: Vec3, fallback_frame: Quat) -> (f32, Vec3) {
 /// Validates `proxies`, rejects duplicate ids and writes them sorted by id into `out`.
 pub(crate) fn prepare(proxies: &[ColliderProxy], out: &mut Vec<Prepared>) -> Result<()> {
     if proxies.len() > MAX_PROXIES {
-        return Err(Error("too many collider proxies"));
+        return Err(Error::CapacityExceeded("too many collider proxies"));
     }
     out.clear();
     for proxy in proxies {
@@ -235,7 +270,7 @@ pub(crate) fn prepare(proxies: &[ColliderProxy], out: &mut Vec<Prepared>) -> Res
     out.sort_by_key(|proxy| proxy.id);
     if out.windows(2).any(|pair| pair[0].id == pair[1].id) {
         out.clear();
-        return Err(Error("duplicate collider proxy id"));
+        return Err(Error::AlreadyExists("duplicate collider proxy id"));
     }
     Ok(())
 }

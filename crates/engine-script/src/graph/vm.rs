@@ -209,6 +209,79 @@ fn check_finite(value: &Value) -> Result<(), Trap> {
     }
 }
 
+/// Host calls, events and log lines.
+fn step_effect(
+    program: &Program,
+    regs: &mut [Value],
+    op: &Op,
+    host: &mut dyn ScriptHost,
+    budget: &mut Budget,
+) -> Result<(), Trap> {
+    match op {
+        Op::Host {
+            function,
+            args,
+            dst,
+            ..
+        } => {
+            let mut values = Vec::with_capacity(args.len());
+            for a in args.iter() {
+                values.push(reg(regs, *a)?);
+            }
+            let result = host.call(*function, &values)?;
+            check_finite(&result)?;
+            if let Some(dst) = dst {
+                put(regs, *dst, result)?;
+            }
+        }
+        Op::Emit {
+            event,
+            payload,
+            target,
+        } => {
+            if budget.emits_left == 0 {
+                return Err(Trap::EventLimit);
+            }
+            budget.emits_left -= 1;
+            let target = match target {
+                Some(r) => match reg(regs, *r)? {
+                    Value::Entity(e) if e.0 != 0 => Some(e),
+                    Value::Entity(_) => None,
+                    _ => return Err(internal("emit target")),
+                },
+                None => None,
+            };
+            let payload = program
+                .consts
+                .get(*payload as usize)
+                .cloned()
+                .ok_or_else(|| internal("payload constant"))?;
+            host.emit(event, payload, target)?;
+        }
+        Op::Log { src } => {
+            let Value::Str(text) = reg(regs, *src)? else {
+                return Err(internal("log message"));
+            };
+            host.log(&text);
+        }
+        _ => return Err(internal("not an effect op")),
+    }
+    Ok(())
+}
+
+fn reg(regs: &[Value], r: Reg) -> Result<Value, Trap> {
+    regs.get(r as usize)
+        .cloned()
+        .ok_or_else(|| internal("register out of range"))
+}
+
+fn put(regs: &mut [Value], r: Reg, v: Value) -> Result<(), Trap> {
+    *regs
+        .get_mut(r as usize)
+        .ok_or_else(|| internal("register out of range"))? = v;
+    Ok(())
+}
+
 impl GraphInstance {
     pub(crate) fn new(program: Arc<Program>, vars: Vec<Value>) -> Self {
         let state_bytes = vars.iter().map(Value::byte_size).sum::<usize>() + program.flags;
@@ -374,18 +447,82 @@ impl GraphInstance {
     ) -> Result<Step, Trap> {
         let depth = frames.len();
         let frame = frames.last_mut().ok_or_else(|| internal("no frame"))?;
-        let regs = &mut frame.regs;
-        let reg = |regs: &[Value], r: Reg| -> Result<Value, Trap> {
-            regs.get(r as usize)
-                .cloned()
-                .ok_or_else(|| internal("register out of range"))
-        };
-        let put = |regs: &mut [Value], r: Reg, v: Value| -> Result<(), Trap> {
-            *regs
-                .get_mut(r as usize)
-                .ok_or_else(|| internal("register out of range"))? = v;
-            Ok(())
-        };
+        match op {
+            Op::Const { .. }
+            | Op::Move { .. }
+            | Op::GetVar { .. }
+            | Op::SetVar { .. }
+            | Op::SelfEntity { .. }
+            | Op::Bin { .. }
+            | Op::Un { .. }
+            | Op::Vec3Make { .. }
+            | Op::Vec3Break { .. }
+            | Op::ToJson { .. }
+            | Op::JsonTo { .. } => self.step_value(program, &mut frame.regs, op, host, budget)?,
+            Op::Jump(_)
+            | Op::JumpIfNot { .. }
+            | Op::Inc { .. }
+            | Op::LoopLimit { .. }
+            | Op::DoOnce { .. }
+            | Op::Gate { .. } => self.step_control(frame, op)?,
+            Op::Host { .. } | Op::Emit { .. } | Op::Log { .. } => {
+                step_effect(program, &mut frame.regs, op, host, budget)?;
+            }
+            Op::CallFn { func, args, rets } => {
+                if depth >= usize::from(budget.max_call_depth) {
+                    return Err(Trap::CallDepth);
+                }
+                let info = program
+                    .functions
+                    .get(*func as usize)
+                    .ok_or_else(|| internal("function index"))?;
+                let mut callee = vec![Value::Unit; info.n_regs];
+                for ((param, _), arg) in info.params.iter().zip(args.iter()) {
+                    callee[*param as usize] = reg(&frame.regs, *arg)?;
+                }
+                frames.push(Frame {
+                    pc: info.pc,
+                    regs: callee,
+                    func: Some(*func),
+                    rets: rets.clone(),
+                });
+            }
+            Op::Return { srcs } => {
+                let mut values = Vec::with_capacity(srcs.len());
+                for s in srcs.iter() {
+                    values.push(reg(&frame.regs, *s)?);
+                }
+                return Ok(Self::pop_frame(frames, values));
+            }
+            Op::End => {
+                let defaults = match frame.func {
+                    Some(f) => program
+                        .functions
+                        .get(f as usize)
+                        .map(|info| info.results.iter().map(|t| t.default_value()).collect())
+                        .unwrap_or_default(),
+                    None => Vec::new(),
+                };
+                return Ok(Self::pop_frame(frames, defaults));
+            }
+            Op::Wait { secs } => {
+                self.wait(frame, *secs, depth, budget)?;
+                frames.clear();
+                return Ok(Step::Done);
+            }
+        }
+        Ok(Step::Next)
+    }
+
+    /// Register and variable ops.
+    fn step_value(
+        &mut self,
+        program: &Program,
+        regs: &mut [Value],
+        op: &Op,
+        host: &mut dyn ScriptHost,
+        budget: &Budget,
+    ) -> Result<(), Trap> {
         match op {
             Op::Const { dst, k } => {
                 let value = program
@@ -450,6 +587,15 @@ impl GraphInstance {
                 })?;
                 put(regs, *dst, value)?;
             }
+            _ => return Err(internal("not a value op")),
+        }
+        Ok(())
+    }
+
+    /// Jumps, loop counters and once/gate flags.
+    fn step_control(&mut self, frame: &mut Frame, op: &Op) -> Result<(), Trap> {
+        let regs = &mut frame.regs;
+        match op {
             Op::Jump(to) => frame.pc = *to as usize,
             Op::JumpIfNot { cond, to } => {
                 if !as_bool(&reg(regs, *cond)?)? {
@@ -499,122 +645,48 @@ impl GraphInstance {
                 };
                 put(regs, *dst, Value::Bool(result))?;
             }
-            Op::Host {
-                function,
-                args,
-                dst,
-                ..
-            } => {
-                let mut values = Vec::with_capacity(args.len());
-                for a in args.iter() {
-                    values.push(reg(regs, *a)?);
-                }
-                let result = host.call(*function, &values)?;
-                check_finite(&result)?;
-                if let Some(dst) = dst {
-                    put(regs, *dst, result)?;
-                }
-            }
-            Op::CallFn { func, args, rets } => {
-                if depth >= usize::from(budget.max_call_depth) {
-                    return Err(Trap::CallDepth);
-                }
-                let info = program
-                    .functions
-                    .get(*func as usize)
-                    .ok_or_else(|| internal("function index"))?;
-                let mut callee = vec![Value::Unit; info.n_regs];
-                for ((param, _), arg) in info.params.iter().zip(args.iter()) {
-                    callee[*param as usize] = reg(regs, *arg)?;
-                }
-                frames.push(Frame {
-                    pc: info.pc,
-                    regs: callee,
-                    func: Some(*func),
-                    rets: rets.clone(),
-                });
-            }
-            Op::Return { srcs } => {
-                let mut values = Vec::with_capacity(srcs.len());
-                for s in srcs.iter() {
-                    values.push(reg(regs, *s)?);
-                }
-                return Ok(Self::pop_frame(frames, values));
-            }
-            Op::End => {
-                let defaults = match frame.func {
-                    Some(f) => program
-                        .functions
-                        .get(f as usize)
-                        .map(|info| info.results.iter().map(|t| t.default_value()).collect())
-                        .unwrap_or_default(),
-                    None => Vec::new(),
-                };
-                return Ok(Self::pop_frame(frames, defaults));
-            }
-            Op::Emit {
-                event,
-                payload,
-                target,
-            } => {
-                if budget.emits_left == 0 {
-                    return Err(Trap::EventLimit);
-                }
-                budget.emits_left -= 1;
-                let target = match target {
-                    Some(r) => match reg(regs, *r)? {
-                        Value::Entity(e) if e.0 != 0 => Some(e),
-                        Value::Entity(_) => None,
-                        _ => return Err(internal("emit target")),
-                    },
-                    None => None,
-                };
-                let payload = program
-                    .consts
-                    .get(*payload as usize)
-                    .cloned()
-                    .ok_or_else(|| internal("payload constant"))?;
-                host.emit(event, payload, target)?;
-            }
-            Op::Log { src } => {
-                let Value::Str(text) = reg(regs, *src)? else {
-                    return Err(internal("log message"));
-                };
-                host.log(&text);
-            }
-            Op::Wait { secs } => {
-                let seconds = as_float(&reg(regs, *secs)?)?;
-                if !seconds.is_finite() {
-                    return Err(Trap::NonFinite);
-                }
-                if !(0.0..=MAX_WAIT_SECONDS).contains(&seconds) {
-                    return Err(Trap::host(
-                        codes::HOST_ARGUMENT,
-                        format!("wait seconds must be within 0..={MAX_WAIT_SECONDS}"),
-                    ));
-                }
-                if depth != 1 {
-                    return Err(internal("wait inside a function"));
-                }
-                if self.pending.len() >= usize::from(budget.max_pending) {
-                    return Err(Trap::Memory);
-                }
-                let saved = std::mem::take(regs);
-                let size = pending_size(&saved);
-                if self.state_bytes + size > budget.max_state_bytes {
-                    return Err(Trap::Memory);
-                }
-                self.state_bytes += size;
-                self.pending.push(Pending {
-                    remaining: seconds,
-                    pc: frame.pc,
-                    regs: saved,
-                });
-                frames.clear();
-                return Ok(Step::Done);
-            }
+            _ => return Err(internal("not a control op")),
         }
-        Ok(Step::Next)
+        Ok(())
+    }
+
+    /// Suspends the entry frame for `secs` seconds as a pending wait.
+    fn wait(
+        &mut self,
+        frame: &mut Frame,
+        secs: Reg,
+        depth: usize,
+        budget: &Budget,
+    ) -> Result<(), Trap> {
+        let regs = &mut frame.regs;
+        let seconds = as_float(&reg(regs, secs)?)?;
+        if !seconds.is_finite() {
+            return Err(Trap::NonFinite);
+        }
+        if !(0.0..=MAX_WAIT_SECONDS).contains(&seconds) {
+            return Err(Trap::host(
+                codes::HOST_ARGUMENT,
+                format!("wait seconds must be within 0..={MAX_WAIT_SECONDS}"),
+            ));
+        }
+        if depth != 1 {
+            return Err(internal("wait inside a function"));
+        }
+        if self.pending.len() >= usize::from(budget.max_pending) {
+            return Err(Trap::Memory);
+        }
+        let saved = std::mem::take(regs);
+        let size = pending_size(&saved);
+        if self.state_bytes + size > budget.max_state_bytes {
+            return Err(Trap::Memory);
+        }
+        self.state_bytes += size;
+        self.pending.push(Pending {
+            remaining: seconds,
+            pc: frame.pc,
+            regs: saved,
+        });
+        Ok(())
     }
 
     fn pop_frame(frames: &mut Vec<Frame>, values: Vec<Value>) -> Step {
