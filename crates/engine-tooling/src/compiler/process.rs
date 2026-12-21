@@ -187,11 +187,26 @@ pub(super) fn reap(child: &mut Box<dyn ChildWrapper>) -> Result<ExitStatus, Buil
 
 pub(super) fn terminate_tree(child: &mut Box<dyn ChildWrapper>) -> Result<(), BuildFailure> {
     if let Err(error) = child.start_kill() {
+        // Once the leader has exited, the group may be empty (ESRCH) or, on
+        // macOS, hold only killed members that their new parent has not reaped
+        // yet: Darwin refuses to signal such a zombie-only group with EPERM.
+        // Either way nothing in the tree is left running.
         #[cfg(unix)]
-        if error.raw_os_error() == Some(3) && child.try_wait().map_err(io_error)?.is_some() {
+        if matches!(
+            error.raw_os_error(),
+            Some(libc_errno::ESRCH | libc_errno::EPERM)
+        ) && child.try_wait().map_err(io_error)?.is_some()
+        {
             return Ok(());
         }
         return Err(io_error(error));
     }
     Ok(())
+}
+
+/// POSIX errno values shared by Linux and macOS.
+#[cfg(unix)]
+mod libc_errno {
+    pub(super) const EPERM: i32 = 1;
+    pub(super) const ESRCH: i32 = 3;
 }

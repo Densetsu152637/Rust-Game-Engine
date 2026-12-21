@@ -330,12 +330,10 @@ fn bad_tokens_are_rejected_over_the_wire_and_the_server_stays_healthy() {
         let mut conns = vec![net.connect(0)];
         net.connect_all(&mut conns);
         let id = conns[0].client.hello(&token).unwrap();
-        let mut answer = None;
-        net.drive(&mut conns, |c| {
-            answer = answer.take().or_else(|| c[0].take_response(id));
-            answer.is_some() && c[0].disconnected()
-        });
-        match answer.unwrap() {
+        // Wait without consuming the response, so a hang-guard dump shows
+        // whether it arrived (a lost CONNECTION_CLOSE) or not (a lost datagram).
+        net.drive(&mut conns, |c| c[0].has_response(id) && c[0].disconnected());
+        match conns[0].take_response(id).unwrap() {
             ServerBody::Error { code, message } => {
                 assert_eq!(code, ErrorCode::Unauthorized, "{label}");
                 assert_eq!(message, "authentication failed", "{label}");

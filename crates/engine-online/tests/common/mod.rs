@@ -282,6 +282,13 @@ impl Conn {
             .iter()
             .any(|e| matches!(e, ClientEvent::Disconnected(_)))
     }
+    /// Whether the response to `id` has arrived, without consuming it, so a
+    /// timed-out [`Net::drive`] still prints it in its pending-events dump.
+    pub fn has_response(&self, id: u32) -> bool {
+        self.events
+            .iter()
+            .any(|e| matches!(e, ClientEvent::Response { id: got, .. } if *got == id))
+    }
     pub fn take_response(&mut self, id: u32) -> Option<ServerBody> {
         let position = self
             .events
@@ -387,15 +394,30 @@ impl Net {
         }
         thread::sleep(Duration::from_millis(1));
     }
-    /// Drives the world until `done` holds (10 s deadline).
+    /// Drives the world until `done` holds.
+    ///
+    /// The wait ends as soon as `done` holds; the deadline is only a hang guard,
+    /// not a latency claim. A 10 s guard timed out once on macOS CI. The likely
+    /// cause, not yet confirmed, is a datagram dropped by a loaded runner's
+    /// loopback: QUIC recovers it through probe-timeout backoff, or a lost
+    /// CONNECTION_CLOSE surfaces only when the next 5 s keep-alive draws a
+    /// stateless reset from the server, which can exceed 10 s. The panic below
+    /// dumps every connection's pending events so the next failure confirms or
+    /// refutes that.
+    /// The guard stays below the 30 s idle timeout, so a disconnect that is only
+    /// noticed through the idle timeout still fails.
     pub fn drive(&mut self, conns: &mut [Conn], mut done: impl FnMut(&mut [Conn]) -> bool) {
-        let end = Instant::now() + Duration::from_secs(10);
+        const HANG_GUARD: Duration = Duration::from_secs(25);
+        let start = Instant::now();
         loop {
             self.step(conns);
             if done(conns) {
                 return;
             }
-            assert!(Instant::now() < end, "loopback world timed out");
+            if start.elapsed() >= HANG_GUARD {
+                let pending: Vec<_> = conns.iter().map(|c| (c.idx, &c.events)).collect();
+                panic!("loopback world timed out after {HANG_GUARD:?}; pending events {pending:?}");
+            }
         }
     }
     pub fn connect_all(&mut self, conns: &mut [Conn]) {
