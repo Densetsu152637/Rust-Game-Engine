@@ -194,5 +194,17 @@ fn screen_size_mode_selects_by_fraction_with_hysteresis_and_culling() {
         cull_below: None,
         hysteresis: 0.0,
     };
-    assert!(bad.validate().is_err());
+    assert!(matches!(
+        bad.validate(),
+        Err(MeshLodError::InvalidOption { .. })
+    ));
+    let empty = ScreenSizeLods {
+        thresholds: Vec::new(),
+        cull_below: None,
+        hysteresis: 0.0,
+    };
+    assert!(matches!(
+        empty.validate(),
+        Err(MeshLodError::InvalidOption { .. })
+    ));
 }

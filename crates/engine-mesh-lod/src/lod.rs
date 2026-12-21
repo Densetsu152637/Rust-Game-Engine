@@ -58,8 +58,8 @@ impl LodChain {
 /// * [`MeshLodError::InvalidOption`] for a [`LodTarget::Ratio`] outside `(0, 1]`, and
 ///   from [`simplify`] for a [`LodTarget::Triangles`] of 0, a negative or non-finite
 ///   [`LodTarget::Error`], or a negative or non-finite weight in `base`.
-/// * [`MeshLodError::EmptyMesh`] from [`simplify`] when every triangle of `mesh` is
-///   degenerate.
+/// * [`MeshLodError::EmptyMesh`] from [`simplify`] when `targets` is not empty and
+///   every triangle of `mesh` is degenerate.
 pub fn build_lod_chain(
     mesh: &MeshData,
     targets: &[LodTarget],
