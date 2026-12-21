@@ -1,5 +1,5 @@
 // engine.particles simulation: integrate + kill, then emit. Mirrors the CPU
-// reference in particles/mod.rs operation for operation (docs/rendering-particles.md).
+// reference in particles/sim.rs operation for operation (docs/rendering-particles.md).
 
 struct Emitter {
     // xyz spawn centre, w spawn box half extent.

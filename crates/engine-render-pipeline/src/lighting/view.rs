@@ -1,0 +1,372 @@
+//! Lighting state of one view.
+
+use super::groups::{Parts, compute_groups, view_group};
+use super::renderer::LightingRenderer;
+use super::resources::{
+    Atlas, GrowBuffer, READBACK_FAILED, READBACK_IDLE, READBACK_PENDING, READBACK_READY, Readback,
+};
+use super::{
+    CLUSTER_COUNT, CLUSTER_DIMS, CLUSTER_HEADER_BYTES, ClusterStats, LightingFrame, LightingReport,
+    MAX_LIGHTS_PER_CLUSTER, READBACK_BYTES, plan_lights,
+};
+use crate::context::PipelineLayouts;
+use crate::error::Result;
+use crate::lights::{GpuLight, GpuShadow};
+use crate::shadows::ShadowRenderView;
+use bytemuck::Zeroable;
+use engine_render_wgpu::GpuContext;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
+
+/// Lighting state of one view.
+pub(crate) struct ViewLighting {
+    lights: GrowBuffer,
+    shadows: GrowBuffer,
+    grid: wgpu::Buffer,
+    lists: wgpu::Buffer,
+    pub(super) stats: wgpu::Buffer,
+    pub(super) readback: Readback,
+    pub(super) timestamps: Option<(wgpu::QuerySet, wgpu::Buffer)>,
+    atlas: Atlas,
+    no_atlas: Atlas,
+    bind_group: wgpu::BindGroup,
+    shadow_group: wgpu::BindGroup,
+    pub(super) compute_view: wgpu::BindGroup,
+    pub(super) compute_lists: wgpu::BindGroup,
+    uniform: wgpu::Buffer,
+    /// Views bound at `engine::view` 7..=10 and the texture they belong to
+    /// (`None` for the placeholders).
+    screen: [wgpu::TextureView; 4],
+    screen_texture: Option<wgpu::Texture>,
+    /// Shadow views of this frame.
+    pub draws: Vec<ShadowRenderView>,
+    /// Whether the cluster pass runs this frame.
+    pub dispatch: bool,
+    stats_seen: Option<ClusterStats>,
+    pub report: LightingReport,
+}
+
+impl ViewLighting {
+    pub fn new(
+        gpu: &GpuContext,
+        layouts: &PipelineLayouts,
+        renderer: &LightingRenderer,
+        uniform: &wgpu::Buffer,
+    ) -> Self {
+        let device = &gpu.device;
+        let lights = GrowBuffer::new(device, "engine lights", 256);
+        let shadows = GrowBuffer::new(device, "engine shadows", 256);
+        let buffer = |label, size, usage| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size,
+                usage,
+                mapped_at_creation: false,
+            })
+        };
+        let storage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST;
+        let grid = buffer(
+            "engine cluster grid",
+            CLUSTER_HEADER_BYTES + 4 * u64::from(CLUSTER_COUNT),
+            storage,
+        );
+        let lists = buffer(
+            "engine cluster lights",
+            4 * u64::from(CLUSTER_COUNT * MAX_LIGHTS_PER_CLUSTER),
+            storage,
+        );
+        let stats = buffer(
+            "engine cluster stats",
+            16,
+            storage | wgpu::BufferUsages::COPY_SRC,
+        );
+        let readback = Readback {
+            buffer: buffer(
+                "engine cluster readback",
+                READBACK_BYTES,
+                wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            ),
+            state: Arc::new(AtomicU8::new(READBACK_IDLE)),
+            encoded: false,
+            timed: false,
+            pending_timed: false,
+        };
+        let timestamps = renderer.timestamps.then(|| cluster_timestamps(device));
+        gpu.queue.write_buffer(&grid, 0, &default_cluster_header());
+        gpu.queue.write_buffer(&lights.buffer, 0, &[0; 16]);
+        let atlas = Atlas::new(device, 64, 1);
+        let no_atlas = Atlas::new(device, 1, 1);
+        let parts = Parts {
+            uniform,
+            lights: &lights.buffer,
+            shadows: &shadows.buffer,
+            grid: &grid,
+            lists: &lists,
+            sampler: &renderer.sampler,
+            screen: &renderer.screen_defaults,
+        };
+        let bind_group = view_group(device, layouts, &parts, &atlas);
+        let shadow_group = view_group(device, layouts, &parts, &no_atlas);
+        let (compute_view, compute_lists) = compute_groups(device, renderer, &parts, &stats);
+        Self {
+            lights,
+            shadows,
+            grid,
+            lists,
+            stats,
+            readback,
+            timestamps,
+            atlas,
+            no_atlas,
+            bind_group,
+            shadow_group,
+            compute_view,
+            compute_lists,
+            uniform: uniform.clone(),
+            screen: renderer.screen_defaults.clone(),
+            screen_texture: None,
+            draws: Vec::new(),
+            dispatch: false,
+            stats_seen: None,
+            report: LightingReport::default(),
+        }
+    }
+
+    /// `engine::view` group with the shadow atlas.
+    pub fn bind_group(&self) -> &wgpu::BindGroup {
+        &self.bind_group
+    }
+
+    /// Bind `screen` (or the placeholders) at `engine::view` 7..=10,
+    /// rebuilding the view groups when the textures changed.
+    pub fn set_screen(
+        &mut self,
+        device: &wgpu::Device,
+        layouts: &PipelineLayouts,
+        renderer: &LightingRenderer,
+        screen: Option<&crate::targets::ScreenLighting>,
+    ) {
+        let texture = screen.map(|s| s.shadow.texture.clone());
+        if texture == self.screen_texture {
+            return;
+        }
+        self.screen = match screen {
+            Some(s) => s.targets().map(|t| t.view.clone()),
+            None => renderer.screen_defaults.clone(),
+        };
+        self.screen_texture = texture;
+        let parts = Parts {
+            uniform: &self.uniform,
+            lights: &self.lights.buffer,
+            shadows: &self.shadows.buffer,
+            grid: &self.grid,
+            lists: &self.lists,
+            sampler: &renderer.sampler,
+            screen: &self.screen,
+        };
+        self.bind_group = view_group(device, layouts, &parts, &self.atlas);
+        self.shadow_group = view_group(device, layouts, &parts, &self.no_atlas);
+    }
+
+    /// `engine::view` group with a placeholder atlas (Shadow stage).
+    pub fn shadow_group(&self) -> &wgpu::BindGroup {
+        &self.shadow_group
+    }
+
+    pub fn atlas(&self) -> &Atlas {
+        &self.atlas
+    }
+
+    /// Plan and upload this frame's lights; returns the uploaded light count.
+    pub fn prepare(
+        &mut self,
+        gpu: &GpuContext,
+        layouts: &PipelineLayouts,
+        renderer: &LightingRenderer,
+        uniform: &wgpu::Buffer,
+        frame: &LightingFrame<'_>,
+    ) -> Result<u32> {
+        // A copy encoded by a frame that failed before submission never ran.
+        self.readback.encoded = false;
+        self.collect_readback(gpu);
+        let plan = plan_lights(frame)?;
+        let device = &gpu.device;
+        let queue = &gpu.queue;
+        let mut light_bytes = Vec::with_capacity(16 + 80 * plan.lights.len().max(1));
+        light_bytes.extend_from_slice(bytemuck::cast_slice(&[
+            plan.lights.len() as u32,
+            plan.directional,
+            0,
+            0,
+        ]));
+        if plan.lights.is_empty() {
+            light_bytes.extend_from_slice(bytemuck::bytes_of(&GpuLight::zeroed()));
+        } else {
+            light_bytes.extend_from_slice(bytemuck::cast_slice(&plan.lights));
+        }
+        let shadow_bytes: Vec<u8> = if plan.shadows.is_empty() {
+            bytemuck::bytes_of(&GpuShadow::zeroed()).to_vec()
+        } else {
+            bytemuck::cast_slice(&plan.shadows).to_vec()
+        };
+        let mut rebind = self
+            .lights
+            .write(device, queue, "engine lights", &light_bytes);
+        rebind |= self
+            .shadows
+            .write(device, queue, "engine shadows", &shadow_bytes);
+        queue.write_buffer(&self.grid, 0, &plan.header);
+        if plan.pages > 0
+            && (self.atlas.page_size != frame.atlas.page_size || self.atlas.layers < plan.pages)
+        {
+            let layers = if self.atlas.page_size == frame.atlas.page_size {
+                plan.pages.max(self.atlas.layers)
+            } else {
+                plan.pages
+            };
+            self.atlas = Atlas::new(device, frame.atlas.page_size, layers);
+            rebind = true;
+        }
+        if rebind {
+            let parts = Parts {
+                uniform,
+                lights: &self.lights.buffer,
+                shadows: &self.shadows.buffer,
+                grid: &self.grid,
+                lists: &self.lists,
+                sampler: &renderer.sampler,
+                screen: &self.screen,
+            };
+            self.bind_group = view_group(device, layouts, &parts, &self.atlas);
+            self.shadow_group = view_group(device, layouts, &parts, &self.no_atlas);
+            (self.compute_view, self.compute_lists) =
+                compute_groups(device, renderer, &parts, &self.stats);
+        }
+        self.dispatch = frame.clusters;
+        if self.dispatch {
+            queue.write_buffer(&self.stats, 0, &[0; 16]);
+        }
+        self.draws = plan.draws;
+        self.report = plan.report;
+        self.report.cluster_stats = self.stats_seen;
+        Ok(plan.lights.len() as u32)
+    }
+
+    /// Clear once before any Shadow-stage writer, regardless of feature order.
+    pub fn clear_shadows(&self, encoder: &mut wgpu::CommandEncoder) {
+        for (layer, target) in self.atlas.layer_views.iter().enumerate() {
+            if !self.draws.iter().any(|draw| draw.layer == layer as u32) {
+                continue;
+            }
+            let _pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("engine clear shadow atlas layer"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: target,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                ..Default::default()
+            });
+        }
+    }
+
+    /// Start mapping the cluster readback encoded this frame (call after the
+    /// submission that contains the cluster pass).
+    pub fn after_submit(&mut self) {
+        if !self.readback.encoded {
+            return;
+        }
+        self.readback.encoded = false;
+        self.readback.pending_timed = self.readback.timed;
+        self.readback
+            .state
+            .store(READBACK_PENDING, Ordering::Release);
+        let state = self.readback.state.clone();
+        self.readback
+            .buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                state.store(
+                    if result.is_ok() {
+                        READBACK_READY
+                    } else {
+                        READBACK_FAILED
+                    },
+                    Ordering::Release,
+                );
+            });
+    }
+
+    /// Take a completed cluster readback without waiting.
+    fn collect_readback(&mut self, gpu: &GpuContext) {
+        if self.readback.state.load(Ordering::Acquire) == READBACK_PENDING {
+            let _ = gpu.device.poll(wgpu::PollType::Poll);
+        }
+        match self.readback.state.load(Ordering::Acquire) {
+            READBACK_READY => {
+                let stats = self
+                    .readback
+                    .buffer
+                    .slice(..)
+                    .get_mapped_range()
+                    .ok()
+                    .map(|bytes| {
+                        let words: &[u32] = bytemuck::cast_slice(&bytes[..16]);
+                        let ticks: &[u64] = bytemuck::cast_slice(&bytes[16..32]);
+                        let period = f64::from(gpu.queue.get_timestamp_period());
+                        ClusterStats {
+                            overflowed_clusters: words[0],
+                            longest_list: words[1],
+                            stored_entries: words[2],
+                            nonempty_clusters: words[3],
+                            gpu_nanoseconds: (self.readback.pending_timed && ticks[1] >= ticks[0])
+                                .then(|| ((ticks[1] - ticks[0]) as f64 * period) as u64),
+                        }
+                    });
+                self.readback.buffer.unmap();
+                if stats.is_some() {
+                    self.stats_seen = stats;
+                }
+                self.readback.state.store(READBACK_IDLE, Ordering::Release);
+            }
+            READBACK_FAILED => self.readback.state.store(READBACK_IDLE, Ordering::Release),
+            _ => {}
+        }
+    }
+}
+
+/// The timestamp query set of the cluster pass and its resolve buffer.
+fn cluster_timestamps(device: &wgpu::Device) -> (wgpu::QuerySet, wgpu::Buffer) {
+    (
+        device.create_query_set(&wgpu::QuerySetDescriptor {
+            label: Some("engine cluster timestamps"),
+            ty: wgpu::QueryType::Timestamp,
+            count: 2,
+        }),
+        device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("engine cluster timestamp resolve"),
+            size: 16,
+            usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        }),
+    )
+}
+
+/// Zeroed cluster grid header defaults: no lights, all-lights mode, empty
+/// clusters.
+fn default_cluster_header() -> [u8; CLUSTER_HEADER_BYTES as usize] {
+    let mut header = [0u8; CLUSTER_HEADER_BYTES as usize];
+    header[0..16].copy_from_slice(bytemuck::cast_slice(&[
+        CLUSTER_DIMS[0],
+        CLUSTER_DIMS[1],
+        CLUSTER_DIMS[2],
+        MAX_LIGHTS_PER_CLUSTER,
+    ]));
+    header[16..32].copy_from_slice(bytemuck::cast_slice(&[0.1f32, 1.0, 1.0, 0.0]));
+    header[48..52].copy_from_slice(&1u32.to_ne_bytes());
+    header
+}
