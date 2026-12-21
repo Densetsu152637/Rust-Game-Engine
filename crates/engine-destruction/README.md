@@ -34,7 +34,9 @@ for fragment in &result.fragments {
 - 2D: `fracture_polygon(points, &Pattern2, &Limits)` returns `Fragment2` polygons (counter-
   clockwise points, `fracture_edge` flags, area, centroid, polar inertia) for convex polygons.
 - Limits (`Limits`): at most 256 fragments, 65 536 vertices and 20 000 input triangles by
-  default; violations return `Error::LimitExceeded` / `InvalidMesh`.
+  default. Input over the triangle or vertex cap returns `Error::InvalidMesh`; output past
+  `max_fragments` or `max_vertices` returns `Error::LimitExceeded`; nothing is silently
+  truncated.
 - Deterministic: the same mesh, pattern and seed give bit-identical output.
 - `topology(&triangles)` reports vertex/edge/face counts and watertightness (used by tests to
   check Euler characteristic 2 and closure of every fragment).
