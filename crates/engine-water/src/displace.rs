@@ -22,6 +22,7 @@ pub const INVERSE_MAX_ITERATIONS: u32 = 16;
 /// Horizontal displacement `D(x0)` and its Jacobian `dD/dx0` at a rest position.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HorizontalSample {
+    /// Horizontal displacement `D(x0)`.
     pub offset: Vec2,
     /// Columns: derivative with respect to rest x, rest z.
     pub jacobian: Mat2,

@@ -21,8 +21,11 @@ use crate::types::{FoliageType, validate_types};
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 
+/// File magic.
 pub const MAGIC: [u8; 4] = *b"EFOL";
+/// Current format version.
 pub const VERSION: u32 = 1;
+/// Largest accepted header.
 pub const MAX_HEADER_BYTES: usize = 256 * 1024;
 const INSTANCE_BYTES: usize = 48;
 /// Largest accepted file.
@@ -34,6 +37,7 @@ pub const MAX_FILE_BYTES: usize = 12 + MAX_HEADER_BYTES + MAX_INSTANCES * INSTAN
 pub struct AssetHeader {
     /// Storage cell edge of the field.
     pub cell_size: f32,
+    /// The foliage type definitions; instances index into them.
     pub types: Vec<FoliageType>,
     /// Number of instances that follow.
     pub instances: u32,
@@ -42,7 +46,9 @@ pub struct AssetHeader {
 /// A decoded foliage file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FoliageAsset {
+    /// The foliage type definitions.
     pub types: Vec<FoliageType>,
+    /// The placed instances.
     pub field: FoliageField,
 }
 
@@ -50,7 +56,15 @@ fn malformed(message: impl Into<String>) -> Error {
     Error::new("foliage.asset.malformed", message)
 }
 
+/// Little-endian `u32` at `at`; the caller has checked the length.
+fn le_u32(bytes: &[u8], at: usize) -> u32 {
+    let mut word = [0u8; 4];
+    word.copy_from_slice(&bytes[at..at + 4]);
+    u32::from_le_bytes(word)
+}
+
 /// FNV-1a 64-bit hash.
+#[must_use]
 pub fn fnv1a64(bytes: &[u8]) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325u64;
     for &b in bytes {
@@ -61,6 +75,12 @@ pub fn fnv1a64(bytes: &[u8]) -> u64 {
 }
 
 /// Serializes the types and instances of `field`.
+///
+/// # Errors
+///
+/// The [`validate_types`] errors, `foliage.asset.malformed` when the header fails to
+/// serialize, `foliage.asset.size` for a header over [`MAX_HEADER_BYTES`], and
+/// `foliage.asset.type_index` for an instance whose type index has no type.
 pub fn encode(types: &[FoliageType], field: &FoliageField) -> Result<Vec<u8>> {
     validate_types(types)?;
     let header = AssetHeader {
@@ -104,6 +124,16 @@ pub fn encode(types: &[FoliageType], field: &FoliageField) -> Result<Vec<u8>> {
 }
 
 /// Decodes and validates a `.foliage` file.
+///
+/// # Errors
+///
+/// `foliage.asset.size` beyond [`MAX_FILE_BYTES`]; `foliage.asset.malformed` for a wrong
+/// magic, header length, header JSON or instance data length; `foliage.asset.version` for
+/// an unsupported version; `foliage.asset.checksum` for a checksum mismatch; the
+/// [`validate_types`] errors; `foliage.limit.instances` above [`MAX_INSTANCES`];
+/// `foliage.asset.type_index` for an instance whose type index has no type; and the
+/// [`FoliageField::new`] and [`FoliageField::insert`] errors for the cell size and instance
+/// values.
 pub fn decode(bytes: &[u8]) -> Result<FoliageAsset> {
     if bytes.len() > MAX_FILE_BYTES {
         return Err(Error::new("foliage.asset.size", "foliage file too large"));
@@ -111,19 +141,21 @@ pub fn decode(bytes: &[u8]) -> Result<FoliageAsset> {
     if bytes.len() < 20 || bytes[..4] != MAGIC {
         return Err(malformed("not a foliage file (bad magic or too short)"));
     }
-    let version = u32::from_le_bytes(bytes[4..8].try_into().expect("4 bytes"));
+    let version = le_u32(bytes, 4);
     if version != VERSION {
         return Err(Error::new(
             "foliage.asset.version",
             format!("unsupported foliage file version {version}"),
         ));
     }
-    let header_len = u32::from_le_bytes(bytes[8..12].try_into().expect("4 bytes")) as usize;
+    let header_len = le_u32(bytes, 8) as usize;
     if header_len == 0 || header_len > MAX_HEADER_BYTES || 12 + header_len + 8 > bytes.len() {
         return Err(malformed("bad header length"));
     }
     let (body, tail) = bytes.split_at(bytes.len() - 8);
-    let stored = u64::from_le_bytes(tail.try_into().expect("8 bytes"));
+    let mut stored = [0u8; 8];
+    stored.copy_from_slice(tail);
+    let stored = u64::from_le_bytes(stored);
     if fnv1a64(body) != stored {
         return Err(Error::new("foliage.asset.checksum", "checksum mismatch"));
     }
@@ -143,15 +175,14 @@ pub fn decode(bytes: &[u8]) -> Result<FoliageAsset> {
     }
     let mut field = FoliageField::new(header.cell_size)?;
     for chunk in data.as_chunks::<INSTANCE_BYTES>().0 {
-        let type_index = u32::from_le_bytes(chunk[..4].try_into().expect("4 bytes"));
+        let type_index = le_u32(chunk, 0);
         if type_index as usize >= header.types.len() {
             return Err(Error::new(
                 "foliage.asset.type_index",
                 format!("instance type index {type_index} has no type"),
             ));
         }
-        let f =
-            |n: usize| f32::from_le_bytes(chunk[4 + 4 * n..8 + 4 * n].try_into().expect("4 bytes"));
+        let f = |n: usize| f32::from_bits(le_u32(chunk, 4 + 4 * n));
         field.insert(Instance {
             type_index: type_index as u16,
             position: [f(0), f(1), f(2)],

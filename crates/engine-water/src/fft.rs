@@ -14,29 +14,42 @@ pub const MAX_FFT_SIZE: usize = 4096;
 /// A complex number in `f32`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Complex {
+    /// Real part.
     pub re: f32,
+    /// Imaginary part.
     pub im: f32,
 }
 impl Complex {
+    /// Zero.
     pub const ZERO: Complex = Complex { re: 0.0, im: 0.0 };
+    /// `re + i im`.
+    #[must_use]
     pub const fn new(re: f32, im: f32) -> Self {
         Self { re, im }
     }
     /// `e^(i theta)`.
+    #[must_use]
     pub fn from_angle(theta: f32) -> Self {
         let (s, c) = theta.sin_cos();
         Self { re: c, im: s }
     }
+    /// Complex conjugate.
+    #[must_use]
     pub fn conj(self) -> Self {
         Self::new(self.re, -self.im)
     }
+    /// Both parts multiplied by `s`.
+    #[must_use]
     pub fn scale(self, s: f32) -> Self {
         Self::new(self.re * s, self.im * s)
     }
     /// Multiplication by `i`.
+    #[must_use]
     pub fn times_i(self) -> Self {
         Self::new(-self.im, self.re)
     }
+    /// Squared magnitude.
+    #[must_use]
     pub fn norm_sqr(self) -> f32 {
         self.re * self.re + self.im * self.im
     }
@@ -120,6 +133,10 @@ fn transform(data: &mut [Complex], table: &[Complex]) {
 }
 
 /// In-place 1D transform of a power-of-two length sequence (unnormalized).
+///
+/// # Errors
+///
+/// `water.fft.size` when the length is not a power of two within 1..=[`MAX_FFT_SIZE`].
 pub fn fft(data: &mut [Complex], inverse: bool) -> Result<()> {
     check_size(data.len())?;
     let table = twiddles(data.len(), inverse);
@@ -128,6 +145,11 @@ pub fn fft(data: &mut [Complex], inverse: bool) -> Result<()> {
 }
 
 /// In-place 2D transform of an `n` x `n` row-major grid (rows, then columns; unnormalized).
+///
+/// # Errors
+///
+/// `water.fft.size` when `n` is not a power of two within 1..=[`MAX_FFT_SIZE`] or `data`
+/// does not hold `n * n` values.
 pub fn fft2(data: &mut [Complex], n: usize, inverse: bool) -> Result<()> {
     check_size(n)?;
     if data.len() != n * n {

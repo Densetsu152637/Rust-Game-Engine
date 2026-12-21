@@ -29,6 +29,7 @@ pub const CANDIDATES_PER_INSTANCE: usize = 16;
 
 /// Marks ground that must stay empty although the surface has height there (terrain holes).
 pub trait HoleMask: Send + Sync {
+    /// Whether local `(x, z)` must stay empty.
     fn is_hole(&self, x: f32, z: f32) -> bool;
 }
 impl<F: Fn(f32, f32) -> bool + Send + Sync> HoleMask for F {
@@ -40,23 +41,37 @@ impl<F: Fn(f32, f32) -> bool + Send + Sync> HoleMask for F {
 /// An area where placement is forbidden (roads, buildings, camps).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "shape", rename_all = "snake_case", deny_unknown_fields)]
+#[non_exhaustive]
 pub enum ExclusionZone {
+    /// A disc on the XZ plane.
     Circle {
+        /// Centre `[x, z]`.
         center: [f32; 2],
+        /// Radius in metres (positive).
         radius: f32,
         /// Type names the zone applies to; empty = all.
         #[serde(default)]
         types: Vec<String>,
     },
+    /// An axis-aligned rectangle on the XZ plane (edges inclusive).
     Rect {
+        /// Inclusive `[min x, min z]` corner.
         min: [f32; 2],
+        /// Inclusive `[max x, max z]` corner.
         max: [f32; 2],
+        /// Type names the zone applies to; empty = all.
         #[serde(default)]
         types: Vec<String>,
     },
 }
 
 impl ExclusionZone {
+    /// Validates the coordinates, radius and corner order.
+    ///
+    /// # Errors
+    ///
+    /// `foliage.zone.invalid` for a non-finite coordinate, a non-positive circle radius or
+    /// a rectangle whose `min` exceeds its `max`.
     pub fn validate(&self) -> Result<()> {
         let ok = match self {
             Self::Circle { center, radius, .. } => {
@@ -99,7 +114,9 @@ pub struct ScatterParams<'a> {
     pub bounds: Aabb,
     /// Edge of the storage cells of the resulting field.
     pub cell_size: f32,
+    /// Areas where placement is forbidden.
     pub zones: &'a [ExclusionZone],
+    /// Ground that must stay empty (terrain holes), if any.
     pub holes: Option<&'a dyn HoleMask>,
     /// Instance cap (at most [`MAX_INSTANCES`]); exceeding it is an error, not a truncation.
     pub max_instances: usize,
@@ -109,6 +126,9 @@ pub struct ScatterParams<'a> {
 }
 
 impl<'a> ScatterParams<'a> {
+    /// Parameters with 32 m cells, no zones or holes, the [`MAX_INSTANCES`] cap and the
+    /// origin at zero.
+    #[must_use]
     pub fn new(seed: u64, bounds: Aabb) -> Self {
         Self {
             seed,
@@ -125,24 +145,38 @@ impl<'a> ScatterParams<'a> {
 /// What happened to the candidates of one type.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TypeReport {
+    /// The type's name.
     pub name: String,
+    /// Candidates drawn.
     pub candidates: usize,
+    /// Candidates outside the placement region.
     pub rejected_bounds: usize,
+    /// Candidates inside an exclusion zone.
     pub rejected_zone: usize,
+    /// Candidates rejected by the density map.
     pub rejected_density: usize,
+    /// Candidates over a hole or over ground without a finite height.
     pub rejected_hole: usize,
+    /// Candidates outside the slope limits.
     pub rejected_slope: usize,
+    /// Candidates outside the height limits.
     pub rejected_height: usize,
+    /// Candidates outside the altitude limits.
     pub rejected_altitude: usize,
+    /// Candidates too close to an instance of an excluding earlier type.
     pub rejected_exclusion: usize,
+    /// Candidates removed by minimum-distance thinning.
     pub rejected_spacing: usize,
+    /// Instances placed.
     pub accepted: usize,
 }
 
 /// The result of [`scatter`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScatterResult {
+    /// The placed instances.
     pub field: FoliageField,
+    /// One report per type, in type order.
     pub types: Vec<TypeReport>,
 }
 
@@ -166,19 +200,31 @@ pub(crate) fn candidate_cell(density: f32) -> f32 {
     2f32.powf(ideal.log2().round()).clamp(0.25, 32.0)
 }
 
-/// Draws the candidates of `type_index` inside `rect` (`[[min x, min z], [max x, max z]]`,
-/// local coordinates). Cells are hashed in absolute coordinates (`origin + local`, in f64) so
-/// the candidate set does not depend on the local frame. Fails before drawing anything when the
-/// expected number of candidates (`area * density`) exceeds `max_candidates`.
-pub(crate) fn candidates(
-    seed: u64,
-    type_index: usize,
-    density: f32,
-    rect: [[f32; 2]; 2],
-    origin: [f64; 2],
-    max_candidates: usize,
-    out: &mut Vec<Candidate>,
-) -> Result<()> {
+/// What [`candidates`] draws: the candidates of `type_index` with `density` inside `rect`.
+pub(crate) struct CandidateQuery {
+    pub seed: u64,
+    pub type_index: usize,
+    pub density: f32,
+    /// `[[min x, min z], [max x, max z]]`, local coordinates.
+    pub rect: [[f32; 2]; 2],
+    /// Absolute `[x, z]` of the local origin.
+    pub origin: [f64; 2],
+    pub max_candidates: usize,
+}
+
+/// Draws the candidates of `query.type_index` inside `query.rect`. Cells are hashed in
+/// absolute coordinates (`origin + local`, in f64) so the candidate set does not depend on the
+/// local frame. Fails before drawing anything when the expected number of candidates
+/// (`area * density`) exceeds `max_candidates`.
+pub(crate) fn candidates(query: &CandidateQuery, out: &mut Vec<Candidate>) -> Result<()> {
+    let CandidateQuery {
+        seed,
+        type_index,
+        density,
+        rect,
+        origin,
+        max_candidates,
+    } = *query;
     if density <= 0.0 || rect[1][0] <= rect[0][0] || rect[1][1] <= rect[0][1] {
         return Ok(());
     }
@@ -280,6 +326,7 @@ impl<'a> Placement<'a> {
         self.origin = origin;
         self
     }
+    /// Whether the region is empty or not finite.
     pub fn is_empty(&self) -> bool {
         !(self.region[1][0] > self.region[0][0] && self.region[1][1] > self.region[0][1])
             || !self.region.iter().flatten().all(|v| v.is_finite())
@@ -324,17 +371,26 @@ pub(crate) fn resolve_exclusions(types: &[FoliageType], index: usize) -> Vec<(u1
         .collect()
 }
 
-/// Tests one candidate against every limit and builds the instance.
-#[allow(clippy::too_many_arguments)]
-fn evaluate(
-    t: &FoliageType,
+/// The type being placed, with its resolved exclusions.
+struct TypeContext<'t> {
+    t: &'t FoliageType,
     type_index: u16,
+    exclusions: Vec<(u16, f32)>,
+}
+
+/// Tests one candidate against every limit and builds the instance.
+fn evaluate(
+    ty: &TypeContext<'_>,
     c: &Candidate,
     place: &Placement<'_>,
-    exclusions: &[(u16, f32)],
     existing: &FoliageField,
     accept_probability: f32,
 ) -> std::result::Result<Instance, Rejection> {
+    let TypeContext {
+        t,
+        type_index,
+        ref exclusions,
+    } = *ty;
     let (x, z) = (c.x, c.z);
     if x < place.region[0][0]
         || x >= place.region[1][0]
@@ -458,48 +514,59 @@ fn thin(
 /// duplicates when `min_spacing` is 0).
 pub(crate) const MIN_SEPARATION: f32 = 1e-3;
 
-/// Places `type_index` into `field`: candidates in `rect`, accepted with an extra probability
-/// `accept_probability` (1 for a full scatter, the brush weight when painting).
-#[allow(clippy::too_many_arguments)]
+/// What [`place_type`] places: `type_index` of `types` from candidates in `rect`.
+pub(crate) struct PlaceRequest<'r, 'a> {
+    pub types: &'r [FoliageType],
+    pub type_index: usize,
+    pub seed: u64,
+    /// `[[min x, min z], [max x, max z]]`, local coordinates.
+    pub rect: [[f32; 2]; 2],
+    pub place: &'r Placement<'a>,
+    /// Instance cap of the whole field (at most [`MAX_INSTANCES`]).
+    pub max_instances: usize,
+}
+
+/// Places `request.type_index` into `field`: candidates in `request.rect`, accepted with an
+/// extra probability `accept_probability` (1 for a full scatter, the brush weight when
+/// painting).
 pub(crate) fn place_type(
-    types: &[FoliageType],
-    type_index: usize,
-    seed: u64,
-    rect: [[f32; 2]; 2],
-    place: &Placement<'_>,
+    request: &PlaceRequest<'_, '_>,
     accept_probability: impl Fn(f32, f32) -> f32,
     field: &mut FoliageField,
-    max_instances: usize,
     report: &mut TypeReport,
 ) -> Result<()> {
+    let PlaceRequest {
+        types,
+        type_index,
+        seed,
+        rect,
+        place,
+        max_instances,
+    } = *request;
     let t = &types[type_index];
-    let exclusions = resolve_exclusions(types, type_index);
+    let ty = TypeContext {
+        t,
+        type_index: type_index as u16,
+        exclusions: resolve_exclusions(types, type_index),
+    };
     let mut drawn = Vec::new();
     let budget = max_instances
         .min(MAX_INSTANCES)
         .saturating_mul(CANDIDATES_PER_INSTANCE)
         .min(MAX_CANDIDATES);
-    candidates(
+    let query = CandidateQuery {
         seed,
         type_index,
-        t.density,
+        density: t.density,
         rect,
-        place.origin,
-        budget,
-        &mut drawn,
-    )?;
+        origin: place.origin,
+        max_candidates: budget,
+    };
+    candidates(&query, &mut drawn)?;
     report.candidates += drawn.len();
     let mut survivors: Vec<(Candidate, Instance)> = Vec::with_capacity(drawn.len() / 2);
     for c in &drawn {
-        match evaluate(
-            t,
-            type_index as u16,
-            c,
-            place,
-            &exclusions,
-            field,
-            accept_probability(c.x, c.z),
-        ) {
+        match evaluate(&ty, c, place, field, accept_probability(c.x, c.z)) {
             Ok(instance) => survivors.push((*c, instance)),
             Err(why) => count(report, &why),
         }
@@ -526,6 +593,15 @@ pub(crate) fn place_type(
 
 /// Scatters every type over `surface`. Deterministic: the result is a pure function of the
 /// types, the surface's answers and `params`.
+///
+/// # Errors
+///
+/// The [`validate_types`] and [`ExclusionZone::validate`] errors;
+/// `foliage.bounds.invalid` for non-finite bounds; `foliage.density.unresolved` for a
+/// texture density map; `foliage.density.layer` for a paint layer the surface lacks; the
+/// [`FoliageField::new`] errors for the cell size; and `foliage.limit.candidates`,
+/// `foliage.limit.cells` or `foliage.limit.instances` when a type would exceed the
+/// candidate, candidate-cell or instance limits.
 pub fn scatter(
     types: &[FoliageType],
     surface: &dyn Surface,
@@ -583,17 +659,15 @@ pub fn scatter(
         .with_origin(params.origin);
     if !place.is_empty() {
         for (index, report) in reports.iter_mut().enumerate() {
-            place_type(
+            let request = PlaceRequest {
                 types,
-                index,
-                params.seed,
-                place.region,
-                &place,
-                |_, _| 1.0,
-                &mut field,
-                params.max_instances,
-                report,
-            )?;
+                type_index: index,
+                seed: params.seed,
+                rect: place.region,
+                place: &place,
+                max_instances: params.max_instances,
+            };
+            place_type(&request, |_, _| 1.0, &mut field, report)?;
         }
     }
     Ok(ScatterResult {
@@ -603,162 +677,4 @@ pub fn scatter(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use engine_pcg::{FlatSurface, FnSurface};
-
-    fn bounds(side: f32) -> Aabb {
-        Aabb::new([0.0, 0.0, 0.0], [side, 100.0, side])
-    }
-
-    #[test]
-    fn candidate_cells_are_powers_of_two_with_about_two_candidates() {
-        for (density, cell) in [
-            (1.0, 1.0),
-            (0.125, 4.0),
-            (8.0, 0.5),
-            (0.0001, 32.0),
-            (64.0, 0.25),
-        ] {
-            let c = candidate_cell(density);
-            assert_eq!(c, cell, "density {density}");
-        }
-    }
-
-    #[test]
-    fn empty_types_and_empty_bounds_give_empty_fields() {
-        let surface = FlatSurface::new(0.0);
-        let r = scatter(&[], &surface, &ScatterParams::new(1, bounds(10.0))).unwrap();
-        assert!(r.field.is_empty());
-        let t = [FoliageType::new("a", "m")];
-        let r = scatter(
-            &t,
-            &surface,
-            &ScatterParams::new(1, Aabb::new([0.0; 3], [0.0, 1.0, 0.0])),
-        )
-        .unwrap();
-        assert!(r.field.is_empty());
-    }
-
-    #[test]
-    fn texture_density_maps_must_be_resolved_and_unknown_layers_fail() {
-        let surface = FlatSurface::new(0.0);
-        let mut t = FoliageType::new("a", "m");
-        t.density_map = DensityMap::Texture {
-            asset: "d".into(),
-            origin: [0.0; 2],
-            size: [1.0; 2],
-        };
-        let e = scatter(&[t.clone()], &surface, &ScatterParams::new(1, bounds(10.0))).unwrap_err();
-        assert_eq!(e.code, "foliage.density.unresolved");
-        t.density_map = DensityMap::Layer {
-            layer: "nope".into(),
-            invert: false,
-            threshold: 0.0,
-        };
-        let e = scatter(&[t], &surface, &ScatterParams::new(1, bounds(10.0))).unwrap_err();
-        assert_eq!(e.code, "foliage.density.layer");
-    }
-
-    #[test]
-    fn instance_cap_is_an_error_not_a_truncation() {
-        let surface = FlatSurface::new(0.0);
-        let mut t = FoliageType::new("a", "m");
-        t.density = 4.0;
-        let mut p = ScatterParams::new(1, bounds(20.0));
-        p.max_instances = 100;
-        assert_eq!(
-            scatter(&[t], &surface, &p).unwrap_err().code,
-            "foliage.limit.instances"
-        );
-    }
-
-    #[test]
-    fn layer_density_follows_the_painted_weight() {
-        // Weight 1 on the left half and 0 on the right half.
-        let surface = FnSurface::new(Aabb::new([0.0; 3], [40.0, 10.0, 40.0]), |_, _| 0.0)
-            .with_layer("grass", |x, _| if x < 20.0 { 1.0 } else { 0.0 });
-        let mut t = FoliageType::new("g", "m");
-        t.density = 1.0;
-        t.density_map = DensityMap::Layer {
-            layer: "grass".into(),
-            invert: false,
-            threshold: 0.0,
-        };
-        let r = scatter(&[t], &surface, &ScatterParams::new(3, bounds(40.0))).unwrap();
-        assert!(r.field.len() > 600);
-        assert!(r.field.iter().all(|i| i.position[0] < 20.0));
-    }
-
-    #[test]
-    fn a_huge_candidate_count_fails_fast_before_anything_is_drawn() {
-        // 500 x 500 m at density 64 would draw 16 million candidates (> 500 MB).
-        let surface = FlatSurface::new(0.0);
-        let mut t = FoliageType::new("dense", "m");
-        t.density = 64.0;
-        let mut p = ScatterParams::new(1, Aabb::new([0.0; 3], [500.0, 100.0, 500.0]));
-        p.max_instances = 65_536;
-        let started = std::time::Instant::now();
-        let e = scatter(&[t], &surface, &p).unwrap_err();
-        assert_eq!(e.code, "foliage.limit.candidates", "{e:?}");
-        assert!(e.message.contains("candidates"), "{}", e.message);
-        assert!(
-            started.elapsed() < std::time::Duration::from_millis(250),
-            "the limit is checked before drawing: {:?}",
-            started.elapsed()
-        );
-        let mut out = Vec::new();
-        let e = candidates(
-            1,
-            0,
-            64.0,
-            [[0.0, 0.0], [500.0, 500.0]],
-            [0.0; 2],
-            1_000_000,
-            &mut out,
-        )
-        .unwrap_err();
-        assert_eq!(e.code, "foliage.limit.candidates");
-        assert!(out.is_empty());
-    }
-
-    #[test]
-    fn the_same_absolute_forest_is_produced_at_any_origin_offset() {
-        // The ground is 0.5 * absolute x; the local frame is shifted by 2048 m in x and -300 m in z.
-        let near = FnSurface::new(Aabb::new([0.0; 3], [60.0, 1000.0, 60.0]), |x, _| 0.5 * x);
-        let far = FnSurface::new(
-            Aabb::new([-2048.0, 0.0, 300.0], [-1988.0, 1000.0, 360.0]),
-            |x, _| 0.5 * (x + 2048.0),
-        );
-        let mut t = FoliageType::new("a", "m");
-        t.density = 0.5;
-        t.min_spacing = 0.7;
-        let mut p = ScatterParams::new(9, Aabb::new([0.0; 3], [60.0, 1000.0, 60.0]));
-        let a = scatter(&[t.clone()], &near, &p).unwrap().field;
-        p.bounds = Aabb::new([-2048.0, 0.0, 300.0], [-1988.0, 1000.0, 360.0]);
-        p.origin = [2048.0, -300.0];
-        let b = scatter(&[t], &far, &p).unwrap().field;
-        assert!(a.len() > 800, "{}", a.len());
-        assert_eq!(a.len(), b.len());
-        let absolute = |f: &FoliageField, ox: f64, oz: f64| -> Vec<[f64; 3]> {
-            f.iter()
-                .map(|i| {
-                    [
-                        f64::from(i.position[0]) + ox,
-                        f64::from(i.position[1]),
-                        f64::from(i.position[2]) + oz,
-                    ]
-                })
-                .collect()
-        };
-        let (pa, pb) = (absolute(&a, 0.0, 0.0), absolute(&b, 2048.0, -300.0));
-        // Every instance of one forest has a partner in the other within 1 mm.
-        for p in &pa {
-            let nearest = pb
-                .iter()
-                .map(|q| (0..3).map(|k| (p[k] - q[k]).abs()).fold(0.0, f64::max))
-                .fold(f64::INFINITY, f64::min);
-            assert!(nearest < 1e-3, "{p:?}: nearest {nearest}");
-        }
-    }
-}
+mod tests;

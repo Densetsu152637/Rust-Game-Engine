@@ -17,10 +17,15 @@ pub enum TileShape {
     /// `rows` x `columns` row-major heights spanning `size` local units. `holes` lists the
     /// tile's hole cells by row-major index over `(rows - 1) x (columns - 1)`, ascending.
     HeightField {
+        /// Samples along Z.
         rows: u32,
+        /// Samples along X.
         columns: u32,
+        /// Row-major heights, `rows * columns` of them.
         heights: Vec<f32>,
+        /// Local `[x, z]` extent.
         size: [f32; 2],
+        /// Hole cells by row-major cell index, ascending.
         holes: Vec<u32>,
     },
     /// Every cell is a hole.
@@ -36,6 +41,7 @@ pub struct CollisionTile {
     pub cells: SampleRect,
     /// Terrain-local `[x, z]` of the tile centre (the collider's body origin).
     pub center: [f32; 2],
+    /// The tile's geometry.
     pub shape: TileShape,
 }
 
@@ -50,6 +56,11 @@ fn check(tile_cells: u32) -> Result<()> {
 }
 
 /// Number of tiles `[x, z]`.
+///
+/// # Errors
+///
+/// `terrain.collision.tile` for `tile_cells` outside
+/// [`MIN_TILE_CELLS`]..=[`MAX_TILE_CELLS`].
 pub fn tile_counts(field: &Heightfield, tile_cells: u32) -> Result<[u32; 2]> {
     check(tile_cells)?;
     Ok([
@@ -60,6 +71,10 @@ pub fn tile_counts(field: &Heightfield, tile_cells: u32) -> Result<[u32; 2]> {
 
 /// Tiles whose cells intersect `region` (sample or cell indices; a sample edit affects the
 /// cells on both sides of it, so the region is widened by one).
+///
+/// # Errors
+///
+/// The [`tile_counts`] errors.
 pub fn tiles_touching(
     field: &Heightfield,
     tile_cells: u32,
@@ -78,6 +93,10 @@ pub fn tiles_touching(
 }
 
 /// Builds tile `key`.
+///
+/// # Errors
+///
+/// The [`tile_counts`] errors, and `terrain.collision.tile` for a `key` outside the grid.
 pub fn collision_tile(
     field: &Heightfield,
     tile_cells: u32,
@@ -139,6 +158,10 @@ pub fn collision_tile(
 }
 
 /// Every tile, row-major.
+///
+/// # Errors
+///
+/// The [`tile_counts`] errors.
 pub fn collision_tiles(field: &Heightfield, tile_cells: u32) -> Result<Vec<CollisionTile>> {
     let [nx, nz] = tile_counts(field, tile_cells)?;
     (0..nz)

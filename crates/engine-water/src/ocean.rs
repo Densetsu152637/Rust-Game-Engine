@@ -44,6 +44,11 @@ fn signed(i: usize, n: usize) -> i64 {
 
 impl OceanSpectrum {
     /// Draws the initial amplitudes for `settings` (deterministic for a seed).
+    ///
+    /// # Errors
+    ///
+    /// The [`OceanSettings::validate`] errors, and `water.ocean.invalid` for a non-positive
+    /// or non-finite gravity.
     pub fn new(settings: &OceanSettings, gravity: f32) -> Result<Self> {
         settings.validate()?;
         if !(gravity.is_finite() && gravity > 0.0) {
@@ -95,9 +100,11 @@ impl OceanSpectrum {
         })
     }
 
+    /// The settings the spectrum was drawn for.
     pub fn settings(&self) -> &OceanSettings {
         &self.settings
     }
+    /// Grid side in samples.
     pub fn resolution(&self) -> usize {
         self.n
     }
@@ -158,6 +165,10 @@ impl OceanSpectrum {
     }
 
     /// Evaluates the patch at time `t`.
+    ///
+    /// # Errors
+    ///
+    /// The [`OceanSpectrum::frame_f64`] errors.
     pub fn frame(&self, t: f32) -> Result<OceanFrame> {
         self.frame_f64(f64::from(t))
     }
@@ -166,6 +177,11 @@ impl OceanSpectrum {
     /// spectrum (`loop_period > 0`) is evaluated at `t` modulo the period, which is exact because
     /// every mode frequency is a multiple of `2 pi / loop_period`; the frame's
     /// [`OceanFrame::time`] is that reduced time.
+    ///
+    /// # Errors
+    ///
+    /// `water.fft.size` from the inverse transforms; a validated spectrum's resolution is
+    /// always a supported size, so this does not happen in practice.
     pub fn frame_f64(&self, t: f64) -> Result<OceanFrame> {
         let t = if self.settings.loop_period > 0.0 {
             t.rem_euclid(f64::from(self.settings.loop_period))
@@ -288,11 +304,15 @@ pub struct WaveStats {
     /// Variance of the continuous spectrum (m^2); the patch misses waves longer than the patch
     /// and shorter than two cells.
     pub continuum_variance: f32,
+    /// Wavelength at the spectrum's peak (m).
     pub peak_wavelength: f32,
+    /// Period at the spectrum's peak (s).
     pub peak_period: f32,
+    /// Mean square slope of the patch.
     pub mean_square_slope: f32,
     /// Shortest (two cells) and longest (the patch) resolved wavelength in metres.
     pub shortest_wavelength: f32,
+    /// Longest resolved wavelength (m): the patch length.
     pub longest_wavelength: f32,
     /// Fraction of the patch energy in 16 log-spaced wavelength bins, shortest first.
     pub energy_by_wavelength: Vec<f32>,
@@ -301,17 +321,21 @@ pub struct WaveStats {
 /// One grid sample of an ocean frame (choppiness applied to the displacement terms).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct OceanTexel {
-    /// Horizontal displacement.
+    /// Horizontal displacement along X.
     pub dx: f32,
     /// Height.
     pub h: f32,
+    /// Horizontal displacement along Z.
     pub dz: f32,
-    /// Height slopes `dh/dx0`, `dh/dz0`.
+    /// Height slope `dh/dx0`.
     pub hx: f32,
+    /// Height slope `dh/dz0`.
     pub hz: f32,
-    /// Displacement Jacobian terms `dDx/dx0`, `dDz/dz0`, `dDx/dz0 (= dDz/dx0)`.
+    /// Displacement Jacobian term `dDx/dx0`.
     pub dxx: f32,
+    /// Displacement Jacobian term `dDz/dz0`.
     pub dzz: f32,
+    /// Displacement Jacobian term `dDx/dz0 (= dDz/dx0)`.
     pub dxz: f32,
 }
 impl OceanTexel {
@@ -322,6 +346,7 @@ impl OceanTexel {
     pub fn determinant(&self) -> f32 {
         (1.0 + self.dxx) * (1.0 + self.dzz) - self.dxz * self.dxz
     }
+    /// Unit surface normal.
     pub fn normal(&self) -> Vec3 {
         surface_normal(self.jacobian(), Vec2::new(self.hx, self.hz))
     }
@@ -345,6 +370,7 @@ impl OceanTexel {
 pub struct OceanPoint {
     /// `(dx, h, dz)`.
     pub offset: Vec3,
+    /// Unit surface normal.
     pub normal: Vec3,
     /// Jacobian determinant of the horizontal map.
     pub determinant: f32,
@@ -360,15 +386,19 @@ pub struct OceanFrame {
     texels: Vec<OceanTexel>,
 }
 impl OceanFrame {
+    /// Grid side in samples.
     pub fn resolution(&self) -> usize {
         self.n
     }
+    /// Patch side in metres.
     pub fn patch_length(&self) -> f32 {
         self.length
     }
+    /// Time of the frame in seconds (reduced modulo the loop period when looping).
     pub fn time(&self) -> f32 {
         self.time
     }
+    /// Every grid sample, row-major.
     pub fn texels(&self) -> &[OceanTexel] {
         &self.texels
     }
