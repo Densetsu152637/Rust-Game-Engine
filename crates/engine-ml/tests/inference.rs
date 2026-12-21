@@ -356,3 +356,33 @@ fn panics_inside_the_cpu_runtime_are_contained_by_workers() {
         &[10.0]
     );
 }
+
+#[cfg(target_pointer_width = "64")]
+#[test]
+fn declared_shape_element_count_overflow_is_reported() {
+    let mut proto = pb::ModelProto::decode(fixtures::double_row().as_slice()).unwrap();
+    let pb::type_proto::Value::TensorType(tensor) = proto.graph.as_mut().unwrap().input[0]
+        .r#type
+        .as_mut()
+        .unwrap()
+        .value
+        .as_mut()
+        .unwrap();
+    // Each dimension is within the per-dimension limit, but the product overflows usize.
+    tensor.shape.as_mut().unwrap().dim = (0..4)
+        .map(|_| pb::tensor_shape_proto::Dimension {
+            value: Some(pb::tensor_shape_proto::dimension::Value::DimValue(
+                1_000_000,
+            )),
+            ..Default::default()
+        })
+        .collect();
+    let bytes = proto.encode_to_vec();
+    let error = inspect(&bytes, &ModelLimits::default()).unwrap_err();
+    assert!(matches!(error, MlError::ElementCountOverflow));
+    assert_eq!(error.code(), "ml.tensor.shape");
+    assert!(matches!(
+        Model::load(&bytes, LoadOptions::default()),
+        Err(MlError::ElementCountOverflow)
+    ));
+}

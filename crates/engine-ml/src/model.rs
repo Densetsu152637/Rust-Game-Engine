@@ -250,12 +250,15 @@ fn info(proto: &pb::ModelProto) -> Result<ModelInfo> {
 /// # Errors
 ///
 /// * [`MlError::Limit`] when `bytes`, the node count, the input or output count, a
-///   tensor rank or a declared or initializer tensor exceeds `limits`.
+///   tensor rank or a declared or initializer tensor exceeds `limits`, or a declared or
+///   initializer shape has a zero dimension.
+/// * [`MlError::ElementCountOverflow`] when a declared or initializer shape's element
+///   count overflows `usize`.
 /// * [`MlError::InvalidModel`] when the bytes do not decode (empty bytes decode to a
 ///   model with no graph, which is rejected), or the model has training graphs, local
 ///   functions, external or sparse tensor data, nested graphs, unsupported element
-///   types, missing types or ranks, or empty, duplicate, missing or non-topological
-///   names.
+///   types, missing types or ranks, negative dimensions, or empty, duplicate, missing
+///   or non-topological names.
 pub fn inspect(bytes: &[u8], limits: &ModelLimits) -> Result<ModelInfo> {
     info(&decode(bytes, limits)?)
 }
@@ -307,7 +310,9 @@ impl Model {
     ///   or panics on the graph; when an intermediate or output tensor stays dynamic; or
     ///   when compiled outputs disagree with the declared outputs.
     /// * [`MlError::Limit`] when an input shape, intermediate tensor or the compiled node
-    ///   count exceeds `options.limits`.
+    ///   count exceeds `options.limits`, or a shape override has a zero dimension.
+    /// * [`MlError::ElementCountOverflow`] when a shape override's or intermediate
+    ///   tensor's element count overflows `usize`.
     pub fn load(bytes: &[u8], options: LoadOptions) -> Result<Self> {
         std::panic::catch_unwind(|| Self::load_inner(bytes, options))
             .unwrap_or_else(|_| Err(error("ONNX compiler panicked while loading model")))
@@ -405,7 +410,10 @@ impl Model {
     /// * [`MlError::InputCount`] or [`MlError::InputMismatch`] when `inputs` do not match
     ///   the model's inputs in number, shape or dtype.
     /// * [`MlError::InferenceFailed`] when the CPU runtime reports an error.
-    /// * [`MlError::Limit`] when an output exceeds `max_tensor_elements`.
+    /// * [`MlError::Limit`] when an output exceeds `max_tensor_elements` or has a zero
+    ///   dimension.
+    /// * [`MlError::ElementCountOverflow`] when an output shape's element count
+    ///   overflows `usize`.
     /// * [`MlError::Convert`] when a tensor cannot be converted to or from the runtime.
     ///
     /// # Panics
