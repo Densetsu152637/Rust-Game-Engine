@@ -16,7 +16,7 @@
 //! Decoding rejects a wrong magic or version, a header that is not valid JSON or has unknown
 //! fields, sizes beyond the heightfield limits, a length that does not match the header
 //! exactly, non-finite or out-of-range heights, unnormalized weights and a checksum mismatch.
-use crate::heightfield::{Heightfield, TerrainLayer};
+use crate::heightfield::{Heightfield, HeightfieldParts, TerrainLayer};
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 
@@ -33,9 +33,13 @@ pub const MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AssetHeader {
+    /// Samples along X.
     pub columns: u32,
+    /// Samples along Z.
     pub rows: u32,
+    /// Distance between neighbouring samples.
     pub spacing: f32,
+    /// The splat layer definitions, in weight order.
     pub layers: Vec<TerrainLayer>,
     /// Whether the hole bits follow the splat weights.
     pub holes: bool,
@@ -45,7 +49,22 @@ fn malformed(message: impl Into<String>) -> Error {
     Error::new("terrain.asset.malformed", message)
 }
 
+/// Little-endian `u32` at `at`; the caller has checked the length.
+fn le_u32(bytes: &[u8], at: usize) -> u32 {
+    let mut word = [0u8; 4];
+    word.copy_from_slice(&bytes[at..at + 4]);
+    u32::from_le_bytes(word)
+}
+
+/// Little-endian `u64` at `at`; the caller has checked the length.
+fn le_u64(bytes: &[u8], at: usize) -> u64 {
+    let mut word = [0u8; 8];
+    word.copy_from_slice(&bytes[at..at + 8]);
+    u64::from_le_bytes(word)
+}
+
 /// FNV-1a 64-bit hash.
+#[must_use]
 pub fn fnv1a64(bytes: &[u8]) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325u64;
     for &b in bytes {
@@ -56,6 +75,12 @@ pub fn fnv1a64(bytes: &[u8]) -> u64 {
 }
 
 /// Serializes `field` (holes are written only when present).
+///
+/// # Panics
+///
+/// Never in practice: the JSON header holds only numbers, strings and lists, which always
+/// serialize.
+#[must_use]
 pub fn encode(field: &Heightfield) -> Vec<u8> {
     let header = AssetHeader {
         columns: field.columns(),
@@ -64,6 +89,7 @@ pub fn encode(field: &Heightfield) -> Vec<u8> {
         layers: field.layers().to_vec(),
         holes: field.hole_count() > 0,
     };
+    #[allow(clippy::expect_used)] // Invariant: the header has no map keys or custom impls.
     let json = serde_json::to_vec(&header).expect("header serializes");
     let mut out = Vec::with_capacity(
         20 + json.len()
@@ -93,6 +119,14 @@ pub fn encode(field: &Heightfield) -> Vec<u8> {
 }
 
 /// Parses and validates a terrain file.
+///
+/// # Errors
+///
+/// `terrain.asset.too_large` beyond [`MAX_FILE_BYTES`], `terrain.asset.malformed` for a
+/// wrong magic, header length, header JSON or total length, `terrain.asset.version` for an
+/// unsupported version, `terrain.asset.checksum` for a checksum mismatch, and the
+/// [`Heightfield::from_parts`] errors for out-of-range dimensions, heights, layers or
+/// weights.
 pub fn decode(bytes: &[u8]) -> Result<Heightfield> {
     if bytes.len() > MAX_FILE_BYTES {
         return Err(Error::new(
@@ -103,15 +137,14 @@ pub fn decode(bytes: &[u8]) -> Result<Heightfield> {
     if bytes.len() < 20 || bytes[0..4] != MAGIC {
         return Err(malformed("not a terrain file (magic ETRN missing)"));
     }
-    let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().expect("4 bytes"));
-    let version = word(4);
+    let version = le_u32(bytes, 4);
     if version != VERSION {
         return Err(Error::new(
             "terrain.asset.version",
             format!("unsupported terrain file version {version}"),
         ));
     }
-    let header_len = word(8) as usize;
+    let header_len = le_u32(bytes, 8) as usize;
     if header_len == 0 || header_len > MAX_HEADER_BYTES || 12 + header_len + 8 > bytes.len() {
         return Err(malformed("invalid header length"));
     }
@@ -133,7 +166,7 @@ pub fn decode(bytes: &[u8]) -> Result<Heightfield> {
             bytes.len()
         )));
     }
-    let stored = u64::from_le_bytes(bytes[end..end + 8].try_into().expect("8 bytes"));
+    let stored = le_u64(bytes, end);
     if stored != fnv1a64(&bytes[..end]) {
         return Err(Error::new(
             "terrain.asset.checksum",
@@ -152,15 +185,15 @@ pub fn decode(bytes: &[u8]) -> Result<Heightfield> {
             .map(|i| bytes[holes_at + i / 8] & (1 << (i % 8)) != 0)
             .collect()
     });
-    Heightfield::from_parts(
-        header.columns,
-        header.rows,
-        header.spacing,
+    Heightfield::from_parts(HeightfieldParts {
+        columns: header.columns,
+        rows: header.rows,
+        spacing: header.spacing,
         heights,
-        header.layers,
+        layers: header.layers,
         splat,
         holes,
-    )
+    })
 }
 
 #[cfg(test)]

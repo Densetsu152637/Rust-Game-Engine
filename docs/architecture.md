@@ -23,7 +23,7 @@ engine is built this way.
 | `engine-acoustics`, `engine-acoustics-gpu` | Acoustic world, CPU ray-traced propagation and the GPU ray-query/compute tiers; the host injects the GPU tiers into `engine-project` |
 | `engine-graph`, `engine-ai` | Independent graph document model with node registries and edit operations, and the behavior tree compiler/executor built on it; no ECS, window or GPU ownership (`engine-project` binds them to the runtime) |
 | `engine-render`, `engine-render-wgpu` | GPU-free rendering contract and real wgpu implementation |
-| `engine-project` | Authored schemas/catalog, runtime adapters, events, UI, content extraction and scene documents |
+| `engine-project` | Authored schemas/catalog, runtime adapters, events, UI, content extraction and scene documents; one crate today, being split as in [engine-project crate layout](#engine-project-crate-layout) |
 | `engine-desktop` | Window/input/device lifecycle, 2D/3D rendering and headless execution |
 | `engine-editor`, `engine-mcp` | Human and agent interfaces over the same scene/document contracts |
 | `engine-tooling` | Cargo compilation, process/generation ownership, packaging and CLI/MCP execution tools |
@@ -33,6 +33,40 @@ Foundation libraries do not depend on authoring or application hosts.
 or editor. `engine-audio` has no ECS
 dependency; `engine-project` owns entity attachments and listener lifecycle while the
 desktop host owns the `AudioEngine` and shares its cloneable `AudioControl`.
+
+### engine-project crate layout
+
+`engine-project` (84k lines) is one crate today. The
+[project split decision](decisions/engine-project-split.md) layers it into the crates
+below; the `std-project-split-*` roadmap nodes create them one at a time. The core
+holds the document half of every area (authored component types, descriptors,
+validation, asset loaders); each area crate holds its runtime half (ECS systems,
+services, extraction). `engine-project` stays the top crate and re-exports
+every moved module at its old path, so `engine_project::<module>::<item>` and
+`engine::project` paths do not change. A module split between the core and an area
+crate keeps one path: the area crate's module re-exports its core half by name, and
+`scripts/ci/check-project-layers.sh` rejects glob re-exports from another project
+crate, so no local item can shadow a re-exported one. The compile-only test
+`crates/engine-project/tests/public_paths.rs` names every item path used outside the
+crate, so a dropped path fails the test run. Area and core crates never name `Runtime`: code
+that needs live runtime state takes the kernel's `RuntimeHost` trait, and the functions
+that build a `Runtime` (`simulation::physics::query_scene` and `debug_scene`,
+`world::water::sample_scene`) live in local `simulation` and `world` modules of the top
+crate at their old paths.
+
+| Crate | Responsibility | Depends on (project crates) |
+| --- | --- | --- |
+| `engine-project-core` | Project errors and diagnostics, `schema` (`Project`, `Scene`, load and validation), component catalog, content, persistence, input, events, the scheduled events (`ScheduledEvent`, `EventSchedule`, `EventTrace`), transforms, render component data, the runtime kernel (`AuthoredId`, `EntityLookup`, `ProjectResource`, `WorldOrigin`, the `RuntimeHost` trait, spawning, the draw-frame types such as `RenderFrame` and `Draw`, and the native-script registry: `NativeScript`, `ScriptRegistry`, `register_script`), prefab expansion (`prefab_entities`) and every area's document half; thread affinity (`threading`, from `crates/engine-project/src/threading.rs`) | none |
+| `engine-project-ui` | Retained game UI tree, accessibility, captions, remapping UI, localization and world text | core |
+| `engine-project-net` | Authoritative sessions, replicas, delta, lag compensation and voice | core |
+| `engine-project-sim` | Physics, animation, navigation and crowd adapters | core, net |
+| `engine-project-world` | Coordinates, terrain, foliage, water, tilemaps, PCG, streaming and sequencer bindings | core, net, sim |
+| `engine-project-logic` | AI, gameplay abilities and progression, script hosts | core, sim |
+| `engine-project` | `Runtime` (start-up, tick, extraction, scheduled-event enqueueing and delivered-event access), the headless scene runs (`query_scene`, `debug_scene`, `sample_scene`), `SceneDocument`, acoustics, audio, video, XR and ML adapters; re-exports | all of the above |
+
+`Runtime::start` stays in `engine-project` and still builds the task pools through
+`engine_project_core::threading` before the first schedule runs, so the start-up order
+in [Threading](threading.md) does not change.
 
 ## One Rust type universe
 
@@ -114,6 +148,36 @@ The authored runtime uses this boundary for animation, navigation, physics and
 world-transform refresh after native Update systems. A returned service error
 marks the generation failed and skips extraction/render. The measured PostUpdate
 sample includes both the schedule and closure. See [Authored simulation](simulation.md).
+
+For a render thread the tick also runs in two halves. `tick_update(dt, closure)`
+starts the app if needed, advances time and runs Update, PostUpdate and the closure;
+it never touches the render world, so it may overlap the previous tick's render.
+`tick_extract()` is the sync point: it runs Extract on the caller's thread and lends
+the render half out as a `RenderJob`, a `Send + 'static` bundle that owns the render
+world (with the tick's `Time` and `RuntimeControl` snapshots) and the Render schedule.
+`RenderJob::run()` executes Render on whichever thread holds the job, and
+`finish_render(job)` gives the render world and schedule back, returns a render
+error (marking the app failed) and turns a render stop request into shutdown. The next
+`tick_extract()` refuses to run until the previous job is back, so extraction never
+races rendering. Render systems run against the job's render world and, being
+`'static`, cannot capture a borrow of the simulation world. A compile-fail doctest on
+`RenderJob` shows this, with a compiling sibling (the same system capturing an owned
+value) as its control; stable rustdoc does not check compile-fail error codes, so the
+pair, not an error number, is what ties the failure to the borrow. The job borrows
+nothing from the app, so a render thread that owns only the job has no path to the
+simulation world. Dropping a lent job instead of returning it (for example when a
+render system panics on the render thread) loses the render world and Render
+schedule: that app can no longer extract or tick, so the host calls `shutdown()` and
+builds a new app. While a job is lent, `render_world()` and
+`schedule_mut(Stage::Render)` see empty placeholders and `tick()` is refused.
+`finish_render` discards those placeholders: anything written to the placeholder
+render world or set on the placeholder schedule is lost, and systems added to the
+placeholder schedule are reported as an `InvalidState` error (as context on the render
+error when the job also failed). With pipelining off, `tick()` and
+`tick_with_post_update()` keep the in-order sequence above, unchanged. A split tick's
+frame profile covers Update, PostUpdate and Extract, timed as the two halves' measured
+work, so host time between `tick_update()` and `tick_extract()` is not counted; its
+Render sample joins the stage aggregates when the job returns.
 
 `EngineApp::profile()` copies bounded CPU frame history and stage aggregates.
 Measurements use a monotonic native clock, while gameplay still uses fixed

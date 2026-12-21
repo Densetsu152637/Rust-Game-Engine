@@ -176,6 +176,11 @@ fn one_sided(from: &MeshData, to: &TriangleGrid) -> f64 {
 /// largest distance to the other surface (exact point-to-triangle distance,
 /// accelerated by a uniform grid). It is a lower bound of the true Hausdorff
 /// distance: interior surface points that are not samples are not examined.
+///
+/// # Errors
+///
+/// Any error of [`MeshData::validate`] for `reference`, then for `simplified`
+/// (an empty mesh is [`MeshLodError::EmptyMesh`](crate::MeshLodError::EmptyMesh)).
 pub fn mesh_error(reference: &MeshData, simplified: &MeshData) -> Result<f32> {
     reference.validate()?;
     simplified.validate()?;
@@ -187,6 +192,11 @@ pub fn mesh_error(reference: &MeshData, simplified: &MeshData) -> Result<f32> {
 }
 
 /// Distance helper for tests and callers: nearest distance from a point to a mesh surface.
+///
+/// # Errors
+///
+/// Any error of [`MeshData::validate`] for `mesh` (an empty mesh is
+/// [`MeshLodError::EmptyMesh`](crate::MeshLodError::EmptyMesh)).
 pub fn distance_to_surface(mesh: &MeshData, point: Vec3) -> Result<f32> {
     mesh.validate()?;
     Ok(TriangleGrid::new(mesh).distance(point.as_dvec3()) as f32)

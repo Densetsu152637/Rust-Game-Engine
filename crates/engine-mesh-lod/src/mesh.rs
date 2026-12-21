@@ -11,14 +11,19 @@ use crate::error::{MeshLodError, Result};
 /// position but differ in normal or UV are treated as attribute seams.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct MeshData {
+    /// Vertex positions in object space.
     pub positions: Vec<Vec3>,
+    /// Optional per-vertex normals, one per position.
     pub normals: Option<Vec<Vec3>>,
+    /// Optional per-vertex UV0 coordinates, one per position.
     pub uvs: Option<Vec<Vec2>>,
+    /// Triangle list: three vertex indices per triangle.
     pub indices: Vec<u32>,
 }
 
 impl MeshData {
     /// Mesh with positions and indices only.
+    #[must_use]
     pub fn new(positions: Vec<Vec3>, indices: Vec<u32>) -> Self {
         Self {
             positions,
@@ -29,12 +34,14 @@ impl MeshData {
     }
 
     /// Attach per-vertex normals.
+    #[must_use]
     pub fn with_normals(mut self, normals: Vec<Vec3>) -> Self {
         self.normals = Some(normals);
         self
     }
 
     /// Attach per-vertex UV0 coordinates.
+    #[must_use]
     pub fn with_uvs(mut self, uvs: Vec<Vec2>) -> Self {
         self.uvs = Some(uvs);
         self
@@ -46,6 +53,17 @@ impl MeshData {
     }
 
     /// Checks sizes, index range and finiteness. Empty meshes are rejected.
+    ///
+    /// # Errors
+    ///
+    /// Checked in this order, the first failure wins:
+    /// * [`MeshLodError::EmptyMesh`] when there are no positions or no indices.
+    /// * [`MeshLodError::IndexCountNotMultipleOfThree`] when `indices.len() % 3 != 0`.
+    /// * [`MeshLodError::AttributeLengthMismatch`] when `normals` or `uvs` does not have
+    ///   one entry per position.
+    /// * [`MeshLodError::NonFiniteValue`] for the first NaN or infinite position,
+    ///   normal or UV.
+    /// * [`MeshLodError::IndexOutOfRange`] for the first index `>= positions.len()`.
     pub fn validate(&self) -> Result<()> {
         if self.positions.is_empty() || self.indices.is_empty() {
             return Err(MeshLodError::EmptyMesh);

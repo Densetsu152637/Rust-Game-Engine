@@ -7,7 +7,7 @@
 //!
 //! Run with `cargo test -p engine-render-pipeline --test gpu_ssr --
 //! --ignored --test-threads=1 --nocapture`.
-use anyhow::Result;
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::indirect::*;
 use engine_render_pipeline::visibility::MeshVisibility;
 use engine_render_pipeline::*;
@@ -200,7 +200,7 @@ impl Harness {
         let mut view = self.view(ViewId::MAIN, SIZE);
         configure(&mut view);
         self.render(&view, meshes, None)?;
-        self.pipeline.read_scene_hdr(ViewId::MAIN)
+        Ok(self.pipeline.read_scene_hdr(ViewId::MAIN)?)
     }
 
     fn indirect(&mut self, id: ViewId) -> Result<()> {
@@ -230,7 +230,8 @@ impl Harness {
                 Some(lighting),
                 vec![],
             )?)),
-        )
+        )?;
+        Ok(())
     }
 }
 
@@ -528,7 +529,7 @@ impl PipelineFeature for RtStub {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new(names::RT_REFLECTIONS, Stage::Prepass).disabled_by_default()
     }
-    fn encode(&mut self, _: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, _: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         Ok(())
     }
 }
@@ -1057,7 +1058,7 @@ fn aerial_perspective_fogs_the_reflection_after_ssr() -> Result<()> {
             &mut NoHost,
         )?;
         h.gpu.check_errors()?;
-        h.pipeline.read_scene_hdr(ViewId::MAIN)
+        Ok(h.pipeline.read_scene_hdr(ViewId::MAIN)?)
     };
     let base = at(&draw(false, false)?, reflected);
     let fog_only = at(&draw(false, true)?, reflected);

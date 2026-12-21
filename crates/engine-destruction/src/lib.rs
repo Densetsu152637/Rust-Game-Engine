@@ -1,10 +1,20 @@
 //! Deterministic Voronoi pre-fracture of closed triangle meshes and convex polygons.
 //!
-//! The crate depends on `glam` and `std` only. Given a closed mesh and a seed pattern it
+//! The crate depends on `glam`, `thiserror` and `std` only. Given a closed mesh and a seed pattern it
 //! computes one Voronoi cell per seed by half-space clipping the mesh, closes every cut with
 //! cap faces, and reports per fragment a convex hull (collider), an exact triangle mesh whose
 //! cap triangles are flagged interior, volume, centroid and inertia. See
 //! `docs/physics-destruction.md` for the algorithm, robustness notes and limits.
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
 mod convex;
 mod decompose;
 mod fracture;
@@ -47,29 +57,47 @@ impl Default for Limits {
 }
 /// How seed points are distributed.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Pattern {
     /// `count` seeds uniformly inside the solid.
-    Uniform { count: usize, seed: u64 },
+    Uniform {
+        /// Number of seeds, `1..=Limits::max_fragments`.
+        count: usize,
+        /// Seed of the random stream.
+        seed: u64,
+    },
     /// 75% of the seeds fall within `radius` of `point` (density rising toward it), the rest
     /// are uniform, so fragments are small near the impact and large far from it.
     Impact {
+        /// Number of seeds, `1..=Limits::max_fragments`.
         count: usize,
+        /// Seed of the random stream.
         seed: u64,
+        /// Impact point in mesh coordinates (finite).
         point: Vec3,
+        /// Radius of the dense cluster around `point` (finite, positive).
         radius: f32,
     },
 }
 impl Pattern {
+    /// Number of seeds the pattern asks for.
     pub fn count(&self) -> usize {
         match *self {
             Self::Uniform { count, .. } | Self::Impact { count, .. } => count,
         }
     }
+    /// Seed of the pattern's random stream.
     pub fn seed(&self) -> u64 {
         match *self {
             Self::Uniform { seed, .. } | Self::Impact { seed, .. } => seed,
         }
     }
+    /// Check the pattern against `limits`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidPattern`] when the count is outside `1..=limits.max_fragments`, or an
+    /// impact point is non-finite or its radius is not finite and positive.
     pub fn validate(&self, limits: &Limits) -> Result<()> {
         if !(1..=limits.max_fragments).contains(&self.count()) {
             return Err(Error::InvalidPattern("fragment count out of range"));
@@ -84,28 +112,30 @@ impl Pattern {
         Ok(())
     }
 }
-/// Why a fracture request was refused.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Why a fracture request was refused. Every message names the offending input.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
+    /// The input mesh or polygon is empty or too small, over an input cap of [`Limits`]
+    /// (triangles, vertices), non-finite, open, non-manifold, encloses nothing, or (2D) is
+    /// not convex.
+    #[error("invalid mesh: {0}")]
     InvalidMesh(&'static str),
+    /// The seed pattern or explicit seed list is empty, over [`Limits::max_fragments`], or
+    /// non-finite.
+    #[error("invalid pattern: {0}")]
     InvalidPattern(&'static str),
+    /// The fracture output grew past [`Limits::max_fragments`] fragments or
+    /// [`Limits::max_vertices`] fragment vertices.
+    #[error("limit exceeded: {0}")]
     LimitExceeded(&'static str),
+    /// The input points do not span a volume.
+    #[error("degenerate input: {0}")]
     Degenerate(&'static str),
     /// The clipping hit a configuration it cannot resolve robustly (reported, never papered
     /// over with wrong geometry).
+    #[error("non-robust geometry: {0}")]
     NonRobust(&'static str),
 }
-impl std::fmt::Display for Error {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (kind, message) = match self {
-            Self::InvalidMesh(m) => ("invalid mesh", m),
-            Self::InvalidPattern(m) => ("invalid pattern", m),
-            Self::LimitExceeded(m) => ("limit exceeded", m),
-            Self::Degenerate(m) => ("degenerate input", m),
-            Self::NonRobust(m) => ("non-robust geometry", m),
-        };
-        write!(f, "{kind}: {message}")
-    }
-}
-impl std::error::Error for Error {}
+/// Result type of the fracture API.
 pub type Result<T> = std::result::Result<T, Error>;

@@ -1,6 +1,7 @@
 //! Fullscreen built-ins: the default output operator, bilinear upscale and
 //! the depth export used by upscaler/generator integrations.
 
+use crate::error::Result;
 use crate::hdr::HdrOutputSettings;
 use crate::scoped;
 use crate::shader::{
@@ -8,7 +9,6 @@ use crate::shader::{
 };
 use crate::targets::HDR_FORMAT;
 use crate::view::Viewport;
-use anyhow::Result;
 use std::collections::HashMap;
 
 pub(super) fn texture_entry(
@@ -91,6 +91,21 @@ pub(super) fn module(
     }))
 }
 
+/// Inputs of [`OutputPass::encode_with`]: one HDR-to-target write.
+pub(crate) struct OutputJob<'a> {
+    /// The linear HDR source.
+    pub hdr: &'a wgpu::TextureView,
+    /// The target view, cleared to opaque black first.
+    pub target: &'a wgpu::TextureView,
+    /// The format of `target`, selecting the cached pipeline.
+    pub format: wgpu::TextureFormat,
+    /// The region of `target` written.
+    pub viewport: Viewport,
+    /// Write unclamped (`ViewData::linear_output`, for a later HDR output
+    /// transform) instead of clamping to 0..1.
+    pub linear: bool,
+}
+
 /// `engine.output`: clamp linear HDR to 0..1 into the target viewport.
 pub(crate) struct OutputPass {
     layout: wgpu::BindGroupLayout,
@@ -123,21 +138,22 @@ impl OutputPass {
         })
     }
 
-    /// Clear `target` to opaque black, then write `hdr` into `viewport`:
-    /// clamped to 0..1, or with `linear` unclamped (`ViewData::linear_output`,
-    /// for a later HDR output transform).
-    #[allow(clippy::too_many_arguments)]
+    /// Clear `job.target` to opaque black, then write `job.hdr` into
+    /// `job.viewport`: clamped to 0..1, or with `job.linear` unclamped.
     pub fn encode_with(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
-        hdr: &wgpu::TextureView,
-        target: &wgpu::TextureView,
-        format: wgpu::TextureFormat,
-        viewport: Viewport,
-        linear: bool,
+        job: OutputJob<'_>,
     ) -> Result<()> {
+        let OutputJob {
+            hdr,
+            target,
+            format,
+            viewport,
+            linear,
+        } = job;
         let pipeline = match self.pipelines.get(&format) {
             Some(pipeline) => pipeline.clone(),
             None => {
@@ -372,6 +388,18 @@ impl DepthExport {
     }
 }
 
+/// Inputs of [`HdrOutputPass::encode`]: one linear-HDR-to-surface encode.
+#[derive(Clone, Copy, Debug)]
+pub struct HdrOutputJob<'a> {
+    /// The linear HDR source.
+    pub source: &'a wgpu::TextureView,
+    /// The HDR surface view, cleared to opaque black first.
+    pub target: &'a wgpu::TextureView,
+    /// The format of `target`: `Rgba16Float` for scRGB, `Rgb10a2Unorm` for PQ.
+    pub format: wgpu::TextureFormat,
+    /// The output transform; its encoding must match `format`.
+    pub settings: &'a HdrOutputSettings,
+}
 /// The HDR output transform: display-linear colour (`1.0` = paper white) to
 /// the signal of an HDR surface ([`HdrOutputSettings`]). Reads `source` at
 /// the target's size and covers the whole target.
@@ -408,22 +436,24 @@ impl HdrOutputPass {
         })
     }
 
-    /// Encode `source` into `target` (a view of `format`, the HDR surface
-    /// format: `Rgba16Float` for scRGB, `Rgb10a2Unorm` for PQ). Fails for a
-    /// format that does not carry the settings' encoding.
-    #[allow(clippy::too_many_arguments)]
+    /// Encode `job.source` into `job.target` (a view of `job.format`, the
+    /// HDR surface format: `Rgba16Float` for scRGB, `Rgb10a2Unorm` for PQ).
+    /// Fails for a format that does not carry the settings' encoding.
     pub fn encode(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
-        source: &wgpu::TextureView,
-        target: &wgpu::TextureView,
-        format: wgpu::TextureFormat,
-        settings: &HdrOutputSettings,
+        job: HdrOutputJob<'_>,
     ) -> Result<()> {
+        let HdrOutputJob {
+            source,
+            target,
+            format,
+            settings,
+        } = job;
         settings.validate()?;
-        anyhow::ensure!(
+        crate::error::ensure!(
             matches!(
                 (settings.encoding, format),
                 (crate::HdrEncoding::ScRgb, wgpu::TextureFormat::Rgba16Float)

@@ -2,8 +2,8 @@
 //!
 //! Geometry is already world-space, as on the ordinary sprite path. Pass an
 //! unshifted clip-from-world matrix; the uniform applies presenter offset once.
+use crate::error::{Context, Result, ensure};
 use crate::{GpuLight, Light, LightShape};
-use anyhow::{Context, Result, ensure};
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 use std::collections::BTreeSet;

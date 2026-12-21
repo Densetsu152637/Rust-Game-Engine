@@ -1,8 +1,8 @@
 //! GPU tests of `world.foliage`: render small fields offscreen and check pixels, draw calls,
 //! culling, impostors and wind. Run with
 //! `cargo test -p engine-world-render --test gpu_foliage -- --ignored --test-threads=1`.
-use anyhow::Result;
 use bevy_ecs::prelude::*;
+use engine_core::Result;
 use engine_foliage::{
     FoliageField, FoliageType, Impostor, Instance, LodBands, LodLevel, WindParams,
 };

@@ -1,4 +1,4 @@
-use anyhow::{Result, ensure};
+use crate::error::{Result, ensure};
 use glam::DVec3;
 
 pub const MAX_LUT_SIZE: u32 = 128;

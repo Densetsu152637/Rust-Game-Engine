@@ -55,6 +55,7 @@ impl Default for TerrainLayer {
 }
 impl TerrainLayer {
     /// A named layer with a tint and the default tiling.
+    #[must_use]
     pub fn new(name: impl Into<String>, tint: [f32; 4]) -> Self {
         Self {
             name: name.into(),
@@ -63,6 +64,11 @@ impl TerrainLayer {
         }
     }
     /// Validates the name, texture id, tint and tiling.
+    ///
+    /// # Errors
+    ///
+    /// `terrain.layer.invalid` for a name outside 1..=64 bytes, a texture id outside
+    /// 1..=128 bytes, a tint component outside 0..=1 or a tiling outside (0, 100000].
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(Error::new("terrain.layer.invalid", m.to_string()));
         if self.name.is_empty() || self.name.len() > 64 {
@@ -92,11 +98,14 @@ impl TerrainLayer {
 /// A half-open rectangle of sample (or cell) indices: `min` inclusive, `max` exclusive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct SampleRect {
+    /// Inclusive `[column, row]` corner.
     pub min: [u32; 2],
+    /// Exclusive `[column, row]` corner.
     pub max: [u32; 2],
 }
 impl SampleRect {
     /// A rectangle from inclusive `min` to exclusive `max`.
+    #[must_use]
     pub fn new(min: [u32; 2], max: [u32; 2]) -> Self {
         Self { min, max }
     }
@@ -203,46 +212,84 @@ pub(crate) fn check_layers(layers: &[TerrainLayer]) -> Result<()> {
     Ok(())
 }
 
+/// Every part of a [`Heightfield`], validated by [`Heightfield::from_parts`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeightfieldParts {
+    /// Samples along X (2..=[`MAX_SIDE`]).
+    pub columns: u32,
+    /// Samples along Z (2..=[`MAX_SIDE`]).
+    pub rows: u32,
+    /// Distance between neighbouring samples, within (0, [`MAX_SPACING`]].
+    pub spacing: f32,
+    /// Row-major heights, one per sample.
+    pub heights: Vec<f32>,
+    /// 1..=[`MAX_LAYERS`] splat layers with unique names.
+    pub layers: Vec<TerrainLayer>,
+    /// `layers.len()` weights per sample, each sample's summing to [`WEIGHT_SUM`].
+    pub splat: Vec<u8>,
+    /// One flag per cell, row-major, or `None` for no holes.
+    pub holes: Option<Vec<bool>>,
+}
+
 impl Heightfield {
     /// A flat heightfield at height 0 with one default layer named `base`.
+    ///
+    /// # Errors
+    ///
+    /// `terrain.size` for sides outside 2..=[`MAX_SIDE`] or more than [`MAX_SAMPLES`]
+    /// samples, and `terrain.spacing` for a spacing outside (0, [`MAX_SPACING`]].
     pub fn new(columns: u32, rows: u32, spacing: f32) -> Result<Self> {
         check_dims(columns, rows, spacing)?;
         let samples = columns as usize * rows as usize;
-        Self::from_parts(
+        Self::from_parts(HeightfieldParts {
             columns,
             rows,
             spacing,
-            vec![0.0; samples],
-            vec![TerrainLayer::default()],
-            vec![WEIGHT_SUM as u8; samples],
-            None,
-        )
+            heights: vec![0.0; samples],
+            layers: vec![TerrainLayer::default()],
+            splat: vec![WEIGHT_SUM as u8; samples],
+            holes: None,
+        })
     }
     /// A heightfield from row-major heights, with one default layer.
+    ///
+    /// # Errors
+    ///
+    /// The [`Heightfield::new`] errors, `terrain.size` when `heights` does not hold one
+    /// height per sample, and `terrain.height` for a non-finite height or one beyond
+    /// [`MAX_ABS_HEIGHT`].
     pub fn from_heights(columns: u32, rows: u32, spacing: f32, heights: Vec<f32>) -> Result<Self> {
         check_dims(columns, rows, spacing)?;
         let samples = columns as usize * rows as usize;
-        Self::from_parts(
+        Self::from_parts(HeightfieldParts {
             columns,
             rows,
             spacing,
             heights,
-            vec![TerrainLayer::default()],
-            vec![WEIGHT_SUM as u8; samples],
-            None,
-        )
+            layers: vec![TerrainLayer::default()],
+            splat: vec![WEIGHT_SUM as u8; samples],
+            holes: None,
+        })
     }
     /// Validates and assembles every part. `splat` holds `layers.len()` weights per sample
     /// (summing to 255); `holes` is one flag per cell, row-major, or `None` for no holes.
-    pub fn from_parts(
-        columns: u32,
-        rows: u32,
-        spacing: f32,
-        heights: Vec<f32>,
-        layers: Vec<TerrainLayer>,
-        splat: Vec<u8>,
-        holes: Option<Vec<bool>>,
-    ) -> Result<Self> {
+    ///
+    /// # Errors
+    ///
+    /// The [`Heightfield::from_heights`] errors; `terrain.layer.count`,
+    /// `terrain.layer.invalid` or `terrain.layer.duplicate` for the layers;
+    /// `terrain.splat.size` or `terrain.splat.sum` for the weights; and
+    /// `terrain.holes.size` when the holes mask does not hold one flag per cell.
+    pub fn from_parts(parts: HeightfieldParts) -> Result<Self> {
+        let HeightfieldParts {
+            columns,
+            rows,
+            spacing,
+            heights,
+            layers,
+            splat,
+            holes,
+        } = parts;
         check_dims(columns, rows, spacing)?;
         let samples = columns as usize * rows as usize;
         if heights.len() != samples {
@@ -362,6 +409,11 @@ impl Heightfield {
         self.heights[self.index(c, r)]
     }
     /// Sets one sample (bounds, finiteness and magnitude checked).
+    ///
+    /// # Errors
+    ///
+    /// `terrain.sample` outside the grid and `terrain.height` for a non-finite height or
+    /// one beyond [`MAX_ABS_HEIGHT`].
     pub fn set_height(&mut self, column: u32, row: u32, height: f32) -> Result<()> {
         self.check_sample(column, row)?;
         check_height(height)?;
@@ -371,6 +423,11 @@ impl Heightfield {
         Ok(())
     }
     /// Replaces every height (length, finiteness and magnitude checked).
+    ///
+    /// # Errors
+    ///
+    /// `terrain.size` for a length mismatch and `terrain.height` for a non-finite height or
+    /// one beyond [`MAX_ABS_HEIGHT`].
     pub fn set_heights(&mut self, heights: Vec<f32>) -> Result<()> {
         if heights.len() != self.heights.len() {
             return Err(Error::new("terrain.size", "height count mismatch"));
@@ -508,6 +565,10 @@ impl Heightfield {
         self.cell_at(x, z).is_some_and(|[c, r]| self.is_hole(c, r))
     }
     /// Marks or clears one cell; returns whether it changed.
+    ///
+    /// # Errors
+    ///
+    /// `terrain.cell` for a cell outside the grid.
     pub fn set_hole(&mut self, column: u32, row: u32, hole: bool) -> Result<bool> {
         if column + 1 >= self.columns || row + 1 >= self.rows {
             return Err(Error::new(
@@ -569,6 +630,11 @@ impl Heightfield {
         self.layers.iter().position(|l| l.name == name)
     }
     /// Replaces a layer's definition (its name must stay unique).
+    ///
+    /// # Errors
+    ///
+    /// `terrain.layer.unknown` for an index past the layers, `terrain.layer.invalid` for an
+    /// invalid layer and `terrain.layer.duplicate` for a name another layer has.
     pub fn set_layer(&mut self, index: usize, layer: TerrainLayer) -> Result<()> {
         if index >= self.layers.len() {
             return Err(Error::new("terrain.layer.unknown", "no such layer index"));
@@ -581,6 +647,11 @@ impl Heightfield {
         Ok(())
     }
     /// Appends a layer with zero weight everywhere; returns its index.
+    ///
+    /// # Errors
+    ///
+    /// `terrain.layer.count` beyond [`MAX_LAYERS`] layers, `terrain.layer.invalid` for an
+    /// invalid layer and `terrain.layer.duplicate` for a name another layer has.
     pub fn add_layer(&mut self, layer: TerrainLayer) -> Result<usize> {
         let mut layers = self.layers.clone();
         layers.push(layer);
@@ -607,6 +678,11 @@ impl Heightfield {
         &self.splat[i..i + n]
     }
     /// Sets one sample's weights; they must number `layers().len()` and sum to 255.
+    ///
+    /// # Errors
+    ///
+    /// `terrain.sample` outside the grid and `terrain.splat.sum` for the wrong number of
+    /// weights or a sum other than [`WEIGHT_SUM`].
     pub fn set_sample_weights(&mut self, column: u32, row: u32, weights: &[u8]) -> Result<()> {
         self.check_sample(column, row)?;
         if weights.len() != self.layers.len()
@@ -669,65 +745,4 @@ pub fn triangulated(h00: f32, h10: f32, h01: f32, h11: f32, u: f32, v: f32) -> f
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn ramp() -> Heightfield {
-        // h = x + 2 z on a 5x4 grid with spacing 2: planar, so every sampler is exact.
-        let heights = (0..4)
-            .flat_map(|r| (0..5).map(move |c| (c as f32 * 2.0) + 2.0 * (r as f32 * 2.0)))
-            .collect();
-        Heightfield::from_heights(5, 4, 2.0, heights).unwrap()
-    }
-
-    #[test]
-    fn planar_surface_samples_exactly_with_both_samplers() {
-        let f = ramp();
-        assert_eq!(f.extent(), [8.0, 6.0]);
-        for &(x, z) in &[(0.3, 0.7), (3.9, 1.1), (7.99, 5.99), (1.0, 3.0)] {
-            assert!((f.height_at(x, z) - (x + 2.0 * z)).abs() < 1e-4);
-            assert!((f.bilinear_height_at(x, z) - (x + 2.0 * z)).abs() < 1e-4);
-            let n = f.normal_at(x, z);
-            let expected = Vec3::new(-1.0, 1.0, -2.0).normalize();
-            assert!(n.abs_diff_eq(expected, 1e-5), "{n}");
-        }
-        assert_eq!(f.height_range(), [0.0, 8.0 + 12.0]);
-        // Clamped outside the extent.
-        assert_eq!(f.height_at(-5.0, -5.0), 0.0);
-    }
-
-    #[test]
-    fn triangulation_uses_the_x0z1_x1z0_diagonal() {
-        // One cell: only (x1, z1) is raised. On the diagonal u + v = 1 the height is 0 because
-        // the diagonal joins (x0, z1) and (x1, z0); the opposite split would give 0.5.
-        let f = Heightfield::from_heights(2, 2, 1.0, vec![0.0, 0.0, 0.0, 1.0]).unwrap();
-        assert!(f.height_at(0.5, 0.5).abs() < 1e-6);
-        assert!((f.height_at(0.75, 0.75) - 0.5).abs() < 1e-6);
-        assert!((f.bilinear_height_at(0.5, 0.5) - 0.25).abs() < 1e-6);
-    }
-
-    #[test]
-    fn holes_and_layers_are_validated_and_counted() {
-        let mut f = Heightfield::new(4, 4, 1.0).unwrap();
-        assert!(f.set_hole(1, 1, true).unwrap());
-        assert!(!f.set_hole(1, 1, true).unwrap());
-        assert!(f.set_hole(3, 0, true).is_err());
-        assert_eq!(f.hole_count(), 1);
-        assert!(f.is_hole_at(1.5, 1.5));
-        assert!(!f.is_hole_at(0.5, 1.5));
-        assert!(f.any_hole(SampleRect::new([0, 0], [2, 2])));
-        let grass = f
-            .add_layer(TerrainLayer::new("grass", [0., 1., 0., 1.]))
-            .unwrap();
-        assert_eq!(f.layer_weight_at(grass, 1.0, 1.0), Some(0.0));
-        assert!(f.add_layer(TerrainLayer::new("grass", [1.; 4])).is_err());
-        f.set_sample_weights(0, 0, &[55, 200]).unwrap();
-        assert!(f.set_sample_weights(0, 0, &[55, 199]).is_err());
-        let w = f.layer_weight_at(grass, 0.0, 0.0).unwrap();
-        assert!((w - 200.0 / 255.0).abs() < 1e-6);
-        assert_eq!(f.sample_color(0, 0)[0], 55.0 / 255.0);
-        assert!(Heightfield::new(1, 4, 1.0).is_err());
-        assert!(Heightfield::new(4, 4, 0.0).is_err());
-        assert!(Heightfield::from_heights(2, 2, 1.0, vec![0., f32::NAN, 0., 0.]).is_err());
-    }
-}
+mod tests;

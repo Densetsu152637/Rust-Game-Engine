@@ -61,7 +61,8 @@ Time is in seconds; `dt` must be finite and positive. `run_fixed(ticks, dt)`
 runs without sleeping and attempts shutdown after success or a returned error.
 `shutdown()` is idempotent. Stopped/failed apps cannot restart; create a fresh
 generation. Hosts must call shutdown explicitly before dropping device resources;
-Drop does not execute arbitrary user systems.
+Drop does not execute arbitrary user systems. `Stage` and `AppState` are
+`#[non_exhaustive]`: a `match` on them outside this crate needs a `_` arm.
 
 `RuntimeControl::request_stop()` is callable from simulation and render systems; the app's
 `request_stop()` method is available to the host. Stop takes effect after the

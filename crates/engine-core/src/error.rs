@@ -42,6 +42,7 @@ pub struct Error {
 
 impl Error {
     /// An ad-hoc error carrying `message`, with kind [`ErrorKind::Message`].
+    #[must_use]
     pub fn msg<M>(message: M) -> Self
     where
         M: Display + Debug + Send + Sync + 'static,
@@ -50,6 +51,7 @@ impl Error {
     }
 
     /// An error of the given `kind` carrying `message`.
+    #[must_use]
     pub fn new<M>(kind: ErrorKind, message: M) -> Self
     where
         M: Display + Debug + Send + Sync + 'static,
@@ -89,6 +91,7 @@ impl Error {
     }
 
     /// Wraps this error in a new outermost layer that displays `context`.
+    #[must_use]
     pub fn context<C>(self, context: C) -> Self
     where
         C: Display + Send + Sync + 'static,
@@ -207,6 +210,7 @@ impl AsRef<dyn StdError + 'static> for Error {
 
 /// Iterator over an error and its sources, from [`Error::chain`].
 #[derive(Clone)]
+#[must_use = "iterators are lazy and do nothing unless consumed"]
 pub struct Chain<'a> {
     next: Option<&'a (dyn StdError + 'static)>,
 }

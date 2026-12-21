@@ -5,6 +5,7 @@ use crate::lod::{LodLayout, LodViewer, SelectedNode, vertex_position, vertex_sam
 /// Geometry of one node in terrain-local coordinates.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ChunkMesh {
+    /// Vertex positions in terrain-local coordinates.
     pub positions: Vec<[f32; 3]>,
     /// Unit sample normals (central differences of the full-resolution heights), so shading
     /// does not change with the level of detail.

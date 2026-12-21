@@ -1,7 +1,9 @@
 # engine-tilemap
 
 Pure-Rust 2D tilemap data model and authoring (no ECS, renderer or file-system access).
-Dependencies: `serde`, `serde_json`. `#![forbid(unsafe_code)]`.
+Dependencies: `serde`, `serde_json`, `thiserror`. `#![forbid(unsafe_code)]`. Every
+fallible call returns the typed `Error` enum, whose `code()` (such as `tilemap.bounds`) is
+stable for tools.
 
 - `Tileset` / `TilesetDocument`: tiles with atlas rectangles, collision kind (none, full,
   rect, polygon) and properties; `RuleTile` autotiling with `blob47` and

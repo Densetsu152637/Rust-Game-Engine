@@ -685,6 +685,8 @@ impl Feature for Vehicles {
                 dim3::VehicleEventKind::Landed { impact_speed } => {
                     ("landed", json!({"impact_speed": impact_speed}))
                 }
+                // Event kinds added to engine-physics later have no script event yet.
+                _ => continue,
             };
             emit(world, self, name, target, None, payload)?;
         }

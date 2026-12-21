@@ -42,6 +42,36 @@ fn add2(world: &mut World2D, id: u64, kind: BodyKind, at: [f32; 2], shape: dim2:
         )
         .unwrap();
 }
+fn sweep3(
+    shape: &dim3::Shape,
+    position: [f32; 3],
+    orientation: [f32; 4],
+    direction: [f32; 3],
+    max_distance: f32,
+) -> dim3::ShapeSweep<'_> {
+    dim3::ShapeSweep {
+        shape,
+        position,
+        orientation,
+        direction,
+        max_distance,
+    }
+}
+fn sweep2(
+    shape: &dim2::Shape,
+    position: [f32; 2],
+    orientation: f32,
+    direction: [f32; 2],
+    max_distance: f32,
+) -> dim2::ShapeSweep<'_> {
+    dim2::ShapeSweep {
+        shape,
+        position,
+        orientation,
+        direction,
+        max_distance,
+    }
+}
 fn ball3(radius: f32) -> dim3::Shape {
     dim3::Shape::Ball { radius }
 }
@@ -260,11 +290,7 @@ fn shape_cast_time_of_impact_matches_analytic_ball_to_plane() {
     let rotation = [0., 0., 0., 1.];
     let hit = world
         .cast_shape(
-            &ball3(0.5),
-            [3., 5., -2.],
-            rotation,
-            [0., -1., 0.],
-            100.,
+            &sweep3(&ball3(0.5), [3., 5., -2.], rotation, [0., -1., 0.], 100.),
             &all,
         )
         .unwrap()
@@ -280,7 +306,10 @@ fn shape_cast_time_of_impact_matches_analytic_ball_to_plane() {
     // A tilted sweep: toi is path length, height drops by dist * sin.
     let dir = [1., -1., 0.];
     let hit = world
-        .cast_shape(&ball3(0.5), [0., 5.5, 0.], rotation, dir, 100., &all)
+        .cast_shape(
+            &sweep3(&ball3(0.5), [0., 5.5, 0.], rotation, dir, 100.),
+            &all,
+        )
         .unwrap()
         .unwrap();
     let expected = 5.0 * 2f32.sqrt();
@@ -289,11 +318,7 @@ fn shape_cast_time_of_impact_matches_analytic_ball_to_plane() {
     // Box and capsule shapes sweep too.
     let boxed = world
         .cast_shape(
-            &cube3(1.),
-            [0., 3., 0.],
-            rotation,
-            [0., -1., 0.],
-            100.,
+            &sweep3(&cube3(1.), [0., 3., 0.], rotation, [0., -1., 0.], 100.),
             &all,
         )
         .unwrap()
@@ -301,14 +326,16 @@ fn shape_cast_time_of_impact_matches_analytic_ball_to_plane() {
     assert!((boxed.distance - 2.).abs() < TOL);
     let capsule = world
         .cast_shape(
-            &dim3::Shape::Capsule {
-                half_height: 1.,
-                radius: 0.5,
-            },
-            [0., 4., 0.],
-            rotation,
-            [0., -1., 0.],
-            100.,
+            &sweep3(
+                &dim3::Shape::Capsule {
+                    half_height: 1.,
+                    radius: 0.5,
+                },
+                [0., 4., 0.],
+                rotation,
+                [0., -1., 0.],
+                100.,
+            ),
             &all,
         )
         .unwrap()
@@ -317,18 +344,17 @@ fn shape_cast_time_of_impact_matches_analytic_ball_to_plane() {
     // Out of range, wrong direction and starting overlap.
     assert!(
         world
-            .cast_shape(&ball3(0.5), [0., 5., 0.], rotation, [0., -1., 0.], 4., &all)
+            .cast_shape(
+                &sweep3(&ball3(0.5), [0., 5., 0.], rotation, [0., -1., 0.], 4.),
+                &all
+            )
             .unwrap()
             .is_none()
     );
     assert!(
         world
             .cast_shape(
-                &ball3(0.5),
-                [0., 5., 0.],
-                rotation,
-                [0., 1., 0.],
-                100.,
+                &sweep3(&ball3(0.5), [0., 5., 0.], rotation, [0., 1., 0.], 100.),
                 &all
             )
             .unwrap()
@@ -336,11 +362,7 @@ fn shape_cast_time_of_impact_matches_analytic_ball_to_plane() {
     );
     let inside = world
         .cast_shape(
-            &ball3(0.5),
-            [0., 0.2, 0.],
-            rotation,
-            [1., 0., 0.],
-            10.,
+            &sweep3(&ball3(0.5), [0., 0.2, 0.], rotation, [1., 0., 0.], 10.),
             &all,
         )
         .unwrap()
@@ -348,11 +370,7 @@ fn shape_cast_time_of_impact_matches_analytic_ball_to_plane() {
     assert!(inside.penetrating && inside.distance == 0.);
     let swept = world
         .cast_shape_all(
-            &ball3(0.5),
-            [0., 5., 0.],
-            rotation,
-            [0., -1., 0.],
-            100.,
+            &sweep3(&ball3(0.5), [0., 5., 0.], rotation, [0., -1., 0.], 100.),
             &all,
             4,
         )
@@ -374,11 +392,13 @@ fn shape_cast_2d_matches_analytic_ball_to_ground() {
     );
     let hit = world
         .cast_shape(
-            &dim2::Shape::Ball { radius: 0.25 },
-            [1., 3.],
-            0.,
-            [0., -2.],
-            100.,
+            &sweep2(
+                &dim2::Shape::Ball { radius: 0.25 },
+                [1., 3.],
+                0.,
+                [0., -2.],
+                100.,
+            ),
             &Filter2::default(),
         )
         .unwrap()

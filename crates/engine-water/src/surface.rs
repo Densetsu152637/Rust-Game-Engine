@@ -25,6 +25,7 @@ pub struct WaterOptics {
     pub fog_color: [f32; 3],
     /// Underwater fog density per metre (0..=10): `fog = 1 - exp(-density * distance)`.
     pub fog_density: f32,
+    /// Foam colour (linear RGB).
     pub foam_color: [f32; 3],
     /// Crest foam starts where the horizontal Jacobian determinant drops below this (0..=1).
     pub foam_threshold: f32,
@@ -55,6 +56,11 @@ fn unit_color(c: &[f32; 3]) -> bool {
     c.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v))
 }
 impl WaterOptics {
+    /// Checks every field.
+    ///
+    /// # Errors
+    ///
+    /// `water.optics.invalid` for any field outside its documented range.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(Error::new("water.optics.invalid", m.to_string()));
         if ![
@@ -107,6 +113,7 @@ impl WaterOptics {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ShorelineSettings {
+    /// Whether attenuation applies.
     pub enabled: bool,
     /// Depth (m) at which waves reach full amplitude (0.01..=1000).
     pub fade_depth: f32,
@@ -140,6 +147,7 @@ pub struct Attenuation {
     pub foam: f32,
 }
 impl Attenuation {
+    /// Full amplitude and no foam.
     pub const NONE: Attenuation = Attenuation {
         amplitude: 1.0,
         foam: 0.0,
@@ -147,6 +155,11 @@ impl Attenuation {
 }
 
 impl ShorelineSettings {
+    /// Checks the depths and minimum amplitude.
+    ///
+    /// # Errors
+    ///
+    /// `water.shoreline.invalid` for any field outside its documented range.
     pub fn validate(&self) -> Result<()> {
         let ok = |v: f32, lo: f32, hi: f32| v.is_finite() && (lo..=hi).contains(&v);
         if !ok(self.fade_depth, 0.01, 1000.0)
@@ -178,6 +191,7 @@ impl ShorelineSettings {
 /// Ground height under a horizontal position, used for shoreline attenuation. Implemented for
 /// closures `Fn(f32, f32) -> Option<f32>` (`None`: no ground known there).
 pub trait GroundHeight {
+    /// Ground height under `(x, z)`, `None` where no ground is known.
     fn ground_height(&self, x: f32, z: f32) -> Option<f32>;
 }
 impl<F: Fn(f32, f32) -> Option<f32>> GroundHeight for F {
@@ -199,6 +213,7 @@ impl GroundHeight for NoGround {
 pub enum Waves {
     /// A flat surface.
     Flat,
+    /// A compiled Gerstner wave set.
     Gerstner(Arc<GerstnerSet>),
     /// The current frame of an FFT ocean patch (tiled).
     Ocean(Arc<OceanFrame>),
@@ -209,12 +224,15 @@ pub enum Waves {
 pub enum WaterShape {
     /// Unbounded for queries; `half_extent` only sizes the rendered grid.
     Ocean {
+        /// Half size of the rendered grid (m).
         half_extent: Vec2,
     },
     /// `|x| <= half_extent.x`, `|z| <= half_extent.y`.
     Lake {
+        /// Half size of the lake (m).
         half_extent: Vec2,
     },
+    /// A sampled river.
     River(Arc<RiverSpline>),
 }
 
@@ -223,6 +241,7 @@ pub enum WaterShape {
 pub struct SurfaceSample {
     /// Surface height (local y).
     pub height: f32,
+    /// Unit surface normal.
     pub normal: Vec3,
     /// Water velocity at the surface: river flow plus wave orbital velocity (Gerstner only).
     pub velocity: Vec3,
@@ -230,8 +249,9 @@ pub struct SurfaceSample {
     pub crest_foam: f32,
     /// Horizontal Jacobian determinant at the rest point.
     pub determinant: f32,
-    /// Residual of the displacement inversion (m) and whether it converged.
+    /// Residual of the displacement inversion (m).
     pub residual: f32,
+    /// Whether the displacement inversion converged.
     pub converged: bool,
     /// The shoreline attenuation applied.
     pub attenuation: Attenuation,
@@ -242,7 +262,9 @@ pub struct SurfaceSample {
 pub struct Underwater {
     /// Metres below the surface (positive).
     pub depth: f32,
+    /// Underwater fog colour (linear RGB).
     pub fog_color: [f32; 3],
+    /// Underwater fog density per metre.
     pub fog_density: f32,
     /// Sunlight transmitted from the surface down to the point, per channel.
     pub transmittance: [f32; 3],
@@ -257,9 +279,13 @@ impl Underwater {
 /// A water body's surface at one moment.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WaterSurface {
+    /// Where the water is.
     pub shape: WaterShape,
+    /// How the surface moves.
     pub waves: Waves,
+    /// How the water looks.
     pub optics: WaterOptics,
+    /// Shoreline attenuation over the ground.
     pub shoreline: ShorelineSettings,
     /// Seconds of wave time for the waves that read it. A Gerstner set can be baked to its
     /// time with [`crate::GerstnerSet::at_time`] (then `time` is 0); the ocean frame carries

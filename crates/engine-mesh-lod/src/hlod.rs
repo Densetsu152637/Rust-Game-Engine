@@ -55,11 +55,7 @@ impl Default for HlodOptions {
 
 impl HlodOptions {
     fn validate(&self) -> Result<()> {
-        let bad = |reason: &str| {
-            Err(MeshLodError::InvalidOption {
-                reason: reason.into(),
-            })
-        };
+        let bad = |reason: &str| Err(MeshLodError::invalid(reason));
         if !(self.max_cluster_extent.is_finite() && self.max_cluster_extent > 0.0) {
             return bad("max_cluster_extent must be finite and > 0");
         }
@@ -92,6 +88,7 @@ pub struct HlodCluster {
     pub members: Vec<usize>,
     /// World-space bounds of all members.
     pub bounds: Aabb,
+    /// Sphere circumscribing `bounds`.
     pub bounding_sphere: BoundingSphere,
     /// World-space simplified proxy.
     pub proxy: MeshData,
@@ -109,24 +106,30 @@ struct Item {
     bounds: Aabb,
 }
 
+/// Union of the members' world bounds; `None` for an empty group.
+fn group_bounds(group: &[Item]) -> Option<Aabb> {
+    group.iter().map(|i| i.bounds).reduce(|a, b| a.union(&b))
+}
+
 /// Splits `items` into clusters by recursive spatial-midpoint subdivision.
 fn cluster_items(items: Vec<Item>, opts: &HlodOptions) -> Vec<Vec<Item>> {
     let mut done = Vec::new();
     let mut stack = vec![items];
     while let Some(group) = stack.pop() {
-        let bounds = group
-            .iter()
-            .map(|i| i.bounds)
-            .reduce(|a, b| a.union(&b))
-            .expect("non-empty group");
+        // Groups are never empty: the input is non-empty and both halves of a split are.
+        let Some(bounds) = group_bounds(&group) else {
+            continue;
+        };
         let small = group.len() <= opts.max_cluster_instances
             && bounds.max_extent() <= opts.max_cluster_extent;
         if small || group.len() == 1 {
             done.push(group);
             continue;
         }
-        let centers = Aabb::from_points(&group.iter().map(|i| i.center).collect::<Vec<_>>())
-            .expect("non-empty group");
+        let Some(centers) = Aabb::from_points(&group.iter().map(|i| i.center).collect::<Vec<_>>())
+        else {
+            continue;
+        };
         let span = centers.max - centers.min;
         let axis = if span.x >= span.y && span.x >= span.z {
             0
@@ -155,6 +158,18 @@ fn cluster_items(items: Vec<Item>, opts: &HlodOptions) -> Vec<Vec<Item>> {
     done
 }
 
+/// First index of `added` vertices appended after `existing` ones.
+///
+/// Fails with [`MeshLodError::TooManyVertices`] when the merged vertex count does not
+/// fit a `u32` index.
+fn merged_base(existing: usize, added: usize) -> Result<u32> {
+    let base = u32::try_from(existing).map_err(|_| MeshLodError::TooManyVertices)?;
+    let added = u32::try_from(added).map_err(|_| MeshLodError::TooManyVertices)?;
+    base.checked_add(added)
+        .ok_or(MeshLodError::TooManyVertices)?;
+    Ok(base)
+}
+
 fn append_instance(
     dst: &mut MeshData,
     mesh: &MeshData,
@@ -162,11 +177,7 @@ fn append_instance(
     with_normals: bool,
     with_uvs: bool,
 ) -> Result<()> {
-    let base = u32::try_from(dst.positions.len()).map_err(|_| MeshLodError::TooManyVertices)?;
-    base.checked_add(
-        u32::try_from(mesh.positions.len()).map_err(|_| MeshLodError::TooManyVertices)?,
-    )
-    .ok_or(MeshLodError::TooManyVertices)?;
+    let base = merged_base(dst.positions.len(), mesh.positions.len())?;
     let normal_matrix = Mat3::from_mat4(*transform).inverse().transpose();
     dst.positions.extend(
         mesh.positions
@@ -199,7 +210,22 @@ fn append_instance(
 /// merged in world space (normals/UVs are kept only when every member has
 /// them; mirrored transforms have their winding corrected) and simplified to
 /// `min(ceil(merged * proxy_ratio), max_proxy_triangles)` triangles.
-/// Clusters are returned ordered by their first member index.
+/// Clusters are returned ordered by their first member index. No instances
+/// give no clusters.
+///
+/// # Errors
+///
+/// * [`MeshLodError::InvalidOption`] when an option is out of range (checked first,
+///   even with no instances), when an instance names a mesh past the end of
+///   `meshes`, or when an instance transform is singular.
+/// * Any error of [`MeshData::validate`] for a mesh in `meshes` (checked only when
+///   there are instances).
+/// * [`MeshLodError::NonFiniteValue`] (attribute `instance transform`, index of the
+///   instance) when a transform has a NaN or infinite element.
+/// * [`MeshLodError::TooManyVertices`] when a cluster's merged mesh needs more
+///   vertices than a `u32` index can address.
+/// * Errors of [`simplify`] on the merged mesh, such as [`MeshLodError::EmptyMesh`]
+///   when all of a cluster's triangles are degenerate in world space.
 pub fn build_hlod(
     meshes: &[MeshData],
     instances: &[HlodInstance],
@@ -212,13 +238,34 @@ pub fn build_hlod(
     for mesh in meshes {
         mesh.validate()?;
     }
+    let items = instance_items(meshes, instances)?;
+    let mut groups = cluster_items(items, options);
+    for g in &mut groups {
+        g.sort_by_key(|i| i.index);
+    }
+    groups.sort_by_key(|g| g.first().map_or(usize::MAX, |i| i.index));
+
+    let mut clusters = Vec::with_capacity(groups.len());
+    for group in groups {
+        // Groups are never empty, so the bounds always exist.
+        let Some(bounds) = group_bounds(&group) else {
+            continue;
+        };
+        let members: Vec<usize> = group.iter().map(|i| i.index).collect();
+        clusters.push(build_cluster(meshes, instances, members, bounds, options)?);
+    }
+    Ok(clusters)
+}
+
+/// World bounds of every instance, after checking its mesh index and transform.
+fn instance_items(meshes: &[MeshData], instances: &[HlodInstance]) -> Result<Vec<Item>> {
     let mut items = Vec::with_capacity(instances.len());
     for (index, inst) in instances.iter().enumerate() {
-        let mesh = meshes.get(inst.mesh).ok_or(MeshLodError::InvalidOption {
-            reason: format!(
+        let mesh = meshes.get(inst.mesh).ok_or_else(|| {
+            MeshLodError::invalid(format!(
                 "instance {index} references mesh {} out of range",
                 inst.mesh
-            ),
+            ))
         })?;
         if !inst.transform.is_finite() {
             return Err(MeshLodError::NonFiniteValue {
@@ -227,9 +274,9 @@ pub fn build_hlod(
             });
         }
         if Mat3::from_mat4(inst.transform).determinant().abs() < 1e-12 {
-            return Err(MeshLodError::InvalidOption {
-                reason: format!("instance {index} has a singular transform"),
-            });
+            return Err(MeshLodError::invalid(format!(
+                "instance {index} has a singular transform"
+            )));
         }
         let bounds = mesh
             .bounds()
@@ -241,62 +288,80 @@ pub fn build_hlod(
             bounds,
         });
     }
+    Ok(items)
+}
 
-    let mut groups = cluster_items(items, options);
-    for g in &mut groups {
-        g.sort_by_key(|i| i.index);
+/// Merges the `members` (ascending instance indices) and simplifies the proxy.
+fn build_cluster(
+    meshes: &[MeshData],
+    instances: &[HlodInstance],
+    members: Vec<usize>,
+    bounds: Aabb,
+    options: &HlodOptions,
+) -> Result<HlodCluster> {
+    let all_normals = members
+        .iter()
+        .all(|&m| meshes[instances[m].mesh].normals.is_some());
+    let all_uvs = members
+        .iter()
+        .all(|&m| meshes[instances[m].mesh].uvs.is_some());
+    let mut merged = MeshData {
+        normals: all_normals.then(Vec::new),
+        uvs: all_uvs.then(Vec::new),
+        ..MeshData::default()
+    };
+    for &m in &members {
+        let inst = &instances[m];
+        append_instance(
+            &mut merged,
+            &meshes[inst.mesh],
+            &inst.transform,
+            all_normals,
+            all_uvs,
+        )?;
     }
-    groups.sort_by_key(|g| g[0].index);
+    let merged_triangles = merged.triangle_count();
+    let target = ((merged_triangles as f64 * f64::from(options.proxy_ratio)).ceil() as usize)
+        .clamp(1, options.max_proxy_triangles);
+    let mut sopts = options.simplify;
+    sopts.target_triangles = Some(target);
+    sopts.max_error = None;
+    let result = simplify(&merged, &sopts)?;
+    let sphere = BoundingSphere::from_aabb(&bounds);
+    let px_scale = projected_error_pixels(1.0, 1.0, options.vertical_fov, options.viewport_height);
+    let error_distance = result.achieved_error * px_scale / options.pixel_threshold;
+    Ok(HlodCluster {
+        members,
+        bounds,
+        bounding_sphere: sphere,
+        merged_triangles,
+        proxy_error: result.achieved_error,
+        switch_distance: error_distance + sphere.radius,
+        proxy: result.mesh,
+    })
+}
 
-    let mut clusters = Vec::with_capacity(groups.len());
-    for group in groups {
-        let members: Vec<usize> = group.iter().map(|i| i.index).collect();
-        let bounds = group
-            .iter()
-            .map(|i| i.bounds)
-            .reduce(|a, b| a.union(&b))
-            .expect("non-empty group");
-        let all_normals = members
-            .iter()
-            .all(|&m| meshes[instances[m].mesh].normals.is_some());
-        let all_uvs = members
-            .iter()
-            .all(|&m| meshes[instances[m].mesh].uvs.is_some());
-        let mut merged = MeshData {
-            normals: all_normals.then(Vec::new),
-            uvs: all_uvs.then(Vec::new),
-            ..MeshData::default()
-        };
-        for &m in &members {
-            let inst = &instances[m];
-            append_instance(
-                &mut merged,
-                &meshes[inst.mesh],
-                &inst.transform,
-                all_normals,
-                all_uvs,
-            )?;
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merged_base_rejects_counts_past_the_u32_index_range() {
+        assert_eq!(merged_base(10, 5), Ok(10));
+        let max = u32::MAX as usize;
+        assert!(matches!(
+            merged_base(max, 1),
+            Err(MeshLodError::TooManyVertices)
+        ));
+        if let Some(over) = max.checked_add(1) {
+            assert!(matches!(
+                merged_base(over, 0),
+                Err(MeshLodError::TooManyVertices)
+            ));
+            assert!(matches!(
+                merged_base(0, over),
+                Err(MeshLodError::TooManyVertices)
+            ));
         }
-        let merged_triangles = merged.triangle_count();
-        let target = ((merged_triangles as f64 * f64::from(options.proxy_ratio)).ceil() as usize)
-            .clamp(1, options.max_proxy_triangles);
-        let mut sopts = options.simplify;
-        sopts.target_triangles = Some(target);
-        sopts.max_error = None;
-        let result = simplify(&merged, &sopts)?;
-        let sphere = BoundingSphere::from_aabb(&bounds);
-        let px_scale =
-            projected_error_pixels(1.0, 1.0, options.vertical_fov, options.viewport_height);
-        let error_distance = result.achieved_error * px_scale / options.pixel_threshold;
-        clusters.push(HlodCluster {
-            members,
-            bounds,
-            bounding_sphere: sphere,
-            merged_triangles,
-            proxy_error: result.achieved_error,
-            switch_distance: error_distance + sphere.radius,
-            proxy: result.mesh,
-        });
     }
-    Ok(clusters)
 }

@@ -1,7 +1,7 @@
 //! GPU tests of the render extension API, written as an external crate
 //! would use it. Run with `--ignored --test-threads=1` on a real adapter.
 
-use anyhow::Result;
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;
 use glam::{Mat4, Vec3};
@@ -135,7 +135,7 @@ impl PipelineFeature for InstancedQuads {
         FeatureDescriptor::new("test.quads", Stage::Opaque).after(names::OPAQUE)
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let device = &setup.gpu.device;
         let source = setup.composer.compose(QUADS_WGSL)?;
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -188,7 +188,7 @@ impl PipelineFeature for InstancedQuads {
         Ok(())
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let mesh = self.mesh.clone().unwrap();
         for offset in &self.offsets {
             self.batcher.push(&mesh, 1, *offset);
@@ -304,7 +304,7 @@ impl PipelineFeature for Affine {
         d
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let device = &setup.gpu.device;
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(self.name),
@@ -376,7 +376,7 @@ impl PipelineFeature for Affine {
         Ok(())
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         let (pipeline, group, uniform) = self.pipeline.as_ref().unwrap();
         let (source, destination) = if self.stage == Stage::OpaqueEffects {
             ctx.opaque_effect_io()?
@@ -444,14 +444,22 @@ fn opaque_affine(name: &'static str, after: Option<&'static str>, scale: f32, bi
 
 struct ReturnSceneSource;
 impl HostStages for ReturnSceneSource {
-    fn upscale(&mut self, _gpu: &GpuContext, scene: &SceneTextures<'_>) -> Result<HostUpscale> {
+    fn upscale(
+        &mut self,
+        _gpu: &GpuContext,
+        scene: &SceneTextures<'_>,
+    ) -> engine_render_pipeline::BoxResult<HostUpscale> {
         Ok(HostUpscale::Upscaled(scene.hdr.view.clone()))
     }
 }
 
 struct AbortSource;
 impl HostStages for AbortSource {
-    fn upscale(&mut self, _gpu: &GpuContext, _scene: &SceneTextures<'_>) -> Result<HostUpscale> {
+    fn upscale(
+        &mut self,
+        _gpu: &GpuContext,
+        _scene: &SceneTextures<'_>,
+    ) -> engine_render_pipeline::BoxResult<HostUpscale> {
         Ok(HostUpscale::Abort)
     }
 }
@@ -472,16 +480,18 @@ fn aborted_scene_resets_camera_and_model_history_together() -> Result<()> {
             view.host_needs.motion = true;
             let mut object = unlit("moving", mesh.clone(), -2.0, [1.0; 4]);
             object.world_from_local = Mat4::from_translation(Vec3::new(model_x, 0.0, -2.0));
-            pipeline.render_view(
-                &SceneFrame {
-                    view: &view,
-                    meshes: &[object],
-                    lights: &LightList::default(),
-                    world: None,
-                },
-                &target.target,
-                host,
-            )
+            pipeline
+                .render_view(
+                    &SceneFrame {
+                        view: &view,
+                        meshes: &[object],
+                        lights: &LightList::default(),
+                        world: None,
+                    },
+                    &target.target,
+                    host,
+                )
+                .map_err(Into::into)
         };
     let a = render(0.0, 0.0, &mut NoHost)?;
     let b = render(0.1, 0.2, &mut AbortSource)?;
@@ -505,7 +515,7 @@ impl PipelineFeature for CountScene {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.count_scene", Stage::OpaqueEffects)
     }
-    fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         self.0.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
@@ -515,9 +525,9 @@ impl PipelineFeature for FailOnceOverlay {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.fail_once_ui", Stage::Overlay)
     }
-    fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
-            anyhow::bail!("intentional late UI failure")
+            return Err("intentional late UI failure".into());
         }
         Ok(())
     }
@@ -886,8 +896,7 @@ fn two_views_with_different_eyes_render_into_external_targets() -> Result<()> {
 fn optional_device_features_are_reported_honestly() -> Result<()> {
     let wanted = wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::SHADER_F64;
     let requirements = GpuRequirements::default()
-        .with(DeviceFeatureRequest::new("test.optional").prefer(wanted))
-        .map_err(anyhow::Error::msg)?;
+        .with(DeviceFeatureRequest::new("test.optional").prefer(wanted))?;
     let options = WgpuOptions {
         requirements: requirements.clone(),
         ..Default::default()
@@ -932,9 +941,9 @@ fn optional_device_features_are_reported_honestly() -> Result<()> {
             .enabled,
         supported
     );
-    let strict = GpuRequirements::default()
-        .with(DeviceFeatureRequest::new("test.strict").require(wgpu::Features::all_native_mask()))
-        .map_err(anyhow::Error::msg)?;
+    let strict = GpuRequirements::default().with(
+        DeviceFeatureRequest::new("test.strict").require(wgpu::Features::all_native_mask()),
+    )?;
     let error = GpuContext::adopt(gpu.instance.clone(), adapter, device, queue, &strict)
         .err()
         .unwrap();
@@ -955,7 +964,7 @@ impl PipelineFeature for NeedsNormals {
             screen_lighting: false,
         })
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         assert!(ctx.normals().is_some());
         Ok(())
     }
@@ -973,16 +982,18 @@ fn motion_vectors_and_normals_are_produced_on_request() -> Result<()> {
     let render = |pipeline: &mut ScenePipeline, x: f32| -> Result<ViewReport> {
         let mut moving = unlit("moving", mesh.clone(), -2.0, [1.0; 4]);
         moving.world_from_local = Mat4::from_translation(Vec3::new(x, 0.0, -2.0));
-        pipeline.render_view(
-            &SceneFrame {
-                view: &view,
-                meshes: &[moving],
-                lights: &LightList::default(),
-                world: None,
-            },
-            &target.target,
-            &mut NoHost,
-        )
+        pipeline
+            .render_view(
+                &SceneFrame {
+                    view: &view,
+                    meshes: &[moving],
+                    lights: &LightList::default(),
+                    world: None,
+                },
+                &target.target,
+                &mut NoHost,
+            )
+            .map_err(Into::into)
     };
     let first = render(&mut pipeline, 0.0)?;
     assert_eq!(
@@ -1050,12 +1061,14 @@ impl PipelineFeature for PresentationHook {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new(self.name, self.stage).replayable()
     }
-    fn begin_presentation_sequence(&mut self) -> Result<()> {
+    fn begin_presentation_sequence(&mut self) -> engine_render_pipeline::BoxResult<()> {
         self.calls
             .lock()
             .unwrap()
             .push(format!("begin {}", self.name));
-        anyhow::ensure!(!self.fail, "intentional begin failure");
+        if self.fail {
+            return Err("intentional begin failure".into());
+        }
         Ok(())
     }
     fn end_presentation_sequence(&mut self) {
@@ -1064,7 +1077,7 @@ impl PipelineFeature for PresentationHook {
             .unwrap()
             .push(format!("end {}", self.name));
     }
-    fn encode(&mut self, _: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, _: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         Ok(())
     }
 }
@@ -1123,7 +1136,7 @@ fn presentation_pins_only_enabled_participants_and_cleans_up_exactly_once() -> R
                 })
                 .is_err()
         );
-        anyhow::bail!("intentional output failure")
+        Err("intentional output failure".into())
     });
     assert!(result.is_err());
     pipeline.end_presentation_sequence();

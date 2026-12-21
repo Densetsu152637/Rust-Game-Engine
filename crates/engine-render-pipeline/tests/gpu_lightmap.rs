@@ -6,7 +6,7 @@
 //!
 //! Run with `cargo test -p engine-render-pipeline --test gpu_lightmap --
 //! --ignored --test-threads=1 --nocapture`.
-use anyhow::Result;
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::indirect::*;
 use engine_render_pipeline::visibility::MeshVisibility;
 use engine_render_pipeline::*;
@@ -96,7 +96,7 @@ impl Harness {
             &mut NoHost,
         )?;
         self.gpu.check_errors()?;
-        self.pipeline.read_scene_hdr(ViewId::MAIN)
+        Ok(self.pipeline.read_scene_hdr(ViewId::MAIN)?)
     }
 
     fn mesh<'a>(&self, id: &'a str, x: f32, lightmap: Option<LightmapBinding>) -> SceneMesh<'a> {
@@ -289,7 +289,7 @@ fn instances_sharing_one_mesh_sample_different_atlas_regions_and_texel_orientati
     }
     // Outside every quad the clear colour is untouched.
     close(at(&image, 1.9, -1.9), [0.0; 3], "background");
-    h.gpu.check_errors()
+    Ok(h.gpu.check_errors()?)
 }
 
 #[test]
@@ -362,7 +362,7 @@ fn replace_and_add_modes_differ_by_exactly_the_probe_or_ambient_diffuse() -> Res
         unbound.pixels, bound.pixels,
         "metallic specular is unchanged"
     );
-    h.gpu.check_errors()
+    Ok(h.gpu.check_errors()?)
 }
 
 #[test]
@@ -425,7 +425,7 @@ fn meshes_without_bindings_or_uv2_render_exactly_as_before_and_invalid_bindings_
         ambient.to_array(),
         "after rejected frames",
     );
-    h.gpu.check_errors()
+    Ok(h.gpu.check_errors()?)
 }
 
 #[test]

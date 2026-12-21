@@ -18,11 +18,11 @@
 mod model;
 
 use crate::context::{FeatureContext, FeatureSetup};
+use crate::error::{BoxResult, Context, Error, Result, ensure};
 use crate::feature::{FeatureDescriptor, FeatureRegistry, PipelineFeature, Stage};
 use crate::shader::SCATTER_WGSL;
 use crate::targets::{DEPTH_FORMAT, HDR_FORMAT};
 use crate::view::ViewId;
-use anyhow::{Context, Result, ensure};
 use bytemuck::{Pod, Zeroable};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
@@ -225,7 +225,7 @@ impl AtmosphereControls {
         let mut views = self
             .0
             .write()
-            .map_err(|_| anyhow::anyhow!("atmosphere controls lock poisoned"))?;
+            .map_err(|_| Error::Poisoned("atmosphere controls"))?;
         match frame {
             Some(frame) => {
                 views.insert(view, frame);
@@ -241,7 +241,7 @@ impl AtmosphereControls {
         Ok(self
             .0
             .read()
-            .map_err(|_| anyhow::anyhow!("atmosphere controls lock poisoned"))?
+            .map_err(|_| Error::Poisoned("atmosphere controls"))?
             .get(&view)
             .copied())
     }
@@ -469,7 +469,7 @@ impl PipelineFeature for AtmosphereFeature {
         FeatureDescriptor::new(ATMOSPHERE_FEATURE, Stage::Sky).disabled_by_default()
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> BoxResult<()> {
         self.gpu = Some(create_gpu(
             setup,
             "engine.atmosphere",
@@ -484,7 +484,7 @@ impl PipelineFeature for AtmosphereFeature {
         let _ = self.controls.set(view, None);
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let Some(frame) = self.controls.get(ctx.view.id)? else {
             return Ok(());
         };
@@ -538,7 +538,7 @@ impl PipelineFeature for AerialPerspectiveFeature {
             .disabled_by_default()
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> BoxResult<()> {
         self.gpu = Some(create_gpu(
             setup,
             "engine.atmosphere.aerial",
@@ -557,7 +557,7 @@ impl PipelineFeature for AerialPerspectiveFeature {
         let _ = self.controls.set(view, None);
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let Some(frame) = self.controls.get(ctx.view.id)? else {
             return Ok(());
         };

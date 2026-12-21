@@ -1,8 +1,8 @@
 //! GPU tests of `world.water` and `world.water.underwater`: render small scenes offscreen and
 //! check pixels. Run with
 //! `cargo test -p engine-world-render --test gpu_water -- --ignored --test-threads=1`.
-use anyhow::Result;
 use bevy_ecs::prelude::*;
+use engine_core::Result;
 use engine_project::world::water::{WaterKind, WaterRenderItem, WaterRenderSet};
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;
@@ -276,12 +276,12 @@ fn quad(gpu: &GpuContext, corners: [Vec3; 4]) -> Result<Arc<GpuMesh>> {
             normal: [0.0; 3],
         })
         .collect();
-    GpuMesh::from_engine_vertices(
+    Ok(GpuMesh::from_engine_vertices(
         &gpu.device,
         "quad",
         &vertices,
         &[0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2],
-    )
+    )?)
 }
 fn unlit<'a>(id: &'a str, mesh: &Arc<GpuMesh>, tint: [f32; 4]) -> SceneMesh<'a> {
     SceneMesh {

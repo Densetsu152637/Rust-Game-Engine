@@ -10,13 +10,31 @@ const MAX_NOZZLE_SPACINGS: f32 = 64.0;
 
 /// Axis-aligned box or sphere region used by fills, rate emitters and kill volumes.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Region {
-    Box { center: Vec3, half_extents: Vec3 },
-    Sphere { center: Vec3, radius: f32 },
+    /// Axis-aligned box.
+    Box {
+        /// Box centre in meters.
+        center: Vec3,
+        /// Half the box size per axis in meters.
+        half_extents: Vec3,
+    },
+    /// Sphere.
+    Sphere {
+        /// Sphere centre in meters.
+        center: Vec3,
+        /// Sphere radius in meters.
+        radius: f32,
+    },
 }
 
 impl Region {
     /// Reject non-finite, non-positive or unbounded regions.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when the centre is non-finite or farther than 1e6 m from the origin,
+    /// or an extent is non-finite, not positive or larger than 1e6 m.
     pub fn validate(&self) -> Result<()> {
         let (center, extents) = match *self {
             Self::Box {
@@ -39,6 +57,7 @@ impl Region {
         Ok(())
     }
 
+    /// Whether `p` lies inside the region or on its boundary.
     pub fn contains(&self, p: Vec3) -> bool {
         match *self {
             Self::Box {
@@ -107,21 +126,30 @@ impl Region {
 
 /// How an emitter produces particles.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum EmitterKind {
     /// `per_second` particles at seeded pseudo-random positions inside `region`, with
     /// `velocity`. Fractional particles carry over between steps.
     Rate {
+        /// Where particles appear.
         region: Region,
+        /// Particles per second, `0..=1e7`.
         per_second: f32,
+        /// Initial velocity of every particle in m/s.
         velocity: Vec3,
+        /// Seed of the position random stream.
         seed: u64,
     },
     /// Disc layers of lattice points (one particle spacing apart) leaving `position` along
     /// `direction` at `speed`; the disc has `radius`.
     Nozzle {
+        /// Centre of the nozzle disc in meters.
         position: Vec3,
+        /// Emission direction (normalized internally, must be non-zero).
         direction: Vec3,
+        /// Disc radius in meters, at most 64 particle spacings.
         radius: f32,
+        /// Exit speed in m/s, `(0, 1000]`.
         speed: f32,
     },
 }
@@ -129,9 +157,11 @@ pub enum EmitterKind {
 /// One emitter of a volume.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EmitterDesc {
+    /// How the emitter produces particles.
     pub kind: EmitterKind,
     /// Seconds each emitted particle lives, or `None` for unlimited.
     pub lifetime: Option<f32>,
+    /// Disabled emitters produce nothing but keep their state.
     pub enabled: bool,
 }
 

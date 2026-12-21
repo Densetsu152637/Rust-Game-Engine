@@ -2,8 +2,8 @@
 //! previous frame's view-projection, sizes, frame index and time, plus the
 //! GPU uniform every feature reads through `engine::view`.
 
+use crate::error::{Error, Result, ensure};
 use crate::feature::{FeatureNeeds, FeatureOverrides};
-use anyhow::{Result, ensure};
 use glam::{Mat4, Vec3, Vec4};
 
 /// Identifies a view across frames (history, targets, status). Hosts pick
@@ -184,7 +184,7 @@ impl ViewData {
         for (index, decal) in self.decals.iter().enumerate() {
             decal
                 .validate()
-                .map_err(|error| anyhow::anyhow!("decal {index}: {error}"))?;
+                .map_err(|error| Error::Invalid(format!("decal {index}: {error}")))?;
         }
         Ok(())
     }

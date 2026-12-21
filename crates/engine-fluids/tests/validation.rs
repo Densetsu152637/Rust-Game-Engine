@@ -370,3 +370,34 @@ fn world_rejects_duplicate_and_unknown_ids() {
     assert!(world.remove_volume(1).is_some());
     assert!(world.is_empty());
 }
+
+#[test]
+fn every_error_variant_has_its_documented_cause_and_message() {
+    let mut world = FluidWorld::new();
+    let volume = world.create_volume(1, desc(params(), 2)).unwrap();
+    let invalid = volume.set_capacity(0).unwrap_err();
+    assert!(matches!(invalid, Error::Invalid(_)));
+    assert_eq!(
+        invalid.to_string(),
+        "capacity must be within 1..=MAX_PARTICLES"
+    );
+    let points = [Vec3::splat(0.5); 3];
+    let full = volume.spawn(&points, Vec3::ZERO, None).unwrap_err();
+    assert!(matches!(
+        full,
+        Error::CapacityExceeded {
+            requested: 3,
+            available: 2
+        }
+    ));
+    assert_eq!(
+        full.to_string(),
+        "fluid capacity exceeded: requested 3, available 2"
+    );
+    let duplicate = world.create_volume(1, desc(params(), 2)).unwrap_err();
+    assert!(matches!(duplicate, Error::DuplicateVolume(1)));
+    assert_eq!(duplicate.to_string(), "fluid volume 1 already exists");
+    let unknown = world.volume_mut(9).unwrap_err();
+    assert!(matches!(unknown, Error::UnknownVolume(9)));
+    assert_eq!(unknown.to_string(), "unknown fluid volume 9");
+}

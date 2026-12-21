@@ -1,6 +1,6 @@
 //! GPU meshes and textures shared by the built-in mesh path and features.
 
-use anyhow::{Context, Result, ensure};
+use crate::error::{Context, Result, ensure};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use wgpu::util::DeviceExt;

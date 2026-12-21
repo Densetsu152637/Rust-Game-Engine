@@ -1,6 +1,6 @@
 //! Native resource GPU checks only; these do not establish material/scene IBL.
 //! Run explicitly on a real adapter with --ignored --test-threads=1 --nocapture.
-use anyhow::Result;
+use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::{GpuContext, indirect::*, readback::read_rgba16f};
 use engine_render_wgpu::WgpuOptions;
 
@@ -123,7 +123,7 @@ fn every_cube_face_mip_and_lightmap_is_uploaded_without_srgb_or_exposure() -> Re
         read_face(&gpu, &resources.environments[0].texture, 2, 5)?[0],
         [6.0, 2.0, 2.0, 1.0]
     );
-    gpu.check_errors()
+    Ok(gpu.check_errors()?)
 }
 
 fn sample_cube_view(gpu: &GpuContext, resources: &GpuIndirectResources) -> Result<()> {
@@ -213,7 +213,7 @@ fn sample_cube_view(gpu: &GpuContext, resources: &GpuIndirectResources) -> Resul
     let mapped = readback
         .slice(..)
         .get_mapped_range()
-        .map_err(|e| anyhow::anyhow!("cube sample readback: {e:?}"))?;
+        .map_err(|e| format!("cube sample readback: {e:?}"))?;
     for (index, pixel) in mapped.as_chunks::<16>().0.iter().enumerate() {
         let actual: [f32; 4] = std::array::from_fn(|c| {
             f32::from_le_bytes(pixel[c * 4..c * 4 + 4].try_into().unwrap())
@@ -320,5 +320,5 @@ fn uploaded_brdf_lut_matches_independent_cpu_integral() -> Result<()> {
             );
         }
     }
-    gpu.check_errors()
+    Ok(gpu.check_errors()?)
 }

@@ -6,8 +6,9 @@ use std::collections::BTreeMap;
 
 /// Most instances one field stores.
 pub const MAX_INSTANCES: usize = 262_144;
-/// Smallest and largest cell edge in metres.
+/// Smallest cell edge in metres.
 pub const MIN_CELL_SIZE: f32 = 1.0;
+/// Largest cell edge in metres.
 pub const MAX_CELL_SIZE: f32 = 4096.0;
 
 /// A cell coordinate: floor of `position / cell_size` along X and Z.
@@ -15,7 +16,9 @@ pub const MAX_CELL_SIZE: f32 = 4096.0;
     Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
 )]
 pub struct CellKey {
+    /// Cell column along X.
     pub x: i32,
+    /// Cell row along Z.
     pub z: i32,
 }
 
@@ -36,6 +39,7 @@ pub struct Instance {
     pub position: [f32; 3],
     /// Unit quaternion `[x, y, z, w]`.
     pub rotation: [f32; 4],
+    /// Per-axis scale, each within (0, 10000].
     pub scale: [f32; 3],
     /// Wind phase in 0..1, fixed at placement so sway differs between neighbours.
     pub phase: f32,
@@ -43,6 +47,7 @@ pub struct Instance {
 
 impl Instance {
     /// An upright, unit-scale instance at `position`.
+    #[must_use]
     pub fn new(type_index: u16, position: [f32; 3]) -> Self {
         Self {
             type_index,
@@ -52,6 +57,7 @@ impl Instance {
             phase: 0.0,
         }
     }
+    /// The rotation as a quaternion.
     pub fn quat(&self) -> Quat {
         Quat::from_xyzw(
             self.rotation[0],
@@ -89,6 +95,7 @@ impl Instance {
 /// The instances of one cell.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Cell {
+    /// The cell's instances in insertion order.
     pub instances: Vec<Instance>,
     /// Field revision at this cell's last change (renderers rebuild only newer cells).
     pub revision: u64,
@@ -143,6 +150,11 @@ impl<'de> Deserialize<'de> for FoliageField {
 
 impl FoliageField {
     /// An empty field with square cells of `cell_size` metres (1..=4096).
+    ///
+    /// # Errors
+    ///
+    /// `foliage.field.cell_size` for a cell size outside
+    /// [`MIN_CELL_SIZE`]..=[`MAX_CELL_SIZE`].
     pub fn new(cell_size: f32) -> Result<Self> {
         if !(cell_size.is_finite() && (MIN_CELL_SIZE..=MAX_CELL_SIZE).contains(&cell_size)) {
             return Err(Error::new(
@@ -157,6 +169,7 @@ impl FoliageField {
             revision: fresh_revision(),
         })
     }
+    /// Cell edge in metres.
     pub fn cell_size(&self) -> f32 {
         self.cell_size
     }
@@ -164,6 +177,7 @@ impl FoliageField {
     pub fn len(&self) -> usize {
         self.count
     }
+    /// Whether no instances are stored.
     pub fn is_empty(&self) -> bool {
         self.count == 0
     }
@@ -194,6 +208,7 @@ impl FoliageField {
     pub fn cells(&self) -> impl Iterator<Item = (CellKey, &Cell)> {
         self.cells.iter().map(|(k, c)| (*k, c))
     }
+    /// The cell at `key`, if it holds any instances.
     pub fn cell(&self, key: CellKey) -> Option<&Cell> {
         self.cells.get(&key)
     }
@@ -203,6 +218,11 @@ impl FoliageField {
     }
 
     /// Adds one instance.
+    ///
+    /// # Errors
+    ///
+    /// `foliage.instance.invalid` for an instance that fails [`Instance::is_valid`] and
+    /// `foliage.limit.instances` when the field already holds [`MAX_INSTANCES`].
     pub fn insert(&mut self, instance: Instance) -> Result<()> {
         if !instance.is_valid() {
             return Err(Error::new(
@@ -225,6 +245,10 @@ impl FoliageField {
         Ok(())
     }
     /// Adds many instances; stops at the first failure (earlier ones stay).
+    ///
+    /// # Errors
+    ///
+    /// The first [`FoliageField::insert`] error.
     pub fn extend(&mut self, instances: impl IntoIterator<Item = Instance>) -> Result<()> {
         instances.into_iter().try_for_each(|i| self.insert(i))
     }
@@ -306,7 +330,10 @@ impl FoliageField {
         let mut removed = 0;
         let next = self.revision + 1;
         for key in keys {
-            let cell = self.cells.get_mut(&key).expect("key from the map");
+            // Every key came from the map above.
+            let Some(cell) = self.cells.get_mut(&key) else {
+                continue;
+            };
             let before = cell.instances.len();
             cell.instances.retain(|i| !remove(i));
             let gone = before - cell.instances.len();

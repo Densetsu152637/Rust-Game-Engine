@@ -4,10 +4,13 @@ use rapier::parry::shape::{HeightField, HeightFieldCellStatus, HeightFieldFlags}
 use rapier::parry::utils::Array2;
 use rapier::prelude::*;
 use rapier3d as rapier;
+/// A point or vector `[x, y, z]` in meters (or m/s, N s, depending on use).
 pub type Position = [f32; 3];
 /// Quaternion in x,y,z,w order.
 pub type Orientation = [f32; 4];
+/// Angular impulse vector in N m s.
 pub type AngularImpulse = [f32; 3];
+/// Angular velocity vector in rad/s.
 pub type AngularVelocity = [f32; 3];
 #[path = "world.rs"]
 mod world;
@@ -27,7 +30,7 @@ pub use character::{
 mod queries;
 pub use queries::{
     KindFilter, MAX_QUERY_EXCLUDES, MAX_QUERY_HITS, OverlapHit, PointHit, QueryFilter, QueryHits,
-    RayCastHit, SensorFilter, ShapeCastHit,
+    RayCastHit, SensorFilter, ShapeCastHit, ShapeSweep,
 };
 #[path = "features/destruction.rs"]
 mod destruction;
@@ -47,13 +50,20 @@ pub use debug::{
     DebugOptions, DebugPart, DebugShape, DebugSink, DebugState, DebugTotals, DebugView,
     MAX_DEBUG_ITEMS,
 };
+/// How a body starts: kind, pose, velocity and continuous collision detection.
 #[derive(Clone, Copy, Debug)]
 pub struct BodyDesc {
+    /// Fixed, dynamic or kinematic.
     pub kind: crate::BodyKind,
+    /// Initial position in meters.
     pub position: Position,
+    /// Initial orientation quaternion `[x, y, z, w]`.
     pub rotation: Orientation,
+    /// Initial linear velocity in m/s.
     pub velocity: Position,
+    /// Initial angular velocity in rad/s.
     pub angular_velocity: Position,
+    /// Continuous collision detection, so fast bodies do not tunnel through thin ones.
     pub ccd: bool,
 }
 impl Default for BodyDesc {
@@ -75,43 +85,59 @@ impl BodyDesc {
             || !valid_rotation(self.rotation)
             || !crate::finite(&self.angular_velocity)
         {
-            return Err(crate::Error("invalid body"));
+            return Err(crate::Error::Invalid("invalid body"));
         }
         Ok(())
     }
 }
+/// Pose and linear velocity of a body.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BodyPose {
+    /// Position in meters.
     pub position: Position,
+    /// Orientation quaternion `[x, y, z, w]`.
     pub rotation: Orientation,
+    /// Linear velocity in m/s.
     pub velocity: Position,
 }
 /// Collider geometry in body-local coordinates.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub enum Shape {
+    /// Axis-aligned box.
     Box {
+        /// Half extents along X, Y and Z in meters.
         half_extents: Position,
     },
+    /// Sphere around the body origin.
     Ball {
+        /// Radius in meters.
         radius: f32,
     },
     /// Y-axis capsule: half segment height plus radius.
     Capsule {
+        /// Half the segment length in meters.
         half_height: f32,
+        /// Radius in meters.
         radius: f32,
     },
     /// Y-axis cylinder: half height plus radius.
     Cylinder {
+        /// Half the height in meters.
         half_height: f32,
+        /// Radius in meters.
         radius: f32,
     },
     /// Convex hull of 4..=4096 points; coplanar or otherwise degenerate sets fail.
     ConvexHull {
+        /// Hull points in body-local meters.
         points: Vec<Position>,
     },
     /// Fixed or kinematic bodies only. Each triangle indexes `vertices`.
     TriMesh {
+        /// Vertices in body-local meters.
         vertices: Vec<Position>,
+        /// Triangles as vertex index triples.
         indices: Vec<[u32; 3]>,
     },
     /// Fixed or kinematic bodies only. `heights` is row-major: `rows` samples along Z, each
@@ -120,22 +146,31 @@ pub enum Shape {
     /// flag per cell, row-major over `(rows - 1) x (columns - 1)` cells; a flagged cell has
     /// both triangles removed, so nothing collides through it.
     HeightField {
+        /// Samples along Z (at least 2).
         rows: usize,
+        /// Samples along X (at least 2).
         columns: usize,
+        /// `rows * columns` height samples, row-major.
         heights: Vec<f32>,
+        /// Extent along X in meters, height multiplier, extent along Z in meters.
         scale: Position,
+        /// Empty, or one hole flag per cell.
         holes: Vec<bool>,
     },
     /// Rigid convex parts (no meshes, heightfields or nested compounds), 1..=64.
     Compound {
+        /// The parts, each posed in body-local coordinates.
         parts: Vec<CompoundPart>,
     },
 }
 /// One part of [`Shape::Compound`], posed in body-local coordinates.
 #[derive(Clone, Debug)]
 pub struct CompoundPart {
+    /// Part position in body-local meters.
     pub position: Position,
+    /// Part orientation quaternion `[x, y, z, w]`.
     pub rotation: Orientation,
+    /// Part geometry; a convex shape.
     pub shape: Shape,
 }
 impl Shape {
@@ -165,13 +200,13 @@ impl Shape {
                 SharedShape::convex_hull(&points)
                     // Parry accepts flat hulls; reject them so dynamic hulls always have mass.
                     .filter(|hull| hull.mass_properties(1.).mass() > 1e-9)
-                    .ok_or(Error("degenerate convex hull"))
+                    .ok_or(Error::Invalid("degenerate convex hull"))
             }
             Self::TriMesh { vertices, indices } => {
                 crate::valid_mesh(vertices, indices)?;
                 let vertices = vertices.iter().map(|v| vector(*v)).collect();
                 SharedShape::trimesh(vertices, indices.clone())
-                    .map_err(|_| Error("invalid triangle mesh"))
+                    .map_err(|_| Error::Invalid("invalid triangle mesh"))
             }
             Self::HeightField {
                 rows,
@@ -185,7 +220,7 @@ impl Shape {
                     || rows.checked_mul(*columns) != Some(heights.len())
                     || heights.len() > crate::MAX_HEIGHTFIELD_SAMPLES
                 {
-                    return Err(Error(
+                    return Err(Error::Invalid(
                         "heightfield needs at least 2x2 samples matching rows x columns",
                     ));
                 }
@@ -197,7 +232,9 @@ impl Shape {
                 }
                 let cells = (rows - 1) * (columns - 1);
                 if !holes.is_empty() && holes.len() != cells {
-                    return Err(Error("heightfield holes need one flag per cell or none"));
+                    return Err(Error::Invalid(
+                        "heightfield holes need one flag per cell or none",
+                    ));
                 }
                 let mut field = HeightField::with_flags(
                     Array2::new(*rows, *columns, data),
@@ -214,22 +251,22 @@ impl Shape {
             }
             Self::Compound { parts } => {
                 if parts.is_empty() || parts.len() > crate::MAX_COMPOUND_PARTS {
-                    return Err(Error("compound needs 1..=64 parts"));
+                    return Err(Error::Invalid("compound needs 1..=64 parts"));
                 }
                 let mut shapes = Vec::with_capacity(parts.len());
                 for part in parts {
                     if part.shape.static_only() || matches!(part.shape, Self::Compound { .. }) {
-                        return Err(Error("compound parts must be convex shapes"));
+                        return Err(Error::Invalid("compound parts must be convex shapes"));
                     }
                     if !crate::finite(&part.position) || !valid_rotation(part.rotation) {
-                        return Err(Error("invalid compound part pose"));
+                        return Err(Error::Invalid("invalid compound part pose"));
                     }
                     let pose = Pose::from_parts(vector(part.position), rotation(part.rotation));
                     shapes.push((pose, part.shape.shared()?));
                 }
                 Ok(SharedShape::compound(shapes))
             }
-            _ => Err(Error("invalid collider dimensions")),
+            _ => Err(Error::Invalid("invalid collider dimensions")),
         }
     }
 }

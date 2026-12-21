@@ -5,7 +5,9 @@
 
 use crate::hdr::{HdrStatus, PQ_CHOICE, SCRGB_CHOICE};
 use anyhow::{Result, ensure};
-use engine_render_pipeline::{HDR_FORMAT, HdrEncoding, HdrOutputPass, HdrOutputSettings};
+use engine_render_pipeline::{
+    HDR_FORMAT, HdrEncoding, HdrOutputJob, HdrOutputPass, HdrOutputSettings,
+};
 
 /// The format HDR frames render in before the output transform.
 pub(super) const LINEAR_FORMAT: wgpu::TextureFormat = HDR_FORMAT;
@@ -114,10 +116,12 @@ impl HdrOutput {
             device,
             queue,
             &mut encoder,
-            &image.view,
-            target,
-            self.present_format,
-            &self.settings,
+            HdrOutputJob {
+                source: &image.view,
+                target,
+                format: self.present_format,
+                settings: &self.settings,
+            },
         )?;
         queue.submit([encoder.finish()]);
         Ok(())

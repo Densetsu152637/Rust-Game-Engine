@@ -207,6 +207,12 @@ pub(crate) fn validate_asset(project: &Project, id: &str) -> Result<()> {
                         load_animation_rig(project, dependency.id)?,
                     );
                 }
+                _ => {
+                    return Err(Error::new(
+                        "animation.graph.invalid",
+                        "unsupported animation graph dependency kind",
+                    ));
+                }
             }
         }
         if let Some(spec) = graph.retargets().next() {

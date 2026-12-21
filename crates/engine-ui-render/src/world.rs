@@ -165,7 +165,7 @@ impl PipelineFeature for WorldUiFeature {
         FeatureDescriptor::new(FEATURE_WORLD, Stage::Transparent).after(names::TRANSPARENT)
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let device = &setup.gpu.device;
         let item_stride = ITEM_BYTES.next_multiple_of(u64::from(
             device.limits().min_uniform_buffer_offset_alignment,
@@ -260,7 +260,7 @@ impl PipelineFeature for WorldUiFeature {
         Ok(())
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         if ctx.view.kind == ViewKind::Probe {
             return Ok(());
         }

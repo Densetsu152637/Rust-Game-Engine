@@ -11,8 +11,11 @@ use glam::{DMat3, DVec3, Vec3};
 /// created by cutting) rather than original surface, for material assignment.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FragmentMesh {
+    /// Vertex positions in input mesh coordinates.
     pub positions: Vec<Vec3>,
+    /// Counter-clockwise (outward) triangles indexing `positions`.
     pub triangles: Vec<[u32; 3]>,
+    /// One flag per triangle: `true` on fracture (cap) surface.
     pub interior: Vec<bool>,
 }
 /// One convex piece of a fractured mesh, in the coordinates of the input mesh.
@@ -20,15 +23,18 @@ pub struct FragmentMesh {
 pub struct Fragment {
     /// Index of the Voronoi seed that owns this piece.
     pub seed_index: usize,
+    /// Position of that seed.
     pub seed: Vec3,
     /// Vertices of the convex hull of the piece (the collider for physics).
     pub hull_points: Vec<Vec3>,
+    /// Exact render mesh of the piece.
     pub mesh: FragmentMesh,
     /// Exact volume of the piece.
     pub volume: f32,
     /// Volume of the hull of `hull_points`; equals `volume` up to rounding because every
     /// fragment is convex.
     pub hull_volume: f32,
+    /// Centre of mass at uniform density.
     pub centroid: Vec3,
     /// Inertia tensor at unit density about `centroid`, in mesh axes (row-major).
     pub inertia: [[f32; 3]; 3],
@@ -45,8 +51,11 @@ impl Fragment {
 /// The pieces of a fractured mesh.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fracture {
+    /// The pieces, ordered by seed index.
     pub fragments: Vec<Fragment>,
+    /// The seed points used, generated or explicit.
     pub seeds: Vec<Vec3>,
+    /// Volume of the input mesh.
     pub source_volume: f32,
     /// The input mesh is convex. Otherwise it was first split into this many convex parts
     /// (see `parts`), and each Voronoi cell yields one fragment per part it touches.
@@ -55,17 +64,48 @@ pub struct Fracture {
     pub parts: usize,
 }
 impl Fracture {
+    /// Summed volume of all fragments; equals `source_volume` up to rounding.
     pub fn total_volume(&self) -> f32 {
         self.fragments.iter().map(|f| f.volume).sum()
     }
 }
 /// Fractures `mesh` with seeds generated from `pattern`. Deterministic for a given input.
+///
+/// ```
+/// use engine_destruction::{Error, Limits, Mesh, Pattern, fracture};
+/// use glam::Vec3;
+///
+/// let cube = Mesh::cuboid(Vec3::splat(0.5));
+/// let pattern = Pattern::Uniform { count: 8, seed: 7 };
+/// let result = fracture(&cube, &pattern, &Limits::default())?;
+/// assert_eq!(result.fragments.len(), 8);
+/// assert!((result.total_volume() - 1.0).abs() < 1e-4);
+/// let empty = Pattern::Uniform { count: 0, seed: 7 };
+/// assert!(matches!(
+///     fracture(&cube, &empty, &Limits::default()),
+///     Err(Error::InvalidPattern(_))
+/// ));
+/// # Ok::<(), Error>(())
+/// ```
+///
+/// # Errors
+///
+/// [`Error::InvalidMesh`] when the mesh is out of range or not closed,
+/// [`Error::InvalidPattern`] when the pattern is invalid (see [`Pattern::validate`]),
+/// [`Error::LimitExceeded`] when the output passes `limits`, and [`Error::NonRobust`] when
+/// seeding, decomposition or clipping cannot be resolved robustly.
 pub fn fracture(mesh: &Mesh, pattern: &Pattern, limits: &Limits) -> Result<Fracture> {
     let prep = mesh.prepare(limits)?;
     let seeds = seeds::generate(&prep, pattern, limits)?;
     run(&prep, &seeds, limits)
 }
 /// The seed points `pattern` would use for `mesh`.
+///
+/// # Errors
+///
+/// [`Error::InvalidMesh`] when the mesh is out of range or not closed,
+/// [`Error::InvalidPattern`] when the pattern is invalid, and [`Error::NonRobust`] when the
+/// seeds cannot be placed inside the mesh.
 pub fn generate_seeds(mesh: &Mesh, pattern: &Pattern, limits: &Limits) -> Result<Vec<Vec3>> {
     let prep = mesh.prepare(limits)?;
     Ok(seeds::generate(&prep, pattern, limits)?
@@ -74,6 +114,11 @@ pub fn generate_seeds(mesh: &Mesh, pattern: &Pattern, limits: &Limits) -> Result
         .collect())
 }
 /// Fractures `mesh` along the Voronoi cells of explicit `seeds`.
+///
+/// # Errors
+///
+/// [`Error::InvalidPattern`] when `seeds` is empty, longer than `limits.max_fragments` or
+/// non-finite; otherwise as [`fracture`].
 pub fn fracture_with_seeds(mesh: &Mesh, seeds: &[Vec3], limits: &Limits) -> Result<Fracture> {
     if seeds.is_empty() || seeds.len() > limits.max_fragments {
         return Err(Error::InvalidPattern("seed count out of range"));

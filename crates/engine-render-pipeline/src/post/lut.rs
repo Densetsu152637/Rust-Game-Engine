@@ -1,6 +1,6 @@
 //! 3D colour lookup tables from `.cube` files, validated at the boundary.
 
-use anyhow::{Result, bail, ensure};
+use crate::error::{Error, Result, bail, ensure};
 
 /// Smallest and largest accepted `LUT_3D_SIZE`.
 pub const LUT_MIN_SIZE: u32 = 2;
@@ -64,12 +64,12 @@ impl Lut3d {
             let numbers = |words: &mut std::str::SplitWhitespace<'_>| -> Result<[f32; 3]> {
                 let mut out = [0.0f32; 3];
                 for slot in &mut out {
-                    let word = words
-                        .next()
-                        .ok_or_else(|| anyhow::anyhow!("line {at}: expected three numbers"))?;
-                    let value: f32 = word
-                        .parse()
-                        .map_err(|_| anyhow::anyhow!("line {at}: invalid number {word:?}"))?;
+                    let word = words.next().ok_or_else(|| {
+                        Error::Invalid(format!("line {at}: expected three numbers"))
+                    })?;
+                    let value: f32 = word.parse().map_err(|_| {
+                        Error::Invalid(format!("line {at}: invalid number {word:?}"))
+                    })?;
                     ensure!(value.is_finite(), "line {at}: non-finite number");
                     *slot = value;
                 }
@@ -83,7 +83,7 @@ impl Lut3d {
                     let value: u32 = words
                         .next()
                         .and_then(|w| w.parse().ok())
-                        .ok_or_else(|| anyhow::anyhow!("line {at}: invalid LUT_3D_SIZE"))?;
+                        .ok_or_else(|| Error::Invalid(format!("line {at}: invalid LUT_3D_SIZE")))?;
                     ensure!(
                         (LUT_MIN_SIZE..=LUT_MAX_SIZE).contains(&value),
                         "line {at}: LUT_3D_SIZE must be {LUT_MIN_SIZE}..={LUT_MAX_SIZE}"
@@ -100,8 +100,9 @@ impl Lut3d {
                     );
                     let mut all = line.split_whitespace();
                     let triple = numbers(&mut all)?;
-                    let size =
-                        size.ok_or_else(|| anyhow::anyhow!("line {at}: data before LUT_3D_SIZE"))?;
+                    let size = size.ok_or_else(|| {
+                        Error::Invalid(format!("line {at}: data before LUT_3D_SIZE"))
+                    })?;
                     ensure!(
                         data.len() < (size as usize).pow(3),
                         "line {at}: more entries than size^3"
@@ -110,7 +111,7 @@ impl Lut3d {
                 }
             }
         }
-        let size = size.ok_or_else(|| anyhow::anyhow!("missing LUT_3D_SIZE"))?;
+        let size = size.ok_or_else(|| Error::Invalid("missing LUT_3D_SIZE".into()))?;
         ensure!(
             data.len() == (size as usize).pow(3),
             "expected {} entries, found {}",

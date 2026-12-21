@@ -8,21 +8,30 @@ use glam::{Quat, Vec3};
 
 /// Collision shape of a proxy, in the proxy's local frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ProxyShape {
+    /// Sphere around the proxy position.
     Sphere {
+        /// Radius in meters.
         radius: f32,
     },
     /// Capsule along the local Y axis: segment `-half_height..=half_height` plus `radius`.
     Capsule {
+        /// Half the segment length in meters.
         half_height: f32,
+        /// Radius in meters.
         radius: f32,
     },
+    /// Box centred on the proxy position.
     Box {
+        /// Half the box size per local axis in meters.
         half_extents: Vec3,
     },
     /// World-space half-space `dot(normal, x) <= offset` is solid; the pose is ignored.
     Plane {
+        /// Outward normal (normalized internally, must be non-zero).
         normal: Vec3,
+        /// Plane offset along `normal` in meters.
         offset: f32,
     },
 }
@@ -31,12 +40,19 @@ pub enum ProxyShape {
 /// velocities used to advance it through the substeps.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ColliderProxy {
+    /// Stable id the step reports the impulse under; unique per step.
     pub id: u64,
+    /// Position at the start of the step in meters.
     pub position: Vec3,
+    /// Rotation at the start of the step (unit quaternion).
     pub rotation: Quat,
+    /// Linear velocity in m/s, at most 1000.
     pub linear_velocity: Vec3,
+    /// Angular velocity in rad/s, at most 1000.
     pub angular_velocity: Vec3,
+    /// Collision shape in the proxy's local frame.
     pub shape: ProxyShape,
+    /// Coulomb friction coefficient against particles, `0..=10`.
     pub friction: f32,
 }
 
@@ -44,8 +60,11 @@ pub struct ColliderProxy {
 /// the proxy position (N m s). Apply `linear / dt` as a force to obtain buoyancy and drag.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ProxyImpulse {
+    /// Id of the proxy.
     pub id: u64,
+    /// Linear impulse in N s.
     pub linear: Vec3,
+    /// Angular impulse about the proxy position in N m s.
     pub angular: Vec3,
 }
 
@@ -223,7 +242,8 @@ impl PreparedProxy {
                 sphere_contact(local - axis, radius)
             }
             ProxyShape::Box { half_extents } => box_contact(local, half_extents),
-            ProxyShape::Plane { .. } => unreachable!("planes return above"),
+            // Planes return above; no contact is the safe answer should one get here.
+            ProxyShape::Plane { .. } => return None,
         };
         (distance < margin).then(|| Contact {
             distance,

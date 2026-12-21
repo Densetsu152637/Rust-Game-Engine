@@ -3,7 +3,7 @@
 //! output. sRGB target views decode the sampled image to linear light.
 use crate::color::{FilterUniform, filter_matrix};
 use crate::gpu::uniform_buffer;
-use anyhow::{Context, Result};
+use anyhow::Context;
 use engine_project::ui_tree::{FEATURE_COLOR_FILTER, UiFeatureReport, UiGpuFeature, UiGpuQueue};
 use engine_render_pipeline::{
     FeatureContext, FeatureDescriptor, FeatureSetup, PipelineFeature, Stage, ViewData, ViewKind,
@@ -55,7 +55,7 @@ impl PipelineFeature for ColorFilterFeature {
         FeatureDescriptor::new(FEATURE_COLOR_FILTER, Stage::Composite).replayable()
     }
 
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let device = &setup.gpu.device;
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("ui color filter layout"),
@@ -99,7 +99,7 @@ impl PipelineFeature for ColorFilterFeature {
         Ok(())
     }
 
-    fn begin_presentation_sequence(&mut self) -> Result<()> {
+    fn begin_presentation_sequence(&mut self) -> engine_render_pipeline::BoxResult<()> {
         self.snapshot = Some(self.queue.frame());
         Ok(())
     }
@@ -110,7 +110,7 @@ impl PipelineFeature for ColorFilterFeature {
         self.settings().is_active()
     }
 
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> engine_render_pipeline::BoxResult<()> {
         if ctx.view.kind == ViewKind::Probe {
             return Ok(());
         }

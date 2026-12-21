@@ -64,6 +64,10 @@ const TAU: f32 = std::f32::consts::TAU;
 
 impl WindParams {
     /// Checks every field.
+    ///
+    /// # Errors
+    ///
+    /// `foliage.wind.invalid` for any field outside its documented range.
     pub fn validate(&self) -> Result<()> {
         let ok = [
             (self.direction_degrees, -3600.0, 3600.0),

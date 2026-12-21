@@ -5,12 +5,15 @@ use glam::{Mat4, Vec3};
 /// Axis-aligned bounding box.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Aabb {
+    /// Smallest corner.
     pub min: Vec3,
+    /// Largest corner.
     pub max: Vec3,
 }
 
 impl Aabb {
     /// Tight box around `points`; `None` for an empty slice.
+    #[must_use]
     pub fn from_points(points: &[Vec3]) -> Option<Self> {
         let first = *points.first()?;
         let (min, max) = points
@@ -19,6 +22,7 @@ impl Aabb {
         Some(Self { min, max })
     }
 
+    /// Midpoint of the box.
     pub fn center(&self) -> Vec3 {
         (self.min + self.max) * 0.5
     }
@@ -34,6 +38,7 @@ impl Aabb {
     }
 
     /// Smallest box containing both.
+    #[must_use]
     pub fn union(&self, other: &Aabb) -> Aabb {
         Aabb {
             min: self.min.min(other.min),
@@ -42,6 +47,7 @@ impl Aabb {
     }
 
     /// Box around the 8 transformed corners (exact for affine transforms).
+    #[must_use]
     pub fn transformed(&self, m: &Mat4) -> Aabb {
         let mut lo = Vec3::splat(f32::INFINITY);
         let mut hi = Vec3::splat(f32::NEG_INFINITY);
@@ -62,12 +68,15 @@ impl Aabb {
 /// Bounding sphere.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BoundingSphere {
+    /// Sphere centre.
     pub center: Vec3,
+    /// Sphere radius (>= 0).
     pub radius: f32,
 }
 
 impl BoundingSphere {
     /// Sphere that circumscribes the box.
+    #[must_use]
     pub fn from_aabb(aabb: &Aabb) -> Self {
         Self {
             center: aabb.center(),
@@ -77,6 +86,7 @@ impl BoundingSphere {
 
     /// Enclosing sphere: Ritter's algorithm compared against the box-centre
     /// sphere; the smaller is returned. Always encloses every point.
+    #[must_use]
     pub fn from_points(points: &[Vec3]) -> Option<Self> {
         let aabb = Aabb::from_points(points)?;
         let center = aabb.center();
@@ -121,6 +131,7 @@ impl BoundingSphere {
     }
 
     /// Sphere around the transformed sphere, using the largest axis scale.
+    #[must_use]
     pub fn transformed(&self, m: &Mat4) -> Self {
         let sx = m.x_axis.truncate().length();
         let sy = m.y_axis.truncate().length();

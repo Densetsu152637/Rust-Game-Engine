@@ -6,7 +6,6 @@
 //! `t + 0.5 - jitter`, exactly like a jittered rasterization, and the motion
 //! producer reports the analytic current-to-previous motion of the moving object.
 
-use anyhow::{Context, Result};
 use engine_render_pipeline::jitter::{jitter_offset, jitter_phase_count};
 use engine_render_pipeline::*;
 use engine_render_post_effects::*;
@@ -17,6 +16,9 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
+
+/// Test-rig errors: the same boxed error as [`BoxResult`], so `?` moves values between them.
+type Result<T, E = Box<dyn std::error::Error + Send + Sync>> = std::result::Result<T, E>;
 
 const OUTPUT: [u32; 2] = [96, 64];
 
@@ -213,7 +215,7 @@ impl PipelineFeature for SceneProducer {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.scene", Stage::Opaque)
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> BoxResult<()> {
         let layout = uniform_layout(&setup.gpu.device);
         self.pipeline = Some(pipeline(
             &setup.gpu.device,
@@ -225,7 +227,7 @@ impl PipelineFeature for SceneProducer {
         self.layout = Some(layout);
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let scene = self
             .scenes
             .lock()
@@ -233,9 +235,9 @@ impl PipelineFeature for SceneProducer {
             .get(&ctx.view.id)
             .copied()
             .unwrap_or_default();
-        let bind = bind_uniform(ctx, self.layout.as_ref().context("layout")?, scene);
+        let bind = bind_uniform(ctx, self.layout.as_ref().ok_or("layout")?, scene);
         let mut pass = ctx.scene_pass("temporal test scene")?;
-        pass.set_pipeline(self.pipeline.as_ref().context("pipeline")?);
+        pass.set_pipeline(self.pipeline.as_ref().ok_or("pipeline")?);
         pass.set_bind_group(0, &bind, &[]);
         pass.draw(0..3, 0..1);
         Ok(())
@@ -257,7 +259,7 @@ impl PipelineFeature for MotionProducer {
                 ..Default::default()
             })
     }
-    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> Result<()> {
+    fn prepare(&mut self, setup: &FeatureSetup<'_>) -> BoxResult<()> {
         let layout = uniform_layout(&setup.gpu.device);
         self.pipeline = Some(pipeline(
             &setup.gpu.device,
@@ -269,7 +271,7 @@ impl PipelineFeature for MotionProducer {
         self.layout = Some(layout);
         Ok(())
     }
-    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> Result<()> {
+    fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let scene = self
             .scenes
             .lock()
@@ -277,8 +279,8 @@ impl PipelineFeature for MotionProducer {
             .get(&ctx.view.id)
             .copied()
             .unwrap_or_default();
-        let bind = bind_uniform(ctx, self.layout.as_ref().context("layout")?, scene);
-        let target = ctx.motion().context("motion target")?.view.clone();
+        let bind = bind_uniform(ctx, self.layout.as_ref().ok_or("layout")?, scene);
+        let target = ctx.motion().ok_or("motion target")?.view.clone();
         let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("temporal test motion"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -292,7 +294,7 @@ impl PipelineFeature for MotionProducer {
             })],
             ..Default::default()
         });
-        pass.set_pipeline(self.pipeline.as_ref().context("pipeline")?);
+        pass.set_pipeline(self.pipeline.as_ref().ok_or("pipeline")?);
         pass.set_bind_group(0, &bind, &[]);
         pass.draw(0..3, 0..1);
         Ok(())
@@ -305,8 +307,10 @@ impl PipelineFeature for Saboteur {
     fn descriptor(&self) -> FeatureDescriptor {
         FeatureDescriptor::new("test.saboteur", Stage::PostProcess)
     }
-    fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> Result<()> {
-        anyhow::ensure!(!self.0.load(Ordering::Relaxed), "injected post failure");
+    fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
+        if self.0.load(Ordering::Relaxed) {
+            return Err("injected post failure".into());
+        }
         Ok(())
     }
 }
@@ -437,7 +441,7 @@ impl Rig {
             &mut NoHost,
         )?;
         self.gpu.check_errors()?;
-        self.scene.read_hdr(frame.id)
+        Ok(self.scene.read_hdr(frame.id)?)
     }
 
     fn frame(&mut self, frame: Frame) -> Result<HdrImage> {
@@ -717,6 +721,21 @@ fn non_finite_history_is_dropped_and_the_output_stays_finite() -> Result<()> {
         rig.controls
             .poison_history_pixel(&rig.gpu.queue, ViewId(1), pixel, bits)?;
     }
+    let history_size = rig
+        .controls
+        .status(ViewId(1))?
+        .history_size
+        .expect("settled view has committed history");
+    let outside = [history_size[0], 0];
+    assert!(
+        matches!(
+            rig.controls
+                .poison_history_pixel(&rig.gpu.queue, ViewId(1), outside, [0x7e00; 4]),
+            Err(PostEffectsError::PixelOutOfBounds { pixel, size: history })
+                if pixel == outside && history == history_size
+        ),
+        "a pixel outside the history must be PixelOutOfBounds"
+    );
     let mut image = None;
     for index in 40..44u64 {
         let frame = rig.frame(Frame::new(1, size, size, index))?;

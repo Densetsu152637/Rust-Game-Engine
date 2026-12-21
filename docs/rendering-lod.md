@@ -1,7 +1,7 @@
 # Mesh LOD, HLOD and culling (`engine-mesh-lod`)
 
-`crates/engine-mesh-lod` is a pure-Rust CPU crate (only dependency: `glam`, no GPU code).
-It provides mesh simplification, LOD chains with screen-space selection, HLOD clustering
+`crates/engine-mesh-lod` is a pure-Rust CPU crate (dependencies: `glam` and `thiserror`,
+no GPU code). It provides mesh simplification, LOD chains with screen-space selection, HLOD clustering
 and frustum culling math for the renderer scalability work and for asset import.
 It adds no authored components or MCP tools.
 
@@ -10,7 +10,8 @@ It adds no authored components or MCP tools.
 `MeshData { positions, normals: Option, uvs: Option, indices: Vec<u32> }`, triangles
 counter-clockwise. `MeshData::validate` (called by every entry point) rejects: empty meshes,
 index count not a multiple of 3, indices out of range, normal/UV length different from the
-position count, and NaN/infinite values. Errors are `MeshLodError` variants.
+position count, and NaN/infinite values. Errors are `MeshLodError` variants (a
+`#[non_exhaustive]` enum, so matches need a wildcard arm).
 
 ## Simplification (`simplify`)
 

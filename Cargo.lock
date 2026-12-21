@@ -1569,11 +1569,11 @@ dependencies = [
 name = "engine-animation"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "engine-graph",
  "glam 0.34.1",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1672,6 +1672,7 @@ name = "engine-destruction"
 version = "0.1.0"
 dependencies = [
  "glam 0.34.1",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1733,6 +1734,7 @@ name = "engine-fluids"
 version = "0.1.0"
 dependencies = [
  "glam 0.34.1",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1827,6 +1829,7 @@ name = "engine-mesh-lod"
 version = "0.1.0"
 dependencies = [
  "glam 0.34.1",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1836,6 +1839,7 @@ dependencies = [
  "prost",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
  "tract-onnx",
 ]
 
@@ -1843,9 +1847,9 @@ dependencies = [
 name = "engine-navigation"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "glam 0.34.1",
  "serde",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1930,6 +1934,7 @@ dependencies = [
  "glam 0.34.1",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1938,6 +1943,7 @@ version = "0.1.0"
 dependencies = [
  "rapier2d",
  "rapier3d",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2028,10 +2034,10 @@ dependencies = [
 name = "engine-render-hiz"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bytemuck",
  "engine-render-wgpu",
  "pollster 0.4.0",
+ "thiserror 2.0.21",
  "wgpu",
 ]
 
@@ -2039,7 +2045,6 @@ dependencies = [
 name = "engine-render-pipeline"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bevy_ecs",
  "bytemuck",
  "engine-render",
@@ -2048,6 +2053,7 @@ dependencies = [
  "glam 0.34.1",
  "naga",
  "pollster 0.4.0",
+ "thiserror 2.0.21",
  "wgpu",
 ]
 
@@ -2055,11 +2061,11 @@ dependencies = [
 name = "engine-render-post-effects"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bytemuck",
  "engine-render-pipeline",
  "engine-render-wgpu",
  "glam 0.34.1",
+ "thiserror 2.0.21",
  "wgpu",
 ]
 
@@ -2102,10 +2108,10 @@ dependencies = [
 name = "engine-sequencer"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "engine-animation",
  "glam 0.34.1",
  "serde",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2163,6 +2169,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2248,7 +2255,6 @@ dependencies = [
 name = "engine-world-render"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bevy_ecs",
  "bytemuck",
  "engine-core",
@@ -2261,6 +2267,7 @@ dependencies = [
  "glam 0.34.1",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "wgpu",
 ]
 
@@ -2269,6 +2276,7 @@ name = "engine-xpbd"
 version = "0.1.0"
 dependencies = [
  "glam 0.34.1",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

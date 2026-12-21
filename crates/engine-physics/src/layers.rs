@@ -20,6 +20,11 @@ pub struct CollisionLayers {
 }
 impl CollisionLayers {
     /// Names must be unique, non-empty, at most 64 bytes of `[A-Za-z0-9_.-]`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::CapacityExceeded`] for more than [`MAX_LAYERS`] names,
+    /// [`Error::Invalid`] for an invalid name and [`Error::AlreadyExists`] for a duplicate.
     pub fn new<I, S>(names: I) -> Result<Self>
     where
         I: IntoIterator<Item = S>,
@@ -32,7 +37,7 @@ impl CollisionLayers {
         for name in names {
             let name = name.into();
             if result.names.len() == MAX_LAYERS {
-                return Err(Error("at most 32 collision layers"));
+                return Err(Error::CapacityExceeded("at most 32 collision layers"));
             }
             if name.is_empty()
                 || name.len() > MAX_LAYER_NAME
@@ -40,10 +45,10 @@ impl CollisionLayers {
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
             {
-                return Err(Error("invalid collision layer name"));
+                return Err(Error::Invalid("invalid collision layer name"));
             }
             if result.names.contains(&name) {
-                return Err(Error("duplicate collision layer name"));
+                return Err(Error::AlreadyExists("duplicate collision layer name"));
             }
             result.names.push(name);
         }
@@ -56,16 +61,23 @@ impl CollisionLayers {
         }
         Ok(result)
     }
+    /// Layer names; layer `i` owns membership bit `i`.
     pub fn names(&self) -> &[String] {
         &self.names
     }
+    /// Index (membership bit) of layer `name`.
     pub fn index(&self, name: &str) -> Option<usize> {
         self.names.iter().position(|n| n == name)
     }
     fn require(&self, name: &str) -> Result<usize> {
-        self.index(name).ok_or(Error("unknown collision layer"))
+        self.index(name)
+            .ok_or(Error::NotFound("unknown collision layer"))
     }
     /// Enables or disables both directions of the pair; `a == b` toggles self-collision.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when a name is not a layer.
     pub fn set_collides(&mut self, a: &str, b: &str, enabled: bool) -> Result<()> {
         let (a, b) = (self.require(a)?, self.require(b)?);
         if enabled {
@@ -77,16 +89,29 @@ impl CollisionLayers {
         }
         Ok(())
     }
+    /// Whether layers `a` and `b` collide.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when a name is not a layer.
     pub fn collides(&self, a: &str, b: &str) -> Result<bool> {
         let (a, b) = (self.require(a)?, self.require(b)?);
         Ok(self.rows[a] & (1 << b) != 0)
     }
     /// Membership bit and filter row for the named layer.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when a name is not a layer.
     pub fn groups(&self, name: &str) -> Result<(u32, u32)> {
         let index = self.require(name)?;
         Ok((1 << index, self.rows[index]))
     }
     /// Returns `material` with its raw layer and mask replaced by the named layer's groups.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when a name is not a layer.
     pub fn apply(&self, material: Material, name: &str) -> Result<Material> {
         let (layer, mask) = self.groups(name)?;
         Ok(Material {
@@ -96,6 +121,10 @@ impl CollisionLayers {
         })
     }
     /// Query mask (for raycasts) selecting every named layer in `names`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotFound`] when a name is not a layer.
     pub fn query_mask(&self, names: &[&str]) -> Result<u32> {
         names
             .iter()

@@ -1,7 +1,7 @@
 //! GPU tests of `world.terrain`: render a small terrain offscreen and check pixels. Run with
 //! `cargo test -p engine-world-render --test gpu_terrain -- --ignored --test-threads=1`.
-use anyhow::Result;
 use bevy_ecs::prelude::*;
+use engine_core::Result;
 use engine_project::world::terrain::{ResolvedLayer, TerrainRenderItem, TerrainRenderSet};
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;

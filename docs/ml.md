@@ -20,6 +20,13 @@ must preserve fixed dimensions. Compiled outputs must match declared dtypes, ran
 and fixed dimensions; symbolic output dimensions may resolve to concrete values.
 Dynamic intermediate tensors are rejected.
 
+Failures are `MlError` variants (a `#[non_exhaustive]` `thiserror` enum).
+`MlError::code()` is the stable `ml.<area>.<reason>` code, `MlError::message()` the
+detail, and the `Display` text is `"<code>: <detail>"`. `Model::run` executes on the
+calling thread and does not catch panics: tract panics on some data-dependent faults
+(such as an out-of-range `Gather` index). Jobs on `InferenceRuntime` workers report
+such a panic as `ml.inference.panic` and the worker keeps serving jobs.
+
 Limits default to 16 MiB encoded model bytes, 1,024 graph/compiled nodes and
 1,048,576 elements per constant/intermediate/input/output tensor. Dimensions must
 be positive (scalars use an empty shape). Rank is capped

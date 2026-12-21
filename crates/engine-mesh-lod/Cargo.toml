@@ -9,6 +9,7 @@ description = "Pure-Rust CPU mesh LOD toolkit: quadric edge-collapse simplificat
 
 [dependencies]
 glam = { workspace = true }
+thiserror.workspace = true
 
 [lints]
 workspace = true

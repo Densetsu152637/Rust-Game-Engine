@@ -33,6 +33,7 @@ pub struct Brush {
 }
 impl Brush {
     /// A brush with strength 1 and falloff 0.5.
+    #[must_use]
     pub fn new(center: [f32; 2], radius: f32) -> Self {
         Self {
             center,
@@ -42,6 +43,11 @@ impl Brush {
         }
     }
     /// Validates centre, radius, strength (0..=10000) and falloff.
+    ///
+    /// # Errors
+    ///
+    /// `terrain.brush.invalid` for a centre that is not finite within 1e7, a radius outside
+    /// (0, 100000], a strength outside 0..=10000 or a falloff outside 0..=1.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(Error::new("terrain.brush.invalid", m.to_string()));
         if !self
@@ -49,7 +55,7 @@ impl Brush {
             .iter()
             .all(|v| v.is_finite() && v.abs() <= 1.0e7)
         {
-            return bad("brush centre must be finite");
+            return bad("brush centre must be finite and within 1e7");
         }
         if !(self.radius.is_finite() && self.radius > 0.0 && self.radius <= MAX_RADIUS) {
             return bad("brush radius must be within (0, 100000]");
@@ -94,6 +100,7 @@ impl Brush {
 /// A sculpt operation applied with a [`Brush`] of weight `w` at each sample.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+#[non_exhaustive]
 pub enum SculptOp {
     /// `h += strength * w` (strength in local units).
     Raise,
@@ -104,13 +111,22 @@ pub enum SculptOp {
     /// Blend toward `height` (default: the surface height at the brush centre) by
     /// `clamp(strength * w, 0, 1)`.
     Flatten {
+        /// Target height; `None` samples the surface at the brush centre.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         height: Option<f32>,
     },
     /// Blend toward `height` by `w` (strength ignored): a hard set inside the falloff.
-    SetHeight { height: f32 },
+    SetHeight {
+        /// Target height.
+        height: f32,
+    },
     /// `h += strength * w * fbm(x * frequency, z * frequency, seed)`; frequency in (0, 100].
-    Noise { seed: u32, frequency: f32 },
+    Noise {
+        /// Noise seed.
+        seed: u32,
+        /// Spatial frequency in cycles per local unit, (0, 100].
+        frequency: f32,
+    },
 }
 
 /// What an edit changed.
@@ -124,6 +140,7 @@ pub struct EditReport {
 }
 impl EditReport {
     /// Combines two reports of edits to the same field.
+    #[must_use]
     pub fn merge(self, other: EditReport) -> EditReport {
         let region = match (self.region, other.region) {
             (Some(a), Some(b)) => Some(a.union(b)),
@@ -172,6 +189,12 @@ fn toward(h: f32, target: f32, t: f32) -> f32 {
 }
 
 /// Applies `op` with `brush`; returns the changed samples.
+///
+/// # Errors
+///
+/// The [`Brush::validate`] errors; `terrain.brush.invalid` for a smooth or flatten
+/// strength above 1 or a noise frequency outside (0, 100]; and `terrain.height` for a
+/// non-finite target height or one beyond [`MAX_ABS_HEIGHT`].
 pub fn sculpt(field: &mut Heightfield, brush: &Brush, op: SculptOp) -> Result<EditReport> {
     brush.validate()?;
     let blend = matches!(op, SculptOp::Smooth | SculptOp::Flatten { .. });
@@ -202,11 +225,15 @@ pub fn sculpt(field: &mut Heightfield, brush: &Brush, op: SculptOp) -> Result<Ed
             "noise frequency must be within (0, 100]",
         ));
     }
+    // Only flatten and set-height read the target, and both set it above.
+    let target = target.unwrap_or_default();
     let rect = brush.sample_rect(field);
     let s = field.spacing();
     let columns = field.columns() as usize;
-    // Smoothing reads the original neighbourhood, not partially smoothed values.
+    // Smoothing reads the original neighbourhood, not partially smoothed values; only
+    // smooth reads `source`.
     let original = matches!(op, SculptOp::Smooth).then(|| field.heights().to_vec());
+    let source = original.as_deref().unwrap_or_default();
     let (rows, cols) = (field.rows(), field.columns());
     let heights = field.heights_mut();
     let mut tracker = Tracker::new();
@@ -223,7 +250,6 @@ pub fn sculpt(field: &mut Heightfield, brush: &Brush, op: SculptOp) -> Result<Ed
                 SculptOp::Raise => h + brush.strength * w,
                 SculptOp::Lower => h - brush.strength * w,
                 SculptOp::Smooth => {
-                    let source = original.as_ref().expect("copied for smooth");
                     let mut sum = 0.0;
                     for dr in -1i64..=1 {
                         for dc in -1i64..=1 {
@@ -234,12 +260,8 @@ pub fn sculpt(field: &mut Heightfield, brush: &Brush, op: SculptOp) -> Result<Ed
                     }
                     h + (brush.strength * w).clamp(0.0, 1.0) * (sum / 9.0 - h)
                 }
-                SculptOp::Flatten { .. } => toward(
-                    h,
-                    target.expect("set"),
-                    (brush.strength * w).clamp(0.0, 1.0),
-                ),
-                SculptOp::SetHeight { .. } => toward(h, target.expect("set"), w),
+                SculptOp::Flatten { .. } => toward(h, target, (brush.strength * w).clamp(0.0, 1.0)),
+                SculptOp::SetHeight { .. } => toward(h, target, w),
                 SculptOp::Noise { seed, frequency } => {
                     h + brush.strength * w * fbm(x * frequency, z * frequency, seed)
                 }
@@ -260,6 +282,10 @@ pub fn sculpt(field: &mut Heightfield, brush: &Brush, op: SculptOp) -> Result<Ed
 
 /// Quantizes normalized weights to bytes summing exactly to 255 (largest remainders first,
 /// ties to the lower layer index).
+///
+/// # Panics
+///
+/// Panics when `weights` is empty.
 pub fn quantize_weights(weights: &[f32], out: &mut [u8]) {
     let scaled: Vec<f32> = weights
         .iter()
@@ -302,6 +328,11 @@ pub fn quantize_weights(weights: &[f32], out: &mut [u8]) {
 /// Paints splat layer `layer`: at each sample its weight moves toward 1 by
 /// `clamp(strength * w, 0, 1)` and the other layers shrink proportionally; weights stay
 /// normalized (bytes summing to 255).
+///
+/// # Errors
+///
+/// The [`Brush::validate`] errors, `terrain.layer.unknown` for a layer index past the
+/// layers and `terrain.brush.invalid` for a strength above 1.
 pub fn paint_layer(field: &mut Heightfield, brush: &Brush, layer: usize) -> Result<EditReport> {
     brush.validate()?;
     let n = field.layers().len();
@@ -363,6 +394,10 @@ pub fn paint_layer(field: &mut Heightfield, brush: &Brush, layer: usize) -> Resu
 
 /// Marks (`hole = true`) or clears the cells whose centre lies within the brush radius;
 /// strength and falloff are ignored. The report's region is in cell coordinates.
+///
+/// # Errors
+///
+/// The [`Brush::validate`] errors.
 pub fn paint_holes(field: &mut Heightfield, brush: &Brush, hole: bool) -> Result<EditReport> {
     brush.validate()?;
     let rect = brush.sample_rect(field);
@@ -393,6 +428,13 @@ mod tests {
 
     fn field() -> Heightfield {
         Heightfield::new(33, 33, 1.0).unwrap()
+    }
+
+    #[test]
+    fn a_centre_beyond_1e7_is_rejected() {
+        let err = Brush::new([2.0e7, 0.0], 4.0).validate().unwrap_err();
+        assert_eq!(err.code, "terrain.brush.invalid");
+        assert_eq!(err.message, "brush centre must be finite and within 1e7");
     }
 
     #[test]

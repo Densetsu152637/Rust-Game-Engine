@@ -392,11 +392,13 @@ pub fn shape_cast_all(
                 .worlds
                 .two
                 .cast_shape_all(
-                    &shape2(shape)?,
-                    [pose.position.x, pose.position.y],
-                    planar_angle(pose.rotation)?,
-                    [direction.x, direction.y],
-                    max_distance,
+                    &dim2::ShapeSweep {
+                        shape: &shape2(shape)?,
+                        position: [pose.position.x, pose.position.y],
+                        orientation: planar_angle(pose.rotation)?,
+                        direction: [direction.x, direction.y],
+                        max_distance,
+                    },
                     &filter.two(),
                     limit,
                 )
@@ -424,11 +426,13 @@ pub fn shape_cast_all(
                 .worlds
                 .three
                 .cast_shape_all(
-                    &shape3(shape),
-                    pose.position.to_array(),
-                    pose.rotation.to_array(),
-                    direction.to_array(),
-                    max_distance,
+                    &dim3::ShapeSweep {
+                        shape: &shape3(shape),
+                        position: pose.position.to_array(),
+                        orientation: pose.rotation.to_array(),
+                        direction: direction.to_array(),
+                        max_distance,
+                    },
                     &filter.three(),
                     limit,
                 )
