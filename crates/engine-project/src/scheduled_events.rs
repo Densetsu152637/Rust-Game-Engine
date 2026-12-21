@@ -1,6 +1,6 @@
 //! Deterministic event inputs for bounded runs. IDs resolve in the active scene
 //! immediately before the requested zero-based tick, never during file parsing.
-use crate::{EngineEvent, Error, EventLimits, Result, Runtime, emit_events};
+use crate::{Error, EventLimits, Result, runtime::RuntimeHost};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{fs::File, io::Read, path::Path};
@@ -114,37 +114,6 @@ fn check_size(value: &impl Serialize, limit: usize) -> Result<usize> {
         .map_err(|_| invalid("Event JSON size limit exceeded"))?;
     Ok(limit - writer.0)
 }
-impl Runtime {
-    /// Enqueue one complete scheduled tick before calling `tick`. Resolution and
-    /// capacity checks are atomic with respect to enqueueing. This is deterministic
-    /// input to this runtime, not a protocol for controlling a separate live process.
-    pub fn enqueue_scheduled_events(&mut self, schedule: &EventSchedule, tick: u64) -> Result<()> {
-        let mut events = Vec::new();
-        for entry in schedule.at_tick(tick) {
-            let resolve = |id: &Option<String>| -> Result<_> {
-                id.as_ref()
-                    .map(|id| {
-                        self.entity(id).ok_or_else(|| {
-                            Error::new(
-                                "event.schedule.entity_missing",
-                                format!(
-                                    "Tick {tick}: entity {id:?} is absent from the active scene"
-                                ),
-                            )
-                        })
-                    })
-                    .transpose()
-            };
-            events.push(EngineEvent {
-                name: entry.name.clone(),
-                source: resolve(&entry.source)?,
-                target: resolve(&entry.target)?,
-                payload: entry.payload.clone(),
-            });
-        }
-        emit_events(self.app_mut().world_mut(), events)
-    }
-}
 
 /// Bounded chronological history of actual deliveries, including script/collision
 /// events. After either cap is reached, collection stops but the saturating total
@@ -158,14 +127,14 @@ pub struct EventTrace {
     bytes: usize,
 }
 impl EventTrace {
-    pub fn capture(&mut self, runtime: &Runtime, tick: u64) {
+    pub fn capture(&mut self, runtime: &impl RuntimeHost, tick: u64) {
         #[derive(Serialize)]
         struct Borrowed<'a> {
             tick: u64,
             #[serde(flatten)]
             event: &'a crate::events::EventRecord,
         }
-        for event in runtime.delivered_events() {
+        for event in crate::events::delivered_records(runtime.world()) {
             self.count = self.count.saturating_add(1);
             if self.truncated {
                 continue;
@@ -191,12 +160,5 @@ impl EventTrace {
                 Err(_) => self.truncated = true,
             }
         }
-    }
-}
-impl Runtime {
-    /// Stable-ID delivery records for the most recently executed tick. Borrowing
-    /// avoids copying large payloads when a host's trace has already reached its cap.
-    pub fn delivered_events(&self) -> &[crate::events::EventRecord] {
-        crate::events::delivered_records(self.app().world())
     }
 }

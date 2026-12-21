@@ -20,6 +20,7 @@ use crate::{ComponentDescriptor, Result};
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
 
+pub use crate::runtime::WorldOrigin;
 pub use api::{absolute_position, origin, rebase_now, set_absolute_position, snapshot, status};
 
 /// Origin applied to local transforms, including while a direct origin write awaits reconciliation.
@@ -59,27 +60,6 @@ pub use component::{
 pub use service::{
     EVENT_ORIGIN_SHIFTED, MAX_DIAGNOSTICS, ShiftCause, ShiftReport, WorldOriginStatus,
 };
-
-/// Absolute world-space position, in f64 metres, of the local simulation origin.
-///
-/// Local `Transform`/`WorldTransform` values are f32 and relative to this origin, so an
-/// absolute position is `offset + local`. Installed into every runtime world. A value written
-/// before the first tick is the initial origin; later changes should go through
-/// [`rebase_now`] (a direct write is reconciled by the next tick, see the module docs).
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
-pub struct WorldOrigin {
-    pub offset: [f64; 3],
-}
-impl WorldOrigin {
-    /// Absolute f64 position of a local f32 position.
-    pub fn absolute(&self, local: [f32; 3]) -> [f64; 3] {
-        std::array::from_fn(|i| self.offset[i] + f64::from(local[i]))
-    }
-    /// Local f32 position of an absolute f64 position (rounded once, after the subtraction).
-    pub fn local(&self, absolute: [f64; 3]) -> [f32; 3] {
-        std::array::from_fn(|i| (absolute[i] - self.offset[i]) as f32)
-    }
-}
 
 pub fn component_descriptors() -> Vec<ComponentDescriptor> {
     component::descriptors()

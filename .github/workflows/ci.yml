@@ -94,6 +94,9 @@ jobs:
           for crate in examples/desktop-2d examples/first-project examples/native-extension examples/programmable-world assets/scripts/moving_entity; do
             cargo fmt --check --manifest-path "$crate/Cargo.toml"
           done
+      # Module layering inside engine-project (docs/architecture.md); text only, no build.
+      - name: engine-project layers
+        run: bash scripts/ci/check-project-layers.sh
       - name: cargo clippy (workspace)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Fails when this job's build lost the x86-64-v3 flags (docs/platforms.md).
