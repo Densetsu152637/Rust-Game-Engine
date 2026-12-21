@@ -1,10 +1,13 @@
 //! Owned decode worker with cancellation and a single replaceable seek request.
 use crate::{
     AudioControl, AudioDecoder, AudioError, DecodeProgress, DecoderInfo, PlayOptions, Result,
-    StreamConfig, StreamGeneration, StreamState, VoiceHandle,
+    StreamConfig, StreamGeneration, StreamState, StreamWriter, VoiceHandle,
 };
 use std::{
-    sync::{Arc, Mutex, atomic::Ordering},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     thread::{self, JoinHandle},
     time::Duration,
 };
@@ -40,17 +43,92 @@ pub struct DecodedStream {
 fn worker_error(message: &str) -> AudioError {
     AudioError::new("audio.decode.worker", message)
 }
+/// Decode loop of the worker thread: applies seeks and pumps packets until
+/// cancellation or until the voice stops.
+fn run_worker(
+    mut decoder: AudioDecoder,
+    mut writer: StreamWriter,
+    thread_commands: &Mutex<Option<SeekRequest>>,
+    thread_status: &Mutex<DecodeWorkerStatus>,
+    thread_cancel: &AtomicBool,
+) {
+    let mut generation = StreamGeneration(0);
+    let mut active = true;
+    loop {
+        if thread_cancel.load(Ordering::Acquire) {
+            set_status(thread_status, DecodeWorkerState::Cancelled, None);
+            break;
+        }
+        let command = match thread_commands.lock() {
+            Ok(mut c) => c.take(),
+            Err(_) => {
+                let error = worker_error("Seek command lock poisoned");
+                let _ = writer.fail(generation, error.clone());
+                set_status(thread_status, DecodeWorkerState::Failed, Some(error));
+                break;
+            }
+        };
+        if let Some(command) = command {
+            generation = command.generation;
+            match decoder.seek(command.frame) {
+                Ok(()) => {
+                    active = true;
+                    set_status(thread_status, DecodeWorkerState::Running, None);
+                }
+                Err(e) => {
+                    let _ = writer.fail(generation, e.clone());
+                    set_status(thread_status, DecodeWorkerState::Failed, Some(e));
+                    active = false;
+                }
+            }
+        }
+        if writer
+            .snapshot()
+            .is_ok_and(|s| s.state == StreamState::Stopped)
+        {
+            set_status(thread_status, DecodeWorkerState::Cancelled, None);
+            break;
+        }
+        if !active {
+            thread::park_timeout(Duration::from_millis(50));
+            continue;
+        }
+        match decoder.pump(&mut writer, generation) {
+            Ok(DecodeProgress::Backpressure) => {
+                set_status(thread_status, DecodeWorkerState::Backpressure, None);
+                thread::park_timeout(Duration::from_millis(2));
+            }
+            Ok(DecodeProgress::Finished) => {
+                active = false;
+                set_status(thread_status, DecodeWorkerState::Finished, None);
+            }
+            Ok(_) => set_status(thread_status, DecodeWorkerState::Running, None),
+            Err(e) if e.code() == "audio.stream.stale" => {
+                // A wrapper seek publishes its command while holding this lock.
+                let queued = thread_commands.lock().is_ok_and(|c| c.is_some());
+                if !queued {
+                    set_status(thread_status, DecodeWorkerState::Failed, Some(e));
+                    active = false;
+                }
+            }
+            Err(e) => {
+                set_status(thread_status, DecodeWorkerState::Failed, Some(e));
+                active = false;
+            }
+        }
+    }
+}
 impl DecodedStream {
     /// `decoder` is opened/probed on the caller thread; decoding runs only on the new worker.
     pub fn spawn(
-        mut decoder: AudioDecoder,
+        decoder: AudioDecoder,
         control: AudioControl,
         options: PlayOptions,
         capacity_frames: usize,
     ) -> Result<Self> {
         let info = decoder.info().clone();
         let max_seek_frame = decoder.max_seek_frame();
-        let (voice, mut writer) = control.play_stream(
+        let (voice, writer) = control.play_stream(
             StreamConfig {
                 sample_rate: info.sample_rate,
                 channels: info.channels,
@@ -71,71 +149,13 @@ impl DecodedStream {
         let spawned = thread::Builder::new()
             .name("audio-decode".into())
             .spawn(move || {
-                let mut generation = StreamGeneration(0);
-                let mut active = true;
-                loop {
-                    if thread_cancel.load(Ordering::Acquire) {
-                        set_status(&thread_status, DecodeWorkerState::Cancelled, None);
-                        break;
-                    }
-                    let command = match thread_commands.lock() {
-                        Ok(mut c) => c.take(),
-                        Err(_) => {
-                            let error = worker_error("Seek command lock poisoned");
-                            let _ = writer.fail(generation, error.clone());
-                            set_status(&thread_status, DecodeWorkerState::Failed, Some(error));
-                            break;
-                        }
-                    };
-                    if let Some(command) = command {
-                        generation = command.generation;
-                        match decoder.seek(command.frame) {
-                            Ok(()) => {
-                                active = true;
-                                set_status(&thread_status, DecodeWorkerState::Running, None);
-                            }
-                            Err(e) => {
-                                let _ = writer.fail(generation, e.clone());
-                                set_status(&thread_status, DecodeWorkerState::Failed, Some(e));
-                                active = false;
-                            }
-                        }
-                    }
-                    if writer
-                        .snapshot()
-                        .is_ok_and(|s| s.state == StreamState::Stopped)
-                    {
-                        set_status(&thread_status, DecodeWorkerState::Cancelled, None);
-                        break;
-                    }
-                    if !active {
-                        thread::park_timeout(Duration::from_millis(50));
-                        continue;
-                    }
-                    match decoder.pump(&mut writer, generation) {
-                        Ok(DecodeProgress::Backpressure) => {
-                            set_status(&thread_status, DecodeWorkerState::Backpressure, None);
-                            thread::park_timeout(Duration::from_millis(2));
-                        }
-                        Ok(DecodeProgress::Finished) => {
-                            active = false;
-                            set_status(&thread_status, DecodeWorkerState::Finished, None);
-                        }
-                        Ok(_) => set_status(&thread_status, DecodeWorkerState::Running, None),
-                        Err(e) if e.code() == "audio.stream.stale" => {
-                            // A wrapper seek publishes its command while holding this lock.
-                            let queued = thread_commands.lock().is_ok_and(|c| c.is_some());
-                            if !queued {
-                                set_status(&thread_status, DecodeWorkerState::Failed, Some(e));
-                                active = false;
-                            }
-                        }
-                        Err(e) => {
-                            set_status(&thread_status, DecodeWorkerState::Failed, Some(e));
-                            active = false;
-                        }
-                    }
-                }
+                run_worker(
+                    decoder,
+                    writer,
+                    &thread_commands,
+                    &thread_status,
+                    &thread_cancel,
+                );
             });
         let worker = match spawned {
             Ok(w) => w,

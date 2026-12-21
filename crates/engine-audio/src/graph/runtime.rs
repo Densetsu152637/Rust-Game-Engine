@@ -333,20 +333,7 @@ impl GraphInstance {
                                 "Oscillator frequency exceeds 0..0.45 sample rate",
                             ));
                         }
-                        let value = match wave {
-                            Wave::Sine => (std::f64::consts::TAU * *phase).sin() as f32,
-                            Wave::Triangle => (1. - 4. * (*phase - 0.5).abs()) as f32,
-                            Wave::Saw => (2. * *phase - 1.) as f32,
-                            Wave::Square => {
-                                if *phase < 0.5 {
-                                    1.
-                                } else {
-                                    -1.
-                                }
-                            }
-                        };
-                        *phase = (*phase + f64::from(frequency) / f64::from(self.rate)).fract();
-                        value
+                        oscillate(*wave, phase, frequency, self.rate)
                     }
                     (Op::Noise(_), State::Noise(seed)) => {
                         *seed ^= *seed << 13;
@@ -395,14 +382,7 @@ impl GraphInstance {
                             input, feedback, ..
                         },
                         State::Delay { buffer, at },
-                    ) => {
-                        let old = buffer[*at];
-                        let stored = self.values[*input] + *feedback * old;
-                        check_signal(stored)?;
-                        buffer[*at] = stored;
-                        *at = (*at + 1) % buffer.len();
-                        old
-                    }
+                    ) => delay_line(buffer, at, self.values[*input], *feedback)?,
                     (Op::Output(_, _), _) => 0.,
                     _ => return Err(error("audio.graph.state", "Compiled node state mismatch")),
                 };
@@ -418,6 +398,32 @@ impl GraphInstance {
         }
         Ok(())
     }
+}
+/// One oscillator sample; advances `phase` by `frequency` at `rate`.
+fn oscillate(wave: Wave, phase: &mut f64, frequency: f32, rate: u32) -> f32 {
+    let value = match wave {
+        Wave::Sine => (std::f64::consts::TAU * *phase).sin() as f32,
+        Wave::Triangle => (1. - 4. * (*phase - 0.5).abs()) as f32,
+        Wave::Saw => (2. * *phase - 1.) as f32,
+        Wave::Square => {
+            if *phase < 0.5 {
+                1.
+            } else {
+                -1.
+            }
+        }
+    };
+    *phase = (*phase + f64::from(frequency) / f64::from(rate)).fract();
+    value
+}
+/// One feedback-delay sample: returns the delayed value and stores the new one.
+fn delay_line(buffer: &mut [f32], at: &mut usize, input: f32, feedback: f32) -> Result<f32> {
+    let old = buffer[*at];
+    let stored = input + feedback * old;
+    check_signal(stored)?;
+    buffer[*at] = stored;
+    *at = (*at + 1) % buffer.len();
+    Ok(old)
 }
 fn check_signal(value: f32) -> Result<()> {
     if value.is_finite() && value.abs() <= MAX_SIGNAL {

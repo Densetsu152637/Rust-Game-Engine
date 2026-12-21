@@ -10,7 +10,7 @@ use std::{
     },
 };
 use symphonia::core::{
-    codecs::audio::{AudioDecoder as SymDecoder, AudioDecoderOptions},
+    codecs::audio::{AudioCodecParameters, AudioDecoder as SymDecoder, AudioDecoderOptions},
     common::Limit,
     formats::{FormatOptions, FormatReader, TrackType, probe::Hint},
     io::{MediaSource, MediaSourceStream},
@@ -137,6 +137,133 @@ impl MediaSource for LocalSource {
         Some(self.len)
     }
 }
+/// A probed container and the retained handle used to reopen it on seek.
+struct Probed {
+    retained: File,
+    format: Box<dyn FormatReader>,
+    /// Frame count of the first probe, an estimate for some formats.
+    initial_frames: Option<u64>,
+}
+
+/// Checks the open file against the limits and probes its container.
+fn probe_checked(
+    mut file: File,
+    extension: Option<&str>,
+    limits: DecodeLimits,
+    cancel: &Arc<AtomicBool>,
+) -> Result<Probed> {
+    if cancel.load(Ordering::Acquire) {
+        return Err(failure("audio.decode.cancelled", "Decoder cancelled"));
+    }
+    let meta = file
+        .metadata()
+        .map_err(|e| AudioError::new("audio.decode.io", e.to_string()))?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > limits.max_file_bytes {
+        return Err(failure(
+            "audio.decode.file_limit",
+            "Expected a nonempty bounded regular file",
+        ));
+    }
+    file.seek(SeekFrom::Start(0))
+        .map_err(|e| AudioError::new("audio.decode.io", e.to_string()))?;
+    let retained = file
+        .try_clone()
+        .map_err(|e| AudioError::new("audio.decode.io", e.to_string()))?;
+    let mut format = probe_file(file, meta.len(), extension, limits, cancel.clone(), true)?;
+    let initial_frames = format
+        .default_track(TrackType::Audio)
+        .and_then(|t| t.num_frames);
+    if format.format_info().short_name == "mp3" {
+        let original_track = audio_signature(&*format);
+        // The pinned MP3 reader otherwise estimates a frame count from ~17 frames,
+        // then trims packets to that estimate. A forward-only probe prevents both.
+        let mut forward = retained
+            .try_clone()
+            .map_err(|e| AudioError::new("audio.decode.io", e.to_string()))?;
+        forward
+            .seek(SeekFrom::Start(0))
+            .map_err(|e| AudioError::new("audio.decode.io", e.to_string()))?;
+        format = probe_file(
+            forward,
+            meta.len(),
+            extension,
+            limits,
+            cancel.clone(),
+            false,
+        )?;
+        if audio_signature(&*format) != original_track {
+            return Err(failure(
+                "audio.decode.changed",
+                "MP3 track changed during bounded re-probe",
+            ));
+        }
+    }
+    Ok(Probed {
+        retained,
+        format,
+        initial_frames,
+    })
+}
+
+/// Validates the declared stream against the limits and creates its codec.
+fn open_codec(
+    parameters: &AudioCodecParameters,
+    declared_frames: Option<u64>,
+    rate: u32,
+    channels: usize,
+    limits: DecodeLimits,
+) -> Result<Box<dyn SymDecoder>> {
+    if !valid_rate(rate) || !matches!(channels, 1 | 2) {
+        return Err(failure(
+            "audio.decode.format",
+            "Only mono/stereo 8-192 kHz audio is supported",
+        ));
+    }
+    if parameters
+        .extra_data
+        .as_ref()
+        .is_some_and(|b| b.len() > limits.max_packet_bytes)
+        || parameters
+            .max_frames_per_packet
+            .is_some_and(|n| n > limits.max_packet_frames as u64)
+    {
+        return Err(failure(
+            "audio.decode.packet_limit",
+            "Codec initialization exceeds packet limits",
+        ));
+    }
+    if declared_frames.is_some_and(|n| n > u64::from(rate) * u64::from(limits.max_duration_seconds))
+    {
+        return Err(failure(
+            "audio.decode.duration_limit",
+            "Declared audio duration exceeds limit",
+        ));
+    }
+    let decoder = symphonia::default::get_codecs()
+        .make_audio_decoder(parameters, &AudioDecoderOptions::default())
+        .map_err(decode_error)?;
+    // Some readers omit the packet bound until codec initialization (notably FLAC).
+    let initialized = decoder.codec_params();
+    if initialized
+        .max_frames_per_packet
+        .is_some_and(|n| n > limits.max_packet_frames as u64)
+    {
+        return Err(failure(
+            "audio.decode.packet_limit",
+            "Initialized codec exceeds packet frame limit",
+        ));
+    }
+    if initialized.sample_rate != Some(rate)
+        || initialized.channels.as_ref().map(|c| c.count()) != Some(channels)
+    {
+        return Err(failure(
+            "audio.decode.changed",
+            "Initialized codec changed the declared output format",
+        ));
+    }
+    Ok(decoder)
+}
+
 /// A caller-driven decoder retaining at most one packet of interleaved PCM on backpressure.
 pub struct AudioDecoder {
     source: File,
@@ -181,57 +308,16 @@ impl AudioDecoder {
         )
     }
     fn from_file(
-        mut file: File,
+        file: File,
         extension: Option<&str>,
         limits: DecodeLimits,
         cancel: Arc<AtomicBool>,
     ) -> Result<Self> {
-        if cancel.load(Ordering::Acquire) {
-            return Err(failure("audio.decode.cancelled", "Decoder cancelled"));
-        }
-        let meta = file
-            .metadata()
-            .map_err(|e| AudioError::new("audio.decode.io", e.to_string()))?;
-        if !meta.is_file() || meta.len() == 0 || meta.len() > limits.max_file_bytes {
-            return Err(failure(
-                "audio.decode.file_limit",
-                "Expected a nonempty bounded regular file",
-            ));
-        }
-        file.seek(SeekFrom::Start(0))
-            .map_err(|e| AudioError::new("audio.decode.io", e.to_string()))?;
-        let retained = file
-            .try_clone()
-            .map_err(|e| AudioError::new("audio.decode.io", e.to_string()))?;
-        let mut format = probe_file(file, meta.len(), extension, limits, cancel.clone(), true)?;
-        let initial_frames = format
-            .default_track(TrackType::Audio)
-            .and_then(|t| t.num_frames);
-        if format.format_info().short_name == "mp3" {
-            let original_track = audio_signature(&*format);
-            // The pinned MP3 reader otherwise estimates a frame count from ~17 frames,
-            // then trims packets to that estimate. A forward-only probe prevents both.
-            let mut forward = retained
-                .try_clone()
-                .map_err(|e| AudioError::new("audio.decode.io", e.to_string()))?;
-            forward
-                .seek(SeekFrom::Start(0))
-                .map_err(|e| AudioError::new("audio.decode.io", e.to_string()))?;
-            format = probe_file(
-                forward,
-                meta.len(),
-                extension,
-                limits,
-                cancel.clone(),
-                false,
-            )?;
-            if audio_signature(&*format) != original_track {
-                return Err(failure(
-                    "audio.decode.changed",
-                    "MP3 track changed during bounded re-probe",
-                ));
-            }
-        }
+        let Probed {
+            retained,
+            format,
+            initial_frames,
+        } = probe_checked(file, extension, limits, &cancel)?;
         let track = format
             .default_track(TrackType::Audio)
             .ok_or_else(|| failure("audio.decode.unsupported", "No audio track"))?;
@@ -248,56 +334,7 @@ impl AudioDecoder {
             .as_ref()
             .map(|c| c.count())
             .ok_or_else(|| failure("audio.decode.format", "Unknown channel layout"))?;
-        if !valid_rate(rate) || !matches!(channels, 1 | 2) {
-            return Err(failure(
-                "audio.decode.format",
-                "Only mono/stereo 8-192 kHz audio is supported",
-            ));
-        }
-        if parameters
-            .extra_data
-            .as_ref()
-            .is_some_and(|b| b.len() > limits.max_packet_bytes)
-            || parameters
-                .max_frames_per_packet
-                .is_some_and(|n| n > limits.max_packet_frames as u64)
-        {
-            return Err(failure(
-                "audio.decode.packet_limit",
-                "Codec initialization exceeds packet limits",
-            ));
-        }
-        if track
-            .num_frames
-            .is_some_and(|n| n > u64::from(rate) * u64::from(limits.max_duration_seconds))
-        {
-            return Err(failure(
-                "audio.decode.duration_limit",
-                "Declared audio duration exceeds limit",
-            ));
-        }
-        let decoder = symphonia::default::get_codecs()
-            .make_audio_decoder(parameters, &AudioDecoderOptions::default())
-            .map_err(decode_error)?;
-        // Some readers omit the packet bound until codec initialization (notably FLAC).
-        let initialized = decoder.codec_params();
-        if initialized
-            .max_frames_per_packet
-            .is_some_and(|n| n > limits.max_packet_frames as u64)
-        {
-            return Err(failure(
-                "audio.decode.packet_limit",
-                "Initialized codec exceeds packet frame limit",
-            ));
-        }
-        if initialized.sample_rate != Some(rate)
-            || initialized.channels.as_ref().map(|c| c.count()) != Some(channels)
-        {
-            return Err(failure(
-                "audio.decode.changed",
-                "Initialized codec changed the declared output format",
-            ));
-        }
+        let decoder = open_codec(parameters, track.num_frames, rate, channels, limits)?;
         let info = DecoderInfo {
             format: format.format_info().short_name,
             codec: decoder.codec_info().short_name,

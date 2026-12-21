@@ -95,8 +95,7 @@ fn number(node: &GraphNode, name: &str, default: f32) -> f32 {
         .and_then(|v| v.as_f64())
         .map_or(default, |v| v as f32)
 }
-pub(super) fn plan(document: &GraphDocument) -> Result<CompiledGraph, GraphDiagnostic> {
-    let index = GraphIndex::new(document);
+fn parameter_defaults(document: &GraphDocument) -> Result<Vec<(String, f32)>, GraphDiagnostic> {
     let mut parameters = vec![];
     for variable in &document.variables {
         let value = variable
@@ -120,121 +119,105 @@ pub(super) fn plan(document: &GraphDocument) -> Result<CompiledGraph, GraphDiagn
         parameters.push((variable.name.clone(), value as f32));
     }
     parameters.sort_by(|a, b| a.0.cmp(&b.0));
-    let lookup: BTreeMap<_, _> = parameters
-        .iter()
-        .enumerate()
-        .map(|(i, (name, _))| (name.as_str(), i))
-        .collect();
-    let mut ops = vec![];
-    let mut output = None;
-    for (at, node) in document.nodes.iter().enumerate() {
-        let connection = |port: &str| {
-            index
-                .incoming(node.id.as_str(), port)
-                .first()
-                .and_then(|e| index.position(e.from.node.as_str()))
-        };
-        let required = |port: &str| {
-            connection(port).ok_or_else(|| {
+    Ok(parameters)
+}
+fn node_op(
+    node: &GraphNode,
+    index: &GraphIndex<'_>,
+    lookup: &BTreeMap<&str, usize>,
+) -> Result<Op, GraphDiagnostic> {
+    let connection = |port: &str| {
+        index
+            .incoming(node.id.as_str(), port)
+            .first()
+            .and_then(|e| index.position(e.from.node.as_str()))
+    };
+    let required = |port: &str| {
+        connection(port).ok_or_else(|| {
+            diagnostic(
+                "audio.graph.input",
+                format!("/nodes/{}/ports/{port}", node.id),
+                "Required signal is not connected",
+            )
+        })
+    };
+    Ok(match node.node_type.as_str() {
+        "constant" => Op::Constant(number(node, "value", 0.)),
+        "parameter" => {
+            let name = node
+                .params
+                .get("variable")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            Op::Parameter(*lookup.get(name).ok_or_else(|| {
                 diagnostic(
-                    "audio.graph.input",
-                    format!("/nodes/{}/ports/{port}", node.id),
-                    "Required signal is not connected",
-                )
-            })
-        };
-        let op = match node.node_type.as_str() {
-            "constant" => Op::Constant(number(node, "value", 0.)),
-            "parameter" => {
-                let name = node
-                    .params
-                    .get("variable")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("");
-                Op::Parameter(*lookup.get(name).ok_or_else(|| {
-                    diagnostic(
-                        "audio.graph.parameter",
-                        format!("/nodes/{}", node.id),
-                        "Unknown Float variable",
-                    )
-                })?)
-            }
-            "oscillator" => Op::Oscillator {
-                frequency: connection("frequency"),
-                hz: number(node, "frequency", 440.),
-                wave: match node
-                    .params
-                    .get("waveform")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("sine")
-                {
-                    "triangle" => Wave::Triangle,
-                    "saw" => Wave::Saw,
-                    "square" => Wave::Square,
-                    _ => Wave::Sine,
-                },
-            },
-            "noise" => Op::Noise(
-                node.params
-                    .get("seed")
-                    .and_then(|v| v.as_u64())
-                    .unwrap_or(1) as u32,
-            ),
-            "mix" => Op::Mix(required("a")?, required("b")?),
-            "gain" => Op::Gain {
-                input: required("input")?,
-                gain: connection("gain"),
-                value: number(node, "gain", 1.),
-            },
-            "adsr" => Op::Adsr {
-                gate: required("gate")?,
-                attack: number(node, "attack", 0.01),
-                decay: number(node, "decay", 0.1),
-                sustain: number(node, "sustain", 0.7),
-                release: number(node, "release", 0.2),
-            },
-            "lowpass" => Op::Lowpass {
-                input: required("input")?,
-                cutoff: connection("cutoff"),
-                hz: number(node, "cutoff", 1000.),
-            },
-            "delay" => Op::Delay {
-                input: required("input")?,
-                seconds: number(node, "seconds", 0.1),
-                feedback: number(node, "feedback", 0.),
-            },
-            "output" => {
-                if output.replace(at).is_some() {
-                    return Err(diagnostic(
-                        "audio.graph.output",
-                        "/nodes",
-                        "Exactly one stereo output is required",
-                    ));
-                }
-                Op::Output(required("left")?, required("right")?)
-            }
-            _ => {
-                return Err(diagnostic(
-                    "audio.graph.node",
+                    "audio.graph.parameter",
                     format!("/nodes/{}", node.id),
-                    "Unknown audio node",
-                ));
-            }
-        };
-        ops.push(op);
-    }
-    let output = output.ok_or_else(|| {
-        diagnostic(
-            "audio.graph.output",
-            "/nodes",
-            "Exactly one stereo output is required",
-        )
-    })?;
-    let inputs: Vec<_> = ops.iter().map(Op::inputs).collect();
-    let mut done = vec![false; ops.len()];
+                    "Unknown Float variable",
+                )
+            })?)
+        }
+        "oscillator" => Op::Oscillator {
+            frequency: connection("frequency"),
+            hz: number(node, "frequency", 440.),
+            wave: match node
+                .params
+                .get("waveform")
+                .and_then(|v| v.as_str())
+                .unwrap_or("sine")
+            {
+                "triangle" => Wave::Triangle,
+                "saw" => Wave::Saw,
+                "square" => Wave::Square,
+                _ => Wave::Sine,
+            },
+        },
+        "noise" => Op::Noise(
+            node.params
+                .get("seed")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(1) as u32,
+        ),
+        "mix" => Op::Mix(required("a")?, required("b")?),
+        "gain" => Op::Gain {
+            input: required("input")?,
+            gain: connection("gain"),
+            value: number(node, "gain", 1.),
+        },
+        "adsr" => Op::Adsr {
+            gate: required("gate")?,
+            attack: number(node, "attack", 0.01),
+            decay: number(node, "decay", 0.1),
+            sustain: number(node, "sustain", 0.7),
+            release: number(node, "release", 0.2),
+        },
+        "lowpass" => Op::Lowpass {
+            input: required("input")?,
+            cutoff: connection("cutoff"),
+            hz: number(node, "cutoff", 1000.),
+        },
+        "delay" => Op::Delay {
+            input: required("input")?,
+            seconds: number(node, "seconds", 0.1),
+            feedback: number(node, "feedback", 0.),
+        },
+        "output" => Op::Output(required("left")?, required("right")?),
+        _ => {
+            return Err(diagnostic(
+                "audio.graph.node",
+                format!("/nodes/{}", node.id),
+                "Unknown audio node",
+            ));
+        }
+    })
+}
+/// Topological order over node inputs; any cycle is an error.
+fn execution_order(inputs: &[Vec<usize>]) -> Result<Vec<usize>, GraphDiagnostic> {
+    let mut done = vec![false; inputs.len()];
     let mut order = vec![];
-    while order.len() < ops.len() {
-        let Some(next) = (0..ops.len()).find(|&i| !done[i] && inputs[i].iter().all(|&p| done[p]))
+    while order.len() < inputs.len() {
+        let Some(next) =
+            (0..inputs.len()).find(|&i| !done[i] && inputs[i].iter().all(|&p| done[p]))
         else {
             return Err(diagnostic(
                 "audio.graph.cycle",
@@ -245,6 +228,37 @@ pub(super) fn plan(document: &GraphDocument) -> Result<CompiledGraph, GraphDiagn
         done[next] = true;
         order.push(next);
     }
+    Ok(order)
+}
+pub(super) fn plan(document: &GraphDocument) -> Result<CompiledGraph, GraphDiagnostic> {
+    let index = GraphIndex::new(document);
+    let parameters = parameter_defaults(document)?;
+    let lookup: BTreeMap<_, _> = parameters
+        .iter()
+        .enumerate()
+        .map(|(i, (name, _))| (name.as_str(), i))
+        .collect();
+    let mut ops = vec![];
+    let mut output = None;
+    for (at, node) in document.nodes.iter().enumerate() {
+        if node.node_type == "output" && output.replace(at).is_some() {
+            return Err(diagnostic(
+                "audio.graph.output",
+                "/nodes",
+                "Exactly one stereo output is required",
+            ));
+        }
+        ops.push(node_op(node, &index, &lookup)?);
+    }
+    let output = output.ok_or_else(|| {
+        diagnostic(
+            "audio.graph.output",
+            "/nodes",
+            "Exactly one stereo output is required",
+        )
+    })?;
+    let inputs: Vec<_> = ops.iter().map(Op::inputs).collect();
+    let order = execution_order(&inputs)?;
     let mut needed = vec![false; ops.len()];
     let mut pending = vec![output];
     while let Some(node) = pending.pop() {

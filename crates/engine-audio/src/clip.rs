@@ -52,10 +52,10 @@ fn invalid(message: impl Into<String>) -> AudioError {
     AudioError::new("audio.wav.invalid", message)
 }
 fn u16_at(bytes: &[u8], at: usize) -> u16 {
-    u16::from_le_bytes(bytes[at..at + 2].try_into().unwrap())
+    u16::from_le_bytes([bytes[at], bytes[at + 1]])
 }
 fn u32_at(bytes: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
+    u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
 }
 
 /// Strict bounded RIFF framing is engine policy: reject duplicate chunks,
