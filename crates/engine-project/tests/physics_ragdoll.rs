@@ -442,8 +442,8 @@ fn a_limp_ragdoll_falls_settles_above_the_floor_and_respects_joint_limits() {
     }
     // Nearly every fall settles, once. Known weakness (product follow-up): now and then a
     // shin keeps rocking on the floor (~0.3 m/s, ~3 rad/s) and the ragdoll never settles.
-    // Over 48 offsets that happened in 0 falls with default codegen and 2 with
-    // `target-cpu=x86-64-v3` (2 in 96), so at most 2 of the 16 falls may stay unsettled.
+    // Over 48 offsets that happened in 2 falls with `target-cpu=x86-64-v3` (0 of 48 with
+    // default codegen), so at most 2 of the 16 falls may stay unsettled.
     let settled: Vec<_> = falls.iter().filter(|f| f.settled_at.is_some()).collect();
     assert!(
         falls.len() - settled.len() <= 2,
