@@ -841,7 +841,7 @@ mod tests {
         control.lock().unwrap().fail("device disconnected");
         control.lock().unwrap().fail("later diagnostic");
         assert_eq!(
-            engine.device_error().unwrap().message,
+            engine.device_error().unwrap().message(),
             "device disconnected"
         );
         assert_eq!(control.voice_count(), 0);
@@ -851,17 +851,17 @@ mod tests {
             sources
                 .control(source, SourceAction::Play)
                 .unwrap_err()
-                .code,
+                .code(),
             "audio.device.failed"
         );
         assert!(sources.voice(source).is_none());
         assert_eq!(
-            engine.mix(&mut [1.0; 2]).unwrap_err().code,
+            engine.mix(&mut [1.0; 2]).unwrap_err().code(),
             "audio.device.failed"
         );
         engine.shutdown();
         assert_eq!(
-            engine.device_error().unwrap().message,
+            engine.device_error().unwrap().message(),
             "device disconnected"
         );
     }

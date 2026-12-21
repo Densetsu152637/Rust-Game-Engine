@@ -223,7 +223,7 @@ impl ProceduralStream {
                     })();
                     match result {
                         Ok(value) => active = value,
-                        Err(e) if e.code == "audio.stream.stale" => {
+                        Err(e) if e.code() == "audio.stream.stale" => {
                             let resetting = command_copy.lock().is_ok_and(|c| c.reset.is_some());
                             if !resetting {
                                 publish(

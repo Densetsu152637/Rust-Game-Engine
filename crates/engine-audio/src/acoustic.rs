@@ -608,20 +608,20 @@ mod tests {
         let err = publisher
             .publish(|_| Err(AudioError::new("test.fill", "boom")))
             .unwrap_err();
-        assert_eq!(err.code, "test.fill");
+        assert_eq!(err.code(), "test.fill");
         let unsorted = publisher.publish(|frame| {
             frame.voices.push(VoicePropagation::new(voice(2)));
             frame.voices.push(VoicePropagation::new(voice(1)));
             Ok(())
         });
-        assert_eq!(unsorted.unwrap_err().code, "audio.acoustic.invalid");
+        assert_eq!(unsorted.unwrap_err().code(), "audio.acoustic.invalid");
         let too_many_taps = publisher.publish(|frame| {
             let mut v = VoicePropagation::new(voice(1));
             v.tap_count = (MAX_REFLECTION_TAPS + 1) as u8;
             frame.voices.push(v);
             Ok(())
         });
-        assert_eq!(too_many_taps.unwrap_err().code, "audio.acoustic.invalid");
+        assert_eq!(too_many_taps.unwrap_err().code(), "audio.acoustic.invalid");
         assert!(!consumer.poll());
         assert_eq!(publisher.stats().published, 0);
     }
@@ -712,14 +712,14 @@ mod tests {
                 ..Default::default()
             },
         ] {
-            assert_eq!(bad.validate().unwrap_err().code, "audio.play.invalid");
+            assert_eq!(bad.validate().unwrap_err().code(), "audio.play.invalid");
         }
         let env = MixerEnvironment {
             speed_of_sound: 100.0,
             ..Default::default()
         };
         assert_eq!(
-            env.validate().unwrap_err().code,
+            env.validate().unwrap_err().code(),
             "audio.environment.invalid"
         );
     }
@@ -749,7 +749,7 @@ mod tests {
             ..ir
         };
         assert_eq!(
-            ConvolutionKernel::prepare(&bad, 48_000).unwrap_err().code,
+            ConvolutionKernel::prepare(&bad, 48_000).unwrap_err().code(),
             "audio.kernel.invalid"
         );
     }

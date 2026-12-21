@@ -14,7 +14,7 @@ use std::{
     sync::Arc,
 };
 fn audio_error(error: engine_audio::AudioError) -> Error {
-    Error::new(error.code, error.message)
+    Error::new(error.code(), error.message().to_owned())
 }
 #[derive(Resource)]
 pub struct RuntimeAudio {
@@ -176,7 +176,7 @@ fn source_prepared(
             let bytes =
                 crate::schema::read_bounded(&path, engine_graph::MAX_DOCUMENT_BYTES as u64)?;
             let document = engine_graph::GraphDocument::from_json(&bytes)
-                .map_err(|e| Error::new(&e.code, e.message))?;
+                .map_err(|e| Error::new(e.code(), e.message().to_owned()))?;
             let program = engine_audio::graph::compile(&document)
                 .map_err(|e| crate::graphs::into_error(e, &path))?;
             Ready::Graph(program, config)

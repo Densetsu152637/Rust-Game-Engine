@@ -122,7 +122,7 @@ impl DecodedStream {
                             set_status(&thread_status, DecodeWorkerState::Finished, None);
                         }
                         Ok(_) => set_status(&thread_status, DecodeWorkerState::Running, None),
-                        Err(e) if e.code == "audio.stream.stale" => {
+                        Err(e) if e.code() == "audio.stream.stale" => {
                             // A wrapper seek publishes its command while holding this lock.
                             let queued = thread_commands.lock().is_ok_and(|c| c.is_some());
                             if !queued {

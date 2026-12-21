@@ -420,7 +420,7 @@ fn rejected_listener_leaves_the_previous_pose_untouched() {
         ..good
     };
     assert_eq!(
-        e.set_listener(bad).unwrap_err().code,
+        e.set_listener(bad).unwrap_err().code(),
         "audio.listener.invalid"
     );
     assert_eq!(e.listener().unwrap(), good);
@@ -431,7 +431,7 @@ macro_rules! invalid_listeners {
         #[test]
         fn $name() {
             let listener: Listener = $listener;
-            assert_eq!(listener.validate().unwrap_err().code, "audio.listener.invalid");
+            assert_eq!(listener.validate().unwrap_err().code(), "audio.listener.invalid");
         }
     )*};
 }
@@ -500,7 +500,7 @@ macro_rules! invalid_play_spatial {
             let edit: fn(&mut SpatialOptions) = $edit;
             edit(&mut s);
             let error = e.play(mono(48_000, &[1.0]), PlayOptions { spatial: s, ..Default::default() }).unwrap_err();
-            assert_eq!(error.code, "audio.play.invalid");
+            assert_eq!(error.code(), "audio.play.invalid");
             assert_eq!(e.voice_count(), 0);
         }
     )*};
@@ -534,7 +534,7 @@ fn spatial_validation_applies_even_when_the_emitter_is_disabled() {
             },
         )
         .unwrap_err();
-    assert_eq!(error.code, "audio.play.invalid");
+    assert_eq!(error.code(), "audio.play.invalid");
 }
 
 #[test]

@@ -592,7 +592,7 @@ mod failure_race_tests {
                 let sources = refresh.join().unwrap();
                 assert!(sources.voice(source).is_none());
                 assert_eq!(
-                    sources.failure(source).unwrap().code,
+                    sources.failure(source).unwrap().code(),
                     if decoded {
                         "audio.decode.truncated"
                     } else {

@@ -10,6 +10,7 @@ mod decode;
 mod decode_worker;
 mod device;
 mod dsp;
+mod error;
 pub mod graph;
 mod mixer;
 mod sources;
@@ -18,6 +19,7 @@ mod stream;
 pub use clip::{Clip, decode_wav, load_wav};
 pub use decode::{AudioDecoder, DecodeLimits, DecodeProgress, DecoderInfo, load_resident};
 pub use decode_worker::{DecodeWorkerState, DecodeWorkerStatus, DecodedStream};
+pub use error::AudioError;
 pub use mixer::{AudioControl, VoiceHandle, VoiceSnapshot, VoiceState};
 pub use sources::{
     AudioSources, ObserverHandle, ProceduralSourceConfig, SourceAction, SourceHandle,
@@ -32,28 +34,6 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 
-/// Audio failures retain a stable machine-readable code and a human message.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AudioError {
-    pub code: &'static str,
-    pub message: String,
-}
-
-impl AudioError {
-    pub(crate) fn new(code: &'static str, message: impl Into<String>) -> Self {
-        Self {
-            code,
-            message: message.into(),
-        }
-    }
-}
-
-impl std::fmt::Display for AudioError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}: {}", self.code, self.message)
-    }
-}
-impl std::error::Error for AudioError {}
 pub type Result<T> = std::result::Result<T, AudioError>;
 
 pub(crate) const MAX_WAV_BYTES: usize = 64 * 1024 * 1024;

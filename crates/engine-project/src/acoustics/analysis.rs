@@ -389,11 +389,11 @@ pub fn query_scene(project: &Project, scene: &Scene, request: &QueryRequest) -> 
     // The service needs a publisher; a private offline mixer hosts it. Nothing is
     // audible and no device is opened.
     let engine = engine_audio::AudioEngine::offline(Default::default())
-        .map_err(|e| Error::new(e.code, e.message))?;
+        .map_err(|e| Error::new(e.code(), e.message().to_owned()))?;
     let publisher = engine
         .control()
         .acoustic_publisher()
-        .map_err(|e| Error::new(e.code, e.message))?;
+        .map_err(|e| Error::new(e.code(), e.message().to_owned()))?;
     let mut service = AcousticsService::new(
         ServiceConfig {
             preference: BackendPreference::Cpu,

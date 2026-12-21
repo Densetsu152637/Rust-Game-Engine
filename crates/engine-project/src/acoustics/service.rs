@@ -127,7 +127,7 @@ pub(crate) struct RuntimeAcoustics {
 }
 
 fn audio_error(error: engine_audio::AudioError) -> (String, String) {
-    (error.code.to_owned(), error.message)
+    (error.code().to_owned(), error.message().to_owned())
 }
 fn backend_name(kind: BackendKind) -> &'static str {
     match kind {

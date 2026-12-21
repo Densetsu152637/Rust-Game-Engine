@@ -394,7 +394,7 @@ impl AudioDecoder {
             result
         };
         if let Err(e) = &result
-            && !matches!(e.code, "audio.stream.stale" | "audio.stream.stopped")
+            && !matches!(e.code(), "audio.stream.stale" | "audio.stream.stopped")
         {
             self.terminal = Some(e.clone());
             let _ = writer.fail(generation, e.clone());
