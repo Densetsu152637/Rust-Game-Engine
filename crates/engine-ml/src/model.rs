@@ -249,9 +249,9 @@ fn info(proto: &pb::ModelProto) -> Result<ModelInfo> {
 ///
 /// # Errors
 ///
-/// * [`MlError::Limit`] when `bytes`, the node count, the input or output count, a
-///   tensor rank or a declared or initializer tensor exceeds `limits`, or a declared or
-///   initializer shape has a zero dimension.
+/// * [`MlError::Limit`] when `bytes`, the node count or a declared or initializer tensor
+///   exceeds `limits`, when there are more than 64 inputs or outputs or a rank above 16,
+///   or when a declared or initializer shape has a zero dimension.
 /// * [`MlError::ElementCountOverflow`] when a declared or initializer shape's element
 ///   count overflows `usize`.
 /// * [`MlError::InvalidModel`] when the bytes do not decode (empty bytes decode to a
@@ -310,7 +310,8 @@ impl Model {
     ///   or panics on the graph; when an intermediate or output tensor stays dynamic; or
     ///   when compiled outputs disagree with the declared outputs.
     /// * [`MlError::Limit`] when an input shape, intermediate tensor or the compiled node
-    ///   count exceeds `options.limits`, or a shape override has a zero dimension.
+    ///   count exceeds `options.limits`, or a shape override has rank above 16 or a zero
+    ///   dimension.
     /// * [`MlError::ElementCountOverflow`] when a shape override's or intermediate
     ///   tensor's element count overflows `usize`.
     pub fn load(bytes: &[u8], options: LoadOptions) -> Result<Self> {
