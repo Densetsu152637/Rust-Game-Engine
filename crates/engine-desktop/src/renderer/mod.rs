@@ -2054,7 +2054,8 @@ impl GpuRenderer {
                 generated,
                 width,
                 height,
-                rgba8: engine_render_wgpu::read_texture_rgba(&self.gpu, texture, width, height)?,
+                rgba8: engine_render_wgpu::read_texture_rgba(&self.gpu, texture, width, height)
+                    .map_err(Error::external)?,
             })
         };
         let mut frames = self
