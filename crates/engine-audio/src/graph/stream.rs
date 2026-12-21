@@ -3,8 +3,7 @@ use super::{
     runtime::{Change, error, updates},
 };
 use crate::{
-    AudioControl, AudioError, PlayOptions, Result, StreamConfig, StreamGeneration,
-    VoiceHandle,
+    AudioControl, AudioError, PlayOptions, Result, StreamConfig, StreamGeneration, VoiceHandle,
 };
 use std::{
     sync::{
