@@ -101,7 +101,7 @@ fn input_schema() -> Value {
 }
 
 fn output_schema() -> Value {
-    schema::output(vec![
+    let mut properties = vec![
         (
             "ticks",
             json!({"type": "integer", "description": "Ticks actually simulated."}),
@@ -137,6 +137,18 @@ fn output_schema() -> Value {
         ("event_trace_truncated", json!({"type":"boolean"})),
         ("profile", json!({"type":["object","null"]})),
         ("profile_frames_truncated", json!({"type":"boolean"})),
+    ];
+    properties.extend(telemetry_outputs());
+    properties.extend([
+        ("build", json!({"type": "object"})),
+        ("run_millis", json!({"type": "integer"})),
+    ]);
+    schema::output(properties)
+}
+
+/// The status objects a run reports per engine system.
+fn telemetry_outputs() -> Vec<(&'static str, Value)> {
+    vec![
         (
             "network",
             json!({"type":["object","null"], "description":
@@ -222,9 +234,7 @@ fn output_schema() -> Value {
             "telemetry_omitted",
             json!({"type":"array","items":{"type":"string"}}),
         ),
-        ("build", json!({"type": "object"})),
-        ("run_millis", json!({"type": "integer"})),
-    ])
+    ]
 }
 
 /// A bounded view of a run report.
