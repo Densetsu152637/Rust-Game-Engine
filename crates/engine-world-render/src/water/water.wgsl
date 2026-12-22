@@ -5,7 +5,8 @@
 //
 // The fog of the view (engine::fog) lies in the air only. From above it is applied to the
 // finished surface by the distance to it, and taken off the refracted scene first, which
-// engine.fog had fogged as if no water were in between. From below, with the camera under
+// engine.fog had fogged as if no water were in between. The clouds in front of the
+// surface are treated the same way. From below, with the camera under
 // water, it is applied to the refracted scene by the path beyond the surface.
 #import engine::view
 #import engine::fog
@@ -190,11 +191,11 @@ fn depth_at(uv: vec2<f32>) -> f32 {
 const FOG_REMOVAL_GAIN: f32 = 8.0;
 const MAX_RADIANCE: f32 = 60000.0;
 
-// The scene colour at render pixel `frag` and scene depth `depth` without the fog
-// engine.fog put in front of it. `in_front` is the transmittance of the fog in front of the
-// surface, which will dim the result again.
+// The scene colour at render pixel `frag` and scene depth `depth` without the fog and
+// clouds that engine.fog and engine.clouds put in front of it. `in_front` is their
+// transmittance in front of the surface, which will dim the result again.
 fn without_scene_fog(scene: vec3<f32>, frag: vec2<f32>, depth: f32, in_front: f32) -> vec3<f32> {
-    let fog = engine_fog_in_front_of_scene(frag, depth);
+    let fog = engine_media_in_front_of_scene(frag, depth);
     let transmittance = max(max(fog.a, in_front / FOG_REMOVAL_GAIN), 1.0e-6);
     return min(max(scene - fog.rgb, vec3<f32>(0.0)) / transmittance, vec3<f32>(MAX_RADIANCE));
 }
@@ -222,8 +223,8 @@ fn without_scene_fog(scene: vec3<f32>, frag: vec2<f32>, depth: f32, in_front: f3
     var scene = textureSampleLevel(scene_color, linear_clamp, suv, 0.0).rgb;
     let sky = depth >= 1.0;
     let thickness = select(distance(behind, input.world), 1000.0, sky);
-    let fog = engine_fog_in_front_of(input.world, input.position.xy);
-    if engine_fog_reaches_camera() {
+    let fog = engine_media_in_front_of(input.world, input.position.xy);
+    if engine_fog_reaches_camera() || engine_clouds_exist() {
         scene = without_scene_fog(scene, suv * size, depth, fog.a);
     } else if !front && engine_fog_is_beyond_water() {
         var beyond = -v;

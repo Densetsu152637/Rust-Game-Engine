@@ -254,6 +254,8 @@ inverted) and `render.fog_volume.limit` (more than 32 enabled volumes in the fra
 `engine.fog` is a full-screen pass over opaque geometry and the sky. It also publishes
 its medium at bindings 16 and 17 of the view group (`engine::fog`), where the passes
 below read it. In a view without fog the medium is zero and every colour stays as it is.
+The same functions put the [clouds](rendering-clouds.md#blended-surfaces) in front of
+blended meshes and water, behind the fog.
 
 - **Blended meshes** (`engine.transparent`, built-in material and material graphs) apply
   the fog between the camera and the fragment before their alpha

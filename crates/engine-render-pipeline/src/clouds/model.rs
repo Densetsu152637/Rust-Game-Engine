@@ -9,13 +9,17 @@
 //! `h = y / thickness` is the height fraction. The extinction at a point is
 //!
 //! ```text
-//! sigma_t = density * remap(mix(1, fbm(c), amount), coverage) * profile(h)
+//! sigma_t = density * erode(remap(mix(1, fbm(c'), amount), coverage)) * profile(h)
 //! remap(n, k) = clamp((n - (1 - k)) / k, 0, 1)
 //! profile(h)  = smoothstep(0, 0.1, h) * (1 - smoothstep(0.6, 1, h))
 //! ```
 //!
-//! where `c` is the point in wrapped noise space and `fbm` is the normalised
-//! sum of up to [`MAX_OCTAVES`] octaves of fog's value noise. The profile
+//! where `c` is the point in wrapped noise space, `c'` the same point shifted by
+//! [`curl`](super::curl) and `fbm` the normalised
+//! sum of up to [`MAX_OCTAVES`] octaves of fog's value noise. A
+//! [`CloudWeather`](super::CloudWeather) replaces the coverage, scales the density and
+//! divides `h` by the local height of the tops. Without curl, erosion and weather
+//! `c' = c` and `erode` changes nothing. The profile
 //! integrates to [`PROFILE_INTEGRAL`] `= 0.75` over the layer, so a constant
 //! noise field (`amount = 0`) gives the closed form [`slab_transmittance`].
 //!
@@ -33,7 +37,8 @@
 //! sunlight that gets there past the planet and through the air. [`sun_depth`]
 //! integrates the clouds between a point and the sun, the oracle of the shadow map.
 
-use super::{CloudFrame, CloudSettings, SUN_RADIUS};
+use super::weather::LocalWeather;
+use super::{CloudFrame, CloudSettings, SUN_RADIUS, curl, erode};
 use crate::atmosphere::{MAX_RADIANCE, dot, mie_phase, sunlight};
 pub use crate::fog::{NOISE_PERIOD, noise_origin, value_noise};
 
@@ -106,13 +111,34 @@ pub fn extinction(settings: &CloudSettings, c: [f64; 3], y: f64) -> f64 {
     if h <= 0.0 || h >= 1.0 {
         return 0.0;
     }
+    let coverage = f64::from(settings.coverage);
+    let local = settings.weather.map_or(
+        LocalWeather {
+            coverage,
+            density: 1.0,
+            top: 1.0,
+        },
+        |weather| weather.local(c, settings.noise_scale, coverage),
+    );
+    if h >= local.top {
+        return 0.0;
+    }
+    let mut at = c;
+    if settings.curl > 0.0 {
+        let shift = curl(c, settings.noise_seed);
+        at = std::array::from_fn(|k| c[k] + f64::from(settings.curl) * shift[k]);
+    }
     let amount = f64::from(settings.noise_amount);
     let n = if amount > 0.0 {
-        1.0 + amount * (fbm(c, settings.noise_octaves, settings.noise_seed) - 1.0)
+        1.0 + amount * (fbm(at, settings.noise_octaves, settings.noise_seed) - 1.0)
     } else {
         1.0
     };
-    f64::from(settings.density) * remap(n, f64::from(settings.coverage)) * profile(h)
+    let mut shaped = remap(n, local.coverage);
+    if settings.erosion > 0.0 && shaped > 0.0 {
+        shaped = erode(shaped, at, f64::from(settings.erosion), settings.noise_seed);
+    }
+    f64::from(settings.density) * local.density * shaped * profile(h / local.top)
 }
 
 /// Dual-lobe Cornette-Shanks phase: the forward lobe `g * scale` and the

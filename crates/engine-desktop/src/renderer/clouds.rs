@@ -2,9 +2,22 @@
 
 use crate::error::{Context, Result};
 use bevy_ecs::world::World;
-use engine_project::rendering3d::{CLOUDS_FEATURE, Clouds3D, SceneRenderFrame};
+use engine_project::rendering3d::{CLOUDS_FEATURE, CloudWeather3D, Clouds3D, SceneRenderFrame};
 use engine_render_pipeline::ViewData;
-use engine_render_pipeline::clouds::{CloudControls, CloudFrame, CloudSettings, absolute_position};
+use engine_render_pipeline::clouds::{
+    CloudControls, CloudFrame, CloudSettings, CloudWeather, absolute_position,
+};
+
+fn weather(authored: &CloudWeather3D) -> CloudWeather {
+    CloudWeather {
+        cells: authored.cells,
+        coverage_variation: authored.coverage_variation,
+        density_variation: authored.density_variation,
+        height_variation: authored.height_variation,
+        seed: authored.seed,
+        offset: authored.offset,
+    }
+}
 
 fn settings(authored: &Clouds3D) -> CloudSettings {
     CloudSettings {
@@ -30,6 +43,11 @@ fn settings(authored: &Clouds3D) -> CloudSettings {
         planet_radius: authored.planet_radius,
         shadow_strength: authored.shadow_strength,
         shadow_distance: authored.shadow_distance,
+        curl: authored.curl,
+        erosion: authored.erosion,
+        weather: authored.weather.as_ref().map(weather),
+        downscale: authored.downscale,
+        temporal: authored.temporal,
     }
 }
 
@@ -175,6 +193,18 @@ mod tests {
             planet_radius: 7.0e6,
             shadow_strength: 0.6,
             shadow_distance: 4000.0,
+            curl: 0.2,
+            erosion: 0.3,
+            weather: Some(CloudWeather3D {
+                cells: 8,
+                coverage_variation: 0.1,
+                density_variation: 0.2,
+                height_variation: 0.3,
+                seed: 5,
+                offset: [40.0, -50.0],
+            }),
+            downscale: 2,
+            temporal: false,
         };
         let mapped = settings(&authored);
         assert_eq!(mapped.top_altitude, 2000.0);
@@ -195,6 +225,22 @@ mod tests {
             (mapped.shadow_strength, mapped.shadow_distance),
             (0.6, 4000.0)
         );
+        assert_eq!((mapped.curl, mapped.erosion), (0.2, 0.3));
+        assert_eq!(
+            mapped.weather,
+            Some(CloudWeather {
+                cells: 8,
+                coverage_variation: 0.1,
+                density_variation: 0.2,
+                height_variation: 0.3,
+                seed: 5,
+                offset: [40.0, -50.0],
+            })
+        );
+        assert_eq!((mapped.downscale, mapped.temporal), (2, false));
+        // The defaults of both sides agree.
+        assert_eq!(settings(&Clouds3D::default()), CloudSettings::default());
+        assert_eq!(weather(&CloudWeather3D::default()), CloudWeather::default());
         mapped.validate().unwrap();
     }
 

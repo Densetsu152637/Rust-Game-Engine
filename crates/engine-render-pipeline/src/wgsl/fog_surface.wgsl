@@ -2,8 +2,10 @@
 // and along any other path. Composed after fog_medium.wgsl and fog_volumes.wgsl.
 //
 // engine.fog applies the view rays of opaque and sky pixels itself. Blended surfaces
-// call engine_surface_fog, water uses engine_fog_in_front_of and engine_fog_path, and
-// engine.ssr fogs the reflected ray with engine_fog_path.
+// call engine_surface_fog, water uses engine_media_in_front_of and engine_fog_path, and
+// engine.ssr fogs the reflected ray with engine_fog_path. The engine_media functions and
+// engine_surface_fog include the clouds of the view, which lie behind the fog as
+// engine.fog comes after engine.clouds.
 
 // Terms that leave a colour unchanged.
 const ENGINE_FOG_CLEAR: vec4<f32> = vec4<f32>(0.0, 0.0, 0.0, 1.0);
@@ -118,26 +120,52 @@ fn engine_fog_in_front_of_scene(frag: vec2<f32>, depth: f32) -> vec4<f32> {
     return engine_fog_view_terms(engine_fog_depth_ray(frag, depth), frag, engine_fog_light, engine_sky_sampler);
 }
 
-// In-scatter (rgb) and transmittance (a) between the camera and a surface point
-// `world` drawn at render pixel `frag`.
+// Distance from the camera to `world`, as scatter_view_distance measures it.
+fn engine_fog_distance_to(world: vec3<f32>) -> f32 {
+    if engine_view.clip_from_view[3][3] > 0.5 {
+        return engine_view_depth(world);
+    }
+    return length(world - engine_view.world_from_view[3].xyz);
+}
+
+// In-scatter (rgb) and transmittance (a) of the fog between the camera and a surface
+// point `world` drawn at render pixel `frag`.
 fn engine_fog_in_front_of(world: vec3<f32>, frag: vec2<f32>) -> vec4<f32> {
     if !engine_fog_reaches_camera() {
         return ENGINE_FOG_CLEAR;
     }
-    var distance = length(world - engine_view.world_from_view[3].xyz);
-    if engine_view.clip_from_view[3][3] > 0.5 {
-        distance = engine_view_depth(world);
-    }
+    let distance = engine_fog_distance_to(world);
     let ray = engine_fog_view_ray(frag, distance, distance);
     return engine_fog_view_terms(ray, frag, engine_fog_light, engine_sky_sampler);
 }
 
-// `color` of a blended surface at `world` seen through the fog in front of it,
-// before its alpha. `frag` is the fragment's @builtin(position).xy. Returns `color`
-// without fog.
+// `clouds` seen through `fog`, both in-scatter (rgb) and transmittance (a).
+fn engine_clouds_behind_fog(clouds: vec4<f32>, fog: vec4<f32>) -> vec4<f32> {
+    return vec4<f32>(clouds.rgb * fog.a + fog.rgb, clouds.a * fog.a);
+}
+
+// engine_fog_in_front_of with the clouds in front of the point.
+fn engine_media_in_front_of(world: vec3<f32>, frag: vec2<f32>) -> vec4<f32> {
+    let clouds = engine_clouds_in_front(frag, engine_fog_distance_to(world));
+    return engine_clouds_behind_fog(clouds, engine_fog_in_front_of(world, frag));
+}
+
+// engine_fog_in_front_of_scene with the clouds that engine.clouds put there.
+fn engine_media_in_front_of_scene(frag: vec2<f32>, depth: f32) -> vec4<f32> {
+    var reach = engine_fog.clouds.medium.layer.z;
+    if depth < 1.0 {
+        reach = min(reach, scatter_view_distance(frag, depth));
+    }
+    let clouds = engine_clouds_in_front(frag, reach);
+    return engine_clouds_behind_fog(clouds, engine_fog_in_front_of_scene(frag, depth));
+}
+
+// `color` of a blended surface at `world` seen through the fog and the clouds in front of
+// it, before its alpha. `frag` is the fragment's @builtin(position).xy. Returns `color`
+// without either.
 fn engine_surface_fog(color: vec3<f32>, world: vec3<f32>, frag: vec2<f32>) -> vec3<f32> {
-    let fog = engine_fog_in_front_of(world, frag);
-    return color * fog.a + fog.rgb;
+    let media = engine_media_in_front_of(world, frag);
+    return color * media.a + media.rgb;
 }
 
 // In-scatter (rgb) and transmittance (a) from `start` along unit `dir`: `reach.x`

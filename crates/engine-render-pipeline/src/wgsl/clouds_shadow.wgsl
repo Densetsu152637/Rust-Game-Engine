@@ -19,6 +19,7 @@ struct CloudShadow {
     sun: vec4<f32>,
 }
 
+@group(1) @binding(0) var<uniform> engine_clouds: EngineClouds;
 @group(1) @binding(1) var<uniform> shadow: CloudShadow;
 @group(1) @binding(2) var shadow_out: texture_storage_2d<rgba16float, write>;
 
@@ -28,8 +29,8 @@ const SHADOW_MAX: f32 = 60000.0;
 // Height above the base, t metres along the line through `o` (relative to the
 // camera and across the sun's direction).
 fn shadow_height(o: vec3<f32>, t: f32) -> f32 {
-    let height = clouds.layer.y;
-    let radius = clouds.planet.x;
+    let height = engine_clouds.layer.y;
+    let radius = engine_clouds.planet.x;
     if radius <= 0.0 {
         return height + o.y + shadow.sun.y * t;
     }
@@ -41,9 +42,9 @@ fn shadow_height(o: vec3<f32>, t: f32) -> f32 {
 // x: t at the base, y: t at the top of the layer, on the sun's side of the
 // planet (y <= x: the line misses the layer).
 fn shadow_span(o: vec3<f32>) -> vec2<f32> {
-    let height = clouds.layer.y;
-    let thickness = clouds.layer.x;
-    let radius = clouds.planet.x;
+    let height = engine_clouds.layer.y;
+    let thickness = engine_clouds.layer.x;
+    let radius = engine_clouds.planet.x;
     if radius <= 0.0 {
         return (vec2<f32>(0.0, thickness) - vec2<f32>(height + o.y)) / shadow.sun.y;
     }
@@ -76,8 +77,8 @@ fn cs_main(@builtin(global_invocation_id) id: vec3<u32>) {
         // From the sun down.
         for (var i = 0u; i < CLOUD_SHADOW_STEPS; i++) {
             let t = span.y - (f32(i) + 0.5) * dt;
-            let c = clouds.origin.xyz + (o + shadow.sun.xyz * t) * clouds.density.w;
-            let sigma = cloud_extinction(c, shadow_height(o, t));
+            let c = engine_clouds.origin.xyz + (o + shadow.sun.xyz * t) * engine_clouds.density.w;
+            let sigma = engine_cloud_extinction(c, shadow_height(o, t));
             if sigma > 0.0 {
                 if tau <= 0.0 {
                     front = t + 0.5 * dt;
