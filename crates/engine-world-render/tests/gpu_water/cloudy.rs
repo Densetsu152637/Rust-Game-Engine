@@ -64,7 +64,10 @@ fn the_water_surface_is_covered_by_the_clouds_in_front_of_it() -> Result<()> {
             0.04,
             &format!("water at ({x},{y})"),
         );
-        assert!((f64::from(clear.pixel(x, y)[0]) - expected[0]).abs() > 0.05);
+        // In green: the water swallows the red of the floor, which leaves about the red of the
+        // clouds.
+        let change = (f64::from(clear.pixel(x, y)[1]) - expected[1]).abs();
+        assert!(change > 0.05, "the clouds change ({x},{y}) by {change}");
     }
     // The clouds off again are the first image.
     v.features.set(CLOUDS_FEATURE, false);

@@ -1,0 +1,29 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "lightmap-denoise",
+      "text": "`cargo test -p engine-lightmap --test denoise --locked` exits 0: 64 samples denoised has at most half the RMSE of 64 raw against 4096; mean changes <= 1%; a step across a wall stays unblended; `denoise: false` keeps the earlier bytes"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "lightmap-trace"
+  ],
+  "group": "render-features",
+  "id": "lightmap-denoise",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** Filter of Decision 6; both presets turn it on\n**Paths:** `crates/engine-lightmap/{src/{denoise,settings}.rs,tests/{denoise,contract,determinism}.rs}`\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.",
+  "paths": [
+    "crates/engine-lightmap/{src/{denoise,settings}.rs,tests/{denoise,contract,determinism}.rs}"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "A-trous denoiser"
+}

@@ -1,0 +1,38 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "lightmap-bvh-extract",
+      "text": "`cargo test -p engine-bvh -p engine-acoustics --locked` exits 0, and `git diff --exit-code <base> -- crates/engine-acoustics/tests crates/engine-acoustics-gpu` exits 0"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-bvh-extract",
+      "text": "Local GPU: `cargo test -p engine-acoustics-gpu --test bvh_parity --test parity -- --include-ignored --test-threads=1` exits 0"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "lightmap-core"
+  ],
+  "group": "render-features",
+  "id": "lightmap-bvh-extract",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Objective: make the deterministic BVH, math and sampling code usable outside acoustics, with no behaviour change.\n- [ ] `git mv` of `bvh.rs`, `rng.rs` and the whole `math.rs`, which holds `Affine3`, `Aabb::transformed` and the ray tests; move `BvhNode`\n- [ ] `engine-acoustics` re-exports: `rng`, `gpu_layout::BvhNode`, `Affine3`, `IDENTITY_AFFINE`, the BVH constants; private `crate::math` and `crate::bvh` paths keep working through `lib.rs`\n- [ ] Docs for the new public items and the crate-root lints\n\nPaths: `crates/engine-bvh/src/`, `crates/engine-acoustics/src/{lib,bvh,rng,math}.rs`, `crates/engine-acoustics/src/world/layout.rs`\n**Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).\n**Aliases:** `render-lightmap-baker`\n**Outcome:** squashed into `train/v0.8.0` as #167 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
+  "paths": [
+    "crates/engine-acoustics/src/world/layout.rs",
+    "crates/engine-acoustics/src/{lib,bvh,rng,math}.rs",
+    "crates/engine-bvh/src/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#167"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "done",
+  "title": "Shared BVH, math and sampling crate"
+}

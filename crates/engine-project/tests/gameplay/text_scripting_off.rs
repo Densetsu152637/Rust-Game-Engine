@@ -9,7 +9,7 @@ use std::fs;
 fn text_scripts_are_refused_when_the_backend_is_not_compiled_in() {
     let error = scripting::check_text_source(b"fn on_start() {}").unwrap_err();
     assert_eq!(error.code, "script.text.disabled");
-    assert!(!scripting::TEXT_SCRIPTING);
+    const { assert!(!scripting::TEXT_SCRIPTING) };
     assert!(scripting::text_limits().is_none());
 
     let dir = tempfile::tempdir().unwrap();

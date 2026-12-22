@@ -1,0 +1,47 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "lightmap-cli-mcp",
+      "text": "`cargo test -p engine-tooling --test lightmap_cli --locked` exits 0: bake a small fixture, `--check` exits 0, move a static mesh, `--check` exits 1 with `stale`, rebake, `--force`, `--clear`; one JSON envelope on stdout; an atmosphere scene exits 1 with `lightmap.atmosphere.unsupported`"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-cli-mcp",
+      "text": "The same test: a second bake with equal inputs writes no file; after deleting the payloads, `--check` reports `incomplete` and a plain bake restores a loadable `fresh` project without `--clear`; two cameras of which only the second names an environment are `fresh` right after the bake"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-cli-mcp",
+      "text": "`cargo test -p engine-tooling --test lightmap_mcp --locked` exits 0: `lightmap_bake` absent without `--allow-write`; a timeout changes no file"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-cli-mcp",
+      "text": "`cargo test -p engine-tooling --test cli --test mcp_exec --locked` exits 0"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "lightmap-collect",
+    "lightmap-publish",
+    "lightmap-trace"
+  ],
+  "group": "render-features",
+  "id": "lightmap-cli-mcp",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Objective: the usable tool.\n- [ ] `run.rs`: lock, `preflight` (refuse `supplied` early), collect, state, plan, bake, publish; `--check` stops after `preflight` when that decides\n- [ ] CLI command of Decision 7; `project package` warns when not `fresh`; output says to reload an open editor\n- [ ] `LightmapTools` provider: inspect always, bake with write access\n- [ ] New guide `docs/rendering-lightmaps.md`; correct the \"nothing bakes\" text elsewhere\n\nPaths: `crates/engine-tooling/{src/lightmap/run.rs,src/cli.rs,src/cli/{lightmaps,project,mcp}.rs,src/mcp_tools.rs,src/mcp_tools/lightmap.rs,tests/{lightmap_cli,lightmap_mcp}.rs}`, `docs/{rendering-lightmaps,commands,mcp,rendering-indirect,rendering3d}.md`\n**Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).\n**Aliases:** `render-lightmap-baker`",
+  "paths": [
+    "crates/engine-tooling/{src/lightmap/run.rs,src/cli.rs,src/cli/{lightmaps,project,mcp}.rs,src/mcp_tools.rs,src/mcp_tools/lightmap.rs,tests/{lightmap_cli,lightmap_mcp}.rs}",
+    "docs/{rendering-lightmaps,commands,mcp,rendering-indirect,rendering3d}.md"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": true,
+  "securityReason": "reads untrusted project files and writes or deletes files at paths taken from them",
+  "size": "large",
+  "status": "pending",
+  "title": "CLI, MCP, package warning, guide"
+}

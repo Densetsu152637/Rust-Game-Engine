@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "fx-fog-volumes-transparency",
       "text": "a GPU readback test for each item"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "fx-fog-volumes-transparency",
       "text": "no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_fog.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_fog --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI"
     }
@@ -23,7 +23,7 @@
   "id": "fx-fog-volumes-transparency",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-render-pipeline/src/fog/`, `src/builtin/mesh.rs` (transparent pass), `crates/engine-world-render/src/water/` (water-surface and underwater shading), the project crate's fog-volume component and extraction, `crates/engine-desktop/src/renderer/fog.rs`, `docs/rendering-fog.md`\n**Objective:** authored fog volumes; fogging of transparent geometry and the water\n  surface; reflections fogged by the full view path instead of the reflecting-surface\n  distance only. About 900 lines.\n**Checklist:** \n  - [ ] fog-volume component and extraction in the project crate;\n  - [ ] fog in the transparent pass (`src/builtin/mesh.rs`) and in water-surface and\n    underwater shading (`crates/engine-world-render/src/water/`);\n  - [ ] full-path reflection fog.\n**Aliases:** `render-effects-followups`\n**Edge notes:** builds on the froxel grid from `fx-fog-froxel` (same fog module);\n  `fx-atmosphere-integration` writes the transparent pass first (same path);\n  `std-render-world` owns `crates/engine-world-render/`, whose `src/water/` shaders this\n  node changes.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Added edge `fx-particles-gpu-pools`: both add project extraction in runtime/render3d.rs; was unordered",
+  "notes": "Owned paths: `crates/engine-render-pipeline/src/fog/`, `src/builtin/mesh.rs` (transparent pass), `crates/engine-world-render/src/water/` (water-surface and underwater shading), the project crate's fog-volume component and extraction, `crates/engine-desktop/src/renderer/fog.rs`, `docs/rendering-fog.md`\n**Objective:** authored fog volumes; fogging of transparent geometry and the water\n  surface; reflections fogged by the full view path instead of the reflecting-surface\n  distance only. About 900 lines.\n**Checklist:** \n  - [ ] fog-volume component and extraction in the project crate;\n  - [ ] fog in the transparent pass (`src/builtin/mesh.rs`) and in water-surface and\n    underwater shading (`crates/engine-world-render/src/water/`);\n  - [ ] full-path reflection fog.\n**Aliases:** `render-effects-followups`\n**Edge notes:** builds on the froxel grid from `fx-fog-froxel` (same fog module);\n  `fx-atmosphere-integration` writes the transparent pass first (same path);\n  `std-render-world` owns `crates/engine-world-render/`, whose `src/water/` shaders this\n  node changes.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Added edge `fx-particles-gpu-pools`: both add project extraction in runtime/render3d.rs; was unordered\n**Outcome:** squashed into `train/v0.7.0` as #158 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
   "paths": [
     "crates/engine-desktop/src/renderer/fog.rs",
     "crates/engine-project-core/src/rendering3d.rs",
@@ -32,11 +32,13 @@
     "crates/engine-world-render/src/water/",
     "docs/rendering-fog.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#158"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "done",
   "title": "fog volumes and fogged transparency"
 }
