@@ -331,6 +331,7 @@ fn documented_component_names_match_the_scene_schema() {
         "MeshLods": {},
         "HiZOccluder": {},
         "MeshLightmap": {},
+        "LightmapStatic": {},
         "ParticleEmitter": {},
         "FogVolume": {},
     });
@@ -358,6 +359,10 @@ fn every_component_example_deserializes_and_validates() {
             if let Some(prerequisite) = docs.iter().find(|d| d.name == *required) {
                 components.insert((*required).into(), prerequisite.example.clone());
             }
+        }
+        // `requires` lists what is always needed; this mark needs a mesh or a light.
+        if doc.name == "LightmapStatic" {
+            components.insert("MeshRenderer".into(), json!({"mesh":"m"}));
         }
         components.insert(doc.name.into(), doc.example.clone());
         let entity = json!({"id":"e","name":"E","components":components});

@@ -44,6 +44,7 @@ impl Scene {
                 .at(&self.source, &entity.id));
             }
             self.validate_rendering(entity)?;
+            self.validate_lightmap_static(entity)?;
             self.validate_flat(entity, &mut cameras)?;
         }
         if cameras > 1 {
@@ -149,6 +150,35 @@ impl Scene {
             if c.mesh_renderer.is_none() {
                 return Err(bad("MeshLightmap needs a MeshRenderer"));
             }
+        }
+        Ok(())
+    }
+
+    /// The `LightmapStatic` mark of one entity and what it needs beside it.
+    fn validate_lightmap_static(&self, entity: &SceneEntity) -> Result<()> {
+        let c = &entity.components;
+        let Some(mark) = &c.lightmap_static else {
+            return Ok(());
+        };
+        mark.validate()?;
+        if c.mesh_renderer.is_some() {
+            return Ok(());
+        }
+        let has_light = c.directional_light.is_some()
+            || c.point_light.is_some()
+            || c.spot_light.is_some()
+            || c.area_light.is_some();
+        if !has_light {
+            return Err(self.component_error(
+                entity,
+                "LightmapStatic needs a MeshRenderer or a light on the same entity",
+            ));
+        }
+        if !mark.has_mesh_defaults() {
+            return Err(self.component_error(
+                entity,
+                "LightmapStatic density, receive and side need a MeshRenderer; leave them out on a light",
+            ));
         }
         Ok(())
     }
