@@ -15,8 +15,8 @@
 //! * [`atmosphere`]: physically based sky, sky light and aerial perspective
 //!   features (`engine.atmosphere`, `engine.atmosphere.aerial` and their surface
 //!   inputs, docs/rendering-atmosphere.md).
-//! * [`fog`]: height fog with wind-advected noise (`engine.fog`,
-//!   docs/rendering-fog.md).
+//! * [`fog`]: height fog with wind-advected noise and fog volumes (`engine.fog`,
+//!   docs/rendering-fog.md), also seen by blended surfaces and reflections.
 //! * [`clouds`]: volumetric clouds (`engine.clouds`, docs/rendering-clouds.md).
 //! * [`FrameTargets`]: HDR scene colour (`Rgba16Float`), depth, optional
 //!   normals and motion vectors.

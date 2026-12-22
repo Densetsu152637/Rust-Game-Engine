@@ -288,8 +288,8 @@ before any GPU work, in `Camera3D::validate`, again in the desktop adapter and i
   aerial perspective from the full-screen pass, blended meshes with the built-in
   material from the volume ([Blended surfaces](#blended-surfaces)). **Particles, water,
   fluids and blended meshes with a custom shader** that does not call
-  `engine_aerial_perspective` get none, and the height fog leaves every blended surface
-  alone.
+  `engine_aerial_perspective` get none. The [height fog](rendering-fog.md#other-surfaces)
+  also covers the water surface.
 - Direct sunlight on surfaces is reddened on the CPU, once per view
   ([Sunlight on surfaces](#sunlight-on-surfaces)).
 - Pixels showing the sky receive no aerial perspective; opaque geometry that is

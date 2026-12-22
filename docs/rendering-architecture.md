@@ -281,10 +281,15 @@ XR eyes use `LEFT_EYE`/`RIGHT_EYE`.
 | 11 | `var<uniform> engine_sky: EngineSky` (48 bytes; zero without an atmosphere) |
 | 12 | `var engine_sky_volume: texture_3d<f32>` (sky maps and aerial perspective, 1x1x1 placeholder without an atmosphere) |
 | 13 | `var engine_sky_sampler: sampler` |
+| 16 | `var<uniform> engine_fog: EngineFog` (the fog and its volumes, 2656 bytes, zero without fog) |
+| 17 | `var engine_fog_light: texture_3d<f32>` (froxel grid of the fog, 1x1x1 placeholder until `engine.fog` has filled it) |
 
 Bindings 11-13 are declared by `engine::lighting`, which reads them through
 `engine_indirect_lighting` and `engine_aerial_perspective`
 ([rendering-atmosphere.md](rendering-atmosphere.md#sky-light-on-surfaces)).
+Bindings 16 and 17 are declared by `engine::fog`, which `engine::material` imports for
+meshes; blended surfaces call `engine_surface_fog`
+([rendering-fog.md](rendering-fog.md#other-surfaces)).
 
 `EngineView` fields in order (all `mat4x4<f32>` then `vec4`):
 `clip_from_world` (jittered: rasterize with it), `unjittered_clip_from_world`,

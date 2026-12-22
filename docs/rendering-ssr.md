@@ -151,9 +151,10 @@ the view, so SSR stays `superseded` there.
   `engine.atmosphere.aerial` (decals are `.before("engine.ssr")`, aerial is
   `.after("engine.ssr")`), followed by `engine.fog` (`.after` both). SSR
   therefore reflects decorated surfaces, and aerial perspective and fog then
-  tint the SSR result, so a reflection is fogged by the view distance of the
-  reflecting pixel (not by the reflected ray's own length); see
-  [rendering-fog.md](rendering-fog.md).
+  tint the SSR result by the view distance of the reflecting pixel. The pass itself
+  applies the fog (not aerial perspective) between the surface and the hit, so the
+  fog covers the whole path of the reflection
+  ([rendering-fog.md](rendering-fog.md#other-surfaces)).
   `gpu_ssr.rs::aerial_perspective_fogs_the_reflection_after_ssr` reads this back.
 * **Upscalers, post, DLSS.** SSR runs at render size before `Upscale`;
   `scene_color()` is the SSR destination for everything later.
