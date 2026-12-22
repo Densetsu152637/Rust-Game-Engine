@@ -1,5 +1,15 @@
 //! Keyboard and gamepad input: focus navigation and actions on the focused widget.
+#![deny(clippy::too_many_lines)]
+
 use super::*;
+
+/// Directions and confirm pressed this tick that were not spent on navigation.
+#[derive(Clone, Copy)]
+struct Keys {
+    horizontal: i32,
+    vertical: i32,
+    confirm: bool,
+}
 
 impl GameUi {
     /// Move focus; returns true when focus moved (the keys are then spent).
@@ -108,9 +118,11 @@ impl GameUi {
                 i32::from(input.pressed(plus)) - i32::from(input.pressed(minus))
             }
         };
-        let horizontal = axis("ui_right", "ui_left");
-        let vertical = axis("ui_down", "ui_up");
-        let confirm = input.pressed("ui_confirm");
+        let keys = Keys {
+            horizontal: axis("ui_right", "ui_left"),
+            vertical: axis("ui_down", "ui_up"),
+            confirm: input.pressed("ui_confirm"),
+        };
         if input.pressed("ui_cancel")
             && matches!(node(roots, target).widget, UiWidget::TextInput { .. })
         {
@@ -119,6 +131,24 @@ impl GameUi {
             self.preedit = None;
             return;
         }
+        self.widget_keys(roots, frame, target, keys, ctx, events);
+    }
+
+    /// Apply the directions and confirm that the focused widget consumes.
+    fn widget_keys(
+        &mut self,
+        roots: &mut [(String, UiRoot)],
+        frame: &Frame,
+        target: &Target,
+        keys: Keys,
+        ctx: &UiTickContext<'_>,
+        events: &mut Vec<UiWidgetEvent>,
+    ) {
+        let Keys {
+            horizontal,
+            vertical,
+            confirm,
+        } = keys;
         match node(roots, target).widget.clone() {
             UiWidget::Dropdown {
                 selected, options, ..
