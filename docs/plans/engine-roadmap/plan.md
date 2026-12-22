@@ -10,10 +10,10 @@ Nodes: 160. Revision: 4.
 | Status | Nodes |
 | ------ | ----- |
 | pending | 34 |
-| in progress | 3 |
+| in progress | 2 |
 | in review | 0 |
 | blocked | 1 |
-| done | 120 |
+| done | 121 |
 | owner-deferred | 2 |
 
 Open gates: none.
@@ -214,7 +214,7 @@ Open gates: none.
 | plan-roadmap-sync-2 | roadmap bookkeeping sync (PR-to-node mapping) | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#53 |
 | plan-roadmap-sync-3 | roadmap statuses for the v0.2.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#81 |
 | plan-roadmap-sync-4 | roadmap statuses for the v0.3.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#99 |
-| plan-roadmap-sync-5 | roadmap statuses for the v0.4.0 train | pr | minor-set | in progress | none |  |  |
+| plan-roadmap-sync-5 | roadmap statuses for the v0.4.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#125 |
 
 ## ci-hygiene
 
@@ -714,7 +714,7 @@ graph TD
   n95 --> n158
   n18 --> n159
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n17,n18,n30,n31,n32,n33,n34,n35,n36,n37,n38,n40,n41,n42,n44,n45,n47,n48,n50,n51,n52,n53,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n81,n82,n83,n84,n85,n90,n91,n92,n94,n95,n96,n97,n98,n99,n106,n107,n108,n109,n110,n111,n112,n113,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n159 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n17,n18,n30,n31,n32,n33,n34,n35,n36,n37,n38,n39,n40,n41,n42,n44,n45,n47,n48,n50,n51,n52,n53,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n81,n82,n83,n84,n85,n90,n91,n92,n94,n95,n96,n97,n98,n99,n106,n107,n108,n109,n110,n111,n112,n113,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n159 done
   classDef blocked fill:#f8d4d4
   class n11 blocked
 ```
@@ -1905,17 +1905,17 @@ Acceptance:
 - Group: plan-maintenance
 - Kind: pr
 - Size: minor-set
-- Status: in progress
+- Status: done
 - Security: no
 - Depends on: none
 - Aliases: none
 - Repos: none
 - Paths: `docs/plans/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#125`
 - Issues: none
 
 Acceptance:
-- [ ] plan.mjs check reports 0 errors and every PR on the train maps to one done node
+- [x] plan.mjs check reports 0 errors and every PR on the train maps to one done node
 
 ### platform-closeout: platform and Steam documentation close-out (P10)
 
