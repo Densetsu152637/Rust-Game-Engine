@@ -9,23 +9,34 @@ use std::collections::BTreeMap;
 pub struct InstanceStatus {
     /// Authored entity id.
     pub entity: String,
+    /// Id of the graph or text script asset.
     pub graph: String,
+    /// Whether the component is enabled.
     pub enabled: bool,
+    /// Ticks the instance has run.
     pub ticks: u64,
     /// Set once the instance trapped and was disabled.
     pub fault: Option<FaultStatus>,
+    /// Fuel spent in the last tick it ran.
     pub fuel_used: u64,
+    /// Accounted state bytes.
     pub state_bytes: usize,
+    /// Latent waits or timers pending.
     pub pending: usize,
     /// First variables, rendered (capped, long values cut).
     pub variables: BTreeMap<String, String>,
 }
 
+/// The trap that disabled an instance.
 #[derive(Clone, Debug, Serialize)]
 pub struct FaultStatus {
+    /// Fault code.
     pub code: String,
+    /// Where the script trapped, if known.
     pub site: Option<String>,
+    /// Description of the trap.
     pub message: String,
+    /// Runtime tick of the fault.
     pub tick: u64,
 }
 
@@ -35,6 +46,7 @@ pub struct ScriptsStatus {
     /// Instances in the world, of which the first [`STATUS_MAX_INSTANCES`] by
     /// authored id are listed.
     pub total: usize,
+    /// Listed instances, ordered by authored id.
     pub instances: Vec<InstanceStatus>,
     /// Traps since the runtime started.
     pub faults: u64,

@@ -10,23 +10,37 @@ use serde::Serialize;
 /// One water body in a [`SampleReport`].
 #[derive(Clone, Debug, Serialize)]
 pub struct SampledBody {
+    /// Authored id of the body.
     pub id: String,
+    /// Ocean, lake or river.
     pub kind: WaterKind,
+    /// Wave model.
     pub model: WaveModel,
+    /// Wave time of the surface in seconds.
     pub wave_time: f32,
+    /// Gerstner: Lipschitz constant of the horizontal displacement.
     pub lipschitz: Option<f32>,
+    /// Gerstner: factor applied to the wave steepness.
     pub steepness_scale: Option<f32>,
+    /// FFT: significant wave height in metres.
     pub significant_height: Option<f32>,
+    /// River: discharge in m^3/s.
     pub discharge: Option<f32>,
+    /// River: length in metres.
     pub river_length: Option<f32>,
+    /// Whether terrain shapes the shoreline.
     pub shoreline_ground: bool,
+    /// Remarks on the body's settings and drawing.
     pub notes: Vec<String>,
 }
 /// Underwater fog of a sampled point.
 #[derive(Clone, Debug, Serialize)]
 pub struct SampledFog {
+    /// Fog colour.
     pub color: [f32; 3],
+    /// Fog density per metre.
     pub density: f32,
+    /// Light left per colour channel at the point's depth.
     pub transmittance: [f32; 3],
     /// `1 - exp(-density * 10 m)`.
     pub factor_10m: f32,
@@ -34,30 +48,45 @@ pub struct SampledFog {
 /// The water at one sampled point (`water: None` where there is none).
 #[derive(Clone, Debug, Serialize)]
 pub struct SampledPoint {
+    /// The sampled world position.
     pub point: [f32; 3],
+    /// Id of the body covering the point.
     pub water: Option<String>,
+    /// World height of the surface.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub surface_height: Option<f32>,
+    /// Depth below the surface, negative above it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub depth: Option<f32>,
+    /// Whether the point is below the surface.
     pub underwater: bool,
+    /// Underwater fog, when below the surface.
     pub fog: Option<SampledFog>,
+    /// Surface normal, world space.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub normal: Option<[f32; 3]>,
+    /// Water velocity, world space.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub velocity: Option<[f32; 3]>,
+    /// Foam on wave crests.
     pub crest_foam: f32,
+    /// Foam from the shoreline.
     pub shore_foam: f32,
+    /// Shoreline wave amplitude factor.
     pub amplitude: f32,
+    /// Error left by the wave surface inversion.
     pub residual: f32,
 }
 /// Result of `sample_scene`.
 #[derive(Clone, Debug, Serialize)]
 pub struct SampleReport {
+    /// Ticks the scene ran.
     pub ticks: u32,
     /// Water clock (s).
     pub time: f64,
+    /// Every water body with a status, by id.
     pub bodies: Vec<SampledBody>,
+    /// One sample per requested point, in order.
     pub samples: Vec<SampledPoint>,
 }
 

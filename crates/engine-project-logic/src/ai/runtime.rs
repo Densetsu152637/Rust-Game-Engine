@@ -31,7 +31,9 @@ const STATUS_MAX_KEYS: usize = 16;
 const STATUS_MAX_STRING: usize = 64;
 const EPS: f64 = 1e-6;
 
+/// Emitted when an agent's tree completes a run (rate limited per agent).
 pub const EVENT_FINISHED: &str = "behavior_tree.finished";
+/// Emitted when a running node of an agent's tree is aborted.
 pub const EVENT_ABORTED: &str = "behavior_tree.aborted";
 
 pub(super) struct Agent {
@@ -435,8 +437,11 @@ fn emit(
 pub struct AgentStatus {
     /// Authored entity id.
     pub entity: String,
+    /// Id of the `behavior_tree` graph asset.
     pub graph: String,
+    /// Whether the agent is enabled.
     pub enabled: bool,
+    /// Tree ticks so far.
     pub ticks: u64,
     /// Outcome of the most recent complete run of the tree.
     pub last_finished: Option<Status>,
@@ -452,6 +457,7 @@ pub struct BehaviorTreeStatus {
     /// Agents in the world, of which the first [`STATUS_MAX_AGENTS`] by authored id
     /// are listed.
     pub total: usize,
+    /// Listed agents, ordered by authored id.
     pub agents: Vec<AgentStatus>,
     /// Events dropped by the per-tick bounds, rate limits or a full event queue.
     pub dropped_events: u64,

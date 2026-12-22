@@ -208,7 +208,7 @@ The mixer renders each tap from a reflection-group delay line at its delay (exac
 - Throughput test: 2^20 rays × 32 specular bounces in a 10×6×8 m shoebox (12 triangles) gave **33.5 M hit segments in 1.94 ms** (submit + wait, best of 5), about 17 G segments/s for this trivial scene. Mean free path was 5.130 m against 4V/S = 5.106 m (0.5%). This upper bound does not predict real scenes.
 - DX12 adapter on the same GPU: `ray_query=false`, consistent with the FXC/SM 5.1 path above.
 
-**Conclusion:** the hardware ray-query tier is feasible and verified only for wgpu 30.0.1 + Vulkan + RTX 5080 on Windows. Linux Vulkan is expected to behave the same but is unverified. Metal is unverified. v1 enables the ray-query tier **only on Vulkan adapters**. Other backends use the compute tier and report the reason `ray query not validated on <backend>`. DX12 hardware ray tracing would require DXC (an external DLL or a new download), which the Cargo-only rule excludes.
+**Conclusion:** the hardware ray-query tier is feasible and verified only for wgpu 30.0.1 + Vulkan + RTX 5080 on Windows. Linux Vulkan is expected to behave the same but is unverified. Metal is unverified. v1 enables the ray-query tier **only on Vulkan adapters**. Other backends use the compute tier and report the reason `ray query not validated on <backend>`. DX12 hardware ray tracing would require DXC. Windows packages may ship it for the renderer ([decision](decisions/dx12-shader-compiler.md)), but the acoustics device keeps FXC and its ray-query tier stays Vulkan-only.
 
 ### 6.2 Tiers and fallback (explicit, no fake success)
 

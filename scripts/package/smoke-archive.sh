@@ -74,6 +74,7 @@ check_layout() {
   test -f "$package/generation.json"
   test -f "$package/PACKAGE.txt"
   test -d "$package/licenses"
+  check_dxc "$package"
 }
 
 run_runtime() {

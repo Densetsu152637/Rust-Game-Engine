@@ -5,8 +5,13 @@ use bevy_ecs::world::World;
 use engine_project::rendering3d::{FOG_FEATURE, Fog3D, SceneRenderFrame};
 use engine_project::world::water::WaterRenderSet;
 use engine_render_pipeline::ViewData;
-use engine_render_pipeline::fog::{FogControls, FogFrame, FogSettings, absolute_position};
+use engine_render_pipeline::fog::{
+    FogControls, FogFrame, FogSettings, FroxelSettings, absolute_position,
+};
 
+/// The fog of the authored settings. Every authored fog gets the default froxel
+/// grid, so lights with shadows cast them into the fog and lights other than
+/// the sun scatter; neither the grid nor the noise octaves are authored yet.
 fn settings(authored: &Fog3D) -> FogSettings {
     FogSettings {
         density: authored.density,
@@ -21,8 +26,10 @@ fn settings(authored: &Fog3D) -> FogSettings {
         noise_scale: authored.noise_scale,
         noise_distance: authored.noise_distance,
         noise_steps: authored.noise_steps,
+        noise_octaves: 1,
         noise_seed: authored.noise_seed,
         wind: authored.wind,
+        froxels: Some(FroxelSettings::default()),
     }
 }
 
@@ -139,6 +146,7 @@ mod tests {
         assert_eq!(frame.time, 12.5, "the frame's scene clock, not the wall");
         assert_eq!(frame.settings.density, 0.02);
         assert_eq!(frame.settings.wind, [1.0, 0.0, 2.0]);
+        assert_eq!(frame.settings.froxels, Some(FroxelSettings::default()));
         // A far origin keeps sub-metre precision an f32 sum would lose.
         prepare(
             &controls,

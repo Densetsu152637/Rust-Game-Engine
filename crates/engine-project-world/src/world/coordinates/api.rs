@@ -14,6 +14,12 @@ pub fn origin(world: &World) -> [f64; 3] {
 
 /// Absolute f64 position of `entity`: its exact `engine.AbsolutePosition` while the entity has
 /// not moved since that value was applied, otherwise `offset + world position`.
+///
+/// # Errors
+///
+/// `scene.transform.invalid` when the position has to come from the world transform and that
+/// does not resolve (missing `Transform` or parent, parent cycle, too deep, invalid or
+/// overflowing values).
 pub fn absolute_position(world: &World, entity: Entity) -> Result<[f64; 3]> {
     let origin = WorldOrigin {
         offset: service::current_origin(world),
@@ -45,6 +51,17 @@ fn moving_body(world: &World, entity: Entity) -> bool {
 /// with its velocities kept (`set_body_pose`); anything else gets its `Transform` written. A
 /// root entity also gets (or updates) `engine.AbsolutePosition`, so the f64 value survives
 /// later rebases exactly.
+///
+/// # Errors
+///
+/// `world.absolute_position.invalid` when `position` is not finite or beyond 1e12 m, or `entity`
+/// has no `Transform`; the physics errors of reading or teleporting a moving body; and
+/// `scene.transform.invalid` when a child cannot be placed under its parent.
+///
+/// # Panics
+///
+/// Only if the `Transform` checked at the start were gone when a root is written.
+#[allow(clippy::expect_used)] // Invariant: `Transform` is checked at the start.
 pub fn set_absolute_position(world: &mut World, entity: Entity, position: [f64; 3]) -> Result<()> {
     let candidate = AbsolutePosition::new(position);
     candidate.check()?;
@@ -93,6 +110,19 @@ pub fn set_absolute_position(world: &mut World, entity: Entity, position: [f64; 
 /// used as given; snap it to a power-of-two grid to keep repeated shifts exact. Fails without
 /// changing anything when the offset is out of range (|v| > 1e12 m) or ragdoll/deformable
 /// physics exists (see `docs/world-coordinates.md#limits`).
+///
+/// # Errors
+///
+/// `world.origin.invalid` when `new_offset` is not finite or beyond 1e12 m, or a root with an
+/// exact `engine.AbsolutePosition` would leave the finite `f32` range (roots moved before it
+/// stay moved). `world.origin.unsupported` for ragdoll or deformable physics.
+/// `scene.transform.invalid` when world transforms cannot be refreshed after the move; the
+/// origin has moved by then.
+///
+/// # Panics
+///
+/// When the [`WorldOrigin`] resource is missing (see [`install`](super::install)) and
+/// `new_offset` differs from the current origin.
 pub fn rebase_now(world: &mut World, new_offset: [f64; 3]) -> Result<ShiftReport> {
     if new_offset
         .iter()

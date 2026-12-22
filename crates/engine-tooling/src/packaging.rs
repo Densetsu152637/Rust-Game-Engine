@@ -18,10 +18,14 @@
 //! Steam backend also gets Valve's `steam_api` library beside the runtime
 //! ([`steam::SteamLibrary`]); [`PackageFormat::SteamDepot`] arranges the package as
 //! a SteamPipe depot ([`steam`]).
+//!
+//! A Windows package also gets Microsoft's shader compiler beside the runtime when its
+//! release archive is given ([`dxc::DxcLibrary`]).
 
 pub mod appimage;
 pub mod archive;
 mod depot;
+pub mod dxc;
 pub mod macos;
 mod staging;
 pub mod steam;
@@ -96,16 +100,27 @@ impl PackageFormat {
     }
 }
 
+/// Prebuilt libraries to place beside the runtime; the default places none.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Libraries<'a> {
+    /// Valve's `steam_api`, for a Steam-variant package.
+    pub steam: Option<&'a steam::SteamLibrary>,
+    /// Microsoft's DXC, for a Windows package.
+    pub dxc: Option<&'a dxc::DxcLibrary>,
+}
+
 /// Package the already compiled native game in `format` at `destination`.
 /// Launchers require neither Cargo nor source checkout paths. Gameplay sources
 /// remain because authored script assets are stable content references, while
 /// native execution uses the copied binary. For a Steam-variant package the
 /// `steam_api` library is located from the process environment first
-/// ([`steam::library_for_package`]).
+/// ([`steam::library_for_package`]), and for a Windows package DXC
+/// ([`dxc::DxcLibrary::from_process`]).
 ///
 /// # Errors
 ///
-/// Returns the failures of [`steam::library_for_package`] and [`package_with_library`].
+/// Returns the failures of [`steam::library_for_package`],
+/// [`dxc::DxcLibrary::from_process`] and [`package_with_libraries`].
 pub fn package(
     project: &Project,
     artifact: &BuildArtifact,
@@ -113,18 +128,22 @@ pub fn package(
     engine_root: &Path,
     format: PackageFormat,
 ) -> Result<PathBuf> {
-    let library = steam::library_for_package(project)?;
-    package_with_library(
+    let steam = steam::library_for_package(project)?;
+    let dxc = dxc::DxcLibrary::from_process()?;
+    package_with_libraries(
         project,
         artifact,
         destination,
         engine_root,
         format,
-        library.as_ref(),
+        Libraries {
+            steam: steam.as_ref(),
+            dxc: dxc.as_ref(),
+        },
     )
 }
 
-/// As [`package`] with the Steam library already resolved (`None` stages none).
+/// As [`package`] with the prebuilt libraries already resolved.
 /// [`PackageFormat::App`] and [`PackageFormat::SteamDepot`] are refused
 /// (`package.format.app`, `package.format.steam_depot`): they need
 /// [`package_app`] and [`package_steam_depot`].
@@ -136,13 +155,13 @@ pub fn package(
 /// a tool failure, `package.platform.unsupported`, a `tooling.destination.*` diagnostic
 /// for an unusable destination, `package.runtime.missing`, `package.license.missing`,
 /// or a staging, archive or I/O failure.
-pub fn package_with_library(
+pub fn package_with_libraries(
     project: &Project,
     artifact: &BuildArtifact,
     destination: &Path,
     engine_root: &Path,
     format: PackageFormat,
-    library: Option<&steam::SteamLibrary>,
+    libraries: Libraries<'_>,
 ) -> Result<PathBuf> {
     if format == PackageFormat::App {
         return Err(Error::new(
@@ -165,7 +184,7 @@ pub fn package_with_library(
             destination,
             engine_root,
             &tooling,
-            library,
+            libraries.steam,
         );
     }
     let package_host = engine_platform::PackageHost::current()
@@ -177,7 +196,7 @@ pub fn package_with_library(
         package_host: &package_host,
         engine_license: &engine_license,
         format,
-        steam_library: library,
+        libraries,
     };
     match format {
         PackageFormat::Dir => export_new_directory(destination, |staging| stage(&inputs, staging))
@@ -418,7 +437,10 @@ pub fn stage_bundle_with_library(
         package_host: &package_host,
         engine_license: &engine_license,
         format: PackageFormat::App,
-        steam_library: library,
+        libraries: Libraries {
+            steam: library,
+            dxc: None,
+        },
     };
     stage(&inputs, bundle)?;
     macos::write_bundle_files(bundle, &project.name, &bundle_id)?;
@@ -474,7 +496,10 @@ pub fn package_appimage_with_library(
         package_host: &package_host,
         engine_license: &engine_license,
         format: PackageFormat::AppImage,
-        steam_library: library,
+        libraries: Libraries {
+            steam: library,
+            dxc: None,
+        },
     };
     appimage::export_new_appimage(destination, &project.name, tooling, |appdir| {
         stage(&inputs, appdir)
@@ -571,7 +596,10 @@ pub fn stage_appdir_with_library(
         package_host: &package_host,
         engine_license: &engine_license,
         format: PackageFormat::AppImage,
-        steam_library: library,
+        libraries: Libraries {
+            steam: library,
+            dxc: None,
+        },
     };
     stage(&inputs, appdir)?;
     appimage::write_appdir_files(appdir, &project.name)

@@ -31,6 +31,12 @@ fn unknown_cell(key: [i32; 3], layer: &str) -> Error {
 /// `component_get` and persists in snapshots. Content of a disabled layer unloads on the next
 /// tick; enabling streams it back in under the normal budgets. Unknown layer names are
 /// accepted (no cell may use them yet).
+///
+/// # Errors
+///
+/// `streaming.partition.unknown` when no entity `partition` has a `WorldPartition`;
+/// `streaming.layer.invalid` for a layer name that is empty, over 64 bytes or has control
+/// characters, or for a 65th layer.
 pub fn set_layer_enabled(
     world: &mut World,
     partition: &str,
@@ -55,6 +61,10 @@ pub fn set_layer_enabled(
 }
 
 /// Whether `layer` is enabled for `partition`.
+///
+/// # Errors
+///
+/// `streaming.partition.unknown` when no entity `partition` has a `WorldPartition`.
 pub fn layer_enabled(world: &mut World, partition: &str, layer: &str) -> Result<bool> {
     let entity = find_partition(world, partition)?;
     world
@@ -70,11 +80,31 @@ fn find_partition(world: &mut World, partition: &str) -> Result<Entity> {
 /// Keeps a cell loaded regardless of sources until [`release_cell`]: it is requested like a
 /// source-driven cell (normal budgets and order, highest priority) and never evicted. The
 /// cell's layer must also be enabled. `layer` is `""` for the default layer.
+///
+/// # Errors
+///
+/// `streaming.partition.unknown` when `partition` is not an open partition;
+/// `streaming.cell.unknown` when its manifest has no such cell.
+///
+/// # Panics
+///
+/// When [`install`](super::install) did not run on `world`, or a partition is opened or torn
+/// down without the project, entity lookup and runtime log resources of a runtime.
 pub fn request_cell(world: &mut World, partition: &str, key: [i32; 3], layer: &str) -> Result<()> {
     pin(world, partition, key, layer, true)
 }
 
 /// Undoes [`request_cell`] / [`force_load_cell`]; the cell then follows the sources again.
+///
+/// # Errors
+///
+/// `streaming.partition.unknown` when `partition` is not an open partition;
+/// `streaming.cell.unknown` when its manifest has no such cell.
+///
+/// # Panics
+///
+/// When [`install`](super::install) did not run on `world`, or a partition is opened or torn
+/// down without the project, entity lookup and runtime log resources of a runtime.
 pub fn release_cell(world: &mut World, partition: &str, key: [i32; 3], layer: &str) -> Result<()> {
     pin(world, partition, key, layer, false)
 }
@@ -95,6 +125,18 @@ fn pin(world: &mut World, partition: &str, key: [i32; 3], layer: &str, pinned: b
 /// Loads a cell immediately (reading its file on the calling thread, ignoring the per-tick and
 /// in-flight budgets) and pins it. The cell's `streaming.cell_loaded` event is delivered on the
 /// next event dispatch. Fails if the layer is disabled or the cell cannot be read.
+///
+/// # Errors
+///
+/// `streaming.partition.unknown` when `partition` is not an open partition;
+/// `streaming.cell.unknown` when its manifest has no such cell. `streaming.layer.disabled` for a
+/// disabled layer, `streaming.cell.state` when the cell is not in a loadable state (for example
+/// unloading), and `streaming.cell.load` when reading or applying it fails.
+///
+/// # Panics
+///
+/// When [`install`](super::install) did not run on `world`, or the project, entity lookup and
+/// runtime log resources of a runtime are missing.
 pub fn force_load_cell(
     world: &mut World,
     partition: &str,

@@ -137,6 +137,7 @@ pub(super) fn apply_buoyancy(world: &mut World, dt: f32) -> Result<()> {
 
 /// The buoyancy impulse of one body, or the note saying why it does not float. `previous` is its
 /// position at the previous tick's buoyancy pass (before that tick's physics step).
+#[allow(clippy::expect_used)] // Invariant: callers pass entities listed with `engine.Buoyancy`.
 fn float_body(
     world: &World,
     entity: Entity,

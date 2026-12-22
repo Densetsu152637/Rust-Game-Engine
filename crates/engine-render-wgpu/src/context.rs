@@ -1,9 +1,10 @@
 //! The shared native GPU context and the options that create it.
 
 use crate::backends::WgpuBackends;
+use crate::dx12_compiler::{self, Dx12ShaderCompiler, FxcReason};
 use crate::error::GpuError;
 use crate::requirements::{ComposedDevice, DeviceFeatureReport, GpuRequirements};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Once};
 
 /// How a backend finds its adapter and device.
 #[derive(Clone, Debug)]
@@ -60,6 +61,7 @@ pub struct GpuContext {
     errors: Arc<Mutex<Vec<GpuFailure>>>,
     features: Arc<DeviceFeatureReport>,
     lost_listeners: Arc<Mutex<Vec<LostListener>>>,
+    dx12_compiler: Option<Dx12ShaderCompiler>,
 }
 
 /// Called with the loss message when the device is lost.
@@ -73,13 +75,81 @@ impl GpuContext {
 
     /// Instance restricted to `backends`. A [`WgpuBackends::Primary`] request
     /// (the default) still honours wgpu's own `WGPU_BACKEND` override.
+    ///
+    /// DX12 compiles shaders with FXC, which every machine has but which is slow: the
+    /// built-in pipelines can take more than half a minute. [`Self::open_with`] uses
+    /// DXC when it is shipped with the program.
     pub fn instance_with(backends: WgpuBackends) -> wgpu::Instance {
-        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-        descriptor.backends = backends.to_wgpu();
-        if backends == WgpuBackends::Primary {
-            descriptor.backends = descriptor.backends.with_env();
+        new_instance(
+            effective_backends(backends),
+            &Dx12ShaderCompiler::Fxc(FxcReason::NotShipped),
+        )
+    }
+
+    /// Open a device with the best DX12 shader compiler of this machine. `open` makes
+    /// the surface (if any), the adapter and the device from the instance it is given
+    /// and may return more with them; it must not configure the surface.
+    ///
+    /// Without DX12 among the backends, or without [`crate::DXC_FILE`] beside the
+    /// running executable, `open` runs once. With the library, `open` first gets an
+    /// instance that uses DXC. When that fails, or when DXC hides an adapter that wgpu
+    /// could have chosen with FXC, everything `open` returned is dropped and it runs
+    /// again on an instance that uses FXC. So the adapter is the one FXC gives, and a
+    /// library that cannot be used never stops a machine from starting.
+    ///
+    /// [`Self::dx12_compiler`] tells the result, which is also logged the first time a
+    /// process opens a DX12 device.
+    ///
+    /// # Errors
+    /// The error of the last call of `open`.
+    pub async fn open_with<T, E>(
+        options: &WgpuOptions,
+        open: impl AsyncFn(wgpu::Instance) -> Result<(Self, T), E>,
+    ) -> Result<(Self, T), E> {
+        let backends = effective_backends(options.backends);
+        let first = if backends.contains(wgpu::Backends::DX12) {
+            Dx12ShaderCompiler::for_process()
+        } else {
+            Dx12ShaderCompiler::Fxc(FxcReason::NotShipped)
+        };
+        let ((gpu, rest), compiler) = dx12_compiler::try_compilers(
+            first,
+            async |compiler: &Dx12ShaderCompiler| open(new_instance(backends, compiler)).await,
+            async |opened: &(Self, T)| opened.0.keeps_dxc(options.power_preference).await,
+        )
+        .await?;
+        Ok((gpu.opened_with(compiler), rest))
+    }
+
+    /// Whether this device, opened with DXC, is on the adapter that FXC would give.
+    async fn keeps_dxc(&self, preference: wgpu::PowerPreference) -> bool {
+        let chosen = (&self.adapter.get_info()).into();
+        if dx12_compiler::is_final(chosen, preference) {
+            return true;
         }
-        wgpu::Instance::new(descriptor)
+        let fxc = new_instance(
+            wgpu::Backends::DX12,
+            &Dx12ShaderCompiler::Fxc(FxcReason::NotShipped),
+        );
+        let fxc = dx12_adapters(&fxc).await;
+        let dxc = dx12_adapters(&self.instance).await;
+        !dx12_compiler::dxc_changes_choice(chosen, &fxc, &dxc, preference)
+    }
+
+    /// Record and log `compiler` when the device runs on DX12.
+    fn opened_with(mut self, compiler: Dx12ShaderCompiler) -> Self {
+        static LOGGED: Once = Once::new();
+        if self.adapter.get_info().backend == wgpu::Backend::Dx12 {
+            LOGGED.call_once(|| tracing::info!(%compiler, "DX12 shader compiler"));
+            self.dx12_compiler = Some(compiler);
+        }
+        self
+    }
+
+    /// The compiler of a DX12 device opened by [`Self::open_with`]; `None` on another
+    /// graphics API and for a device made in another way.
+    pub fn dx12_compiler(&self) -> Option<&Dx12ShaderCompiler> {
+        self.dx12_compiler.as_ref()
     }
 
     /// A device with default options, compatible with `surface` if given.
@@ -267,6 +337,7 @@ impl GpuContext {
             errors,
             features,
             lost_listeners,
+            dx12_compiler: None,
         }
     }
 
@@ -285,19 +356,24 @@ impl GpuContext {
     /// # Errors
     /// See [`Self::request_with_options`].
     pub async fn headless() -> Result<Self, GpuError> {
-        Self::request(Self::instance(), None).await
+        Self::open_headless(&WgpuOptions::default()).await
     }
 
-    /// Blocking [`Self::request_with_options`] without a surface.
+    /// Blocking [`Self::request_with_options`] without a surface, on an instance from
+    /// [`Self::open_with`].
     ///
     /// # Errors
     /// See [`Self::request_with_options`].
     pub fn headless_with_options(options: &WgpuOptions) -> Result<Self, GpuError> {
-        pollster::block_on(Self::request_with_options(
-            Self::instance_with(options.backends),
-            None,
-            options,
-        ))
+        pollster::block_on(Self::open_headless(options))
+    }
+
+    async fn open_headless(options: &WgpuOptions) -> Result<Self, GpuError> {
+        let open = async |instance: wgpu::Instance| -> Result<_, GpuError> {
+            let gpu = Self::request_with_options(instance, None, options).await?;
+            Ok((gpu, ()))
+        };
+        Self::open_with(options, open).await.map(|(gpu, ())| gpu)
     }
 
     /// Run `body` inside a validation error scope. A validation error raised
@@ -374,4 +450,32 @@ impl GpuContext {
             .map_err(GpuError::Wait)?;
         self.check_errors()
     }
+}
+
+/// The wgpu backends of `backends`, with wgpu's own `WGPU_BACKEND` override for the
+/// default selection.
+fn effective_backends(backends: WgpuBackends) -> wgpu::Backends {
+    let selected = backends.to_wgpu();
+    if backends == WgpuBackends::Primary {
+        selected.with_env()
+    } else {
+        selected
+    }
+}
+
+fn new_instance(backends: wgpu::Backends, compiler: &Dx12ShaderCompiler) -> wgpu::Instance {
+    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+    descriptor.backends = backends;
+    descriptor.backend_options.dx12.shader_compiler = compiler.to_wgpu();
+    wgpu::Instance::new(descriptor)
+}
+
+/// The DX12 adapters `instance` lists; empty when its DX12 backend did not start.
+async fn dx12_adapters(instance: &wgpu::Instance) -> Vec<wgpu::AdapterInfo> {
+    instance
+        .enumerate_adapters(wgpu::Backends::DX12)
+        .await
+        .iter()
+        .map(wgpu::Adapter::get_info)
+        .collect()
 }

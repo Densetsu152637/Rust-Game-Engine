@@ -77,6 +77,14 @@ fn sync_one(world: &mut World, entity: Entity, claimed: &mut BTreeSet<String>) -
 /// `world::pre_simulation` so edits made by scripts this tick reach physics in the same step.
 /// A terrain that cannot be served (capacity, bad asset, no authored id) is skipped and
 /// reported by [`failure`](super::failure); it never fails the tick.
+///
+/// # Errors
+///
+/// Never fails at present.
+///
+/// # Panics
+///
+/// When other code despawned a generated collider entity that this call updates.
 pub fn sync_terrains(world: &mut World) -> Result<()> {
     if !world.contains_resource::<Terrains>() {
         return Ok(());

@@ -48,6 +48,7 @@ tar -xzf dist/mygame.tar.gz -C /opt
 my-package/
   runtime[.exe]           compiled engine + game executable
   game/                   project content copied from the project root (project.json at top)
+  dxcompiler.dll          DX12 shader compiler (Windows, see below)
   licenses/               engine-LICENSE, runtime-Cargo.lock, per-dependency notices,
                           dependencies.json inventory
   generation.json         generation number, fingerprint and build metadata
@@ -79,7 +80,9 @@ With an archive format the same tree sits inside the archive's top-level folder.
   and preserves the runtime's exit status.
 - **Shaders.** Shaders are WGSL assets validated during `project shaders` and
   compiled by the GPU driver at run time; there are no precompiled shader binaries to
-  package. Built-in engine shaders are compiled into the executable.
+  package. Built-in engine shaders are compiled into the executable. A Windows package
+  can carry the compiler that DX12 needs; see
+  [DX12 shader compiler](#dx12-shader-compiler).
 - **Licenses.** The engine `LICENSE` must exist in the engine checkout or packaging
   fails. The resolved `Cargo.lock` of the generation is included, and for every
   dependency in the build's Cargo metadata the license and notice files found at its
@@ -110,6 +113,38 @@ With an archive format the same tree sits inside the archive's top-level folder.
   symlinks are not followed and cause the export to fail. The export boundary is for
   trusted host directories, not a sandbox against another process racing file system
   entries.
+
+## DX12 shader compiler
+
+On DX12 the runtime compiles its shaders with `dxcompiler.dll` (Microsoft's DXC) when the
+file is beside the executable. Without it, it uses the FXC of Windows, and the first
+window can take more than half a minute. Cargo cannot supply the file, so packaging on
+Windows takes it from Microsoft's release archive
+([decision](decisions/dx12-shader-compiler.md)):
+
+```text
+export ENGINE_DXC_ARCHIVE=$(bash scripts/package/fetch-dxc.sh <dir>)
+engine project package game/project.json dist/mygame.zip --format zip
+```
+
+`ENGINE_DXC_ARCHIVE` names the archive. `engine` never downloads it.
+
+- **Set:** `dir`, `zip`, `tar.gz` and `steam-depot` packages made on Windows get
+  `dxcompiler.dll` for the host architecture (x86_64 or aarch64) next to `runtime.exe`,
+  and `licenses/DirectXShaderCompiler/` with every licence and notice file of the archive
+  plus `SOURCE.txt` (release, address, checksum). The result JSON has a `dxc` object.
+  `dxil.dll` is not packaged.
+- **Set to a wrong file:** packaging stops before the game is compiled. The archive must
+  be release v1.10.2611, `dxc_2026_11_26.zip`, with SHA-256
+  `c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113`; any other content is
+  `tooling.dxc.checksum_mismatch`. `tooling.dxc.archive_invalid` is a file that cannot be
+  read or lacks the library or its licence, and `tooling.dxc.platform_unsupported` an
+  architecture without a library.
+- **Unset:** the package is complete but has no DXC. `engine` logs a warning.
+
+The variable has no effect on Linux and macOS. The release workflow sets it in both
+Windows jobs. The licence obligation applies to whoever distributes the package: keep
+`licenses/DirectXShaderCompiler/` with the library.
 
 ## AppImage
 
@@ -394,7 +429,8 @@ even when an earlier one failed, and the script fails if any did.
 - Archives (zip, tar.gz): extracted into a fresh directory (Windows zips use
   `Expand-Archive` with errors made fatal, Linux zips `unzip`, tar.gz `tar`); exactly one top-level folder; `runtime[.exe]`,
   `run.sh`/`run.cmd`, `game/project.json`, `generation.json`, `PACKAGE.txt` and
-  `licenses/` present; on Linux `runtime` and `run.sh` are executable; the runtime, started
+  `licenses/` present; on Windows, when `ENGINE_DXC_ARCHIVE` is set, `dxcompiler.dll` and
+  its licence (the depot check does the same); on Linux `runtime` and `run.sh` are executable; the runtime, started
   with no project argument from an unrelated directory, and the launcher both exit 0 with
   `--headless --ticks 3`.
 - AppImage: no `.zsync` file next to it; `--appimage-extract-and-run --headless --ticks 3`

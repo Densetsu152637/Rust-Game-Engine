@@ -26,7 +26,7 @@ report. `reason` is at most 512 bytes, cut on a char boundary. `cause` is one of
 | --- | --- |
 | `no_adapter` | "Microsoft Basic Render Driver is a software adapter; hardware ray tracing needs a GPU" |
 | `missing_adapter_feature` | "Vulkan adapter X does not expose EXPERIMENTAL_RAY_QUERY (needs VK_KHR_ray_query and VK_KHR_acceleration_structure)" |
-| `unsupported_backend` | "DX12 adapter NVIDIA GeForce RTX 5080 does not expose EXPERIMENTAL_RAY_QUERY: wgpu needs DXC (shader model 6.5) for DX12 ray query and this Cargo-only build uses FXC; ray query is validated on Vulkan only" (Metal or other backends that do expose the feature: "ray query not validated on Metal ...") |
+| `unsupported_backend` | "DX12 adapter NVIDIA GeForce RTX 5080 does not expose EXPERIMENTAL_RAY_QUERY: wgpu needs DXC and shader model 6.5 for DX12 ray query; ray query is validated on Vulkan only" (backends other than Vulkan that do expose the feature, such as Metal, or DX12 in a package with DXC: "ray query not validated on Metal ...") |
 | `device_request_failed` | "device creation with EXPERIMENTAL_RAY_QUERY failed: ..." |
 | `device_missing_feature` | "the device was created without EXPERIMENTAL_RAY_QUERY; merge RtFeatureRequest::for_adapter into the device descriptor" (or missing acceleration-structure limits) |
 | `self_test_failed` | "self-test step 'closest hit' failed: self-test ray 41 (origin [...], dir [...], mask 0xff, t in [0, 100]): front_face = false, expected true" - the first mismatch with measured and expected numbers |
@@ -657,7 +657,7 @@ enabled effect as `fallback` ("no frame has been rendered").
 
 ## Limits and deferred work
 
-- Hardware tier on Vulkan only; DX12 needs DXC (not in a Cargo-only build), Metal and Linux
+- Hardware tier on Vulkan only; DX12 (also with DXC), Metal and Linux
   Vulkan are untested and report their reason.
 - Opaque triangles only (no alpha-tested any-hit, no AABBs), no hit vertex return, no
   ray-tracing pipelines, no TLAS refit or BLAS compaction (wgpu 30).

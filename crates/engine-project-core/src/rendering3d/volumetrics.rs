@@ -93,7 +93,7 @@ pub struct Fog3D {
     pub albedo: [f32; 3],
     /// Cornette-Shanks asymmetry in `-0.99..=0.99`; positive scatters forward.
     pub anisotropy: f32,
-    /// Multiplier on the in-scatter of the sun.
+    /// Multiplier on the in-scatter of the directional lights.
     pub sun_intensity: f32,
     /// Multiplier on the in-scatter of the view's ambient radiance.
     pub ambient_intensity: f32,

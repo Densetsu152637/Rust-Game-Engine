@@ -33,20 +33,45 @@ pub use service::{
 };
 
 /// Registers the typed ECS adapters for `engine.WaterBody` and `engine.Buoyancy`.
+///
+/// # Errors
+///
+/// `component.schema.invalid` when the app has no project, a component is undeclared or has
+/// another version or storage mode in the project, or an adapter for it is already registered.
 pub fn register_components(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<WaterBodyComponent>(app, WATER_BODY, 1)?;
     crate::register_component::<BuoyancyComponent>(app, BUOYANCY, 1)
 }
 /// Installs the water service, clock and an empty render set.
+///
+/// # Errors
+///
+/// Never fails; the `Result` matches the other world services.
 pub fn install(world: &mut World) -> Result<()> {
     service::install(world);
     Ok(())
 }
 /// Advances the water clock, rebuilds changed bodies and applies buoyancy before physics.
+///
+/// # Errors
+///
+/// Never fails at present: see [`step_water`].
+///
+/// # Panics
+///
+/// The panics of [`step_water`].
 pub fn pre_simulation(world: &mut World, dt: f32) -> Result<()> {
     step_water(world, dt)
 }
 /// Rebuilds CPU surface meshes, publishes GPU-path bodies and the camera's underwater state.
+///
+/// # Errors
+///
+/// Never fails at present: see [`update_water_render`].
+///
+/// # Panics
+///
+/// The panics of [`update_water_render`].
 pub fn post_transforms(world: &mut World, _dt: f32) -> Result<()> {
     update_water_render(world)
 }

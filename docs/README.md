@@ -12,6 +12,8 @@
   is layered into core, area and top crates, with compile-time and import measurements.
 - [Render pipelining decision](decisions/render-pipelining.md): how presentation can overlap
   the next redraw's ticks (off by default), and the measured timings.
+- [DX12 shader compiler decision](decisions/dx12-shader-compiler.md): why Windows packages
+  carry Microsoft's `dxcompiler.dll`, how it is chosen and its licences.
 - [Scripting](scripting.md): native Rust game crates (trusted), the shared script
   core (typed host functions, capabilities, budgets, staged commits), Rhai text
   scripts (`engine.TextScript`, limits, traps, what is not isolated) and how
@@ -80,7 +82,7 @@
   planet, sun disk, aerial perspective and reddened sunlight (`Camera3D.atmosphere`),
   model, lookup tables, placement and limits.
 - [Fog](rendering-fog.md): height fog with wind-advected 3D noise on opaque geometry and sky
-  (`Camera3D.fog`), analytic optical depth, sun and ambient in-scatter, placement after
+  (`Camera3D.fog`), analytic optical depth, in-scatter of the lights and the ambient, placement after
   aerial perspective, sky and underwater behaviour, scene-clock wind and limits.
 - [Clouds](rendering-clouds.md): ray-marched volumetric cloud layer over sky and geometry
   (`Camera3D.clouds`), coverage-remapped fractal noise, light-march self-shadowing, dual-lobe

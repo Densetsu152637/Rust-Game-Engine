@@ -19,20 +19,41 @@ pub use service::{
 };
 
 /// Registers the typed ECS adapter for `engine.Tilemap`.
+///
+/// # Errors
+///
+/// `component.schema.invalid` when the app has no project, a component is undeclared or has
+/// another version or storage mode in the project, or an adapter for it is already registered.
 pub fn register_components(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<TilemapComponent>(app, "engine.Tilemap", 1)
 }
 /// Installs the runtime tilemap service.
+///
+/// # Errors
+///
+/// Never fails; the `Result` matches the other world services.
 pub fn install(world: &mut World) -> Result<()> {
     service::install(world);
     Ok(())
 }
 /// Builds render chunks and colliders before the simulation step so scripts' edits of this
 /// tick are visible to physics and to the next render extraction.
+///
+/// # Errors
+///
+/// Never fails at present: see [`sync_tilemaps`].
+///
+/// # Panics
+///
+/// The panics of [`sync_tilemaps`].
 pub fn pre_simulation(world: &mut World, _dt: f32) -> Result<()> {
     sync_tilemaps(world)
 }
 /// Nothing to do after transforms: generated entities are children of the tilemap entity.
+///
+/// # Errors
+///
+/// Never fails; the `Result` matches the other world services.
 pub fn post_transforms(_world: &mut World, _dt: f32) -> Result<()> {
     Ok(())
 }

@@ -27,6 +27,12 @@ fn project(world: &World) -> Option<Arc<Project>> {
 
 /// Brings the service in line with the world; called at runtime start and after scene
 /// transitions.
+///
+/// # Errors
+/// The progression errors of [`progression::prepare`],
+/// `gameplay.definitions.mixed` when ability systems name different assets, the errors of
+/// loading that asset, and `gameplay.component.invalid` for a component the system
+/// refuses. A world without a project is `Ok`.
 pub fn prepare(world: &mut World) -> Result<()> {
     let Some(project) = project(world) else {
         return Ok(());
@@ -37,6 +43,12 @@ pub fn prepare(world: &mut World) -> Result<()> {
 
 /// Syncs components, then advances effects and ability instances by `dt`. Runs once per
 /// tick before behavior trees.
+///
+/// # Errors
+/// The progression errors of [`progression::step`],
+/// `gameplay.definitions.mixed` when ability systems name different assets, the errors of
+/// loading that asset, and `gameplay.component.invalid` for a component the system
+/// refuses. A world without a project is `Ok`.
 pub fn step(world: &mut World, dt: f32) -> Result<()> {
     let Some(project) = project(world) else {
         return Ok(());

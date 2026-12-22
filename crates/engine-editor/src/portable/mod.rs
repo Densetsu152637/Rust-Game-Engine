@@ -15,16 +15,27 @@ pub fn run(manifest: &Path, host: Box<dyn PlayHost>) -> Result<()> {
 
 /// Runs the editor window with the application `create` builds once the window exists.
 fn run_window<A: eframe::App + 'static>(create: impl FnOnce() -> A + 'static) -> Result<()> {
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]),
-        ..Default::default()
-    };
     eframe::run_native(
         "Rust Game Engine",
-        options,
+        window_options(),
         Box::new(move |_| Ok(Box::new(create()))),
     )
     .map_err(|error| EditorError::Window(error.to_string()).into())
+}
+
+/// Options of the editor window. egui makes its own wgpu instance from them, and wgpu's
+/// default DX12 compiler would load `dxcompiler.dll` from the working directory or `PATH`,
+/// so FXC is named. egui's own shader is small, so the slow compiler does not matter here.
+fn window_options() -> eframe::NativeOptions {
+    let mut options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]),
+        ..Default::default()
+    };
+    if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
+        setup.instance_descriptor.backend_options.dx12.shader_compiler =
+            eframe::wgpu::Dx12Compiler::Fxc;
+    }
+    options
 }
 
 mod gizmo;

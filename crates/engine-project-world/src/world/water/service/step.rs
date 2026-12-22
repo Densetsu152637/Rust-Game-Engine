@@ -129,6 +129,7 @@ fn advance(body: &mut Body, clock: &WaterClock) -> Result<()> {
 }
 
 /// Builds or refreshes one water body for this tick.
+#[allow(clippy::expect_used)] // Invariant: the owner list holds water bodies; the body is built above.
 fn update_body(world: &mut World, clock: &WaterClock, id: String, entity: Entity) -> Result<()> {
     let component = world
         .get::<WaterBodyComponent>(entity)
@@ -163,6 +164,16 @@ fn update_body(world: &mut World, clock: &WaterClock, id: String, entity: Entity
 
 /// Advances the clock, rebuilds changed water bodies, refreshes the shoreline ground and
 /// applies buoyancy impulses. Runs from `world::pre_simulation`, before the physics step.
+///
+/// # Errors
+///
+/// Never fails at present: a body that cannot be updated or floated is skipped and reported by
+/// [`failure`](super::failure) or in its buoyancy notes.
+///
+/// # Panics
+///
+/// When [`Waters`](super::Waters) is present without the [`WaterClock`](super::WaterClock) that
+/// [`install`](crate::world::water::install) inserts.
 pub fn step_water(world: &mut World, dt: f32) -> Result<()> {
     if !world.contains_resource::<Waters>() {
         return Ok(());

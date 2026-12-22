@@ -168,7 +168,8 @@ fn output_schema() -> Value {
             "adapter",
             json!({"type": "object", "properties": {
             "name": {"type": "string"}, "backend": {"type": "string"},
-            "device_type": {"type": "string"}}}),
+            "device_type": {"type": "string"},
+            "dx12_shader_compiler": {"type": ["string", "null"]}}}),
         ),
         (
             "upscaler",

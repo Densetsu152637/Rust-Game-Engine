@@ -13,6 +13,13 @@ use std::sync::Arc;
 
 /// Paints into the live instances of `entity` (stroke centre and radius in world units).
 /// Edits last until the foliage regenerates; [`export_asset`] serializes them.
+///
+/// # Errors
+///
+/// `foliage.component.missing` without an `engine.Foliage`; the component's validation errors
+/// (`foliage.component.invalid` or a type error); `scene.transform.invalid` for an unresolvable
+/// transform; `foliage.ground.*` when the ground cannot be resolved; `foliage.state.missing`
+/// when the entity could not be synced; and the errors of the paint operation.
 pub fn paint(
     world: &mut World,
     entity: Entity,
@@ -70,6 +77,15 @@ pub fn paint(
 }
 
 /// The live instances (loading or generating them first if the foliage has not been synced).
+///
+/// # Errors
+///
+/// `foliage.state.missing` when the entity has no foliage state after syncing (no
+/// `engine.Foliage`, over the capacity or without a registered authored id).
+///
+/// # Panics
+///
+/// When [`install`](crate::world::foliage::install) did not run on `world`.
 pub fn field(world: &mut World, entity: Entity) -> Result<Arc<FoliageField>> {
     if !world
         .get_resource::<Foliages>()
@@ -97,6 +113,15 @@ pub fn types(world: &World, entity: Entity) -> Option<Vec<FoliageType>> {
 
 /// The live instances as `.foliage` file bytes (write them to the asset to keep edits).
 /// Positions are written in absolute coordinates (`WorldOrigin.offset + local`).
+///
+/// # Errors
+///
+/// As [`field`], and the errors of encoding the `.foliage` file or of building its
+/// absolute-space copy.
+///
+/// # Panics
+///
+/// As [`field`].
 pub fn export_asset(world: &mut World, entity: Entity) -> Result<Vec<u8>> {
     let field = field(world, entity)?;
     let types = types(world, entity).unwrap_or_default();

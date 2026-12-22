@@ -94,6 +94,10 @@ Each entry of `frames` is one presented frame, in nanoseconds:
 | `frame_ns` | Time since the previous frame's `present_scene` returned |
 | `input_to_present_ns` | From the first key or mouse press this frame is the first to show, as delivered by the event loop, until `present_scene` returned. Time the press waited in the operating system's queue, and the time to reach the display, are not included |
 
+`context` says what was measured: the adapter, driver, graphics API, present mode and window
+size. On DX12 `context.dx12_shader_compiler` names the shader compiler and, for FXC, the reason
+([decision](decisions/dx12-shader-compiler.md)); on other APIs it is null.
+
 With a render thread (`pipelined` is true in the report) the phases of one frame overlap those of
 its neighbours: `present_cpu_ns` and `acquire_wait_ns` of frame K run beside the first tick of
 frame K+1, so the phases of a frame no longer add up to `frame_ns`. `simulation_ns` then leaves out

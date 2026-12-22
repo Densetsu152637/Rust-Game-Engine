@@ -36,6 +36,10 @@ pub use runtime::{
 };
 
 /// Registers the component adapters and the runtime service.
+///
+/// # Errors
+/// `component.schema.invalid` when a component adapter cannot be registered (no project,
+/// undeclared component, version mismatch or already registered).
 pub fn register(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<PerceptionSensor>(app, PERCEPTION_SENSOR, 1)?;
     crate::register_component::<PerceptionStimulus>(app, PERCEPTION_STIMULUS, 1)?;
@@ -50,7 +54,8 @@ pub fn register(app: &mut EngineApp) -> Result<()> {
 /// the seam for occlusion-aware hearing (for example from acoustics analysis).
 ///
 /// # Errors
-/// A second registration, or an `app` that is not a project runtime.
+/// `perception.hearing.duplicate` for a second registration and `perception.unavailable`
+/// for an `app` that is not a project runtime.
 pub fn register_hearing_attenuation(app: &mut EngineApp, hook: HearingHook) -> Result<()> {
     runtime::set_hearing_hook(app.world_mut(), hook)
 }

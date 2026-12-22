@@ -53,6 +53,8 @@ pub(crate) fn experimental_features_token() -> wgpu::ExperimentalFeatures {
 pub(crate) fn create_instance(backends: wgpu::Backends) -> wgpu::Instance {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     descriptor.backends = backends;
+    // The default loads `dxcompiler.dll` by its bare name, from the search path.
+    descriptor.backend_options.dx12.shader_compiler = wgpu::Dx12Compiler::Fxc;
     wgpu::Instance::new(descriptor)
 }
 

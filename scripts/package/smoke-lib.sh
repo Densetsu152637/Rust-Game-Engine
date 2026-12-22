@@ -39,6 +39,17 @@ is_windows() {
   case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) return 0 ;; *) return 1 ;; esac
 }
 
+# check_dxc: a Windows package made with ENGINE_DXC_ARCHIVE set has DXC beside the runtime
+# in <directory> and its licence below licenses/, and never dxil.dll.
+check_dxc() { # <directory>
+  if ! is_windows || [ -z "${ENGINE_DXC_ARCHIVE:-}" ]; then
+    return 0
+  fi
+  test -f "$1/dxcompiler.dll" &&
+    test -f "$1/licenses/DirectXShaderCompiler/LICENSE-LLVM.txt" &&
+    test ! -e "$1/dxil.dll"
+}
+
 # neutral_dir: a working directory unrelated to the package and the checkout, so a
 # launcher cannot find game/project.json by accident.
 neutral_dir() {

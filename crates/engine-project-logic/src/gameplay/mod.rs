@@ -57,13 +57,21 @@ const STATUS_MAX_ITEMS: usize = 16;
 /// the bound entity (instigator = the event's source).
 pub const TRIGGER_HANDLER: &str = "engine.trigger_ability";
 
+/// Emitted when an ability activates.
 pub const EVENT_ACTIVATED: &str = "ability.activated";
+/// Emitted when an ability commits.
 pub const EVENT_COMMITTED: &str = "ability.committed";
+/// Emitted when an ability instance ends.
 pub const EVENT_ENDED: &str = "ability.ended";
+/// Emitted when an ability instance is cancelled.
 pub const EVENT_CANCELLED: &str = "ability.cancelled";
+/// Emitted when an activation is refused.
 pub const EVENT_FAILED: &str = "ability.failed";
+/// Emitted when an effect is applied.
 pub const EVENT_EFFECT_APPLIED: &str = "effect.applied";
+/// Emitted when an effect is removed.
 pub const EVENT_EFFECT_REMOVED: &str = "effect.removed";
+/// Emitted when an attribute changes (coalesced per batch).
 pub const EVENT_ATTRIBUTE_CHANGED: &str = "attribute.changed";
 
 /// The ability runtime with the Bevy world as host.
@@ -82,6 +90,7 @@ pub struct Gameplay {
 }
 
 impl Gameplay {
+    /// The live ability runtime; `None` while the scene has no `engine.AbilitySystem`.
     pub fn runtime(&self) -> Option<&GameplayRuntime> {
         self.runtime.as_ref()
     }
@@ -106,7 +115,8 @@ fn trigger_handler(world: &mut World, entity: Entity, event: &EngineEvent) -> Re
 /// service).
 ///
 /// # Errors
-/// A repeated or invalid name, or an `app` that is not a project runtime.
+/// `gameplay.unavailable` for an `app` that is not a project runtime, and
+/// `gameplay.behaviour.duplicate` for a repeated or invalid name.
 pub fn register_ability_behaviour(
     app: &mut EngineApp,
     name: &str,
