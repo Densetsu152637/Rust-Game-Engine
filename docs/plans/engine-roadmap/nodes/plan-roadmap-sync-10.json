@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "plan-roadmap-sync-10",
+      "text": "plan.mjs check reports 0 errors and every PR on the train maps to one done node"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "plan-maintenance",
+  "id": "plan-roadmap-sync-10",
+  "issues": [],
+  "kind": "pr",
+  "notes": "",
+  "paths": [
+    "docs/plans/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "in progress",
+  "title": "roadmap statuses for the v0.9.0 train and the first v0.10.0 nodes"
+}
