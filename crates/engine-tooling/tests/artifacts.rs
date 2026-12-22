@@ -1453,12 +1453,14 @@ fn macos_steam_depot_points_the_runtime_at_frameworks_and_never_resigns_valves_l
     };
     let destination = fixture.root.join("depot");
     packaging::package_steam_depot_app_with(
-        &fixture.project,
-        &builds,
-        &destination,
-        &fixture.engine,
-        None,
-        &tooling,
+        &packaging::DepotApp {
+            project: &fixture.project,
+            builds: &builds,
+            destination: &destination,
+            engine_root: &fixture.engine,
+            bundle_id: None,
+            tooling: &tooling,
+        },
         packaging::steam::DepotPlan {
             app_id: 480,
             depot_id: 481,
@@ -1588,12 +1590,14 @@ fn steam_bundles_are_refused_before_any_work_without_the_tool_or_with_an_identit
         assert!(!bundle.exists());
         let depot = fixture.root.join("depot");
         let result = packaging::package_steam_depot_app_with(
-            &fixture.project,
-            &builds,
-            &depot,
-            &fixture.engine,
-            None,
-            &tooling,
+            &packaging::DepotApp {
+                project: &fixture.project,
+                builds: &builds,
+                destination: &depot,
+                engine_root: &fixture.engine,
+                bundle_id: None,
+                tooling: &tooling,
+            },
             plan,
             &library,
         );
