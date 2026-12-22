@@ -181,6 +181,9 @@ impl Ragdolls {
         }
         worlds.starved.remove(&entity);
         rig.follow_animation(worlds, config);
+        if dynamic {
+            rig.set_solver_passes(worlds)?;
+        }
         rig.set_motors(worlds, config)?;
         let mut status = hub.lock();
         let entry = status.status.entry(entity).or_default();

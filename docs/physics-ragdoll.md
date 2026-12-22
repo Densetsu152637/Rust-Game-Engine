@@ -143,8 +143,8 @@ From `crates/engine-project/tests/physics_ragdoll.rs` (all pass) on a 11-bone hu
 - Build: body count equals bone count (+ floor); every joint anchor error below 1e-3 m;
   animated bodies sit on the bone joints within 1e-4 m.
 - Limp ragdoll on a floor: falls and emits `settled` once; every bone stays above the floor;
-  joint limits are soft constraints: exceeded by at most 0.44 rad during the landing impact and
-  by 0 at rest (measured with `solver_iterations` 16).
+  joint limits are soft constraints that give during the landing impact and hold at rest within
+  0.01 rad (see [Joint limits at rest](#joint-limits-at-rest)).
 - Powered with `pin_root` and a posed arm and thigh: mean pose error 0.020 rad at full strength,
   0.57 rad at zero strength.
 - Blend 0.5: the written local rotation equals the slerp midpoint within 1e-4 (and position the
@@ -162,12 +162,52 @@ From `crates/engine-project/tests/physics_ragdoll.rs` (all pass) on a 11-bone hu
 - A named-layer floor holds a default ragdoll (before: bones fell 43.6 m through it); no contact
   event is ever reported between two bones.
 
+## Joint limits at rest
+
+**Bound:** at rest every joint angle, the spine twist (±0.3 rad by default) included, stays
+within 0.01 rad of its limit (measured on the 11-bone test humanoid at 4, 16 and 48
+`solver_iterations`). During a landing a limit gives by
+0.14 rad in the median fall and by up to 0.37 rad. Angles are measured as Rapier limits them:
+`2 * atan2(q_i, q_w)` per joint-frame axis of the relative rotation `q`.
+
+The limits hold because a dynamic ragdoll asks for at least 64 solver passes per physics step
+(`World::set_extra_solver_passes`): 15 extra passes per iteration at the default 4
+`solver_iterations`, 3 at 16, none at 64. Rapier runs one pass per iteration and does not
+warm-start joints. The spine turns easily about its own axis but carries the arms and the head,
+so with one pass a spine lying on a corner of its twist and swing limits kept a steady twist
+violation under a load of only about 8 N m. The passes apply to the ragdoll and whatever it
+touches or is jointed to; the rest of the world is solved as before.
+
+Limp falls from the T-pose, pelvis offset in 50 µm steps, 0.02 s steps, 16 iterations unless
+stated. "Past" counts falls that rest more than 0.005 rad past the spine twist limit:
+
+| Solver setting | Falls | Past | Largest spine twist excess at rest |
+| --- | --- | --- | --- |
+| 1 pass per iteration (before) | 320 | 21 | 0.664 rad |
+| 2 passes | 64 | 4 | 0.140 rad |
+| 4 passes (64 per step, chosen) | 320 | 0 | 0.0011 rad |
+| 32 iterations for the ragdoll, 1 pass | 64 | 2 | 0.412 rad |
+| 48 iterations for the ragdoll, 1 pass | 64 | 0 | below 0.001 rad |
+| Swing cone instead of two swing limits, 1 pass | 64 | 4 | 0.570 rad |
+| Joint warm-starting, 1 pass | 64 | 11 | 0.650 rad |
+| 4 iterations, 1 pass (default settings, before) | 64 | 35 | 2.836 rad |
+| 4 iterations, 16 passes (default settings, now) | 320 | 0 | 0.0039 rad |
+
+- Stiffer limit softness was not an option: Rapier's joint default (1e6 Hz, damping ratio 1)
+  already asks for the whole correction in every iteration.
+- Cost at 16 iterations, one falling ragdoll in an unoptimized build: 5.3 ms per tick instead
+  of 4.5 ms; 48 iterations took 10.2 ms.
+- `physics_ragdoll.rs` asserts the bound for all 16 fixed poses at 16 and at 4 iterations. In
+  that set at 16 iterations two spines rested 0.172 and 0.246 rad past the limit before; now the
+  largest excess of any joint is 0.0002 rad.
+
 ## Limitations
 
 - Joint limits and motors use Rapier generic joints. A spherical joint is a twist limit plus two
   independent swing limits (an angle box, not a cone) because Rapier applies no motors to the
-  coupled axes of a cone, and multi-axis Euler limits are soft: raise
-  `engine.PhysicsSettings.solver_iterations` (16 recommended) for stiffer limits.
+  coupled axes of a cone. Limits are soft during impacts: raise
+  `engine.PhysicsSettings.solver_iterations` (16 recommended) for stiffer ones.
+- A limp ragdoll touching a large pile makes the whole pile run its extra solver passes.
 - Motor targets are XYZ Euler angles of the animation relative rotation; joints far beyond a
   1.5 rad swing are clamped to the limits.
 - No balance or root-motion controller; a free powered ragdoll falls. No skinning-aware collider
