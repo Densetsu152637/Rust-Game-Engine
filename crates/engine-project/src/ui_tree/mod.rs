@@ -1,21 +1,25 @@
 //! Retained, authored game UI in logical pixels. Independent of the editor UI.
 //!
-//! Module map: `style` (layout/paint style), `widget` (widget kinds), `tree`
-//! (hierarchy + validation), `layout` (taffy flexbox/grid), `text` (text
-//! backend contract), `navigation` (tab order + spatial focus), `text_edit`
-//! (text-input event model), `interaction` (`GameUi` resource), `render`
-//! (draw extraction), `root` (the `UiRoot` component), `schema` (authoring
-//! descriptor), `builder` (native constructors), `markup` (rich-text parsing), `state`
-//! (interaction flags) and `world` (ECS integration). The styling layer
-//! (`docs/ui-styling.md`) adds `selector`, `stylesheet` (themes and cascade),
-//! `animation` (transitions, keyframes), `resolve` (the one style-resolution
-//! step), `binding` (data binding), `world_panel` (world-space panels) and
-//! `style_schema` (their descriptors). The authoring layer
-//! (`docs/ui-authoring.md`) adds `document` (edit operations, undo, selection),
-//! `diff`, `inspect` (layout inspection), `raster` (CPU rasterizer) and
-//! `preview` (headless rendering). `gpu` is the hand-off to the UI render
-//! features of `engine-ui-render` (`docs/ui-render.md`). `localize` applies message references and
-//! per-locale asset overrides (`docs/localization.md`).
+//! The authored document, styling, layout, text contract and draw extraction are in
+//! `engine_project_core::ui_tree` and are re-exported here by name: `style`
+//! (layout/paint style), `widget` (widget kinds), `tree` (hierarchy + validation),
+//! `layout` (taffy flexbox/grid), `text` (text backend contract), `text_edit`
+//! (text-input event model), `render` (draw extraction), `root` (the `UiRoot`
+//! component), `schema` (authoring descriptor), `builder` (native constructors),
+//! `markup` (rich-text parsing), `state` (interaction flags), `selector`,
+//! `stylesheet` (themes and cascade), `animation` (transitions, keyframes) and
+//! `style_schema` (the styling descriptors).
+//!
+//! Module map of this directory: `navigation` (tab order + spatial focus),
+//! `interaction` (`GameUi` resource), `selecting_text` and `shaped_text` (text
+//! backends), `accessibility` (access tree and actions) and `world` (ECS
+//! integration). The styling layer (`docs/ui-styling.md`) adds `resolve` (the one
+//! style-resolution step), `binding` (data binding) and `world_panel` (world-space
+//! panels). The authoring layer (`docs/ui-authoring.md`) adds `document` (edit
+//! operations, undo, selection), `diff`, `inspect` (layout inspection), `raster`
+//! (CPU rasterizer) and `preview` (headless rendering). `gpu` is the hand-off to the
+//! UI render features of `engine-ui-render` (`docs/ui-render.md`). `localize` applies
+//! message references and per-locale asset overrides (`docs/localization.md`).
 use crate::{Error, Result, ui::Rect};
 use engine_project_core::ui_tree::{
     animation, chrome, layout, markup, stylesheet, text, text_edit,

@@ -551,8 +551,8 @@ crate's size nodes.
 | `std-project-split-ui-size-3` | `epu/src/ui_tree/document.rs` | ui | 1,450 |
 | `std-project-split-ui-size-4` | `epu/src/ui_tree/binding.rs` | ui | 1,400 |
 | `std-project-split-ui-size-5` | `epu/src/ui_tree/accessibility.rs` | ui | 1,100 |
-| `std-project-split-ui-size-6` | `epu/src/ui_tree/{shaped_text,render}.rs` | ui | 1,300 |
-| `std-project-split-ui-size-7` | `epu/src/ui_tree/layout.rs` | ui | 550 |
+| `std-project-split-ui-size-6` | `epu/src/ui_tree/shaped_text.rs`, `epc/src/ui_tree/render.rs` | ui | 1,300 |
+| `std-project-split-ui-size-7` | `epc/src/ui_tree/layout.rs` | core | 550 |
 | `std-project-split-ui-lints` | `epu/src/`, step-6 marker | ui-size-2 to ui-size-7 | 1,400 |
 | `std-project-split-net-size` | `epn/src/networking/delta.rs` (split in half) | net | 1,450 |
 | `std-project-split-net-std` | `epn/src/networking/mod.rs` split, docs, marker | net-size | 1,200 |
