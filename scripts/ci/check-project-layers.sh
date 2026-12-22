@@ -61,17 +61,25 @@ world: water/component
 world/foliage: assets component
 world/terrain: assets component
 world/tilemap: assets component validate
+ui_tree: animation markup root schema selector state style style_schema stylesheet tree
+ui_tree: widget accessibility/component binding/component world_panel/component
+accessibility: component
+captions: component track
+localization: document
+world_text: component
+sequencer: component
+video: component
+xr: component
+ai: component document env_query/component perception/component smart_object/component
+ai: state_tree/component
+gameplay: component progression/component
+scripting: check component functions
 '
 
 # Known violations, as `importing file: targets`. The node that removes an edge deletes
 # its entry; a stale entry fails the check.
 known='
-catalog.rs: accessibility ai captions scripting sequencer ui_tree video world_text xr
-graphs.rs: scripting
-schema/model.rs: scripting
-schema/project.rs: ai captions gameplay localization scripting
 simulation/physics/request.rs: runtime::Runtime
-world/pcg/generate.rs: document
 world/water/request.rs: runtime::Runtime
 '
 

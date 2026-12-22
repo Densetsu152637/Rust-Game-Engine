@@ -4,8 +4,16 @@
 //! `$token` (colors, numbers, lengths, `font`) and mixed-shape fields (easing,
 //! iterations) are left open in the schema; `validate_component` checks them
 //! exactly at the typed boundary.
-use super::*;
-use crate::catalog::ComponentDescriptor;
+use super::{
+    animation,
+    binding::component::{MAX_BIND_FORMAT, MAX_BIND_PATH, UiData},
+    root::UiRoot,
+    schema::descriptor,
+    selector,
+    stylesheet::{self, UiTheme},
+    world_panel::component::UiWorldPanel,
+};
+use crate::{Result, catalog::ComponentDescriptor};
 use serde_json::{Value, json};
 
 /// Descriptors of every UI component, `engine.UiRoot` first.

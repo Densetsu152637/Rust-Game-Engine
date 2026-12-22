@@ -17,6 +17,7 @@ mod light_docs;
 mod model;
 mod particle_docs;
 mod post_docs;
+mod prefab;
 mod project;
 mod validate;
 
@@ -26,4 +27,5 @@ pub(crate) use files::read_bounded;
 pub use files::{confined_file, load_scene};
 use model::Manifest;
 pub use model::*;
+pub(crate) use prefab::prefab_entities;
 use validate::identifier;

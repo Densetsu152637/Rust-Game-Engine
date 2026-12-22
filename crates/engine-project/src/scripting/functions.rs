@@ -1,12 +1,7 @@
-//! Host function declarations: the `scriptFunctions` project file, the built-in
-//! `engine.*` signatures and registration of game implementations.
-use super::runtime::ScriptState;
+//! Host function declarations: the `scriptFunctions` project file and the built-in
+//! `engine.*` signatures.
 use crate::{Error, Project, Result};
-use bevy_ecs::prelude::*;
-use engine_core::EngineApp;
-use engine_script::{
-    Effects, FnParam, FnSig, NativeFn, ScriptError, SigTable, ValueType, codes, valid_function_name,
-};
+use engine_script::{Effects, FnParam, FnSig, SigTable, ValueType, codes, valid_function_name};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -156,36 +151,4 @@ pub fn signature_table(project: &Project) -> SigTable {
         let _ = table.insert(&declaration.name, declaration.sig());
     }
     table
-}
-
-/// Registers the native implementation of a declared game function. Call from the
-/// game's `configure` before the runtime starts.
-///
-/// `Runtime::start` fails with `script.function.unregistered` for a declared
-/// function without an implementation and with `script.function.signature` when
-/// the registered signature differs from the declaration.
-///
-/// # Errors
-/// `script.function.invalid` (bad name, signature or reserved namespace),
-/// `script.function.duplicate`, or an `app` that is not a project runtime.
-pub fn register_script_fn(
-    app: &mut EngineApp,
-    name: &str,
-    sig: FnSig,
-    function: NativeFn<World>,
-) -> Result<()> {
-    let mut state = app
-        .world_mut()
-        .get_resource_mut::<ScriptState>()
-        .ok_or_else(|| {
-            Error::new(
-                "script.unavailable",
-                "register_script_fn needs a project runtime",
-            )
-        })?;
-    state
-        .registry
-        .register(name, sig, function)
-        .map(|_| ())
-        .map_err(|e: ScriptError| Error::new(e.code, e.message))
 }

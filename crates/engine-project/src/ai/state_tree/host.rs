@@ -11,9 +11,6 @@ use engine_ai::{
 };
 use serde_json::Value;
 
-/// Host inputs `copy_evaluator` nodes may read.
-pub const INPUTS: [&str; 2] = ["self.position", "time.seconds"];
-
 pub(super) struct StateWorldHost<'a> {
     /// Navigation, events and native tasks, shared with behavior trees.
     pub base: WorldHost<'a>,

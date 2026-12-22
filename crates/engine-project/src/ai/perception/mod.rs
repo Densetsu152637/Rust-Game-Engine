@@ -14,10 +14,10 @@
 //!
 //! The service runs before the tree services in the AI step, so a tree ticks with
 //! the blackboard its sensor just updated. See `docs/ai-perception.md`.
-use crate::{Error, Project, Result, Scene};
+use crate::Result;
 use engine_core::EngineApp;
 
-mod component;
+pub(crate) mod component;
 mod host;
 mod runtime;
 
@@ -25,6 +25,7 @@ pub use component::{
     MAX_RAYS_PER_TICK, MAX_RELATIONS, Occlusion, PERCEPTION_NOISE, PERCEPTION_SENSOR,
     PERCEPTION_SETTINGS, PERCEPTION_STIMULUS, PerceptionNoise, PerceptionSensor,
     PerceptionSettings, PerceptionStimulus, SensorBlackboard, TeamRelation, descriptors,
+    validate_scene,
 };
 pub use host::HearingHook;
 pub use runtime::{
@@ -52,89 +53,4 @@ pub fn register(app: &mut EngineApp) -> Result<()> {
 /// A second registration, or an `app` that is not a project runtime.
 pub fn register_hearing_attenuation(app: &mut EngineApp, hook: HearingHook) -> Result<()> {
     runtime::set_hearing_hook(app.world_mut(), hook)
-}
-
-fn invalid(entity: &str, error: Error) -> Error {
-    let message = error
-        .diagnostics
-        .first()
-        .map_or_else(|| error.to_string(), |d| d.message.clone());
-    Error::new(
-        "perception.value.invalid",
-        format!("entity {entity}: {message}"),
-    )
-}
-
-/// Scene-level checks: component values are within bounds, at most one settings
-/// entity exists, and sensor blackboard keys name variables of the right type in
-/// the graph of the entity's behavior tree or state tree agent.
-pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
-    let mut settings = 0;
-    for entity in &scene.entities {
-        let custom = &entity.components.custom;
-        if let Some(value) = custom.get(PERCEPTION_SETTINGS) {
-            settings += 1;
-            let parsed: PerceptionSettings = serde_json::from_value(value.data.clone())?;
-            parsed.check()?;
-        }
-        if let Some(value) = custom.get(PERCEPTION_STIMULUS) {
-            let parsed: PerceptionStimulus = serde_json::from_value(value.data.clone())?;
-            parsed.check().map_err(|e| invalid(&entity.id, e))?;
-        }
-        if let Some(value) = custom.get(PERCEPTION_NOISE) {
-            let parsed: PerceptionNoise = serde_json::from_value(value.data.clone())?;
-            parsed.check().map_err(|e| invalid(&entity.id, e))?;
-        }
-        let Some(value) = custom.get(PERCEPTION_SENSOR) else {
-            continue;
-        };
-        let sensor: PerceptionSensor = serde_json::from_value(value.data.clone())?;
-        sensor.check().map_err(|e| invalid(&entity.id, e))?;
-        let Some(keys) = &sensor.blackboard else {
-            continue;
-        };
-        let graphs: Vec<String> = ["engine.BehaviorTreeAgent", "engine.StateTreeAgent"]
-            .into_iter()
-            .filter_map(|name| custom.get(name))
-            .filter_map(|v| v.data.get("graph")?.as_str().map(str::to_owned))
-            .collect();
-        if graphs.is_empty() {
-            return Err(Error::new(
-                "perception.blackboard.agent",
-                format!(
-                    "entity {}: sensor blackboard keys need an engine.BehaviorTreeAgent or engine.StateTreeAgent",
-                    entity.id
-                ),
-            ));
-        }
-        for graph in &graphs {
-            let document = crate::graphs::load_graph(project, graph)?;
-            let checks = [
-                (&keys.target, engine_graph::PortType::Entity),
-                (&keys.position, engine_graph::PortType::Vec3),
-                (&keys.sensed, engine_graph::PortType::Bool),
-            ];
-            for (key, ty) in checks {
-                let Some(key) = key else {
-                    continue;
-                };
-                if document.variable(key).map(|v| &v.ty) != Some(&ty) {
-                    return Err(Error::new(
-                        "perception.blackboard.invalid",
-                        format!(
-                            "entity {}: graph {graph} needs a {ty:?} variable named {key:?}",
-                            entity.id
-                        ),
-                    ));
-                }
-            }
-        }
-    }
-    if settings > 1 {
-        return Err(Error::new(
-            "perception.settings.duplicate",
-            "at most one entity may carry engine.PerceptionSettings",
-        ));
-    }
-    Ok(())
 }

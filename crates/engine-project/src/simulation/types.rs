@@ -229,3 +229,14 @@ impl Default for MorphPlayer {
         }
     }
 }
+
+/// Prefab entity references include every node binding, not only skeleton joints.
+pub fn remap_animation_bindings(value: &mut Value, ids: &BTreeMap<String, String>) {
+    if let Some(bindings) = value.get_mut("bindings").and_then(Value::as_array_mut) {
+        for binding in bindings {
+            if let Some(mapped) = binding.as_str().and_then(|id| ids.get(id)) {
+                *binding = Value::String(mapped.clone());
+            }
+        }
+    }
+}

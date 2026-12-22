@@ -1,34 +1,25 @@
-//! Project loading and live service for `engine.TextScript` (feature `text-scripting`).
+//! Live service for `engine.TextScript` (feature `text-scripting`).
 
 use super::{
     builtins::{self, ScriptRun, authored_id, fault_payload},
+    check::compile_text_program,
     component::{FaultPolicy, TextScript},
     runtime::{
         EVENT_FAULTED, FaultStatus, InstanceStatus, MAX_EVENTS_PER_INSTANCE, MAX_INSTANCES,
         WorldHost,
     },
 };
-use crate::{EngineEvent, Error, Project, Result, runtime::ProjectResource};
+use crate::{EngineEvent, Error, Result, runtime::ProjectResource};
 use bevy_ecs::prelude::*;
 use engine_ai::SplitMix64;
 use engine_script::{
     Budget, Capabilities, Fault, HostRegistry, ScriptInstance, Trigger,
-    text::{HostBinding, MAX_SOURCE_BYTES, TextInstance, TextProgram},
+    text::{HostBinding, TextInstance, TextProgram},
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
-
-/// Read and structurally compile a `.rhai` asset. No script code runs here.
-pub(super) fn compile_text_program(project: &Project, id: &str) -> Result<Arc<TextProgram>> {
-    project.require_asset(id, "text_script")?;
-    let path = project.resolve_asset(id)?;
-    let bytes = crate::schema::read_bounded(&path, MAX_SOURCE_BYTES as u64)?;
-    TextProgram::compile(&bytes)
-        .map(Arc::new)
-        .map_err(|error| Error::new(error.code, format!("{}: {}", path.display(), error.message)))
-}
 
 struct FaultRecord {
     code: &'static str,

@@ -20,15 +20,13 @@
 //! so a `move_to` task that sets the entity's `engine.NavigationAgent` target is
 //! routed in the same tick. See `docs/ai-behavior-trees.md` and
 //! `docs/ai-state-trees.md`.
-use crate::{Error, Project, Result, Scene};
+use crate::{Error, Result};
 use bevy_ecs::prelude::*;
-use engine_ai::{Blackboard, behavior_tree::TaskFactory};
+use engine_ai::behavior_tree::TaskFactory;
 use engine_core::EngineApp;
 
-/// Catalog name of the navigation agent component `move_to` drives.
-const NAVIGATION_AGENT: &str = "engine.NavigationAgent";
-
 mod component;
+pub(crate) mod document;
 pub mod env_query;
 mod host;
 pub mod perception;
@@ -37,7 +35,10 @@ pub mod smart_object;
 pub mod state_tree;
 mod tasks;
 
-pub use component::{BEHAVIOR_TREE_AGENT, BehaviorTreeAgent, MAX_OVERRIDES, descriptor};
+pub use component::{
+    BEHAVIOR_TREE_AGENT, BehaviorTreeAgent, MAX_OVERRIDES, descriptor, validate_behavior_trees,
+};
+pub use document::{descriptors, validate_scene};
 // Native tasks implement `NativeTask<World>`: `cx.world` is the live world and
 // `cx.subject` the agent entity's bits (`Entity::from_bits`).
 pub use engine_ai::{
@@ -59,17 +60,6 @@ pub use state_tree::{
     STATE_TREE_AGENT, StateTreeAgent, StateTreeStatus, StateTrees, register_state_tree_evaluator,
     register_state_tree_task, status as state_tree_status,
 };
-
-/// Catalog descriptors of this module's components.
-pub fn descriptors() -> Vec<crate::ComponentDescriptor> {
-    let mut all = vec![descriptor(), state_tree::descriptor()];
-    all.extend(perception::descriptors());
-    all.push(env_query::descriptor());
-    all.push(smart_object::descriptor());
-    all.push(crate::gameplay::descriptor());
-    all.extend(crate::gameplay::progression::descriptors());
-    all
-}
 
 /// Registers the component adapters and the runtime services.
 pub fn register(app: &mut EngineApp) -> Result<()> {
@@ -159,102 +149,4 @@ pub fn register_bt_task(
         .registry
         .register(name, factory)
         .map_err(|message| Error::new("behavior_tree.native.duplicate", message))
-}
-
-/// Scene-level checks of every AI component: see [`validate_behavior_trees`] and
-/// [`state_tree::validate_scene`].
-pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
-    validate_behavior_trees(project, scene)?;
-    state_tree::validate_scene(project, scene)?;
-    perception::validate_scene(project, scene)?;
-    crate::gameplay::validate_scene(project, scene)?;
-    validate_queries_and_objects(project, scene)
-}
-
-/// Query templates and smart objects: values within bounds, query names unique across
-/// the scene, navmesh assets exist.
-fn validate_queries_and_objects(project: &Project, scene: &Scene) -> Result<()> {
-    let mut names = std::collections::BTreeSet::new();
-    for entity in &scene.entities {
-        let custom = &entity.components.custom;
-        if let Some(value) = custom.get(env_query::ENVIRONMENT_QUERIES) {
-            let queries: env_query::EnvironmentQueries =
-                serde_json::from_value(value.data.clone())?;
-            queries.check()?;
-            for template in &queries.queries {
-                if !names.insert(template.name.clone()) {
-                    return Err(Error::new(
-                        "env_query.duplicate",
-                        format!("query name {:?} repeats across the scene", template.name),
-                    ));
-                }
-                if let Some(navmesh) = &template.navmesh {
-                    project.require_asset(navmesh, "navigation")?;
-                }
-            }
-        }
-        if let Some(value) = custom.get(smart_object::SMART_OBJECT) {
-            let object: smart_object::SmartObject = serde_json::from_value(value.data.clone())?;
-            object.check()?;
-        }
-    }
-    Ok(())
-}
-
-/// Behavior tree checks: graph assets exist and compile as behavior trees,
-/// blackboard overrides fit the graph's variables, and a `move_to` tree can
-/// reach a navigation agent.
-pub fn validate_behavior_trees(project: &Project, scene: &Scene) -> Result<()> {
-    for entity in &scene.entities {
-        let Some(value) = entity.components.custom.get(BEHAVIOR_TREE_AGENT) else {
-            continue;
-        };
-        let agent: BehaviorTreeAgent = serde_json::from_value(value.data.clone())?;
-        agent.check_shape()?;
-        project.require_asset(&agent.graph, "graph")?;
-        if let Some(navmesh) = &agent.navmesh {
-            project.require_asset(navmesh, "navigation")?;
-        }
-        let tree = runtime::compile_graph(project, &agent.graph)?;
-        let mut board = Blackboard::from_variables(tree.variables())
-            .map_err(|e| Error::new("behavior_tree.blackboard.invalid", e.to_string()))?;
-        for (key, value) in &agent.blackboard {
-            board.set_json(key, value).map_err(|e| {
-                Error::new(
-                    "behavior_tree.blackboard.invalid",
-                    format!("entity {}: {e}", entity.id),
-                )
-            })?;
-        }
-        if tree.uses_move_to() {
-            let navigation = entity
-                .components
-                .custom
-                .get(NAVIGATION_AGENT)
-                .ok_or_else(|| {
-                    Error::new(
-                        "behavior_tree.navigation.missing",
-                        format!(
-                            "entity {}: graph {} uses move_to, which needs an engine.NavigationAgent",
-                            entity.id, agent.graph
-                        ),
-                    )
-                })?;
-            let has_navmesh = agent.navmesh.is_some()
-                || navigation
-                    .data
-                    .get("navmesh")
-                    .is_some_and(|v| v.is_string());
-            if !has_navmesh {
-                return Err(Error::new(
-                    "behavior_tree.navigation.missing",
-                    format!(
-                        "entity {}: move_to needs a navmesh on the agent or on its engine.NavigationAgent",
-                        entity.id
-                    ),
-                ));
-            }
-        }
-    }
-    Ok(())
 }
