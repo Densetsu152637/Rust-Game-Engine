@@ -66,6 +66,17 @@ impl NetRouter {
 /// The same type is inserted into the game world as a resource. Its methods are
 /// safe to call whether or not Steam is present: with no Steam they return
 /// `SteamError::Unavailable`. Call them from the tick thread only.
+///
+/// ```
+/// use engine_steam::{NullBackend, SteamError, SteamSession, UnavailableReason};
+///
+/// let session = SteamSession::new(Box::new(NullBackend::not_compiled()));
+/// assert_eq!(
+///     session.unlock_achievement("FIRST_WIN"),
+///     Err(SteamError::Unavailable(UnavailableReason::NotCompiled))
+/// );
+/// ```
+#[must_use]
 #[derive(Clone, Resource)]
 pub struct SteamSession {
     inner: Arc<Mutex<SessionState>>,
@@ -184,6 +195,10 @@ impl SteamSession {
     }
 
     /// Whether an achievement is unlocked.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`crate::StatsService::is_unlocked`].
     pub fn is_achievement_unlocked(&self, name: &str) -> SteamResult<bool> {
         let mut state = self.lock();
         let SessionState { backend, stats, .. } = &mut *state;
@@ -191,6 +206,10 @@ impl SteamSession {
     }
 
     /// Unlocks an achievement; `Ok(true)` only for the call that unlocked it.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`crate::StatsService::unlock`].
     pub fn unlock_achievement(&self, name: &str) -> SteamResult<bool> {
         let mut state = self.lock();
         let SessionState { backend, stats, .. } = &mut *state;
@@ -198,6 +217,10 @@ impl SteamSession {
     }
 
     /// Reads a stat.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`crate::StatsService::stat`].
     pub fn stat(&self, name: &str) -> SteamResult<StatValue> {
         let mut state = self.lock();
         let SessionState { backend, stats, .. } = &mut *state;
@@ -205,6 +228,10 @@ impl SteamSession {
     }
 
     /// Sets a stat. Changes are stored in batches (see `StatsService::tick`).
+    ///
+    /// # Errors
+    ///
+    /// Those of [`crate::StatsService::set_stat`].
     pub fn set_stat(&self, name: &str, value: StatValue) -> SteamResult<()> {
         let mut state = self.lock();
         let SessionState { backend, stats, .. } = &mut *state;
@@ -212,6 +239,10 @@ impl SteamSession {
     }
 
     /// Sets an integer progress stat clamped to `0..=max`; returns the stored value.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`crate::StatsService::set_progress`].
     pub fn set_progress(&self, name: &str, value: i32, max: i32) -> SteamResult<i32> {
         let mut state = self.lock();
         let SessionState { backend, stats, .. } = &mut *state;
@@ -219,6 +250,10 @@ impl SteamSession {
     }
 
     /// Adds to an integer progress stat, clamped to `0..=max`; returns the new value.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`crate::StatsService::add_progress`].
     pub fn add_progress(&self, name: &str, delta: i32, max: i32) -> SteamResult<i32> {
         let mut state = self.lock();
         let SessionState { backend, stats, .. } = &mut *state;
@@ -226,6 +261,10 @@ impl SteamSession {
     }
 
     /// Stores pending stat changes immediately instead of waiting for the throttle.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`crate::StatsService::flush`].
     pub fn store_stats_now(&self) -> SteamResult<bool> {
         let mut state = self.lock();
         let SessionState { backend, stats, .. } = &mut *state;

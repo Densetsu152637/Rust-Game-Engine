@@ -1,11 +1,13 @@
 //! Authored `engine.Ragdoll` data, validation and the component descriptor.
-use super::MAX_BONES;
 use crate::Result;
-use crate::simulation::invalid;
+use crate::simulation::errors::invalid;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::f32::consts::PI;
+
+/// Most bones in one ragdoll.
+pub const MAX_BONES: usize = 64;
 
 /// How the skeleton is simulated.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -328,7 +330,8 @@ fn schema() -> Value {
         "bones":{"type":"array","items":bone_schema(),"maxItems":MAX_BONES}
     }})
 }
-pub(super) fn descriptors() -> Vec<crate::ComponentDescriptor> {
+/// Descriptor of `engine.Ragdoll`.
+pub(crate) fn descriptors() -> Vec<crate::ComponentDescriptor> {
     vec![crate::ComponentDescriptor {
         name: "engine.Ragdoll".into(),
         version: 1,

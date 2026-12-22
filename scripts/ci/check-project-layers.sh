@@ -10,10 +10,15 @@
 #   - `runtime` counts as core only for the items of the kernel files. Anything else, and
 #     a glob or alias of the whole module, belongs to the top crate. This also rejects
 #     `use super::*` in the kernel files;
+#   - the document files listed below (authored components, descriptors, validators, asset
+#     loaders) are core, wherever their directory is: they may import only the core and each
+#     other, and a core file reaches them by the file's own path
+#     (`crate::world::terrain::component::validate_scene`), not by an area's re-export;
 #   - `Runtime` in a type or path position is a use of the top crate, however it was
 #     imported. Strings, comments and the PcgMode::Runtime variant do not count.
 # Also fails on a glob re-export from another project crate, on a module of lib.rs that no
-# layer lists, and on a known violation that no longer occurs.
+# layer lists, on a listed document file that does not exist, and on a known violation that
+# no longer occurs.
 set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "${BASH_SOURCE[0]}")/../../crates"
@@ -42,15 +47,29 @@ logic: core sim
 # Files of runtime/ that belong to the core.
 kernel='resources spawn frame script_registry'
 
+# Document files that belong to the core, as `directory: files`.
+documents='
+acoustics: audio_components components descriptors document
+networking: components errors replica settings
+simulation: clip descriptors errors imported navmesh types
+simulation/physics: descriptors settings types
+simulation/physics: character/component destruction/component joints/component
+simulation/physics: ragdoll/component vehicles/component
+simulation/physics/deformables: cloth coupling fluid softbody
+world: descriptors coordinates/component pcg/component streaming/component
+world: water/component
+world/foliage: assets component
+world/terrain: assets component
+world/tilemap: assets component validate
+'
+
 # Known violations, as `importing file: targets`. The node that removes an edge deletes
 # its entry; a stale entry fails the check.
 known='
-catalog.rs: accessibility acoustics ai captions networking scripting sequencer
-catalog.rs: simulation ui_tree video world world_text xr
-graphs.rs: scripting simulation
+catalog.rs: accessibility ai captions scripting sequencer ui_tree video world_text xr
+graphs.rs: scripting
 schema/model.rs: scripting
-schema/project.rs: acoustics ai captions gameplay localization networking scripting
-schema/project.rs: simulation world
+schema/project.rs: ai captions gameplay localization scripting
 simulation/physics/request.rs: runtime::Runtime
 world/pcg/generate.rs: document
 world/water/request.rs: runtime::Runtime
@@ -65,7 +84,7 @@ kernel_items=$(sed -nE \
 # lib.rs comes first: the other files resolve root re-exports through it.
 mapfile -t files < <(find engine-project*/src -name '*.rs' ! -path engine-project/src/lib.rs | sort)
 
-awk -v layers="$layers" -v allowed="$allowed" -v known="$known" \
+awk -v layers="$layers" -v allowed="$allowed" -v known="$known" -v documents="$documents" \
     -v kernel="$kernel" -v kernel_items="$kernel_items" -f /dev/stdin \
     engine-project/src/lib.rs "${files[@]}" <<'AWK'
 function fail(message) { print message; failed = 1 }
@@ -92,8 +111,15 @@ BEGIN {
     read_table(layers, layer_of, 1)
     read_table(allowed, may_import, 0)
     read_table(known, is_known, 0)
+    read_table(documents, document_entry, 0)
+    for (entry in document_entry) {
+        path = entry
+        sub(SUBSEP, "/", path)
+        is_document[path] = 1
+    }
     read_set(kernel, kernel_file)
     read_set(kernel_items, kernel_item)
+    split("runtime Runtime", runtime_path, " ")
 }
 
 function push(text) { token[++tokens] = text; token_line[tokens] = FNR }
@@ -157,8 +183,21 @@ function tokenize(s,    c, end) {
     }
 }
 
-# Reports `first::second`, seen on `line`, when this file's layer may not import it.
-function check_path(first, second, line,    target, key, to) {
+# Whether the `/`-separated module path is a document file or an item in one.
+function in_document(path) {
+    while (path != "") {
+        if (path in is_document) return 1
+        if (!sub(/\/[^\/]*$/, "", path)) return 0
+    }
+    return 0
+}
+
+# Reports the path seg[from..n], seen on `line`, when this file's layer may not import it.
+function check_path(seg, from, n, line,    first, second, path, i, key, to) {
+    first = from <= n ? seg[from] : "self"
+    second = from < n ? seg[from + 1] : "self"
+    for (i = from; i <= n; i++) path = (path == "" ? "" : path "/") seg[i]
+    if (in_document(path)) return
     if (first in root_module && !(first in layer_of)) {
         second = root_item[first]
         first = root_module[first]
@@ -203,7 +242,7 @@ function leaf(path, alias, in_use, is_pub, line,    seg, n, i, here, n_here, dep
     }
     if (layer == "" || layer == "top") return
     if (seg[1] == "crate") {
-        check_path(n > 1 ? seg[2] : "self", n > 2 ? seg[3] : "self", line)
+        check_path(seg, 2, n, line)
         return
     }
     if (seg[1] != "super" && seg[1] != "self") return
@@ -213,7 +252,7 @@ function leaf(path, alias, in_use, is_pub, line,    seg, n, i, here, n_here, dep
         if (seg[i] == "super") depth--
     for (n_here = 0; n_here < depth; n_here++) here[n_here + 1] = module_path[n_here + 1]
     for (; i <= n; i++) here[++n_here] = seg[i]
-    check_path(n_here > 0 ? here[1] : "self", n_here > 1 ? here[2] : "self", line)
+    check_path(here, 1, n_here, line)
 }
 
 # Parses the `use` tree or path at token `i`, calls leaf() for each path, returns the
@@ -292,7 +331,7 @@ function scan(    i, braces, file_depth, opened, before) {
     }
     if (layer == "" || layer == "top") return
     for (i = 1; i <= tokens; i++)
-        if (token[i] == "Runtime" && names_runtime(i)) check_path("runtime", "Runtime", token_line[i])
+        if (token[i] == "Runtime" && names_runtime(i)) check_path(runtime_path, 1, 2, token_line[i])
 }
 
 function begin_file(    n, parts, i, name) {
@@ -311,6 +350,10 @@ function begin_file(    n, parts, i, name) {
         for (i = 1; i <= n; i++) module_path[i] = parts[i]
         module_depth = n
         layer = layer_of[parts[1]]
+        if (name in is_document) {
+            layer = "core"
+            document_found[name] = 1
+        }
         if (parts[1] == "runtime" && n == 2 && (parts[2] in kernel_file)) layer = "core"
         if (layer == "") fail(source ": module " parts[1] " is in no layer")
     }
@@ -320,6 +363,8 @@ FNR == 1 { if (NR > 1) scan(); begin_file() }
 { tokenize($0) }
 END {
     scan()
+    for (path in is_document)
+        if (!(path in document_found)) fail("listed document file does not exist: " path ".rs")
     for (entry in is_known) {
         if (entry in seen) continue
         split(entry, pair, SUBSEP)

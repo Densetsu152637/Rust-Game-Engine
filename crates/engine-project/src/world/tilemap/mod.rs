@@ -5,10 +5,10 @@ use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
 
-mod assets;
-mod component;
+pub(crate) mod assets;
+pub(crate) mod component;
 mod service;
-mod validate;
+pub(crate) mod validate;
 
 pub use assets::{load_tilemap, load_tileset, texture_size};
 pub use component::{

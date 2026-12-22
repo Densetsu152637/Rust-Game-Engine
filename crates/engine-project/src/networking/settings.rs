@@ -1,5 +1,6 @@
 //! Native session settings and the authored `engine.NetworkSession` component that fills them.
-use super::{components::SESSION_COMPONENT, error};
+use super::components::SESSION_COMPONENT;
+use super::errors::{error, transport, voice_error};
 use crate::{Result, Scene};
 use engine_net_voice::{JitterConfig, VoiceCodec, VoiceLimits, VoiceRouting};
 use engine_network::{NetworkConditions, PollBudget};
@@ -168,7 +169,7 @@ impl NetworkSettings {
             ));
         }
         if let Some(conditions) = &self.conditions {
-            conditions.validate().map_err(super::transport)?;
+            conditions.validate().map_err(transport)?;
         }
         if self.bytes_per_second == 0
             || !self.view_radius.is_finite()
@@ -197,8 +198,8 @@ impl NetworkSettings {
             }
         }
         if let Some(voice) = &self.voice {
-            voice.limits.validate().map_err(super::voice_error)?;
-            voice.jitter.validate().map_err(super::voice_error)?;
+            voice.limits.validate().map_err(voice_error)?;
+            voice.jitter.validate().map_err(voice_error)?;
             if !voice.max_distance.is_finite() || voice.max_distance <= 0.0 {
                 return Err(error("Voice distance must be positive"));
             }

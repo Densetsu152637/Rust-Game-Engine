@@ -31,13 +31,16 @@ pub enum RelayStatus {
     NotStarted,
     /// Initialising; P2P connections cannot be made yet.
     Pending,
+    /// P2P connections can be made.
     Ready,
+    /// Initialisation failed, with the reason.
     Failed(String),
 }
 
 /// How to send one message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NetSendFlags {
+    /// Deliver reliably.
     pub reliable: bool,
     /// Send immediately instead of waiting for the Nagle timer.
     pub no_nagle: bool,
@@ -46,6 +49,7 @@ pub struct NetSendFlags {
 /// Nonsecret per-connection telemetry.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct NetConnStats {
+    /// Round-trip time in milliseconds.
     pub ping_ms: f32,
     /// Bytes accepted by `net_send` and not yet delivered to the remote end.
     pub queued_bytes: u64,
@@ -58,18 +62,34 @@ pub enum NetEvent {
     /// A remote asked to connect to a listen socket. The connection must be accepted with
     /// `net_accept` or closed with `net_close`.
     ConnectionRequest {
+        /// The listen socket.
         listen: NetListenId,
+        /// The new connection.
         conn: NetConnId,
+        /// Who asked.
         remote: NetRemote,
     },
     /// The connection is established (outgoing connected, or an accepted request completed).
-    Connected { conn: NetConnId, remote: NetRemote },
+    Connected {
+        /// The connection.
+        conn: NetConnId,
+        /// The other end.
+        remote: NetRemote,
+    },
     /// The connection ended or failed. Messages already received can still be read.
-    Closed { conn: NetConnId, reason: String },
+    Closed {
+        /// The connection.
+        conn: NetConnId,
+        /// Why it ended.
+        reason: String,
+    },
     /// Result of `net_begin_auth`, or a later revocation (`accepted` false).
     AuthResult {
+        /// The user validated.
         user: SteamId,
+        /// Whether the ticket is (still) valid.
         accepted: bool,
+        /// Why it was refused; may be empty when accepted.
         reason: String,
     },
 }

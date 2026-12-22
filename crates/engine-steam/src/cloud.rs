@@ -45,6 +45,7 @@ pub struct CloudReport {
 }
 
 /// Mirrors a `PersistenceStore`'s save slots to Steam Cloud.
+#[must_use]
 #[derive(Clone)]
 pub struct CloudSync {
     store: Arc<PersistenceStore>,
@@ -135,6 +136,12 @@ impl CloudSync {
 
     /// Uploads a saved slot. Call after a successful save. A disabled Cloud is not
     /// an error for the game: it returns `Err(CloudDisabled)` for the caller to ignore.
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::InvalidName`] for a bad slot name; [`SteamError::CloudDisabled`] when
+    /// Cloud is unavailable or off; [`SteamError::Rejected`] when the slot path or file cannot
+    /// be read; then those of [`SteamBackend::cloud_write`].
     pub fn push_slot(&self, backend: &mut dyn SteamBackend, slot: &str) -> SteamResult<()> {
         let path = self.store.slot_path(slot).map_err(store_error)?;
         if !Self::available(backend) {

@@ -41,6 +41,7 @@ pub fn published_status() -> Option<SteamStatus> {
 }
 
 /// Steam as a [`HostService`], configured from the manifest `steam` block.
+#[must_use]
 pub struct SteamPlugin {
     session: Option<SteamSession>,
     manifest: SteamManifest,

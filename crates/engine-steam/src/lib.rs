@@ -1,17 +1,31 @@
 //! Steamworks integration seam.
 //!
 //! [`SteamBackend`] abstracts the Steam API. [`NullBackend`] is used when Steam is
-//! not compiled in, [`FakeBackend`] is a deterministic scriptable double for tests,
-//! and `RealBackend` (feature `steam`) wraps `steamworks`. With the feature off the
-//! crate has no Steam dependency and every call returns
-//! `Unavailable(NotCompiled)`.
+//! not compiled in, `FakeBackend` (feature `testing`) is a deterministic scriptable
+//! double for tests, and `RealBackend` (feature `steam`) wraps `steamworks`. With the
+//! `steam` feature off the crate has no Steam dependency and [`default_backend`]
+//! answers every call with `Unavailable(NotCompiled)`.
+
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod backend;
 mod cloud;
 mod error;
+#[cfg(feature = "testing")]
 mod fake;
+#[cfg(feature = "testing")]
 mod fake_lobby;
+#[cfg(feature = "testing")]
 mod fake_net;
+#[cfg(feature = "testing")]
 mod fake_ugc;
 mod input;
 mod lobby;
@@ -56,6 +70,7 @@ mod workshop;
 pub use backend::SteamBackend;
 pub use cloud::{CloudReport, CloudSync, SyncAction};
 pub use error::{SteamError, SteamResult, UnavailableReason};
+#[cfg(feature = "testing")]
 pub use fake::FakeBackend;
 pub use input::{STEAM_INPUT_DEVICE_ID, SteamInputLayout, SteamInputSource};
 pub use lobby::{

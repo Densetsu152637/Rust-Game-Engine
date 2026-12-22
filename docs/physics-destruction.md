@@ -8,9 +8,10 @@ and the pieces become ordinary dynamic convex-hull bodies that inherit the body'
   [README](../crates/engine-destruction/README.md).
 - `engine-physics`: `World::contact_impulse(id)`, `World::is_sleeping(id)` and
   `World::sleep(id)` (read-back of the solver's contact impulses and forced sleep).
-- `crates/engine-project/src/simulation/physics/destruction.rs`: the authored
-  `engine.Destructible3D` component, the fracture and debris runtime, events and the native
-  API.
+- `crates/engine-project/src/simulation/physics/destruction/component.rs`: the
+  authored `engine.Destructible3D` component, its validation and descriptor.
+- `crates/engine-project/src/simulation/physics/destruction.rs`: the fracture and debris
+  runtime, events and the native API.
 
 Units are meters, seconds and kilograms.
 

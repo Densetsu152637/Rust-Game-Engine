@@ -5,7 +5,7 @@
 //! under a [`NetworkConditions`] simulator) with `engine-net-replication` deltas, RPCs, input,
 //! lag compensation and voice on the transport lanes. See `docs/networking.md`.
 use crate::{
-    ComponentDescriptor, EngineEvent, Error, Result, Scene, SceneEntity, Transform,
+    EngineEvent, Result, Scene, SceneEntity, Transform,
     runtime::{AuthoredId, EntityLookup, OwnedBy, ProjectResource, RuntimeHost},
 };
 use bevy_ecs::prelude::*;
@@ -13,18 +13,20 @@ use engine_network::{
     Client, ClientEvent, EntitySnapshot, InputCommand, LinkStats, MessageEndpoint, PeerId, Server,
     ServerEvent, Snapshot, TransportKind, TransportSecurity,
 };
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{Mutex, PoisonError},
 };
 
-mod components;
+pub(crate) mod components;
 mod delta;
+mod errors;
 mod inspect;
 mod lagcomp;
 mod lane;
 mod registry;
+pub(crate) mod replica;
 mod settings;
 mod voice;
 
@@ -46,11 +48,13 @@ pub use engine_net_replication as replication;
 /// Voice codec and routing types.
 pub use engine_net_voice as voice_types;
 pub use engine_network::NetworkConditions;
+use errors::{error, transport, voice_error};
 pub use inspect::{inspect_report, inspect_scene};
 pub use lagcomp::{
     LagCompStatus, LagHit, LagRaycast, LagRaycastResult, hitbox_pose_at,
     lag_compensated_overlap_sphere, lag_compensated_raycast,
 };
+pub use replica::{NetworkReplica, REPLICA_COMPONENT, ReplicaAuthority, descriptor, descriptors};
 pub use settings::{
     ConditionsConfig, NetworkMode, NetworkSessionConfig, NetworkSettings, StateKind, StateProperty,
     VoiceCodecFactory, VoiceConfig, VoiceRoutingKind, VoiceSettings,
@@ -60,7 +64,6 @@ pub use voice::{
     set_voice_speaking_allowed,
 };
 
-pub const REPLICA_COMPONENT: &str = "engine.NetworkReplica";
 const POSE_WRITERS: &[&str] = &[
     "engine.PhysicsBody2D",
     "engine.PhysicsBody3D",
@@ -71,39 +74,9 @@ const POSE_WRITERS: &[&str] = &[
     "engine.CrowdAgent",
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ReplicaAuthority {
-    Server,
-    Remote,
-}
-
-/// Explicit pose authority. Remote entities must be root-level, script-free templates.
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct NetworkReplica {
-    pub authority: ReplicaAuthority,
-}
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct NetworkVelocity(pub [f32; 3]);
 
-pub fn descriptor() -> ComponentDescriptor {
-    ComponentDescriptor {
-        name: REPLICA_COMPONENT.into(),
-        version: 1,
-        schema: serde_json::json!({"type":"object", "properties":{"authority":{"type":"string","enum":["server","remote"]}},"required":["authority"],"additionalProperties":false}),
-        defaults: serde_json::json!({"authority":"server"}),
-        requires: vec!["Transform".into()],
-        entity_references: vec![],
-        data_only: false,
-    }
-}
-/// Descriptors of every network component, chained into the component catalog.
-pub fn descriptors() -> Vec<ComponentDescriptor> {
-    let mut all = vec![descriptor()];
-    all.extend(components::descriptors());
-    all
-}
 pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
     crate::register_component::<NetworkReplica>(app, REPLICA_COMPONENT, 1)?;
     components::register(app)
@@ -112,15 +85,6 @@ pub fn is_remote_replica(world: &World, entity: Entity) -> bool {
     world
         .get::<NetworkReplica>(entity)
         .is_some_and(|r| r.authority == ReplicaAuthority::Remote)
-}
-fn error(message: impl Into<String>) -> Error {
-    Error::new("network.runtime.invalid", message)
-}
-fn transport(error: engine_network::Error) -> Error {
-    Error::new("network.transport", error.to_string())
-}
-fn voice_error(error: engine_net_voice::VoiceError) -> Error {
-    Error::new("network.voice", error.to_string())
 }
 
 /// Conservative single-writer contract, also callable by other simulation adapters.

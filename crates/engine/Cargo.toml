@@ -68,6 +68,8 @@ engine-xpbd = { path = "../engine-xpbd" }
 engine-ml = { path = "../engine-ml" }
 
 [dev-dependencies]
+# `tests/steam.rs` scripts Steam with `FakeBackend`.
+engine-steam = { path = "../engine-steam", features = ["testing"] }
 serde_json = "1"
 
 [lints]
