@@ -288,7 +288,7 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
   - Before the first write, a bake and a clear check every other asset of the manifest, also a created asset that got another ID.
     If one uses a payload or the descriptor that would be deleted, they stop with `lightmap.record`, name the asset and change nothing.
   - `created_asset: true` removes an asset only if all of this holds: the ID is `lightmaps-<scene key>`, the kind is `indirect`, the path is
-    exactly `assets/lightmaps/<scene key>/indirect.json`, and the descriptor holds nothing but `version` and maps that the records list. Otherwise clear stops with
+    the file `assets/lightmaps/<scene key>/indirect.json` in any spelling, and the descriptor holds nothing but `version` and maps that the records list. Otherwise clear stops with
     `lightmap.record` and changes nothing.
   - A bake into an asset that lists a payload of a record with another asset ID, in any spelling, is refused with `lightmap.record`, unless a
     record of the target lists that payload too: the target is the baked asset under a new ID, and its former state would be lost. So is a bake into a created

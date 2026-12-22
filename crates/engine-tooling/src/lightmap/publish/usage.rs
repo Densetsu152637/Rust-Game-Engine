@@ -2,7 +2,7 @@
 use super::json::MapEntry;
 use crate::lightmap::state::{RECORD_FILE, Snapshot, prior_maps, record_error};
 use crate::lightmap::types::Result;
-use engine_project::confined_file;
+use engine_project::{Asset, confined_file};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -23,6 +23,30 @@ pub(crate) fn locate(root: &Path, path: &Path) -> Option<PathBuf> {
         }
     }
     Some(file)
+}
+
+/// Refuses unless the manifest declares the asset that a bake created as it was created: one
+/// `indirect` asset at the fixed path, in any spelling. Anything else is not the baker's to remove.
+pub(crate) fn check_created_place(snapshot: &Snapshot, created: &Asset) -> Result<()> {
+    let site = &snapshot.site;
+    let expected = site.descriptor();
+    let own = locate(&site.root, Path::new(&expected));
+    let named = snapshot.assets.iter().filter(|a| a.id == created.id);
+    if created.kind == "indirect"
+        && named.count() == 1
+        && own.is_some()
+        && locate(&site.root, &created.path) == own
+    {
+        return Ok(());
+    }
+    let message = format!(
+        "a bake created the asset {} as one \"indirect\" asset at {expected}, but the manifest \
+         declares it as \"{}\" at {}; move the file back and declare it as it was",
+        created.id,
+        created.kind,
+        created.path.display()
+    );
+    Err(record_error(site, RECORD_FILE, message))
 }
 
 /// The names of the recorded maps that the former `lightmaps` list too.
