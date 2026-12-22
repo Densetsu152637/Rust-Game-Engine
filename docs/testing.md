@@ -94,6 +94,47 @@ sequences (with and without culling, some frames skipped) the incremental frame 
 rebuilt from scratch. The last test prints changed, copied, retained, outside-frustum and drawn
 counts of a 5,000-mesh static scene and, in release, requires it to cost a third of a rebuild.
 
+### Render benchmarks
+
+The render benchmarks use [divan](https://docs.rs/divan) and need a real GPU adapter.
+They gate nothing and CI only compiles them.
+
+```text
+cargo bench -p engine-render-pipeline --bench frame
+cargo bench -p engine-render-hiz --bench hiz
+```
+
+`divan::AllocProfiler` is the global allocator of both, so every case also prints the
+allocations, reallocations and frees of the benchmark thread. One sample is one frame (or
+one Hi-Z encode), which makes those figures per frame. Allocations on other threads are
+not counted. `record*` cases time CPU work only, after the GPU has finished the previous
+frame; `complete_*` and `cull_*` cases include the wait for the GPU. A case name after
+`--` filters, for example `-- record_meshes`. To claim a gain, compare both revisions on
+the same machine and report the median and the allocation count.
+
+### Extraction benchmark
+
+`Runtime::extract_scene_frame` has a benchmark in the same style. It needs no GPU, gates
+nothing, and CI only compiles it.
+
+```text
+cargo bench -p engine-project --bench extraction --locked
+```
+
+Every case runs at 256, 4096 and 16384 entities, one sample is one extraction, and the
+allocation figures are those of the extracting thread. Half of the meshes in the `extract_*`
+mesh scenes are outside the camera's view.
+
+- `extract_static`: nothing changed since the previous frame.
+- `extract_moving`: one mesh in 16 moved, before the timer starts.
+- `extract_from_scratch`: every retained mesh record is rebuilt.
+- `extract_sprites`: a 2D scene of sprites, which retains no records.
+
+The `bench` profile inherits `release`, so `CARGO_PROFILE_RELEASE_LTO` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS` try another release profile without an edit to
+`Cargo.toml`. Cargo ignores `panic` for benchmarks: `CARGO_PROFILE_RELEASE_PANIC` changes
+the built binaries only.
+
 ## What the tests establish
 
 Ordinary tests are headless: they use temporary directories, injected input and the
@@ -133,7 +174,7 @@ are never run by ordinary `cargo test`, so they must be run and reported separat
 | `cargo test -p engine-audio native_device_opens_submits_pcm_and_closes -- --ignored --nocapture` | Audio output device | Native device open, callback progress, PCM consumption and shutdown (not audibility) |
 | `cargo test -p engine-editor real_native_controls_smoke_closes_without_saving -- --ignored --nocapture` | Interactive Windows desktop | Retained legacy Win32 controls; does not validate the portable editor shell |
 | `cargo run -p engine-tooling -- editor <manifest>` | Window and GPU | Portable editor hierarchy, viewport, selection/drag, save/undo, dirty-close and isolated play checked interactively |
-| `cargo run -p engine-desktop --example desktop_smoke` | Window, GPU | A visible desktop run |
+| `cargo run -p engine-desktop --example desktop_smoke` | Window, GPU | A visible desktop run; set `ENGINE_PIPELINED=1` to run it with the render thread |
 
 A missing adapter or device makes these fail rather than substitute a mock. Subjective
 audio, visual quality, physical gamepad and window interaction remain manual checks.

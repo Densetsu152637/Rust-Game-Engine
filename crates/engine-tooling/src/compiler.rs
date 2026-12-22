@@ -10,7 +10,7 @@ mod native;
 mod process;
 mod workspace;
 
-pub use generation::{GenerationExit, GenerationManager, RunningGeneration};
+pub use generation::{GenerationExit, GenerationManager, GenerationRole, RunningGeneration};
 pub use native::NativeCompiler;
 
 use serde::{Deserialize, Serialize};

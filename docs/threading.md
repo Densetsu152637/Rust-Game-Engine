@@ -25,6 +25,9 @@ Values: `"auto"`, `"all"`, `"performance"`, `"efficiency"`, `"physical"` or
 `{"count": n}` with `n >= 1` (`count(n)` in logs and `AffinityMode::from_str`).
 `count(0)` is rejected.
 
+The same block turns the [render thread](#render-thread) on with `"render_thread": true`; the
+player setting does not cover it.
+
 ## The restart rule
 
 The pools are process-global and set once. `Runtime::start` builds them before the
@@ -99,6 +102,29 @@ mask (the E cores in the paced profile), because `sched_setaffinity` is inherite
 No engine code does this today; such a thread should set its own placement with
 `engine_cpu::pin_current_thread` or `restrict_current_thread`. On Windows, CPU Sets
 are not inherited, so the exception does not apply.
+
+### Render thread
+
+A windowed run of the desktop runner with pipelining on presents on a second frame thread,
+`engine render`; it is off by default, and a project turns it on with `threading.render_thread`
+(see [Project and scene format](project-format.md#manifest) and
+[Render architecture](rendering-architecture.md#render-thread)). That thread uses the same cores as the
+main thread and the compute pool, so `auto` gives up one compute worker for it, never the last:
+
+| Plan | Compute workers | With a render thread |
+| --- | --- | --- |
+| `auto`, split or unequal L3 | set size - 1 | set size - 2 |
+| `auto`, hybrid, paced | P logical - 1 | P logical - 2 |
+| `auto`, hybrid, paced-deep | P physical - 1 | P physical - 2 |
+| `auto`, hybrid throughput and uniform; `all` | bevy default, unpinned | unchanged |
+| explicit modes | as chosen | unchanged |
+
+The pools are built before the window exists, so the runner announces the thread with
+`Runtime::reserve_render_thread` before it starts the runtime, and
+`engine_cpu::start_up_with_render_thread` resolves the plan. The thread places itself with
+`engine_cpu::enter_render_thread`. Its restriction is the main thread's: the compute set on
+Windows, none on Linux, where the threads the GPU driver starts from it would inherit the mask.
+The adaptive controller moves it together with the main thread.
 
 ## Adaptive auto (hybrid)
 
@@ -175,7 +201,8 @@ until released; bevy has no API to stop a worker, and `SuspendThread` would free
 worker holding a lock. A worker waiting on a `scope` (every `par_iter`) runs queued
 pool tasks itself, so a park task taken there would block the system until a release
 that only comes between frames. Park tasks are therefore admitted only in a short
-admission window inside `frame_tick`, between frames, when no system runs: once a
+admission window inside `frame_tick`, between frames, when no system runs (with a render
+thread, that is the sync point of the two threads, not the start of the tick): once a
 sample the controller releases every park, opens admission, spawns park tasks up to
 the target, waits until they are parked or 3 ms have passed, and closes admission.
 A park task that runs while admission is closed, or on a thread other than a
@@ -210,7 +237,8 @@ another thread: on Windows a duplicated real thread handle (CPU Sets, group affi
 as fallback, `GetThreadTimes`, ideal processor); on Linux the kernel thread id
 (`sched_setaffinity(tid)`, CPU time from `/proc/self/task/<tid>/schedstat`). macOS and
 other platforms have no thread affinity, so `auto` is `all` there and no controller
-runs. `Runtime::tick` calls `engine_cpu::frame_tick` each frame, which records the
+runs. `Runtime::tick`, or `Runtime::frame_boundary` for a host of split ticks, calls
+`engine_cpu::frame_tick` each frame, which records the
 frame time and samples once a second, and publishes the state as the
 `ThreadAffinityStatus` resource (profile, switch count, parked workers, background
 utilization); `engine_cpu::adaptive_status` reads it anywhere. The controller is

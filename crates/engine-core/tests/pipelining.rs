@@ -259,8 +259,52 @@ fn a_stop_during_the_update_half_shuts_down_without_extracting() {
     app.schedule_mut(Stage::Extract)
         .add_systems(|| panic!("must not extract after stop"));
     assert!(!app.tick_update(DT, no_service).unwrap());
-    assert_eq!(app.state(), AppState::Stopped);
+    // Shutdown belongs to the sync point: a frame may still be rendering here.
+    assert_eq!(app.state(), AppState::Running);
     assert!(app.tick_extract().unwrap().is_none());
+    assert_eq!(app.state(), AppState::Stopped);
+}
+
+#[test]
+fn a_stop_during_the_update_half_shuts_down_after_the_lent_frame_returns() {
+    // The request comes from Update, from the service boundary, or before the tick.
+    for from in ["update", "service", "host"] {
+        let mut app = app();
+        app.world_mut().init_resource::<Log>();
+        app.schedule_mut(Stage::Shutdown)
+            .add_systems(|mut log: ResMut<Log>| log.0.push("shutdown"));
+        update(&mut app).add_systems(
+            move |time: Res<Time>, mut control: ResMut<RuntimeControl>| {
+                if from == "update" && time.tick == 2 {
+                    control.request_stop();
+                }
+            },
+        );
+        let frame = split(&mut app);
+        if from == "host" {
+            app.request_stop();
+        }
+        let reached = app.tick_update(DT, |world| {
+            if from == "service" {
+                world.resource_mut::<RuntimeControl>().request_stop();
+            }
+            Ok(())
+        });
+        assert!(!reached.unwrap(), "{from}");
+        assert_eq!(app.state(), AppState::Running, "{from}");
+        assert!(log(&app).is_empty(), "{from}: shutdown beside a lent frame");
+        assert!(
+            app.tick_extract().is_err(),
+            "{from}: the frame is still lent"
+        );
+        assert!(log(&app).is_empty(), "{from}: shutdown beside a lent frame");
+
+        app.finish_render(frame).unwrap();
+        assert!(app.tick_extract().unwrap().is_none(), "{from}");
+        assert_eq!(app.state(), AppState::Stopped, "{from}");
+        app.shutdown().unwrap();
+        assert_eq!(log(&app), ["shutdown"], "{from}");
+    }
 }
 
 #[test]

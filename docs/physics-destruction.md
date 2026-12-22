@@ -10,8 +10,10 @@ and the pieces become ordinary dynamic convex-hull bodies that inherit the body'
   `World::sleep(id)` (read-back of the solver's contact impulses and forced sleep).
 - `crates/engine-project-core/src/simulation/physics/destruction/component.rs`: the
   authored `engine.Destructible3D` component, its validation and descriptor.
-- `crates/engine-project/src/simulation/physics/destruction.rs`: the fracture and debris
-  runtime, events and the native API.
+- `crates/engine-project-sim/src/simulation/physics/destruction.rs` and `destruction/`: the
+  fracture and debris runtime, events and the native API. The parent file holds the types; the
+  submodules hold the native API (`api.rs`), the feature hooks (`feature.rs`), fracturing
+  (`spawn.rs`, `geometry.rs`) and the state bookkeeping (`state.rs`).
 
 Units are meters, seconds and kilograms.
 

@@ -36,7 +36,10 @@ Spawns, scene changes, projection changes and teleports snap rather than smear.
 The blend never reaches the simulation, and headless runs, screenshots and
 `RunReport` are unchanged. A key tap shorter than the gap between two ticks still
 produces one press and one release (`PressLatch`). `ENGINE_PRESENT_MODE` selects
-the present mode (default vsync). Details: [Desktop rendering](../../docs/desktop-2d-rendering.md#frame-pacing-and-interpolation).
+the present mode (default vsync). The
+[render thread](../../docs/rendering-architecture.md#render-thread) is off by default;
+a project turns it on with `threading.render_thread`, which its host passes on as
+`RunOptions::pipelined`, and `ENGINE_PIPELINED=0|1` overrides both. Details: [Desktop rendering](../../docs/desktop-2d-rendering.md#frame-pacing-and-interpolation).
 
 ## Render backends
 

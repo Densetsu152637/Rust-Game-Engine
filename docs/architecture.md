@@ -23,10 +23,13 @@ engine is built this way.
 | `engine-acoustics`, `engine-acoustics-gpu` | Acoustic world, CPU ray-traced propagation and the GPU ray-query/compute tiers; the host injects the GPU tiers into `engine-project` |
 | `engine-graph`, `engine-ai` | Independent graph document model with node registries and edit operations, and the behavior tree compiler/executor built on it; no ECS, window or GPU ownership (`engine-project` binds them to the runtime) |
 | `engine-render`, `engine-render-wgpu` | GPU-free rendering contract and real wgpu implementation |
-| `engine-project` | Authored schemas/catalog, runtime adapters, events, UI, content extraction and scene documents; being split as in [engine-project crate layout](#engine-project-crate-layout) |
+| `engine-project` | Authored schemas/catalog, runtime adapters, events, UI, content extraction and scene documents; split as in [engine-project crate layout](#engine-project-crate-layout) |
 | `engine-project-core` | The core layer of `engine-project`: errors, schema and catalog, authored components and validators, content, persistence, input, events and the runtime kernel; use it through `engine-project` |
 | `engine-project-ui` | The game UI layer of `engine-project`: UI interaction, styling, data binding, text shaping, accessibility, captions, localization, input remapping and world text; use it through `engine-project` |
 | `engine-project-net` | The networking layer of `engine-project`: sessions, snapshot and delta replication, remote calls, lag compensation and voice; use it through `engine-project` |
+| `engine-project-sim` | The simulation layer of `engine-project`: physics and its features, animation, mesh deformation, navigation and crowds; use it through `engine-project` |
+| `engine-project-world` | The world layer of `engine-project`: terrain, foliage, water, level streaming, procedural content, large-world coordinates, tilemaps and the cinematic sequencer; use it through `engine-project` |
+| `engine-project-logic` | The game logic layer of `engine-project`: AI, gameplay abilities and progression, and the script hosts; use it through `engine-project` |
 | `engine-desktop` | Window/input/device lifecycle, 2D/3D rendering and headless execution |
 | `engine-editor`, `engine-mcp` | Human and agent interfaces over the same scene/document contracts |
 | `engine-tooling` | Cargo compilation, process/generation ownership, packaging and CLI/MCP execution tools |
@@ -40,9 +43,7 @@ desktop host owns the `AudioEngine` and shares its cloneable `AudioControl`.
 ### engine-project crate layout
 
 The [project split decision](decisions/engine-project-split.md) layers `engine-project`
-into the crates below; the `std-project-split-*` roadmap nodes create them one at a time.
-`engine-project-core`, `engine-project-ui` and `engine-project-net` exist; the other area
-crates are still modules of `engine-project`. The core holds the document half of every area
+into the crates below. The core holds the document half of every area
 (authored component types, descriptors, validation, asset loaders); each area crate holds its runtime half (ECS systems,
 services, extraction). `engine-project` stays the top crate and re-exports
 every moved module at its old path, so `engine_project::<module>::<item>` and
@@ -50,9 +51,9 @@ every moved module at its old path, so `engine_project::<module>::<item>` and
 crate keeps one path: the area crate's module re-exports its core half by name, and
 `scripts/ci/check-project-layers.sh` rejects glob re-exports from another project
 crate, so no local item can shadow a re-exported one. The same script, a step of the
-Format and Clippy job, enforces the table's dependencies between the area modules that are
-still in `engine-project`: a new module must be added to one of its layers, and the edges
-still to be removed are its named known violations. The document halves of the areas and of
+Format and Clippy job, enforces the table's dependencies between the layer crates in their
+manifests, and rejects a module of `engine-project` that belongs in a layer crate or that none
+of its lists names. The document halves of the areas and of
 `acoustics`, `video` and `xr` are files of the core at the area's path
 (`crates/engine-project-core/src/world/terrain/component.rs`, for example). A core item that
 only the other project crates use is `#[doc(hidden)] pub`. An inherent method must be in the
@@ -61,10 +62,14 @@ chrome, the text contract with the bitmap backend, and draw extraction) is in th
 the shaping text backend, interaction and ECS integration are not. The compile-only test
 `crates/engine-project/tests/public_paths.rs` names every item path used outside the
 crate, so a dropped path fails the test run. Area and core crates never name `Runtime`: code
-that needs live runtime state takes the kernel's `RuntimeHost` trait, and the functions
-that build a `Runtime` (`simulation::physics::query_scene` and `debug_scene`,
-`world::water::sample_scene`) live in local `simulation` and `world` modules of the top
-crate at their old paths.
+that needs live runtime state takes the kernel's `RuntimeHost` trait. The functions that
+build a `Runtime` belong to the top crate at their old paths: `simulation::physics::query_scene`
+and `debug_scene` are in its local `simulation` module, and `world::water::sample_scene` is in
+its local `world` module. These two modules re-export everything else of `engine-project-sim`
+and of the `world` module of `engine-project-world` by name. A new public item of
+`engine-project-sim` therefore also needs its name in `crates/engine-project/src/simulation/`,
+and a new item directly in `world` or in `world::water` its name in
+`crates/engine-project/src/world/`.
 
 | Crate | Responsibility | Depends on (project crates) |
 | --- | --- | --- |

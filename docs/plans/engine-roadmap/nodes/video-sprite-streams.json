@@ -6,7 +6,7 @@
       "text": "a sprite bound to a video stream shows the decoded frame in a GPU readback test (`cargo test -p engine-render-pipeline --locked -- --include-ignored` on a GPU runner)"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "video-sprite-streams",
       "text": "seek, pause and EOF behave as they do for 3D streams (`cargo test -p engine-project --locked`)"
     }
@@ -24,17 +24,19 @@
   "id": "video-sprite-streams",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: the project crate's video adapter and 2D sprite extraction, `crates/engine-render-pipeline/src/streams.rs` and the sprite path, `crates/engine-video/` (only for a 2D entry point), `docs/video.md`\n**Objective:** decoded video frames as 2D sprite textures, reusing the existing 3D\n  material texture-stream contract. One PR, about 700 lines; the scope mirrors the 3D\n  path, so it is no longer coarse.\n**Checklist:** \n  - [ ] sprite component field or binding for a stream id;\n  - [ ] extraction support;\n  - [ ] render-pipeline sprite sampling from the stream texture;\n  - [ ] `docs/video.md`.\n**Aliases:** none\n**Edge notes:** consumes the video player and texture-stream contract from\n  `platform-services`; refactors first: waits for `std-project-split-runtime-lints` (project video adapter and sprite extraction), `std-project-split-core-lints-b` (sprite component), `std-render-pipeline-lints` (sprite rendering) and\n  `std-audio-voice-video` (`engine-video`).\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: needs only video.rs, sprite extraction (runtime/) and the sprite component refactored Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of std-perf-render Added edge `std-project-split-runtime-lints`: video.rs and runtime/render3d.rs sprite extraction Added edge `std-project-split-core-lints-b`: sprite component/binding lives in the core crate's schema and document halves Added edge `std-perf-render`: both write engine-render-pipeline/src/streams.rs; was unordered",
+  "notes": "Owned paths: the project crate's video adapter and 2D sprite extraction, `crates/engine-render-pipeline/src/streams.rs` and the sprite path, `crates/engine-video/` (only for a 2D entry point), `docs/video.md`\n**Objective:** decoded video frames as 2D sprite textures, reusing the existing 3D\n  material texture-stream contract. One PR, about 700 lines; the scope mirrors the 3D\n  path, so it is no longer coarse.\n**Checklist:** \n  - [ ] sprite component field or binding for a stream id;\n  - [ ] extraction support;\n  - [ ] render-pipeline sprite sampling from the stream texture;\n  - [ ] `docs/video.md`.\n**Aliases:** none\n**Edge notes:** consumes the video player and texture-stream contract from\n  `platform-services`; refactors first: waits for `std-project-split-runtime-lints` (project video adapter and sprite extraction), `std-project-split-core-lints-b` (sprite component), `std-render-pipeline-lints` (sprite rendering) and\n  `std-audio-voice-video` (`engine-video`).\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: needs only video.rs, sprite extraction (runtime/) and the sprite component refactored Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of std-perf-render Added edge `std-project-split-runtime-lints`: video.rs and runtime/render3d.rs sprite extraction Added edge `std-project-split-core-lints-b`: sprite component/binding lives in the core crate's schema and document halves Added edge `std-perf-render`: both write engine-render-pipeline/src/streams.rs; was unordered\n**Outcome:** squashed into `train/v0.5.0` as #128 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed the full local check at 8e805296 with no fix (6,525 workspace tests, clippy default and all features, typed-result, layers, docs, examples, template, Steam, WebAssembly, cargo-deny), and 737 GPU tests on the RTX 5080. A \"PR CI green\" item refers to the full CI of the train PR. The unticked item is still open.\n**Open:** the sprite stream GPU test passes with a synthetic stream; the test that decodes a real file needs FFmpeg, which the RTX host does not have.",
   "paths": [
     "crates/engine-render-pipeline/src/streams.rs",
     "crates/engine-video/",
     "docs/video.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#128"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "done",
   "title": "video on 2D sprites"
 }

@@ -2,13 +2,15 @@
 
 Design record of roadmap node `render-pipelining-baseline`. It settles how the desktop
 runner overlaps the presentation of redraw K with the fixed ticks of redraw K+1, and it
-holds the "before" numbers. Nothing here is built yet except the engine-core half
-(`EngineApp::tick_update`, `tick_extract`, `RenderJob`, `finish_render`, PR #33) and the
-frame timing in [CPU profiling](../profiling.md#frame-timing-of-a-windowed-run). The desktop
-half is node `render-pipelining-thread`.
+holds the "before" numbers. It is built: the engine-core half in PR #33
+(`EngineApp::tick_update`, `tick_extract`, `RenderJob`, `finish_render`), the rest by node
+`render-pipelining-thread` (`crates/engine-desktop/src/runner/render_thread.rs` and
+`runner/desktop/pipelined.rs`). [Built differently](#built-differently) lists what the code
+settled that the design left open or got wrong.
 
-File and line references are to the commit that added this record. Performance statements
-are expectations until the [baseline](#baseline) and its rerun are filled in.
+File and line references, and "today", are to the commit that added this record. The
+[baseline](#baseline) and the [pipelined rerun](#pipelined-rerun) are measured on one scene;
+performance statements beyond those numbers are expectations.
 
 ## Decision in short
 
@@ -19,10 +21,12 @@ are expectations until the [baseline](#baseline) and its rerun are filled in.
    of a redraw.
 3. The whole `SceneRenderFrame` and the tick's `RenderJob` cross to the render thread. The
    retained-record delta does not, until measured extraction time justifies it.
-4. A press reaches the screen at most one presented frame later than today, and only when
-   presentation is the bottleneck.
-5. `RunOptions::pipelined` selects it. `false` runs today's code path. Headless runs, tools
-   and editor play use `false`; macOS defaults to `false` until a hardware check passes.
+4. By design expectation, a press reaches the screen at most one presented frame later than
+   today, and only when presentation is the bottleneck. The
+   [measured mean](#what-the-numbers-say) is consistent with this; it does not prove the bound.
+5. `RunOptions::pipelined` selects it, and is **off by default on every platform**
+   ([decision](#default-off)); a game [opts in](#how-a-game-opts-in). `false` runs today's code
+   path.
 6. The render thread takes one CPU of the `auto` compute set, so the compute worker count of
    the confined plans drops by one.
 
@@ -93,8 +97,12 @@ Details that follow from this order:
   are slower than 1/60 s; if the measurements show that case to matter, a second render world
   is the next step, not a later sync point.
 - **No tick in a redraw** (a display faster than 60 Hz): there is no work to overlap except
-  extraction, so the main thread waits first and extracts second. The blend factor `alpha` is
-  read from the clock after the wait; `step.alpha` from before it would be stale by the wait.
+  extraction, so the main thread waits first and extracts second.
+- **One clock for the blend.** The blend factor is `step.alpha`, taken at the start of the
+  redraw, whether or not the redraw ran a tick, as in place. The wait then makes every frame
+  older by about the same amount, and the drawn times are as evenly spaced as the redraws. An
+  earlier version of this record read the clock after the wait in a redraw without a tick only:
+  at 120 Hz with vsync every second frame then repeated the motion phase of the one before it.
 - **The wait is bounded.** The main thread owns the message pump, and on Windows DXGI can
   send messages to the window's thread from `Present` or `ResizeBuffers` (for full-screen swap
   chains Microsoft's DXGI documentation warns against a message thread that waits for the render
@@ -174,6 +182,10 @@ command encoding was rejected: `present_scene` interleaves uploads, submissions 
   the run with it at the sync point, which is within one presented frame. The Render stage's
   error comes from `finish_render`.
 - **Stop request in the Render stage:** taken at the same point, as above.
+- **Stop request in the first half of a tick** (game code in Update, a script, a host service):
+  ends the tick's stages at once, but the app's Shutdown stage runs in `tick_extract`, after the
+  frame in flight came back. Only after a
+  [timeout](#errors-stops-and-shutdown) can a Shutdown system run beside a presentation.
 - **Panic on the render thread:** the return channel disconnects. The main thread joins the
   thread and reports the panic as an error. The lent job is lost, so the app can only shut
   down, which `Runtime::stop` still does (`app.rs:909-914`).
@@ -210,8 +222,29 @@ measurement.
 ## The `pipelined` flag
 
 `RunOptions` (`crates/engine-desktop/src/runner.rs:35`) gains `pipelined: bool`. Its default is
-`true`, except on macOS. `ENGINE_PIPELINED=0` or `1` overrides it, so one binary can be measured
-both ways.
+`false` on every platform. `ENGINE_PIPELINED=0` or `1` overrides it, so one binary can be
+measured both ways.
+
+### How a game opts in
+
+- The project manifest says so: `"threading": { "render_thread": true }`
+  ([Project format](../project-format.md#manifest)). A manifest without the field leaves it off.
+  Use it for a game with a heavy simulation, and measure both ways; the cost is
+  [about one refresh of input delay](#default-off).
+- The generated entry point (`engine_tooling::runtime_entry::run`) passes the setting to the
+  runner, so `engine run` and every package honour it.
+- A game that calls `engine::desktop::run` itself passes the option, as the template does:
+  `RunOptions { pipelined: runtime.project().threading.render_thread, ..Default::default() }`.
+- `ENGINE_PIPELINED=0` or `1` in the game's environment overrides the setting, under
+  `engine run` too.
+- Editor play sets `ENGINE_PIPELINED=0` for the game it starts, so no way turns the thread on
+  under it.
+
+Until node `project-render-thread-option` the launcher forced the thread off for `engine run` as
+well, only because both share `RunningGeneration`. The reason, one thread to unwind when another
+generation takes over, does not hold there: `engine run` starts one process, waits for it to end
+and never replaces it, and the runner's [bounded shutdown](#errors-stops-and-shutdown) is the one
+a package uses. The launcher now names the difference, `GenerationRole`.
 
 `false` is not a render thread that the main thread waits for: it is today's code path, with
 `Runtime::tick` and `EngineApp::tick_with_post_update` unchanged. Who uses it:
@@ -221,7 +254,7 @@ both ways.
 | Headless runs | `run_headless` has no renderer (`runner/headless.rs:12`); the flag is ignored |
 | Screenshots | Drive `Runtime::tick` and `extract_scene_frame` directly (`crates/engine-tooling/src/runtime_entry/screenshot.rs:112-145`) |
 | Tests | Deterministic order; the thread node adds tests that turn it on |
-| Editor play | Its launcher must pass `false`, so that a crash or a reload has one thread to unwind |
+| Editor play | One thread to unwind after a crash or a reload. The launcher (`RunningGeneration` with `GenerationRole::Replaceable`) sets `ENGINE_PIPELINED=0`, so neither the project setting nor an inherited variable turns the thread on |
 
 Both settings give the same simulation: ticks run in the same order with the same inputs, and
 only statuses and stop requests flow back. The thread node proves it with a state hash.
@@ -275,10 +308,10 @@ rejected: winit holds back redraws until that callback arrives
 (`linux/wayland/event_loop/mod.rs:486`), and it arrives only after a commit, so a packet whose
 present is skipped (surface lost, outdated or timed out) could stop the redraws.
 
-macOS stays `pipelined: false` until this check passes on real hardware: a windowed release run
-with `ENGINE_PIPELINED=1` for 10 minutes, with live resize, full screen, minimise and moving
-between displays, and no error, hang or frozen image. If it fails, the default stays `false`
-and the thread node records the result. CI has no macOS display to run it on.
+Turning `pipelined` on is unverified on macOS until this check passes on real hardware: a
+windowed release run with `ENGINE_PIPELINED=1` for 10 minutes, with live resize, full screen,
+minimise and moving between displays, and no error, hang or frozen image. CI has no macOS
+display to run it on.
 
 ## Thread placement
 
@@ -302,6 +335,44 @@ The pools are built in `Runtime::start`, before the window exists
 ([Threading](../threading.md#the-restart-rule)), so the runner has to say before it starts the
 runtime that a render thread will run. Both threads run schedules on the one compute pool, so
 one side's `scope` can execute the other's tasks; the timings will show whether that matters.
+
+## Built differently
+
+- **A third limit.** Building the renderer and the first packet have 120 s each, not 30 s: both
+  compile shaders, which takes longer than any later frame on a cold driver cache. From the
+  second packet on the limits are the 30 s and 60 s above.
+- **Frames before the first tick.** There is no `RenderJob` to send then, but render features
+  still read the render world. The packet carries the world itself, taken out of the app, and
+  the sync point puts it back before anything is extracted.
+- **The surface is configured on the main thread** before the `Send` parts, the configured
+  surface among them, move to the render thread, which builds only the renderer.
+- **An occluded or minimised window** runs the held job on the main thread and keeps it, so the
+  first visible redraw without a tick can still draw with it.
+- **A failure in the first half of a tick** (`Runtime::tick_update`) does not stop the runtime,
+  unlike `Runtime::tick`: the frame is still in flight. The runner ends the run, which takes the
+  frame back first.
+- **A stop request in the first half of a tick** no longer runs the Shutdown stage inside
+  `EngineApp::tick_update`, as PR #33 did: `tick_extract` runs it. The in-place tick is unchanged.
+- **After a stop** nothing more is presented. In place, the redraw in which a system asked for the
+  stop still presents its frame.
+- **Dropping the main thread's end** without the shutdown order, as a panic there does, closes the
+  channel and detaches the render thread; it drops the renderer and ends by itself.
+- **The first half of a tick must not write what a presentation reads.** Host services
+  (`HostService::before_tick`) run in it: they may not extract a frame or write to
+  `EngineApp::render_world_mut`, which is a placeholder while a job is lent.
+
+| Way out | Released by | Test |
+| --- | --- | --- |
+| Render thread panics | its sender drops, `wait` joins and reports | `a_panicking_render_system_ends_the_run_with_its_message`, `a_panic_reaches_the_waiting_main_thread_after_the_presenter_is_dropped` |
+| Presentation or device error | the packet returns with it | `a_presentation_error_ends_the_run_at_the_next_sync_point`, `a_presentation_error_returns_the_world_and_leaves_the_thread_usable` |
+| Render stage fails or asks to stop | the job returns with it | `a_failing_render_stage_ends_the_run_at_the_next_sync_point`, `a_stop_from_the_render_stage_ends_the_run_at_the_next_sync_point` |
+| Update, a script or a service asks to stop | the sync point, then Shutdown in `tick_extract` | `a_stop_from_update_shuts_down_after_the_frame_in_flight`, `a_stop_during_the_update_half_shuts_down_after_the_lent_frame_returns` |
+| Render thread stuck in a packet | the 30 s limit; detached | `a_render_thread_that_keeps_its_packet_ends_the_run_without_a_second_wait` |
+| Render thread stuck at the end | the 60 s limit; detached | `a_render_thread_that_never_reports_done_ends_the_run_with_the_timeout` |
+| Renderer cannot be built | the `Ready` answer, or the panic | `a_renderer_that_cannot_be_built_fails_the_start` |
+| Run ends with a packet in flight | taken back first | `ending_the_run_takes_back_the_frame_in_flight_before_the_runtime_stops` |
+| Main thread fails before the sync point | taken back first | `a_failing_update_ends_the_run_after_the_frame_in_flight` |
+| Main thread panics or drops its end | the closed channel | `a_main_thread_panic_releases_the_render_thread`, `dropping_the_main_threads_end_ends_an_idle_and_a_busy_thread` |
 
 ## Consequences for `render-pipelining-thread`
 
@@ -333,17 +404,27 @@ Rollback is the flag: `false` is the old path until a later release removes it.
 | --- | --- |
 | Message-pump deadlock on Windows | Bounded wait, then the timeout rule: stop without a second wait or a join; resize tests on DX12 and Vulkan |
 | Compute workers parked while Render systems run | `frame_tick` moves to the sync point |
-| No gain in small scenes: the hand-off costs more than it saves | Measured below; the flag stays |
+| No gain in small scenes: the hand-off costs more than it saves | [Measured](#what-the-numbers-say) on one small scene; the flag stays |
 | Latency felt in vsync play | One packet in flight; before and after numbers |
 
 ## Baseline
 
-**Status: to be measured by root.** No number below has been measured. The implementing agent
-could not run the engine.
+**Status: measured on 2026-12-22**, baseline (`ENGINE_PIPELINED=0`) and pipelined
+(`ENGINE_PIPELINED=1`) on one binary of commit `cba1f613`. The external input-to-photon latency
+and macOS are not measured.
+
+Conditions: RTX 5080, driver 621.47, Vulkan, 1280 x 720 physical pixels, display scaling 100 %,
+239 Hz display, exclusive machine lease with 8-12 % background CPU. Deviations from the
+procedure below:
+
+- `immediate` runs lasted 12 s instead of 30 s, and `fifo` runs 36 s instead of 60 s, with 110
+  or more presses each.
+- Runs with pipelining off and on alternated.
+- A script posted the Tab presses to the window; they were not typed.
 
 ### Setup
 
-- Commit: the merge of this record. Machine: RTX 5080 desktop, driver recorded by the run.
+- Commit: one for both settings (see the conditions above). Machine: RTX 5080 desktop, driver recorded by the run.
 - Scene: `examples/programmable-world`, unmodified: one directional light, four lit cubes,
   physics, animation, navigation and the HUD.
 - Window: 1280 x 720 **physical** pixels. The runner opens twice the scene's 640 x 360 logical
@@ -366,13 +447,15 @@ EXE="$CARGO_TARGET_DIR/release/programmable-world.exe"
 
 # Throughput: no vsync. Let each run go for 30 s, hands off, then close the window.
 for run in 1 2 3; do
-  ENGINE_PRESENT_MODE=immediate ENGINE_FRAME_TIMING="$OUT/immediate-$run.json" "$EXE" --window
+  ENGINE_PIPELINED=0 ENGINE_PRESENT_MODE=immediate \
+    ENGINE_FRAME_TIMING="$OUT/immediate-$run.json" "$EXE" --window
 done
 
 # Latency: vsync, as players run it. For 60 s press Tab about twice a second at an uneven
 # rhythm (at least 100 presses), then close the window.
 for run in 1 2 3; do
-  ENGINE_PRESENT_MODE=fifo ENGINE_FRAME_TIMING="$OUT/fifo-$run.json" "$EXE" --window
+  ENGINE_PIPELINED=0 ENGINE_PRESENT_MODE=fifo \
+    ENGINE_FRAME_TIMING="$OUT/fifo-$run.json" "$EXE" --window
 done
 ```
 
@@ -384,11 +467,12 @@ Print the table cells (mean / p50 / p99 in ms):
 ```bash
 python - "$OUT"/*.json <<'PY'
 import json, sys
-KEYS = ["simulation_ms", "extraction_ms", "present_cpu_ms", "acquire_wait_ms",
+KEYS = ["simulation_ms", "sync_wait_ms", "extraction_ms", "present_cpu_ms", "acquire_wait_ms",
         "gpu_span_ms", "frame_ms", "input_to_present_ms"]
 for path in sys.argv[1:]:
     report = json.load(open(path))
-    print(path, report["context"], "debug:", report["debug_assertions"])
+    print(path, report["context"], "debug:", report["debug_assertions"],
+          "pipelined:", report["pipelined"])
     for group in ("all_frames", "frames_with_ticks"):
         summary = report[group]
         print(" ", group, "frames", summary["frames"], "ticks", summary["ticks"])
@@ -401,25 +485,44 @@ PY
 
 ### Frame timings
 
-Mean / p50 / p99 in ms, from `frames_with_ticks` unless the row says otherwise.
+Mean / p50 / p99 in ms of the median run by `frame_ms.p50`, from `frames_with_ticks` unless the
+row says otherwise. "Off" is the baseline, "on" is pipelined.
 
-| Measurement | `immediate` | `fifo` |
-| --- | --- | --- |
-| Fixed ticks (`simulation_ms`) | to be measured | to be measured |
-| Scene extraction (`extraction_ms`) | to be measured | to be measured |
-| `present_scene` CPU time (`present_cpu_ms`) | to be measured | to be measured |
-| Swapchain wait (`acquire_wait_ms`) | to be measured | to be measured |
-| GPU span (`gpu_span_ms`, an upper bound) | to be measured | to be measured |
-| Frame time (`frame_ms`) | to be measured | to be measured |
-| Frame time, `all_frames` | to be measured | to be measured |
-| Window, driver, backend (`context`) | to be measured | to be measured |
+| Measurement | `immediate` off | `immediate` on | `fifo` off | `fifo` on |
+| --- | --- | --- | --- | --- |
+| Fixed ticks (`simulation_ms`) | 0.351 / 0.342 / 0.493 | 0.375 / 0.357 / 0.594 | 0.354 / 0.349 / 0.462 | 0.351 / 0.348 / 0.436 |
+| Wait for the render thread (`sync_wait_ms`) | 0.000 / 0.000 / 0.000 | 2.005 / 1.953 / 2.627 | 0.000 / 0.000 / 0.000 | 3.729 / 3.741 / 4.542 |
+| Scene extraction (`extraction_ms`) | 0.135 / 0.133 / 0.230 | 0.149 / 0.139 / 0.291 | 0.137 / 0.136 / 0.185 | 0.147 / 0.143 / 0.186 |
+| `present_scene` CPU time (`present_cpu_ms`) | 2.411 / 2.361 / 2.975 | 2.333 / 2.287 / 3.006 | 2.341 / 2.315 / 2.851 | 2.372 / 2.330 / 2.965 |
+| Swapchain wait (`acquire_wait_ms`) | 0.018 / 0.017 / 0.043 | 0.017 / 0.015 / 0.047 | 1.379 / 1.406 / 2.101 | 1.574 / 1.607 / 2.294 |
+| GPU span (`gpu_span_ms`, an upper bound) | 2.224 / 2.192 / 2.780 | 2.153 / 2.113 / 2.927 | 2.157 / 2.133 / 2.864 | 2.158 / 2.129 / 2.799 |
+| Frame time (`frame_ms`) | 2.966 / 2.925 / 3.551 | 2.645 / 2.605 / 3.311 | 4.279 / 4.252 / 5.098 | 4.231 / 4.219 / 5.013 |
+| Frame time, `all_frames` | 2.516 / 2.430 / 3.364 | 2.427 / 2.370 / 3.067 | 4.167 / 4.156 / 4.920 | 4.167 / 4.152 / 4.958 |
+
+Window, driver and backend (`context`): 1280 x 720, NVIDIA 621.47, Vulkan, in every column.
+
+p50 in ms of each of the three runs, in run order:
+
+| Measurement | `immediate` off | `immediate` on | `fifo` off | `fifo` on |
+| --- | --- | --- | --- | --- |
+| `simulation_ms` | 0.358, 0.333, 0.342 | 0.339, 0.343, 0.357 | 0.349, 0.345, 0.345 | 0.348, 0.347, 0.344 |
+| `sync_wait_ms` | 0.000, 0.000, 0.000 | 1.916, 2.020, 1.953 | 0.000, 0.000, 0.000 | 3.741, 3.755, 3.776 |
+| `extraction_ms` | 0.137, 0.131, 0.133 | 0.135, 0.135, 0.139 | 0.136, 0.133, 0.132 | 0.143, 0.142, 0.142 |
+| `present_cpu_ms` | 2.416, 2.303, 2.361 | 2.244, 2.352, 2.287 | 2.315, 2.312, 2.337 | 2.330, 2.401, 2.318 |
+| `acquire_wait_ms` | 0.018, 0.017, 0.017 | 0.015, 0.015, 0.015 | 1.406, 1.362, 1.378 | 1.607, 1.535, 1.637 |
+| `gpu_span_ms` | 2.212, 2.093, 2.192 | 2.064, 2.189, 2.113 | 2.133, 2.122, 2.134 | 2.129, 2.197, 2.110 |
+| `frame_ms` | 3.005, 2.839, 2.925 | 2.541, 2.639, 2.605 | 4.252, 4.210, 4.253 | 4.219, 4.197, 4.228 |
+| `frame_ms`, `all_frames` | 2.479, 2.329, 2.430 | 2.326, 2.439, 2.370 | 4.160, 4.156, 4.152 | 4.158, 4.151, 4.152 |
 
 ### Input to photon
 
-| Measurement | `fifo` |
-| --- | --- |
-| Press to present (`input_to_present_ms`, `all_frames`) | to be measured |
-| Input to photon, external | to be measured |
+`fifo`, `all_frames`; mean / p50 / p99 in ms of the median run by `frame_ms.p50`.
+
+| Measurement | off | on |
+| --- | --- | --- |
+| Press to present (`input_to_present_ms`) | 10.540 / 8.626 / 17.157 | 14.904 / 16.249 / 21.326 |
+| Press to present, p50 of each run | 8.947, 8.626, 8.587 | 12.535, 12.726, 16.249 |
+| Input to photon, external | not measured (no camera or PresentMon) | not measured (no camera or PresentMon) |
 
 `input_to_present_ms` starts when the event loop delivers the press and ends when `present`
 returns. It misses the time a press waits in the operating system's queue while the main thread
@@ -436,5 +539,82 @@ The photon number needs an outside observer. Use one and name it in the table:
 - **A high-speed camera** (240 frames per second or more) filming the mouse button and the SCORE
   text, which changes on the click: 20 clicks, count frames.
 
-When the numbers are in, copy both tables to the Outcome of `render-pipelining-baseline`.
-`render-pipelining-thread` repeats the same commands with `ENGINE_PIPELINED=1`.
+Copy both tables to the Outcome of `render-pipelining-baseline`.
+
+### Pipelined rerun
+
+`render-pipelining-thread` repeats the same commands with `ENGINE_PIPELINED=1` and other file
+names; the baseline runs keep `ENGINE_PIPELINED=0` explicit, although the option is now off by
+default. The results are in the tables above.
+
+```bash
+for run in 1 2 3; do
+  ENGINE_PIPELINED=1 ENGINE_PRESENT_MODE=immediate \
+    ENGINE_FRAME_TIMING="$OUT/pipelined-immediate-$run.json" "$EXE" --window
+done
+for run in 1 2 3; do
+  ENGINE_PIPELINED=1 ENGINE_PRESENT_MODE=fifo \
+    ENGINE_FRAME_TIMING="$OUT/pipelined-fifo-$run.json" "$EXE" --window
+done
+```
+
+The frame-time check of the node, on `frames_with_ticks` p50 of the `immediate` runs: `frame_ms`
+is at most `max(simulation_ms + extraction_ms, present_cpu_ms + acquire_wait_ms) + sync_wait_ms`
+plus 10 %. Measure input to photon in `fifo` with the same tool, once per setting.
+
+### What the numbers say
+
+- With `immediate` presentation, frames with ticks have a `frame_ms` p50 of 2.925 ms off and
+  2.605 ms on. Over all frames it is 2.430 ms and 2.370 ms, and the ranges of the three runs
+  overlap.
+- The frame-time check of the node, stated for `immediate` presentation, passes with pipelining
+  on: 2.605 ms against a limit of 4.681 ms.
+- With `fifo` presentation the frame time is unchanged.
+- Press-to-present in `fifo`, pooled over all presses of the three runs of each setting:
+
+  | | n | mean | quartiles (25 / 50 / 75 %) | p95 |
+  | --- | --- | --- | --- | --- |
+  | off | 356 | 10.37 ms | 7.61 / 8.86 / 15.91 ms | 16.81 ms |
+  | on | 344 | 14.33 ms | 8.83 / 13.26 / 17.09 ms | 20.82 ms |
+
+  The mean rises by 3.96 ms (95 % interval +/- 0.69 ms), about one refresh of the 239 Hz display
+  (4.2 ms). The values cluster in steps, so the per-run medians in the
+  [input to photon](#input-to-photon) table jump between steps (their rise is 3.6 to 7.7 ms per
+  run); the pooled mean is the figure to use. It is consistent with the design expectation of at
+  most one presented frame, but does not prove it.
+- The scene simulates only about 0.35 ms per tick, so it cannot show the gain for a heavy
+  simulation. That gain is not measured.
+
+### Default: off
+
+**Decided by the project owner on 2026-12-22: the render thread is off by default on Windows,
+Linux and macOS.** In the measured scene the gain is 11 % of the frame time on frames with ticks
+and 2 % over all frames, for about one refresh (3.96 ms at 239 Hz) more press-to-present delay.
+A game with a heavy simulation can [opt in](#how-a-game-opts-in); that gain is not measured
+yet.
+
+### Manual checks
+
+Two manual checks belong to the rerun:
+
+- **Windows, Vulkan and DX12** (`ENGINE_RENDER_BACKEND=vulkan`, then `dx12`): resize, maximise,
+  minimise and restore the window for a minute while it runs with `ENGINE_PIPELINED=1`. No hang,
+  no `did not finish presenting a frame` error.
+
+  **Passed on 2026-12-22**: 64 scripted resize, maximise, minimise and restore actions on each
+  backend, clean exit, no errors in the log.
+- **macOS** (Apple silicon, release build), needed before a game opts in there. **Not measured.**
+
+  ```bash
+  cargo build --release --manifest-path examples/programmable-world/Cargo.toml --features desktop
+  ENGINE_PIPELINED=1 ENGINE_FRAME_TIMING=macos-pipelined.json \
+    examples/programmable-world/target/release/programmable-world --window
+  ```
+
+  Run it for 10 minutes with live resize, full screen, minimise and moving between displays. Until
+  that passes, opting in on macOS is unverified.
+
+### Separate finding: DX12 start-up
+
+On DX12 the window opens after about 37 s, with pipelining off and on; on Vulkan it takes 0.7 s.
+Node `desktop-dx12-startup` tracks it.

@@ -128,6 +128,7 @@ fn execute(configure: fn(&mut EngineApp) -> engine_core::Result<()>) -> Result<s
         ))],
         _ => Vec::new(),
     };
+    let pipelined = pipelined(runtime.project());
     let report = engine_desktop::run_with_services(
         runtime,
         RunOptions {
@@ -138,6 +139,7 @@ fn execute(configure: fn(&mut EngineApp) -> engine_core::Result<()>) -> Result<s
             user_data: arguments.user_data,
             acoustics_backend: arguments.acoustics_backend,
             shutdown: Some(monitor.shutdown.clone()),
+            pipelined,
         },
         arguments.render_backend,
         services,
@@ -149,9 +151,18 @@ fn execute(configure: fn(&mut EngineApp) -> engine_core::Result<()>) -> Result<s
     Ok(value)
 }
 
-/// True in a generation started by the editor for play: those never touch Steam.
+/// True in a generation that a launcher started (editor play, `engine run` or an MCP run):
+/// those never touch Steam.
 fn editor_generation() -> bool {
     std::env::var_os("ENGINE_GENERATION_READY_FILE").is_some()
+}
+
+/// Whether the run asks for a render thread: the project's `threading.render_thread`.
+/// `ENGINE_PIPELINED` overrides it in the runner, and that is how the launcher keeps the
+/// thread off in a generation that editor play or a hot reload may replace
+/// (`GenerationRole::Replaceable`).
+fn pipelined(project: &Project) -> bool {
+    project.threading.render_thread
 }
 
 /// The Steam settings a run acts on: none for editor play generations or for
@@ -249,12 +260,20 @@ impl Drop for StopMonitor {
 mod tests {
     use super::screenshot::screenshot_on;
     use super::*;
-    use engine_desktop::resolve_wgpu_backends;
+    use crate::compiler::GenerationRole;
+    use engine_desktop::{resolve_pipelined, resolve_wgpu_backends};
 
     fn runtime(directory: &Path) -> Runtime {
+        Runtime::new(project(directory, "")).unwrap()
+    }
+
+    /// A project whose manifest ends with `extra`, for example `,"threading":{}`.
+    fn project(directory: &Path, extra: &str) -> Project {
         std::fs::write(
             directory.join("project.json"),
-            r#"{"schema":1,"name":"shot","startup_scene":"main.scene.json","assets":[],"inputActions":{}}"#,
+            format!(
+                r#"{{"schema":1,"name":"shot","startup_scene":"main.scene.json","assets":[],"inputActions":{{}}{extra}}}"#
+            ),
         )
         .unwrap();
         std::fs::write(
@@ -262,7 +281,7 @@ mod tests {
             r#"{"schema":1,"scene_id":"scene:main","entities":[]}"#,
         )
         .unwrap();
-        Runtime::new(Project::load(directory.join("project.json")).unwrap()).unwrap()
+        Project::load(directory.join("project.json")).unwrap()
     }
 
     #[test]
@@ -299,6 +318,27 @@ mod tests {
                     .all(|d| d.code != "render.gpu.unavailable")),
             "a bad selection is not a missing GPU"
         );
+    }
+
+    #[test]
+    fn the_project_chooses_the_render_thread_except_in_editor_play() {
+        let directory = tempfile::tempdir().unwrap();
+        for (threading, chosen) in [
+            ("", false),
+            (r#","threading":{"render_thread":false}"#, false),
+            (r#","threading":{"render_thread":true}"#, true),
+        ] {
+            let option = pipelined(&project(directory.path(), threading));
+            // What the runner makes of the option with the variable the launcher set.
+            let resolved = |role: GenerationRole| {
+                resolve_pipelined(option, role.pipelined_override()).unwrap()
+            };
+            assert_eq!(resolved(GenerationRole::SingleRun), chosen, "{threading}");
+            assert!(!resolved(GenerationRole::Replaceable), "{threading}");
+            // A variable the player set wins in both directions.
+            assert!(!resolve_pipelined(option, Some("0")).unwrap());
+            assert!(resolve_pipelined(option, Some("1")).unwrap());
+        }
     }
 
     #[test]

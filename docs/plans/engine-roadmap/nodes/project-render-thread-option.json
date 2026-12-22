@@ -1,0 +1,49 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "project-render-thread-option",
+      "text": "a project manifest can turn the render thread on; a manifest without the field loads and saves unchanged and leaves it off"
+    },
+    {
+      "done": true,
+      "origin": "project-render-thread-option",
+      "text": "engine run and packaged games honour the setting; editor play generations keep the render thread off; ENGINE_PIPELINED still overrides"
+    },
+    {
+      "done": true,
+      "origin": "project-render-thread-option",
+      "text": "docs/project-format.md and docs/decisions/render-pipelining.md describe the setting"
+    },
+    {
+      "done": true,
+      "origin": "project-render-thread-option",
+      "text": "cargo test --workspace --locked"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "render-pipelining-thread"
+  ],
+  "group": "render-pipelining",
+  "id": "project-render-thread-option",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Outcome:** squashed into `train/v0.5.0` as #140 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed the full local check at 8e805296 with no fix (6,525 workspace tests, clippy default and all features, typed-result, layers, docs, examples, template, Steam, WebAssembly, cargo-deny), and 737 GPU tests on the RTX 5080. A \"PR CI green\" item refers to the full CI of the train PR.",
+  "paths": [
+    "crates/engine-project-core/src/schema/",
+    "crates/engine-tooling/src/packaging/",
+    "crates/engine-tooling/src/runtime_entry.rs",
+    "docs/project-format.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#140"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "done",
+  "title": "project setting that turns the render thread on"
+}

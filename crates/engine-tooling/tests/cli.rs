@@ -734,9 +734,35 @@ fn mcp_and_editor_usage_errors_do_not_open_sessions() {
         .unwrap();
     assert_eq!(mcp.status.code(), Some(2));
     assert!(mcp.stdout.is_empty());
-    let editor = engine(&["editor"], temp.path());
+    let editor = engine(&["editor", "a.json", "b.json"], temp.path());
     assert_eq!(editor.code, 2);
     assert_eq!(failure_code(&editor), "command.arguments");
+}
+
+/// Without any display the launcher window cannot be created, so this proves that no
+/// argument reaches the window instead of the usage error. Windows and macOS always have a
+/// display, where the same command would open a window and wait.
+#[cfg(all(unix, not(target_os = "macos")))]
+#[test]
+fn editor_without_a_manifest_opens_the_launcher() {
+    let temp = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_engine"))
+        .arg("editor")
+        .current_dir(temp.path())
+        .env_remove("DISPLAY")
+        .env_remove("WAYLAND_DISPLAY")
+        .env_remove("WAYLAND_SOCKET")
+        .env("XDG_DATA_HOME", temp.path())
+        .output()
+        .unwrap();
+    // No project is loaded or built here: the window that cannot be created is a
+    // runtime failure (3), not a project, validation or build failure (1).
+    assert_eq!(output.status.code(), Some(3));
+    let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["command"], "editor");
+    assert_eq!(json["ok"], false);
+    let output = Output { code: 3, json };
+    assert_eq!(failure_code(&output), "command.failure");
 }
 
 #[test]

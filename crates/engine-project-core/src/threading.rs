@@ -97,10 +97,15 @@ fn read_settings(store: &PersistenceStore) -> Result<Option<Map<String, Value>>>
     }
 }
 
-/// Build the process-global task pools before the first tick. Idempotent per
+/// Build the process-global task pools before the first tick, leaving a CPU of the
+/// compute set to the host's `render_thread` if it will start one. Idempotent per
 /// process; unreadable player settings are logged and the project mode applies.
 #[doc(hidden)]
-pub fn start_up(project: &ThreadingManifest, store: Option<&PersistenceStore>) -> StartupReport {
+pub fn start_up(
+    project: &ThreadingManifest,
+    store: Option<&PersistenceStore>,
+    render_thread: bool,
+) -> StartupReport {
     let settings = store.and_then(|store| match read_settings(store) {
         Ok(settings) => settings,
         Err(error) => {
@@ -110,7 +115,12 @@ pub fn start_up(project: &ThreadingManifest, store: Option<&PersistenceStore>) -
             None
         }
     });
-    engine_cpu::start_up(effective_affinity(project, settings.as_ref()))
+    let mode = effective_affinity(project, settings.as_ref());
+    if render_thread {
+        engine_cpu::start_up_with_render_thread(mode)
+    } else {
+        engine_cpu::start_up(mode)
+    }
 }
 
 /// The adaptive thread-affinity controller's state (profile, switches, parked
@@ -119,6 +129,7 @@ pub fn start_up(project: &ThreadingManifest, store: Option<&PersistenceStore>) -
 pub struct ThreadAffinityStatus(pub AdaptiveStatus);
 
 /// Drive the adaptive controller for one frame and publish its state when it changed.
+/// No system may be running on any thread, the host's render thread included.
 #[doc(hidden)]
 pub fn frame_tick(world: &mut World) {
     engine_cpu::frame_tick();
@@ -159,7 +170,10 @@ mod tests {
         let topology = hybrid();
         let settings = settings.map(|value| value.as_object().unwrap().clone());
         plan_for(
-            &ThreadingManifest { affinity: project },
+            &ThreadingManifest {
+                affinity: project,
+                ..Default::default()
+            },
             settings.as_ref(),
             &topology,
             &topology.all(),

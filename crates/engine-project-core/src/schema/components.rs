@@ -96,7 +96,8 @@ pub struct SpriteRenderer {
     /// Component schema version; only 1 passes scene validation.
     #[serde(default = "one")]
     pub version: u32,
-    /// ID of a `texture` asset.
+    /// ID of a `texture` asset, or `stream:<name>` for a texture stream registered at runtime
+    /// (video, camera feeds). The sprite is not drawn while no stream has that name.
     pub texture: String,
     /// Width and height in world units; both positive.
     #[serde(default = "unit2")]

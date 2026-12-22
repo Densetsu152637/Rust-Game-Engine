@@ -23,6 +23,7 @@ fn a_frame_carries_every_phase_since_the_redraw_began() {
             frame: 1,
             ticks: 2,
             simulation_ns: 5_000_000,
+            sync_wait_ns: 0,
             extraction_ns: 2_000_000,
             present_cpu_ns: 2_000_000,
             acquire_wait_ns: 4_000_000,
@@ -48,6 +49,82 @@ fn a_gap_has_no_frame_interval_and_no_input_latency() {
     let sample = recorder.samples[1];
     assert_eq!((sample.ticks, sample.simulation_ns), (0, 0));
     assert_eq!((sample.frame_ns, sample.input_to_present_ns), (None, None));
+}
+
+/// A present on the render thread from `started` to `finished`.
+fn sample(frame: u64, started: Instant, finished: Instant) -> Option<PresentSample> {
+    Some(PresentSample {
+        started,
+        finished,
+        acquire: MS,
+        gpu: vec![(frame, 7)],
+    })
+}
+
+#[test]
+fn an_overlapped_frame_keeps_its_own_phases_and_the_wait_is_not_simulation() {
+    let start = Instant::now() + MS * 100;
+    let mut recorder = Recorder::new(8);
+    recorder.input.arrived(start);
+    recorder.input.sampled();
+    recorder.ticked(MS * 2);
+    assert_eq!(recorder.sent(), 0);
+    // The next redraw's first tick takes 9 ms, 4 of them waiting for frame 0.
+    recorder.input.arrived(start + MS * 5);
+    recorder.input.sampled();
+    recorder.waited(MS * 4);
+    recorder.returned(sample(0, start + MS * 3, start + MS * 10));
+    recorder.ticked(MS * 9);
+    recorder.extracted(MS);
+    assert_eq!(recorder.sent(), 1);
+    recorder.returned(sample(1, start + MS * 12, start + MS * 20));
+    let [first, second] = [recorder.samples[0], recorder.samples[1]];
+    assert_eq!((first.simulation_ns, first.sync_wait_ns), (2_000_000, 0));
+    assert_eq!(first.input_to_present_ns, Some(10_000_000));
+    assert_eq!(first.gpu_span_ns, Some(7));
+    assert_eq!(
+        second,
+        FrameSample {
+            frame: 1,
+            ticks: 1,
+            simulation_ns: 5_000_000,
+            sync_wait_ns: 4_000_000,
+            extraction_ns: 1_000_000,
+            present_cpu_ns: 7_000_000,
+            acquire_wait_ns: 1_000_000,
+            gpu_span_ns: Some(7),
+            frame_ns: Some(10_000_000),
+            input_to_present_ns: Some(15_000_000),
+        }
+    );
+    assert!(recorder.report(None).pipelined);
+}
+
+#[test]
+fn an_overlapped_frame_that_was_not_shown_is_a_gap_and_keeps_the_redraw_in_progress() {
+    let start = Instant::now() + MS * 100;
+    let mut recorder = Recorder::new(8);
+    recorder.sent();
+    recorder.returned(sample(0, start, start + MS));
+    recorder.sent();
+    recorder.ticked(MS * 3);
+    recorder.returned(None);
+    assert_eq!(recorder.presented, 1);
+    assert_eq!(recorder.current.simulation_ns, 3_000_000);
+    recorder.sent();
+    recorder.returned(sample(1, start + MS * 50, start + MS * 51));
+    assert_eq!(recorder.samples[1].frame_ns, None);
+    // A window resumed while a frame was in flight: the next interval is a gap too.
+    recorder.sent();
+    recorder.skipped();
+    recorder.returned(sample(2, start + MS * 52, start + MS * 53));
+    recorder.sent();
+    recorder.returned(sample(3, start + MS * 90, start + MS * 91));
+    assert_eq!(recorder.samples[2].frame_ns, None);
+    assert_eq!(recorder.samples[3].frame_ns, None);
+    // Nothing is in flight: a stray return changes nothing.
+    recorder.returned(None);
+    assert_eq!(recorder.presented, 4);
 }
 
 #[test]

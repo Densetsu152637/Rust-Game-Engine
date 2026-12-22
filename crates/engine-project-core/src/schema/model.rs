@@ -69,7 +69,8 @@ pub struct Project {
     pub scene: Scene,
     /// Optional Steam settings; plain data, parsed whether or not Steam is compiled in.
     pub steam: Option<SteamManifest>,
-    /// The `threading` block: task-pool thread affinity (default `auto`).
+    /// The `threading` block: task-pool thread affinity (default `auto`) and the render thread
+    /// (default off).
     pub threading: ThreadingManifest,
     /// Extra read-only content roots (mods); empty unless a host registers some. Shared by
     /// every clone of the project.
@@ -100,6 +101,11 @@ pub struct ThreadingManifest {
     /// `engine.threadAffinity` setting overrides it. Applied at start-up.
     #[serde(default)]
     pub affinity: crate::threading::AffinityMode,
+    /// Present windowed runs on a render thread that overlaps the next redraw's simulation, for
+    /// about one refresh more input delay. `false`, the default, is left out when written. The
+    /// host reads it at start-up; the desktop runner's `ENGINE_PIPELINED` variable overrides it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub render_thread: bool,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

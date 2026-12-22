@@ -3,7 +3,8 @@
 //! file; every hook is then one `Option` check, with no clock read and no GPU query.
 //! The file and how to use it are described in `docs/profiling.md`.
 use crate::{
-    DeviceFeatureRequest, GpuRequirements, WindowSurface, present_timing::gpu_timer_features,
+    DeviceFeatureRequest, GpuRenderer, GpuRequirements, WindowSurface,
+    present_timing::gpu_timer_features, window::Swapchain,
 };
 use anyhow::{Context, Result};
 use serde::Serialize;
@@ -25,7 +26,7 @@ use summary::Summary;
 /// to. Unset or blank turns frame timing off.
 const FRAME_TIMING_ENV_VAR: &str = "ENGINE_FRAME_TIMING";
 /// Schema number of the written file.
-const SCHEMA: u32 = 1;
+const SCHEMA: u32 = 2;
 /// Most frames kept; older ones are dropped and counted.
 const CAPACITY: usize = 65_536;
 /// Frames left out of the summaries: shader compilation, uploads and the window
@@ -99,7 +100,7 @@ impl FrameTiming {
     /// Time the presents of `host`.
     pub(super) fn attach(&self, host: &mut WindowSurface) {
         if self.is_on() {
-            host.enable_timing();
+            host.swapchain.enable_timing(&host.renderer.gpu);
         }
     }
 
@@ -112,6 +113,28 @@ impl FrameTiming {
     pub(super) fn begin_redraw(&mut self) {
         if let Some(active) = &mut self.active {
             active.recorder.current = FrameSample::default();
+            active.recorder.tick_wait = Duration::ZERO;
+        }
+    }
+
+    /// The main thread waited for the render thread since `started`. Call it inside the tick
+    /// that waited: [`Self::ticked`] leaves the wait out of the simulation time.
+    pub(super) fn waited(&mut self, started: Option<Instant>) {
+        if let (Some(active), Some(started)) = (&mut self.active, started) {
+            active.recorder.waited(started.elapsed());
+        }
+    }
+
+    /// A frame goes to the render thread; its index names its GPU time.
+    pub(super) fn sent(&mut self) -> Option<u64> {
+        self.active.as_mut().map(|active| active.recorder.sent())
+    }
+
+    /// The render thread returned the frame of [`Self::sent`]; `None` when it did not show
+    /// it. The redraw in progress keeps its phases.
+    pub(super) fn returned(&mut self, sample: Option<PresentSample>) {
+        if let Some(active) = &mut self.active {
+            active.recorder.returned(sample);
         }
     }
 
@@ -146,7 +169,7 @@ impl FrameTiming {
     /// Presentation begins; pass the result to [`Self::end_present`].
     pub(super) fn begin_present(&mut self, host: &mut WindowSurface) -> Option<Instant> {
         let active = self.active.as_ref()?;
-        if let Some(timing) = host.timing_mut() {
+        if let Some(timing) = host.swapchain.timing_mut() {
             timing.begin_frame(active.recorder.presented);
         }
         Some(Instant::now())
@@ -169,7 +192,7 @@ impl FrameTiming {
             recorder.skipped();
             return;
         }
-        let Some(timing) = host.timing_mut() else {
+        let Some(timing) = host.swapchain.timing_mut() else {
             return;
         };
         recorder.presented(started, finished, timing.acquire());
@@ -187,12 +210,13 @@ impl FrameTiming {
     }
 
     /// Write the report and turn timing off. Call after waiting for the GPU, which
-    /// completes the outstanding GPU times. `host` is `None` when no window was created.
+    /// completes the outstanding GPU times. `end` is `None` when no window was created or
+    /// its render thread is lost.
     ///
     /// # Errors
     ///
     /// Returns an error if writing the file fails.
-    pub(super) fn finish(&mut self, host: Option<&mut WindowSurface>) -> Result<()> {
+    pub(super) fn finish(&mut self, end: Option<PresentEnd>) -> Result<()> {
         let Some(active) = self.active.take() else {
             return Ok(());
         };
@@ -201,16 +225,48 @@ impl FrameTiming {
             file,
             mut recorder,
         } = *active;
-        let context = host.map(|host| {
-            let gpu = host.timing_mut().and_then(|timing| timing.gpu.as_mut());
-            let gpu_timestamps = gpu.is_some();
-            if let Some(gpu) = gpu {
-                gpu.drain(|frame, elapsed| recorder.gpu_finished(frame, elapsed));
+        let context = end.map(|end| {
+            for (frame, elapsed) in end.gpu {
+                recorder.gpu_finished(frame, elapsed);
             }
-            RunContext::new(host, gpu_timestamps)
+            end.context
         });
         write_report(BufWriter::new(file), &recorder.report(context))
             .with_context(|| format!("writing the {FRAME_TIMING_ENV_VAR} file {}", path.display()))
+    }
+}
+
+/// One shown present, measured by the thread that made it.
+pub(super) struct PresentSample {
+    pub(super) started: Instant,
+    pub(super) finished: Instant,
+    /// The part of it that blocked acquiring the swapchain image.
+    pub(super) acquire: Duration,
+    /// GPU times in nanoseconds of earlier frames that arrived since the last sample.
+    pub(super) gpu: Vec<(u64, u64)>,
+}
+
+/// What the presenting thread knows at the end of a run, after waiting for the GPU.
+pub(super) struct PresentEnd {
+    context: RunContext,
+    /// The last GPU times, by frame index.
+    gpu: Vec<(u64, u64)>,
+}
+
+impl PresentEnd {
+    pub(super) fn of(renderer: &GpuRenderer, swapchain: &mut Swapchain) -> Self {
+        let timer = swapchain
+            .timing_mut()
+            .and_then(|timing| timing.gpu.as_mut());
+        let gpu_timestamps = timer.is_some();
+        let mut gpu = Vec::new();
+        if let Some(timer) = timer {
+            timer.drain(|frame, elapsed| gpu.push((frame, elapsed)));
+        }
+        Self {
+            context: RunContext::new(renderer, swapchain, gpu_timestamps),
+            gpu,
+        }
     }
 }
 
@@ -227,8 +283,11 @@ struct FrameSample {
     frame: u64,
     /// Fixed ticks run before it.
     ticks: u32,
-    /// CPU time of those ticks.
+    /// CPU time of those ticks, without `sync_wait_ns`.
     simulation_ns: u64,
+    /// Time the main thread waited for the render thread to finish the previous frame;
+    /// zero without pipelining.
+    sync_wait_ns: u64,
     /// CPU time of the sprite and scene extraction, with interpolation.
     extraction_ns: u64,
     /// CPU time of `present_scene` without `acquire_wait_ns`.
@@ -276,6 +335,14 @@ struct Recorder {
     presented: u64,
     last_present: Option<Instant>,
     input: InputLatency,
+    /// The part of `current.sync_wait_ns` inside the tick in progress.
+    tick_wait: Duration,
+    /// The frame the render thread has, and the press it is the first to show.
+    in_flight: Option<(FrameSample, Option<Instant>)>,
+    /// [`Self::skipped`] was called while a frame was in flight.
+    gap_after_return: bool,
+    /// Frames went through a render thread.
+    pipelined: bool,
 }
 
 impl Recorder {
@@ -287,12 +354,54 @@ impl Recorder {
             presented: 0,
             last_present: None,
             input: InputLatency::default(),
+            tick_wait: Duration::ZERO,
+            in_flight: None,
+            gap_after_return: false,
+            pipelined: false,
         }
     }
 
     fn ticked(&mut self, elapsed: Duration) {
+        let waited = std::mem::take(&mut self.tick_wait);
         self.current.ticks += 1;
-        self.current.simulation_ns += nanos(elapsed);
+        self.current.simulation_ns += nanos(elapsed.saturating_sub(waited));
+    }
+
+    fn waited(&mut self, elapsed: Duration) {
+        self.current.sync_wait_ns += nanos(elapsed);
+        self.tick_wait += elapsed;
+    }
+
+    /// Set the redraw's phases aside until [`Self::returned`]; the frame's index.
+    fn sent(&mut self) -> u64 {
+        self.pipelined = true;
+        let sample = std::mem::take(&mut self.current);
+        self.in_flight = Some((sample, self.input.sampled.take()));
+        self.presented
+    }
+
+    fn returned(&mut self, sample: Option<PresentSample>) {
+        let Some((phases, input)) = self.in_flight.take() else {
+            return;
+        };
+        let gap = std::mem::take(&mut self.gap_after_return);
+        let Some(sample) = sample else {
+            self.gap();
+            return;
+        };
+        self.record(
+            phases,
+            input,
+            sample.started,
+            sample.finished,
+            sample.acquire,
+        );
+        for (frame, elapsed) in sample.gpu {
+            self.gpu_finished(frame, elapsed);
+        }
+        if gap {
+            self.gap();
+        }
     }
 
     fn extracted(&mut self, elapsed: Duration) {
@@ -300,12 +409,24 @@ impl Recorder {
     }
 
     fn presented(&mut self, started: Instant, finished: Instant, acquire: Duration) {
-        let mut sample = std::mem::take(&mut self.current);
+        let phases = std::mem::take(&mut self.current);
+        let input = self.input.sampled.take();
+        self.record(phases, input, started, finished, acquire);
+    }
+
+    /// Complete `sample`, whose redraw phases are set, with its present.
+    fn record(
+        &mut self,
+        mut sample: FrameSample,
+        input: Option<Instant>,
+        started: Instant,
+        finished: Instant,
+        acquire: Duration,
+    ) {
         sample.frame = self.presented;
         sample.acquire_wait_ns = nanos(acquire);
         sample.present_cpu_ns = nanos((finished - started).saturating_sub(acquire));
         sample.frame_ns = self.last_present.map(|last| nanos(finished - last));
-        let input = self.input.sampled.take();
         sample.input_to_present_ns = input.map(|at| nanos(finished - at));
         if self.samples.len() == self.capacity {
             self.samples.pop_front();
@@ -317,6 +438,12 @@ impl Recorder {
 
     fn skipped(&mut self) {
         self.current = FrameSample::default();
+        self.gap_after_return = self.in_flight.is_some();
+        self.gap();
+    }
+
+    /// No frame interval and no input latency may span this moment.
+    fn gap(&mut self) {
         self.last_present = None;
         self.input = InputLatency::default();
     }
@@ -342,6 +469,7 @@ impl Recorder {
         Report {
             schema: SCHEMA,
             debug_assertions: cfg!(debug_assertions),
+            pipelined: self.pipelined,
             context,
             warmup_frames: WARMUP_FRAMES,
             frames_presented: self.presented,
@@ -367,14 +495,14 @@ struct RunContext {
 }
 
 impl RunContext {
-    fn new(host: &WindowSurface, gpu_timestamps: bool) -> Self {
-        let adapter = host.renderer.gpu.adapter.get_info();
-        let target = host.renderer.target_info();
+    fn new(renderer: &GpuRenderer, swapchain: &Swapchain, gpu_timestamps: bool) -> Self {
+        let adapter = renderer.gpu.adapter.get_info();
+        let target = renderer.target_info();
         Self {
             adapter: adapter.name,
             driver: format!("{} {}", adapter.driver, adapter.driver_info),
             backend: format!("{:?}", adapter.backend),
-            present_mode: format!("{:?}", host.present_mode()),
+            present_mode: format!("{:?}", swapchain.present_mode()),
             window: [target.width, target.height],
             gpu_timestamps,
         }
@@ -387,6 +515,8 @@ struct Report<'a> {
     schema: u32,
     /// A build with debug assertions, whose numbers are not a baseline.
     debug_assertions: bool,
+    /// The frames were presented by a render thread.
+    pipelined: bool,
     /// `None` when the run ended before it had a window.
     context: Option<RunContext>,
     /// Leading frames the summaries leave out.

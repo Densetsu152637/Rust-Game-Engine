@@ -25,6 +25,7 @@ use crate::visibility::{
     MAX_INDIRECT_BATCHES, MAX_INDIRECT_INSTANCES, MeshVisibility, VisibilityReport,
 };
 use glam::Mat4;
+use std::borrow::Cow;
 
 /// Stages encoded before the host upscale hook, in order.
 const SCENE_STAGES: [Stage; 9] = [
@@ -87,7 +88,7 @@ impl ScenePipeline {
             .context("scene evaluation ID exhausted")?;
         let evaluation_id = *next_evaluation_id;
         let effective_view = begin_attempt(state, registry, frame.view);
-        let view = &effective_view;
+        let view: &ViewData = &effective_view;
         let mut run = StageRun {
             gpu,
             layouts,
@@ -215,12 +216,13 @@ fn validate_view_frame(frame: &SceneFrame<'_>, target: &OutputTarget) -> Result<
 
 /// Start a scene evaluation attempt: forget the retained outputs of the last
 /// one and return the effective view, whose history resets after a resize or
-/// an aborted attempt.
-fn begin_attempt(
+/// an aborted attempt. Only a view that must reset without asking is copied
+/// here; [`commit_scene`] still copies the view of every committed frame.
+fn begin_attempt<'v>(
     state: &mut ViewState,
     registry: &mut FeatureRegistry,
-    view: &ViewData,
-) -> ViewData {
+    view: &'v ViewData,
+) -> Cow<'v, ViewData> {
     let resized = state.targets.as_ref().is_some_and(|targets| {
         targets.render_size != view.render_size || targets.output_size != view.output_size
     });
@@ -233,8 +235,10 @@ fn begin_attempt(
     if resized {
         state.scene_index = 0;
     }
-    let mut effective_view = view.clone();
-    effective_view.reset_history |= state.reset_next || resized;
+    let mut effective_view = Cow::Borrowed(view);
+    if (state.reset_next || resized) && !view.reset_history {
+        effective_view.to_mut().reset_history = true;
+    }
     if effective_view.reset_history {
         reset_feature_histories(registry, effective_view.id);
     }
@@ -474,6 +478,8 @@ fn commit_scene(
     state.history.commit(current);
     state.mesh.commit_scene();
     state.committed_evaluation_id = Some(evaluation_id);
+    // One full copy per committed frame (decals and overrides included): late
+    // presentation and `committed_scene_reset` read it after the frame ends.
     state.committed_view = Some(view.clone());
     state.scene_readable = true;
     state.reset_next = false;

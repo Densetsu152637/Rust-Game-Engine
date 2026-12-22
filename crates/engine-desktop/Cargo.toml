@@ -56,6 +56,8 @@ dlss = ["dep:engine-dlss", "engine-dlss/ngx-vulkan"]
 [dev-dependencies]
 # Terrain assets for the default render feature tests (workspace crate).
 engine-terrain = { path = "../engine-terrain" }
+# Decoder tools for the video sprite GPU test (workspace crate).
+engine-video = { path = "../engine-video" }
 # Water surfaces for the submerged-camera fog test (workspace crate).
 engine-water = { path = "../engine-water" }
 # Test fonts for the TrueType text GPU test (already used by other crates).
@@ -63,6 +65,11 @@ epaint_default_fonts = "=0.37.0"
 image = { version = "0.25", default-features = false, features = ["png"] }
 naga = { version = "=30.0.1", features = ["wgsl-in"] }
 tempfile = "3"
+
+# `cargo test` only builds an example unless it asks for its own tests to run.
+[[example]]
+name = "pbr_shadows"
+test = true
 
 [lints]
 workspace = true
