@@ -3,10 +3,12 @@
 
 use crate::device::{Core, RtDevice};
 use crate::error::{RtError, invalid};
-use crate::layout::{GEOMETRY_HAS_NORMALS, GpuGeometryData, GpuInstanceData};
 use crate::limits::{RtInstanceDesc, RtMeshData, RtSceneLimits, validate_instance, validate_mesh};
+use slots::Slots;
 use std::sync::Arc;
-use wgpu::util::DeviceExt;
+
+mod commit;
+mod slots;
 
 /// Handle of a mesh (BLAS) in one [`RtScene`]. Stale handles are rejected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -63,19 +65,23 @@ pub struct RtCommitStats {
 pub struct RtSceneStats {
     /// Live meshes, one BLAS each.
     pub blas_count: u32,
+    /// Live instances.
     pub instance_count: u32,
     /// Triangles over all meshes (each counted once).
     pub triangle_count: u64,
     /// Triangles over all live instances.
     pub instanced_triangle_count: u64,
+    /// Vertices over all meshes (each counted once).
     pub vertex_count: u64,
     /// Bytes of the shared position, normal, index, geometry and instance buffers.
     pub buffer_bytes: u64,
     /// Build-input bytes of every live BLAS (12 per vertex + 4 per index).
     pub blas_input_bytes: u64,
+    /// Instance capacity of the TLAS; 0 before the first commit.
     pub tlas_capacity: u32,
     /// Commits performed.
     pub commits: u64,
+    /// What the latest commit did.
     pub last_commit: RtCommitStats,
 }
 
@@ -111,81 +117,6 @@ impl MeshRecord {
     }
 }
 
-struct Slot<T> {
-    generation: u32,
-    value: Option<T>,
-}
-
-/// Slot storage with generation-checked handles and a free list.
-struct Slots<T> {
-    slots: Vec<Slot<T>>,
-    free: Vec<u32>,
-    live: u32,
-}
-
-impl<T> Default for Slots<T> {
-    fn default() -> Self {
-        Self {
-            slots: Vec::new(),
-            free: Vec::new(),
-            live: 0,
-        }
-    }
-}
-
-impl<T> Slots<T> {
-    fn insert(&mut self, value: T) -> (u32, u32) {
-        self.live += 1;
-        if let Some(index) = self.free.pop() {
-            let slot = &mut self.slots[index as usize];
-            slot.value = Some(value);
-            return (index, slot.generation);
-        }
-        self.slots.push(Slot {
-            generation: 0,
-            value: Some(value),
-        });
-        ((self.slots.len() - 1) as u32, 0)
-    }
-
-    fn get(&self, index: u32, generation: u32) -> Option<&T> {
-        self.slots
-            .get(index as usize)
-            .filter(|s| s.generation == generation)
-            .and_then(|s| s.value.as_ref())
-    }
-
-    fn get_mut(&mut self, index: u32, generation: u32) -> Option<&mut T> {
-        self.slots
-            .get_mut(index as usize)
-            .filter(|s| s.generation == generation)
-            .and_then(|s| s.value.as_mut())
-    }
-
-    fn remove(&mut self, index: u32, generation: u32) -> Option<T> {
-        let slot = self
-            .slots
-            .get_mut(index as usize)
-            .filter(|s| s.generation == generation)?;
-        let value = slot.value.take()?;
-        slot.generation = slot.generation.wrapping_add(1);
-        self.free.push(index);
-        self.live -= 1;
-        Some(value)
-    }
-
-    fn iter(&self) -> impl Iterator<Item = (u32, &T)> {
-        self.slots
-            .iter()
-            .enumerate()
-            .filter_map(|(i, s)| s.value.as_ref().map(|v| (i as u32, v)))
-    }
-
-    fn len(&self) -> u32 {
-        self.slots.len() as u32
-    }
-}
-
 struct GpuBuffers {
     positions: wgpu::Buffer,
     normals: wgpu::Buffer,
@@ -200,6 +131,7 @@ struct GpuBuffers {
 /// [`RtScene::commit`] (or [`RtScene::record_commit`] into the renderer's
 /// encoder): a changed mesh rebuilds only its BLAS; any instance edit, or a
 /// rebuilt BLAS, rebuilds the TLAS (wgpu 30 has no TLAS refit).
+#[must_use]
 pub struct RtScene {
     core: Arc<Core>,
     limits: RtSceneLimits,
@@ -221,6 +153,12 @@ pub struct RtScene {
 
 impl RtScene {
     /// An empty scene. `limits` must fit the device ([`RtSceneLimits::for_device`]).
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU
+    /// failure; [`RtError::Invalid`](crate::RtError::Invalid) when `limits` do not
+    /// fit the device.
     pub fn new(rt: &RtDevice, limits: RtSceneLimits) -> Result<Self, RtError> {
         rt.core().ensure_usable()?;
         Self::with_core(rt.core().clone(), limits)
@@ -248,6 +186,7 @@ impl RtScene {
         })
     }
 
+    /// The limits every edit is checked against.
     pub fn limits(&self) -> &RtSceneLimits {
         &self.limits
     }
@@ -285,6 +224,11 @@ impl RtScene {
     }
 
     /// Adds a mesh; its BLAS is built by the next commit.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) when the mesh is malformed or
+    /// a scene limit would be exceeded.
     pub fn add_mesh(&mut self, mesh: &RtMeshData<'_>) -> Result<MeshId, RtError> {
         let triangles = validate_mesh(mesh, &self.limits)?;
         if self.meshes.live >= self.limits.max_meshes {
@@ -303,17 +247,22 @@ impl RtScene {
 
     /// Replaces a mesh's geometry; the next commit rebuilds its BLAS (in place
     /// when vertex and index counts are unchanged) and the TLAS.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) when the mesh is malformed,
+    /// `id` is unknown or a scene total would be exceeded.
     pub fn update_mesh(&mut self, id: MeshId, mesh: &RtMeshData<'_>) -> Result<(), RtError> {
         let triangles = validate_mesh(mesh, &self.limits)?;
-        let old = self
+        let record = self
             .meshes
-            .get(id.index, id.generation)
+            .get_mut(id.index, id.generation)
             .ok_or_else(|| invalid(format!("unknown or removed mesh {id:?}")))?;
         let (old_triangles, old_vertices) =
-            (u64::from(old.triangles()), old.positions.len() as u64);
-        let same_layout = old.positions.len() == mesh.positions.len()
-            && old.indices.len() == mesh.indices.len()
-            && old.normals.is_some() == mesh.normals.is_some();
+            (u64::from(record.triangles()), record.positions.len() as u64);
+        let same_layout = record.positions.len() == mesh.positions.len()
+            && record.indices.len() == mesh.indices.len()
+            && record.normals.is_some() == mesh.normals.is_some();
         let new_triangles = self.total_triangles - old_triangles + u64::from(triangles);
         let new_vertices = self.total_vertices - old_vertices + mesh.positions.len() as u64;
         if new_triangles > u64::from(self.limits.max_total_triangles)
@@ -325,18 +274,14 @@ impl RtScene {
                 self.limits.max_total_triangles, self.limits.max_total_vertices
             )));
         }
-        self.total_triangles = new_triangles;
-        self.total_vertices = new_vertices;
-        let record = self
-            .meshes
-            .get_mut(id.index, id.generation)
-            .expect("checked above");
         let fresh = Self::record(mesh);
         record.positions = fresh.positions;
         record.normals = fresh.normals;
         record.indices = fresh.indices;
         record.data_dirty = true;
         record.blas_dirty = true;
+        self.total_triangles = new_triangles;
+        self.total_vertices = new_vertices;
         if !same_layout {
             self.layout_dirty = true;
         }
@@ -345,6 +290,11 @@ impl RtScene {
     }
 
     /// Removes a mesh that no instance uses.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) when `id` is unknown or
+    /// instances still use the mesh.
     pub fn remove_mesh(&mut self, id: MeshId) -> Result<(), RtError> {
         let record = self
             .meshes
@@ -359,7 +309,7 @@ impl RtScene {
         let record = self
             .meshes
             .remove(id.index, id.generation)
-            .expect("checked");
+            .ok_or_else(|| invalid(format!("unknown or removed mesh {id:?}")))?;
         self.total_triangles -= u64::from(record.triangles());
         self.total_vertices -= record.positions.len() as u64;
         self.layout_dirty = true;
@@ -377,6 +327,11 @@ impl RtScene {
     }
 
     /// Adds an instance; the next commit rebuilds the TLAS.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) when the description is
+    /// invalid, its mesh is unknown or the instance limit is reached.
     pub fn add_instance(&mut self, desc: &RtInstanceDesc) -> Result<InstanceId, RtError> {
         validate_instance(desc)?;
         if self.instances.live >= self.limits.max_instances {
@@ -393,6 +348,11 @@ impl RtScene {
     }
 
     /// Replaces an instance's description (mesh, transform, mask, ids).
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) when the description is
+    /// invalid or `id` or its mesh is unknown.
     pub fn set_instance(&mut self, id: InstanceId, desc: &RtInstanceDesc) -> Result<(), RtError> {
         validate_instance(desc)?;
         let old = *self
@@ -408,13 +368,18 @@ impl RtScene {
         *self
             .instances
             .get_mut(id.index, id.generation)
-            .expect("checked") = *desc;
+            .ok_or_else(|| invalid(format!("unknown or removed instance {id:?}")))? = *desc;
         self.instances_dirty = true;
         self.tlas_dirty = true;
         Ok(())
     }
 
     /// Moves an instance; the next commit rebuilds the TLAS only.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) when `id` is unknown or the
+    /// transform is not finite and invertible.
     pub fn set_instance_transform(
         &mut self,
         id: InstanceId,
@@ -427,6 +392,11 @@ impl RtScene {
         self.set_instance(id, &RtInstanceDesc { transform, ..desc })
     }
 
+    /// Removes an instance; the next commit rebuilds the TLAS.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) when `id` is unknown or already removed.
     pub fn remove_instance(&mut self, id: InstanceId) -> Result<(), RtError> {
         let desc = self
             .instances
@@ -440,6 +410,7 @@ impl RtScene {
         Ok(())
     }
 
+    /// The description of `id`, or `None` once it is removed.
     pub fn instance(&self, id: InstanceId) -> Option<&RtInstanceDesc> {
         self.instances.get(id.index, id.generation)
     }
@@ -453,325 +424,6 @@ impl RtScene {
                 .meshes
                 .iter()
                 .any(|(_, m)| m.blas_dirty || m.data_dirty)
-    }
-
-    /// Applies pending edits: uploads, BLAS builds and the TLAS build, submitted
-    /// and checked in a validation scope. Does not wait for the GPU.
-    pub fn commit(&mut self) -> Result<RtCommitStats, RtError> {
-        self.core.ensure_usable()?;
-        let scope = self
-            .core
-            .device
-            .push_error_scope(wgpu::ErrorFilter::Validation);
-        let mut encoder =
-            self.core
-                .device
-                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("engine-render-rt scene commit"),
-                });
-        let stats = self.record_commit(&mut encoder);
-        self.core.queue.submit(Some(encoder.finish()));
-        if let Some(e) = pollster::block_on(scope.pop()) {
-            return Err(self
-                .core
-                .failed(format!("GPU validation error during the scene commit: {e}")));
-        }
-        stats
-    }
-
-    /// Like [`Self::commit`], but records the builds into the caller's encoder
-    /// (buffer writes go through the queue and land before that submission).
-    /// The caller owns GPU error handling for the submission.
-    pub fn record_commit(
-        &mut self,
-        encoder: &mut wgpu::CommandEncoder,
-    ) -> Result<RtCommitStats, RtError> {
-        self.core.ensure_usable()?;
-        let mut stats = RtCommitStats::default();
-        let mut rebind = false;
-
-        // 1. Shared geometry buffers.
-        if self.layout_dirty || self.buffers.is_none() {
-            stats.uploaded_bytes += self.repack();
-            stats.geometry_repacked = true;
-            rebind = true;
-            self.layout_dirty = false;
-        } else if let Some(buffers) = &self.buffers {
-            for (_, mesh) in self.meshes.iter().filter(|(_, m)| m.data_dirty) {
-                let positions = bytemuck::cast_slice(&mesh.positions);
-                let at = u64::from(mesh.vertex_offset) * 12;
-                self.core
-                    .queue
-                    .write_buffer(&buffers.positions, at, positions);
-                if let Some(normals) = &mesh.normals {
-                    self.core.queue.write_buffer(
-                        &buffers.normals,
-                        at,
-                        bytemuck::cast_slice(normals),
-                    );
-                    stats.uploaded_bytes += positions.len() as u64;
-                }
-                let indices = bytemuck::cast_slice(&mesh.indices);
-                self.core.queue.write_buffer(
-                    &buffers.indices,
-                    u64::from(mesh.index_offset) * 4,
-                    indices,
-                );
-                stats.uploaded_bytes += (positions.len() + indices.len()) as u64;
-            }
-        }
-        for slot in &mut self.meshes.slots {
-            if let Some(mesh) = &mut slot.value {
-                mesh.data_dirty = false;
-            }
-        }
-
-        // 2. BLAS objects for changed meshes (reused when the size is unchanged).
-        let mut built: Vec<u32> = Vec::new();
-        for (index, slot) in self.meshes.slots.iter_mut().enumerate() {
-            let Some(mesh) = &mut slot.value else {
-                continue;
-            };
-            if !mesh.blas_dirty {
-                continue;
-            }
-            let size = mesh.size_descriptor();
-            let reuse = matches!(&mesh.blas, Some((_, old)) if *old == size);
-            if !reuse {
-                let blas = self.core.device.create_blas(
-                    &wgpu::CreateBlasDescriptor {
-                        label: Some("engine-render-rt mesh BLAS"),
-                        flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE,
-                        update_mode: wgpu::AccelerationStructureUpdateMode::Build,
-                    },
-                    wgpu::BlasGeometrySizeDescriptors::Triangles {
-                        descriptors: vec![size.clone()],
-                    },
-                );
-                mesh.blas = Some((blas, size));
-            }
-            mesh.blas_dirty = false;
-            stats.build_input_bytes += mesh.blas_input_bytes();
-            built.push(index as u32);
-        }
-        stats.blas_built = built.len() as u32;
-        if !built.is_empty() {
-            self.tlas_dirty = true;
-        }
-
-        // 3. Instance records, indexed by TLAS slot.
-        let slots = self.instances.len().max(1);
-        let capacity = slots.next_power_of_two();
-        if self.instances_dirty || self.instance_buffer.is_none() {
-            let mut records = vec![GpuInstanceData::default(); capacity as usize];
-            for (index, desc) in self.instances.iter() {
-                records[index as usize] = GpuInstanceData {
-                    geometry: desc.mesh.index,
-                    material: desc.material_index,
-                    custom_index: desc.custom_index,
-                    flags: 0,
-                };
-            }
-            let bytes: &[u8] = bytemuck::cast_slice(&records);
-            match &self.instance_buffer {
-                Some((buffer, cap)) if *cap == capacity => {
-                    self.core.queue.write_buffer(buffer, 0, bytes);
-                }
-                _ => {
-                    let buffer =
-                        self.core
-                            .device
-                            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                                label: Some("engine-render-rt instances"),
-                                contents: bytes,
-                                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-                            });
-                    self.instance_buffer = Some((buffer, capacity));
-                    rebind = true;
-                }
-            }
-            stats.uploaded_bytes += bytes.len() as u64;
-            self.instances_dirty = false;
-        }
-
-        // 4. TLAS (recreated when it must grow).
-        if self.tlas.as_ref().is_none_or(|(_, cap)| *cap < slots) {
-            let tlas = self.core.device.create_tlas(&wgpu::CreateTlasDescriptor {
-                label: Some("engine-render-rt TLAS"),
-                max_instances: capacity,
-                flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE,
-                update_mode: wgpu::AccelerationStructureUpdateMode::Build,
-            });
-            self.tlas = Some((tlas, capacity));
-            self.tlas_dirty = true;
-            rebind = true;
-        }
-        if self.tlas_dirty {
-            let (tlas, tlas_capacity) = self.tlas.as_mut().expect("created above");
-            for i in 0..*tlas_capacity {
-                let entry = self.instances.slots.get(i as usize).and_then(|slot| {
-                    let desc = slot.value.as_ref()?;
-                    let mesh = self.meshes.get(desc.mesh.index, desc.mesh.generation)?;
-                    let (blas, _) = mesh.blas.as_ref()?;
-                    Some(wgpu::TlasInstance::new(
-                        blas,
-                        desc.transform,
-                        desc.custom_index,
-                        desc.mask,
-                    ))
-                });
-                tlas[i as usize] = entry;
-            }
-            stats.build_input_bytes += u64::from(*tlas_capacity) * 64;
-        }
-
-        // 5. Builds.
-        let buffers = self.buffers.as_ref().expect("repacked above");
-        let sizes: Vec<(
-            &wgpu::Blas,
-            &wgpu::BlasTriangleGeometrySizeDescriptor,
-            &MeshRecord,
-        )> = built
-            .iter()
-            .filter_map(|&i| {
-                let mesh = self.meshes.slots[i as usize].value.as_ref()?;
-                let (blas, size) = mesh.blas.as_ref()?;
-                Some((blas, size, mesh))
-            })
-            .collect();
-        let entries: Vec<wgpu::BlasBuildEntry<'_>> = sizes
-            .iter()
-            .map(|(blas, size, mesh)| wgpu::BlasBuildEntry {
-                blas,
-                geometry: wgpu::BlasGeometries::TriangleGeometries(vec![
-                    wgpu::BlasTriangleGeometry {
-                        size,
-                        vertex_buffer: &buffers.positions,
-                        first_vertex: mesh.vertex_offset,
-                        vertex_stride: 12,
-                        index_buffer: Some(&buffers.indices),
-                        first_index: Some(mesh.index_offset),
-                        transform_buffer: None,
-                        transform_buffer_offset: None,
-                    },
-                ]),
-            })
-            .collect();
-        if !entries.is_empty() || self.tlas_dirty {
-            let tlas = self
-                .tlas
-                .as_ref()
-                .map(|(t, _)| t)
-                .filter(|_| self.tlas_dirty);
-            encoder.build_acceleration_structures(entries.iter(), tlas);
-            stats.tlas_built = self.tlas_dirty;
-        }
-        self.tlas_dirty = false;
-
-        // 6. Bind group.
-        if rebind || self.bind_group.is_none() {
-            self.bind_group = Some(self.create_bind_group());
-            self.bind_group_generation += 1;
-        }
-        self.commits += 1;
-        self.last_commit = stats;
-        Ok(stats)
-    }
-
-    /// Reallocates the shared buffers and assigns every live mesh its offsets.
-    /// Returns the uploaded byte count.
-    fn repack(&mut self) -> u64 {
-        let mut positions: Vec<[f32; 3]> = Vec::with_capacity(self.total_vertices as usize);
-        let mut normals: Vec<[f32; 3]> = Vec::with_capacity(self.total_vertices as usize);
-        let mut indices: Vec<u32> = Vec::with_capacity(self.total_triangles as usize * 3);
-        let mut geometries = vec![GpuGeometryData::default(); self.meshes.len().max(1) as usize];
-        for (index, slot) in self.meshes.slots.iter_mut().enumerate() {
-            let Some(mesh) = &mut slot.value else {
-                continue;
-            };
-            mesh.vertex_offset = positions.len() as u32;
-            mesh.index_offset = indices.len() as u32;
-            positions.extend_from_slice(&mesh.positions);
-            match &mesh.normals {
-                Some(n) => normals.extend_from_slice(n),
-                None => normals.extend(std::iter::repeat_n([0.0; 3], mesh.positions.len())),
-            }
-            indices.extend_from_slice(&mesh.indices);
-            geometries[index] = GpuGeometryData {
-                vertex_offset: mesh.vertex_offset,
-                index_offset: mesh.index_offset,
-                triangle_count: mesh.triangles(),
-                flags: if mesh.normals.is_some() {
-                    GEOMETRY_HAS_NORMALS
-                } else {
-                    0
-                },
-            };
-            // New offsets: the BLAS must be rebuilt from the new buffer
-            // positions only if its data changed; AS data is self-contained.
-        }
-        let device = &self.core.device;
-        let make = |label: &str, bytes: &[u8], blas_input: bool| {
-            // Zero-length bindings are invalid; pad to 16 bytes.
-            let padded;
-            let contents = if bytes.is_empty() {
-                padded = [0u8; 16];
-                &padded[..]
-            } else {
-                bytes
-            };
-            let mut usage = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST;
-            if blas_input {
-                usage |= wgpu::BufferUsages::BLAS_INPUT;
-            }
-            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(label),
-                contents,
-                usage,
-            })
-        };
-        let p: &[u8] = bytemuck::cast_slice(&positions);
-        let n: &[u8] = bytemuck::cast_slice(&normals);
-        let i: &[u8] = bytemuck::cast_slice(&indices);
-        let g: &[u8] = bytemuck::cast_slice(&geometries);
-        let bytes = (p.len() + n.len() + i.len() + g.len()) as u64;
-        self.buffers = Some(GpuBuffers {
-            positions: make("engine-render-rt positions", p, true),
-            normals: make("engine-render-rt normals", n, false),
-            indices: make("engine-render-rt indices", i, true),
-            geometries: make("engine-render-rt geometries", g, false),
-            bytes,
-        });
-        bytes
-    }
-
-    fn create_bind_group(&self) -> wgpu::BindGroup {
-        let buffers = self.buffers.as_ref().expect("committed");
-        let (instances, _) = self.instance_buffer.as_ref().expect("committed");
-        let (tlas, _) = self.tlas.as_ref().expect("committed");
-        fn entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
-            wgpu::BindGroupEntry {
-                binding,
-                resource: buffer.as_entire_binding(),
-            }
-        }
-        self.core
-            .device
-            .create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("engine-render-rt scene"),
-                layout: &self.core.scene_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: tlas.as_binding(),
-                    },
-                    entry(1, instances),
-                    entry(2, &buffers.geometries),
-                    entry(3, &buffers.indices),
-                    entry(4, &buffers.positions),
-                    entry(5, &buffers.normals),
-                ],
-            })
     }
 
     /// The scene bind group (layout [`RtDevice::scene_bind_group_layout`]), or
@@ -801,6 +453,7 @@ impl RtScene {
         Arc::ptr_eq(&self.core, core)
     }
 
+    /// Current scene totals.
     pub fn stats(&self) -> RtSceneStats {
         let instanced = self
             .instances
@@ -824,27 +477,5 @@ impl RtScene {
             commits: self.commits,
             last_commit: self.last_commit,
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn slots_reject_stale_handles_and_reuse_indices() {
-        let mut slots = Slots::default();
-        let (a, ga) = slots.insert("a");
-        let (b, _) = slots.insert("b");
-        assert_eq!((a, b), (0, 1));
-        assert_eq!(slots.remove(a, ga), Some("a"));
-        assert_eq!(slots.get(a, ga), None);
-        assert_eq!(slots.remove(a, ga), None);
-        let (c, gc) = slots.insert("c");
-        assert_eq!(c, a);
-        assert_ne!(gc, ga);
-        assert_eq!(slots.get(c, gc), Some(&"c"));
-        assert_eq!(slots.live, 2);
-        assert_eq!(slots.iter().count(), 2);
     }
 }

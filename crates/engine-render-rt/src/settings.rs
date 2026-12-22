@@ -93,6 +93,11 @@ impl Default for RtShadowSettings {
 }
 
 impl RtShadowSettings {
+    /// Checks every shadow setting against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) naming the first field out of range.
     pub fn validate(&self) -> Result<(), RtError> {
         check_f32(
             "shadows.sun_angular_radius",
@@ -154,6 +159,11 @@ impl Default for RtAoSettings {
 }
 
 impl RtAoSettings {
+    /// Checks every ambient occlusion setting against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) naming the first field out of range.
     pub fn validate(&self) -> Result<(), RtError> {
         check_f32(
             "ambient_occlusion.radius",
@@ -206,6 +216,11 @@ impl Default for RtReflectionSettings {
 }
 
 impl RtReflectionSettings {
+    /// Checks every reflection setting against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) naming the first field out of range.
     pub fn validate(&self) -> Result<(), RtError> {
         check_f32(
             "reflections.roughness_cutoff",
@@ -261,6 +276,11 @@ impl Default for RtGiSettings {
 }
 
 impl RtGiSettings {
+    /// Checks every diffuse GI setting against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) naming the first field out of range.
     pub fn validate(&self) -> Result<(), RtError> {
         check_u32("diffuse_gi.bounces", self.bounces, 1..=MAX_GI_BOUNCES)?;
         check_u32(
@@ -330,6 +350,11 @@ impl Default for DenoiserSettings {
 }
 
 impl DenoiserSettings {
+    /// Checks every denoiser setting against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) naming the first field out of range.
     pub fn validate(&self) -> Result<(), RtError> {
         check_u32(
             "denoiser.atrous_iterations",
@@ -370,17 +395,37 @@ impl DenoiserSettings {
 }
 
 /// Every RT lighting effect plus the shared denoiser settings.
+///
+/// # Examples
+///
+/// ```
+/// use engine_render_rt::RtEffectsSettings;
+///
+/// let mut settings = RtEffectsSettings::default();
+/// settings.ambient_occlusion.enabled = true;
+/// assert!(settings.validate().is_ok());
+/// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct RtEffectsSettings {
+    /// Sun shadow settings.
     pub shadows: RtShadowSettings,
+    /// Ambient occlusion settings.
     pub ambient_occlusion: RtAoSettings,
+    /// Reflection settings.
     pub reflections: RtReflectionSettings,
+    /// Diffuse GI settings.
     pub diffuse_gi: RtGiSettings,
+    /// Settings of the shared denoiser.
     pub denoiser: DenoiserSettings,
 }
 
 impl RtEffectsSettings {
+    /// Checks every effect and the denoiser.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) naming the first field out of range.
     pub fn validate(&self) -> Result<(), RtError> {
         self.shadows.validate()?;
         self.ambient_occlusion.validate()?;
@@ -406,56 +451,61 @@ impl RtEffectsSettings {
             "pixels rougher than roughness_cutoff {:.2} are flagged for the raster fallback",
             self.reflections.roughness_cutoff
         ));
+        let status = |request| effect_status(request, &denoiser, rt);
         RtEffectsStatus {
-            shadows: effect_status(
-                RtEffect::Shadows,
-                self.shadows.enabled,
-                self.shadows.validate(),
-                self.shadows.denoise && self.shadows.is_soft(),
-                &denoiser,
-                rt,
-                shadow_note,
-            ),
-            ambient_occlusion: effect_status(
-                RtEffect::AmbientOcclusion,
-                self.ambient_occlusion.enabled,
-                self.ambient_occlusion.validate(),
-                self.ambient_occlusion.denoise,
-                &denoiser,
-                rt,
-                None,
-            ),
-            reflections: effect_status(
-                RtEffect::Reflections,
-                self.reflections.enabled,
-                self.reflections.validate(),
-                self.reflections.denoise,
-                &denoiser,
-                rt,
-                reflection_note,
-            ),
-            diffuse_gi: effect_status(
-                RtEffect::DiffuseGi,
-                self.diffuse_gi.enabled,
-                self.diffuse_gi.validate(),
-                self.diffuse_gi.denoise,
-                &denoiser,
-                rt,
-                None,
-            ),
+            shadows: status(EffectRequest {
+                effect: RtEffect::Shadows,
+                enabled: self.shadows.enabled,
+                valid: self.shadows.validate(),
+                denoise: self.shadows.denoise && self.shadows.is_soft(),
+                note: shadow_note,
+            }),
+            ambient_occlusion: status(EffectRequest {
+                effect: RtEffect::AmbientOcclusion,
+                enabled: self.ambient_occlusion.enabled,
+                valid: self.ambient_occlusion.validate(),
+                denoise: self.ambient_occlusion.denoise,
+                note: None,
+            }),
+            reflections: status(EffectRequest {
+                effect: RtEffect::Reflections,
+                enabled: self.reflections.enabled,
+                valid: self.reflections.validate(),
+                denoise: self.reflections.denoise,
+                note: reflection_note,
+            }),
+            diffuse_gi: status(EffectRequest {
+                effect: RtEffect::DiffuseGi,
+                enabled: self.diffuse_gi.enabled,
+                valid: self.diffuse_gi.validate(),
+                denoise: self.diffuse_gi.denoise,
+                note: None,
+            }),
         }
     }
 }
 
-fn effect_status(
+/// One effect's settings, as [`effect_status`] reads them.
+struct EffectRequest {
     effect: RtEffect,
     enabled: bool,
     valid: Result<(), RtError>,
     denoise: bool,
+    note: Option<String>,
+}
+
+fn effect_status(
+    request: EffectRequest,
     denoiser: &Result<(), RtError>,
     rt: &RayTracingStatus,
-    note: Option<String>,
 ) -> RtEffectStatus {
+    let EffectRequest {
+        effect,
+        enabled,
+        valid,
+        denoise,
+        note,
+    } = request;
     if !enabled {
         return RtEffectStatus::new(
             effect,
