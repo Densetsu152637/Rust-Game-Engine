@@ -39,8 +39,10 @@ top: runtime document acoustics audio video xr ml host_service
 '
 extracted='core ui net sim'
 # Modules of an extracted layer that engine-project keeps as a local module: it re-exports the
-# layer's items by name and adds functions that build a `Runtime`. Its files, and the functions
-# they define, belong to the top crate.
+# layer's items by name and adds functions that build a `Runtime`. Its files, and the public
+# items they define, belong to the top crate. Only a `crate::` or `super::` path that ends in such
+# an item is rejected. A use through an imported module name (`physics::query_scene` after
+# `use crate::simulation::physics`) is not seen; the compiler rejects it once the area is a crate.
 local_modules='simulation'
 # Layers each area still in engine-project may import besides itself.
 allowed='
@@ -62,14 +64,11 @@ while IFS= read -r file; do
     core_files+=("$file")
     [[ $file == runtime/* ]] && kernel_files+=("engine-project-core/src/$file")
 done < <(cd engine-project-core/src && find . -name '*.rs' ! -path ./lib.rs | sed 's|^\./||' | sort)
-kernel_items=$(sed -nE \
-    's/^pub(\([^)]*\))? (struct|enum|fn|trait|type|const) ([A-Za-z0-9_]+).*/\3/p' \
-    "${kernel_files[@]}" | tr '\n' ' ')
-
-# Functions the local modules define.
+# Prints the name of each public item defined at the top level of a file; not its re-exports.
+public_item='s/^pub(\([^)]*\))? (struct|enum|fn|trait|type|const) ([A-Za-z0-9_]+).*/\3/p'
+kernel_items=$(sed -nE "$public_item" "${kernel_files[@]}" | tr '\n' ' ')
 local_items=$(for module in $local_modules; do
-    find "engine-project/src/$module" -name '*.rs' -exec \
-        sed -nE 's/^pub(\([^)]*\))? fn ([A-Za-z0-9_]+).*/\2/p' {} +
+    find "engine-project/src/$module" -name '*.rs' -exec sed -nE "$public_item" {} +
 done | tr '\n' ' ')
 
 # lib.rs comes first: the other files resolve root re-exports through it.

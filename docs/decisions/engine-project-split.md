@@ -530,7 +530,10 @@ the runtime half of `simulation`. The top crate's `simulation/` re-exports it by
 `simulation/physics.rs` defines `query_scene`, `debug_scene`, the private `simulate` and the
 `MAX_QUERY_TICKS` that only `simulate` checks. `summarize`, which `debug_scene` calls, is now
 `#[doc(hidden)] pub`. The layer script knows `simulation` as a local module of the top crate: its
-files are not an area's, and an area that names one of its functions fails the check.
+files are not an area's, and a `crate::` or `super::` path in an area that ends in a public item
+defined there (such as `query_scene` or `MAX_QUERY_TICKS`) fails the check. The script does not see
+a use through an imported module name, such as `physics::query_scene` after
+`use crate::simulation::physics`; the compiler rejects that once the area is a crate of its own.
 
 Target crates (sizes are current `src` lines of the modules they take):
 
