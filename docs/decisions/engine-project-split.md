@@ -30,7 +30,7 @@ and the import scan below:
   - in the other direction the areas import the runtime kernel: `ProjectResource`,
     `RuntimeLog`, `AuthoredId`, `EntityLookup` and `OwnedBy` (all in the 59-line
     `runtime/resources.rs`), `runtime::spawn` (`world/pcg/generate.rs:164`,
-    `world/streaming/partition.rs:749`), the frame types `Draw`, `DrawSpace` and
+    `world/streaming/partition/load.rs:217`), the frame types `Draw`, `DrawSpace` and
     `DrawState` (`ui_tree/render.rs:11`, `ui_tree/world_panel.rs:19`),
     `services::find_entity` (50 uses), `walk`, `transforms`,
     `catalog::register_component` and `events::emit_event(s)`.
