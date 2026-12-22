@@ -21,8 +21,9 @@ performance statements beyond those numbers are expectations.
    of a redraw.
 3. The whole `SceneRenderFrame` and the tick's `RenderJob` cross to the render thread. The
    retained-record delta does not, until measured extraction time justifies it.
-4. A press reaches the screen at most one presented frame later than today, and only when
-   presentation is the bottleneck.
+4. By design expectation, a press reaches the screen at most one presented frame later than
+   today, and only when presentation is the bottleneck. The
+   [measured mean](#what-the-numbers-say) is consistent with this; it does not prove the bound.
 5. `RunOptions::pipelined` selects it. `false` runs today's code path. Headless runs, tools
    and editor play use `false`; macOS defaults to `false` until a hardware check passes.
 6. The render thread takes one CPU of the `auto` compute set, so the compute worker count of
@@ -547,8 +548,18 @@ plus 10 %. Measure input to photon in `fifo` with the same tool, once per settin
 - The frame-time check of the node, stated for `immediate` presentation, passes with pipelining
   on: 2.605 ms against a limit of 4.681 ms.
 - With `fifo` presentation the frame time is unchanged.
-- Mean press-to-present in `fifo` rises from 10.540 ms to 14.904 ms, roughly one refresh of the
-  239 Hz display.
+- Press-to-present in `fifo`, pooled over all presses of the three runs of each setting:
+
+  | | n | mean | quartiles (25 / 50 / 75 %) | p95 |
+  | --- | --- | --- | --- | --- |
+  | off | 356 | 10.37 ms | 7.61 / 8.86 / 15.91 ms | 16.81 ms |
+  | on | 344 | 14.33 ms | 8.83 / 13.26 / 17.09 ms | 20.82 ms |
+
+  The mean rises by 3.96 ms (95 % interval +/- 0.69 ms), about one refresh of the 239 Hz display
+  (4.2 ms). The values cluster in steps, so the per-run medians in the
+  [input to photon](#input-to-photon) table jump between steps (their rise is 3.6 to 7.7 ms per
+  run); the pooled mean is the figure to use. It is consistent with the design expectation of at
+  most one presented frame, but does not prove it.
 - The scene simulates only about 0.35 ms per tick, so it cannot show the gain for a heavy
   simulation. That gain is not measured.
 
