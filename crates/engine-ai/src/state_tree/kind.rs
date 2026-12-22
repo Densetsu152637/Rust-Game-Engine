@@ -25,18 +25,31 @@ pub const MAX_EVALUATORS: usize = 32;
 
 /// Node type names.
 pub mod node {
+    /// The `root` node type.
     pub const ROOT: &str = "root";
+    /// The `state` node type.
     pub const STATE: &str = "state";
+    /// The `transition` node type.
     pub const TRANSITION: &str = "transition";
+    /// The `blackboard_condition` node type.
     pub const BLACKBOARD_CONDITION: &str = "blackboard_condition";
+    /// The `wait` node type.
     pub const WAIT: &str = "wait";
+    /// The `set_blackboard` node type.
     pub const SET_BLACKBOARD: &str = "set_blackboard";
+    /// The `clear_blackboard` node type.
     pub const CLEAR_BLACKBOARD: &str = "clear_blackboard";
+    /// The `emit_event` node type.
     pub const EMIT_EVENT: &str = "emit_event";
+    /// The `move_to` node type.
     pub const MOVE_TO: &str = "move_to";
+    /// The `native_task` node type.
     pub const NATIVE_TASK: &str = "native_task";
+    /// The `copy_evaluator` node type.
     pub const COPY_EVALUATOR: &str = "copy_evaluator";
+    /// The `compute_evaluator` node type.
     pub const COMPUTE_EVALUATOR: &str = "compute_evaluator";
+    /// The `native_evaluator` node type.
     pub const NATIVE_EVALUATOR: &str = "native_evaluator";
 }
 

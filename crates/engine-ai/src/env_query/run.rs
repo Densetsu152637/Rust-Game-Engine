@@ -24,6 +24,7 @@ const COST_NAVMESH: usize = 8;
 /// A generated candidate before scoring.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Item {
+    /// World position of the candidate.
     pub position: [f32; 3],
     /// The entity the item stands for (actors and smart objects).
     pub subject: Option<Id>,
@@ -32,6 +33,8 @@ pub struct Item {
 }
 
 impl Item {
+    /// An item at a fixed position with no subject or slot.
+    #[must_use]
     pub fn at(position: [f32; 3]) -> Self {
         Self {
             position,
@@ -60,16 +63,20 @@ pub trait QueryHost {
 /// The situation a query runs in.
 #[derive(Clone, Debug)]
 pub struct QueryContext {
+    /// World position of the entity running the query.
     pub querier: [f32; 3],
     /// World-space forward direction of the querier.
     pub forward: [f32; 3],
+    /// World position the query calls `target`, if any.
     pub target: Option<[f32; 3]>,
+    /// The querier's blackboard, read by key references and gates.
     pub blackboard: Blackboard,
 }
 
 /// A ranked result item.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Scored {
+    /// The candidate.
     pub item: Item,
     /// Weighted mean of the normalised score tests, 0..1 (0 without score tests).
     pub score: f32,
@@ -82,6 +89,7 @@ pub struct Scored {
 pub struct QueryResult {
     /// Best first, at most `select.top_n`.
     pub items: Vec<Scored>,
+    /// Number of items generated.
     pub generated: usize,
     /// Items rejected by a filter, a gate or a failed projection.
     pub rejected: usize,
@@ -94,13 +102,17 @@ pub struct QueryResult {
 /// Progress of a [`QueryRun`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum Progress {
+    /// The budget ran out; call [`QueryRun::step`] again.
     Running,
+    /// The query finished with this result.
     Done(QueryResult),
 }
 
 /// Why a query could not start.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum QueryError {
+    /// The template is invalid; the message says why.
     Invalid(String),
     /// The template reads `target` but the caller gave none.
     MissingTarget,
@@ -171,6 +183,7 @@ enum ResolvedTest {
 
 /// A query in progress.
 #[derive(Debug)]
+#[must_use]
 pub struct QueryRun {
     template: Arc<QueryTemplate>,
     center: [f32; 3],
@@ -324,6 +337,7 @@ impl QueryRun {
         })
     }
 
+    /// The template being run.
     pub fn template(&self) -> &QueryTemplate {
         &self.template
     }
