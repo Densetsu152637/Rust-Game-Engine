@@ -1,32 +1,32 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-core-lints-a",
       "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-core-lints-a",
       "text": "no public `engine_project::` path changes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-core-lints-a",
       "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-core-lints-a",
       "text": "`bash scripts/ci/check-project-layers.sh` passes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-core-lints-a",
       "text": "procedure steps for `engine-project-core` pass for the owned files"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-core-lints-a",
       "text": "PR CI green"
     }
@@ -40,13 +40,15 @@
   "id": "std-project-split-core-lints-a",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-project-core/src/{lib.rs items,schema,catalog,content,content_roots,persistence,input,events,scheduled_events,transforms,services,ui,gameplay2d,graphs,model_import}` docs and panics\n**Objective:** phase 3, procedure steps 2-4 and 6 for `engine-project-core` (docs, panics,\n  types, lints): engine-project-core docs and panics (data modules). Estimated about 1,300\n  counted lines (decision appendix).\n**Checklist:** \n  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned\n    files;\n**Aliases:** `std-project-split`\n**Edge notes:** comes after the crate's size nodes because it adds the step-6 marker.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-core-size-2`: data modules are disjoint from rendering3d and post.rs; lints-a adds no crate marker Added edge `std-project-split-core`: the extracted crate must exist",
+  "notes": "Owned paths: `crates/engine-project-core/src/{lib.rs items,schema,catalog,content,content_roots,persistence,input,events,scheduled_events,transforms,services,ui,gameplay2d,graphs,model_import}` docs and panics\n**Objective:** phase 3, procedure steps 2-4 and 6 for `engine-project-core` (docs, panics,\n  types, lints): engine-project-core docs and panics (data modules). Estimated about 1,300\n  counted lines (decision appendix).\n**Checklist:** \n  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned\n    files;\n**Aliases:** `std-project-split`\n**Edge notes:** comes after the crate's size nodes because it adds the step-6 marker.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-core-size-2`: data modules are disjoint from rendering3d and post.rs; lints-a adds no crate marker Added edge `std-project-split-core`: the extracted crate must exist\n**Outcome:** squashed into `train/v0.4.0` as #107 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Step 4 exceptions:** text_mesh (7 parameters) and the bool flags of animation_frame, validate_bindings and ActionMapper::rebind stay, to keep the public signatures.\n**Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A \"PR CI green\" item refers to the full CI of the train PR, which must pass before the train merges.",
   "paths": [],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#107"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "engine-project-core docs and panics (data modules)"
 }

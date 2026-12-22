@@ -6,7 +6,8 @@ transitions and keyframe animation (with reduced motion), data binding, and
 world-space panels. Everything is authored data (validated by the component
 schema, editable through MCP `component_set`) and has a native Rust API.
 
-Source: `crates/engine-project/src/ui_tree/{selector,stylesheet,animation,resolve,binding,world_panel,style_schema}.rs`.
+Source: `crates/engine-project-core/src/ui_tree/{selector,stylesheet,animation,style_schema}.rs`
+(authored data and cascade) and `crates/engine-project-ui/src/ui_tree/{resolve,binding,world_panel}.rs`.
 Tests: `crates/engine-project/tests/ui_style.rs`.
 
 ## Components and fields

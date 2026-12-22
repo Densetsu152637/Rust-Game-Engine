@@ -16,12 +16,12 @@
 //! the blackboard its sensor just updated. See `docs/ai-perception.md`.
 use crate::Result;
 use engine_core::EngineApp;
+use engine_project_core::ai::perception::component;
 
-pub(crate) mod component;
 mod host;
 mod runtime;
 
-pub use component::{
+pub use engine_project_core::ai::perception::{
     MAX_RAYS_PER_TICK, MAX_RELATIONS, Occlusion, PERCEPTION_NOISE, PERCEPTION_SENSOR,
     PERCEPTION_SETTINGS, PERCEPTION_STIMULUS, PerceptionNoise, PerceptionSensor,
     PerceptionSettings, PerceptionStimulus, SensorBlackboard, TeamRelation, descriptors,

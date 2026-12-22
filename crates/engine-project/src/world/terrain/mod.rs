@@ -11,17 +11,16 @@
 use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
+use engine_project_core::world::terrain::{assets, component};
 
-pub(crate) mod assets;
-pub(crate) mod component;
 mod navigation;
 mod service;
 mod surface;
 
-pub use assets::{load_terrain, mapped};
-pub use component::{
+pub use engine_project_core::world::terrain::{
     COMPONENT_NAME, TerrainChunk, TerrainColliderTile, TerrainCollision, TerrainComponent,
-    TerrainGenerated, TerrainMaterial, TerrainRenderMode, component_descriptors, validate_scene,
+    TerrainGenerated, TerrainMaterial, TerrainRenderMode, component_descriptors, load_terrain,
+    mapped, validate_scene,
 };
 pub use navigation::{navigation_document, navigation_input as navigation_input_for};
 pub use service::{

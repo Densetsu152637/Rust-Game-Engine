@@ -23,7 +23,10 @@ engine is built this way.
 | `engine-acoustics`, `engine-acoustics-gpu` | Acoustic world, CPU ray-traced propagation and the GPU ray-query/compute tiers; the host injects the GPU tiers into `engine-project` |
 | `engine-graph`, `engine-ai` | Independent graph document model with node registries and edit operations, and the behavior tree compiler/executor built on it; no ECS, window or GPU ownership (`engine-project` binds them to the runtime) |
 | `engine-render`, `engine-render-wgpu` | GPU-free rendering contract and real wgpu implementation |
-| `engine-project` | Authored schemas/catalog, runtime adapters, events, UI, content extraction and scene documents; one crate today, being split as in [engine-project crate layout](#engine-project-crate-layout) |
+| `engine-project` | Authored schemas/catalog, runtime adapters, events, UI, content extraction and scene documents; being split as in [engine-project crate layout](#engine-project-crate-layout) |
+| `engine-project-core` | The core layer of `engine-project`: errors, schema and catalog, authored components and validators, content, persistence, input, events and the runtime kernel; use it through `engine-project` |
+| `engine-project-ui` | The game UI layer of `engine-project`: UI interaction, styling, data binding, text shaping, accessibility, captions, localization, input remapping and world text; use it through `engine-project` |
+| `engine-project-net` | The networking layer of `engine-project`: sessions, snapshot and delta replication, remote calls, lag compensation and voice; use it through `engine-project` |
 | `engine-desktop` | Window/input/device lifecycle, 2D/3D rendering and headless execution |
 | `engine-editor`, `engine-mcp` | Human and agent interfaces over the same scene/document contracts |
 | `engine-tooling` | Cargo compilation, process/generation ownership, packaging and CLI/MCP execution tools |
@@ -36,23 +39,26 @@ desktop host owns the `AudioEngine` and shares its cloneable `AudioControl`.
 
 ### engine-project crate layout
 
-`engine-project` (84k lines) is one crate today. The
-[project split decision](decisions/engine-project-split.md) layers it into the crates
-below; the `std-project-split-*` roadmap nodes create them one at a time. The core
-holds the document half of every area (authored component types, descriptors,
-validation, asset loaders); each area crate holds its runtime half (ECS systems,
+The [project split decision](decisions/engine-project-split.md) layers `engine-project`
+into the crates below; the `std-project-split-*` roadmap nodes create them one at a time.
+`engine-project-core`, `engine-project-ui` and `engine-project-net` exist; the other area
+crates are still modules of `engine-project`. The core holds the document half of every area
+(authored component types, descriptors, validation, asset loaders); each area crate holds its runtime half (ECS systems,
 services, extraction). `engine-project` stays the top crate and re-exports
 every moved module at its old path, so `engine_project::<module>::<item>` and
 `engine::project` paths do not change. A module split between the core and an area
 crate keeps one path: the area crate's module re-exports its core half by name, and
 `scripts/ci/check-project-layers.sh` rejects glob re-exports from another project
 crate, so no local item can shadow a re-exported one. The same script, a step of the
-Format and Clippy job, already enforces the table's dependencies between the modules of
-the single crate: a new module must be added to one of its layers, and the edges still to
-be removed are its named known violations. The document halves of the areas and of
-`acoustics`, `video` and `xr` are separate files that the script lists as core
-(`world/terrain/component.rs`, for example); `schema`, `catalog` and `graphs` name them by
-file path, and the area modules re-export their items. The compile-only test
+Format and Clippy job, enforces the table's dependencies between the area modules that are
+still in `engine-project`: a new module must be added to one of its layers, and the edges
+still to be removed are its named known violations. The document halves of the areas and of
+`acoustics`, `video` and `xr` are files of the core at the area's path
+(`crates/engine-project-core/src/world/terrain/component.rs`, for example). A core item that
+only the other project crates use is `#[doc(hidden)] pub`. An inherent method must be in the
+crate of its type, so what `UiTree::layout` and `UiRoot::extract_draws` need (layout, widget
+chrome, the text contract with the bitmap backend, and draw extraction) is in the core too;
+the shaping text backend, interaction and ECS integration are not. The compile-only test
 `crates/engine-project/tests/public_paths.rs` names every item path used outside the
 crate, so a dropped path fails the test run. Area and core crates never name `Runtime`: code
 that needs live runtime state takes the kernel's `RuntimeHost` trait, and the functions
@@ -62,7 +68,7 @@ crate at their old paths.
 
 | Crate | Responsibility | Depends on (project crates) |
 | --- | --- | --- |
-| `engine-project-core` | Project errors and diagnostics, `schema` (`Project`, `Scene`, load and validation), component catalog, content, persistence, input, events, the scheduled events (`ScheduledEvent`, `EventSchedule`, `EventTrace`), transforms, render component data, the runtime kernel (`AuthoredId`, `EntityLookup`, `ProjectResource`, `WorldOrigin`, the `RuntimeHost` trait, spawning, the draw-frame types such as `RenderFrame` and `Draw`, and the native-script registry: `NativeScript`, `ScriptRegistry`, `register_script`), prefab expansion (`prefab_entities`) and every area's document half; thread affinity (`threading`, from `crates/engine-project/src/threading.rs`) | none |
+| `engine-project-core` | Project errors and diagnostics, `schema` (`Project`, `Scene`, load and validation), component catalog, content, persistence, input, events, the scheduled events (`ScheduledEvent`, `EventSchedule`, `EventTrace`), transforms, render component data, the runtime kernel (`AuthoredId`, `EntityLookup`, `ProjectResource`, `WorldOrigin`, the `RuntimeHost` trait, spawning, the draw-frame types such as `RenderFrame` and `Draw`, and the native-script registry: `NativeScript`, `ScriptRegistry`, `register_script`), prefab expansion (`prefab_entities`), every area's document half, UI layout and draw extraction, and thread affinity (`threading`) | none |
 | `engine-project-ui` | Retained game UI tree, accessibility, captions, remapping UI, localization and world text | core |
 | `engine-project-net` | Authoritative sessions, replicas, delta, lag compensation and voice | core |
 | `engine-project-sim` | Physics, animation, navigation and crowd adapters | core, net |

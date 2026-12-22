@@ -22,12 +22,10 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-pub(crate) mod component;
-
-pub use component::{
+use engine_project_core::xr::component::{invalid, within};
+pub use engine_project_core::xr::{
     XR_SETTINGS_COMPONENT, XrHapticDefaults, XrMirrorMode, XrReferenceSpace, XrSettings, descriptor,
 };
-use component::{invalid, within};
 
 /// Event handler that turns an event payload into a haptic request.
 pub const XR_HAPTIC_HANDLER: &str = "engine.xr.haptic";
@@ -152,7 +150,7 @@ pub struct XrTracking {
 }
 
 /// One hand's controller controls, already mapped from the runtime's
-/// interaction profile. Analog values are in [0,1] (trigger/grip) or [-1,1]
+/// interaction profile. Analog values are in `[0,1]` (trigger/grip) or `[-1,1]`
 /// (thumbstick); unbound controls stay neutral.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct XrHandControls {

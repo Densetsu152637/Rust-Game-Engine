@@ -1,3 +1,6 @@
+//! The running game: a [`Runtime`] owns the app, the active scene and its scripts, advances them
+//! one tick at a time and extracts what a renderer draws. The kernel types (frames, script
+//! registry, resources) come from `engine-project-core` and are re-exported here.
 use crate::{
     Error, Result,
     content::{self, FontAtlas, Mesh, Texture},
@@ -18,20 +21,18 @@ use std::{
 };
 
 mod acoustics;
+mod construct;
 mod cull;
 mod events;
-mod frame;
 mod host;
+mod lifecycle;
 mod locale;
 mod render;
 mod render3d;
-mod resources;
 mod retained;
 mod scene;
 mod scheduled;
-mod script_registry;
 mod scripts;
-mod spawn;
 
 pub use crate::audio::RuntimeAudio;
 pub use crate::services::{
@@ -39,18 +40,26 @@ pub use crate::services::{
     safe_position,
 };
 pub use cull::ExtractionStats;
-pub use frame::{BlendMode, Draw, DrawMotion, DrawSpace, DrawState, RenderFrame, snap_to_pixels};
+pub(crate) use engine_project_core::runtime::spawn::{collision_from_scene, spawn};
+pub use engine_project_core::runtime::{
+    AuthoredId, BlendMode, ControlLocks, Draw, DrawMotion, DrawSpace, DrawState, EntityLookup,
+    GameState, InputSettings, NativeScript, OwnedBy, PendingScene, Persistence, ProjectResource,
+    RenderFrame, RuntimeHost, RuntimeLog, SceneRequest, ScriptFactory, ScriptRegistry, SpriteFrame,
+    TriggerEvents, WorldOrigin, register_script, snap_to_pixels, spawn_owned,
+};
+use engine_project_core::runtime::{SceneChangeGuard, spawn::apply_components};
 use render::Content;
-pub use resources::*;
 pub use retained::ExtractionDelta;
 pub use scene::RuntimeSnapshot;
-pub use script_registry::{
-    NativeScript, ScriptFactory, ScriptRegistry, register_script, spawn_owned,
-};
 use scripts::{ActiveScript, destroy_script, invoke_owned};
-use spawn::apply_components;
-pub(crate) use spawn::{collision_from_scene, spawn};
 
+/// A running game built from a [`Project`]: the app and its world, the active scene, the
+/// attached scripts and the caches of the render extraction.
+///
+/// The runtime keeps its state in resources of its world. A host that removes one of them
+/// through [`Self::app_mut`] makes the methods that read it panic. Dropping the runtime stops
+/// it and discards the error; call [`Self::stop`] to see it.
+#[must_use]
 pub struct Runtime {
     app: EngineApp,
     project: Project,
@@ -85,148 +94,28 @@ pub struct Runtime {
     localized_locale: String,
 }
 impl Runtime {
-    /// Prepare authored entities. Register native systems/scripts before start or first tick.
-    pub fn new(project: Project) -> Result<Self> {
-        Self::new_with_simulation(
-            project,
-            Some(crate::simulation::SimulationConfig::default()),
-        )
-    }
-    /// Built-in schemas stay available when services are disabled; active writers then fail validation.
-    pub fn new_with_simulation(
-        project: Project,
-        simulation: Option<crate::simulation::SimulationConfig>,
-    ) -> Result<Self> {
-        project.validate_scene(&project.scene)?;
-        let mut content = Content::load(&project)?;
-        let scene = project.scene.clone();
-        let mut app = EngineApp::new();
-        app.world_mut()
-            .insert_resource(ProjectResource(Arc::new(project.clone())));
-        crate::simulation::register_components(&mut app)?;
-        crate::sequencer::register(&mut app)?;
-        crate::ui_tree::register(&mut app)?;
-        if let Some(text) = &content.text {
-            text.attach_gpu(app.world().resource::<crate::ui_tree::UiGpuQueue>().clone());
-        }
-        crate::accessibility::register(&mut app)?;
-        crate::captions::register(&mut app)?;
-        crate::video::register(&mut app)?;
-        app.world_mut()
-            .resource_mut::<crate::captions::Captions>()
-            .style
-            .rich_text = content.text.is_some();
-        crate::world_text::register(&mut app)?;
-        crate::networking::register(&mut app)?;
-        crate::acoustics::register(&mut app)?;
-        crate::scripting::register(&mut app)?;
-        crate::xr::register(&mut app)?;
-        crate::ai::register(&mut app)?;
-        crate::world::register_components(&mut app)?;
-        crate::lighting2d::register(&mut app)?;
-        retained::register_components(app.world_mut());
-        crate::simulation::install(app.world_mut(), simulation)?;
-        crate::world::install(app.world_mut())?;
-        app.world_mut().insert_resource(RuntimeLog::default());
-        app.world_mut().insert_resource(EntityLookup::default());
-        app.world_mut().insert_resource(ActionFrame::default());
-        app.world_mut().insert_resource(InputSettings {
-            bindings: project.input_bindings.clone(),
-            deadzone: 0.2,
-            revision: 0,
-        });
-        let mut ui = UiModel::default();
-        for (id, font) in &content.fonts {
-            let font = font.clone();
-            ui.set_font_metrics(id.clone(), Arc::new(move |c| font.glyph(c).advance));
-        }
-        app.world_mut().insert_resource(ui);
-        let localization = content.localization.take().unwrap_or_default();
-        let localized_locale = localization.locale();
-        app.world_mut()
-            .resource_mut::<crate::ui_tree::UiBindingState>()
-            .set_resolver(localization.resolver());
-        app.world_mut().insert_resource(localization);
-        app.world_mut()
-            .insert_resource(gameplay2d::World::default());
-        app.world_mut().insert_resource(TriggerEvents::default());
-        app.world_mut().insert_resource(GameState::default());
-        app.world_mut().insert_resource(ControlLocks::default());
-        app.world_mut().insert_resource(PendingScene::default());
-        app.world_mut()
-            .insert_resource(SceneChangeGuard(scene::refuse_while_attached));
-        app.world_mut().insert_resource(ScriptRegistry::default());
-        app.world_mut()
-            .insert_resource(crate::rendering3d::UpscalerControl::default());
-        app.world_mut()
-            .insert_resource(crate::rendering3d::FrameGenerationControl::default());
-        app.world_mut()
-            .insert_resource(crate::rendering3d::RenderPipelineControl::default());
-        app.world_mut()
-            .insert_resource(crate::lights::LightingControl::default());
-        app.world_mut()
-            .insert_resource(crate::post::PostControl::default());
-        app.world_mut()
-            .insert_resource(crate::raytracing::RayTracingControl::default());
-        if !app
-            .world()
-            .contains_resource::<crate::rendering3d::TextureStreams>()
-        {
-            app.world_mut()
-                .insert_resource(crate::rendering3d::TextureStreams::default());
-        }
-        app.world_mut()
-            .insert_resource(crate::acoustics::AcousticControl::default());
-        app.world_mut()
-            .insert_resource(crate::acoustics::AcousticHooks::default());
-        crate::events::clear(app.world_mut());
-        for entity in &scene.entities {
-            spawn(app.world_mut(), entity);
-        }
-        let collision = collision_from_scene(&scene)?;
-        app.world_mut().insert_resource(collision);
-        let mut runtime = Self {
-            app,
-            project,
-            scene,
-            content,
-            scripts: vec![],
-            started: false,
-            stopped: false,
-            ticks: 0,
-            last_dt: 0.0,
-            elapsed: 0.0,
-            scene_revision: 0,
-            geometry: RefCell::new(BTreeMap::new()),
-            shaders: RefCell::new(BTreeMap::new()),
-            frustum_culling: Cell::new(true),
-            mesh_bounds: RefCell::new(cull::MeshBounds::default()),
-            stats: Cell::new(ExtractionStats::default()),
-            retained: RefCell::new(retained::Retained::default()),
-            scratch: Cell::new(false),
-            shader_epoch: Cell::new(0),
-            localized_generation: u64::MAX,
-            localized_locale,
-        };
-        runtime.sync_localization()?;
-        let id = crate::persistence::project_id(&runtime.project.name);
-        if let Ok(root) = PersistenceStore::default_user_data_root(&id) {
-            runtime.set_user_data_root(root)?;
-        }
-        Ok(runtime)
-    }
+    /// The app and, through it, the world.
     pub fn app(&self) -> &EngineApp {
         &self.app
     }
+    /// Mutable access to the app, to register native systems and resources.
     pub fn app_mut(&mut self) -> &mut EngineApp {
         &mut self.app
     }
+    /// The project the runtime was built from.
     pub fn project(&self) -> &Project {
         &self.project
     }
+    /// The authored form of the active scene, as it was loaded; [`Self::snapshot`] gives the
+    /// live entities.
     pub fn active_scene(&self) -> &Scene {
         &self.scene
     }
+    /// The live entity with the authored ID `id`.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn entity(&self, id: &str) -> Option<Entity> {
         self.app
             .world()
@@ -234,9 +123,19 @@ impl Runtime {
             .get(id)
             .filter(|entity| self.app.world().get_entity(*entity).is_ok())
     }
+    /// The active input bindings.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed the [`InputSettings`] resource.
     pub fn bindings(&self) -> &BindingMap {
         &self.app.world().resource::<InputSettings>().bindings
     }
+    /// Play the project's audio through `control`.
+    ///
+    /// # Errors
+    ///
+    /// `runtime.started` after startup, or an audio asset whose path cannot be resolved.
     pub fn set_audio(&mut self, control: engine_audio::AudioControl) -> Result<()> {
         if self.started {
             return Err(Error::new(
@@ -248,6 +147,11 @@ impl Runtime {
         self.app.world_mut().insert_resource(audio);
         Ok(())
     }
+    /// Keep saves and settings under `root`, in place of the platform's default.
+    ///
+    /// # Errors
+    ///
+    /// `runtime.started` after startup, or the persistence store cannot be opened under `root`.
     pub fn set_user_data_root(&mut self, root: PathBuf) -> Result<()> {
         if self.started {
             return Err(Error::new(
@@ -262,6 +166,11 @@ impl Runtime {
             .insert_resource(Persistence(Arc::new(store)));
         Ok(())
     }
+    /// Register the native factory of the script asset `id`, replacing an earlier one.
+    ///
+    /// # Errors
+    ///
+    /// `runtime.started` after startup, or `script.asset.invalid` for an empty `id`.
     pub fn register_script(&mut self, id: impl Into<String>, factory: ScriptFactory) -> Result<()> {
         if self.started {
             return Err(Error::new(
@@ -271,265 +180,27 @@ impl Runtime {
         }
         register_script(&mut self.app, id, factory)
     }
-    pub fn start(&mut self) -> Result<()> {
-        if self.stopped {
-            return Err(Error::new(
-                "runtime.stopped",
-                "Stopped runtime cannot restart",
-            ));
-        }
-        if self.started {
-            return Ok(());
-        }
-        // Task pools are process-global and must exist before the first schedule
-        // run; every host (desktop runner, packaged/headless runtime, editor play,
-        // MCP) starts its runtime here.
-        let store = self
-            .app
-            .world()
-            .get_resource::<Persistence>()
-            .map(|p| p.0.clone());
-        crate::threading::start_up(&self.project.threading, store.as_deref());
-        self.validate_script_bindings(&self.scene)?;
-        crate::catalog::hydrate(
-            self.app.world_mut(),
-            &self.scene,
-            &self.project.component_catalog,
-        )?;
-        self.validate_event_bindings()?;
-        crate::networking::validate(self.app.world())?;
-        let prepared = (|| {
-            crate::sequencer::prepare(self.app.world_mut())?;
-            crate::simulation::prepare(self.app.world_mut())?;
-            crate::scripting::prepare(self.app.world_mut())?;
-            crate::ai::prepare(self.app.world_mut())?;
-            crate::transforms::refresh_world_transforms(self.app.world_mut())?;
-            self.sync_collision()
-        })();
-        if let Err(error) = prepared {
-            let _ = self.stop();
-            return Err(error);
-        }
-        if let Err(error) = self.start_acoustics() {
-            let _ = self.stop();
-            return Err(error);
-        }
-        if let Err(error) = self.app.startup() {
-            let error = Error::new("runtime.startup", error.to_string());
-            let _ = self.stop();
-            return Err(error);
-        }
-        self.started = true;
-        if let Err(error) = self.attach_scripts() {
-            let _ = self.stop();
-            return Err(error);
-        }
-        Ok(())
-    }
-    pub fn tick(&mut self, dt: f32, input: InputSnapshot) -> Result<()> {
-        if !dt.is_finite() || dt <= 0.0 {
-            return Err(Error::new(
-                "runtime.delta.invalid",
-                "Delta must be finite positive seconds",
-            ));
-        }
-        if let Err(error) = self.start() {
-            let _ = self.stop();
-            return Err(error);
-        }
-        crate::threading::frame_tick(self.app.world_mut());
-        let result = self.tick_inner(dt, input);
-        if result.is_err() {
-            let _ = self.stop();
-        }
-        result
-    }
-    fn tick_inner(&mut self, dt: f32, input: InputSnapshot) -> Result<()> {
-        self.sync_localization()?;
-        let input = crate::input::poll_devices(self.app.world_mut(), input);
-        {
-            let world = self.app.world_mut();
-            world.resource_mut::<UiModel>().tick(input);
-            let mut gameplay = world.resource::<UiModel>().gameplay_frame();
-            if !world.resource::<ControlLocks>().0.is_empty() {
-                gameplay = ActionFrame {
-                    focused: gameplay.focused,
-                    ..Default::default()
-                };
-            }
-            world.insert_resource(gameplay);
-        }
-        crate::networking::validate(self.app.world())?;
-        crate::networking::before_step(self.app.world_mut(), dt)?;
-        self.attach_scripts()?;
-        self.dispatch_events()?;
-        let viewport = self.extract_camera().logical_size;
-        let ui_input = self.app.world().resource::<UiModel>().gameplay_frame();
-        let ui_text = self.content.ui_text();
-        let ui_context = crate::ui_tree::UiTickContext {
-            viewport,
-            dt,
-            text: &ui_text,
-        };
-        crate::video::tick(self.app.world_mut())?;
-        crate::captions::tick(self.app.world_mut(), dt)?;
-        crate::ui_tree::tick_world(self.app.world_mut(), &ui_context, &ui_input)?;
-        let mut scripts = std::mem::take(&mut self.scripts);
-        let mut failure = None;
-        for script in &mut scripts {
-            if self
-                .app
-                .world()
-                .get::<Script>(script.owner)
-                .is_some_and(|s| s.asset == script.asset)
-                && let Err(error) = invoke_owned(self.app.world_mut(), script.owner, |world| {
-                    script.script.on_update(world, script.owner, dt)
-                })
-            {
-                failure = Some(error);
-                break;
-            }
-        }
-        self.scripts = scripts;
-        if let Some(error) = failure {
-            return Err(error);
-        }
-        refresh_gameplay_input(self.app.world_mut());
-        let tick = self.ticks + 1;
-        self.app
-            .tick_with_post_update(dt, |world| {
-                crate::networking::validate(world)?;
-                crate::world::pre_simulation(world, dt)?;
-                crate::scripting::step(world, dt)?;
-                crate::ai::step(world, dt)?;
-                crate::sequencer::step(world, dt)?;
-                crate::simulation::step(world, dt)?;
-                crate::networking::after_step(world, tick)?;
-                crate::transforms::refresh_world_transforms(world)?;
-                crate::world::post_transforms(world, dt)?;
-                Ok(())
-            })
-            .map_err(|e| Error::new("runtime.update", e.to_string()))?;
-        self.sync_collision()?;
-        crate::audio::synchronize(self.app.world_mut())?;
-        crate::audio::notify_physics_contacts(self.app.world_mut())?;
-        self.tick_acoustics(dt)?;
-        let triggers = self
-            .app
-            .world_mut()
-            .resource_mut::<gameplay2d::World>()
-            .advance_triggers();
-        self.app.world_mut().resource_mut::<TriggerEvents>().0 = triggers;
-        self.queue_trigger_events()?;
-        crate::audio::notify_triggers(self.app.world_mut())?;
-        let mut retained = Vec::new();
-        let mut retirement_error = None;
-        for script in std::mem::take(&mut self.scripts) {
-            let still_attached = self
-                .app
-                .world()
-                .get::<Script>(script.owner)
-                .is_some_and(|s| s.asset == script.asset);
-            if still_attached {
-                retained.push(script);
-            } else {
-                if let Err(error) = destroy_script(self.app.world_mut(), script)
-                    && retirement_error.is_none()
-                {
-                    retirement_error = Some(error);
-                }
-            }
-        }
-        self.scripts = retained;
-        if let Some(error) = retirement_error {
-            return Err(error);
-        }
-        let request = self.app.world_mut().resource_mut::<PendingScene>().0.take();
-        if let Some(request) = request {
-            self.transition(request)?;
-        }
-        self.ticks += 1;
-        self.last_dt = dt;
-        self.elapsed += dt as f64;
-        Ok(())
-    }
     /// Recompiles the `script_graph` or `text_script` asset `id` from disk. On
     /// success every instance of it restarts fresh at the next tick boundary; on
     /// failure the last good program keeps running and the error is returned.
+    ///
+    /// # Errors
+    ///
+    /// The runtime has no script service (`script.unavailable`), `id` is not an asset it can
+    /// reload, or the asset does not compile.
     pub fn reload_script_asset(&mut self, id: &str) -> Result<()> {
         crate::scripting::reload_asset(self.app.world_mut(), id)
     }
-    pub fn run_headless(&mut self, ticks: u64, dt: f32) -> Result<()> {
-        let result = (|| {
-            for _ in 0..ticks {
-                self.tick(dt, ActionFrame::default())?;
-            }
-            Ok(())
-        })();
-        let stopped = self.stop();
-        result.and(stopped)
-    }
-    pub fn stop(&mut self) -> Result<()> {
-        if self.stopped {
-            return Ok(());
-        }
-        let mut error = None;
-        crate::sequencer::reset(self.app.world_mut());
-        crate::video::shutdown(self.app.world_mut());
-        crate::networking::shutdown(self.app.world_mut());
-        crate::scripting::shutdown(self.app.world_mut());
-        crate::ai::shutdown(self.app.world_mut());
-        for script in std::mem::take(&mut self.scripts).into_iter().rev() {
-            if let Err(e) = destroy_script(self.app.world_mut(), script)
-                && error.is_none()
-            {
-                error = Some(e);
-            }
-        }
-        self.app.world_mut().resource_mut::<UiModel>().clear();
-        self.app
-            .world_mut()
-            .resource_mut::<crate::ui_tree::GameUi>()
-            .clear();
-        crate::ui_tree::reset_world(self.app.world_mut());
-        self.app
-            .world_mut()
-            .resource_mut::<ControlLocks>()
-            .0
-            .clear();
-        self.app.world_mut().resource_mut::<PendingScene>().0 = None;
-        let remaining: Vec<_> = crate::walk::with::<OwnedBy>(self.app.world())
-            .filter(|e| e.contains::<OwnedBy>())
-            .map(|e| e.id())
-            .collect();
-        for entity in remaining {
-            self.app.world_mut().despawn(entity);
-        }
-        crate::acoustics::shutdown(self.app.world_mut());
-        // Back to the throughput profile with every parked worker released; the
-        // next start resumes adapting.
-        engine_cpu::suspend_adaptive();
-        if let Err(e) = crate::audio::shutdown(self.app.world_mut())
-            && error.is_none()
-        {
-            error = Some(e);
-        }
-        if let Err(e) = self.app.shutdown()
-            && error.is_none()
-        {
-            error = Some(Error::new("runtime.shutdown", e.to_string()));
-        }
-        self.stopped = true;
-        crate::events::discard_pending(self.app.world_mut());
-        if let Some(error) = error {
-            Err(error)
-        } else {
-            Ok(())
-        }
-    }
+    /// Whether the runtime has started and not stopped.
     pub fn running(&self) -> bool {
         self.started && !self.stopped
     }
+    /// The world position of the entity with the authored ID `id`; `None` when there is no such
+    /// entity or its transform cannot be resolved.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn position(&self, id: &str) -> Option<[f32; 3]> {
         self.entity(id).and_then(|e| {
             crate::world_transform(self.app.world(), e)
@@ -537,6 +208,11 @@ impl Runtime {
                 .map(|t| t.position())
         })
     }
+    /// Move the entity `id` by `delta` on the 2D plane against the collision world.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`crate::services::move_entity`].
     pub fn move_entity(&mut self, id: &str, delta: [f32; 2]) -> Result<gameplay2d::MoveResult> {
         crate::services::move_entity(self.app.world_mut(), id, delta)
     }

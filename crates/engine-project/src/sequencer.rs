@@ -1,6 +1,5 @@
 //! Authored cinematic timelines with explicit scene pose authority.
 mod authority;
-pub(crate) mod component;
 mod origin;
 mod playback;
 use crate::Result;
@@ -12,8 +11,10 @@ use serde::Serialize;
 use serde_json::json;
 use std::collections::BTreeSet;
 
-pub use component::{SEQUENCE_PLAYER_COMPONENT, SequencePlayer, descriptor, validate_component};
-use component::{invalid, mapped};
+use engine_project_core::sequencer::component::{invalid, mapped};
+pub use engine_project_core::sequencer::{
+    SEQUENCE_PLAYER_COMPONENT, SequencePlayer, descriptor, validate_component,
+};
 pub use engine_sequencer::{Direction, EventCrossing, Property, SeekEvents, State};
 pub use playback::{
     SequenceEvent, SequenceEvents, SequenceStatus, command, prepare, reset, status, step,

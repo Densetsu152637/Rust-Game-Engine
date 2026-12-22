@@ -8,6 +8,10 @@ impl Runtime {
     /// backend is always appended. Without this call a scene with an
     /// `engine.AcousticEnvironment` gets a CPU-only synchronous service, so
     /// headless runs work without a GPU.
+    ///
+    /// # Errors
+    ///
+    /// `runtime.started` after startup.
     pub fn set_acoustics(
         &mut self,
         backends: Vec<Box<dyn PropagationBackend>>,
@@ -30,6 +34,10 @@ impl Runtime {
     /// Tell the acoustics service the mixer output rate so `reverb: "convolution"`
     /// can prepare kernels at it. Call before startup, with the rate of the
     /// `AudioConfig` the host created its engine with.
+    ///
+    /// # Errors
+    ///
+    /// `runtime.started` after startup.
     pub fn set_acoustics_output_rate(&mut self, rate: u32) -> Result<()> {
         if self.started {
             return Err(Error::new(

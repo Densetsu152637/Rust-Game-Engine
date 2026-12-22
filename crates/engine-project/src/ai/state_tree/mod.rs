@@ -16,12 +16,12 @@ use crate::{Error, Result};
 use bevy_ecs::prelude::*;
 use engine_ai::behavior_tree::TaskFactory;
 use engine_core::EngineApp;
+use engine_project_core::ai::state_tree::component;
 
-pub(crate) mod component;
 mod host;
 mod runtime;
 
-pub use component::{
+pub use engine_project_core::ai::state_tree::{
     INPUTS, MAX_OVERRIDES, STATE_TREE_AGENT, StateTreeAgent, descriptor, validate_scene,
 };
 pub use runtime::{

@@ -1,29 +1,31 @@
 #!/usr/bin/env bash
-# Checks the module layering inside crates/engine-project that the crate split needs
-# (docs/decisions/engine-project-split.md, Decision phase 1). No cargo.
+# Checks the module layering of the engine-project crates that the crate split needs
+# (docs/decisions/engine-project-split.md). No cargo.
 #
 # usage: check-project-layers.sh
 #
-# Fails when a core or area file names a module above its layer:
+# The extracted layers are crates of their own, so the compiler rejects an upward import
+# there. The other areas are still modules of engine-project; this script fails when one of
+# their files names a module above its layer:
 #   - every `crate::`, `super::` and `self::` path, in `use` trees of any shape and in
 #     code, is resolved to a crate-root module; root re-exports are followed through lib.rs;
-#   - `runtime` counts as core only for the items of the kernel files. Anything else, and
-#     a glob or alias of the whole module, belongs to the top crate. This also rejects
-#     `use super::*` in the kernel files;
-#   - the document files listed below (authored components, descriptors, validators, asset
-#     loaders) are core, wherever their directory is: they may import only the core and each
-#     other, and a core file reaches them by the file's own path
-#     (`crate::world::terrain::component::validate_scene`), not by an area's re-export;
+#   - `runtime` counts as core only for the items of the kernel files (the files of
+#     engine-project-core/src/runtime). Anything else, and a glob or alias of the whole
+#     module, belongs to the top crate;
+#   - the document files of engine-project-core (authored components, descriptors,
+#     validators, asset loaders) are core, wherever their directory is, when they are named by
+#     the file's own path (`crate::world::terrain::component`), not by an area's re-export;
 #   - `Runtime` in a type or path position is a use of the top crate, however it was
 #     imported. Strings, comments and the PcgMode::Runtime variant do not count.
-# Also fails on a glob re-export from another project crate, on a module of lib.rs that no
-# layer lists, on a listed document file that does not exist, and on a known violation that
-# no longer occurs.
+# Also fails on a glob re-export from another project crate, on a module of an extracted layer
+# that is a file of engine-project, on a module of lib.rs that no layer lists, and on a known
+# violation that no longer occurs.
 set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "${BASH_SOURCE[0]}")/../../crates"
 
-# Layers, as `crate: modules`. The top crate may import everything and is not scanned.
+# Layers, as `crate: modules`. The modules of an extracted layer are re-exports of its crate,
+# engine-project-<layer>. The top crate may import everything and is not scanned.
 layers='
 core: schema catalog content content_roots persistence threading input events
 core: scheduled_events transforms walk services ui gameplay2d graphs model_import
@@ -35,47 +37,13 @@ world: world sequencer
 logic: ai gameplay scripting
 top: runtime document acoustics audio video xr ml host_service
 '
-# Layers each area may import besides itself.
+extracted='core ui net'
+# Layers each area still in engine-project may import besides itself.
 allowed='
-core:
-ui: core
-net: core
 sim: core net
 world: core net sim
 logic: core sim
 '
-# Files of runtime/ that belong to the core.
-kernel='resources spawn frame script_registry'
-
-# Document files that belong to the core, as `directory: files`.
-documents='
-acoustics: audio_components components descriptors document
-networking: components errors replica settings
-simulation: clip descriptors errors imported navmesh types
-simulation/physics: descriptors settings types
-simulation/physics: character/component destruction/component joints/component
-simulation/physics: ragdoll/component vehicles/component
-simulation/physics/deformables: cloth coupling fluid softbody
-world: descriptors coordinates/component pcg/component streaming/component
-world: water/component
-world/foliage: assets component
-world/terrain: assets component
-world/tilemap: assets component validate
-ui_tree: animation markup root schema selector state style style_schema stylesheet tree
-ui_tree: widget accessibility/component binding/component world_panel/component
-accessibility: component
-captions: component track
-localization: document
-world_text: component
-sequencer: component
-video: component
-xr: component
-ai: component document env_query/component perception/component smart_object/component
-ai: state_tree/component
-gameplay: component progression/component
-scripting: check component functions
-'
-
 # Known violations, as `importing file: targets`. The node that removes an edge deletes
 # its entry; a stale entry fails the check.
 known='
@@ -83,8 +51,15 @@ simulation/physics/request.rs: runtime::Runtime
 world/water/request.rs: runtime::Runtime
 '
 
+# Module paths of the core crate's files. A module with submodules is not listed: an area may
+# keep its runtime half at the same path.
+core_files=()
 kernel_files=()
-for name in $kernel; do kernel_files+=("engine-project/src/runtime/$name.rs"); done
+while IFS= read -r file; do
+    [[ $file == */mod.rs || -d engine-project-core/src/${file%.rs} ]] && continue
+    core_files+=("$file")
+    [[ $file == runtime/* ]] && kernel_files+=("engine-project-core/src/$file")
+done < <(cd engine-project-core/src && find . -name '*.rs' ! -path ./lib.rs | sed 's|^\./||' | sort)
 kernel_items=$(sed -nE \
     's/^pub(\([^)]*\))? (struct|enum|fn|trait|type|const) ([A-Za-z0-9_]+).*/\3/p' \
     "${kernel_files[@]}" | tr '\n' ' ')
@@ -92,8 +67,8 @@ kernel_items=$(sed -nE \
 # lib.rs comes first: the other files resolve root re-exports through it.
 mapfile -t files < <(find engine-project*/src -name '*.rs' ! -path engine-project/src/lib.rs | sort)
 
-awk -v layers="$layers" -v allowed="$allowed" -v known="$known" -v documents="$documents" \
-    -v kernel="$kernel" -v kernel_items="$kernel_items" -f /dev/stdin \
+awk -v layers="$layers" -v extracted="$extracted" -v allowed="$allowed" -v known="$known" \
+    -v core_files="${core_files[*]}" -v kernel_items="$kernel_items" -f /dev/stdin \
     engine-project/src/lib.rs "${files[@]}" <<'AWK'
 function fail(message) { print message; failed = 1 }
 
@@ -119,14 +94,14 @@ BEGIN {
     read_table(layers, layer_of, 1)
     read_table(allowed, may_import, 0)
     read_table(known, is_known, 0)
-    read_table(documents, document_entry, 0)
-    for (entry in document_entry) {
-        path = entry
-        sub(SUBSEP, "/", path)
+    count = split(core_files, words, " ")
+    for (w = 1; w <= count; w++) {
+        path = words[w]
+        sub(/\.rs$/, "", path)
         is_document[path] = 1
     }
-    read_set(kernel, kernel_file)
     read_set(kernel_items, kernel_item)
+    read_set(extracted, is_extracted)
     split("runtime Runtime", runtime_path, " ")
 }
 
@@ -214,7 +189,7 @@ function check_path(seg, from, n, line,    first, second, path, i, key, to) {
         key = "crate::" first
         to = "top"
     } else if (first == "runtime") {
-        if (second in kernel_item || second in kernel_file) return
+        if (second in kernel_item) return
         key = "runtime::" second
         to = "top"
     } else if (first in layer_of) {
@@ -242,7 +217,7 @@ function leaf(path, alias, in_use, is_pub, line,    seg, n, i, here, n_here, dep
     if (is_root) {
         # Root re-exports: `pub use module::{Item as Name}`.
         if (in_use && n > 1 && seg[n] != "*") {
-            i = (seg[1] == "crate" || seg[1] == "self") ? 2 : 1
+            i = seg[1] ~ /^(crate|self|engine_project_core)$/ ? 2 : 1
             root_module[alias] = seg[i]
             root_item[alias] = seg[i + 1]
         }
@@ -358,12 +333,8 @@ function begin_file(    n, parts, i, name) {
         for (i = 1; i <= n; i++) module_path[i] = parts[i]
         module_depth = n
         layer = layer_of[parts[1]]
-        if (name in is_document) {
-            layer = "core"
-            document_found[name] = 1
-        }
-        if (parts[1] == "runtime" && n == 2 && (parts[2] in kernel_file)) layer = "core"
         if (layer == "") fail(source ": module " parts[1] " is in no layer")
+        if (layer in is_extracted) fail(source ": module " parts[1] " belongs in engine-project-" layer)
     }
 }
 
@@ -371,8 +342,6 @@ FNR == 1 { if (NR > 1) scan(); begin_file() }
 { tokenize($0) }
 END {
     scan()
-    for (path in is_document)
-        if (!(path in document_found)) fail("listed document file does not exist: " path ".rs")
     for (entry in is_known) {
         if (entry in seen) continue
         split(entry, pair, SUBSEP)

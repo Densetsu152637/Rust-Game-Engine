@@ -13,12 +13,12 @@
 //!
 //! See `docs/world-coordinates.md`.
 mod api;
-pub(crate) mod component;
 mod service;
 
 use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
+use engine_project_core::world::coordinates::component;
 
 pub use crate::runtime::WorldOrigin;
 pub use api::{absolute_position, origin, rebase_now, set_absolute_position, snapshot, status};
@@ -28,7 +28,7 @@ pub fn render_origin(world: &World) -> [f64; 3] {
     service::render_origin(world)
 }
 
-pub use component::{
+pub use engine_project_core::world::coordinates::{
     ABSOLUTE_POSITION_NAME, AbsolutePosition, LARGE_WORLD_NAME, LargeWorld, MAX_ABSOLUTE,
     SNAP_VALUES, THRESHOLD_RANGE, component_descriptors, validate_scene,
 };

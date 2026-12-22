@@ -5,30 +5,25 @@ use glam::{Mat4, Quat, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 mod animation;
 mod animation_graph;
-pub(crate) mod clip;
 mod crowds;
-pub(crate) mod descriptors;
-mod errors;
-pub(crate) mod imported;
 mod morph;
 mod navigation;
-pub(crate) mod navmesh;
 pub mod physics;
 mod skinning;
-pub(crate) mod types;
-pub use clip::{
-    ClipDocument, ClipTrack, Event, RotationChannel, Sampling, VectorChannel, load_clip,
+use engine_project_core::simulation::errors::{invalid, mapped};
+pub use engine_project_core::simulation::{
+    AnimationGraphPlayer, AnimationPlayer, BakeInput, BakeSettings, ClipDocument, ClipTrack,
+    CrowdAgent, Event, Formation, MorphPlayer, MorphWeights, NavLocation, NavMesh, NavMeshDocument,
+    NavPath, NavigationAgent, NavigationObstacle, Obstacle, ObstacleShape, OffMeshLink,
+    QuerySettings, RotationChannel, Sampling, SimulationConfig, SkinBinding, VectorChannel,
+    component_descriptors, imported_clip, imported_skeleton, load_clip, load_navmesh,
+    load_navmesh_file, navigation_from_meshes, remap_animation_bindings, skin_palette,
 };
-pub use descriptors::component_descriptors;
-use errors::{invalid, mapped};
-pub use imported::{imported_clip, imported_skeleton, skin_palette};
 pub use morph::EvaluatedMorphWeights;
-pub use navmesh::*;
 pub use physics::{
     BodyMaterial, CombineRule, CompoundPart2D, CompoundPart3D, Motion, NamedMaterial,
     PhysicsBody2D, PhysicsBody3D, PhysicsSettings, Shape,
 };
-pub use types::*;
 
 pub fn register_components(app: &mut engine_core::EngineApp) -> Result<()> {
     crate::register_component::<SkinBinding>(app, "engine.SkinBinding", 1)?;

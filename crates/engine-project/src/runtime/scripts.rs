@@ -1,3 +1,4 @@
+//! Native scripts: attaching, destroying and owning the entities their callbacks spawn.
 use super::*;
 
 pub(super) fn invoke_owned<T>(

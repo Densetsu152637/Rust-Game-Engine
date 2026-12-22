@@ -10,6 +10,8 @@
   graph scheduling model, render extraction and the desktop host.
 - [Project split decision](decisions/engine-project-split.md): how `engine-project`
   is layered into core, area and top crates, with compile-time and import measurements.
+- [Render pipelining decision](decisions/render-pipelining.md): how presentation will overlap
+  the next redraw's ticks, and the baseline timings.
 - [Scripting](scripting.md): native Rust game crates (trusted), the shared script
   core (typed host functions, capabilities, budgets, staged commits), Rhai text
   scripts (`engine.TextScript`, limits, traps, what is not isolated) and how
@@ -252,8 +254,8 @@
   notices.
 - [Editor](editor.md) and [portable viewport](portable-editor.md): the native
   desktop editor, shared document model, camera controls and isolated play host.
-- [CPU profiling](profiling.md): measured stages, bounded frame history, counters
-  and snapshot semantics.
+- [CPU profiling](profiling.md): measured stages, bounded frame history, counters,
+  snapshot semantics and the frame timing of windowed runs.
 - [MCP server](mcp.md): the stdio protocol, read/write/exec tools, resources,
   access levels and limits.
 

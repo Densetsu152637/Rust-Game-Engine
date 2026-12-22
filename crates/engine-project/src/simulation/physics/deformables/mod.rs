@@ -20,24 +20,19 @@ use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-pub(super) mod cloth;
 mod colliders;
-mod coupling;
-pub(super) mod fluid;
 mod render;
-pub(super) mod softbody;
 
-pub use cloth::{Cloth, ClothAttachment, ClothEdge, ClothSource};
-pub use fluid::{
-    EmitterShape, FluidEmitter, FluidRegion, FluidVolume, MAX_FLUID_CAPACITY, RegionShape,
+pub use engine_project_core::simulation::physics::deformables::{
+    Cloth, ClothAttachment, ClothEdge, ClothSource, EmitterShape, FluidEmitter, FluidRegion,
+    FluidVolume, MAX_FLUID_CAPACITY, RegionShape, SoftBody, SoftBodySource,
 };
 pub use render::{
     ClothRender, FluidRender, PhysicsRenderData, SoftBodyRender, deformable_debug_segments,
 };
-pub use softbody::{SoftBody, SoftBodySource};
 
 use colliders::Collider;
-use coupling::Coupling;
+use engine_project_core::simulation::physics::deformables::{coupling::Coupling, fluid};
 
 /// Most objects of each kind in one scene.
 pub const MAX_CLOTHS: usize = 256;

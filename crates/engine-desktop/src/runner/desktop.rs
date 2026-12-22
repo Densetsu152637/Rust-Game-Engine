@@ -2,6 +2,7 @@
 use super::{
     FIXED_DELTA, RunOptions, RunReport,
     shutdown::{ServiceSet, combine, stop_after_error, stop_requested},
+    timing::FrameTiming,
 };
 use crate::{
     CameraView, FrameHistory, FramePacer, WgpuBackends, WindowSurface,
@@ -33,6 +34,10 @@ pub(super) fn run_windowed(
     audio: AudioEngine,
     mapper: ActionMapper,
 ) -> Result<RunReport> {
+    let timing = match FrameTiming::from_environment() {
+        Ok(timing) => timing,
+        Err(error) => return Err(stop_after_error(&mut runtime, error)),
+    };
     let event_loop = match EventLoop::new() {
         Ok(event_loop) => event_loop,
         Err(error) => {
@@ -68,6 +73,7 @@ pub(super) fn run_windowed(
         scene_revision: 0,
         error: None,
         event_trace: EventTrace::default(),
+        timing,
     };
     let event_result = event_loop.run_app(&mut app).context("desktop event loop");
     // Stopping shuts the acoustics service down and drops its status, so the
@@ -79,11 +85,13 @@ pub(super) fn run_windowed(
     let gpu_cleanup = app.surface.as_ref().map_or(Ok(()), |host| {
         host.renderer.gpu.wait_idle().map_err(anyhow::Error::from)
     });
+    // The wait above delivered the last GPU times.
+    let timing = app.timing.finish(app.surface.as_mut());
     app.services.finish();
     combine(
         app.error.take().map_or(event_result, Err),
         combine(
-            combine(cleanup, gpu_cleanup),
+            combine(combine(cleanup, gpu_cleanup), timing),
             audio_error.map_or(Ok(()), |e| Err(e.into())),
         ),
     )?;
@@ -157,6 +165,8 @@ struct DesktopRunner {
     /// Scene revision of the last presented frame; a change resets temporal history.
     scene_revision: u64,
     error: Option<anyhow::Error>,
+    /// Per-frame timing, off unless its environment variable is set.
+    timing: FrameTiming,
 }
 impl DesktopRunner {
     fn fail(&mut self, event_loop: &ActiveEventLoop, error: anyhow::Error) {
@@ -182,13 +192,16 @@ impl DesktopRunner {
             .pacer
             .advance(now.duration_since(self.last_frame).as_secs_f64());
         self.last_frame = now;
+        self.timing.begin_redraw();
         let run = u64::from(step.ticks).min(self.options.ticks - self.ticks);
         for index in 0..run {
             if stop_requested(&self.runtime, &self.options) {
                 event_loop.exit();
                 return Ok(());
             }
+            let started = self.timing.clock();
             self.tick(size.width, size.height)?;
+            self.timing.ticked(started);
             // Only the last two ticks of a frame can be presented, so only
             // they are extracted.
             if index + 2 == run {
@@ -201,6 +214,17 @@ impl DesktopRunner {
         let finished = self.ticks >= self.options.ticks;
         // The final frame shows the final tick, not a blend toward it.
         let alpha = if finished { 1.0 } else { step.alpha };
+        self.present_frame(alpha)?;
+        if finished {
+            event_loop.exit();
+        }
+        Ok(())
+    }
+
+    /// Present the scene with the sprites `alpha` of the way from the previous tick to
+    /// the current one. Presents nothing while the window is occluded or not created.
+    fn present_frame(&mut self, alpha: f64) -> Result<()> {
+        let extracting = self.timing.clock();
         if !self.occluded
             && let (Some(host), Some(frame)) = (self.surface.as_mut(), self.history.frame_at(alpha))
         {
@@ -227,9 +251,12 @@ impl DesktopRunner {
                 host.renderer.reset_temporal_history();
                 self.scene_revision = revision;
             }
+            self.timing.extracted(extracting);
+            let presenting = self.timing.begin_present(host);
             let shown = host
                 .present_scene(&scene, Some(self.runtime.app().render_world()))?
                 .is_some();
+            self.timing.end_present(presenting, host, shown);
             if shown {
                 publish_upscaler_status(&mut self.runtime, &host.renderer);
             }
@@ -237,9 +264,8 @@ impl DesktopRunner {
             if shown {
                 self.presented_frames += 1;
             }
-        }
-        if finished {
-            event_loop.exit();
+        } else {
+            self.timing.skipped();
         }
         Ok(())
     }
@@ -248,8 +274,10 @@ impl DesktopRunner {
     /// keeps only the sprite layer, so only that layer is extracted; the full scene frame
     /// (3D draws, lights, post-processing) is built once per presented frame.
     fn record_frame(&mut self) -> Result<()> {
+        let started = self.timing.clock();
         let frame = self.runtime.extract_scene_sprites()?;
         self.history.push(frame, self.runtime.scene_revision());
+        self.timing.extracted(started);
         Ok(())
     }
 
@@ -284,6 +312,7 @@ impl DesktopRunner {
             injected,
             &mut self.previous,
         );
+        self.timing.input_sampled();
         self.runtime
             .enqueue_scheduled_events(&self.options.events, self.ticks)?;
         // Raw key and button tokens, for the remap screen's "press a key" capture.
