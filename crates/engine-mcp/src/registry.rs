@@ -21,13 +21,18 @@ use std::{
 /// MCP tool annotations. All hints are advisory for clients.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Annotations {
+    /// The tool does not change its environment.
     pub read_only: bool,
+    /// The tool may overwrite or remove existing data.
     pub destructive: bool,
+    /// Repeating a call with the same arguments has no further effect.
     pub idempotent: bool,
+    /// The tool reaches entities outside the project.
     pub open_world: bool,
 }
 
 impl Annotations {
+    /// A closed-world, idempotent inspection.
     pub const READ_ONLY: Self = Self {
         read_only: true,
         destructive: false,
@@ -37,6 +42,7 @@ impl Annotations {
     /// A closed-world mutation. `destructive` means existing data may be
     /// overwritten or removed; `idempotent` means repeating the call with the same
     /// arguments has no further effect.
+    #[must_use]
     pub const fn mutation(destructive: bool, idempotent: bool) -> Self {
         Self {
             read_only: false,
@@ -45,6 +51,7 @@ impl Annotations {
             open_world: false,
         }
     }
+    /// The MCP `annotations` object.
     pub fn to_json(self) -> Value {
         json!({"readOnlyHint": self.read_only, "destructiveHint": self.destructive,
             "idempotentHint": self.idempotent, "openWorldHint": self.open_world})
@@ -54,18 +61,25 @@ impl Annotations {
 /// Everything a client sees about a tool.
 #[derive(Clone, Debug)]
 pub struct ToolDefinition {
+    /// Unique name used by `tools/call`.
     pub name: String,
+    /// Short human-readable name.
     pub title: String,
+    /// What the tool does, for the calling agent.
     pub description: String,
     /// JSON Schema (`type: object`). The registry enforces its `properties` and
     /// `required` members before a tool runs.
     pub input_schema: Value,
+    /// JSON Schema of the structured result, when advertised.
     pub output_schema: Option<Value>,
+    /// Behaviour hints sent to the client.
     pub annotations: Annotations,
+    /// The access a server must grant to list and run the tool.
     pub access: AccessLevel,
 }
 
 impl ToolDefinition {
+    /// The `tools/list` entry; `access` is not part of it.
     pub fn to_json(&self) -> Value {
         let mut tool = json!({"name": self.name, "title": self.title,
             "description": self.description, "inputSchema": self.input_schema,
@@ -80,26 +94,39 @@ impl ToolDefinition {
 /// One callable tool. Implementations must be deterministic for a given project
 /// state, bounded in time and output, and must stay inside `cx.root`.
 pub trait Tool: Send + Sync {
+    /// The tool's listing data, read once when the registry is built.
     fn definition(&self) -> ToolDefinition;
+    /// Runs the tool. The registry has already checked `args` against the
+    /// schema's `properties` and `required` names, not the value types.
+    ///
+    /// # Errors
+    ///
+    /// A [`ToolFailure`] describing why the call did not succeed; the client receives
+    /// it as a result with `isError` set.
     fn call(&self, cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome;
 }
 
 /// Supplies additional tools to a server. The server lists a provider's tool only
 /// when [`Access`] allows its declared [`AccessLevel`].
 pub trait ToolProvider: Send + Sync {
+    /// The tools to add; called once when the registry is built.
     fn tools(&self) -> Vec<Box<dyn Tool>>;
 }
 
+/// What [`Tool::call`] returns.
 pub type ToolOutcome = std::result::Result<ToolResult, ToolFailure>;
 
 /// Extra MCP content blocks returned next to the structured JSON result.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub enum Content {
+    /// Plain text.
     Text(String),
     /// Base64-encoded image data.
     Image {
+        /// The image bytes, base64-encoded.
         data: String,
+        /// The image media type, for example `image/png`.
         mime_type: String,
     },
 }
@@ -119,7 +146,9 @@ impl Content {
 /// mirrored as the first text content block; `ok: true` is added when missing.
 #[derive(Clone, Debug)]
 pub struct ToolResult {
+    /// The structured result.
     pub data: Value,
+    /// Content blocks sent after the text copy of `data`.
     pub extra_content: Vec<Content>,
     /// The result carries project file text or authored data that must reach the
     /// client unchanged. The registry scrubs host paths from every other result
@@ -129,6 +158,8 @@ pub struct ToolResult {
 }
 
 impl ToolResult {
+    /// Wraps `data`; an object without an `ok` member gains `ok: true`.
+    #[must_use]
     pub fn new(mut data: Value) -> Self {
         if let Some(object) = data.as_object_mut() {
             object.entry("ok").or_insert(Value::Bool(true));
@@ -145,6 +176,7 @@ impl ToolResult {
         self.verbatim = true;
         self
     }
+    /// Appends a content block.
     #[must_use]
     pub fn with_content(mut self, content: Content) -> Self {
         self.extra_content.push(content);
@@ -160,12 +192,18 @@ impl ToolResult {
 #[derive(Clone, Debug)]
 pub struct ToolFailure(Box<FailureData>);
 
+/// The members of a [`ToolFailure`].
 #[derive(Clone, Debug)]
 pub struct FailureData {
+    /// Stable machine-readable error code.
     pub code: String,
+    /// What went wrong.
     pub message: String,
+    /// What to do next.
     pub hint: Option<String>,
+    /// Extra structured information about the error.
     pub details: Option<Value>,
+    /// Engine diagnostics (validation, compiler).
     pub diagnostics: Vec<Value>,
 }
 
@@ -183,6 +221,8 @@ impl std::ops::DerefMut for ToolFailure {
 }
 
 impl ToolFailure {
+    /// A failure with `code` and `message` and no hint, details or diagnostics.
+    #[must_use]
     pub fn new(code: impl Into<String>, message: impl Into<String>) -> Self {
         Self(Box::new(FailureData {
             code: code.into(),
@@ -192,21 +232,26 @@ impl ToolFailure {
             diagnostics: Vec::new(),
         }))
     }
+    /// Sets the hint.
     #[must_use]
     pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
         self.0.hint = Some(hint.into());
         self
     }
+    /// Sets the structured details.
     #[must_use]
     pub fn with_details(mut self, details: Value) -> Self {
         self.0.details = Some(details);
         self
     }
+    /// Replaces the diagnostics.
     #[must_use]
     pub fn with_diagnostics(mut self, diagnostics: Vec<Value>) -> Self {
         self.0.diagnostics = diagnostics;
         self
     }
+    /// The structured result body: `{ok: false, error, diagnostics?}`. It is not
+    /// path-scrubbed here; the registry does that.
     pub fn to_json(&self) -> Value {
         let mut error = json!({"code": self.code, "message": self.message});
         if let Some(hint) = &self.hint {
@@ -271,12 +316,19 @@ impl From<engine_project::Error> for ToolFailure {
 pub struct ToolContext<'a> {
     /// Canonical project root. Tools never touch files outside it.
     pub root: &'a Path,
+    /// The bounds the tool must respect.
     pub limits: &'a Limits,
+    /// The capabilities the server grants.
     pub access: Access,
 }
 
 impl ToolContext<'_> {
     /// Loads and validates `project.json` in the project root.
+    ///
+    /// # Errors
+    ///
+    /// `project_missing` when `project.json` is missing or outside the root;
+    /// otherwise the failure converted from the project's load diagnostics.
     pub fn project(&self) -> std::result::Result<Project, ToolFailure> {
         let Ok(manifest) = engine_project::confined_file(self.root, Path::new("project.json"))
         else {
@@ -292,6 +344,10 @@ impl ToolContext<'_> {
     /// Resolves a client-supplied project-relative path to an existing,
     /// canonical regular file inside the root. `field` names the argument in the
     /// error. Rejects absolute paths, `..`, links leaving the root and `.git`.
+    ///
+    /// # Errors
+    ///
+    /// `path_invalid` when `input` is not a string or does not name such a file.
     pub fn existing_file(
         &self,
         field: &str,
@@ -308,6 +364,10 @@ impl ToolContext<'_> {
     }
 
     /// Defence in depth: write and exec tools re-check the server's access.
+    ///
+    /// # Errors
+    ///
+    /// `write_disabled` or `exec_disabled` when the server does not grant `level`.
     pub fn require(&self, level: AccessLevel) -> std::result::Result<(), ToolFailure> {
         if self.access.allows(level) {
             Ok(())
@@ -390,6 +450,7 @@ impl Registry {
         Ok(registry)
     }
 
+    /// The definitions of the listed tools, in listing order.
     pub fn definitions(&self) -> impl Iterator<Item = &ToolDefinition> {
         self.entries.iter().map(|e| &e.definition)
     }

@@ -11,6 +11,16 @@
 //! [`tools`] (built-in tools by family), [`resources`] (`project://` files),
 //! [`paths`] (confinement), [`schema`] (schema and argument helpers).
 
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
 mod config;
 mod error;
 mod framing;
@@ -46,6 +56,12 @@ use std::{
 /// returned. Output is flushed after each response. A partial final line or
 /// oversized input emits a parse error and terminates with
 /// [`Error::InvalidFraming`].
+///
+/// # Errors
+///
+/// [`Error::InvalidRoot`] when `project_root` cannot be canonicalised or is not a
+/// directory, [`Error::InvalidFraming`] on an oversized or unterminated message and
+/// [`Error::Io`] when reading, writing or flushing a stream fails.
 pub fn serve(
     project_root: impl AsRef<Path>,
     reader: impl BufRead,
@@ -56,6 +72,10 @@ pub fn serve(
 
 /// As [`serve`], with a configurable input-line limit in bytes, excluding LF.
 /// Request storage never exceeds this limit; output retains the 1 MiB limit.
+///
+/// # Errors
+///
+/// As [`serve`].
 pub fn serve_with_limit(
     project_root: impl AsRef<Path>,
     reader: impl BufRead,
@@ -68,6 +88,11 @@ pub fn serve_with_limit(
 }
 
 /// As [`serve`], with explicit access flags, limits and tool providers.
+///
+/// # Errors
+///
+/// As [`serve`], and [`Error::InvalidConfig`] when two tools of `config` and the
+/// built-in set share a name.
 pub fn serve_with_config(
     project_root: impl AsRef<Path>,
     reader: impl BufRead,

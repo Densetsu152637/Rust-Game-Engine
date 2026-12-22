@@ -560,6 +560,7 @@ fn run(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
     }
 
     let loaded = super::scene::load(cx, args)?;
+    #[allow(clippy::expect_used)] // Invariant: required with `scene`.
     let expected = expected.expect("checked above");
     if loaded.revision != expected {
         return Err(failure(
