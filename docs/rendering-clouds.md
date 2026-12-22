@@ -4,7 +4,7 @@ Status: implemented. The flat layer passed the stage 10 gate (c0ab566) and its G
 readback tests were run on Windows / RTX 5080 (Vulkan); the planet, the shadows and the
 sunlight through the atmosphere (node `fx-clouds-lighting`), and the weather, the curl and
 erosion noise, the reduced resolution and the clouds in front of blended surfaces (node
-`fx-clouds-temporal-weather`) have GPU tests that the release train runs. Third and last of
+`fx-clouds-temporal-weather`) were tested on it with train v0.7.0. Third and last of
 the stage 9 "atmosphere, fog, clouds" slices (node `render-round2` of the [engine roadmap](plans/engine-roadmap.md),
 dependency item 5), built on the merged [atmosphere](rendering-atmosphere.md)
 and [fog](rendering-fog.md): it reuses their shared scattering helpers

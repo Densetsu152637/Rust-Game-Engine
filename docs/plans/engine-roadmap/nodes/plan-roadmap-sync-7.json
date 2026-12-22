@@ -1,7 +1,7 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "plan-roadmap-sync-7",
       "text": "plan.mjs check reports 0 errors and every PR on the train maps to one done node"
     }
@@ -17,11 +17,13 @@
   "paths": [
     "docs/plans/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#155"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "minor-set",
-  "status": "in progress",
+  "status": "done",
   "title": "roadmap statuses for the v0.6.0 train"
 }

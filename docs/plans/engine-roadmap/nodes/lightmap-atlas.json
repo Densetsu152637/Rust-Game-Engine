@@ -1,0 +1,46 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "lightmap-atlas",
+      "text": "out-of-range, degenerate and overlapping UV2 rejected with the entity; shared edges accepted"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-atlas",
+      "text": "no two regions closer than the padding over 1,000 seeded sets; two runs identical"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-atlas",
+      "text": "the reported density fits, and 1% more does not"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-atlas",
+      "text": "`dilate` fills invalid texels and padding, and leaves a region with no valid texel unchanged"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "lightmap-core"
+  ],
+  "group": "render-features",
+  "id": "lightmap-atlas",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Objective: from checked UV2 to regions and texels.\n- [ ] UV2 validation: range, zero area, texel ownership overlap, chart gap\n- [ ] Density, skyline packer, budget, largest fitting density\n- [ ] Conservative rasterisation to `Texel`; dilation\n\nPaths: `crates/engine-lightmap/{src/{atlas,texels,dilate}.rs,src/atlas/,tests/atlas.rs}`\n**Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).\n**Aliases:** `render-lightmap-baker`\n**Outcome:** squashed into `train/v0.8.0` as #168 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
+  "paths": [
+    "crates/engine-lightmap/{src/{atlas,texels,dilate}.rs,src/atlas/,tests/atlas.rs}"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#168"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "done",
+  "title": "UV2 checks, atlas, texels, dilation"
+}

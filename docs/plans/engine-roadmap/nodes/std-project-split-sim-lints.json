@@ -1,37 +1,37 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-sim-lints",
       "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-sim-lints",
       "text": "no public `engine_project::` path changes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-sim-lints",
       "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-sim-lints",
       "text": "`bash scripts/ci/check-project-layers.sh` passes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-sim-lints",
       "text": "procedure steps for `engine-project-sim` pass for the owned files"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-sim-lints",
       "text": "the crate root carries the step-6 deny marker"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-sim-lints",
       "text": "the `physics_destruction.rs` comment matches its 550-tick run"
     },
@@ -53,16 +53,18 @@
   "id": "std-project-split-sim-lints",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-project-sim/src/`, step-6 marker; the 550-tick comment in `crates/engine-project/tests/physics_destruction.rs`\n**Objective:** phase 3, procedure steps 2-4 and 6 for `engine-project-sim` (docs, panics,\n  types, lints): engine-project-sim docs, panics and marker. Estimated about 1,400 counted\n  lines (decision appendix).\n**Checklist:** \n  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned\n    files;\n  - [ ] step-6 crate-root deny marker in `crates/engine-project-sim/src/lib.rs`;\n  - [ ] fix the comment in `crates/engine-project/tests/physics_destruction.rs` to match\n    its 550-tick run (carried from the placeholder; moved from the platform plan's P3\n    follow-up);\n**Aliases:** `std-project-split`\n**Edge notes:** comes after the crate's size nodes because it adds the step-6 marker.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-sim-size-3`: transitively redundant: std-project-split-sim-size-3 is an ancestor of sim-ragdoll-joint-limits Added edge `sim-ragdoll-joint-limits`: sim-lints owns all of engine-project-sim/src, which the ragdoll fix edits",
+  "notes": "Owned paths: `crates/engine-project-sim/src/`, step-6 marker; the 550-tick comment in `crates/engine-project/tests/physics_destruction.rs`\n**Objective:** phase 3, procedure steps 2-4 and 6 for `engine-project-sim` (docs, panics,\n  types, lints): engine-project-sim docs, panics and marker. Estimated about 1,400 counted\n  lines (decision appendix).\n**Checklist:** \n  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned\n    files;\n  - [ ] step-6 crate-root deny marker in `crates/engine-project-sim/src/lib.rs`;\n  - [ ] fix the comment in `crates/engine-project/tests/physics_destruction.rs` to match\n    its 550-tick run (carried from the placeholder; moved from the platform plan's P3\n    follow-up);\n**Aliases:** `std-project-split`\n**Edge notes:** comes after the crate's size nodes because it adds the step-6 marker.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-sim-size-3`: transitively redundant: std-project-split-sim-size-3 is an ancestor of sim-ragdoll-joint-limits Added edge `sim-ragdoll-joint-limits`: sim-lints owns all of engine-project-sim/src, which the ragdoll fix edits\n**Outcome:** squashed into `train/v0.7.0` as #163 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
   "paths": [
     "crates/engine-project-sim/src/",
     "crates/engine-project/tests/physics_destruction.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#163"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "engine-project-sim docs, panics and marker"
 }

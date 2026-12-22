@@ -578,7 +578,7 @@ mod tests {
         ]
     }
 
-    /// Decals with invalid colour, opacity, emissive or fade values.
+    /// Decals with an invalid colour, opacity or emission.
     fn bad_appearance() -> Vec<(&'static str, Decal)> {
         let base = Decal::default;
         vec![
@@ -631,6 +631,13 @@ mod tests {
                     ..base()
                 },
             ),
+        ]
+    }
+
+    /// Decals with an invalid normal or roughness response.
+    fn bad_response() -> Vec<(&'static str, Decal)> {
+        let base = Decal::default;
+        vec![
             (
                 "normal opacity above one",
                 Decal {
@@ -659,6 +666,13 @@ mod tests {
                     ..base()
                 },
             ),
+        ]
+    }
+
+    /// Decals with invalid angle or fade values.
+    fn bad_fade() -> Vec<(&'static str, Decal)> {
+        let base = Decal::default;
+        vec![
             (
                 "zero max angle",
                 Decal {
@@ -700,7 +714,13 @@ mod tests {
 
     #[test]
     fn invalid_inputs_are_rejected() {
-        for (name, decal) in bad_placement().into_iter().chain(bad_appearance()) {
+        let invalid = [
+            bad_placement(),
+            bad_appearance(),
+            bad_response(),
+            bad_fade(),
+        ];
+        for (name, decal) in invalid.into_iter().flatten() {
             assert!(decal.validate().is_err(), "{name} must be rejected");
         }
     }
