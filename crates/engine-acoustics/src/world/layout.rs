@@ -42,19 +42,8 @@ pub mod gpu_layout {
     use crate::BANDS;
     use bytemuck::{Pod, Zeroable};
 
-    /// 32 bytes. `count == 0` is interior (children `left_or_first` and `+1`).
-    #[repr(C)]
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
-    pub struct BvhNode {
-        /// Lower corner of the box.
-        pub min: [f32; 3],
-        /// First child (interior) or first entry (leaf).
-        pub left_or_first: u32,
-        /// Upper corner of the box.
-        pub max: [f32; 3],
-        /// Number of entries; 0 for an interior node.
-        pub count: u32,
-    }
+    pub use engine_bvh::BvhNode;
+
     /// 48 bytes. `v0[3]` holds the material id as `f32` bits.
     #[repr(C)]
     #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]

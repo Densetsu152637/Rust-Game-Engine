@@ -1,25 +1,33 @@
-//! Small vector and affine helpers (row-major 3x4 affines, `[f32; 3]` vectors).
+//! Small vector and affine helpers (row-major 3x4 affines, `[f32; 3]` vectors),
+//! axis-aligned boxes and ray tests.
 
-use crate::Affine3;
+/// Row-major 3x4 affine transform, the layout of `wgpu::TlasInstance::transform`.
+pub type Affine3 = [f32; 12];
 
+/// A point or vector, `[x, y, z]`.
 pub type Vec3 = [f32; 3];
 
+/// Component-wise `a + b`.
 #[inline]
 pub fn add(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 }
+/// Component-wise `a - b`.
 #[inline]
 pub fn sub(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
+/// `a` with every component multiplied by `s`.
 #[inline]
 pub fn scale(a: Vec3, s: f32) -> Vec3 {
     [a[0] * s, a[1] * s, a[2] * s]
 }
+/// Dot product.
 #[inline]
 pub fn dot(a: Vec3, b: Vec3) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
+/// Cross product `a x b`.
 #[inline]
 pub fn cross(a: Vec3, b: Vec3) -> Vec3 {
     [
@@ -28,6 +36,7 @@ pub fn cross(a: Vec3, b: Vec3) -> Vec3 {
         a[0] * b[1] - a[1] * b[0],
     ]
 }
+/// Euclidean length.
 #[inline]
 pub fn length(a: Vec3) -> f32 {
     dot(a, a).sqrt()
@@ -38,10 +47,12 @@ pub fn normalize(a: Vec3) -> Option<Vec3> {
     let len = length(a);
     (len.is_finite() && len > 0.0).then(|| scale(a, 1.0 / len))
 }
+/// Whether all components are finite.
 #[inline]
 pub fn finite3(a: Vec3) -> bool {
     a.iter().all(|v| v.is_finite())
 }
+/// Largest absolute component.
 #[inline]
 pub fn max_abs(a: Vec3) -> f32 {
     a[0].abs().max(a[1].abs()).max(a[2].abs())
@@ -50,6 +61,7 @@ pub fn max_abs(a: Vec3) -> f32 {
 /// The transform that changes nothing.
 pub const IDENTITY: Affine3 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 
+/// `m` applied to the point `p`, translation included.
 #[inline]
 pub fn transform_point(m: &Affine3, p: Vec3) -> Vec3 {
     [
@@ -58,6 +70,7 @@ pub fn transform_point(m: &Affine3, p: Vec3) -> Vec3 {
         m[8] * p[0] + m[9] * p[1] + m[10] * p[2] + m[11],
     ]
 }
+/// The linear part of `m` applied to `v`, without translation.
 #[inline]
 pub fn transform_vector(m: &Affine3, v: Vec3) -> Vec3 {
     [
@@ -126,14 +139,18 @@ pub fn determinant(m: &Affine3) -> f64 {
 /// Axis-aligned box. An empty box has `min > max`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Aabb {
+    /// Lower corner.
     pub min: Vec3,
+    /// Upper corner.
     pub max: Vec3,
 }
 impl Aabb {
+    /// The empty box: the identity of [`Aabb::union`].
     pub const EMPTY: Self = Self {
         min: [f32::INFINITY; 3],
         max: [f32::NEG_INFINITY; 3],
     };
+    /// Extends the box to contain `p`.
     #[inline]
     #[allow(clippy::needless_range_loop)]
     pub fn grow(&mut self, p: Vec3) {
@@ -142,6 +159,7 @@ impl Aabb {
             self.max[k] = self.max[k].max(p[k]);
         }
     }
+    /// The smallest box containing `self` and `o`.
     #[inline]
     pub fn union(mut self, o: &Aabb) -> Self {
         for k in 0..3 {
@@ -150,6 +168,7 @@ impl Aabb {
         }
         self
     }
+    /// Whether the box is empty, judged on the x axis.
     #[inline]
     pub fn is_empty(&self) -> bool {
         self.min[0] > self.max[0]
@@ -163,6 +182,7 @@ impl Aabb {
         let d = sub(self.max, self.min);
         d[0] * d[1] + d[1] * d[2] + d[2] * d[0]
     }
+    /// Centre of the box; NaN for [`Aabb::EMPTY`].
     #[inline]
     pub fn centroid(&self) -> Vec3 {
         scale(add(self.min, self.max), 0.5)
