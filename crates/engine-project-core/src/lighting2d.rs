@@ -52,6 +52,8 @@ impl Default for Light2D {
     }
 }
 impl Light2D {
+    /// Checks that every value is in range.
+    ///
     /// # Errors
     /// Returns `render.light2d.invalid` when colour, intensity, range or direction is out of range.
     pub fn validate(&self) -> Result<()> {
@@ -114,6 +116,8 @@ impl Default for Lighting2D {
     }
 }
 impl Lighting2D {
+    /// Checks that every value is in range.
+    ///
     /// # Errors
     /// Returns `render.lighting2d.invalid` when ambient or exposure is not finite or out of range.
     pub fn validate(&self) -> Result<()> {

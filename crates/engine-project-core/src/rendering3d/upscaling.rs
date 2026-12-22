@@ -199,6 +199,8 @@ impl Default for FrameGenerationSettings {
     }
 }
 impl FrameGenerationSettings {
+    /// Checks that every value is in range.
+    ///
     /// # Errors
     /// Returns `camera3d.frame_generation.invalid` when the multiplier is outside
     /// [`FRAME_GENERATION_MULTIPLIERS`].

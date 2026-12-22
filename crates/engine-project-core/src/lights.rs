@@ -95,6 +95,8 @@ impl Default for LightShadows {
     }
 }
 impl LightShadows {
+    /// Checks that every value is in range.
+    ///
     /// # Errors
     /// Returns `light.shadows.invalid` when the resolution, a bias, a filter radius, the source
     /// radius or the near plane is outside its range.
@@ -171,6 +173,8 @@ impl Default for DirectionalShadows {
     }
 }
 impl DirectionalShadows {
+    /// Checks that every value is in range.
+    ///
     /// # Errors
     /// Returns `light.shadows.invalid` when a setting is outside its range.
     pub fn validate(&self) -> Result<()> {
@@ -232,6 +236,8 @@ impl Default for DirectionalLight {
     }
 }
 impl DirectionalLight {
+    /// Checks that every value is in range.
+    ///
     /// # Errors
     /// Returns `light.directional.invalid` for a wrong version, color or lux, and
     /// `light.shadows.invalid` for bad shadow settings.
@@ -286,6 +292,8 @@ impl Default for PointLight {
     }
 }
 impl PointLight {
+    /// Checks that every value is in range.
+    ///
     /// # Errors
     /// Returns `light.point.invalid` for a wrong version, color, power or range, and
     /// `light.shadows.invalid` for bad shadow settings.
@@ -338,6 +346,8 @@ impl Default for SpotLight {
     }
 }
 impl SpotLight {
+    /// Checks that every value is in range.
+    ///
     /// # Errors
     /// Returns `light.spot.invalid` for a wrong version, color, power, range or cone angles, and
     /// `light.shadows.invalid` for bad shadow settings.
@@ -402,6 +412,8 @@ impl Default for AreaLight {
     }
 }
 impl AreaLight {
+    /// Checks that every value is in range.
+    ///
     /// # Errors
     /// Returns `light.area.invalid` for a wrong version, color, power, size or range, and
     /// `light.shadows.invalid` for bad shadow settings.

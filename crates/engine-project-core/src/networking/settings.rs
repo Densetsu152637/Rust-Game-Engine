@@ -401,6 +401,8 @@ impl Default for NetworkSessionConfig {
     }
 }
 impl NetworkSessionConfig {
+    /// Checks that every value is in range.
+    ///
     /// # Errors
     /// Returns a network error naming the invalid group: conditions, bandwidth, view radius,
     /// replication fields or voice.

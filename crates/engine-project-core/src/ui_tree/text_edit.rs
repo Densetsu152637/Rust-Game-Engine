@@ -10,19 +10,32 @@ pub const MAX_TEXT_EVENTS: usize = 256;
 /// Bytes of text carried by one event.
 pub const MAX_TEXT_EVENT_BYTES: usize = 1024;
 
+/// An editing key or command of a text field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UiEditKey {
+    /// Delete backwards.
     Backspace,
+    /// Delete forwards.
     Delete,
+    /// Move the caret left.
     Left,
+    /// Move the caret right.
     Right,
+    /// Move the caret up.
     Up,
+    /// Move the caret down.
     Down,
+    /// Move to the start.
     Home,
+    /// Move to the end.
     End,
+    /// Select everything.
     SelectAll,
+    /// Copy the selection.
     Copy,
+    /// Cut the selection.
     Cut,
+    /// Paste the clipboard.
     Paste,
     /// Newline in multiline inputs; submits single-line inputs.
     Enter,
@@ -30,6 +43,7 @@ pub enum UiEditKey {
     Escape,
 }
 
+///
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UiEditModifiers {
     /// Extend the selection instead of collapsing it.
@@ -41,18 +55,22 @@ pub struct UiEditModifiers {
 /// IME composition shown at the caret but not yet part of the value.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UiPreedit {
+    /// The composition text.
     pub text: String,
     /// Byte range of the IME cursor/selection inside `text`.
     pub cursor: Option<[usize; 2]>,
 }
 
+///
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UiTextEvent {
     /// Committed typed characters (keyboard text). Control characters other
     /// than newline (multiline only) and tab are dropped.
     Insert(String),
     Key {
+        /// The key.
         key: UiEditKey,
+        /// Modifiers held with it.
         modifiers: UiEditModifiers,
     },
     /// Replace the IME composition; empty text clears it.
@@ -62,6 +80,7 @@ pub enum UiTextEvent {
 }
 
 impl UiTextEvent {
+    /// A key event with no modifiers.
     pub fn key(key: UiEditKey) -> Self {
         Self::Key {
             key,
@@ -69,6 +88,7 @@ impl UiTextEvent {
         }
     }
 
+    ///
     #[doc(hidden)]
     pub fn validate(&self) -> Result<()> {
         let text_ok = |t: &str| t.len() <= MAX_TEXT_EVENT_BYTES;
@@ -100,7 +120,9 @@ impl UiTextEvent {
 /// so `GameUi` stays cloneable; the desktop runner can install the system
 /// clipboard with `GameUi::set_clipboard`.
 pub trait UiClipboard: Send + Sync {
+    /// The clipboard text, if any.
     fn get(&self) -> Option<String>;
+    /// Replaces the clipboard text.
     fn set(&self, text: &str);
 }
 
@@ -123,23 +145,33 @@ impl UiClipboard for MemoryClipboard {
 /// Mutable view of a `TextInput`'s authored state.
 #[doc(hidden)]
 pub struct Edit<'a> {
+    /// The text being edited.
     pub value: &'a mut String,
+    /// Caret position, in characters.
     pub caret: &'a mut u32,
+    /// Other end of the selection, in characters.
     pub anchor: &'a mut u32,
+    /// Most characters the value may hold.
     pub max_length: u32,
     /// Most bytes the value may hold: the string limit, further capped by what
     /// is left of the root's text budget. `max_length` counts characters, so
     /// multi-byte text needs this second bound.
     pub max_bytes: usize,
+    /// Whether newlines are allowed.
     pub multiline: bool,
+    /// Whether the field is a password.
     pub password: bool,
 }
 
+/// What applying an event did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[doc(hidden)]
 pub struct Outcome {
+    /// The value changed.
     pub changed: bool,
+    /// The field was submitted.
     pub submitted: bool,
+    /// Editing was cancelled.
     pub cancelled: bool,
 }
 
@@ -222,6 +254,7 @@ impl Edit<'_> {
         true
     }
 
+    ///
     pub fn apply(&mut self, event: &UiTextEvent, clipboard: &dyn UiClipboard) -> Outcome {
         let mut chars: Vec<char> = self.value.chars().collect();
         let len = chars.len();
