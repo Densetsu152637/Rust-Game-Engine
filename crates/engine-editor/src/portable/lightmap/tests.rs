@@ -125,6 +125,12 @@ impl Rig {
         position(&self.frame(vec![], false), text).is_some()
     }
 
+    /// The middle of a text on screen.
+    pub fn place(&mut self, text: &str) -> egui::Pos2 {
+        let output = self.frame(vec![], false);
+        position(&output, text).unwrap_or_else(|| panic!("no {text:?} on screen"))
+    }
+
     pub fn click(&mut self, text: &str) {
         let output = self.frame(vec![], false);
         let pos = position(&output, text).unwrap_or_else(|| panic!("no {text:?} to click"));

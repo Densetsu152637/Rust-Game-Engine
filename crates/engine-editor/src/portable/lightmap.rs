@@ -413,28 +413,25 @@ impl PortableEditor {
                 "Replace them",
             ),
         };
-        egui::Window::new(title)
-            .collapsible(false)
-            .resizable(false)
-            .show(ctx, |ui| {
-                ui.label(text);
-                ui.horizontal(|ui| {
-                    if ui.button(action).clicked() {
-                        self.lightmaps.question = None;
-                        match question {
-                            Question::Clear => {
-                                self.cancel_interaction();
-                                let result = self.controller.clear_lightmaps();
-                                self.report(result);
-                            }
-                            Question::Replace => self.start_bake(false, true),
+        self.question_window(title).show(ctx, |ui| {
+            ui.label(text);
+            ui.horizontal(|ui| {
+                if ui.button(action).clicked() {
+                    self.lightmaps.question = None;
+                    match question {
+                        Question::Clear => {
+                            self.cancel_interaction();
+                            let result = self.controller.clear_lightmaps();
+                            self.report(result);
                         }
+                        Question::Replace => self.start_bake(false, true),
                     }
-                    if ui.button("Cancel").clicked() {
-                        self.lightmaps.question = None;
-                    }
-                });
+                }
+                if ui.button("Cancel").clicked() {
+                    self.lightmaps.question = None;
+                }
             });
+        });
     }
 
     fn closing_window(&mut self, ctx: &egui::Context) {
@@ -443,28 +440,25 @@ impl PortableEditor {
             Closing::Asked => true,
             Closing::Waiting { .. } => false,
         };
-        egui::Window::new("Closing the editor")
-            .collapsible(false)
-            .resizable(false)
-            .show(ctx, |ui| {
-                if !asked {
-                    ui.label("The window closes when the lightmap task has ended.");
-                    return;
+        self.question_window("Closing the editor").show(ctx, |ui| {
+            if !asked {
+                ui.label("The window closes when the lightmap task has ended.");
+                return;
+            }
+            ui.label("A lightmap bake is running. Stop it and close? Its work so far is lost.");
+            ui.horizontal(|ui| {
+                if ui.button("Stop and close").clicked() {
+                    let result = self.controller.cancel_lightmaps();
+                    if result.is_ok() {
+                        self.lightmaps.closing = Closing::Waiting { stopped: true };
+                    }
+                    self.report(result);
                 }
-                ui.label("A lightmap bake is running. Stop it and close? Its work so far is lost.");
-                ui.horizontal(|ui| {
-                    if ui.button("Stop and close").clicked() {
-                        let result = self.controller.cancel_lightmaps();
-                        if result.is_ok() {
-                            self.lightmaps.closing = Closing::Waiting { stopped: true };
-                        }
-                        self.report(result);
-                    }
-                    if ui.button("Keep baking").clicked() {
-                        self.lightmaps.closing = Closing::No;
-                    }
-                });
+                if ui.button("Keep baking").clicked() {
+                    self.lightmaps.closing = Closing::No;
+                }
             });
+        });
     }
 }
 

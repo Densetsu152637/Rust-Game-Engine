@@ -44,9 +44,9 @@ impl PortableEditor {
                 ),
             ),
         };
-        egui::Window::new(title)
-            .collapsible(false)
-            .resizable(false)
+        // One window for all of them, so that the confirmation appears where the answer was given.
+        self.question_window(title)
+            .id(egui::Id::unique("disk question"))
             .show(ctx, |ui| {
                 ui.label(text);
                 ui.horizontal(|ui| self.disk_answers(ui, question));

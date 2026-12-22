@@ -106,3 +106,26 @@ fn reading_the_project_again_ends_the_question() {
     assert_eq!(rig.app.selected().unwrap().name, "Written later");
     assert!(rig.app.disk_question.is_none());
 }
+
+#[test]
+fn a_question_leaves_the_toolbar_free_and_its_confirmation_takes_its_place() {
+    for lightmaps_open in [true, false] {
+        let mut rig = changed_elsewhere();
+        rig.app.lightmaps.open = lightmaps_open;
+        // Until a closed window has faded out, egui places others around it.
+        for _ in 0..8 {
+            rig.settle();
+        }
+        rig.click("Save");
+        let toolbar = rig.place("View settings");
+        let question = rig.place("Changed by another program");
+        assert!(question.y > toolbar.y + 20.0, "{question} {toolbar}");
+
+        rig.click("Keep my version...");
+        let confirmation = rig.place("Overwrite the scene file?");
+        assert!(
+            confirmation.distance(question) < 40.0,
+            "{question} {confirmation}"
+        );
+    }
+}

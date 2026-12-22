@@ -83,6 +83,8 @@ struct PortableEditor {
     confirm_close: bool,
     close_approved: bool,
     viewport_rect: Option<egui::Rect>,
+    /// The window without the toolbar, where questions are placed.
+    question_area: egui::Rect,
     #[cfg(test)]
     play_control_rects: Option<[egui::Rect; 2]>,
 }
@@ -123,6 +125,7 @@ impl PortableEditor {
             confirm_close: false,
             close_approved: false,
             viewport_rect: None,
+            question_area: egui::Rect::EVERYTHING,
             #[cfg(test)]
             play_control_rects: None,
         }
@@ -274,44 +277,48 @@ impl PortableEditor {
             self.error = error.to_string();
         }
     }
+    /// A window with a question. It never covers the toolbar, where egui would put it by itself.
+    fn question_window(&self, title: &'static str) -> egui::Window<'static> {
+        egui::Window::new(title)
+            .collapsible(false)
+            .resizable(false)
+            .constrain_to(self.question_area)
+    }
     /// The question about unsaved changes, while it is open.
     fn close_prompt(&mut self, ctx: &egui::Context) {
         if !self.confirm_close {
             return;
         }
-        egui::Window::new("Unsaved changes")
-            .collapsible(false)
-            .resizable(false)
-            .show(ctx, |ui| {
-                ui.label("Save scene and graph changes before closing?");
-                ui.horizontal(|ui| {
-                    if ui.button("Save and close").clicked() {
-                        let r = self
-                            .save_all_documents()
-                            .and_then(|()| self.controller.close(false));
-                        let success = r.is_ok();
-                        self.report(r);
-                        if success {
-                            self.close_approved = true;
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                            self.confirm_close = false;
-                        }
-                    }
-                    if ui.button("Discard and close").clicked() {
-                        let r = self.controller.close(true);
-                        let success = r.is_ok();
-                        self.report(r);
-                        if success {
-                            self.close_approved = true;
-                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                            self.confirm_close = false;
-                        }
-                    }
-                    if ui.button("Cancel").clicked() {
+        self.question_window("Unsaved changes").show(ctx, |ui| {
+            ui.label("Save scene and graph changes before closing?");
+            ui.horizontal(|ui| {
+                if ui.button("Save and close").clicked() {
+                    let r = self
+                        .save_all_documents()
+                        .and_then(|()| self.controller.close(false));
+                    let success = r.is_ok();
+                    self.report(r);
+                    if success {
+                        self.close_approved = true;
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                         self.confirm_close = false;
                     }
-                });
+                }
+                if ui.button("Discard and close").clicked() {
+                    let r = self.controller.close(true);
+                    let success = r.is_ok();
+                    self.report(r);
+                    if success {
+                        self.close_approved = true;
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        self.confirm_close = false;
+                    }
+                }
+                if ui.button("Cancel").clicked() {
+                    self.confirm_close = false;
+                }
             });
+        });
     }
     fn world_position(&self, entity: &SceneEntity) -> Option<[f32; 3]> {
         let world = self.runtime.as_ref()?.app().world();
@@ -362,7 +369,10 @@ impl eframe::App for PortableEditor {
         }
         self.poll_lightmaps(&ctx);
         self.handle_close(&ctx);
-        egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui));
+        let toolbar = egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui));
+        self.question_area = ctx
+            .content_rect()
+            .with_min_y(toolbar.response.rect.bottom());
         egui::Panel::bottom("console")
             .min_size(90.0)
             .show(ui, |ui| {
