@@ -131,20 +131,58 @@ engine project package game/project.json dist/mygame.zip --format zip
 
 - **Set:** `dir`, `zip`, `tar.gz` and `steam-depot` packages made on Windows get
   `dxcompiler.dll` for the host architecture (x86_64 or aarch64) next to `runtime.exe`,
-  and `licenses/DirectXShaderCompiler/` with every licence and notice file of the archive
-  plus `SOURCE.txt` (release, address, checksum). The result JSON has a `dxc` object.
-  `dxil.dll` is not packaged.
+  and `licenses/DirectXShaderCompiler/` with the
+  [licences and notices](#licences-of-the-dx12-shader-compiler). The result JSON has a
+  `dxc` object. `dxil.dll` is not packaged.
 - **Set to a wrong file:** packaging stops before the game is compiled. The archive must
   be release v1.10.2611, `dxc_2026_11_26.zip`, with SHA-256
   `c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113`; any other content is
   `tooling.dxc.checksum_mismatch`. `tooling.dxc.archive_invalid` is a file that cannot be
-  read or lacks the library or its licence, and `tooling.dxc.platform_unsupported` an
-  architecture without a library.
+  read or lacks the library or its licence, `tooling.dxc.notice_invalid` a licence or
+  notice that is empty, larger than 1 MiB or there twice, and
+  `tooling.dxc.platform_unsupported` an architecture without a library.
 - **Unset:** the package is complete but has no DXC. `engine` logs a warning.
 
 The variable has no effect on Linux and macOS. The release workflow sets it in both
 Windows jobs. The licence obligation applies to whoever distributes the package: keep
 `licenses/DirectXShaderCompiler/` with the library.
+
+### Licences of the DX12 shader compiler
+
+The archive of v1.10.2611 has three licence files and no notices for the third-party code
+inside `dxcompiler.dll`. The missing texts are in
+`crates/engine-tooling/src/packaging/dxc/notices/`: exact copies from the DXC repository at
+the release tag (commit `b6a4228f970e6900a4caaf54e8ba95bf0d22f939`) and from its submodules
+at the commits that the tag uses. They are embedded in `engine`. `SOURCE.txt` in the package
+lists the address of each original, with the release, the archive address and its checksum.
+
+| File in the package | Original | Covers |
+| --- | --- | --- |
+| `LICENSE-LLVM.txt` | release archive | `dxcompiler.dll` |
+| `LICENCE-MIT.txt` (the archive's spelling) | release archive | `d3d12shader.h`, which is not packaged |
+| `DirectXShaderCompiler-LICENSE.txt` | DXC `LICENSE.TXT` | DXC, LLVM and the third-party code in LLVM's support library; its last part is about build and test tools only |
+| `DirectXShaderCompiler-ThirdPartyNotices.txt` | DXC `ThirdPartyNotices.txt` | LLVM, Clang, OpenBSD regular expressions |
+| `miniz-LICENSE.txt` | DXC `lib/DxilCompression/LICENSE.TXT` | miniz |
+| `miniz-zip-NOTICE.txt` | DXC `lib/DxilCompression/miniz.c`, lines 2952 to 2977 | the zip part of miniz, with an author that the file above does not name |
+| `HLSL-headers-LICENSE.txt` | DXC `tools/clang/lib/Headers/hlsl/LICENSE.txt` | the HLSL headers embedded in the library |
+| `SPIRV-Tools-LICENSE.txt` | SPIRV-Tools `LICENSE` at `340b4c41f92610d914abbf3754ba2354856a580f` | SPIRV-Tools |
+| `SPIRV-Headers-LICENSE.txt` | SPIRV-Headers `LICENSE` at `fb1379425b16e58dcbdda7be0f8604a7f5cdce78` | SPIRV-Headers |
+| `DirectX-Headers-LICENSE.txt` | DirectX-Headers `LICENSE` at `980971e835876dc0cde415e8f9bc646e64667bf7` | DirectX-Headers |
+
+- **`LICENCE-MIT.txt`:** `docs/ReleaseNotes.md` at the tag assigns the MIT licence to
+  `d3d12shader.h` and `LICENSE-LLVM.txt` to all other files. Apart from line endings, the
+  text is the licence of DirectX-Headers.
+- **`LICENSE-MS.txt` is left out:** these are Microsoft's terms for `dxil.dll` and the
+  command-line tools of the archive, which no package contains. The text is titled
+  "Microsoft DirectX Shader Compiler" and names no file, so beside `dxcompiler.dll` it would
+  look like that library's licence, which is `LICENSE-LLVM.txt`. A package that adds one of
+  those files must add these terms too.
+- **Incomplete notices stop packaging:** all texts are checked before anything is written,
+  and the library is written after them. A missing embedded file stops the build of `engine`.
+
+For a new DXC release, copy the texts again at its tag and submodule commits, update the
+addresses and the checksums in `packaging/dxc/third_party.rs`, and look for third-party code
+that was added.
 
 ## AppImage
 
