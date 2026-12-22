@@ -241,7 +241,8 @@ last underwater body, notes).
   highlight, and foam (vertex crest/shore foam and scene depth within `foam_depth` below the
   surface). It writes depth, draws both faces (from below: the refracted world above). The
   view's fog covers the air in front of the surface, or beyond it from below
-  ([rendering-fog.md](rendering-fog.md#other-surfaces)).
+  ([rendering-fog.md](rendering-fog.md#other-surfaces)). Clouds in front of the surface
+  cover it the same way ([rendering-clouds.md](rendering-clouds.md#blended-surfaces)).
 - **`world.water.underwater`** (`Transparent`, after `engine.transparent` and `world.water`):
   when the view camera is under a surface (CPU `WaterSurface::underwater`, no shoreline ground)
   it re-copies colour and depth and fogs every pixel by its view distance `d`:

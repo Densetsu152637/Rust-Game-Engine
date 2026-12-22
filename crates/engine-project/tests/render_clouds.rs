@@ -276,7 +276,10 @@ fn authored_weather_loads_round_trips_and_is_checked() {
         let camera: Camera3D =
             serde_json::from_value(json!({"clouds":{"weather":bad.clone()}})).unwrap();
         let error = camera.validate().unwrap_err();
-        assert_eq!(error.diagnostics[0].code, "camera3d.clouds.weather.invalid", "{bad}");
+        assert_eq!(
+            error.diagnostics[0].code, "camera3d.clouds.weather.invalid",
+            "{bad}"
+        );
         let (_dir, project) = try_project_with_camera(json!({"clouds":{"weather":bad.clone()}}));
         assert!(project.is_err(), "{bad} fails when the project loads");
     }

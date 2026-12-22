@@ -282,7 +282,7 @@ XR eyes use `LEFT_EYE`/`RIGHT_EYE`.
 | 12 | `var engine_sky_volume: texture_3d<f32>` (sky maps and aerial perspective, 1x1x1 placeholder without an atmosphere) |
 | 13 | `var engine_sky_sampler: sampler` |
 | 14 | `var engine_cloud_shadow_map: texture_2d<f32>` (1x1 placeholder without cloud shadows) |
-| 16 | `var<uniform> engine_fog: EngineFog` (the fog and its volumes, 2656 bytes, zero without fog) |
+| 16 | `var<uniform> engine_fog: EngineFog` (the fog, its volumes and the clouds in front of blended surfaces, 2960 bytes, zero without them) |
 | 17 | `var engine_fog_light: texture_3d<f32>` (froxel grid of the fog, 1x1x1 placeholder until `engine.fog` has filled it) |
 
 Bindings 11-14 are declared by `engine::lighting`, which reads them through

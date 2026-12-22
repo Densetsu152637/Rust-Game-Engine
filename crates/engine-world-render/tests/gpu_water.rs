@@ -17,6 +17,9 @@ use engine_world_render::{names, water};
 use glam::{Mat4, Vec2, Vec3};
 use std::sync::Arc;
 
+#[path = "gpu_water/cloudy.rs"]
+mod cloudy;
+
 const SIZE: [u32; 2] = [160, 120];
 
 /// Atmosphere camera altitude for the aerial cases, passed explicitly because the
