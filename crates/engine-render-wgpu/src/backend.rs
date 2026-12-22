@@ -232,16 +232,17 @@ impl RenderBackend for WgpuBackend {
             }
             Some(Source::Context(gpu)) => Core::new(gpu.clone(), None, true, frames)?,
             Some(Source::Window { window, size }) => {
-                let instance = GpuContext::instance_with(self.options.backends);
-                let surface = instance
-                    .create_surface(window.clone())
-                    .map_err(|error| backend_error("creating the window surface", error))?;
-                let gpu = pollster::block_on(GpuContext::request_with_options(
-                    instance,
-                    Some(&surface),
-                    &self.options,
-                ))
-                .map_err(unavailable)?;
+                let options = &self.options;
+                let open = async |instance: wgpu::Instance| -> Result<_> {
+                    let surface = instance
+                        .create_surface(window.clone())
+                        .map_err(|error| backend_error("creating the window surface", error))?;
+                    let gpu = GpuContext::request_with_options(instance, Some(&surface), options)
+                        .await
+                        .map_err(unavailable)?;
+                    Ok((gpu, surface))
+                };
+                let (gpu, surface) = pollster::block_on(GpuContext::open_with(options, open))?;
                 let state = SurfaceState::configure(
                     &gpu,
                     window.clone(),

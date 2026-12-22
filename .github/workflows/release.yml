@@ -135,6 +135,10 @@ jobs:
       - name: Disk space (before build)
         if: ${{ always() }}
         run: df -h
+      - name: Download the pinned DirectX Shader Compiler
+        run: |
+          archive=$(bash scripts/package/fetch-dxc.sh "${RUNNER_TEMP//\\//}/dxc")
+          echo "ENGINE_DXC_ARCHIVE=$archive" >> "$GITHUB_ENV"
       - name: Package the project as a zip
         run: |
           out="${RUNNER_TEMP//\\//}/release"
@@ -378,6 +382,10 @@ jobs:
       - name: Disk space (before build)
         if: ${{ always() }}
         run: df -h
+      - name: Download the pinned DirectX Shader Compiler
+        run: |
+          archive=$(bash scripts/package/fetch-dxc.sh "${RUNNER_TEMP//\\//}/dxc")
+          echo "ENGINE_DXC_ARCHIVE=$archive" >> "$GITHUB_ENV"
       - name: Package the Steam-variant depot
         run: |
           manifest=$(bash scripts/package/prepare-steam-project.sh "$PROJECT" "$STEAM_APP_ID")

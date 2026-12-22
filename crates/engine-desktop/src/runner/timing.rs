@@ -487,6 +487,8 @@ struct RunContext {
     adapter: String,
     driver: String,
     backend: String,
+    /// HLSL compiler of a DX12 device, with the reason when it is FXC.
+    dx12_shader_compiler: Option<String>,
     present_mode: String,
     /// Window size in physical pixels.
     window: [u32; 2],
@@ -502,6 +504,7 @@ impl RunContext {
             adapter: adapter.name,
             driver: format!("{} {}", adapter.driver, adapter.driver_info),
             backend: format!("{:?}", adapter.backend),
+            dx12_shader_compiler: renderer.gpu.dx12_compiler().map(ToString::to_string),
             present_mode: format!("{:?}", swapchain.present_mode()),
             window: [target.width, target.height],
             gpu_timestamps,

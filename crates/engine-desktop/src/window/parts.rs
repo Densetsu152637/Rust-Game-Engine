@@ -102,18 +102,23 @@ impl RendererParts {
         frame: Option<&engine_project::rendering3d::SceneRenderFrame>,
     ) -> Result<Self> {
         options.frames_in_flight = limits.max_frames_in_flight as u32;
-        let instance = GpuContext::instance_with(options.backends);
-        let surface = instance
-            .create_surface(window.clone())
-            .context("creating window surface")?;
-        let ray_tracing = match frame {
-            Some(frame) => {
-                crate::prepare_ray_tracing(&instance, Some(&surface), &mut options, frame).await
-            }
-            None => None,
+        let open = async |instance: wgpu::Instance| -> Result<_> {
+            let mut options = options.clone();
+            let surface = instance
+                .create_surface(window.clone())
+                .context("creating window surface")?;
+            let ray_tracing = match frame {
+                Some(frame) => {
+                    crate::prepare_ray_tracing(&instance, Some(&surface), &mut options, frame).await
+                }
+                None => None,
+            };
+            let (gpu, upscaler) =
+                crate::request_upscaler_gpu(instance, Some(&surface), &options, dlss, request)
+                    .await?;
+            Ok((gpu, (surface, upscaler, ray_tracing)))
         };
-        let (gpu, upscaler) =
-            crate::request_upscaler_gpu(instance, Some(&surface), &options, dlss, request).await?;
+        let (gpu, (surface, upscaler, ray_tracing)) = GpuContext::open_with(&options, open).await?;
         let size = window.inner_size();
         let mut config = surface
             .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
