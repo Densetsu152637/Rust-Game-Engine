@@ -21,13 +21,21 @@ pub const MAX_SCENE_MESHES: usize = 1 << 20;
 /// Material values of the built-in contract (`EngineMaterial` + `maps`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MaterialParams {
+    /// Base colour multiplier, RGBA.
     pub tint: [f32; 4],
+    /// Skip lighting.
     pub unlit: bool,
+    /// Metalness, `0..=1`.
     pub metallic: f32,
+    /// Perceptual roughness, `0..=1`.
     pub roughness: f32,
+    /// Strength of the normal map.
     pub normal_scale: f32,
+    /// Whether shadows darken the surface.
     pub receive_shadows: bool,
+    /// Whether the mesh is drawn into shadow maps.
     pub cast_shadows: bool,
+    /// Draw blended, back to front.
     pub transparent: bool,
 }
 
@@ -51,14 +59,20 @@ impl Default for MaterialParams {
 pub struct SceneMesh<'a> {
     /// Stable unique id: orders draws and keys motion history.
     pub id: &'a str,
+    /// The geometry.
     pub mesh: Arc<GpuMesh>,
+    /// Model transform.
     pub world_from_local: Mat4,
     /// Custom material WGSL (the engine material contract); `None` selects
     /// [`LIT_WGSL`](crate::shader::LIT_WGSL).
     pub shader: Option<&'a str>,
+    /// Built-in material values.
     pub params: MaterialParams,
+    /// Base colour texture.
     pub base_color: Option<Arc<GpuTexture>>,
+    /// Metallic-roughness texture.
     pub metallic_roughness: Option<Arc<GpuTexture>>,
+    /// Tangent-space normal map.
     pub normal_map: Option<Arc<GpuTexture>>,
     /// Supplied lightmap region sampled by the built-in lit shader. Requires an
     /// indirect scene on the view holding that lightmap, `shader: None` and a
@@ -87,9 +101,13 @@ pub(crate) struct MeshPreparation<'a, 'm> {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct GpuInstance {
+    /// Model transform.
     pub world_from_local: [[f32; 4]; 4],
+    /// Normal transform.
     pub normal_from_local: [[f32; 4]; 4],
+    /// Last frame's model transform, for motion vectors.
     pub previous_world_from_local: [[f32; 4]; 4],
+    /// Per-instance values; `x` is the picking id ([`id_hash`]).
     pub params: [u32; 4],
 }
 
@@ -277,6 +295,11 @@ fn validate_lightmap(
 }
 
 /// Range checks of the built-in material values.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`](crate::Error::Invalid) if a value is not finite or
+/// out of range.
 pub fn validate_params(params: &MaterialParams) -> Result<()> {
     ensure!(
         params

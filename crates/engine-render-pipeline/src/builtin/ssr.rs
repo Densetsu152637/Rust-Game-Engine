@@ -12,11 +12,17 @@ use crate::view::ViewData;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct SsrUniform {
+    /// Inverse jittered projection.
     pub view_from_clip: [[f32; 4]; 4],
+    /// Jittered projection.
     pub clip_from_view: [[f32; 4]; 4],
+    /// World-to-view transform.
     pub view_from_world: [[f32; 4]; 4],
+    /// Render size and its reciprocal.
     pub size: [f32; 4],
+    /// Steps, distance, thickness, roughness cutoff.
     pub trace: [f32; 4],
+    /// Edge fade, intensity, perspective flag.
     pub shade: [f32; 4],
 }
 
@@ -50,12 +56,15 @@ impl SsrUniform {
 
 /// Inputs of [`SsrPass::encode`]: one view's reflection pass.
 pub(crate) struct SsrJob<'a> {
+    /// The view.
     pub view: &'a ViewData,
+    /// Its reflection settings.
     pub settings: &'a SsrSettings,
     /// The opaque scene colour.
     pub source: &'a wgpu::TextureView,
     /// The scene depth, rasterized with the jittered projection.
     pub depth: &'a wgpu::TextureView,
+    /// Surface-material inputs.
     pub surface: &'a SurfaceMaterial,
     /// The output, distinct from `source`; every pixel is written.
     pub destination: &'a wgpu::TextureView,
@@ -70,6 +79,7 @@ pub(crate) struct SsrPass {
 }
 
 impl SsrPass {
+    ///
     pub fn new(device: &wgpu::Device) -> Result<Self> {
         let float = wgpu::TextureSampleType::Float { filterable: false };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {

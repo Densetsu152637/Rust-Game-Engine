@@ -115,6 +115,8 @@ pub(crate) struct OutputPass {
 }
 
 impl OutputPass {
+    ///
+    ///
     pub fn new(device: &wgpu::Device) -> Result<Self> {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("engine output"),
@@ -334,6 +336,12 @@ pub struct DepthExport {
 }
 
 impl DepthExport {
+    /// The export pipeline on `device`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Validation`](crate::Error::Validation) if the GPU rejects the
+    /// shader or pipeline.
     pub fn new(device: &wgpu::Device) -> Result<Self> {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("engine depth export"),
@@ -411,6 +419,12 @@ pub struct HdrOutputPass {
 }
 
 impl HdrOutputPass {
+    /// The output transform on `device`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Validation`](crate::Error::Validation) if the GPU rejects the
+    /// shader.
     pub fn new(device: &wgpu::Device) -> Result<Self> {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("engine hdr output"),
@@ -439,6 +453,12 @@ impl HdrOutputPass {
     /// Encode `job.source` into `job.target` (a view of `job.format`, the
     /// HDR surface format: `Rgba16Float` for scRGB, `Rgb10a2Unorm` for PQ).
     /// Fails for a format that does not carry the settings' encoding.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for invalid settings or a
+    /// format that does not carry their encoding, and
+    /// [`Error::Validation`](crate::Error::Validation) if the GPU rejects the pipeline.
     pub fn encode(
         &mut self,
         device: &wgpu::Device,
