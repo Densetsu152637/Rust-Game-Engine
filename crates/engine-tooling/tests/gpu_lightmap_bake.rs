@@ -192,7 +192,8 @@ impl Quad {
         let vertices = self.corners().map(
             |corner| json!({"position": corner.to_array(), "uv": [0, 0], "color": [1, 1, 1, 1]}),
         );
-        json!({"vertices": vertices, "normals": [normal; 4], "indices": QUAD_INDICES,
+        let normals = [normal; 4];
+        json!({"vertices": vertices, "normals": normals, "indices": QUAD_INDICES,
             "uv2": [[0, 1], [1, 1], [1, 0], [0, 0]]})
     }
 
