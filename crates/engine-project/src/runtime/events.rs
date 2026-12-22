@@ -1,3 +1,4 @@
+//! Delivery of queued events to authored bindings and scripts, and the trigger events.
 use super::*;
 use crate::events::{EngineEvent, EventBindings, EventHandlers, EventLimits};
 impl Runtime {
