@@ -75,7 +75,8 @@ blended meshes, ray traced effects, `engine.fog` and `engine.clouds`.
 
 `engine.atmosphere.lighting` integrates the radiance of the sky and the planet (32
 steps per direction and sun, no disk: the directional light is the sun's reflection)
-into a 64 x 64 octahedral map around the camera, every frame. It filters that map with
+into a 63 x 63 octahedral map around the camera, every frame (an odd number, so that
+the folds of the map lie on texel centres). It filters that map with
 64 samples per texel into five maps for GGX lobes of roughness 0 to 1 and one of the
 cosine-weighted mean. `engine::lighting` adds them where a surface has no other
 environment:
@@ -307,7 +308,7 @@ before any GPU work, in `Camera3D::validate`, again in the desktop adapter and i
   (`mie_anisotropy` near 1) or a very wide view a blended surface is a little smoother
   than an opaque one.
 - The sky light is one environment per view, seen from the camera, without clouds, fog
-  or the shadows of geometry. Its horizon is as sharp as the 64 x 64 map, about three
+  or the shadows of geometry. Its horizon is as sharp as the 63 x 63 map, about three
   degrees. Water reads the constant ambient only, and the ray-traced reflections and
   global illumination use their own sky for rays that hit nothing.
 - Surfaces get one colour per sun and view, evaluated at the camera's altitude; seen from

@@ -11,10 +11,10 @@
 
 @compute @workgroup_size(8, 8, 1)
 fn cs_main(@builtin(global_invocation_id) id: vec3<u32>) {
-    if any(id.xy >= vec2<u32>(u32(ENGINE_SKY_EDGE))) {
+    if any(id.xy >= vec2<u32>(u32(ENGINE_SKY_MAP_EDGE))) {
         return;
     }
-    let dir = engine_sky_direction(vec2<f32>(id.xy) / (ENGINE_SKY_EDGE - 1.0));
+    let dir = engine_sky_direction(vec2<f32>(id.xy) / (ENGINE_SKY_MAP_EDGE - 1.0));
     let range = atm_interval(atmosphere.geometry.z, dir.y);
     var radiance = vec3<f32>(0.0);
     if range.y > range.x {

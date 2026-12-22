@@ -399,18 +399,23 @@ struct EngineSky {
 @group(0) @binding(13) var engine_sky_sampler: sampler;
 
 const ENGINE_SKY_EDGE: f32 = 64.0;
+// Texels along an octahedral map, from the first of its slice. Odd, so the folds of
+// the octahedron (its axes and the horizon) lie on texel centres: a fold between
+// two texels is cut off by the filtering, which reads a low sky several % wrong.
+const ENGINE_SKY_MAP_EDGE: f32 = 63.0;
 const ENGINE_SKY_AERIAL_SLICES: f32 = 32.0;
 const ENGINE_SKY_ROUGHNESS_SLICES: f32 = 5.0;
 const ENGINE_SKY_SLICES: f32 = 70.0;
 
-// uv addressing the texel centres of a slice: 0 is the first texel, 1 the last.
-fn engine_sky_uv(position: vec2<f32>) -> vec2<f32> {
+// uv addressing the centres of the first `edge` texels of a slice: 0 is the first
+// texel, 1 the last.
+fn engine_sky_uv(position: vec2<f32>, edge: f32) -> vec2<f32> {
     let inside = clamp(position, vec2<f32>(0.0), vec2<f32>(1.0));
-    return (inside * (ENGINE_SKY_EDGE - 1.0) + vec2<f32>(0.5)) / ENGINE_SKY_EDGE;
+    return (inside * (edge - 1.0) + vec2<f32>(0.5)) / ENGINE_SKY_EDGE;
 }
 
-fn engine_sky_texel(position: vec2<f32>, slice: f32) -> vec3<f32> {
-    let uvw = vec3<f32>(engine_sky_uv(position), (slice + 0.5) / ENGINE_SKY_SLICES);
+fn engine_sky_texel(uv: vec2<f32>, slice: f32) -> vec3<f32> {
+    let uvw = vec3<f32>(uv, (slice + 0.5) / ENGINE_SKY_SLICES);
     return textureSampleLevel(engine_sky_volume, engine_sky_sampler, uvw, 0.0).rgb;
 }
 
@@ -422,10 +427,17 @@ fn engine_sky_octahedral(dir: vec3<f32>) -> vec2<f32> {
     return select(p.xz, folded, p.y < 0.0) * 0.5 + vec2<f32>(0.5);
 }
 
+// uv of a direction in the octahedral maps.
+fn engine_sky_map_uv(dir: vec3<f32>) -> vec2<f32> {
+    return engine_sky_uv(engine_sky_octahedral(dir), ENGINE_SKY_MAP_EDGE);
+}
+
 // Unit direction of an octahedral position; inverse of engine_sky_octahedral.
 fn engine_sky_direction(position: vec2<f32>) -> vec3<f32> {
     let p = position * 2.0 - vec2<f32>(1.0);
-    let y = 1.0 - abs(p.x) - abs(p.y);
+    let height = 1.0 - abs(p.x) - abs(p.y);
+    // On the horizon, rounding must not decide between the sky and the planet.
+    let y = select(height, 0.0, abs(height) < 0.000001);
     let sides = select(vec2<f32>(-1.0), vec2<f32>(1.0), p >= vec2<f32>(0.0));
     let folded = (vec2<f32>(1.0) - abs(p.yx)) * sides;
     let h = select(p, folded, y < 0.0);
@@ -436,12 +448,12 @@ fn engine_sky_direction(position: vec2<f32>) -> vec3<f32> {
 // the directional light is its reflection.
 fn engine_sky_reflection(dir: vec3<f32>, roughness: f32) -> vec3<f32> {
     let level = clamp(roughness, 0.0, 1.0) * (ENGINE_SKY_ROUGHNESS_SLICES - 1.0);
-    return engine_sky_texel(engine_sky_octahedral(dir), 2.0 * ENGINE_SKY_AERIAL_SLICES + level);
+    return engine_sky_texel(engine_sky_map_uv(dir), 2.0 * ENGINE_SKY_AERIAL_SLICES + level);
 }
 
 // Incident diffuse sky radiance (irradiance / pi) on a surface facing `n`.
 fn engine_sky_irradiance(n: vec3<f32>) -> vec3<f32> {
-    return engine_sky_texel(engine_sky_octahedral(n), ENGINE_SKY_SLICES - 1.0);
+    return engine_sky_texel(engine_sky_map_uv(n), ENGINE_SKY_SLICES - 1.0);
 }
 
 // Analytic split-sum environment BRDF (Karis), as in engine.ssr.
@@ -513,15 +525,15 @@ fn engine_aerial_perspective(color: vec3<f32>, world: vec3<f32>, frag: vec2<f32>
     let share = clamp(path / engine_sky.aerial.z, 0.0, 1.0);
     let slices = ENGINE_SKY_AERIAL_SLICES;
     let index = min(floor(sqrt(share) * slices), slices - 1.0);
-    let position = frag * engine_view.render_size.zw;
+    let uv = engine_sky_uv(frag * engine_view.render_size.zw, ENGINE_SKY_EDGE);
     var near_light = vec3<f32>(0.0);
     var near_clear = vec3<f32>(1.0);
     if index > 0.5 {
-        near_light = engine_sky_texel(position, index - 1.0);
-        near_clear = engine_sky_texel(position, slices + index - 1.0);
+        near_light = engine_sky_texel(uv, index - 1.0);
+        near_clear = engine_sky_texel(uv, slices + index - 1.0);
     }
-    let far_light = engine_sky_texel(position, index);
-    let far_clear = engine_sky_texel(position, slices + index);
+    let far_light = engine_sky_texel(uv, index);
+    let far_clear = engine_sky_texel(uv, slices + index);
     // Inside a slice: exponential extinction and a constant source.
     let along = clamp((share * slices * slices - index * index) / (2.0 * index + 1.0), 0.0, 1.0);
     let ratio = clamp(far_clear / max(near_clear, vec3<f32>(0.000001)), vec3<f32>(0.000001), vec3<f32>(1.0));

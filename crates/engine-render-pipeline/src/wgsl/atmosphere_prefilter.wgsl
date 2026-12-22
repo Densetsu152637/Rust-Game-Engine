@@ -12,17 +12,17 @@
 const PREFILTER_SAMPLES: u32 = 64u;
 
 fn prefilter_radiance(dir: vec3<f32>) -> vec3<f32> {
-    let uv = engine_sky_uv(engine_sky_octahedral(dir));
+    let uv = engine_sky_map_uv(dir);
     return textureSampleLevel(radiance, radiance_sampler, uv, 0.0).rgb;
 }
 
 @compute @workgroup_size(8, 8, 1)
 fn cs_main(@builtin(global_invocation_id) id: vec3<u32>) {
     let mean = u32(ENGINE_SKY_ROUGHNESS_SLICES);
-    if any(id.xy >= vec2<u32>(u32(ENGINE_SKY_EDGE))) || id.z > mean {
+    if any(id.xy >= vec2<u32>(u32(ENGINE_SKY_MAP_EDGE))) || id.z > mean {
         return;
     }
-    let n = engine_sky_direction(vec2<f32>(id.xy) / (ENGINE_SKY_EDGE - 1.0));
+    let n = engine_sky_direction(vec2<f32>(id.xy) / (ENGINE_SKY_MAP_EDGE - 1.0));
     let side = select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.y) < 0.9);
     let t = normalize(cross(side, n));
     let b = cross(n, t);
