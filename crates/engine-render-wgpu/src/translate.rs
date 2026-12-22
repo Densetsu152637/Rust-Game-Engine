@@ -8,6 +8,7 @@ pub const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrg
 /// Depth format of the depth attachment the backend owns per target.
 pub const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
+/// wgpu format of an engine target format.
 pub fn target_format(format: TargetFormat) -> wgpu::TextureFormat {
     match format {
         TargetFormat::Rgba8Srgb => COLOR_FORMAT,
@@ -17,6 +18,7 @@ pub fn target_format(format: TargetFormat) -> wgpu::TextureFormat {
     }
 }
 
+/// Blend state; `None` replaces the destination.
 pub fn blend_state(blend: BlendMode) -> Option<wgpu::BlendState> {
     match blend {
         BlendMode::Opaque => None,
@@ -26,6 +28,7 @@ pub fn blend_state(blend: BlendMode) -> Option<wgpu::BlendState> {
     }
 }
 
+/// Face wgpu should cull.
 pub fn cull_face(cull: CullMode) -> Option<wgpu::Face> {
     match cull {
         CullMode::None => None,
@@ -34,6 +37,7 @@ pub fn cull_face(cull: CullMode) -> Option<wgpu::Face> {
     }
 }
 
+/// `LessEqual` when testing, else `Always`.
 pub fn depth_compare(depth_test: bool) -> wgpu::CompareFunction {
     if depth_test {
         wgpu::CompareFunction::LessEqual
@@ -42,6 +46,7 @@ pub fn depth_compare(depth_test: bool) -> wgpu::CompareFunction {
     }
 }
 
+/// Depth stencil state of a pipeline.
 pub fn depth_state(state: &PipelineState) -> wgpu::DepthStencilState {
     wgpu::DepthStencilState {
         format: DEPTH_FORMAT,
@@ -52,6 +57,7 @@ pub fn depth_state(state: &PipelineState) -> wgpu::DepthStencilState {
     }
 }
 
+/// wgpu format of an engine vertex format.
 pub fn vertex_format(format: VertexFormat) -> wgpu::VertexFormat {
     match format {
         VertexFormat::Float32 => wgpu::VertexFormat::Float32,

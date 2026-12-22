@@ -255,7 +255,7 @@ impl WindowSurface {
         self.config.height = height;
         self.surface
             .configure(&self.renderer.gpu.device, &self.config);
-        self.renderer.gpu.check_errors()
+        Ok(self.renderer.gpu.check_errors()?)
     }
 
     /// Requested versus active HDR output of this window.
@@ -296,7 +296,7 @@ impl WindowSurface {
         }
         self.config = config;
         self.hdr_request = request;
-        self.renderer.gpu.check_errors()
+        Ok(self.renderer.gpu.check_errors()?)
     }
 
     /// The request the window was created with (from the environment) or last

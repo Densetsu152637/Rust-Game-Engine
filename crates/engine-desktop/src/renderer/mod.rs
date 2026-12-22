@@ -553,7 +553,7 @@ impl GpuRenderer {
         self.info.format = hdr::LINEAR_FORMAT;
         self.framegen
             .set_output_gate(Some(HDR_FRAME_GENERATION_REASON.to_owned()));
-        self.gpu.check_errors()
+        Ok(self.gpu.check_errors()?)
     }
 
     /// Return to the SDR path (the surface format is the render format again).
@@ -649,7 +649,7 @@ impl GpuRenderer {
             return Ok(());
         }
         self.pipeline()?.add_features(features.0)?;
-        self.gpu.check_errors()
+        Ok(self.gpu.check_errors()?)
     }
 
     /// Whether registered (non-built-in) overlay features exist.
@@ -785,7 +785,7 @@ impl GpuRenderer {
         self.info.width = width;
         self.info.height = height;
         self.sprites.set_surface_size((width, height));
-        self.gpu.check_errors()
+        Ok(self.gpu.check_errors()?)
     }
 
     /// Encode and submit one frame. At most `max_frames_in_flight` submissions
@@ -2035,7 +2035,7 @@ impl GpuRenderer {
             self.framegen.viewport,
         );
         self.gpu.queue.submit([encoder.finish()]);
-        self.gpu.check_errors()
+        Ok(self.gpu.check_errors()?)
     }
 
     #[cfg(feature = "dlss")]
@@ -2406,7 +2406,7 @@ mod tests {
             renderer.frame_generation_status().state,
             engine_project::rendering3d::FrameGenerationState::Fallback
         );
-        renderer.gpu.check_errors()
+        Ok(renderer.gpu.check_errors()?)
     }
 
     #[test]
@@ -2482,7 +2482,7 @@ mod tests {
             };
             assert_eq!(*calls.lock().unwrap(), expected);
         }
-        gpu.check_errors()
+        Ok(gpu.check_errors()?)
     }
 
     #[test]
@@ -2668,6 +2668,6 @@ mod tests {
             renderer.frame_generation_status().state,
             engine_project::rendering3d::FrameGenerationState::Fallback
         );
-        gpu.check_errors()
+        Ok(gpu.check_errors()?)
     }
 }

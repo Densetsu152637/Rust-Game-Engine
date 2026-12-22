@@ -186,7 +186,7 @@ impl OffscreenSprites {
             Engine::Neutral { renderer, target } => {
                 Ok(renderer.device_mut().read_target(*target)?.rgba8)
             }
-            Engine::Gpu { renderer, target } => target.read_rgba(&renderer.gpu),
+            Engine::Gpu { renderer, target } => Ok(target.read_rgba(&renderer.gpu)?),
         }
     }
 }

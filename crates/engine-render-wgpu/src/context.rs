@@ -1,8 +1,8 @@
 //! The shared native GPU context and the options that create it.
 
 use crate::backends::WgpuBackends;
+use crate::error::GpuError;
 use crate::requirements::{ComposedDevice, DeviceFeatureReport, GpuRequirements};
-use anyhow::{Context, Result, anyhow, bail};
 use std::sync::{Arc, Mutex};
 
 /// How a backend finds its adapter and device.
@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 pub struct WgpuOptions {
     /// Which wgpu graphics APIs may be used.
     pub backends: WgpuBackends,
+    /// Which adapter to prefer when several exist.
     pub power_preference: wgpu::PowerPreference,
     /// Feature/limit requests of every contributing crate, merged at device
     /// creation ([`GpuRequirements::compose`]).
@@ -45,11 +46,16 @@ const MAX_RECORDED_FAILURES: usize = 16;
 /// The context is a bundle of cheap handles: cloning it shares the same
 /// instance, adapter, device, queue and sticky error log, so a renderer and a
 /// [`crate::WgpuBackend`] can drive one device.
+#[must_use]
 #[derive(Clone)]
 pub struct GpuContext {
+    /// Instance the adapter came from.
     pub instance: wgpu::Instance,
+    /// Adapter the device was created on.
     pub adapter: wgpu::Adapter,
+    /// The logical device.
     pub device: wgpu::Device,
+    /// Submission queue of `device`.
     pub queue: wgpu::Queue,
     errors: Arc<Mutex<Vec<GpuFailure>>>,
     features: Arc<DeviceFeatureReport>,
@@ -76,18 +82,26 @@ impl GpuContext {
         wgpu::Instance::new(descriptor)
     }
 
+    /// A device with default options, compatible with `surface` if given.
+    ///
+    /// # Errors
+    /// See [`Self::request_with_options`].
     pub async fn request(
         instance: wgpu::Instance,
         surface: Option<&wgpu::Surface<'_>>,
-    ) -> Result<Self> {
+    ) -> Result<Self, GpuError> {
         Self::request_with_requirements(instance, surface, GpuRequirements::default()).await
     }
 
+    /// A device meeting `requirements`, compatible with `surface` if given.
+    ///
+    /// # Errors
+    /// See [`Self::request_with_options`].
     pub async fn request_with_requirements(
         instance: wgpu::Instance,
         surface: Option<&wgpu::Surface<'_>>,
         requirements: GpuRequirements,
-    ) -> Result<Self> {
+    ) -> Result<Self, GpuError> {
         let options = WgpuOptions {
             requirements,
             ..Default::default()
@@ -97,28 +111,34 @@ impl GpuContext {
 
     /// Request an adapter and device honouring the power preference and the
     /// device requirements of `options`.
+    ///
+    /// # Errors
+    /// [`GpuError::NoAdapter`], [`GpuError::Requirements`] or [`GpuError::DeviceRequest`].
     pub async fn request_with_options(
         instance: wgpu::Instance,
         surface: Option<&wgpu::Surface<'_>>,
         options: &WgpuOptions,
-    ) -> Result<Self> {
+    ) -> Result<Self, GpuError> {
         let adapter = Self::request_adapter(&instance, surface, options).await?;
         let composed = Self::compose_device(options, &adapter)?;
         let (device, queue) = adapter
             .request_device(&composed.descriptor("engine desktop device"))
             .await
-            .context("GPU device creation failed")?;
+            .map_err(GpuError::DeviceRequest)?;
         let mut gpu = Self::from_device(instance, adapter, device, queue);
         gpu.features = Arc::new(composed.report);
         Ok(gpu)
     }
 
     /// The adapter [`Self::request_with_options`] would use.
+    ///
+    /// # Errors
+    /// [`GpuError::NoAdapter`].
     pub async fn request_adapter(
         instance: &wgpu::Instance,
         surface: Option<&wgpu::Surface<'_>>,
         options: &WgpuOptions,
-    ) -> Result<wgpu::Adapter> {
+    ) -> Result<wgpu::Adapter, GpuError> {
         instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 compatible_surface: surface,
@@ -127,20 +147,23 @@ impl GpuContext {
                 apply_limit_buckets: false,
             })
             .await
-            .context("no compatible GPU adapter")
+            .map_err(GpuError::NoAdapter)
     }
 
     /// Merge `options.requirements` against `adapter`. Use
     /// [`ComposedDevice::descriptor`] when creating the device yourself (for
     /// example with vendor extensions), then [`Self::adopt`] it.
+    ///
+    /// # Errors
+    /// [`GpuError::Requirements`].
     pub fn compose_device(
         options: &WgpuOptions,
         adapter: &wgpu::Adapter,
-    ) -> Result<ComposedDevice> {
+    ) -> Result<ComposedDevice, GpuError> {
         options
             .requirements
             .compose(adapter.features(), &adapter.limits())
-            .map_err(|reason| anyhow!("GPU device requirements: {reason}"))
+            .map_err(GpuError::Requirements)
     }
 
     /// Wrap a device the caller created outside the engine (for example an
@@ -151,16 +174,19 @@ impl GpuContext {
     /// has. This entry point is safe; any `unsafe` raw-handle wrapping stays in
     /// the caller. `device` and `queue` must come from `adapter`, which must
     /// come from `instance`.
+    ///
+    /// # Errors
+    /// [`GpuError::AdoptedDevice`] when `device` lacks a required feature or limit.
     pub fn adopt(
         instance: wgpu::Instance,
         adapter: wgpu::Adapter,
         device: wgpu::Device,
         queue: wgpu::Queue,
         requirements: &GpuRequirements,
-    ) -> Result<Self> {
+    ) -> Result<Self, GpuError> {
         let report = requirements
             .verify_device(device.features(), &device.limits())
-            .map_err(|reason| anyhow!("adopted GPU device: {reason}"))?;
+            .map_err(GpuError::AdoptedDevice)?;
         let mut gpu = Self::from_device(instance, adapter, device, queue);
         gpu.features = Arc::new(report);
         Ok(gpu)
@@ -254,12 +280,19 @@ impl GpuContext {
         }
     }
 
-    pub async fn headless() -> Result<Self> {
+    /// A device without a surface, over the primary graphics APIs.
+    ///
+    /// # Errors
+    /// See [`Self::request_with_options`].
+    pub async fn headless() -> Result<Self, GpuError> {
         Self::request(Self::instance(), None).await
     }
 
     /// Blocking [`Self::request_with_options`] without a surface.
-    pub fn headless_with_options(options: &WgpuOptions) -> Result<Self> {
+    ///
+    /// # Errors
+    /// See [`Self::request_with_options`].
+    pub fn headless_with_options(options: &WgpuOptions) -> Result<Self, GpuError> {
         pollster::block_on(Self::request_with_options(
             Self::instance_with(options.backends),
             None,
@@ -311,31 +344,34 @@ impl GpuContext {
     /// calls made directly on the public `device` outside a scope. Validation
     /// errors of the backend's own calls are scoped (see [`Self::validated`]) and
     /// never appear here. The caller can tear down and recreate the host.
-    pub fn check_errors(&self) -> Result<()> {
-        let errors = self
-            .errors
-            .lock()
-            .map_err(|_| anyhow::anyhow!("GPU error mutex poisoned"))?;
+    ///
+    /// # Errors
+    /// [`GpuError::Faults`] with every recorded failure, or [`GpuError::ErrorLogPoisoned`].
+    pub fn check_errors(&self) -> Result<(), GpuError> {
+        let errors = self.errors.lock().map_err(|_| GpuError::ErrorLogPoisoned)?;
         if !errors.is_empty() {
-            bail!(
-                "{}",
+            return Err(GpuError::Faults(
                 errors
                     .iter()
                     .map(|failure| failure.message.as_str())
                     .collect::<Vec<_>>()
-                    .join("; ")
-            );
+                    .join("; "),
+            ));
         }
         Ok(())
     }
 
-    pub fn wait_idle(&self) -> Result<()> {
+    /// Block until the GPU finished all submitted work (at most 30 seconds).
+    ///
+    /// # Errors
+    /// [`GpuError::Wait`] when waiting fails, else any error of [`Self::check_errors`].
+    pub fn wait_idle(&self) -> Result<(), GpuError> {
         self.device
             .poll(wgpu::PollType::Wait {
                 submission_index: None,
                 timeout: Some(std::time::Duration::from_secs(30)),
             })
-            .context("waiting for GPU")?;
+            .map_err(GpuError::Wait)?;
         self.check_errors()
     }
 }

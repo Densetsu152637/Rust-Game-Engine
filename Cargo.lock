@@ -2086,7 +2086,6 @@ dependencies = [
 name = "engine-render-wgpu"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bevy_ecs",
  "bytemuck",
  "engine-render",

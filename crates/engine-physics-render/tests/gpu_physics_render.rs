@@ -152,7 +152,12 @@ impl Scene {
             &mut NoHost,
         )?;
         self.gpu.check_errors()?;
-        engine_render_wgpu::read_texture_rgba(&self.gpu, &target.texture, SIZE[0], SIZE[1])
+        Ok(engine_render_wgpu::read_texture_rgba(
+            &self.gpu,
+            &target.texture,
+            SIZE[0],
+            SIZE[1],
+        )?)
     }
 
     fn set_extract(&mut self, extract: PhysicsRenderExtract) {
