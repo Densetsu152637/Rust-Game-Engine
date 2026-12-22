@@ -13,6 +13,7 @@ engine-net-voice = { path = "../engine-net-voice" }
 engine-network = { path = "../engine-network" }
 cpal = "=0.18.2"
 opusic-c = { version = "=1.6.1", features = ["bundled"] }
+thiserror.workspace = true
 
 [lints]
 workspace = true

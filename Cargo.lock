@@ -2241,6 +2241,7 @@ dependencies = [
  "engine-net-voice",
  "engine-network",
  "opusic-c",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

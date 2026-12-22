@@ -6,6 +6,8 @@ application must explicitly call `start`; `stop`, mute and drop close capture an
 clear held microphone samples. Send packets returned by `pump` or `stop` through
 the authenticated voice lane to `SERVER_PEER`. The bridge does not send packets.
 
+Fallible calls return `BridgeError`, a `#[non_exhaustive]` enum: voice transport or codec, audio stream, input device, or an invalid value.
+
 The negotiated profile is fixed: mono 48 kHz, 960 samples (20 ms) per frame,
 Opus VoIP at 32 kbit/s. `OpusCodec` owns one stateful encoder or decoder.
 `payload_cap(endpoint.max_payload(SERVER_PEER, VOICE_DELIVERY))` takes the smaller
