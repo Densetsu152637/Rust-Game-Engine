@@ -51,49 +51,58 @@ impl Ui {
 
     pub(super) fn refresh(&self) {
         self.updating.set(true);
-        {
-            let controller = self.controller.borrow();
-            let title = format!(
-                "Rust Game Engine Editor{}",
-                if controller.is_dirty() { " *" } else { "" }
-            );
-            set_text(self.window.get(), &title);
-            set_text(self.control(STATUS), controller.status());
-            let lines = controller
-                .diagnostics()
-                .iter()
-                .chain(controller.log().iter())
-                .cloned()
-                .collect::<Vec<_>>()
-                .join("\r\n");
-            set_text(self.control(LOG), &lines);
-            // SAFETY: All IDs below are live child controls; only copied strings
-            // and scalar selection indices cross this synchronous message boundary.
-            unsafe {
-                SendMessageW(self.control(ENTITIES), LB_RESETCONTENT, 0, 0);
-                if let Some(document) = controller.document() {
-                    for (index, entity) in document.snapshot().entities.iter().enumerate() {
-                        SendMessageW(
-                            self.control(ENTITIES),
-                            LB_ADDSTRING,
-                            0,
-                            wide(&format!("{} | {}", entity.name, entity.id)).as_ptr() as LPARAM,
-                        );
-                        if controller.selected() == Some(entity.id.as_str()) {
-                            SendMessageW(self.control(ENTITIES), LB_SETCURSEL, index, 0);
-                        }
+        self.refresh_document();
+        self.refresh_inspector();
+        self.updating.set(false);
+    }
+
+    /// Title, status, log, entity list and toolbar button states.
+    fn refresh_document(&self) {
+        let controller = self.controller.borrow();
+        let title = format!(
+            "Rust Game Engine Editor{}",
+            if controller.is_dirty() { " *" } else { "" }
+        );
+        set_text(self.window.get(), &title);
+        set_text(self.control(STATUS), controller.status());
+        let lines = controller
+            .diagnostics()
+            .iter()
+            .chain(controller.log().iter())
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\r\n");
+        set_text(self.control(LOG), &lines);
+        // SAFETY: All IDs below are live child controls; only copied strings
+        // and scalar selection indices cross this synchronous message boundary.
+        unsafe {
+            SendMessageW(self.control(ENTITIES), LB_RESETCONTENT, 0, 0);
+            if let Some(document) = controller.document() {
+                for (index, entity) in document.snapshot().entities.iter().enumerate() {
+                    SendMessageW(
+                        self.control(ENTITIES),
+                        LB_ADDSTRING,
+                        0,
+                        wide(&format!("{} | {}", entity.name, entity.id)).as_ptr() as LPARAM,
+                    );
+                    if controller.selected() == Some(entity.id.as_str()) {
+                        SendMessageW(self.control(ENTITIES), LB_SETCURSEL, index, 0);
                     }
                 }
-                for id in [SAVE, RELOAD, UNDO, REDO] {
-                    EnableWindow(self.control(id), i32::from(controller.document().is_some()));
-                }
-                EnableWindow(
-                    self.control(PLAY),
-                    i32::from(controller.document().is_some() && !controller.is_playing()),
-                );
-                EnableWindow(self.control(STOP), i32::from(controller.is_playing()));
             }
+            for id in [SAVE, RELOAD, UNDO, REDO] {
+                EnableWindow(self.control(id), i32::from(controller.document().is_some()));
+            }
+            EnableWindow(
+                self.control(PLAY),
+                i32::from(controller.document().is_some() && !controller.is_playing()),
+            );
+            EnableWindow(self.control(STOP), i32::from(controller.is_playing()));
         }
+    }
+
+    /// Position fields and asset pickers of the active entity.
+    fn refresh_inspector(&self) {
         let entity = {
             let controller = self.controller.borrow();
             controller.document().and_then(|document| {
@@ -151,7 +160,6 @@ impl Ui {
                 ),
             );
         }
-        self.updating.set(false);
     }
     pub(super) fn edit(&self, id: usize) -> Result<()> {
         let (entity_id, revision) = {
@@ -159,11 +167,11 @@ impl Ui {
             (
                 controller
                     .selected()
-                    .ok_or_else(|| anyhow!("select an entity first"))?
+                    .ok_or(EditorError::NoSelection)?
                     .to_owned(),
                 controller
                     .document()
-                    .ok_or_else(|| anyhow!("no project open"))?
+                    .ok_or(EditorError::Unavailable("no project open"))?
                     .revision()
                     .to_owned(),
             )
@@ -175,8 +183,15 @@ impl Ui {
                     *value = text(self.control(control))
                         .trim()
                         .parse::<f32>()
-                        .map_err(|_| anyhow!("position must contain finite numbers"))?;
-                    ensure!(value.is_finite(), "position must contain finite numbers");
+                        .map_err(|_| {
+                            EditorError::InvalidInput("position must contain finite numbers")
+                        })?;
+                    if !value.is_finite() {
+                        return Err(EditorError::InvalidInput(
+                            "position must contain finite numbers",
+                        )
+                        .into());
+                    }
                 }
                 EditOperation::SetPosition {
                     entity_id,
@@ -199,7 +214,7 @@ impl Ui {
                     }),
                 }
             }
-            _ => bail!("unknown inspector field"),
+            _ => return Err(EditorError::InvalidInput("unknown inspector field").into()),
         };
         self.controller.borrow_mut().apply(operation, &revision)
     }
