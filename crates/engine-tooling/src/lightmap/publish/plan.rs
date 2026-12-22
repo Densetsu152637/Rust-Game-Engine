@@ -17,7 +17,7 @@ use crate::lightmap::types::{
     Result,
 };
 use engine_lightmap::{BakeOutput, LightmapError, LightmapImage, Region, SkyMode};
-use engine_project::indirect::MAX_LIGHTMAPS;
+use engine_project::indirect::{MAX_LIGHTMAPS, encode_rgb9e5};
 use engine_project::rendering3d::{LightmapMode, MeshLightmap};
 use engine_project::{Asset, Error};
 use serde_json::{Value, json};
@@ -151,7 +151,7 @@ impl Plan {
             let path = directory.join(&payload.file);
             if files::check_payload(&path, payload)? != PayloadFile::Intact {
                 let undo = !listed.contains(payload.file.as_str());
-                transaction.write_payload(&path, &map_bytes(map), undo)?;
+                transaction.write_payload(&path, &map_bytes(map)?, undo)?;
             }
         }
         transaction.reached(PublishStep::Payloads)?;
@@ -394,22 +394,18 @@ fn payload_records(output: &BakeOutput, texel_budget: u64) -> Result<Vec<Payload
     }
     let mut records = Vec::new();
     for (index, map) in output.maps.iter().enumerate() {
+        let [width, height] = map.size;
         let valid = map
             .size
             .iter()
             .all(|edge| (1..=files::MAX_MAP_EDGE).contains(edge))
-            && map.pixels.len() as u64 * 12 == files::payload_length(map.size)
-            && map
-                .pixels
-                .iter()
-                .flatten()
-                .all(|value| (0.0..=65504.0).contains(value));
+            && map.pixels.len() as u64 == u64::from(width) * u64::from(height);
         if !valid {
-            return Err(LightmapError::Internal("a map has a wrong size or value").into());
+            return Err(LightmapError::Internal("a map has a wrong size").into());
         }
-        let hash = files::hash(&map_bytes(map));
+        let hash = files::hash(&map_bytes(map)?);
         records.push(PayloadRecord {
-            file: files::payload_name(&hash, index),
+            file: files::payload_name(&hash, index, files::BAKED_FORMAT),
             size: map.size,
             hash,
         });
@@ -417,13 +413,16 @@ fn payload_records(output: &BakeOutput, texel_budget: u64) -> Result<Vec<Payload
     Ok(records)
 }
 
-/// Little-endian RGB32F, top row first.
-fn map_bytes(map: &LightmapImage) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(map.pixels.len() * 12);
-    for value in map.pixels.iter().flatten() {
-        bytes.extend_from_slice(&value.to_le_bytes());
+/// The file of a map in [`files::BAKED_FORMAT`]: little-endian RGB9E5, top row first. Values that
+/// the project loader would refuse in an RGB32F map are an error.
+fn map_bytes(map: &LightmapImage) -> Result<Vec<u8>> {
+    let mut bytes = Vec::with_capacity(map.pixels.len() * 4);
+    for texel in &map.pixels {
+        let word = encode_rgb9e5(*texel)
+            .ok_or(LightmapError::Internal("a map has a value out of range"))?;
+        bytes.extend_from_slice(&word.to_le_bytes());
     }
-    bytes
+    Ok(bytes)
 }
 
 /// The `MeshLightmap` of every region.

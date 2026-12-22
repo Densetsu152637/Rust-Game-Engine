@@ -33,6 +33,43 @@ fn radiance_is_linear_hdr_and_overflow_is_not_silently_clamped() {
 }
 
 #[test]
+fn rgb9e5_lightmaps_keep_their_words_and_count_four_bytes() {
+    let words = vec![0, 0x8880_8100, u32::MAX, 0xf800_01ff, 1, 2];
+    let map = RadianceImage::from_rgb9e5([3, 2], words.clone()).unwrap();
+    assert_eq!(map.size(), [3, 2]);
+    assert_eq!(map.rgb9e5(), Some(words.as_slice()));
+    assert!(map.pixels().is_empty());
+    assert_eq!((map.decoded_bytes(), map.texture_bytes()), (24, 24));
+    assert!(map.scaled(1.0).is_err());
+    assert_eq!(image(1, [1.0; 3]).rgb9e5(), None);
+    for (size, count) in [([0, 1], 0), ([2049, 1], 2049), ([2, 2], 3)] {
+        assert!(RadianceImage::from_rgb9e5(size, vec![0; count]).is_err());
+    }
+    // Environments stay RGB32.
+    let face = || RadianceImage::from_rgb9e5([1, 1], vec![0]).unwrap();
+    let diffuse = DiffusePolynomial::new([[0.0; 3]; 9]).unwrap();
+    assert!(EnvironmentData::new(diffuse, vec![std::array::from_fn(|_| face())]).is_err());
+}
+
+#[test]
+fn the_budget_counts_each_lightmap_in_its_own_format() {
+    let mut budget = IndirectBudget::default();
+    let packed = RadianceImage::from_rgb9e5([2, 2], vec![0; 4]).unwrap();
+    budget.include_lightmap(&packed).unwrap();
+    budget.include_lightmap(&image(2, [1.0; 3])).unwrap();
+    assert_eq!(budget.decoded_bytes(), 4 * 4 + 4 * 12);
+    assert_eq!(budget.texture_bytes(), 4 * 4 + 4 * 8);
+    // Eight maps of 2048 x 2048 fill the unchanged 128 MiB exactly; two fit in RGB32.
+    let packed = RadianceImage::from_rgb9e5([2048; 2], vec![0; 2048 * 2048]).unwrap();
+    let mut budget = IndirectBudget::default();
+    for _ in 0..MAX_LIGHTMAPS {
+        budget.include_lightmap(&packed).unwrap();
+    }
+    assert_eq!(budget.decoded_bytes(), MAX_RADIANCE_BYTES);
+    assert!(budget.include_environment(&environment(1)).is_err());
+}
+
+#[test]
 fn environment_requires_every_face_and_mip_with_expected_dimensions() {
     let data = environment(4);
     assert_eq!(data.mips().len(), 3);

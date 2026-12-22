@@ -178,7 +178,8 @@ pub struct BakeRecord {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PayloadRecord {
-    /// File name within the directory of the scene.
+    /// File name within the directory of the scene. Its extension, `rgb9e5` or in earlier bakes
+    /// `rgb32f`, is the format of the map.
     pub file: String,
     /// Width and height in texels.
     pub size: [u32; 2],

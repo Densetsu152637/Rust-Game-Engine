@@ -1,6 +1,9 @@
 //! Conversion and bounded device-local caching of authored indirect scenes.
 use crate::error::{Error, Result, ensure};
-use engine_project::{indirect::IndirectAsset, rendering3d::SceneRenderFrame};
+use engine_project::{
+    indirect::{IndirectAsset, LightmapFormat},
+    rendering3d::SceneRenderFrame,
+};
 use engine_render_pipeline::{
     GpuContext, ViewId,
     indirect::{
@@ -76,12 +79,16 @@ fn resident_bytes(source: &IndirectAsset) -> Result<u64> {
     let mut bytes = LUT_BYTES;
     for lightmap in &source.lightmaps {
         let texels = u64::from(lightmap.size[0]) * u64::from(lightmap.size[1]);
+        let (count, format) = match &lightmap.rgb9e5 {
+            Some(words) => (words.len(), LightmapFormat::Rgb9e5),
+            None => (lightmap.pixels.len(), LightmapFormat::Rgb32f),
+        };
         ensure!(
-            lightmap.pixels.len() as u64 == texels,
+            count as u64 == texels,
             "authored lightmap texel count does not match its dimensions"
         );
         bytes = texels
-            .checked_mul(8)
+            .checked_mul(format.texture_texel_bytes())
             .and_then(|resident| bytes.checked_add(resident))
             .ok_or_else(|| Error::Invalid("authored lightmap resident size overflow".into()))?;
     }
@@ -162,7 +169,10 @@ impl AuthoredIndirectCache {
             let lightmaps = source
                 .lightmaps
                 .iter()
-                .map(|lightmap| RadianceImage::new(lightmap.size, lightmap.pixels.clone()))
+                .map(|lightmap| match &lightmap.rgb9e5 {
+                    Some(words) => RadianceImage::from_rgb9e5(lightmap.size, words.clone()),
+                    None => RadianceImage::new(lightmap.size, lightmap.pixels.clone()),
+                })
                 .collect::<Result<Vec<_>, engine_render_pipeline::Error>>()?;
             if self.lut.is_none() {
                 self.lut = Some(BrdfLut::prepare(64, 256)?);
@@ -270,7 +280,7 @@ mod tests {
     use super::*;
     use engine_project::{
         Camera2D,
-        indirect::{EnvironmentLightingAsset, IndirectEnvironment, RadianceFace},
+        indirect::{EnvironmentLightingAsset, IndirectEnvironment, LightmapImage, RadianceFace},
         runtime::RenderFrame,
     };
 
@@ -285,6 +295,41 @@ mod tests {
             probe_local(absolute, [999_999_999_000.0, 0.0, 0.0]).unwrap()[0],
             0.25
         );
+    }
+
+    #[test]
+    fn resident_bytes_count_the_texture_format_of_each_lightmap() {
+        let float = LightmapImage {
+            size: [4, 2],
+            pixels: vec![[1.0; 3]; 8],
+            rgb9e5: None,
+        };
+        let packed = LightmapImage {
+            size: [4, 2],
+            pixels: Vec::new(),
+            rgb9e5: Some(vec![0; 8]),
+        };
+        let bytes = |lightmaps: Vec<LightmapImage>| {
+            resident_bytes(&IndirectAsset {
+                environments: vec![],
+                global: None,
+                probes: vec![],
+                lightmaps,
+                decoded_bytes: 0,
+                texture_bytes: 0,
+            })
+        };
+        assert_eq!(bytes(vec![float.clone()]).unwrap(), LUT_BYTES + 8 * 8);
+        assert_eq!(bytes(vec![packed.clone()]).unwrap(), LUT_BYTES + 8 * 4);
+        assert_eq!(
+            bytes(vec![float, packed.clone()]).unwrap(),
+            LUT_BYTES + 8 * 8 + 8 * 4
+        );
+        let short = LightmapImage {
+            size: [4, 3],
+            ..packed
+        };
+        assert!(bytes(vec![short]).is_err());
     }
 
     #[test]

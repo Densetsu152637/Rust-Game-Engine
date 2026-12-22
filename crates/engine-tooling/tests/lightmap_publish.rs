@@ -196,7 +196,17 @@ fn every_camera_and_receiver_changes_in_one_publish() {
         for (index, map) in report.record.payloads.iter().enumerate() {
             let bytes = fs::read(project.root().join(TestProject::baked(&map.file))).unwrap();
             assert_eq!(map.hash, hash(&bytes));
-            assert_eq!(map.file, format!("lm-{}-{index}.rgb32f", &map.hash[..16]));
+            assert_eq!(map.file, format!("lm-{}-{index}.rgb9e5", &map.hash[..16]));
+            // Little-endian words: grey 1 is 0x84020100, grey 101 is 0xb6532994.
+            let word = [[0x00, 0x01, 0x02, 0x84], [0x94, 0x29, 0x53, 0xb6]][index];
+            assert_eq!(bytes, word.repeat(4 * 2));
+        }
+        let descriptor = match start {
+            Start::Empty => TestProject::baked("indirect.json"),
+            _ => "gi.json".to_owned(),
+        };
+        for map in project.read(&descriptor)["lightmaps"].as_array().unwrap() {
+            assert_eq!(map["format"], "rgb9e5");
         }
     }
 }
@@ -261,6 +271,152 @@ fn a_rebake_after_the_editor_wrote_old_bindings_keeps_the_state_to_restore() {
     project.assert_baked(2.0);
     project.clear(options()).unwrap();
     assert_eq!(project.files(), TestProject::new(Start::Supplied).files());
+}
+
+// Bakes of an earlier version, which wrote RGB32F maps.
+
+#[test]
+fn an_rgb32f_bake_is_fresh_and_the_next_bake_replaces_it() {
+    for start in STARTS {
+        let project = TestProject::new(start);
+        project.bake_rgb32f(1.0, REPLACE);
+        project.load();
+        assert_eq!(project.preflight().unwrap(), None, "{start:?}");
+        assert_eq!(project.state(1.0), BakeState::Fresh);
+        assert_eq!(project.state(2.0), BakeState::Stale);
+        let old = project.maps();
+        assert!(old.iter().all(|map| map.ends_with(".rgb32f")), "{old:?}");
+
+        // Neither needs consent, and `assert_baked` finds no other map on disk.
+        for shade in [1.0, 2.0] {
+            let report = project.bake(shade, options()).unwrap();
+            assert!(report.warnings.is_empty(), "{:?}", report.warnings);
+            project.assert_baked(shade);
+        }
+        project.clear(options()).unwrap();
+        assert_eq!(project.files(), TestProject::new(start).files());
+    }
+}
+
+#[test]
+fn an_rgb32f_bake_can_be_cleared() {
+    for start in STARTS {
+        let project = TestProject::new(start);
+        project.bake_rgb32f(1.0, REPLACE);
+        assert!(project.clear(options()).unwrap().is_empty(), "{start:?}");
+        assert_eq!(project.files(), TestProject::new(start).files());
+    }
+}
+
+#[test]
+fn a_failed_or_interrupted_bake_over_an_rgb32f_one_can_be_repaired() {
+    for start in STARTS {
+        for step in [
+            PublishStep::Pending,
+            PublishStep::Payloads,
+            PublishStep::Descriptor,
+            PublishStep::Scene,
+            PublishStep::Record,
+            PublishStep::Delete,
+        ] {
+            let project = TestProject::new(start);
+            project.bake_rgb32f(1.0, REPLACE);
+            let before = project.files();
+            if step != PublishStep::Delete {
+                let failed = project.bake(2.0, fault(step, FaultKind::Error));
+                failed.unwrap_err();
+                assert_eq!(project.files(), before, "{start:?} {step:?}");
+            }
+            let crashed = project.bake(2.0, fault(step, FaultKind::Crash));
+            crashed.unwrap_err();
+            project.load();
+            assert_eq!(project.preflight().unwrap(), Some(BakeState::Incomplete));
+            project.bake(3.0, options()).unwrap();
+            project.assert_baked(3.0);
+            project.clear(options()).unwrap();
+            assert_eq!(project.files(), TestProject::new(start).files());
+        }
+    }
+}
+
+#[test]
+fn a_map_file_that_the_records_do_not_match_is_never_deleted() {
+    // Valid names that no record lists, beside an old bake and with the content of its maps.
+    let project = TestProject::new(Start::Empty);
+    project.bake_rgb32f(1.0, options());
+    let mut mine = Vec::new();
+    for map in project.maps() {
+        let copy = map.replace(".rgb32f", ".rgb9e5");
+        project.write(&copy, &project.files()[&map]);
+        mine.push(copy);
+    }
+    assert!(project.bake(2.0, options()).unwrap().warnings.is_empty());
+    assert!(project.clear(options()).unwrap().is_empty());
+    assert_eq!(project.maps(), mine);
+
+    // A record that states the other format: the hash is right, the length is not.
+    let project = baked(Start::Empty);
+    let map = project.maps()[0].clone();
+    let renamed = map.replace(".rgb9e5", ".rgb32f");
+    let rename = |value: &mut Value| {
+        let text = value.as_str().unwrap().replace(".rgb9e5", ".rgb32f");
+        *value = json!(text);
+    };
+    fs::rename(project.root().join(&map), project.root().join(&renamed)).unwrap();
+    let mut index = 0;
+    project.edit(&TestProject::baked("bake.json"), |record| {
+        let payloads = record["payloads"].as_array_mut().unwrap();
+        let listed = |payload: &Value| map.ends_with(payload["file"].as_str().unwrap());
+        index = payloads.iter().position(listed).unwrap();
+        rename(&mut payloads[index]["file"]);
+    });
+    project.edit(&TestProject::baked("indirect.json"), |descriptor| {
+        let entry = &mut descriptor["lightmaps"][index];
+        rename(&mut entry["path"]);
+        entry.as_object_mut().unwrap().remove("format");
+    });
+    assert_eq!(project.preflight().unwrap(), Some(BakeState::Incomplete));
+    let path = project.root().join(&renamed);
+    let warnings = project.clear(options()).unwrap();
+    assert_eq!(
+        warnings,
+        [ToolWarning::FileNotDeleted { path: path.clone() }]
+    );
+    assert!(path.exists());
+}
+
+#[test]
+fn another_format_in_the_descriptor_than_in_the_record_is_incomplete() {
+    let project = baked(Start::Environment);
+    project.edit("gi.json", |descriptor| {
+        let entry = descriptor["lightmaps"][0].as_object_mut().unwrap();
+        entry.remove("format");
+    });
+    assert_eq!(project.preflight().unwrap(), Some(BakeState::Incomplete));
+    project.bake(1.0, options()).unwrap();
+    project.assert_baked(1.0);
+}
+
+#[test]
+fn supplied_rgb9e5_maps_come_back_with_their_format() {
+    let supply = |project: &TestProject| {
+        project.write("mine.rgb9e5", &[0; 4]);
+        project.edit("gi.json", |descriptor| {
+            for map in descriptor["lightmaps"].as_array_mut().unwrap() {
+                *map = json!({"size": [1, 1], "path": "mine.rgb9e5", "format": "rgb9e5"});
+            }
+        });
+        project.load();
+    };
+    let project = TestProject::new(Start::Supplied);
+    supply(&project);
+    refused(&project, "lightmap.supplied");
+    project.bake(1.0, REPLACE).unwrap();
+    project.assert_baked(1.0);
+    project.clear(options()).unwrap();
+    let expected = TestProject::new(Start::Supplied);
+    supply(&expected);
+    assert_eq!(project.files(), expected.files());
 }
 
 // Refusals and failures.
@@ -771,7 +927,8 @@ fn a_former_map_that_a_bake_wrote_too_is_kept_in_every_spelling() {
             let map = project.maps()[0].clone();
             let former = spellings(&map)[index].clone();
             project.edit(&TestProject::baked("bake.json"), |record| {
-                record["prior"]["lightmaps"][0] = json!({"size": [4, 2], "path": former});
+                record["prior"]["lightmaps"][0] =
+                    json!({"size": [4, 2], "path": former, "format": "rgb9e5"});
             });
             if rebake {
                 let report = project.bake(2.0, options()).unwrap();
@@ -825,6 +982,16 @@ fn records_cannot_name_other_files() {
         "lm-0123456789abcdef-0.rgb32f:stream",
         "lm-0123456789ABCDEF-0.rgb32f",
         "lm-0123456789abcdef-8.rgb32f",
+        "//server/share/lm-0123456789abcdef-0.rgb9e5",
+        "../lm-0123456789abcdef-0.rgb9e5",
+        "lm-0123456789abcdef-0.rgb9e5/../bake.json",
+        "lm-0123456789abcdef-0.rgb9e5:stream",
+        "lm-0123456789ABCDEF-0.rgb9e5",
+        "lm-0123456789abcdef-8.rgb9e5",
+        "lm-0123456789abcdef-0.RGB9E5",
+        "lm-0123456789abcdef-0.rgb32f.rgb9e5",
+        "lm-0123456789abcdef-0.rgba8",
+        "mine.rgb9e5",
         "",
     ];
     for name in names {

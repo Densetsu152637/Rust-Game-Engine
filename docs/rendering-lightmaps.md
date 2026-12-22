@@ -139,7 +139,9 @@ project or the bake has a problem, 2 for wrong arguments and 3 for an internal e
 
 A bake writes:
 
-- the maps and a record, `bake.json`, in `assets/lightmaps/<scene>/`;
+- the maps and a record, `bake.json`, in `assets/lightmaps/<scene>/`. A map of 1024 x 1024 texels takes 4 MiB
+  ([RGB9E5](rendering-indirect.md#lightmap-formats)), in the file, in memory and on the graphics card, so 31 of them
+  fit in the 128 MiB of a project. Earlier versions wrote RGB32F maps of 12 MiB, of which ten fit. Those still work, and a new bake replaces them; if the state is `fresh`, use `--force`;
 - the `lightmaps` list of the `indirect` asset that the cameras name. If none names one, the bake
   creates an asset and adds it to `project.json`;
 - the scene: a `MeshLightmap` on every receiver, and the asset on every `Camera3D` without one.
@@ -272,10 +274,10 @@ cargo test -p engine-tooling --test gpu_lightmap_atmosphere -- --ignored --test-
 
 ## Known limits
 
-- **Missing maps after a clone.** The maps are large, 12 MiB for 1024 x 1024 texels, so some teams keep
+- **Missing maps after a clone.** The maps are large, 4 MiB for 1024 x 1024 texels, so some teams keep
   them out of version control. Then the project does not load until every scene is baked again: the
   state is `incomplete`, and a plain bake restores the maps. Keep `bake.json` under version control.
-- **Budget.** All `indirect` assets of a project together can hold 128 MiB, which is about ten maps
+- **Budget.** All `indirect` assets of a project together can hold 128 MiB, which is about 31 maps
   of 1024 x 1024. If a scene does not fit in 8 maps or in this budget, the bake stops with `lightmap.atlas.full` and names the largest
   density that fits.
 - **Far from the origin.** Over 10 km from the world origin positions are rounded to 1 mm or more,

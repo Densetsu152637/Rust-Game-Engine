@@ -98,7 +98,7 @@ the `MeshLightmap` component: the built-in lit shader samples a supplied
 lightmap at `uv2 * scale + offset`, so instances sharing one mesh can address
 different atlas regions, and replaces or adds to the probe or ambient diffuse.
 Specular is unchanged, custom material shaders and sprites are not lightmapped
-(a custom shader with a binding is an error). Lightmaps are RGB32F data in an
+(a custom shader with a binding is an error). Lightmaps are RGB32F or RGB9E5 data in an
 `indirect` asset, baked by [`engine project lightmaps`](rendering-lightmaps.md) or
 supplied by another tool. Details and limits are in
 [indirect lighting](rendering-indirect.md#supplied-lightmaps-uv2).

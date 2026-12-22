@@ -1,10 +1,14 @@
 //! End-to-end authored lightmaps: project JSON (an `indirect` asset with
-//! supplied RGB32F lightmaps, a mesh asset with a second UV set, `MeshLightmap`
-//! components) -> runtime extraction -> desktop GPU HDR readback.
+//! supplied RGB32F or RGB9E5 lightmaps, a mesh asset with a second UV set,
+//! `MeshLightmap` components) -> runtime extraction -> desktop GPU HDR readback.
 //! Run explicitly on a real adapter with --ignored --test-threads=1.
 use anyhow::Result;
 use engine_desktop::*;
-use engine_project::{Project, Runtime, rendering3d::SceneRenderFrame};
+use engine_project::{
+    Project, Runtime,
+    indirect::{LightmapFormat, encode_rgb9e5},
+    rendering3d::SceneRenderFrame,
+};
 use serde_json::{Value, json};
 use std::fs;
 
@@ -20,29 +24,32 @@ const AMBIENT: f32 = 0.25;
 /// Dielectric at roughness 1: baked diffuse is weighted by 1 - F0.
 const WEIGHT: f32 = 0.96;
 
-fn texels(values: impl IntoIterator<Item = [f32; 3]>) -> Vec<u8> {
-    values
-        .into_iter()
-        .flatten()
-        .flat_map(|v| v.to_le_bytes())
-        .collect()
+fn texels(values: impl IntoIterator<Item = [f32; 3]>, format: LightmapFormat) -> Vec<u8> {
+    let values = values.into_iter();
+    match format {
+        LightmapFormat::Rgb32f => values.flatten().flat_map(f32::to_le_bytes).collect(),
+        LightmapFormat::Rgb9e5 => values
+            .flat_map(|texel| encode_rgb9e5(texel).unwrap().to_le_bytes())
+            .collect(),
+    }
 }
 
-fn project() -> tempfile::TempDir {
+/// The project with the atlas in the first format and the flat map in the second.
+fn project([atlas, flat]: [LightmapFormat; 2]) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     fs::write(
-        root.join("atlas.rgb32f"),
-        texels((0..16).map(|i| QUADRANTS[(i / 8) * 2 + (i % 4) / 2])),
+        root.join("atlas"),
+        texels((0..16).map(|i| QUADRANTS[(i / 8) * 2 + (i % 4) / 2]), atlas),
     )
     .unwrap();
-    fs::write(root.join("flat.rgb32f"), texels([FLAT])).unwrap();
+    fs::write(root.join("flat"), texels([FLAT], flat)).unwrap();
     // Lightmap-only set: no environment, so the probe term is the camera ambient.
     fs::write(
         root.join("baked.json"),
         serde_json::to_vec(&json!({"version":1,"lightmaps":[
-            {"size":[4,4],"path":"atlas.rgb32f"},
-            {"size":[1,1],"path":"flat.rgb32f"}]}))
+            {"size":[4,4],"path":"atlas","format":atlas},
+            {"size":[1,1],"path":"flat","format":flat}]}))
         .unwrap(),
     )
     .unwrap();
@@ -144,7 +151,18 @@ fn close(actual: [f32; 4], expected: [f32; 3], what: &str) {
 #[test]
 #[ignore = "requires a real GPU adapter and HDR readback"]
 fn authored_lightmaps_sample_atlas_regions_of_one_shared_mesh_end_to_end() -> Result<()> {
-    let dir = project();
+    check_end_to_end([LightmapFormat::Rgb32f; 2])
+}
+
+#[test]
+#[ignore = "requires a real GPU adapter and HDR readback"]
+fn rgb9e5_and_mixed_authored_lightmaps_show_the_same_pixels_end_to_end() -> Result<()> {
+    check_end_to_end([LightmapFormat::Rgb9e5; 2])?;
+    check_end_to_end([LightmapFormat::Rgb9e5, LightmapFormat::Rgb32f])
+}
+
+fn check_end_to_end(formats: [LightmapFormat; 2]) -> Result<()> {
+    let dir = project(formats);
     let mut runtime = Runtime::new(Project::load(dir.path().join("project.json"))?)?;
     runtime.start()?;
     let frame = runtime.extract_scene_frame()?;
