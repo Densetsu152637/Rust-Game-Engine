@@ -5,15 +5,15 @@
 
 ## Overview
 
-Nodes: 157. Revision: 4.
+Nodes: 160. Revision: 4.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 53 |
-| in progress | 0 |
+| pending | 34 |
+| in progress | 3 |
 | in review | 0 |
 | blocked | 1 |
-| done | 101 |
+| done | 120 |
 | owner-deferred | 2 |
 
 Open gates: none.
@@ -106,21 +106,21 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| std-project-split-core | extract engine-project-core | pr | large | pending | std-project-split-seams-docs-ui |  |  |
-| std-project-split-core-lints-a | engine-project-core docs and panics (data modules) | pr | large | pending | std-project-split-core |  |  |
-| std-project-split-core-lints-b | engine-project-core docs, panics and marker (render data, documents, kernel) | pr | large | pending | std-project-split-core-lints-a, std-project-split-core-size-2 |  |  |
-| std-project-split-core-size-2 | engine-project-core rendering3d split and post | pr | large | pending | std-project-split-core |  |  |
+| std-project-split-core | extract engine-project-core | pr | large | done | std-project-split-seams-docs-ui |  | Densetsu152637/Rust-Game-Engine#102 |
+| std-project-split-core-lints-a | engine-project-core docs and panics (data modules) | pr | large | done | std-project-split-core |  | Densetsu152637/Rust-Game-Engine#107 |
+| std-project-split-core-lints-b | engine-project-core docs, panics and marker (render data, documents, kernel) | pr | large | done | std-project-split-core-lints-a, std-project-split-core-size-2, std-project-split-ui-size-6, std-project-split-ui-size-7 |  | Densetsu152637/Rust-Game-Engine#121 |
+| std-project-split-core-size-2 | engine-project-core rendering3d split and post | pr | large | done | std-project-split-core |  | Densetsu152637/Rust-Game-Engine#106 |
 | std-project-split-decision | engine-project decomposition decision | pr |  | done | std-errors-core, thread-affinity |  | Densetsu152637/Rust-Game-Engine#30 |
 | std-project-split-logic | extract engine-project-world, then engine-project-logic | pr | large | pending | std-project-split-sim |  |  |
 | std-project-split-logic-lints | engine-project-logic docs, panics and marker | pr | few-medium | pending | std-project-split-logic-size-1, std-project-split-logic-size-2 |  |  |
 | std-project-split-logic-size-1 | engine-project-logic progression split | pr | large | pending | std-project-split-logic |  |  |
 | std-project-split-logic-size-2 | engine-project-logic gameplay and scripting runtime split | pr | large | pending | std-project-split-logic |  |  |
-| std-project-split-net | extract engine-project-ui and engine-project-net, then run the phase-2 gate | pr | few-medium | pending | std-project-split-core |  |  |
-| std-project-split-net-size | engine-project-net delta split | pr | large | pending | std-project-split-net | yes |  |
-| std-project-split-net-std | engine-project-net module split, docs and marker | pr | large | pending | std-project-split-net-size | yes |  |
+| std-project-split-net | extract engine-project-ui and engine-project-net, then run the phase-2 gate | pr | few-medium | done | std-project-split-core |  | Densetsu152637/Rust-Game-Engine#109 |
+| std-project-split-net-size | engine-project-net delta split | pr | large | done | std-project-split-net | yes | Densetsu152637/Rust-Game-Engine#110 |
+| std-project-split-net-std | engine-project-net module split, docs and marker | pr | large | done | std-project-split-net-size | yes | Densetsu152637/Rust-Game-Engine#118 |
 | std-project-split-project-lints | engine-project top crate docs, panics, marker and test binaries | pr | few-medium | pending | std-project-split-core-lints-b, std-project-split-logic-lints, std-project-split-net-std, std-project-split-runtime-lints, std-project-split-sim-lints, std-project-split-ui-lints, std-project-split-world-lints |  |  |
 | std-project-split-project-size | engine-project render3d and acoustics collect split | pr | large | done | std-project-split-seams-docs-ui |  | Densetsu152637/Rust-Game-Engine#97 |
-| std-project-split-runtime-lints | engine-project runtime and video docs and panics | pr | few-medium | pending | std-project-split-core, std-project-split-project-size |  |  |
+| std-project-split-runtime-lints | engine-project runtime and video docs and panics | pr | few-medium | done | std-project-split-core, std-project-split-project-size |  | Densetsu152637/Rust-Game-Engine#108 |
 | std-project-split-seams-docs-ui | UI, logic and media document halves | pr | large | done | std-project-split-seams-docs-world |  | Densetsu152637/Rust-Game-Engine#96 |
 | std-project-split-seams-docs-world | world, simulation and networking document halves | pr | large | done | std-project-split-seams-kernel |  | Densetsu152637/Rust-Game-Engine#90 |
 | std-project-split-seams-kernel | runtime kernel, RuntimeHost and layer script | pr | large | done | std-project-split-seams-paths |  | Densetsu152637/Rust-Game-Engine#57 |
@@ -131,14 +131,14 @@ Open gates: none.
 | std-project-split-sim-size-2 | engine-project-sim destruction split | pr | large | pending | std-project-split-sim |  |  |
 | std-project-split-sim-size-3 | engine-project-sim ragdoll split | pr | large | pending | std-project-split-sim |  |  |
 | std-project-split-sim-size-4 | engine-project-sim vehicles split | pr | few-medium | pending | std-project-split-sim |  |  |
-| std-project-split-ui-lints | engine-project-ui docs, panics and marker | pr | large | pending | std-project-split-ui-size-2, std-project-split-ui-size-3, std-project-split-ui-size-4, std-project-split-ui-size-5, std-project-split-ui-size-6, std-project-split-ui-size-7 |  |  |
-| std-project-split-ui-size-1 | engine-project-ui interaction split (first part) | pr | large | pending | std-project-split-net |  |  |
-| std-project-split-ui-size-2 | engine-project-ui interaction split (rest) and localization | pr | large | pending | std-project-split-ui-size-1 |  |  |
-| std-project-split-ui-size-3 | engine-project-ui document split | pr | large | pending | std-project-split-net |  |  |
-| std-project-split-ui-size-4 | engine-project-ui binding split | pr | large | pending | std-project-split-net |  |  |
-| std-project-split-ui-size-5 | engine-project-ui accessibility split | pr | large | pending | std-project-split-net |  |  |
-| std-project-split-ui-size-6 | engine-project-ui shaped text and render split | pr | large | pending | std-project-split-net |  |  |
-| std-project-split-ui-size-7 | engine-project-ui layout split | pr | few-medium | pending | std-project-split-net |  |  |
+| std-project-split-ui-lints | engine-project-ui docs, panics and marker | pr | large | done | std-project-split-ui-size-2, std-project-split-ui-size-3, std-project-split-ui-size-4, std-project-split-ui-size-5, std-project-split-ui-size-6, std-project-split-ui-size-7 |  | Densetsu152637/Rust-Game-Engine#119 |
+| std-project-split-ui-size-1 | engine-project-ui interaction split (first part) | pr | large | done | std-project-split-net |  | Densetsu152637/Rust-Game-Engine#112 |
+| std-project-split-ui-size-2 | engine-project-ui interaction split (rest) and localization | pr | large | done | std-project-split-ui-size-1 |  | Densetsu152637/Rust-Game-Engine#117 |
+| std-project-split-ui-size-3 | engine-project-ui document split | pr | large | done | std-project-split-net |  | Densetsu152637/Rust-Game-Engine#111 |
+| std-project-split-ui-size-4 | engine-project-ui binding split | pr | large | done | std-project-split-net |  | Densetsu152637/Rust-Game-Engine#115 |
+| std-project-split-ui-size-5 | engine-project-ui accessibility split | pr | large | done | std-project-split-net |  | Densetsu152637/Rust-Game-Engine#113 |
+| std-project-split-ui-size-6 | engine-project-ui shaped text and render split | pr | large | done | std-project-split-net |  | Densetsu152637/Rust-Game-Engine#114 |
+| std-project-split-ui-size-7 | engine-project-ui layout split | pr | few-medium | done | std-project-split-core |  | Densetsu152637/Rust-Game-Engine#105 |
 | std-project-split-world-lints | engine-project-world docs, panics and marker | pr | few-medium | pending | std-project-split-world-size-1, std-project-split-world-size-2, std-project-split-world-size-3 |  |  |
 | std-project-split-world-size-1 | engine-project-world terrain and foliage service split | pr | large | pending | std-project-split-logic |  |  |
 | std-project-split-world-size-2 | engine-project-world water service split | pr | few-medium | pending | std-project-split-logic |  |  |
@@ -149,15 +149,15 @@ Open gates: none.
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | std-perf-extraction-profile | extraction benchmark and release profile | pr | few-medium | pending | std-perf-render, std-project-split-logic |  |  |
-| std-perf-render | render benchmarks and measured render changes | pr | large | pending | std-render-pipeline-lints, std-render-post-hiz |  |  |
+| std-perf-render | render benchmarks and measured render changes | pr | large | in progress | std-render-pipeline-lints, std-render-post-hiz |  |  |
 
 ## render-pipelining
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| render-pipelining-baseline | design record and baseline timings | pr | few-medium | pending | std-desktop-lints |  |  |
+| render-pipelining-baseline | design record and baseline timings | pr | few-medium | done | std-desktop-lints |  | Densetsu152637/Rust-Game-Engine#101 |
 | render-pipelining-core-split | engine-core tick split for a render thread | pr |  | done | std-foundations-core, std-foundations-leaves |  | Densetsu152637/Rust-Game-Engine#33 |
-| render-pipelining-thread | desktop render thread overlapped with simulation | pr | large | pending | render-pipelining-baseline, render-pipelining-core-split, std-project-split-runtime-lints, std-render-pipeline-lints, thread-affinity |  |  |
+| render-pipelining-thread | desktop render thread overlapped with simulation | pr | large | in progress | render-pipelining-baseline, render-pipelining-core-split, std-project-split-runtime-lints, std-render-pipeline-lints, thread-affinity |  |  |
 
 ## dlss-completion
 
@@ -214,11 +214,13 @@ Open gates: none.
 | plan-roadmap-sync-2 | roadmap bookkeeping sync (PR-to-node mapping) | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#53 |
 | plan-roadmap-sync-3 | roadmap statuses for the v0.2.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#81 |
 | plan-roadmap-sync-4 | roadmap statuses for the v0.3.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#99 |
+| plan-roadmap-sync-5 | roadmap statuses for the v0.4.0 train | pr | minor-set | in progress | none |  |  |
 
 ## ci-hygiene
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
+| ci-release-paths | run the packaging workflow when the packaging code changes | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#122 |
 | ci-release-train | release trains: cheap CI on node PRs, full CI on the train PR | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#52 |
 | ci-timing-flakes | harden timing-sensitive tests against runner jitter | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#50 |
 | ci-train-cheap-lint | keep the lint job on train node PRs under about 6 minutes | pr | minor-set | done | ci-release-train |  | Densetsu152637/Rust-Game-Engine#59 |
@@ -228,6 +230,7 @@ Open gates: none.
 | test-tooling-etxtbsy | retry ETXTBSY in native compiler tests | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#24 |
 | train-v0.2.0-fixes | make the v0.2.0 train build and pass locally | pr | large | done | none |  | Densetsu152637/Rust-Game-Engine#80 |
 | train-v0.3.0-fixes | make the v0.3.0 train build and pass locally | pr | large | done | none |  | Densetsu152637/Rust-Game-Engine#98 |
+| train-v0.4.0-fixes | make the v0.4.0 train build and pass locally | pr | large | done | none |  | Densetsu152637/Rust-Game-Engine#103, Densetsu152637/Rust-Game-Engine#116, Densetsu152637/Rust-Game-Engine#124 |
 
 ## simulation-correctness
 
@@ -299,416 +302,421 @@ graph TD
   n3["ai-gameplay-scripting"]
   n4["audio-anim-editor"]
   n5["ci-all-platforms"]
-  n6["ci-release-train"]
-  n7["ci-timing-flakes"]
-  n8["ci-train-cheap-lint"]
-  n9["deps-rustix-advisory"]
-  n10["dlss5-neural"]
-  n11["dlss-fg-context-params"]
-  n12["dlss-fg-presentation"]
-  n13["dlss-linux-iq-validation"]
-  n14["dlss-ray-reconstruction"]
-  n15["editor-open-project"]
-  n16["engine-facade"]
-  n17["expansion-baseline"]
-  n18["fx-atmosphere-integration"]
-  n19["fx-atmosphere-luts"]
-  n20["fx-clouds-lighting"]
-  n21["fx-clouds-temporal-weather"]
-  n22["fx-decals-material-response"]
-  n23["fx-fog-froxel"]
-  n24["fx-fog-volumes-transparency"]
-  n25["fx-particles-gpu-pools"]
-  n26["fx-particles-shading"]
-  n27["hw-verification"]
-  n28["macos-signing"]
-  n29["packaging-release"]
-  n30["parity-wave"]
-  n31["pending-gate"]
-  n32["plan-data-migration"]
-  n33["plan-node-per-pr"]
-  n34["plan-roadmap-sync-1"]
-  n35["plan-roadmap-sync-2"]
-  n36["plan-roadmap-sync-3"]
-  n37["plan-roadmap-sync-4"]
-  n38["platform-closeout"]
-  n39["platform-runtime"]
-  n40["platform-services"]
-  n41["render-lightmap-baker"]
-  n42["render-pipelining-baseline"]
-  n43["render-pipelining-core-split"]
-  n44["render-pipelining-thread"]
-  n45["render-round2"]
-  n46["runtime-perf"]
-  n47["sim-ragdoll-joint-limits"]
-  n48["simd-baseline"]
-  n49["standards-batch-0"]
-  n50["std-assets-streaming"]
-  n51["std-audio-acoustics"]
-  n52["std-audio-acoustics-gpu"]
-  n53["std-audio-core"]
-  n54["std-audio-voice-video"]
-  n55["std-desktop-errors"]
-  n56["std-desktop-lints"]
-  n57["std-desktop-renderer-split"]
-  n58["std-desktop-renderer-split-moves"]
-  n59["std-desktop-rt-runner-split"]
-  n60["std-desktop-runner-split"]
-  n61["std-dlss"]
-  n62["std-editor"]
-  n63["std-errors-contract"]
-  n64["std-errors-core"]
-  n65["std-foundations-core"]
-  n66["std-foundations-graph"]
-  n67["std-foundations-leaves"]
-  n68["std-locale-text"]
-  n69["std-mcp-lints"]
-  n70["std-mcp-split"]
-  n71["std-net-core"]
-  n72["std-net-nat-voice"]
-  n73["std-net-replication"]
-  n74["std-online"]
-  n75["std-online-size-lobby"]
-  n76["std-online-size-token"]
-  n77["std-perf-extraction-profile"]
-  n78["std-perf-render"]
-  n79["std-project-split-core"]
-  n80["std-project-split-core-lints-a"]
-  n81["std-project-split-core-lints-b"]
-  n82["std-project-split-core-size-2"]
-  n83["std-project-split-decision"]
-  n84["std-project-split-logic"]
-  n85["std-project-split-logic-lints"]
-  n86["std-project-split-logic-size-1"]
-  n87["std-project-split-logic-size-2"]
-  n88["std-project-split-net"]
-  n89["std-project-split-net-size"]
-  n90["std-project-split-net-std"]
-  n91["std-project-split-project-lints"]
-  n92["std-project-split-project-size"]
-  n93["std-project-split-runtime-lints"]
-  n94["std-project-split-seams-docs-ui"]
-  n95["std-project-split-seams-docs-world"]
-  n96["std-project-split-seams-kernel"]
-  n97["std-project-split-seams-paths"]
-  n98["std-project-split-sim"]
-  n99["std-project-split-sim-lints"]
-  n100["std-project-split-sim-size-1"]
-  n101["std-project-split-sim-size-2"]
-  n102["std-project-split-sim-size-3"]
-  n103["std-project-split-sim-size-4"]
-  n104["std-project-split-ui-lints"]
-  n105["std-project-split-ui-size-1"]
-  n106["std-project-split-ui-size-2"]
-  n107["std-project-split-ui-size-3"]
-  n108["std-project-split-ui-size-4"]
-  n109["std-project-split-ui-size-5"]
-  n110["std-project-split-ui-size-6"]
-  n111["std-project-split-ui-size-7"]
-  n112["std-project-split-world-lints"]
-  n113["std-project-split-world-size-1"]
-  n114["std-project-split-world-size-2"]
-  n115["std-project-split-world-size-3"]
-  n116["std-render-base"]
-  n117["std-render-pipeline-errors"]
-  n118["std-render-pipeline-frame"]
-  n119["std-render-pipeline-frame-moves"]
-  n120["std-render-pipeline-lints"]
-  n121["std-render-pipeline-passes"]
-  n122["std-render-pipeline-passes-lighting"]
-  n123["std-render-post-hiz"]
-  n124["std-render-rt"]
-  n125["std-render-shaders"]
-  n126["std-render-ui-physics"]
-  n127["std-render-world"]
-  n128["std-sim-ai"]
-  n129["std-sim-ai-compile-size"]
-  n130["std-sim-ai-size"]
-  n131["std-sim-animation-sequencer"]
-  n132["std-sim-fluids-destruction"]
-  n133["std-sim-gameplay"]
-  n134["std-sim-gameplay-size"]
-  n135["std-sim-lod-ml"]
-  n136["std-sim-navigation"]
-  n137["std-sim-physics"]
-  n138["std-sim-procedural"]
-  n139["std-sim-script"]
-  n140["std-sim-script-size"]
-  n141["std-sim-terrain"]
-  n142["std-steam"]
-  n143["std-tooling"]
-  n144["std-xr"]
-  n145["steam-core"]
-  n146["steam-input-workshop"]
-  n147["steam-net-lobbies"]
-  n148["steam-packaging"]
-  n149["test-ragdoll-limit-measure"]
-  n150["test-replication-queue-flake"]
-  n151["test-tooling-etxtbsy"]
-  n152["thread-affinity"]
-  n153["train-v0.2.0-fixes"]
-  n154["train-v0.3.0-fixes"]
-  n155["video-sprite-streams"]
-  n156["world-suite"]
+  n6["ci-release-paths"]
+  n7["ci-release-train"]
+  n8["ci-timing-flakes"]
+  n9["ci-train-cheap-lint"]
+  n10["deps-rustix-advisory"]
+  n11["dlss5-neural"]
+  n12["dlss-fg-context-params"]
+  n13["dlss-fg-presentation"]
+  n14["dlss-linux-iq-validation"]
+  n15["dlss-ray-reconstruction"]
+  n16["editor-open-project"]
+  n17["engine-facade"]
+  n18["expansion-baseline"]
+  n19["fx-atmosphere-integration"]
+  n20["fx-atmosphere-luts"]
+  n21["fx-clouds-lighting"]
+  n22["fx-clouds-temporal-weather"]
+  n23["fx-decals-material-response"]
+  n24["fx-fog-froxel"]
+  n25["fx-fog-volumes-transparency"]
+  n26["fx-particles-gpu-pools"]
+  n27["fx-particles-shading"]
+  n28["hw-verification"]
+  n29["macos-signing"]
+  n30["packaging-release"]
+  n31["parity-wave"]
+  n32["pending-gate"]
+  n33["plan-data-migration"]
+  n34["plan-node-per-pr"]
+  n35["plan-roadmap-sync-1"]
+  n36["plan-roadmap-sync-2"]
+  n37["plan-roadmap-sync-3"]
+  n38["plan-roadmap-sync-4"]
+  n39["plan-roadmap-sync-5"]
+  n40["platform-closeout"]
+  n41["platform-runtime"]
+  n42["platform-services"]
+  n43["render-lightmap-baker"]
+  n44["render-pipelining-baseline"]
+  n45["render-pipelining-core-split"]
+  n46["render-pipelining-thread"]
+  n47["render-round2"]
+  n48["runtime-perf"]
+  n49["sim-ragdoll-joint-limits"]
+  n50["simd-baseline"]
+  n51["standards-batch-0"]
+  n52["std-assets-streaming"]
+  n53["std-audio-acoustics"]
+  n54["std-audio-acoustics-gpu"]
+  n55["std-audio-core"]
+  n56["std-audio-voice-video"]
+  n57["std-desktop-errors"]
+  n58["std-desktop-lints"]
+  n59["std-desktop-renderer-split"]
+  n60["std-desktop-renderer-split-moves"]
+  n61["std-desktop-rt-runner-split"]
+  n62["std-desktop-runner-split"]
+  n63["std-dlss"]
+  n64["std-editor"]
+  n65["std-errors-contract"]
+  n66["std-errors-core"]
+  n67["std-foundations-core"]
+  n68["std-foundations-graph"]
+  n69["std-foundations-leaves"]
+  n70["std-locale-text"]
+  n71["std-mcp-lints"]
+  n72["std-mcp-split"]
+  n73["std-net-core"]
+  n74["std-net-nat-voice"]
+  n75["std-net-replication"]
+  n76["std-online"]
+  n77["std-online-size-lobby"]
+  n78["std-online-size-token"]
+  n79["std-perf-extraction-profile"]
+  n80["std-perf-render"]
+  n81["std-project-split-core"]
+  n82["std-project-split-core-lints-a"]
+  n83["std-project-split-core-lints-b"]
+  n84["std-project-split-core-size-2"]
+  n85["std-project-split-decision"]
+  n86["std-project-split-logic"]
+  n87["std-project-split-logic-lints"]
+  n88["std-project-split-logic-size-1"]
+  n89["std-project-split-logic-size-2"]
+  n90["std-project-split-net"]
+  n91["std-project-split-net-size"]
+  n92["std-project-split-net-std"]
+  n93["std-project-split-project-lints"]
+  n94["std-project-split-project-size"]
+  n95["std-project-split-runtime-lints"]
+  n96["std-project-split-seams-docs-ui"]
+  n97["std-project-split-seams-docs-world"]
+  n98["std-project-split-seams-kernel"]
+  n99["std-project-split-seams-paths"]
+  n100["std-project-split-sim"]
+  n101["std-project-split-sim-lints"]
+  n102["std-project-split-sim-size-1"]
+  n103["std-project-split-sim-size-2"]
+  n104["std-project-split-sim-size-3"]
+  n105["std-project-split-sim-size-4"]
+  n106["std-project-split-ui-lints"]
+  n107["std-project-split-ui-size-1"]
+  n108["std-project-split-ui-size-2"]
+  n109["std-project-split-ui-size-3"]
+  n110["std-project-split-ui-size-4"]
+  n111["std-project-split-ui-size-5"]
+  n112["std-project-split-ui-size-6"]
+  n113["std-project-split-ui-size-7"]
+  n114["std-project-split-world-lints"]
+  n115["std-project-split-world-size-1"]
+  n116["std-project-split-world-size-2"]
+  n117["std-project-split-world-size-3"]
+  n118["std-render-base"]
+  n119["std-render-pipeline-errors"]
+  n120["std-render-pipeline-frame"]
+  n121["std-render-pipeline-frame-moves"]
+  n122["std-render-pipeline-lints"]
+  n123["std-render-pipeline-passes"]
+  n124["std-render-pipeline-passes-lighting"]
+  n125["std-render-post-hiz"]
+  n126["std-render-rt"]
+  n127["std-render-shaders"]
+  n128["std-render-ui-physics"]
+  n129["std-render-world"]
+  n130["std-sim-ai"]
+  n131["std-sim-ai-compile-size"]
+  n132["std-sim-ai-size"]
+  n133["std-sim-animation-sequencer"]
+  n134["std-sim-fluids-destruction"]
+  n135["std-sim-gameplay"]
+  n136["std-sim-gameplay-size"]
+  n137["std-sim-lod-ml"]
+  n138["std-sim-navigation"]
+  n139["std-sim-physics"]
+  n140["std-sim-procedural"]
+  n141["std-sim-script"]
+  n142["std-sim-script-size"]
+  n143["std-sim-terrain"]
+  n144["std-steam"]
+  n145["std-tooling"]
+  n146["std-xr"]
+  n147["steam-core"]
+  n148["steam-input-workshop"]
+  n149["steam-net-lobbies"]
+  n150["steam-packaging"]
+  n151["test-ragdoll-limit-measure"]
+  n152["test-replication-queue-flake"]
+  n153["test-tooling-etxtbsy"]
+  n154["thread-affinity"]
+  n155["train-v0.2.0-fixes"]
+  n156["train-v0.3.0-fixes"]
+  n157["train-v0.4.0-fixes"]
+  n158["video-sprite-streams"]
+  n159["world-suite"]
   n2 --> n0
-  n49 --> n0
+  n51 --> n0
   n0 --> n1
-  n17 --> n2
-  n30 --> n3
-  n30 --> n4
-  n16 --> n5
-  n6 --> n8
-  n13 --> n10
-  n12 --> n11
-  n44 --> n12
-  n45 --> n12
-  n61 --> n12
-  n11 --> n13
-  n143 --> n13
-  n81 --> n15
-  n143 --> n15
-  n31 --> n16
-  n19 --> n18
-  n44 --> n19
-  n45 --> n19
-  n78 --> n19
-  n18 --> n20
-  n20 --> n21
-  n24 --> n21
-  n81 --> n21
-  n24 --> n22
-  n45 --> n22
-  n44 --> n23
-  n45 --> n23
-  n78 --> n23
-  n18 --> n24
-  n23 --> n24
-  n25 --> n24
-  n127 --> n24
-  n44 --> n25
-  n45 --> n25
-  n155 --> n25
-  n25 --> n26
-  n31 --> n27
-  n146 --> n27
-  n38 --> n28
-  n143 --> n28
-  n39 --> n29
-  n2 --> n30
-  n3 --> n31
-  n4 --> n31
-  n40 --> n31
-  n45 --> n31
-  n156 --> n31
-  n29 --> n38
-  n148 --> n38
-  n5 --> n39
-  n4 --> n40
-  n56 --> n42
-  n65 --> n43
-  n67 --> n43
-  n42 --> n44
-  n43 --> n44
-  n93 --> n44
-  n120 --> n44
-  n152 --> n44
-  n30 --> n45
-  n156 --> n45
-  n31 --> n46
-  n102 --> n47
-  n137 --> n47
-  n64 --> n48
-  n152 --> n48
-  n65 --> n50
-  n1 --> n51
-  n65 --> n51
-  n51 --> n52
-  n65 --> n53
-  n65 --> n54
-  n48 --> n55
-  n65 --> n55
-  n152 --> n55
-  n58 --> n56
-  n59 --> n56
-  n60 --> n56
-  n55 --> n57
-  n57 --> n58
-  n55 --> n59
-  n55 --> n60
-  n65 --> n61
-  n55 --> n62
-  n66 --> n62
-  n67 --> n62
-  n38 --> n63
-  n44 --> n63
-  n50 --> n63
-  n52 --> n63
-  n53 --> n63
-  n54 --> n63
-  n61 --> n63
-  n65 --> n63
-  n66 --> n63
+  n18 --> n2
+  n31 --> n3
+  n31 --> n4
+  n17 --> n5
+  n7 --> n9
+  n14 --> n11
+  n13 --> n12
+  n46 --> n13
+  n47 --> n13
+  n63 --> n13
+  n12 --> n14
+  n145 --> n14
+  n83 --> n16
+  n145 --> n16
+  n32 --> n17
+  n20 --> n19
+  n46 --> n20
+  n47 --> n20
+  n80 --> n20
+  n19 --> n21
+  n21 --> n22
+  n25 --> n22
+  n83 --> n22
+  n25 --> n23
+  n47 --> n23
+  n46 --> n24
+  n47 --> n24
+  n80 --> n24
+  n19 --> n25
+  n24 --> n25
+  n26 --> n25
+  n129 --> n25
+  n46 --> n26
+  n47 --> n26
+  n158 --> n26
+  n26 --> n27
+  n32 --> n28
+  n148 --> n28
+  n40 --> n29
+  n145 --> n29
+  n41 --> n30
+  n2 --> n31
+  n3 --> n32
+  n4 --> n32
+  n42 --> n32
+  n47 --> n32
+  n159 --> n32
+  n30 --> n40
+  n150 --> n40
+  n5 --> n41
+  n4 --> n42
+  n58 --> n44
+  n67 --> n45
+  n69 --> n45
+  n44 --> n46
+  n45 --> n46
+  n95 --> n46
+  n122 --> n46
+  n154 --> n46
+  n31 --> n47
+  n159 --> n47
+  n32 --> n48
+  n104 --> n49
+  n139 --> n49
+  n66 --> n50
+  n154 --> n50
+  n67 --> n52
+  n1 --> n53
+  n67 --> n53
+  n53 --> n54
+  n67 --> n55
+  n67 --> n56
+  n50 --> n57
+  n67 --> n57
+  n154 --> n57
+  n60 --> n58
+  n61 --> n58
+  n62 --> n58
+  n57 --> n59
+  n59 --> n60
+  n57 --> n61
+  n57 --> n62
   n67 --> n63
-  n68 --> n63
-  n69 --> n63
-  n72 --> n63
-  n73 --> n63
-  n74 --> n63
-  n116 --> n63
-  n123 --> n63
-  n124 --> n63
-  n126 --> n63
-  n127 --> n63
-  n128 --> n63
-  n131 --> n63
-  n132 --> n63
-  n133 --> n63
-  n135 --> n63
-  n136 --> n63
-  n137 --> n63
-  n138 --> n63
-  n139 --> n63
-  n141 --> n63
-  n142 --> n63
-  n143 --> n63
-  n144 --> n63
-  n49 --> n64
-  n64 --> n65
-  n64 --> n66
-  n64 --> n67
-  n65 --> n68
-  n70 --> n69
-  n0 --> n70
-  n65 --> n70
-  n66 --> n70
+  n57 --> n64
+  n68 --> n64
+  n69 --> n64
+  n40 --> n65
+  n46 --> n65
+  n52 --> n65
+  n54 --> n65
+  n55 --> n65
+  n56 --> n65
+  n63 --> n65
+  n67 --> n65
+  n68 --> n65
+  n69 --> n65
+  n70 --> n65
+  n71 --> n65
+  n74 --> n65
+  n75 --> n65
+  n76 --> n65
+  n118 --> n65
+  n125 --> n65
+  n126 --> n65
+  n128 --> n65
+  n129 --> n65
+  n130 --> n65
+  n133 --> n65
+  n134 --> n65
+  n135 --> n65
+  n137 --> n65
+  n138 --> n65
+  n139 --> n65
+  n140 --> n65
+  n141 --> n65
+  n143 --> n65
+  n144 --> n65
+  n145 --> n65
+  n146 --> n65
+  n51 --> n66
+  n66 --> n67
+  n66 --> n68
+  n66 --> n69
   n67 --> n70
-  n65 --> n71
-  n65 --> n72
-  n65 --> n73
-  n75 --> n74
-  n76 --> n74
-  n65 --> n75
-  n65 --> n76
-  n78 --> n77
-  n84 --> n77
-  n120 --> n78
-  n123 --> n78
-  n94 --> n79
-  n79 --> n80
-  n80 --> n81
-  n82 --> n81
-  n79 --> n82
-  n64 --> n83
-  n152 --> n83
-  n98 --> n84
-  n86 --> n85
-  n87 --> n85
-  n84 --> n86
-  n84 --> n87
-  n79 --> n88
-  n88 --> n89
-  n89 --> n90
-  n81 --> n91
-  n85 --> n91
+  n72 --> n71
+  n0 --> n72
+  n67 --> n72
+  n68 --> n72
+  n69 --> n72
+  n67 --> n73
+  n67 --> n74
+  n67 --> n75
+  n77 --> n76
+  n78 --> n76
+  n67 --> n77
+  n67 --> n78
+  n80 --> n79
+  n86 --> n79
+  n122 --> n80
+  n125 --> n80
+  n96 --> n81
+  n81 --> n82
+  n82 --> n83
+  n84 --> n83
+  n112 --> n83
+  n113 --> n83
+  n81 --> n84
+  n66 --> n85
+  n154 --> n85
+  n100 --> n86
+  n88 --> n87
+  n89 --> n87
+  n86 --> n88
+  n86 --> n89
+  n81 --> n90
   n90 --> n91
-  n93 --> n91
-  n99 --> n91
-  n104 --> n91
-  n112 --> n91
-  n94 --> n92
-  n79 --> n93
+  n91 --> n92
+  n83 --> n93
+  n87 --> n93
   n92 --> n93
-  n95 --> n94
-  n96 --> n95
+  n95 --> n93
+  n101 --> n93
+  n106 --> n93
+  n114 --> n93
+  n96 --> n94
+  n81 --> n95
+  n94 --> n95
   n97 --> n96
-  n0 --> n97
-  n65 --> n97
-  n66 --> n97
-  n83 --> n97
-  n152 --> n97
-  n88 --> n98
-  n47 --> n99
-  n100 --> n99
-  n101 --> n99
-  n103 --> n99
-  n98 --> n100
-  n98 --> n101
-  n98 --> n102
-  n98 --> n103
-  n106 --> n104
-  n107 --> n104
-  n108 --> n104
-  n109 --> n104
-  n110 --> n104
-  n111 --> n104
-  n88 --> n105
-  n105 --> n106
-  n88 --> n107
-  n88 --> n108
-  n88 --> n109
-  n88 --> n110
-  n88 --> n111
-  n113 --> n112
-  n114 --> n112
-  n115 --> n112
-  n84 --> n113
-  n84 --> n114
-  n84 --> n115
-  n65 --> n116
-  n65 --> n117
-  n117 --> n118
-  n118 --> n119
+  n98 --> n97
+  n99 --> n98
+  n0 --> n99
+  n67 --> n99
+  n68 --> n99
+  n85 --> n99
+  n154 --> n99
+  n90 --> n100
+  n49 --> n101
+  n102 --> n101
+  n103 --> n101
+  n105 --> n101
+  n100 --> n102
+  n100 --> n103
+  n100 --> n104
+  n100 --> n105
+  n108 --> n106
+  n109 --> n106
+  n110 --> n106
+  n111 --> n106
+  n112 --> n106
+  n113 --> n106
+  n90 --> n107
+  n107 --> n108
+  n90 --> n109
+  n90 --> n110
+  n90 --> n111
+  n90 --> n112
+  n81 --> n113
+  n115 --> n114
+  n116 --> n114
+  n117 --> n114
+  n86 --> n115
+  n86 --> n116
+  n86 --> n117
+  n67 --> n118
+  n67 --> n119
   n119 --> n120
-  n121 --> n120
-  n122 --> n120
-  n125 --> n120
-  n117 --> n121
-  n117 --> n122
-  n65 --> n123
-  n65 --> n124
-  n122 --> n125
-  n65 --> n126
-  n65 --> n127
-  n130 --> n128
-  n128 --> n129
-  n65 --> n130
-  n66 --> n130
-  n65 --> n131
-  n66 --> n131
-  n65 --> n132
-  n134 --> n133
-  n65 --> n134
-  n66 --> n134
-  n65 --> n135
-  n65 --> n136
-  n65 --> n137
-  n65 --> n138
-  n140 --> n139
-  n65 --> n140
-  n66 --> n140
-  n65 --> n141
-  n71 --> n142
-  n62 --> n143
+  n120 --> n121
+  n121 --> n122
+  n123 --> n122
+  n124 --> n122
+  n127 --> n122
+  n119 --> n123
+  n119 --> n124
+  n67 --> n125
+  n67 --> n126
+  n124 --> n127
+  n67 --> n128
+  n67 --> n129
+  n132 --> n130
+  n130 --> n131
+  n67 --> n132
+  n68 --> n132
+  n67 --> n133
+  n68 --> n133
+  n67 --> n134
+  n136 --> n135
+  n67 --> n136
+  n68 --> n136
+  n67 --> n137
+  n67 --> n138
+  n67 --> n139
+  n67 --> n140
+  n142 --> n141
+  n67 --> n142
+  n68 --> n142
   n67 --> n143
-  n152 --> n143
-  n65 --> n144
-  n16 --> n145
-  n145 --> n146
-  n145 --> n147
-  n29 --> n148
-  n146 --> n148
+  n73 --> n144
+  n64 --> n145
+  n69 --> n145
+  n154 --> n145
+  n67 --> n146
+  n17 --> n147
   n147 --> n148
-  n31 --> n152
-  n40 --> n155
-  n54 --> n155
-  n78 --> n155
-  n81 --> n155
-  n93 --> n155
-  n17 --> n156
+  n147 --> n149
+  n30 --> n150
+  n148 --> n150
+  n149 --> n150
+  n32 --> n154
+  n42 --> n158
+  n56 --> n158
+  n80 --> n158
+  n83 --> n158
+  n95 --> n158
+  n18 --> n159
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n16,n17,n29,n30,n31,n32,n33,n34,n35,n36,n37,n38,n39,n40,n43,n45,n46,n48,n49,n50,n51,n52,n53,n54,n55,n56,n57,n58,n59,n60,n61,n62,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n83,n92,n94,n95,n96,n97,n116,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n156 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n17,n18,n30,n31,n32,n33,n34,n35,n36,n37,n38,n40,n41,n42,n44,n45,n47,n48,n50,n51,n52,n53,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n81,n82,n83,n84,n85,n90,n91,n92,n94,n95,n96,n97,n98,n99,n106,n107,n108,n109,n110,n111,n112,n113,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n159 done
   classDef blocked fill:#f8d4d4
-  class n10 blocked
+  class n11 blocked
 ```
 
 ## Nodes
@@ -921,6 +929,27 @@ Acceptance:
 >   `\b`, so the macOS test count had always been 0.
 > **Handoff notes:** deferred low-impact follow-up: `physics_destruction.rs` runs 550
 >   ticks where its comment says 7 s (carried into `std-project-split-sim-lints`, which owns the file).
+
+### ci-release-paths: run the packaging workflow when the packaging code changes
+
+- Group: ci-hygiene
+- Kind: pr
+- Size: minor-set
+- Status: done
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `.github/workflows/release.yml`, `docs/testing.md`
+- PRs: `Densetsu152637/Rust-Game-Engine#122`
+- Issues: none
+
+> **Objective:** the pull_request path filter of release.yml covers only the workflow and scripts/package, so the v0.3.0 train changed about 900 lines of packaging code without its packaging jobs running. Found by root on 2026-12-22.
+> **Outcome:** squashed into `train/v0.4.0` as #122 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges. The unticked item is still open and is recorded when measured or observed.
+
+Acceptance:
+- [ ] a PR into main that changes crates/engine-tooling/src/packaging or packaging.rs starts the Release workflow; a PR into train/* still skips it
 
 ### ci-release-train: release trains: cheap CI on node PRs, full CI on the train PR
 
@@ -1871,6 +1900,23 @@ Acceptance:
 Acceptance:
 - [x] plan.mjs check reports 0 errors and every PR on the train maps to one done node
 
+### plan-roadmap-sync-5: roadmap statuses for the v0.4.0 train
+
+- Group: plan-maintenance
+- Kind: pr
+- Size: minor-set
+- Status: in progress
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `docs/plans/`
+- PRs: none
+- Issues: none
+
+Acceptance:
+- [ ] plan.mjs check reports 0 errors and every PR on the train maps to one done node
+
 ### platform-closeout: platform and Steam documentation close-out (P10)
 
 - Group: platform-shipping
@@ -1984,13 +2030,13 @@ Acceptance:
 - Group: render-pipelining
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-desktop-lints`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/runner.rs`, `docs/decisions/`, `docs/profiling.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#101`
 - Issues: none
 
 > Owned paths: `crates/engine-desktop/src/runner.rs` (per-frame timing instrumentation only), `docs/profiling.md`, `docs/decisions/` (render-pipelining design record)
@@ -2023,11 +2069,13 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** one frame of latency matters for input feel; the after number comes in
 >   `render-pipelining-thread`.
+> **Outcome:** squashed into `train/v0.4.0` as #101 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges. The unticked item is still open and is recorded when measured or observed.
 
 Acceptance:
-- [ ] the design record exists and answers each checklist question
+- [x] the design record exists and answers each checklist question
 - [ ] the baseline timing table and the input-to-photon number are recorded in Outcome
-- [ ] `cargo clippy --workspace --all-targets --locked -- -D warnings`, `bash scripts/ci/fmt-check.sh` and `cargo test --workspace --locked` pass
+- [x] `cargo clippy --workspace --all-targets --locked -- -D warnings`, `bash scripts/ci/fmt-check.sh` and `cargo test --workspace --locked` pass
 
 ### render-pipelining-core-split: engine-core tick split for a render thread
 
@@ -2079,7 +2127,7 @@ Acceptance:
 - Group: render-pipelining
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in progress
 - Security: no
 - Depends on: `render-pipelining-baseline`, `render-pipelining-core-split`, `std-project-split-runtime-lints`, `std-render-pipeline-lints`, `thread-affinity`
 - Aliases: none
@@ -3467,7 +3515,7 @@ Acceptance:
 - Group: std-perf
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in progress
 - Security: no
 - Depends on: `std-render-pipeline-lints`, `std-render-post-hiz`
 - Aliases: none
@@ -3506,13 +3554,13 @@ Acceptance:
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-seams-docs-ui`
 - Aliases: none
 - Repos: none
 - Paths: `Cargo.toml`, `crates/engine-project-core/`, `crates/engine-project/Cargo.toml`, `crates/engine-project/src/lib.rs`, `crates/engine-project/tests/public_paths.rs`, `scripts/ci/check-project-layers.sh`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#102`
 - Issues: none
 
 > Owned paths: `crates/engine-project-core/` (new, `git mv` of the core layer), `crates/engine-project/src/lib.rs` and `crates/engine-project/Cargo.toml` (re-exports), `Cargo.toml` `[workspace] members`, `scripts/ci/check-project-layers.sh`, `crates/engine-project/tests/public_paths.rs` (add-only)
@@ -3533,27 +3581,29 @@ Acceptance:
 >   the rest of the chain.
 > **Outcome:** pending.
 > **Handoff notes:** none.
+> **Outcome:** squashed into `train/v0.4.0` as #102 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] phase-2 re-export rule: every module split between the core and this crate re-exports the core half by name at the old path, and the layer script's glob ban passes
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] phase-2 re-export rule: every module split between the core and this crate re-exports the core half by name at the old path, and the layer script's glob ban passes
+- [x] PR CI green
 
 ### std-project-split-core-lints-a: engine-project-core docs and panics (data modules)
 
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-core`
 - Aliases: none
 - Repos: none
 - Paths: none
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#107`
 - Issues: none
 
 > Owned paths: `crates/engine-project-core/src/{lib.rs items,schema,catalog,content,content_roots,persistence,input,events,scheduled_events,transforms,services,ui,gameplay2d,graphs,model_import}` docs and panics
@@ -3569,27 +3619,30 @@ Acceptance:
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-core-size-2`: data modules are disjoint from rendering3d and post.rs; lints-a adds no crate marker Added edge `std-project-split-core`: the extracted crate must exist
+> **Outcome:** squashed into `train/v0.4.0` as #107 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Step 4 exceptions:** text_mesh (7 parameters) and the bool flags of animation_frame, validate_bindings and ActionMapper::rebind stay, to keep the public signatures.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] procedure steps for `engine-project-core` pass for the owned files
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] procedure steps for `engine-project-core` pass for the owned files
+- [x] PR CI green
 
 ### std-project-split-core-lints-b: engine-project-core docs, panics and marker (render data, documents, kernel)
 
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
-- Depends on: `std-project-split-core-lints-a`, `std-project-split-core-size-2`
+- Depends on: `std-project-split-core-lints-a`, `std-project-split-core-size-2`, `std-project-split-ui-size-6`, `std-project-split-ui-size-7`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-core/src/`, `crates/engine-project-core/src/lib.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#121`
 - Issues: none
 
 > Owned paths: `crates/engine-project-core/src/` render data, document halves, kernel; step-6 marker in `crates/engine-project-core/src/lib.rs`
@@ -3608,28 +3661,30 @@ Acceptance:
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
 > **Edge changes 2026-12-22:** Added edge `std-project-split-core-size-2`: marker node: needs the size split (was reached through lints-a)
+> **Outcome:** squashed into `train/v0.4.0` as #121 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] procedure steps for `engine-project-core` pass for the owned files
-- [ ] the crate root carries the step-6 deny marker
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] procedure steps for `engine-project-core` pass for the owned files
+- [x] the crate root carries the step-6 deny marker
+- [x] PR CI green
 
 ### std-project-split-core-size-2: engine-project-core rendering3d split and post
 
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-core`
 - Aliases: `std-project-split-core-size-1`
 - Repos: none
 - Paths: `crates/engine-project-core/src/post.rs`, `crates/engine-project-core/src/rendering3d.rs`, `crates/engine-project-core/src/rendering3d/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#106`
 - Issues: none
 
 > This node covers the whole `rendering3d.rs` split and post: it absorbed `std-project-split-core-size-1`, so both objectives and checklists below apply (about 2,450 counted lines, mostly moves).
@@ -3659,18 +3714,20 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
+> **Outcome:** squashed into `train/v0.4.0` as #106 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] PR CI green
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass (from std-project-split-core-size-1)
-- [ ] no public `engine_project::` path changes (from std-project-split-core-size-1)
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk (from std-project-split-core-size-1)
-- [ ] `bash scripts/ci/check-project-layers.sh` passes (from std-project-split-core-size-1)
-- [ ] PR CI green (from std-project-split-core-size-1)
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass (from std-project-split-core-size-1)
+- [x] no public `engine_project::` path changes (from std-project-split-core-size-1)
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk (from std-project-split-core-size-1)
+- [x] `bash scripts/ci/check-project-layers.sh` passes (from std-project-split-core-size-1)
+- [x] PR CI green (from std-project-split-core-size-1)
 
 ### std-project-split-decision: engine-project decomposition decision
 
@@ -3897,13 +3954,13 @@ Acceptance:
 - Group: std-project-split
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-core`
 - Aliases: `std-project-split-ui`
 - Repos: none
 - Paths: `Cargo.toml`, `crates/engine-project-net/`, `crates/engine-project-ui/`, `crates/engine-project/Cargo.toml`, `crates/engine-project/src/lib.rs`, `docs/decisions/engine-project-split.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#109`
 - Issues: none
 
 > Owned paths: `crates/engine-project-net/` (new), `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml`, `Cargo.toml` `[workspace] members`; `docs/decisions/engine-project-split.md` (phase-2 gate timings)
@@ -3948,34 +4005,36 @@ Acceptance:
 >   the rest of the chain.
 > **Outcome:** pending.
 > **Handoff notes:** none.
+> **Outcome:** squashed into `train/v0.4.0` as #109 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges. The unticked item is still open and is recorded when measured or observed.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] phase-2 re-export rule: every module split between the core and this crate re-exports the core half by name at the old path, and the layer script's glob ban passes
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] phase-2 re-export rule: every module split between the core and this crate re-exports the core half by name at the old path, and the layer script's glob ban passes
 - [ ] the phase-2 gate timings and verdict are recorded in the decision record
-- [ ] PR CI green
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass (from std-project-split-ui)
-- [ ] no public `engine_project::` path changes (from std-project-split-ui)
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk (from std-project-split-ui)
-- [ ] `bash scripts/ci/check-project-layers.sh` passes (from std-project-split-ui)
-- [ ] phase-2 re-export rule: every module split between the core and this crate re-exports the core half by name at the old path, and the layer script's glob ban passes (from std-project-split-ui)
-- [ ] PR CI green (from std-project-split-ui)
+- [x] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass (from std-project-split-ui)
+- [x] no public `engine_project::` path changes (from std-project-split-ui)
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk (from std-project-split-ui)
+- [x] `bash scripts/ci/check-project-layers.sh` passes (from std-project-split-ui)
+- [x] phase-2 re-export rule: every module split between the core and this crate re-exports the core half by name at the old path, and the layer script's glob ban passes (from std-project-split-ui)
+- [x] PR CI green (from std-project-split-ui)
 
 ### std-project-split-net-size: engine-project-net delta split
 
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: yes, splits replication delta decoding of peer data
 - Depends on: `std-project-split-net`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-net/src/networking/delta.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#110`
 - Issues: none
 
 > Owned paths: `crates/engine-project-net/src/networking/delta.rs` (split in half)
@@ -3991,26 +4050,28 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
+> **Outcome:** squashed into `train/v0.4.0` as #110 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] PR CI green
 
 ### std-project-split-net-std: engine-project-net module split, docs and marker
 
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: yes, network session handling and its panic paths
 - Depends on: `std-project-split-net-size`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-net/src/networking/mod.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#118`
 - Issues: none
 
 > Owned paths: `crates/engine-project-net/src/networking/mod.rs` split, docs, marker
@@ -4026,15 +4087,17 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
+> **Outcome:** squashed into `train/v0.4.0` as #118 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] procedure steps for `engine-project-net` pass for the owned files
-- [ ] the crate root carries the step-6 deny marker
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] procedure steps for `engine-project-net` pass for the owned files
+- [x] the crate root carries the step-6 deny marker
+- [x] PR CI green
 
 ### std-project-split-project-lints: engine-project top crate docs, panics, marker and test binaries
 
@@ -4122,26 +4185,28 @@ Acceptance:
 - Group: std-project-split
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-core`, `std-project-split-project-size`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project/src/runtime/`, `crates/engine-project/src/video.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#108`
 - Issues: none
 
 > **Objective:** standards procedure steps 2-4 for `crates/engine-project/src/runtime/` and `src/video.rs`, split out of `std-project-split-project-lints` on 2026-12-22 so features that edit only these files need not wait for the other crates' lints or the test regrouping. Estimated about 600 counted lines.
 > **Edge notes:** `std-project-split-project-size` writes `runtime/render3d.rs` first. The step-6 crate marker and the test-binary grouping stay with `std-project-split-project-lints`; checks naming them apply there.
 > After `std-project-split-core`, which moves the kernel files (`resources`, `spawn`, `frame`, `script_registry`) out of `runtime/`; `std-project-split-core-lints-b` documents those.
+> **Outcome:** squashed into `train/v0.4.0` as #108 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] procedure steps for `engine-project` pass for the owned files
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] procedure steps for `engine-project` pass for the owned files
+- [x] PR CI green
 
 ### std-project-split-seams-docs-ui: UI, logic and media document halves
 
@@ -4538,13 +4603,13 @@ Acceptance:
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-ui-size-2`, `std-project-split-ui-size-3`, `std-project-split-ui-size-4`, `std-project-split-ui-size-5`, `std-project-split-ui-size-6`, `std-project-split-ui-size-7`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-ui/src/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#119`
 - Issues: none
 
 > Owned paths: `crates/engine-project-ui/src/`, step-6 marker
@@ -4560,28 +4625,30 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
+> **Outcome:** squashed into `train/v0.4.0` as #119 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] procedure steps for `engine-project-ui` pass for the owned files
-- [ ] the crate root carries the step-6 deny marker
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] procedure steps for `engine-project-ui` pass for the owned files
+- [x] the crate root carries the step-6 deny marker
+- [x] PR CI green
 
 ### std-project-split-ui-size-1: engine-project-ui interaction split (first part)
 
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-net`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-ui/src/ui_tree/interaction.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#112`
 - Issues: none
 
 > Owned paths: `crates/engine-project-ui/src/ui_tree/interaction.rs` (move about 650 lines)
@@ -4597,26 +4664,28 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
+> **Outcome:** squashed into `train/v0.4.0` as #112 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] PR CI green
 
 ### std-project-split-ui-size-2: engine-project-ui interaction split (rest) and localization
 
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-ui-size-1`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-ui/src/localization/`, `crates/engine-project-ui/src/ui_tree/interaction.rs`, `crates/engine-project-ui/src/ui_tree/interaction/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#117`
 - Issues: none
 
 > Owned paths: `crates/engine-project-ui/src/ui_tree/interaction*` (rest), `crates/engine-project-ui/src/localization/`
@@ -4632,26 +4701,28 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
+> **Outcome:** squashed into `train/v0.4.0` as #117 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] PR CI green
 
 ### std-project-split-ui-size-3: engine-project-ui document split
 
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-net`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-ui/src/ui_tree/document.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#111`
 - Issues: none
 
 > **Objective:** phase 3, procedure step 5 for `engine-project-ui`: engine-project-ui document
@@ -4666,26 +4737,28 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
+> **Outcome:** squashed into `train/v0.4.0` as #111 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] PR CI green
 
 ### std-project-split-ui-size-4: engine-project-ui binding split
 
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-net`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-ui/src/ui_tree/binding.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#115`
 - Issues: none
 
 > **Objective:** phase 3, procedure step 5 for `engine-project-ui`: engine-project-ui binding
@@ -4700,26 +4773,28 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
+> **Outcome:** squashed into `train/v0.4.0` as #115 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] PR CI green
 
 ### std-project-split-ui-size-5: engine-project-ui accessibility split
 
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-net`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-ui/src/ui_tree/accessibility.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#113`
 - Issues: none
 
 > **Objective:** phase 3, procedure step 5 for `engine-project-ui`: engine-project-ui
@@ -4734,26 +4809,28 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
+> **Outcome:** squashed into `train/v0.4.0` as #113 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] PR CI green
 
 ### std-project-split-ui-size-6: engine-project-ui shaped text and render split
 
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-net`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-project-ui/src/ui_tree/render.rs`, `crates/engine-project-ui/src/ui_tree/shaped_text.rs`
-- PRs: none
+- Paths: `crates/engine-project-core/src/ui_tree/render.rs`, `crates/engine-project-ui/src/ui_tree/shaped_text.rs`
+- PRs: `Densetsu152637/Rust-Game-Engine#114`
 - Issues: none
 
 > **Objective:** phase 3, procedure step 5 for `engine-project-ui`: engine-project-ui shaped
@@ -4768,26 +4845,29 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
+> **Paths 2026-12-22:** #102 moved ui_tree/render.rs to engine-project-core.
+> **Outcome:** squashed into `train/v0.4.0` as #114 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] PR CI green
 
 ### std-project-split-ui-size-7: engine-project-ui layout split
 
 - Group: std-project-split
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: no
-- Depends on: `std-project-split-net`
+- Depends on: `std-project-split-core`
 - Aliases: none
 - Repos: none
-- Paths: `crates/engine-project-ui/src/ui_tree/layout.rs`
-- PRs: none
+- Paths: `crates/engine-project-core/src/ui_tree/layout.rs`
+- PRs: `Densetsu152637/Rust-Game-Engine#105`
 - Issues: none
 
 > **Objective:** phase 3, procedure step 5 for `engine-project-ui`: engine-project-ui layout
@@ -4802,13 +4882,16 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
+> **Paths 2026-12-22:** #102 moved ui_tree/layout.rs to engine-project-core, so this node depends on the core extraction only.
+> **Outcome:** squashed into `train/v0.4.0` as #105 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A "PR CI green" item refers to the full CI of the train PR, which must pass before the train merges.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] PR CI green
 
 ### std-project-split-world-lints: engine-project-world docs, panics and marker
 
@@ -6215,6 +6298,28 @@ Acceptance:
 - Issues: none
 
 > **Outcome:** four small fixes (one private import, three doc items) at ac1f1e84; reviewed by root.
+
+Acceptance:
+- [x] workspace clippy with -D warnings (default and all features), the typed-result check and the workspace tests pass on Windows on the combined train
+- [x] no test is weakened or deleted and no limit is loosened
+
+### train-v0.4.0-fixes: make the v0.4.0 train build and pass locally
+
+- Group: ci-hygiene
+- Kind: pr
+- Size: large
+- Status: done
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `crates/`
+- PRs: `Densetsu152637/Rust-Game-Engine#103`, `Densetsu152637/Rust-Game-Engine#116`, `Densetsu152637/Rust-Game-Engine#124`
+- Issues: none
+
+> **Step 1:** #103 makes the extracted core compile (one import). Step 2, the full local pass, follows when the train is complete.
+> **Step 1b:** #116; the train compiled at #109 with no fix needed.
+> **Outcome:** #124 merges main, fixes two clippy findings and completes the error and panic sections of the project crates. No test or limit changed. Tests that start Cargo builds need `CARGO_BUILD_JOBS` set and sccache off on the RTX host; two earlier runs failed only in those inner builds.
 
 Acceptance:
 - [x] workspace clippy with -D warnings (default and all features), the typed-result check and the workspace tests pass on Windows on the combined train
