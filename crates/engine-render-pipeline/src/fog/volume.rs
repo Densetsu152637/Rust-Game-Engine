@@ -197,7 +197,7 @@ pub fn mean_albedo(frame: &FogFrame, volumes: &[FogVolume], ray: &FogRay) -> [f6
         )
     };
     let own = DVec3::from(s.albedo.map(f64::from));
-    let (mut sum, mut weights, mut before) = (DVec3::ZERO, 0.0, 0.0);
+    let (mut sum, mut weights, mut before) = (DVec3::ZERO, 0.0, 0.0_f64);
     for pair in borders.windows(2) {
         let (start, end) = (pair[0], pair[1]);
         let mut tau = air(start, end);
