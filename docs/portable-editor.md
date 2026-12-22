@@ -106,10 +106,15 @@ another thread:
 
 When another program holds the lightmaps, the window says so and offers **Read project again**. The
 warning stays until the project was read that way, a bake here has ended, or a check found the
-lightmaps up to date. Checks and cancelled bakes until then also read the project again.
+lightmaps up to date. Checks and cancelled bakes until then also read the project again. If you have
+edited the scene meanwhile, take the changes back with **Undo** or **Redo** first: saving them would
+undo the other bake.
 
-Otherwise a bake by another program is not noticed. Choose **Read project again** if the window offers it, or close
-the editor and open the project again, before you save.
+Every check also compares the open scene and the list of assets with the files. If another program has
+changed them, the project is read again as after a bake, and the state is checked once more. With unsaved
+changes or during play the scene stays as it is, and the window says "Changed by another program" until
+you have read the project again. Nothing is compared before a save, between checks or while the window is
+closed: after a bake by another program, open the window or choose **Check again** before you edit.
 
 The 3D view draws a scene with lightmaps with the exposure, ambient light and `indirect` asset of its own
 active camera, because the maps belong to them. It has no default light then. As after every edit, the

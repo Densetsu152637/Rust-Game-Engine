@@ -405,6 +405,7 @@ impl EditorController {
             let revision = document.revision().to_owned();
             document.save(&revision).map(|_| ()).map_err(Into::into)
         });
+        self.lightmaps.scene_saved();
         self.finish("Scene saved", result)
     }
 

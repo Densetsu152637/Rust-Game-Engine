@@ -104,6 +104,8 @@ fn display(controller: &EditorController) -> Display {
     if let Some(failure) = controller.lightmap_failure() {
         let headline = if failure.is_busy() {
             "In use by another program"
+        } else if failure.is_changed() {
+            "Changed by another program"
         } else {
             "Failed"
         };
@@ -373,9 +375,9 @@ impl PortableEditor {
             }
             let outdated = self.controller.is_document_outdated();
             let failure = self.controller.lightmap_failure();
-            let busy = failure.is_some_and(crate::LightmapFailure::is_busy);
+            let elsewhere = failure.is_some_and(crate::LightmapFailure::is_from_another_program);
             if activity == Activity::Idle
-                && (outdated || busy)
+                && (outdated || elsewhere)
                 && ui.button("Read project again").clicked()
             {
                 let result = self.controller.read_project_again();

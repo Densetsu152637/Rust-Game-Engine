@@ -105,9 +105,18 @@ impl Rig {
         frame(&mut self.app, &self.ctx, events, close)
     }
 
-    /// A new window needs some frames before it is drawn where it can be clicked.
+    /// A new window needs some frames before it is drawn where it can be clicked. A task that the
+    /// host has ended also needs the thread that reads the project.
     fn settle(&mut self) {
         for _ in 0..4 {
+            self.frame(vec![], false);
+        }
+        let start = std::time::Instant::now();
+        while self.app.controller.lightmap_activity() != Activity::Idle
+            && !matches!(self.calls.borrow().status, LightmapStatus::Running(_))
+        {
+            assert!(start.elapsed().as_secs() < 30, "the task must end");
+            std::thread::sleep(std::time::Duration::from_millis(2));
             self.frame(vec![], false);
         }
     }
@@ -362,6 +371,29 @@ fn a_lock_held_by_another_program_is_named_and_the_project_can_be_read_again() {
     rig.click("Read project again");
     rig.wait();
     rig.settle();
+    assert_eq!(rig.app.selected().unwrap().name, "Baked elsewhere");
+    assert_eq!(rig.headline(), "Up to date");
+}
+
+#[test]
+fn a_change_by_another_program_is_not_called_up_to_date() {
+    let mut rig = Rig::new(true, running(Phase::Reading, 0));
+    let mut entity = rig.app.selected().unwrap();
+    entity.name = "Renamed".into();
+    rig.app.apply_entity(entity);
+    let baked = MARKED.replace("\"Object\"", "\"Baked elsewhere\"");
+    std::fs::write(rig.dir.path().join("scene.json"), baked).unwrap();
+    rig.answer(found(State::Fresh));
+    rig.settle();
+    assert_eq!(rig.headline(), "Changed by another program");
+    rig.click("Read project again");
+    assert!(rig.shows(
+        "A bake cannot start: take back your changes with Undo or Redo first: saving them would \
+         undo what another program wrote."
+    ));
+
+    rig.app.controller.undo().unwrap();
+    rig.click("Read project again");
     assert_eq!(rig.app.selected().unwrap().name, "Baked elsewhere");
     assert_eq!(rig.headline(), "Up to date");
 }

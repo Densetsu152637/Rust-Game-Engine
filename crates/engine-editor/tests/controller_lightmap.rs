@@ -141,7 +141,8 @@ fn settle(controller: &mut EditorController) -> bool {
     let mut read = false;
     loop {
         read |= controller.poll_lightmaps();
-        if !controller.is_lightmap_busy() {
+        // A check compares the scene with its file on another thread, which does not count as busy.
+        if controller.lightmap_activity() == LightmapActivity::Idle {
             return read;
         }
         assert!(start.elapsed().as_secs() < 30, "the task must end");
@@ -395,6 +396,116 @@ fn a_check_does_not_replace_an_edited_scene_and_keeps_the_warning() {
     assert!(warns_of_another_program(&controller));
 }
 
+/// Asks for what the refusal says, and then takes over the bake of the other program.
+fn assert_undo_and_reading_keep_the_binding(controller: &mut EditorController, project: &Path) {
+    assert!(is_lightmap_error(controller.read_project_again()));
+    for advice in [controller.status(), controller.lightmap_refusal().unwrap()] {
+        assert!(advice.contains("Undo"), "{advice}");
+        assert!(!advice.contains("save the scene"), "{advice}");
+    }
+    controller.undo().unwrap();
+    controller.read_project_again().unwrap();
+    assert!(settle(controller));
+    assert!(controller.lightmap_failure().is_none());
+    assert_a_save_keeps_the_binding(controller, project);
+}
+
+#[test]
+fn unsaved_edits_after_a_busy_failure_are_to_be_taken_back_and_not_saved() {
+    let project = project();
+    let (mut controller, _baker) = open_while_another_program_bakes(project.path());
+    move_lamp(&mut controller, 1.0).unwrap();
+    bake_elsewhere(project.path());
+    assert_undo_and_reading_keep_the_binding(&mut controller, project.path());
+}
+
+#[test]
+fn a_check_takes_over_a_bake_that_was_never_seen_running() {
+    // Stale: the other program baked with another quality.
+    for state in [LightmapState::Fresh, LightmapState::Stale] {
+        let project = project();
+        let (mut controller, baker) = open(project.path());
+        bake_elsewhere(project.path());
+        controller.check_lightmaps().unwrap();
+        baker.borrow_mut().status = finished(Some(state), false);
+        assert!(settle(&mut controller));
+        let notice = controller.lightmap_notice().unwrap();
+        assert!(notice.contains("Another program"), "{notice}");
+        assert!(notice.contains("undo history was cleared"), "{notice}");
+        assert!(!controller.is_document_outdated());
+
+        // The report can be older than the file, so the state is checked once more.
+        assert_eq!(controller.lightmap_state(), None);
+        assert!(controller.needs_lightmap_check());
+        controller.check_lightmaps().unwrap();
+        assert!(!settle(&mut controller), "nothing changed since");
+        assert_eq!(controller.lightmap_state(), Some(state));
+        assert!(!controller.needs_lightmap_check());
+        assert_a_save_keeps_the_binding(&mut controller, project.path());
+    }
+}
+
+#[test]
+fn a_check_warns_when_the_edited_scene_is_older_than_its_file() {
+    let project = project();
+    let (mut controller, baker) = open(project.path());
+    controller.check_lightmaps().unwrap();
+    move_lamp(&mut controller, 1.0).unwrap();
+    bake_elsewhere(project.path());
+    baker.borrow_mut().status = finished(Some(LightmapState::Fresh), false);
+    assert!(!settle(&mut controller));
+    assert!(controller.is_dirty(), "the edit is still there");
+    assert!(controller.lightmap_failure().unwrap().is_changed());
+    assert_undo_and_reading_keep_the_binding(&mut controller, project.path());
+}
+
+#[test]
+fn a_check_does_not_replace_the_scene_of_a_running_game() {
+    let project = project();
+    let (mut controller, baker) = open(project.path());
+    controller.check_lightmaps().unwrap();
+    controller.play().unwrap();
+    bake_elsewhere(project.path());
+    baker.borrow_mut().status = finished(Some(LightmapState::Fresh), false);
+    assert!(!settle(&mut controller));
+    assert!(controller.lightmap_failure().unwrap().is_changed());
+    assert_eq!(controller.lightmap_state(), None);
+
+    controller.stop().unwrap();
+    controller.check_lightmaps().unwrap();
+    assert!(settle(&mut controller));
+    assert!(controller.lightmap_failure().is_none());
+    assert_a_save_keeps_the_binding(&mut controller, project.path());
+}
+
+#[test]
+fn a_save_during_a_check_is_not_taken_for_another_program() {
+    let project = project();
+    let (mut controller, baker) = open(project.path());
+    controller.check_lightmaps().unwrap();
+    move_lamp(&mut controller, 1.0).unwrap();
+    controller.save().unwrap();
+    baker.borrow_mut().status = finished(Some(LightmapState::Stale), false);
+    assert!(!settle(&mut controller));
+    assert!(controller.lightmap_failure().is_none());
+    assert_eq!(controller.lightmap_state(), None);
+    assert!(controller.needs_lightmap_check());
+    controller.undo().unwrap();
+}
+
+#[test]
+fn a_check_protects_a_project_that_cannot_be_read() {
+    let project = project();
+    let (mut controller, baker) = open(project.path());
+    controller.check_lightmaps().unwrap();
+    fs::write(project.path().join("scene.json"), "damaged").unwrap();
+    baker.borrow_mut().status = finished(Some(LightmapState::Fresh), false);
+    assert!(!settle(&mut controller));
+    assert!(controller.is_document_outdated());
+    assert_eq!(controller.lightmap_state(), None);
+    assert!(is_lightmap_error(controller.save()));
+}
+
 #[test]
 fn a_cancelled_bake_reads_what_another_program_wrote_and_keeps_the_warning() {
     let project = project();
@@ -478,7 +589,7 @@ fn the_state_belongs_to_one_scene_and_quality() {
     // A check does not write, so it does not stop the author.
     move_lamp(&mut controller, 1.0).unwrap();
     baker.borrow_mut().status = finished(Some(LightmapState::Fresh), false);
-    assert!(!controller.poll_lightmaps());
+    assert!(!settle(&mut controller));
     assert_eq!(controller.lightmap_state(), None, "for the former scene");
     controller.undo().unwrap();
     assert_eq!(controller.lightmap_state(), Some(LightmapState::Fresh));

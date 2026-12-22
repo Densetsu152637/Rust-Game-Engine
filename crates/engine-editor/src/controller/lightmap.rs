@@ -7,9 +7,9 @@
 use super::EditorController;
 use crate::EditorError;
 use engine_core::Result;
-use engine_project::SceneDocument;
 use std::path::PathBuf;
-use std::thread::{self, JoinHandle};
+
+mod reading;
 
 /// How long a bake takes and how good it looks. The quality is part of the state of a bake: a scene
 /// baked with one is [`LightmapState::Stale`] for the other.
@@ -103,7 +103,8 @@ pub struct LightmapReport {
 /// Why a task failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LightmapFailure {
-    /// A stable code. [`LightmapFailure::BUSY`] has a display of its own.
+    /// A stable code. [`LightmapFailure::BUSY`] and [`LightmapFailure::CHANGED`] have a display of
+    /// their own.
     pub code: String,
     /// What went wrong and what to do about it, in plain words.
     pub message: String,
@@ -113,10 +114,26 @@ impl LightmapFailure {
     /// The code for a project whose lightmaps another program is baking or clearing.
     pub const BUSY: &'static str = "lightmap.busy";
 
+    /// The code for a project that another program changed after it was opened, while unsaved edits
+    /// or a running game keep the editor from reading it again.
+    pub const CHANGED: &'static str = "lightmap.changed";
+
     /// Whether another program holds the lightmaps of the project.
     #[must_use]
     pub fn is_busy(&self) -> bool {
         self.code == Self::BUSY
+    }
+
+    /// Whether another program changed the project after it was opened.
+    #[must_use]
+    pub fn is_changed(&self) -> bool {
+        self.code == Self::CHANGED
+    }
+
+    /// Whether a save of the open scene can undo what another program wrote.
+    #[must_use]
+    pub fn is_from_another_program(&self) -> bool {
+        self.is_busy() || self.is_changed()
     }
 }
 
@@ -161,6 +178,9 @@ const BUSY: &str = "the lightmaps of this scene are being written: wait until th
     cancel the bake";
 const OUTDATED: &str = "the project on disk is newer than the open scene: read the project again \
     in the Lightmaps window first";
+/// In place of the advice to save, which would destroy the work of the other program.
+const TAKE_BACK: &str = "take back your changes with Undo or Redo first: saving them would undo what \
+    another program wrote";
 
 /// The saved scene and the quality that a state belongs to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -181,12 +201,21 @@ pub(super) struct Lightmaps {
     notes: Vec<String>,
     /// How the last bake or clear ended.
     notice: Option<String>,
-    reader: Option<JoinHandle<engine_project::Result<SceneDocument>>>,
+    reader: Option<reading::Reader>,
+    /// What the host found, while a check compares the open scene with the file.
+    found: LightmapReport,
     /// The files of the project may have changed since the document was read.
     outdated: bool,
 }
 
 impl Lightmaps {
+    /// Drops the result of a running check: the scene file is another one now.
+    pub(super) fn scene_saved(&mut self) {
+        if self.activity == LightmapActivity::Checking {
+            self.checked = None;
+        }
+    }
+
     /// Drops everything known about the former project. A running check goes on, and its result is
     /// ignored.
     pub(super) fn forget(&mut self) {
@@ -221,10 +250,12 @@ impl Lightmaps {
         Ok(())
     }
 
-    /// Whether another program held the lightmaps and may still write them, or may have done so
-    /// after the document was read. A task that did not get the lock itself does not end this.
+    /// Whether another program held the lightmaps and may still write them, or has changed the
+    /// project after the document was read. A task that did not get the lock itself does not end this.
     fn in_use_elsewhere(&self) -> bool {
-        self.failure.as_ref().is_some_and(LightmapFailure::is_busy)
+        self.failure
+            .as_ref()
+            .is_some_and(LightmapFailure::is_from_another_program)
     }
 
     fn fail(&mut self, failure: LightmapFailure) {
@@ -264,7 +295,8 @@ impl EditorController {
     }
 
     /// Why the last task failed. [`LightmapFailure::BUSY`] stays through later checks and cancelled
-    /// bakes until the open scene is known to have what the other program wrote.
+    /// bakes until the open scene is known to have what the other program wrote, and
+    /// [`LightmapFailure::CHANGED`] until the project was read again.
     #[must_use]
     pub fn lightmap_failure(&self) -> Option<&LightmapFailure> {
         self.lightmaps.failure.as_ref()
@@ -313,6 +345,8 @@ impl EditorController {
             Some(OUTDATED)
         } else if self.playing {
             Some("stop the game first: a bake changes files that the game reads")
+        } else if self.is_dirty() && self.lightmaps.in_use_elsewhere() {
+            Some(TAKE_BACK)
         } else if self.is_dirty() {
             Some("save the scene first: a bake reads the scene from disk")
         } else if self.lightmaps.activity == LightmapActivity::Checking {
@@ -338,7 +372,9 @@ impl EditorController {
     }
 
     /// Starts to find the state of the lightmaps; [`poll_lightmaps`](Self::poll_lightmaps)
-    /// receives it.
+    /// receives it. When another program has changed the project meanwhile, the project is read again;
+    /// with unsaved edits or during play it stays, and the check ends with
+    /// [`LightmapFailure::CHANGED`].
     ///
     /// # Errors
     ///
@@ -422,7 +458,12 @@ impl EditorController {
                 return Err(EditorError::Lightmap("stop the game first").into());
             }
             if self.is_dirty() {
-                return Err(EditorError::Lightmap("save the scene first").into());
+                let reason = if self.lightmaps.in_use_elsewhere() {
+                    TAKE_BACK
+                } else {
+                    "save the scene first"
+                };
+                return Err(EditorError::Lightmap(reason).into());
             }
             if self.lightmaps.activity == LightmapActivity::Checking {
                 return Err(EditorError::Lightmap(
@@ -449,6 +490,7 @@ impl EditorController {
         match self.lightmaps.activity {
             LightmapActivity::Idle => false,
             LightmapActivity::Reading => self.poll_reader(),
+            LightmapActivity::Checking if self.lightmaps.reader.is_some() => self.poll_comparison(),
             _ => {
                 self.poll_lightmap_host();
                 false
@@ -562,26 +604,28 @@ impl EditorController {
     }
 
     fn check_finished(&mut self, report: LightmapReport) {
-        // Another project was opened during the check when no key is left.
+        // Another project was opened, or the scene saved, during the check when no key is left.
         if self.lightmaps.checked.is_none() {
             return;
         }
-        let in_use = self.lightmaps.in_use_elsewhere();
+        if !self.lightmaps.in_use_elsewhere() {
+            // The state is that of the files, which says nothing about the open document.
+            self.start_comparing(report);
+            return;
+        }
         // The document cannot be replaced after an edit or during play: the warning stays.
-        if in_use && (self.playing || !self.lightmap_state_is_current()) {
+        if self.playing || !self.lightmap_state_is_current() {
             return;
         }
         // A check needs no lock, so the other program can still be running. Only a finished bake on
         // disk shows that it is not.
-        if !in_use || report.state == Some(LightmapState::Fresh) {
+        if report.state == Some(LightmapState::Fresh) {
             self.lightmaps.failure = None;
             self.lightmaps.state = report.state;
             self.lightmaps.notes = report.notes;
         }
-        if in_use {
-            self.lightmaps.notice = None;
-            self.start_reading();
-        }
+        self.lightmaps.notice = None;
+        self.start_reading();
     }
 
     fn lightmaps_failed(&mut self, failure: LightmapFailure) {
@@ -596,91 +640,6 @@ impl EditorController {
         self.lightmaps.fail(failure);
         // A failed task normally leaves the files as they were, but not always.
         self.start_reading();
-    }
-
-    fn start_reading(&mut self) {
-        let Some(document) = &self.document else {
-            return;
-        };
-        let manifest = document.project().manifest.clone();
-        self.lightmaps.outdated = true;
-        let reader = thread::Builder::new()
-            .name("project-reader".into())
-            .spawn(move || SceneDocument::load(manifest));
-        match reader {
-            Ok(reader) => {
-                self.lightmaps.reader = Some(reader);
-                self.lightmaps.activity = LightmapActivity::Reading;
-            }
-            Err(error) => self.reading_failed(&error.to_string()),
-        }
-    }
-
-    fn poll_reader(&mut self) -> bool {
-        let finished = |reader: &mut JoinHandle<_>| reader.is_finished();
-        let Some(reader) = self.lightmaps.reader.take_if(finished) else {
-            return false;
-        };
-        self.lightmaps.activity = LightmapActivity::Idle;
-        // The thread has ended, so this does not wait.
-        match reader.join() {
-            Ok(Ok(document)) => {
-                self.adopt(document);
-                true
-            }
-            Ok(Err(error)) => {
-                self.reading_failed(&error.to_string());
-                false
-            }
-            Err(_) => {
-                self.reading_failed("the reader stopped unexpectedly");
-                false
-            }
-        }
-    }
-
-    /// Goes on with the project as it is on disk. The selection stays. A document whose scene and
-    /// assets are the same as before keeps its undo history; the history of another one would bring
-    /// the old lightmap bindings back.
-    fn adopt(&mut self, read: SceneDocument) {
-        self.lightmaps.outdated = false;
-        let same = self.document.as_ref().is_some_and(|open| {
-            open.snapshot() == read.snapshot() && open.project().assets == read.project().assets
-        });
-        let mut message = self.lightmaps.notice.take().unwrap_or_default();
-        if !same {
-            self.document = Some(read);
-            if !message.is_empty() {
-                message.push(' ');
-            }
-            message.push_str("The scene was read again. Its undo history was cleared.");
-        }
-        let known = self.lightmaps.state.is_some() || self.lightmaps.failure.is_some();
-        self.lightmaps.checked = self.lightmap_key().filter(|_| known);
-        if self.lightmaps.failure.is_some() {
-            // The failure stays the status.
-            self.prune_selection();
-        } else {
-            let done = "The project is up to date.";
-            self.succeed(if message.is_empty() { done } else { &message });
-        }
-        self.lightmaps.notice = (!message.is_empty()).then_some(message);
-    }
-
-    fn reading_failed(&mut self, error: &str) {
-        let mut message = format!(
-            "The project could not be read again: {error}. Until that succeeds the scene cannot be \
-             edited or saved, because that would undo changes on disk. Remove the cause, then \
-             choose \"Read project again\"."
-        );
-        if let Some(former) = &self.lightmaps.failure {
-            message = format!("{} {message}", former.message);
-        }
-        self.record_error(&message);
-        self.lightmaps.fail(LightmapFailure {
-            code: "lightmap.reload".into(),
-            message,
-        });
     }
 }
 
