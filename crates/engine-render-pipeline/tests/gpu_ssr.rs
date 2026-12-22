@@ -778,7 +778,8 @@ fn degenerate_uvs_give_the_unmapped_normal() -> Result<()> {
     let p = pixel_of(&h.view(ViewId::MAIN, SIZE), Vec3::new(1.0, 0.0, 2.0));
     // The first four are exact in binary. The others leave rounding error in the derivatives, which
     // is large compared with the derivatives themselves at 1/1024 UV units per metre.
-    let cases: [(&str, fn(f32, f32) -> [f32; 2]); 10] = [
+    type Uv = fn(f32, f32) -> [f32; 2];
+    let cases: [(&str, Uv); 10] = [
         ("point", |_, _| [0.5, 0.5]),
         ("constant u", |_, z| [0.0, z / 16.0]),
         ("constant v", |x, _| [x / 16.0, 0.0]),
