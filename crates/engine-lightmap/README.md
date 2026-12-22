@@ -36,8 +36,10 @@ its units and densities, and names the shader lines that it agrees with.
   faces reflect. Bounces use the normal of the face, and the texel its interpolated normal.
 - A light without shadows shines through walls, as it does in the renderer. A mesh with
   `cast_shadows: false` blocks no light source, but it blocks the rays between surfaces and to the sky.
+- No ray leaves a closed room between two triangles that share an edge, or at the corner of two walls.
 - Texels inside a closed mesh that is wound outwards, like the floor under a crate, take the light
-  of their neighbours. A closed mesh that receives light on its back (`BakeSide::Back`) is a room
+  of their neighbours. Closed means that the triangles at an edge have exactly the same corners; a
+  difference in the last bit makes the crate a set of open planes, and the floor under it stays black. A closed mesh that receives light on its back (`BakeSide::Back`) is a room
   and does not count.
 - Warnings name regions that stay black, that lie in a solid, or of which over a quarter was filled.
 - Unlit meshes and bright spots of the sky are found by chance. Small, bright ones need many samples;

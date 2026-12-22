@@ -376,7 +376,9 @@ pub mod rng;  // pcg_hash, ray_state, job_seed, Pcg, cosine_hemisphere, ...
 ```
 
 `ray_triangle` returns only the distance (`engine-acoustics/src/math.rs:226-255`). `lightmap-trace` computes the barycentric
-coordinates of the accepted hit itself.
+coordinates of the accepted hit itself. It also has its own `f64` triangle test: the `f32` one lets
+about 1 in 15 rays through that are aimed at the edge between two walls, and a bright sky then lights
+single texels of a closed room.
 
 ### `engine-lightmap` (lightmap-core)
 
