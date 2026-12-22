@@ -7,18 +7,26 @@ use crate::{AtlasMode, Color, FontLibrary, GlyphAtlas, Rect, TextError, TextLayo
 /// One textured quad in layout pixels (y-down), sampled from atlas page `page`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GlyphQuad {
+    /// Atlas page to sample.
     pub page: u32,
+    /// Region of that page.
     pub uv: UvRect,
+    /// Where to draw it.
     pub rect: Rect,
+    /// Vertex colour.
     pub color: Color,
 }
 
 /// A quad after a 3D transform; corners are top-left, top-right, bottom-right, bottom-left.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WorldQuad {
+    /// Atlas page to sample.
     pub page: u32,
+    /// Region of that page.
     pub uv: UvRect,
+    /// Top-left, top-right, bottom-right, bottom-left.
     pub corners: [Vec3; 4],
+    /// Vertex colour.
     pub color: Color,
 }
 
@@ -28,6 +36,10 @@ pub struct WorldQuad {
 /// size map 1:1 onto screen texels. SDF atlases scale the base-size bitmap by
 /// `glyph size / base_px` and keep fractional positions. Inline images are not quads; use
 /// [`TextLayout::images`].
+///
+/// # Errors
+///
+/// The errors of [`GlyphAtlas::glyph`].
 pub fn build_quads(
     layout: &TextLayout,
     library: &FontLibrary,

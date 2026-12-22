@@ -24,19 +24,28 @@ impl FaceId {
 /// Slant of a face or of a request.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum FontStyle {
+    /// Upright.
     #[default]
     Normal,
+    /// Italic.
     Italic,
+    /// Slanted upright design.
     Oblique,
 }
 
 /// CSS-style numeric weights.
 pub mod weight {
+    /// Thin (100).
     pub const THIN: u16 = 100;
+    /// Light (300).
     pub const LIGHT: u16 = 300;
+    /// Regular (400).
     pub const REGULAR: u16 = 400;
+    /// Medium (500).
     pub const MEDIUM: u16 = 500;
+    /// Bold (700).
     pub const BOLD: u16 = 700;
+    /// Black (900).
     pub const BLACK: u16 = 900;
 }
 
@@ -62,24 +71,32 @@ pub struct FaceInfo {
     pub family: String,
     /// OS/2 weight class (1..=1000).
     pub weight: u16,
+    /// Slant of the face.
     pub style: FontStyle,
     /// Width as a percentage of normal (100 = normal).
     pub stretch: f32,
     /// Face index inside its file (non-zero only for collections).
     pub index: u32,
+    /// Number of glyphs in the face.
     pub glyph_count: u16,
+    /// Design units per em.
     pub units_per_em: u16,
 }
 
 /// Vertical metrics in font units, y-down sign convention (ascent and descent positive).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FaceMetrics {
+    /// Design units per em.
     pub units_per_em: f32,
+    /// Distance from the baseline up to the ascender.
     pub ascent: f32,
+    /// Distance from the baseline down to the descender.
     pub descent: f32,
+    /// Extra space between lines.
     pub line_gap: f32,
     /// Distance from the baseline down to the top of the underline.
     pub underline_offset: f32,
+    /// Height of the underline.
     pub underline_thickness: f32,
 }
 
@@ -117,13 +134,16 @@ impl Face {
 /// Result of family + weight + style matching.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FaceMatch {
+    /// The matched face.
     pub face: FaceId,
+    /// Styling to synthesise on top of it.
     pub synthesis: Synthesis,
 }
 
 /// Ordered fallback families: per-language overrides, then per-script overrides, then the
 /// default list. Families are matched by name (case-insensitive) with the same weight/style
 /// rules as the primary family.
+#[must_use]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FallbackConfig {
     /// Tried for every cluster after language and script overrides.
@@ -136,6 +156,7 @@ pub struct FallbackConfig {
 }
 
 impl FallbackConfig {
+    /// An empty configuration.
     pub fn new() -> Self {
         Self::default()
     }
@@ -245,6 +266,20 @@ fn normalize_language(language: &str) -> String {
 ///
 /// Fonts are loaded only from bytes supplied by the caller; the library never discovers
 /// or reads system fonts itself.
+///
+/// ```
+/// use engine_text::{FontLibrary, LayoutOptions, RichText, TextStyle};
+///
+/// let mut library = FontLibrary::new();
+/// library.load_font(epaint_default_fonts::UBUNTU_LIGHT.to_vec())?;
+/// let layout = library.layout(
+///     &RichText::plain("Hello"),
+///     &TextStyle::new("Ubuntu", 32.0),
+///     &LayoutOptions::default(),
+/// )?;
+/// assert_eq!(layout.lines.len(), 1);
+/// # Ok::<(), engine_text::TextError>(())
+/// ```
 pub struct FontLibrary {
     faces: Vec<Face>,
     fallback: FallbackConfig,
@@ -258,10 +293,14 @@ impl Default for FontLibrary {
 }
 
 impl FontLibrary {
+    /// An empty library with the default limits.
+    #[must_use]
     pub fn new() -> Self {
         Self::with_limits(TextLimits::default())
     }
 
+    /// An empty library with `limits`.
+    #[must_use]
     pub fn with_limits(limits: TextLimits) -> Self {
         Self {
             faces: Vec::new(),
@@ -270,18 +309,27 @@ impl FontLibrary {
         }
     }
 
+    /// The configured limits.
     pub fn limits(&self) -> &TextLimits {
         &self.limits
     }
 
     /// Loads every face of a TTF, OTF or TTC/OTC file. Registration is atomic: on error no
     /// face from this file is added.
+    ///
+    /// # Errors
+    ///
+    /// [`TextError::FontTooLarge`], [`TextError::FontInvalid`] or [`TextError::FontLimit`].
     pub fn load_font(&mut self, bytes: impl Into<Arc<[u8]>>) -> Result<Vec<FaceId>, TextError> {
         self.load(bytes.into(), None)
     }
 
     /// Like [`FontLibrary::load_font`] but registers every face under `family`, so authored
     /// data can refer to a logical family name independent of the file's name table.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`FontLibrary::load_font`].
     pub fn load_font_as(
         &mut self,
         bytes: impl Into<Arc<[u8]>>,
@@ -328,14 +376,17 @@ impl FontLibrary {
         Ok((first..first + count).map(FaceId).collect())
     }
 
+    /// Number of registered faces.
     pub fn face_count(&self) -> usize {
         self.faces.len()
     }
 
+    /// Metadata of a registered face.
     pub fn face_info(&self, face: FaceId) -> Option<&FaceInfo> {
         self.faces.get(face.index()).map(|f| &f.info)
     }
 
+    /// Metrics of a registered face, in font units.
     pub fn face_metrics(&self, face: FaceId) -> Option<FaceMetrics> {
         self.faces.get(face.index()).map(|f| f.metrics)
     }
@@ -352,11 +403,16 @@ impl FontLibrary {
         self.faces.get(face.index())
     }
 
+    /// The fallback configuration.
     pub fn fallback(&self) -> &FallbackConfig {
         &self.fallback
     }
 
     /// Replaces the fallback configuration (keys are normalised).
+    ///
+    /// # Errors
+    ///
+    /// [`TextError::FallbackLimit`] when the configuration lists too many families.
     pub fn set_fallback(&mut self, fallback: FallbackConfig) -> Result<(), TextError> {
         if fallback.entry_count() > self.limits.max_fallback_entries {
             return Err(TextError::FallbackLimit {
