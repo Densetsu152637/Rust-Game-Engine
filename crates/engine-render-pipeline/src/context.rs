@@ -85,6 +85,8 @@ pub(crate) struct FrameIo {
     pub composite: Option<crate::targets::CompositeTargets>,
     pub composite_index: usize,
     pub final_output: Option<OutputTarget>,
+    /// The fog `engine.fog` published, until the pipeline binds it.
+    pub fog: Option<crate::fog::FogInputs>,
 }
 
 impl FrameIo {
@@ -557,6 +559,11 @@ impl<'a> FeatureContext<'a> {
             1.0,
         );
         Ok(pass)
+    }
+
+    /// Hand the fog of this view to `engine::fog` once the running feature returns.
+    pub(crate) fn publish_fog(&mut self, inputs: crate::fog::FogInputs) {
+        self.io.fog = Some(inputs);
     }
 
     /// Add instanced draw statistics to this view's report.

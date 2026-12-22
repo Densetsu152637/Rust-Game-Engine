@@ -141,6 +141,7 @@ fn scene(x: f32, camera_x: f32, generation: FrameGenerationSettings) -> SceneRen
         lights: vec![],
         post: Default::default(),
         ray_tracing: None,
+        fog_volumes: vec![],
         streams: vec![],
     }
 }

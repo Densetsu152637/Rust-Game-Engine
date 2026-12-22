@@ -9,7 +9,9 @@
 //! refracts the copied scene colour, absorbs it with Beer-Lambert extinction over the water
 //! thickness from the copied depth, adds in-scattered shallow/deep colour, a Schlick Fresnel
 //! reflection of the ambient sky and the sun highlight, and crest plus shoreline foam (scene
-//! depth closer than `foam_depth` below the surface). The surface writes depth.
+//! depth closer than `foam_depth` below the surface). The surface writes depth. The view's
+//! fog (`engine.fog`, docs/rendering-fog.md) covers the air in front of the surface, or beyond
+//! it when the camera is under water.
 //!
 //! `world.water.underwater` (`Transparent` stage, after `engine.transparent` and
 //! `world.water`) checks the view camera against the CPU surfaces and, when it is below one,

@@ -290,6 +290,7 @@ impl GpuRenderer {
         ssr::prepare(frame, &mut view)?;
         // Before anything reads the lights: reddens the sun on surfaces.
         atmosphere::prepare(&self.atmosphere, frame, &view, &mut lights)?;
+        fog::enable_volumes(frame, &mut view);
         fog::prepare(&self.fog, frame, &view, world)?;
         clouds::prepare(&self.clouds, frame, &view, world)?;
         decals::prepare(frame, &mut view)?;

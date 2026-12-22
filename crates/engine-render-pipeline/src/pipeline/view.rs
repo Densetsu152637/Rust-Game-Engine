@@ -369,6 +369,7 @@ fn prepare_lighting(
             .iter()
             .any(|(_, input)| resolved.is_enabled(input)),
     );
+    state.lighting.begin_fog(run.gpu, run.layouts, run.lighting);
     state
         .lighting
         .prepare(

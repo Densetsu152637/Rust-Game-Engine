@@ -202,7 +202,8 @@ impl ScenePipeline {
         let output = OutputPass::new(device)?;
         let composite_copy = OutputPass::new(device)?;
         let upscale = UpscalePass::new(device)?;
-        let ssr = SsrPass::new(device).context("creating the screen-space reflection pass")?;
+        let ssr = SsrPass::new(device, &layouts.view)
+            .context("creating the screen-space reflection pass")?;
         let mut registry = builtin_registry()?;
         let composer = ShaderComposer::new();
         let post = std::sync::Arc::new(crate::post::PostShared::default());

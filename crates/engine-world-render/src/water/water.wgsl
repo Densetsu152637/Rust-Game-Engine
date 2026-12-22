@@ -2,7 +2,13 @@
 // refraction of the HDR scene, depth-based absorption and crest/shoreline foam. The vertex
 // stage mirrors engine_water (GerstnerSet::evaluate and OceanFrame::texel_at) so the GPU
 // surface matches the CPU queries.
+//
+// The fog of the view (engine::fog) lies in the air only. From above it is applied to the
+// finished surface by the distance to it, and taken off the refracted scene first, which
+// engine.fog had fogged as if no water were in between. From below, with the camera under
+// water, it is applied to the refracted scene by the path beyond the surface.
 #import engine::view
+#import engine::fog
 
 struct WaterUniform {
     world_from_local: mat4x4<f32>,
@@ -179,6 +185,20 @@ fn depth_at(uv: vec2<f32>) -> f32 {
     return textureLoad(scene_depth, texel, 0);
 }
 
+// Largest gain when the fog behind the surface is taken off the refracted scene: the
+// scene colour has 11 bits per channel, and dense fog leaves few of them to the scene.
+const FOG_REMOVAL_GAIN: f32 = 8.0;
+const MAX_RADIANCE: f32 = 60000.0;
+
+// The scene colour at render pixel `frag` and scene depth `depth` without the fog
+// engine.fog put in front of it. `in_front` is the transmittance of the fog in front of the
+// surface, which will dim the result again.
+fn without_scene_fog(scene: vec3<f32>, frag: vec2<f32>, depth: f32, in_front: f32) -> vec3<f32> {
+    let fog = engine_fog_in_front_of_scene(frag, depth);
+    let transmittance = max(max(fog.a, in_front / FOG_REMOVAL_GAIN), 1.0e-6);
+    return min(max(scene - fog.rgb, vec3<f32>(0.0)) / transmittance, vec3<f32>(MAX_RADIANCE));
+}
+
 @fragment fn fs_main(input: Output, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let camera = engine_camera_position();
     var n = normalize(input.normal);
@@ -199,9 +219,22 @@ fn depth_at(uv: vec2<f32>) -> f32 {
         depth = depth_at(suv);
         behind = world_at(suv, depth);
     }
-    let scene = textureSampleLevel(scene_color, linear_clamp, suv, 0.0).rgb;
+    var scene = textureSampleLevel(scene_color, linear_clamp, suv, 0.0).rgb;
     let sky = depth >= 1.0;
     let thickness = select(distance(behind, input.world), 1000.0, sky);
+    let fog = engine_fog_in_front_of(input.world, input.position.xy);
+    if engine_fog_reaches_camera() {
+        scene = without_scene_fog(scene, suv * size, depth, fog.a);
+    } else if !front && engine_fog_is_beyond_water() {
+        var beyond = -v;
+        var reach = engine_fog_sky_reach();
+        if !sky && thickness > 0.0 {
+            beyond = (behind - input.world) / thickness;
+            reach = vec2<f32>(thickness);
+        }
+        let air = engine_fog_path(input.world, beyond, reach);
+        scene = scene * air.a + air.rgb;
+    }
     // Lighting: ambient plus the first directional light.
     let ambient = engine_ambient();
     var sun = vec3<f32>(0.0);
@@ -240,5 +273,5 @@ fn depth_at(uv: vec2<f32>) -> f32 {
     let shore = 1.0 - smoothstep(0.0, max(water.shore.x, 0.001), ground_depth);
     let foam = clamp(max(input.foam, shore) * water.foam.w, 0.0, 1.0);
     color = mix(color, water.foam.rgb * lit, foam);
-    return vec4<f32>(color, 1.0);
+    return vec4<f32>(color * fog.a + fog.rgb, 1.0);
 }

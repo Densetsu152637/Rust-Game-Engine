@@ -321,4 +321,7 @@ pub struct Components {
         skip_serializing_if = "Option::is_none"
     )]
     pub particle_emitter: Option<crate::particles::ParticleEmitter>,
+    /// `FogVolume`; needs a `Transform`.
+    #[serde(rename = "FogVolume", default, skip_serializing_if = "Option::is_none")]
+    pub fog_volume: Option<crate::rendering3d::FogVolume>,
 }

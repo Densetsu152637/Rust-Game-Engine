@@ -1,12 +1,15 @@
-//! Map the authored camera fog into the native per-view controls.
+//! Map the authored camera fog and fog volumes into the native per-view controls.
 
 use crate::error::{Context, Result};
 use bevy_ecs::world::World;
-use engine_project::rendering3d::{FOG_FEATURE, Fog3D, SceneRenderFrame};
+use engine_project::rendering3d::{
+    FOG_FEATURE, Fog3D, FogVolumeInstance3D, FogVolumeShape3D, SceneRenderFrame,
+};
 use engine_project::world::water::WaterRenderSet;
 use engine_render_pipeline::ViewData;
 use engine_render_pipeline::fog::{
-    FogControls, FogFrame, FogSettings, FroxelSettings, absolute_position,
+    FogControls, FogFrame, FogSettings, FogVolume, FogVolumeShape, FroxelSettings,
+    absolute_position,
 };
 
 /// The fog of the authored settings. Every authored fog gets the default froxel
@@ -33,9 +36,43 @@ fn settings(authored: &Fog3D) -> FogSettings {
     }
 }
 
+/// The native form of an extracted volume.
+fn volume(instance: &FogVolumeInstance3D) -> Result<FogVolume> {
+    let authored = &instance.volume;
+    Ok(FogVolume {
+        shape: match authored.shape {
+            FogVolumeShape3D::Sphere { .. } => FogVolumeShape::Ellipsoid,
+            _ => FogVolumeShape::Box,
+        },
+        world_from_unit: instance.world_from_unit()?,
+        density: authored.density,
+        albedo: authored.albedo,
+        softness: authored.softness,
+    })
+}
+
+/// The fog of the view: the camera's, or clear air with the default lighting when
+/// only volumes are authored.
+fn authored_fog(frame: &SceneRenderFrame, camera: Option<Fog3D>) -> Option<Fog3D> {
+    camera.or_else(|| {
+        (!frame.fog_volumes.is_empty()).then(|| Fog3D {
+            density: 0.0,
+            ..Default::default()
+        })
+    })
+}
+
+/// Turn `engine.fog` on for a frame with fog volumes, unless the camera's
+/// `render_features` say otherwise.
+pub(super) fn enable_volumes(frame: &SceneRenderFrame, view: &mut ViewData) {
+    if !frame.fog_volumes.is_empty() {
+        view.features.0.entry(FOG_FEATURE.into()).or_insert(true);
+    }
+}
+
 /// Whether the view's camera is below a water surface that the underwater pass
-/// fogs. The air fog then stays off: the water's own fog owns the medium, so
-/// no pixel is fogged twice. Uses the same test as `world.water.underwater`.
+/// fogs. The air fog then exists only beyond the surface: the water's own fog owns the
+/// medium in front of it, so no pixel is fogged twice. Uses the same test as `world.water.underwater`.
 pub(super) fn submerged(view: &ViewData, world: Option<&World>) -> bool {
     if view
         .features
@@ -51,8 +88,8 @@ pub(super) fn submerged(view: &ViewData, world: Option<&World>) -> bool {
         })
 }
 
-/// Store (or clear) this view's fog. The camera position is absolute: the
-/// applied floating origin plus the origin-relative camera, summed in `f64`;
+/// Store (or clear) this view's fog and its volumes. The camera position is absolute:
+/// the applied floating origin plus the origin-relative camera, summed in `f64`;
 /// the wind reads the scene clock of the frame, never the wall clock.
 /// `view.features` must already hold the camera's effective overrides.
 pub(super) fn prepare(
@@ -64,17 +101,24 @@ pub(super) fn prepare(
     let instance = frame.camera3d.as_ref().context("a fog needs a Camera3D")?;
     let camera = &instance.camera;
     camera.validate().context("validating the authored fog")?;
-    let active = camera
-        .fog
-        .filter(|_| view.features.get(FOG_FEATURE) != Some(false) && !submerged(view, world));
-    let fog = active
-        .map(|authored| {
-            let [x, y, z, _] = instance.world[3];
-            let position = absolute_position(frame.applied_origin, [x, y, z]);
-            FogFrame::new(settings(&authored), position, frame.scene_time)
-        })
-        .transpose()?;
-    Ok(controls.set(view.id, fog)?)
+    let enabled = view.features.get(FOG_FEATURE) != Some(false);
+    let Some(authored) = authored_fog(frame, camera.fog).filter(|_| enabled) else {
+        return Ok(controls.set(view.id, None)?);
+    };
+    let [x, y, z, _] = instance.world[3];
+    let position = absolute_position(frame.applied_origin, [x, y, z]);
+    let fog = FogFrame::new(settings(&authored), position, frame.scene_time)?;
+    let volumes = frame
+        .fog_volumes
+        .iter()
+        .map(volume)
+        .collect::<Result<Vec<_>>>()?;
+    if submerged(view, world) {
+        controls.set_submerged(view.id, fog, volumes)?;
+    } else {
+        controls.set_with_volumes(view.id, fog, volumes)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -202,6 +246,87 @@ mod tests {
         let frame = frame_at(camera.clone(), Vec3::ZERO, [0.0; 3], 0.0);
         assert!(prepare(&controls, &frame, &view(7, &camera, Vec3::ZERO), None).is_err());
         assert_eq!(controls.view_count(), 0);
+    }
+
+    fn mist(shape: FogVolumeShape3D) -> FogVolumeInstance3D {
+        FogVolumeInstance3D {
+            id: "mist".into(),
+            volume: engine_project::rendering3d::FogVolume {
+                shape,
+                density: 0.4,
+                softness: 0.0,
+                ..Default::default()
+            },
+            world: Mat4::from_translation(Vec3::new(0.0, 1.0, -5.0)).to_cols_array_2d(),
+        }
+    }
+
+    #[test]
+    fn volumes_turn_the_fog_on_without_a_camera_fog_and_keep_the_air_clear() {
+        let controls = FogControls::default();
+        let camera = Camera3D::default();
+        let mut frame = frame_at(camera.clone(), Vec3::ZERO, [0.0; 3], 0.0);
+        let mut plain = view(9, &camera, Vec3::ZERO);
+        // Without volumes nothing changes.
+        enable_volumes(&frame, &mut plain);
+        assert_eq!(plain.features.get(FOG_FEATURE), None);
+        prepare(&controls, &frame, &plain, None).unwrap();
+        assert_eq!(controls.view_count(), 0);
+
+        frame.fog_volumes = vec![
+            mist(FogVolumeShape3D::Box {
+                size: [4.0, 2.0, 6.0],
+            }),
+            mist(FogVolumeShape3D::Sphere { radius: 3.0 }),
+        ];
+        let mut misty = view(9, &camera, Vec3::ZERO);
+        enable_volumes(&frame, &mut misty);
+        assert_eq!(misty.features.get(FOG_FEATURE), Some(true));
+        prepare(&controls, &frame, &misty, None).unwrap();
+        assert_eq!(
+            controls.get(misty.id).unwrap().unwrap().settings.density,
+            0.0
+        );
+        let native = controls.volumes(misty.id).unwrap();
+        assert_eq!(native[0].shape, FogVolumeShape::Box);
+        assert_eq!(native[1].shape, FogVolumeShape::Ellipsoid);
+        assert_eq!(native[0].density, 0.4);
+        let corner = native[0].world_from_unit.transform_point3(Vec3::ONE);
+        assert_eq!(corner, Vec3::new(2.0, 2.0, -2.0));
+
+        // The camera's own fog keeps its settings next to the volumes.
+        let fogged = fogged_camera();
+        frame.camera3d.as_mut().unwrap().camera = fogged.clone();
+        prepare(&controls, &frame, &view(9, &fogged, Vec3::ZERO), None).unwrap();
+        assert_eq!(
+            controls.get(misty.id).unwrap().unwrap().settings.density,
+            0.02
+        );
+        assert_eq!(controls.volumes(misty.id).unwrap().len(), 2);
+
+        // Turned off by the camera, the volumes go too.
+        let mut off = camera.clone();
+        off.render_features.insert(FOG_FEATURE.into(), false);
+        let mut disabled = view(9, &off, Vec3::ZERO);
+        enable_volumes(&frame, &mut disabled);
+        assert_eq!(disabled.features.get(FOG_FEATURE), Some(false));
+        prepare(&controls, &frame, &disabled, None).unwrap();
+        assert_eq!(controls.view_count(), 0);
+    }
+
+    #[test]
+    fn a_submerged_camera_keeps_the_fog_beyond_the_surface() {
+        let controls = FogControls::default();
+        let camera = fogged_camera();
+        let mut world = World::new();
+        world.insert_resource(lake());
+        let at = Vec3::new(0.0, -3.0, 0.0);
+        let frame = frame_at(camera.clone(), at, [0.0; 3], 0.0);
+        let below = view(10, &camera, at);
+        prepare(&controls, &frame, &below, Some(&world)).unwrap();
+        assert!(controls.get(below.id).unwrap().is_none());
+        let beyond = controls.submerged(below.id).unwrap().unwrap();
+        assert_eq!(beyond.settings.density, 0.02);
     }
 
     /// A flat lake whose surface is the plane `y = 0`, 1 km across.

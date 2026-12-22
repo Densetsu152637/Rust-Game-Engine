@@ -58,6 +58,7 @@ pub fn apply_components(world: &mut World, entity: Entity, authored: &SceneEntit
     set_or_remove::<crate::post::PostProcessVolume>(&mut e, c.post_process_volume.as_ref());
     set_or_remove::<crate::raytracing::RayTracing>(&mut e, c.ray_tracing.as_ref());
     set_or_remove::<crate::particles::ParticleEmitter>(&mut e, c.particle_emitter.as_ref());
+    set_or_remove::<crate::rendering3d::FogVolume>(&mut e, c.fog_volume.as_ref());
     if let Some(parent) = &authored.parent {
         e.insert(crate::Parent(parent.clone()));
     } else {

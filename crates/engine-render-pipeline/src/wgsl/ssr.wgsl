@@ -12,7 +12,12 @@
 // `weight = 1` replaces that specular with the traced one. Pixels without
 // surface-material coverage (custom shaders, unlit materials, sky) and pixels
 // above the roughness cutoff are copied unchanged.
+//
+// The hit colour is seen through the fog between the surface and the hit; engine.fog,
+// which runs later, adds the fog between the camera and the surface, so together the
+// reflection is fogged along its whole path.
 #import engine::fullscreen
+#import engine::fog
 
 struct SsrParams {
     // Inverse and forward of the (jittered) projection that rasterized the depth.
@@ -27,15 +32,15 @@ struct SsrParams {
     shade: vec4<f32>,
 }
 
-@group(0) @binding(0) var scene_color: texture_2d<f32>;
-@group(0) @binding(1) var scene_depth: texture_depth_2d;
+@group(1) @binding(0) var scene_color: texture_2d<f32>;
+@group(1) @binding(1) var scene_depth: texture_depth_2d;
 // World-space shaded normal (xyz) and perceptual roughness (w).
-@group(0) @binding(2) var surface_normal: texture_2d<f32>;
+@group(1) @binding(2) var surface_normal: texture_2d<f32>;
 // Dielectric / metal F0 (rgb) and coverage (a, 1 where a built-in lit surface drew).
-@group(0) @binding(3) var surface_f0: texture_2d<f32>;
+@group(1) @binding(3) var surface_f0: texture_2d<f32>;
 // The specular term already present in the opaque scene colour (rgb).
-@group(0) @binding(4) var surface_fallback: texture_2d<f32>;
-@group(0) @binding(5) var<uniform> params: SsrParams;
+@group(1) @binding(4) var surface_fallback: texture_2d<f32>;
+@group(1) @binding(5) var<uniform> params: SsrParams;
 
 @vertex fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
     return engine_fullscreen_position(index);
@@ -232,7 +237,14 @@ fn environment_brdf(f0: vec3<f32>, roughness: f32, n_dot_v: f32) -> vec3<f32> {
     weight *= 1.0 - smoothstep(0.0, 0.5, dir.z);
     if weight <= 0.0 { return scene; }
 
-    let radiance = hit_radiance(hit.pixel, roughness, hit.pixels) * params.shade.y;
+    var hit_color = hit_radiance(hit.pixel, roughness, hit.pixels);
+    if engine_fog_reaches_camera() {
+        let world_start = (engine_view.world_from_view * vec4<f32>(start, 1.0)).xyz;
+        let world_dir = normalize((engine_view.world_from_view * vec4<f32>(dir, 0.0)).xyz);
+        let fog = engine_fog_path(world_start, world_dir, vec2<f32>(hit.travelled));
+        hit_color = hit_color * fog.a + fog.rgb;
+    }
+    let radiance = hit_color * params.shade.y;
     let reflected = radiance * environment_brdf(f0_coverage.rgb, roughness, n_dot_v);
     let fallback = textureLoad(surface_fallback, pixel, 0).rgb;
     let result = max(scene.rgb + weight * (reflected - fallback), vec3<f32>(0.0));
