@@ -436,7 +436,7 @@ impl ContentRoots {
     /// A mounted asset's kind is whatever its `content.json` declares. Loaders that read a
     /// path without checking the kind (`services::resolve_asset`, `engine_ml::load_asset`)
     /// would parse a texture declared by a mod as a model, so game code that accepts a mod id
-    /// from data should resolve it here, or through [`Project::resolve_asset_kind`], with the
+    /// from data should resolve it here, or through [`Project::resolve_asset_kind`](crate::Project::resolve_asset_kind), with the
     /// kinds it can use.
     ///
     /// # Errors

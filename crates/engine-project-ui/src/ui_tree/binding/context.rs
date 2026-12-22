@@ -49,7 +49,8 @@ impl UiDataContext {
     ///
     /// # Errors
     ///
-    /// `values` is not an object, nests too deeply or exceeds 16 MiB.
+    /// `values` is not an object, nests too deeply, exceeds 16 MiB, or has a string over 64 KiB or
+    /// an array or object with over 1,000,000 entries.
     pub fn from_value(values: Value) -> Result<Self> {
         if !values.is_object() {
             return Err(bind_error("A data context root must be an object"));
@@ -109,7 +110,8 @@ impl UiDataContext {
     ///
     /// # Errors
     ///
-    /// A malformed path, a path that cannot be written, a value that nests too deeply, or data past 16 MiB.
+    /// A malformed path, a path that cannot be written, a value that nests too deeply or has a
+    /// string over 64 KiB or an array or object with over 1,000,000 entries, or data past 16 MiB.
     pub fn set(&mut self, path: &str, value: Value) -> Result<bool> {
         let segments = parse_path(path)?;
         let added = measure(&value, segments.len())?;

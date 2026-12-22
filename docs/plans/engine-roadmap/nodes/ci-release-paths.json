@@ -1,0 +1,30 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "ci-release-paths",
+      "text": "a PR into main that changes crates/engine-tooling/src/packaging or packaging.rs starts the Release workflow; a PR into train/* still skips it"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "ci-release-paths",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** the pull_request path filter of release.yml covers only the workflow and scripts/package, so the v0.3.0 train changed about 900 lines of packaging code without its packaging jobs running. Found by root on 2026-12-22.\n**Outcome:** squashed into `train/v0.4.0` as #122 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A \"PR CI green\" item refers to the full CI of the train PR, which must pass before the train merges. The unticked item is still open and is recorded when measured or observed.",
+  "paths": [
+    ".github/workflows/release.yml",
+    "docs/testing.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#122"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "done",
+  "title": "run the packaging workflow when the packaging code changes"
+}

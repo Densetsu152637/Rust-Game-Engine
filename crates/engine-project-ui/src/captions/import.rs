@@ -26,11 +26,11 @@ const PALETTE: [[f32; 4]; 6] = [
 ];
 
 /// Import the text of a WebVTT (starts with `WEBVTT`) or SRT file.
-/// Errors: `captions.import.*`.
 ///
 /// # Errors
 ///
-/// The `captions.import.*` error for text that is too large or malformed, or the error of the built track's validation.
+/// `captions.file.too_large` for oversized text, a `captions.import.*` error for malformed text,
+/// or the error of the built track's validation.
 pub fn import_captions(text: &str) -> Result<CaptionTrack> {
     if text.len() as u64 > MAX_CAPTION_FILE_BYTES {
         return Err(invalid(

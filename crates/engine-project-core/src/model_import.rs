@@ -37,6 +37,10 @@ pub struct ModelImportResult {
 ///
 /// `asset.import.*` for a bad prefix, a changed catalog, an invalid source or manifest or an
 /// oversized result, and the errors of resolving the source, loading the project, generating and publishing.
+///
+/// # Panics
+///
+/// The panics of [`Project::load`].
 pub fn import_model(project: &Project, source: &Path, prefix: &str) -> Result<ModelImportResult> {
     if prefix.is_empty()
         || prefix.len() > 64
