@@ -273,11 +273,13 @@ fn a_stop_during_the_update_half_shuts_down_after_the_lent_frame_returns() {
         app.world_mut().init_resource::<Log>();
         app.schedule_mut(Stage::Shutdown)
             .add_systems(|mut log: ResMut<Log>| log.0.push("shutdown"));
-        update(&mut app).add_systems(move |time: Res<Time>, mut control: ResMut<RuntimeControl>| {
-            if from == "update" && time.tick == 2 {
-                control.request_stop();
-            }
-        });
+        update(&mut app).add_systems(
+            move |time: Res<Time>, mut control: ResMut<RuntimeControl>| {
+                if from == "update" && time.tick == 2 {
+                    control.request_stop();
+                }
+            },
+        );
         let frame = split(&mut app);
         if from == "host" {
             app.request_stop();
@@ -291,7 +293,10 @@ fn a_stop_during_the_update_half_shuts_down_after_the_lent_frame_returns() {
         assert!(!reached.unwrap(), "{from}");
         assert_eq!(app.state(), AppState::Running, "{from}");
         assert!(log(&app).is_empty(), "{from}: shutdown beside a lent frame");
-        assert!(app.tick_extract().is_err(), "{from}: the frame is still lent");
+        assert!(
+            app.tick_extract().is_err(),
+            "{from}: the frame is still lent"
+        );
         assert!(log(&app).is_empty(), "{from}: shutdown beside a lent frame");
 
         app.finish_render(frame).unwrap();
