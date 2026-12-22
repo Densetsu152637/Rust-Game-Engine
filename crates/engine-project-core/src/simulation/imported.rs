@@ -7,6 +7,10 @@ use engine_assets::{ChannelValues, ImportedScene, ImportedSkin, Interpolation};
 use glam::{Mat4, Quat, Vec3};
 use std::collections::BTreeMap;
 
+/// The skeleton of an imported model.
+///
+/// # Errors
+/// Returns `simulation.invalid` when the model's skeleton cannot be built.
 pub fn imported_skeleton(scene: &ImportedScene) -> Result<Skeleton> {
     if scene.nodes.is_empty() || scene.nodes.len() > 4096 {
         return Err(invalid("Imported skeleton node budget exceeded"));
@@ -34,6 +38,10 @@ pub fn imported_skeleton(scene: &ImportedScene) -> Result<Skeleton> {
     )
     .map_err(mapped)
 }
+/// The animation clip `index` of an imported model.
+///
+/// # Errors
+/// Returns `simulation.invalid` when the model has no such clip or it cannot be built.
 pub fn imported_clip(scene: &ImportedScene, index: usize) -> Result<ClipDocument> {
     if scene.nodes.is_empty() || scene.nodes.len() > 4096 {
         return Err(invalid("Imported animation node budget exceeded"));
@@ -111,6 +119,9 @@ pub fn imported_clip(scene: &ImportedScene, index: usize) -> Result<ClipDocument
 }
 /// Mesh-local palette: inverse(mesh global) * joint global * inverse bind.
 /// The renderer applies the mesh node's world transform after skinning.
+///
+/// # Errors
+/// Returns `simulation.invalid` when the palette cannot be computed.
 pub fn skin_palette(skin: &ImportedSkin, globals: &[Mat4], mesh_node: usize) -> Result<Vec<Mat4>> {
     if skin.joints.is_empty()
         || skin.joints.len() > 4096

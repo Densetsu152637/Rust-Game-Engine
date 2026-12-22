@@ -2,7 +2,6 @@
 //! onto taffy so version-1 trees keep their rectangles: `absolute` becomes a
 //! one-cell overlay grid, `row`/`column` become flex lines with `fill` as
 //! `flex: 1 1 0` (zero minimum) and non-shrinking pixel/percent items.
-#![deny(clippy::too_many_lines)]
 use super::{tree::Hierarchy, *};
 use emit::Emitter;
 use measure::measure;
@@ -31,6 +30,7 @@ pub(super) const PASSWORD_MASK: char = '*';
 /// A visible node's logical-pixel rectangle and ancestor clip, in paint order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UiBox {
+    /// Index of the node.
     pub node: usize,
     /// Border box after layout, scroll and `offset` translation.
     pub rect: Rect,
@@ -39,6 +39,7 @@ pub struct UiBox {
     pub content: Rect,
     /// Intersection of ancestor clips; `rect` itself is not included.
     pub clip: Rect,
+    /// Whether the node takes input.
     pub enabled: bool,
     /// Virtual-list item index when this box is a template replica.
     pub item: Option<u32>,
@@ -51,6 +52,7 @@ pub struct UiBox {
 }
 
 impl UiBox {
+    /// Whether `point` hits the box within its clip.
     pub fn hit(&self, point: [f32; 2]) -> bool {
         self.enabled && contains(self.rect, point) && contains(self.clip, point)
     }
@@ -60,9 +62,12 @@ impl UiBox {
     }
 }
 
+/// A finished layout.
 #[doc(hidden)]
 pub struct Laid {
+    /// The boxes.
     pub boxes: Vec<UiBox>,
+    /// The tree hierarchy.
     pub hierarchy: Hierarchy,
 }
 
@@ -77,15 +82,25 @@ enum Parent {
 impl UiTree {
     /// Layout without fonts: text measures as empty. Rectangles of nodes with
     /// explicit sizes are identical to [`UiTree::layout_with`].
+    ///
+    /// # Errors
+    /// The errors of [`UiTree::layout_with`].
     pub fn layout(&self, viewport: [u32; 2]) -> Result<Vec<UiBox>> {
         self.layout_with(viewport, &NullTextBackend)
     }
 
     /// Layout measuring content-sized text through `text`.
+    ///
+    /// # Errors
+    /// Returns `ui.tree.invalid` for an invalid viewport or tree, and the text backend's errors.
     pub fn layout_with(&self, viewport: [u32; 2], text: &dyn UiTextBackend) -> Result<Vec<UiBox>> {
         Ok(self.laid(viewport, text)?.boxes)
     }
 
+    /// Lays the tree out in `viewport`.
+    ///
+    /// # Errors
+    /// Returns `ui.tree.invalid` for an invalid viewport or tree, and the text backend's errors.
     #[doc(hidden)]
     pub fn laid(&self, viewport: [u32; 2], text: &dyn UiTextBackend) -> Result<Laid> {
         if viewport.contains(&0) || viewport.iter().any(|v| *v > 16384) {

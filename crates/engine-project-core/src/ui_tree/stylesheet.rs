@@ -17,8 +17,11 @@ use bevy_ecs::prelude::Component;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc};
 
+/// Most rules in one theme.
 pub const MAX_THEME_RULES: usize = 512;
+/// Most tokens in one theme.
 pub const MAX_THEME_TOKENS: usize = 256;
+/// Most keyframe timelines in one theme.
 pub const MAX_THEME_KEYFRAMES: usize = 64;
 /// Longest `extends` chain, the theme itself included.
 pub const MAX_THEME_DEPTH: usize = 4;
@@ -43,7 +46,9 @@ pub(super) fn valid_name(name: &str) -> bool {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(untagged)]
 pub enum UiToken<T> {
+    /// A `$token` reference.
     Token(String),
+    /// A literal value.
     Value(T),
 }
 
@@ -51,6 +56,7 @@ pub enum UiToken<T> {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiTokens {
+    /// Named colors.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub colors: BTreeMap<String, [f32; 4]>,
     /// Spacing and sizes; used for numbers and as pixels for lengths.
@@ -153,12 +159,37 @@ macro_rules! style_delta {
         #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
         #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
         pub struct UiStyleDelta {
-            $(#[serde(skip_serializing_if = "Option::is_none")] pub $df: Option<$dt>,)*
-            $(#[serde(skip_serializing_if = "Option::is_none")] pub $of: Option<$ot>,)*
-            $(#[serde(skip_serializing_if = "Option::is_none")] pub $cf: Option<UiToken<[f32; 4]>>,)*
-            $(#[serde(skip_serializing_if = "Option::is_none")] pub $nf: Option<UiToken<f32>>,)*
-            $(#[serde(skip_serializing_if = "Option::is_none")] pub $onf: Option<UiToken<f32>>,)*
-            $(#[serde(skip_serializing_if = "Option::is_none")] pub $lf: Option<UiToken<UiLength>>,)*
+            $(
+                #[doc = concat!("Overrides `UiStyle::", stringify!($df), "`.")]
+                #[serde(skip_serializing_if = "Option::is_none")]
+                pub $df: Option<$dt>,
+            )*
+            $(
+                #[doc = concat!("Overrides `UiStyle::", stringify!($of), "`.")]
+                #[serde(skip_serializing_if = "Option::is_none")]
+                pub $of: Option<$ot>,
+            )*
+            $(
+                #[doc = concat!("Overrides `UiStyle::", stringify!($cf), "`.")]
+                #[serde(skip_serializing_if = "Option::is_none")]
+                pub $cf: Option<UiToken<[f32; 4]>>,
+            )*
+            $(
+                #[doc = concat!("Overrides `UiStyle::", stringify!($nf), "`.")]
+                #[serde(skip_serializing_if = "Option::is_none")]
+                pub $nf: Option<UiToken<f32>>,
+            )*
+            $(
+                #[doc = concat!("Overrides `UiStyle::", stringify!($onf), "`.")]
+                #[serde(skip_serializing_if = "Option::is_none")]
+                pub $onf: Option<UiToken<f32>>,
+            )*
+            $(
+                #[doc = concat!("Overrides `UiStyle::", stringify!($lf), "`.")]
+                #[serde(skip_serializing_if = "Option::is_none")]
+                pub $lf: Option<UiToken<UiLength>>,
+            )*
+            /// Font name or `$token`.
             #[serde(skip_serializing_if = "Option::is_none")]
             pub font: Option<String>,
         }
@@ -205,12 +236,14 @@ style_delta! {
 pub struct UiRule {
     /// Comma-separated selector list.
     pub selector: String,
+    /// Style overrides the rule applies.
     pub style: UiStyleDelta,
     /// Transitions for nodes this rule matches; the winning rule's list
     /// replaces lower-priority lists. Put them on the base rule, not on a
     /// `:hover` rule, so they also play when the state is left.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub transition: Vec<UiTransition>,
+    /// Animation the rule plays.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub animation: Option<UiAnimation>,
 }
@@ -219,13 +252,18 @@ pub struct UiRule {
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct UiTheme {
+    /// Format version.
     pub version: u32,
+    /// Theme name.
     pub name: String,
     /// Base theme whose tokens, rules and keyframes this theme layers over.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub extends: Option<String>,
+    /// Named values the rules can reference.
     pub tokens: UiTokens,
+    /// Style rules.
     pub rules: Vec<UiRule>,
+    /// Named keyframe timelines.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub keyframes: BTreeMap<String, UiKeyframes>,
 }
@@ -244,6 +282,7 @@ impl Default for UiTheme {
 }
 
 impl UiTheme {
+    /// An empty theme named `name`.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -261,11 +300,13 @@ impl UiTheme {
         self
     }
 
+    /// Adds a color token.
     pub fn with_color(mut self, name: impl Into<String>, color: [f32; 4]) -> Self {
         self.tokens.colors.insert(name.into(), color);
         self
     }
 
+    /// Adds a number token.
     pub fn with_number(mut self, name: impl Into<String>, value: f32) -> Self {
         self.tokens.numbers.insert(name.into(), value);
         self
@@ -274,6 +315,10 @@ impl UiTheme {
     /// Structural checks. Token references and keyframe names are resolved
     /// here only for themes without `extends`; derived themes are fully
     /// checked when composed.
+    ///
+    /// # Errors
+    /// Returns a `ui.theme.*` or `ui.style.*` error when a name, token, rule, keyframe or limit is
+    /// invalid.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 {
             return Err(style_error("Unsupported UiTheme version"));
@@ -380,25 +425,32 @@ pub struct UiThemeSet {
 }
 
 impl UiThemeSet {
+    /// An empty set.
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Add or replace a theme after validating it.
+    ///
+    /// # Errors
+    /// The errors of [`UiTheme::validate`], and an error when the set is full.
     pub fn insert(&mut self, theme: UiTheme) -> Result<()> {
         theme.validate()?;
         self.themes.insert(theme.name.clone(), theme);
         Ok(())
     }
 
+    /// Removes and returns the theme `name`.
     pub fn remove(&mut self, name: &str) -> Option<UiTheme> {
         self.themes.remove(name)
     }
 
+    /// The theme `name`.
     pub fn get(&self, name: &str) -> Option<&UiTheme> {
         self.themes.get(name)
     }
 
+    /// Names of the themes in the set.
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.themes.keys().map(String::as_str)
     }
@@ -428,6 +480,9 @@ impl UiThemeSet {
     }
 
     /// Resolve `name` and its bases into one composed theme.
+    ///
+    /// # Errors
+    /// The errors of resolving the `extends` chain and of composing it.
     pub fn compose(&self, name: &str) -> Result<UiComposedTheme> {
         UiComposedTheme::from_chain(&self.chain(name)?)
     }
@@ -445,6 +500,9 @@ pub struct UiComposedTheme {
 
 impl UiComposedTheme {
     /// Compose a standalone theme (no `extends`).
+    ///
+    /// # Errors
+    /// Returns `ui.theme.unknown` for a theme that extends another, and the composition errors.
     pub fn new(theme: &UiTheme) -> Result<Self> {
         if theme.extends.is_some() {
             return Err(Error::new(
@@ -455,6 +513,10 @@ impl UiComposedTheme {
         Self::from_chain(&[theme])
     }
 
+    /// Composes a chain of themes, base first.
+    ///
+    /// # Errors
+    /// Returns a `ui.style.*` error when a rule cannot be compiled or a composed limit is exceeded.
     #[doc(hidden)]
     pub fn from_chain(chain: &[&UiTheme]) -> Result<Self> {
         let mut tokens = UiTokens::default();
@@ -481,10 +543,12 @@ impl UiComposedTheme {
         })
     }
 
+    /// Name of the composed theme.
     pub fn name(&self) -> &str {
         &self.name
     }
 
+    /// The keyframe timeline `name`.
     #[doc(hidden)]
     pub fn keyframes(&self, name: &str) -> Option<&UiKeyframes> {
         self.keyframes.get(name)
@@ -493,6 +557,9 @@ impl UiComposedTheme {
     /// Effective style of every node of `root` (index-aligned with
     /// `root.tree.nodes`): defaults, then matching rules by specificity and
     /// order, then inline overrides, then inherited text properties.
+    ///
+    /// # Errors
+    /// Returns a `ui.style.*` error when a token cannot be resolved.
     #[doc(hidden)]
     pub fn cascade(
         &self,
@@ -550,8 +617,11 @@ impl UiComposedTheme {
 #[derive(Clone, Debug, Default)]
 #[doc(hidden)]
 pub struct Computed {
+    /// Effective style.
     pub style: UiStyle,
+    /// Transitions in effect.
     pub transition: Vec<UiTransition>,
+    /// Animation in effect.
     pub animation: Option<UiAnimation>,
 }
 

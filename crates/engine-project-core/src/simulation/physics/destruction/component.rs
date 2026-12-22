@@ -12,6 +12,7 @@ pub const MAX_POOL: u32 = 4096;
 const MAX_MESH_VERTICES: usize = 4096;
 const MAX_MESH_TRIANGLES: usize = 8192;
 
+/// How fragment seeds are placed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FracturePattern {
@@ -21,6 +22,7 @@ pub enum FracturePattern {
     /// Seeds clustered around the impact point, so fragments are smallest there.
     Impact,
 }
+/// How the fracture threshold is read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThresholdMode {
@@ -30,6 +32,7 @@ pub enum ThresholdMode {
     /// Largest contact force (N): that impulse divided by the substep length.
     Force,
 }
+/// What happens to debris.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RecyclePolicy {
@@ -43,7 +46,9 @@ pub enum RecyclePolicy {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DestructibleMesh {
+    /// Mesh vertices.
     pub vertices: Vec<[f32; 3]>,
+    /// Mesh triangles.
     pub indices: Vec<[u32; 3]>,
 }
 /// How fragments behave after a fracture.
@@ -57,6 +62,7 @@ pub struct DebrisSettings {
     pub sleep_velocity: f32,
     /// Most fragments alive in `pool` at once; the excess is recycled per `recycle`.
     pub max_active: u32,
+    /// Recycle policy.
     pub recycle: RecyclePolicy,
     /// Debris sharing a pool name share its `max_active` cap.
     pub pool: String,
@@ -88,9 +94,11 @@ impl Default for DebrisSettings {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Destructible3D {
+    /// Fracture pattern.
     pub pattern: FracturePattern,
     /// Seeds, and so Voronoi pieces, 2..=256.
     pub fragment_count: u32,
+    /// Fracture seed.
     pub seed: u64,
     /// Body-local (unscaled) impact point for the `impact` pattern when no contact point is
     /// known (pre-fracture, or no contact data).
@@ -102,6 +110,7 @@ pub struct Destructible3D {
     pub mesh: Option<DestructibleMesh>,
     /// Contact load that fractures the body, per `threshold_mode`.
     pub threshold: f32,
+    /// How `threshold` is read.
     pub threshold_mode: ThresholdMode,
     /// Accumulated damage that fractures the body; omitted disables damage accumulation.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -110,6 +119,7 @@ pub struct Destructible3D {
     pub damage_floor: f32,
     /// Compute and cache the fragments at scene load instead of at fracture time.
     pub prefracture: bool,
+    /// Debris settings.
     pub debris: DebrisSettings,
 }
 impl Default for Destructible3D {
@@ -135,6 +145,9 @@ fn finite_in(value: f32, min: f32, max: f32) -> bool {
 }
 impl Destructible3D {
     /// Bounds for every authored value.
+    ///
+    /// # Errors
+    /// Returns `simulation.invalid` when a value is out of range.
     pub fn check(&self) -> Result<()> {
         let bad = |message: &str| Err(invalid(format!("engine.Destructible3D: {message}")));
         if !(2..=MAX_FRAGMENTS).contains(&self.fragment_count) {
@@ -193,6 +206,7 @@ impl Destructible3D {
 }
 
 /// Descriptor of `engine.Destructible3D`.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub(crate) fn descriptor() -> crate::ComponentDescriptor {
     let vector3 = json!({"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3});
     let number = |min: f64, max: f64, doc: &str| json!({"type":"number","minimum":min,"maximum":max,"description":doc});

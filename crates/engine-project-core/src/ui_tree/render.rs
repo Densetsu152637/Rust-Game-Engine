@@ -1,6 +1,5 @@
 //! Baseline draw extraction through the native `runtime::Draw` path. Visual
 //! styling beyond these defaults belongs to the styling layer.
-#![deny(clippy::too_many_lines)]
 use super::{text_edit::UiPreedit, *};
 use crate::{
     content::{FontAtlas, Mesh, Texture},
@@ -23,10 +22,13 @@ pub const UI_POPUP_LAYER: i32 = i32::MAX;
 /// Interaction state one root needs for drawing (see `GameUi::render_state`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UiRenderState {
+    /// Node with keyboard focus.
     pub focus: Option<String>,
+    /// Node being pressed.
     pub pressed: Option<String>,
     /// Open dropdown: node, highlighted option, first visible option.
     pub popup: Option<(String, u32, u32)>,
+    /// Active input-method composition.
     pub preedit: Option<(String, UiPreedit)>,
     /// Tooltip owner, text and anchor point.
     pub tooltip: Option<(String, String, [f32; 2])>,
@@ -47,6 +49,9 @@ impl UiRoot {
     /// Extract native render draws with only a focus highlight. Text requires a
     /// font asset; an empty font is valid only on widgets without text.
     /// Missing assets are explicit errors.
+    ///
+    /// # Errors
+    /// The errors of [`UiRoot::extract_draws_with`].
     pub fn extract_draws(
         &self,
         id: &str,
@@ -70,6 +75,9 @@ impl UiRoot {
 
     /// Extract draws using interaction `state`, laying text out with `text`.
     /// `textures` resolves image and nine-slice widgets.
+    ///
+    /// # Errors
+    /// Returns the document validation, layout and painting errors.
     pub fn extract_draws_with(
         &self,
         id: &str,

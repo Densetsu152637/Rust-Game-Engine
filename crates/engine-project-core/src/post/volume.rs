@@ -17,9 +17,12 @@ pub enum VolumeShape {
     Global,
     /// An axis-aligned box of full extents `size`, centred on the origin.
     Box {
+        /// Full extents of the box.
         size: [f32; 3],
     },
+    /// A sphere centred on the origin.
     Sphere {
+        /// Sphere radius.
         radius: f32,
     },
 }
@@ -29,9 +32,12 @@ pub enum VolumeShape {
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct PostProcessVolume {
+    /// Format version.
     #[serde(default = "one")]
     pub version: u32,
+    /// Whether the volume applies.
     pub enabled: bool,
+    /// Region of influence.
     pub shape: VolumeShape,
     /// Higher priorities are applied later and so win over lower ones;
     /// ties break by entity ID.
@@ -41,16 +47,22 @@ pub struct PostProcessVolume {
     pub blend_distance: f32,
     /// Overall strength 0..=1.
     pub weight: f32,
+    /// Tone mapping override.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tonemap: Option<TonemapMode>,
+    /// Exposure overrides.
     #[serde(skip_serializing_if = "ExposureOverride::is_empty")]
     pub exposure: ExposureOverride,
+    /// Bloom overrides.
     #[serde(skip_serializing_if = "BloomOverride::is_empty")]
     pub bloom: BloomOverride,
+    /// Color grading overrides.
     #[serde(skip_serializing_if = "GradingOverride::is_empty")]
     pub grading: GradingOverride,
+    /// Vignette overrides.
     #[serde(skip_serializing_if = "VignetteOverride::is_empty")]
     pub vignette: VignetteOverride,
+    /// Film grain overrides.
     #[serde(skip_serializing_if = "GrainOverride::is_empty")]
     pub grain: GrainOverride,
 }
@@ -87,6 +99,10 @@ impl PostProcessVolume {
         self.grain.apply(&mut settings.grain, t);
     }
 
+    /// Checks the shape, blending and overrides.
+    ///
+    /// # Errors
+    /// Returns `post.volume.invalid` when a field is out of range.
     pub fn validate(&self) -> Result<()> {
         let shape_ok = match self.shape {
             VolumeShape::Global => true,
@@ -166,15 +182,20 @@ impl PostProcessVolume {
 /// An enabled volume extracted with its world transform.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VolumeInstance3D {
+    /// Entity ID.
     pub id: String,
+    /// The volume component.
     pub volume: PostProcessVolume,
+    /// World transform of its entity.
     pub world: [[f32; 4]; 4],
 }
 
 /// A volume that influenced a view.
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct ActiveVolume {
+    /// Entity ID.
     pub id: String,
+    /// Its priority.
     pub priority: i32,
     /// Influence 0..=1 at the camera.
     pub influence: f32,
@@ -183,6 +204,7 @@ pub struct ActiveVolume {
 /// The effective settings of one view and the volumes behind them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedPost {
+    /// The effective settings.
     pub settings: PostProcess,
     /// In application order (lowest priority first).
     pub active: Vec<ActiveVolume>,

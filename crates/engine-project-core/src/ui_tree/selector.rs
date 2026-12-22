@@ -97,8 +97,11 @@ pub(super) struct Selector {
 
 /// Per-root data a selector is matched against.
 pub(super) struct MatchContext<'a> {
+    /// The nodes of the root.
     pub nodes: &'a [UiNode],
+    /// Parent index of each node.
     pub parents: &'a [Option<usize>],
+    /// State flags of each node.
     pub states: &'a [UiStateFlags],
 }
 

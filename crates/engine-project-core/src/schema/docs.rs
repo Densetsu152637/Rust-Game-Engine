@@ -223,6 +223,10 @@ fn decals_schema() -> Value {
 }
 
 /// All authored component documents.
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn component_docs() -> Vec<ComponentDoc> {
     let mut docs = builtin_docs();
     docs.extend(super::light_docs::light_docs());
@@ -233,7 +237,7 @@ pub fn component_docs() -> Vec<ComponentDoc> {
 }
 
 fn builtin_docs() -> Vec<ComponentDoc> {
-    vec![
+    let mut docs = vec![
         ComponentDoc {
             name: "Camera3D",
             description: "Perspective or orthographic camera, right-handed Y-up and negative-Z forward. Active camera selection uses stable entity ID order. `upscaler` requests DLSS Super Resolution or the native temporal resolve and `frame_generation` DLSS Frame Generation; unsupported requests render natively with a reported reason. Optional `depth_of_field`, `motion_blur` and `spatial_aa` enable bounded native post effects unless `render_features` explicitly disables them. Optional `screen_space_reflections` enables bounded screen-space reflections of built-in lit materials (docs/rendering-ssr.md). Optional `atmosphere` adds a physically based sky, planet, sun disk and aerial perspective driven by the first directional light (docs/rendering-atmosphere.md). Optional `fog` adds height fog with wind-advected noise on opaque geometry and sky pixels (docs/rendering-fog.md). Optional `clouds` adds a ray-marched volumetric cloud layer with self-shadowing and wind over sky and geometry (docs/rendering-clouds.md). Optional `decals` lists up to 64 world-space projected decals (docs/rendering-decals.md).",
@@ -328,6 +332,14 @@ fn builtin_docs() -> Vec<ComponentDoc> {
             ),
             example: json!({"enabled":true}),
         },
+    ];
+    docs.extend(more_builtin_docs());
+    docs
+}
+
+/// The second half of [`builtin_docs`].
+fn more_builtin_docs() -> Vec<ComponentDoc> {
+    vec![
         ComponentDoc {
             name: "MeshLightmap",
             description: "Samples a supplied lightmap of the active Camera3D's indirect asset with the mesh's second UV set (glTF TEXCOORD_1): uv = uv2 * scale + offset, so entities sharing one mesh can address different atlas regions. mode `replace` makes the lightmap the diffuse indirect term, `add` adds it to the probe or ambient diffuse; specular IBL is unchanged. The mesh and every MeshLods level need UV2; custom MeshMaterial.shader is rejected. Supplied data only: nothing is baked.",

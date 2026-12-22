@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 /// Largest panel surface edge in pixels.
 pub const MAX_PANEL_PIXELS: u32 = 4096;
 
+/// How a world panel turns toward the camera.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum UiBillboard {
@@ -26,7 +27,9 @@ pub enum UiWorldPointer {
     /// The active `Camera3D` when there is one, else the `Camera2D`.
     #[default]
     Auto,
+    /// Pointer rays from the 2D camera.
     Camera2d,
+    /// Pointer rays from the 3D camera.
     Camera3d,
     /// Not interactive.
     None,
@@ -37,6 +40,7 @@ pub enum UiWorldPointer {
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct UiWorldPanel {
+    /// Format version.
     pub version: u32,
     /// Quad size in world units (before the entity's scale).
     pub size: [f32; 2],
@@ -44,7 +48,9 @@ pub struct UiWorldPanel {
     pub pixels_per_unit: f32,
     /// Quad origin as a fraction of `size`, from the top-left (0.5, 0.5 is centred).
     pub pivot: [f32; 2],
+    /// How the quad turns toward the camera.
     pub billboard: UiBillboard,
+    /// Which camera delivers pointer input.
     pub pointer: UiWorldPointer,
     /// Also receive keyboard/gamepad navigation actions (`ui_next`, `ui_confirm`, ...).
     pub keyboard: bool,
@@ -69,6 +75,10 @@ fn panel_error(message: impl Into<String>) -> Error {
 }
 
 impl UiWorldPanel {
+    /// Checks the panel settings.
+    ///
+    /// # Errors
+    /// Returns an error when a field is out of range.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 {
             return Err(panel_error("Unsupported UiWorldPanel version"));

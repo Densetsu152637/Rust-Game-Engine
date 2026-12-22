@@ -55,6 +55,10 @@ pub(super) fn reject_link(path: &Path) -> Result<()> {
     }
 }
 /// Temporary file is created in the destination directory, then flushed and atomically replaced.
+///
+/// # Errors
+/// Returns a `persistence.*` error when the path or parent is rejected or the replacement fails,
+/// and the I/O errors.
 #[doc(hidden)]
 pub fn atomic_replace(path: &Path, bytes: &[u8], fail: FailureInjection) -> Result<()> {
     reject_link(path)?;

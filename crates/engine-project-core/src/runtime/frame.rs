@@ -6,20 +6,30 @@ use crate::{
 };
 use std::sync::Arc;
 
+/// Coordinate space of a draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DrawSpace {
+    /// World space.
     World,
+    /// Screen space.
     Ui,
 }
+/// How a draw blends.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BlendMode {
+    /// No blending.
     Opaque,
+    /// Straight alpha blending.
     StraightAlpha,
 }
+/// Fixed-function state of a draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DrawState {
+    /// Blend mode.
     pub blend: BlendMode,
+    /// Whether depth is tested.
     pub depth_test: bool,
+    /// Whether depth is written.
     pub depth_write: bool,
 }
 impl Default for DrawState {
@@ -64,14 +74,22 @@ impl DrawMotion {
     }
 }
 
+/// One 2D draw.
 #[derive(Clone, Debug)]
 pub struct Draw {
+    /// Draw ID.
     pub id: String,
+    /// Mesh geometry.
     pub mesh: Arc<Mesh>,
+    /// Texture, if any.
     pub texture: Option<Arc<Texture>>,
+    /// Sorting layer.
     pub layer: i32,
+    /// Coordinate space.
     pub space: DrawSpace,
+    /// Clip rectangle.
     pub clip: Option<[f32; 4]>,
+    /// Blend and depth state.
     pub state: DrawState,
     /// Entity placement for presentation-time interpolation, if the draw moves
     /// with an entity. Extraction fills it; renderers ignore it.
@@ -82,8 +100,11 @@ pub struct Draw {
     /// mesh. World-space draws only.
     pub offset: [f32; 3],
 }
+/// The 2D frame to draw.
 #[derive(Clone, Debug)]
 pub struct RenderFrame {
+    /// The camera.
     pub camera: Camera2D,
+    /// The draws.
     pub draws: Vec<Draw>,
 }

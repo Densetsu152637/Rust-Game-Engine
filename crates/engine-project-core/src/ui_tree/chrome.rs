@@ -7,14 +7,20 @@ use super::{layout::SCROLLBAR, *};
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[doc(hidden)]
 pub struct Popup {
+    /// Popup rectangle.
     pub rect: Rect,
+    /// Height of one option row.
     pub item_height: f32,
+    /// Index of the first visible option.
     pub first: u32,
+    /// Number of visible options.
     pub visible: u32,
+    /// Total number of options.
     pub count: u32,
 }
 
 impl Popup {
+    /// The popup of an open dropdown, placed against its box within the viewport.
     pub fn new(
         anchor: Rect,
         count: usize,
@@ -51,6 +57,7 @@ impl Popup {
             ..self.rect
         })
     }
+    /// Index of the option at `point`, if any.
     pub fn option_at(&self, point: [f32; 2]) -> Option<u32> {
         if !contains(self.rect, point) {
             return None;
@@ -191,13 +198,17 @@ pub fn dialog_buttons(bounds: &UiBox, count: usize, button_height: f32) -> Vec<R
 /// Laid-out text of a `TextInput`, scrolled so the caret stays visible.
 #[doc(hidden)]
 pub struct InputView {
+    /// Laid-out text.
     pub layout: UiTextLayout,
     /// Absolute top-left of the text.
     pub origin: [f32; 2],
     /// Absolute caret rectangle.
     pub caret: Rect,
+    /// Whether the placeholder is shown.
     pub placeholder: bool,
+    /// Selection rectangles.
     pub selection: Vec<Rect>,
+    /// Composition rectangles.
     pub preedit: Vec<Rect>,
     password: bool,
     shown: String,
@@ -254,6 +265,48 @@ fn offset(mut rect: Rect, by: [f32; 2]) -> Rect {
     rect
 }
 
+/// The caret stop at byte `caret_at`, `line` high when the layout has none.
+fn caret_stop(laid: &UiTextLayout, caret_at: usize, line: f32) -> UiCaretStop {
+    match &laid.geometry {
+        Some(g) => {
+            let r = g.caret_rect(caret_at);
+            UiCaretStop {
+                index: caret_at as u32,
+                x: r.x,
+                y: r.y,
+                height: r.height,
+            }
+        }
+        None => stop_at(laid, caret_at).unwrap_or(UiCaretStop {
+            index: 0,
+            x: 0.0,
+            y: 0.0,
+            height: line,
+        }),
+    }
+}
+
+/// Underline rectangles of the composition of `len` bytes starting at `caret_byte`.
+fn underline_rects(laid: &UiTextLayout, caret_byte: usize, len: usize) -> Vec<Rect> {
+    let end = caret_byte + len;
+    match &laid.geometry {
+        Some(g) => g
+            .selection_rects(caret_byte, end)
+            .into_iter()
+            .map(|r| Rect {
+                y: r.y + r.height - 1.0,
+                height: 1.0,
+                ..r
+            })
+            .collect(),
+        None => range_rects(laid, caret_byte, end, true),
+    }
+}
+
+/// Lays out a text field and scrolls it to keep the caret visible.
+///
+/// # Errors
+/// The text backend's layout errors.
 #[doc(hidden)]
 pub fn input_view(
     node: &UiNode,
@@ -306,23 +359,7 @@ pub fn input_view(
     };
     let line = laid.metrics.line_height.max(1.0);
     let geometry = laid.geometry.clone();
-    let stop = match &geometry {
-        Some(g) => {
-            let r = g.caret_rect(caret_at);
-            UiCaretStop {
-                index: caret_at as u32,
-                x: r.x,
-                y: r.y,
-                height: r.height,
-            }
-        }
-        None => stop_at(&laid, caret_at).unwrap_or(UiCaretStop {
-            index: 0,
-            x: 0.0,
-            y: 0.0,
-            height: line,
-        }),
-    };
+    let stop = caret_stop(&laid, caret_at, line);
     let height = if stop.height > 0.0 { stop.height } else { line };
     let shift = if *multiline {
         [0.0, (stop.y + height - content.height).max(0.0)]
@@ -340,21 +377,7 @@ pub fn input_view(
             None => range_rects(&laid, a, b, false),
         }
     };
-    let underline = preedit.map_or(vec![], |p| {
-        let end = caret_byte + p.text.len();
-        match &geometry {
-            Some(g) => g
-                .selection_rects(caret_byte, end)
-                .into_iter()
-                .map(|r| Rect {
-                    y: r.y + r.height - 1.0,
-                    height: 1.0,
-                    ..r
-                })
-                .collect(),
-            None => range_rects(&laid, caret_byte, end, true),
-        }
-    });
+    let underline = preedit.map_or(vec![], |p| underline_rects(&laid, caret_byte, p.text.len()));
     Ok(Some(InputView {
         caret: offset(
             Rect {

@@ -72,6 +72,10 @@ impl Default for TilemapComponent {
     }
 }
 impl TilemapComponent {
+    /// Checks the component settings.
+    ///
+    /// # Errors
+    /// Returns `tilemap.component.invalid` when a field is out of range.
     #[doc(hidden)]
     pub fn validate(&self) -> crate::Result<()> {
         let bad = |m: &str| crate::Error::new("tilemap.component.invalid", m.to_string());
@@ -129,6 +133,10 @@ fn vector(n: usize, min: f64, max: f64) -> Value {
 }
 
 /// Component descriptors contributed by the tilemap feature.
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn component_descriptors() -> Vec<ComponentDescriptor> {
     vec![ComponentDescriptor {
         name: "engine.Tilemap".into(),

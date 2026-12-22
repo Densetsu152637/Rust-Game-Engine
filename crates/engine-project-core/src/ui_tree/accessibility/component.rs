@@ -15,31 +15,57 @@ pub const MAX_ACCESS_DESCRIPTION: usize = 1024;
 pub enum AccessRole {
     /// The application window; only the tree root has it.
     Window,
+    /// A generic grouping node.
     Group,
+    /// Static text.
     Label,
+    /// A heading.
     Heading,
+    /// An image.
     Image,
+    /// A button.
     Button,
+    /// A link.
     Link,
+    /// A check box.
     CheckBox,
+    /// An on/off switch.
     Switch,
+    /// A slider.
     Slider,
+    /// A progress bar.
     ProgressBar,
+    /// A single-line text field.
     TextInput,
+    /// A multi-line text field.
     MultilineTextInput,
+    /// A password field.
     PasswordInput,
+    /// A combo box.
     ComboBox,
+    /// A list box.
     ListBox,
+    /// One option of a list box.
     ListBoxOption,
+    /// A list.
     List,
+    /// One item of a list.
     ListItem,
+    /// A scrolling region.
     ScrollView,
+    /// A tab strip.
     TabList,
+    /// One tab.
     Tab,
+    /// The content of a tab.
     TabPanel,
+    /// A dialog.
     Dialog,
+    /// An alert.
     Alert,
+    /// A status message.
     Status,
+    /// A landmark region.
     Region,
 }
 
@@ -49,9 +75,12 @@ pub enum AccessRole {
 )]
 #[serde(rename_all = "snake_case")]
 pub enum AccessLive {
+    /// Changes are not announced.
     #[default]
     Off,
+    /// Announce when the user is idle.
     Polite,
+    /// Announce immediately.
     Assertive,
 }
 

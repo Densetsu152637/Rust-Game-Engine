@@ -69,6 +69,7 @@ impl Default for AccessBridgeStatus {
 /// Native accessibility resource: the effective settings and the bridge status.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct AccessibilityControl {
+    /// The settings in effect.
     pub settings: AccessibilitySettings,
     /// Published by the platform bridge (the desktop runner).
     pub bridge: AccessBridgeStatus,
@@ -76,27 +77,42 @@ pub struct AccessibilityControl {
 
 impl AccessibilityControl {
     /// Replace the settings after validating them.
+    ///
+    /// # Errors
+    /// The error of the settings validation.
     pub fn set(&mut self, settings: AccessibilitySettings) -> Result<()> {
         settings.validate()?;
         self.settings = settings;
         Ok(())
     }
+    /// Sets the UI scale.
+    ///
+    /// # Errors
+    /// The error of [`Self::set`] for a scale that fails validation.
     pub fn set_ui_scale(&mut self, scale: f32) -> Result<()> {
         self.set(AccessibilitySettings {
             ui_scale: scale,
             ..self.settings.clone()
         })
     }
+    /// Sets the text scale.
+    ///
+    /// # Errors
+    /// The error of [`Self::set`] for a scale that fails validation.
     pub fn set_text_scale(&mut self, scale: f32) -> Result<()> {
         self.set(AccessibilitySettings {
             text_scale: scale,
             ..self.settings.clone()
         })
     }
+    /// Turns reduced motion on or off.
     pub fn set_reduced_motion(&mut self, reduced: bool) {
         self.settings.reduced_motion = reduced;
     }
     /// Set the colour-vision filter after validating the combination.
+    ///
+    /// # Errors
+    /// The error of the settings validation.
     pub fn set_color_filter(
         &mut self,
         kind: ColorFilterKind,
@@ -115,8 +131,11 @@ impl AccessibilityControl {
 /// UI scale, text scale and the text-size floor for one tick or extraction.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct UiScaling {
+    /// UI scale factor.
     pub ui_scale: f32,
+    /// Text scale factor.
     pub text_scale: f32,
+    /// Smallest text size.
     pub min_text_size: f32,
 }
 
@@ -169,6 +188,7 @@ impl UiScaling {
         }
     }
 
+    /// Whether nothing is scaled.
     pub fn is_identity(&self) -> bool {
         *self == Self::default()
     }

@@ -39,6 +39,7 @@ macro_rules! settings {
 settings!(
     /// Ray-traced sun shadows (fallback: the shadow maps).
     RtShadows {
+        /// Whether ray-traced shadows run.
         enabled: bool = false,
         /// Sun angular radius in radians; 0 traces hard shadows. 0..=0.2.
         sun_angular_radius: f32 = 0.0,
@@ -56,12 +57,15 @@ settings!(
 settings!(
     /// Ray-traced ambient occlusion (fallback: screen-space SSAO).
     RtAmbientOcclusion {
+        /// Whether ray-traced ambient occlusion runs.
         enabled: bool = false,
         /// Occlusion radius (m), (0, 100].
         radius: f32 = 1.0,
         /// 1..=64.
         rays_per_pixel: u32 = 1,
+        /// Ray origin offset along the normal (m).
         normal_bias: f32 = 0.001,
+        /// Denoise the result.
         denoise: bool = true,
     }
 );
@@ -69,11 +73,15 @@ settings!(
 settings!(
     /// Ray-traced reflections (fallback: none).
     RtReflections {
+        /// Whether ray-traced reflections run.
         enabled: bool = false,
         /// Surfaces rougher than this get no reflection, 0..=1.
         roughness_cutoff: f32 = 0.5,
+        /// Longest reflection ray (m).
         max_distance: f32 = 1000.0,
+        /// Ray origin offset along the normal (m).
         normal_bias: f32 = 0.001,
+        /// Denoise the result.
         denoise: bool = true,
     }
 );
@@ -81,12 +89,17 @@ settings!(
 settings!(
     /// Ray-traced diffuse global illumination (fallback: constant ambient).
     RtDiffuseGi {
+        /// Whether ray-traced global illumination runs.
         enabled: bool = false,
         /// Path segments, 1..=8.
         bounces: u32 = 1,
+        /// Rays per pixel.
         rays_per_pixel: u32 = 1,
+        /// Longest ray (m).
         max_distance: f32 = 1000.0,
+        /// Ray origin offset along the normal (m).
         normal_bias: f32 = 0.001,
+        /// Denoise the result.
         denoise: bool = true,
     }
 );
@@ -94,13 +107,21 @@ settings!(
 settings!(
     /// The SVGF-style denoiser shared by the effects.
     RtDenoiser {
+        /// A-trous filter passes.
         atrous_iterations: u32 = 5,
+        /// Longest temporal history in frames.
         max_history_length: u32 = 32,
+        /// Depth tolerance for reusing history.
         reprojection_depth_tolerance: f32 = 0.1,
+        /// Normal agreement needed to reuse history.
         reprojection_normal_threshold: f32 = 0.9,
+        /// Depth weight of the filter.
         phi_depth: f32 = 0.05,
+        /// Normal weight of the filter.
         phi_normal: f32 = 128.0,
+        /// Luminance weight of the filter.
         phi_luminance: f32 = 4.0,
+        /// History length from which temporal variance is used.
         min_history_for_temporal_variance: u32 = 4,
     }
 );
@@ -111,12 +132,18 @@ settings!(
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct RayTracing {
+    /// Format version.
     #[serde(default = "one")]
     pub version: u32,
+    /// Ray-traced shadows.
     pub shadows: RtShadows,
+    /// Ray-traced ambient occlusion.
     pub ambient_occlusion: RtAmbientOcclusion,
+    /// Ray-traced reflections.
     pub reflections: RtReflections,
+    /// Ray-traced diffuse global illumination.
     pub diffuse_gi: RtDiffuseGi,
+    /// Denoiser settings.
     pub denoiser: RtDenoiser,
 }
 
@@ -143,6 +170,9 @@ impl RayTracing {
     }
 
     /// The first out-of-range field, by its path.
+    ///
+    /// # Errors
+    /// Returns `raytracing.invalid` naming the first setting out of range.
     pub fn validate(&self) -> Result<()> {
         let s = &self.shadows;
         let a = &self.ambient_occlusion;
@@ -223,6 +253,7 @@ pub struct RtEffectReport {
     pub effect: String,
     /// `ray_traced`, `fallback` or `disabled`.
     pub mode: String,
+    /// Whether the output was denoised.
     pub denoised: bool,
     /// What runs instead when the mode is `fallback`: `shadow_maps`, `ssao`,
     /// `none`, `constant_ambient`, or `ssr` (reflections when the camera also
@@ -238,16 +269,20 @@ pub struct RtEffectReport {
 /// effects, a tier and scene counts).
 #[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 pub struct RayTracingReport {
+    /// State of the render pipeline.
     pub state: crate::rendering3d::RenderPipelineState,
     /// `hardware` or `unavailable`.
     pub tier: String,
     /// Why the hardware tier is unavailable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// Report per effect.
     pub effects: Vec<RtEffectReport>,
     /// Acceleration structures of the synced scene.
     pub blas_count: u32,
+    /// Instances in the acceleration structure.
     pub instance_count: u32,
+    /// Triangles in the acceleration structure.
     pub triangle_count: u64,
     /// BLAS built by the last scene sync (incremental: 0 when no mesh changed).
     pub last_blas_built: u32,
@@ -256,6 +291,7 @@ pub struct RayTracingReport {
 /// Host-written ray-tracing report (sibling of `PostControl`).
 #[derive(bevy_ecs::prelude::Resource, Clone, Debug, Default)]
 pub struct RayTracingControl {
+    /// The latest report.
     pub status: Option<RayTracingReport>,
 }
 

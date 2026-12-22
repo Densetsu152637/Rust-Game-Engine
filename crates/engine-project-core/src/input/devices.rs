@@ -223,6 +223,54 @@ impl InputDevices {
     /// Adapter errors are isolated as neutral input, with diagnostics in snapshot().
     /// Edges are derived from the union, so releasing one source cannot release another.
     pub fn poll_and_merge(&mut self, mut physical: ActionFrame) -> ActionFrame {
+        self.begin_frame(&mut physical);
+        let custom_held = self.merge_bound(&mut physical);
+        self.toggled
+            .retain(|action| !self.lost_actions.contains(action) || physical.held.contains(action));
+        self.lost_actions.clear();
+        self.blocked_actions
+            .retain(|action| physical.held.contains(action));
+        physical
+            .held
+            .retain(|action| !self.blocked_actions.contains(action));
+        physical
+            .pressed
+            .retain(|action| !self.blocked_actions.contains(action));
+        for action in &self.blocked_actions {
+            physical.values.insert(action.clone(), 0.0);
+        }
+        let mut pressed: BTreeSet<_> = physical
+            .held
+            .difference(&self.previous_raw)
+            .cloned()
+            .collect();
+        pressed.extend(physical.pressed.difference(&self.previous_custom).cloned());
+        self.previous_raw = physical.held.clone();
+        self.previous_custom = custom_held;
+        self.apply_toggles(&mut physical, &mut pressed);
+        pressed.extend(physical.held.difference(&self.previous_output).cloned());
+        let mut released: BTreeSet<_> = self
+            .previous_output
+            .difference(&physical.held)
+            .cloned()
+            .collect();
+        released.extend(
+            physical
+                .released
+                .iter()
+                .filter(|a| {
+                    !physical.held.contains(*a)
+                        && self.behaviors.get(*a) != Some(&ActionBehavior::Toggle)
+                })
+                .cloned(),
+        );
+        physical.pressed = pressed;
+        physical.released = released;
+        self.previous_output = physical.held.clone();
+        physical
+    }
+    /// Polls the devices and drops the input that focus changes or disconnects invalidate.
+    fn begin_frame(&mut self, physical: &mut ActionFrame) {
         self.lost_actions.extend(physical.cancelled.iter().cloned());
         let mut disconnected = BTreeSet::new();
         for (id, device) in &mut self.devices {
@@ -261,6 +309,9 @@ impl InputDevices {
         for action in &self.blocked_physical {
             physical.values.insert(action.clone(), 0.0);
         }
+    }
+    /// Merges the bound device controls into `physical`; returns the actions they hold.
+    fn merge_bound(&self, physical: &mut ActionFrame) -> BTreeSet<String> {
         let mut custom_held = BTreeSet::new();
         if physical.focused {
             for (action, bindings) in self.bindings.iter().chain(&self.xr_bindings) {
@@ -290,28 +341,10 @@ impl InputDevices {
             physical.values.clear();
             physical.wheel = [0.0; 2];
         }
-        self.toggled
-            .retain(|action| !self.lost_actions.contains(action) || physical.held.contains(action));
-        self.lost_actions.clear();
-        self.blocked_actions
-            .retain(|action| physical.held.contains(action));
-        physical
-            .held
-            .retain(|action| !self.blocked_actions.contains(action));
-        physical
-            .pressed
-            .retain(|action| !self.blocked_actions.contains(action));
-        for action in &self.blocked_actions {
-            physical.values.insert(action.clone(), 0.0);
-        }
-        let mut pressed: BTreeSet<_> = physical
-            .held
-            .difference(&self.previous_raw)
-            .cloned()
-            .collect();
-        pressed.extend(physical.pressed.difference(&self.previous_custom).cloned());
-        self.previous_raw = physical.held.clone();
-        self.previous_custom = custom_held;
+        custom_held
+    }
+    /// Turns toggle actions into held state.
+    fn apply_toggles(&mut self, physical: &mut ActionFrame, pressed: &mut BTreeSet<String>) {
         for (action, behavior) in &self.behaviors {
             if *behavior == ActionBehavior::Toggle {
                 if pressed.contains(action) && !self.toggled.remove(action) {
@@ -332,26 +365,6 @@ impl InputDevices {
                 pressed.remove(action);
             }
         }
-        pressed.extend(physical.held.difference(&self.previous_output).cloned());
-        let mut released: BTreeSet<_> = self
-            .previous_output
-            .difference(&physical.held)
-            .cloned()
-            .collect();
-        released.extend(
-            physical
-                .released
-                .iter()
-                .filter(|a| {
-                    !physical.held.contains(*a)
-                        && self.behaviors.get(*a) != Some(&ActionBehavior::Toggle)
-                })
-                .cloned(),
-        );
-        physical.pressed = pressed;
-        physical.released = released;
-        self.previous_output = physical.held.clone();
-        physical
     }
 }
 

@@ -7,7 +7,9 @@ use std::{collections::BTreeSet, path::Path};
 pub const CAPTION_TRACK_KIND: &str = "caption_track";
 /// Largest caption file read.
 pub const MAX_CAPTION_FILE_BYTES: u64 = 4 * 1024 * 1024;
+/// Most cues of one track.
 pub const MAX_CAPTION_CUES: usize = 20_000;
+/// Most speakers of one track.
 pub const MAX_CAPTION_SPEAKERS: usize = 64;
 /// Longest cue text in bytes (markup included).
 pub const MAX_CAPTION_TEXT: usize = 1024;
@@ -16,6 +18,7 @@ pub const MAX_CAPTION_TIME: f64 = 1_000_000.0;
 /// Most cues shown at once (`captionMaxLines` is bounded by it).
 pub const MAX_CAPTION_LINES: u32 = 8;
 
+/// A caption error with the given code.
 #[doc(hidden)]
 pub fn invalid(code: &str, message: impl Into<String>) -> Error {
     Error::new(code, message)
@@ -57,6 +60,7 @@ fn white() -> [f32; 4] {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CaptionSpeaker {
+    /// Speaker ID.
     pub id: String,
     /// Display name; a message reference (`@key`) is localized.
     pub name: String,
@@ -73,6 +77,7 @@ fn zero() -> i32 {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CaptionCue {
+    /// Cue ID.
     pub id: String,
     /// Seconds from the start of the track (inclusive).
     pub start: f64,
@@ -87,6 +92,7 @@ pub struct CaptionCue {
     /// Higher priorities survive when more cues overlap than fit.
     #[serde(default = "zero", skip_serializing_if = "is_zero")]
     pub priority: i32,
+    /// Kind of cue.
     #[serde(default, skip_serializing_if = "is_dialogue")]
     pub category: CaptionCategory,
 }
@@ -106,8 +112,10 @@ fn one() -> u32 {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CaptionTrack {
+    /// Format version.
     #[serde(default = "one")]
     pub version: u32,
+    /// The speakers.
     #[serde(default)]
     pub speakers: Vec<CaptionSpeaker>,
     /// Cues in any order; overlaps are allowed.
@@ -116,6 +124,9 @@ pub struct CaptionTrack {
 
 impl CaptionTrack {
     /// Validate bounds, IDs, times, speaker references and markup.
+    ///
+    /// # Errors
+    /// Returns a caption error when a limit, speaker, cue or cue text is invalid.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 {
             return Err(invalid(
@@ -229,6 +240,9 @@ impl CaptionTrack {
 }
 
 /// Text rules shared by cues and ad-hoc cues.
+///
+/// # Errors
+/// Returns a caption error when the text or its markup is invalid.
 #[doc(hidden)]
 pub fn validate_cue_text(owner: &str, text: &str) -> Result<()> {
     if text.is_empty()
@@ -254,6 +268,9 @@ pub fn validate_cue_text(owner: &str, text: &str) -> Result<()> {
 }
 
 /// Parse and validate a caption track from JSON bytes.
+///
+/// # Errors
+/// Returns a caption error when the bytes exceed the limit, do not parse or fail validation.
 pub fn parse_caption_track(bytes: &[u8]) -> Result<CaptionTrack> {
     if bytes.len() as u64 > MAX_CAPTION_FILE_BYTES {
         return Err(invalid(
@@ -273,6 +290,9 @@ pub fn parse_caption_track(bytes: &[u8]) -> Result<CaptionTrack> {
 
 /// Load and validate a `caption_track` file. Errors carry `captions.*` codes
 /// and the file path.
+///
+/// # Errors
+/// Returns the read error or the errors of [`parse_caption_track`], with the file attached.
 pub fn load_caption_track(path: &Path) -> Result<CaptionTrack> {
     let bytes = read_bounded(path, MAX_CAPTION_FILE_BYTES).map_err(|error| {
         if error

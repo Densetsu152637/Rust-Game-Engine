@@ -42,9 +42,13 @@ pub enum TonemapMode {
     /// Linear clamp: the default appearance.
     #[default]
     None,
+    /// ACES filmic tone mapping.
     Aces,
+    /// AgX tone mapping.
     Agx,
+    /// AgX with the punchy look.
     AgxPunchy,
+    /// Neutral tone mapping.
     Neutral,
 }
 
@@ -55,7 +59,9 @@ pub enum ExposureMode {
     /// Only `Camera3D.lighting.exposure` applies.
     #[default]
     Off,
+    /// A fixed exposure.
     Manual,
+    /// Automatic exposure.
     Auto,
 }
 switch_blend!(TonemapMode, ExposureMode);
@@ -79,6 +85,7 @@ macro_rules! post_group {
         #[serde(default, deny_unknown_fields)]
         pub struct $over {
             $(
+                #[doc = concat!("Override of `", stringify!($field), "`.")]
                 #[serde(skip_serializing_if = "Option::is_none")]
                 pub $field: Option<$ty>,
             )*
@@ -102,6 +109,7 @@ post_group! {
     /// Exposure controls (see docs/rendering-post.md for the precedence
     /// with `Camera3D.lighting.exposure`).
     Exposure / ExposureOverride {
+        /// Whether exposure is off, manual or automatic.
         mode: ExposureMode = ExposureMode::Off,
         /// Manual: the scene is scaled by `2^-ev100`.
         ev100: f32 = 0.0,
@@ -109,59 +117,91 @@ post_group! {
         compensation: f32 = 0.0,
         /// Auto: log2 luminance range of the histogram.
         min_ev: f32 = -8.0,
+        /// Auto: upper end of the histogram log2 luminance range.
         max_ev: f32 = 6.0,
         /// Auto: the histogram mass between these fractions is averaged.
         low_percentile: f32 = 0.1,
+        /// Auto: upper histogram fraction.
         high_percentile: f32 = 0.9,
         /// Auto: adaptation rates (1/s) when the scene gets darker / brighter.
         speed_up: f32 = 3.0,
+        /// Auto: adaptation rate (1/s) when the scene gets brighter.
         speed_down: f32 = 1.0,
     }
 }
 
 post_group! {
+    /// Bloom settings.
     Bloom / BloomOverride {
+        /// Whether bloom is applied.
         enabled: bool = false,
+        /// Luminance from which pixels bloom.
         threshold: f32 = 1.0,
+        /// Softness of the threshold.
         knee: f32 = 0.5,
+        /// Bloom strength.
         intensity: f32 = 0.3,
+        /// How far the bloom spreads.
         scatter: f32 = 0.7,
+        /// Bloom color.
         tint: [f32; 3] = [1.0; 3],
     }
 }
 
 post_group! {
+    /// Color grading settings.
     Grading / GradingOverride {
+        /// Whether color grading is applied.
         enabled: bool = false,
+        /// White balance temperature shift.
         temperature: f32 = 0.0,
+        /// White balance tint shift.
         tint: f32 = 0.0,
+        /// Exposure offset in stops.
         exposure_offset: f32 = 0.0,
+        /// Contrast.
         contrast: f32 = 1.0,
+        /// Saturation.
         saturation: f32 = 1.0,
+        /// Lift per channel.
         lift: [f32; 3] = [0.0; 3],
+        /// Gamma per channel.
         gamma: [f32; 3] = [1.0; 3],
+        /// Gain per channel.
         gain: [f32; 3] = [1.0; 3],
+        /// Hue rotation in degrees.
         hue_shift_degrees: f32 = 0.0,
         /// Asset id of a `.cube` 3D LUT (kind `lut`).
         lut: Option<String> = None,
+        /// Blend of the LUT.
         lut_intensity: f32 = 1.0,
     }
 }
 
 post_group! {
+    /// Vignette settings.
     Vignette / VignetteOverride {
+        /// Whether the vignette is applied.
         enabled: bool = false,
+        /// Darkening strength.
         intensity: f32 = 0.4,
+        /// Softness of the falloff.
         smoothness: f32 = 0.5,
+        /// Centre in screen fractions.
         center: [f32; 2] = [0.5, 0.5],
+        /// Vignette color.
         color: [f32; 3] = [0.0; 3],
     }
 }
 
 post_group! {
+    /// Film grain settings.
     Grain / GrainOverride {
+        /// Whether film grain is applied.
         enabled: bool = false,
+        /// Grain strength.
         intensity: f32 = 0.1,
+        /// How grain follows luminance.
         response: f32 = 0.8,
     }
 }

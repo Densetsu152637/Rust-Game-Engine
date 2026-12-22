@@ -251,6 +251,9 @@ pub(crate) fn validate_asset(project: &Project, id: &str) -> Result<()> {
 }
 
 /// Shared bounded model dependency read used by animation graph validation and runtime binding.
+///
+/// # Errors
+/// The asset lookup, path and model loading errors, and the errors of building the rig.
 #[doc(hidden)]
 pub fn load_animation_rig(
     project: &Project,

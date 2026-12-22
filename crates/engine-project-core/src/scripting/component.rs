@@ -44,6 +44,7 @@ pub struct ScriptCapabilities {
 }
 
 impl ScriptCapabilities {
+    /// The `engine-script` capability set.
     #[doc(hidden)]
     pub fn to_runtime(&self) -> Capabilities {
         Capabilities {
@@ -73,7 +74,9 @@ pub struct ScriptGraph {
     pub enabled: bool,
     /// Fuel per tick (one op costs one), within 100..=1,000,000.
     pub fuel_per_tick: u64,
+    /// What the script may do.
     pub capabilities: ScriptCapabilities,
+    /// What happens when the script faults.
     pub fault_policy: FaultPolicy,
 }
 
@@ -93,6 +96,9 @@ impl Default for ScriptGraph {
 
 impl ScriptGraph {
     /// Checks the fields that need no project context.
+    ///
+    /// # Errors
+    /// Returns `script.component.invalid` when a field is out of range.
     #[doc(hidden)]
     pub fn check_shape(&self) -> Result<()> {
         let invalid = |message: String| Error::new("script.component.invalid", message);
@@ -139,9 +145,13 @@ pub struct TextScript {
     pub script: String,
     /// Seeds deterministic `engine.random_*` host calls.
     pub seed: u64,
+    /// Whether the script runs.
     pub enabled: bool,
+    /// Instruction budget per tick.
     pub fuel_per_tick: u64,
+    /// What the script may do.
     pub capabilities: ScriptCapabilities,
+    /// What happens when the script faults.
     pub fault_policy: FaultPolicy,
 }
 
@@ -159,6 +169,10 @@ impl Default for TextScript {
 }
 
 impl TextScript {
+    /// Checks that the settings are valid.
+    ///
+    /// # Errors
+    /// Returns an error when a field is out of range.
     #[doc(hidden)]
     pub fn check_shape(&self) -> Result<()> {
         if self.script.is_empty() {
@@ -181,6 +195,10 @@ impl TextScript {
 }
 
 /// Catalog schema and defaults for `engine.TextScript`.
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn text_descriptor() -> crate::ComponentDescriptor {
     let mut descriptor = descriptor();
     descriptor.name = TEXT_SCRIPT.into();
@@ -203,6 +221,10 @@ pub fn text_descriptor() -> crate::ComponentDescriptor {
 }
 
 /// Catalog descriptor: JSON schema and defaults.
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn descriptor() -> crate::ComponentDescriptor {
     crate::ComponentDescriptor {
         name: SCRIPT_GRAPH.into(),
@@ -244,6 +266,10 @@ pub fn descriptor() -> crate::ComponentDescriptor {
 }
 
 /// Catalog descriptors of this module's components.
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn descriptors() -> Vec<crate::ComponentDescriptor> {
     vec![descriptor(), text_descriptor()]
 }

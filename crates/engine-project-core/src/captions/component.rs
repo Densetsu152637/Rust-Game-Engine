@@ -6,6 +6,7 @@ use bevy_ecs::prelude::Component;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+/// Component name of [`CaptionPlayer`].
 pub const CAPTION_PLAYER_COMPONENT: &str = "engine.CaptionPlayer";
 
 /// Authored caption player: plays a `caption_track` asset when the entity
@@ -13,11 +14,13 @@ pub const CAPTION_PLAYER_COMPONENT: &str = "engine.CaptionPlayer";
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct CaptionPlayer {
+    /// Format version.
     pub version: u32,
     /// `caption_track` asset ID; empty plays nothing.
     pub track: String,
     /// Start playing when the component appears or changes.
     pub autoplay: bool,
+    /// Restart at the end.
     #[serde(rename = "loop")]
     pub looping: bool,
     /// Starting position in seconds.
@@ -46,6 +49,10 @@ impl Default for CaptionPlayer {
 }
 
 impl CaptionPlayer {
+    /// Checks the player settings.
+    ///
+    /// # Errors
+    /// Returns an error when a field is invalid.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(invalid("captions.player.invalid", m));
         if self.version != 1 {
@@ -75,6 +82,11 @@ impl CaptionPlayer {
     }
 }
 
+/// Component descriptor of [`CaptionPlayer`].
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn descriptor() -> ComponentDescriptor {
     ComponentDescriptor {
         name: CAPTION_PLAYER_COMPONENT.into(),
@@ -97,6 +109,10 @@ pub fn descriptor() -> ComponentDescriptor {
 }
 
 /// Typed validation of an authored component value.
+///
+/// # Errors
+/// Returns `captions.player.invalid` when the data does not parse, or the errors of the player
+/// validation.
 pub fn validate_component(name: &str, data: &serde_json::Value) -> Result<()> {
     if name == CAPTION_PLAYER_COMPONENT {
         serde_json::from_value::<CaptionPlayer>(data.clone())
@@ -109,11 +125,17 @@ pub fn validate_component(name: &str, data: &serde_json::Value) -> Result<()> {
 /// The caption preferences of `engine.AccessibilitySettings`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CaptionSettings {
+    /// Whether captions are shown.
     pub enabled: bool,
+    /// Caption text scale.
     pub text_scale: f32,
+    /// Opacity of the caption background.
     pub background_opacity: f32,
+    /// Show speaker names.
     pub speaker_names: bool,
+    /// Most lines shown at once.
     pub max_lines: u32,
+    /// Also caption sound effects.
     pub sound_effects: bool,
 }
 

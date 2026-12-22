@@ -63,6 +63,9 @@ impl BehaviorTreeAgent {
     }
 
     /// Checks the fields that need no project context.
+    ///
+    /// # Errors
+    /// Returns an error when the agent's shape is invalid.
     #[doc(hidden)]
     pub fn check_shape(&self) -> Result<()> {
         if self.graph.is_empty() {
@@ -88,6 +91,10 @@ impl BehaviorTreeAgent {
 }
 
 /// Catalog descriptor: JSON schema and defaults.
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn descriptor() -> crate::ComponentDescriptor {
     crate::ComponentDescriptor {
         name: BEHAVIOR_TREE_AGENT.into(),
@@ -119,6 +126,9 @@ pub fn descriptor() -> crate::ComponentDescriptor {
 }
 
 /// Compiles the `behavior_tree` graph asset `id`.
+///
+/// # Errors
+/// The asset lookup, read and graph compilation errors.
 #[doc(hidden)]
 pub fn compile_graph(project: &Project, id: &str) -> Result<Arc<BehaviorTree>> {
     let document = crate::graphs::load_graph(project, id)?;
@@ -139,6 +149,9 @@ pub fn compile_graph(project: &Project, id: &str) -> Result<Arc<BehaviorTree>> {
 /// Behavior tree checks: graph assets exist and compile as behavior trees,
 /// blackboard overrides fit the graph's variables, and a `move_to` tree can
 /// reach a navigation agent.
+///
+/// # Errors
+/// Returns an error when an agent is invalid or its graph or blackboard does not match.
 pub fn validate_behavior_trees(project: &Project, scene: &Scene) -> Result<()> {
     for entity in &scene.entities {
         let Some(value) = entity.components.custom.get(BEHAVIOR_TREE_AGENT) else {

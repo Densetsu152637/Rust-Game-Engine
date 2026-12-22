@@ -3,8 +3,11 @@
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 
+/// Render feature name of depth of field.
 pub const DEPTH_OF_FIELD_FEATURE: &str = "effects.dof";
+/// Render feature name of motion blur.
 pub const MOTION_BLUR_FEATURE: &str = "effects.motion_blur";
+/// Render feature name of spatial anti-aliasing.
 pub const SPATIAL_AA_FEATURE: &str = "effects.spatial_aa";
 /// The built-in screen-space reflection feature of the render pipeline.
 pub const SSR_FEATURE: &str = "engine.ssr";
@@ -47,6 +50,10 @@ impl Default for ScreenSpaceReflections3D {
 }
 
 impl ScreenSpaceReflections3D {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `camera3d.screen_space_reflections.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         if !(1..=MAX_SSR_STEPS).contains(&self.max_steps)
             || !self.max_distance.is_finite()
@@ -76,7 +83,9 @@ impl ScreenSpaceReflections3D {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct SpatialAa3D {
+    /// Contrast above which a pixel is treated as an edge.
     pub edge_threshold: f32,
+    /// Blend strength.
     pub strength: f32,
 }
 
@@ -90,6 +99,10 @@ impl Default for SpatialAa3D {
 }
 
 impl SpatialAa3D {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `camera3d.spatial_aa.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         if !self.edge_threshold.is_finite()
             || !(0.0..=1.0).contains(&self.edge_threshold)
@@ -109,9 +122,13 @@ impl SpatialAa3D {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct DepthOfField3D {
+    /// Distance in focus.
     pub focus_distance: f32,
+    /// Depth range around the focus distance that stays sharp.
     pub focus_range: f32,
+    /// Largest blur radius in pixels.
     pub max_radius_pixels: f32,
+    /// Depth tolerance at edges.
     pub edge_tolerance: f32,
 }
 
@@ -127,6 +144,10 @@ impl Default for DepthOfField3D {
 }
 
 impl DepthOfField3D {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `camera3d.depth_of_field.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         if !self.focus_distance.is_finite()
             || self.focus_distance <= 0.0
@@ -150,8 +171,11 @@ impl DepthOfField3D {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct MotionBlur3D {
+    /// Shutter length scale.
     pub shutter_scale: f32,
+    /// Largest blur radius in pixels.
     pub max_radius_pixels: f32,
+    /// Depth tolerance at edges.
     pub edge_tolerance: f32,
 }
 
@@ -166,6 +190,10 @@ impl Default for MotionBlur3D {
 }
 
 impl MotionBlur3D {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `camera3d.motion_blur.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         if !self.shutter_scale.is_finite()
             || !(0.0..=2.0).contains(&self.shutter_scale)

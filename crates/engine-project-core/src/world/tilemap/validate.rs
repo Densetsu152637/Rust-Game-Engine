@@ -12,6 +12,10 @@ const COMPONENT_NAME: &str = "engine.Tilemap";
 /// Checks the component, that `tileset` is a loadable `tileset` asset, that `map` is a
 /// `tilemap` asset consistent with the tileset and that an inline document parses against it.
 /// Failures carry the entity id.
+///
+/// # Errors
+/// Returns `tilemap.component.invalid` or `tilemap.inline.invalid` for an invalid component, and
+/// the asset errors.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     for entity in &scene.entities {
         let Some(value) = entity.components.custom.get(COMPONENT_NAME) else {

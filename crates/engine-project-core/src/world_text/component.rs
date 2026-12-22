@@ -7,6 +7,7 @@ use engine_text::TextAlign;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+/// Component name of [`WorldText`].
 pub const WORLD_TEXT_COMPONENT: &str = "engine.WorldText";
 /// Longest `text` in bytes.
 pub const MAX_WORLD_TEXT: usize = 4096;
@@ -21,13 +22,18 @@ pub enum WorldTextAlign {
     /// Left for left-to-right paragraphs, right for right-to-left ones.
     #[default]
     Start,
+    /// Aligned to the end.
     End,
+    /// Aligned left.
     Left,
+    /// Aligned right.
     Right,
+    /// Centred.
     Center,
 }
 
 impl WorldTextAlign {
+    /// The `engine-text` alignment.
     #[doc(hidden)]
     pub fn engine(self) -> TextAlign {
         match self {
@@ -44,7 +50,9 @@ impl WorldTextAlign {
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct WorldText {
+    /// Format version.
     pub version: u32,
+    /// The text.
     pub text: String,
     /// Interpret `text` as rich-text markup (`[b]`, `[color=#f00]`, `[link=id]`, ...).
     pub markup: bool,
@@ -55,6 +63,7 @@ pub struct WorldText {
     pub size: f32,
     /// Straight-alpha RGBA in 0..=1 (markup may override per glyph).
     pub color: [f32; 4],
+    /// Line alignment.
     pub align: WorldTextAlign,
     /// Wrap width in world units; absent never wraps.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -71,7 +80,9 @@ pub struct WorldText {
     /// `ui.world` render feature in `Camera3D` scenes; otherwise (no feature,
     /// no 3D camera) it is served by a coverage atlas.
     pub atlas: FontAtlasMode,
+    /// Draw layer.
     pub layer: i32,
+    /// Whether the text is drawn.
     pub visible: bool,
 }
 
@@ -101,6 +112,10 @@ fn invalid(message: impl Into<String>) -> Error {
 }
 
 impl WorldText {
+    /// Checks the text and layout settings.
+    ///
+    /// # Errors
+    /// Returns `world_text.invalid` when a field is invalid.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 {
             return Err(invalid("Unsupported WorldText version"));
@@ -147,6 +162,10 @@ impl WorldText {
 }
 
 /// Authoring metadata for MCP `component_set`, scene documents and the editor.
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn descriptor() -> ComponentDescriptor {
     let unit = json!({"type":"number","minimum":0,"maximum":1});
     let array = |items: serde_json::Value, count: usize| json!({"type":"array","items":items,"minItems":count,"maxItems":count});

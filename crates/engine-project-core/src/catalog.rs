@@ -51,6 +51,10 @@ impl ComponentCatalog {
     /// `component.schema.invalid` for more than 256 project types, a project name in the
     /// `engine.` namespace, a bad or duplicate name, a zero version, an unsupported schema,
     /// defaults that do not satisfy it, or bad entity references.
+    ///
+    /// # Panics
+    /// Only if a built-in default value of a component descriptor failed to serialize, a
+    /// programming error.
     pub fn new(descriptors: Vec<ComponentDescriptor>) -> Result<Self> {
         if descriptors.len() > 256 {
             return Err(invalid("At most 256 custom component types"));
@@ -348,6 +352,7 @@ pub struct DynamicComponents(pub BTreeMap<String, CustomValue>);
 pub type PreparedApply = Box<dyn FnOnce(&mut World, Entity) + Send + Sync>;
 #[derive(Clone, Copy)]
 pub(crate) struct ComponentAdapter {
+    /// Component format version.
     pub version: u32,
     type_id: std::any::TypeId,
     insert: fn(&mut World, Entity, &Value) -> Result<()>,
@@ -421,6 +426,10 @@ where
     );
     Ok(())
 }
+/// Fills `world` entities with their custom components.
+///
+/// # Errors
+/// Returns `component.schema.invalid` or the adapter's error when a component cannot be applied.
 #[doc(hidden)]
 pub fn hydrate(world: &mut World, scene: &crate::Scene, catalog: &ComponentCatalog) -> Result<()> {
     for authored in &scene.entities {
@@ -467,6 +476,10 @@ pub enum PreparedComponentWrite {
 }
 
 impl PreparedComponentWrite {
+    /// Writes the prepared component to the entity.
+    ///
+    /// # Panics
+    /// When the entity of the write no longer exists.
     #[doc(hidden)]
     pub fn apply(self, world: &mut World) {
         match self {
@@ -489,6 +502,10 @@ impl PreparedComponentWrite {
     }
 }
 
+/// Validates a component write before applying it.
+///
+/// # Errors
+/// Returns the catalog's error when the component or its data is rejected.
 #[doc(hidden)]
 pub fn prepare_component_write(
     world: &World,
@@ -526,6 +543,10 @@ pub fn prepare_component_write(
     })
 }
 
+/// The custom components of the world's entities.
+///
+/// # Errors
+/// Returns the catalog's error when a component cannot be read back.
 #[doc(hidden)]
 pub fn snapshot(world: &World, entity: Entity) -> Result<BTreeMap<String, CustomValue>> {
     let mut values = world

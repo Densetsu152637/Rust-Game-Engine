@@ -36,9 +36,13 @@ pub enum TextureStreamMode {
 /// The latest frame of one stream, as extracted for rendering.
 #[derive(Clone, Debug)]
 pub struct StreamFrame {
+    /// Stream name.
     pub name: String,
+    /// Stream mode.
     pub mode: TextureStreamMode,
+    /// Frame size.
     pub size: [u32; 2],
+    /// Bumped with every new frame.
     pub revision: u64,
     /// CPU pixels of the current revision (CPU mode), or a stable
     /// transparent placeholder of the stream size (external mode). Draws
@@ -92,17 +96,27 @@ impl TextureStreams {
     }
 
     /// A CPU-upload stream starting as transparent black.
+    ///
+    /// # Errors
+    /// The errors of creating a stream with that name and size.
     pub fn create_cpu(&mut self, name: &str, width: u32, height: u32) -> Result<()> {
         self.create(name, TextureStreamMode::CpuUpload, [width, height])
     }
 
     /// A stream whose GPU texture the caller writes into.
+    ///
+    /// # Errors
+    /// The errors of creating a stream with that name and size.
     pub fn create_external(&mut self, name: &str, width: u32, height: u32) -> Result<()> {
         self.create(name, TextureStreamMode::External, [width, height])
     }
 
     /// Replace the frame of a CPU stream (tightly packed sRGB RGBA8 rows, top
     /// row first, of the stream size). Returns the new revision.
+    ///
+    /// # Errors
+    /// Returns a `texture_stream.*` error when the stream is unknown, has another mode or the data
+    /// has the wrong size.
     pub fn upload_rgba(&mut self, name: &str, pixels: Vec<u8>) -> Result<u64> {
         let stream = self
             .streams
@@ -130,6 +144,9 @@ impl TextureStreams {
     }
 
     /// Note that the caller wrote new content into an external stream.
+    ///
+    /// # Errors
+    /// Returns `texture_stream.unknown` when no stream has that name, and the mode errors.
     pub fn mark_written(&mut self, name: &str) -> Result<u64> {
         let stream = self
             .streams
@@ -139,18 +156,22 @@ impl TextureStreams {
         Ok(stream.revision)
     }
 
+    /// Removes the stream `name`; whether it existed.
     pub fn remove(&mut self, name: &str) -> bool {
         self.streams.remove(name).is_some()
     }
 
+    /// The latest frame of stream `name`.
     pub fn get(&self, name: &str) -> Option<&StreamFrame> {
         self.streams.get(name)
     }
 
+    /// Number of streams.
     pub fn len(&self) -> usize {
         self.streams.len()
     }
 
+    /// Whether there are no streams.
     pub fn is_empty(&self) -> bool {
         self.streams.is_empty()
     }

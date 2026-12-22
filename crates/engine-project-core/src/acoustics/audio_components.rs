@@ -7,12 +7,16 @@ use crate::Result;
 use bevy_ecs::prelude::Component;
 use serde::{Deserialize, Serialize};
 
+/// Mixer bus of an emitter.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EmitterBus {
+    /// The music bus.
     Music,
+    /// The effects bus.
     #[default]
     Effects,
+    /// The dialogue bus.
     Dialogue,
 }
 impl From<EmitterBus> for engine_audio::Bus {
@@ -24,11 +28,15 @@ impl From<EmitterBus> for engine_audio::Bus {
         }
     }
 }
+/// How loudness falls off with distance.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EmitterAttenuation {
+    /// No attenuation.
     None,
+    /// Linear falloff.
     Linear,
+    /// Inverse-distance falloff.
     #[default]
     Inverse,
 }
@@ -45,9 +53,13 @@ impl From<EmitterAttenuation> for engine_audio::Attenuation {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EmitterSpatial {
+    /// Distance at which attenuation starts.
     pub min_distance: f32,
+    /// Distance at which attenuation ends.
     pub max_distance: f32,
+    /// Rolloff factor.
     pub rolloff: f32,
+    /// Falloff curve.
     pub attenuation: EmitterAttenuation,
 }
 impl Default for EmitterSpatial {
@@ -70,18 +82,27 @@ pub struct AudioEmitter {
     pub clip: String,
     /// File-backed streaming instead of resident PCM.
     pub streamed: bool,
+    /// Procedural audio graph played instead of the clip.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub graph: Option<String>,
+    /// Initial graph parameters.
     pub parameters: std::collections::BTreeMap<String, f32>,
+    /// Stream queue length in frames.
     pub queue_frames: usize,
+    /// Length of graph playback in frames.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration_frames: Option<u64>,
     /// Start playing when the scene starts.
     pub autoplay: bool,
+    /// Whether playback loops.
     pub looped: bool,
+    /// Mixer bus.
     pub bus: EmitterBus,
+    /// Volume multiplier.
     pub gain: f32,
+    /// Pitch multiplier.
     pub pitch: f32,
+    /// Spatial playback settings; `None` is non-spatial.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spatial: Option<EmitterSpatial>,
     /// Event name that restarts playback, delivered through `audio::notify`
@@ -113,6 +134,10 @@ impl Default for AudioEmitter {
     }
 }
 impl AudioEmitter {
+    /// Checks the source and playback settings.
+    ///
+    /// # Errors
+    /// Returns `audio.emitter.invalid` when a field is invalid.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(invalid("audio.emitter.invalid", format!("{EMITTER}: {m}")));
         // Empty defaults are structurally valid catalog placeholders; runtime requires a source.
@@ -192,6 +217,7 @@ impl AudioEmitter {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AudioListener {
+    /// Whether this listener is the one in use.
     pub active: bool,
 }
 impl Default for AudioListener {
