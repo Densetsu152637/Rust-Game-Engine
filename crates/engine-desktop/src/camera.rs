@@ -4,23 +4,39 @@ use engine_project::Camera2D;
 /// Physical framebuffer rectangle, with a top-left origin.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PixelRect {
+    /// Left edge in pixels.
     pub x: u32,
+    /// Top edge in pixels.
     pub y: u32,
+    /// Width in pixels.
     pub width: u32,
+    /// Height in pixels.
     pub height: u32,
 }
 
+/// A 2D camera fitted into a framebuffer: the letterboxed viewport and the matrices
+/// of the world and UI spaces.
 #[derive(Clone, Copy, Debug)]
 pub struct CameraView {
+    /// The centred area of the framebuffer the camera draws into.
     pub viewport: PixelRect,
+    /// Column-major clip-from-world matrix (world Y up).
     pub world: [f32; 16],
+    /// Column-major clip-from-UI matrix (logical pixels, Y down).
     pub ui: [f32; 16],
+    /// Physical pixels per logical pixel.
     pub scale: f64,
 }
 
 impl CameraView {
     /// Integer fit above 1x, fractional fit for smaller windows. World Y points
     /// up; UI Y points down. Camera centers snap in source-pixel space.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if the logical size is zero, the
+    /// pixels per unit are not finite and positive, the center is not finite, or the
+    /// resulting matrix is out of range.
     pub fn new(camera: &Camera2D, width: u32, height: u32) -> Result<Self> {
         let [lw, lh] = camera.logical_size;
         ensure!(lw > 0 && lh > 0, "camera logical size must be positive");
@@ -119,6 +135,11 @@ impl CameraView {
 
     /// Convert a logical UI clip to an intersected physical scissor. An empty
     /// intersection returns `None` and must skip the draw, not disable clipping.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if the viewport is not empty and
+    /// the clip has a non-finite value or a negative size.
     pub fn scissor(&self, clip: Option<[f32; 4]>) -> Result<Option<PixelRect>> {
         let v = self.viewport;
         if v.width == 0 || v.height == 0 {
@@ -153,6 +174,8 @@ impl CameraView {
         }))
     }
 
+    /// Convert a physical framebuffer position to logical UI pixels. A position outside
+    /// the viewport maps outside the logical size; a zero scale gives `[0.0, 0.0]`.
     pub fn logical_pointer(&self, physical: [f32; 2]) -> [f32; 2] {
         if self.scale == 0.0 {
             return [0.0; 2];

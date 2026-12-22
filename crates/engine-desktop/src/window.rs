@@ -20,6 +20,10 @@ pub const PRESENT_MODE_ENV_VAR: &str = "ENGINE_PRESENT_MODE";
 /// Pick the present mode for `value` (the content of [`PRESENT_MODE_ENV_VAR`],
 /// unset or blank meaning vsync) among the modes the surface `supported`.
 /// Unknown values are an error listing the accepted ones.
+///
+/// # Errors
+///
+/// Returns an error for an unknown value.
 pub fn resolve_present_mode(
     value: Option<&str>,
     supported: &[wgpu::PresentMode],
@@ -47,7 +51,9 @@ pub fn resolve_present_mode(
 /// event-loop thread after `resumed`; no platform `any_thread` override is used.
 /// The surface owns an Arc to its window, so handles outlive all GPU references.
 pub struct WindowSurface {
+    /// The presented window.
     pub window: Arc<Window>,
+    /// The renderer drawing into it.
     pub renderer: GpuRenderer,
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
@@ -118,10 +124,20 @@ fn configure_checked(
 }
 
 impl WindowSurface {
+    /// Create the surface and renderer of `window` with default GPU requirements.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::with_ray_tracing`].
     pub async fn new(window: Arc<Window>, limits: RenderLimits) -> Result<Self> {
         Self::with_requirements(window, limits, GpuRequirements::default()).await
     }
 
+    /// [`Self::new`] with explicit GPU requirements.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::with_ray_tracing`].
     pub async fn with_requirements(
         window: Arc<Window>,
         limits: RenderLimits,
@@ -137,6 +153,10 @@ impl WindowSurface {
     /// Like [`Self::with_requirements`] with an explicit wgpu graphics API
     /// selection (`options.backends`), power preference and requirements.
     /// `options.frames_in_flight` is replaced by `limits.max_frames_in_flight`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::with_ray_tracing`].
     pub async fn with_options(
         window: Arc<Window>,
         limits: RenderLimits,
@@ -155,6 +175,10 @@ impl WindowSurface {
     /// [`Self::with_options`] that, for a DLSS `request`, first attempts a
     /// DLSS-capable device ([`crate::request_upscaler_gpu`]). The renderer
     /// records whether DLSS can run and why not.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::with_ray_tracing`].
     pub async fn with_upscaler(
         window: Arc<Window>,
         limits: RenderLimits,
@@ -168,6 +192,12 @@ impl WindowSurface {
     /// [`Self::with_upscaler`] that also adds the `engine-render-rt` device
     /// request when `frame` (the first frame) enables a `RayTracing` effect
     /// on its camera ([`crate::prepare_ray_tracing`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the surface or device cannot be created, the surface has no
+    /// supported configuration, the HDR or present mode environment values are invalid, or
+    /// building the renderer fails.
     pub async fn with_ray_tracing(
         window: Arc<Window>,
         limits: RenderLimits,
@@ -245,6 +275,11 @@ impl WindowSurface {
         })
     }
 
+    /// Resize the surface and renderer. A zero side suspends presentation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the renderer rejects the size or the GPU reports a failure.
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
         self.suspended = width == 0 || height == 0;
         if self.suspended {
@@ -267,6 +302,10 @@ impl WindowSurface {
     /// Also the way to re-run the capability selection after the operating
     /// system toggled HDR. A request the surface cannot honour keeps the SDR
     /// path and says why in [`Self::hdr_status`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if waiting for the GPU, enabling the HDR output or the GPU fails.
     pub fn set_hdr_request(&mut self, request: HdrRequest) -> Result<()> {
         let caps = self.surface.get_capabilities(&self.renderer.gpu.adapter);
         let display = self.surface.display_hdr_info(&self.renderer.gpu.adapter);
@@ -305,12 +344,17 @@ impl WindowSurface {
         &self.hdr_request
     }
 
+    /// Whether the window currently has a zero side, so nothing is presented.
     pub fn is_suspended(&self) -> bool {
         self.suspended
     }
 
     /// Timeout skips a frame; lost/outdated surfaces reconfigure and retry on the
     /// next redraw. Out-of-memory and device errors propagate to the owner.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::present_scene`].
     pub fn present(
         &mut self,
         frame: &RenderFrame,
@@ -324,6 +368,10 @@ impl WindowSurface {
     /// swapchain image, then the real frame, paced evenly over the recent
     /// real-frame interval ([`crate::presentation_offsets`]). Returns `None`
     /// when the real frame was not presented (suspended, occluded, lost).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if rendering fails or the surface or device reports a failure.
     pub fn present_scene(
         &mut self,
         frame: &engine_project::rendering3d::SceneRenderFrame,

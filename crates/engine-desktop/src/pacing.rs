@@ -39,6 +39,16 @@ pub struct FrameStep {
 }
 
 /// Accumulates real time and hands out whole fixed ticks.
+///
+/// # Examples
+///
+/// ```
+/// use engine_desktop::{FIXED_DELTA, FramePacer};
+///
+/// let mut pacer = FramePacer::new(FIXED_DELTA);
+/// assert_eq!(pacer.dt(), FIXED_DELTA);
+/// assert_eq!(pacer.accumulator(), 0.0);
+/// ```
 #[derive(Clone, Debug)]
 pub struct FramePacer {
     dt: f64,
@@ -49,13 +59,22 @@ pub struct FramePacer {
 
 impl FramePacer {
     /// A pacer for `dt`-second ticks with the default limits.
+    ///
+    /// # Panics
+    ///
+    /// If `dt` is not finite and positive.
+    #[must_use]
     pub fn new(dt: f64) -> Self {
         Self::with_limits(dt, MAX_TICKS_PER_FRAME, MAX_FRAME_TIME)
     }
 
+    /// A pacer for `dt`-second ticks that caps one redraw at `max_frame` seconds and
+    /// `max_ticks` ticks.
+    ///
     /// # Panics
     ///
     /// If `dt` or `max_frame` is not finite and positive, or `max_ticks` is zero.
+    #[must_use]
     pub fn with_limits(dt: f64, max_ticks: u32, max_frame: f64) -> Self {
         assert!(dt.is_finite() && dt > 0.0, "tick length must be positive");
         assert!(
@@ -71,6 +90,7 @@ impl FramePacer {
         }
     }
 
+    /// The fixed tick length in seconds.
     pub fn dt(&self) -> f64 {
         self.dt
     }
@@ -315,6 +335,6 @@ mod tests {
     #[test]
     #[should_panic(expected = "tick length")]
     fn a_nonpositive_tick_length_is_rejected() {
-        FramePacer::new(0.0);
+        let _ = FramePacer::new(0.0);
     }
 }

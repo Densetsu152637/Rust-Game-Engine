@@ -186,6 +186,7 @@ pub fn access_node(node: &AccessNode, tree: &AccessTree) -> Node {
 /// map from UI logical pixels to window pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AccessWindow {
+    /// The window title, the root node's name.
     pub title: String,
     /// Affine coefficients `[a, b, c, d, e, f]` (see `accesskit::Affine`).
     pub transform: [f64; 6],
@@ -194,6 +195,7 @@ pub struct AccessWindow {
 impl AccessWindow {
     /// The camera's fit of the logical UI into the window: uniform scale plus
     /// the letterbox offset.
+    #[must_use]
     pub fn from_camera(title: impl Into<String>, camera: &CameraView) -> Self {
         Self {
             title: title.into(),
@@ -321,6 +323,7 @@ pub(crate) struct AccessBridge {
 
 impl AccessBridge {
     /// Create the adapter. The window must not have been shown yet.
+    #[must_use]
     pub fn new(event_loop: &ActiveEventLoop, window: &Window) -> Self {
         let shared = Arc::new(Shared::default());
         let adapter = Adapter::with_direct_handlers(

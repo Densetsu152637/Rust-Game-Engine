@@ -336,6 +336,7 @@ fn list_items_carry_their_position_and_the_container_the_set_size() {
 #[cfg(windows)]
 #[test]
 #[ignore = "opens a window and needs a desktop session"]
+#[allow(clippy::too_many_lines)] // One scripted GPU or window scenario.
 fn window_probe_creates_the_adapter_and_serves_the_tree() {
     use bevy_ecs::world::World;
     use engine_project::Camera2D;

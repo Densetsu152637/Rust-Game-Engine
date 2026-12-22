@@ -43,6 +43,7 @@ pub enum Error {
 
 impl Error {
     /// Wraps a dependency's error without adding a message.
+    #[must_use]
     pub fn external(error: impl Into<BoxError>) -> Self {
         Self::External(ExternalError(error.into()))
     }

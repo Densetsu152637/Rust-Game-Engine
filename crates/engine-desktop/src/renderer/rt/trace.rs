@@ -11,29 +11,46 @@ use engine_render_rt::{
     ShadowMaskTargets,
 };
 
+/// The effect to trace and the frame and view inputs it reads.
+pub(super) struct TraceRequest<'a> {
+    pub(super) effect: Effect,
+    pub(super) frame: &'a FrameInputs,
+    pub(super) view: &'a ViewData,
+    pub(super) normals: &'a wgpu::TextureView,
+    pub(super) motion: &'a wgpu::TextureView,
+    pub(super) screen: &'a [wgpu::TextureView; 4],
+}
+
 impl Shared {
-    /// Trace, denoise and blit `effect`; `Ok(denoised)`.
-    #[allow(clippy::too_many_arguments)]
+    /// Trace, denoise and blit the requested effect; `Ok(denoised)`.
     pub(super) fn trace(
         &mut self,
-        effect: Effect,
         encoder: &mut wgpu::CommandEncoder,
-        frame: &FrameInputs,
-        view: &ViewData,
-        normals: &wgpu::TextureView,
-        motion: &wgpu::TextureView,
-        screen: &[wgpu::TextureView; 4],
+        request: &TraceRequest<'_>,
     ) -> std::result::Result<bool, String> {
+        let &TraceRequest {
+            effect,
+            frame,
+            view,
+            normals,
+            motion,
+            screen,
+        } = request;
+        #[allow(clippy::expect_used)] // Invariant: `hardware_blocker` checked it.
         let rt = self.rt.clone().expect("checked by hardware_blocker");
         let Some(Ok(kernels)) = &self.kernels else {
             return Err("RT kernels missing".into());
         };
+        #[allow(clippy::expect_used)] // Invariant: `hardware_blocker` checked it.
         let scene = self.scene.as_ref().expect("checked by hardware_blocker");
+        #[allow(clippy::expect_used)] // Invariant: `hardware_blocker` checked it.
         let materials = self
             .materials
             .as_ref()
             .expect("checked by hardware_blocker");
+        #[allow(clippy::expect_used)] // Invariant: passes are prepared.
         let passes = self.passes.as_ref().expect("prepared");
+        #[allow(clippy::expect_used)] // Invariant: `encode` created it.
         let targets = self.views.get_mut(&view.id).expect("created by encode");
         let size = targets.size;
         let gbuffer = RtGBuffer {

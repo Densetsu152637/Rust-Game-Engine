@@ -30,6 +30,7 @@ impl Shared {
         }
         self.sync_error = None;
         self.last_commit = RtCommitStats::default();
+        #[allow(clippy::expect_used)] // Invariant: filled above.
         let scene = self.scene.as_mut().expect("created above");
         let (live, descs, materials) =
             collect_draws(scene, &mut self.meshes, &mut self.sync_error, frame);
@@ -139,6 +140,7 @@ fn sync_instances(
         }
     }
     while instances.len() > descs.len() {
+        #[allow(clippy::expect_used)] // Invariant: the loop condition.
         let id = instances.pop().expect("longer than descs");
         if let Err(error) = scene.remove_instance(id) {
             *sync_error = Some(error.to_string());

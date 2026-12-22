@@ -27,9 +27,12 @@ use desktop::run_windowed;
 use headless::run_headless;
 use shutdown::{ServiceSet, stop_after_error};
 
+/// Length of one simulation tick, in seconds.
 pub const FIXED_DELTA: f64 = 1.0 / 60.0;
 
+/// Options of one [`run`].
 pub struct RunOptions {
+    /// Run without a window, GPU, gamepad or audio device.
     pub headless: bool,
     /// Number of fixed simulation updates, in 1..=1,000,000.
     pub ticks: u64,
@@ -38,6 +41,7 @@ pub struct RunOptions {
     pub inputs: BTreeMap<u64, BTreeSet<String>>,
     /// Stable-ID events injected immediately before their zero-based fixed tick.
     pub events: EventSchedule,
+    /// Root directory of the runtime's user data; `None` leaves it unset.
     pub user_data: Option<PathBuf>,
     /// Replaces the scene's authored `AcousticEnvironment.backend` for the whole
     /// run (`--acoustics-backend`). `None` keeps the authored request.
@@ -60,18 +64,29 @@ impl Default for RunOptions {
     }
 }
 
+/// What a finished run did.
 #[derive(Serialize)]
 pub struct RunReport {
+    /// Trace of the events of the run; empty for headless runs.
     pub event_trace: EventTrace,
+    /// Profiler snapshot at the end of the run.
     pub profile: engine_core::ProfileSnapshot,
+    /// Fixed ticks run.
     pub ticks: u64,
+    /// Length of one tick, in seconds.
     pub fixed_delta: f64,
+    /// Snapshot of the runtime at the end of the run.
     pub scene: RuntimeSnapshot,
+    /// Frames presented; zero for headless runs.
     pub presented_frames: u64,
 }
 
 /// Parse an `--acoustics-backend` value: `auto`, `ray_query`, `compute` or `cpu`.
 /// The component spellings `gpu_ray_query` and `gpu_compute` are accepted too.
+///
+/// # Errors
+///
+/// Returns an error for any other value.
 pub fn parse_acoustics_backend(text: &str) -> Result<BackendPreference> {
     Ok(match text {
         "auto" => BackendPreference::Auto,
@@ -92,6 +107,10 @@ pub fn parse_acoustics_backend(text: &str) -> Result<BackendPreference> {
 /// their own wgpu devices when the service first selects them, independent of the
 /// renderer, and only for a scene with an `engine.AcousticEnvironment`; a forced
 /// `cpu` never opens one.
+///
+/// # Errors
+///
+/// Returns an error if the runtime rejects the acoustic backends or the output rate.
 pub fn configure_acoustics(
     runtime: &mut Runtime,
     headless: bool,
@@ -121,6 +140,10 @@ pub fn configure_acoustics(
 /// environment is ignored; otherwise `env_value` (the content of
 /// `ENGINE_RENDER_BACKEND`) selects it, and unset or blank means
 /// [`WgpuBackends::Primary`]. Unknown values are an error listing the accepted ones.
+///
+/// # Errors
+///
+/// Returns an error if `option` is `None` and `env_value` is unknown.
 pub fn resolve_wgpu_backends(
     option: Option<WgpuBackends>,
     env_value: Option<&str>,
@@ -134,6 +157,11 @@ pub fn resolve_wgpu_backends(
 /// [`resolve_wgpu_backends`] reading `ENGINE_RENDER_BACKEND` from the process
 /// environment. Every consumer of the selection (visible runs, headless runs,
 /// offscreen screenshots) goes through this so a typo fails the same way.
+///
+/// # Errors
+///
+/// Returns an error if `option` is `None` and the variable is unknown or not valid
+/// unicode.
 pub fn resolve_backends_from_environment(option: Option<WgpuBackends>) -> Result<WgpuBackends> {
     match std::env::var(BACKEND_ENV_VAR) {
         Ok(value) => resolve_wgpu_backends(option, Some(&value)),
@@ -153,6 +181,10 @@ pub fn resolve_backends_from_environment(option: Option<WgpuBackends>) -> Result
 /// The wgpu graphics API comes from `ENGINE_RENDER_BACKEND`
 /// (`primary|vulkan|dx12|metal|gl|all`, default primary); see
 /// [`run_with_wgpu_backends`] to choose it explicitly.
+///
+/// # Errors
+///
+/// Returns the errors of [`run_with_services`].
 pub fn run(runtime: Runtime, options: RunOptions) -> Result<RunReport> {
     run_with_wgpu_backends(runtime, options, None)
 }
@@ -161,6 +193,10 @@ pub fn run(runtime: Runtime, options: RunOptions) -> Result<RunReport> {
 /// `ENGINE_RENDER_BACKEND` environment variable (invalid values are an error,
 /// even for headless runs, so typos surface). `Some(backends)` ignores the
 /// environment. Headless runs never create a device.
+///
+/// # Errors
+///
+/// Returns the errors of [`run_with_services`].
 pub fn run_with_wgpu_backends(
     runtime: Runtime,
     options: RunOptions,
@@ -177,6 +213,12 @@ pub fn run_with_wgpu_backends(
 ///
 /// The first thing it does is check the CPU for the x86-64-v3 baseline (AVX2 and
 /// FMA on x86_64; see `engine_cpu::check_cpu_baseline`) and fail with that error.
+///
+/// # Errors
+///
+/// Returns an error if the CPU lacks the baseline, the backend selection or `options`
+/// are invalid, a host service fails, starting or ticking the runtime fails, the window
+/// or graphics host fails, or cleanup fails.
 pub fn run_with_services(
     mut runtime: Runtime,
     options: RunOptions,

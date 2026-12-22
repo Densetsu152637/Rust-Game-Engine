@@ -20,8 +20,11 @@ use winit::{
 /// Keyboard modifiers relevant to editing shortcuts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TextModifiers {
+    /// Shift.
     pub shift: bool,
+    /// Control.
     pub control: bool,
+    /// Alt (Option on macOS).
     pub alt: bool,
     /// Command (macOS) / Windows key.
     pub logo: bool,
@@ -30,6 +33,7 @@ pub struct TextModifiers {
 /// Modifier tracking for [`translate_window_event`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TextInputState {
+    /// Modifiers currently held.
     pub modifiers: TextModifiers,
     /// Command shortcuts use Cmd and word motion uses Option, as on macOS.
     pub macos: bool,
@@ -37,6 +41,7 @@ pub struct TextInputState {
 
 impl TextInputState {
     /// State with the shortcut conventions of the platform this build targets.
+    #[must_use]
     pub fn native() -> Self {
         Self {
             modifiers: TextModifiers::default(),
@@ -49,9 +54,11 @@ impl TextInputState {
 /// private to winit, so the pure translation takes these parts).
 #[derive(Clone, Copy, Debug)]
 pub struct KeyPress<'a> {
+    /// The layout-dependent key.
     pub logical: &'a Key,
     /// `KeyEvent::text`: what the key produced with all modifiers applied.
     pub text: Option<&'a str>,
+    /// Whether the key went down (not up).
     pub pressed: bool,
 }
 
@@ -200,7 +207,9 @@ pub fn translate_window_event(event: &WindowEvent, state: &mut TextInputState) -
 /// window pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ImeCursorArea {
+    /// Top-left corner, in physical window pixels.
     pub position: [f64; 2],
+    /// Width and height, in physical window pixels.
     pub size: [f64; 2],
 }
 
@@ -287,6 +296,7 @@ pub mod clipboard {
     use engine_project::ui_tree::UiClipboard;
     use std::sync::{Arc, Mutex};
 
+    /// The operating system clipboard.
     pub struct SystemClipboard(Mutex<arboard::Clipboard>);
 
     impl UiClipboard for SystemClipboard {

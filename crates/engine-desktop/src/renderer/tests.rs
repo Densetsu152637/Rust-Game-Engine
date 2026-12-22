@@ -254,6 +254,7 @@ fn first_rt_frame_and_rt_enabled_later_register_inside_pinned_presentation() -> 
 
 #[test]
 #[ignore = "requires a native GPU adapter"]
+#[allow(clippy::too_many_lines)] // One scripted GPU or window scenario.
 fn interpolation_failure_composites_retained_real_source_without_a_second_scene_render()
 -> Result<()> {
     use engine_project::{

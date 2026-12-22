@@ -101,6 +101,7 @@ impl GpuRenderer {
         let count = request.multiplier - 1;
         let jitter = framegen::generation_jitter(jitter, render);
         let generation = generation_frame(camera, &view, jitter, count);
+        #[allow(clippy::expect_used)] // Invariant: the caller ensured the generator.
         let fg = self.framegen.stage.as_mut().expect("generator");
         let (presentable, failure) = evaluate_generation(fg, generation);
         let (success, ui_stats) = self.present_generation_source(
@@ -191,6 +192,7 @@ impl GpuRenderer {
     /// The generator's per-real-frame maximum, or `None` (with the fallback
     /// reason recorded) when the requested multiplier exceeds it.
     fn check_generation_multiplier(&mut self, request: FrameGenerationSettings) -> Option<u32> {
+        #[allow(clippy::expect_used)] // Invariant: the caller ensured the generator.
         let maximum = self
             .framegen
             .stage
@@ -241,6 +243,7 @@ impl GpuRenderer {
         &self,
         output: [u32; 2],
     ) -> (OutputTarget, (wgpu::TextureView, wgpu::Texture)) {
+        #[allow(clippy::expect_used)] // Invariant: the caller ensured the generator.
         let fg = self.framegen.stage.as_ref().expect("generator");
         let hudless = OutputTarget {
             view: fg.hudless.view.clone(),
@@ -382,6 +385,7 @@ impl GpuRenderer {
         presentable: &[usize],
     ) -> Result<(bool, RenderStats)> {
         let output = sizes.0;
+        #[allow(clippy::expect_used)] // Invariant: the caller ensured the generator.
         let fg = self.framegen.stage.as_ref().expect("generator");
         let sources: Vec<wgpu::TextureView> = std::iter::once(fg.hudless.view.clone())
             .chain(presentable.iter().map(|&i| fg.generated[i].view.clone()))
