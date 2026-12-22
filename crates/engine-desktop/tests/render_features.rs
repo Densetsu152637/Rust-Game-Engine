@@ -172,6 +172,7 @@ fn streamed_scene(stream: &StreamFrame) -> SceneRenderFrame {
         ray_tracing: None,
         materials2d: Default::default(),
         lighting2d: None,
+        fog_volumes: vec![],
         streams: vec![stream.clone()],
     }
 }
@@ -311,6 +312,7 @@ fn xr_eyes_render_into_external_targets_with_their_own_views() -> anyhow::Result
         ray_tracing: None,
         materials2d: Default::default(),
         lighting2d: None,
+        fog_volumes: vec![],
         streams: vec![],
     };
     // Asymmetric per-eye projections like OpenXR's (wider toward the nose).

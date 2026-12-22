@@ -242,8 +242,9 @@ fn native_indirect_metadata_rejects_bad_rotations_intensities_and_limits() {
     }
     assert!(check_material_limits(&wgpu::Limits::default()).is_ok());
     // Eleven textures were enough before the per-draw lightmap binding, twelve
-    // before the sky volume, thirteen before the shadow map of the clouds.
-    for count in [10, 11, 12, 13] {
+    // before the sky volume, thirteen before the shadow map of the clouds, fourteen
+    // before the froxel grid of the fog.
+    for count in [10, 11, 12, 13, 14] {
         let textures = wgpu::Limits {
             max_sampled_textures_per_shader_stage: count,
             ..Default::default()
@@ -251,7 +252,7 @@ fn native_indirect_metadata_rejects_bad_rotations_intensities_and_limits() {
         assert!(check_material_limits(&textures).is_err(), "{count}");
     }
     let enough = wgpu::Limits {
-        max_sampled_textures_per_shader_stage: 14,
+        max_sampled_textures_per_shader_stage: 15,
         ..Default::default()
     };
     assert!(check_material_limits(&enough).is_ok());

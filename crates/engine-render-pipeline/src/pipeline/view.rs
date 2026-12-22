@@ -372,6 +372,7 @@ fn prepare_lighting(
             cloud_shadows: resolved.is_enabled(crate::clouds::CLOUD_SHADOWS_FEATURE),
         },
     );
+    state.lighting.begin_fog(run.gpu, run.layouts, run.lighting);
     state
         .lighting
         .prepare(

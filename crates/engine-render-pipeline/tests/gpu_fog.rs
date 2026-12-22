@@ -4,14 +4,18 @@
 //! the sun direction, and the wind against an exact symmetry (advecting the
 //! noise equals moving the camera against the wind). An opaque wall at a chosen
 //! view depth provides the geometry. The froxel tests add lights and shadow
-//! casters and integrate them along the view ray on the CPU. Run:
+//! casters and integrate them along the view ray on the CPU. The volume tests
+//! compare with `fog::fogged_with_volumes`, and the transparent and reflection tests
+//! with the same references at the distance of the blended surface or along both legs
+//! of the reflected path. Run:
 //! `cargo test -p engine-render-pipeline --test gpu_fog -- --include-ignored --test-threads=1 --nocapture`.
 
 use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::atmosphere::mie_phase;
 use engine_render_pipeline::fog::{
-    FOG_FEATURE, FogControls, FogFrame, FogSettings, FroxelSettings, fogged, height_transmittance,
-    register_features, source_radiance,
+    FOG_FEATURE, FogControls, FogFrame, FogRay, FogSettings, FogVolume, FogVolumeShape,
+    FroxelSettings, fogged, fogged_with_volumes, height_transmittance, register_features,
+    source_radiance,
 };
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;
@@ -159,6 +163,8 @@ struct Shot {
     ambient: f32,
     time: f64,
     settings: Option<FogSettings>,
+    volumes: Vec<FogVolume>,
+    ssr: bool,
     fog: bool,
     sun: bool,
     ortho: bool,
@@ -196,6 +202,8 @@ impl Shot {
             ambient: 0.0,
             time: 0.0,
             settings: Some(clear_fog()),
+            volumes: Vec::new(),
+            ssr: false,
             fog: true,
             sun: false,
             ortho: false,
@@ -391,14 +399,15 @@ impl Rig {
         view.jitter = shot.jitter;
         view.ambient = Vec3::splat(shot.ambient);
         view.features.set(names::CLUSTERS, shot.clusters);
+        view.ssr = shot.ssr.then(SsrSettings::default);
         if self.fog {
-            self.controls.set(
-                shot.id,
-                shot.settings
-                    .map(|_| shot.frame())
-                    .map(Some)
-                    .unwrap_or(None),
-            )?;
+            match shot.settings {
+                Some(_) => {
+                    self.controls
+                        .set_with_volumes(shot.id, shot.frame(), shot.volumes.clone())?
+                }
+                None => self.controls.set(shot.id, None)?,
+            }
             view.features.set(FOG_FEATURE, shot.fog);
         }
         let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
@@ -1666,5 +1675,524 @@ fn extreme_fog_and_lights_stay_finite() -> Result<()> {
             "density {density}, base {base_height}"
         );
     }
+    Ok(())
+}
+
+// -- volumes ---------------------------------------------------------------
+
+/// Clear air with the lighting of a white, isotropic fog.
+fn clear_air() -> FogSettings {
+    FogSettings {
+        density: 0.0,
+        ..clear_fog()
+    }
+}
+
+/// A turned, stretched volume in the middle of the view, 14 m to 26 m away.
+fn mist(shape: FogVolumeShape, softness: f32) -> FogVolume {
+    FogVolume {
+        shape,
+        world_from_unit: Mat4::from_scale_rotation_translation(
+            Vec3::new(9.0, 4.0, 5.0),
+            Quat::from_rotation_y(0.3),
+            Vec3::new(1.0, 2.5, -20.0),
+        ),
+        density: 0.12,
+        albedo: [0.9, 0.5, 0.2],
+        softness,
+    }
+}
+
+/// World position at which the ray of pixel (x, y) starts.
+fn ray_origin(shot: &Shot, x: u32, y: u32) -> [f64; 3] {
+    if !shot.ortho {
+        return shot.camera.map(f64::from);
+    }
+    let from_centre = |v: u32, size: u32| (f64::from(v) + 0.5) / f64::from(size) * 2.0 - 1.0;
+    let half_height = 5.0 * f64::from(shot.size[1]) / f64::from(shot.size[0]);
+    let offset = DVec3::new(
+        5.0 * from_centre(x, shot.size[0]),
+        -half_height * from_centre(y, shot.size[1]),
+        0.0,
+    );
+    let turn = DQuat::from_euler(
+        EulerRot::YXZ,
+        f64::from(shot.yaw),
+        f64::from(shot.pitch),
+        0.0,
+    );
+    (DVec3::from(shot.camera.map(f64::from)) + turn * offset).to_array()
+}
+
+/// The reference pixel of a shot with volumes: `scene` at view depth `z`, or the sky.
+fn through_volumes(shot: &Shot, x: u32, y: u32, scene: [f64; 3], z: Option<f32>) -> [f64; 3] {
+    let frame = shot.frame();
+    let (air, reach) = match z {
+        Some(z) => (shot.wall_distance(x, y, z), shot.wall_distance(x, y, z)),
+        None => (f64::from(frame.settings.sky_distance), 1.0e6),
+    };
+    let ray = FogRay {
+        origin: ray_origin(shot, x, y),
+        dir: shot.dir(x, y),
+        air,
+        reach,
+    };
+    let ambient = [f64::from(shot.ambient); 3];
+    fogged_with_volumes(
+        &frame,
+        &shot.volumes,
+        &ray,
+        scene,
+        shot.sun_light(),
+        ambient,
+    )
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn fog_volumes_match_the_reference_in_clear_air_and_in_fog() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let wall = [0.5f32; 3];
+    let scene = wall.map(f64::from);
+    let air = FogSettings {
+        density: 0.01,
+        height_falloff: 0.05,
+        albedo: [0.2, 0.4, 1.0],
+        sky_distance: 500.0,
+        ..clear_fog()
+    };
+    let mut shot = Shot::new(70);
+    shot.sun = true;
+    shot.sun_elevation = 40.0;
+    shot.ambient = 0.3;
+    for settings in [
+        clear_air(),
+        air,
+        FogSettings {
+            froxels: Some(FroxelSettings::default()),
+            ..air
+        },
+    ] {
+        for shape in [FogVolumeShape::Box, FogVolumeShape::Ellipsoid] {
+            for softness in [0.0, 1.0] {
+                shot.settings = Some(settings);
+                shot.volumes = vec![mist(shape, softness)];
+                // Behind the volume, inside it, in front of it, and the sky.
+                for z in [Some(60.0f32), Some(20.0), Some(8.0), None] {
+                    match z {
+                        Some(z) => rig.wall_at(&shot, wall, z),
+                        None => rig.set_wall(None),
+                    }
+                    let behind = if z.is_some() { scene } else { [0.0; 3] };
+                    let image = rig.render(&shot)?;
+                    for (x, y) in SAMPLES {
+                        assert_close(
+                            rgb(image.pixel(x, y)),
+                            through_volumes(&shot, x, y, behind, z),
+                            0.02,
+                            &format!(
+                                "{shape:?} softness {softness} density {} wall {z:?} ({x},{y})",
+                                settings.density
+                            ),
+                        );
+                    }
+                }
+            }
+        }
+    }
+    // The volume is visible at the centre and absent at the edge of the image.
+    let (x, y) = CENTRE;
+    shot.settings = Some(clear_air());
+    rig.wall_at(&shot, wall, 60.0);
+    let misty = rig.render(&shot)?;
+    shot.volumes.clear();
+    let clear = rig.render(&shot)?;
+    assert!((rgb(misty.pixel(x, y))[2] - rgb(clear.pixel(x, y))[2]).abs() > 0.05);
+    assert_eq!(misty.pixel(0, 0), clear.pixel(0, 0));
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn overlapping_and_ordered_volumes_match_the_reference() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut shot = Shot::new(71);
+    shot.ambient = 0.5;
+    shot.settings = Some(clear_air());
+    let red = FogVolume {
+        density: 0.6,
+        albedo: [1.0, 0.0, 0.0],
+        ..mist(FogVolumeShape::Box, 0.0)
+    };
+    let shifted = |z: f32, albedo| FogVolume {
+        world_from_unit: Mat4::from_translation(Vec3::new(0.0, 0.0, z)) * red.world_from_unit,
+        albedo,
+        ..red
+    };
+    // One behind the first, one overlapping it, listed back to front.
+    shot.volumes = vec![
+        shifted(-20.0, [0.0, 0.0, 1.0]),
+        shifted(-6.0, [0.0, 1.0, 0.0]),
+        red,
+    ];
+    rig.wall_at(&shot, BLACK, 80.0);
+    let image = rig.render(&shot)?;
+    for (x, y) in SAMPLES {
+        let expected = through_volumes(&shot, x, y, [0.0; 3], Some(80.0));
+        assert_close(
+            rgb(image.pixel(x, y)),
+            expected,
+            0.02,
+            &format!("three volumes ({x},{y})"),
+        );
+    }
+    let centre = rgb(image.pixel(CENTRE.0, CENTRE.1));
+    assert!(
+        centre[0] > 3.0 * centre[1] && centre[1] > centre[2],
+        "the front volume hides the others: {centre:?}"
+    );
+    // An orthographic view sees the volumes along parallel rays.
+    let ortho = Shot {
+        ortho: true,
+        id: ViewId(72),
+        ..shot.clone()
+    };
+    rig.wall_at(&ortho, BLACK, 80.0);
+    let image = rig.render(&ortho)?;
+    for (x, y) in SAMPLES {
+        assert_close(
+            rgb(image.pixel(x, y)),
+            through_volumes(&ortho, x, y, [0.0; 3], Some(80.0)),
+            0.02,
+            &format!("orthographic volumes ({x},{y})"),
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn volumes_take_the_shadowed_light_of_the_grid() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut shot = side_lit(73);
+    shot.settings = Some(FogSettings {
+        froxels: Some(FroxelSettings::default()),
+        ..clear_air()
+    });
+    // A volume inside the shadow of the blocker (x < 10, y < 6, z in -30..-20).
+    shot.volumes = vec![FogVolume {
+        world_from_unit: Mat4::from_scale_rotation_translation(
+            Vec3::splat(3.0),
+            Quat::IDENTITY,
+            Vec3::new(0.0, 2.0, -25.0),
+        ),
+        density: 0.2,
+        ..mist(FogVolumeShape::Box, 0.0)
+    }];
+    let meshes = [blocker(&rig.gpu, 10.0, [-20.0, 6.0], [-30.0, -20.0])];
+    rig.wall_at(&shot, BLACK, 60.0);
+    let (x, y) = CENTRE;
+    let lit = rig.render_lit(&shot, &shot.lights(None), &meshes)?;
+    let reference = through_volumes(&shot, x, y, [0.0; 3], Some(60.0));
+    assert!(reference[0] > 0.01, "{reference:?}");
+    assert_close(rgb(lit.pixel(x, y)), reference, 0.02, "lit volume");
+    let shadows = shot.lights(Some(ShadowSettings::default()));
+    let dark = rig.render_lit(&shot, &shadows, &meshes)?;
+    assert!(
+        rgb(dark.pixel(x, y))[0] < 0.05 * reference[0],
+        "shadowed volume {:?} vs {reference:?}",
+        rgb(dark.pixel(x, y))
+    );
+    Ok(())
+}
+
+// -- transparent geometry --------------------------------------------------
+
+/// An unlit blended quad across the view, facing a camera that looks along -Z, `z`
+/// metres in front of it.
+fn pane(gpu: &GpuContext, z: f32, tint: [f32; 4]) -> SceneMesh<'static> {
+    let edge = 2.0 * z;
+    let vertex = |x: f32, y: f32| EngineVertex {
+        position: [x * edge, y * edge, -z],
+        uv: [0.0; 2],
+        color: [1.0; 4],
+        normal: [0.0, 0.0, 1.0],
+    };
+    let mesh = GpuMesh::from_engine_vertices(
+        &gpu.device,
+        "pane",
+        &[
+            vertex(-1.0, -1.0),
+            vertex(1.0, -1.0),
+            vertex(1.0, 1.0),
+            vertex(-1.0, 1.0),
+        ],
+        &[0, 1, 2, 0, 2, 3],
+    )
+    .unwrap();
+    SceneMesh {
+        id: "pane",
+        mesh,
+        world_from_local: Mat4::IDENTITY,
+        shader: None,
+        params: MaterialParams {
+            tint,
+            unlit: true,
+            transparent: true,
+            ..Default::default()
+        },
+        base_color: None,
+        metallic_roughness: None,
+        normal_map: None,
+        lightmap: None,
+    }
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn a_transparent_mesh_is_fogged_by_its_own_distance() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let (wall, tint) = ([0.2f32, 0.5, 0.8], [0.9f32, 0.6, 0.3]);
+    let mut shot = Shot::new(74);
+    shot.sun = true;
+    shot.sun_elevation = 25.0;
+    shot.ambient = 0.2;
+    shot.volumes = vec![mist(FogVolumeShape::Ellipsoid, 0.5)];
+    let air = FogSettings {
+        density: 0.015,
+        albedo: [0.3, 0.6, 0.9],
+        ..clear_fog()
+    };
+    let gridded = FogSettings {
+        froxels: Some(FroxelSettings::default()),
+        ..air
+    };
+    let lights = shot.lights(None);
+    // In front of the volume, inside it and behind it.
+    for (settings, z) in [(air, 10.0f32), (air, 20.0), (air, 45.0), (gridded, 45.0)] {
+        for alpha in [1.0f32, 0.4] {
+            shot.settings = Some(settings);
+            rig.wall_at(&shot, wall, 90.0);
+            let meshes = [pane(&rig.gpu, z, [tint[0], tint[1], tint[2], alpha])];
+            let image = rig.render_lit(&shot, &lights, &meshes)?;
+            for (x, y) in SAMPLES {
+                let glass = through_volumes(&shot, x, y, tint.map(f64::from), Some(z));
+                let behind = through_volumes(&shot, x, y, wall.map(f64::from), Some(90.0));
+                let a = f64::from(alpha);
+                assert_close(
+                    rgb(image.pixel(x, y)),
+                    std::array::from_fn(|k| a * glass[k] + (1.0 - a) * behind[k]),
+                    0.02,
+                    &format!("pane at {z} alpha {alpha} ({x},{y})"),
+                );
+            }
+        }
+    }
+    // Without fog a pane is what a pipeline without the feature draws.
+    let mut plain = Rig::new(false)?;
+    let off = Shot {
+        settings: None,
+        ..shot.clone()
+    };
+    plain.wall_at(&off, wall, 90.0);
+    let glass = [tint[0], tint[1], tint[2], 0.4];
+    let meshes = [pane(&plain.gpu, 45.0, glass)];
+    let want = plain.render_lit(&off, &lights, &meshes)?;
+    let meshes = [pane(&rig.gpu, 45.0, glass)];
+    assert_eq!(
+        rig.render_lit(&off, &lights, &meshes)?.pixels,
+        want.pixels,
+        "no settings after a fogged frame"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn a_transparent_mesh_sees_the_light_shafts_in_front_of_it() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let shot = side_lit(75);
+    let lights = shot.lights(Some(ShadowSettings::default()));
+    let occluder = blocker(&rig.gpu, 10.0, [-20.0, 6.0], [-30.0, -20.0]);
+    rig.wall_at(&shot, BLACK, 60.0);
+    let opaque = rig.render_lit(&shot, &lights, std::slice::from_ref(&occluder))?;
+    // The same black surface as a blended pane in front of a bright wall.
+    rig.wall_at(&shot, [0.9; 3], 200.0);
+    let black = pane(&rig.gpu, 60.0, [0.0, 0.0, 0.0, 1.0]);
+    let blended = rig.render_lit(&shot, &lights, &[occluder, black])?;
+    for (x, y) in SAMPLES {
+        assert_close(
+            rgb(blended.pixel(x, y)),
+            rgb(opaque.pixel(x, y)),
+            0.01,
+            &format!("shaft in front of a pane ({x},{y})"),
+        );
+    }
+    Ok(())
+}
+
+// -- reflections -----------------------------------------------------------
+
+const REFLECTED_WALL_Z: f32 = -20.0;
+
+/// A mirror floor at y = 0 and an unlit wall standing on it.
+fn mirror_scene(gpu: &GpuContext) -> [SceneMesh<'static>; 2] {
+    let quad = |label, corners: [[f32; 3]; 4], normal| {
+        let vertices = corners.map(|position| EngineVertex {
+            position,
+            uv: [0.0; 2],
+            color: [1.0; 4],
+            normal,
+        });
+        GpuMesh::from_engine_vertices(&gpu.device, label, &vertices, &[0, 1, 2, 0, 2, 3]).unwrap()
+    };
+    let z = REFLECTED_WALL_Z;
+    let floor = quad(
+        "mirror floor",
+        [
+            [-20.0, 0.0, 0.0],
+            [20.0, 0.0, 0.0],
+            [20.0, 0.0, z],
+            [-20.0, 0.0, z],
+        ],
+        [0.0, 1.0, 0.0],
+    );
+    let wall = quad(
+        "reflected wall",
+        [
+            [-20.0, 0.0, z],
+            [20.0, 0.0, z],
+            [20.0, 12.0, z],
+            [-20.0, 12.0, z],
+        ],
+        [0.0, 0.0, 1.0],
+    );
+    let mesh = |id, mesh, params| SceneMesh {
+        id,
+        mesh,
+        world_from_local: Mat4::IDENTITY,
+        shader: None,
+        params,
+        base_color: None,
+        metallic_roughness: None,
+        normal_map: None,
+        lightmap: None,
+    };
+    [
+        mesh(
+            "floor",
+            floor,
+            MaterialParams {
+                metallic: 1.0,
+                roughness: 0.0,
+                ..Default::default()
+            },
+        ),
+        mesh(
+            "wall",
+            wall,
+            MaterialParams {
+                tint: [0.9, 0.6, 0.3, 1.0],
+                unlit: true,
+                ..Default::default()
+            },
+        ),
+    ]
+}
+
+/// The mirror at a pixel: the view ray to the floor and its reflection to the wall.
+fn mirror_path(shot: &Shot, x: u32, y: u32) -> [FogRay; 2] {
+    let leg = |origin: DVec3, dir: DVec3, length: f64| FogRay {
+        origin: origin.to_array(),
+        dir: dir.to_array(),
+        air: length,
+        reach: length,
+    };
+    let eye = DVec3::from(shot.camera.map(f64::from));
+    let dir = DVec3::from(shot.dir(x, y));
+    let to_floor = eye.y / -dir.y;
+    let floor = eye + dir * to_floor;
+    let up = DVec3::new(dir.x, -dir.y, dir.z);
+    let to_wall = (f64::from(REFLECTED_WALL_Z) - floor.z) / up.z;
+    [leg(eye, dir, to_floor), leg(floor, up, to_wall)]
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn reflections_are_fogged_along_the_whole_view_path() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut shot = Shot::new(76);
+    shot.size = [129, 73];
+    shot.ssr = true;
+    shot.ambient = 0.3;
+    let meshes = mirror_scene(&rig.gpu);
+    let lights = LightList::default();
+    let tint = [0.9, 0.6, 0.3];
+    let pixels = [(64, 51), (64, 55), (50, 53), (80, 53)];
+    let clear = rig.render_lit(
+        &Shot {
+            settings: None,
+            ..shot.clone()
+        },
+        &lights,
+        &meshes,
+    )?;
+    let air = FogSettings {
+        density: 0.05,
+        height_falloff: 0.1,
+        albedo: [0.2, 0.5, 0.9],
+        ..clear_fog()
+    };
+    // Between the floor and the wall, above the view rays to the floor.
+    let curtain = FogVolume {
+        world_from_unit: Mat4::from_scale_rotation_translation(
+            Vec3::new(20.0, 2.0, 2.0),
+            Quat::IDENTITY,
+            Vec3::new(0.0, 2.3, -16.0),
+        ),
+        density: 0.3,
+        ..mist(FogVolumeShape::Box, 0.0)
+    };
+    for (settings, volumes) in [
+        (air, vec![]),
+        (clear_air(), vec![curtain]),
+        (air, vec![curtain]),
+    ] {
+        shot.settings = Some(settings);
+        shot.volumes = volumes;
+        let image = rig.render_lit(&shot, &lights, &meshes)?;
+        for (x, y) in pixels {
+            let what = format!(
+                "reflection ({x},{y}), density {}, {} volumes",
+                settings.density,
+                shot.volumes.len()
+            );
+            let mirrored = rgb(clear.pixel(x, y));
+            assert!(mirrored[0] > 0.7, "{what}: the mirror shows the wall");
+            let [view, reflected] = mirror_path(&shot, x, y);
+            let through = |start: DVec3, ray: &FogRay, scene: [f64; 3]| {
+                let frame = FogFrame {
+                    camera_position: start.to_array(),
+                    ..shot.frame()
+                };
+                let ambient = [f64::from(shot.ambient); 3];
+                fogged_with_volumes(&frame, &shot.volumes, ray, scene, None, ambient)
+            };
+            let at_floor = through(DVec3::from(reflected.origin), &reflected, tint);
+            // What the mirror keeps of the light it receives.
+            let kept = std::array::from_fn(|k| at_floor[k] * mirrored[k] / tint[k]);
+            let whole = through(DVec3::from(view.origin), &view, kept);
+            let first_leg = through(DVec3::from(view.origin), &view, mirrored);
+            assert!(
+                misses(first_leg, whole, 0.1),
+                "{what}: the second leg matters"
+            );
+            assert_close(rgb(image.pixel(x, y)), whole, 0.04, &what);
+        }
+    }
+    // The feature off, or no fog, leaves the reflection as it was.
+    shot.fog = false;
+    let off = rig.render_lit(&shot, &lights, &meshes)?;
+    assert_eq!(off.pixels, clear.pixels);
     Ok(())
 }

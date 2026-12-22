@@ -23,7 +23,8 @@ pub(crate) struct LightingRenderer {
     pub(super) screen_defaults: [wgpu::TextureView; 4],
     /// Linear, clamped sampler of the sky volume and the clouds' shadow map.
     pub(super) sky_sampler: wgpu::Sampler,
-    /// 1x1x1 sky volume, never sampled: `EngineSky` is zero with it.
+    /// 1x1x1 placeholder of the sky volume and the froxel grid of the fog, never
+    /// sampled: `EngineSky` is zero with it, and the fog has no grid.
     pub(super) sky_default: wgpu::TextureView,
     /// 1x1 shadow map of the clouds, never sampled for the same reason.
     pub(super) cloud_shadow_default: wgpu::TextureView,

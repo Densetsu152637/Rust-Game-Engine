@@ -63,6 +63,7 @@ fn frame(hiz: bool) -> SceneRenderFrame {
         ray_tracing: None,
         materials2d: Default::default(),
         lighting2d: None,
+        fog_volumes: vec![],
         streams: vec![],
     }
 }

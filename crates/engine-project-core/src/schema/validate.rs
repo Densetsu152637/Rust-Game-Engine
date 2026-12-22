@@ -98,6 +98,12 @@ impl Scene {
                 return Err(bad("ParticleEmitter requires Transform"));
             }
         }
+        if let Some(volume) = &c.fog_volume {
+            volume.validate()?;
+            if c.transform.is_none() {
+                return Err(bad("FogVolume requires Transform"));
+            }
+        }
         if let Some(volume) = &c.post_process_volume {
             volume.validate()?;
             if volume.is_local() && c.transform.is_none() {

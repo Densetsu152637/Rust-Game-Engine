@@ -1,9 +1,10 @@
 //! Per-view lighting: CPU culling of the light list, the uploaded GPU light
 //! list, shadow view allocation in the shadow atlas, the sky inputs an atmosphere
-//! and the clouds fill, the light cluster grid
+//! and the clouds fill, the fog inputs `engine.fog` publishes, the light cluster grid
 //! (built on the GPU by `engine.lights.clusters`), the `engine::view` bind
 //! groups and the per-view [`LightingReport`].
 
+mod fog;
 mod groups;
 mod plan;
 mod renderer;

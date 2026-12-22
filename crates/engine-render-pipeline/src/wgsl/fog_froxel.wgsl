@@ -7,36 +7,12 @@
 // Means, unlike sums, let the fog pass keep its exact transmittance and its
 // per-pixel sun phase: a constant light gives a constant texel.
 //
-// Composed after scatter.wgsl and fog_medium.wgsl with `#import engine::view`,
-// `#import engine::lighting` and the FOG_NOISE_MASK constant.
-@group(1) @binding(1) var froxels_out: texture_storage_3d<rgba16float, write>;
+// Composed with `#import engine::fog`, which also brings the lights and shadows.
+@group(1) @binding(0) var froxels_out: texture_storage_3d<rgba16float, write>;
 
 const FROXEL_MAX_LIGHT: f32 = 60000.0;
 // Opacity below which a ray counts as still clear.
 const FROXEL_MIN_WEIGHT: f32 = 1.0e-30;
-
-struct FroxelRay {
-    // World position at distance zero, and unit direction.
-    origin: vec3<f32>,
-    dir: vec3<f32>,
-}
-
-// The ray through render pixel `frag`, parametrised by the distance the fog
-// pass uses: from the camera (perspective) or along the view axis (orthographic).
-fn froxel_ray(frag: vec2<f32>) -> FroxelRay {
-    var ray: FroxelRay;
-    ray.dir = scatter_view_direction(frag);
-    ray.origin = engine_view.world_from_view[3].xyz;
-    if engine_view.clip_from_view[3][3] > 0.5 {
-        let ndc = vec2<f32>(
-            frag.x * engine_view.render_size.z * 2.0 - 1.0,
-            1.0 - frag.y * engine_view.render_size.w * 2.0,
-        );
-        let p = engine_view.view_from_clip * vec4<f32>(ndc, 0.0, 1.0);
-        ray.origin = (engine_view.world_from_view * vec4<f32>(p.xy / p.w, 0.0, 1.0)).xyz;
-    }
-    return ray;
-}
 
 // Light scattered toward the camera by `light` at `world`, without the albedo:
 // irradiance x shadow x phase. `radius` is half the froxel size; point and spot
@@ -59,7 +35,7 @@ fn froxel_scatter(light: EngineLight, world: vec3<f32>, dir: vec3<f32>, radius: 
         return vec3<f32>(0.0);
     }
     let visibility = engine_light_visibility(light, world, vec3<f32>(0.0));
-    let phase = scatter_cornette_shanks(dot(dir, incident.l), fog.albedo.w);
+    let phase = scatter_cornette_shanks(dot(dir, incident.l), engine_fog.albedo.w);
     return incident.irradiance * (softness * visibility * phase);
 }
 
@@ -71,15 +47,15 @@ fn froxel_light(frag: vec2<f32>, world: vec3<f32>, dir: vec3<f32>, radius: f32) 
     if directional > 0u {
         sun_visibility = engine_light_visibility(engine_lights.lights[0], world, vec3<f32>(0.0));
     }
-    if fog.lighting.x > 0.0 {
+    if engine_fog.lighting.x > 0.0 {
         for (var i = 1u; i < directional; i++) {
-            sum += fog.lighting.x * froxel_scatter(engine_lights.lights[i], world, dir, radius);
+            sum += engine_fog.lighting.x * froxel_scatter(engine_lights.lights[i], world, dir, radius);
         }
     }
-    if fog.lighting.w > 0.0 {
+    if engine_fog.lighting.w > 0.0 {
         if engine_clusters.params.x == 1u {
             for (var i = directional; i < engine_lights.counts.x; i++) {
-                sum += fog.lighting.w * froxel_scatter(engine_lights.lights[i], world, dir, radius);
+                sum += engine_fog.lighting.w * froxel_scatter(engine_lights.lights[i], world, dir, radius);
             }
         } else {
             let cluster = engine_cluster_index(frag, engine_view_depth(world));
@@ -87,7 +63,7 @@ fn froxel_light(frag: vec2<f32>, world: vec3<f32>, dir: vec3<f32>, radius: f32) 
             let first = cluster * engine_clusters.dims.w;
             for (var i = 0u; i < count; i++) {
                 let light = engine_lights.lights[engine_cluster_lights[first + i]];
-                sum += fog.lighting.w * froxel_scatter(light, world, dir, radius);
+                sum += engine_fog.lighting.w * froxel_scatter(light, world, dir, radius);
             }
         }
     }
@@ -102,8 +78,9 @@ fn cs_main(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let tile = engine_view.render_size.xy / vec2<f32>(dims.xy);
     let frag = (vec2<f32>(id.xy) + vec2<f32>(0.5)) * tile;
-    let ray = froxel_ray(frag);
-    let corner = froxel_ray(frag + 0.5 * tile);
+    let range = engine_fog.lighting.z;
+    let ray = engine_fog_view_ray(frag, range, range);
+    let corner = engine_fog_view_ray(frag + 0.5 * tile, range, range);
     var mean = vec4<f32>(0.0, 0.0, 0.0, 1.0);
     var depth = 0.0;
     var weights = 0.0;
@@ -111,14 +88,15 @@ fn cs_main(@builtin(global_invocation_id) id: vec3<u32>) {
     for (var k = 0u; k < dims.z; k++) {
         // Slice ends grow quadratically: fine near the camera, no near plane.
         let u = f32(k + 1u) / f32(dims.z);
-        let end = fog.lighting.z * u * u;
+        let end = range * u * u;
         let span = end - start;
         let middle = start + 0.5 * span;
-        var tau = fog_height_depth(fog.medium.z + ray.dir.y * start, ray.dir.y, span);
-        if fog.noise.x > 0.0 && middle < fog.noise.z {
-            tau *= fog_modulation(ray.dir, middle);
+        var tau = engine_fog_smooth_air_depth(ray, start, end);
+        if engine_fog.noise.x > 0.0 && middle < engine_fog.noise.z {
+            tau *= engine_fog_modulation(ray, middle);
         }
-        let weight = exp(-depth) * fog_opacity(tau);
+        tau += engine_fog_volumes_depth(ray, start, end);
+        let weight = exp(-depth) * engine_fog_opacity(tau);
         weights += weight;
         // The first froxel with any fog replaces the empty mean before it.
         let blend = select(1.0, weight / max(weights, FROXEL_MIN_WEIGHT), weights > FROXEL_MIN_WEIGHT);

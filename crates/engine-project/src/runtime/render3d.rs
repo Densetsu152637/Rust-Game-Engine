@@ -8,6 +8,7 @@ use crate::rendering3d::*;
 use glam::Mat4;
 use std::sync::Arc;
 
+mod fog_volumes;
 mod lit2d;
 mod status;
 
@@ -72,6 +73,7 @@ impl Runtime {
         let stats = self.collect_meshes(&mut frame, &pass)?;
         self.stats.set(stats);
         frame.lights = lights;
+        frame.fog_volumes = fog_volumes::extract(world)?;
         frame.post = self.extract_post(entity, true)?;
         frame.ray_tracing = self
             .app

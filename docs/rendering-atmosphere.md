@@ -184,8 +184,8 @@ linear, clamped sampler. Texel centres sit on both ends of every axis.
   sun, `intensity` or the aerial scale. A bake is its own queue submission, so a
   frame that fails later cannot leave half-made tables behind. Clearing the
   settings or forgetting the view releases them.
-- The tables and the two passes that draw are render passes, with at most 12 sampled
-  textures in one fragment stage (seven of them the `engine::view` group) and 24 bytes
+- The tables and the two passes that draw are render passes, with at most 13 sampled
+  textures in one fragment stage (eight of them the `engine::view` group) and 24 bytes
   of colour attachments per sample. The two Prepare features are compute passes that
   write one `Rgba16Float` storage texture each. All stay inside wgpu's default limits.
 - The sky maps and the aerial volume are slices of one 64 x 64 x 70 `Rgba16Float` 3D
@@ -289,8 +289,8 @@ before any GPU work, in `Camera3D::validate`, again in the desktop adapter and i
   aerial perspective from the full-screen pass, blended meshes with the built-in
   material from the volume ([Blended surfaces](#blended-surfaces)). **Particles, water,
   fluids and blended meshes with a custom shader** that does not call
-  `engine_aerial_perspective` get none, and the height fog leaves every blended surface
-  alone.
+  `engine_aerial_perspective` get none. The [height fog](rendering-fog.md#other-surfaces)
+  also covers the water surface.
 - Direct sunlight on surfaces is reddened on the CPU, once per view
   ([Sunlight on surfaces](#sunlight-on-surfaces)).
 - Pixels showing the sky receive no aerial perspective; opaque geometry that is

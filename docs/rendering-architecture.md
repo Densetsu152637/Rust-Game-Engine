@@ -282,11 +282,16 @@ XR eyes use `LEFT_EYE`/`RIGHT_EYE`.
 | 12 | `var engine_sky_volume: texture_3d<f32>` (sky maps and aerial perspective, 1x1x1 placeholder without an atmosphere) |
 | 13 | `var engine_sky_sampler: sampler` |
 | 14 | `var engine_cloud_shadow_map: texture_2d<f32>` (1x1 placeholder without cloud shadows) |
+| 16 | `var<uniform> engine_fog: EngineFog` (the fog and its volumes, 2656 bytes, zero without fog) |
+| 17 | `var engine_fog_light: texture_3d<f32>` (froxel grid of the fog, 1x1x1 placeholder until `engine.fog` has filled it) |
 
 Bindings 11-14 are declared by `engine::lighting`, which reads them through
 `engine_indirect_lighting`, `engine_aerial_perspective`
 ([rendering-atmosphere.md](rendering-atmosphere.md#sky-light-on-surfaces)) and
 `engine_light_visibility` ([rendering-clouds.md](rendering-clouds.md#shadows-and-light-shafts)).
+Bindings 16 and 17 are declared by `engine::fog`, which `engine::material` imports for
+meshes; blended surfaces call `engine_surface_fog`
+([rendering-fog.md](rendering-fog.md#other-surfaces)). Binding 15 is unused.
 
 `EngineView` fields in order (all `mat4x4<f32>` then `vec4`):
 `clip_from_world` (jittered: rasterize with it), `unjittered_clip_from_world`,
@@ -338,7 +343,8 @@ directional (`engine_light_contribution_screen`), and `engine_indirect_lighting(
 v, frag)` returns the ambient / indirect term (constant ambient, sky light, AO, GI, reflections
 blended by Fresnel and roughness); `lit.wgsl` uses both. With no feature needing them the
 bindings hold 1x1 placeholders with the cleared values and the lit result is unchanged.
-The material contract allows these bindings (group 0, 7..=10) and the sky's (11..=14).
+The material contract allows these bindings (group 0, 7..=10), the sky's (11..=14)
+and the fog's (16..=17).
 
 ### Light list and clusters
 

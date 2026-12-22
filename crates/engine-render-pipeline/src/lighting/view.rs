@@ -1,5 +1,6 @@
 //! Lighting state of one view.
 
+use super::fog::ViewFog;
 use super::groups::{Maps, Parts, compute_groups, view_group};
 use super::renderer::LightingRenderer;
 use super::resources::{
@@ -12,6 +13,7 @@ use super::{
 };
 use crate::context::PipelineLayouts;
 use crate::error::Result;
+use crate::fog::FogInputs;
 use crate::lights::{GpuLight, GpuShadow};
 use crate::shadows::ShadowRenderView;
 use bytemuck::Zeroable;
@@ -41,6 +43,8 @@ pub(crate) struct ViewLighting {
     screen_texture: Option<wgpu::Texture>,
     /// Bound at `engine::view` 11..=14.
     sky: ViewSky,
+    /// Bound at `engine::view` 16..=17.
+    fog: ViewFog,
     /// Unit direction toward the first directional light of this frame.
     pub sun: Option<[f32; 3]>,
     /// Shadow views of this frame.
@@ -102,6 +106,7 @@ impl ViewLighting {
         let atlas = Atlas::new(device, 64, 1);
         let no_atlas = Atlas::new(device, 1, 1);
         let sky = ViewSky::new(device);
+        let fog = ViewFog::new(device);
         let parts = Parts {
             uniform,
             lights: &lights.buffer,
@@ -112,6 +117,8 @@ impl ViewLighting {
             screen: &renderer.screen_defaults,
             sky_uniform: &sky.uniform,
             sky_sampler: &renderer.sky_sampler,
+            fog_uniform: &fog.uniform,
+            fog_light: &renderer.sky_default,
         };
         let group = |atlas| {
             let maps = Maps {
@@ -141,6 +148,7 @@ impl ViewLighting {
             screen: renderer.screen_defaults.clone(),
             screen_texture: None,
             sky,
+            fog,
             sun: None,
             draws: Vec::new(),
             dispatch: false,
@@ -219,6 +227,32 @@ impl ViewLighting {
         self.sky.enable_cloud_shadows(queue, lookup);
     }
 
+    /// Start a frame without fog, with the froxel grid of the last one unbound.
+    pub fn begin_fog(
+        &mut self,
+        gpu: &GpuContext,
+        layouts: &PipelineLayouts,
+        renderer: &LightingRenderer,
+    ) {
+        if self.fog.begin_frame(&gpu.queue) {
+            self.rebind(&gpu.device, layouts, renderer);
+        }
+    }
+
+    /// Give the fog of this frame to `engine::fog`. Passes encoded from now on also
+    /// see its froxel grid.
+    pub fn publish_fog(
+        &mut self,
+        gpu: &GpuContext,
+        layouts: &PipelineLayouts,
+        renderer: &LightingRenderer,
+        inputs: FogInputs,
+    ) {
+        if self.fog.publish(&gpu.queue, inputs) {
+            self.rebind(&gpu.device, layouts, renderer);
+        }
+    }
+
     fn parts<'a>(&'a self, renderer: &'a LightingRenderer) -> Parts<'a> {
         Parts {
             uniform: &self.uniform,
@@ -230,6 +264,8 @@ impl ViewLighting {
             screen: &self.screen,
             sky_uniform: &self.sky.uniform,
             sky_sampler: &renderer.sky_sampler,
+            fog_uniform: &self.fog.uniform,
+            fog_light: self.fog.light.as_ref().unwrap_or(&renderer.sky_default),
         }
     }
 
