@@ -1,8 +1,10 @@
 //! Entry point linked into a native gameplay generation. The callback is a real
 //! Rust function operating on the same public ECS/world types as the engine.
 use crate::arguments::{RunArguments, parse_run, validate_actions};
+use crate::boundary::IntoAnyhow;
 use crate::game_location;
-use engine_core::{EngineApp, Result};
+use anyhow::{Result, ensure};
+use engine_core::EngineApp;
 use engine_desktop::RunOptions;
 use engine_project::{Project, Runtime, Scene};
 use image::ImageEncoder;
@@ -16,7 +18,7 @@ use std::sync::{
 use std::thread;
 use std::time::Duration;
 
-pub fn run(configure: fn(&mut EngineApp) -> Result<()>) -> i32 {
+pub fn run(configure: fn(&mut EngineApp) -> engine_core::Result<()>) -> i32 {
     // Resolve-only mode (packaging checks) needs no logging, window, GPU or Steam.
     if game_location::resolve_only_requested() {
         return game_location::resolve_only(
@@ -91,7 +93,9 @@ pub fn run(configure: fn(&mut EngineApp) -> Result<()>) -> i32 {
     }
 }
 
-fn execute(configure: fn(&mut EngineApp) -> Result<()>) -> Result<serde_json::Value> {
+fn execute(
+    configure: fn(&mut EngineApp) -> engine_core::Result<()>,
+) -> Result<serde_json::Value> {
     let arguments = game_location::with_bundled_project(
         std::env::args_os().skip(1).collect(),
         game_location::current_exe_dir().as_deref(),
@@ -105,7 +109,7 @@ fn execute(configure: fn(&mut EngineApp) -> Result<()>) -> Result<serde_json::Va
     }
     let steam = steam_settings(project.steam.clone(), editor_generation());
     let mut runtime = Runtime::new(project)?;
-    configure(runtime.app_mut())?;
+    configure(runtime.app_mut()).map_err(IntoAnyhow::into_anyhow)?;
     let monitor = StopMonitor::new();
     if let Some(path) = arguments.screenshot.clone() {
         return screenshot(runtime, &arguments, &path, &monitor.shutdown);
@@ -399,7 +403,7 @@ pub fn apply_scene_override(project: &mut Project, file: &Path) -> Result<()> {
     std::fs::File::open(file)?
         .take(16 * 1024 * 1024 + 1)
         .read_to_end(&mut bytes)?;
-    engine_core::anyhow::ensure!(
+    ensure!(
         bytes.len() <= 16 * 1024 * 1024,
         "Scene snapshot exceeds 16 MiB"
     );

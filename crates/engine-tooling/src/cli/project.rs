@@ -8,7 +8,7 @@ use crate::artifacts;
 use crate::packaging::macos::{self, MacosTooling};
 use crate::packaging::steam::{self, DepotPlan, SteamLibrary};
 use crate::packaging::{self, PackageFormat};
-use engine_core::Result;
+use anyhow::Result;
 use engine_project::Project;
 use serde_json::{Value, json};
 use std::ffi::OsString;

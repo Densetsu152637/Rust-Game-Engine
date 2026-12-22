@@ -1,7 +1,7 @@
 //! Usage errors and the mapping from errors to exit codes and diagnostics.
 
 use crate::compiler::BuildFailure;
-use engine_core::anyhow::Error;
+use anyhow::Error;
 use serde_json::{Value, json};
 
 /// Invalid command-line usage (exit code 2).

@@ -6,10 +6,8 @@ use crate::{
     cli::{compile_request_with, compiler_diagnostic},
     compiler::{BuildFailure, RunningGeneration},
 };
-use engine_core::{
-    Result,
-    anyhow::{anyhow, ensure},
-};
+use anyhow::anyhow;
+use engine_core::{Error, Result};
 use engine_editor::{PlayHost, PlayStatus};
 use engine_project::Project;
 use std::path::PathBuf;
@@ -21,7 +19,7 @@ use std::thread;
 
 pub struct NativePlayHost {
     cancel: Arc<AtomicBool>,
-    worker: Option<thread::JoinHandle<Result<RunningGeneration>>>,
+    worker: Option<thread::JoinHandle<anyhow::Result<RunningGeneration>>>,
     active: Option<RunningGeneration>,
     mode: PlayMode,
     target_dir: Option<PathBuf>,
@@ -99,7 +97,7 @@ impl NativePlayHost {
             drop(
                 worker
                     .join()
-                    .map_err(|_| anyhow!("Editor compiler worker panicked"))?,
+                    .map_err(|_| Error::msg("Editor compiler worker panicked"))?,
             );
         }
         Ok(())
@@ -111,7 +109,7 @@ impl NativePlayHost {
         status
     }
 
-    fn candidate_failed(&mut self, error: engine_core::anyhow::Error) -> PlayStatus {
+    fn candidate_failed(&mut self, error: anyhow::Error) -> PlayStatus {
         self.reloading = false;
         let message = describe(&error);
         if self.active.is_some() {
@@ -177,7 +175,7 @@ impl NativePlayHost {
 }
 
 /// Human-readable build failure for the editor log, led by compiler errors.
-fn describe(error: &engine_core::anyhow::Error) -> String {
+fn describe(error: &anyhow::Error) -> String {
     let Some(build) = error.downcast_ref::<BuildFailure>() else {
         return format!("{error:#}");
     };
@@ -195,7 +193,7 @@ fn describe(error: &engine_core::anyhow::Error) -> String {
     message
 }
 
-fn is_cancellation(error: &engine_core::anyhow::Error) -> bool {
+fn is_cancellation(error: &anyhow::Error) -> bool {
     error
         .downcast_ref::<BuildFailure>()
         .is_some_and(|e| e.cancelled)
@@ -205,27 +203,29 @@ const CANCELLED: &str = "Editor play cancelled";
 
 impl PlayHost for NativePlayHost {
     fn start(&mut self, project: Project) -> Result<()> {
-        ensure!(
-            self.worker.is_none() && self.active.is_none(),
-            "Play is already active"
-        );
+        if self.worker.is_some() || self.active.is_some() {
+            Err(Error::msg("Play is already active"))?;
+        }
         self.reloading = false;
         self.terminal = None;
         self.prepare(project);
         Ok(())
     }
     fn reload(&mut self, project: Project) -> Result<()> {
-        ensure!(self.active.is_some(), "No running game to reload");
-        ensure!(
-            self.worker.is_none(),
-            "A replacement is already being prepared"
-        );
+        if self.active.is_none() {
+            Err(Error::msg("No running game to reload"))?;
+        }
+        if self.worker.is_some() {
+            Err(Error::msg("A replacement is already being prepared"))?;
+        }
         self.reloading = true;
         self.prepare(project);
         Ok(())
     }
     fn cancel_reload(&mut self) -> Result<()> {
-        ensure!(self.reloading, "No replacement is being prepared");
+        if !self.reloading {
+            Err(Error::msg("No replacement is being prepared"))?;
+        }
         self.discard_candidate()
     }
     fn stop(&mut self) -> Result<()> {
@@ -233,18 +233,23 @@ impl PlayHost for NativePlayHost {
         let candidate_result = self.discard_candidate();
         let had_active = self.active.is_some();
         let active_result = if let Some(mut running) = self.active.take() {
-            running.stop().map_err(Into::into).and_then(|exit| {
-                ensure!(
-                    !exit.forced,
-                    "Editor play exceeded its graceful shutdown deadline"
-                );
-                ensure!(
-                    exit.success,
-                    "Editor play shutdown failed with {:?}",
-                    exit.code
-                );
-                Ok(())
-            })
+            running
+                .stop()
+                .map_err(Into::into)
+                .and_then(|exit| -> Result<()> {
+                    if exit.forced {
+                        Err(Error::msg(
+                            "Editor play exceeded its graceful shutdown deadline",
+                        ))?;
+                    }
+                    if !exit.success {
+                        Err(Error::msg(format!(
+                            "Editor play shutdown failed with {:?}",
+                            exit.code
+                        )))?;
+                    }
+                    Ok(())
+                })
         } else {
             Ok(())
         };

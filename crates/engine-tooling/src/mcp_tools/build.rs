@@ -49,7 +49,7 @@ pub(super) fn obtain_generation(
             warning_count: 0,
         });
     }
-    let (mut compiler, mut request) = compile_request(project).map_err(from_anyhow)?;
+    let (mut compiler, mut request) = compile_request(project).map_err(tool_failure)?;
     request.release = release;
     let started = Instant::now();
     let (result, timed_out) = with_deadline(timeout, |cancel| compiler.compile(&request, cancel));

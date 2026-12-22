@@ -5,7 +5,7 @@ use crate::{
     artifacts,
     compiler::{CompileRequest, NativeCompiler},
 };
-use engine_core::{Result, anyhow::anyhow};
+use anyhow::{Result, anyhow};
 use engine_project::Project;
 use std::path::{Path, PathBuf};
 

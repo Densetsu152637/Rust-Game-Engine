@@ -3,7 +3,7 @@
 use super::Outcome;
 use super::errors::usage;
 use super::options::options;
-use engine_core::Result;
+use anyhow::Result;
 use engine_project::Project;
 use serde_json::json;
 use std::ffi::OsString;
