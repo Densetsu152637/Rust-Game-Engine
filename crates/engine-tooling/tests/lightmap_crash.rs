@@ -20,11 +20,12 @@ const PUBLISH_STEPS: [PublishStep; 8] = [
 ];
 
 /// A clear writes no maps, so `Payloads` is not one of its steps.
-const CLEAR_STEPS: [PublishStep; 7] = [
+const CLEAR_STEPS: [PublishStep; 8] = [
     PublishStep::Pending,
     PublishStep::Scene,
     PublishStep::Manifest,
     PublishStep::Descriptor,
+    PublishStep::Bindings,
     PublishStep::Delete,
     PublishStep::Record,
     PublishStep::Finish,
@@ -219,6 +220,64 @@ fn after_eight_crashes_only_a_clear_is_accepted() {
     // A crash of the clear does not lock the scene up either.
     project.clear(crash(PublishStep::Scene)).unwrap_err();
     clear_and_check(&project, &TestProject::new(Start::Empty));
+}
+
+/// Puts the files of another bake over a project whose pending record stays, as a change of the
+/// branch does.
+fn switch_branch(project: &TestProject, shade: f32, start: Start) {
+    for (path, bytes) in baked(start, shade).files() {
+        project.write(&path, &bytes);
+    }
+}
+
+#[test]
+fn another_finished_record_beside_a_pending_one_keeps_its_owner() {
+    for start in STARTS {
+        let interrupted = || {
+            let project = baked(start, 1.0);
+            crash_bake(&project, 2.0, crash(PublishStep::Scene));
+            switch_branch(&project, 3.0, start);
+            project
+        };
+        let project = interrupted();
+        // The record of bake 3 is replaced, and its maps are still there.
+        crash_bake(&project, 4.0, crash(PublishStep::Record));
+        bake_and_check(&project, 5.0);
+        clear_and_check(&project, &TestProject::new(start));
+
+        for step in CLEAR_STEPS {
+            let project = interrupted();
+            project.clear(crash(step)).unwrap_err();
+            project.load();
+            project.assert_bindings_have_maps();
+            if step == PublishStep::Finish {
+                assert_eq!(project.files(), TestProject::new(start).files());
+            } else {
+                clear_and_check(&project, &TestProject::new(start));
+            }
+        }
+    }
+}
+
+#[test]
+fn another_finished_record_does_not_exceed_the_limit_of_a_clear() {
+    for step in CLEAR_STEPS {
+        let project = TestProject::new(Start::Empty);
+        for shade in 1..=8 {
+            crash_bake(&project, shade as f32, crash(PublishStep::Scene));
+        }
+        switch_branch(&project, 9.0, Start::Empty);
+        let before = project.files();
+        let error = project.bake(10.0, PublishOptions::default()).unwrap_err();
+        assert_eq!(error.code(), "lightmap.record");
+        assert_eq!(project.files(), before);
+        project.clear(crash(step)).unwrap_err();
+        if step == PublishStep::Finish {
+            assert_eq!(project.files(), TestProject::new(Start::Empty).files());
+        } else {
+            clear_and_check(&project, &TestProject::new(Start::Empty));
+        }
+    }
 }
 
 #[test]

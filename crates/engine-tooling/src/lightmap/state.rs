@@ -356,19 +356,19 @@ impl Records {
         pending.chain(&self.finished)
     }
 
-    /// The last finished bake and the interrupted ones, for the next pending record.
+    /// The last finished bake and the interrupted ones, for the next pending record. The order is
+    /// that of [`Self::all`], so a crash does not change which former state is the oldest. There can
+    /// be one more than [`MAX_ABANDONED`], and that one is `bake.json`.
     pub(super) fn history(&self) -> (Option<BakeRecord>, Vec<BakeRecord>) {
         let Some(pending) = &self.pending else {
             return (self.finished.clone(), Vec::new());
         };
-        // Someone may have put another `bake.json` beside the pending record; its maps count too.
+        // Someone may have put another `bake.json` beside the pending record. Its maps count too, and
+        // the next bake replaces it, so the pending record must list it.
         let finished = self.finished.as_ref();
         let other = finished.filter(|record| pending_records(pending).all(|r| r != *record));
-        let abandoned = pending.abandoned.iter().chain(&pending.new);
-        (
-            pending.old.as_ref().or(other).cloned(),
-            abandoned.cloned().collect(),
-        )
+        let interrupted = pending.abandoned.iter().chain(&pending.new).chain(other);
+        (pending.old.clone(), interrupted.cloned().collect())
     }
 }
 

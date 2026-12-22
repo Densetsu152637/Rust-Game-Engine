@@ -150,9 +150,10 @@ state and removes it. The design is in the
 - `clear` restores the maps, bindings and camera references from before the first bake. It refuses
   when a former map is missing, or when another scene uses the asset that it would remove.
 - `publish` and `clear` refuse with `lightmap.record` when another `indirect` asset uses a file that
-  they would delete. That is a copy of the baked asset, or for `clear` also the baked asset after its
-  ID was changed in the manifest. The error names the asset. Give it the old ID again, or remove the
-  maps from the copy.
+  they would delete. That is a copy of the baked asset, or the baked asset after its ID was changed in
+  the manifest. The error names the asset. Give it the old ID again, or remove the maps from the copy.
+- They also refuse when the asset had other maps before the first bake and the manifest does not
+  declare it any more, because those maps could not be restored. Declare it under the same ID again.
 - Records are untrusted. A file is deleted only if it lies in the directory of the scene, is not a
   link, has the name of a map and has the recorded content; any other file stays, and
   `ToolWarning::FileNotDeleted` names it.

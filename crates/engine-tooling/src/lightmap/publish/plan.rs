@@ -220,6 +220,12 @@ fn destination(snapshot: &Snapshot, collected: &CollectedScene) -> Result<Destin
             {
                 return Err(LightmapToolError::Conflict { path: found.path });
             }
+            // A clear would not remove the asset from any other place.
+            let own = usage::locate(&site.root, Path::new(&site.descriptor()));
+            if created && own.as_ref() != Some(&found.path) {
+                let message = format!("the asset {asset} is not the one that the bake created");
+                return Err(record_error(site, RECORD_FILE, message));
+            }
             Ok(Destination {
                 asset: asset.clone(),
                 created,
@@ -323,13 +329,39 @@ fn declaration(snapshot: &Snapshot, created: bool) -> Result<Option<Change>> {
     Change::edit(&manifest.path, manifest.bytes(), text, DOCUMENT_LIMIT).map(Some)
 }
 
-/// Refuses to bake into one asset while another one still lists maps of an earlier bake, since
-/// deleting those would break it.
+/// Refuses to bake into one asset while the state to restore belongs to another one:
+///
+/// - The destination lists maps of the other asset, so it is that asset under a new ID, or a copy.
+///   Its maps would become the former state, and the real one would be lost.
+/// - The other asset still lists maps of an earlier bake, and deleting those would break it.
+/// - The other asset is gone, but the record holds its former maps.
 fn refuse_other_assets(snapshot: &Snapshot, destination: &Destination) -> Result<()> {
+    let current = destination.current.as_ref();
+    let mut foreign = current
+        .map(|current| usage::listed_files(snapshot, &current.maps))
+        .unwrap_or_default();
+    // A bake that was interrupted here has recorded the real former state already.
+    let own = snapshot.records.all();
+    for record in own.filter(|record| record.asset == destination.asset) {
+        for payload in &record.payloads {
+            foreign.remove(&payload.file);
+        }
+    }
     let records = snapshot.records.all();
     for record in records.filter(|record| record.asset != destination.asset) {
-        let maps = map_entries(&snapshot.site, &record.payloads);
-        let uses = |descriptor: &Descriptor| maps.iter().any(|map| descriptor.maps.contains(map));
+        let mut payloads = record.payloads.iter();
+        if payloads.any(|payload| foreign.contains(&payload.file)) {
+            let message = format!(
+                "the asset {} lists maps that were baked into {}; if it is that asset under a new \
+                 ID, give it the old ID again, otherwise remove those maps from it first",
+                destination.asset, record.asset
+            );
+            return Err(record_error(&snapshot.site, RECORD_FILE, message));
+        }
+        let uses = |descriptor: &Descriptor| {
+            let listed = usage::listed_files(snapshot, &descriptor.maps);
+            record.payloads.iter().any(|map| listed.contains(&map.file))
+        };
         let in_use = (snapshot.declares(&record.asset)
             && uses(&snapshot.descriptor(&record.asset)?.descriptor))
             || (record.created_asset && snapshot.created_descriptor()?.is_some());
@@ -341,7 +373,7 @@ fn refuse_other_assets(snapshot: &Snapshot, destination: &Destination) -> Result
             return Err(record_error(&snapshot.site, RECORD_FILE, message));
         }
     }
-    Ok(())
+    usage::refuse_lost_maps(snapshot)
 }
 
 /// Checks the maps and names them after their content.

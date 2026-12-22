@@ -1,4 +1,5 @@
 //! What still uses the files that a publish or a clear deletes.
+use super::json::MapEntry;
 use crate::lightmap::state::{RECORD_FILE, Snapshot, prior_maps, record_error};
 use crate::lightmap::types::Result;
 use engine_project::confined_file;
@@ -24,11 +25,15 @@ pub(crate) fn locate(root: &Path, path: &Path) -> Option<PathBuf> {
     Some(file)
 }
 
-/// The names of the recorded maps that `lightmaps` lists too.
+/// The names of the recorded maps that the former `lightmaps` list too.
 pub(crate) fn files_of(snapshot: &Snapshot, lightmaps: Option<&Value>) -> BTreeSet<String> {
+    listed_files(snapshot, &prior_maps(lightmaps).unwrap_or_default())
+}
+
+/// The names of the recorded maps that `maps` list too, in any spelling of their paths.
+pub(crate) fn listed_files(snapshot: &Snapshot, maps: &[MapEntry]) -> BTreeSet<String> {
     let site = &snapshot.site;
     let resolve = |path: &str| locate(&site.root, Path::new(path));
-    let maps = prior_maps(lightmaps).unwrap_or_default();
     let used: BTreeSet<PathBuf> = maps.iter().filter_map(|map| resolve(&map.path)).collect();
     let payloads = snapshot.records.all().flat_map(|record| &record.payloads);
     payloads
@@ -36,6 +41,23 @@ pub(crate) fn files_of(snapshot: &Snapshot, lightmaps: Option<&Value>) -> BTreeS
         .filter(|file| resolve(&site.relative(file)).is_some_and(|path| used.contains(&path)))
         .cloned()
         .collect()
+}
+
+/// Refuses while a record holds the former maps of an asset that the manifest does not declare any
+/// more: they could not be put back, and without the record nobody would know them.
+pub(crate) fn refuse_lost_maps(snapshot: &Snapshot) -> Result<()> {
+    for record in snapshot.records.all() {
+        let former = prior_maps(record.prior.lightmaps.as_ref()).unwrap_or_default();
+        if !former.is_empty() && !snapshot.declares(&record.asset) {
+            let message = format!(
+                "the record holds the former maps of {}, which the manifest does not declare any \
+                 more; declare that asset under this ID again",
+                record.asset
+            );
+            return Err(record_error(&snapshot.site, RECORD_FILE, message));
+        }
+    }
+    Ok(())
 }
 
 /// Refuses to delete a file that another asset of the project needs: a copy of the baked asset, or

@@ -1,12 +1,14 @@
 //! Removes a bake.
 use super::error::LightmapToolError;
 use super::publish::files::{self, DESCRIPTOR_LIMIT, DOCUMENT_LIMIT, PENDING_LIMIT};
-use super::publish::json::{self, Edits, MapEntry, binding_key};
+use super::publish::json::{self, Edits, MapEntry, binding_key, map_index};
 use super::publish::plan::{check_created, recorded_prior};
 use super::publish::rollback::{Failure, Transaction};
 use super::publish::usage;
 use super::publish::{BakeLock, Change, edited_scene, record_text};
-use super::state::{Known, PENDING_FILE, RECORD_FILE, Snapshot, prior_maps, record_error};
+use super::state::{
+    Known, MAX_ABANDONED, PENDING_FILE, RECORD_FILE, Snapshot, prior_maps, record_error,
+};
 use super::types::{BakeRecord, PendingRecord, PublishOptions, PublishStep, Result, ToolWarning};
 use engine_project::{Error, confined_file, schema::read_bounded};
 use serde_json::Value;
@@ -24,8 +26,9 @@ use std::path::{Path, PathBuf};
 /// - [`LightmapToolError::Supplied`]: the scene or its asset uses maps or bindings that no record
 ///   lists, and there is no record or `options` does not allow replacing them.
 /// - [`LightmapToolError::Record`]: a record is damaged, or names an asset or former maps that
-///   cannot be removed or restored safely. Also when another asset, such as a copy of the baked one
-///   or the baked one under a new ID, uses a file that would be deleted.
+///   cannot be removed or restored safely, such as those of an asset that is not declared any more.
+///   Also when another asset, such as a copy of the baked one or the baked one under a new ID, uses
+///   a file that would be deleted.
 /// - [`LightmapToolError::CameraConflict`]: there is no record, and the cameras name different
 ///   assets.
 /// - [`LightmapToolError::Conflict`]: a file changed meanwhile.
@@ -91,7 +94,10 @@ fn finish(snapshot: &Snapshot, plan: &Plan, transaction: &Transaction) -> Result
 /// Everything that a clear writes, decided before the first write.
 struct Plan {
     pending_text: Vec<u8>,
+    /// Without the bindings that have no map until the descriptors are restored.
     scene: Change,
+    /// With all bindings.
+    bindings: Change,
     manifest: Option<Change>,
     descriptors: Vec<Change>,
     /// Maps in the directory of the scene that the restored descriptors use.
@@ -107,9 +113,13 @@ impl Plan {
                 asset: format!("entity {}", entity.id),
             });
         }
+        let scene = restored_scene(snapshot, current_maps(snapshot)?)?;
+        let mut bindings = restored_scene(snapshot, usize::MAX)?;
+        bindings.before.clone_from(&scene.after);
         let mut plan = Self {
             pending_text: pending_text(snapshot)?,
-            scene: restored_scene(snapshot)?,
+            scene,
+            bindings,
             manifest: None,
             descriptors: Vec::new(),
             kept: BTreeSet::new(),
@@ -129,6 +139,7 @@ impl Plan {
         let rewritten: Vec<PathBuf> = rewritten.map(|d| d.path.clone()).collect();
         let removes_created = snapshot.records.all().any(|record| record.created_asset);
         usage::refuse_shared_files(snapshot, &plan.kept, removes_created, &rewritten)?;
+        usage::refuse_lost_maps(snapshot)?;
         Ok(plan)
     }
 
@@ -179,6 +190,10 @@ impl Plan {
                 asset: asset.to_owned(),
             });
         }
+        // Two asset IDs can name one file. The older record saw its original state.
+        if self.descriptors.iter().any(|d| d.path == found.path) {
+            return Ok(());
+        }
         let lightmaps = recorded_prior(snapshot, asset).lightmaps;
         let maps = prior_maps(lightmaps.as_ref()).unwrap_or_default();
         if maps != current.maps {
@@ -193,8 +208,8 @@ impl Plan {
         Ok(())
     }
 
-    /// Scene, manifest, descriptors: no baked binding outlives its map, and nothing names an asset
-    /// that is gone. A supplied binding that is put back finds its map again with the descriptor.
+    /// Scene, manifest, descriptors, bindings: no baked binding outlives its map, nothing names an
+    /// asset that is gone, and a supplied binding without a map comes back after its descriptor.
     fn write(
         &self,
         snapshot: &Snapshot,
@@ -218,7 +233,9 @@ impl Plan {
         for descriptor in &self.descriptors {
             descriptor.write(transaction)?;
         }
-        transaction.reached(PublishStep::Descriptor)
+        transaction.reached(PublishStep::Descriptor)?;
+        self.bindings.write(transaction)?;
+        transaction.reached(PublishStep::Bindings)
     }
 }
 
@@ -230,17 +247,40 @@ fn is_created(snapshot: &Snapshot, asset: &str) -> bool {
 /// The record of a clear: what it removes, and no new bake.
 fn pending_text(snapshot: &Snapshot) -> Result<Vec<u8>> {
     let (old, abandoned) = snapshot.records.history();
-    let pending = PendingRecord {
+    let mut pending = PendingRecord {
         old,
         abandoned,
         new: None,
     };
+    if pending.abandoned.len() <= MAX_ABANDONED
+        && let Ok(text) = record_text(&pending, PENDING_LIMIT)
+    {
+        return Ok(text);
+    }
+    // Another `bake.json` than the recorded ones may be too much. A clear can leave it out, because
+    // the file itself stays until the maps are deleted.
+    let interrupted = snapshot.records.pending.as_ref();
+    let count = interrupted.map_or(0, |p| p.abandoned.len() + usize::from(p.new.is_some()));
+    pending.abandoned.truncate(count);
     record_text(&pending, PENDING_LIMIT)
 }
 
-/// The scene with the former bindings and camera references. Entities that were deleted since the
-/// bake have nothing to restore.
-fn restored_scene(snapshot: &Snapshot) -> Result<Change> {
+/// How many maps every asset that is restored has now. A created asset loses its maps.
+fn current_maps(snapshot: &Snapshot) -> Result<usize> {
+    let mut least: Option<usize> = None;
+    for record in snapshot.records.all() {
+        if !is_created(snapshot, &record.asset) && snapshot.declares(&record.asset) {
+            let count = snapshot.descriptor(&record.asset)?.descriptor.maps.len();
+            least = Some(least.map_or(count, |least| least.min(count)));
+        }
+    }
+    Ok(least.unwrap_or(0))
+}
+
+/// The scene with the former bindings and camera references, but without the bindings whose map is
+/// not among the first `maps`. Entities that were deleted since the bake have nothing to restore.
+fn restored_scene(snapshot: &Snapshot, maps: usize) -> Result<Change> {
+    let none = Value::Null;
     let mut edits = Edits::new(&snapshot.scene.document);
     for entity in &snapshot.entities {
         // The first record that knows the entity saw its original state.
@@ -248,6 +288,13 @@ fn restored_scene(snapshot: &Snapshot) -> Result<Change> {
         let prior: Option<&Value> = records
             .find_map(|record| record.prior.bindings.get(&entity.id))
             .and_then(Option::as_ref);
+        let has_map = prior.and_then(map_index).is_none_or(|index| index < maps);
+        // `null` is no binding too, and keeps the place of the former one in the text.
+        let prior = if has_map {
+            prior
+        } else {
+            entity.binding.as_ref().map(|_| &none)
+        };
         if prior.and_then(binding_key) != entity.binding.as_ref().and_then(binding_key) {
             edits.set_binding(entity, prior)?;
         }

@@ -395,6 +395,12 @@ pub(crate) fn binding_key(value: &Value) -> Option<String> {
     serde_json::to_string(&binding).ok()
 }
 
+/// The place in `lightmaps` that a binding names. `None` when the value is not a `MeshLightmap`.
+pub(crate) fn map_index(value: &Value) -> Option<usize> {
+    let binding: MeshLightmap = serde_json::from_value(value.clone()).ok()?;
+    Some(binding.lightmap)
+}
+
 /// The keys of a manifest that a bake uses.
 #[derive(Deserialize)]
 pub(crate) struct Manifest {

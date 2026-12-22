@@ -97,8 +97,10 @@ impl TestProject {
             });
             if start == Start::Supplied {
                 descriptor["lightmaps"] = json!([
-                    {"size": [1, 1], "path": "sky.rgb32f"}, {"size": [1, 1], "path": "sky.rgb32f"}]);
-                floor["MeshLightmap"] = json!({"lightmap": 1, "scale": [0.5, 1.0]});
+                    {"size": [1, 1], "path": "sky.rgb32f"}, {"size": [1, 1], "path": "sky.rgb32f"},
+                    {"size": [1, 1], "path": "sky.rgb32f"}]);
+                // A bake has only two maps, so the third is there only with the former descriptor.
+                floor["MeshLightmap"] = json!({"lightmap": 2, "scale": [0.5, 1.0]});
             }
             project.write("sky.rgb32f", &0.5_f32.to_le_bytes().repeat(3));
             project.write("gi.json", pretty(&descriptor).as_bytes());
@@ -299,9 +301,10 @@ impl TestProject {
         let entities = scene["entities"].as_array().unwrap();
         let assets = manifest["assets"].as_array().unwrap();
         for entity in entities {
-            let Some(binding) = entity["components"].get("MeshLightmap") else {
+            let binding = &entity["components"]["MeshLightmap"];
+            if binding.is_null() {
                 continue;
-            };
+            }
             for camera in entities {
                 let asset = &camera["components"]["Camera3D"]["lighting"]["indirect"];
                 if asset.is_null() {

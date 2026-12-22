@@ -372,6 +372,7 @@ fn an_error_of_a_clear_before_the_maps_go_restores_every_file() {
             PublishStep::Scene,
             PublishStep::Manifest,
             PublishStep::Descriptor,
+            PublishStep::Bindings,
         ] {
             project.clear(fault(step, FaultKind::Error)).unwrap_err();
             assert_eq!(project.files(), before, "{start:?} {step:?}");
@@ -550,7 +551,7 @@ fn rename_asset(project: &TestProject, from: &str, to: &str) {
 }
 
 #[test]
-fn a_renamed_asset_keeps_its_files_in_a_clear() {
+fn a_renamed_asset_keeps_its_files_and_its_former_state() {
     for start in STARTS {
         for maps_missing in [false, true] {
             let project = baked(start);
@@ -571,14 +572,96 @@ fn a_renamed_asset_keeps_its_files_in_a_clear() {
             assert_eq!(error.code(), "lightmap.record", "{start:?}: {error}");
             assert!(error.to_string().contains("renamed"), "{error}");
             assert_eq!(project.files(), before, "{start:?}");
+            // A bake would record the maps of the first one as the former state.
+            for options in [options(), REPLACE] {
+                let error = project.bake(2.0, options).unwrap_err();
+                assert_eq!(error.code(), "lightmap.record", "{start:?}: {error}");
+                assert!(error.to_string().contains("renamed"), "{error}");
+                assert_eq!(project.files(), before, "{start:?}");
+            }
 
-            // With the old ID the clear works.
+            // With the old ID both work.
             rename_asset(&project, "renamed", &asset);
+            if !maps_missing {
+                project.bake(2.0, options()).unwrap();
+                project.assert_baked(2.0);
+            }
             project.clear(options()).unwrap();
             project.load();
-            assert!(project.maps().is_empty());
+            assert_eq!(project.files(), TestProject::new(start).files());
         }
     }
+}
+
+/// Writes the paths of the maps of a descriptor in another spelling.
+fn respell_maps(project: &TestProject, descriptor: &str, spelling: usize) {
+    project.edit(descriptor, |descriptor| {
+        for map in descriptor["lightmaps"].as_array_mut().unwrap() {
+            map["path"] = json!(spellings(map["path"].as_str().unwrap())[spelling]);
+        }
+    });
+}
+
+#[test]
+fn another_spelling_of_the_maps_does_not_hide_the_baked_asset() {
+    for spelling in 0..spellings("").len() {
+        // Under a new ID.
+        let project = baked(Start::Environment);
+        rename_asset(&project, "gi", "renamed");
+        respell_maps(&project, "gi.json", spelling);
+        let before = project.files();
+        let error = project.bake(2.0, REPLACE).unwrap_err();
+        assert_eq!(error.code(), "lightmap.record", "{error}");
+        assert_eq!(project.files(), before);
+
+        // Beside another asset that would get the same maps, so that none is deleted.
+        let project = baked(Start::Environment);
+        respell_maps(&project, "gi.json", spelling);
+        let other = TestProject::new(Start::Environment).files()["gi.json"].clone();
+        project.write("other.json", &other);
+        project.edit("project.json", |manifest| {
+            let assets = manifest["assets"].as_array_mut().unwrap();
+            assets.push(json!({"id": "other", "kind": "indirect", "path": "other.json"}));
+        });
+        for camera in ["camera", "second"] {
+            project.edit_entity(camera, |c| {
+                c["Camera3D"]["lighting"]["indirect"] = json!("other");
+            });
+        }
+        let before = project.files();
+        let error = project.bake(1.0, REPLACE).unwrap_err();
+        assert_eq!(error.code(), "lightmap.record", "{error}");
+        assert_eq!(project.files(), before);
+    }
+}
+
+#[test]
+fn a_created_asset_that_was_moved_is_refused() {
+    let project = baked(Start::Empty);
+    let created = TestProject::baked("indirect.json");
+    fs::rename(
+        project.root().join(&created),
+        project.root().join("moved.json"),
+    )
+    .unwrap();
+    let declare = |path: &str| {
+        project.edit("project.json", |manifest| {
+            manifest["assets"][1]["path"] = json!(path);
+        });
+    };
+    declare("moved.json");
+    project.load();
+    refused(&project, "lightmap.record");
+
+    fs::rename(
+        project.root().join("moved.json"),
+        project.root().join(&created),
+    )
+    .unwrap();
+    declare(&created);
+    project.bake(2.0, options()).unwrap();
+    project.clear(options()).unwrap();
+    assert_eq!(project.files(), TestProject::new(Start::Empty).files());
 }
 
 #[test]

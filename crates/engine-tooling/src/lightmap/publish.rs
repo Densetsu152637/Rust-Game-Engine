@@ -86,8 +86,10 @@ pub fn lock(root: &Path) -> Result<BakeLock> {
 /// - [`LightmapToolError::CameraConflict`] and [`LightmapToolError::NoCamera`]: the cameras name
 ///   another asset, or there are none.
 /// - [`LightmapToolError::Record`]: a record is damaged, eight bakes in a row were interrupted,
-///   the last bake wrote another asset that still exists, another asset uses a map that would be
-///   deleted, or a file stands where the new descriptor belongs.
+///   the last bake wrote another asset that still exists, the target is the last asset under a new
+///   ID or a created one that was moved, another asset uses a map that would be deleted, the asset
+///   whose former maps the record holds is not declared any more, or a file stands where the new
+///   descriptor belongs.
 /// - [`LightmapToolError::Bake`]: `output` does not fit the scene or the limits.
 /// - [`LightmapToolError::Project`]: a file cannot be read or written, or `lock` belongs to
 ///   another project.
