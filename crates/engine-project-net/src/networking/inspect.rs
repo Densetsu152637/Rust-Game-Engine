@@ -19,6 +19,12 @@ fn finding(severity: &str, code: &str, message: impl Into<String>) -> Value {
 }
 
 /// Summarizes the authored network setup of a scene and flags configuration problems.
+///
+/// # Errors
+///
+/// `network.runtime.invalid` when an `engine.NetworkSession` component does not parse.
+/// `project.document.malformed` when a hitbox or voice component, or the replication component
+/// of a replica, does not.
 pub fn inspect_scene(scene: &Scene) -> Result<Value> {
     let mut replicas = Vec::new();
     let mut session = None;
@@ -134,33 +140,11 @@ fn count(value: &Value, key: &str) -> u64 {
     value.get(key).and_then(Value::as_u64).unwrap_or(0)
 }
 
-/// Analyses the `network` telemetry of a `project_run_headless` result or runtime snapshot:
-/// role, transport, peers, link statistics and replication counters, plus findings.
-pub fn inspect_report(report: &Value) -> Result<Value> {
-    if report.to_string().len() > MAX_REPORT_BYTES {
-        return Err(error("Network report exceeds 256 KiB"));
-    }
-    let Some(net) = locate(report) else {
-        return Ok(json!({"present": false, "findings": [finding(
-            "info", "no_network_session",
-            "The report has no network telemetry: no session was attached during the run.")]}));
-    };
-    let mut findings = Vec::new();
-    if let Some(reason) = net.get("last_error").and_then(Value::as_str) {
-        findings.push(finding("warning", "last_error", reason));
-    }
-    if net["connected"] == json!(false) && net["role"] == json!("client") {
-        findings.push(finding(
-            "warning",
-            "not_connected",
-            "The client is not connected.",
-        ));
-    }
-    let links = net["links"].as_array().cloned().unwrap_or_default();
-    for link in &links {
+fn link_findings(links: &[Value], findings: &mut Vec<Value>) {
+    for link in links {
         let peer = link["peer_id"].as_u64().unwrap_or(0);
         let (sent, lost) = (count(link, "sent_packets"), count(link, "lost_packets"));
-        if sent >= 20 && lost * 20 > sent {
+        if sent >= 20 && lost.saturating_mul(20) > sent {
             findings.push(finding(
                 "warning",
                 "packet_loss",
@@ -185,7 +169,9 @@ pub fn inspect_report(report: &Value) -> Result<Value> {
             ));
         }
     }
-    let replication = &net["replication"];
+}
+
+fn peer_findings(replication: &Value, findings: &mut Vec<Value>) {
     for peer in replication["peers"].as_array().into_iter().flatten() {
         let id = peer["peer"].as_u64().unwrap_or(0);
         if count(peer, "oversize_blocks") > 0 {
@@ -223,7 +209,9 @@ pub fn inspect_report(report: &Value) -> Result<Value> {
             ));
         }
     }
-    let counters = &net["counters"];
+}
+
+fn counter_findings(counters: &Value, findings: &mut Vec<Value>) {
     if count(counters, "malformed_packets") > 0 {
         findings.push(finding(
             "warning",
@@ -238,6 +226,41 @@ pub fn inspect_report(report: &Value) -> Result<Value> {
             "Network events were dropped because the engine event queue was full.",
         ));
     }
+}
+
+/// Analyses the `network` telemetry of a `project_run_headless` result or runtime snapshot:
+/// role, transport, peers, link statistics and replication counters, plus findings. A report
+/// without network telemetry gives `{"present": false, ..}`.
+///
+/// # Errors
+///
+/// `network.runtime.invalid` when the report exceeds 256 KiB as JSON text.
+pub fn inspect_report(report: &Value) -> Result<Value> {
+    if report.to_string().len() > MAX_REPORT_BYTES {
+        return Err(error("Network report exceeds 256 KiB"));
+    }
+    let Some(net) = locate(report) else {
+        return Ok(json!({"present": false, "findings": [finding(
+            "info", "no_network_session",
+            "The report has no network telemetry: no session was attached during the run.")]}));
+    };
+    let mut findings = Vec::new();
+    if let Some(reason) = net.get("last_error").and_then(Value::as_str) {
+        findings.push(finding("warning", "last_error", reason));
+    }
+    if net["connected"] == json!(false) && net["role"] == json!("client") {
+        findings.push(finding(
+            "warning",
+            "not_connected",
+            "The client is not connected.",
+        ));
+    }
+    let links = net["links"].as_array().cloned().unwrap_or_default();
+    link_findings(&links, &mut findings);
+    let replication = &net["replication"];
+    peer_findings(replication, &mut findings);
+    let counters = &net["counters"];
+    counter_findings(counters, &mut findings);
     if net["conditions"].is_object() {
         findings.push(finding(
             "info",

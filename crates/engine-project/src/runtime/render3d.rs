@@ -24,6 +24,10 @@ impl Runtime {
     /// A `render.*` diagnostic for a missing or wrong-kind asset, a missing `Transform` or an
     /// exceeded frame limit, and the errors of the components that fail validation, of
     /// unreadable shader, graph or LUT files and of transforms that cannot be resolved.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn extract_scene_frame(&self) -> Result<SceneRenderFrame> {
         let mut frame = self.extract_scene_2d()?;
         let world = self.app.world();
@@ -87,6 +91,10 @@ impl Runtime {
     /// # Errors
     ///
     /// The errors of the 2D part of [`Self::extract_scene_frame`].
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn extract_scene_sprites(&self) -> Result<RenderFrame> {
         Ok(self.extract_scene_2d()?.sprites)
     }

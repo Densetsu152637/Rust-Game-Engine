@@ -9,6 +9,7 @@ use crate::networking::{
     error,
     lagcomp::LagState,
     registry::{self, Ids, repl},
+    settings::NetworkSettings,
     transport,
     voice::ServerVoice,
 };
@@ -210,30 +211,7 @@ impl ServerSide {
                         serde_json::json!({"peer_id":peer}),
                     );
                 }
-                LinkEvent::Connected(peer) => {
-                    if self.rs.add_peer(peer).is_err() {
-                        cx.ep.disconnect(peer);
-                        continue;
-                    }
-                    self.connected.insert(peer);
-                    self.views.insert(
-                        peer,
-                        PeerView {
-                            center: None,
-                            radius: cx.settings.view_radius,
-                        },
-                    );
-                    if let Some(voice) = self.voice.as_mut() {
-                        voice.add_peer(peer);
-                    }
-                    emit_soft(
-                        cx.world,
-                        c,
-                        "network.connected",
-                        None,
-                        serde_json::json!({"peer_id":peer}),
-                    );
-                }
+                LinkEvent::Connected(peer) => self.admit_peer(cx, c, peer),
                 LinkEvent::Disconnected { peer, reason } => {
                     self.forget_peer(peer);
                     cx.report.last_error = Some(reason.clone());
@@ -254,50 +232,13 @@ impl ServerSide {
                     if !self.connected.contains(&peer) {
                         continue;
                     }
-                    match lane {
-                        Lane::REPLICATION | Lane::RPC => {
-                            let mut result = self.rs.receive(peer, &payload);
-                            if matches!(result, Err(ReplicationError::Backpressure(_))) {
-                                self.drain_rpc_events(ids, cx, c);
-                                result = self.rs.receive(peer, &payload);
-                            }
-                            match result {
-                                Ok(()) => {}
-                                Err(ReplicationError::Backpressure(_)) => {
-                                    c.backpressure_drops += 1;
-                                }
-                                Err(_) => self.malformed(cx, c, peer),
-                            }
-                        }
-                        Lane::INPUT if payload.get(1) == Some(&INPUT_KIND) => {
-                            self.handle_input(cx, c, peer, &payload);
-                        }
-                        Lane::VOICE => {
-                            if let Some(voice) = self.voice.as_mut() {
-                                let copies = voice.route(peer, &payload, now_ms);
-                                for (listener, bytes) in copies {
-                                    if cx
-                                        .ep
-                                        .send(
-                                            listener,
-                                            engine_net_voice::VOICE_LANE,
-                                            engine_net_voice::VOICE_DELIVERY,
-                                            &bytes,
-                                        )
-                                        .is_err()
-                                    {
-                                        c.send_errors += 1;
-                                    }
-                                }
-                            }
-                        }
-                        other => inbox.push(LanePayload {
-                            peer,
-                            lane: other.0,
-                            delivery,
-                            bytes: payload,
-                        }),
-                    }
+                    let message = LanePayload {
+                        peer,
+                        lane: lane.0,
+                        delivery,
+                        bytes: payload,
+                    };
+                    inbox.extend(self.handle_message(ids, now_ms, c, cx, message));
                 }
             }
         }
@@ -308,7 +249,83 @@ impl ServerSide {
         Ok(())
     }
 
-    #[allow(clippy::too_many_lines)]
+    fn admit_peer(&mut self, cx: &mut Cx<'_>, c: &mut DeltaCounters, peer: PeerId) {
+        if self.rs.add_peer(peer).is_err() {
+            cx.ep.disconnect(peer);
+            return;
+        }
+        self.connected.insert(peer);
+        self.views.insert(
+            peer,
+            PeerView {
+                center: None,
+                radius: cx.settings.view_radius,
+            },
+        );
+        if let Some(voice) = self.voice.as_mut() {
+            voice.add_peer(peer);
+        }
+        emit_soft(
+            cx.world,
+            c,
+            "network.connected",
+            None,
+            serde_json::json!({"peer_id":peer}),
+        );
+    }
+
+    /// Handles a message of an admitted peer; returns it when the engine does not interpret it.
+    fn handle_message(
+        &mut self,
+        ids: &Ids,
+        now_ms: f64,
+        c: &mut DeltaCounters,
+        cx: &mut Cx<'_>,
+        message: LanePayload,
+    ) -> Option<LanePayload> {
+        let peer = message.peer;
+        match Lane(message.lane) {
+            Lane::REPLICATION | Lane::RPC => {
+                let mut result = self.rs.receive(peer, &message.bytes);
+                if matches!(result, Err(ReplicationError::Backpressure(_))) {
+                    self.drain_rpc_events(ids, cx, c);
+                    result = self.rs.receive(peer, &message.bytes);
+                }
+                match result {
+                    Ok(()) => {}
+                    Err(ReplicationError::Backpressure(_)) => {
+                        c.backpressure_drops += 1;
+                    }
+                    Err(_) => self.malformed(cx, c, peer),
+                }
+            }
+            Lane::INPUT if message.bytes.get(1) == Some(&INPUT_KIND) => {
+                self.handle_input(cx, c, peer, &message.bytes);
+            }
+            Lane::VOICE => {
+                if let Some(voice) = self.voice.as_mut() {
+                    let copies = voice.route(peer, &message.bytes, now_ms);
+                    for (listener, bytes) in copies {
+                        if cx
+                            .ep
+                            .send(
+                                listener,
+                                engine_net_voice::VOICE_LANE,
+                                engine_net_voice::VOICE_DELIVERY,
+                                &bytes,
+                            )
+                            .is_err()
+                        {
+                            c.send_errors += 1;
+                        }
+                    }
+                }
+            }
+            _ => return Some(message),
+        }
+        None
+    }
+
     pub(crate) fn after_step(
         &mut self,
         ids: &Ids,
@@ -318,45 +335,7 @@ impl ServerSide {
     ) -> Result<()> {
         self.last_tick = tick;
         let tick32 = tick as u32;
-        let mut live: BTreeMap<String, Live> = BTreeMap::new();
-        for entity in crate::walk::with::<NetworkReplica>(cx.world) {
-            let Some(replica) = entity.get::<NetworkReplica>() else {
-                continue;
-            };
-            if replica.authority != ReplicaAuthority::Server {
-                continue;
-            }
-            crate::networking::validate_replica(cx.world, entity.id())?;
-            let id = entity
-                .get::<AuthoredId>()
-                .ok_or_else(|| error("Replica lacks stable ID"))?
-                .id
-                .clone();
-            if id.len() > usize::from(registry::MAX_ID_BYTES) {
-                return Err(error("Replicated entity IDs are at most 128 bytes"));
-            }
-            let transform = entity
-                .get::<Transform>()
-                .ok_or_else(|| error("Replica lacks Transform"))?;
-            crate::transforms::local_matrix(transform)?;
-            live.insert(
-                id,
-                Live {
-                    pos: transform.position,
-                    rot: Quat::from_array(transform.rotation).normalize().to_array(),
-                    scale: transform.scale,
-                    vel: entity
-                        .get::<NetworkVelocity>()
-                        .copied()
-                        .unwrap_or_default()
-                        .0,
-                    rule: entity
-                        .get::<NetworkReplication>()
-                        .copied()
-                        .unwrap_or_default(),
-                },
-            );
-        }
+        let live = live_replicas(cx.world)?;
         let gone: Vec<String> = self
             .entries
             .keys()
@@ -366,78 +345,108 @@ impl ServerSide {
         for id in gone {
             self.remove_entry(&id, c);
         }
-        let tick_rate = cx.settings.tick_rate_hz();
         for (id, l) in &live {
-            let tier = registry::tier_for(l.rule.priority);
-            let owner = self
-                .owners
-                .get(id)
-                .copied()
-                .filter(|p| self.connected.contains(p));
-            if self
-                .entries
-                .get(id)
-                .is_some_and(|e| e.tier != tier || e.relevance != l.rule.relevance)
-            {
-                self.remove_entry(id, c);
-            }
-            if !self.entries.contains_key(id) {
-                if l.rule.relevance == RelevanceRule::OwnerOnly && owner.is_none() {
-                    continue;
-                }
-                let mut init = EntityInit::new()
-                    .at(l.pos)
-                    .relevance(l.rule.relevance.into())
-                    .component(ids.id, vec![Value::String(id.clone())])
-                    .component(ids.pose[tier], pose_values(l));
-                if let Some(owner) = owner {
-                    init = init.owner(owner);
-                }
-                if let Some(state) = ids.state {
-                    init = init.component(state, registry::default_state(cx.settings));
-                }
-                let net = self.rs.spawn(init).map_err(repl)?;
-                self.by_net.insert(net, id.clone());
-                self.entries.insert(
-                    id.clone(),
-                    Entry {
-                        net,
-                        tier,
-                        relevance: l.rule.relevance,
-                        last_pose_tick: tick32,
-                    },
-                );
-                c.entities_spawned += 1;
-                continue;
-            }
-            let (net, last) = {
-                let e = &self.entries[id];
-                (e.net, e.last_pose_tick)
-            };
-            if self.rs.owner(net) != owner && self.rs.set_owner(net, owner).is_err() {
-                self.remove_entry(id, c);
-                continue;
-            }
-            self.rs.set_position(net, l.pos).map_err(repl)?;
-            let interval = if l.rule.max_update_hz > 0.0 {
-                ((tick_rate as f32 / l.rule.max_update_hz).ceil() as u32).max(1)
-            } else {
-                1
-            };
-            if tick32.wrapping_sub(last) >= interval {
-                for (property, value) in pose_values(l).into_iter().enumerate() {
-                    self.rs
-                        .set_property(net, ids.pose[tier], PropertyId(property as u8), &value)
-                        .map_err(repl)?;
-                }
-                if let Some(entry) = self.entries.get_mut(id) {
-                    entry.last_pose_tick = tick32;
-                }
-            }
+            self.replicate(ids, cx.settings, c, id, l)?;
         }
         self.sync_voice_and_views(cx.world, &live);
         self.build_and_send(c, cx, tick32);
         self.lag.record(cx.world, tick);
+        Ok(())
+    }
+
+    /// Spawns or updates the replication entry of one live replica.
+    fn replicate(
+        &mut self,
+        ids: &Ids,
+        settings: &NetworkSettings,
+        c: &mut DeltaCounters,
+        id: &str,
+        l: &Live,
+    ) -> Result<()> {
+        let tier = registry::tier_for(l.rule.priority);
+        let owner = self
+            .owners
+            .get(id)
+            .copied()
+            .filter(|p| self.connected.contains(p));
+        if self
+            .entries
+            .get(id)
+            .is_some_and(|e| e.tier != tier || e.relevance != l.rule.relevance)
+        {
+            self.remove_entry(id, c);
+        }
+        if !self.entries.contains_key(id) {
+            return self.spawn_entry(ids, settings, c, id, l);
+        }
+        let tick32 = self.last_tick as u32;
+        let (net, last) = {
+            let e = &self.entries[id];
+            (e.net, e.last_pose_tick)
+        };
+        if self.rs.owner(net) != owner && self.rs.set_owner(net, owner).is_err() {
+            self.remove_entry(id, c);
+            return Ok(());
+        }
+        self.rs.set_position(net, l.pos).map_err(repl)?;
+        let interval = if l.rule.max_update_hz > 0.0 {
+            ((settings.tick_rate_hz() as f32 / l.rule.max_update_hz).ceil() as u32).max(1)
+        } else {
+            1
+        };
+        if tick32.wrapping_sub(last) >= interval {
+            for (property, value) in pose_values(l).into_iter().enumerate() {
+                self.rs
+                    .set_property(net, ids.pose[tier], PropertyId(property as u8), &value)
+                    .map_err(repl)?;
+            }
+            if let Some(entry) = self.entries.get_mut(id) {
+                entry.last_pose_tick = tick32;
+            }
+        }
+        Ok(())
+    }
+
+    fn spawn_entry(
+        &mut self,
+        ids: &Ids,
+        settings: &NetworkSettings,
+        c: &mut DeltaCounters,
+        id: &str,
+        l: &Live,
+    ) -> Result<()> {
+        let tier = registry::tier_for(l.rule.priority);
+        let owner = self
+            .owners
+            .get(id)
+            .copied()
+            .filter(|p| self.connected.contains(p));
+        if l.rule.relevance == RelevanceRule::OwnerOnly && owner.is_none() {
+            return Ok(());
+        }
+        let mut init = EntityInit::new()
+            .at(l.pos)
+            .relevance(l.rule.relevance.into())
+            .component(ids.id, vec![Value::String(id.to_owned())])
+            .component(ids.pose[tier], pose_values(l));
+        if let Some(owner) = owner {
+            init = init.owner(owner);
+        }
+        if let Some(state) = ids.state {
+            init = init.component(state, registry::default_state(settings));
+        }
+        let net = self.rs.spawn(init).map_err(repl)?;
+        self.by_net.insert(net, id.to_owned());
+        self.entries.insert(
+            id.to_owned(),
+            Entry {
+                net,
+                tier,
+                relevance: l.rule.relevance,
+                last_pose_tick: self.last_tick as u32,
+            },
+        );
+        c.entities_spawned += 1;
         Ok(())
     }
 
@@ -525,6 +534,50 @@ impl ServerSide {
             }
         }
     }
+}
+
+/// The server-authoritative replicas of this tick, validated, by authored ID.
+fn live_replicas(world: &World) -> Result<BTreeMap<String, Live>> {
+    let mut live: BTreeMap<String, Live> = BTreeMap::new();
+    for entity in crate::walk::with::<NetworkReplica>(world) {
+        let Some(replica) = entity.get::<NetworkReplica>() else {
+            continue;
+        };
+        if replica.authority != ReplicaAuthority::Server {
+            continue;
+        }
+        crate::networking::validate_replica(world, entity.id())?;
+        let id = entity
+            .get::<AuthoredId>()
+            .ok_or_else(|| error("Replica lacks stable ID"))?
+            .id
+            .clone();
+        if id.len() > usize::from(registry::MAX_ID_BYTES) {
+            return Err(error("Replicated entity IDs are at most 128 bytes"));
+        }
+        let transform = entity
+            .get::<Transform>()
+            .ok_or_else(|| error("Replica lacks Transform"))?;
+        crate::transforms::local_matrix(transform)?;
+        live.insert(
+            id,
+            Live {
+                pos: transform.position,
+                rot: Quat::from_array(transform.rotation).normalize().to_array(),
+                scale: transform.scale,
+                vel: entity
+                    .get::<NetworkVelocity>()
+                    .copied()
+                    .unwrap_or_default()
+                    .0,
+                rule: entity
+                    .get::<NetworkReplication>()
+                    .copied()
+                    .unwrap_or_default(),
+            },
+        );
+    }
+    Ok(live)
 }
 
 fn pose_values(l: &Live) -> Vec<Value> {

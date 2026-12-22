@@ -17,14 +17,23 @@ use std::collections::BTreeMap;
 /// Nonsecret lag-compensation counters (part of the network status report).
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct LagCompStatus {
+    /// Entities in the hitbox history.
     pub entities: usize,
+    /// Ticks retained in the history.
     pub ticks_recorded: usize,
+    /// Oldest retained tick.
     pub oldest_tick: Option<u64>,
+    /// Newest retained tick.
     pub newest_tick: Option<u64>,
+    /// How far back a claimed view tick may rewind.
     pub max_rewind_ticks: f64,
+    /// Ray and overlap queries run on a server session.
     pub queries: u64,
+    /// Queries whose claimed tick was clamped.
     pub clamped_queries: u64,
+    /// Queries refused (claim not finite or in the future, or nothing recorded).
     pub rejected_queries: u64,
+    /// Entities or ticks that could not be recorded.
     pub record_errors: u64,
 }
 
@@ -143,25 +152,33 @@ pub struct LagRaycast {
     /// Server tick the shooter claims to have seen (fractional ticks interpolate). Untrusted:
     /// it is clamped to `lag_rewind_ticks` and to the recorded history.
     pub view_tick: f64,
+    /// The ray, in world space.
     pub ray: Ray,
     /// Entities are tested when their `NetworkHitboxes.layers` intersect this mask.
     pub layer_mask: u32,
 }
 
+/// The hitbox a lag-compensated ray struck.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct LagHit {
+    /// Authored ID of the entity.
     pub entity_id: String,
+    /// The hitbox part that was struck.
     pub part: u16,
+    /// Distance along the ray.
     pub distance: f32,
+    /// The hit point, in world space.
     pub point: [f32; 3],
 }
 
+/// Outcome of a lag-compensated query.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct LagRaycastResult {
     /// Tick the query actually used.
     pub rewind_tick: f64,
     /// The claim was older than allowed and was clamped.
     pub clamped: bool,
+    /// The nearest hit of a ray cast; `None` on a miss and for sphere overlaps.
     pub hit: Option<LagHit>,
 }
 
@@ -199,6 +216,11 @@ fn with_lag<T>(
 
 /// Rewound ray cast. Returns the first hit among `engine.NetworkHitboxes` entities at the pose
 /// they had at `view_tick`, ignoring the shooter's own entities.
+///
+/// # Errors
+///
+/// `network.runtime.invalid` without a delta-mode server session. `network.lagcomp.rejected`
+/// when `view_tick` is not finite or in the future, or no history is recorded.
 pub fn lag_compensated_raycast(world: &mut World, query: &LagRaycast) -> Result<LagRaycastResult> {
     let query = *query;
     with_lag(
@@ -236,6 +258,11 @@ pub fn lag_compensated_raycast(world: &mut World, query: &LagRaycast) -> Result<
 }
 
 /// Rewound sphere overlap: authored IDs and parts of every hitbox touching the sphere.
+///
+/// # Errors
+///
+/// `network.runtime.invalid` without a delta-mode server session. `network.lagcomp.rejected`
+/// when `view_tick` is not finite or in the future, or no history is recorded.
 pub fn lag_compensated_overlap_sphere(
     world: &mut World,
     shooter: PeerId,
@@ -279,7 +306,10 @@ pub fn lag_compensated_overlap_sphere(
     )
 }
 
-/// Pose of one hitbox entity at a (fractional) recorded tick.
+/// Pose of one hitbox entity at a (fractional) recorded tick, as translation and rotation
+/// quaternion. `None` without a delta-mode server session, or when the entity or tick is not
+/// recorded.
+#[must_use]
 pub fn hitbox_pose_at(world: &World, entity_id: &str, tick: f64) -> Option<([f32; 3], [f32; 4])> {
     let session = world.get_resource::<NetworkSession>()?;
     let Side::Server(server) = &session.delta.as_ref()?.side else {

@@ -112,6 +112,10 @@ impl Runtime {
         &self.scene
     }
     /// The live entity with the authored ID `id`.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn entity(&self, id: &str) -> Option<Entity> {
         self.app
             .world()
@@ -193,6 +197,10 @@ impl Runtime {
     }
     /// The world position of the entity with the authored ID `id`; `None` when there is no such
     /// entity or its transform cannot be resolved.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn position(&self, id: &str) -> Option<[f32; 3]> {
         self.entity(id).and_then(|e| {
             crate::world_transform(self.app.world(), e)

@@ -51,24 +51,38 @@ const MAX_PACKET: usize = 1200;
 /// `Lane::SESSION` and application lanes).
 #[derive(Clone, Debug, PartialEq)]
 pub struct LanePayload {
+    /// The sending peer; on a client, the server.
     pub peer: PeerId,
+    /// The transport lane it arrived on.
     pub lane: u8,
+    /// The delivery mode it arrived with.
     pub delivery: Delivery,
+    /// The payload, as received from the peer and not validated.
     pub bytes: Vec<u8>,
 }
 
+/// Delta-mode counters of one end of a session (part of the network status report).
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct DeltaCounters {
+    /// RPC packets sent.
     pub rpc_sent: u64,
+    /// RPC calls received.
     pub rpc_received: u64,
     /// Calls refused by the allow-list, bad JSON or the server's validation.
     pub rpc_rejected: u64,
+    /// Network events the engine event queue did not accept.
     pub events_dropped: u64,
+    /// Received packets the replication layer refused.
     pub malformed_packets: u64,
+    /// Acknowledgement, replication or voice packets that could not be sent.
     pub send_errors: u64,
+    /// Server: received packets dropped because the replication queue stayed full.
     pub backpressure_drops: u64,
+    /// Lane payloads dropped because the inbox was full.
     pub lane_payloads_dropped: u64,
+    /// Server: entities put into replication. Client: templates matched to a server entity.
     pub entities_spawned: u64,
+    /// Server: entities removed from replication. Client: mirrored entities removed.
     pub entities_despawned: u64,
 }
 
@@ -192,19 +206,21 @@ fn decode_input(bytes: &[u8]) -> Option<engine_network::InputCommand> {
     if bytes.len() <= INPUT_FIXED || bytes.len() > INPUT_FIXED + 128 || bytes[1] != INPUT_KIND {
         return None;
     }
-    let f = |i: usize| f32::from_le_bytes(bytes[i..i + 4].try_into().expect("4 bytes"));
+    let f = |i: usize| -> Option<f32> {
+        Some(f32::from_le_bytes(bytes.get(i..i + 4)?.try_into().ok()?))
+    };
     let entity_id = std::str::from_utf8(&bytes[INPUT_FIXED..]).ok()?;
     if entity_id.chars().any(char::is_control) {
         return None;
     }
-    let movement = [f(14), f(18), f(22)];
+    let movement = [f(14)?, f(18)?, f(22)?];
     if movement.iter().any(|v| !v.is_finite() || v.abs() > 1.0) {
         return None;
     }
     Some(engine_network::InputCommand {
-        tick: u64::from_le_bytes(bytes[2..10].try_into().expect("8 bytes")),
+        tick: u64::from_le_bytes(bytes.get(2..10)?.try_into().ok()?),
         entity_id: entity_id.into(),
         movement,
-        buttons: u32::from_le_bytes(bytes[10..14].try_into().expect("4 bytes")),
+        buttons: u32::from_le_bytes(bytes.get(10..14)?.try_into().ok()?),
     })
 }
