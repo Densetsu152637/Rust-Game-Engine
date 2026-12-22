@@ -22,7 +22,7 @@ engine is built this way.
 | `engine-audio` | Clips, mixer, spatial sources, binaural/reverb/Doppler acoustic DSP and native CPAL output |
 | `engine-acoustics`, `engine-acoustics-gpu` | Acoustic world, CPU ray-traced propagation and the GPU ray-query/compute tiers; the host injects the GPU tiers into `engine-project` |
 | `engine-bvh` | Shared home of the deterministic BVH, ray tests and random streams of the CPU ray tracers (`engine-acoustics`, `engine-lightmap`) |
-| `engine-lightmap` | Offline CPU lightmap baker as a pure library; only `engine-tooling` depends on it, so games do not compile it ([decision](decisions/lightmap-baker.md)) |
+| `engine-lightmap` | Offline CPU lightmap baker as a pure library; only `engine-tooling` depends on it, through its default feature `lightmap`. Generated games link `engine-tooling` without default features, so they do not compile it ([decision](decisions/lightmap-baker.md)) |
 | `engine-graph`, `engine-ai` | Independent graph document model with node registries and edit operations, and the behavior tree compiler/executor built on it; no ECS, window or GPU ownership (`engine-project` binds them to the runtime) |
 | `engine-render`, `engine-render-wgpu` | GPU-free rendering contract and real wgpu implementation |
 | `engine-project` | Authored schemas/catalog, runtime adapters, events, UI, content extraction and scene documents; split as in [engine-project crate layout](#engine-project-crate-layout) |

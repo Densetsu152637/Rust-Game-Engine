@@ -59,7 +59,7 @@ against an independent reference.
 
 | Option | Assessment |
 | --- | --- |
-| **A. New library `engine-lightmap`, project binding in `engine-tooling` (chosen)** | Pure CPU library, unit tests link almost nothing. The binding reaches CLI, MCP and the editor host, and may use the atmosphere model of `engine-render-pipeline`. Games do not compile it. |
+| **A. New library `engine-lightmap`, project binding in `engine-tooling` (chosen)** | Pure CPU library, unit tests link almost nothing. The binding reaches CLI, MCP and the editor host, and may use the atmosphere model of `engine-render-pipeline`. Games do not compile it, because they build `engine-tooling` without its `lightmap` feature (below). |
 | B. Everything in `engine-tooling` | One crate fewer, but every solver test links desktop, editor and MCP. |
 | C. Library plus binding in `engine-project` (the `acoustics::bake_scene` precedent, `acoustics/analysis.rs:482`) | Simple for the editor, but every game compiles an offline tool. Acoustics is there because the runtime also uses it. |
 | D. In a render crate | Makes a CPU tool depend on wgpu. |
@@ -70,6 +70,19 @@ takes `bvh.rs`, `rng.rs`, `math.rs` (`Affine3`, `Aabb`, ray tests) and the 32-by
 `engine-tooling` -> `engine-lightmap`, `engine-render-pipeline`, `blake3`, `fs2` and `thiserror`, all already in the lock
 file, and `engine-render-rt` for tests. `lightmap-core` adds them all. No new
 third-party dependency and no `engine-project-*` layer change.
+
+**Games link `engine-tooling`.** The generated package of every game depends on it for
+`runtime_entry::run`, so an unconditional dependency would compile the baker into each Play and
+package build. `engine-lightmap` is therefore optional, behind the feature `lightmap`, which is on by
+default. `generated_manifest` (`engine-tooling/src/compiler/workspace.rs`) sets `default-features = false`.
+Consequences for the later nodes:
+
+- `engine_tooling::lightmap` exists only with the feature. Code outside that module that uses it (the
+  CLI command, the MCP provider, the `project package` warning, the editor job) needs `#[cfg(feature = "lightmap")]`, and
+  `engine-tooling` must build with `--no-default-features`.
+- An integration test that uses it needs a `[[test]]` entry with `required-features = ["lightmap"]`.
+- `engine-bvh` is not behind the feature: games compile it through `engine-acoustics`.
+
 Rejected for the BVH: a copy (two builders to fix), and a dependency on `engine-acoustics`
 (its `bvh` is private and it brings `engine-audio`).
 

@@ -3,7 +3,10 @@
 Offline CPU lightmap baker for static meshes: it lays out atlas regions from the second UV set
 and path-traces the indirect light of each texel. It is a pure library without ECS,
 project-format, device or window dependency; `engine-tooling` reads the project, calls it and
-publishes the result. Games do not depend on it.
+publishes the result.
+
+Games do not compile it. They link `engine-tooling` for their entry point, but the baker is
+behind that crate's default feature `lightmap`, which the generated game manifest turns off.
 
 **Status: not a working baker yet.** The input, settings, output and error types are final, and
 `BakeSettings` and `Region::binding` work. `plan` and `bake` return `LightmapError::Unsupported`

@@ -6,6 +6,8 @@
 //!
 //! A step whose roadmap node has not landed returns [`LightmapToolError::Unsupported`] and says
 //! so in its own documentation. Design: `docs/decisions/lightmap-baker.md`.
+//!
+//! The module needs the default feature `lightmap`. Generated games build this crate without it.
 
 mod clear;
 mod collect;
