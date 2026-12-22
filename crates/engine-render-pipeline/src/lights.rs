@@ -181,6 +181,7 @@ impl Default for ShadowSettings {
 }
 
 impl ShadowSettings {
+    /// Check the settings for a light of `kind`.
     ///
     /// # Errors
     ///
@@ -325,6 +326,7 @@ impl Light {
     }
 
     /// The same light requesting `shadow`.
+    #[must_use]
     pub fn with_shadow(mut self, shadow: ShadowSettings) -> Self {
         self.shadow = Some(shadow);
         self

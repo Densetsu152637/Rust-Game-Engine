@@ -351,7 +351,6 @@ pub(crate) struct MaterialArena {
     pub stride: u64,
 }
 impl MaterialArena {
-    ///
     pub fn new(alignment: u32, indirect: bool) -> Self {
         let align = u64::from(alignment).max(16);
         let maps = 32u64.div_ceil(align) * align;

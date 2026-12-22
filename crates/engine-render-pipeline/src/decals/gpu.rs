@@ -42,7 +42,6 @@ pub(crate) struct DecalFeature {
 }
 
 impl DecalFeature {
-    ///
     pub fn new(shared: Arc<DecalShared>) -> Self {
         Self {
             shared,

@@ -79,7 +79,6 @@ pub(crate) struct SsrPass {
 }
 
 impl SsrPass {
-    ///
     pub fn new(device: &wgpu::Device) -> Result<Self> {
         let float = wgpu::TextureSampleType::Float { filterable: false };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {

@@ -115,8 +115,7 @@ pub(crate) struct OutputPass {
 }
 
 impl OutputPass {
-    ///
-    ///
+    /// The output operator pipelines on `device`.
     pub fn new(device: &wgpu::Device) -> Result<Self> {
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("engine output"),

@@ -125,7 +125,6 @@ fn blend_state(blend: ParticleBlend) -> wgpu::BlendState {
 }
 
 impl ParticleShared {
-    ///
     pub fn new(setup: &FeatureSetup<'_>) -> Result<Self> {
         let gpu = setup.gpu.clone();
         let device = &gpu.device;
@@ -243,19 +242,16 @@ impl ParticleShared {
         })
     }
 
-    ///
     pub fn view_report(&self, view: ViewId) -> Option<ParticleViewReport> {
         self.views.lock().ok()?.get(&view).copied()
     }
 
-    ///
     pub fn forget_view(&self, view: ViewId) {
         if let Ok(mut views) = self.views.lock() {
             views.remove(&view);
         }
     }
 
-    ///
     pub fn report(&self) -> ParticleReport {
         let Ok(state) = self.lock() else {
             return ParticleReport::default();

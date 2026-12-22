@@ -6,6 +6,7 @@ use crate::error::{Result, ensure};
 /// Where in the frame a feature runs. Stages execute in declaration order;
 /// within a stage features run in [`FeatureRegistry::order`](super::FeatureRegistry).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum Stage {
     /// CPU preparation, uploads and compute dispatches (GPU culling,
     /// skinning, particle simulation). No render target is bound.
@@ -149,6 +150,7 @@ pub struct FeatureDescriptor {
 
 impl FeatureDescriptor {
     /// An enabled, optional feature with no constraints or needs.
+    #[must_use]
     pub fn new(name: impl Into<String>, stage: Stage) -> Self {
         Self {
             name: name.into(),
@@ -163,24 +165,28 @@ impl FeatureDescriptor {
     }
 
     /// Require this feature to run before `name` (same stage).
+    #[must_use]
     pub fn before(mut self, name: impl Into<String>) -> Self {
         self.before.push(name.into());
         self
     }
 
     /// Require this feature to run after `name` (same stage).
+    #[must_use]
     pub fn after(mut self, name: impl Into<String>) -> Self {
         self.after.push(name.into());
         self
     }
 
     /// Run only in views that enable the feature.
+    #[must_use]
     pub fn disabled_by_default(mut self) -> Self {
         self.enabled_by_default = false;
         self
     }
 
     /// Replace the inputs the feature needs.
+    #[must_use]
     pub fn needs(mut self, needs: FeatureNeeds) -> Self {
         self.needs = needs;
         self
@@ -188,6 +194,7 @@ impl FeatureDescriptor {
 
     /// Declare that this Overlay/Composite feature supports late presentation
     /// on real and generated frames. Scene HDR/depth/normals are unavailable.
+    #[must_use]
     pub fn replayable(mut self) -> Self {
         self.replayable = true;
         self

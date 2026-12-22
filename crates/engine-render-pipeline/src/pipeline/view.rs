@@ -43,6 +43,11 @@ impl ScenePipeline {
     /// Opt-in camera visibility input, in exact `frame.meshes` order. Without
     /// metadata the legacy direct path remains active, even when a camera
     /// requests the disabled-by-default Hi-Z feature.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::render_view`], plus [`Error::Invalid`](crate::Error::Invalid)
+    /// for visibility metadata that does not match `frame.meshes`.
     pub fn render_view_with_visibility(
         &mut self,
         frame: &SceneFrame<'_>,
