@@ -47,6 +47,8 @@ fn defaults_validate_and_every_range_is_enforced() {
     assert!(bad(|s| s.noise_distance = 1.0e6));
     assert!(bad(|s| s.noise_steps = 0));
     assert!(bad(|s| s.noise_steps = MAX_NOISE_STEPS + 1));
+    assert!(bad(|s| s.noise_octaves = 0));
+    assert!(bad(|s| s.noise_octaves = MAX_NOISE_OCTAVES + 1));
     assert!(bad(|s| s.wind = [0.0, f32::NAN, 0.0]));
     assert!(bad(|s| s.wind = [0.0, 0.0, 201.0]));
     assert!(bad(|s| s.wind = [-250.0, 0.0, 0.0]));
@@ -64,11 +66,63 @@ fn defaults_validate_and_every_range_is_enforced() {
         noise_scale: 0.5,
         noise_distance: 1.0e5,
         noise_steps: MAX_NOISE_STEPS,
+        noise_octaves: MAX_NOISE_OCTAVES,
         noise_seed: u32::MAX,
         wind: [MAX_WIND, -MAX_WIND, 0.0],
+        froxels: Some(FroxelSettings {
+            grid: [256, 256, 128],
+            distance: 1000.0,
+            local_intensity: MAX_INTENSITY,
+        }),
     }
     .validate()
     .unwrap();
+}
+
+#[test]
+fn froxel_settings_enforce_every_range() {
+    let bad = |change: fn(&mut FroxelSettings)| {
+        let mut froxels = FroxelSettings::default();
+        change(&mut froxels);
+        let settings = FogSettings {
+            froxels: Some(froxels),
+            ..Default::default()
+        };
+        settings.validate().is_err()
+    };
+    assert!(!bad(|_| {}), "the defaults are valid");
+    assert!(bad(|f| f.grid[0] = 0));
+    assert!(bad(|f| f.grid[0] = 257));
+    assert!(bad(|f| f.grid[1] = 15));
+    assert!(bad(|f| f.grid[2] = 7));
+    assert!(bad(|f| f.grid[2] = 129));
+    assert!(bad(|f| f.distance = 0.0));
+    assert!(bad(|f| f.distance = f32::NAN));
+    assert!(bad(|f| f.distance = 1001.0));
+    assert!(bad(|f| f.local_intensity = -1.0));
+    assert!(bad(|f| f.local_intensity = f32::NAN));
+    assert!(bad(|f| f.local_intensity = f32::INFINITY));
+    // The smallest grid is valid too.
+    FroxelSettings {
+        grid: [16, 16, 8],
+        distance: 1.0,
+        local_intensity: 0.0,
+    }
+    .validate()
+    .unwrap();
+}
+
+#[test]
+fn froxel_slices_end_at_the_distance_and_dispatches_cover_every_column() {
+    assert_eq!(slice_end(63, 64, 100.0), 100.0);
+    assert_eq!(slice_end(31, 64, 100.0), 25.0);
+    assert!(slice_end(0, 64, 100.0) < 0.03, "fine near the camera");
+    assert_eq!(FroxelSettings::default().workgroups(), [20, 12]);
+    let odd = FroxelSettings {
+        grid: [17, 16, 8],
+        ..Default::default()
+    };
+    assert_eq!(odd.workgroups(), [3, 2]);
 }
 
 #[test]
@@ -231,6 +285,31 @@ fn value_noise_is_deterministic_bounded_periodic_and_seeded() {
     let a = value_noise([4.5, 4.5, 4.5], 1);
     let b = value_noise([4.5001, 4.5, 4.5], 1);
     assert!((a - b).abs() < 1e-3);
+}
+
+#[test]
+fn fractal_noise_adds_detail_within_the_same_range() {
+    let c = [3.7, -12.2, 100.9];
+    assert_eq!(fractal_noise(c, 3, 1), value_noise(c, 3));
+    let two = (value_noise(c, 3) + 0.5 * value_noise(c.map(|v| 2.0 * v), 4)) / 1.5;
+    assert!((fractal_noise(c, 3, 2) - two).abs() < 1e-12);
+    // Fine octaves vary within a cell more than the first one alone.
+    let roughness = |octaves: u32| {
+        let at = |i: i32| fractal_noise([f64::from(i) * 0.1, 0.3, 0.6], 3, octaves);
+        (1..200)
+            .map(|i| (at(i - 1) - 2.0 * at(i) + at(i + 1)).abs())
+            .sum::<f64>()
+    };
+    assert!(roughness(4) > 1.5 * roughness(1));
+    let period = f64::from(NOISE_PERIOD);
+    for i in 0..500 {
+        let p = [f64::from(i) * 0.37, f64::from(i) * 0.71, 1.9];
+        let v = fractal_noise(p, 8, MAX_NOISE_OCTAVES);
+        assert!((0.0..=1.0).contains(&v), "{v}");
+        // The period of the first octave is a period of them all.
+        let wrapped = fractal_noise([p[0] + period, p[1], p[2] - period], 8, MAX_NOISE_OCTAVES);
+        assert!((v - wrapped).abs() < 1e-9);
+    }
 }
 
 #[test]
@@ -433,6 +512,19 @@ fn uniform_layout_is_six_vec4s_and_carries_the_frame() {
     assert_eq!(u.origin, [8.0, 3.125, 1022.0, 0.0]);
     assert_eq!(u.lighting[..2], [2.0, 3.0]);
     assert_eq!(u.seed, [77, 0, 0, 0]);
+    assert_eq!(u.lighting[2..], [0.0, 0.0], "no froxel grid");
+    let froxels = FogSettings {
+        noise_octaves: 3,
+        froxels: Some(FroxelSettings {
+            distance: 60.0,
+            local_intensity: 4.0,
+            ..Default::default()
+        }),
+        ..settings
+    };
+    let u = FogUniform::new(&FogFrame::new(froxels, [0.0; 3], 0.0).unwrap());
+    assert_eq!(u.lighting, [2.0, 3.0, 60.0, 4.0]);
+    assert_eq!(u.seed, [77, 2, 0, 0], "octaves after the first");
 }
 
 #[test]
@@ -463,6 +555,8 @@ fn descriptor_is_disabled_and_runs_after_ssr_and_aerial_perspective() {
 #[test]
 fn shader_composes_and_validates() {
     let composer = crate::ShaderComposer::new();
-    let source = composer.compose(&pass_source()).unwrap();
-    crate::validate_wgsl(&source).unwrap();
+    for pass in [pass_source(), froxel::pass_source()] {
+        let source = composer.compose(&pass).unwrap();
+        crate::validate_wgsl(&source).unwrap();
+    }
 }

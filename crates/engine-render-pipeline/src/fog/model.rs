@@ -1,6 +1,6 @@
 //! CPU reference of the fog model.
 //!
-//! The same medium as `wgsl/fog.wgsl`, in `f64`, with the same height
+//! The same medium as `wgsl/fog_medium.wgsl`, in `f64`, with the same height
 //! integral, noise lattice hash, step layout and source term. It is the oracle
 //! of the unit tests and the GPU readback comparisons; nothing in the renderer
 //! calls it per frame except [`noise_origin`], which the host evaluates in
@@ -8,12 +8,16 @@
 //!
 //! Medium. Extinction is
 //! `sigma_t(p) = density * exp(-falloff * (y - base)) * m(p)` with the noise
-//! modulation `m = 1 + amount * (2 n(p) - 1)` (`n` is value noise in `0..=1`,
+//! modulation `m = 1 + amount * (2 n(p) - 1)` (`n` is fractal value noise in `0..=1`,
 //! so `m` stays within `1 -+ amount` and its mean is about one). Scattering is
 //! `albedo * sigma_t`. Along a ray the source term
 //! `albedo * (sun_irradiance * phase + ambient)` is constant, so single
 //! scattering collapses to `L = scene * T + source * (1 - T)` with
 //! `T = exp(-tau)`; only the optical depth `tau` needs integrating.
+//!
+//! The froxel grid ([`FogSettings::froxels`]) is not modelled: with an unshadowed
+//! sun as the only light it changes nothing, and the GPU tests integrate shadows
+//! and other lights themselves.
 
 use super::{FogFrame, FogSettings, MAX_NOISE_STEPS};
 use crate::atmosphere::{MAX_RADIANCE, mie_phase};
@@ -101,9 +105,24 @@ pub fn noise_origin(camera: [f64; 3], wind: [f32; 3], time: f64, scale: f32) -> 
     })
 }
 
+/// [`value_noise`] summed over `octaves` octaves (at least one), each with twice
+/// the frequency, half the weight and the next seed of the one before,
+/// normalised to `0..=1`.
+pub fn fractal_noise(c: [f64; 3], seed: u32, octaves: u32) -> f64 {
+    let (mut sum, mut total) = (0.0, 0.0);
+    let (mut weight, mut frequency) = (1.0, 1.0);
+    for octave in 0..octaves.max(1) {
+        sum += weight * value_noise(c.map(|v| v * frequency), seed.wrapping_add(octave));
+        total += weight;
+        weight *= 0.5;
+        frequency *= 2.0;
+    }
+    sum / total
+}
+
 /// Noise modulation of the extinction at lattice coordinates `c`.
-pub fn modulation(amount: f64, c: [f64; 3], seed: u32) -> f64 {
-    1.0 + amount * (2.0 * value_noise(c, seed) - 1.0)
+pub fn modulation(amount: f64, c: [f64; 3], seed: u32, octaves: u32) -> f64 {
+    1.0 + amount * (2.0 * fractal_noise(c, seed, octaves) - 1.0)
 }
 
 /// Optical depth along `dir` over `distance` metres: the first
@@ -127,7 +146,7 @@ pub fn optical_depth(frame: &FogFrame, dir: [f64; 3], distance: f64) -> f64 {
             let mid = (start + 0.5 * dt) * frequency;
             let c = std::array::from_fn(|k| origin[k] + dir[k] * mid);
             tau += height_optical_depth(density, falloff, h0 + dir[1] * start, dir[1], dt)
-                * modulation(amount, c, s.noise_seed);
+                * modulation(amount, c, s.noise_seed, s.noise_octaves);
         }
     }
     if distance > marched {

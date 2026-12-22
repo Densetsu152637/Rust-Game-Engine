@@ -3,13 +3,15 @@
 //! the closed-form transmittance, in-scatter against the phase function and
 //! the sun direction, and the wind against an exact symmetry (advecting the
 //! noise equals moving the camera against the wind). An opaque wall at a chosen
-//! view depth provides the geometry. Run:
+//! view depth provides the geometry. The froxel tests add lights and shadow
+//! casters and integrate them along the view ray on the CPU. Run:
 //! `cargo test -p engine-render-pipeline --test gpu_fog -- --include-ignored --test-threads=1 --nocapture`.
 
 use engine_render_pipeline::BoxResult as Result;
+use engine_render_pipeline::atmosphere::mie_phase;
 use engine_render_pipeline::fog::{
-    FOG_FEATURE, FogControls, FogFrame, FogSettings, fogged, height_transmittance,
-    register_features,
+    FOG_FEATURE, FogControls, FogFrame, FogSettings, FroxelSettings, fogged, height_transmittance,
+    register_features, source_radiance,
 };
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;
@@ -162,6 +164,8 @@ struct Shot {
     ortho: bool,
     /// Sub-pixel projection jitter in render pixels (x right, y down).
     jitter: [f32; 2],
+    /// Cluster the local lights (off: every light is tested everywhere).
+    clusters: bool,
 }
 
 /// Pure height fog without lights: pixel = wall * T.
@@ -196,6 +200,7 @@ impl Shot {
             sun: false,
             ortho: false,
             jitter: [0.0; 2],
+            clusters: true,
         }
     }
 
@@ -251,6 +256,18 @@ impl Shot {
     /// The sun as the CPU reference takes it, `None` without a light.
     fn sun_light(&self) -> Option<([f64; 3], [f64; 3])> {
         self.sun.then(|| (self.sun_dir(), [f64::from(self.lux); 3]))
+    }
+
+    /// The shot's own lights: the sun, casting `shadow`, or none.
+    fn lights(&self, shadow: Option<ShadowSettings>) -> LightList {
+        let [x, y, z] = self.sun_dir().map(|v| -v as f32);
+        let sun = Light {
+            shadow,
+            ..Light::directional(Vec3::new(x, y, z), Vec3::ONE, self.lux)
+        };
+        LightList {
+            lights: if self.sun { vec![sun] } else { vec![] },
+        }
     }
 
     /// World direction of the centre of pixel (x, y).
@@ -353,7 +370,17 @@ impl Rig {
         })
     }
 
+    /// The shot lit by its own sun, without meshes.
     fn render(&mut self, shot: &Shot) -> Result<HdrImage> {
+        self.render_lit(shot, &shot.lights(None), &[])
+    }
+
+    fn render_lit(
+        &mut self,
+        shot: &Shot,
+        lights: &LightList,
+        meshes: &[SceneMesh<'_>],
+    ) -> Result<HdrImage> {
         let mut view = ViewData::new(
             shot.id,
             shot.world_from_view(),
@@ -363,6 +390,7 @@ impl Rig {
         )?;
         view.jitter = shot.jitter;
         view.ambient = Vec3::splat(shot.ambient);
+        view.features.set(names::CLUSTERS, shot.clusters);
         if self.fog {
             self.controls.set(
                 shot.id,
@@ -393,19 +421,11 @@ impl Rig {
             size: shot.size,
             viewport: Viewport::full(shot.size),
         };
-        let [x, y, z] = shot.sun_dir().map(|v| -v as f32);
-        let lights = LightList {
-            lights: if shot.sun {
-                vec![Light::directional(Vec3::new(x, y, z), Vec3::ONE, shot.lux)]
-            } else {
-                vec![]
-            },
-        };
         self.scene.render_view(
             &SceneFrame {
                 view: &view,
-                meshes: &[],
-                lights: &lights,
+                meshes,
+                lights,
                 world: None,
             },
             &target,
@@ -1168,5 +1188,455 @@ fn jittered_views_fog_along_the_shifted_ray() -> Result<()> {
         }
     }
     assert!(sensitive >= 20, "only {sensitive} jitter-sensitive pixels");
+    Ok(())
+}
+
+// -- froxel grid -----------------------------------------------------------
+
+/// Uniform fog of extinction [`SIGMA`] with the default froxel grid (100 m).
+fn froxel_fog() -> FogSettings {
+    FogSettings {
+        density: SIGMA as f32,
+        height_falloff: 0.0,
+        froxels: Some(FroxelSettings::default()),
+        ..clear_fog()
+    }
+}
+
+const SIGMA: f64 = 0.02;
+const BLACK: [f32; 3] = [0.0; 3];
+/// The pixel whose ray is level and points along -Z.
+const CENTRE: (u32, u32) = (32, 18);
+
+fn without_froxels(shot: &Shot) -> Shot {
+    Shot {
+        settings: shot.settings.map(|settings| FogSettings {
+            froxels: None,
+            ..settings
+        }),
+        ..shot.clone()
+    }
+}
+
+/// A rectangle in the plane `x`, spanning `y` and `z`: a shadow caster seen
+/// edge-on by a camera at x = 0 looking along -Z.
+fn blocker(gpu: &GpuContext, x: f32, y: [f32; 2], z: [f32; 2]) -> SceneMesh<'static> {
+    let vertex = |y, z| EngineVertex {
+        position: [x, y, z],
+        uv: [0.0; 2],
+        color: [1.0; 4],
+        normal: [1.0, 0.0, 0.0],
+    };
+    let mesh = GpuMesh::from_engine_vertices(
+        &gpu.device,
+        "blocker",
+        &[
+            vertex(y[0], z[0]),
+            vertex(y[1], z[0]),
+            vertex(y[1], z[1]),
+            vertex(y[0], z[1]),
+        ],
+        &[0, 1, 2, 0, 2, 3],
+    )
+    .unwrap();
+    SceneMesh {
+        id: "blocker",
+        mesh,
+        world_from_local: Mat4::IDENTITY,
+        shader: None,
+        params: MaterialParams::default(),
+        base_color: None,
+        metallic_roughness: None,
+        normal_map: None,
+        lightmap: None,
+    }
+}
+
+/// A level sun from +X, so that a blocker at x > 0 shadows the fog at x < 0.
+fn side_lit(id: u64) -> Shot {
+    let mut shot = Shot::new(id);
+    shot.sun = true;
+    shot.sun_azimuth = 90.0;
+    shot.settings = Some(froxel_fog());
+    shot
+}
+
+/// Share of the source scattered between `from` and `to` metres.
+fn scattered(from: f64, to: f64) -> f64 {
+    (-SIGMA * from).exp() - (-SIGMA * to).exp()
+}
+
+/// In-scatter along the level ray of [`CENTRE`] over `distance` metres from a
+/// white point light without a shadow, for isotropic asymmetry (g = 0).
+fn point_in_scatter(shot: &Shot, light: Vec3, candela: f64, range: f64, distance: f64) -> f64 {
+    let offset = light.as_dvec3() - DVec3::from(shot.camera.map(f64::from));
+    let n = 20_000;
+    let ds = distance / f64::from(n);
+    (0..n)
+        .map(|i| {
+            let s = (f64::from(i) + 0.5) * ds;
+            let to_light = offset - DVec3::new(0.0, 0.0, -s);
+            let d = to_light.length();
+            let window = (1.0 - (d / range).powi(4)).max(0.0).powi(2);
+            let phase = mie_phase(-to_light.z / d, 0.0);
+            SIGMA * (-SIGMA * s).exp() * candela * window / (d * d) * phase * ds
+        })
+        .sum()
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn an_unshadowed_sun_scatters_the_same_with_and_without_the_grid() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut shot = Shot::new(50);
+    shot.sun = true;
+    shot.sun_elevation = 20.0;
+    shot.ambient = 0.2;
+    shot.settings = Some(FogSettings {
+        anisotropy: 0.8,
+        sky_distance: 5000.0,
+        height_falloff: 0.02,
+        noise_octaves: 3,
+        froxels: Some(FroxelSettings::default()),
+        ..noisy()
+    });
+    let ortho = Shot {
+        ortho: true,
+        id: ViewId(51),
+        ..shot.clone()
+    };
+    // In front of the end of the grid, behind it, and the sky.
+    for (shot, z) in [
+        (&shot, Some(3.0)),
+        (&shot, Some(60.0)),
+        (&shot, Some(400.0)),
+        (&shot, None),
+        (&ortho, Some(50.0)),
+    ] {
+        match z {
+            Some(z) => rig.wall_at(shot, [0.5; 3], z),
+            None => rig.set_wall(None),
+        }
+        let with = rig.render(shot)?;
+        let without = rig.render(&without_froxels(shot))?;
+        let worst = max_difference(&with, &without);
+        assert!(worst < 2.0e-3, "wall at {z:?}: {worst}");
+        assert!(
+            max_difference(
+                &without,
+                &rig.render(&Shot {
+                    fog: false,
+                    ..shot.clone()
+                })?
+            ) > 0.01,
+            "wall at {z:?} is fogged"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn a_shadowed_shaft_is_visible_behind_an_occluder() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let shot = side_lit(52);
+    let lights = shot.lights(Some(ShadowSettings::default()));
+    // Shadows the fog with x < 10, y < 6 and z in -30..-20.
+    let meshes = [blocker(&rig.gpu, 10.0, [-20.0, 6.0], [-30.0, -20.0])];
+    let wall = 60.0;
+    rig.wall_at(&shot, BLACK, wall);
+    let image = rig.render_lit(&shot, &lights, &meshes)?;
+    let source = |x, y| {
+        let settings = shot.settings.unwrap();
+        source_radiance(&settings, shot.dir(x, y), shot.sun_light(), [0.0; 3])
+    };
+
+    // The level ray crosses the shadow between 20 m and 30 m.
+    let (x, y) = CENTRE;
+    let lit = scattered(0.0, f64::from(wall));
+    let shaft = lit - scattered(20.0, 30.0);
+    let centre = rgb(image.pixel(x, y));
+    eprintln!("shaft {centre:?}, lit share {lit:.3}, shaft share {shaft:.3}");
+    assert_close(centre, source(x, y).map(|v| v * shaft), 0.05, "shaft");
+    assert!(
+        centre[0] < 0.9 * source(x, y)[0] * lit,
+        "darker than lit fog"
+    );
+
+    // The rays through the top of the image pass over the shadow.
+    let above = rgb(image.pixel(x, 1));
+    let reference = shot.expected(x, 1, [0.0; 3], Some(wall));
+    assert_close(above, reference, 0.02, "lit fog above the shaft");
+
+    // Fog in front of the shadow stays lit: nothing leaks toward the camera.
+    rig.wall_at(&shot, BLACK, 15.0);
+    let near = rig.render_lit(&shot, &lights, &meshes)?;
+    assert_close(
+        rgb(near.pixel(x, y)),
+        shot.expected(x, y, [0.0; 3], Some(15.0)),
+        0.02,
+        "lit fog in front of the shaft",
+    );
+
+    // Behind the end of the grid the fog is lit, and the shaft is still there.
+    rig.wall_at(&shot, BLACK, 200.0);
+    let far = rig.render_lit(&shot, &lights, &meshes)?;
+    let share = scattered(0.0, 200.0) - scattered(20.0, 30.0);
+    assert_close(
+        rgb(far.pixel(x, y)),
+        source(x, y).map(|v| v * share),
+        0.05,
+        "shaft in front of a wall beyond the grid",
+    );
+
+    // Neither a sun without a shadow nor a fog without a grid shows a shaft.
+    rig.wall_at(&shot, BLACK, wall);
+    let reference = shot.expected(x, y, [0.0; 3], Some(wall));
+    let unshadowed = rig.render_lit(&shot, &shot.lights(None), &meshes)?;
+    assert_close(rgb(unshadowed.pixel(x, y)), reference, 0.02, "no shadow");
+    let plain = rig.render_lit(&without_froxels(&shot), &lights, &meshes)?;
+    assert_close(rgb(plain.pixel(x, y)), reference, 0.02, "no grid");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn every_directional_light_scatters() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut shot = side_lit(53);
+    shot.settings = Some(FogSettings {
+        anisotropy: 0.5,
+        sun_intensity: 2.0,
+        ..froxel_fog()
+    });
+    rig.wall_at(&shot, BLACK, 60.0);
+    let mut lights = shot.lights(None);
+    // A green light from behind the wall, 30 degrees up.
+    let toward = DVec3::new(0.0, 0.5, -(0.75f64.sqrt()));
+    let green = Light::directional(-toward.as_vec3(), Vec3::Y, 4.0);
+    lights.lights.push(green);
+    let image = rig.render_lit(&shot, &lights, &[])?;
+    for (x, y) in SAMPLES {
+        let first = shot.expected(x, y, [0.0; 3], Some(60.0));
+        let second = fogged(
+            &shot.frame(),
+            shot.dir(x, y),
+            shot.wall_distance(x, y, 60.0),
+            [0.0; 3],
+            Some((toward.to_array(), [0.0, 4.0, 0.0])),
+            [0.0; 3],
+        );
+        assert!(second[1] > 0.1 * first[1], "both lights matter");
+        assert_close(
+            rgb(image.pixel(x, y)),
+            std::array::from_fn(|k| first[k] + second[k]),
+            0.03,
+            &format!("two directional lights at ({x},{y})"),
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn local_lights_scatter_with_colour_cone_and_shadow() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut shot = Shot::new(54);
+    shot.settings = Some(froxel_fog());
+    rig.wall_at(&shot, BLACK, 40.0);
+    let (x, y) = CENTRE;
+    let position = Vec3::new(3.0, 2.0, -12.0);
+    let (candela, range) = (50.0, 30.0);
+    let point = Light::point(position, Vec3::new(1.0, 0.5, 0.0), candela, range);
+    let list = |lights: Vec<Light>| LightList { lights };
+
+    let image = rig.render_lit(&shot, &list(vec![point]), &[])?;
+    let reference = point_in_scatter(&shot, position, f64::from(candela), f64::from(range), 40.0);
+    let lit = rgb(image.pixel(x, y));
+    eprintln!("point light {lit:?} vs {reference:.5}");
+    assert!(reference > 0.01, "the reference is lit: {reference}");
+    assert_close(lit, [reference, 0.5 * reference, 0.0], 0.05, "point light");
+
+    // The same light without clustering, and scaled by its intensity setting.
+    let brute = Shot {
+        clusters: false,
+        ..shot.clone()
+    };
+    let unclustered = rig.render_lit(&brute, &list(vec![point]), &[])?;
+    assert!(max_difference(&image, &unclustered) < 1.0e-3);
+    let mut scaled = shot.clone();
+    scaled.settings = Some(FogSettings {
+        froxels: Some(FroxelSettings {
+            local_intensity: 3.0,
+            ..Default::default()
+        }),
+        ..froxel_fog()
+    });
+    let brighter = rig.render_lit(&scaled, &list(vec![point]), &[])?;
+    assert_close(
+        rgb(brighter.pixel(x, y)),
+        lit.map(|v| 3.0 * v),
+        0.01,
+        "local intensity",
+    );
+
+    // Two lights add up.
+    let blue = Light::point(Vec3::new(-4.0, 2.0, -20.0), Vec3::Z, candela, range);
+    let both = rig.render_lit(&shot, &list(vec![point, blue]), &[])?;
+    let alone = rig.render_lit(&shot, &list(vec![blue]), &[])?;
+    let sum = std::array::from_fn(|k| lit[k] + rgb(alone.pixel(x, y))[k]);
+    assert!(rgb(alone.pixel(x, y))[2] > 0.005);
+    assert_close(rgb(both.pixel(x, y)), sum, 0.01, "two point lights");
+
+    // A spot light lights the ray only when its cone covers it.
+    let spot = |direction| Light::spot(position, direction, Vec3::ONE, candela, range, 0.3, 0.5);
+    let toward = rig.render_lit(&shot, &list(vec![spot(Vec3::NEG_X)]), &[])?;
+    let away = rig.render_lit(&shot, &list(vec![spot(Vec3::X)]), &[])?;
+    assert!(rgb(toward.pixel(x, y))[0] > 0.1 * reference);
+    assert!(rgb(away.pixel(x, y))[0] < 1.0e-3);
+
+    // A blocker between the light and the ray takes its light out of the fog.
+    let meshes = [blocker(&rig.gpu, 1.5, [-18.0, 22.0], [-22.0, -2.0])];
+    let shadowed = point.with_shadow(ShadowSettings::default());
+    let dark = rig.render_lit(&shot, &list(vec![shadowed]), &meshes)?;
+    let open = rig.render_lit(&shot, &list(vec![shadowed]), &[])?;
+    assert_close(rgb(open.pixel(x, y)), lit, 0.02, "no blocker, no shadow");
+    assert!(
+        rgb(dark.pixel(x, y))[0] < 0.1 * lit[0],
+        "shadowed point light {:?} vs {lit:?}",
+        rgb(dark.pixel(x, y))
+    );
+    // Without a grid only the sun would scatter, and there is none.
+    let plain = rig.render_lit(&without_froxels(&shot), &list(vec![point]), &[])?;
+    assert_eq!(rgb(plain.pixel(x, y)), [0.0; 3]);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn noise_octaves_match_the_cpu_march() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let wall = [0.5f32; 3];
+    let mut shot = Shot::new(55);
+    shot.settings = Some(FogSettings {
+        noise_octaves: 4,
+        ..noisy()
+    });
+    rig.wall_at(&shot, wall, 60.0);
+    let image = rig.render(&shot)?;
+    for (x, y) in SAMPLES {
+        assert_close(
+            rgb(image.pixel(x, y)),
+            shot.expected(x, y, wall.map(f64::from), Some(60.0)),
+            0.03,
+            &format!("fractal noise pixel ({x},{y})"),
+        );
+    }
+    let mut single = shot.clone();
+    single.settings = Some(noisy());
+    assert!(max_difference(&image, &rig.render(&single)?) > 0.005);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn the_grid_keeps_no_state_between_frames_sizes_and_views() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let shot = side_lit(56);
+    let shadow = shot.lights(Some(ShadowSettings::default()));
+    let meshes = [blocker(&rig.gpu, 10.0, [-20.0, 6.0], [-30.0, -20.0])];
+    rig.wall_at(&shot, BLACK, 60.0);
+    let first = rig.render_lit(&shot, &shadow, &meshes)?;
+    let shaft = rgb(first.pixel(CENTRE.0, CENTRE.1));
+
+    // A turned camera, another size, another grid and another view in between.
+    let turned = Shot {
+        yaw: 0.7,
+        ..shot.clone()
+    };
+    rig.render_lit(&turned, &shadow, &meshes)?;
+    let resized = Shot {
+        size: [97, 53],
+        ..shot.clone()
+    };
+    rig.wall_at(&resized, BLACK, 60.0);
+    let large = rig.render_lit(&resized, &shadow, &meshes)?;
+    assert_eq!(large.size, [97, 53]);
+    assert_close(rgb(large.pixel(48, 26)), shaft, 0.03, "resized");
+    let coarse = Shot {
+        settings: Some(FogSettings {
+            froxels: Some(FroxelSettings {
+                grid: [33, 17, 128],
+                ..Default::default()
+            }),
+            ..froxel_fog()
+        }),
+        ..shot.clone()
+    };
+    rig.wall_at(&shot, BLACK, 60.0);
+    let other_grid = rig.render_lit(&coarse, &shadow, &meshes)?;
+    let (x, y) = CENTRE;
+    assert_close(rgb(other_grid.pixel(x, y)), shaft, 0.05, "another grid");
+    let mut second = side_lit(57);
+    second.camera = [0.0, 20.0, 0.0];
+    rig.render_lit(&second, &shadow, &meshes)?;
+    assert_eq!(
+        rig.render_lit(&shot, &shadow, &meshes)?.pixels,
+        first.pixels,
+        "the same frame is the same image"
+    );
+
+    // A forgotten view starts over with a new grid.
+    rig.scene.forget_view(shot.id);
+    assert_eq!(
+        rig.render_lit(&shot, &shadow, &meshes)?.pixels,
+        first.pixels
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn extreme_fog_and_lights_stay_finite() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut shot = side_lit(58);
+    rig.set_wall(None);
+    let extreme = FogSettings {
+        density: 10.0,
+        height_falloff: 1.0,
+        base_height: 1.0e4,
+        sky_distance: 1.0e6,
+        noise_amount: 1.0,
+        noise_octaves: 4,
+        sun_intensity: 1000.0,
+        froxels: Some(FroxelSettings {
+            distance: 1000.0,
+            local_intensity: 1000.0,
+            ..Default::default()
+        }),
+        ..froxel_fog()
+    };
+    let mut lights = shot.lights(Some(ShadowSettings::default()));
+    // One light at the camera, one on the centre ray, both very bright.
+    for z in [0.0, -5.0] {
+        lights.lights.push(Light::point(
+            Vec3::new(0.0, 2.0, z),
+            Vec3::ONE,
+            1.0e6,
+            100.0,
+        ));
+    }
+    for (density, base_height) in [(10.0, 1.0e4), (1.0e-6, 0.0), (1.0e-6, -1.0e7)] {
+        shot.settings = Some(FogSettings {
+            density,
+            base_height,
+            ..extreme
+        });
+        let image = rig.render_lit(&shot, &lights, &[])?;
+        assert!(
+            all_pixels(&image).all(|p| p.iter().all(|v| v.is_finite() && *v >= 0.0)),
+            "density {density}, base {base_height}"
+        );
+    }
     Ok(())
 }
