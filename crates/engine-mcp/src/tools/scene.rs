@@ -147,6 +147,7 @@ pub(super) struct Loaded {
 /// validates the scene against the project's catalog.
 pub(super) fn load(cx: &ToolContext<'_>, args: &Map<String, Value>) -> Result<Loaded, ToolFailure> {
     let file = cx.existing_file("scene", args.get("scene").unwrap_or(&Value::Null))?;
+    #[allow(clippy::expect_used)] // Invariant: resolved inside the root.
     let relative = file
         .strip_prefix(cx.root)
         .expect("confined file")
