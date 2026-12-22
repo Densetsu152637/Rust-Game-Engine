@@ -155,7 +155,8 @@ What the numbers say:
   21 s of front-end plus the last crate's codegen, about 23 s, with `ui` (21k) in
   parallel: about 21 s (19%) off every cold build and about 12 s off the front-end of
   every cold `cargo clippy` or `cargo check`, on each CI runner. This is an estimate
-  from one noisy run; the phase-2 gate re-measures it (Decision, appendix).
+  from one noisy run; the [phase-2 gate](#phase-2-gate) re-measured it: 21% off the span of
+  the project crates.
 - **Where the saving appears:** only when two project crates compile side by side. With
   only the core extracted, core (20.5k) -> top (64k) is strictly serial: the same 32 s
   front-end, minus at most the overlap of the core's codegen (about 3 s), so a
@@ -173,23 +174,24 @@ What the numbers say:
 
 ### Phase-2 gate
 
-Status: **not measured yet**, set up by `std-project-split-net` and deferred to root, which
-runs the builds and records the verdict here. The comparison is the gate of
+Status: **passed**, measured by root on 2026-12-22, so phase 2 goes on with
+`std-project-split-sim`. `std-project-split-net` set it up. The comparison is the gate of
 [Decision](#decision) phase 2: baseline `dea343f3` (the commit before
-`std-project-split-core`) against the split head, two cold builds each, interleaved.
+`std-project-split-core`) against the split head `5a17fb25`, two cold builds each,
+interleaved.
 
-**Corrected expectation.** Compile time above predicts about 30 s by placing `ui` beside
+**Corrected expectation**, written before the runs. Compile time above predicts about 30 s by placing `ui` beside
 `net` and the top crate. That is wrong: `engine-project` re-exports `ui_tree` and calls it from
 `runtime/`, so it depends on `engine-project-ui` and waits for its metadata; only `net` runs
 beside `ui`. The core also became larger than estimated (the correction in Decision). Lines of
-`src` after this node (`wc -l`): core 34,717, `ui` 12,892, `net` 3,538, top 34,487. The same
+`src` after `std-project-split-net` (`wc -l`): core 34,717, `ui` 12,892, `net` 3,538, top 34,487. The same
 per-line model (0.38 s front-end and 0.146 s codegen per 1,000 lines) gives core -> `ui` ->
 top, 82,096 lines, about 31 s of front-end plus 5 s of top-crate codegen, so about 36 s
 against about 45 s for the same 85,634 lines in one crate: about 20% shorter, near the 15%
 threshold.
 
-Run this in Git Bash from the split checkout, on one machine, under one hardware lease for
-the whole block. It fetches first, so no timed build downloads, and every run has a fresh
+The commands, for Git Bash in the split checkout, on one machine, under one hardware lease for
+the whole block. They fetch first, so no timed build downloads, and every run has a fresh
 target directory:
 
 ```sh
@@ -223,17 +225,28 @@ git worktree remove "$baseline"
 The span runs from the start of the first `engine-project*` unit to the end of the
 `engine-project` unit; on the baseline that is the one `engine-project` unit. The gate passes
 if the shorter split span is at least 15% shorter than the shorter baseline span. The report
-parser was checked only against a hand-written sample; if the report format differs, read
-the start and duration of the units from the HTML report.
+parser reads the `UNIT_DATA` of the HTML report; if a later Cargo changes that format, read
+the start and duration of the units from the report itself.
 
 | Run | Commit | Whole build | Project span | Units (start, duration) |
 | --- | --- | --- | --- | --- |
-| baseline-1 | `dea343f3` | | | |
-| split-1 | | | | |
-| baseline-2 | `dea343f3` | | | |
-| split-2 | | | | |
+| baseline-1 | `dea343f3` | 89 s | 31.1 s | `engine-project` (58.64, 31.14) |
+| split-1 | `5a17fb25` | 71 s | 22.5 s | core (48.41, 14.84), `ui` (58.75, 3.90), `net` (58.75, 1.55), top (61.02, 9.89) |
+| baseline-2 | `dea343f3` | 78 s | 27.9 s | `engine-project` (49.84, 27.90) |
+| split-2 | `5a17fb25` | 70 s | 22.0 s | core (47.44, 14.36), `ui` (57.27, 3.84), `net` (57.27, 1.44), top (59.31, 10.15) |
 
-Machine and load: to be recorded with the runs. Verdict: pending.
+Units are in seconds from the start of the build; core, `ui`, `net` and top are
+`engine-project-core`, `engine-project-ui`, `engine-project-net` and `engine-project`.
+
+Machine and load: desktop with 24 logical cores and an RTX 5080, `-j 8`, an exclusive
+hardware lease for all four runs, no compiler cache, rustc 1.99.1.
+
+**Verdict: passed.** Shortest against shortest, the project span is 22.0 s instead of 27.9 s,
+21% shorter; the rule asks for 15%. The corrected expectation (about 20% shorter) holds,
+although every span is shorter than the model's seconds, which came from a loaded machine. The
+shorter whole build went from 78 s to 70 s, 10%. The two baseline spans differ by 3.2 s and the
+split ones by 0.5 s, so the size of the gain is less certain than its direction: even the longer
+split span is 19% shorter than the shorter baseline span.
 
 ### Downstream import surface
 
@@ -511,6 +524,16 @@ whole files of their modules, and the top crate re-exports `accessibility`, `cap
 `localization`, `remap_ui`, `ui_tree`, `world_text` and `networking`. The items that only the
 top crate's `runtime/` calls (`captions::{register, tick}`, `world_text::{WorldTextDraw,
 extract, extract_items}`) are now `#[doc(hidden)] pub`.
+
+Carried out by `std-project-split-sim`, after the phase-2 gate passed: `engine-project-sim` holds
+the runtime half of `simulation`. The top crate's `simulation/` re-exports it by name, and its
+`simulation/physics.rs` defines `query_scene`, `debug_scene`, the private `simulate` and the
+`MAX_QUERY_TICKS` that only `simulate` checks. `summarize`, which `debug_scene` calls, is now
+`#[doc(hidden)] pub`. The layer script knows `simulation` as a local module of the top crate: its
+files are not an area's, and a `crate::` or `super::` path in an area that ends in a public item
+defined there (such as `query_scene` or `MAX_QUERY_TICKS`) fails the check. The script does not see
+a use through an imported module name, such as `physics::query_scene` after
+`use crate::simulation::physics`; the compiler rejects that once the area is a crate of its own.
 
 Target crates (sizes are current `src` lines of the modules they take):
 

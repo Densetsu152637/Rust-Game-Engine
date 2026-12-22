@@ -1,22 +1,18 @@
-//! JSON-shaped physics queries and debug summaries for tools. [`query_scene`] and
-//! [`debug_scene`] load a project's scene into a headless [`Runtime`], advance it a bounded
-//! number of ticks and answer from the resulting physics state. No native scripts are
-//! registered, so a scene whose behaviour needs game code reports the error the runtime
-//! raises for it.
+//! JSON-shaped physics queries and debug summaries for tools, answered from the physics state
+//! of a `World`. `engine-project` runs a project's scene headless and calls these:
+//! `query_scene` and `debug_scene` in its `simulation::physics`.
 use super::super::invalid;
 use super::{
     BodyKinds, DebugViewOptions, Dimension, Hits, QueryFilter, QueryPose, QueryShape, SensorFilter,
     contains_point, debug_view_with, layer_mask, overlap, project_point, ray_cast, ray_cast_all,
     shape_cast_all,
 };
-use crate::{AuthoredId, InputSnapshot, Project, Result, Runtime};
+use crate::{AuthoredId, Result};
 use bevy_ecs::prelude::*;
 use glam::{Quat, Vec3};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// Ticks a tool may advance before querying.
-pub const MAX_QUERY_TICKS: u32 = 3600;
 /// Largest `limit` a request may ask for.
 pub const MAX_QUERY_LIMIT: usize = 1024;
 
@@ -399,52 +395,10 @@ pub fn run_query(world: &World, request: &QueryRequest) -> Result<Value> {
     }
 }
 
-/// Starts the project's scene headless and advances it `ticks` times of `dt` seconds.
-fn simulate(project: Project, ticks: u32, dt: f32) -> Result<(Runtime, tempfile::TempDir)> {
-    if ticks > MAX_QUERY_TICKS {
-        return Err(invalid("ticks must be 0..=3600"));
-    }
-    if !dt.is_finite() || !(0.0001..=0.1).contains(&dt) {
-        return Err(invalid("dt must be 0.0001..=0.1 seconds"));
-    }
-    let mut runtime = Runtime::new(project)?;
-    // Keep persistence away from the real user data directory.
-    let data = tempfile::tempdir()?;
-    runtime.set_user_data_root(data.path().to_owned())?;
-    runtime.start()?;
-    for _ in 0..ticks {
-        runtime.tick(dt, InputSnapshot::default())?;
-    }
-    Ok((runtime, data))
-}
-/// Loads `project`'s active scene, advances `ticks` ticks of `dt`, then answers `request`.
-pub fn query_scene(project: Project, ticks: u32, dt: f32, request: &QueryRequest) -> Result<Value> {
-    let (mut runtime, _data) = simulate(project, ticks, dt)?;
-    let result = run_query(runtime.app().world(), request);
-    let stopped = runtime.stop();
-    let mut value = result?;
-    stopped?;
-    value["ticks"] = json!(ticks);
-    Ok(value)
-}
-/// Loads `project`'s active scene, advances `ticks` ticks of `dt`, then summarises its
-/// physics debug view: totals, state counts, up to `options.max_items` colliders, contacts
-/// and anchors, and the size of the full line list.
-pub fn debug_scene(
-    project: Project,
-    ticks: u32,
-    dt: f32,
-    options: &DebugViewOptions,
-) -> Result<Value> {
-    let (mut runtime, _data) = simulate(project, ticks, dt)?;
-    let result = summarize(runtime.app().world(), options);
-    let stopped = runtime.stop();
-    let mut value = result?;
-    stopped?;
-    value["ticks"] = json!(ticks);
-    Ok(value)
-}
-fn summarize(world: &World, options: &DebugViewOptions) -> Result<Value> {
+/// Summarises the physics debug view of `world`: totals, state counts, up to
+/// `options.max_items` colliders, contacts and anchors, and the size of the full line list.
+#[doc(hidden)]
+pub fn summarize(world: &World, options: &DebugViewOptions) -> Result<Value> {
     // Count over the whole world, then cut the listed items to the caller's cap.
     let full = DebugViewOptions {
         max_items: engine_physics::dim3::MAX_DEBUG_ITEMS,

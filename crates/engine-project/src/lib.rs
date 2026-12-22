@@ -2,8 +2,8 @@
 //! Native game systems register directly on [`engine_core::EngineApp`].
 //!
 //! The schema, catalog, authored components and runtime kernel are in `engine-project-core`,
-//! the game UI in `engine-project-ui` and networking in `engine-project-net`; all three are
-//! re-exported here at their module paths.
+//! the game UI in `engine-project-ui`, networking in `engine-project-net` and the simulation
+//! services in `engine-project-sim`; all four are re-exported here at their module paths.
 pub mod acoustics;
 pub mod ai;
 pub mod audio;

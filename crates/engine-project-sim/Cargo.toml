@@ -1,0 +1,26 @@
+[package]
+name = "engine-project-sim"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+engine-project-core = { path = "../engine-project-core", default-features = false }
+engine-project-net = { path = "../engine-project-net" }
+engine-animation = { path = "../engine-animation" }
+engine-assets = { path = "../engine-assets" }
+engine-core = { path = "../engine-core" }
+engine-destruction = { path = "../engine-destruction" }
+engine-fluids = { path = "../engine-fluids" }
+engine-navigation = { path = "../engine-navigation" }
+engine-physics = { path = "../engine-physics" }
+engine-xpbd = { path = "../engine-xpbd" }
+bevy_ecs = "=0.20.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+glam.workspace = true
+
+[lints]
+workspace = true

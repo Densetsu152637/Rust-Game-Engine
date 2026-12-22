@@ -7,8 +7,9 @@ Rigid-body physics has three layers:
 - `crates/engine-project-core/src/simulation/physics/`: the authored components
   (`engine.PhysicsBody2D`, `engine.PhysicsBody3D`, `engine.PhysicsSettings`), their
   validation and their descriptors.
-- `crates/engine-project/src/simulation/physics/`: the service that mirrors them into
-  engine-physics every tick, and the native Rust API. It re-exports the components.
+- `crates/engine-project-sim/src/simulation/physics/`: the service that mirrors them into
+  engine-physics every tick, and the native Rust API. It re-exports the components, and
+  `engine-project` re-exports it all at `engine_project::simulation::physics`.
 
 Units are meters, seconds and kilograms. 2D uses XY and radians about Z; 3D uses XYZ and
 XYZW quaternions. Body behaviour, transform authority, substepping and contact events are
@@ -242,7 +243,7 @@ Fallible calls return `engine_physics::Result<T>` with the `#[non_exhaustive]`
 `Diverged`. Both crates are under the per-crate standards lints of
 `docs/coding-standards.md`.
 
-### engine-project (`crates/engine-project/src/simulation/physics/`)
+### engine-project-sim (`crates/engine-project-sim/src/simulation/physics/`)
 
 `mod.rs` owns the `Physics` service and the `Feature` trait. To add feature `foo`:
 
@@ -251,8 +252,9 @@ Fallible calls return `engine_physics::Result<T>` with the `#[non_exhaustive]`
    execution order.
 3. Put authored components, their validation and descriptors in `physics/foo/component.rs`
    of `crates/engine-project-core` (use the `engine.` namespace). Declare `foo` and its
-   `component` submodule there as `#[doc(hidden)] pub mod`, so `engine-project` can reach
-   them, and re-export the components by name from `engine-project`'s `physics/foo.rs`. Add its
+   `component` submodule there as `#[doc(hidden)] pub mod`, so `engine-project-sim` can reach
+   them, and re-export the components by name from its `physics/foo.rs` and `physics/mod.rs`
+   and from `crates/engine-project/src/simulation/physics.rs`. Add its
    descriptors to `component_descriptors` in the core's `physics/descriptors.rs`, which feeds the
    catalog, and register the adapters in `Feature::register_components(app)`.
 4. Hooks, each with a `Context { worlds, bodies, settings }` (`worlds.two`/`worlds.three`

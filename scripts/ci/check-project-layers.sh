@@ -18,8 +18,8 @@
 #   - `Runtime` in a type or path position is a use of the top crate, however it was
 #     imported. Strings, comments and the PcgMode::Runtime variant do not count.
 # Also fails on a glob re-export from another project crate, on a module of an extracted layer
-# that is a file of engine-project, on a module of lib.rs that no layer lists, and on a known
-# violation that no longer occurs.
+# that is a file of engine-project (unless it is a local module, below), on a module of lib.rs
+# that no layer lists, and on a known violation that no longer occurs.
 set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "${BASH_SOURCE[0]}")/../../crates"
@@ -37,17 +37,21 @@ world: world sequencer
 logic: ai gameplay scripting
 top: runtime document acoustics audio video xr ml host_service
 '
-extracted='core ui net'
+extracted='core ui net sim'
+# Modules of an extracted layer that engine-project keeps as a local module: it re-exports the
+# layer's items by name and adds functions that build a `Runtime`. Its files, and the public
+# items they define, belong to the top crate. Only a `crate::` or `super::` path that ends in such
+# an item is rejected. A use through an imported module name (`physics::query_scene` after
+# `use crate::simulation::physics`) is not seen; the compiler rejects it once the area is a crate.
+local_modules='simulation'
 # Layers each area still in engine-project may import besides itself.
 allowed='
-sim: core net
 world: core net sim
 logic: core sim
 '
 # Known violations, as `importing file: targets`. The node that removes an edge deletes
 # its entry; a stale entry fails the check.
 known='
-simulation/physics/request.rs: runtime::Runtime
 world/water/request.rs: runtime::Runtime
 '
 
@@ -60,15 +64,19 @@ while IFS= read -r file; do
     core_files+=("$file")
     [[ $file == runtime/* ]] && kernel_files+=("engine-project-core/src/$file")
 done < <(cd engine-project-core/src && find . -name '*.rs' ! -path ./lib.rs | sed 's|^\./||' | sort)
-kernel_items=$(sed -nE \
-    's/^pub(\([^)]*\))? (struct|enum|fn|trait|type|const) ([A-Za-z0-9_]+).*/\3/p' \
-    "${kernel_files[@]}" | tr '\n' ' ')
+# Prints the name of each public item defined at the top level of a file; not its re-exports.
+public_item='s/^pub(\([^)]*\))? (struct|enum|fn|trait|type|const) ([A-Za-z0-9_]+).*/\3/p'
+kernel_items=$(sed -nE "$public_item" "${kernel_files[@]}" | tr '\n' ' ')
+local_items=$(for module in $local_modules; do
+    find "engine-project/src/$module" -name '*.rs' -exec sed -nE "$public_item" {} +
+done | tr '\n' ' ')
 
 # lib.rs comes first: the other files resolve root re-exports through it.
 mapfile -t files < <(find engine-project*/src -name '*.rs' ! -path engine-project/src/lib.rs | sort)
 
 awk -v layers="$layers" -v extracted="$extracted" -v allowed="$allowed" -v known="$known" \
-    -v core_files="${core_files[*]}" -v kernel_items="$kernel_items" -f /dev/stdin \
+    -v core_files="${core_files[*]}" -v kernel_items="$kernel_items" \
+    -v local_modules="$local_modules" -v local_items="$local_items" -f /dev/stdin \
     engine-project/src/lib.rs "${files[@]}" <<'AWK'
 function fail(message) { print message; failed = 1 }
 
@@ -102,6 +110,8 @@ BEGIN {
     }
     read_set(kernel_items, kernel_item)
     read_set(extracted, is_extracted)
+    read_set(local_modules, is_local)
+    read_set(local_items, local_item)
     split("runtime Runtime", runtime_path, " ")
 }
 
@@ -191,6 +201,9 @@ function check_path(seg, from, n, line,    first, second, path, i, key, to) {
     } else if (first == "runtime") {
         if (second in kernel_item) return
         key = "runtime::" second
+        to = "top"
+    } else if (first in is_local && seg[n] in local_item) {
+        key = first "::" seg[n]
         to = "top"
     } else if (first in layer_of) {
         key = first
@@ -334,6 +347,7 @@ function begin_file(    n, parts, i, name) {
         module_depth = n
         layer = layer_of[parts[1]]
         if (layer == "") fail(source ": module " parts[1] " is in no layer")
+        if (parts[1] in is_local) layer = "top"
         if (layer in is_extracted) fail(source ": module " parts[1] " belongs in engine-project-" layer)
     }
 }
