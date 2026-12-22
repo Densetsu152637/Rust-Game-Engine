@@ -26,6 +26,7 @@ engine is built this way.
 | `engine-project` | Authored schemas/catalog, runtime adapters, events, UI, content extraction and scene documents; being split as in [engine-project crate layout](#engine-project-crate-layout) |
 | `engine-project-core` | The core layer of `engine-project`: errors, schema and catalog, authored components and validators, content, persistence, input, events and the runtime kernel; use it through `engine-project` |
 | `engine-project-ui` | The game UI layer of `engine-project`: UI interaction, styling, data binding, text shaping, accessibility, captions, localization, input remapping and world text; use it through `engine-project` |
+| `engine-project-net` | The networking layer of `engine-project`: sessions, snapshot and delta replication, remote calls, lag compensation and voice; use it through `engine-project` |
 | `engine-desktop` | Window/input/device lifecycle, 2D/3D rendering and headless execution |
 | `engine-editor`, `engine-mcp` | Human and agent interfaces over the same scene/document contracts |
 | `engine-tooling` | Cargo compilation, process/generation ownership, packaging and CLI/MCP execution tools |
@@ -40,9 +41,9 @@ desktop host owns the `AudioEngine` and shares its cloneable `AudioControl`.
 
 The [project split decision](decisions/engine-project-split.md) layers `engine-project`
 into the crates below; the `std-project-split-*` roadmap nodes create them one at a time.
-`engine-project-core` and `engine-project-ui` exist; the other area crates are still modules
-of `engine-project`. The core holds the document half of every area (authored component
-types, descriptors, validation, asset loaders); each area crate holds its runtime half (ECS systems,
+`engine-project-core`, `engine-project-ui` and `engine-project-net` exist; the other area
+crates are still modules of `engine-project`. The core holds the document half of every area
+(authored component types, descriptors, validation, asset loaders); each area crate holds its runtime half (ECS systems,
 services, extraction). `engine-project` stays the top crate and re-exports
 every moved module at its old path, so `engine_project::<module>::<item>` and
 `engine::project` paths do not change. A module split between the core and an area

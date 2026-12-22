@@ -37,10 +37,9 @@ world: world sequencer
 logic: ai gameplay scripting
 top: runtime document acoustics audio video xr ml host_service
 '
-extracted='core ui'
+extracted='core ui net'
 # Layers each area still in engine-project may import besides itself.
 allowed='
-net: core
 sim: core net
 world: core net sim
 logic: core sim

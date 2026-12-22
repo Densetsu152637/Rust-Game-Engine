@@ -14,13 +14,9 @@ text-scripting = ["engine-project-core/text-scripting", "engine-script/text"]
 
 [dependencies]
 engine-project-core = { path = "../engine-project-core", default-features = false }
+engine-project-net = { path = "../engine-project-net" }
 engine-project-ui = { path = "../engine-project-ui" }
 engine-assets = { path = "../engine-assets" }
-engine-network = { path = "../engine-network" }
-engine-net-predict = { path = "../engine-net-predict" }
-engine-net-quic = { path = "../engine-net-quic" }
-engine-net-replication = { path = "../engine-net-replication" }
-engine-net-voice = { path = "../engine-net-voice" }
 engine-core = { path = "../engine-core" }
 engine-cpu = { path = "../engine-cpu" }
 engine-destruction = { path = "../engine-destruction" }
@@ -54,6 +50,8 @@ tempfile = "3"
 glam.workspace = true
 
 [dev-dependencies]
+engine-network = { path = "../engine-network" }
+engine-net-quic = { path = "../engine-net-quic" }
 engine-locale = { path = "../engine-locale" }
 image = { version = "0.25", default-features = false, features = ["png"] }
 fs2 = "0.4"
