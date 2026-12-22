@@ -187,10 +187,10 @@ The table holds only measured values, from the lines of the test output that sta
 
 | Scene | Mean error | Pixels within 10% | Adapter | Date |
 | --- | --- | --- | --- | --- |
-| Emitter room | not measured yet | not measured yet | | |
-| Sky room | not measured yet | not measured yet | | |
-| Neighbours, bright panel | not measured yet | not measured yet | | |
-| Neighbours, dark panel | not measured yet | not measured yet | | |
+| Emitter room | 1.68% | 99.97% | NVIDIA GeForce RTX 5080 (Vulkan) | 2026-12-23 |
+| Sky room | 2.25% | 99.91% | NVIDIA GeForce RTX 5080 (Vulkan) | 2026-12-23 |
+| Neighbours, bright panel | 1.66% | 100.00% | NVIDIA GeForce RTX 5080 (Vulkan) | 2026-12-23 |
+| Neighbours, dark panel | 1.66% | 100.00% | NVIDIA GeForce RTX 5080 (Vulkan) | 2026-12-23 |
 
 The path tracer has no point, spot, area or directional lights. The tests in
 `crates/engine-lightmap/tests/`, which need no graphics card, cover their bounced light.
@@ -220,7 +220,9 @@ light of the static suns, reddened by the air as in the game. Nothing needs to b
   are still reddened.
 
 `crates/engine-tooling/tests/gpu_lightmap_atmosphere.rs` draws an open floor and two walls with the live sky and
-with their maps, and allows a difference of 6%. It needs a graphics card and has not been run yet:
+with their maps, and allows a difference of 6%. It needs a graphics card. On an NVIDIA GeForce RTX 5080 (Vulkan,
+2026-12-23) the maps differed by at most 1.3% on the floor, 3.9% on the wall toward the sun and 3.1% on the wall away
+from it:
 
 ```text
 cargo test -p engine-tooling --test gpu_lightmap_atmosphere -- --ignored --test-threads=1 --nocapture
