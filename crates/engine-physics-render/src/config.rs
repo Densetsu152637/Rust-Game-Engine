@@ -1,21 +1,29 @@
 //! Configuration of the physics render features: per-feature enable flags, caps and styling.
 
-use anyhow::{Result, ensure};
+use crate::error::{Result, ensure};
 use bevy_ecs::prelude::Resource;
 
 /// Hard upper bounds; a config above them is rejected.
 pub const MAX_DEBUG_SEGMENTS: usize = 1 << 20;
+/// Upper bound of [`PhysicsRenderConfig::max_surface_vertices`].
 pub const MAX_SURFACE_VERTICES: usize = 1 << 21;
+/// Upper bound of [`PhysicsRenderConfig::max_fluid_particles`].
 pub const MAX_FLUID_PARTICLES: usize = 1 << 21;
+/// Upper bound of [`PhysicsRenderConfig::max_fragments`].
 pub const MAX_FRAGMENTS: usize = 4096;
 
 /// Which features are enabled in views without a per-camera override.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PhysicsRenderToggles {
+    /// `physics.debug_lines`.
     pub debug_lines: bool,
+    /// `physics.cloth`.
     pub cloth: bool,
+    /// `physics.soft_body`.
     pub soft_bodies: bool,
+    /// `physics.fluid`.
     pub fluid: bool,
+    /// `physics.fragments`.
     pub fragments: bool,
 }
 impl Default for PhysicsRenderToggles {
@@ -31,6 +39,7 @@ impl Default for PhysicsRenderToggles {
 }
 
 /// How cloth, soft-body and fragment surfaces are shaded.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SurfaceShading {
     /// The engine light list, shadows and ambient (`engine::lighting`) through the view bind
@@ -42,6 +51,7 @@ pub enum SurfaceShading {
 }
 
 /// What colours a fluid particle.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FluidColorMode {
     /// `density / rest_density` from 0.5 (low colour) to 1.5 (high colour).
@@ -56,6 +66,7 @@ pub enum FluidColorMode {
 /// Particle styling.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FluidStyle {
+    /// Which quantity drives the colour ramp.
     pub mode: FluidColorMode,
     /// Colour at the low end of the ramp (linear RGBA).
     pub low: [f32; 4],
@@ -65,6 +76,7 @@ pub struct FluidStyle {
     pub max_speed: f32,
     /// 0..=1: how far surface particles move toward `surface_color`.
     pub surface_emphasis: f32,
+    /// Colour surface particles move toward (linear RGBA).
     pub surface_color: [f32; 4],
     /// Impostor radius as a multiple of `FluidRender::particle_radius`.
     pub radius_scale: f32,
@@ -88,6 +100,7 @@ impl Default for FluidStyle {
 /// [`crate::register_physics_features_with`].
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct PhysicsRenderConfig {
+    /// Which features are enabled by default.
     pub enabled: PhysicsRenderToggles,
     /// Test debug lines against scene depth (otherwise they draw over everything).
     pub debug_depth_test: bool,
@@ -101,15 +114,19 @@ pub struct PhysicsRenderConfig {
     pub max_fluid_particles: usize,
     /// Cap on destruction fragments drawn.
     pub max_fragments: usize,
+    /// How surfaces are shaded.
     pub shading: SurfaceShading,
     /// Perceptual roughness of lit surfaces (0..=1).
     pub roughness: f32,
+    /// Vertex colour of cloth (linear RGBA).
     pub cloth_color: [f32; 4],
+    /// Vertex colour of soft bodies (linear RGBA).
     pub soft_body_color: [f32; 4],
     /// Outer fragment faces.
     pub fragment_color: [f32; 4],
     /// Fracture (interior) faces.
     pub fragment_interior_color: [f32; 4],
+    /// Particle styling.
     pub fluid: FluidStyle,
 }
 impl Default for PhysicsRenderConfig {
@@ -139,30 +156,41 @@ fn color_ok(color: &[f32; 4]) -> bool {
 }
 impl PhysicsRenderConfig {
     /// Rejects non-finite or out-of-range values and zero or oversized caps.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidConfig`](crate::Error::InvalidConfig) naming the first rejected
+    /// field.
     pub fn validate(&self) -> Result<()> {
         ensure!(
             (1..=MAX_DEBUG_SEGMENTS).contains(&self.max_debug_segments),
-            "max_debug_segments must be 1..={MAX_DEBUG_SEGMENTS}"
+            "max_debug_segments",
+            "1..={MAX_DEBUG_SEGMENTS}"
         );
         ensure!(
             (3..=MAX_SURFACE_VERTICES).contains(&self.max_surface_vertices),
-            "max_surface_vertices must be 3..={MAX_SURFACE_VERTICES}"
+            "max_surface_vertices",
+            "3..={MAX_SURFACE_VERTICES}"
         );
         ensure!(
             (1..=MAX_FLUID_PARTICLES).contains(&self.max_fluid_particles),
-            "max_fluid_particles must be 1..={MAX_FLUID_PARTICLES}"
+            "max_fluid_particles",
+            "1..={MAX_FLUID_PARTICLES}"
         );
         ensure!(
             (1..=MAX_FRAGMENTS).contains(&self.max_fragments),
-            "max_fragments must be 1..={MAX_FRAGMENTS}"
+            "max_fragments",
+            "1..={MAX_FRAGMENTS}"
         );
         ensure!(
             self.debug_line_width.is_finite() && (0.25..=32.0).contains(&self.debug_line_width),
-            "debug_line_width must be 0.25..=32 pixels"
+            "debug_line_width",
+            "0.25..=32 pixels"
         );
         ensure!(
             self.roughness.is_finite() && (0.0..=1.0).contains(&self.roughness),
-            "roughness must be 0..=1"
+            "roughness",
+            "0..=1"
         );
         for (name, color) in [
             ("cloth_color", &self.cloth_color),
@@ -173,20 +201,23 @@ impl PhysicsRenderConfig {
             ("fluid.high", &self.fluid.high),
             ("fluid.surface_color", &self.fluid.surface_color),
         ] {
-            ensure!(color_ok(color), "{name} must be finite RGBA in 0..=64");
+            ensure!(color_ok(color), name, "finite RGBA in 0..=64");
         }
         ensure!(
             self.fluid.max_speed.is_finite() && self.fluid.max_speed > 0.0,
-            "fluid.max_speed must be positive"
+            "fluid.max_speed",
+            "positive"
         );
         ensure!(
             self.fluid.surface_emphasis.is_finite()
                 && (0.0..=1.0).contains(&self.fluid.surface_emphasis),
-            "fluid.surface_emphasis must be 0..=1"
+            "fluid.surface_emphasis",
+            "0..=1"
         );
         ensure!(
             self.fluid.radius_scale.is_finite() && (0.05..=8.0).contains(&self.fluid.radius_scale),
-            "fluid.radius_scale must be 0.05..=8"
+            "fluid.radius_scale",
+            "0.05..=8"
         );
         Ok(())
     }

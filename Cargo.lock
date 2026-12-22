@@ -1954,7 +1954,6 @@ dependencies = [
 name = "engine-physics-render"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bevy_ecs",
  "bytemuck",
  "engine-core",
@@ -1964,6 +1963,7 @@ dependencies = [
  "glam 0.34.1",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "wgpu",
 ]
 
@@ -2208,7 +2208,6 @@ dependencies = [
 name = "engine-ui-render"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bytemuck",
  "engine-core",
  "engine-desktop",
@@ -2222,6 +2221,7 @@ dependencies = [
  "naga",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "wgpu",
 ]
 

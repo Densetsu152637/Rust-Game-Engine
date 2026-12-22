@@ -8,23 +8,31 @@ use crate::gpu::{depth_state, shader_module, view_layout};
 use crate::status::{FeatureActivity, FeatureStatus, PhysicsRenderStatusHandle, ShadingReport};
 use engine_render_pipeline::{
     DrawStats, ENGINE_VERTEX_LAYOUT, EngineVertex, FeatureContext, FeatureDescriptor, FeatureSetup,
-    HDR_FORMAT, PipelineFeature, Stage, names,
+    GpuContext, HDR_FORMAT, PipelineFeature, Stage, names,
 };
 use glam::Vec3;
 
+/// Name of the cloth feature.
 pub const CLOTH: &str = "physics.cloth";
+/// Name of the soft-body feature.
 pub const SOFT_BODY: &str = "physics.soft_body";
+/// Name of the destruction-fragment feature.
 pub const FRAGMENTS: &str = "physics.fragments";
 const SHADER: &str = include_str!("wgsl/surface.wgsl");
 
 /// Which surfaces a [`SurfaceFeature`] draws.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SurfaceKind {
+    /// Cloth sheets.
     Cloth,
+    /// Soft bodies.
     SoftBody,
+    /// Destruction fragments.
     Fragments,
 }
 impl SurfaceKind {
+    /// The feature name of this kind.
     pub const fn feature_name(self) -> &'static str {
         match self {
             Self::Cloth => CLOTH,
@@ -37,6 +45,7 @@ impl SurfaceKind {
 /// Vertices and optional indices built for one upload.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SurfaceBatch {
+    /// World-space vertices.
     pub vertices: Vec<EngineVertex>,
     /// Empty for non-indexed (fragment) batches.
     pub indices: Vec<u32>,
@@ -50,9 +59,13 @@ pub struct SurfaceBatch {
 
 /// One indexed object: positions, normals, triangles and the colour of its vertices.
 pub struct IndexedObject<'a> {
+    /// Vertex positions in world space.
     pub positions: &'a [Vec3],
+    /// Vertex normals, one per position.
     pub normals: &'a [Vec3],
+    /// Triangles as indices into `positions`.
     pub triangles: &'a [[u32; 3]],
+    /// Colour of every vertex (linear RGBA).
     pub color: [f32; 4],
 }
 
@@ -160,6 +173,7 @@ pub fn build_fragments(
     batch
 }
 
+/// The render feature of one [`SurfaceKind`].
 pub struct SurfaceFeature {
     kind: SurfaceKind,
     config: PhysicsRenderConfig,
@@ -174,6 +188,8 @@ pub struct SurfaceFeature {
 }
 
 impl SurfaceFeature {
+    /// A feature drawing `kind` with `config` and reporting to `status`.
+    #[must_use]
     pub fn new(
         kind: SurfaceKind,
         config: PhysicsRenderConfig,
@@ -209,6 +225,47 @@ impl SurfaceFeature {
             SurfaceKind::SoftBody => self.config.enabled.soft_bodies,
             SurfaceKind::Fragments => self.config.enabled.fragments,
         }
+    }
+
+    /// Rebuilds and writes this surface's buffers and records what was dropped.
+    fn upload(&mut self, gpu: &GpuContext, extract: &PhysicsRenderExtract) {
+        let batch = self.build(extract);
+        self.vertices.write(
+            &gpu.device,
+            &gpu.queue,
+            bytemuck::cast_slice(&batch.vertices),
+        );
+        self.indices.write(
+            &gpu.device,
+            &gpu.queue,
+            bytemuck::cast_slice(&batch.indices),
+        );
+        self.vertex_count = batch.vertices.len() as u32;
+        self.index_count = batch.indices.len() as u32;
+        let mut reasons = Vec::new();
+        if batch.dropped_for_cap > 0 {
+            reasons.push(format!(
+                "{} objects dropped: over the {} vertex cap",
+                batch.dropped_for_cap, self.config.max_surface_vertices
+            ));
+        }
+        if batch.invalid > 0 {
+            reasons.push(format!(
+                "{} objects skipped: inconsistent mesh data",
+                batch.invalid
+            ));
+        }
+        if self.kind == SurfaceKind::Fragments && extract.fragments_truncated {
+            reasons.push(format!(
+                "fragments capped at {} by the extraction",
+                self.config.max_fragments
+            ));
+        }
+        self.last = FeatureStatus {
+            truncated: !reasons.is_empty(),
+            reason: (!reasons.is_empty()).then(|| reasons.join("; ")),
+            ..Default::default()
+        };
     }
 
     fn build(&self, extract: &PhysicsRenderExtract) -> SurfaceBatch {
@@ -324,40 +381,8 @@ impl PipelineFeature for SurfaceFeature {
                     SurfaceKind::Fragments => extract.revisions.fragments,
                 };
                 if self.uploaded != Some(revision) {
-                    let batch = self.build(extract);
-                    let device = &ctx.gpu.device;
-                    let queue = &ctx.gpu.queue;
-                    self.vertices
-                        .write(device, queue, bytemuck::cast_slice(&batch.vertices));
-                    self.indices
-                        .write(device, queue, bytemuck::cast_slice(&batch.indices));
-                    self.vertex_count = batch.vertices.len() as u32;
-                    self.index_count = batch.indices.len() as u32;
+                    self.upload(ctx.gpu, extract);
                     self.uploaded = Some(revision);
-                    let mut reasons = Vec::new();
-                    if batch.dropped_for_cap > 0 {
-                        reasons.push(format!(
-                            "{} objects dropped: over the {} vertex cap",
-                            batch.dropped_for_cap, self.config.max_surface_vertices
-                        ));
-                    }
-                    if batch.invalid > 0 {
-                        reasons.push(format!(
-                            "{} objects skipped: inconsistent mesh data",
-                            batch.invalid
-                        ));
-                    }
-                    if self.kind == SurfaceKind::Fragments && extract.fragments_truncated {
-                        reasons.push(format!(
-                            "fragments capped at {} by the extraction",
-                            self.config.max_fragments
-                        ));
-                    }
-                    self.last = FeatureStatus {
-                        truncated: !reasons.is_empty(),
-                        reason: (!reasons.is_empty()).then(|| reasons.join("; ")),
-                        ..Default::default()
-                    };
                 }
                 status.truncated = self.last.truncated;
                 status.reason = self.last.reason.clone();

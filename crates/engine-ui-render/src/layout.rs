@@ -10,9 +10,13 @@ use glam::{Mat4, Vec3};
 /// (`engine-desktop` `CameraView`), so overlay text lines up with sprites/UI.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct UiFit {
+    /// Left edge in target pixels.
     pub x: u32,
+    /// Top edge in target pixels.
     pub y: u32,
+    /// Width in target pixels.
     pub width: u32,
+    /// Height in target pixels.
     pub height: u32,
     /// Physical pixels per logical pixel.
     pub scale: f64,
@@ -20,6 +24,7 @@ pub struct UiFit {
 
 impl UiFit {
     /// `None` for a zero logical or target size.
+    #[must_use]
     pub fn new(ui_size: [u32; 2], target: [u32; 2]) -> Option<Self> {
         let [lw, lh] = ui_size;
         let [width, height] = target;
@@ -82,14 +87,19 @@ pub fn ui_clip_from_pixels(ui_size: [u32; 2]) -> [[f32; 4]; 4] {
 /// The camera axes billboards align with, from a view's `world_from_view`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CameraBasis {
+    /// Camera position in world space.
     pub position: Vec3,
+    /// Unit camera right axis.
     pub right: Vec3,
+    /// Unit camera up axis.
     pub up: Vec3,
     /// Pointing from the scene toward the camera (the view looks down -Z).
     pub back: Vec3,
 }
 
 impl CameraBasis {
+    /// The basis of `view`.
+    #[must_use]
     pub fn of(view: &ViewData) -> Self {
         let m = view.world_from_view;
         Self {
