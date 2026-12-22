@@ -1140,7 +1140,8 @@ fn paths_and_payloads_from_the_project_are_checked() {
     outside.request.scene = Some("none.json".into());
     assert_eq!(outside.code(), "project.asset.missing");
 
-    let cases: [(&str, fn(&mut Value), &str); 6] = [
+    type Edit = fn(&mut Value);
+    let cases: [(&str, Edit, &str); 6] = [
         (
             "face outside",
             |d| d["environments"][0]["mips"][0][3] = json!("../face"),

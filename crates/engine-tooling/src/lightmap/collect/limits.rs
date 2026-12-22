@@ -439,7 +439,8 @@ mod tests {
     }
     fn environment(edge: u32) -> serde_json::Value {
         let mips = vec![["face"; 6]; edge.ilog2() as usize + 1];
-        serde_json::json!({"edge": edge, "diffuse": [[0.0; 3]; 9], "mips": mips})
+        let diffuse = [[0.0; 3]; 9];
+        serde_json::json!({"edge": edge, "diffuse": diffuse, "mips": mips})
     }
     fn set(json: serde_json::Value) -> IndirectSet {
         let descriptor = descriptor(json);
