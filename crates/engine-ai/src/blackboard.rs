@@ -27,7 +27,7 @@ pub enum BbValue {
     Int(i64),
     /// A floating point number.
     Float(f64),
-    /// A string of at most [`MAX_STRING`] bytes.
+    /// A string; values parsed from JSON are at most [`MAX_STRING`] bytes.
     String(String),
     /// A 3D vector.
     Vec3([f32; 3]),

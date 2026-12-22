@@ -382,64 +382,9 @@ fn check_bounds(what: &str, min: Option<f32>, max: Option<f32>) -> Result<(), St
     Ok(())
 }
 
-impl Test {
-    /// Whether the test needs the navmesh.
-    pub fn needs_navmesh(&self) -> bool {
-        matches!(self, Self::PathLength { .. } | Self::Reachable { .. })
-    }
-    fn refs(&self) -> Vec<&Ref> {
+impl Generator {
+    fn validate(&self) -> Result<(), String> {
         match self {
-            Self::Distance { to, .. } => vec![to],
-            Self::Dot {
-                from, direction, ..
-            } => match direction {
-                Facing::Toward(r) => vec![from, r],
-                Facing::Forward(_) => vec![from],
-            },
-            Self::PathLength { from, .. }
-            | Self::Reachable { from, .. }
-            | Self::LineOfSight { from, .. } => vec![from],
-            Self::Blackboard { .. } => vec![],
-        }
-    }
-}
-
-impl QueryTemplate {
-    /// Whether the template reads a `target` position.
-    pub fn needs_target(&self) -> bool {
-        let generator = match &self.generator {
-            Generator::Circle { center, .. } | Generator::Grid { center, .. } => {
-                center.needs_target()
-            }
-            _ => false,
-        };
-        generator
-            || self
-                .tests
-                .iter()
-                .any(|t| t.refs().iter().any(|r| r.needs_target()))
-    }
-
-    /// Whether projection or a test needs a navmesh.
-    pub fn needs_navmesh(&self) -> bool {
-        self.project_to_navmesh || self.tests.iter().any(Test::needs_navmesh)
-    }
-
-    /// Checks names and bounds.
-    ///
-    /// # Errors
-    /// The first violated rule, with a message naming the field.
-    pub fn validate(&self) -> Result<(), String> {
-        let name = &self.name;
-        if name.is_empty()
-            || name.len() > 64
-            || !name
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
-        {
-            return Err("query names are 1-64 characters of letters, digits, '_', '-', '.'".into());
-        }
-        match &self.generator {
             Generator::Circle {
                 center,
                 radius,
@@ -478,90 +423,157 @@ impl QueryTemplate {
                 if *max == 0 || *max as usize > MAX_ITEMS {
                     return Err(format!("generator.max must be 1 to {MAX_ITEMS}"));
                 }
-                if let Generator::SmartObjects { tags, .. } = &self.generator
+                if let Generator::SmartObjects { tags, .. } = self
                     && (tags.len() > 8 || tags.iter().any(|t| t.is_empty() || t.len() > 64))
                 {
                     return Err("generator.tags: at most 8 tags of 1-64 characters".into());
                 }
             }
         }
+        Ok(())
+    }
+}
+
+impl Test {
+    /// Whether the test needs the navmesh.
+    pub fn needs_navmesh(&self) -> bool {
+        matches!(self, Self::PathLength { .. } | Self::Reachable { .. })
+    }
+    fn refs(&self) -> Vec<&Ref> {
+        match self {
+            Self::Distance { to, .. } => vec![to],
+            Self::Dot {
+                from, direction, ..
+            } => match direction {
+                Facing::Toward(r) => vec![from, r],
+                Facing::Forward(_) => vec![from],
+            },
+            Self::PathLength { from, .. }
+            | Self::Reachable { from, .. }
+            | Self::LineOfSight { from, .. } => vec![from],
+            Self::Blackboard { .. } => vec![],
+        }
+    }
+    /// Checks the references and bounds; `index` names the test in messages.
+    fn validate(&self, index: usize) -> Result<(), String> {
+        let what = format!("tests[{index}]");
+        for reference in self.refs() {
+            check_ref(&what, reference)?;
+        }
+        let (min, max, score, weight) = match self {
+            Test::Distance {
+                min,
+                max,
+                score,
+                weight,
+                ..
+            }
+            | Test::PathLength {
+                min,
+                max,
+                score,
+                weight,
+                ..
+            } => {
+                if min.is_none() && max.is_none() && score.is_none() {
+                    return Err(format!("{what}: set min, max or score, or it does nothing"));
+                }
+                (*min, *max, *score, *weight)
+            }
+            Test::Dot {
+                min,
+                max,
+                score,
+                weight,
+                ..
+            } => {
+                if min.is_none() && max.is_none() && score.is_none() {
+                    return Err(format!("{what}: set min, max or score, or it does nothing"));
+                }
+                for bound in [min, max].into_iter().flatten() {
+                    finite(&format!("{what} bound"), *bound, -1.0, 1.0)?;
+                }
+                (*min, *max, *score, *weight)
+            }
+            Test::LineOfSight {
+                from_height,
+                to_height,
+                ..
+            } => {
+                finite(
+                    &format!("{what}.from_height"),
+                    *from_height,
+                    -1000.0,
+                    1000.0,
+                )?;
+                finite(&format!("{what}.to_height"), *to_height, -1000.0, 1000.0)?;
+                return Ok(());
+            }
+            Test::Reachable { .. } => return Ok(()),
+            Test::Blackboard {
+                key,
+                operator,
+                value,
+            } => {
+                if key.is_empty() || key.len() > 64 {
+                    return Err(format!("{what}: key names are 1-64 characters"));
+                }
+                let compares = !matches!(operator, Compare::IsSet | Compare::IsNotSet);
+                if compares && value.is_none() {
+                    return Err(format!("{what}: this operator compares against a value"));
+                }
+                return Ok(());
+            }
+        };
+        check_bounds(&what, min, max)?;
+        if score.is_some() {
+            finite(&format!("{what}.weight"), weight, 0.0, 1000.0)?;
+        }
+        Ok(())
+    }
+}
+
+impl QueryTemplate {
+    /// Whether the template reads a `target` position.
+    pub fn needs_target(&self) -> bool {
+        let generator = match &self.generator {
+            Generator::Circle { center, .. } | Generator::Grid { center, .. } => {
+                center.needs_target()
+            }
+            _ => false,
+        };
+        generator
+            || self
+                .tests
+                .iter()
+                .any(|t| t.refs().iter().any(|r| r.needs_target()))
+    }
+
+    /// Whether projection or a test needs a navmesh.
+    pub fn needs_navmesh(&self) -> bool {
+        self.project_to_navmesh || self.tests.iter().any(Test::needs_navmesh)
+    }
+
+    /// Checks names and bounds.
+    ///
+    /// # Errors
+    /// The first violated rule, with a message naming the field.
+    pub fn validate(&self) -> Result<(), String> {
+        let name = &self.name;
+        if name.is_empty()
+            || name.len() > 64
+            || !name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        {
+            return Err("query names are 1-64 characters of letters, digits, '_', '-', '.'".into());
+        }
+        self.generator.validate()?;
         if self.tests.len() > MAX_TESTS {
             return Err(format!("more than {MAX_TESTS} tests"));
         }
         for (index, test) in self.tests.iter().enumerate() {
-            let what = format!("tests[{index}]");
-            for reference in test.refs() {
-                check_ref(&what, reference)?;
-            }
-            let (min, max, score, weight) = match test {
-                Test::Distance {
-                    min,
-                    max,
-                    score,
-                    weight,
-                    ..
-                }
-                | Test::PathLength {
-                    min,
-                    max,
-                    score,
-                    weight,
-                    ..
-                } => {
-                    if min.is_none() && max.is_none() && score.is_none() {
-                        return Err(format!("{what}: set min, max or score, or it does nothing"));
-                    }
-                    (*min, *max, *score, *weight)
-                }
-                Test::Dot {
-                    min,
-                    max,
-                    score,
-                    weight,
-                    ..
-                } => {
-                    if min.is_none() && max.is_none() && score.is_none() {
-                        return Err(format!("{what}: set min, max or score, or it does nothing"));
-                    }
-                    for bound in [min, max].into_iter().flatten() {
-                        finite(&format!("{what} bound"), *bound, -1.0, 1.0)?;
-                    }
-                    (*min, *max, *score, *weight)
-                }
-                Test::LineOfSight {
-                    from_height,
-                    to_height,
-                    ..
-                } => {
-                    finite(
-                        &format!("{what}.from_height"),
-                        *from_height,
-                        -1000.0,
-                        1000.0,
-                    )?;
-                    finite(&format!("{what}.to_height"), *to_height, -1000.0, 1000.0)?;
-                    continue;
-                }
-                Test::Reachable { .. } => continue,
-                Test::Blackboard {
-                    key,
-                    operator,
-                    value,
-                } => {
-                    if key.is_empty() || key.len() > 64 {
-                        return Err(format!("{what}: key names are 1-64 characters"));
-                    }
-                    let compares = !matches!(operator, Compare::IsSet | Compare::IsNotSet);
-                    if compares && value.is_none() {
-                        return Err(format!("{what}: this operator compares against a value"));
-                    }
-                    continue;
-                }
-            };
-            check_bounds(&what, min, max)?;
-            if score.is_some() {
-                finite(&format!("{what}.weight"), weight, 0.0, 1000.0)?;
-            }
+            test.validate(index)?;
         }
         if self.select.top_n == 0 || self.select.top_n > MAX_RESULTS {
             return Err(format!("select.top_n must be 1 to {MAX_RESULTS}"));

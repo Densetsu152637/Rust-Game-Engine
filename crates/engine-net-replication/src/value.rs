@@ -301,8 +301,8 @@ impl ValueSpec {
     ///
     /// # Errors
     ///
-    /// Returns [`ReplicationError::Invalid`] when the value does not match the slot, is not finite
-    /// or is out of range.
+    /// Returns [`ReplicationError::Invalid`] when the value does not match the slot, a float is not
+    /// finite, or a string or byte string exceeds its `max_len`.
     pub fn encode(&self, value: &Value, out: &mut Vec<u8>) -> Result<()> {
         let mismatch = || ReplicationError::Invalid("value type does not match its slot");
         match (self.kind, value) {

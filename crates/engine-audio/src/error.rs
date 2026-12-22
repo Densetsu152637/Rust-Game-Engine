@@ -129,6 +129,7 @@ impl AudioError {
             | "audio.stream.generation" => Self::Limit { code, message },
             "audio.device.unavailable" | "audio.device.failed" => Self::Device { code, message },
             "audio.decode.changed"
+            | "audio.decode.invalid"
             | "audio.decode.format"
             | "audio.decode.truncated"
             | "audio.decode.pcm"
@@ -188,9 +189,11 @@ impl AudioError {
 mod tests {
     use super::*;
 
+    type IsFamily = fn(&AudioError) -> bool;
+
     #[test]
     fn code_selects_the_family_and_survives_display() {
-        let cases: [(&str, fn(&AudioError) -> bool); 11] = [
+        let cases: [(&str, IsFamily); 12] = [
             ("audio.play.invalid", |e| {
                 matches!(e, AudioError::Invalid { .. })
             }),
@@ -205,6 +208,9 @@ mod tests {
                 matches!(e, AudioError::Device { .. })
             }),
             ("video.decode", |e| matches!(e, AudioError::Decode { .. })),
+            ("audio.decode.invalid", |e| {
+                matches!(e, AudioError::Decode { .. })
+            }),
             ("audio.decode.cancelled", |e| {
                 matches!(e, AudioError::Cancelled { .. })
             }),

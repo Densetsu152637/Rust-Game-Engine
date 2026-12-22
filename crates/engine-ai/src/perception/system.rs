@@ -14,7 +14,8 @@
 //!
 //! Nothing here reads a clock or an RNG: equal inputs give equal outputs.
 use super::config::{
-    ANONYMOUS, Affiliation, AffiliationFilter, Id, Sense, SensorConfig, SightConfig, TeamTable,
+    ANONYMOUS, Affiliation, AffiliationFilter, DamageConfig, HearingConfig, Id, Sense,
+    SensorConfig, SightConfig, TeamTable,
 };
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -229,6 +230,9 @@ struct Memory {
     los: BTreeMap<Id, bool>,
 }
 
+/// What one perceiver sensed this update.
+type Observations = BTreeMap<(Id, Sense), Observation>;
+
 #[derive(Clone, Copy, Debug)]
 struct Observation {
     position: [f32; 3],
@@ -267,6 +271,83 @@ fn within(sight_limit: f32, angle_limit: f32, to_target: [f32; 3], forward: [f32
     }
     let cos = (dot(to_target, forward) / (distance * forward_length)).clamp(-1.0, 1.0);
     cos.acos().to_degrees() <= angle_limit + 1e-3
+}
+
+/// Adds the loudest noise heard per source to `seen`.
+fn hear(
+    teams: &TeamTable,
+    hearing: &HearingConfig,
+    perceiver: &PerceiverInput,
+    noises: &[Noise],
+    host: &mut dyn PerceptionHost,
+    seen: &mut Observations,
+) {
+    for noise in noises {
+        if noise.source == Some(perceiver.id) {
+            continue;
+        }
+        let affiliation = teams.affiliation(perceiver.config.team, noise.team);
+        if !hearing.affiliations.contains(affiliation) {
+            continue;
+        }
+        let distance = length(sub(noise.position, perceiver.position));
+        let reach = noise.range.min(hearing.range);
+        if reach.is_nan() || reach <= 0.0 || distance > reach {
+            continue;
+        }
+        let attenuation = host
+            .hearing_attenuation(
+                perceiver.id,
+                perceiver.position,
+                noise.source,
+                noise.position,
+            )
+            .clamp(0.0, 1.0);
+        let strength = (noise.loudness * attenuation * (1.0 - distance / reach)).clamp(0.0, 1.0);
+        if strength < hearing.threshold || strength <= 0.0 {
+            continue;
+        }
+        let subject = noise.source.unwrap_or(ANONYMOUS);
+        let entry = seen
+            .entry((subject, Sense::Hearing))
+            .or_insert(Observation {
+                position: noise.position,
+                strength: 0.0,
+                affiliation,
+            });
+        if strength > entry.strength {
+            *entry = Observation {
+                position: noise.position,
+                strength,
+                affiliation,
+            };
+        }
+    }
+}
+
+/// Adds the last hit per instigator to `seen`.
+fn feel_damage(
+    teams: &TeamTable,
+    damage: &DamageConfig,
+    perceiver: &PerceiverInput,
+    damages: &[Damage],
+    seen: &mut Observations,
+) {
+    for hit in damages.iter().filter(|d| d.victim == perceiver.id) {
+        let affiliation = teams.affiliation(perceiver.config.team, hit.team);
+        if !damage.affiliations.contains(affiliation) {
+            continue;
+        }
+        let subject = hit.instigator.unwrap_or(ANONYMOUS);
+        seen.insert(
+            (subject, Sense::Damage),
+            Observation {
+                position: hit.position,
+                strength: 1.0,
+                affiliation,
+            },
+        );
+    }
 }
 
 impl Perception {
@@ -350,10 +431,10 @@ impl Perception {
         self.memories.retain(|id, _| live.contains(id));
 
         let rays = self.schedule_rays(&perceivers, &targets, input.max_rays, &mut report);
-        let mut observations: BTreeMap<Id, BTreeMap<(Id, Sense), Observation>> = BTreeMap::new();
+        let mut observations: BTreeMap<Id, Observations> = BTreeMap::new();
         for perceiver in &perceivers {
             let memory = self.memories.entry(perceiver.id).or_default();
-            let mut seen = BTreeMap::new();
+            let mut seen = Observations::new();
             if let Some(sight) = &perceiver.config.sight {
                 for target in &targets {
                     if target.id == perceiver.id {
@@ -388,65 +469,17 @@ impl Perception {
                 memory.los.retain(|id, _| ids.contains(id));
             }
             if let Some(hearing) = &perceiver.config.hearing {
-                for noise in &input.noises {
-                    if noise.source == Some(perceiver.id) {
-                        continue;
-                    }
-                    let affiliation = self.teams.affiliation(perceiver.config.team, noise.team);
-                    if !hearing.affiliations.contains(affiliation) {
-                        continue;
-                    }
-                    let distance = length(sub(noise.position, perceiver.position));
-                    let reach = noise.range.min(hearing.range);
-                    if reach.is_nan() || reach <= 0.0 || distance > reach {
-                        continue;
-                    }
-                    let attenuation = host
-                        .hearing_attenuation(
-                            perceiver.id,
-                            perceiver.position,
-                            noise.source,
-                            noise.position,
-                        )
-                        .clamp(0.0, 1.0);
-                    let strength =
-                        (noise.loudness * attenuation * (1.0 - distance / reach)).clamp(0.0, 1.0);
-                    if strength < hearing.threshold || strength <= 0.0 {
-                        continue;
-                    }
-                    let subject = noise.source.unwrap_or(ANONYMOUS);
-                    let entry = seen
-                        .entry((subject, Sense::Hearing))
-                        .or_insert(Observation {
-                            position: noise.position,
-                            strength: 0.0,
-                            affiliation,
-                        });
-                    if strength > entry.strength {
-                        *entry = Observation {
-                            position: noise.position,
-                            strength,
-                            affiliation,
-                        };
-                    }
-                }
+                hear(
+                    &self.teams,
+                    hearing,
+                    perceiver,
+                    &input.noises,
+                    host,
+                    &mut seen,
+                );
             }
             if let Some(damage) = &perceiver.config.damage {
-                for hit in input.damages.iter().filter(|d| d.victim == perceiver.id) {
-                    let affiliation = self.teams.affiliation(perceiver.config.team, hit.team);
-                    if !damage.affiliations.contains(affiliation) {
-                        continue;
-                    }
-                    let subject = hit.instigator.unwrap_or(ANONYMOUS);
-                    seen.insert(
-                        (subject, Sense::Damage),
-                        Observation {
-                            position: hit.position,
-                            strength: 1.0,
-                            affiliation,
-                        },
-                    );
-                }
+                feel_damage(&self.teams, damage, perceiver, &input.damages, &mut seen);
             }
             observations.insert(perceiver.id, seen);
         }
@@ -556,7 +589,7 @@ fn candidate(
 fn merge(
     memory: &mut Memory,
     perceiver: &PerceiverInput,
-    seen: &BTreeMap<(Id, Sense), Observation>,
+    seen: &Observations,
     dt: f32,
     report: &mut UpdateReport,
 ) {

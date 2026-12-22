@@ -246,6 +246,21 @@ impl Capacity {
 }
 
 /// A fixed-slot container.
+///
+/// ```
+/// use engine_gameplay::inventory::{Capacity, Container, ItemDef, ItemTable};
+///
+/// let table = ItemTable::new(&[ItemDef {
+///     id: "coin".into(),
+///     stack: 10,
+///     ..ItemDef::default()
+/// }])?;
+/// let mut bag = Container::new(Capacity::default());
+/// bag.add(&table, "coin", 15)?;
+/// assert_eq!(bag.count("coin"), 15);
+/// assert_eq!(bag.slots().iter().flatten().count(), 2);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Container {
     capacity: Capacity,

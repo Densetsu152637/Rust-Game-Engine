@@ -355,8 +355,9 @@ impl CaptureSession {
     ///
     /// # Errors
     ///
-    /// [`BridgeError::Device`] after the callback failed or stopped, and encoding
-    /// failures.
+    /// Encoding failures. Returns no packets once capture is inactive, including after a
+    /// device failure; check [`is_active`](Self::is_active), and call [`stop`](Self::stop)
+    /// before restarting.
     pub fn pump(&mut self) -> Result<Vec<Vec<u8>>> {
         if !self.ingress.active.load(Ordering::Acquire) {
             return Ok(Vec::new());

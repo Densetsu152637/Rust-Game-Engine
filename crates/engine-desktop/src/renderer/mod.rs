@@ -37,7 +37,7 @@ pub use scene3d::{LIT_WGSL, camera_matrix};
 pub use sprite::{SpriteRenderer, TEXTURED_WGSL};
 pub use temporal::{halton, jitter_matrix, jitter_offset, jitter_phase_count, pixel_motion};
 
-use crate::error::{Context, Error, Result, bail, ensure};
+use crate::error::{Context, Error, Result, ensure};
 use crate::{GpuContext, HdrStatus, RenderTargetInfo, UpscalerDevice};
 use engine_core::bevy_ecs::world::World;
 use engine_project::lights::LightingStatus;
@@ -2000,7 +2000,7 @@ impl GpuRenderer {
 
     #[cfg(not(feature = "dlss"))]
     fn blit_generation(&mut self, _: Option<usize>, _: &wgpu::TextureView) -> Result<()> {
-        bail!("frame generation is not built")
+        crate::error::bail!("frame generation is not built")
     }
 
     #[cfg(not(feature = "dlss"))]

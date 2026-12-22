@@ -170,7 +170,8 @@ impl VideoPlayer {
     ///
     /// Rejects network paths, anything but a regular file, media that probing rejects or
     /// that exceeds the size and duration bounds, missing audio output, and failures to
-    /// start the tools or the audio stream.
+    /// start the tools or the audio stream. A missing or unreadable path is
+    /// [`VideoError::Io`].
     pub fn open(path: &Path, tools: DecoderTools, audio: Option<AudioControl>) -> Result<Self> {
         #[cfg(windows)]
         reject_network_path(path)?;
@@ -201,7 +202,7 @@ impl VideoPlayer {
         let (voice, writer) = if info.has_audio {
             let (voice, writer) = audio
                 .as_ref()
-                .ok_or_else(|| VideoError::InvalidRequest("Audio output required"))?
+                .ok_or(VideoError::InvalidRequest("Audio output required"))?
                 .play_stream(
                     StreamConfig {
                         sample_rate: 48000,
@@ -213,7 +214,7 @@ impl VideoPlayer {
             if offset > 0. {
                 audio
                     .as_ref()
-                    .ok_or_else(|| VideoError::InvalidRequest("Audio output required"))?
+                    .ok_or(VideoError::InvalidRequest("Audio output required"))?
                     .seek_stream(voice, (offset * 48000.).round() as u64)?;
             }
             if paused {

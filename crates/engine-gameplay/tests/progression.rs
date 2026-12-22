@@ -662,6 +662,7 @@ fn texts(output: &Output) -> Vec<String> {
         Output::Choices { options, .. } => options.iter().map(|o| o.text.clone()).collect(),
         Output::Line { text, .. } => vec![text.clone()],
         Output::Ended { reason } => vec![format!("ended:{reason}")],
+        other => panic!("unexpected output: {other:?}"),
     }
 }
 

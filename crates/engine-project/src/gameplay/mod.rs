@@ -580,6 +580,11 @@ fn publish(world: &mut World, service: &mut Gameplay) {
                 event,
                 payload,
             } => (actor, event, None, payload),
+            // An event kind this version does not publish.
+            _ => {
+                service.dropped_events += 1;
+                continue;
+            }
         };
         let Some(target) = actor_of(actor) else {
             continue;

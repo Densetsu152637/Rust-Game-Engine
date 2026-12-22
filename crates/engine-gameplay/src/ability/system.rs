@@ -46,7 +46,6 @@ pub struct EffectHandle(pub u64);
 
 /// Identifies an ability activation; ids grow in activation order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[must_use]
 pub struct InstanceId(pub u64);
 
 /// The two values of an attribute.
@@ -251,6 +250,7 @@ pub enum Outcome {
 /// Everything observable that happened, in order. Drain with
 /// [`AbilitySystem::drain_events`].
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum GameplayEvent {
     /// An ability instance started.
     AbilityActivated {
@@ -472,6 +472,23 @@ pub(crate) struct EndedNative {
 }
 
 /// The whole ability-system state of a game.
+///
+/// ```
+/// use engine_gameplay::ability::{AbilitySystem, ActorInit, Definitions};
+///
+/// let library = Definitions::from_json(
+///     br#"{"version":1,"attribute_sets":[{"name":"Vitals","attributes":[
+///         {"name":"Health","base":100,"min":0}]}]}"#,
+/// )?;
+/// let mut system = AbilitySystem::new(library);
+/// let init = ActorInit {
+///     sets: vec!["Vitals".into()],
+///     ..ActorInit::default()
+/// };
+/// system.add_actor(1, &init)?;
+/// assert_eq!(system.attribute(1, "Health").map(|v| v.current), Some(100.0));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug)]
 pub struct AbilitySystem {
     pub(crate) library: Arc<Library>,

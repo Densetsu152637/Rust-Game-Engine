@@ -130,20 +130,20 @@ pub enum SlotState {
     Free,
     /// Reserved by `user`; `remaining` seconds until the claim expires (`None`: never).
     Claimed {
-        /// The user holding or asking for the slot.
+        /// The user holding the claim.
         user: Id,
         /// Seconds until the claim expires (`None`: never).
         remaining: Option<f64>,
     },
     /// In use by `user`.
     Occupied {
-        /// The user holding or asking for the slot.
+        /// The user occupying the slot.
         user: Id,
     },
 }
 
 impl SlotState {
-    /// The user holding or asking for the slot.
+    /// The user holding the slot, or `None` when it is free.
     pub fn user(&self) -> Option<Id> {
         match self {
             Self::Free => None,
@@ -191,21 +191,21 @@ pub enum SmartEvent {
     Claimed {
         /// The slot concerned.
         slot: SlotRef,
-        /// The user holding or asking for the slot.
+        /// The user that claimed the slot.
         user: Id,
     },
     /// The user began using the slot.
     Activated {
         /// The slot concerned.
         slot: SlotRef,
-        /// The user holding or asking for the slot.
+        /// The user that began using the slot.
         user: Id,
     },
     /// A slot was freed.
     Released {
         /// The slot concerned.
         slot: SlotRef,
-        /// The user holding or asking for the slot.
+        /// The user that held the slot.
         user: Id,
         /// Why the slot was freed.
         reason: ReleaseReason,
@@ -238,7 +238,7 @@ impl std::error::Error for SlotError {}
 /// A user asking for any slot with all of `tags`.
 #[derive(Clone, Debug)]
 pub struct ClaimRequest {
-    /// The user holding or asking for the slot.
+    /// The user asking for a slot.
     pub user: Id,
     /// Tags used to find the slot.
     pub tags: Vec<String>,

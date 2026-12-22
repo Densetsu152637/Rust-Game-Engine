@@ -41,6 +41,8 @@ pub struct NetworkConditions {
     pub seed: u64,
 }
 impl NetworkConditions {
+    /// Checks every field against its supported range.
+    ///
     /// # Errors
     ///
     /// [`Error::Invalid`] for a probability outside `[0, 1]`, a delay above
