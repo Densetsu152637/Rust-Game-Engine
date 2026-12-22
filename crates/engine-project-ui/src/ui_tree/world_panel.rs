@@ -188,6 +188,7 @@ impl UiWorldPanels {
         self.states.get(root)
     }
 
+    /// Drop the state of every panel.
     pub fn clear(&mut self) {
         self.states.clear();
     }

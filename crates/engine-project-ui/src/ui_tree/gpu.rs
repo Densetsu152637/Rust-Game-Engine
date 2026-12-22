@@ -48,6 +48,7 @@ pub enum UiGpuFeature {
 }
 
 impl UiGpuFeature {
+    /// Every feature.
     pub const ALL: [Self; 3] = [Self::SdfText, Self::World, Self::ColorFilter];
 
     /// Name of the `PipelineFeature` that implements it.
@@ -109,7 +110,9 @@ pub enum WorldBillboard {
 /// What a [`WorldUiItem`] came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorldUiKind {
+    /// A `UiWorldPanel`.
     Panel,
+    /// A `WorldText`.
     Text,
 }
 
@@ -128,11 +131,15 @@ pub struct WorldUiDraw {
 /// `ui.world`. Items are sorted back to front per view by the feature.
 #[derive(Clone, Debug)]
 pub struct WorldUiItem {
+    /// Item ID.
     pub id: String,
+    /// What the item came from.
     pub kind: WorldUiKind,
+    /// Sort layer.
     pub layer: i32,
     /// The entity's world matrix, column major, before any billboarding.
     pub world_from_local: [[f32; 4]; 4],
+    /// How the item faces the camera.
     pub billboard: WorldBillboard,
     /// In draw order.
     pub draws: Vec<WorldUiDraw>,
@@ -146,7 +153,9 @@ pub struct UiGpuFrame {
     /// Screen UI text drawn from SDF pages (UI-space meshes in logical pixels,
     /// y down), in draw order (layer, then ID).
     pub sdf_text: Vec<Draw>,
+    /// The world UI items.
     pub world: Vec<WorldUiItem>,
+    /// Colour filter of the frame.
     pub color_filter: ColorFilterSettings,
 }
 
@@ -163,7 +172,9 @@ pub struct UiGpuRouting {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UiFeatureState {
+    /// The GPU path is used.
     Gpu,
+    /// The fallback path is used.
     Fallback,
 }
 
@@ -172,6 +183,7 @@ pub enum UiFeatureState {
 pub struct UiFeatureStatus {
     /// The `PipelineFeature` name.
     pub name: &'static str,
+    /// Which path the feature takes.
     pub state: UiFeatureState,
     /// Why the content stays on the 2D path (or is not filtered), when
     /// `state` is `fallback`.
@@ -188,10 +200,12 @@ pub struct UiFeatureStatus {
 /// State of the three UI render features.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UiRenderStatus {
+    /// One entry per feature.
     pub features: Vec<UiFeatureStatus>,
 }
 
 impl UiRenderStatus {
+    /// The status of `feature`, if reported.
     pub fn feature(&self, feature: UiGpuFeature) -> Option<&UiFeatureStatus> {
         self.features
             .iter()
@@ -202,7 +216,9 @@ impl UiRenderStatus {
 /// What a feature measured while encoding one frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UiFeatureReport {
+    /// Draws in the last encoded frame.
     pub draws: u32,
+    /// Items in the last encoded frame.
     pub items: u32,
 }
 
@@ -264,10 +280,12 @@ impl UiGpuQueue {
         }
     }
 
+    /// Whether the renderer registered `feature`.
     pub fn is_registered(&self, feature: UiGpuFeature) -> bool {
         self.lock().slots[feature.index()].registered
     }
 
+    /// Whether `feature` is ready to draw.
     pub fn is_ready(&self, feature: UiGpuFeature) -> bool {
         self.lock().slots[feature.index()].ready
     }

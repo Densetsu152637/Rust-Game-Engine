@@ -21,6 +21,11 @@ use std::{
     sync::Arc,
 };
 
+/// Register the UI components and resources with `app`.
+///
+/// # Errors
+///
+/// The error of registering a component.
 pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
     crate::register_component::<UiRoot>(app, "engine.UiRoot", 1)?;
     crate::register_component::<UiTheme>(app, "engine.UiTheme", 1)?;
@@ -87,11 +92,17 @@ fn roots(world: &World) -> Vec<(String, Entity, UiRoot)> {
 /// The UI resources, taken out of the world for one tick.
 #[derive(Default)]
 pub(super) struct TickParts {
+    /// Interaction state.
     pub ui: GameUi,
+    /// Theme and transition state.
     pub style: UiStyleRuntime,
+    /// Data bindings.
     pub bindings: UiBindingState,
+    /// Bound data.
     pub data: UiDataContext,
+    /// Style settings.
     pub settings: UiStyleSettings,
+    /// World panel state.
     pub panels: UiWorldPanels,
     /// Accessibility scaling of this tick.
     pub scaling: UiScaling,
@@ -132,6 +143,12 @@ impl TickParts {
 /// tick, motion) that interaction and layout run on; widget changes made by
 /// interaction are copied back; two-way bindings write them into the data;
 /// finally transitions and animations advance by `ctx.dt`.
+///
+/// # Errors
+///
+/// The first error of the tick: merging `engine.UiData`, resolving themes and styles,
+/// interaction, two-way binding write-back, widget events or world panels. The UI resources are
+/// put back into the world either way.
 pub fn tick_world(
     world: &mut World,
     ctx: &UiTickContext<'_>,
@@ -206,7 +223,6 @@ pub(super) fn process(
             .apply(id, entity.to_bits(), root, &parts.data);
     }
     let none = NodeStates::new();
-    let localization = world.get_resource::<Localization>().cloned();
     let themed = authored
         .iter()
         .any(|(_, root)| parts.settings.theme_name_for(root).is_some());
@@ -215,27 +231,7 @@ pub(super) fn process(
     } else {
         BTreeMap::new()
     };
-    let mut themes: Vec<Option<SharedTheme>> = Vec::with_capacity(authored.len());
-    let mut effective: Vec<(String, UiRoot)> = Vec::with_capacity(authored.len());
-    for (id, root) in &authored {
-        let theme = match parts.settings.theme_name_for(root) {
-            Some(name) => Some(parts.style.theme(world, &parts.settings, name)?),
-            None => None,
-        };
-        let resolved = match &theme {
-            Some(theme) => parts
-                .style
-                .resolve(id, root, theme, states.get(id).unwrap_or(&none))?,
-            None => root.clone(),
-        };
-        // Resolved text lives only in the effective root, never in the component.
-        let resolved = localization
-            .as_ref()
-            .and_then(|l| localize::localize_root(&resolved, l))
-            .unwrap_or(resolved);
-        effective.push((id.clone(), resolved));
-        themes.push(theme);
-    }
+    let (mut effective, themes) = effective_roots(world, parts, &authored, &states)?;
     for (_, root) in &mut effective {
         parts.scaling.apply_text(root, ctx.text);
     }
@@ -249,18 +245,7 @@ pub(super) fn process(
             .collect(),
     );
     let events = ui.tick_with(&mut effective, input, ctx)?;
-    // Interaction edits widget values on the effective roots; carry them over.
-    for ((_, authored), (_, effective)) in authored.iter_mut().zip(&effective) {
-        for (a, e) in authored.tree.nodes.iter_mut().zip(&effective.tree.nodes) {
-            if a.widget != e.widget {
-                let mut merged = e.widget.clone();
-                localize::restore_authored(&mut merged, &a.widget);
-                if a.widget != merged {
-                    a.widget = merged;
-                }
-            }
-        }
-    }
+    carry_widgets(&mut authored, &effective);
     for (id, root) in &authored {
         parts.bindings.write_back(id, root, &mut parts.data)?;
     }
@@ -287,6 +272,64 @@ pub(super) fn process(
         }
     }
     parts.events.extend(events.iter().cloned());
+    emit_widget_events(world, events, &sources)
+}
+
+/// The roots as drawn (theme and localized strings applied), and the theme of
+/// each.
+fn effective_roots(
+    world: &World,
+    parts: &mut TickParts,
+    authored: &[(String, UiRoot)],
+    states: &BTreeMap<String, NodeStates>,
+) -> Result<(Vec<(String, UiRoot)>, Vec<Option<SharedTheme>>)> {
+    let none = NodeStates::new();
+    let localization = world.get_resource::<Localization>().cloned();
+    let mut themes: Vec<Option<SharedTheme>> = Vec::with_capacity(authored.len());
+    let mut effective: Vec<(String, UiRoot)> = Vec::with_capacity(authored.len());
+    for (id, root) in authored {
+        let theme = match parts.settings.theme_name_for(root) {
+            Some(name) => Some(parts.style.theme(world, &parts.settings, name)?),
+            None => None,
+        };
+        let resolved = match &theme {
+            Some(theme) => parts
+                .style
+                .resolve(id, root, theme, states.get(id).unwrap_or(&none))?,
+            None => root.clone(),
+        };
+        // Resolved text lives only in the effective root, never in the component.
+        let resolved = localization
+            .as_ref()
+            .and_then(|l| localize::localize_root(&resolved, l))
+            .unwrap_or(resolved);
+        effective.push((id.clone(), resolved));
+        themes.push(theme);
+    }
+    Ok((effective, themes))
+}
+
+/// Interaction edits widget values on the effective roots; carry them over.
+fn carry_widgets(authored: &mut [(String, UiRoot)], effective: &[(String, UiRoot)]) {
+    for ((_, authored), (_, effective)) in authored.iter_mut().zip(effective) {
+        for (a, e) in authored.tree.nodes.iter_mut().zip(&effective.tree.nodes) {
+            if a.widget != e.widget {
+                let mut merged = e.widget.clone();
+                localize::restore_authored(&mut merged, &a.widget);
+                if a.widget != merged {
+                    a.widget = merged;
+                }
+            }
+        }
+    }
+}
+
+/// Emit the tick's widget events as engine events, sourced at their root's entity.
+fn emit_widget_events(
+    world: &mut World,
+    events: Vec<UiWidgetEvent>,
+    sources: &[(String, Entity, UiRoot)],
+) -> Result<()> {
     for event in events {
         let source = sources
             .iter()
@@ -305,6 +348,11 @@ pub(super) fn process(
     Ok(())
 }
 
+/// Extract the draws of every screen-space UI root, with bitmap fonts.
+///
+/// # Errors
+///
+/// The errors of [`extract_world_with`].
 pub fn extract_world(
     world: &World,
     viewport: [u32; 2],
@@ -322,6 +370,10 @@ pub fn extract_world(
 /// [`extract_world`] with an explicit text backend (for example a
 /// [`SelectingTextBackend`] that adds shaped TrueType text). Calls
 /// `text.begin_frame()` once. Everything stays on the 2D path.
+///
+/// # Errors
+///
+/// Any error of [`extract_world_routed`].
 pub fn extract_world_with(
     world: &World,
     viewport: [u32; 2],
@@ -348,6 +400,10 @@ pub struct UiExtraction {
 /// rasterise text at their own density). Screen text, including dialogs,
 /// dropdowns and tooltips, participates in the same painter stream as backgrounds, foregrounds,
 /// dialogs and popups.
+///
+/// # Errors
+///
+/// More than 64 roots, a duplicate root ID, or an error resolving or extracting a root or panel.
 pub fn extract_world_routed(
     world: &World,
     viewport: [u32; 2],

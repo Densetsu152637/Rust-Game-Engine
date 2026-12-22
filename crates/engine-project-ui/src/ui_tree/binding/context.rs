@@ -40,11 +40,16 @@ impl Default for UiDataContext {
 }
 
 impl UiDataContext {
+    /// An empty context: an empty object.
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Context holding `values` (must be a JSON object).
+    ///
+    /// # Errors
+    ///
+    /// `values` is not an object, nests too deeply or exceeds 16 MiB.
     pub fn from_value(values: Value) -> Result<Self> {
         if !values.is_object() {
             return Err(bind_error("A data context root must be an object"));
@@ -65,6 +70,7 @@ impl UiDataContext {
         self.version
     }
 
+    /// The whole data tree.
     pub fn root(&self) -> &Value {
         &self.root
     }
@@ -73,18 +79,26 @@ impl UiDataContext {
         self.root.clone()
     }
 
+    /// The value at `path`, or `None` when nothing is there.
+    ///
+    /// # Errors
+    ///
+    /// A malformed path.
     pub fn get(&self, path: &str) -> Result<Option<&Value>> {
         Ok(walk(&self.root, &parse_path(path)?))
     }
 
+    /// The number at `path`; `None` for a malformed or missing path or another type.
     pub fn get_f64(&self, path: &str) -> Option<f64> {
         self.get(path).ok().flatten().and_then(Value::as_f64)
     }
 
+    /// The boolean at `path`; `None` for a malformed or missing path or another type.
     pub fn get_bool(&self, path: &str) -> Option<bool> {
         self.get(path).ok().flatten().and_then(Value::as_bool)
     }
 
+    /// The string at `path`; `None` for a malformed or missing path or another type.
     pub fn get_str(&self, path: &str) -> Option<&str> {
         self.get(path).ok().flatten().and_then(Value::as_str)
     }
@@ -92,6 +106,10 @@ impl UiDataContext {
     /// Write `value` at `path`, creating objects along the way. An array
     /// index may address an existing element or the next free slot. Returns
     /// whether the context changed.
+    ///
+    /// # Errors
+    ///
+    /// A malformed path, a path that cannot be written, a value that nests too deeply, or data past 16 MiB.
     pub fn set(&mut self, path: &str, value: Value) -> Result<bool> {
         let segments = parse_path(path)?;
         let added = measure(&value, segments.len())?;
@@ -110,6 +128,10 @@ impl UiDataContext {
     }
 
     /// Set every top-level key of `values`; returns whether anything changed.
+    ///
+    /// # Errors
+    ///
+    /// Any error of [`Self::set`]; keys set before the failing one stay set.
     pub fn merge(&mut self, values: &Map<String, Value>) -> Result<bool> {
         let mut changed = false;
         for (key, value) in values {
@@ -119,9 +141,16 @@ impl UiDataContext {
     }
 
     /// Remove the value at `path` (an array element shifts later ones down).
+    ///
+    /// # Errors
+    ///
+    /// A malformed path.
     pub fn remove(&mut self, path: &str) -> Result<bool> {
         let segments = parse_path(path)?;
-        let (last, parent) = segments.split_last().expect("paths are non-empty");
+        // `parse_path` never yields an empty path.
+        let Some((last, parent)) = segments.split_last() else {
+            return Ok(false);
+        };
         let Some(existing) = walk(&self.root, &segments) else {
             return Ok(false);
         };
@@ -144,6 +173,7 @@ impl UiDataContext {
         Ok(true)
     }
 
+    /// Empty the data tree. The version moves only if something changed.
     pub fn clear(&mut self) {
         if self.bytes > 16 || self.root.as_object().is_some_and(|o| !o.is_empty()) {
             self.root = Arc::new(Value::Object(Map::new()));

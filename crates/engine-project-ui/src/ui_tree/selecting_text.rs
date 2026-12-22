@@ -9,11 +9,14 @@ use std::{collections::BTreeMap, sync::Arc};
 /// uses the bitmap font of that name. Without an engine every key is bitmap.
 #[derive(Clone, Copy)]
 pub struct SelectingTextBackend<'a> {
+    /// The `engine-text` backend, if there is one.
     pub engine: Option<&'a EngineTextBackend>,
+    /// The bitmap font backend.
     pub bitmap: BitmapTextBackend<'a>,
 }
 
 impl<'a> SelectingTextBackend<'a> {
+    /// A backend over `engine` when present, with the bitmap fonts of `fonts` and `textures`.
     pub fn new(
         engine: Option<&'a EngineTextBackend>,
         fonts: &'a BTreeMap<String, FontAtlas>,

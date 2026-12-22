@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Fields of one surviving node that differ.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct UiNodeChange {
+    /// ID of the node.
     pub id: String,
     /// Any of `parent`, `widget`, `style`, `visible`, `enabled`, `classes`,
     /// `tooltip`, `nav`, `accessibility`.
@@ -24,8 +25,11 @@ pub struct UiDiff {
     pub root: Vec<String>,
     /// The binding list differs.
     pub bindings: bool,
+    /// IDs of nodes only the second root has.
     pub added: Vec<String>,
+    /// IDs of nodes only the first root has.
     pub removed: Vec<String>,
+    /// Surviving nodes whose fields differ.
     pub changed: Vec<UiNodeChange>,
     /// Parents (`None`: top level) whose child order differs, counting only
     /// children that kept that parent.
@@ -33,6 +37,7 @@ pub struct UiDiff {
 }
 
 impl UiDiff {
+    /// Whether the two roots have no difference.
     pub fn is_empty(&self) -> bool {
         self.root.is_empty()
             && !self.bindings
@@ -168,10 +173,40 @@ fn sibling_index(root: &UiRoot, id: &str) -> Option<usize> {
 /// yields a root whose [`UiTree::canonical`] tree equals that of `b`; the
 /// position of unrelated subtrees inside the node vector is not reproduced.
 /// Both roots must be valid.
+///
+/// # Errors
+///
+/// An operation of the difference cannot be applied to the intermediate tree.
 pub fn diff_ops(a: &UiRoot, b: &UiRoot) -> Result<Vec<UiOp>> {
     let diff = diff_roots(a, b);
     let mut ops: Vec<UiOp> = vec![];
     let mut work = a.clone();
+    push_root_fields(&mut ops, &mut work, &diff, b)?;
+    let new = index_by_id(b);
+    push_removals(&mut ops, &mut work, a, &diff, &new)?;
+    push_additions(&mut ops, &mut work, &diff, b, &new)?;
+    push_reparents(&mut ops, &mut work, &diff, b, &new)?;
+    push_field_changes(&mut ops, &mut work, a, &diff, &new)?;
+    if diff.bindings {
+        push(
+            &mut ops,
+            &mut work,
+            UiOp::SetBindings {
+                bindings: b.bindings.clone(),
+            },
+        )?;
+    }
+    push_sibling_order(&mut ops, &mut work, b)?;
+    Ok(ops)
+}
+
+/// Patch the root fields that differ.
+fn push_root_fields(
+    ops: &mut Vec<UiOp>,
+    work: &mut UiRoot,
+    diff: &UiDiff,
+    b: &UiRoot,
+) -> Result<()> {
     if !diff.root.is_empty() {
         let mut patch = Map::new();
         for field in &diff.root {
@@ -184,18 +219,28 @@ pub fn diff_ops(a: &UiRoot, b: &UiRoot) -> Result<Vec<UiOp>> {
             };
             patch.insert(field.clone(), value);
         }
-        push(&mut ops, &mut work, UiOp::SetRoot { patch })?;
+        push(ops, work, UiOp::SetRoot { patch })?;
     }
+    Ok(())
+}
+
+/// Move survivors out of removed subtrees, then remove the removed nodes.
+fn push_removals(
+    ops: &mut Vec<UiOp>,
+    work: &mut UiRoot,
+    a: &UiRoot,
+    diff: &UiDiff,
+    new: &BTreeMap<&str, &UiNode>,
+) -> Result<()> {
     let removed: BTreeSet<&str> = diff.removed.iter().map(String::as_str).collect();
-    let new = index_by_id(b);
     // Survivors that hang below a removed node move out first.
     for node in &a.tree.nodes {
         if new.contains_key(node.id.as_str())
             && node.parent.as_deref().is_some_and(|p| removed.contains(p))
         {
             push(
-                &mut ops,
-                &mut work,
+                ops,
+                work,
                 UiOp::MoveNode {
                     id: node.id.clone(),
                     parent: Some(None),
@@ -207,9 +252,20 @@ pub fn diff_ops(a: &UiRoot, b: &UiRoot) -> Result<Vec<UiOp>> {
     for id in &diff.removed {
         // A removed node's subtree can already be gone.
         if work.tree.find(id).is_some() {
-            push(&mut ops, &mut work, UiOp::RemoveNode { id: id.clone() })?;
+            push(ops, work, UiOp::RemoveNode { id: id.clone() })?;
         }
     }
+    Ok(())
+}
+
+/// Add the new nodes, parents first.
+fn push_additions(
+    ops: &mut Vec<UiOp>,
+    work: &mut UiRoot,
+    diff: &UiDiff,
+    b: &UiRoot,
+    new: &BTreeMap<&str, &UiNode>,
+) -> Result<()> {
     let mut added: Vec<&String> = diff.added.iter().collect();
     added.sort_by_key(|id| depth_of(b, id));
     for id in added {
@@ -224,8 +280,8 @@ pub fn diff_ops(a: &UiRoot, b: &UiRoot) -> Result<Vec<UiOp>> {
             .remove("widget")
             .unwrap_or_else(|| json!("container"));
         push(
-            &mut ops,
-            &mut work,
+            ops,
+            work,
             UiOp::AddNode {
                 id: id.clone(),
                 widget,
@@ -235,6 +291,17 @@ pub fn diff_ops(a: &UiRoot, b: &UiRoot) -> Result<Vec<UiOp>> {
             },
         )?;
     }
+    Ok(())
+}
+
+/// Move the survivors whose parent changed.
+fn push_reparents(
+    ops: &mut Vec<UiOp>,
+    work: &mut UiRoot,
+    diff: &UiDiff,
+    b: &UiRoot,
+    new: &BTreeMap<&str, &UiNode>,
+) -> Result<()> {
     // Reparent survivors in two passes so swapped hierarchies never cycle.
     let reparent: Vec<&UiNodeChange> = diff
         .changed
@@ -243,8 +310,8 @@ pub fn diff_ops(a: &UiRoot, b: &UiRoot) -> Result<Vec<UiOp>> {
         .collect();
     for change in &reparent {
         push(
-            &mut ops,
-            &mut work,
+            ops,
+            work,
             UiOp::MoveNode {
                 id: change.id.clone(),
                 parent: Some(None),
@@ -257,8 +324,8 @@ pub fn diff_ops(a: &UiRoot, b: &UiRoot) -> Result<Vec<UiOp>> {
     for change in ordered {
         if let Some(parent) = new[change.id.as_str()].parent.clone() {
             push(
-                &mut ops,
-                &mut work,
+                ops,
+                work,
                 UiOp::MoveNode {
                     id: change.id.clone(),
                     parent: Some(Some(parent)),
@@ -267,60 +334,23 @@ pub fn diff_ops(a: &UiRoot, b: &UiRoot) -> Result<Vec<UiOp>> {
             )?;
         }
     }
+    Ok(())
+}
+
+/// Apply the field changes of the surviving nodes.
+fn push_field_changes(
+    ops: &mut Vec<UiOp>,
+    work: &mut UiRoot,
+    a: &UiRoot,
+    diff: &UiDiff,
+    new: &BTreeMap<&str, &UiNode>,
+) -> Result<()> {
     let old = index_by_id(a);
     for change in &diff.changed {
         let (before, after) = (old[change.id.as_str()], new[change.id.as_str()]);
         for field in &change.fields {
-            let op = match field.as_str() {
-                "widget" => {
-                    let (previous, next) = (json_of(&before.widget), json_of(&after.widget));
-                    let patch = if previous["kind"] == next["kind"] {
-                        make_patch(&previous, &next)
-                    } else {
-                        next
-                    };
-                    UiOp::SetWidget {
-                        id: change.id.clone(),
-                        patch: patch.as_object().cloned().unwrap_or_default(),
-                    }
-                }
-                "style" => UiOp::SetStyle {
-                    id: change.id.clone(),
-                    patch: make_patch(&json_of(&before.style), &json_of(&after.style))
-                        .as_object()
-                        .cloned()
-                        .unwrap_or_default(),
-                },
-                "visible" | "enabled" | "tooltip" | "nav" => {
-                    let (previous, next) = (json_of(before), json_of(after));
-                    let mut patch = Map::new();
-                    for key in ["visible", "enabled", "tooltip", "nav"] {
-                        if previous.get(key) != next.get(key) {
-                            let value = match (previous.get(key), next.get(key)) {
-                                (Some(p), Some(n)) if p.is_object() && n.is_object() => {
-                                    make_patch(p, n)
-                                }
-                                (_, Some(n)) => n.clone(),
-                                (_, None) => Value::Null,
-                            };
-                            patch.insert(key.to_owned(), value);
-                        }
-                    }
-                    // `visible`/`enabled` fall back to true when null.
-                    UiOp::SetNode {
-                        id: change.id.clone(),
-                        patch,
-                    }
-                }
-                "classes" => UiOp::SetClasses {
-                    id: change.id.clone(),
-                    classes: after.classes.clone(),
-                },
-                "accessibility" => UiOp::SetAccessibility {
-                    id: change.id.clone(),
-                    accessibility: after.accessibility.as_ref().map(json_of),
-                },
-                _ => continue,
+            let Some(op) = field_op(&change.id, field, before, after) else {
+                continue;
             };
             // The node-level fields share one op; skip repeats.
             if matches!(op, UiOp::SetNode { .. })
@@ -330,19 +360,67 @@ pub fn diff_ops(a: &UiRoot, b: &UiRoot) -> Result<Vec<UiOp>> {
             {
                 continue;
             }
-            push(&mut ops, &mut work, op)?;
+            push(ops, work, op)?;
         }
     }
-    if diff.bindings {
-        push(
-            &mut ops,
-            &mut work,
-            UiOp::SetBindings {
-                bindings: b.bindings.clone(),
-            },
-        )?;
-    }
-    // Finally restore sibling order group by group.
+    Ok(())
+}
+
+/// The operation that applies one changed field, if it has one.
+fn field_op(id: &str, field: &str, before: &UiNode, after: &UiNode) -> Option<UiOp> {
+    Some(match field {
+        "widget" => {
+            let (previous, next) = (json_of(&before.widget), json_of(&after.widget));
+            let patch = if previous["kind"] == next["kind"] {
+                make_patch(&previous, &next)
+            } else {
+                next
+            };
+            UiOp::SetWidget {
+                id: id.to_owned(),
+                patch: patch.as_object().cloned().unwrap_or_default(),
+            }
+        }
+        "style" => UiOp::SetStyle {
+            id: id.to_owned(),
+            patch: make_patch(&json_of(&before.style), &json_of(&after.style))
+                .as_object()
+                .cloned()
+                .unwrap_or_default(),
+        },
+        "visible" | "enabled" | "tooltip" | "nav" => {
+            let (previous, next) = (json_of(before), json_of(after));
+            let mut patch = Map::new();
+            for key in ["visible", "enabled", "tooltip", "nav"] {
+                if previous.get(key) != next.get(key) {
+                    let value = match (previous.get(key), next.get(key)) {
+                        (Some(p), Some(n)) if p.is_object() && n.is_object() => make_patch(p, n),
+                        (_, Some(n)) => n.clone(),
+                        (_, None) => Value::Null,
+                    };
+                    patch.insert(key.to_owned(), value);
+                }
+            }
+            // `visible`/`enabled` fall back to true when null.
+            UiOp::SetNode {
+                id: id.to_owned(),
+                patch,
+            }
+        }
+        "classes" => UiOp::SetClasses {
+            id: id.to_owned(),
+            classes: after.classes.clone(),
+        },
+        "accessibility" => UiOp::SetAccessibility {
+            id: id.to_owned(),
+            accessibility: after.accessibility.as_ref().map(json_of),
+        },
+        _ => return None,
+    })
+}
+
+/// Restore sibling order group by group.
+fn push_sibling_order(ops: &mut Vec<UiOp>, work: &mut UiRoot, b: &UiRoot) -> Result<()> {
     let mut parents: Vec<Option<String>> = vec![None];
     parents.extend(b.tree.nodes.iter().map(|n| Some(n.id.clone())));
     for parent in parents {
@@ -354,10 +432,10 @@ pub fn diff_ops(a: &UiRoot, b: &UiRoot) -> Result<Vec<UiOp>> {
             .map(|n| n.id.as_str())
             .collect();
         for (index, id) in wanted.into_iter().enumerate() {
-            if sibling_index(&work, id) != Some(index) {
+            if sibling_index(work, id) != Some(index) {
                 push(
-                    &mut ops,
-                    &mut work,
+                    ops,
+                    work,
                     UiOp::MoveNode {
                         id: id.to_owned(),
                         parent: None,
@@ -367,7 +445,7 @@ pub fn diff_ops(a: &UiRoot, b: &UiRoot) -> Result<Vec<UiOp>> {
             }
         }
     }
-    Ok(ops)
+    Ok(())
 }
 
 /// Apply one operation without the final validation: intermediate states of

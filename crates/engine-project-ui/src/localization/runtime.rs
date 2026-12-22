@@ -28,6 +28,7 @@ pub struct LocalizationStats {
     pub resolutions: u64,
     /// Static references answered from the per-generation cache.
     pub cache_hits: u64,
+    /// The localizer's generation.
     pub generation: u64,
     /// Occurrences of references to keys no locale defines.
     pub missing_messages: u64,
@@ -36,12 +37,19 @@ pub struct LocalizationStats {
 /// Bounded summary of the active localization for run reports.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct LocalizationStatus {
+    /// Active locale tag.
     pub locale: String,
+    /// Default locale tag.
     pub default_locale: String,
+    /// The localizer's generation.
     pub generation: u64,
+    /// Whether pseudo-localization is on.
     pub pseudo: bool,
+    /// Tags of the loaded locales.
     pub locales: Vec<String>,
+    /// Messages resolved so far.
     pub resolutions: u64,
+    /// Missing-message diagnostics, summed.
     pub missing_messages: u64,
 }
 
@@ -96,6 +104,7 @@ fn read<T>(lock: &RwLock<T>) -> std::sync::RwLockReadGuard<'_, T> {
 }
 
 impl Localization {
+    /// Wrap `localizer` in a shared, cloneable runtime.
     pub fn new(localizer: Localizer) -> Self {
         let this = Self {
             shared: Arc::new(Shared {
@@ -114,6 +123,10 @@ impl Localization {
 
     /// The localization a project's `locale_config` describes; `None` when the
     /// project declares none.
+    ///
+    /// # Errors
+    ///
+    /// The error of loading or validating what the `locale_config` names.
     pub fn from_project(project: &Project) -> Result<Option<Self>> {
         Ok(build_localizer(project)?.map(|(_, localizer)| Self::new(localizer)))
     }
@@ -158,14 +171,17 @@ impl Localization {
         result
     }
 
+    /// The active locale tag.
     pub fn locale(&self) -> String {
         self.with(|l| l.locale().to_string())
     }
 
+    /// The default locale tag.
     pub fn default_locale(&self) -> String {
         self.with(|l| l.default_locale().to_string())
     }
 
+    /// The localizer's generation.
     pub fn generation(&self) -> u64 {
         self.with(Localizer::generation)
     }
@@ -173,33 +189,55 @@ impl Localization {
     /// Switch language. Nothing reloads; the generation changes, and every
     /// string re-resolves on the next UI tick. `locale.unavailable` when
     /// neither the locale nor its fallbacks have a catalog.
+    ///
+    /// # Errors
+    ///
+    /// The localizer's error, `locale.unavailable` when neither the locale nor its fallbacks have a catalog.
     pub fn set_locale(&self, locale: &str) -> Result<u64> {
         self.with_mut(|l| l.set_locale(locale))
             .map_err(locale_error)
     }
 
     /// Add `.ftl` source text to `locale`. Returns the entries added.
+    ///
+    /// # Errors
+    ///
+    /// The localizer's rejection of the locale or the source.
     pub fn load_ftl(&self, locale: &str, source: &str) -> Result<usize> {
         self.with_mut(|l| l.load_ftl(locale, source))
             .map_err(locale_error)
     }
 
     /// Atomically replace all of `locale`'s messages with `source` (hot reload).
+    ///
+    /// # Errors
+    ///
+    /// The localizer's rejection of the locale or the source.
     pub fn replace_ftl(&self, locale: &str, source: &str) -> Result<usize> {
         self.with_mut(|l| l.replace_ftl(locale, source))
             .map_err(locale_error)
     }
 
+    /// The pseudo-localization options.
     pub fn pseudo(&self) -> PseudoOptions {
         self.with(|l| l.pseudo().clone())
     }
 
+    /// Replace the pseudo-localization options.
+    ///
+    /// # Errors
+    ///
+    /// The localizer's rejection of the options.
     pub fn set_pseudo(&self, options: PseudoOptions) -> Result<()> {
         self.with_mut(|l| l.set_pseudo(options))
             .map_err(locale_error)
     }
 
     /// Toggle pseudo-localization, keeping the other options.
+    ///
+    /// # Errors
+    ///
+    /// The locale library's error when it rejects the pseudo-localization options.
     pub fn set_pseudo_enabled(&self, enabled: bool) -> Result<()> {
         let mut options = self.pseudo();
         if options.enabled == enabled {
@@ -306,6 +344,7 @@ impl Localization {
         self.with(Localizer::diagnostics)
     }
 
+    /// A snapshot of the counters and the localizer state.
     pub fn stats(&self) -> LocalizationStats {
         let (generation, missing) = self.with(|l| {
             let missing = l

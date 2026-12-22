@@ -1,11 +1,16 @@
 //! Keyboard/gamepad focus movement: tab order and spatial (directional) search.
 use super::*;
 
+/// A direction of focus navigation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UiDirection {
+    /// Up.
     Up,
+    /// Down.
     Down,
+    /// Left.
     Left,
+    /// Right.
     Right,
 }
 

@@ -37,6 +37,7 @@ fn invalid(message: impl Into<String>) -> Error {
 /// every tick (the desktop runner does); capture reads new presses from it.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct RawInputTokens {
+    /// The tokens of the keys and buttons held now.
     pub down: BTreeSet<String>,
 }
 
@@ -50,10 +51,12 @@ pub enum RemapConflicts {
     Reject,
 }
 
+/// How the generated remap screen looks and behaves.
 #[derive(Clone, Debug)]
 pub struct RemapOptions {
     /// Root ID of the generated UI (the `AuthoredId` of the entity).
     pub root_id: String,
+    /// Heading of the screen.
     pub title: String,
     /// Font key for every text node (a bitmap font or `font_face` asset).
     pub font: String,
@@ -61,9 +64,11 @@ pub struct RemapOptions {
     pub actions: Vec<String>,
     /// Display names by action; the action name is the fallback.
     pub labels: BTreeMap<String, String>,
+    /// What happens when a new binding is already in use.
     pub conflicts: RemapConflicts,
     /// Pressing this token during capture cancels it (it cannot be bound).
     pub cancel_token: String,
+    /// `layer` of the generated [`UiRoot`].
     pub layer: i32,
 }
 
@@ -85,13 +90,18 @@ impl Default for RemapOptions {
 /// Which binding of an action a capture replaces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemapSlot {
+    /// Replace the binding at this index.
     Replace(usize),
+    /// Add another binding.
     Add,
 }
 
+/// A capture in progress: the next new press becomes a binding.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemapCapture {
+    /// Action being rebound.
     pub action: String,
+    /// Which of its bindings the press replaces.
     pub slot: RemapSlot,
 }
 
@@ -101,30 +111,48 @@ pub struct RemapCapture {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum RemapEvent {
+    /// A capture began.
     CaptureStarted {
+        /// The action being rebound.
         action: String,
     },
+    /// A capture was cancelled.
     CaptureCancelled {
+        /// The action that was being rebound.
         action: String,
     },
+    /// A binding changed.
     Rebound {
+        /// The rebound action.
         action: String,
+        /// The token that was replaced, if one was.
         previous: Option<String>,
+        /// The new token.
         token: String,
+        /// The action's bindings after the change.
         bindings: Vec<String>,
     },
     /// The new binding is shared with other actions.
     Conflict {
+        /// The contested token.
         token: String,
+        /// The other actions that use it.
         actions: Vec<String>,
+        /// Whether the binding was applied despite the conflict.
         applied: bool,
     },
+    /// One action was reset to its default.
     Reset {
+        /// The reset action.
         action: String,
+        /// The action's bindings after the reset.
         bindings: Vec<String>,
     },
+    /// Every action was reset to its default.
     ResetAll,
+    /// A press was not applied.
     Rejected {
+        /// Why.
         reason: String,
     },
 }
@@ -151,6 +179,10 @@ enum Command {
 
 impl RemapScreen {
     /// `defaults` are what reset restores; `current` the bindings in force.
+    ///
+    /// # Errors
+    ///
+    /// `remap.invalid` for invalid bindings, too many actions, a bad or unknown action name or a bad root ID.
     pub fn new(defaults: BindingMap, current: BindingMap, options: RemapOptions) -> Result<Self> {
         for (label, map) in [("defaults", &defaults), ("current", &current)] {
             let check = validate_bindings(map, false);
@@ -201,6 +233,10 @@ impl RemapScreen {
     }
 
     /// Defaults from the project manifest, current from `InputSettings`.
+    ///
+    /// # Errors
+    ///
+    /// `remap.invalid` when `InputSettings` is missing, or any error of [`Self::new`].
     pub fn from_world(world: &World, options: RemapOptions) -> Result<Self> {
         let current = world
             .get_resource::<InputSettings>()
@@ -213,12 +249,15 @@ impl RemapScreen {
         Self::new(defaults, current, options)
     }
 
+    /// The bindings in force, by action.
     pub fn bindings(&self) -> &BindingMap {
         &self.bindings
     }
+    /// The actions listed, in order.
     pub fn actions(&self) -> &[String] {
         &self.actions
     }
+    /// The capture in progress, if any.
     pub fn capturing(&self) -> Option<&RemapCapture> {
         self.capture.as_ref()
     }
@@ -230,6 +269,7 @@ impl RemapScreen {
     pub fn message(&self) -> &str {
         &self.message
     }
+    /// The options the screen was built with.
     pub fn options(&self) -> &RemapOptions {
         &self.options
     }
@@ -343,6 +383,7 @@ impl RemapScreen {
         }]
     }
 
+    /// Restore every listed action's default binding and cancel any capture.
     pub fn reset_all(&mut self) -> Vec<RemapEvent> {
         self.capture = None;
         for action in self.actions.clone() {
@@ -464,6 +505,10 @@ impl RemapScreen {
     // ---- the generated UI --------------------------------------------------
 
     /// The screen as a `UiRoot` (regenerate after every change).
+    ///
+    /// # Errors
+    ///
+    /// The generated tree fails validation.
     pub fn root(&self) -> Result<UiRoot> {
         let font = self.options.font.clone();
         let text = move |node: UiNode| {
@@ -497,110 +542,145 @@ impl RemapScreen {
         });
         nodes.push(list);
         for action in &self.actions {
-            let row = format!("remap.{action}.row");
-            let line = format!("remap.{action}.line");
-            let tokens = self.tokens(action);
-            let capturing = self.capture.as_ref().filter(|c| c.action == *action);
-            nodes.push(
-                UiNode::container(row.clone(), UiLayout::Column)
-                    .child_of("remap.list")
-                    .with_size(fill, UiLength::Auto)
-                    .with_style(|s| s.gap = 2.0),
-            );
-            nodes.push(
-                UiNode::container(line.clone(), UiLayout::Row)
-                    .child_of(row.clone())
-                    .with_size(fill, UiLength::Pixels(36.0))
-                    .with_style(|s| s.gap = 6.0),
-            );
-            nodes.push(
-                text(UiNode::label(
-                    format!("remap.{action}.name"),
+            self.push_action_row(action, &text, &mut nodes);
+        }
+        self.push_footer(&text, &mut nodes);
+        let root = UiRoot {
+            tree: UiTree { nodes },
+            layer: self.options.layer,
+            ..Default::default()
+        };
+        root.validate()?;
+        Ok(root)
+    }
+
+    /// The row of one action: name, bindings, reset and conflict note.
+    fn push_action_row(
+        &self,
+        action: &str,
+        text: &impl Fn(UiNode) -> UiNode,
+        nodes: &mut Vec<UiNode>,
+    ) {
+        let fill = UiLength::Fill;
+        let row = format!("remap.{action}.row");
+        let line = format!("remap.{action}.line");
+        let tokens = self.tokens(action);
+        nodes.push(
+            UiNode::container(row.clone(), UiLayout::Column)
+                .child_of("remap.list")
+                .with_size(fill, UiLength::Auto)
+                .with_style(|s| s.gap = 2.0),
+        );
+        nodes.push(
+            UiNode::container(line.clone(), UiLayout::Row)
+                .child_of(row.clone())
+                .with_size(fill, UiLength::Pixels(36.0))
+                .with_style(|s| s.gap = 6.0),
+        );
+        nodes.push(
+            text(UiNode::label(
+                format!("remap.{action}.name"),
+                self.label(action),
+            ))
+            .child_of(line.clone())
+            .with_size(UiLength::Pixels(220.0), fill),
+        );
+        self.push_binding_buttons(action, &tokens, &line, text, nodes);
+        nodes.push(
+            text(UiNode::button(
+                Self::reset_id(action),
+                "Reset",
+                "remap.reset",
+            ))
+            .child_of(line)
+            .with_size(UiLength::Pixels(80.0), fill)
+            .with_access_label(format!("Reset {} to default", self.label(action))),
+        );
+        let clash: Vec<String> = tokens
+            .iter()
+            .filter_map(|t| {
+                let owners = self.conflicts.get(t)?;
+                let others: Vec<String> = owners.iter().filter(|a| *a != action).cloned().collect();
+                (!others.is_empty())
+                    .then(|| format!("{} also used by {}", display_token(t), self.names(&others)))
+            })
+            .collect();
+        let mut conflict = text(UiNode::label(
+            format!("remap.{action}.conflict"),
+            if clash.is_empty() {
+                String::new()
+            } else {
+                format!("Conflict: {}", clash.join("; "))
+            },
+        ))
+        .child_of(row)
+        .with_size(fill, UiLength::Pixels(22.0));
+        conflict.visible = !clash.is_empty();
+        conflict.style.foreground = [1.0, 0.75, 0.25, 1.0];
+        nodes.push(conflict);
+    }
+
+    /// One button per binding of `action`, then the add button.
+    fn push_binding_buttons(
+        &self,
+        action: &str,
+        tokens: &[String],
+        line: &str,
+        text: &impl Fn(UiNode) -> UiNode,
+        nodes: &mut Vec<UiNode>,
+    ) {
+        let fill = UiLength::Fill;
+        let capturing = self.capture.as_ref().filter(|c| c.action == action);
+        for (i, token) in tokens.iter().enumerate() {
+            let active = capturing.is_some_and(|c| c.slot == RemapSlot::Replace(i));
+            let shown = if active {
+                "Press a key...".to_owned()
+            } else {
+                display_token(token)
+            };
+            let access = if active {
+                format!(
+                    "{}, binding {}: waiting for a key or button",
                     self.label(action),
-                ))
-                .child_of(line.clone())
-                .with_size(UiLength::Pixels(220.0), fill),
-            );
-            for (i, token) in tokens.iter().enumerate() {
-                let active = capturing.is_some_and(|c| c.slot == RemapSlot::Replace(i));
-                let shown = if active {
-                    "Press a key...".to_owned()
-                } else {
+                    i + 1
+                )
+            } else {
+                format!(
+                    "{}, binding {}: {}. Activate to change",
+                    self.label(action),
+                    i + 1,
                     display_token(token)
-                };
-                let access = if active {
-                    format!(
-                        "{}, binding {}: waiting for a key or button",
-                        self.label(action),
-                        i + 1
-                    )
-                } else {
-                    format!(
-                        "{}, binding {}: {}. Activate to change",
-                        self.label(action),
-                        i + 1,
-                        display_token(token)
-                    )
-                };
-                nodes.push(
-                    text(UiNode::button(
-                        Self::slot_id(action, i),
-                        shown,
-                        "remap.rebind",
-                    ))
-                    .child_of(line.clone())
-                    .with_size(UiLength::Pixels(120.0), fill)
-                    .with_access_label(access),
-                );
-            }
-            let adding = capturing.is_some_and(|c| c.slot == RemapSlot::Add);
-            if tokens.len() < MAX_BINDINGS_PER_ACTION {
-                nodes.push(
-                    text(UiNode::button(
-                        Self::add_id(action),
-                        if adding { "..." } else { "+" },
-                        "remap.add",
-                    ))
-                    .child_of(line.clone())
-                    .with_size(UiLength::Pixels(36.0), fill)
-                    .with_access_label(format!("Add a binding for {}", self.label(action))),
-                );
-            }
+                )
+            };
             nodes.push(
                 text(UiNode::button(
-                    Self::reset_id(action),
-                    "Reset",
-                    "remap.reset",
+                    Self::slot_id(action, i),
+                    shown,
+                    "remap.rebind",
                 ))
-                .child_of(line)
-                .with_size(UiLength::Pixels(80.0), fill)
-                .with_access_label(format!("Reset {} to default", self.label(action))),
+                .child_of(line.to_owned())
+                .with_size(UiLength::Pixels(120.0), fill)
+                .with_access_label(access),
             );
-            let clash: Vec<String> = tokens
-                .iter()
-                .filter_map(|t| {
-                    let owners = self.conflicts.get(t)?;
-                    let others: Vec<String> =
-                        owners.iter().filter(|a| *a != action).cloned().collect();
-                    (!others.is_empty()).then(|| {
-                        format!("{} also used by {}", display_token(t), self.names(&others))
-                    })
-                })
-                .collect();
-            let mut conflict = text(UiNode::label(
-                format!("remap.{action}.conflict"),
-                if clash.is_empty() {
-                    String::new()
-                } else {
-                    format!("Conflict: {}", clash.join("; "))
-                },
-            ))
-            .child_of(row)
-            .with_size(fill, UiLength::Pixels(22.0));
-            conflict.visible = !clash.is_empty();
-            conflict.style.foreground = [1.0, 0.75, 0.25, 1.0];
-            nodes.push(conflict);
         }
+        let adding = capturing.is_some_and(|c| c.slot == RemapSlot::Add);
+        if tokens.len() < MAX_BINDINGS_PER_ACTION {
+            nodes.push(
+                text(UiNode::button(
+                    Self::add_id(action),
+                    if adding { "..." } else { "+" },
+                    "remap.add",
+                ))
+                .child_of(line.to_owned())
+                .with_size(UiLength::Pixels(36.0), fill)
+                .with_access_label(format!("Add a binding for {}", self.label(action))),
+            );
+        }
+    }
+
+    /// The "Reset all" button and the status line.
+    fn push_footer(&self, text: &impl Fn(UiNode) -> UiNode, nodes: &mut Vec<UiNode>) {
+        let fill = UiLength::Fill;
         let mut footer = UiNode::container("remap.footer", UiLayout::Row)
             .child_of("remap")
             .with_size(fill, UiLength::Pixels(36.0));
@@ -623,13 +703,6 @@ impl RemapScreen {
                 .with_access_role(AccessRole::Status)
                 .with_access_live(AccessLive::Polite),
         );
-        let root = UiRoot {
-            tree: UiTree { nodes },
-            layer: self.options.layer,
-            ..Default::default()
-        };
-        root.validate()?;
-        Ok(root)
     }
 }
 
@@ -646,6 +719,7 @@ pub fn display_token(token: &str) -> String {
 /// Drives a [`RemapScreen`] on one `UiRoot` entity.
 #[derive(Debug)]
 pub struct RemapController {
+    /// The model the UI is generated from.
     pub screen: RemapScreen,
     entity: Entity,
     root_key: String,
@@ -656,6 +730,14 @@ pub struct RemapController {
 impl RemapController {
     /// Create the UI on `entity` (inserting `UiRoot` and, when it has none,
     /// an `AuthoredId` named by `options.root_id`).
+    ///
+    /// # Errors
+    ///
+    /// Any error of [`RemapScreen::from_world`] or of [`RemapScreen::root`].
+    ///
+    /// # Panics
+    ///
+    /// When `entity` does not exist in `world`.
     pub fn new(world: &mut World, entity: Entity, options: RemapOptions) -> Result<Self> {
         let root_id = options.root_id.clone();
         let screen = RemapScreen::from_world(world, options)?;
@@ -697,6 +779,14 @@ impl RemapController {
     /// a pressed key while capturing, apply changed bindings to
     /// `InputSettings` and refresh the UI. Returns the events of this tick,
     /// which are also emitted as engine events.
+    ///
+    /// # Errors
+    ///
+    /// The error of rebinding in `InputSettings`, of regenerating the UI or of emitting an event.
+    ///
+    /// # Panics
+    ///
+    /// When the controller's entity has been despawned and the UI has to be rewritten.
     pub fn tick(&mut self, world: &mut World) -> Result<Vec<RemapEvent>> {
         let before = self.screen.bindings().clone();
         let mut events = vec![];
@@ -764,6 +854,10 @@ impl RemapController {
 }
 
 /// Install the resource a host publishes raw tokens into.
+///
+/// # Errors
+///
+/// Never fails; the `Result` matches the other `register` functions.
 pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
     app.world_mut().insert_resource(RawInputTokens::default());
     Ok(())

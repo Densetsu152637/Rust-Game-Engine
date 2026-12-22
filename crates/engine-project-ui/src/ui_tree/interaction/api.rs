@@ -2,6 +2,7 @@
 use super::*;
 
 impl GameUi {
+    /// The focused node.
     pub fn focus(&self) -> Option<&UiInteraction> {
         self.focus.as_ref()
     }
@@ -22,6 +23,7 @@ impl GameUi {
         &self.states
     }
 
+    /// The hovered node.
     pub fn hovered(&self) -> Option<&UiInteraction> {
         self.hovered.as_ref()
     }
@@ -73,6 +75,7 @@ impl GameUi {
         self.item_texts = texts;
     }
 
+    /// The input method's uncommitted text.
     pub fn preedit(&self) -> Option<&UiPreedit> {
         self.preedit.as_ref().map(|(_, p)| p)
     }
@@ -84,6 +87,11 @@ impl GameUi {
 
     /// Queue a text-input event for the next tick. Events reach the focused
     /// `TextInput`; they are discarded when none is focused.
+    ///
+    /// # Errors
+    ///
+    /// `ui.text_event.invalid` for oversized text or an invalid preedit cursor, or
+    /// `ui.text_event.overflow` when 256 events are already queued.
     pub fn push_text_event(&mut self, event: UiTextEvent) -> Result<()> {
         event.validate()?;
         if self.queue.len() >= text_edit::MAX_TEXT_EVENTS {
@@ -96,6 +104,7 @@ impl GameUi {
         Ok(())
     }
 
+    /// Reset the interaction state, keeping the clipboard and whether accessibility is on.
     pub fn clear(&mut self) {
         let clipboard = self.clipboard.clone();
         let access = AccessState {

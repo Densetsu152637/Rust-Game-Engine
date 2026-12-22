@@ -261,6 +261,11 @@ fn sync_players(world: &mut World, captions: &mut Captions) {
 
 /// Per-tick driver (called before the UI tick): start authored players, advance
 /// time, rebuild the caption `UiRoot` when it changed and queue the cue events.
+///
+/// # Errors
+///
+/// The validation error of the rebuilt caption `UiRoot`. The [`Captions`] resource stays in the
+/// world, and this tick's cue events are not queued.
 pub fn tick(world: &mut World, dt: f32) -> Result<()> {
     let Some(mut captions) = world.remove_resource::<Captions>() else {
         return Ok(());
@@ -335,6 +340,11 @@ fn publish(
 }
 
 /// Install the resource and the `engine.CaptionPlayer` component.
+///
+/// # Errors
+///
+/// `component.schema.invalid` when the caption player component cannot be registered, or the
+/// error of loading a caption track asset of the project.
 pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
     crate::register_component::<CaptionPlayer>(app, super::CAPTION_PLAYER_COMPONENT, 1)?;
     let project = app
