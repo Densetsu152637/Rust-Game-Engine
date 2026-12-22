@@ -18,21 +18,16 @@ emitted as `tracing` events; this crate never installs a subscriber, see
 project code uses `world_mut()`, `schedule_mut(Stage)` and public Bevy ECS APIs
 directly. Components, resources, bundles and system sets can be defined by the
 project; they do not need a serialized scripting representation. The crate
-reexports `bevy_ecs`, `glam`, `anyhow` and `Result` to keep dependency identities
+reexports `bevy_ecs` and `glam` to keep dependency identities
 consistent across engine and game code.
 
 `engine_core::Error` is the typed engine error: `?` converts any
 `std::error::Error` into it, `engine_core::Context` (its methods are in the prelude as
 `ContextExt`, shadowing bevy's; import `bevy_ecs::error::ContextExt` explicitly to use
 bevy's instead) adds context messages and `IntoStdError::into_std` hands
-it to `anyhow` or other `std::error::Error` sinks. Code returning `engine_core::Result`
-uses `?`, `Context` and `Error::msg` under either alias; adding context to another
-call's `engine_core::Result` needs `.map_err(IntoStdError::into_std).context(..)`.
-`engine_core::Result` stays `anyhow::Result` until v0.2.0; the `engine_typed_result`
-rustc cfg (`RUSTFLAGS="--cfg engine_typed_result"`) switches it to
-`Result<T, engine_core::Error>` early. It is a cfg, not a Cargo feature, so
-`--all-features` cannot flip the alias for crates that have not migrated. See the errors section of
-`docs/coding-standards.md`.
+it to other `std::error::Error` sinks. `engine_core::Result<T>` is
+`Result<T, engine_core::Error>`; code that returns it uses `?`, `Context` and
+`Error::msg`. See the errors section of `docs/coding-standards.md`.
 
 ```rust
 use engine_core::prelude::*;
@@ -50,7 +45,7 @@ let mut app = EngineApp::new();
 app.world_mut().spawn(Distance(0.0));
 app.schedule_mut(Stage::Update).add_systems(advance);
 app.run_fixed(60, 1.0 / 60.0)?;
-# Ok::<(), engine_core::anyhow::Error>(())
+# Ok::<(), engine_core::Error>(())
 ```
 
 ## Lifecycle and scheduling

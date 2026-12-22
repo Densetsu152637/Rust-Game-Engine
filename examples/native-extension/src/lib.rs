@@ -154,11 +154,11 @@ impl PipelineFeature for CustomTriangle {
     fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let world = ctx
             .world
-            .ok_or_else(|| engine::core::anyhow::anyhow!("custom pass requires extracted world"))?;
+            .ok_or_else(|| Error::msg("custom pass requires extracted world"))?;
         let color = world
             .iter_entities()
             .find_map(|entity| entity.get::<CustomColor>().copied())
-            .ok_or_else(|| engine::core::anyhow::anyhow!("custom component was not extracted"))?;
+            .ok_or_else(|| Error::msg("custom component was not extracted"))?;
         let target = ctx.output()?.clone();
         if self
             .pipeline

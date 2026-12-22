@@ -25,9 +25,6 @@ pollster = "0.4"
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
-# Mirrors `[workspace.lints.rust]`: scripts/ci/check-typed-result.sh passes
-# `--cfg engine_typed_result` to every crate in the build.
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(engine_typed_result)"] }
 
 [lints.clippy]
 all = "warn"
