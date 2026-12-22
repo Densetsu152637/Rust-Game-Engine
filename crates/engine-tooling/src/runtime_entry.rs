@@ -93,9 +93,7 @@ pub fn run(configure: fn(&mut EngineApp) -> engine_core::Result<()>) -> i32 {
     }
 }
 
-fn execute(
-    configure: fn(&mut EngineApp) -> engine_core::Result<()>,
-) -> Result<serde_json::Value> {
+fn execute(configure: fn(&mut EngineApp) -> engine_core::Result<()>) -> Result<serde_json::Value> {
     let arguments = game_location::with_bundled_project(
         std::env::args_os().skip(1).collect(),
         game_location::current_exe_dir().as_deref(),
