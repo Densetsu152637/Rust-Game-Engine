@@ -8,6 +8,8 @@ use super::{
     air::air_np_per_m,
     collect::{self, Collected, MeshLookup},
     components::*,
+    occlusion::Occlusion,
+    settings::{mixer_environment, propagation_settings},
     volumes::RoomSet,
 };
 use crate::{
@@ -19,18 +21,23 @@ use crate::{
 use bevy_ecs::prelude::*;
 use engine_acoustics::{
     AcousticState, AcousticStatus, AcousticsService, BackendKind, BackendPreference, InstanceId,
-    ListenerPose, ParamHook, PropagationBackend, PropagationRequest, PropagationSettings,
-    PropagationSummary, ProxyMapping, ServiceConfig, ServiceEvent, ServiceMode, SourceRequest,
+    ListenerPose, ParamHook, PropagationBackend, PropagationRequest, PropagationSummary,
+    ProxyMapping, ServiceConfig, ServiceEvent, ServiceMode, SourceRequest,
 };
-use engine_audio::acoustic::MixerEnvironment;
 use std::{
     collections::BTreeMap,
     sync::{Arc, Mutex, PoisonError},
 };
 
+/// Event: the propagation backend changed; the payload has `from`, `to` and `reason`.
 pub const EVENT_BACKEND_CHANGED: &str = "acoustics.backend_changed";
+/// Event: a source became occluded or audible again; the payload has `source`, `occluded` and
+/// `visible_fraction`.
 pub const EVENT_OCCLUSION_CHANGED: &str = "acoustics.occlusion_changed";
+/// Event: the acoustic world was built; the payload has `revision`, `triangles` and
+/// `dropped_degenerate`.
 pub const EVENT_WORLD_REBUILT: &str = "acoustics.world_rebuilt";
+/// Event: a world, service or audio failure; the payload has `code` and `message`.
 pub const EVENT_FAILED: &str = "acoustics.failed";
 /// Events delivered per tick; further ones are dropped and logged.
 pub const MAX_EVENTS_PER_TICK: usize = 32;
@@ -42,11 +49,6 @@ pub const MAX_SUBMITTED_SOURCES: usize = 256;
 pub const MAX_HERO_SOURCES: usize = 4;
 /// Warnings kept for `acoustics_inspect` and `warnings()`.
 const MAX_WARNINGS: usize = 64;
-/// A source becomes occluded below this visible fraction ...
-pub const OCCLUDED_BELOW: f32 = 0.3;
-/// ... and is audible again above this one.
-pub const VISIBLE_ABOVE: f32 = 0.7;
-
 /// Callbacks write the request fields; the runtime writes `status` (the
 /// `UpscalerControl` pattern). `retry_gpu` and `rebuild_world` are consumed.
 #[derive(Resource, Clone, Debug, Default)]
@@ -59,6 +61,7 @@ pub struct AcousticControl {
     pub paused: bool,
     /// Rebuild the world on the next tick, ignoring the debounce.
     pub rebuild_world: bool,
+    /// The latest status of the service, written by the runtime.
     pub status: AcousticStatus,
 }
 /// Metres per world unit while an enabled environment exists; read by
@@ -78,31 +81,6 @@ pub struct AcousticOutputRate(pub u32);
 /// The native parameter hook, shared with the worker.
 #[derive(Resource, Clone, Default)]
 pub struct AcousticHooks(pub(crate) Arc<Mutex<Option<ParamHook>>>);
-
-/// Hysteretic occlusion state per voice.
-#[derive(Debug, Default)]
-pub struct Occlusion {
-    states: BTreeMap<u64, bool>,
-}
-impl Occlusion {
-    /// Feed a visible fraction. `Some(occluded)` is returned exactly when the
-    /// state crosses a threshold (enter below 0.3, exit above 0.7).
-    pub fn update(&mut self, id: u64, visible: f32) -> Option<bool> {
-        let state = self.states.entry(id).or_insert(false);
-        let next = if *state {
-            visible <= VISIBLE_ABOVE
-        } else {
-            visible < OCCLUDED_BELOW
-        };
-        (std::mem::replace(state, next) != next).then_some(next)
-    }
-    pub fn retain(&mut self, live: impl Fn(u64) -> bool) {
-        self.states.retain(|id, _| live(*id));
-    }
-    pub fn is_occluded(&self, id: u64) -> bool {
-        self.states.get(&id).copied().unwrap_or(false)
-    }
-}
 
 #[derive(Resource)]
 pub(crate) struct RuntimeAcoustics {
@@ -142,42 +120,6 @@ fn entity_name(world: &World, entity: Entity) -> String {
         .map_or_else(|| format!("entity:{}", entity.to_bits()), |a| a.id.clone())
 }
 
-/// Tracing settings of an environment.
-pub fn propagation_settings(env: &AcousticEnvironment) -> PropagationSettings {
-    let q = &env.quality;
-    PropagationSettings {
-        occlusion_rays: q.occlusion_rays,
-        reflection_order: q.reflection_order,
-        max_reflections: q.max_reflections,
-        er_rays: q.er_rays,
-        reverb_rays: q.reverb_rays,
-        max_bounces: q.max_bounces,
-        histogram_bin_s: q.histogram_bin_ms / 1000.0,
-        histogram_length_s: q.histogram_length_s,
-        late_start_s: q.late_start_ms / 1000.0,
-        receiver_radius_m: q.receiver_radius_m,
-        speed_of_sound: env.speed_of_sound,
-        air_np_per_m: air_np_per_m(&env.air),
-        seed: env.seed,
-        time_budget_us: (q.time_budget_ms * 1000.0) as u32,
-        diffraction: q.diffraction,
-        diffraction_max_detour_m: q.diffraction_max_detour_m,
-    }
-}
-/// Mixer-wide settings of an environment.
-pub fn mixer_environment(env: &AcousticEnvironment) -> MixerEnvironment {
-    MixerEnvironment {
-        renderer: env.renderer.into(),
-        reverb: if env.reverb_source == ReverbSource::Off {
-            engine_audio::acoustic::ReverbRenderer::Off
-        } else {
-            env.reverb.into()
-        },
-        speed_of_sound: env.speed_of_sound,
-        air_np_per_m: air_np_per_m(&env.air),
-        ..MixerEnvironment::default()
-    }
-}
 fn failed_status(requested: BackendPreference, code: &str, message: &str) -> AcousticStatus {
     AcousticStatus {
         requested,
@@ -765,6 +707,10 @@ pub fn set_param_hook(world: &mut World, hook: Option<ParamHook>) {
 }
 /// Install (or remove) a native DSP effect on a mixer bus; the previous effect is
 /// returned so the caller, not the audio thread, drops it.
+///
+/// # Errors
+///
+/// `audio.unavailable` without host audio, and the mixer's `audio.*` errors.
 pub fn set_bus_effect(
     world: &World,
     bus: engine_audio::Bus,

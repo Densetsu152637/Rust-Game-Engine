@@ -78,7 +78,7 @@ provides, typically zero. This blur is spatial and uses no temporal history.
 
 The crate's tests cover parameter rejection, per-view independence, and
 GPU readbacks from an actual pipeline frame with depth and motion producers.
-`engine-project/tests/render_post_effects.rs` covers authored load, validation,
+`engine-project/tests/rendering/render_post_effects.rs` covers authored load, validation,
 roundtrip and snapshots. `engine-desktop/tests/gpu_post_effects.rs` exercises
 the camera-to-native adapter with pixel readbacks, disable/re-enable and resize.
 The ignored GPU suite requires a native adapter and is run with

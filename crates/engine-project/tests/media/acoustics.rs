@@ -1918,7 +1918,7 @@ fn streamed_emitters_use_shared_events_seek_spatial_attachments_and_drop() {
     );
     fs::write(
         dir.path().join("tone.mp3"),
-        include_bytes!("../../engine-audio/tests/fixtures/tone.mp3"),
+        include_bytes!("../../../engine-audio/tests/fixtures/tone.mp3"),
     )
     .unwrap();
     let mut engine = AudioEngine::offline(engine_audio::AudioConfig {
@@ -2143,7 +2143,7 @@ fn new_source_modes_are_enumerated_by_the_same_acoustic_service() {
     write_tone_graph(&dir);
     fs::write(
         dir.path().join("tone.mp3"),
-        include_bytes!("../../engine-audio/tests/fixtures/tone.mp3"),
+        include_bytes!("../../../engine-audio/tests/fixtures/tone.mp3"),
     )
     .unwrap();
     let mut a = with_audio(dir);
@@ -2203,7 +2203,7 @@ fn failed_authored_graph_preparation_cleans_previously_started_streams() {
     write_tone_graph(&dir);
     fs::write(
         dir.path().join("tone.mp3"),
-        include_bytes!("../../engine-audio/tests/fixtures/tone.mp3"),
+        include_bytes!("../../../engine-audio/tests/fixtures/tone.mp3"),
     )
     .unwrap();
     let engine = AudioEngine::offline(Default::default()).unwrap();

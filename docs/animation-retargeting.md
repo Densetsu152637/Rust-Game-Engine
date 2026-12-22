@@ -137,7 +137,7 @@ pose; graph evaluation failures retain previous graph clocks/output.
 
 ```text
 cargo test -p engine-animation --locked
-cargo test -p engine-project --test animation_retarget --test animation_ik --test animation_graph --test skinning --test imported_animation --test physics_ragdoll --locked
+cargo test -p engine-project --test animation --test physics --locked -- animation_retarget:: animation_ik:: animation_graph:: skinning:: imported_animation:: physics_ragdoll::
 cargo test -p engine-mcp --test graph --test state_tree --test tools --locked
 cargo clippy -p engine-animation -p engine-project -p engine-mcp --all-targets --locked -- -D warnings
 cargo fmt --all --check

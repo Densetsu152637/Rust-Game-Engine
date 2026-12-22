@@ -10,16 +10,22 @@ use super::components::VolumeKind;
 use engine_acoustics::{BANDS, BandGains};
 use engine_audio::acoustic::{AcousticFrame, ReverbParams};
 
+/// One `room` volume with its analytic late reverb.
 #[derive(Clone, Debug)]
 pub struct Room {
+    /// Lower corner of the axis-aligned box, in world units.
     pub min: [f32; 3],
+    /// Upper corner of the axis-aligned box, in world units.
     pub max: [f32; 3],
+    /// The late field heard inside the room.
     pub reverb: ReverbParams,
 }
 /// Shared with the worker-side parameter hook.
 #[derive(Debug, Default)]
 pub struct RoomSet {
+    /// The rooms of the current world; the first one that contains the listener applies.
     pub rooms: Vec<Room>,
+    /// Position of the listener, in world units.
     pub listener: [f32; 3],
     /// Overwrite the frame's reverb (only when the source is `volumes`).
     pub active: bool,
@@ -46,6 +52,11 @@ fn axis_scale(t: &[f32; 12], column: usize) -> f32 {
 
 /// Rooms of the collected world. Rooms whose material or RT60 cannot be resolved
 /// are skipped (the estimate functions report `acoustics.*` errors).
+///
+/// # Panics
+///
+/// When the material index of a room is out of range of [`Collected::materials`];
+/// [`collect`](super::collect()) never produces one.
 pub fn rooms(collected: &Collected, air_np_per_m: BandGains) -> Vec<Room> {
     let mut rooms = vec![];
     for v in &collected.volumes {

@@ -231,7 +231,7 @@ decal means rewriting the camera's list.
 ## Validation
 
 Pure CPU tests (`cargo test -p engine-render-pipeline decals`, `-p engine-project
---test render_decals`, `-p engine-desktop decals`) cover input validation,
+--test rendering -- render_decals::`, `-p engine-desktop decals`) cover input validation,
 overflow, culling, ordering, uniform packing and the authored schema.
 
 Ignored GPU readback tests, run with `--ignored --test-threads=1` on a real

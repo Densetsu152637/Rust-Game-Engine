@@ -356,7 +356,7 @@ The authored path was verified in the isolated worktree on 2026-10-29 with
 `CARGO_BUILD_JOBS=1` and that checkout's own `CARGO_TARGET_DIR`:
 
 ```text
-cargo test -p engine-project --test indirect_asset # 6 passed
+cargo test -p engine-project --test rendering -- indirect_asset:: # 6 passed
 cargo test -p engine-mcp --test tools # 56 passed
 cargo test -p engine-desktop --test gpu_authored_indirect -- --ignored --test-threads=1 # 2 passed on a real adapter
 cargo test -p engine-desktop --lib failed_budget_admission_keeps_previous_view_and_ignores_forged_byte_count -- --ignored --test-threads=1 # 1 passed

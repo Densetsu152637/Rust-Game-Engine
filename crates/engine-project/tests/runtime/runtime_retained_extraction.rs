@@ -14,7 +14,7 @@
 //! static scene; in release run it with
 //!
 //! ```text
-//! cargo test -p engine-project --release --test runtime_retained_extraction -- --nocapture --test-threads=1
+//! cargo test -p engine-project --release --test runtime -- runtime_retained_extraction:: --nocapture --test-threads=1
 //! ```
 use bevy_ecs::entity::Entity;
 use engine_project::content::{Mesh, Vertex};

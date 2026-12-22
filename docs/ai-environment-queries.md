@@ -221,4 +221,4 @@ the MCP `project_run_headless` summary, bounded like all telemetry) are absent w
 At most 8 recent queries and 16 objects are listed.
 
 Focused validation: `cargo test -p engine-ai --test env_query --test smart_object`,
-`cargo test -p engine-project --test env_query --test smart_object`.
+`cargo test -p engine-project --test ai -- env_query:: smart_object::`.

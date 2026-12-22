@@ -459,5 +459,5 @@ with `component_set` on `engine.StateTreeAgent`; `component_schema` returns its 
 defaults. `asset_info` lists the entities using the graph. `project_run_headless` reports
 the telemetry above. No state-tree-specific tools exist.
 
-Focused validation: `cargo test -p engine-ai`, `cargo test -p engine-project --test state_tree`,
+Focused validation: `cargo test -p engine-ai`, `cargo test -p engine-project --test ai -- state_tree::`,
 `cargo test -p engine-mcp --test state_tree`.

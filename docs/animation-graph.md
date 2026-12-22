@@ -160,7 +160,7 @@ consume its result through the same pre-physics pose path as other graph nodes.
 
 ```text
 cargo test -p engine-animation --locked
-cargo test -p engine-project --test animation_graph --test animation_ik --test skinning --test imported_animation --test physics_ragdoll --locked
+cargo test -p engine-project --test animation --test physics --locked -- animation_graph:: animation_ik:: skinning:: imported_animation:: physics_ragdoll::
 cargo test -p engine-mcp --test graph --test state_tree --locked
 cargo clippy -p engine-animation -p engine-project -p engine-mcp --all-targets --locked -- -D warnings
 cargo fmt --all --check

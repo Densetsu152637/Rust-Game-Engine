@@ -63,6 +63,12 @@ fn simulate(project: Project, ticks: u32, dt: f32) -> Result<(Runtime, tempfile:
     Ok((runtime, data))
 }
 /// Loads `project`'s active scene, advances `ticks` ticks of `dt`, then answers `request`.
+///
+/// # Errors
+///
+/// `simulation.invalid` for more than [`MAX_QUERY_TICKS`] ticks or a `dt` outside 0.0001..=0.1, an I/O error for the
+/// temporary user data directory, the errors of [`Runtime::new`], [`Runtime::start`],
+/// [`Runtime::tick`] and [`Runtime::stop`], and those of [`run_query`].
 pub fn query_scene(project: Project, ticks: u32, dt: f32, request: &QueryRequest) -> Result<Value> {
     let (mut runtime, _data) = simulate(project, ticks, dt)?;
     let result = run_query(runtime.app().world(), request);
@@ -75,6 +81,13 @@ pub fn query_scene(project: Project, ticks: u32, dt: f32, request: &QueryRequest
 /// Loads `project`'s active scene, advances `ticks` ticks of `dt`, then summarises its
 /// physics debug view: totals, state counts, up to `options.max_items` colliders, contacts
 /// and anchors, and the size of the full line list.
+///
+/// # Errors
+///
+/// `simulation.invalid` for more than [`MAX_QUERY_TICKS`] ticks or a `dt` outside 0.0001..=0.1, an I/O error for the
+/// temporary user data directory, the errors of [`Runtime::new`], [`Runtime::start`],
+/// [`Runtime::tick`] and [`Runtime::stop`], and the errors of the
+/// physics debug view, for example without physics services.
 pub fn debug_scene(
     project: Project,
     ticks: u32,
