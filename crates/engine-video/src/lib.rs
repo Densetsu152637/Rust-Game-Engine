@@ -1,35 +1,32 @@
 //! Local file playback through explicitly configured FFmpeg tools.
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
 mod decoder;
+mod error;
 pub mod tools;
+
 use engine_audio::{AudioControl, PlayOptions, StreamConfig, StreamState, VoiceHandle};
+pub use error::{Result, VideoError};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Instant,
 };
 
-pub type Result<T> = std::result::Result<T, VideoError>;
-#[derive(Clone, Debug)]
-pub struct VideoError(pub String);
-impl std::fmt::Display for VideoError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-impl std::error::Error for VideoError {}
-impl From<std::io::Error> for VideoError {
-    fn from(e: std::io::Error) -> Self {
-        Self(e.to_string())
-    }
-}
-impl From<engine_audio::AudioError> for VideoError {
-    fn from(e: engine_audio::AudioError) -> Self {
-        Self(e.to_string())
-    }
-}
+/// Executables used to probe and decode media.
 #[derive(Clone, Debug)]
 pub struct DecoderTools {
+    /// The ffmpeg executable.
     pub ffmpeg: PathBuf,
+    /// The ffprobe executable.
     pub ffprobe: PathBuf,
 }
 impl DecoderTools {
@@ -37,6 +34,7 @@ impl DecoderTools {
     /// `ENGINE_VIDEO_FFPROBE`, then a `tools` folder next to the executable (and
     /// `Contents/Resources/tools` inside a macOS `.app`), then `PATH`. `Default`
     /// still means bare `PATH` names.
+    #[must_use]
     pub fn discover() -> Self {
         Self {
             ffmpeg: tools::discover_tool("ffmpeg", tools::FFMPEG_ENV),
@@ -52,32 +50,51 @@ impl Default for DecoderTools {
         }
     }
 }
+/// Probed properties of an accepted media file.
 #[derive(Clone, Debug)]
 pub struct MediaInfo {
+    /// Frame width in pixels.
     pub width: u32,
+    /// Frame height in pixels.
     pub height: u32,
+    /// Duration in seconds.
     pub duration: f64,
     /// First video timestamp relative to the normalized file origin.
     pub video_start: f64,
+    /// Whether the file has an audio stream.
     pub has_audio: bool,
 }
+/// One decoded frame.
 #[derive(Clone, Debug)]
 pub struct VideoFrame {
+    /// Presentation time in seconds on the source timeline.
     pub seconds: f64,
+    /// Tightly packed RGBA8 pixels, `width * height * 4` bytes.
     pub rgba: Vec<u8>,
 }
+/// State of a player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PlaybackState {
+    /// The clock is advancing.
     Playing,
+    /// Playback is paused.
     Paused,
+    /// Video and audio are exhausted.
     Ended,
+    /// Decoding or playback failed.
     Failed,
+    /// The player was stopped.
     Stopped,
 }
+/// Point-in-time view of a player.
 #[derive(Clone, Debug)]
 pub struct PlaybackSnapshot {
+    /// Position on the source timeline in seconds.
     pub seconds: f64,
+    /// Current state.
     pub state: PlaybackState,
+    /// Failure message when the state is [`PlaybackState::Failed`].
     pub error: Option<String>,
 }
 type AudioTail = Arc<Mutex<Option<engine_audio::StreamSnapshot>>>;
@@ -98,11 +115,13 @@ struct ClockData {
 }
 /// Shared source timeline. Audio time is submitted PCM, not hardware presentation time.
 #[derive(Clone)]
+#[must_use]
 pub struct PlaybackClock {
     data: Arc<Mutex<ClockData>>,
     duration: f64,
 }
 impl PlaybackClock {
+    /// Current position in seconds, or `None` once the player has stopped or failed.
     pub fn seconds(&self) -> Option<f64> {
         let mut d = self.data.lock().ok()?;
         if d.stopped || d.failed.is_some() {
@@ -144,6 +163,14 @@ pub struct VideoPlayer {
     offset: f64,
 }
 impl VideoPlayer {
+    /// Probes a local media file and starts decoding it from the beginning. `audio` is
+    /// required when the media has an audio stream.
+    ///
+    /// # Errors
+    ///
+    /// Rejects network paths, anything but a regular file, media that probing rejects or
+    /// that exceeds the size and duration bounds, missing audio output, and failures to
+    /// start the tools or the audio stream.
     pub fn open(path: &Path, tools: DecoderTools, audio: Option<AudioControl>) -> Result<Self> {
         #[cfg(windows)]
         reject_network_path(path)?;
@@ -151,12 +178,14 @@ impl VideoPlayer {
         #[cfg(windows)]
         reject_network_path(&path)?;
         if !path.is_file() {
-            return Err(VideoError("Expected a regular local media file".into()));
+            return Err(VideoError::InvalidMedia(
+                "Expected a regular local media file".into(),
+            ));
         }
         let info = decoder::probe(&tools, &path)?;
         if info.has_audio && audio.is_none() {
-            return Err(VideoError(
-                "Media has audio; an AudioControl is required".into(),
+            return Err(VideoError::InvalidRequest(
+                "Media has audio; an AudioControl is required",
             ));
         }
         Self::start(path, tools, info, audio, 0., false)
@@ -172,7 +201,7 @@ impl VideoPlayer {
         let (voice, writer) = if info.has_audio {
             let (voice, writer) = audio
                 .as_ref()
-                .ok_or_else(|| VideoError("Audio output required".into()))?
+                .ok_or_else(|| VideoError::InvalidRequest("Audio output required"))?
                 .play_stream(
                     StreamConfig {
                         sample_rate: 48000,
@@ -184,7 +213,7 @@ impl VideoPlayer {
             if offset > 0. {
                 audio
                     .as_ref()
-                    .ok_or_else(|| VideoError("Audio output required".into()))?
+                    .ok_or_else(|| VideoError::InvalidRequest("Audio output required"))?
                     .seek_stream(voice, (offset * 48000.).round() as u64)?;
             }
             if paused {
@@ -234,12 +263,15 @@ impl VideoPlayer {
             offset,
         })
     }
+    /// Properties of the open media.
     pub fn info(&self) -> &MediaInfo {
         &self.info
     }
+    /// A handle on this player's timeline that follows seeks.
     pub fn clock(&self) -> PlaybackClock {
         self.clock.clone()
     }
+    /// Pauses video and audio.
     pub fn pause(&mut self) {
         let _ = self.clock.seconds();
         if let Ok(mut d) = self.clock.data.lock() {
@@ -249,6 +281,7 @@ impl VideoPlayer {
             self.audio.as_ref().map(|a| a.pause(v));
         }
     }
+    /// Resumes after [`pause`](Self::pause).
     pub fn resume(&mut self) {
         if let Ok(mut d) = self.clock.data.lock() {
             d.paused = false;
@@ -259,15 +292,22 @@ impl VideoPlayer {
         }
     }
     /// Restarts decoding and flushes both queues. Existing clock clones remain valid.
+    ///
+    /// # Errors
+    ///
+    /// Rejects a time outside `[0, duration)` and a file that is no longer regular, and
+    /// reports failures to restart the decoders or the audio stream.
     pub fn seek(&mut self, seconds: f64) -> Result<()> {
         if !seconds.is_finite() || seconds < 0. || seconds >= self.info.duration {
-            return Err(VideoError("Seek must be within [0,duration)".into()));
+            return Err(VideoError::InvalidRequest(
+                "Seek must be within [0,duration)",
+            ));
         }
         let paused = self
             .clock
             .data
             .lock()
-            .map_err(|_| VideoError("Clock poisoned".into()))?
+            .map_err(|_| VideoError::Playback("Clock poisoned".into()))?
             .paused;
         self.workers.cancel();
         if let Some(v) = self.voice.take() {
@@ -279,7 +319,7 @@ impl VideoPlayer {
             if let Ok(mut d) = self.clock.data.lock() {
                 d.failed = Some(error.clone());
             }
-            return Err(VideoError(error));
+            return Err(VideoError::InvalidMedia(error));
         }
         let mut replacement = match Self::start(
             self.path.clone(),
@@ -305,7 +345,7 @@ impl VideoPlayer {
             .clock
             .data
             .lock()
-            .map_err(|_| VideoError("Clock poisoned".into()))?
+            .map_err(|_| VideoError::Playback("Clock poisoned".into()))?
             .source
             .clone();
         if let Ok(mut d) = retained_clock.data.lock() {
@@ -319,6 +359,7 @@ impl VideoPlayer {
         self.clock = retained_clock;
         Ok(())
     }
+    /// Current position, state and failure message.
     pub fn snapshot(&self) -> PlaybackSnapshot {
         let seconds = self
             .clock
@@ -350,13 +391,18 @@ impl VideoPlayer {
         }
     }
     /// Returns the newest decoded frame due on the master clock; drops late frames.
+    ///
+    /// # Errors
+    ///
+    /// Reports a decoder or playback failure, after which the voice and decoders are
+    /// stopped.
     pub fn poll(&mut self) -> Result<Option<VideoFrame>> {
         let (stopped, failure) = {
             let d = self
                 .clock
                 .data
                 .lock()
-                .map_err(|_| VideoError("Clock poisoned".into()))?;
+                .map_err(|_| VideoError::Playback("Clock poisoned".into()))?;
             (d.stopped, d.failed.clone())
         };
         if let Some(error) = self.workers.error().or(failure) {
@@ -368,7 +414,7 @@ impl VideoPlayer {
                 self.audio.as_ref().map(|a| a.stop(v));
             }
             self.workers.stop();
-            return Err(VideoError(error));
+            return Err(VideoError::Playback(error));
         }
         if stopped {
             return Ok(None);
@@ -381,7 +427,7 @@ impl VideoPlayer {
                     .workers
                     .frames
                     .lock()
-                    .map_err(|_| VideoError("Frame queue poisoned".into()))?
+                    .map_err(|_| VideoError::Playback("Frame queue poisoned".into()))?
                     .try_recv()
                 {
                     Ok(frame) => self.pending = Some(frame),
@@ -404,6 +450,7 @@ impl VideoPlayer {
         }
         Ok(due)
     }
+    /// Stops decoding and the audio voice.
     pub fn stop(&mut self) {
         self.workers.cancel();
         if let Ok(mut d) = self.clock.data.lock() {
@@ -423,6 +470,6 @@ impl Drop for VideoPlayer {
 }
 #[cfg(windows)]
 fn reject_network_path(path: &Path) -> Result<()> {
-    if path.components().any(|c| matches!(c, std::path::Component::Prefix(p) if matches!(p.kind(), std::path::Prefix::UNC(_,_) | std::path::Prefix::VerbatimUNC(_,_)))) { return Err(VideoError("Network file paths are unsupported".into())); }
+    if path.components().any(|c| matches!(c, std::path::Component::Prefix(p) if matches!(p.kind(), std::path::Prefix::UNC(_,_) | std::path::Prefix::VerbatimUNC(_,_)))) { return Err(VideoError::InvalidRequest("Network file paths are unsupported")); }
     Ok(())
 }
