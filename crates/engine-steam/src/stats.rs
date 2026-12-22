@@ -23,6 +23,7 @@ pub const MAX_PENDING_CHANGES: usize = 256;
 pub const DEFAULT_STORE_INTERVAL_TICKS: u64 = 600;
 
 /// Stat and achievement bookkeeping for one Steam session.
+#[must_use]
 #[derive(Debug, Clone)]
 pub struct StatsService {
     requested: bool,
@@ -105,6 +106,10 @@ impl StatsService {
     }
 
     /// Requests the user stats once; later calls are no-ops.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`SteamBackend::request_current_stats`].
     pub fn request(&mut self, backend: &mut dyn SteamBackend) -> SteamResult<()> {
         if !self.requested {
             backend.request_current_stats()?;
@@ -114,6 +119,10 @@ impl StatsService {
     }
 
     /// Whether an achievement is unlocked.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Self::request`] and [`SteamBackend::achievement`].
     pub fn is_unlocked(&mut self, backend: &mut dyn SteamBackend, name: &str) -> SteamResult<bool> {
         self.request(backend)?;
         self.apply_pending(backend);
@@ -124,6 +133,12 @@ impl StatsService {
     /// unlocking an already unlocked achievement does nothing. While Steam has not
     /// delivered the stats the unlock is queued and this returns `Ok(true)` even if the
     /// achievement turns out to be unlocked already (the queue then changes nothing).
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Self::request`]; [`SteamError::Rejected`] when [`MAX_PENDING_CHANGES`]
+    /// changes are already queued; other errors of [`SteamBackend::achievement`] (except
+    /// `StatsNotReady`) and of [`SteamBackend::set_achievement`].
     pub fn unlock(&mut self, backend: &mut dyn SteamBackend, name: &str) -> SteamResult<bool> {
         self.request(backend)?;
         self.apply_pending(backend);
@@ -147,6 +162,10 @@ impl StatsService {
     }
 
     /// Reads a stat.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Self::request`] and [`SteamBackend::stat`].
     pub fn stat(&mut self, backend: &mut dyn SteamBackend, name: &str) -> SteamResult<StatValue> {
         self.request(backend)?;
         self.apply_pending(backend);
@@ -154,6 +173,12 @@ impl StatsService {
     }
 
     /// Sets a stat; marks the batch dirty only when the value changed.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Self::request`]; [`SteamError::Rejected`] when [`MAX_PENDING_CHANGES`]
+    /// changes are already queued; other errors of [`SteamBackend::stat`] (except
+    /// `StatsNotReady`) and of [`SteamBackend::set_stat`].
     pub fn set_stat(
         &mut self,
         backend: &mut dyn SteamBackend,
@@ -181,6 +206,10 @@ impl StatsService {
     }
 
     /// Sets an integer progress stat clamped to `0..=max` and returns the stored value.
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Rejected`] for a negative `max`; then those of [`Self::set_stat`].
     pub fn set_progress(
         &mut self,
         backend: &mut dyn SteamBackend,
@@ -197,6 +226,11 @@ impl StatsService {
     }
 
     /// Adds `delta` to an integer progress stat, saturating and clamping to `0..=max`.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Self::stat`] and [`Self::set_progress`]; [`SteamError::Rejected`] when the
+    /// stat is not an integer.
     pub fn add_progress(
         &mut self,
         backend: &mut dyn SteamBackend,
@@ -215,6 +249,10 @@ impl StatsService {
     /// Stores pending changes if `interval_ticks` have passed since the last store
     /// (the first store is immediate). Returns whether a store was issued. A failed
     /// store keeps the batch dirty and waits a full interval before retrying.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`SteamBackend::store_stats`].
     pub fn tick(&mut self, backend: &mut dyn SteamBackend, tick: u64) -> SteamResult<bool> {
         self.apply_pending(backend);
         if !self.dirty {
@@ -232,6 +270,10 @@ impl StatsService {
     }
 
     /// Stores pending changes now (for shutdown). Returns whether a store was issued.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`SteamBackend::store_stats`]; the batch stays dirty.
     pub fn flush(&mut self, backend: &mut dyn SteamBackend) -> SteamResult<bool> {
         self.apply_pending(backend);
         if !self.dirty {

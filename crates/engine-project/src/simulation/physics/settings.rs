@@ -1,9 +1,9 @@
 //! Scene-level `engine.PhysicsSettings`: gravity overrides, solver iterations, named layers
 //! with a symmetric collision matrix, and named materials.
-use super::super::{SimulationConfig, invalid, mapped};
-use super::stepping::Interpolation;
 use super::types::{BodyMaterial, CombineRule};
 use crate::Result;
+use crate::simulation::errors::{invalid, mapped};
+use crate::simulation::types::SimulationConfig;
 use bevy_ecs::prelude::*;
 use engine_physics::CollisionLayers;
 use serde::{Deserialize, Serialize};
@@ -37,6 +37,17 @@ impl Default for NamedMaterial {
             restitution_combine: inline.restitution_combine,
         }
     }
+}
+/// How dynamic body `Transform`s relate to the fixed steps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Interpolation {
+    /// Transforms hold the latest simulated pose.
+    #[default]
+    None,
+    /// Transforms hold the pose blended between the previous and latest fixed step by
+    /// [`StepStatus::alpha`](super::StepStatus::alpha). Physics state itself is never altered.
+    Interpolate,
 }
 /// One per scene, on any entity (no Transform needed). Every layer pair collides unless
 /// listed in `disabled_pairs`; `[a, a]` disables a layer's self-collision.

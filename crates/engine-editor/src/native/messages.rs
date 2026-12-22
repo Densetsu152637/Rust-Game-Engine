@@ -61,11 +61,10 @@ impl Ui {
                     .open(&self.initial_manifest, false);
                 self.refresh();
                 // SAFETY: Timer belongs to this live window; callback uses WM_TIMER.
-                ensure!(
-                    unsafe { SetTimer(self.window.get(), POLL_TIMER, 100, None) } != 0,
-                    "{}",
-                    last_error("start editor polling timer")
-                );
+                let timer = unsafe { SetTimer(self.window.get(), POLL_TIMER, 100, None) };
+                if timer == 0 {
+                    return Err(last_error("start editor polling timer").into());
+                }
                 Ok(Some(0))
             }
             WM_COMMAND => {
@@ -112,6 +111,7 @@ impl Ui {
                 Ok(Some(0))
             }
             WM_DESTROY => {
+                // SAFETY: The timer and message queue belong to this thread's window.
                 unsafe {
                     KillTimer(self.window.get(), POLL_TIMER);
                     PostQuitMessage(0);

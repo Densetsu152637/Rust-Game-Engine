@@ -2,22 +2,10 @@
 //! assets keep their data shape (so projects stay portable) but no Rhai source is
 //! parsed or run, and a world that holds a live component fails with
 //! `script.text.disabled` instead of silently ignoring it.
-use super::{component::TextScript, runtime::InstanceStatus};
-use crate::{EngineEvent, Error, Project, Result};
+use super::{check::disabled, component::TextScript, runtime::InstanceStatus};
+use crate::{EngineEvent, Result};
 use bevy_ecs::prelude::*;
-use engine_script::{HostRegistry, codes};
-
-fn disabled() -> Error {
-    Error::new(
-        codes::TEXT_DISABLED,
-        "this build was compiled without the text-scripting feature",
-    )
-}
-
-/// Always fails: no Rhai backend is compiled in.
-pub(super) fn compile_text_program(_project: &Project, _id: &str) -> Result<()> {
-    Err(disabled())
-}
+use engine_script::HostRegistry;
 
 pub(super) struct TextState;
 

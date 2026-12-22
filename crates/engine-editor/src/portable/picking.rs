@@ -34,10 +34,18 @@ impl Vertex {
         }
     }
 }
+/// How one mesh is rasterised into the ID buffer.
+#[derive(Clone, Copy)]
+struct Surface<'a> {
+    texture: Option<&'a Texture>,
+    alpha: f32,
+    depth_test: bool,
+    depth_write: bool,
+}
 impl Picker {
     pub fn build(frame: &SceneRenderFrame, navigation: &ViewNavigation) -> Result<Self> {
         let Some(vp) = viewport::view_projection(navigation) else {
-            return Err(anyhow!("Invalid picking camera"));
+            return Err(EditorError::Picking("Invalid picking camera".into()).into());
         };
         let mut picker = Self {
             pixels: vec![0; W * H],
@@ -71,10 +79,12 @@ impl Picker {
                     &draw.id,
                     &draw.mesh,
                     vp * Mat4::from_cols_array_2d(&draw.model),
-                    draw.texture.as_deref(),
-                    draw.material.tint[3],
-                    true,
-                    !draw.material.transparent,
+                    Surface {
+                        texture: draw.texture.as_deref(),
+                        alpha: draw.material.tint[3],
+                        depth_test: true,
+                        depth_write: !draw.material.transparent,
+                    },
                 )?;
             }
         }
@@ -100,34 +110,27 @@ impl Picker {
                     .unwrap_or(&draw.id),
                 &draw.mesh,
                 Mat4::from_cols_array(&sprite_camera.world_with_offset(draw.offset)),
-                draw.texture.as_deref(),
-                frame
-                    .materials2d
-                    .get(&draw.id)
-                    .map(|m| m.material.tint[3])
-                    .unwrap_or(1.0),
-                draw.state.depth_test,
-                draw.state.depth_write,
+                Surface {
+                    texture: draw.texture.as_deref(),
+                    alpha: frame
+                        .materials2d
+                        .get(&draw.id)
+                        .map(|m| m.material.tint[3])
+                        .unwrap_or(1.0),
+                    depth_test: draw.state.depth_test,
+                    depth_write: draw.state.depth_write,
+                },
             )?;
         }
         Ok(picker)
     }
-    #[allow(clippy::too_many_arguments)]
-    fn mesh(
-        &mut self,
-        id: &str,
-        mesh: &Mesh,
-        matrix: Mat4,
-        texture: Option<&Texture>,
-        alpha: f32,
-        depth: bool,
-        depth_write: bool,
-    ) -> Result<()> {
+    fn mesh(&mut self, id: &str, mesh: &Mesh, matrix: Mat4, surface: Surface<'_>) -> Result<()> {
         self.triangles += mesh.indices.len() / 3;
         if self.triangles > MAX_TRIANGLES {
-            return Err(anyhow!(
+            return Err(EditorError::Picking(format!(
                 "Picking geometry exceeds {MAX_TRIANGLES} triangles"
-            ));
+            ))
+            .into());
         }
         self.ids.push(id.to_owned());
         let code = self.ids.len() as u32;
@@ -135,12 +138,12 @@ impl Picker {
             let mut polygon = Vec::with_capacity(9);
             for index in triangle {
                 let Some(v) = mesh.vertices.get(*index as usize) else {
-                    return Err(anyhow!("Invalid picking mesh index"));
+                    return Err(EditorError::Picking("Invalid picking mesh index".into()).into());
                 };
                 polygon.push(Vertex {
                     clip: matrix * Vec3::from_array(v.position).extend(1.0),
                     uv: Vec2::from_array(v.uv),
-                    alpha: v.color[3] * alpha,
+                    alpha: v.color[3] * surface.alpha,
                 });
             }
             if polygon.iter().any(|v| !v.clip.is_finite()) {
@@ -173,26 +176,13 @@ impl Picker {
             }
             if let Some((first, rest)) = polygon.split_first() {
                 for edge in rest.windows(2) {
-                    self.triangle(
-                        [*first, edge[0], edge[1]],
-                        code,
-                        texture,
-                        depth,
-                        depth_write,
-                    )?;
+                    self.triangle([*first, edge[0], edge[1]], code, surface)?;
                 }
             }
         }
         Ok(())
     }
-    fn triangle(
-        &mut self,
-        v: [Vertex; 3],
-        code: u32,
-        texture: Option<&Texture>,
-        depth_test: bool,
-        depth_write: bool,
-    ) -> Result<()> {
+    fn triangle(&mut self, v: [Vertex; 3], code: u32, surface: Surface<'_>) -> Result<()> {
         if v.iter().any(|v| v.clip.w <= 1e-6) {
             return Ok(());
         }
@@ -230,7 +220,10 @@ impl Picker {
         }
         self.samples += (x1 - x0 + 1) * (y1 - y0 + 1);
         if self.samples > MAX_SAMPLES {
-            return Err(anyhow!("Picking raster work exceeds {MAX_SAMPLES} samples"));
+            return Err(EditorError::Picking(format!(
+                "Picking raster work exceeds {MAX_SAMPLES} samples"
+            ))
+            .into());
         }
         for y in y0..=y1 {
             for x in x0..=x1 {
@@ -245,7 +238,7 @@ impl Picker {
                 }
                 let z: f32 = (0..3).map(|i| bary[i] * v[i].clip.z / v[i].clip.w).sum();
                 let index = y * W + x;
-                if depth_test && z > self.depth[index] {
+                if surface.depth_test && z > self.depth[index] {
                     continue;
                 }
                 let weights = [
@@ -256,7 +249,7 @@ impl Picker {
                 let sum: f32 = weights.iter().sum();
                 let uv: Vec2 = (0..3).map(|i| v[i].uv * weights[i] / sum).sum();
                 let mut alpha: f32 = (0..3).map(|i| v[i].alpha * weights[i] / sum).sum();
-                if let Some(t) = texture {
+                if let Some(t) = surface.texture {
                     let tx = (uv.x.clamp(0.0, 1.0) * t.width as f32)
                         .min(t.width.saturating_sub(1) as f32)
                         as usize;
@@ -274,7 +267,7 @@ impl Picker {
                     continue;
                 }
                 self.pixels[index] = code;
-                if depth_write {
+                if surface.depth_write {
                     self.depth[index] = z;
                 }
             }
@@ -320,6 +313,14 @@ mod tests {
             ..Default::default()
         }
     }
+    fn surface(texture: Option<&Texture>) -> Surface<'_> {
+        Surface {
+            texture,
+            alpha: 1.0,
+            depth_test: true,
+            depth_write: true,
+        }
+    }
     fn triangle(z: f32) -> Mesh {
         Mesh {
             uv2: vec![],
@@ -337,28 +338,12 @@ mod tests {
     #[test]
     fn geometry_depth_and_texture_holes_determine_pick() {
         let mut p = picker();
-        p.mesh("far", &triangle(0.8), Mat4::IDENTITY, None, 1.0, true, true)
+        p.mesh("far", &triangle(0.8), Mat4::IDENTITY, surface(None))
             .unwrap();
-        p.mesh(
-            "near",
-            &triangle(0.2),
-            Mat4::IDENTITY,
-            None,
-            1.0,
-            true,
-            true,
-        )
-        .unwrap();
-        p.mesh(
-            "behind",
-            &triangle(0.6),
-            Mat4::IDENTITY,
-            None,
-            1.0,
-            true,
-            true,
-        )
-        .unwrap();
+        p.mesh("near", &triangle(0.2), Mat4::IDENTITY, surface(None))
+            .unwrap();
+        p.mesh("behind", &triangle(0.6), Mat4::IDENTITY, surface(None))
+            .unwrap();
         let transparent = Texture {
             width: 1,
             height: 1,
@@ -368,10 +353,7 @@ mod tests {
             "hole",
             &triangle(0.1),
             Mat4::IDENTITY,
-            Some(&transparent),
-            1.0,
-            true,
-            true,
+            surface(Some(&transparent)),
         )
         .unwrap();
         assert_eq!(p.at(320, 180), Some("near"));
@@ -387,28 +369,20 @@ mod tests {
     fn clipped_and_behind_camera_triangles_are_bounded() {
         let mut p = picker();
         let mut mesh = triangle(-1.0);
-        p.mesh("behind", &mesh, Mat4::IDENTITY, None, 1.0, true, true)
+        p.mesh("behind", &mesh, Mat4::IDENTITY, surface(None))
             .unwrap();
         assert!(p.pixels.iter().all(|id| *id == 0));
         mesh.vertices[0].position = [-100.0, -0.8, -1.0];
         mesh.vertices[1].position = [0.8, -0.8, 0.5];
         mesh.vertices[2].position = [0.0, 0.8, 0.5];
-        p.mesh("clipped", &mesh, Mat4::IDENTITY, None, 1.0, true, true)
+        p.mesh("clipped", &mesh, Mat4::IDENTITY, surface(None))
             .unwrap();
         assert!(p.pixels.iter().any(|id| *id != 0));
         assert!(p.samples <= W * H * 8);
         let perspective = glam::camera::rh::proj::directx::perspective(1.0, 16.0 / 9.0, 0.1, 100.0);
         let mut p = picker();
-        p.mesh(
-            "behind eye",
-            &triangle(1.0),
-            perspective,
-            None,
-            1.0,
-            true,
-            true,
-        )
-        .unwrap();
+        p.mesh("behind eye", &triangle(1.0), perspective, surface(None))
+            .unwrap();
         assert!(p.pixels.iter().all(|id| *id == 0));
     }
     #[test]
@@ -416,30 +390,14 @@ mod tests {
         let mut p = picker();
         p.triangles = MAX_TRIANGLES;
         assert!(
-            p.mesh(
-                "too many",
-                &triangle(0.5),
-                Mat4::IDENTITY,
-                None,
-                1.0,
-                true,
-                true
-            )
-            .is_err()
+            p.mesh("too many", &triangle(0.5), Mat4::IDENTITY, surface(None))
+                .is_err()
         );
         let mut p = picker();
         p.samples = MAX_SAMPLES;
         assert!(
-            p.mesh(
-                "too much",
-                &triangle(0.5),
-                Mat4::IDENTITY,
-                None,
-                1.0,
-                true,
-                true
-            )
-            .is_err()
+            p.mesh("too much", &triangle(0.5), Mat4::IDENTITY, surface(None))
+                .is_err()
         );
     }
 }

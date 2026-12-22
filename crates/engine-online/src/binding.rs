@@ -31,6 +31,9 @@ pub struct CertificateBinding {
     inner: Arc<Mutex<Inner>>,
 }
 impl CertificateBinding {
+    /// A table of at most `max_entries` (at least one) unclaimed certificates, each kept for
+    /// `ttl`.
+    #[must_use]
     pub fn new(max_entries: usize, ttl: Duration) -> Self {
         Self {
             inner: Arc::new(Mutex::new(Inner {
@@ -92,14 +95,18 @@ impl CertificateBinding {
             .remove(&peer)
             .map(|entry| entry.fingerprint)
     }
+    /// Drops the entry of `peer`, if any.
     pub fn forget(&self, peer: PeerId) {
         if let Ok(mut inner) = self.inner.lock() {
             inner.entries.remove(&peer);
         }
     }
+    /// Unclaimed entries, expired ones included until the next insert (0 if the lock is
+    /// poisoned).
     pub fn len(&self) -> usize {
         self.inner.lock().map(|i| i.entries.len()).unwrap_or(0)
     }
+    /// Whether [`len`](Self::len) is 0.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }

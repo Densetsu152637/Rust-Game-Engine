@@ -33,6 +33,11 @@ pub struct OffscreenSprites {
 
 impl OffscreenSprites {
     /// Use any backend (for example a [`RecordingBackend`] whose log you keep).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `limits` are invalid or the backend fails to create the
+    /// sprite shader or the offscreen target.
     pub fn new(
         backend: Box<dyn RenderBackend>,
         width: u32,
@@ -51,6 +56,11 @@ impl OffscreenSprites {
     }
 
     /// The native renderer on a headless device of the `backends` APIs.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if no device can be created on `backends`, the target size is
+    /// rejected, or the renderer cannot be built for `limits`.
     pub fn wgpu(
         backends: WgpuBackends,
         width: u32,
@@ -77,6 +87,11 @@ impl OffscreenSprites {
     /// [`Self::wgpu`] on a device created with the `engine-render-rt`
     /// request when the adapter supports hardware ray query (otherwise the
     /// ordinary device; ray-traced effects then report the adapter's reason).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::wgpu`]. An adapter without hardware ray query is
+    /// not an error.
     pub fn wgpu_ray_traced(
         backends: WgpuBackends,
         width: u32,
@@ -114,10 +129,25 @@ impl OffscreenSprites {
     }
 
     /// Offscreen sprites on the deterministic recording backend.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::new`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use engine_desktop::{OffscreenSprites, RenderLimits};
+    ///
+    /// let sprites = OffscreenSprites::headless(8, 8, RenderLimits::default())?;
+    /// assert_eq!(sprites.size(), (8, 8));
+    /// # Ok::<(), engine_desktop::Error>(())
+    /// ```
     pub fn headless(width: u32, height: u32, limits: RenderLimits) -> Result<Self> {
         Self::new(Box::new(RecordingBackend::new()), width, height, limits)
     }
 
+    /// The target size in pixels, `(width, height)`.
     pub fn size(&self) -> (u32, u32) {
         self.size
     }
@@ -161,6 +191,15 @@ impl OffscreenSprites {
     }
 
     /// Render `frame` into the target.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the frame data is invalid, the GPU reports a failure, or the
+    /// backend skips the offscreen frame.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`Self::render_scene`].
     pub fn render(&mut self, frame: &RenderFrame) -> Result<RenderStats> {
         match &mut self.engine {
             Engine::Neutral { renderer, target } => renderer
@@ -170,6 +209,17 @@ impl OffscreenSprites {
         }
     }
 
+    /// Render the scene `frame` into the target. The recording backend validates the 3D
+    /// scene and draws only its sprites and UI.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the frame data is invalid, the GPU reports a failure, or the
+    /// backend skips the offscreen frame.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`GpuRenderer::render_scene`].
     pub fn render_scene(
         &mut self,
         frame: &engine_project::rendering3d::SceneRenderFrame,
@@ -183,6 +233,10 @@ impl OffscreenSprites {
     }
 
     /// Wait for the GPU, then return tightly packed RGBA8 rows (top row first).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if reading the target back fails.
     pub fn read_rgba(&mut self) -> Result<Vec<u8>> {
         match &mut self.engine {
             Engine::Neutral { renderer, target } => {

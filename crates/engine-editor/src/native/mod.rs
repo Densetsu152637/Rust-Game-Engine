@@ -10,10 +10,7 @@ use std::{
     time::Duration,
 };
 
-use engine_core::{
-    Result,
-    anyhow::{anyhow, bail, ensure},
-};
+use engine_core::Result;
 use engine_project::{EditOperation, MeshRenderer};
 use windows_sys::Win32::{
     Foundation::{ERROR_CLASS_ALREADY_EXISTS, GetLastError, HWND, LPARAM, LRESULT, RECT, WPARAM},
@@ -22,7 +19,7 @@ use windows_sys::Win32::{
     UI::{Input::KeyboardAndMouse::EnableWindow, WindowsAndMessaging::*},
 };
 
-use crate::{EditorController, NativeSmokeReport, PlayHost};
+use crate::{EditorController, EditorError, NativeSmokeReport, PlayHost};
 
 mod controls;
 mod dialogs;

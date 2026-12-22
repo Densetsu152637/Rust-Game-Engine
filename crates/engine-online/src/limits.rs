@@ -12,21 +12,31 @@ pub struct OnlineLimits {
     pub max_peers: usize,
     /// A peer must present a valid token within this time of being admitted by the transport.
     pub auth_timeout_ms: u64,
+    /// Sessions that may exist at once.
     pub max_sessions: usize,
+    /// Largest session capacity.
     pub max_capacity: u16,
     /// Sessions one peer may be a member of at once ("max sessions per peer").
     pub max_memberships_per_peer: usize,
+    /// Longest session name.
     pub max_name_bytes: usize,
+    /// Most attributes of a session or ticket.
     pub max_attributes: usize,
+    /// Longest attribute key.
     pub max_attribute_key_bytes: usize,
+    /// Longest attribute value.
     pub max_attribute_value_bytes: usize,
     /// Opaque per-member connectivity-candidate blob.
     pub max_candidates_bytes: usize,
+    /// Largest host-migration state.
     pub max_migration_state_bytes: usize,
+    /// Most sessions in one list reply.
     pub max_list_page: usize,
+    /// Most attributes in a list filter.
     pub max_filter_attributes: usize,
     /// Sustained requests per second per peer, and the burst allowed above it.
     pub requests_per_second: u32,
+    /// Requests a peer may send at once above the sustained rate.
     pub request_burst: u32,
     /// Rate-limited requests tolerated per peer before it is disconnected.
     pub max_rate_violations: u32,
@@ -40,15 +50,20 @@ pub struct OnlineLimits {
     /// rate that cannot reach the code space) and only hands any one account a lever to lock
     /// every honest player out of private-code joins.
     pub join_code_failures_global: u32,
+    /// Length of the failed-guess windows.
     pub join_code_window_ms: u64,
     /// Subjects whose failed-guess windows are remembered across reconnects. When full, expired
     /// windows are dropped first, then the oldest.
     pub max_tracked_guessers: usize,
     /// Subjects the host kicked that a session remembers (oldest forgotten first).
     pub max_kicked_per_session: usize,
+    /// Matchmaking tickets queued at once.
     pub max_tickets: usize,
+    /// Matchmaking tickets queued per mode.
     pub max_tickets_per_mode: usize,
+    /// Largest local party of a ticket.
     pub max_party_size: u8,
+    /// Most region latencies of a ticket.
     pub max_latency_entries: usize,
     /// Minimum time between matchmaking passes.
     pub match_interval_ms: u64,
@@ -93,6 +108,11 @@ impl Default for OnlineLimits {
 impl OnlineLimits {
     /// Rejects limits that would make the service unsafe or unusable. The message ceilings keep
     /// the worst-case full session and session-list responses encodable.
+    ///
+    /// # Errors
+    ///
+    /// [`OnlineError::Invalid`] if any limit is outside its accepted range or a worst-case
+    /// reply would not fit in `max_message_bytes`.
     pub fn validate(&self) -> Result<(), OnlineError> {
         let ok = (4 * 1024..=1024 * 1024).contains(&self.max_message_bytes)
             && self.max_peers > 0

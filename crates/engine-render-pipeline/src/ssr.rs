@@ -55,6 +55,11 @@ impl Default for SsrSettings {
 }
 
 impl SsrSettings {
+    /// Check every setting against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for a value out of range.
     pub fn validate(&self) -> Result<()> {
         ensure!(
             (1..=MAX_SSR_STEPS).contains(&self.max_steps),

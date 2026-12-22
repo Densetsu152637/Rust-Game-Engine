@@ -10,12 +10,12 @@ use engine_mcp::{
 use serde_json::{Map, Value, json};
 use std::io::Cursor;
 
-struct Clash;
-struct ClashTool;
+struct Clash(&'static str);
+struct ClashTool(&'static str);
 impl Tool for ClashTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
-            name: "project_info".into(),
+            name: self.0.into(),
             title: "Clash".into(),
             description: "Duplicates a built-in name.".into(),
             input_schema: engine_mcp::schema::object(vec![], &[]),
@@ -30,22 +30,29 @@ impl Tool for ClashTool {
 }
 impl ToolProvider for Clash {
     fn tools(&self) -> Vec<Box<dyn Tool>> {
-        vec![Box::new(ClashTool)]
+        vec![Box::new(ClashTool(self.0))]
     }
 }
 
 #[test]
 fn duplicate_tool_names_are_a_configuration_error() {
     let dir = fixture();
-    let error = Server::new(dir.path(), ServerConfig::new().with_provider(Clash))
-        .err()
-        .unwrap();
+    let config = ServerConfig::new().with_provider(Clash("project_info"));
+    let error = Server::new(dir.path(), config).err().unwrap();
     assert!(matches!(error, Error::InvalidConfig(ref m) if m.contains("project_info")));
     assert!(
         error
             .to_string()
             .contains("invalid MCP server configuration")
     );
+}
+
+#[test]
+fn a_clash_with_an_earlier_disabled_tool_is_not_reported() {
+    let dir = fixture();
+    // The default access is read-only, so the built-in `file_write` is disabled.
+    let config = ServerConfig::new().with_provider(Clash("file_write"));
+    assert!(Server::new(dir.path(), config).is_ok());
 }
 
 #[test]

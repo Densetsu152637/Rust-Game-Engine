@@ -13,12 +13,17 @@ use zeroize::Zeroizing;
 /// What a token is minted for.
 #[derive(Clone, Debug)]
 pub struct TokenRequest<'a> {
+    /// The service the token is for.
     pub audience: &'a str,
+    /// The player the token speaks for.
     pub subject: &'a str,
+    /// Session the token belongs to, if any.
     pub session: Option<u64>,
     /// Fingerprint of the certificate the holder will present on the TLS connection.
     pub cert_sha256: CertFingerprint,
+    /// Seconds from issue to expiry.
     pub lifetime_secs: u64,
+    /// What the token permits.
     pub scopes: Vec<Scope>,
 }
 
@@ -32,6 +37,11 @@ pub struct TokenIssuer {
 }
 impl TokenIssuer {
     /// Loads an Ed25519 PKCS#8 key (ring-generated v2 or OpenSSL v1).
+    ///
+    /// # Errors
+    ///
+    /// [`TokenError::InvalidRequest`] for an invalid key id or issuer, a zero maximum
+    /// lifetime or bytes that are not an Ed25519 PKCS#8 key.
     pub fn from_pkcs8(
         key_id: impl Into<String>,
         issuer: impl Into<String>,
@@ -57,14 +67,20 @@ impl TokenIssuer {
         })
     }
     /// Generates a fresh signing key as PKCS#8 DER. The caller must protect the returned bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`TokenError::Internal`] if the system random generator fails.
     pub fn generate_pkcs8() -> Result<Zeroizing<Vec<u8>>, TokenError> {
         Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
             .map(|document| Zeroizing::new(document.as_ref().to_vec()))
             .map_err(|_| TokenError::Internal)
     }
+    /// Identifier of the signing key.
     pub fn key_id(&self) -> &str {
         &self.key_id
     }
+    /// Issuer name written into every token.
     pub fn issuer(&self) -> &str {
         &self.issuer
     }
@@ -83,6 +99,12 @@ impl TokenIssuer {
         }
     }
     /// Mints and signs one token. `now_unix` is seconds since the Unix epoch.
+    ///
+    /// # Errors
+    ///
+    /// [`TokenError::InvalidRequest`] for a lifetime that is zero, above the maximum or past
+    /// the end of `u64` time, or an invalid audience, subject, scope count, duplicate scope or
+    /// custom scope. [`TokenError::Internal`] if the random generator fails.
     pub fn issue(&self, request: &TokenRequest<'_>, now_unix: u64) -> Result<Vec<u8>, TokenError> {
         if request.lifetime_secs == 0 || request.lifetime_secs > self.max_lifetime_secs {
             return Err(TokenError::InvalidRequest("lifetime"));
@@ -122,6 +144,11 @@ pub struct TrustedKey {
     pub(super) public_key: [u8; 32],
 }
 impl TrustedKey {
+    /// A key to trust, from its public half.
+    ///
+    /// # Errors
+    ///
+    /// [`TokenError::InvalidRequest`] for an invalid key id or issuer.
     pub fn new(
         key_id: impl Into<String>,
         issuer: impl Into<String>,
@@ -138,9 +165,11 @@ impl TrustedKey {
             public_key,
         })
     }
+    /// Identifier of the key.
     pub fn key_id(&self) -> &str {
         &self.key_id
     }
+    /// The raw Ed25519 public key.
     pub fn public_key(&self) -> &[u8; 32] {
         &self.public_key
     }

@@ -1,6 +1,8 @@
 //! Authored layout and paint style. Fields map onto taffy flexbox/grid styles in
 //! `layout.rs`; every field has a serde default so version-1 JSON keeps loading.
-use super::*;
+use super::root::invalid;
+use crate::Result;
+use serde::{Deserialize, Serialize};
 
 /// Upper bound for authored lengths, offsets and spacing in logical pixels.
 pub const MAX_UI_EXTENT: f32 = 16384.0;

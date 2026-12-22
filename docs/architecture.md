@@ -49,7 +49,10 @@ crate keeps one path: the area crate's module re-exports its core half by name, 
 crate, so no local item can shadow a re-exported one. The same script, a step of the
 Format and Clippy job, already enforces the table's dependencies between the modules of
 the single crate: a new module must be added to one of its layers, and the edges still to
-be removed are its named known violations. The compile-only test
+be removed are its named known violations. The document halves of the areas and of
+`acoustics`, `video` and `xr` are separate files that the script lists as core
+(`world/terrain/component.rs`, for example); `schema`, `catalog` and `graphs` name them by
+file path, and the area modules re-export their items. The compile-only test
 `crates/engine-project/tests/public_paths.rs` names every item path used outside the
 crate, so a dropped path fails the test run. Area and core crates never name `Runtime`: code
 that needs live runtime state takes the kernel's `RuntimeHost` trait, and the functions

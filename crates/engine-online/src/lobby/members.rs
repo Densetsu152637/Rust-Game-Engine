@@ -30,6 +30,11 @@ impl Lobby {
         Ok(session)
     }
 
+    /// Sets the member's ready flag and tells the others.
+    ///
+    /// # Errors
+    ///
+    /// [`LobbyError::NotFound`] unless `peer` is a member of the session.
     pub fn set_ready(
         &mut self,
         peer: PeerId,
@@ -57,6 +62,11 @@ impl Lobby {
         Ok(())
     }
 
+    /// Replaces the member's connectivity candidates and tells the others.
+    ///
+    /// # Errors
+    ///
+    /// [`LobbyError::Invalid`] above `max_candidates_bytes`; [`LobbyError::NotFound`] unless `peer` is a member of the session.
     pub fn set_candidates(
         &mut self,
         peer: PeerId,
@@ -87,6 +97,15 @@ impl Lobby {
         Ok(())
     }
 
+    /// Host only: removes the member named `player`, bans the name and rotates the join code.
+    ///
+    /// # Errors
+    ///
+    /// [`LobbyError::NotFound`] unless `peer` is a member of the session;
+    /// [`LobbyError::StaleEpoch`] for an old `epoch`; [`LobbyError::Forbidden`] if `peer` is not
+    /// the host;
+    /// [`LobbyError::NotFound`] if no member has that name; [`LobbyError::Invalid`] if the host
+    /// names itself.
     pub fn kick(
         &mut self,
         peer: PeerId,
@@ -134,6 +153,14 @@ impl Lobby {
 
     /// Host only: replaces the private join code, so a code that leaked (or was shared with
     /// someone who should no longer join) stops working. Returns the new code.
+    ///
+    /// # Errors
+    ///
+    /// [`LobbyError::NotFound`] unless `peer` is a member of the session;
+    /// [`LobbyError::StaleEpoch`] for an old `epoch`; [`LobbyError::Forbidden`] if `peer` is not
+    /// the host;
+    /// [`LobbyError::Invalid`] for a session without a join code; [`LobbyError::Internal`] if no
+    /// new code could be generated, in which case the session is left without one.
     pub fn rotate_code(
         &mut self,
         peer: PeerId,
@@ -151,6 +178,10 @@ impl Lobby {
     /// Joiners pin the *current host's* fingerprint (session view, `HostChanged`), so a member
     /// can only ever vouch for itself; when the current host registers or changes it, the other
     /// members are told.
+    ///
+    /// # Errors
+    ///
+    /// [`LobbyError::NotFound`] unless `peer` is a member of the session.
     pub fn set_game_identity(
         &mut self,
         peer: PeerId,
@@ -184,6 +215,12 @@ impl Lobby {
     /// candidates plus a secret derived for exactly this pair (HMAC under a server-only key over
     /// the session and both members' subjects and join order), so only the two of them ever
     /// receive it and a rejoin yields a fresh one. Both sides obtain the same secret by asking.
+    ///
+    /// # Errors
+    ///
+    /// [`LobbyError::NotFound`] unless `peer` is a member of the session
+    /// or if no member is called `other`; [`LobbyError::Invalid`] if `other` is the caller;
+    /// [`LobbyError::Internal`] if the pairing key could not be generated at startup.
     pub fn pair_intro(
         &self,
         peer: PeerId,
@@ -232,6 +269,14 @@ impl Lobby {
         })
     }
 
+    /// Host only: replaces the session attributes (bounded by the protocol layer, not here) and
+    /// tells every member.
+    ///
+    /// # Errors
+    ///
+    /// [`LobbyError::NotFound`] unless `peer` is a member of the session;
+    /// [`LobbyError::StaleEpoch`] for an old `epoch`; [`LobbyError::Forbidden`] if `peer` is not
+    /// the host.
     pub fn set_attributes(
         &mut self,
         peer: PeerId,
@@ -256,6 +301,14 @@ impl Lobby {
 
     /// Stores state from the current host (current epoch only) via the
     /// [`MigrationState`](crate::migration::MigrationState) hook.
+    ///
+    /// # Errors
+    ///
+    /// [`LobbyError::Invalid`] above `max_migration_state_bytes` or if the
+    /// [`MigrationState`](crate::migration::MigrationState) rejects the bytes;
+    /// [`LobbyError::NotFound`] unless `peer` is a member of the session;
+    /// [`LobbyError::StaleEpoch`] for an old `epoch`; [`LobbyError::Forbidden`] if `peer` is not
+    /// the host.
     pub fn upload_state(
         &mut self,
         peer: PeerId,

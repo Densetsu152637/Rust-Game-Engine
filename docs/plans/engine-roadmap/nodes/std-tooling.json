@@ -1,27 +1,27 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-tooling",
       "text": "`rg -n \"from_anyhow\" crates/engine-tooling` prints nothing"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-tooling",
       "text": "procedure steps 1-6 for `engine-tooling` (step 1 adapted)"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-tooling",
       "text": "`bash scripts/ci/check-anyhow-reexport.sh crates/engine-tooling` passes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-tooling",
       "text": "`cargo test -p engine-tooling --locked`"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-tooling",
       "text": "`bash scripts/ci/check-desktop-examples.sh`"
     }
@@ -37,15 +37,17 @@
   "id": "std-tooling",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** the full procedure for `engine-tooling` (10.3k lines, 2 oversize files).\n  It keeps its own `anyhow` dependency (step 1 adapted: never the re-export) and\n  converts engine-core errors at the boundary with `.map_err(IntoStdError::into_std)?`.\n  About 1,300 lines.\n**Checklist:** \n  - [ ] switch re-export users in `src` to tooling's own `anyhow`: `cli/build.rs`,\n    `cli/errors.rs`, `cli/run.rs`, `mcp_tools/support.rs`, `play_host.rs:9-11` (a\n    rustfmt-split group), `runtime_entry.rs`;\n  - [ ] the runtime-compiled game fixture in `tests/runtime_pipeline.rs:88-90`:\n    `engine_core::anyhow::anyhow!` becomes `engine_core::Error::msg`;\n  - [ ] keep the `configure` fixtures in `tests/mcp_exec.rs:117` and\n    `tests/editor_hot_reload.rs:83` returning `engine_core::Result` with `?` only (the\n    script cannot see a future `bail!`);\n  - [ ] steps 2-6; split the two oversize files.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** `std-desktop-errors` and `std-editor` (its typed `--lib` check compiles\n  both);  `thread-affinity` and `simd-baseline`\n  (the latter writes `src/compiler/` first, user-decision exception);\n  `std-foundations-leaves` (`engine-log` `InitError`, `engine-platform` enums).\n**Outcome:** pending.\n**Handoff notes:** `examples/first-project/src/lib.rs:3` (an `engine::core::{..}` group)\n  is cleared by `std-errors-contract` with the other examples, not here.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: consumes no split output: engine_project paths are unchanged (docs/decisions/engine-project-split.md:190-200,'Downstream: none' and 'No public path changes'); owned files are outside the project crates Dropped edge `std-desktop-errors`: transitively redundant: std-desktop-errors is an ancestor of std-editor Dropped edge `simd-baseline`: transitively redundant: simd-baseline is an ancestor of std-desktop-errors",
+  "notes": "**Objective:** the full procedure for `engine-tooling` (10.3k lines, 2 oversize files).\n  It keeps its own `anyhow` dependency (step 1 adapted: never the re-export) and\n  converts engine-core errors at the boundary with `.map_err(IntoStdError::into_std)?`.\n  About 1,300 lines.\n**Checklist:** \n  - [ ] switch re-export users in `src` to tooling's own `anyhow`: `cli/build.rs`,\n    `cli/errors.rs`, `cli/run.rs`, `mcp_tools/support.rs`, `play_host.rs:9-11` (a\n    rustfmt-split group), `runtime_entry.rs`;\n  - [ ] the runtime-compiled game fixture in `tests/runtime_pipeline.rs:88-90`:\n    `engine_core::anyhow::anyhow!` becomes `engine_core::Error::msg`;\n  - [ ] keep the `configure` fixtures in `tests/mcp_exec.rs:117` and\n    `tests/editor_hot_reload.rs:83` returning `engine_core::Result` with `?` only (the\n    script cannot see a future `bail!`);\n  - [ ] steps 2-6; split the two oversize files.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** `std-desktop-errors` and `std-editor` (its typed `--lib` check compiles\n  both);  `thread-affinity` and `simd-baseline`\n  (the latter writes `src/compiler/` first, user-decision exception);\n  `std-foundations-leaves` (`engine-log` `InitError`, `engine-platform` enums).\n**Outcome:** pending.\n**Handoff notes:** `examples/first-project/src/lib.rs:3` (an `engine::core::{..}` group)\n  is cleared by `std-errors-contract` with the other examples, not here.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: consumes no split output: engine_project paths are unchanged (docs/decisions/engine-project-split.md:190-200,'Downstream: none' and 'No public path changes'); owned files are outside the project crates Dropped edge `std-desktop-errors`: transitively redundant: std-desktop-errors is an ancestor of std-editor Dropped edge `simd-baseline`: transitively redundant: simd-baseline is an ancestor of std-desktop-errors\n**Outcome:** squashed into `train/v0.3.0` as #94 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Step 4 exceptions:** the public bool parameters of RunningGeneration::prepare_with_output, MacosTooling::resolve, AppImageTooling::resolve, check_steam_bundle and require_manifest stay, to keep the public signatures; most are host facts injected for tests.\n**Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).",
   "paths": [
     "crates/engine-tooling/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#94"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "engine-tooling standards"
 }

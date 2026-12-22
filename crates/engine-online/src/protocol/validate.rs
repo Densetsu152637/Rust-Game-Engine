@@ -12,6 +12,10 @@ use crate::{
 impl ClientBody {
     /// Field-level bounds. Called by [`ClientEnvelope::decode`](super::ClientEnvelope::decode);
     /// nothing is stored before it passes.
+    ///
+    /// # Errors
+    ///
+    /// The name of the first field out of bounds.
     pub fn validate(&self, limits: &OnlineLimits) -> Result<(), &'static str> {
         match self {
             Self::Hello { token } => {

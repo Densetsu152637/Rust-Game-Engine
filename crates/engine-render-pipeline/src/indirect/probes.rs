@@ -15,6 +15,12 @@ pub struct ProbeVolume {
 }
 
 impl ProbeVolume {
+    /// A validated volume.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for a bad id, a transform that
+    /// is not finite, affine and invertible, or out-of-range extents or blend distance.
     pub fn new(
         id: String,
         world_from_probe: Mat4,
@@ -62,9 +68,11 @@ impl ProbeVolume {
             priority,
         })
     }
+    /// The probe's id.
     pub fn id(&self) -> &str {
         &self.id
     }
+    /// Higher values win where volumes overlap.
     pub fn priority(&self) -> i32 {
         self.priority
     }
@@ -89,14 +97,22 @@ impl ProbeVolume {
 /// slice; resolve that volume's environment externally. No temporal state.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ProbeSelection {
+    /// Index of the chosen probe.
     pub local: Option<usize>,
+    /// Weight of the local environment.
     pub local_weight: f32,
+    /// Weight of the global environment.
     pub global_weight: f32,
 }
 
 /// Deterministic per-draw selection at the object's world-space sample point.
 /// Highest priority wins; equal priorities choose the lexicographically first id.
 /// Large meshes are NOT interpolated across several local probe volumes.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`](crate::Error::Invalid) for a non-finite position or
+/// transform result, more than [`MAX_PROBES`] probes or duplicate ids.
 pub fn select_probe(probes: &[ProbeVolume], world: Vec3) -> Result<ProbeSelection> {
     ensure!(world.is_finite(), "probe sample position must be finite");
     ensure!(

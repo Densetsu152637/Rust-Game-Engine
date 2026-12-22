@@ -8,6 +8,11 @@ use crate::view::ViewId;
 impl ScenePipeline {
     /// Read back the final HDR colour (after post-processing, output size)
     /// of `view`'s last frame as linear RGBA `f32`, top row first.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Missing`] if the view has no frame or its final colour is
+    /// host-owned, and an error if the GPU readback fails.
     pub fn read_hdr(&self, view: ViewId) -> Result<HdrImage> {
         let state = self
             .views
@@ -23,7 +28,16 @@ impl ScenePipeline {
     /// The auto-exposure state of `view`'s last frame: the adapted and the
     /// target exposure value (log2 of the exposure scale) and the scale.
     /// `None` when the view never ran auto-exposure. Blocks on the GPU.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if waiting for the GPU or mapping the readback fails.
+    ///
+    /// # Panics
+    ///
+    /// If another thread panicked while holding the post-processing readback lock.
     pub fn auto_exposure(&self, view: ViewId) -> Result<Option<AutoExposureState>> {
+        #[allow(clippy::expect_used)] // Invariant: no code panics while holding this lock.
         let Some(buffer) = self
             .post
             .readbacks
@@ -61,6 +75,11 @@ impl ScenePipeline {
 
     /// Read back the motion vectors (`xy`, render pixels) of `view`'s last
     /// frame; an error when no feature or host needed motion.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Missing`] if the view has no frame or no motion vectors, and
+    /// an error if the GPU readback fails.
     pub fn read_motion(&self, view: ViewId) -> Result<HdrImage> {
         let targets = self
             .targets(view)
@@ -74,6 +93,11 @@ impl ScenePipeline {
 
     /// Read back the world normals of `view`'s last frame; an error when no
     /// running feature needed normals.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Missing`] if the view has no frame or no normals, and an error
+    /// if the GPU readback fails.
     pub fn read_normals(&self, view: ViewId) -> Result<HdrImage> {
         let targets = self
             .targets(view)
@@ -88,6 +112,11 @@ impl ScenePipeline {
     /// Read back the surface material of `view`'s last frame as
     /// `[normal_roughness, f0_coverage, fallback_specular]`; an error when
     /// `engine.ssr` did not run in that frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Missing`] if the view has no frame or no surface material, and
+    /// an error if the GPU readback fails.
     pub fn read_surface_material(&self, view: ViewId) -> Result<[HdrImage; 3]> {
         let targets = self
             .targets(view)
@@ -102,6 +131,16 @@ impl ScenePipeline {
     }
 
     /// Read back render-size scene HDR colour (before upscale/post).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] if the last scene attempt did not commit readable
+    /// colour, [`Error::Missing`] if the view has no frame, and an error if the GPU
+    /// readback fails.
+    ///
+    /// # Panics
+    ///
+    /// Only if the pipeline selected a scene scratch image it never allocated.
     pub fn read_scene_hdr(&self, view: ViewId) -> Result<HdrImage> {
         let state = self
             .views
@@ -123,19 +162,29 @@ impl ScenePipeline {
 /// Auto-exposure of one view: `scale = 2^ev`, adapted toward `target_ev`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AutoExposureState {
+    /// Exposure scale.
     pub scale: f32,
+    /// Adapted exposure value.
     pub ev: f32,
+    /// Exposure value the adaptation moves toward.
     pub target_ev: f32,
 }
 
 /// Linear RGBA `f32` pixels.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HdrImage {
+    /// Width and height in pixels.
     pub size: [u32; 2],
+    /// Row-major pixels, top row first.
     pub pixels: Vec<[f32; 4]>,
 }
 
 impl HdrImage {
+    /// The pixel at column `x`, row `y`.
+    ///
+    /// # Panics
+    ///
+    /// If the computed index is outside the image.
     pub fn pixel(&self, x: u32, y: u32) -> [f32; 4] {
         self.pixels[(y * self.size[0] + x) as usize]
     }

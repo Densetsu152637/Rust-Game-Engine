@@ -17,60 +17,16 @@ use super::{
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+pub(crate) mod component;
+
+pub use component::{AccessLive, AccessRole, MAX_ACCESS_DESCRIPTION, UiAccessibility};
+
 /// Pending assistive-technology action requests per tick.
 pub const MAX_ACCESS_REQUESTS: usize = 64;
 /// Bytes of a name composed from descendants.
 pub const MAX_ACCESS_NAME: usize = 1024;
-/// Bytes of an authored accessible description.
-pub const MAX_ACCESS_DESCRIPTION: usize = 1024;
 /// Outcomes retained for [`GameUi::take_access_outcomes`].
 pub const MAX_ACCESS_OUTCOMES: usize = 64;
-
-/// Semantic role, mapped from the widget kind (or `UiAccessibility::role`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AccessRole {
-    /// The application window; only the tree root has it.
-    Window,
-    Group,
-    Label,
-    Heading,
-    Image,
-    Button,
-    Link,
-    CheckBox,
-    Switch,
-    Slider,
-    ProgressBar,
-    TextInput,
-    MultilineTextInput,
-    PasswordInput,
-    ComboBox,
-    ListBox,
-    ListBoxOption,
-    List,
-    ListItem,
-    ScrollView,
-    TabList,
-    Tab,
-    TabPanel,
-    Dialog,
-    Alert,
-    Status,
-    Region,
-}
-
-/// Live-region politeness: how eagerly changes are announced.
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum AccessLive {
-    #[default]
-    Off,
-    Polite,
-    Assertive,
-}
 
 /// What an assistive technology may ask a node to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -402,61 +358,6 @@ impl AccessTree {
             removed,
             focus: self.focus.clone(),
         }
-    }
-}
-
-/// Authored accessibility overrides of a `UiNode` (`UiNode.accessibility`).
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
-pub struct UiAccessibility {
-    /// Accessible name; replaces the name derived from the widget text.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
-    /// Accessible description; the tooltip text is used when absent.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-    /// Role replacing the one mapped from the widget kind.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub role: Option<AccessRole>,
-    /// Keep the node and its subtree out of the accessibility tree.
-    #[serde(skip_serializing_if = "is_false")]
-    pub hidden: bool,
-    /// Announce changes of the node's name or value.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub live: Option<AccessLive>,
-}
-
-fn is_false(value: &bool) -> bool {
-    !*value
-}
-
-impl UiAccessibility {
-    pub(super) fn text_bytes(&self) -> usize {
-        self.label.as_ref().map_or(0, String::len)
-            + self.description.as_ref().map_or(0, String::len)
-    }
-
-    pub(super) fn validate(&self, id: &str) -> Result<()> {
-        let bad = |why: &str| Err(invalid(format!("{why} on UI node {id}")));
-        let clean = |s: &str| !s.chars().any(|c| c.is_control() && c != '\n');
-        if self
-            .label
-            .as_ref()
-            .is_some_and(|s| s.len() > MAX_UI_LABEL || !clean(s))
-        {
-            return bad("Accessibility label too long or invalid");
-        }
-        if self
-            .description
-            .as_ref()
-            .is_some_and(|s| s.len() > MAX_ACCESS_DESCRIPTION || !clean(s))
-        {
-            return bad("Accessibility description too long or invalid");
-        }
-        if self.role == Some(AccessRole::Window) {
-            return bad("The window role cannot be assigned to a node");
-        }
-        Ok(())
     }
 }
 

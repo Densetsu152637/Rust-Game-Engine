@@ -5,7 +5,7 @@ use std::{
     rc::Rc,
 };
 
-use engine_core::{Result, anyhow::bail};
+use engine_core::{Error, Result};
 use engine_editor::{EditorController, PlayHost, PlayStatus};
 use engine_project::{EditOperation, MeshRenderer, Project};
 use tempfile::TempDir;
@@ -58,7 +58,7 @@ impl PlayHost for Host {
         let mut state = self.0.borrow_mut();
         state.starts += 1;
         if state.fail_start {
-            bail!("compile rejected");
+            Err(Error::msg("compile rejected"))?;
         }
         project.scene.entities[0]
             .components
@@ -79,7 +79,7 @@ impl PlayHost for Host {
         let mut state = self.0.borrow_mut();
         state.stops += 1;
         if state.fail_stop {
-            bail!("generation still stopping");
+            Err(Error::msg("generation still stopping"))?;
         }
         state.captured = None;
         Ok(())

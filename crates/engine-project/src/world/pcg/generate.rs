@@ -346,7 +346,7 @@ pub fn instance_entities(
                         ..Components::default()
                     },
                 });
-                out.extend(crate::document::prefab_entities(
+                out.extend(crate::schema::prefab_entities(
                     project,
                     template,
                     &format!("{id}/"),

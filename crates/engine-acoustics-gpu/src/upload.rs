@@ -142,21 +142,21 @@ impl GpuScene {
     }
 }
 
-impl AccelScene {
-    fn build(
+/// The BLASes of the distinct meshes and what their build reads.
+struct MeshBlas {
+    sizes: Vec<wgpu::BlasTriangleGeometrySizeDescriptor>,
+    vertex_buffers: Vec<wgpu::Buffer>,
+    blas: Vec<wgpu::Blas>,
+}
+
+impl MeshBlas {
+    /// Creates one unbuilt BLAS and its vertex buffer per mesh.
+    fn create(
         gpu: &GpuDevice,
         scene: &FlatScene,
         meshes: &[MeshRange],
-        mesh_of_instance: &[u32],
     ) -> Result<Self, BackendError> {
         let limits = &gpu.limits;
-        if scene.instances.len() as u64 > limits.max_tlas_instance_count as u64 {
-            return Err(error::invalid(format!(
-                "{} instances exceed the TLAS limit {}",
-                scene.instances.len(),
-                limits.max_tlas_instance_count
-            )));
-        }
         let mut sizes = Vec::with_capacity(meshes.len());
         let mut vertex_buffers = Vec::with_capacity(meshes.len());
         let mut blas = Vec::with_capacity(meshes.len());
@@ -208,21 +208,23 @@ impl AccelScene {
             );
             sizes.push(size);
         }
-        let mut tlas = gpu.device.create_tlas(&wgpu::CreateTlasDescriptor {
-            label: Some("acoustics TLAS"),
-            max_instances: scene.instances.len() as u32,
-            flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE,
-            update_mode: wgpu::AccelerationStructureUpdateMode::Build,
-        });
-        for (i, instance) in scene.instances.iter().enumerate() {
-            // Instances of meshes without triangles have no BLAS and stay empty.
-            tlas[i] = blas
-                .get(mesh_of_instance[i] as usize)
-                .map(|blas| tlas_instance(blas, i, instance));
-        }
+        Ok(Self {
+            sizes,
+            vertex_buffers,
+            blas,
+        })
+    }
+
+    /// Submits the build of every BLAS and then of `tlas`.
+    fn build(&self, gpu: &GpuDevice, tlas: &wgpu::Tlas) {
+        let Self {
+            sizes,
+            vertex_buffers,
+            blas,
+        } = self;
         let geometries: Vec<wgpu::BlasTriangleGeometry<'_>> = sizes
             .iter()
-            .zip(&vertex_buffers)
+            .zip(vertex_buffers)
             .map(|(size, buffer)| wgpu::BlasTriangleGeometry {
                 size,
                 vertex_buffer: buffer,
@@ -247,10 +249,43 @@ impl AccelScene {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("acoustics AS build"),
             });
-        encoder.build_acceleration_structures(entries.iter(), std::iter::once(&tlas));
+        encoder.build_acceleration_structures(entries.iter(), std::iter::once(tlas));
         gpu.queue.submit(Some(encoder.finish()));
+    }
+}
+
+impl AccelScene {
+    fn build(
+        gpu: &GpuDevice,
+        scene: &FlatScene,
+        meshes: &[MeshRange],
+        mesh_of_instance: &[u32],
+    ) -> Result<Self, BackendError> {
+        let limits = &gpu.limits;
+        if scene.instances.len() as u64 > limits.max_tlas_instance_count as u64 {
+            return Err(error::invalid(format!(
+                "{} instances exceed the TLAS limit {}",
+                scene.instances.len(),
+                limits.max_tlas_instance_count
+            )));
+        }
+        let meshes = MeshBlas::create(gpu, scene, meshes)?;
+        let mut tlas = gpu.device.create_tlas(&wgpu::CreateTlasDescriptor {
+            label: Some("acoustics TLAS"),
+            max_instances: scene.instances.len() as u32,
+            flags: wgpu::AccelerationStructureFlags::PREFER_FAST_TRACE,
+            update_mode: wgpu::AccelerationStructureUpdateMode::Build,
+        });
+        for (i, instance) in scene.instances.iter().enumerate() {
+            // Instances of meshes without triangles have no BLAS and stay empty.
+            tlas[i] = meshes
+                .blas
+                .get(mesh_of_instance[i] as usize)
+                .map(|blas| tlas_instance(blas, i, instance));
+        }
+        meshes.build(gpu, &tlas);
         Ok(Self {
-            blas,
+            blas: meshes.blas,
             mesh_of_instance: mesh_of_instance.to_vec(),
             tlas,
         })

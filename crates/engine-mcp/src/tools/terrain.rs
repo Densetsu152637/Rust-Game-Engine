@@ -436,6 +436,7 @@ fn create(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
             return Err(schema::invalid("layers", "1 to 8 layers"));
         }
         let mut layers = layers.into_iter();
+        #[allow(clippy::expect_used)] // Invariant: emptiness rejected above.
         field
             .set_layer(0, layers.next().expect("non-empty"))
             .map_err(failure)?;

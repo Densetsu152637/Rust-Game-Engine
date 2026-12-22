@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-online",
       "text": "procedure steps 1-6"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-online",
       "text": "`cargo test -p engine-online --locked`"
     }
@@ -21,15 +21,17 @@
   "id": "std-online",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-online/` (docs, panics, types, crate-root deny marker)\n**Objective:** procedure steps 1-4 and 6 for `engine-online` (8.4k lines, no `anyhow`)\n  after its file splits. About 800 lines.\n**Checklist:** \n  - [ ] steps 1-4 and 6 (step 5 done in the two size nodes).\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-online-size-lobby` and `std-online-size-token` split the oversize\n  files first (hard edges, same crate; `clippy::too_many_lines` needs both merged).\n**Outcome:** pending.\n**Handoff notes:** split into two size nodes and this lints node in review round 4.",
+  "notes": "Owned paths: `crates/engine-online/` (docs, panics, types, crate-root deny marker)\n**Objective:** procedure steps 1-4 and 6 for `engine-online` (8.4k lines, no `anyhow`)\n  after its file splits. About 800 lines.\n**Checklist:** \n  - [ ] steps 1-4 and 6 (step 5 done in the two size nodes).\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-online-size-lobby` and `std-online-size-token` split the oversize\n  files first (hard edges, same crate; `clippy::too_many_lines` needs both merged).\n**Outcome:** pending.\n**Handoff notes:** split into two size nodes and this lints node in review round 4.\n**Outcome:** squashed into `train/v0.3.0` as #88 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).",
   "paths": [
     "crates/engine-online/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#88"
+  ],
   "repos": [],
   "security": true,
   "securityReason": "panic and type changes on token and protocol handling of untrusted input",
   "size": "few-medium",
-  "status": "pending",
+  "status": "done",
   "title": "engine-online standards"
 }

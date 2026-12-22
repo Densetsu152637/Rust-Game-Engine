@@ -20,6 +20,7 @@ static INSTANCES_CREATED: AtomicU64 = AtomicU64::new(0);
 
 /// How many `wgpu::Instance`s this crate has created in this process. Lets a test
 /// prove that a CPU-only selection never touches wgpu.
+#[must_use]
 pub fn wgpu_instances_created() -> u64 {
     INSTANCES_CREATED.load(Ordering::Relaxed)
 }

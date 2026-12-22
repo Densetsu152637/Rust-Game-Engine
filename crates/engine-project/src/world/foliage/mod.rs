@@ -8,12 +8,12 @@
 //! `engine_world_render::install`); otherwise it spawns CPU cluster entities
 //! (`MeshRenderer` + `GeometryOverride`). It is never on both paths: GPU-path foliage has no
 //! cluster entities and CPU-path foliage is not in [`FoliageRenderSet`].
-use crate::{ComponentDescriptor, Result};
+use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
 
-mod assets;
-mod component;
+pub(crate) mod assets;
+pub(crate) mod component;
 mod cpu;
 mod ground;
 mod service;
@@ -21,7 +21,7 @@ mod service;
 pub use assets::{Loaded, LoadedType, load_foliage, mapped};
 pub use component::{
     COMPONENT_NAME, FoliageCluster, FoliageComponent, FoliageCulling, FoliageGenerated,
-    FoliageMode, FoliageRenderMode, validate_scene,
+    FoliageMode, FoliageRenderMode, component_descriptors, validate_scene,
 };
 pub use cpu::{IMPOSTOR_VERTICES, impostor_mesh, merge_instances};
 pub use ground::TerrainGround;
@@ -31,9 +31,6 @@ pub use service::{
     sync_foliage, types, update_foliage_render,
 };
 
-pub fn component_descriptors() -> Vec<ComponentDescriptor> {
-    vec![component::descriptor()]
-}
 /// Registers the typed ECS adapter for `engine.Foliage`.
 pub fn register_components(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<FoliageComponent>(app, COMPONENT_NAME, 1)

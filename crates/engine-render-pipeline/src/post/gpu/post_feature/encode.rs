@@ -168,6 +168,7 @@ impl PostPipelines {
         pass.set_pipeline(self.reduce_pipeline.as_ref().context("reduce")?);
         pass.dispatch_workgroups(1, 1, 1);
         drop(pass);
+        #[allow(clippy::expect_used)] // Invariant: no code panics while holding this lock.
         if let Some(readback) = shared
             .readbacks
             .lock()
@@ -309,6 +310,7 @@ impl PostPipelines {
 
     /// The grading LUT view: the settings' LUT (uploaded when it changed) or
     /// the identity placeholder.
+    #[allow(clippy::expect_used)] // Invariant: `prepare` creates the identity LUT before any encode.
     pub(super) fn lut_view(
         &self,
         frame: &PostFrame<'_>,

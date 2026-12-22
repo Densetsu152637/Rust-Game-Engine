@@ -19,12 +19,14 @@ use crate::lobby::{HOST_KEY, LobbyEvent, PORT_KEY, SteamLobbies};
 use crate::types::{LobbyId, SteamId};
 
 /// Stateful converter (it tracks the host epoch per lobby).
+#[must_use]
 #[derive(Debug, Default)]
 pub struct OnlineAdapter {
     epochs: BTreeMap<LobbyId, u64>,
 }
 
 impl OnlineAdapter {
+    /// An adapter with no lobby tracked.
     pub fn new() -> Self {
         Self::default()
     }

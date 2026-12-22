@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-mcp-lints",
       "text": "procedure steps 1-6 for `engine-mcp`"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-mcp-lints",
       "text": "`cargo test -p engine-mcp --locked` (tool-count fixtures again)"
     }
@@ -20,15 +20,17 @@
   "id": "std-mcp-lints",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-mcp/` (docs, panics, crate-root deny marker)\n**Objective:** procedure steps 1, 2, 3 and 6 for `engine-mcp` after the split. About\n  1,200 lines.\n**Checklist:** \n  - [ ] error enum, docs, panics, crate-root deny marker.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** follows `std-mcp-split` (same crate).\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "notes": "Owned paths: `crates/engine-mcp/` (docs, panics, crate-root deny marker)\n**Objective:** procedure steps 1, 2, 3 and 6 for `engine-mcp` after the split. About\n  1,200 lines.\n**Checklist:** \n  - [ ] error enum, docs, panics, crate-root deny marker.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** follows `std-mcp-split` (same crate).\n**Outcome:** pending.\n**Handoff notes:** none.\n**Outcome:** squashed into `train/v0.3.0` as #85 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).",
   "paths": [
     "crates/engine-mcp/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#85"
+  ],
   "repos": [],
   "security": true,
   "securityReason": "error and panic handling of untrusted MCP input",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "engine-mcp errors, docs, panics and marker"
 }

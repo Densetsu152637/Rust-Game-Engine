@@ -348,6 +348,7 @@ fn data_details(
                 "hlod_cells": manifest.cells.iter().filter(|c| c.hlod.is_some()).count()})
         }
         "scene" | "prefab" => {
+            #[allow(clippy::expect_used)] // Invariant: resolved inside the root.
             let relative = file.strip_prefix(cx.root).expect("confined file");
             let scene = load_scene(cx.root, relative)?;
             json!({"scene_id": scene.id, "entities": scene.entities.len(),

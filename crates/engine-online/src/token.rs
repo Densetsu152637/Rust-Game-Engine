@@ -36,13 +36,21 @@ use claims::{Reader, parse};
 use ring::digest;
 use std::fmt;
 
+/// Version byte of the token encoding.
 pub const TOKEN_VERSION: u8 = 1;
+/// Longest token parsed, signature included.
 pub const MAX_TOKEN_BYTES: usize = 1024;
+/// Length of the trailing Ed25519 signature.
 pub const SIGNATURE_BYTES: usize = 64;
+/// Length of the random per-token nonce.
 pub const NONCE_BYTES: usize = 16;
+/// Longest key identifier.
 pub const MAX_KEY_ID_BYTES: usize = 32;
+/// Longest issuer, audience or subject.
 pub const MAX_NAME_BYTES: usize = 64;
+/// Most scopes one token carries.
 pub const MAX_SCOPES: usize = 8;
+/// Longest [`Scope::Custom`] identifier.
 pub const MAX_CUSTOM_SCOPE_BYTES: usize = 32;
 /// Most public keys a verifier trusts at once (rotation overlap needs only a few).
 pub const MAX_TRUSTED_KEYS: usize = 16;
@@ -58,22 +66,39 @@ pub fn fingerprint(certificate_der: &[u8]) -> CertFingerprint {
     out
 }
 
+/// Why a token could not be issued, parsed or accepted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TokenError {
+    /// The bytes are not a valid token encoding; the text names the part.
     Malformed(&'static str),
+    /// The version byte is not [`TOKEN_VERSION`].
     UnsupportedVersion,
+    /// No trusted key has the token's key identifier.
     UnknownKey,
+    /// The signature does not verify.
     BadSignature,
+    /// The issuer is not the one the signing key may assert.
     WrongIssuer,
+    /// The token names another audience.
     WrongAudience,
+    /// Issued further in the future than the clock skew allows.
     NotYetValid,
+    /// Past its expiry plus the clock skew.
     Expired,
+    /// Valid for longer than the verifier accepts.
     LifetimeTooLong,
+    /// The required scope is absent.
     MissingScope,
+    /// Bound to another TLS certificate.
     WrongCertificate,
+    /// A single-use token was presented again.
     Replayed,
+    /// No room to remember the nonce, so the token is refused.
     ReplayCacheFull,
+    /// A value given to an issuer or verifier was refused; the text names it.
     InvalidRequest(&'static str),
+    /// The random generator or a lock failed.
     Internal,
 }
 impl fmt::Display for TokenError {

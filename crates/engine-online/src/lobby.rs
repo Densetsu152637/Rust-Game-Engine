@@ -34,50 +34,72 @@ const ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const MAX_SESSION_ID: u64 = (1 << 53) - 1;
 const PAIR_LABEL: &[u8] = b"engine-online/pair-secret/v1\0";
 
+/// Why a lobby operation was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LobbyError {
     /// Unknown session, not a member, wrong code, or a private session addressed by id.
     NotFound,
+    /// Only the host may do this.
     Forbidden,
+    /// The session has no free slot.
     Full,
+    /// The operation clashes with the current membership.
     Conflict,
+    /// A session or membership limit is reached.
     LimitExceeded,
+    /// The request names an earlier host epoch.
     StaleEpoch,
     /// The host removed this subject from the session; the ban lasts as long as the session.
     Kicked,
+    /// A value was refused; the text says which.
     Invalid(&'static str),
+    /// The random generator failed or a counter or lookup was inconsistent.
     Internal,
 }
 
 /// The authenticated caller of a lobby operation.
 #[derive(Clone, Debug)]
 pub struct Actor {
+    /// Transport peer of the caller.
     pub peer: PeerId,
+    /// Authenticated player name.
     pub subject: String,
 }
 
 /// A notification and the peers it is for.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LobbyEvent {
+    /// Peers to notify.
     pub recipients: Vec<PeerId>,
+    /// The notification.
     pub body: ServerBody,
 }
 
 /// One member of a matchmade session.
 #[derive(Clone, Debug)]
 pub struct MatchedMember {
+    /// Transport peer of the member.
     pub peer: PeerId,
+    /// Authenticated player name.
     pub subject: String,
+    /// Team index in the match.
     pub team: u8,
+    /// Opaque connectivity candidates.
     pub candidates: Vec<u8>,
+    /// RTT to the service, if measured.
     pub rtt_ms: Option<u32>,
 }
 /// A session created by matchmaking.
 #[derive(Clone, Debug)]
 pub struct MatchedSession {
+    /// Matchmaking mode.
     pub mode: String,
+    /// Region chosen for the match.
     pub region: String,
+    /// Who runs the game.
     pub hosting: Hosting,
+    /// Players of the match.
     pub members: Vec<MatchedMember>,
 }
 
@@ -85,7 +107,9 @@ pub struct MatchedSession {
 /// only the two of them share, for authenticated hole punching.
 #[derive(Clone)]
 pub struct PairIntro {
+    /// The other member's player name.
     pub peer: String,
+    /// The other member's connectivity candidates.
     pub candidates: Option<Blob>,
     /// Derived by the server for exactly this pair and membership; keys the pair's punch session.
     pub punch_secret: [u8; 32],
@@ -157,6 +181,7 @@ fn blob(bytes: &[u8]) -> Option<Blob> {
     (!bytes.is_empty()).then(|| Blob(bytes.to_vec()))
 }
 
+/// Sessions, their members and the pending notifications.
 pub struct Lobby {
     limits: OnlineLimits,
     sessions: BTreeMap<SessionId, Session>,
@@ -170,11 +195,15 @@ pub struct Lobby {
     events: Vec<LobbyEvent>,
 }
 impl Lobby {
+    /// An empty lobby with an in-memory migration store.
+    #[must_use]
     pub fn new(limits: OnlineLimits) -> Self {
         let state =
             InMemoryMigrationState::new(limits.max_migration_state_bytes, limits.max_sessions);
         Self::with_migration_state(limits, Box::new(state))
     }
+    /// An empty lobby that keeps migration state in `state`.
+    #[must_use]
     pub fn with_migration_state(limits: OnlineLimits, state: Box<dyn MigrationState>) -> Self {
         let rng = SystemRandom::new();
         let pair_key = hmac::Key::generate(hmac::HMAC_SHA256, &rng).ok();
@@ -190,23 +219,29 @@ impl Lobby {
         }
     }
 
+    /// Sessions that exist.
     pub fn session_count(&self) -> usize {
         self.sessions.len()
     }
+    /// Whether `peer` is in `session`.
     pub fn is_member(&self, peer: PeerId, session: SessionId) -> bool {
         self.sessions
             .get(&session)
             .is_some_and(|s| s.members.contains_key(&peer))
     }
+    /// Current host epoch of the session.
     pub fn epoch(&self, session: SessionId) -> Option<u64> {
         self.sessions.get(&session).map(|s| s.epoch)
     }
+    /// Current host of the session, if it has a player host.
     pub fn host(&self, session: SessionId) -> Option<PeerId> {
         self.sessions.get(&session).and_then(|s| s.host)
     }
+    /// Sessions `peer` is in.
     pub fn membership_count(&self, peer: PeerId) -> usize {
         self.memberships.get(&peer).map_or(0, BTreeSet::len)
     }
+    /// Whether another session may be created.
     pub fn has_capacity_for_session(&self) -> bool {
         self.sessions.len() < self.limits.max_sessions
     }
@@ -219,6 +254,7 @@ impl Lobby {
                 .collect()
         })
     }
+    /// Takes the pending notifications.
     pub fn drain_events(&mut self) -> Vec<LobbyEvent> {
         std::mem::take(&mut self.events)
     }

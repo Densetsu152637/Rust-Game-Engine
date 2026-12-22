@@ -13,6 +13,8 @@ default = []
 steam = ["dep:steamworks"]
 # Adapter from lobby events to the engine-online notification vocabulary.
 online = ["dep:engine-online"]
+# The scriptable `FakeBackend`, for tests.
+testing = []
 
 [dependencies]
 bevy_ecs.workspace = true
@@ -23,8 +25,10 @@ serde_json = "1"
 steamworks = { version = "=0.13.1", optional = true }
 
 [dev-dependencies]
-engine-network = { path = "../engine-network", features = ["test-support"] }
+engine-network = { path = "../engine-network", features = ["testing"] }
 engine-desktop = { path = "../engine-desktop" }
+# Turns on `testing` for this crate's own tests.
+engine-steam = { path = ".", features = ["testing"] }
 anyhow = "1"
 tempfile = "3"
 

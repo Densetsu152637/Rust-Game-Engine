@@ -132,6 +132,7 @@ pub(super) fn messages(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolO
         result["next_offset"] = json!(end);
     }
     if let Some(key) = key {
+        #[allow(clippy::expect_used)] // Invariant: `configured` found a config.
         let (_, mut localizer) = localization::build_localizer(&loaded.project)
             .map_err(ToolFailure::from)?
             .expect("configured");
@@ -169,6 +170,7 @@ pub(super) fn pseudo_preview(cx: &ToolContext<'_>, args: &Map<String, Value>) ->
     }
     if let Some(key) = key {
         let loaded = configured(cx)?;
+        #[allow(clippy::expect_used)] // Invariant: `configured` found a config.
         let (_, mut localizer) = localization::build_localizer(&loaded.project)
             .map_err(ToolFailure::from)?
             .expect("configured");
@@ -185,6 +187,7 @@ pub(super) fn pseudo_preview(cx: &ToolContext<'_>, args: &Map<String, Value>) ->
             .map_err(locale_failure)?;
         original = Some(formatted);
     }
+    #[allow(clippy::expect_used)] // Invariant: `text` or `key` set.
     let original = original.expect("one source");
     if original.len() > MAX_SOURCE_CLIP * 4 {
         return Err(schema::invalid("text", "at most 16 KiB"));

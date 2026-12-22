@@ -1,15 +1,67 @@
 //! Project-aware validation: the graph kind's [`ProjectCheck`](crate::graphs::ProjectCheck)
-//! and the scene check of `engine.ScriptGraph` components. Nothing here runs game
-//! code or touches a world.
+//! and the scene check of `engine.ScriptGraph` and `engine.TextScript` components. Nothing
+//! here runs game code or touches a world.
 use super::{
     component::{SCRIPT_GRAPH, ScriptGraph, TEXT_SCRIPT, TextScript},
     functions::signature_table,
-    runtime::compile_program,
-    text::compile_text_program,
 };
 use crate::{Error, Project, Result, Scene};
 use engine_graph::{GraphDiagnostic, GraphDocument, GraphIndex};
-use engine_script::{ScriptError, codes, graph::node};
+use engine_script::{
+    ScriptError, codes,
+    graph::{KIND, Program, node},
+};
+use std::sync::Arc;
+
+/// Compiles the `script_graph` asset `id` against `signatures`.
+pub(super) fn compile_program(
+    project: &Project,
+    signatures: &dyn engine_script::Signatures,
+    id: &str,
+) -> Result<Arc<Program>> {
+    let document = crate::graphs::load_graph(project, id)?;
+    if document.kind != KIND {
+        return Err(Error::new(
+            "script.graph.kind",
+            format!(
+                "graph asset {id} is a {} graph, not a script_graph",
+                document.kind
+            ),
+        ));
+    }
+    engine_script::graph::compile(&document, signatures)
+        .map(Arc::new)
+        .map_err(|d| crate::graphs::into_error(d, &project.assets[id].path))
+}
+
+/// Read and structurally compile a `.rhai` asset. No script code runs here.
+#[cfg(feature = "text-scripting")]
+pub(super) fn compile_text_program(
+    project: &Project,
+    id: &str,
+) -> Result<Arc<engine_script::text::TextProgram>> {
+    project.require_asset(id, "text_script")?;
+    let path = project.resolve_asset(id)?;
+    let bytes = crate::schema::read_bounded(&path, MAX_TEXT_SOURCE_BYTES as u64)?;
+    engine_script::text::TextProgram::compile(&bytes)
+        .map(Arc::new)
+        .map_err(|error| Error::new(error.code, format!("{}: {}", path.display(), error.message)))
+}
+
+/// The error of every text-script operation in a build without the backend.
+#[cfg(not(feature = "text-scripting"))]
+pub(super) fn disabled() -> Error {
+    Error::new(
+        codes::TEXT_DISABLED,
+        "this build was compiled without the text-scripting feature",
+    )
+}
+
+/// Always fails: no Rhai backend is compiled in.
+#[cfg(not(feature = "text-scripting"))]
+pub(super) fn compile_text_program(_project: &Project, _id: &str) -> Result<()> {
+    Err(disabled())
+}
 
 /// The `script_graph` project check: host calls against the declared functions
 /// and constant component names against the catalog.

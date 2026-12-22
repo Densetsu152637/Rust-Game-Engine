@@ -17,7 +17,9 @@ pub struct BatchSurvivors {
 /// Readback of one view's last compacted opaque camera draws.
 #[derive(Clone, Debug)]
 pub struct VisibilityDiagnostic {
+    /// Width and height of the image in pixels.
     pub size: [u32; 2],
+    /// Survivors of every batch.
     pub batches: Vec<BatchSurvivors>,
     /// `Rgba8Unorm` pixels, row-major without padding. Each surviving
     /// instance covers its screen footprint: `rgb` holds the draw-id hash of
@@ -101,7 +103,9 @@ pub(crate) fn read_survivors(
         let slice = bytes
             .get(at..at + 4)
             .context("indirect argument out of range")?;
-        Ok(u32::from_le_bytes(slice.try_into().expect("four bytes")))
+        #[allow(clippy::expect_used)] // Invariant: `slice` is exactly four bytes long.
+        let word = slice.try_into().expect("four bytes");
+        Ok(u32::from_le_bytes(word))
     };
     output
         .batches

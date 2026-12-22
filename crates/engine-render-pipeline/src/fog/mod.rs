@@ -108,6 +108,12 @@ impl Default for FogSettings {
 }
 
 impl FogSettings {
+    /// Check every setting against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for a value that is not
+    /// finite or out of range.
     pub fn validate(&self) -> Result<()> {
         let within = |v: f32, max: f32| v.is_finite() && (0.0..=max).contains(&v);
         ensure!(
@@ -173,6 +179,7 @@ impl FogSettings {
 /// A fog and where one camera sits in it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FogFrame {
+    /// The fog.
     pub settings: FogSettings,
     /// Absolute camera position in world coordinates (floating origin
     /// included), metres. Sum the applied origin and the origin-relative
@@ -184,6 +191,12 @@ pub struct FogFrame {
 }
 
 impl FogFrame {
+    /// A validated frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for invalid settings, camera
+    /// position or time.
     pub fn new(settings: FogSettings, camera_position: [f64; 3], time: f64) -> Result<Self> {
         settings.validate()?;
         ensure!(
@@ -228,6 +241,11 @@ pub struct FogControls(Arc<RwLock<HashMap<ViewId, FogFrame>>>);
 impl FogControls {
     /// Replace (`Some`) or clear (`None`) the fog of `view`. Invalid settings
     /// leave the previous state untouched.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for an invalid frame and
+    /// [`Error::Poisoned`](crate::Error::Poisoned) if the lock is poisoned.
     pub fn set(&self, view: ViewId, frame: Option<FogFrame>) -> Result<()> {
         if let Some(frame) = frame {
             FogFrame::new(frame.settings, frame.camera_position, frame.time)?;
@@ -247,6 +265,11 @@ impl FogControls {
         Ok(())
     }
 
+    /// The settings of `view`, if any.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Poisoned`](crate::Error::Poisoned) if the lock is poisoned.
     pub fn get(&self, view: ViewId) -> Result<Option<FogFrame>> {
         Ok(self
             .0
@@ -265,6 +288,11 @@ impl FogControls {
 /// Register [`FogFeature`] (disabled by default) under its reserved `engine.`
 /// name. Register it in the same registry as the atmosphere so the
 /// after-aerial-perspective ordering applies.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`](crate::Error::Invalid) if the feature cannot be
+/// registered.
 pub fn register_features(registry: &mut FeatureRegistry, controls: &FogControls) -> Result<()> {
     registry.register_engine(FogFeature::new(controls.clone()))
 }
@@ -282,6 +310,7 @@ pub struct FogUniform {
 }
 
 impl FogUniform {
+    /// The GPU uniform of `frame`.
     pub fn new(frame: &FogFrame) -> Self {
         let s = &frame.settings;
         let [r, g, b] = s.albedo;
@@ -413,6 +442,7 @@ pub struct FogFeature {
 }
 
 impl FogFeature {
+    /// The feature reading its per-view settings from `controls`.
     pub fn new(controls: FogControls) -> Self {
         Self {
             controls,

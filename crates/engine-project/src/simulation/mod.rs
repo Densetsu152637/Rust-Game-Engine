@@ -1,26 +1,28 @@
 //! Authored simulation services. Native updates run first; services own their declared poses.
-use crate::{Error, Result, Transform};
+use crate::{Result, Transform};
 use bevy_ecs::prelude::*;
 use glam::{Mat4, Quat, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 mod animation;
 mod animation_graph;
-pub use animation_graph::AnimationGraphPlayer;
+pub(crate) mod clip;
 mod crowds;
-mod descriptors;
-mod imported;
+pub(crate) mod descriptors;
+mod errors;
+pub(crate) mod imported;
 mod morph;
 mod navigation;
-mod navmesh;
+pub(crate) mod navmesh;
 pub mod physics;
 mod skinning;
-mod types;
-pub use animation::{
+pub(crate) mod types;
+pub use clip::{
     ClipDocument, ClipTrack, Event, RotationChannel, Sampling, VectorChannel, load_clip,
 };
 pub use descriptors::component_descriptors;
+use errors::{invalid, mapped};
 pub use imported::{imported_clip, imported_skeleton, skin_palette};
-pub use morph::{EvaluatedMorphWeights, MorphPlayer, MorphWeights};
+pub use morph::EvaluatedMorphWeights;
 pub use navmesh::*;
 pub use physics::{
     BodyMaterial, CombineRule, CompoundPart2D, CompoundPart3D, Motion, NamedMaterial,
@@ -28,12 +30,6 @@ pub use physics::{
 };
 pub use types::*;
 
-fn invalid(message: impl Into<String>) -> Error {
-    Error::new("simulation.invalid", message)
-}
-fn mapped(error: impl std::fmt::Display) -> Error {
-    invalid(error.to_string())
-}
 pub fn register_components(app: &mut engine_core::EngineApp) -> Result<()> {
     crate::register_component::<SkinBinding>(app, "engine.SkinBinding", 1)?;
     crate::register_component::<MorphWeights>(app, "engine.MorphWeights", 1)?;
@@ -323,17 +319,4 @@ fn write_world_pose(
     transform.rotation = rotation.to_array();
     transform.scale = scale.to_array();
     Ok(())
-}
-/// Prefab entity references include every node binding, not only skeleton joints.
-pub fn remap_animation_bindings(value: &mut serde_json::Value, ids: &BTreeMap<String, String>) {
-    if let Some(bindings) = value
-        .get_mut("bindings")
-        .and_then(serde_json::Value::as_array_mut)
-    {
-        for binding in bindings {
-            if let Some(mapped) = binding.as_str().and_then(|id| ids.get(id)) {
-                *binding = serde_json::Value::String(mapped.clone());
-            }
-        }
-    }
 }

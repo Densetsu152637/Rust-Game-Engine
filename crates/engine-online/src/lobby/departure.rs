@@ -7,6 +7,11 @@ use crate::{
 use engine_network::PeerId;
 
 impl Lobby {
+    /// Removes `peer` from the session, migrating the host if needed.
+    ///
+    /// # Errors
+    ///
+    /// [`LobbyError::NotFound`] unless `peer` is a member of the session.
     pub fn leave(&mut self, peer: PeerId, session: SessionId) -> Result<(), LobbyError> {
         if !self.is_member(peer, session) {
             return Err(LobbyError::NotFound);
@@ -121,6 +126,12 @@ impl Lobby {
     /// Operator hook: depose the current host (for example an unresponsive one that is still
     /// connected) and elect another member. The deposed host stays a member at the old epoch,
     /// so its host-only requests fail with [`LobbyError::StaleEpoch`].
+    ///
+    /// # Errors
+    ///
+    /// [`LobbyError::NotFound`] for an unknown session; [`LobbyError::Invalid`] if it has no
+    /// player host; [`LobbyError::Conflict`] if no other member can take over;
+    /// [`LobbyError::Internal`] if the epoch would overflow or the new host cannot be read.
     pub fn force_migrate(&mut self, id: SessionId) -> Result<(), LobbyError> {
         let host = self.sessions.get(&id).ok_or(LobbyError::NotFound)?.host;
         self.migrate(id, host)

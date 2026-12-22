@@ -3,10 +3,18 @@
 //! effective `UiStyle` per node.
 use super::{
     animation::{MAX_RULE_TRANSITIONS, UiAnimation, UiKeyframes, UiTransition},
+    root::UiRoot,
     selector::{self, MatchContext, Selector, style_error},
+    state::UiStateFlags,
+    style::{
+        MAX_UI_EXTENT, UiAlign, UiEdges, UiGridFlow, UiGridPlacement, UiInset, UiJustify, UiLayout,
+        UiLength, UiPosition, UiStyle, UiTrack, UiWrap,
+    },
     tree::Hierarchy,
-    *,
 };
+use crate::{Error, Result};
+use bevy_ecs::prelude::Component;
+use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc};
 
 pub const MAX_THEME_RULES: usize = 512;

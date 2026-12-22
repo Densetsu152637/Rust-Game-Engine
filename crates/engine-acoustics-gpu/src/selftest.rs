@@ -5,7 +5,7 @@
 
 use crate::device::{GpuDevice, Tier};
 use crate::error;
-use crate::kernel::{self, Kernel, ProbeSlot, QueueGuard};
+use crate::kernel::{self, Kernel, ProbeSlot, QueueGuard, TraceRequest};
 use crate::scene::{FlatScene, leaf_over};
 use crate::upload::GpuScene;
 use engine_acoustics::gpu_layout::{BvhNode, GpuInstance, GpuMaterial, GpuTriangle};
@@ -15,14 +15,23 @@ use std::time::Duration;
 /// Measured self-test values (kept for status and test output).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SelfTestReport {
+    /// Probe rays cast at the quad.
     pub quad_rays: u32,
+    /// Probe rays that hit it.
     pub quad_hits: u32,
+    /// Probe rays that should hit it.
     pub quad_expected_hits: u32,
+    /// Largest hit-distance error over the hits, in metres.
     pub quad_max_t_error: f32,
+    /// Energy rays traced in the shoebox.
     pub shoebox_rays: u32,
+    /// Measured mean free path, in metres.
     pub shoebox_mean_free_path_m: f32,
+    /// 4V/S of the shoebox, in metres.
     pub shoebox_expected_mean_free_path_m: f32,
+    /// Fraction of the energy that escaped the closed room.
     pub shoebox_escaped: f32,
+    /// Rays whose traversal was aborted.
     pub shoebox_aborted: u32,
 }
 
@@ -216,13 +225,25 @@ pub(crate) fn run(
         ));
     }
 
-    // Step 1: exact hits on a transformed quad.
+    let mut guard = QueueGuard::default();
+    quad_step(gpu, kernel, tier, &mut guard, &mut report)?;
+    shoebox_step(gpu, kernel, tier, &mut guard, &mut report)?;
+    Ok(report)
+}
+
+/// Step 1: exact hits on a transformed quad.
+fn quad_step(
+    gpu: &GpuDevice,
+    kernel: &Kernel,
+    tier: Tier,
+    guard: &mut QueueGuard,
+    report: &mut SelfTestReport,
+) -> Result<(), BackendError> {
     let quad = upload(gpu, tier, &quad_scene())
         .map_err(|e| step_failed(tier, "quad upload", e.message))?;
     let rays = quad_rays();
     let slots: Vec<ProbeSlot> = rays.iter().map(|(slot, _)| *slot).collect();
-    let mut guard = QueueGuard::default();
-    let results = kernel::cast_rays(gpu, kernel, &quad, &slots, SELF_TEST_TIMEOUT, &mut guard)
+    let results = kernel::cast_rays(gpu, kernel, &quad, &slots, SELF_TEST_TIMEOUT, guard)
         .map_err(|e| step_failed(tier, "quad dispatch", e.message))?;
     report.quad_rays = rays.len() as u32;
     report.quad_expected_hits = rays.iter().filter(|(_, e)| e.is_some()).count() as u32;
@@ -288,8 +309,17 @@ pub(crate) fn run(
             format!("max |t - 5| = {}", report.quad_max_t_error),
         ));
     }
+    Ok(())
+}
 
-    // Step 2: mean free path of a closed shoebox through the energy kernel.
+/// Step 2: mean free path of a closed shoebox through the energy kernel.
+fn shoebox_step(
+    gpu: &GpuDevice,
+    kernel: &Kernel,
+    tier: Tier,
+    guard: &mut QueueGuard,
+    report: &mut SelfTestReport,
+) -> Result<(), BackendError> {
     let shoebox = upload(gpu, tier, &shoebox_scene())
         .map_err(|e| step_failed(tier, "shoebox upload", e.message))?;
     let settings = TraceSettings {
@@ -306,17 +336,15 @@ pub(crate) fn run(
         max_bounces: 64,
         seed: 0x5eed_0001,
     };
-    let trace = kernel::trace_blocking(
-        gpu,
-        kernel,
-        &shoebox,
-        &settings,
-        &[job],
-        SELF_TEST_TIMEOUT,
-        kernel::DEFAULT_SEGMENT_BUDGET,
-        &mut guard,
-    )
-    .map_err(|e| step_failed(tier, "shoebox dispatch", e.message))?;
+    let request = TraceRequest {
+        scene: &shoebox,
+        settings: &settings,
+        jobs: &[job],
+        timeout: SELF_TEST_TIMEOUT,
+        segment_budget: kernel::DEFAULT_SEGMENT_BUDGET,
+    };
+    let trace = kernel::trace_blocking(gpu, kernel, &request, guard)
+        .map_err(|e| step_failed(tier, "shoebox dispatch", e.message))?;
     let histogram = &trace.histograms[0];
     let [x, y, z] = SHOEBOX;
     let expected = 4.0 * x * y * z / (2.0 * (x * y + y * z + x * z));
@@ -362,5 +390,5 @@ pub(crate) fn run(
             ),
         ));
     }
-    Ok(report)
+    Ok(())
 }

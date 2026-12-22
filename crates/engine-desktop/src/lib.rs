@@ -30,6 +30,16 @@
 //! they stay inert without matching components and can be disabled per camera
 //! with `Camera3D.render_features`.
 
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
 pub mod accessibility;
 mod backend;
 mod camera;
@@ -86,6 +96,10 @@ pub use winit;
 
 /// Register eligible UI rendering defaults before a GPU host extracts its
 /// first frame. Explicit `engine_ui_render::install_with` options win.
+///
+/// # Errors
+///
+/// Returns an error if installing the UI rendering defaults fails.
 pub fn install_default_ui_features(app: &mut engine_core::EngineApp) -> Result<()> {
     engine_ui_render::install_defaults(app).map_err(Error::external)
 }

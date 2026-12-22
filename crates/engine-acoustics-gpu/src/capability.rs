@@ -7,6 +7,11 @@ use engine_acoustics::BackendError;
 /// Lists every adapter on the primary graphics APIs and whether it can run the
 /// hardware ray-query tier. `reason` explains a `false`. This only reads adapter
 /// features; a tier still needs its self-test before it is used.
+///
+/// # Errors
+///
+/// None today: the result is always `Ok`, and an adapter that cannot run the
+/// tier is listed with its `reason`.
 pub fn probe_capabilities() -> Result<Vec<AdapterCapability>, BackendError> {
     let backends = GraphicsApi::Primary.backends();
     let instance = create_instance(backends);

@@ -119,6 +119,7 @@ pub(super) fn paint(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutc
                 map.add_layer(name)
                     .map_err(|e| op_failure(index, &op.op, &e))?;
             }
+            #[allow(clippy::expect_used)] // Invariant: added above if absent.
             let layer = map.layer_mut(name).expect("exists");
             apply_layer(layer, op.z_order, op.visible, op.opacity)?;
             continue;

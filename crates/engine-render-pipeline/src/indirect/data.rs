@@ -1,11 +1,17 @@
 use crate::error::{Error, Result, ensure};
 use glam::Vec3;
 
+/// Largest finite half float.
 pub const MAX_HALF: f32 = 65_504.0;
+/// Longest edge of a radiance image in texels.
 pub const MAX_RADIANCE_EDGE: u32 = 2048;
+/// Largest environment cube face edge.
 pub const MAX_CUBE_SIZE: u32 = 256;
+/// Most local probes per scene.
 pub const MAX_PROBES: usize = 16;
+/// Most environments per set: every probe and the global one.
 pub const MAX_ENVIRONMENTS: usize = MAX_PROBES + 1;
+/// Most lightmaps per set.
 pub const MAX_LIGHTMAPS: usize = 8;
 /// Separate ceilings for decoded RGB32 data and resident RGBA16 textures.
 pub const MAX_RADIANCE_BYTES: u64 = 128 * 1024 * 1024;
@@ -19,6 +25,12 @@ pub struct RadianceImage {
 }
 
 impl RadianceImage {
+    /// A validated image of row-major `pixels`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for a zero or oversized
+    /// dimension, a wrong texel count or a value outside `0..=MAX_HALF`.
     pub fn new(size: [u32; 2], pixels: Vec<[f32; 3]>) -> Result<Self> {
         ensure!(
             size.iter().all(|&n| n > 0 && n <= MAX_RADIANCE_EDGE),
@@ -39,21 +51,30 @@ impl RadianceImage {
         Ok(Self { size, pixels })
     }
 
+    /// Width and height in texels.
     pub fn size(&self) -> [u32; 2] {
         self.size
     }
+    /// Row-major RGB texels.
     pub fn pixels(&self) -> &[[f32; 3]] {
         &self.pixels
     }
+    /// Bytes of the decoded RGB32 data.
     pub fn decoded_bytes(&self) -> u64 {
         self.pixels.len() as u64 * 12
     }
+    /// Bytes of the RGBA16 texture.
     pub fn texture_bytes(&self) -> u64 {
         self.pixels.len() as u64 * 8
     }
 
     /// Explicit scale for callers that need exposed input data. GPU upload never
     /// applies an implicit camera exposure. Overflow is an error, not saturation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if `scale` is negative or not
+    /// finite, or a scaled value leaves the valid range.
     pub fn scaled(&self, scale: f32) -> Result<Self> {
         ensure!(
             scale.is_finite() && scale >= 0.0,
@@ -73,6 +94,12 @@ impl RadianceImage {
 pub struct DiffusePolynomial([[f32; 3]; 9]);
 
 impl DiffusePolynomial {
+    /// Validated coefficients.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for a non-finite value or one
+    /// beyond half-float magnitude.
     pub fn new(coefficients: [[f32; 3]; 9]) -> Result<Self> {
         ensure!(
             coefficients
@@ -84,12 +111,18 @@ impl DiffusePolynomial {
         Ok(Self(coefficients))
     }
 
+    /// The nine RGB coefficients.
     pub fn coefficients(&self) -> &[[f32; 3]; 9] {
         &self.0
     }
 
     /// Unit direction required; clamping applies to the reconstructed signal,
     /// never to its signed coefficients. Calculation stays in f32.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if `direction` is not a finite
+    /// unit vector.
     pub fn evaluate(&self, direction: Vec3) -> Result<Vec3> {
         ensure!(
             direction.is_finite() && (direction.length_squared() - 1.0).abs() <= 1e-3,
@@ -126,6 +159,12 @@ pub struct EnvironmentData {
 }
 
 impl EnvironmentData {
+    /// A validated environment.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for an empty or incomplete mip
+    /// chain, faces of the wrong size or data over the byte budget.
     pub fn new(diffuse: DiffusePolynomial, mips: Vec<[RadianceImage; 6]>) -> Result<Self> {
         let first = mips
             .first()
@@ -154,15 +193,19 @@ impl EnvironmentData {
         Ok(data)
     }
 
+    /// The diffuse radiance polynomial.
     pub fn diffuse(&self) -> &DiffusePolynomial {
         &self.diffuse
     }
+    /// Cube faces of every mip, largest first.
     pub fn mips(&self) -> &[[RadianceImage; 6]] {
         &self.mips
     }
+    /// Face edge of the largest mip.
     pub fn edge(&self) -> u32 {
         self.mips[0][0].size()[0]
     }
+    /// Bytes of all decoded faces.
     pub fn decoded_bytes(&self) -> u64 {
         self.mips
             .iter()
@@ -170,6 +213,7 @@ impl EnvironmentData {
             .map(RadianceImage::decoded_bytes)
             .sum()
     }
+    /// Bytes of the cube texture.
     pub fn texture_bytes(&self) -> u64 {
         self.mips
             .iter()
@@ -191,19 +235,29 @@ pub struct IndirectBudget {
 }
 
 impl IndirectBudget {
+    /// Environments counted.
     pub fn environments(&self) -> usize {
         self.environments
     }
+    /// Lightmaps counted.
     pub fn lightmaps(&self) -> usize {
         self.lightmaps
     }
+    /// Decoded bytes counted.
     pub fn decoded_bytes(&self) -> u64 {
         self.decoded_bytes
     }
+    /// GPU texture bytes counted.
     pub fn texture_bytes(&self) -> u64 {
         self.texture_bytes
     }
 
+    /// Count `data`, leaving the budget unchanged on error.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) past the count or byte limit
+    /// and [`Error::Overflow`](crate::Error::Overflow) if a byte total overflows.
     pub fn include_environment(&mut self, data: &EnvironmentData) -> Result<()> {
         let mut next = self.clone();
         next.environments += 1;
@@ -216,6 +270,12 @@ impl IndirectBudget {
         Ok(())
     }
 
+    /// Count `data`, leaving the budget unchanged on error.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) past the count or byte limit
+    /// and [`Error::Overflow`](crate::Error::Overflow) if a byte total overflows.
     pub fn include_lightmap(&mut self, data: &RadianceImage) -> Result<()> {
         let mut next = self.clone();
         next.lightmaps += 1;

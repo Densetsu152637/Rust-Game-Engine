@@ -17,7 +17,9 @@ const LUT_BYTES: u64 = 64 * 64 * 8;
 /// A named budget failure callers can report without mistaking fallback for IBL.
 #[derive(Debug)]
 pub struct ActiveIndirectBudgetExceeded {
+    /// Bytes already in use by the active views.
     pub used: u64,
+    /// Bytes the rejected request needed.
     pub requested: u64,
 }
 impl std::fmt::Display for ActiveIndirectBudgetExceeded {
@@ -165,6 +167,7 @@ impl AuthoredIndirectCache {
             if self.lut.is_none() {
                 self.lut = Some(BrdfLut::prepare(64, 256)?);
             }
+            #[allow(clippy::expect_used)] // Invariant: the LUT was prepared above.
             let resources = Arc::new(GpuIndirectResources::prepare(
                 gpu,
                 &data,

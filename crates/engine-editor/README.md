@@ -10,6 +10,9 @@ run gameplay callbacks. Play remains an isolated Cargo-built process.
 See [Portable editor](../../docs/portable-editor.md) for controls, supported
 contracts and performance limits. The legacy Windows-only controls remain available
 through `native_smoke` for structural regression coverage.
+The editor API returns `engine_core::Result`; the editor's own failures are the
+`EditorError` type inside it, so callers can `downcast_ref` to it.
+
 ## Compiler and play ownership
 
 Tooling supplies the implementation of:

@@ -22,14 +22,15 @@ impl PortableEditor {
             return Ok(());
         }
         if self.graph_is_dirty() {
-            return Err(anyhow!(
-                "Save or explicitly close the modified graph before opening another graph"
-            ));
+            return Err(EditorError::Unsaved(
+                "Save or explicitly close the modified graph before opening another graph",
+            )
+            .into());
         }
         let project = self
             .controller
             .document()
-            .ok_or_else(|| anyhow!("No project open"))?
+            .ok_or(EditorError::Unavailable("No project open"))?
             .project();
         let asset_entry = project.require_asset(asset, "graph")?;
         let (file, session) = GraphFile::open_registered(&project.root, &asset_entry.path)?;
@@ -49,7 +50,7 @@ impl PortableEditor {
         let tab = self
             .graph
             .as_mut()
-            .ok_or_else(|| anyhow!("No graph open"))?;
+            .ok_or(EditorError::Unavailable("No graph open"))?;
         tab.file.save(&mut tab.session)?;
         Ok(())
     }

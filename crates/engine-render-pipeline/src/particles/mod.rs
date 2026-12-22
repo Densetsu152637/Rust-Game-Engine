@@ -103,7 +103,9 @@ pub struct ParticleEmitter {
     pub size: [f32; 2],
     /// Linear RGBA at birth and at death (linear in age); alpha `0..=1`.
     pub start_color: Vec4,
+    /// Linear RGBA at death; alpha `0..=1`.
     pub end_color: Vec4,
+    /// How billboards combine with the scene.
     pub blend: ParticleBlend,
     /// Seed of the deterministic random streams.
     pub seed: u32,
@@ -147,6 +149,11 @@ impl ParticleEmitter {
     /// Reject non-finite values, zero or excess capacity, negative rates,
     /// lifetimes, speeds or sizes, and anything outside the documented
     /// ranges. Pure; does not touch the GPU.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for a value that is not
+    /// finite or outside its documented range.
     pub fn validate(&self) -> Result<()> {
         let id = &self.id;
         ensure!(
@@ -220,12 +227,19 @@ impl ParticleEmitter {
 /// tick number.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ParticleTick {
+    /// Tick identity; a repeated id does not advance.
     pub id: u64,
     /// Seconds simulated by this tick, finite and in `(0, MAX_TICK_DT]`.
     pub dt: f32,
 }
 
 impl ParticleTick {
+    /// Check the time step.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if `dt` is outside
+    /// `(0, MAX_TICK_DT]`.
     pub fn validate(&self) -> Result<()> {
         ensure!(
             self.dt.is_finite() && self.dt > 0.0 && self.dt <= MAX_TICK_DT,
@@ -239,6 +253,11 @@ impl ParticleTick {
 /// Validate a tick and the complete emitter set it will simulate: finite
 /// values, per-emitter ranges, unique ids, and the emitter and total
 /// capacity budgets. Pure.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`](crate::Error::Invalid) for an invalid tick or
+/// emitter, duplicate ids, or more emitters or particles than the budgets allow.
 pub fn validate_tick(tick: &ParticleTick, emitters: &[ParticleEmitter]) -> Result<()> {
     tick.validate()?;
     ensure!(
@@ -265,6 +284,7 @@ pub fn validate_tick(tick: &ParticleTick, emitters: &[ParticleEmitter]) -> Resul
 /// The result of [`crate::ScenePipeline::advance_particles`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ParticleTickReport {
+    /// The id of the tick passed in.
     pub tick: u64,
     /// False when the tick id repeated the last simulated one (a no-op).
     pub advanced: bool,
@@ -292,7 +312,9 @@ pub struct ParticleReport {
 /// CPU-known state of one live emitter.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ParticleEmitterReport {
+    /// The emitter's id.
     pub id: String,
+    /// Its pool size.
     pub capacity: u32,
     /// Ticks this emitter has simulated since it was created.
     pub ticks: u64,
@@ -308,16 +330,22 @@ pub struct ParticleEmitterReport {
 /// What the render pass drew for one view in its last frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ParticleViewReport {
+    /// Emitters with a draw.
     pub emitters_drawn: usize,
+    /// Billboard instances drawn.
     pub instances: u32,
 }
 
 /// A blocking readback of one emitter, for tests and tools.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ParticleReadback {
+    /// Every slot of the pool.
     pub particles: Vec<GpuParticle>,
+    /// The GPU counters.
     pub counters: ParticleCounters,
+    /// Spawn attempts planned on the CPU.
     pub spawn_attempts: u64,
+    /// Spawns dropped by the per-tick limit.
     pub rate_limited: u64,
 }
 

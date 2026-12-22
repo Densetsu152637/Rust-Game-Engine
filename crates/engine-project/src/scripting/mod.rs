@@ -18,13 +18,14 @@
 //! dispatch and native scripts, before simulation), so a script sees this tick's
 //! delivered events and its writes are visible to behavior trees and the physics
 //! step. See `docs/scripting.md` and `docs/visual-scripting.md`.
-use crate::{ComponentDescriptor, Result};
+use crate::Result;
 use engine_core::EngineApp;
 
 mod builtins;
-mod check;
-mod component;
-mod functions;
+pub(crate) mod check;
+pub(crate) mod component;
+pub(crate) mod functions;
+mod register;
 mod runtime;
 #[cfg_attr(not(feature = "text-scripting"), path = "text_off.rs")]
 mod text;
@@ -36,24 +37,18 @@ pub use check::{
 };
 pub use component::{
     FaultPolicy, MAX_OVERRIDES, SCRIPT_GRAPH, ScriptCapabilities, ScriptGraph, TEXT_SCRIPT,
-    TextScript, descriptor, text_descriptor,
+    TextScript, descriptor, descriptors, text_descriptor,
 };
 pub use functions::{
     MAX_FUNCTIONS, MAX_FUNCTIONS_BYTES, ScriptFunctionDecl, builtin_signatures, parse_declarations,
-    register_script_fn, signature_table,
+    signature_table,
 };
+pub use register::register_script_fn;
 pub use runtime::{
     EVENT_FAULTED, FaultStatus, GLOBAL_FUEL_PER_TICK, InstanceStatus, MAX_INSTANCES,
     STATUS_MAX_INSTANCES, ScriptState, ScriptsStatus, prepare, reload_asset, shutdown, status,
     step,
 };
-
-pub(crate) use check::project_check;
-
-/// Catalog descriptors of this module's components.
-pub fn descriptors() -> Vec<ComponentDescriptor> {
-    vec![descriptor(), text_descriptor()]
-}
 
 /// Registers the component adapter and the service resources.
 pub fn register(app: &mut EngineApp) -> Result<()> {

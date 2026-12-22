@@ -23,8 +23,11 @@ pub const NGX_LOG_DIR_ENV_VAR: &str = "NGX_LOG_DIR";
 /// `<temp>/engine-ngx-logs`.
 #[derive(Resource, Clone, Debug)]
 pub struct DlssConfig {
+    /// NGX project id.
     pub project_id: String,
+    /// Directory of the NGX runtime libraries; unset resolves as above.
     pub runtime_dir: Option<PathBuf>,
+    /// Directory for NGX logs; unset resolves as above.
     pub log_dir: Option<PathBuf>,
     /// Prepare a device for DLSS Super Resolution and Frame Generation even
     /// when the first frame requests neither, so callbacks can enable them
@@ -57,6 +60,8 @@ impl DlssConfig {
             })
             .or_else(fallback)
     }
+    /// The runtime directory to use: [`Self::runtime_dir`], else
+    /// [`NGX_RUNTIME_DIR_ENV_VAR`], else the executable's directory.
     pub fn resolved_runtime_dir(&self) -> Option<PathBuf> {
         Self::resolve(&self.runtime_dir, NGX_RUNTIME_DIR_ENV_VAR, || {
             std::env::current_exe().ok()?.parent().map(PathBuf::from)
@@ -98,22 +103,28 @@ pub(crate) struct DlssPaths {
 /// Which NGX features the host device should be prepared for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DlssRequest {
+    /// Prepare for DLSS Super Resolution.
     pub super_resolution: bool,
+    /// Prepare for DLSS Frame Generation.
     pub frame_generation: bool,
 }
 impl DlssRequest {
+    /// No DLSS feature.
     pub const NONE: Self = Self {
         super_resolution: false,
         frame_generation: false,
     };
+    /// Both DLSS features.
     pub const ALL: Self = Self {
         super_resolution: true,
         frame_generation: true,
     };
+    /// Whether any DLSS feature is requested.
     pub fn any(self) -> bool {
         self.super_resolution || self.frame_generation
     }
     /// The request implied by a first frame and the host configuration.
+    #[must_use]
     pub fn for_frame(
         frame: &engine_project::rendering3d::SceneRenderFrame,
         config: &DlssConfig,
@@ -205,6 +216,11 @@ pub fn build_unavailable_reason() -> Option<String> {
 /// unsupported extensions) creates the ordinary device instead and records the
 /// reason. Frame generation shares the SR context, so it also needs the SR
 /// runtime. `surface`, when given, must be usable by the chosen adapter.
+///
+/// # Errors
+///
+/// Returns an error if the ordinary device cannot be created, or a DLSS device that
+/// was created cannot be adopted. DLSS being unavailable is not an error.
 pub async fn request_upscaler_gpu(
     instance: wgpu::Instance,
     surface: Option<&wgpu::Surface<'_>>,

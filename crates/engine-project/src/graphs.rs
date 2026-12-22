@@ -95,7 +95,7 @@ fn build() -> GraphKinds {
         (engine_gameplay::dialogue::kind(), None),
         (
             engine_script::graph::kind(),
-            Some(crate::scripting::project_check),
+            Some(crate::scripting::check::project_check),
         ),
     ];
     GraphKinds {
@@ -198,7 +198,7 @@ pub(crate) fn validate_asset(project: &Project, id: &str) -> Result<()> {
                 GraphAssetKind::Animation => {
                     clips.insert(
                         dependency.id.to_owned(),
-                        crate::simulation::load_clip(project, dependency.id)?,
+                        crate::simulation::clip::load_clip(project, dependency.id)?,
                     );
                 }
                 GraphAssetKind::Model => {
@@ -241,7 +241,7 @@ pub(crate) fn load_animation_rig(
 ) -> Result<std::sync::Arc<engine_animation::Skeleton>> {
     project.require_asset(id, "model")?;
     let model = crate::model_import::load_model(&project.resolve_asset(id)?)?;
-    crate::simulation::imported_skeleton(&model.scene).map(std::sync::Arc::new)
+    crate::simulation::imported::imported_skeleton(&model.scene).map(std::sync::Arc::new)
 }
 
 #[cfg(test)]

@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-editor",
       "text": "procedure steps 1-6 for `engine-editor` (`bash scripts/ci/check-anyhow-reexport.sh crates/engine-editor` passes)"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-editor",
       "text": "`cargo test -p engine-editor --locked`"
     }
@@ -22,15 +22,17 @@
   "id": "std-editor",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** the full procedure for `engine-editor` (5.1k lines, 1 oversize file, 26\n  re-export uses), including F6 `// SAFETY:` comments in `native/messages.rs`,\n  `smoke.rs` and `window.rs`. About 1,200 lines.\n**Checklist:** \n  - [ ] clear the `engine_core::anyhow` re-export users in `src`: `lib.rs`,\n    `controller.rs:6-8` and `native/mod.rs:13-15` (both rustfmt-split\n    `use engine_core::{..}` groups), `native/win.rs`, `portable/mod.rs`;\n  - [ ] and in tests: `crates/engine-editor/tests/controller.rs:8` and\n    `crates/engine-editor/tests/controller_behavior.rs:7`;\n  - [ ] F6 `// SAFETY:` comments;\n  - [ ] steps 2-6.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** `std-desktop-errors` (engine-editor depends on engine-desktop, so its\n  typed `--lib` check needs desktop's boundary conversion);  `std-foundations-leaves` (`engine-editor-settings`) and\n  `std-foundations-graph` (`engine-editor-graph` `FileError`) supply migrated APIs.\n**Outcome:** pending.\n**Handoff notes:** user list found with `rg -U` using the guard script's pattern on\n  `e121afe`.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: consumes no split output: engine_project paths are unchanged (docs/decisions/engine-project-split.md:190-200,'Downstream: none' and 'No public path changes'); owned files are outside the project crates",
+  "notes": "**Objective:** the full procedure for `engine-editor` (5.1k lines, 1 oversize file, 26\n  re-export uses), including F6 `// SAFETY:` comments in `native/messages.rs`,\n  `smoke.rs` and `window.rs`. About 1,200 lines.\n**Checklist:** \n  - [ ] clear the `engine_core::anyhow` re-export users in `src`: `lib.rs`,\n    `controller.rs:6-8` and `native/mod.rs:13-15` (both rustfmt-split\n    `use engine_core::{..}` groups), `native/win.rs`, `portable/mod.rs`;\n  - [ ] and in tests: `crates/engine-editor/tests/controller.rs:8` and\n    `crates/engine-editor/tests/controller_behavior.rs:7`;\n  - [ ] F6 `// SAFETY:` comments;\n  - [ ] steps 2-6.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** `std-desktop-errors` (engine-editor depends on engine-desktop, so its\n  typed `--lib` check needs desktop's boundary conversion);  `std-foundations-leaves` (`engine-editor-settings`) and\n  `std-foundations-graph` (`engine-editor-graph` `FileError`) supply migrated APIs.\n**Outcome:** pending.\n**Handoff notes:** user list found with `rg -U` using the guard script's pattern on\n  `e121afe`.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: consumes no split output: engine_project paths are unchanged (docs/decisions/engine-project-split.md:190-200,'Downstream: none' and 'No public path changes'); owned files are outside the project crates\n**Outcome:** squashed into `train/v0.3.0` as #89 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).",
   "paths": [
     "crates/engine-editor/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#89"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "engine-editor standards"
 }
