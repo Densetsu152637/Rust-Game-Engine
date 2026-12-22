@@ -169,6 +169,8 @@ impl Default for TextScript {
 }
 
 impl TextScript {
+    /// Checks that the settings are valid.
+    ///
     /// # Errors
     /// Returns an error when a field is out of range.
     #[doc(hidden)]

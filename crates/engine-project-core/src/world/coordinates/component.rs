@@ -118,6 +118,8 @@ impl AbsolutePosition {
             residual: [0.; 3],
         }
     }
+    /// Checks that the settings are valid.
+    ///
     /// # Errors
     /// Returns an error when a value is invalid.
     pub fn check(&self) -> Result<()> {

@@ -182,6 +182,8 @@ impl Default for StreamingSource {
 }
 
 impl StreamingSource {
+    /// Checks that the settings are valid.
+    ///
     /// # Errors
     /// Returns an error when a setting is out of range.
     pub fn check(&self) -> Result<()> {

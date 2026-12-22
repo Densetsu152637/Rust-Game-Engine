@@ -159,12 +159,36 @@ macro_rules! style_delta {
         #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
         #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
         pub struct UiStyleDelta {
-            $(#[serde(skip_serializing_if = "Option::is_none")] pub $df: Option<$dt>,)*
-            $(#[serde(skip_serializing_if = "Option::is_none")] pub $of: Option<$ot>,)*
-            $(#[serde(skip_serializing_if = "Option::is_none")] pub $cf: Option<UiToken<[f32; 4]>>,)*
-            $(#[serde(skip_serializing_if = "Option::is_none")] pub $nf: Option<UiToken<f32>>,)*
-            $(#[serde(skip_serializing_if = "Option::is_none")] pub $onf: Option<UiToken<f32>>,)*
-            $(#[serde(skip_serializing_if = "Option::is_none")] pub $lf: Option<UiToken<UiLength>>,)*
+            $(
+                #[doc = concat!("Overrides `UiStyle::", stringify!($df), "`.")]
+                #[serde(skip_serializing_if = "Option::is_none")]
+                pub $df: Option<$dt>,
+            )*
+            $(
+                #[doc = concat!("Overrides `UiStyle::", stringify!($of), "`.")]
+                #[serde(skip_serializing_if = "Option::is_none")]
+                pub $of: Option<$ot>,
+            )*
+            $(
+                #[doc = concat!("Overrides `UiStyle::", stringify!($cf), "`.")]
+                #[serde(skip_serializing_if = "Option::is_none")]
+                pub $cf: Option<UiToken<[f32; 4]>>,
+            )*
+            $(
+                #[doc = concat!("Overrides `UiStyle::", stringify!($nf), "`.")]
+                #[serde(skip_serializing_if = "Option::is_none")]
+                pub $nf: Option<UiToken<f32>>,
+            )*
+            $(
+                #[doc = concat!("Overrides `UiStyle::", stringify!($onf), "`.")]
+                #[serde(skip_serializing_if = "Option::is_none")]
+                pub $onf: Option<UiToken<f32>>,
+            )*
+            $(
+                #[doc = concat!("Overrides `UiStyle::", stringify!($lf), "`.")]
+                #[serde(skip_serializing_if = "Option::is_none")]
+                pub $lf: Option<UiToken<UiLength>>,
+            )*
             /// Font name or `$token`.
             #[serde(skip_serializing_if = "Option::is_none")]
             pub font: Option<String>,

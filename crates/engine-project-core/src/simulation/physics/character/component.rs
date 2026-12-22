@@ -45,6 +45,7 @@ macro_rules! controller {
             pub max_slope_climb_angle: f32,
             /// Slopes steeper than this (radians) make a grounded character slide down.
             pub min_slope_slide_angle: f32,
+            /// Automatic stepping over small obstacles.
             #[serde(skip_serializing_if = "Option::is_none")]
             pub autostep: Option<AutostepSettings>,
             /// Ground snapping distance in meters; 0 disables snapping.

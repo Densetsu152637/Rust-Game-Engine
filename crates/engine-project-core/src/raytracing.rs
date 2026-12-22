@@ -39,6 +39,7 @@ macro_rules! settings {
 settings!(
     /// Ray-traced sun shadows (fallback: the shadow maps).
     RtShadows {
+        /// Whether ray-traced shadows run.
         enabled: bool = false,
         /// Sun angular radius in radians; 0 traces hard shadows. 0..=0.2.
         sun_angular_radius: f32 = 0.0,
@@ -56,12 +57,15 @@ settings!(
 settings!(
     /// Ray-traced ambient occlusion (fallback: screen-space SSAO).
     RtAmbientOcclusion {
+        /// Whether ray-traced ambient occlusion runs.
         enabled: bool = false,
         /// Occlusion radius (m), (0, 100].
         radius: f32 = 1.0,
         /// 1..=64.
         rays_per_pixel: u32 = 1,
+        /// Ray origin offset along the normal (m).
         normal_bias: f32 = 0.001,
+        /// Denoise the result.
         denoise: bool = true,
     }
 );
@@ -69,11 +73,15 @@ settings!(
 settings!(
     /// Ray-traced reflections (fallback: none).
     RtReflections {
+        /// Whether ray-traced reflections run.
         enabled: bool = false,
         /// Surfaces rougher than this get no reflection, 0..=1.
         roughness_cutoff: f32 = 0.5,
+        /// Longest reflection ray (m).
         max_distance: f32 = 1000.0,
+        /// Ray origin offset along the normal (m).
         normal_bias: f32 = 0.001,
+        /// Denoise the result.
         denoise: bool = true,
     }
 );
@@ -81,12 +89,17 @@ settings!(
 settings!(
     /// Ray-traced diffuse global illumination (fallback: constant ambient).
     RtDiffuseGi {
+        /// Whether ray-traced global illumination runs.
         enabled: bool = false,
         /// Path segments, 1..=8.
         bounces: u32 = 1,
+        /// Rays per pixel.
         rays_per_pixel: u32 = 1,
+        /// Longest ray (m).
         max_distance: f32 = 1000.0,
+        /// Ray origin offset along the normal (m).
         normal_bias: f32 = 0.001,
+        /// Denoise the result.
         denoise: bool = true,
     }
 );
@@ -94,13 +107,21 @@ settings!(
 settings!(
     /// The SVGF-style denoiser shared by the effects.
     RtDenoiser {
+        /// A-trous filter passes.
         atrous_iterations: u32 = 5,
+        /// Longest temporal history in frames.
         max_history_length: u32 = 32,
+        /// Depth tolerance for reusing history.
         reprojection_depth_tolerance: f32 = 0.1,
+        /// Normal agreement needed to reuse history.
         reprojection_normal_threshold: f32 = 0.9,
+        /// Depth weight of the filter.
         phi_depth: f32 = 0.05,
+        /// Normal weight of the filter.
         phi_normal: f32 = 128.0,
+        /// Luminance weight of the filter.
         phi_luminance: f32 = 4.0,
+        /// History length from which temporal variance is used.
         min_history_for_temporal_variance: u32 = 4,
     }
 );

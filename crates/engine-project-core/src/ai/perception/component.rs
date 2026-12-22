@@ -263,6 +263,8 @@ impl Default for PerceptionSettings {
 }
 
 impl PerceptionSettings {
+    /// Checks that the settings are valid.
+    ///
     /// # Errors
     /// Returns `perception.value.invalid` when a setting is out of range.
     #[doc(hidden)]
