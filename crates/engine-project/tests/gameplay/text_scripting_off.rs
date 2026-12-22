@@ -1,7 +1,6 @@
 //! Without the `text-scripting` feature the data shape stays valid but nothing parses
 //! or runs a `.rhai` source: starting a world that holds a component fails with a
 //! coded error and the check API says why.
-#![cfg(not(feature = "text-scripting"))]
 use engine_project::{scripting, *};
 use serde_json::json;
 use std::fs;

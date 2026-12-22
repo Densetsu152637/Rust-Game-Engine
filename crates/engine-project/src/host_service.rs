@@ -10,7 +10,9 @@ use std::fmt;
 /// (for example the platform is relaunching the game).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostServiceExit {
+    /// Process exit code; `0` ends the process quietly.
     pub code: i32,
+    /// What to tell the user.
     pub message: String,
 }
 
@@ -29,6 +31,10 @@ pub trait HostService {
 
     /// Runs once before any window, GPU device or audio device exists and before the
     /// runtime starts. Returning an error ends the run with that error.
+    ///
+    /// # Errors
+    ///
+    /// The exit the service asks for. The default implementation never fails.
     fn before_graphics(&mut self, _runtime: &mut Runtime) -> Result<(), HostServiceExit> {
         Ok(())
     }

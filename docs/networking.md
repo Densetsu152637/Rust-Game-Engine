@@ -278,7 +278,7 @@ namespace. Both native and runtime scene-request APIs reject attached sessions
 until `detach(world)` closes them, including disconnected but still attached
 endpoints. Detachment and shutdown preserve the final status report.
 
-`cargo test -p engine-project --test networking` exercises two real runtimes with
+`cargo test -p engine-project --test network -- networking::` exercises two real runtimes with
 loopback TCP, input callbacks, local script preservation, full-set remote
 spawn/despawn, unknown-ID filtering, script authority conflicts, opt-in loading,
 scene-transition guards, and shutdown disconnects through ordinary runtime ticks.
@@ -439,9 +439,9 @@ contain no property values, keys or certificates.
 
 ### Verification
 
-`cargo test -p engine-project --test networking_delta` runs runtimes over loopback QUIC (synthetic
+`cargo test -p engine-project --test network -- networking_delta::` runs runtimes over loopback QUIC (synthetic
 rcgen identities) and TCP: authoritative movement, relevancy hiding a far entity, ownership-checked
 input, an RPC round trip, convergence under 30 % loss with latency and jitter, state properties and
 property events, lag-compensated raycasts against rewound poses, proximity voice routing with raw
 PCM frames, lane payloads, telemetry bounds and schema rejection. The snapshot-mode suite
-(`--test networking`) is unchanged. `cargo test -p engine-mcp --test networking` covers the tools.
+(`--test network -- networking::`) is unchanged. `cargo test -p engine-mcp --test networking` covers the tools.

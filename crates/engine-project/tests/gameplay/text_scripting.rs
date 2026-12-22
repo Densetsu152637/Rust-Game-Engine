@@ -1,7 +1,6 @@
 //! `engine.TextScript` end to end: Rhai handlers, declared host functions, timers,
 //! fault policy, capabilities with staged writes, last-good reload, shared fuel
 //! and telemetry. Built only with the default `text-scripting` feature.
-#![cfg(feature = "text-scripting")]
 use bevy_ecs::prelude::*;
 use engine_project::{
     Result,

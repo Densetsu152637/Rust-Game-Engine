@@ -6,6 +6,16 @@
 //! services in `engine-project-sim`, world building and sequencing in
 //! `engine-project-world` and the game logic (AI, gameplay, scripting) in
 //! `engine-project-logic`; all six are re-exported here at their module paths.
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
 pub mod acoustics;
 pub mod audio;
 pub mod document;

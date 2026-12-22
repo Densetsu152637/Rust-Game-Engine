@@ -1,4 +1,3 @@
-#![recursion_limit = "512"]
 //! Regression tests for the UI critic's fixb findings: accessible names of
 //! rich labels and virtual-list rows, and the theme cascade budget.
 use bevy_ecs::prelude::World;

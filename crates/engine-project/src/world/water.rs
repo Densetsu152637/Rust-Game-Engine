@@ -26,6 +26,12 @@ fn invalid(message: impl Into<String>) -> Error {
 
 /// Loads `project`'s active scene, runs `ticks` (1..=3600) ticks of `dt` seconds, then reports
 /// every water body and the water at each world point (optionally only body `water`).
+///
+/// # Errors
+///
+/// `water.query.invalid` for `ticks`, `dt` or `points` out of range or an unknown `water` body, an
+/// I/O error for the temporary user data directory, and the errors of [`Runtime::new`],
+/// [`Runtime::start`], [`Runtime::tick`] and [`Runtime::stop`].
 pub fn sample_scene(
     project: Project,
     ticks: u32,

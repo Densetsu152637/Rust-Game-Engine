@@ -195,7 +195,7 @@ the view, so SSR stays `superseded` there.
 * CPU: `ssr` settings bounds, registration and stage order, the RT exclusion,
   the surface-material shader derivation (`engine-render-pipeline` unit tests);
   authored JSON to runtime, closed schema and bounds
-  (`engine-project/tests/render_ssr.rs`).
+  (`engine-project/tests/rendering/render_ssr.rs`).
 * Real GPU (`#[ignore]`, `--ignored --test-threads=1`):
   `engine-render-pipeline/tests/gpu_ssr.rs` reads back a metallic mirror floor
   under a red unlit wall (the wall appears at the mirrored pixel with SSR on, the

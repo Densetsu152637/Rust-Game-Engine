@@ -416,7 +416,7 @@ change `Camera3D.fog.wind` between ticks.
 ## Tests
 
 CPU (`cargo test -p engine-render-pipeline --lib fog`, `-p engine-project --test
-render_fog`, `-p engine-desktop --lib renderer::fog`):
+rendering -- render_fog::`, `-p engine-desktop --lib renderer::fog`):
 
 - settings ranges and non-finite rejection, frames/controls independence and
   rejected-set safety, absolute position summed in `f64` and rebasing invariance,

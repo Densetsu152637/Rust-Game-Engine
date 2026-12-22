@@ -5,14 +5,14 @@
 use super::{
     air::air_np_per_m,
     collect::{self, BakeInclude, Collected, WorldBuild},
-    components::{EnclosureMode, Plane},
-    service::propagation_settings,
+    components::{AcousticEnvironment, EnclosureMode, Plane},
+    settings::propagation_settings,
 };
 use crate::{Error, Project, Result, Runtime, Scene};
 use engine_acoustics::{
     self as ac, AcousticWorldDocument, AcousticsService, BackendPreference, BandGains,
-    ListenerPose, PropagationRequest, PropagationSettings, ServiceConfig, ServiceMode,
-    SourceRequest,
+    ListenerPose, PropagationRequest, PropagationResult, PropagationSettings, ServiceConfig,
+    ServiceMode, SourceRequest,
 };
 use serde_json::{Value, json};
 
@@ -33,7 +33,9 @@ const LEAK_RAYS: u32 = 2048;
 
 /// A scene hydrated into its acoustic world.
 pub struct SceneAcoustics {
+    /// The authored geometry, materials and environment.
     pub collected: Collected,
+    /// The world built from [`Self::collected`].
     pub build: WorldBuild,
     /// Per-band air attenuation (amplitude Np/m) of the environment.
     pub air_np_per_m: BandGains,
@@ -56,6 +58,12 @@ fn collect_scene(project: &Project, scene: &Scene) -> Result<Option<Collected>> 
 
 /// Collect and build the scene's acoustic world. `Ok(None)` means the scene has
 /// no enabled environment.
+///
+/// # Errors
+///
+/// The errors of [`Runtime::new_with_simulation`], `scene.transform.invalid`, a component that
+/// does not deserialize, `acoustics.environment.multiple`, `acoustics.world.invalid` for a bad
+/// mesh, and the errors of [`build_world`](super::build_world).
 pub fn load_scene(project: &Project, scene: &Scene) -> Result<Option<SceneAcoustics>> {
     let Some(collected) = collect_scene(project, scene)? else {
         return Ok(None);
@@ -183,7 +191,12 @@ fn escaped_fraction(
 
 /// What the scene's acoustic world contains, without executing game code:
 /// statistics, bounds, materials, rooms, the proxy, contributing entities and
-/// findings (ignored components, closed rooms that leak).
+/// findings (ignored components, closed rooms that leak). Without an enabled environment the
+/// result has a null `environment` and one warning.
+///
+/// # Errors
+///
+/// The errors of [`load_scene`].
 pub fn inspect_scene(project: &Project, scene: &Scene, include_entities: bool) -> Result<Value> {
     let Some(SceneAcoustics {
         collected,
@@ -278,16 +291,21 @@ pub fn inspect_scene(project: &Project, scene: &Scene, include_entities: bool) -
 /// One point source of a query, in scene units.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
 pub struct QuerySource {
+    /// Position in scene units.
     pub position: [f32; 3],
+    /// Source radius in metres; 0.25 when absent.
     #[serde(default)]
     pub radius_m: Option<f32>,
 }
 /// The listener of a query, in scene units; orientation defaults to facing -Z.
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize)]
 pub struct QueryListener {
+    /// Position in scene units.
     pub position: [f32; 3],
+    /// Viewing direction; -Z when absent.
     #[serde(default)]
     pub forward: Option<[f32; 3]>,
+    /// Up direction; +Y when absent.
     #[serde(default)]
     pub up: Option<[f32; 3]>,
 }
@@ -295,17 +313,27 @@ pub struct QueryListener {
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct QueryQuality {
+    /// Rays per source for the visible fraction.
     pub occlusion_rays: Option<u16>,
+    /// Highest order of early reflections.
     pub reflection_order: Option<u8>,
+    /// Most reflections kept per source.
     pub max_reflections: Option<u8>,
+    /// Rays that search for early reflections.
     pub er_rays: Option<u16>,
+    /// Late-field rays, at most [`MAX_QUERY_REVERB_RAYS`].
     pub reverb_rays: Option<u32>,
+    /// Most bounces of a late-field ray.
     pub max_bounces: Option<u16>,
 }
+/// What [`query_scene`] answers.
 #[derive(Clone, Debug, PartialEq, serde::Deserialize)]
 pub struct QueryRequest {
+    /// The listener.
     pub listener: QueryListener,
+    /// 1 to [`MAX_QUERY_SOURCES`] sources.
     pub sources: Vec<QuerySource>,
+    /// Overrides of the environment's tracing quality.
     #[serde(default)]
     pub quality: QueryQuality,
 }
@@ -344,29 +372,21 @@ fn apply_quality(settings: &mut PropagationSettings, q: &QueryQuality) -> Result
     ac::validate_settings(settings).map_err(from_engine)
 }
 
-/// Occlusion, early reflections and the reverb estimate from `listener` to each
-/// source on the CPU tier. Positions are scene units; with a 2D proxy they are
-/// mapped like the runtime does. Two identical calls give identical results.
-pub fn query_scene(project: &Project, scene: &Scene, request: &QueryRequest) -> Result<Value> {
-    if request.sources.is_empty() || request.sources.len() > MAX_QUERY_SOURCES {
-        return Err(invalid(format!(
-            "sources needs 1-{MAX_QUERY_SOURCES} entries"
-        )));
-    }
-    let loaded = load_scene(project, scene)?.ok_or_else(missing)?;
-    let mut settings = propagation_settings(&loaded.collected.environment);
-    apply_quality(&mut settings, &request.quality)?;
-    let proxy = loaded.build.proxy.clone();
-    let map = |p: [f32; 3]| proxy.as_ref().map_or(p, |m| m.to_acoustic(p));
+/// The request's listener and sources, mapped by the 2D proxy when the world has one.
+fn mapped_request(
+    proxy: Option<&ac::ProxyMapping>,
+    request: &QueryRequest,
+) -> (ListenerPose, Vec<SourceRequest>) {
+    let map = |p: [f32; 3]| proxy.map_or(p, |m| m.to_acoustic(p));
     let mut pose = ListenerPose {
         position: request.listener.position,
         forward: request.listener.forward.unwrap_or([0.0, 0.0, -1.0]),
         up: request.listener.up.unwrap_or([0.0, 1.0, 0.0]),
     };
-    if let Some(m) = &proxy {
+    if let Some(m) = proxy {
         pose = m.pose_to_acoustic(pose);
     }
-    let sources: Vec<SourceRequest> = request
+    let sources = request
         .sources
         .iter()
         .enumerate()
@@ -382,8 +402,17 @@ pub fn query_scene(project: &Project, scene: &Scene, request: &QueryRequest) -> 
             priority: 1.0,
         })
         .collect();
-    let world = loaded.build.world;
-    let room = world.room_at(pose.position).cloned();
+    (pose, sources)
+}
+
+/// One synchronous propagation step of `world` on the CPU tier.
+fn propagate(
+    environment: &AcousticEnvironment,
+    world: ac::AcousticWorld,
+    settings: PropagationSettings,
+    listener: ListenerPose,
+    sources: Vec<SourceRequest>,
+) -> Result<PropagationResult> {
     // The service needs a publisher; a private offline mixer hosts it. Nothing is
     // audible and no device is opened.
     let engine = engine_audio::AudioEngine::offline(Default::default())
@@ -396,8 +425,8 @@ pub fn query_scene(project: &Project, scene: &Scene, request: &QueryRequest) -> 
         ServiceConfig {
             preference: BackendPreference::Cpu,
             mode: ServiceMode::Synchronous,
-            update_hz: loaded.collected.environment.update_hz,
-            reverb_update_hz: loaded.collected.environment.reverb_update_hz,
+            update_hz: environment.update_hz,
+            reverb_update_hz: environment.reverb_update_hz,
             settings,
             backends: vec![],
         },
@@ -408,15 +437,19 @@ pub fn query_scene(project: &Project, scene: &Scene, request: &QueryRequest) -> 
     service
         .submit(PropagationRequest {
             sequence: 1,
-            listener: pose,
+            listener,
             sources,
             settings,
         })
         .map_err(from_engine)?;
     let result = service.step_blocking().map_err(from_engine)?.clone();
     service.shutdown();
+    Ok(result)
+}
 
-    let per_source: Vec<Value> = result
+/// The `sources` of a query answer.
+fn source_reports(result: &PropagationResult) -> Vec<Value> {
+    result
         .sources
         .iter()
         .map(|s| {
@@ -443,7 +476,11 @@ pub fn query_scene(project: &Project, scene: &Scene, request: &QueryRequest) -> 
                 "reflections": reflections,
             })
         })
-        .collect();
+        .collect()
+}
+
+/// The `reverb` of a query answer.
+fn reverb_report(result: &PropagationResult) -> Value {
     let rev = &result.reverb;
     let mut reverb = json!({
         "enabled": rev.enabled,
@@ -455,11 +492,38 @@ pub fn query_scene(project: &Project, scene: &Scene, request: &QueryRequest) -> 
     if let Some(field) = &result.listener_field {
         reverb["escaped_fraction"] = json!(round(field.escaped, 4));
     }
+    reverb
+}
+
+/// Occlusion, early reflections and the reverb estimate from `listener` to each
+/// source on the CPU tier. Positions are scene units; with a 2D proxy they are
+/// mapped like the runtime does. Two identical calls give identical results.
+///
+/// # Errors
+///
+/// `acoustics.request.invalid` for no or too many sources, a quality override out of range, or a
+/// listener or source the service rejects; `acoustics.environment.missing` without an enabled
+/// environment; and the errors of [`load_scene`] and of the propagation service and its private
+/// mixer.
+pub fn query_scene(project: &Project, scene: &Scene, request: &QueryRequest) -> Result<Value> {
+    if request.sources.is_empty() || request.sources.len() > MAX_QUERY_SOURCES {
+        return Err(invalid(format!(
+            "sources needs 1-{MAX_QUERY_SOURCES} entries"
+        )));
+    }
+    let loaded = load_scene(project, scene)?.ok_or_else(missing)?;
+    let environment = &loaded.collected.environment;
+    let mut settings = propagation_settings(environment);
+    apply_quality(&mut settings, &request.quality)?;
+    let (pose, sources) = mapped_request(loaded.build.proxy.as_ref(), request);
+    let world = loaded.build.world;
+    let room = world.room_at(pose.position).cloned();
+    let result = propagate(environment, world, settings, pose, sources)?;
     let mut out = json!({
         "scene": scene.id,
         "backend": "cpu",
-        "sources": per_source,
-        "reverb": reverb,
+        "sources": source_reports(&result),
+        "reverb": reverb_report(&result),
     });
     if let Some(room) = room {
         let air = loaded.air_np_per_m;
@@ -479,6 +543,12 @@ fn rounded3(v: [f32; 3]) -> Vec<f64> {
 /// The scene's acoustic source geometry as a sealed `AcousticWorldDocument`,
 /// checked by replaying it through the builder (every limit applies). Returns the
 /// document and the triangle count of the rebuilt world.
+///
+/// # Errors
+///
+/// `acoustics.environment.missing` without an enabled environment, the collection errors of
+/// [`load_scene`], the errors of [`to_document`](super::to_document), and the document or
+/// builder error when the document does not rebuild.
 pub fn bake_scene(
     project: &Project,
     scene: &Scene,

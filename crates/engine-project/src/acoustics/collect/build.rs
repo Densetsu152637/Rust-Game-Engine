@@ -4,6 +4,7 @@ use super::*;
 
 /// A built acoustic world and the handles that drive it afterwards.
 pub struct WorldBuild {
+    /// The built world.
     pub world: ac::AcousticWorld,
     /// Present for `proxy2d` environments.
     pub proxy: Option<ac::ProxyMapping>,
@@ -91,6 +92,16 @@ fn proxy_settings(spec: &ProxySpec, ids: &[ac::MaterialId]) -> ac::Proxy2DSettin
 
 /// Build the acoustic world. Fails with the builder's `acoustics.*` code (limits,
 /// invalid material or proxy) and never returns a partial world.
+///
+/// # Errors
+///
+/// `acoustics.material.invalid`, `acoustics.proxy.invalid`, or `acoustics.world.invalid`,
+/// `acoustics.world.limit` and `acoustics.world.budget` for geometry the builder rejects.
+///
+/// # Panics
+///
+/// When a material index of `collected` is out of range, or an instance or volume names a mesh
+/// that is not in [`Collected::meshes`]; [`collect`] never produces either.
 pub fn build_world(collected: &Collected) -> Result<WorldBuild> {
     let mut builder = ac::AcousticWorldBuilder::new(ac::WorldLimits::default());
     let mut ids = Vec::with_capacity(collected.materials.len());
@@ -175,8 +186,11 @@ pub fn build_world(collected: &Collected) -> Result<WorldBuild> {
 /// Which geometry families a baked document keeps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BakeInclude {
+    /// Mesh and physics box instances.
     pub meshes: bool,
+    /// Footprints and settings of the 2D proxy.
     pub proxy2d: bool,
+    /// `engine.AcousticVolume` solids and rooms.
     pub volumes: bool,
 }
 impl Default for BakeInclude {
@@ -194,6 +208,15 @@ impl Default for BakeInclude {
 /// footprints, never a BVH; loading replays it through the builder. Dynamic
 /// instances keep their `dynamic` mobility. The result is sealed with its content
 /// hash.
+///
+/// # Errors
+///
+/// `acoustics.material.invalid` for a material that does not resolve and
+/// `acoustics.world.invalid` for more than 65536 materials.
+///
+/// # Panics
+///
+/// Under the conditions of [`build_world`].
 pub fn to_document(
     collected: &Collected,
     include: BakeInclude,

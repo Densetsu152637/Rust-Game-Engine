@@ -211,7 +211,7 @@ overshooting `u`, stable for any `dt`); angular drag per point on `w x r` with
 (position difference): the velocity read before the step carries the previous substeps'
 gravity and would bias drag (it biased the floating height by ~5 mm).
 
-Measured (`crates/engine-project/tests/water.rs`, 0.02 s ticks):
+Measured (`crates/engine-project/tests/world/water.rs`, 0.02 s ticks):
 
 - a 1 m box of density 0.5 dropped from 1 m into calm water settles at centre height
   -0.0011 m, submerged fraction 0.501 (tolerance 0.03), buoyant force 4.915 N
@@ -307,7 +307,7 @@ Bodies and buoyancy are authored with `component_set` (`engine.WaterBody`,
   within 1.4 %; FFT vs direct synthesis 9.5e-7 m; tile periodicity 2.8e-6 m; bit-identical
   determinism; mode phases advancing at `w` (deep and 4 m depth, five modes, to 5 digits);
   loop period; river continuity; shoreline, underwater, buoyancy balance and drag clamping.
-- `cargo test -p engine-project --test water`: the runtime cases above, CPU mesh vertices
+- `cargo test -p engine-project --test world -- water::`: the runtime cases above, CPU mesh vertices
   equal to the model, GPU-renderer takeover, terrain shoreline, FFT tiling, validation.
 - `cargo test -p engine-world-render --test water_extraction` and the ignored `gpu_water`.
 - `cargo test -p engine-mcp --test water`: `component_set` editability and rejection,

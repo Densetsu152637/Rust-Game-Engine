@@ -138,7 +138,7 @@ Changes are applied at the next simulation sync (the next tick); read-outs refle
 
 ## Measured behaviour
 
-From `crates/engine-project/tests/physics_ragdoll.rs` (all pass) on a 11-bone humanoid:
+From `crates/engine-project/tests/physics/physics_ragdoll.rs` (all pass) on a 11-bone humanoid:
 
 - Build: body count equals bone count (+ floor); every joint anchor error below 1e-3 m;
   animated bodies sit on the bone joints within 1e-4 m.

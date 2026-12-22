@@ -275,7 +275,7 @@ type schema is the component's) and never execute game code.
 ## Verification
 
 - `cargo test -p engine-foliage` (unit tests per module, `tests/behaviour.rs`).
-- `cargo test -p engine-project --test foliage` (validation, slope / hole / ground limits,
+- `cargo test -p engine-project --test world -- foliage::` (validation, slope / hole / ground limits,
   RenderFrame geometry and camera-distance counts, determinism and regeneration, layer
   density and exclusions, terrain edits, asset export / reload / re-projection, the GPU
   marker and render set, the vertex budget, missing-ground diagnostics, registry surfaces).

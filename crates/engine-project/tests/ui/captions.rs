@@ -1,4 +1,3 @@
-#![recursion_limit = "512"]
 //! Captions: the `caption_track` asset, runtime playback, presentation on the
 //! caption layer, accessibility settings, localization, the screen-reader live
 //! region, the WebVTT/SRT importer and the `engine.CaptionPlayer` component.

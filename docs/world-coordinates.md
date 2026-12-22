@@ -220,7 +220,7 @@ editing worlds larger than 1e12 m.
 
 ## Verification
 
-crates/engine-project/tests/coordinates.rs (13 tests, numbers printed with `--nocapture`):
+crates/engine-project/tests/world/coordinates.rs (13 tests, numbers printed with `--nocapture`):
 
 - A ball thrown at 50 km with rebasing (threshold 4 m, snap 4 m: 9 shifts in 3 s) matches the
   same flight near the origin within **4.3e-5 m** (tolerance 1e-3 m) with identical
@@ -237,7 +237,7 @@ crates/engine-project/tests/coordinates.rs (13 tests, numbers printed with `--no
   collider through the shift; the camera anchor rebases at most once per tick on the grid; a
   direct `WorldOrigin` write is reconciled by exactly one shift; ragdoll/deformable physics
   blocks with a reason; invalid settings are rejected.
-- crates/engine-project/tests/streaming.rs: streamed content is shifted exactly once.
+- crates/engine-project/tests/world/streaming.rs: streamed content is shifted exactly once.
 - View-space render matrices at 1e6 and 1e7 m match the origin scene within 6.1e-5.
 ## Cinematic capture integration
 

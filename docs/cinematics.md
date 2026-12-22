@@ -230,7 +230,7 @@ Focused validation commands (run serially with the project's Rust toolchain):
 
 ```text
 cargo test -j1 -p engine-sequencer
-cargo test -j1 -p engine-project --test sequencer --test sequencer_skinning --test sequencer_coordinates
+cargo test -j1 -p engine-project --test animation -- sequencer:: sequencer_skinning:: sequencer_coordinates::
 ```
 
 Tests cover native exact keys, interpolated tracks, reverse/loop seams and ties, seek policies,

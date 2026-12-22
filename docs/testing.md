@@ -57,7 +57,7 @@ intentionally contain warnings then fail to compile.
 Cost of unrelated entities is measured, not only argued. In release,
 
 ```text
-cargo test -p engine-project --release --test runtime_entity_walk -- --nocapture --test-threads=1
+cargo test -p engine-project --release --test runtime -- runtime_entity_walk:: --nocapture --test-threads=1
 ```
 
 spawns 200,000 entities with no engine component (and again with an unmoving `Transform`)
@@ -68,7 +68,7 @@ into a running project and prints what they add to `Runtime::tick` and
 Likewise the cost of mesh geometry under a 3D camera:
 
 ```text
-cargo test -p engine-project --release --test runtime_mesh_extraction -- --nocapture --test-threads=1
+cargo test -p engine-project --release --test runtime -- runtime_mesh_extraction:: --nocapture --test-threads=1
 ```
 
 extracts 100 `GeometryOverride` meshes of 200 and of 20,000 vertices each; in release one
@@ -84,7 +84,7 @@ drawn). A debug build gates no time.
 The dirty-copy rule of the retained mesh records has its own file:
 
 ```text
-cargo test -p engine-project --release --test runtime_retained_extraction -- --nocapture --test-threads=1
+cargo test -p engine-project --release --test runtime -- runtime_retained_extraction:: --nocapture --test-threads=1
 ```
 
 A static scene's second extraction copies no record, moving one entity copies one, moving a
@@ -152,9 +152,19 @@ Focused feature commands include:
 ```text
 cargo test -p engine-assets -p engine-physics -p engine-animation -p engine-navigation -p engine-network -p engine-platform --locked
 cargo test -p engine-core --test profiling --locked
-cargo test -p engine-project --test meta --test networking --test game_ui --locked
+cargo test -p engine-project --test gameplay --test network --test ui --locked -- meta:: networking:: game_ui::
 cargo test -p engine-desktop --test scene3d --locked
 ```
+
+The integration tests of `engine-project` are one binary per area
+(`crates/engine-project/tests/<area>/main.rs`: `ai`, `animation`, `behaviour`, `gameplay`,
+`media`, `network`, `physics`, `rendering`, `runtime`, `ui` and `world`), with one module per
+subject. Select a subject by its module name after `--`, as above. A new subject is a new file
+in its area plus a `mod` line in that `main.rs`. Two files stay binaries of their own:
+`public_paths.rs`, a compile check of the public item paths, and `runtime_split_tick.rs`,
+which starts a runtime with a reserved render thread and so changes how the process-global
+task pools are sized. A test that changes process-wide state (environment variables, the
+current directory, the task pools, a panic hook) belongs in a binary of its own.
 
 These cover import/resource limits, real rigid-body simulation, joints, animation
 poses/deformation, bounded paths, replication authority, capability errors,
