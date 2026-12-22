@@ -38,8 +38,11 @@ pub const BACKEND_COMPILED: bool = cfg!(feature = "steam");
 /// The platforms a depot can hold, named like the `content/<platform>` directory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DepotPlatform {
+    /// `content/windows`.
     Windows,
+    /// `content/linux`.
     Linux,
+    /// `content/macos`.
     Macos,
 }
 
@@ -66,6 +69,7 @@ impl DepotPlatform {
 
 /// Where a located library came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LibrarySource {
     /// `ENGINE_STEAM_API_LIB`.
     Explicit,
@@ -76,6 +80,7 @@ pub enum LibrarySource {
 }
 
 impl LibrarySource {
+    /// The environment variable or package the library was found through.
     pub fn name(self) -> &'static str {
         match self {
             Self::Explicit => "ENGINE_STEAM_API_LIB",
@@ -93,12 +98,17 @@ pub struct SteamLibrary {
     /// The name the loader asks for (`steam_api64.dll`, `libsteam_api.so`,
     /// `libsteam_api.dylib`); the copy is made under this name.
     pub file: &'static str,
+    /// How the library was found.
     pub source: LibrarySource,
 }
 
 impl SteamLibrary {
     /// Locate the library for the process's OS and architecture from the process
     /// environment (see [`Self::locate`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns the failures of [`Self::locate`].
     pub fn from_process() -> Result<Self> {
         let cargo_home = redistributable::cargo_home(
             std::env::var_os("CARGO_HOME").as_deref(),
@@ -125,6 +135,10 @@ impl SteamLibrary {
     /// - `tooling.steam.platform_unsupported`: Valve ships no library for `os`/`arch`.
     /// - `tooling.steam.library_invalid`: `explicit` is not a file with the right name.
     /// - `tooling.steam.library_missing`: nothing found.
+    ///
+    /// # Errors
+    ///
+    /// Returns one of the `tooling.steam.*` diagnostics listed above.
     pub fn locate(
         os: &str,
         arch: &str,
@@ -183,6 +197,10 @@ impl SteamLibrary {
 
     /// Copy the library byte for byte into `directory` under its loader name, leaving
     /// it writable by the owner so staging directories can be removed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O failure copying the file or setting its permissions.
     pub fn copy_into(&self, directory: &Path) -> Result<PathBuf> {
         let target = directory.join(self.file);
         fs::copy(&self.path, &target)?;
@@ -205,6 +223,10 @@ impl SteamLibrary {
 /// The library a package of `project` needs: located when this tooling build has the
 /// real Steam backend and the manifest has a `steam` block, otherwise `None` (a
 /// default build, or a project without Steam, is packaged exactly as before).
+///
+/// # Errors
+///
+/// Returns the failures of [`SteamLibrary::from_process`].
 pub fn library_for_package(project: &Project) -> Result<Option<SteamLibrary>> {
     if BACKEND_COMPILED && project.steam.is_some() {
         SteamLibrary::from_process().map(Some)
@@ -218,6 +240,10 @@ pub fn library_for_package(project: &Project) -> Result<Option<SteamLibrary>> {
 /// the matching library could not start. Refused with `tooling.steam.manifest_missing`
 /// (`backend_compiled` is [`BACKEND_COMPILED`] in production; tests inject it). Call
 /// before compiling. A tooling build without the backend never refuses.
+///
+/// # Errors
+///
+/// Returns `tooling.steam.manifest_missing` as described above.
 pub fn require_manifest(project: &Project, backend_compiled: bool) -> Result<()> {
     if backend_compiled && project.steam.is_none() {
         return Err(Error::new(
@@ -231,13 +257,19 @@ pub fn require_manifest(project: &Project, backend_compiled: bool) -> Result<()>
 /// What a depot build needs from the manifest and the options.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DepotPlan {
+    /// The Steam application ID from the manifest.
     pub app_id: u32,
+    /// The depot this build fills.
     pub depot_id: u32,
 }
 
 impl DepotPlan {
     /// - `tooling.steam_depot.manifest_missing`: the manifest has no `steam` block.
     /// - `tooling.steam_depot.depot_id_invalid`: `depot_id` is zero or the app id.
+    ///
+    /// # Errors
+    ///
+    /// Returns one of the `tooling.steam_depot.*` diagnostics listed above.
     pub fn new(project: &Project, depot_id: Option<u32>) -> Result<Self> {
         let app_id = project
             .steam
@@ -274,6 +306,11 @@ pub fn default_depot_id(app_id: u32) -> u32 {
 /// Refuse a depot build that cannot succeed, before anything is compiled: the
 /// manifest, the Steam backend and the library (`tooling.steam_depot.backend_missing`
 /// when the tooling was built without `--features steam`).
+///
+/// # Errors
+///
+/// Returns the failures of [`DepotPlan::new`], `tooling.steam_depot.backend_missing`,
+/// or the failures of [`SteamLibrary::from_process`].
 pub fn check_depot(project: &Project, depot_id: Option<u32>) -> Result<(DepotPlan, SteamLibrary)> {
     let plan = DepotPlan::new(project, depot_id)?;
     if !BACKEND_COMPILED {
@@ -411,6 +448,10 @@ Several platforms
 }
 
 /// Write `scripts/` and `README.txt` into the depot root `root`.
+///
+/// # Errors
+///
+/// Returns an I/O failure writing under `root`.
 pub fn write_depot_files(
     root: &Path,
     plan: DepotPlan,

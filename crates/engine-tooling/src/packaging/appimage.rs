@@ -66,6 +66,10 @@ pub struct AppImageTooling {
 
 impl AppImageTooling {
     /// Resolve from the process: Linux host, then `ENGINE_APPIMAGETOOL` or `PATH`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the failures of [`Self::resolve`].
     pub fn from_process() -> Result<Self> {
         Self::resolve(
             cfg!(target_os = "linux"),
@@ -81,6 +85,10 @@ impl AppImageTooling {
     /// - `tooling.appimage.tool_missing`: no `appimagetool`; a non-empty
     ///   `tool_env` is the only candidate and `PATH` is then not searched.
     /// - `tooling.appimage.runtime_missing`: `runtime_env` is set but not a file.
+    ///
+    /// # Errors
+    ///
+    /// Returns one of the `tooling.appimage.*` diagnostics listed above.
     pub fn resolve(
         linux_host: bool,
         tool_env: Option<&OsStr>,
@@ -172,6 +180,10 @@ pub fn desktop_entry(id: &str, display_name: &str) -> String {
 }
 
 /// The default engine icon: a 256x256 PNG, identical on every run.
+///
+/// # Errors
+///
+/// Returns the PNG encoder's failure.
 pub fn default_icon() -> Result<Vec<u8>> {
     use image::{ImageFormat, Rgba, RgbaImage};
     let background = Rgba([24, 32, 56, 255]);
@@ -194,6 +206,10 @@ pub fn default_icon() -> Result<Vec<u8>> {
 
 /// Add the AppImage files to an AppDir that already holds the staged package.
 /// Returns the sanitised id.
+///
+/// # Errors
+///
+/// Returns an I/O failure writing into `appdir`, or the failure of [`default_icon`].
 pub fn write_appdir_files(appdir: &Path, display_name: &str) -> Result<String> {
     let id = sanitize_id(display_name);
     fs::write(appdir.join("AppRun"), APP_RUN)?;
@@ -217,6 +233,11 @@ pub fn write_appdir_files(appdir: &Path, display_name: &str) -> Result<String> {
 /// Populate an AppDir with `populate` (the staged package), add the AppImage
 /// files, run `appimagetool` and publish the result at `destination` only when
 /// complete. An existing destination is refused before and again when publishing.
+///
+/// # Errors
+///
+/// Returns `tooling.destination.exists` or `tooling.destination.invalid`,
+/// `tooling.appimage.failed`, the failure of `populate`, or an I/O failure.
 pub fn export_new_appimage(
     destination: &Path,
     display_name: &str,

@@ -1277,10 +1277,12 @@ fn steam_depot_lays_out_content_scripts_and_readme_for_windows_and_linux() {
             depot_id: 481,
         };
         let path = packaging::package_steam_depot_with(
-            &fixture.project,
-            &fixture.artifact,
-            &destination,
-            &fixture.engine,
+            &packaging::DepotInputs {
+                project: &fixture.project,
+                artifact: &fixture.artifact,
+                destination: &destination,
+                engine_root: &fixture.engine,
+            },
             plan,
             &package_host(platform),
             &library,
@@ -1348,10 +1350,12 @@ fn steam_depot_refuses_macos_hosts_existing_destinations_and_source_overlap() {
     };
     let depot = |destination: &Path, platform| {
         packaging::package_steam_depot_with(
-            &fixture.project,
-            &fixture.artifact,
-            destination,
-            &fixture.engine,
+            &packaging::DepotInputs {
+                project: &fixture.project,
+                artifact: &fixture.artifact,
+                destination,
+                engine_root: &fixture.engine,
+            },
             plan,
             &package_host(platform),
             &library,
@@ -1453,12 +1457,14 @@ fn macos_steam_depot_points_the_runtime_at_frameworks_and_never_resigns_valves_l
     };
     let destination = fixture.root.join("depot");
     packaging::package_steam_depot_app_with(
-        &fixture.project,
-        &builds,
-        &destination,
-        &fixture.engine,
-        None,
-        &tooling,
+        &packaging::AppInputs {
+            project: &fixture.project,
+            builds: &builds,
+            destination: &destination,
+            engine_root: &fixture.engine,
+            bundle_id: None,
+            tooling: &tooling,
+        },
         packaging::steam::DepotPlan {
             app_id: 480,
             depot_id: 481,
@@ -1528,12 +1534,14 @@ fn macos_steam_signature_that_does_not_verify_stops_the_build() {
     };
     let destination = fixture.root.join("Steam.app");
     let error = packaging::package_app_with_library(
-        &fixture.project,
-        &builds,
-        &destination,
-        &fixture.engine,
-        None,
-        &tooling,
+        &packaging::AppInputs {
+            project: &fixture.project,
+            builds: &builds,
+            destination: &destination,
+            engine_root: &fixture.engine,
+            bundle_id: None,
+            tooling: &tooling,
+        },
         Some(&library),
     )
     .unwrap_err();
@@ -1576,24 +1584,28 @@ fn steam_bundles_are_refused_before_any_work_without_the_tool_or_with_an_identit
         let tooling = tooling(tool, identity);
         let bundle = fixture.root.join("Steam.app");
         let result = packaging::package_app_with_library(
-            &fixture.project,
-            &builds,
-            &bundle,
-            &fixture.engine,
-            None,
-            &tooling,
+            &packaging::AppInputs {
+                project: &fixture.project,
+                builds: &builds,
+                destination: &bundle,
+                engine_root: &fixture.engine,
+                bundle_id: None,
+                tooling: &tooling,
+            },
             Some(&library),
         );
         assert_eq!(error_code(result), code);
         assert!(!bundle.exists());
         let depot = fixture.root.join("depot");
         let result = packaging::package_steam_depot_app_with(
-            &fixture.project,
-            &builds,
-            &depot,
-            &fixture.engine,
-            None,
-            &tooling,
+            &packaging::AppInputs {
+                project: &fixture.project,
+                builds: &builds,
+                destination: &depot,
+                engine_root: &fixture.engine,
+                bundle_id: None,
+                tooling: &tooling,
+            },
             plan,
             &library,
         );
@@ -1605,12 +1617,14 @@ fn steam_bundles_are_refused_before_any_work_without_the_tool_or_with_an_identit
     // gets past the Steam check and fails later on the fake tools instead.
     let bundle = fixture.root.join("Plain.app");
     let result = packaging::package_app_with_library(
-        &fixture.project,
-        &builds,
-        &bundle,
-        &fixture.engine,
-        None,
-        &tooling(None, Some("Developer ID Application: Test")),
+        &packaging::AppInputs {
+            project: &fixture.project,
+            builds: &builds,
+            destination: &bundle,
+            engine_root: &fixture.engine,
+            bundle_id: None,
+            tooling: &tooling(None, Some("Developer ID Application: Test")),
+        },
         None,
     );
     assert_ne!(

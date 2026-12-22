@@ -7,19 +7,33 @@ use std::fs;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
+/// One asset of an [`AssetIndex`].
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AssetRecord {
+    /// The stable asset ID.
     pub id: String,
+    /// The asset path as authored in the manifest.
     pub path: PathBuf,
+    /// The asset kind, such as `shader` or `script`.
     pub kind: String,
+    /// SHA-256 of the file contents, in lowercase hex.
     pub content_hash: String,
 }
+/// The content hashes of every project asset.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AssetIndex {
+    /// The index format version, 1.
     pub schema: u32,
+    /// One record per asset.
     pub assets: Vec<AssetRecord>,
 }
 
+/// Hashes every asset of `project`.
+///
+/// # Errors
+///
+/// Returns the project's diagnostic for an asset that cannot be resolved, or an I/O
+/// failure reading it.
 pub fn asset_index(project: &Project) -> Result<AssetIndex> {
     let assets = project
         .assets
@@ -37,21 +51,34 @@ pub fn asset_index(project: &Project) -> Result<AssetIndex> {
     Ok(AssetIndex { schema: 1, assets })
 }
 
+/// One validated shader of a [`ShaderImport`].
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ShaderRecord {
+    /// The stable asset ID.
     pub id: String,
+    /// SHA-256 of the WGSL source, in lowercase hex.
     pub hash: String,
+    /// The file name of the stored source inside the import directory.
     pub path: String,
 }
+/// The output of [`import_shaders`].
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ShaderImport {
+    /// The `.derived/shaders` directory that holds the sources and `index.json`.
     pub directory: PathBuf,
+    /// One record per shader asset.
     pub shaders: Vec<ShaderRecord>,
 }
 
 /// WGSL is the native wgpu source format. Import validates without opening a GPU
 /// and writes content-hashed sources plus `index.json` only after every source
 /// passes, so an invalid shader leaves the previous cache index untouched.
+///
+/// # Errors
+///
+/// Returns `tooling.path` when the output directory is not confined to the project,
+/// `shader.too_large` for a source over 8 MiB, `shader.invalid` for a source that fails
+/// WGSL validation, or a resolution, I/O or serialization failure.
 pub fn import_shaders(project: &Project) -> Result<ShaderImport> {
     let directory = confined_output_directory(&project.root, Path::new(".derived/shaders"))?;
     let mut imported = Vec::new();
@@ -92,6 +119,12 @@ pub fn import_shaders(project: &Project) -> Result<ShaderImport> {
 
 /// Atomic cache replacement under the canonical project root. A pre-existing
 /// `.derived` link cannot redirect writes outside the opened project.
+///
+/// # Errors
+///
+/// Returns the failures of [`asset_index`], `tooling.path` when the output directory is
+/// not confined to the project, `tooling.cache.path` when `assets.json` is a link, or
+/// an I/O or serialization failure.
 pub fn write_asset_index(project: &Project) -> Result<PathBuf> {
     let index = asset_index(project)?;
     let directory = confined_output_directory(&project.root, Path::new(".derived"))?;
@@ -143,30 +176,36 @@ pub(crate) fn confined_output_directory(root: &Path, relative: &Path) -> Result<
 }
 
 /// Copy a validated template into a new destination; no existing tree is changed.
+///
+/// # Errors
+///
+/// Returns the template's load diagnostics, `tooling.destination.invalid`,
+/// `tooling.destination.source` or `tooling.destination.exists` for an unusable
+/// destination, `tooling.path` for a link in the template, `tooling.manifest` for a
+/// manifest without a file name, the copied project's load diagnostics, or an I/O
+/// failure.
 pub fn initialize_project(template_manifest: &Path, destination: &Path) -> Result<PathBuf> {
     let template = Project::load(template_manifest)?;
     reject_source_destination(&template.root, destination, false)?;
+    let file_name = template
+        .manifest
+        .file_name()
+        .ok_or_else(|| Error::new("tooling.manifest", "Manifest has no file name"))?;
     export_new_directory(destination, |staging| {
         copy_tree(&template.root, staging)?;
-        let manifest = staging.join(
-            template
-                .manifest
-                .file_name()
-                .ok_or_else(|| Error::new("tooling.manifest", "Manifest has no file name"))?,
-        );
+        let manifest = staging.join(file_name);
         Project::load(&manifest)?;
         Ok(())
     })?;
-    Ok(destination.join(
-        template
-            .manifest
-            .file_name()
-            .expect("validated manifest name"),
-    ))
+    Ok(destination.join(file_name))
 }
 
 /// Package the already compiled native game as a directory. See
 /// [`crate::packaging::package`] for the archive formats.
+///
+/// # Errors
+///
+/// Returns the failures of [`crate::packaging::package`].
 pub fn package_project(
     project: &Project,
     artifact: &BuildArtifact,
@@ -184,6 +223,13 @@ pub fn package_project(
 
 /// Checks a package destination without building: it must be new and must not
 /// overlap authored source except under generated `build`/`dist`/`release`.
+///
+/// # Errors
+///
+/// Returns `tooling.destination.invalid` for a destination without a file name,
+/// `tooling.destination.source` when it overlaps authored source,
+/// `tooling.destination.exists` when it exists, or an I/O failure when its parent
+/// cannot be resolved.
 pub fn check_package_destination(project: &Project, destination: &Path) -> Result<()> {
     reject_source_destination(&project.root, destination, true)?;
     if destination.exists() {
@@ -198,6 +244,11 @@ pub fn check_package_destination(project: &Project, destination: &Path) -> Resul
 /// Best-effort removal of older generation directories in a native cache. The
 /// `current` generation, the `keep - 1` most recently modified others, and any
 /// generation with a live readiness control file (a running game) are kept.
+///
+/// # Errors
+///
+/// Returns an I/O failure reading the cache or a generation directory. A directory that
+/// cannot be removed is skipped.
 pub fn prune_generations(cache: &Path, current: &Path, keep: usize) -> Result<usize> {
     let mut candidates = Vec::new();
     for entry in fs::read_dir(cache)? {

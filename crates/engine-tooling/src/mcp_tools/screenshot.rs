@@ -16,41 +16,6 @@ pub(super) struct ScreenshotTool(pub(super) Arc<State>);
 
 impl Tool for ScreenshotTool {
     fn definition(&self) -> ToolDefinition {
-        let mut properties = vec![
-            (
-                "scene",
-                schema::string("Project-relative scene to render instead of the startup scene."),
-            ),
-            (
-                "ticks",
-                schema::integer(
-                    "Fixed 1/60 s ticks to simulate before capturing (1 shows the initial state).",
-                    1,
-                    MAX_SCREENSHOT_TICKS as i64,
-                    Some(1),
-                ),
-            ),
-            ("inputs", inputs_schema()),
-            (
-                "width",
-                schema::integer(
-                    "Image width in pixels.",
-                    16,
-                    2048,
-                    Some(DEFAULT_SCREENSHOT_SIZE[0] as i64),
-                ),
-            ),
-            (
-                "height",
-                schema::integer(
-                    "Image height in pixels.",
-                    16,
-                    2048,
-                    Some(DEFAULT_SCREENSHOT_SIZE[1] as i64),
-                ),
-            ),
-        ];
-        properties.extend(timeout_properties());
         ToolDefinition {
             name: "render_screenshot".into(),
             title: "Render screenshot".into(),
@@ -63,58 +28,8 @@ impl Tool for ScreenshotTool {
                 (use project_run_headless instead). Executes the project's native game code with \
                 your privileges."
                     .into(),
-            input_schema: schema::object(properties, &[]),
-            output_schema: Some(schema::output(vec![
-                ("width", json!({"type": "integer"})),
-                ("height", json!({"type": "integer"})),
-                ("ticks", json!({"type": "integer"})),
-                ("png_bytes", json!({"type": "integer"})),
-                ("scene_id", schema::string("Scene that was rendered.")),
-                (
-                    "adapter",
-                    json!({"type": "object", "properties": {
-                    "name": {"type": "string"}, "backend": {"type": "string"},
-                    "device_type": {"type": "string"}}}),
-                ),
-                (
-                    "upscaler",
-                    json!({"type": ["object", "null"], "description":
-                        "Temporal upscaler request and what the renderer did for this image."}),
-                ),
-                (
-                    "frame_generation",
-                    json!({"type": ["object", "null"], "description":
-                        "Frame generation request and status; with dlss_fg the previous tick is \
-                         rendered first so NGX can generate the frames before this image."}),
-                ),
-                (
-                    "render_pipeline",
-                    json!({"type": ["object", "null"], "description":
-                        "Render features of the active camera view for this image: execution order, enabled state, source and what each did, plus unknown overrides."}),
-                ),
-                (
-                    "ray_tracing",
-                    json!({"type": ["object", "null"], "description":
-                        "Ray-traced lighting for this image: tier and, per effect, mode ray_traced / fallback / disabled with the reason."}),
-                ),
-                (
-                    "acoustics",
-                    json!({"type": ["object", "null"], "description":
-                        "Acoustic propagation status of the rendered scene (backend, state,                          fallback reason, world statistics, counters); null without an                          engine.AcousticEnvironment."}),
-                ),
-                (
-                    "telemetry_omitted",
-                    json!({"type": "array", "items": {"type": "string"}, "description":
-                        "Telemetry objects dropped for exceeding 64 KiB."}),
-                ),
-                (
-                    "generated_frames",
-                    json!({"type": "integer", "description":
-                        "NGX-generated frames produced before the returned real frame."}),
-                ),
-                ("build", json!({"type": "object"})),
-                ("run_millis", json!({"type": "integer"})),
-            ])),
+            input_schema: input_schema(),
+            output_schema: Some(output_schema()),
             annotations: Annotations {
                 read_only: false,
                 destructive: true,
@@ -201,4 +116,97 @@ impl Tool for ScreenshotTool {
             mime_type: "image/png".into(),
         }))
     }
+}
+
+fn input_schema() -> Value {
+    let mut properties = vec![
+        (
+            "scene",
+            schema::string("Project-relative scene to render instead of the startup scene."),
+        ),
+        (
+            "ticks",
+            schema::integer(
+                "Fixed 1/60 s ticks to simulate before capturing (1 shows the initial state).",
+                1,
+                MAX_SCREENSHOT_TICKS as i64,
+                Some(1),
+            ),
+        ),
+        ("inputs", inputs_schema()),
+        (
+            "width",
+            schema::integer(
+                "Image width in pixels.",
+                16,
+                2048,
+                Some(DEFAULT_SCREENSHOT_SIZE[0] as i64),
+            ),
+        ),
+        (
+            "height",
+            schema::integer(
+                "Image height in pixels.",
+                16,
+                2048,
+                Some(DEFAULT_SCREENSHOT_SIZE[1] as i64),
+            ),
+        ),
+    ];
+    properties.extend(timeout_properties());
+    schema::object(properties, &[])
+}
+
+fn output_schema() -> Value {
+    schema::output(vec![
+        ("width", json!({"type": "integer"})),
+        ("height", json!({"type": "integer"})),
+        ("ticks", json!({"type": "integer"})),
+        ("png_bytes", json!({"type": "integer"})),
+        ("scene_id", schema::string("Scene that was rendered.")),
+        (
+            "adapter",
+            json!({"type": "object", "properties": {
+            "name": {"type": "string"}, "backend": {"type": "string"},
+            "device_type": {"type": "string"}}}),
+        ),
+        (
+            "upscaler",
+            json!({"type": ["object", "null"], "description":
+                "Temporal upscaler request and what the renderer did for this image."}),
+        ),
+        (
+            "frame_generation",
+            json!({"type": ["object", "null"], "description":
+                "Frame generation request and status; with dlss_fg the previous tick is \
+                 rendered first so NGX can generate the frames before this image."}),
+        ),
+        (
+            "render_pipeline",
+            json!({"type": ["object", "null"], "description":
+                "Render features of the active camera view for this image: execution order, enabled state, source and what each did, plus unknown overrides."}),
+        ),
+        (
+            "ray_tracing",
+            json!({"type": ["object", "null"], "description":
+                "Ray-traced lighting for this image: tier and, per effect, mode ray_traced / fallback / disabled with the reason."}),
+        ),
+        (
+            "acoustics",
+            json!({"type": ["object", "null"], "description":
+                "Acoustic propagation status of the rendered scene (backend, state,                          fallback reason, world statistics, counters); null without an                          engine.AcousticEnvironment."}),
+        ),
+        (
+            "telemetry_omitted",
+            json!({"type": "array", "items": {"type": "string"}, "description":
+                "Telemetry objects dropped for exceeding 64 KiB."}),
+        ),
+        (
+            "generated_frames",
+            json!({"type": "integer", "description":
+                "NGX-generated frames produced before the returned real frame."}),
+        ),
+        ("build", json!({"type": "object"})),
+        ("run_millis", json!({"type": "integer"})),
+    ])
 }

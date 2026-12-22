@@ -24,6 +24,10 @@ pub fn bundled_project_candidates(exe_dir: &Path) -> Vec<PathBuf> {
 }
 
 /// First candidate for which `is_file` is true.
+///
+/// # Errors
+///
+/// Returns `command.arguments`, listing the candidates searched, when none is a file.
 pub fn resolve_bundled_project(
     exe_dir: Option<&Path>,
     is_file: impl Fn(&Path) -> bool,
@@ -61,6 +65,11 @@ pub fn lacks_project_argument(arguments: &[OsString]) -> bool {
 }
 
 /// Arguments with the bundled manifest prepended when no project was given.
+///
+/// # Errors
+///
+/// Returns the failure of [`resolve_bundled_project`] when no project argument was
+/// given and no bundled game was found.
 pub fn with_bundled_project(
     arguments: Vec<OsString>,
     exe_dir: Option<&Path>,

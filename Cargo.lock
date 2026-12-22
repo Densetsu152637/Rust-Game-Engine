@@ -2182,6 +2182,7 @@ dependencies = [
 name = "engine-tooling"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "base64",
  "engine-audio",
  "engine-core",
