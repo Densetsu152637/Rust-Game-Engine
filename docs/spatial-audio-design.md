@@ -48,7 +48,7 @@ callbacks/components/events; no claims of unverified features.
 **Precedents reused:**
 
 - NavMesh baking (`engine-navigation`, `docs/navigation.md`): explicit world-space input, double precision where needed, a work budget (4M operations), hard limits (65,536 vertices, 32,768 triangles, 4,096 obstacles), assets that store **source data rather than trusted topology**, an MCP `navigation_bake` that never overwrites and returns a manifest entry for the caller to register, and a read-only `navigation_query`.
-- The `UpscalerStatus`/`UpscalerControl` resource (`rendering3d.rs`): a request is not a claim, `state` plus a bounded `fallback_reason` (512 bytes), and host-written status.
+- The `UpscalerStatus`/`UpscalerControl` resource (`rendering3d/upscaling.rs`): a request is not a claim, `state` plus a bounded `fallback_reason` (512 bytes), and host-written status.
 - `RuntimeSnapshot` (`runtime/scene.rs`) carries `upscaler`, `network` and `input_devices`. `engine-tooling/src/mcp_tools/run.rs` (`project_run_headless`) caps each telemetry object at 64 KiB and lists oversized ones in `telemetry_omitted`.
 - `engine-dlss` opts out of workspace lints and confines its `unsafe` to one documented module. This is the precedent for the single experimental-feature token (§6.1).
 - `engine-render-wgpu::GpuContext` (`context.rs`): `InstanceDescriptor::new_without_display_handle()`, `PollType::Wait { timeout }`, and an uncaptured-error sink.
