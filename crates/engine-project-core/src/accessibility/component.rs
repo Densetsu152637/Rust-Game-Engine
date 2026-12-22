@@ -4,14 +4,21 @@ use bevy_ecs::prelude::Component;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+/// Component name of [`AccessibilitySettings`].
 pub const ACCESSIBILITY_COMPONENT: &str = "engine.AccessibilitySettings";
+/// Smallest UI scale.
 pub const MIN_UI_SCALE: f32 = 0.5;
+/// Largest UI scale.
 pub const MAX_UI_SCALE: f32 = 4.0;
+/// Smallest text scale.
 pub const MIN_TEXT_SCALE: f32 = 0.5;
+/// Largest text scale.
 pub const MAX_TEXT_SCALE: f32 = 4.0;
 /// Largest `minTextSize` in logical pixels.
 pub const MAX_MIN_TEXT_SIZE: f32 = 96.0;
+/// Thinnest focus indicator.
 pub const MIN_FOCUS_THICKNESS: f32 = 1.0;
+/// Thickest focus indicator.
 pub const MAX_FOCUS_THICKNESS: f32 = 16.0;
 
 fn invalid(message: impl Into<String>) -> Error {
@@ -36,6 +43,7 @@ pub enum ColorFilterKind {
 }
 
 impl ColorFilterKind {
+    /// Every filter kind.
     pub const ALL: [Self; 5] = [
         Self::None,
         Self::Protanopia,
@@ -70,6 +78,7 @@ pub enum ColorFilterMode {
 }
 
 impl ColorFilterMode {
+    /// The serialized name of the mode.
     pub const fn name(self) -> &'static str {
         match self {
             Self::Simulate => "simulate",
@@ -81,7 +90,9 @@ impl ColorFilterMode {
 /// The colour-vision filter fields of [`AccessibilitySettings`] as one value.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ColorFilterSettings {
+    /// Which color-vision filter.
     pub kind: ColorFilterKind,
+    /// How the filter is applied.
     pub mode: ColorFilterMode,
     /// Blend from the unfiltered scene (0) to the full effect (1).
     pub strength: f32,
@@ -109,6 +120,7 @@ impl ColorFilterSettings {
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct AccessibilitySettings {
+    /// Format version.
     pub version: u32,
     /// Multiplier of the UI's logical pixels: layout, hit testing and drawing
     /// all scale together (`0.5..=4`).
@@ -248,6 +260,7 @@ pub fn validate_component(name: &str, data: &serde_json::Value) -> Result<()> {
     Ok(())
 }
 
+/// Component descriptor of [`AccessibilitySettings`].
 pub fn descriptor() -> ComponentDescriptor {
     ComponentDescriptor {
         name: ACCESSIBILITY_COMPONENT.into(),

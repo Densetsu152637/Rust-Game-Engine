@@ -111,12 +111,18 @@ settings!(
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct RayTracing {
+    /// Format version.
     #[serde(default = "one")]
     pub version: u32,
+    /// Ray-traced shadows.
     pub shadows: RtShadows,
+    /// Ray-traced ambient occlusion.
     pub ambient_occlusion: RtAmbientOcclusion,
+    /// Ray-traced reflections.
     pub reflections: RtReflections,
+    /// Ray-traced diffuse global illumination.
     pub diffuse_gi: RtDiffuseGi,
+    /// Denoiser settings.
     pub denoiser: RtDenoiser,
 }
 
@@ -223,6 +229,7 @@ pub struct RtEffectReport {
     pub effect: String,
     /// `ray_traced`, `fallback` or `disabled`.
     pub mode: String,
+    /// Whether the output was denoised.
     pub denoised: bool,
     /// What runs instead when the mode is `fallback`: `shadow_maps`, `ssao`,
     /// `none`, `constant_ambient`, or `ssr` (reflections when the camera also
@@ -238,16 +245,20 @@ pub struct RtEffectReport {
 /// effects, a tier and scene counts).
 #[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 pub struct RayTracingReport {
+    /// State of the render pipeline.
     pub state: crate::rendering3d::RenderPipelineState,
     /// `hardware` or `unavailable`.
     pub tier: String,
     /// Why the hardware tier is unavailable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// Report per effect.
     pub effects: Vec<RtEffectReport>,
     /// Acceleration structures of the synced scene.
     pub blas_count: u32,
+    /// Instances in the acceleration structure.
     pub instance_count: u32,
+    /// Triangles in the acceleration structure.
     pub triangle_count: u64,
     /// BLAS built by the last scene sync (incremental: 0 when no mesh changed).
     pub last_blas_built: u32,
@@ -256,6 +267,7 @@ pub struct RayTracingReport {
 /// Host-written ray-tracing report (sibling of `PostControl`).
 #[derive(bevy_ecs::prelude::Resource, Clone, Debug, Default)]
 pub struct RayTracingControl {
+    /// The latest report.
     pub status: Option<RayTracingReport>,
 }
 

@@ -7,10 +7,15 @@ use super::{layout::SCROLLBAR, *};
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[doc(hidden)]
 pub struct Popup {
+    /// Popup rectangle.
     pub rect: Rect,
+    /// Height of one option row.
     pub item_height: f32,
+    /// Index of the first visible option.
     pub first: u32,
+    /// Number of visible options.
     pub visible: u32,
+    /// Total number of options.
     pub count: u32,
 }
 
@@ -51,6 +56,7 @@ impl Popup {
             ..self.rect
         })
     }
+    /// Index of the option at `point`, if any.
     pub fn option_at(&self, point: [f32; 2]) -> Option<u32> {
         if !contains(self.rect, point) {
             return None;
@@ -191,13 +197,17 @@ pub fn dialog_buttons(bounds: &UiBox, count: usize, button_height: f32) -> Vec<R
 /// Laid-out text of a `TextInput`, scrolled so the caret stays visible.
 #[doc(hidden)]
 pub struct InputView {
+    /// Laid-out text.
     pub layout: UiTextLayout,
     /// Absolute top-left of the text.
     pub origin: [f32; 2],
     /// Absolute caret rectangle.
     pub caret: Rect,
+    /// Whether the placeholder is shown.
     pub placeholder: bool,
+    /// Selection rectangles.
     pub selection: Vec<Rect>,
+    /// Composition rectangles.
     pub preedit: Vec<Rect>,
     password: bool,
     shown: String,

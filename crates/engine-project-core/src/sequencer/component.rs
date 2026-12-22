@@ -6,16 +6,21 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeSet;
 
+/// Component name of [`SequencePlayer`].
 pub const SEQUENCE_PLAYER_COMPONENT: &str = "engine.SequencePlayer";
 
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SequencePlayer {
+    /// The timeline to play.
     pub timeline: Timeline,
     /// Empty binds index zero to the owner. Nonempty lists use authored entity IDs.
     pub bindings: Vec<String>,
+    /// Start playing on spawn.
     pub autoplay: bool,
+    /// Restart at the end.
     pub looping: bool,
+    /// Playback speed.
     pub speed: f64,
 }
 impl Default for SequencePlayer {
@@ -51,6 +56,7 @@ impl SequencePlayer {
     }
 }
 
+/// Component descriptor of [`SequencePlayer`].
 pub fn descriptor() -> ComponentDescriptor {
     ComponentDescriptor {
         name: SEQUENCE_PLAYER_COMPONENT.into(),
@@ -68,6 +74,10 @@ pub fn descriptor() -> ComponentDescriptor {
         data_only: false,
     }
 }
+/// Typed validation for the components of this module; other names pass.
+///
+/// # Errors
+/// Returns `sequence.invalid` or the parse error when the data is invalid.
 pub fn validate_component(name: &str, data: &serde_json::Value) -> Result<()> {
     if name == SEQUENCE_PLAYER_COMPONENT {
         serde_json::from_value::<SequencePlayer>(data.clone())?.validate()?;
@@ -75,10 +85,12 @@ pub fn validate_component(name: &str, data: &serde_json::Value) -> Result<()> {
     Ok(())
 }
 
+/// A sequencer error.
 #[doc(hidden)]
 pub fn invalid(message: impl Into<String>) -> Error {
     Error::new("sequence.invalid", message)
 }
+/// A sequencer error from another error's message.
 #[doc(hidden)]
 pub fn mapped(error: impl std::fmt::Display) -> Error {
     invalid(error.to_string())

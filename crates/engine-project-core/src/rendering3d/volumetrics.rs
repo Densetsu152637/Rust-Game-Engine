@@ -15,18 +15,29 @@ pub const ATMOSPHERE_AERIAL_FEATURE: &str = "engine.atmosphere.aerial";
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Atmosphere3D {
+    /// Radius of the planet.
     pub planet_radius: f32,
     /// Radius of the top of the atmosphere; must exceed `planet_radius`.
     pub atmosphere_radius: f32,
+    /// Rayleigh scattering coefficients.
     pub rayleigh_scattering: [f32; 3],
+    /// Rayleigh scale height.
     pub rayleigh_scale_height: f32,
+    /// Mie scattering coefficient.
     pub mie_scattering: f32,
+    /// Mie absorption coefficient.
     pub mie_absorption: f32,
+    /// Mie scale height.
     pub mie_scale_height: f32,
+    /// Mie phase anisotropy.
     pub mie_anisotropy: f32,
+    /// Ozone absorption coefficients.
     pub ozone_absorption: [f32; 3],
+    /// Altitude of the ozone layer's centre.
     pub ozone_center_height: f32,
+    /// Thickness of the ozone layer.
     pub ozone_width: f32,
+    /// Albedo of the ground.
     pub ground_albedo: [f32; 3],
     /// Angular diameter of the sun disk in radians; zero hides the disk.
     pub sun_angular_diameter: f32,

@@ -7,7 +7,9 @@ use engine_water::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+/// Component name of [`WaterBodyComponent`].
 pub const WATER_BODY: &str = "engine.WaterBody";
+/// Component name of [`BuoyancyComponent`].
 pub const BUOYANCY: &str = "engine.Buoyancy";
 /// Most buoyancy sample points per body.
 pub const MAX_BUOYANCY_POINTS: usize = 64;
@@ -45,7 +47,9 @@ pub enum WaterRenderMode {
     /// The `world.water` GPU feature when its renderer marker exists, else the CPU mesh.
     #[default]
     Auto,
+    /// Build the surface mesh on the CPU.
     Cpu,
+    /// Animate the surface on the GPU.
     Gpu,
 }
 
@@ -53,6 +57,7 @@ pub enum WaterRenderMode {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WaveSettings {
+    /// Wave model.
     pub model: WaveModel,
     /// Up to 16 Gerstner waves (`model: gerstner`).
     pub gerstner: Vec<GerstnerWave>,
@@ -102,6 +107,7 @@ impl Default for WaveSettings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WaterShoreline {
+    /// Whether shoreline effects are on.
     pub enabled: bool,
     /// Depth (m) at which waves reach full amplitude.
     pub fade_depth: f32,
@@ -142,17 +148,21 @@ impl WaterShoreline {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WaterBodyComponent {
+    /// Kind of water body.
     pub kind: WaterKind,
     /// Half size in local X and Z (m, 0.5..=100000): the lake bounds, or the drawn ocean area.
     pub half_extent: [f32; 2],
+    /// Wave settings.
     pub waves: WaveSettings,
     /// River centreline, widths, depths and flow (`kind: river`).
     pub river: RiverSettings,
     /// Colours, absorption, underwater fog and foam.
     pub optics: WaterOptics,
+    /// Shoreline settings.
     pub shoreline: WaterShoreline,
     /// Fluid density in the units of `engine.PhysicsBody3D` material densities (0.01..=100).
     pub density: f32,
+    /// How the surface is drawn.
     pub render_mode: WaterRenderMode,
     /// Surface grid cells per side for the drawn mesh (8..=256).
     pub grid_resolution: u32,
