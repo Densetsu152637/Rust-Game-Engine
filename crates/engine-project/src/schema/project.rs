@@ -141,9 +141,9 @@ impl Project {
                 crate::catalog::ComponentCatalog::new(Vec::new())?
             },
             script_functions: if let Some(path) = &raw.script_functions {
-                crate::scripting::parse_declarations(&read_bounded(
+                crate::scripting::functions::parse_declarations(&read_bounded(
                     &confined_file(&root, path)?,
-                    crate::scripting::MAX_FUNCTIONS_BYTES,
+                    crate::scripting::functions::MAX_FUNCTIONS_BYTES,
                 )?)?
             } else {
                 Vec::new()
@@ -304,7 +304,7 @@ impl Project {
     pub fn validate_feature_components(&self, scene: &Scene) -> Result<()> {
         crate::acoustics::document::validate_scene(self, scene)?;
         crate::networking::components::validate_scene(scene)?;
-        crate::ai::validate_scene(self, scene)?;
+        crate::ai::document::validate_scene(self, scene)?;
         crate::world::coordinates::component::validate_scene(scene)?;
         crate::world::pcg::component::validate_scene(self, scene)?;
         crate::world::streaming::component::validate_scene(self, scene)?;
@@ -312,7 +312,7 @@ impl Project {
         crate::world::foliage::component::validate_scene(self, scene)?;
         crate::world::water::component::validate_scene(self, scene)?;
         crate::world::tilemap::validate::validate_scene(self, scene)?;
-        crate::scripting::validate_scene(self, scene)?;
+        crate::scripting::check::validate_scene(self, scene)?;
         Ok(())
     }
     /// Validate all declared scenes/content, not only the startup scene.
@@ -371,7 +371,7 @@ impl Project {
                     .map_err(|e| Error::new(e.code(), e.message()))?;
                 }
                 "gameplay" => {
-                    crate::gameplay::load_definitions(self, &asset.id)?;
+                    crate::gameplay::component::load_definitions(self, &asset.id)?;
                 }
                 "mesh" => {
                     crate::content::load_mesh(&file)?;
@@ -400,21 +400,21 @@ impl Project {
                     config.validate_against(&faces)?;
                 }
                 "string_table" => {
-                    crate::localization::load_string_table(&file)?;
+                    crate::localization::document::load_string_table(&file)?;
                 }
                 "caption_track" => {
-                    crate::captions::load_caption_track(&file)?;
+                    crate::captions::track::load_caption_track(&file)?;
                 }
                 "script" => {
                     read_bounded(&file, 1024 * 1024)?;
                 }
                 "text_script" => {
-                    crate::scripting::check_text_asset(self, &asset.id)?;
+                    crate::scripting::check::check_text_asset(self, &asset.id)?;
                 }
                 _ => {}
             }
         }
-        crate::localization::validate_project(self)
+        crate::localization::document::validate_project(self)
     }
 }
 

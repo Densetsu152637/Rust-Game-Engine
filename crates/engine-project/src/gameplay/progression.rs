@@ -18,29 +18,31 @@
 //! See `docs/gameplay-inventory-quests-dialogue.md`.
 use super::load_definitions;
 use crate::{
-    ComponentDescriptor, EngineEvent, Error, Project, Result, Scene,
+    EngineEvent, Result,
     events::DeliveredEvents,
     runtime::{AuthoredId, ProjectResource},
 };
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
 use engine_gameplay::{
-    dialogue::{self, Conversation, Dialogue, DialogueError, DialogueHost, Output},
-    inventory::{
-        Capacity, Container, Equipment, EquipmentSlotDef, InventoryError, ItemTable, transfer,
-    },
+    dialogue::{Conversation, Dialogue, DialogueError, DialogueHost, Output},
+    inventory::{Container, InventoryError, transfer},
     quest::{QuestContext, QuestError, QuestEvent, QuestLog, QuestState, QuestTable},
 };
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
 
-pub const INVENTORY: &str = "engine.Inventory";
-pub const QUEST_LOG: &str = "engine.QuestLog";
-pub const DIALOGUE_PARTICIPANT: &str = "engine.DialogueParticipant";
+pub(crate) mod component;
+
+pub use component::{
+    DIALOGUE_PARTICIPANT, DialogueParticipantComponent, INVENTORY, InitialItem, InventoryComponent,
+    QUEST_LOG, QuestLogComponent, descriptors, validate_scene,
+};
+use component::{InvState, build_inventory, compile_dialogue, invalid};
 
 /// Engine events one tick may emit from this service; the rest are dropped and counted.
 pub const MAX_EVENTS_PER_TICK: usize = 256;
@@ -65,111 +67,6 @@ pub const EVENT_DIALOGUE_ENDED: &str = "dialogue.ended";
 pub const EVENT_DIALOGUE_START: &str = "dialogue.start";
 pub const EVENT_DIALOGUE_ADVANCE: &str = "dialogue.advance";
 pub const EVENT_DIALOGUE_SELECT: &str = "dialogue.select";
-
-/// An item the inventory starts with.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct InitialItem {
-    pub item: String,
-    pub count: u32,
-}
-
-/// Authored inventory.
-#[derive(Component, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct InventoryComponent {
-    /// Id of the `gameplay` asset holding `items`.
-    pub definitions: String,
-    pub capacity: Capacity,
-    pub items: Vec<InitialItem>,
-    pub equipment: Vec<EquipmentSlotDef>,
-}
-
-/// Authored quest log.
-#[derive(Component, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct QuestLogComponent {
-    /// Id of the `gameplay` asset holding `quests`.
-    pub definitions: String,
-    /// Quests started when the log is created.
-    pub start: Vec<String>,
-    /// Flags set when the log is created.
-    pub flags: Vec<String>,
-}
-
-/// An NPC that can talk.
-#[derive(Component, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct DialogueParticipantComponent {
-    /// Id of a `graph` asset of kind `dialogue`.
-    pub graph: String,
-    /// Optional `gameplay` asset: when set, the quests and items the dialogue names must
-    /// exist in it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub definitions: Option<String>,
-}
-
-fn arr(items: Value, max: u32) -> Value {
-    json!({"type":"array","maxItems":max,"items":items})
-}
-
-/// Catalog descriptors of the three components.
-pub fn descriptors() -> Vec<ComponentDescriptor> {
-    let text = |max: u32| json!({"type":"string","maxLength":max});
-    vec![
-        ComponentDescriptor {
-            name: INVENTORY.into(),
-            version: 1,
-            schema: json!({"type":"object","additionalProperties":false,"properties":{
-                "definitions": {"type":"string","maxLength":128,
-                    "description":"Id of the gameplay asset holding the item definitions."},
-                "capacity": {"type":"object","additionalProperties":false,"properties":{
-                    "slots": {"type":"integer","minimum":1,"maximum":256},
-                    "max_weight": {"type":"number","minimum":0,
-                        "description":"Largest total weight; 0 is unlimited."}}},
-                "items": arr(json!({"type":"object","additionalProperties":false,
-                    "required":["item","count"],"properties":{
-                        "item": text(64),
-                        "count": {"type":"integer","minimum":1}}}), 256),
-                "equipment": arr(json!({"type":"object","additionalProperties":false,
-                    "required":["name","tag"],"properties":{"name": text(64),"tag": text(64)}}), 16)
-            }}),
-            defaults: serde_json::to_value(InventoryComponent::default()).expect("defaults"),
-            requires: vec![],
-            entity_references: vec![],
-            data_only: false,
-        },
-        ComponentDescriptor {
-            name: QUEST_LOG.into(),
-            version: 1,
-            schema: json!({"type":"object","additionalProperties":false,"properties":{
-                "definitions": {"type":"string","maxLength":128,
-                    "description":"Id of the gameplay asset holding the quest definitions."},
-                "start": arr(text(64), 64),
-                "flags": arr(text(64), 64)
-            }}),
-            defaults: serde_json::to_value(QuestLogComponent::default()).expect("defaults"),
-            requires: vec![],
-            entity_references: vec![],
-            data_only: false,
-        },
-        ComponentDescriptor {
-            name: DIALOGUE_PARTICIPANT.into(),
-            version: 1,
-            schema: json!({"type":"object","additionalProperties":false,"properties":{
-                "graph": {"type":"string","maxLength":128,
-                    "description":"Id of a graph asset of kind dialogue."},
-                "definitions": {"type":"string","maxLength":128,
-                    "description":"Optional gameplay asset the dialogue's quests and items are checked against."}
-            }}),
-            defaults: serde_json::to_value(DialogueParticipantComponent::default())
-                .expect("defaults"),
-            requires: vec![],
-            entity_references: vec![],
-            data_only: false,
-        },
-    ]
-}
 
 /// Why an inventory, quest or dialogue call was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -222,15 +119,6 @@ impl From<DialogueError> for ProgressionError {
 }
 
 type Outcome<T> = std::result::Result<T, ProgressionError>;
-
-struct InvState {
-    config: InventoryComponent,
-    table: Arc<ItemTable>,
-    container: Container,
-    equipment: Equipment,
-    /// Effect handle per equipment slot.
-    effects: BTreeMap<String, engine_gameplay::ability::EffectHandle>,
-}
 
 struct QuestLogState {
     config: QuestLogComponent,
@@ -329,46 +217,6 @@ fn library(
     Ok(lib)
 }
 
-fn invalid(entity: &str, message: impl std::fmt::Display) -> Error {
-    Error::new(
-        "progression.component.invalid",
-        format!("entity {entity}: {message}"),
-    )
-}
-
-fn build_inventory(
-    project: &Project,
-    entity: &str,
-    config: &InventoryComponent,
-) -> Result<InvState> {
-    if config.definitions.is_empty() {
-        return Err(invalid(entity, "definitions must name a gameplay asset"));
-    }
-    config.capacity.validate().map_err(|m| invalid(entity, m))?;
-    let library = load_definitions(project, &config.definitions)?;
-    let table =
-        Arc::new(ItemTable::new(&library.definitions().items).map_err(|m| invalid(entity, m))?);
-    let mut container = Container::new(config.capacity);
-    for initial in &config.items {
-        container
-            .add(&table, &initial.item, initial.count)
-            .map_err(|e| {
-                invalid(
-                    entity,
-                    format!("initial item {:?}: {}", initial.item, e.code()),
-                )
-            })?;
-    }
-    let equipment = Equipment::new(config.equipment.clone()).map_err(|m| invalid(entity, m))?;
-    Ok(InvState {
-        config: config.clone(),
-        table,
-        container,
-        equipment,
-        effects: BTreeMap::new(),
-    })
-}
-
 fn sync(world: &mut World, p: &mut Progression) -> Result<()> {
     let project = world.resource::<ProjectResource>().0.clone();
     let name = |world: &World, e: Entity| authored(world, e).unwrap_or_default();
@@ -464,88 +312,11 @@ fn sync(world: &mut World, p: &mut Progression) -> Result<()> {
     Ok(())
 }
 
-fn compile_dialogue(project: &Project, id: &str) -> Result<Dialogue> {
-    let document = crate::graphs::load_graph(project, id)?;
-    if document.kind != dialogue::KIND {
-        return Err(Error::new(
-            "dialogue.graph.kind",
-            format!(
-                "graph asset {id} is a {} graph, not a dialogue",
-                document.kind
-            ),
-        ));
-    }
-    dialogue::compile(&document).map_err(|d| crate::graphs::into_error(d, &project.assets[id].path))
-}
-
 struct InvCtx<'a>(Option<&'a Container>);
 impl QuestContext for InvCtx<'_> {
     fn has_item(&self, item: &str, count: u32) -> bool {
         self.0.is_some_and(|c| c.has(item, count))
     }
-}
-
-/// Scene checks: assets exist and compile, initial items fit, quests start, dialogues
-/// reference known quests and items.
-pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
-    for entity in &scene.entities {
-        let custom = &entity.components.custom;
-        if let Some(value) = custom.get(INVENTORY) {
-            let config: InventoryComponent = serde_json::from_value(value.data.clone())?;
-            build_inventory(project, &entity.id, &config)?;
-        }
-        if let Some(value) = custom.get(QUEST_LOG) {
-            let config: QuestLogComponent = serde_json::from_value(value.data.clone())?;
-            if config.definitions.is_empty() {
-                return Err(invalid(
-                    &entity.id,
-                    "definitions must name a gameplay asset",
-                ));
-            }
-            let lib = load_definitions(project, &config.definitions)?;
-            let table = QuestTable::new(&lib.definitions().quests);
-            for quest in &config.start {
-                if table.get(quest).is_none() {
-                    return Err(invalid(&entity.id, format!("unknown quest {quest:?}")));
-                }
-            }
-        }
-        if let Some(value) = custom.get(DIALOGUE_PARTICIPANT) {
-            let config: DialogueParticipantComponent = serde_json::from_value(value.data.clone())?;
-            if config.graph.is_empty() {
-                return Err(invalid(&entity.id, "graph must name a dialogue asset"));
-            }
-            project.require_asset(&config.graph, "graph")?;
-            let dialogue = compile_dialogue(project, &config.graph)?;
-            if let Some(id) = &config.definitions {
-                let lib = load_definitions(project, id)?;
-                let defs = lib.definitions();
-                for quest in dialogue.quests() {
-                    if !defs.quests.iter().any(|q| &q.id == quest) {
-                        return Err(Error::new(
-                            "dialogue.reference.unknown",
-                            format!(
-                                "entity {}: dialogue {} names unknown quest {quest:?}",
-                                entity.id, config.graph
-                            ),
-                        ));
-                    }
-                }
-                for item in dialogue.items() {
-                    if !defs.items.iter().any(|i| &i.id == item) {
-                        return Err(Error::new(
-                            "dialogue.reference.unknown",
-                            format!(
-                                "entity {}: dialogue {} names unknown item {item:?}",
-                                entity.id, config.graph
-                            ),
-                        ));
-                    }
-                }
-            }
-        }
-    }
-    Ok(())
 }
 
 // ---------------------------------------------------------------- inventory ops

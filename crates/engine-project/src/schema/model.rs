@@ -30,7 +30,7 @@ pub struct Asset {
 pub struct Project {
     pub component_catalog: crate::catalog::ComponentCatalog,
     /// Host functions graph scripts may call, from the `scriptFunctions` file.
-    pub script_functions: Vec<crate::scripting::ScriptFunctionDecl>,
+    pub script_functions: Vec<crate::scripting::functions::ScriptFunctionDecl>,
     pub schema: u32,
     pub name: String,
     pub root: PathBuf,

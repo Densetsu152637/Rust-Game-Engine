@@ -46,18 +46,18 @@ impl ComponentCatalog {
             .into_iter()
             .chain(crate::world::descriptors::component_descriptors())
             .chain(crate::lighting2d::descriptors())
-            .chain(crate::ui_tree::descriptors())
+            .chain(crate::ui_tree::style_schema::descriptors())
             .chain([
-                crate::accessibility::descriptor(),
-                crate::captions::descriptor(),
-                crate::video::descriptor(),
-                crate::sequencer::descriptor(),
-                crate::world_text::descriptor(),
-                crate::xr::descriptor(),
+                crate::accessibility::component::descriptor(),
+                crate::captions::component::descriptor(),
+                crate::video::component::descriptor(),
+                crate::sequencer::component::descriptor(),
+                crate::world_text::component::descriptor(),
+                crate::xr::component::descriptor(),
             ])
             .chain(crate::acoustics::descriptors::descriptors())
-            .chain(crate::ai::descriptors())
-            .chain(crate::scripting::descriptors())
+            .chain(crate::ai::document::descriptors())
+            .chain(crate::scripting::component::descriptors())
             .chain(crate::networking::replica::descriptors())
             .chain(descriptors)
         {
@@ -97,20 +97,23 @@ impl ComponentCatalog {
             return Err(invalid("Component exceeds 64KiB"));
         }
         validate_value(&descriptor.schema, &value.data, 0)?;
-        crate::ui_tree::validate_component(name, &value.data)?;
-        crate::accessibility::validate_component(name, &value.data)?;
-        crate::captions::validate_component(name, &value.data)?;
-        crate::sequencer::validate_component(name, &value.data)?;
-        if name == crate::video::VIDEO_PLAYER_COMPONENT {
-            serde_json::from_value::<crate::video::VideoPlayerComponent>(value.data.clone())?
+        crate::ui_tree::style_schema::validate_component(name, &value.data)?;
+        crate::accessibility::component::validate_component(name, &value.data)?;
+        crate::captions::component::validate_component(name, &value.data)?;
+        crate::sequencer::component::validate_component(name, &value.data)?;
+        if name == crate::video::component::VIDEO_PLAYER_COMPONENT {
+            serde_json::from_value::<crate::video::component::VideoPlayerComponent>(
+                value.data.clone(),
+            )?
+            .validate()?;
+        }
+        if name == crate::world_text::component::WORLD_TEXT_COMPONENT {
+            serde_json::from_value::<crate::world_text::component::WorldText>(value.data.clone())?
                 .validate()?;
         }
-        if name == crate::world_text::WORLD_TEXT_COMPONENT {
-            serde_json::from_value::<crate::world_text::WorldText>(value.data.clone())?
+        if name == crate::xr::component::XR_SETTINGS_COMPONENT {
+            serde_json::from_value::<crate::xr::component::XrSettings>(value.data.clone())?
                 .validate()?;
-        }
-        if name == crate::xr::XR_SETTINGS_COMPONENT {
-            serde_json::from_value::<crate::xr::XrSettings>(value.data.clone())?.validate()?;
         }
         crate::acoustics::components::validate_component(name, &value.data)?;
         crate::networking::components::validate_component(name, &value.data)?;

@@ -1,0 +1,106 @@
+//! The authored `engine.CaptionPlayer` component.
+use super::track::{MAX_CAPTION_TIME, invalid};
+use crate::{ComponentDescriptor, Result};
+use bevy_ecs::prelude::Component;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+pub const CAPTION_PLAYER_COMPONENT: &str = "engine.CaptionPlayer";
+
+/// Authored caption player: plays a `caption_track` asset when the entity
+/// exists. The lowest entity carrying it also supplies the presentation style.
+#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct CaptionPlayer {
+    pub version: u32,
+    /// `caption_track` asset ID; empty plays nothing.
+    pub track: String,
+    /// Start playing when the component appears or changes.
+    pub autoplay: bool,
+    #[serde(rename = "loop")]
+    pub looping: bool,
+    /// Starting position in seconds.
+    pub offset: f64,
+    /// Font key of the caption text.
+    pub font: String,
+    /// Safe-area margin below the captions, in UI pixels.
+    pub bottom_margin: f32,
+    /// Widest caption, as a fraction of the viewport (`0.2..=1`).
+    pub max_width: f32,
+}
+
+impl Default for CaptionPlayer {
+    fn default() -> Self {
+        Self {
+            version: 1,
+            track: String::new(),
+            autoplay: true,
+            looping: false,
+            offset: 0.0,
+            font: String::new(),
+            bottom_margin: 48.0,
+            max_width: 0.8,
+        }
+    }
+}
+
+impl CaptionPlayer {
+    pub fn validate(&self) -> Result<()> {
+        let bad = |m: &str| Err(invalid("captions.player.invalid", m));
+        if self.version != 1 {
+            return bad("Unsupported CaptionPlayer version");
+        }
+        if self.track.len() > 64
+            || !self
+                .track
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        {
+            return bad("track must be a caption_track asset ID of at most 64 characters");
+        }
+        if !self.offset.is_finite() || !(0.0..=MAX_CAPTION_TIME).contains(&self.offset) {
+            return bad("offset must be a finite number of seconds within 0..=1000000");
+        }
+        if self.font.len() > 128 || self.font.chars().any(char::is_control) {
+            return bad("font must be at most 128 characters");
+        }
+        if !self.bottom_margin.is_finite() || !(0.0..=2000.0).contains(&self.bottom_margin) {
+            return bad("bottomMargin must be within 0..=2000");
+        }
+        if !self.max_width.is_finite() || !(0.2..=1.0).contains(&self.max_width) {
+            return bad("maxWidth must be within 0.2..=1");
+        }
+        Ok(())
+    }
+}
+
+pub fn descriptor() -> ComponentDescriptor {
+    ComponentDescriptor {
+        name: CAPTION_PLAYER_COMPONENT.into(),
+        version: 1,
+        schema: json!({"type":"object","additionalProperties":false,"properties":{
+            "version":{"type":"integer","enum":[1]},
+            "track":{"type":"string","maxLength":64},
+            "autoplay":{"type":"boolean"},
+            "loop":{"type":"boolean"},
+            "offset":{"type":"number","minimum":0,"maximum":MAX_CAPTION_TIME},
+            "font":{"type":"string","maxLength":128},
+            "bottomMargin":{"type":"number","minimum":0,"maximum":2000},
+            "maxWidth":{"type":"number","minimum":0.2,"maximum":1}
+        }}),
+        defaults: serde_json::to_value(CaptionPlayer::default()).expect("defaults serialize"),
+        requires: vec![],
+        entity_references: vec![],
+        data_only: false,
+    }
+}
+
+/// Typed validation of an authored component value.
+pub fn validate_component(name: &str, data: &serde_json::Value) -> Result<()> {
+    if name == CAPTION_PLAYER_COMPONENT {
+        serde_json::from_value::<CaptionPlayer>(data.clone())
+            .map_err(|e| invalid("captions.player.invalid", e.to_string()))?
+            .validate()?;
+    }
+    Ok(())
+}

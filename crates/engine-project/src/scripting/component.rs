@@ -1,4 +1,4 @@
-//! The authored `engine.ScriptGraph` component.
+//! The authored `engine.ScriptGraph` and `engine.TextScript` components.
 use crate::{Error, Result};
 use bevy_ecs::prelude::*;
 use engine_script::{
@@ -238,4 +238,9 @@ pub fn descriptor() -> crate::ComponentDescriptor {
         entity_references: vec![],
         data_only: false,
     }
+}
+
+/// Catalog descriptors of this module's components.
+pub fn descriptors() -> Vec<crate::ComponentDescriptor> {
+    vec![descriptor(), text_descriptor()]
 }

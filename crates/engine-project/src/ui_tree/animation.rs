@@ -2,7 +2,12 @@
 //! them. Everything is a pure function of elapsed time: state advances only
 //! through [`NodeMotion::step`] with the caller's `dt`, so replays with the
 //! same `dt` sequence are bit-identical.
-use super::{selector::style_error, *};
+use super::{
+    selector::style_error,
+    style::{MAX_UI_EXTENT, UiLength, UiStyle},
+};
+use crate::Result;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Longest transition or animation time, delay included, in seconds.

@@ -15,7 +15,7 @@ mod navigation;
 pub(crate) mod navmesh;
 pub mod physics;
 mod skinning;
-mod types;
+pub(crate) mod types;
 pub use clip::{
     ClipDocument, ClipTrack, Event, RotationChannel, Sampling, VectorChannel, load_clip,
 };
@@ -319,17 +319,4 @@ fn write_world_pose(
     transform.rotation = rotation.to_array();
     transform.scale = scale.to_array();
     Ok(())
-}
-/// Prefab entity references include every node binding, not only skeleton joints.
-pub fn remap_animation_bindings(value: &mut serde_json::Value, ids: &BTreeMap<String, String>) {
-    if let Some(bindings) = value
-        .get_mut("bindings")
-        .and_then(serde_json::Value::as_array_mut)
-    {
-        for binding in bindings {
-            if let Some(mapped) = binding.as_str().and_then(|id| ids.get(id)) {
-                *binding = serde_json::Value::String(mapped.clone());
-            }
-        }
-    }
 }

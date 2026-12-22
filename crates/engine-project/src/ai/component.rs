@@ -1,14 +1,17 @@
-//! The authored `engine.BehaviorTreeAgent` component.
-use crate::{Error, Result};
+//! The authored `engine.BehaviorTreeAgent` component and its scene checks.
+use crate::{Error, Project, Result, Scene};
 use bevy_ecs::prelude::*;
+use engine_ai::{Blackboard, behavior_tree::BehaviorTree};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 /// Catalog name of the component.
 pub const BEHAVIOR_TREE_AGENT: &str = "engine.BehaviorTreeAgent";
 /// Most blackboard overrides one agent may carry.
 pub const MAX_OVERRIDES: usize = 64;
+/// Catalog name of the navigation agent component `move_to` drives.
+const NAVIGATION_AGENT: &str = "engine.NavigationAgent";
 
 /// Runs a `behavior_tree` graph asset on an entity.
 ///
@@ -111,4 +114,79 @@ pub fn descriptor() -> crate::ComponentDescriptor {
         entity_references: vec![],
         data_only: false,
     }
+}
+
+/// Compiles the `behavior_tree` graph asset `id`.
+pub(super) fn compile_graph(project: &Project, id: &str) -> Result<Arc<BehaviorTree>> {
+    let document = crate::graphs::load_graph(project, id)?;
+    if document.kind != engine_ai::behavior_tree::KIND {
+        return Err(Error::new(
+            "behavior_tree.graph.kind",
+            format!(
+                "graph asset {id} is a {} graph, not a behavior_tree",
+                document.kind
+            ),
+        ));
+    }
+    engine_ai::behavior_tree::compile(&document)
+        .map(Arc::new)
+        .map_err(|d| crate::graphs::into_error(d, &project.assets[id].path))
+}
+
+/// Behavior tree checks: graph assets exist and compile as behavior trees,
+/// blackboard overrides fit the graph's variables, and a `move_to` tree can
+/// reach a navigation agent.
+pub fn validate_behavior_trees(project: &Project, scene: &Scene) -> Result<()> {
+    for entity in &scene.entities {
+        let Some(value) = entity.components.custom.get(BEHAVIOR_TREE_AGENT) else {
+            continue;
+        };
+        let agent: BehaviorTreeAgent = serde_json::from_value(value.data.clone())?;
+        agent.check_shape()?;
+        project.require_asset(&agent.graph, "graph")?;
+        if let Some(navmesh) = &agent.navmesh {
+            project.require_asset(navmesh, "navigation")?;
+        }
+        let tree = compile_graph(project, &agent.graph)?;
+        let mut board = Blackboard::from_variables(tree.variables())
+            .map_err(|e| Error::new("behavior_tree.blackboard.invalid", e.to_string()))?;
+        for (key, value) in &agent.blackboard {
+            board.set_json(key, value).map_err(|e| {
+                Error::new(
+                    "behavior_tree.blackboard.invalid",
+                    format!("entity {}: {e}", entity.id),
+                )
+            })?;
+        }
+        if tree.uses_move_to() {
+            let navigation = entity
+                .components
+                .custom
+                .get(NAVIGATION_AGENT)
+                .ok_or_else(|| {
+                    Error::new(
+                        "behavior_tree.navigation.missing",
+                        format!(
+                            "entity {}: graph {} uses move_to, which needs an engine.NavigationAgent",
+                            entity.id, agent.graph
+                        ),
+                    )
+                })?;
+            let has_navmesh = agent.navmesh.is_some()
+                || navigation
+                    .data
+                    .get("navmesh")
+                    .is_some_and(|v| v.is_string());
+            if !has_navmesh {
+                return Err(Error::new(
+                    "behavior_tree.navigation.missing",
+                    format!(
+                        "entity {}: move_to needs a navmesh on the agent or on its engine.NavigationAgent",
+                        entity.id
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
 }

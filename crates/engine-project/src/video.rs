@@ -1,61 +1,20 @@
-//! Video component and host-controlled local playback (`docs/video.md`).
+//! Host-controlled local playback (`docs/video.md`).
 use crate::{
-    ComponentDescriptor, Error, Result,
+    Error, Result,
     captions::{CaptionClock, Captions, PlayOptions, PlaybackId},
-    rendering3d::{TextureStreams, valid_stream_name},
+    rendering3d::TextureStreams,
 };
 use bevy_ecs::prelude::*;
 use engine_video::{DecoderTools, VideoPlayer};
-use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
-pub const VIDEO_PLAYER_COMPONENT: &str = "engine.VideoPlayer";
-#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
-pub struct VideoPlayerComponent {
-    pub asset: String,
-    pub stream: String,
-    pub captions: String,
-    pub autoplay: bool,
-}
-impl Default for VideoPlayerComponent {
-    fn default() -> Self {
-        Self {
-            asset: String::new(),
-            stream: "video".into(),
-            captions: String::new(),
-            autoplay: true,
-        }
-    }
-}
-impl VideoPlayerComponent {
-    pub fn validate(&self) -> Result<()> {
-        if !valid_stream_name(&self.stream)
-            || [&self.asset, &self.captions]
-                .iter()
-                .any(|s| s.len() > 256 || s.chars().any(char::is_control))
-        {
-            return Err(Error::new(
-                "video.component",
-                "Expected asset/caption IDs and a valid texture stream name",
-            ));
-        }
-        Ok(())
-    }
-}
-pub fn descriptor() -> ComponentDescriptor {
-    ComponentDescriptor {
-        name: VIDEO_PLAYER_COMPONENT.into(),
-        version: 1,
-        schema: serde_json::json!({"type":"object","additionalProperties":false,"properties":{"asset":{"type":"string","maxLength":256},"stream":{"type":"string","maxLength":64},"captions":{"type":"string","maxLength":256},"autoplay":{"type":"boolean"}}}),
-        defaults: serde_json::json!({"asset":"","stream":"video","captions":"","autoplay":true}),
-        requires: vec![],
-        entity_references: vec![],
-        data_only: false,
-    }
-}
+
+pub(crate) mod component;
+
+pub use component::{VIDEO_PLAYER_COMPONENT, VideoPlayerComponent, descriptor};
+
 struct AttachedVideo {
     config: VideoPlayerComponent,
     player: VideoPlayer,

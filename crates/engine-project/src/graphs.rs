@@ -95,7 +95,7 @@ fn build() -> GraphKinds {
         (engine_gameplay::dialogue::kind(), None),
         (
             engine_script::graph::kind(),
-            Some(crate::scripting::project_check),
+            Some(crate::scripting::check::project_check),
         ),
     ];
     GraphKinds {

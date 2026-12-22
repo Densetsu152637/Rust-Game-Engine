@@ -5,86 +5,27 @@
 //! `engine.use_smart_object` task wraps them for trees). The service keeps the
 //! registry in step with the components, expires unoccupied claims and releases the
 //! slots of despawned users.
-use crate::{ComponentDescriptor, Error, Result, runtime::AuthoredId};
+use crate::{Error, Result, runtime::AuthoredId};
 use bevy_ecs::prelude::*;
 use engine_ai::{
     perception::Id,
-    smart_object::{
-        ObjectDef, ReleaseReason, SlotDef, SlotError, SlotRef, SlotState, SmartEvent, SmartObjects,
-    },
+    smart_object::{ReleaseReason, SlotError, SlotRef, SlotState, SmartEvent, SmartObjects},
 };
 use engine_core::EngineApp;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::json;
 use std::collections::BTreeMap;
 
-pub const SMART_OBJECT: &str = "engine.SmartObject";
+pub(crate) mod component;
+
+pub use component::{SMART_OBJECT, SmartObject, descriptor};
+
 /// Objects listed in telemetry.
 pub const STATUS_MAX_OBJECTS: usize = 16;
 
 pub const EVENT_CLAIMED: &str = "smart_object.claimed";
 pub const EVENT_ACTIVATED: &str = "smart_object.activated";
 pub const EVENT_RELEASED: &str = "smart_object.released";
-
-/// Slots users can claim on an entity.
-#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct SmartObject {
-    pub enabled: bool,
-    /// Seconds a claim may wait for its occupation (0: never expires).
-    pub claim_timeout: f32,
-    pub slots: Vec<SlotDef>,
-}
-
-impl Default for SmartObject {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            claim_timeout: 10.0,
-            slots: Vec::new(),
-        }
-    }
-}
-
-impl SmartObject {
-    pub(crate) fn def(&self) -> ObjectDef {
-        ObjectDef {
-            slots: self.slots.clone(),
-            claim_timeout: self.claim_timeout,
-        }
-    }
-    pub(crate) fn check(&self) -> Result<()> {
-        self.def()
-            .validate()
-            .map_err(|m| Error::new("smart_object.value.invalid", m))
-    }
-}
-
-/// Catalog descriptor.
-pub fn descriptor() -> ComponentDescriptor {
-    ComponentDescriptor {
-        name: SMART_OBJECT.into(),
-        version: 1,
-        schema: json!({"type":"object","additionalProperties":false,"properties":{
-            "enabled": {"type":"boolean"},
-            "claim_timeout": {"type":"number","minimum":0,"maximum":3600,
-                "description":"Seconds a claim may wait for its occupation; 0 never expires."},
-            "slots": {"type":"array","maxItems":engine_ai::smart_object::MAX_SLOTS,"items":{
-                "type":"object","additionalProperties":false,"properties":{
-                    "name": {"type":"string","minLength":1,"maxLength":64},
-                    "offset": {"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3,
-                        "description":"Position relative to the entity transform."},
-                    "tags": {"type":"array","maxItems":engine_ai::smart_object::MAX_TAGS,
-                        "items":{"type":"string","maxLength":64}},
-                    "behavior": {"type":"string","maxLength":128,
-                        "description":"Id of the behaviour the user runs at the slot."}}}}
-        }}),
-        defaults: serde_json::to_value(SmartObject::default()).expect("finite defaults"),
-        requires: vec![],
-        entity_references: vec![],
-        data_only: false,
-    }
-}
 
 /// The slot registry plus the configs it was built from.
 #[derive(Resource, Default)]
