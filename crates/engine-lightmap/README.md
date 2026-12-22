@@ -9,11 +9,15 @@ Games do not compile it. They link `engine-tooling` for their entry point, but t
 behind that crate's default feature `lightmap`, which the generated game manifest turns off.
 
 **Status: not a working baker yet.** The input, settings, output and error types are final, and
-`BakeSettings` and `Region::binding` work. `plan` and `bake` return `LightmapError::Unsupported`
-until the roadmap nodes `lightmap-atlas` and `lightmap-trace` land.
+`BakeSettings`, `plan` and `Region::binding` work. `bake` returns `LightmapError::Unsupported`
+until the roadmap node `lightmap-trace` lands.
 
 - `plan(input, settings, texel_budget)` checks the second UV sets and packs one region per
-  receiver into at most 8 maps.
+  receiver into at most 8 maps. It rejects UVs that are not finite or outside 0..=1, charts
+  without area, and overlaps, and names the entity. Charts less than 2 texels apart give a
+  warning. If the regions do not fit, the error holds the largest density that does. Besides the
+  limits of the decision record, the triangles of all receivers may together span at most 2^30
+  rows and columns of texels, which bounds the time that a mesh of long slivers can take.
 - `bake(input, settings, plan, control)` returns the maps as irradiance / pi with the camera
   exposure applied, the unit of the engine's `indirect` asset. The same input gives the same
   bytes for any thread count.
