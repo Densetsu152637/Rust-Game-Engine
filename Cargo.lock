@@ -1717,6 +1717,7 @@ dependencies = [
  "engine-render-wgpu",
  "engine-terrain",
  "engine-ui-render",
+ "engine-video",
  "engine-water",
  "engine-world-render",
  "epaint_default_fonts",
