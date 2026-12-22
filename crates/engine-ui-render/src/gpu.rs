@@ -108,29 +108,27 @@ impl GrowBuffer {
     /// Replace the contents with `bytes` (at least 4 bytes are allocated).
     pub fn write(&mut self, gpu: &GpuContext, bytes: &[u8]) -> &wgpu::Buffer {
         let needed = (bytes.len() as u64).max(4).next_multiple_of(4);
-        let buffer = match &mut self.buffer {
-            Some(buffer) if needed <= self.capacity => buffer,
-            slot => {
-                self.capacity = needed.next_power_of_two().max(256);
-                slot.insert(gpu.device.create_buffer(&wgpu::BufferDescriptor {
-                    label: Some(self.label),
-                    size: self.capacity,
-                    usage: self.usage,
-                    mapped_at_creation: false,
-                }))
-            }
-        };
+        let reusable = self.buffer.take().filter(|_| needed <= self.capacity);
+        let buffer = reusable.unwrap_or_else(|| {
+            self.capacity = needed.next_power_of_two().max(256);
+            gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(self.label),
+                size: self.capacity,
+                usage: self.usage,
+                mapped_at_creation: false,
+            })
+        });
         if !bytes.is_empty() {
             let padded = bytes.len().next_multiple_of(4);
             if padded == bytes.len() {
-                gpu.queue.write_buffer(buffer, 0, bytes);
+                gpu.queue.write_buffer(&buffer, 0, bytes);
             } else {
                 let mut copy = bytes.to_vec();
                 copy.resize(padded, 0);
-                gpu.queue.write_buffer(buffer, 0, &copy);
+                gpu.queue.write_buffer(&buffer, 0, &copy);
             }
         }
-        buffer
+        self.buffer.insert(buffer)
     }
 
     /// The buffer, once [`Self::write`] has allocated it.
