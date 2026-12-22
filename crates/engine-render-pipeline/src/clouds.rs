@@ -1,7 +1,7 @@
 //! Volumetric clouds.
 //!
 //! [`CLOUDS_FEATURE`] (`engine.clouds`, OpaqueEffects stage) ray-marches a
-//! flat cloud layer between two world altitudes in a bounded number of steps:
+//! cloud layer between two world altitudes in a bounded number of steps:
 //! Beer-Lambert extinction from coverage-remapped fractal noise times a height
 //! profile, a bounded light march toward the view's first directional light
 //! for self-shadowing, a dual-lobe Cornette-Shanks phase with a documented
@@ -15,28 +15,48 @@
 //! `engine.fog`. The feature is disabled by default and does nothing for a
 //! view without [`CloudControls`] settings. See docs/rendering-clouds.md for
 //! the model, placement and limits.
+//!
+//! The layer is flat, or curved around a planet: the one of the view's atmosphere
+//! ([`CloudControls::with_atmosphere`]), else [`CloudSettings::planet_radius`]. An
+//! atmosphere also gives every cloud sample the sunlight that its air lets
+//! through at that altitude, and the planet hides the sun from it.
+//!
+//! [`CLOUD_SHADOWS_FEATURE`] (`engine.clouds.shadows`, Prepare stage) renders the
+//! optical depth of the layer toward the sun into a map that shadows the sun on
+//! surfaces and in the froxel fog.
 
+mod gpu;
 mod model;
+mod shadow;
 
+use crate::atmosphere::gpu::{create_bind_group, uniform_buffer};
+use crate::atmosphere::{
+    AtmosphereControls, AtmosphereFrame, AtmosphereLuts, AtmosphereUniform, PLANET_RADIUS_RANGE,
+};
 use crate::context::{FeatureContext, FeatureSetup};
 use crate::error::{BoxResult, Context, Error, Result, ensure};
 use crate::feature::{FeatureDescriptor, FeatureRegistry, PipelineFeature, Stage};
-use crate::shader::SCATTER_WGSL;
-use crate::targets::HDR_FORMAT;
 use crate::view::ViewId;
-use bytemuck::{Pod, Zeroable};
+use bytemuck::Zeroable;
+use engine_render_wgpu::GpuContext;
+use gpu::{Gpu, create_gpu};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
+pub use gpu::CloudUniform;
 pub use model::{
     AMBIENT_BASE, BACK_ANISOTROPY, BACK_WEIGHT, CUTOFF_TRANSMITTANCE, CloudMarch, FLAT_DIRECTION,
     MAX_OCTAVES, MS_FACTOR, MS_OCTAVES, PROFILE_FALL, PROFILE_INTEGRAL, PROFILE_RISE, SUN_HORIZON,
-    composite, extinction, fade, fbm, layer_interval, light_depth, march, phase, profile, remap,
-    slab_transmittance, source,
+    Shell, composite, extinction, fade, fbm, layer_interval, light_depth, march, phase, profile,
+    remap, slab_transmittance, source, sun_depth, sun_visibility,
 };
+pub use shadow::{CloudShadowFeature, SHADOW_STEPS};
 
 /// Volumetric clouds over sky and geometry (OpaqueEffects stage).
 pub const CLOUDS_FEATURE: &str = "engine.clouds";
+/// Shadow of the clouds on surfaces and in the froxel fog (Prepare stage). It
+/// draws nothing while [`CloudSettings::shadow_strength`] is zero.
+pub const CLOUD_SHADOWS_FEATURE: &str = "engine.clouds.shadows";
 
 /// Largest absolute altitude of the layer, in metres.
 pub const MAX_ALTITUDE: f32 = 1.0e7;
@@ -60,6 +80,14 @@ pub const MAX_LIGHT_STEPS: u32 = 12;
 pub const LIGHT_DISTANCE_RANGE: std::ops::RangeInclusive<f32> = 1.0..=1.0e5;
 /// Largest wind speed per axis, in m/s.
 pub const MAX_WIND: f32 = 200.0;
+/// Allowed distances covered by the shadow map, in metres.
+pub const SHADOW_DISTANCE_RANGE: std::ops::RangeInclusive<f32> = 100.0..=1.0e5;
+/// Angular radius of the sun disk that a planet hides without an atmosphere, in
+/// radians.
+pub const SUN_RADIUS: f64 = 0.00465;
+/// Smallest radius of a curved layer, in metres. A layer whose base lies deeper
+/// inside the planet is flat.
+const MIN_SHELL_RADIUS: f64 = 1000.0;
 
 /// Physical and noise parameters of one cloud layer. Lengths are metres,
 /// rates 1/m, altitudes are world heights (floating origin included).
@@ -105,6 +133,16 @@ pub struct CloudSettings {
     pub light_steps: u32,
     /// Length of the light march, metres.
     pub light_distance: f32,
+    /// Radius of the planet the layer curves around, metres; its surface is world
+    /// `y = 0`. Zero is a flat layer. A view with an atmosphere uses that planet
+    /// instead ([`CloudControls::with_atmosphere`]).
+    pub planet_radius: f32,
+    /// Share of the direct sunlight the shadow of an opaque cloud removes, `0..=1`;
+    /// zero turns the shadows off.
+    pub shadow_strength: f32,
+    /// Distance from the camera, across the sun's direction, that the shadow map
+    /// covers, metres.
+    pub shadow_distance: f32,
 }
 
 impl Default for CloudSettings {
@@ -129,6 +167,9 @@ impl Default for CloudSettings {
             primary_steps: 48,
             light_steps: 6,
             light_distance: 800.0,
+            planet_radius: 0.0,
+            shadow_strength: 0.0,
+            shadow_distance: 10_000.0,
         }
     }
 }
@@ -214,6 +255,18 @@ impl CloudSettings {
             self.light_distance.is_finite() && LIGHT_DISTANCE_RANGE.contains(&self.light_distance),
             "cloud light distance must be 1..=1e5 metres"
         );
+        ensure!(
+            self.planet_radius == 0.0 || PLANET_RADIUS_RANGE.contains(&self.planet_radius),
+            "cloud planet radius must be zero or 1e3..=1e8 metres"
+        );
+        ensure!(
+            within(self.shadow_strength, 1.0),
+            "cloud shadow strength must be 0..=1"
+        );
+        ensure!(
+            SHADOW_DISTANCE_RANGE.contains(&self.shadow_distance),
+            "cloud shadow distance must be 100..=1e5 metres"
+        );
         Ok(())
     }
 
@@ -233,6 +286,8 @@ pub struct CloudFrame {
     pub camera_position: [f64; 3],
     /// Scene clock in seconds. It drives the wind only.
     pub time: f64,
+    /// The view's atmosphere: its planet and the air above the clouds.
+    atmosphere: Option<AtmosphereFrame>,
 }
 
 impl CloudFrame {
@@ -253,7 +308,39 @@ impl CloudFrame {
             settings,
             camera_position,
             time,
+            atmosphere: None,
         })
+    }
+
+    /// These clouds in the air and around the planet of `atmosphere`, as the
+    /// renderer draws them for [`CloudControls::with_atmosphere`]. [`march`] and
+    /// [`composite`] then take the sun's irradiance above the atmosphere.
+    pub fn in_atmosphere(self, atmosphere: AtmosphereFrame) -> Self {
+        Self {
+            atmosphere: Some(atmosphere),
+            ..self
+        }
+    }
+
+    /// The space of the layer around its planet.
+    pub fn shell(&self) -> Shell {
+        let settings = &self.settings;
+        let planet = f64::from(
+            self.atmosphere
+                .map_or(settings.planet_radius, |a| a.settings.planet_radius),
+        );
+        let base = f64::from(settings.base_altitude);
+        let radius = planet + base;
+        Shell {
+            radius: if planet > 0.0 && radius >= MIN_SHELL_RADIUS {
+                radius
+            } else {
+                0.0
+            },
+            planet,
+            base,
+            thickness: settings.thickness(),
+        }
     }
 
     /// Camera height above the base of the layer, in `f64`.
@@ -277,9 +364,23 @@ pub use crate::fog::absolute_position;
 /// Cloneable host handle holding per-view cloud settings. A view without an
 /// entry draws nothing even when the feature is enabled.
 #[derive(Clone, Default)]
-pub struct CloudControls(Arc<RwLock<HashMap<ViewId, CloudFrame>>>);
+pub struct CloudControls {
+    views: Arc<RwLock<HashMap<ViewId, CloudFrame>>>,
+    atmosphere: Option<AtmosphereControls>,
+}
 
 impl CloudControls {
+    /// Controls whose clouds follow the atmosphere that `atmosphere` holds for the
+    /// same view, if any with an `intensity` above zero: the layer curves around its
+    /// planet, and each cloud sample gets the sunlight its air lets through there.
+    /// Whether the atmosphere's own passes run does not matter.
+    pub fn with_atmosphere(atmosphere: AtmosphereControls) -> Self {
+        Self {
+            views: Arc::default(),
+            atmosphere: Some(atmosphere),
+        }
+    }
+
     /// Replace (`Some`) or clear (`None`) the clouds of `view`. Invalid
     /// settings leave the previous state untouched.
     ///
@@ -292,11 +393,16 @@ impl CloudControls {
             CloudFrame::new(frame.settings, frame.camera_position, frame.time)?;
         }
         let mut views = self
-            .0
+            .views
             .write()
             .map_err(|_| Error::Poisoned("cloud controls"))?;
         match frame {
             Some(frame) => {
+                // The atmosphere comes from the linked controls when drawing.
+                let frame = CloudFrame {
+                    atmosphere: None,
+                    ..frame
+                };
                 views.insert(view, frame);
             }
             None => {
@@ -313,7 +419,7 @@ impl CloudControls {
     /// Returns [`Error::Poisoned`](crate::Error::Poisoned) if the lock is poisoned.
     pub fn get(&self, view: ViewId) -> Result<Option<CloudFrame>> {
         Ok(self
-            .0
+            .views
             .read()
             .map_err(|_| Error::Poisoned("cloud controls"))?
             .get(&view)
@@ -322,180 +428,55 @@ impl CloudControls {
 
     /// Number of views with settings.
     pub fn view_count(&self) -> usize {
-        self.0.read().map_or(0, |views| views.len())
+        self.views.read().map_or(0, |views| views.len())
+    }
+
+    /// The clouds `view` draws, in its atmosphere; `None` without visible ones.
+    fn visible(&self, view: ViewId) -> Result<Option<CloudFrame>> {
+        let Some(frame) = self.get(view)? else {
+            return Ok(None);
+        };
+        frame.settings.validate()?;
+        if !frame.settings.is_visible() {
+            return Ok(None);
+        }
+        let atmosphere = match &self.atmosphere {
+            Some(controls) => controls.get(view)?,
+            None => None,
+        };
+        Ok(Some(
+            match atmosphere.filter(|a| a.settings.intensity > 0.0) {
+                Some(atmosphere) => frame.in_atmosphere(atmosphere),
+                None => frame,
+            },
+        ))
+    }
+
+    /// The tables of the atmosphere `frame` is in.
+    fn luts(
+        &self,
+        gpu: &GpuContext,
+        view: ViewId,
+        frame: &CloudFrame,
+    ) -> Result<Option<(AtmosphereFrame, AtmosphereLuts)>> {
+        let (Some(controls), Some(atmosphere)) = (&self.atmosphere, frame.atmosphere) else {
+            return Ok(None);
+        };
+        Ok(controls.luts(gpu, view)?.map(|luts| (atmosphere, luts)))
     }
 }
 
-/// Register [`CloudFeature`] (disabled by default) under its reserved
-/// `engine.` name. Register it in the same registry as the atmosphere and the
-/// fog so the ordering constraints apply.
+/// Register [`CloudFeature`] and [`CloudShadowFeature`] (disabled by default)
+/// under their reserved `engine.` names. Register them in the same registry as the
+/// atmosphere and the fog so the ordering constraints apply.
 ///
 /// # Errors
 ///
 /// Returns [`Error::Invalid`](crate::Error::Invalid) if the feature cannot be
 /// registered.
 pub fn register_features(registry: &mut FeatureRegistry, controls: &CloudControls) -> Result<()> {
+    registry.register_engine(CloudShadowFeature::new(controls.clone()))?;
     registry.register_engine(CloudFeature::new(controls.clone()))
-}
-
-/// `Clouds` in `clouds.wgsl` (std140: seven `vec4`s).
-#[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
-pub struct CloudUniform {
-    albedo: [f32; 4],
-    layer: [f32; 4],
-    density: [f32; 4],
-    steps: [f32; 4],
-    origin: [f32; 4],
-    lighting: [f32; 4],
-    seed: [u32; 4],
-}
-
-impl CloudUniform {
-    /// The GPU uniform of `frame`.
-    pub fn new(frame: &CloudFrame) -> Self {
-        let s = &frame.settings;
-        let [r, g, b] = s.albedo;
-        let [ox, oy, oz] = frame.noise_origin().map(|v| v as f32);
-        Self {
-            albedo: [r, g, b, s.anisotropy],
-            layer: [
-                s.thickness() as f32,
-                frame.camera_height() as f32,
-                s.max_distance,
-                s.fade_distance,
-            ],
-            density: [s.density, s.coverage, s.noise_amount, 1.0 / s.noise_scale],
-            steps: [
-                s.noise_octaves as f32,
-                s.primary_steps as f32,
-                s.light_steps as f32,
-                s.light_distance,
-            ],
-            origin: [ox, oy, oz, if s.multiple_scattering { 1.0 } else { 0.0 }],
-            lighting: [s.sun_intensity, s.ambient_intensity, 0.0, 0.0],
-            seed: [s.noise_seed, 0, 0, 0],
-        }
-    }
-}
-
-const CLOUDS_WGSL: &str = include_str!("../wgsl/clouds.wgsl");
-
-/// The uncomposed WGSL of the pass: view import, constants shared with the CPU
-/// reference, scattering helpers, pass.
-fn pass_source() -> String {
-    let mask = model::NOISE_PERIOD - 1;
-    format!(
-        "#import engine::view
-const CLOUD_NOISE_MASK: u32 = {mask}u;
-const CLOUD_PROFILE_RISE: f32 = {:?};
-const CLOUD_PROFILE_FALL: f32 = {:?};
-const CLOUD_BACK_ANISOTROPY: f32 = {:?};
-const CLOUD_BACK_WEIGHT: f32 = {:?};
-const CLOUD_MS_OCTAVES: u32 = {}u;
-const CLOUD_MS_FACTOR: f32 = {:?};
-const CLOUD_AMBIENT_BASE: f32 = {:?};
-const CLOUD_CUTOFF: f32 = {:?};
-const CLOUD_FLAT_DIRECTION: f32 = {:?};
-const CLOUD_SUN_HORIZON: f32 = {:?};
-{SCATTER_WGSL}
-{CLOUDS_WGSL}",
-        PROFILE_RISE,
-        PROFILE_FALL,
-        BACK_ANISOTROPY,
-        BACK_WEIGHT,
-        MS_OCTAVES,
-        MS_FACTOR,
-        AMBIENT_BASE,
-        CUTOFF_TRANSMITTANCE,
-        FLAT_DIRECTION,
-        SUN_HORIZON,
-    )
-}
-
-struct Gpu {
-    layout: wgpu::BindGroupLayout,
-    pipeline: wgpu::RenderPipeline,
-}
-
-fn texture_entry(binding: u32, depth: bool) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Texture {
-            sample_type: if depth {
-                wgpu::TextureSampleType::Depth
-            } else {
-                wgpu::TextureSampleType::Float { filterable: false }
-            },
-            view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled: false,
-        },
-        count: None,
-    }
-}
-
-fn create_gpu(setup: &FeatureSetup<'_>) -> Result<Gpu> {
-    let device = &setup.gpu.device;
-    let label = CLOUDS_FEATURE;
-    let source = setup
-        .composer
-        .compose(&pass_source())
-        .context("composing engine.clouds")?;
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(source.into()),
-    });
-    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some(label),
-        entries: &[
-            wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: wgpu::BufferSize::new(
-                        std::mem::size_of::<CloudUniform>() as u64
-                    ),
-                },
-                count: None,
-            },
-            texture_entry(1, false),
-            texture_entry(2, true),
-        ],
-    });
-    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some(label),
-        bind_group_layouts: &[Some(&setup.layouts.view), Some(&layout)],
-        immediate_size: 0,
-    });
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(label),
-        layout: Some(&pipeline_layout),
-        vertex: wgpu::VertexState {
-            module: &module,
-            entry_point: Some("vs_main"),
-            compilation_options: Default::default(),
-            buffers: &[],
-        },
-        primitive: Default::default(),
-        depth_stencil: None,
-        multisample: Default::default(),
-        fragment: Some(wgpu::FragmentState {
-            module: &module,
-            entry_point: Some("fs_main"),
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: HDR_FORMAT,
-                blend: None,
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        multiview_mask: None,
-        cache: None,
-    });
-    Ok(Gpu { layout, pipeline })
 }
 
 /// Volumetric clouds over opaque geometry and sky pixels.
@@ -534,46 +515,41 @@ impl PipelineFeature for CloudFeature {
     }
 
     fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
-        let Some(frame) = self.controls.get(ctx.view.id)? else {
+        let Some(mut frame) = self.controls.visible(ctx.view.id)? else {
             return Ok(());
         };
-        frame.settings.validate()?;
-        if !frame.settings.is_visible() {
-            return Ok(());
-        }
         let gpu = self.gpu.as_ref().context("clouds not prepared")?;
-        let uniform = ctx.gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some(CLOUDS_FEATURE),
-            size: std::mem::size_of::<CloudUniform>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        ctx.gpu
-            .queue
-            .write_buffer(&uniform, 0, bytemuck::bytes_of(&CloudUniform::new(&frame)));
+        let luts = self.controls.luts(ctx.gpu, ctx.view.id, &frame)?;
+        if luts.is_none() {
+            frame.atmosphere = None;
+        }
+        let air = luts
+            .as_ref()
+            .map_or_else(Zeroable::zeroed, |(atmosphere, _)| {
+                AtmosphereUniform::new(atmosphere)
+            });
+        let (transmittance, sampler) = luts
+            .as_ref()
+            .map_or((&gpu.no_transmittance, &gpu.no_sampler), |(_, luts)| {
+                (&luts.transmittance, &luts.sampler)
+            });
+        let uniform = uniform_buffer(ctx.gpu, CLOUDS_FEATURE, &CloudUniform::new(&frame));
+        let air = uniform_buffer(ctx.gpu, "engine.clouds atmosphere", &air);
         let depth = ctx.depth()?.view.clone();
         let (source, destination) = ctx.opaque_effect_io()?;
-        let bind = ctx
-            .gpu
-            .device
-            .create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some(CLOUDS_FEATURE),
-                layout: &gpu.layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: uniform.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&source),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(&depth),
-                    },
-                ],
-            });
+        let bind = create_bind_group(
+            &ctx.gpu.device,
+            CLOUDS_FEATURE,
+            &gpu.layout,
+            &[
+                uniform.as_entire_binding(),
+                wgpu::BindingResource::TextureView(&source),
+                wgpu::BindingResource::TextureView(&depth),
+                air.as_entire_binding(),
+                wgpu::BindingResource::TextureView(transmittance),
+                wgpu::BindingResource::Sampler(sampler),
+            ],
+        );
         let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(CLOUDS_FEATURE),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {

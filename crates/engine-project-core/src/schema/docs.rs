@@ -1,7 +1,7 @@
 //! Shared built-in authoring component documentation.
 use serde_json::{Value, json};
 /// The component keys of an entity's `components` object, in schema order.
-pub const COMPONENT_NAMES: [&str; 20] = [
+pub const COMPONENT_NAMES: [&str; 21] = [
     "Camera3D",
     "MeshMaterial",
     "EventBindings",
@@ -22,6 +22,7 @@ pub const COMPONENT_NAMES: [&str; 20] = [
     "PostProcessVolume",
     "RayTracing",
     "ParticleEmitter",
+    "FogVolume",
 ];
 
 /// Documentation for one authored component type.
@@ -178,7 +179,7 @@ fn fog_schema() -> Value {
         "noise_steps":{"type":"integer","minimum":1,"maximum":64,"default":16,"description":"Noise segments per pixel."},
         "noise_seed":{"type":"integer","minimum":0,"maximum":4294967295u64,"default":0,"description":"Selects one of the noise patterns."},
         "wind":vec3(-200.0, 200.0, [0.0, 0.0, 0.0], "Wind velocity in m/s that advects the noise with the scene clock; zero keeps the fog static.")
-    }), &[]), {"type":"null"}],"description":"Optional height fog (participating medium with exponential height density, optional wind-advected 3D noise, in-scatter of the scene's lights and the ambient) on opaque geometry and sky pixels; absent or null disables it. Camera3D.render_features.engine.fog=false takes precedence. Not applied while the camera is under water (docs/rendering-fog.md)."})
+    }), &[]), {"type":"null"}],"description":"Optional height fog (participating medium with exponential height density, optional wind-advected 3D noise, in-scatter of the scene's lights and the ambient) on opaque and transparent meshes, the water surface, the sky and screen-space reflections; absent or null disables it. Camera3D.render_features.engine.fog=false takes precedence. FogVolume components add local fog. While the camera is under water only the air seen through the water surface is fogged (docs/rendering-fog.md)."})
 }
 
 fn clouds_schema() -> Value {
@@ -203,8 +204,11 @@ fn clouds_schema() -> Value {
         "fade_distance":non_negative(1.0e7, 0.0, "Horizon fade: cloud opacity is scaled by exp(-entry distance / fade_distance); zero turns the fade off."),
         "primary_steps":{"type":"integer","minimum":1,"maximum":96,"default":48,"description":"Midpoint samples along the view ray per pixel."},
         "light_steps":{"type":"integer","minimum":1,"maximum":12,"default":6,"description":"Midpoint samples toward the sun per view sample."},
-        "light_distance":{"type":"number","minimum":1.0,"maximum":1.0e5,"default":800.0,"description":"Length in metres of the light march toward the sun."}
-    }), &[]), {"type":"null"}],"description":"Optional volumetric cloud layer (flat, ray-marched, self-shadowed, wind-advected) over opaque geometry and sky; absent or null disables it. The sun is the first directional light. Camera3D.render_features.engine.clouds=false takes precedence (docs/rendering-clouds.md)."})
+        "light_distance":{"type":"number","minimum":1.0,"maximum":1.0e5,"default":800.0,"description":"Length in metres of the light march toward the sun."},
+        "planet_radius":{"type":"number","minimum":0,"maximum":1.0e8,"default":0.0,"description":"Radius in metres of the planet the layer curves around, with its surface at world y = 0: zero for a flat layer, else at least 1000. A camera with an atmosphere uses that planet instead."},
+        "shadow_strength":non_negative(1.0, 0.0, "Share of the direct light of the first directional light that an opaque cloud removes from surfaces and fog; zero turns the cloud shadows off."),
+        "shadow_distance":{"type":"number","minimum":100.0,"maximum":1.0e5,"default":10_000.0,"description":"Distance in metres around the camera that the cloud shadows cover; a smaller one is sharper."}
+    }), &[]), {"type":"null"}],"description":"Optional volumetric cloud layer (ray-marched, self-shadowed, wind-advected) over opaque geometry and sky; absent or null disables it. The sun is the first directional light. With an atmosphere the layer curves around its planet and its air reddens the sunlight on the clouds. Camera3D.render_features.engine.clouds=false takes precedence (docs/rendering-clouds.md)."})
 }
 
 fn decals_schema() -> Value {
@@ -233,6 +237,7 @@ pub fn component_docs() -> Vec<ComponentDoc> {
     docs.extend(super::post_docs::post_docs());
     docs.push(super::post_docs::ray_tracing_doc());
     docs.extend(super::particle_docs::particle_docs());
+    docs.push(super::fog_volume_docs::fog_volume_doc());
     docs
 }
 
@@ -240,7 +245,7 @@ fn builtin_docs() -> Vec<ComponentDoc> {
     let mut docs = vec![
         ComponentDoc {
             name: "Camera3D",
-            description: "Perspective or orthographic camera, right-handed Y-up and negative-Z forward. Active camera selection uses stable entity ID order. `upscaler` requests DLSS Super Resolution or the native temporal resolve and `frame_generation` DLSS Frame Generation; unsupported requests render natively with a reported reason. Optional `depth_of_field`, `motion_blur` and `spatial_aa` enable bounded native post effects unless `render_features` explicitly disables them. Optional `screen_space_reflections` enables bounded screen-space reflections of built-in lit materials (docs/rendering-ssr.md). Optional `atmosphere` adds a physically based sky, planet, sun disk and aerial perspective driven by the first directional light (docs/rendering-atmosphere.md). Optional `fog` adds height fog with wind-advected noise on opaque geometry and sky pixels (docs/rendering-fog.md). Optional `clouds` adds a ray-marched volumetric cloud layer with self-shadowing and wind over sky and geometry (docs/rendering-clouds.md). Optional `decals` lists up to 64 world-space projected decals (docs/rendering-decals.md).",
+            description: "Perspective or orthographic camera, right-handed Y-up and negative-Z forward. Active camera selection uses stable entity ID order. `upscaler` requests DLSS Super Resolution or the native temporal resolve and `frame_generation` DLSS Frame Generation; unsupported requests render natively with a reported reason. Optional `depth_of_field`, `motion_blur` and `spatial_aa` enable bounded native post effects unless `render_features` explicitly disables them. Optional `screen_space_reflections` enables bounded screen-space reflections of built-in lit materials (docs/rendering-ssr.md). Optional `atmosphere` adds a physically based sky, planet, sun disk and aerial perspective driven by the first directional light (docs/rendering-atmosphere.md). Optional `fog` adds height fog with wind-advected noise (docs/rendering-fog.md). Optional `clouds` adds a ray-marched volumetric cloud layer with self-shadowing and wind over sky and geometry (docs/rendering-clouds.md). Optional `decals` lists up to 64 world-space projected decals (docs/rendering-decals.md).",
             requires: &["Transform"],
             schema: closed(
                 json!({"version":version(),"active":{"type":"boolean","default":true},"lighting":lighting_schema(),"upscaler":upscaler_schema(),"frame_generation":frame_generation_schema(),"depth_of_field":depth_of_field_schema(),"motion_blur":motion_blur_schema(),"spatial_aa":spatial_aa_schema(),"screen_space_reflections":screen_space_reflections_schema(),"atmosphere":atmosphere_schema(),"fog":fog_schema(),"clouds":clouds_schema(),"decals":decals_schema(),"render_features":{"type":"object","maxProperties":64,"propertyNames":{"pattern":"^[a-z0-9._-]{1,64}$"},"additionalProperties":{"type":"boolean"},"default":{},
@@ -437,7 +442,7 @@ fn more_builtin_docs() -> Vec<ComponentDoc> {
 pub const SCENE_RULES: [&str; 7] = [
     "Entity `id` is the stable authored identifier: unique within the scene, 1-256 characters, no control characters. It cannot be changed after creation.",
     "A scene may contain at most one Camera2D.",
-    "SpriteRenderer, Collider2D, Camera3D, PointLight, SpotLight and AreaLight require a Transform on the same entity.",
+    "SpriteRenderer, Collider2D, Camera3D, PointLight, SpotLight, AreaLight and FogVolume require a Transform on the same entity.",
     "Camera2D.follow must name an entity that has a Transform.",
     "Asset references (Script.asset, MeshRenderer.mesh/texture, MeshLods.meshes, SpriteRenderer.texture, MeshMaterial.shader/texture/normal_texture/metallic_roughness_texture, Camera3D.lighting.indirect, ParticleEmitter.texture) must be catalog asset IDs of the right kind; MeshMaterial.shader also accepts a graph asset with document kind material, and SpriteRenderer.texture and MeshMaterial.texture also accept stream:<name>.",
     "A scene may contain at most one `engine.AcousticEnvironment`; `engine.AudioEmitter` selects exactly one nonempty `clip` (`audio` asset) or `graph` (`graph` asset of kind `audio`) at runtime. File clips use bounded resident decoding by default or incremental decoding with `streamed: true`; graphs use bounded procedural streaming with atomic initial `parameters`. Nonresident sources reject `looped: true`; empty default emitter references remain structurally valid for authoring. `engine.AcousticGeometry.mesh` and `engine.AcousticVolume.mesh` must reference `mesh` assets, and `engine.AcousticEnvironment.geometry.asset` an `acoustics` asset.",

@@ -365,10 +365,14 @@ fn prepare_lighting(
         run.gpu,
         run.layouts,
         run.lighting,
-        crate::atmosphere::SURFACE_INPUTS
-            .iter()
-            .any(|(_, input)| resolved.is_enabled(input)),
+        crate::lighting::SkyInputs {
+            atmosphere: crate::atmosphere::SURFACE_INPUTS
+                .iter()
+                .any(|(_, input)| resolved.is_enabled(input)),
+            cloud_shadows: resolved.is_enabled(crate::clouds::CLOUD_SHADOWS_FEATURE),
+        },
     );
+    state.lighting.begin_fog(run.gpu, run.layouts, run.lighting);
     state
         .lighting
         .prepare(

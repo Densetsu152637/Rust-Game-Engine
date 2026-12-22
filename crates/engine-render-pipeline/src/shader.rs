@@ -8,7 +8,9 @@
 //! math), `engine::lighting` (direct lighting of the light list),
 //! `engine::mesh` (engine vertex input, group 3 instance data),
 //! `engine::material` (material bindings, groups 1 and 2, plus lighting) and
-//! `engine::fullscreen`, `engine::tonemap` and `engine::hdr`.
+//! `engine::fullscreen`, `engine::tonemap` and `engine::hdr`. `engine::fog` holds the
+//! fog of the view for blended surfaces and reflected rays (imported by the mesh
+//! `engine::material`), over the phase function and pixel rays of `engine::scatter`.
 //! `engine::light_contribution` (imported by every implementation of the light
 //! list) and `engine::sprite_common` (imported by the two sprite
 //! `engine::material` implementations) hold the code those share. Features
@@ -113,6 +115,8 @@ impl ShaderComposer {
         modules.insert("engine::mesh".to_owned(), MESH_WGSL.to_owned());
         modules.insert("engine::brdf".to_owned(), BRDF_WGSL.to_owned());
         modules.insert("engine::lighting".to_owned(), LIGHTING_WGSL.to_owned());
+        modules.insert("engine::scatter".to_owned(), SCATTER_WGSL.to_owned());
+        modules.insert("engine::fog".to_owned(), crate::fog::module_source());
         modules.insert("engine::fullscreen".to_owned(), FULLSCREEN_WGSL.to_owned());
         modules.insert("engine::tonemap".to_owned(), TONEMAP_WGSL.to_owned());
         // PQ / scRGB encoding, Rec.709 to Rec.2020 and the roll-off to the display
@@ -280,6 +284,9 @@ pub fn material_bindings(target: MaterialTarget) -> &'static [(u32, u32)] {
             (0, 11),
             (0, 12),
             (0, 13),
+            (0, 14),
+            (0, 16),
+            (0, 17),
             (1, 0),
             (1, 1),
             (1, 2),

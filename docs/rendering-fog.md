@@ -1,4 +1,4 @@
-# Fog: height fog with wind-advected noise and shadowed light
+# Fog: height fog with wind-advected noise, volumes and shadowed light
 
 Status: implemented, merged to main and passed the stage 10 gate (c0ab566); GPU readback
 tests written and run on Windows / RTX 5080 (Vulkan). Second of the stage 9
@@ -11,27 +11,32 @@ composited before the fog, so the fog also covers them.
 
 The [froxel grid](#froxel-grid) and the noise octaves (node `fx-fog-froxel`) are
 implemented; their GPU tests are written but not yet run (the release train runs
-them on the RTX 5080).
+them on the RTX 5080). The same holds for [fog volumes](#fog-volumes) and
+[fog on blended surfaces, water and reflections](#other-surfaces) (node
+`fx-fog-volumes-transparency`).
 
 ## What exists
 
 One built-in feature in `engine-render-pipeline` (`fog` module, shaders
-`wgsl/fog.wgsl` and `wgsl/fog_froxel.wgsl` over the common `wgsl/fog_medium.wgsl`,
-shared helpers `wgsl/scatter.wgsl`), disabled by default:
+`wgsl/fog.wgsl` and `wgsl/fog_froxel.wgsl`), disabled by default. The medium is the
+WGSL module `engine::fog` (`wgsl/fog_medium.wgsl`, `wgsl/fog_volumes.wgsl` and
+`wgsl/fog_surface.wgsl`, over `engine::scatter`, `wgsl/scatter.wgsl`), which other
+passes import too:
 
 | Feature | Stage | Does |
 | --- | --- | --- |
 | `engine.fog` | `OpaqueEffects` | Replaces the scene colour by `colour * T + source * (1 - T)` along each pixel's view ray, for opaque geometry (to its depth) and for sky pixels (to `sky_distance`). With `FogSettings::froxels`, a compute pass first fills the view's [froxel grid](#froxel-grid). |
 
 The host feeds it through a cloneable `FogControls` handle: per view,
-`FogFrame { settings, camera_position, time }`. A view without an entry draws
+`FogFrame { settings, camera_position, time }` and up to 32 `FogVolume`s (`set`,
+`set_with_volumes`, or `set_submerged` for a camera under water). A view without an entry draws
 nothing even when the feature is enabled, and a view with the feature disabled
 ignores its entry, so **absent settings give byte-identical output to a pipeline
 that never registered the feature** (checked by a readback test, as is
 re-enabling restoring the fogged image exactly). `register_features(&mut
 registry, &controls)` registers it; the desktop host puts it in the same
 registry as the atmosphere (so the ordering below applies) and fills the handle
-from `Camera3D.fog`.
+from `Camera3D.fog` and the `FogVolume` components.
 
 ## Model
 
@@ -182,6 +187,100 @@ Scenes without fog run neither pass. The froxel settings and `noise_octaves` are
 settings of the pipeline crate only: `Camera3D.fog` has no fields for them yet, and
 the desktop host uses one octave. The cost of the grid has not been measured.
 
+## Fog volumes
+
+A volume is a box or an ellipsoid of extra fog. Its extinction adds to that of the
+air:
+
+```
+sigma_t(p) = sigma_air(p) + sum over volumes of density * (1 - softness + softness * f(p))
+f(p) = (1 - x^2)(1 - y^2)(1 - z^2)   box,       with (x, y, z) in the unit space of the shape
+f(p) = 1 - x^2 - y^2 - z^2           ellipsoid
+```
+
+- **Exact depth.** Along a ray the profile is a polynomial of degree six at most, which
+  a four-point Gauss-Legendre rule integrates exactly between the entry and the exit.
+  Volumes are neither marched nor dithered, whatever their size or distance.
+- **Colour.** `albedo` in the formula of [Model](#model) becomes the mean albedo of the
+  media along the ray, weighted by the opacity each adds to what is in front of it. The
+  ray is cut at the borders of the volumes; within one piece the media count as evenly
+  mixed (and the air as free of noise). So a dense volume hides the colour of one behind
+  it, in any list order.
+- **Light.** Volumes are lit like the air: the same phase, sun and ambient multipliers,
+  and with a [froxel grid](#froxel-grid) the same shadowed sun and local lights. The
+  grid stores one mean light per ray, so a ray through two volumes gives both the mean of
+  their light.
+- **Sky.** `sky_distance` limits the air only. In front of a sky pixel every volume
+  within 1000 km counts.
+- **Without air fog.** A zero `density` in the settings leaves the volumes as the only
+  fog.
+- **Cost.** There is no tiling: every ray tests every volume of the view, hit or not.
+  The colour of the media needs that once per piece the ray is cut into, up to two pieces
+  more per volume crossed. So the cost of a ray grows with the volumes in the view times
+  the volumes it crosses, quadratically when they all overlap. Each fogged pixel, blended
+  fragment and reflection hit evaluates one such ray, and a water fragment can evaluate
+  more than one. The froxel grid tests every volume once per slice of a column. The cost
+  has not been measured.
+
+The CPU reference is `fog::fogged_with_volumes` (`fog/volume.rs`).
+
+### Fog volumes in a project
+
+The `FogVolume` component sits on an entity with a `Transform`:
+
+| Field | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| `version` | 1 | 1 | schema version |
+| `enabled` | true | | a disabled volume is not extracted |
+| `shape` | `{"type":"box","size":[10,10,10]}` | sizes and radius 0.01..=1e5 m | `box` with full extents `size`, or `sphere` with `radius`; the entity's rotation and scale apply, so a sphere can become an ellipsoid |
+| `density` | 0.1 | 0..=10 /m | extinction at the centre |
+| `albedo` | `[0.8, 0.85, 0.9]` | 0..=1 per channel | fog colour under white light |
+| `softness` | 0.5 | 0..=1 | 0: uniform with a hard edge; 1: falls to zero at the surface |
+
+`Runtime::extract_scene_frame` puts the enabled ones into
+`SceneRenderFrame::fog_volumes` in entity ID order. The desktop host turns `engine.fog`
+on for a frame with volumes; `render_features["engine.fog"] = false` wins.
+`Runtime::render_pipeline_status`, and so a headless run, reports the same. A camera
+without `Camera3D.fog` then gets clear air with the default lighting of `Fog3D`.
+
+Input is checked before any GPU work: `fog_volume.invalid` (a value out of range or
+not finite, also when the project loads), `scene.component.invalid` (no `Transform`),
+`render.fog_volume.transform` (a missing world transform, or one that cannot be
+inverted) and `render.fog_volume.limit` (more than 32 enabled volumes in the frame).
+`FogControls` checks the native form again and rejects it with `Error::Invalid`.
+
+## Other surfaces
+
+`engine.fog` is a full-screen pass over opaque geometry and the sky. It also publishes
+its medium at bindings 16 and 17 of the view group (`engine::fog`), where the passes
+below read it. In a view without fog the medium is zero and every colour stays as it is.
+
+- **Blended meshes** (`engine.transparent`, built-in material and material graphs) apply
+  the fog between the camera and the fragment before their alpha
+  (`engine_surface_fog(color, world, input.position.xy)`, after aerial perspective). The
+  function evaluates the same integral as the pass and reads the same froxel grid, so a
+  pane at the distance of a wall is fogged like the wall. A blended mesh with a custom
+  shader must call it itself.
+- **Water surface** (`world.water`): the finished colour, with reflection, highlight and
+  foam, is fogged by the distance to the surface. The refracted scene behind it comes
+  from a copy that `engine.fog` has already fogged down to the lake bed, as if there were
+  no water. The shader takes that fog off first, so the ground is absorbed by the water
+  and fogged by the air above it only. The removal is capped where the fog between the
+  surface and the ground lets less than an eighth of the light through: the 11-bit
+  colour no longer holds the scene there, and the ground looks too dark instead of noisy.
+- **Under water** the water's own fog (`world.water.underwater`) fills the space in front
+  of the camera and the air fog stays off there. What is seen through the surface from
+  below is fogged by the air between the surface and the object, before the water
+  absorbs it.
+- **Screen-space reflections** (`engine.ssr`) fog the hit colour along the reflected ray,
+  from the reflecting surface to the hit. `engine.fog` then adds the fog between the
+  camera and the surface, so a reflection is fogged by its whole path. The froxel grid
+  covers view rays only: the reflected part, and the air seen from under water, get an
+  unshadowed sun, the ambient and no local lights.
+
+These change the image of an existing project that combines `Camera3D.fog` with blended
+meshes, water or screen-space reflections. Projects without fog render as before.
+
 ## Placement decisions
 
 - **`OpaqueEffects`, after `engine.ssr` and `engine.atmosphere.aerial`.** The
@@ -203,11 +302,11 @@ the desktop host uses one octave. The cost of the grid has not been measured.
   `engine.atmosphere.aerial` and `engine.fog` ([rendering-clouds.md](rendering-clouds.md)),
   so the fog is applied over the cloud-composited colour; the fog distance of a
   sky pixel stays `sky_distance` and is not extended to the cloud distance.
-- **SSR reflections are fogged as part of the reflecting surface.** SSR runs
-  earlier, so the reflected radiance is already in the scene colour of the
-  reflecting pixel and is attenuated by that pixel's view distance. The reflected
-  ray's own, longer path is not integrated (same documented limit as aerial
-  perspective). Decals are applied before SSR and are fogged with the surface.
+- **SSR reflections are fogged in two parts.** SSR runs earlier and fogs the
+  reflected ray itself ([Other surfaces](#other-surfaces)); the result is in the scene
+  colour of the reflecting pixel, which this pass fogs by that pixel's view distance.
+  Aerial perspective still knows only the second part. Decals are applied before SSR and
+  are fogged with the surface.
 - **Sky pixels (depth at the far plane)** are fogged over `sky_distance` metres
   along their view ray, `0` leaving them untouched. The default 10 km gives a
   horizon haze that matches fogged distant terrain (otherwise terrain fogged to
@@ -221,14 +320,13 @@ the desktop host uses one octave. The cost of the grid has not been measured.
   (`Transparent` stage) fogs *every* pixel by its distance with the water's own
   colour/density when the camera is below a water surface, and runs after
   `OpaqueEffects`. If the air fog also ran, the whole view would be fogged by
-  both media. The desktop adapter therefore **does not set the fog for a view
-  whose camera is under a water surface**, using exactly the test the underwater
-  pass uses (`engine_world_render::water::camera_underwater` over `WaterRenderSet`),
-  and only while `world.water.underwater` is enabled in that view (otherwise
-  nothing else would fog the view). Above the surface the air fog applies to
-  opaque geometry, including the lake bed seen through the water (the water
-  pass refracts the already fogged opaque colour). The water *surface* itself is
-  transparent geometry and is not fogged (see limits). Pinned by
+  both media. The desktop adapter therefore **places the fog beyond the water
+  surface for a view whose camera is under one** (`FogControls::set_submerged`), using
+  exactly the test the underwater pass uses
+  (`engine_world_render::water::camera_underwater` over `WaterRenderSet`), and only
+  while `world.water.underwater` is enabled in that view (otherwise nothing else would
+  fog the view). The full-screen pass then does not run, and only the water surface
+  reads the fog. Pinned by
   `renderer::fog::tests::a_submerged_camera_gets_no_air_fog` and the desktop
   readback `a_submerged_camera_is_not_fogged_twice`.
 - **Large worlds.** The host sums the applied origin and the origin-relative
@@ -279,22 +377,23 @@ change `Camera3D.fog.wind` between ticks.
   and no other light scatters.
 - **Shadow maps only.** Lights without shadows light the fog through walls, and the
   screen-space sun visibility of ray-traced shadows does not apply inside the fog.
-  There is no planet shadow, clouds do not shadow the fog, and the fog
+  There is no planet shadow, clouds shadow the sun only inside the froxel grid
+  ([rendering-clouds.md](rendering-clouds.md#shadows-and-light-shafts)), and the fog
   does not attenuate lights for the air or the fog between the light and the sample.
   In a view with an atmosphere the desktop host has already reddened the sun at the
   camera's altitude, see [rendering-atmosphere.md](rendering-atmosphere.md).
 - The ambient term is the flat view ambient, not the IBL.
 - In an orthographic view the density uses the camera's height for every pixel.
-- **Opaque and sky pixels only.** Transparent geometry (glass, particles, the
-  water surface, the second SSR hop) is drawn after `OpaqueEffects` and is not
-  fogged, as with aerial perspective; a distant window next to fogged terrain
-  looks clear.
-- **Reflections** (SSR) are fogged by the reflecting surface's distance, not by
-  the reflected ray's longer path.
+- **Not every blended pass.** GPU particles, fluids, world-space UI panels and blended
+  meshes whose custom shader does not call `engine_surface_fog` are drawn without fog.
+- **Ray-traced reflections** (`engine.rt.reflections`) carry no hit distance, so they are
+  fogged by the reflecting surface's distance only. So are the image-based and sky
+  specular of surfaces and the ambient reflection of water.
+- **Volumes** have no noise, no wind, no emission and no phase function of their own, and
+  cast no shadow. One ray has one mean light, see [Fog volumes](#fog-volumes).
 - Noise is value noise on a periodic lattice (1024 cells): it repeats every `1024 * noise_scale` metres. No
-  per-pixel dithering of the step offset (banding for coarse steps). Fog density is
-  not shared with other systems (no volumes, no per-object density, no fog
-  volumes); there is one fog per camera.
+  per-pixel dithering of the step offset (banding for coarse steps). There is one air fog
+  per camera; every camera sees the same volumes.
 - Unbounded exponential density below `base_height`: a camera far below the base
   sees (correctly) near-opaque fog.
 - The fog is a camera effect, so editor viewports and split screens can differ.
@@ -305,7 +404,7 @@ change `Camera3D.fog.wind` between ticks.
 
 - `scatter.wgsl` (Cornette-Shanks phase, pixel ray, view distance, sun lookup) is
   shared by the atmosphere and the fog, and is what a cloud pass should import.
-- `fog::value_noise` / `fog_medium.wgsl::fog_noise`, the wrapped `noise_origin` and the
+- `fog::value_noise` / `fog_medium.wgsl::engine_fog_noise`, the wrapped `noise_origin` and the
   scene-clock plumbing (`SceneRenderFrame::scene_time`) are the wind-advected
   density source clouds need; only the height-layer shape and a march with
   self-shadowing differ.
@@ -320,7 +419,12 @@ render_fog`, `-p engine-desktop --lib renderer::fog`):
 - settings ranges and non-finite rejection, frames/controls independence and
   rejected-set safety, absolute position summed in `f64` and rebasing invariance,
   uniform layout, froxel settings, slices and dispatch size, feature stage/order/defaults (after SSR and aerial perspective,
-  before transparents), composition and naga validation of both shaders;
+  before transparents), composition and naga validation of both shaders and of a blended
+  surface that imports `engine::fog`;
+- volumes: ranges, transforms and the 32-volume limit, depth against a 200 000-step
+  numeric integral (box, ellipsoid, soft and hard edges), mean albedo of ordered and
+  overlapping volumes, the reference without volumes equal to the old one, submerged
+  controls and the uniform layout;
 - model: closed form against a 200 000-step numeric integral (up, down, level,
   below the base, uniform), continuity across the series switch, finite and
   non-negative in extreme geometry, noise determinism / range / mean / periodicity /
@@ -329,8 +433,10 @@ render_fog`, `-p engine-desktop --lib renderer::fog`):
   anisotropy;
 - project: authored JSON to runtime to snapshot round trip, feature enabling and
   precedence, scene clock follows ticks, closed schema whose defaults equal the
-  struct's, every range rejected; desktop adapter: position and clock mapping,
-  disabled feature, invalid settings, submerged camera.
+  struct's, every range rejected; `FogVolume` loading, ID order, scaling, limit, error
+  codes and schema, the reported pipeline status, and a scene without one unchanged; desktop adapter: position and
+  clock mapping, disabled feature, invalid settings, volumes with and without a camera
+  fog, submerged camera.
 
 GPU (RTX 5080, ignored tests): `cargo test -p engine-render-pipeline --test
 gpu_fog -- --include-ignored --test-threads=1`:
@@ -357,8 +463,22 @@ gpu_fog -- --include-ignored --test-threads=1`:
 | `the_grid_keeps_no_state_between_frames_sizes_and_views` | the same frame gives the same bits after turning, resizing, another grid size, another view and `forget_view` |
 | `fog_is_opaque_in_every_direction_far_below_the_base` | a camera 10 km below the base sees `T = 0` upward and downward, with and without noise |
 | `extreme_fog_and_lights_stay_finite` | dense, thin and vanishing fog with lights at the camera gives finite, non-negative pixels |
+| `fog_volumes_match_the_reference_in_clear_air_and_in_fog` | box and ellipsoid, hard and soft, in clear air, in fog and with a grid: walls behind, inside and in front of the volume and the sky match the reference (2 %) |
+| `overlapping_and_ordered_volumes_match_the_reference` | three volumes listed back to front match the reference and the front one hides the others; the same volumes in an orthographic view |
+| `volumes_take_the_shadowed_light_of_the_grid` | a volume in a blocker's shadow keeps less than 5 % of its sunlight |
+| `a_transparent_mesh_is_fogged_by_its_own_distance` | panes in front of, inside and behind a volume match `alpha * fog(pane) + (1 - alpha) * fog(wall)` (2 %); without fog the image equals a pipeline without the feature |
+| `a_transparent_mesh_sees_the_light_shafts_in_front_of_it` | a black pane shows the shaft an opaque wall at its distance shows (1 %) |
+| `reflections_are_fogged_along_the_whole_view_path` | a mirrored wall matches the fog of both legs (4 %), with air, with a volume only the reflected ray crosses, and with both |
 
 `cargo test -p engine-desktop --test gpu_fog -- --include-ignored --test-threads=1`:
 authored fog end to end (reference match, sky, rebasing, disable/enable
 bit-exactness, resize), the scene clock driving the wind through real runtime
-ticks, and the submerged camera getting no air fog.
+ticks, and the submerged camera getting no air fog. A `FogVolume`
+without `Camera3D.fog` matches the reference and can be turned off by the camera
+(`an_authored_fog_volume_renders_without_a_camera_fog`).
+
+`cargo test -p engine-world-render --test gpu_water -- --include-ignored
+--test-threads=1`: `the_water_surface_is_fogged_by_the_air_in_front_of_it` (the finished
+surface is fogged once, by the distance to it) and
+`underwater_the_air_beyond_the_surface_is_fogged` (a ceiling above the water is fogged by
+the path beyond the surface, a wall in the water is not).

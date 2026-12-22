@@ -90,14 +90,14 @@ impl Baker {
             device,
             "engine.atmosphere transmittance",
             wgpu::ShaderStages::FRAGMENT,
-            &[gpu::uniform_binding()],
+            &[gpu::uniform_binding::<AtmosphereUniform>()],
         );
         let multi_scattering_layout = gpu::create_layout(
             device,
             "engine.atmosphere multiple scattering",
             wgpu::ShaderStages::FRAGMENT,
             &[
-                gpu::uniform_binding(),
+                gpu::uniform_binding::<AtmosphereUniform>(),
                 gpu::texture_binding(true),
                 gpu::sampler_binding(),
             ],

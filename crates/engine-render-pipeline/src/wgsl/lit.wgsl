@@ -55,9 +55,10 @@ struct Output {
     let ambient = engine_material_indirect_lighting(surface, v, input.position.xy);
     let shaded = direct + ambient;
     var result = select(shaded, color.rgb, material.options.x > 0.5);
-    // Blended meshes are drawn after the full-screen aerial perspective.
+    // Blended meshes are drawn after the full-screen aerial perspective and fog.
     if maps.w > 0.5 {
         result = engine_aerial_perspective(result, input.world, input.position.xy);
+        result = engine_surface_fog(result, input.world, input.position.xy);
     }
     return vec4<f32>(result, color.a);
 }

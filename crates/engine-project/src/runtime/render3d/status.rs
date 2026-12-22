@@ -28,6 +28,9 @@ impl Runtime {
     /// Before any 3D frame (for example headless runs) the effective
     /// overrides are reported with state `not_rendered` and whatever feature
     /// list the host published; `None` without an active 3D camera.
+    ///
+    /// An enabled `FogVolume` turns `engine.fog` on unless the camera's
+    /// `render_features` name it, as the renderer does for a frame with volumes.
     pub fn render_pipeline_status(&self) -> Option<RenderPipelineStatus> {
         let world = self.app.world();
         let (_, camera) = active_camera3d(world)?;
@@ -36,6 +39,9 @@ impl Runtime {
             .map(|control| control.status.clone())
             .unwrap_or_default();
         status.overrides = camera.effective_render_features();
+        if fog_volumes::any_enabled(world) {
+            status.overrides.entry(FOG_FEATURE.into()).or_insert(true);
+        }
         Some(status)
     }
     /// The renderer-reported ray-traced lighting of the active camera view.

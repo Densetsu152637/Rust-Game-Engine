@@ -108,6 +108,11 @@ pub(super) fn run_stage(
                 feature
                     .encode(&mut context)
                     .with_context(|| format!("render feature {name}"))?;
+                if let Some(fog) = io.fog.take() {
+                    run.state
+                        .lighting
+                        .publish_fog(run.gpu, run.layouts, run.lighting, fog);
+                }
             }
         }
     }
@@ -272,6 +277,7 @@ fn run_ssr(
         encoder,
         SsrJob {
             view: run.view,
+            view_group: run.state.lighting.bind_group(),
             settings: &settings,
             source: &source,
             depth: &targets.depth.view,

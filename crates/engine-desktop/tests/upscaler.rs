@@ -163,6 +163,7 @@ fn scene(upscaler: UpscalerSettings) -> SceneRenderFrame {
             )
             .unwrap(),
         ],
+        fog_volumes: vec![],
         streams: vec![],
     }
 }

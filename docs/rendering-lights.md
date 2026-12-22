@@ -217,7 +217,8 @@ let lit = engine_direct_lighting(surface, input.world, v, input.position.xy, rec
 with the fragment's world position, view direction and `@builtin(position)`;
 the built-in `lit.wgsl` is the reference. Lower-level functions for custom
 shading models: `engine_light_incident(light, world, n, v)` (direction and
-irradiance without shadows), `engine_light_visibility(light, world, n)`,
+irradiance without shadows), `engine_light_visibility(light, world, n)` (shadow maps and
+[cloud shadows](rendering-clouds.md#shadows-and-light-shafts)),
 `engine_light_contribution(...)`, `engine_light_contribution_screen(...)` (with a
 screen-space visibility), `engine_indirect_lighting(surface, v, frag)` (the ambient /
 indirect term with the screen-lighting inputs), `engine_brdf(surface, v, l)`,

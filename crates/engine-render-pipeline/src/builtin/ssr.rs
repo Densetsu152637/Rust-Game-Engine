@@ -1,6 +1,6 @@
 //! `engine.ssr`: the screen-space reflection pass over the opaque scene colour.
 
-use super::passes::{fullscreen_pipeline, module, texture_entry};
+use super::passes::{grouped_fullscreen_pipeline, module, texture_entry};
 use crate::error::Result;
 use crate::scoped;
 use crate::shader::SSR_WGSL;
@@ -58,6 +58,8 @@ impl SsrUniform {
 pub(crate) struct SsrJob<'a> {
     /// The view.
     pub view: &'a ViewData,
+    /// Its `engine::view` group: the fog of the reflected ray and its lights.
+    pub view_group: &'a wgpu::BindGroup,
     /// Its reflection settings.
     pub settings: &'a SsrSettings,
     /// The opaque scene colour.
@@ -79,7 +81,8 @@ pub(crate) struct SsrPass {
 }
 
 impl SsrPass {
-    pub fn new(device: &wgpu::Device) -> Result<Self> {
+    /// The pass over the `engine::view` layout `view`.
+    pub fn new(device: &wgpu::Device, view: &wgpu::BindGroupLayout) -> Result<Self> {
         let float = wgpu::TextureSampleType::Float { filterable: false };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("engine ssr"),
@@ -105,10 +108,10 @@ impl SsrPass {
         });
         let pipeline = scoped(device, || {
             let module = module(device, "engine ssr", SSR_WGSL)?;
-            Ok(fullscreen_pipeline(
+            Ok(grouped_fullscreen_pipeline(
                 device,
                 "engine ssr",
-                &layout,
+                &[Some(view), Some(&layout)],
                 &module,
                 HDR_FORMAT,
             ))
@@ -138,6 +141,7 @@ impl SsrPass {
     ) {
         let SsrJob {
             view,
+            view_group,
             settings,
             source,
             depth,
@@ -193,7 +197,8 @@ impl SsrPass {
             ..Default::default()
         });
         pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &bind, &[]);
+        pass.set_bind_group(0, view_group, &[]);
+        pass.set_bind_group(1, &bind, &[]);
         pass.draw(0..3, 0..1);
     }
 }

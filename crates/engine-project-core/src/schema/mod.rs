@@ -14,6 +14,7 @@ use std::{
 mod components;
 mod docs;
 mod files;
+mod fog_volume_docs;
 mod light_docs;
 mod model;
 mod particle_docs;

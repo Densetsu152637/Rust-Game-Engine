@@ -81,12 +81,13 @@
 - [Atmosphere](rendering-atmosphere.md): physically based sky with multiple scattering,
   planet, sun disks, aerial perspective, sky light and reddened sunlight (`Camera3D.atmosphere`),
   model, lookup tables, placement and limits.
-- [Fog](rendering-fog.md): height fog with wind-advected 3D noise on opaque geometry and sky
-  (`Camera3D.fog`), analytic optical depth, in-scatter of the lights and the ambient, placement after
+- [Fog](rendering-fog.md): height fog with wind-advected 3D noise (`Camera3D.fog`) and
+  `FogVolume` boxes and spheres on geometry, sky, blended meshes, water and reflections, analytic optical depth, in-scatter of the lights and the ambient, placement after
   aerial perspective, sky and underwater behaviour, scene-clock wind and limits.
 - [Clouds](rendering-clouds.md): ray-marched volumetric cloud layer over sky and geometry
   (`Camera3D.clouds`), coverage-remapped fractal noise, light-march self-shadowing, dual-lobe
-  phase with multiple scattering, scene-clock wind, placement between aerial perspective and fog.
+  phase with multiple scattering, scene-clock wind, placement between aerial perspective and fog,
+  planet curvature, sunlight through the atmosphere, shadows on the ground and light shafts in the fog.
 - [GPU particles](rendering-particles.md): `engine.particles` fixed-capacity GPU
   emitters simulated once per scene tick (tick contract, seeded CPU reference,
   bounded overflow), depth-tested billboards in the `Transparent` stage, limits and
