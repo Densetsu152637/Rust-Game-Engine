@@ -12,7 +12,7 @@
 
 | # | Intent | Action | Expected visible result |
 | --- | --- | --- | --- |
-| 1 | See the state | Click **Lightmaps** in the toolbar | A window "Lightmaps" shows "Checking", then "Not baked"; **Bake** and **Check again** are enabled, **Remove bake...** is disabled |
+| 1 | See the state | Click **Lightmaps** in the toolbar | A window "Lightmaps" shows "Checking" (in a small scene too short to see), then "Not baked"; **Bake** and **Check again** are enabled, **Remove bake...** is disabled |
 | 2 | Take a quick look first | Choose **Draft** | The state is checked again and stays "Not baked" |
 | 3 | Bake | Click **Bake** | "Baking: ..." names the step, a bar shows the percentage, and the toolbar repeats both; the window keeps drawing, and orbiting the view and selecting still work |
 | 4 | See the result | Wait | "Reading the project again" for a moment, then "Up to date" and "The lightmaps were baked."; if the scene file changed, also that the undo history was cleared; the same objects are selected; the 3D view shows the baked light |
@@ -26,13 +26,14 @@
 
 After step 4 the scene on disk and in the editor have the same lightmap bindings, and saving in step 5
 keeps them: `engine project lightmaps <manifest> --check --preset draft` never reports `incomplete`.
-At no time does the window stop drawing because of the bake itself.
+At no time does the window stop drawing because of the bake itself. The first 3D view with lightmaps after an
+update of the tool or the graphics driver can stop it for some seconds while the driver compiles shaders.
 
 ## Branches
 
 - **Cancel (step 3):** click **Cancel bake**. "Cancelling" is shown at once and the button is disabled;
-  then the former state returns with "The bake was cancelled. The project is unchanged." A bake that was
-  already writing its files ends normally and says so.
+  within about a second, also while it is "finishing", the former state returns with "The bake was cancelled.
+  The project is unchanged." A bake that was already writing its files ends normally and says so.
 - **Playing:** while the game runs, **Bake**, **Remove bake...** and **Check again** are disabled, and a
   line says to stop the game first.
 - **Unsaved changes:** the same buttons are disabled, and a line says to save the scene first.
@@ -67,6 +68,8 @@ At no time does the window stop drawing because of the bake itself.
 - **Closing the window during a bake:** a question offers **Stop and close** and **Keep baking**. After the
   first, the window stays until the bake has ended, then closes; unsaved graph changes are asked about
   as usual.
+- **The scene file was removed:** **Save** writes nothing, and a red message names the file and says to put it
+  back; then **Save** works again.
 - **Tool built without the lightmap feature:** the toolbar has no **Lightmaps** button.
 
 ## Accessibility
@@ -78,4 +81,5 @@ not been checked.
 ## Variants
 
 Draft and Final; a scene that bakes in a second and one that takes minutes; default window size 1280x800
-and a narrow resize; Windows, Linux (X11 and Wayland) and macOS.
+and a narrow resize, in which the toolbar wraps so that **Lightmaps** stays in reach; Windows, Linux (X11 and
+Wayland) and macOS.

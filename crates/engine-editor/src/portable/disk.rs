@@ -44,38 +44,41 @@ impl PortableEditor {
                 ),
             ),
         };
-        egui::Window::new(title)
-            .collapsible(false)
-            .resizable(false)
+        // One window for all of them, so that the confirmation appears where the answer was given.
+        self.question_window(title)
+            .id(egui::Id::unique("disk question"))
             .show(ctx, |ui| {
                 ui.label(text);
-                ui.horizontal(|ui| self.disk_answers(ui, question));
+                // Buttons of their own for each question: the keyboard focus must not stay on the
+                // button in the same place, or a second press would confirm.
+                ui.push_id(title, |ui| self.disk_answers(ui, question));
             });
     }
 
     fn disk_answers(&mut self, ui: &mut egui::Ui, question: Question) {
         match question {
             Question::Choose(file) => {
-                if ui.button("Use the version on disk...").clicked() {
-                    self.disk_question = Some(Question::ReadAgain);
-                }
-                if ui.button("Keep my version...").clicked() {
-                    self.disk_question = Some(Question::Overwrite(file));
-                }
-            }
-            Question::ReadAgain => {
-                if ui.button("Drop my changes").clicked() {
-                    self.go_on(|controller| controller.reload(true));
+                let answers = ["Use the version on disk...", "Keep my version...", "Cancel"];
+                match self.answers(ui, &answers) {
+                    Some(0) => self.disk_question = Some(Question::ReadAgain),
+                    Some(1) => self.disk_question = Some(Question::Overwrite(file)),
+                    Some(_) => self.disk_question = None,
+                    None => {}
                 }
             }
-            Question::Overwrite(_) => {
-                if ui.button("Overwrite").clicked() {
-                    self.go_on(EditorController::save_over_changes);
-                }
-            }
+            Question::ReadAgain => match self.answers(ui, &["Drop my changes", "Cancel"]) {
+                Some(0) => self.go_on(|controller| controller.reload(true)),
+                Some(_) => self.disk_question = None,
+                None => {}
+            },
+            Question::Overwrite(_) => match self.answers(ui, &["Overwrite", "Cancel"]) {
+                Some(0) => self.go_on(EditorController::save_over_changes),
+                Some(_) => self.disk_question = None,
+                None => {}
+            },
         }
-        if ui.button("Cancel").clicked() {
-            self.disk_question = None;
+        if self.disk_question.is_none() {
+            self.asked_from = None;
         }
     }
 

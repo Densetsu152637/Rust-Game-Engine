@@ -62,6 +62,9 @@ use crate::texels::Texel;
 
 /// Passes of the filter; the taps of pass `n`, counted from 0, are `2^n` texels apart.
 const PASSES: u32 = 3;
+/// Parts of the variances of a pass between which the filter can stop. All of them together take about
+/// as long as this many pairs of taps.
+const VARIANCE_PARTS: usize = 12;
 /// The B3 spline along one axis, from the middle outwards.
 const KERNEL: [f64; 3] = [3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0];
 /// Least cosine between the normals of texels that are mixed: 18 degrees.
@@ -107,6 +110,19 @@ pub struct TracedRegion {
 /// length, a texel lies outside the region or an edge of the region is above 2048 texels.
 #[doc(hidden)]
 pub fn denoise(region: &mut TracedRegion) -> Result<()> {
+    denoise_in_steps(region, || Ok(()))
+}
+
+/// How often [`denoise_in_steps`] calls `step`: for each pass, after each part of the variances and
+/// after each of the 12 pairs of opposite taps.
+pub(crate) const STEPS: u64 = PASSES as u64 * (VARIANCE_PARTS as u64 + 12);
+
+/// Like [`denoise`], and calls `step` after each of [`STEPS`] parts of the work, which take about the
+/// same time. An error of `step` ends the filter; the light of `region` is then of no use.
+pub(crate) fn denoise_in_steps(
+    region: &mut TracedRegion,
+    mut step: impl FnMut() -> Result<()>,
+) -> Result<()> {
     let count = region.texels.len();
     let [one, other] = &region.halves;
     if [one.len(), other.len(), region.valid.len()] != [count; 3] {
@@ -118,7 +134,7 @@ pub fn denoise(region: &mut TracedRegion) -> Result<()> {
         LightmapError::Internal("the texels of a region do not lie in it"),
     )?;
     for pass in 0..PASSES {
-        smooth(&surface, &mut region.halves, 1 << pass);
+        smooth(&surface, &mut region.halves, 1 << pass, &mut step)?;
     }
     Ok(())
 }
@@ -273,8 +289,13 @@ impl<'a> Surface<'a> {
 }
 
 /// One pass of the filter, with taps `spacing` texels apart.
-fn smooth(surface: &Surface<'_>, halves: &mut [Vec<[f32; 3]>; 2], spacing: i32) {
-    let variances = variances(surface, halves, spacing);
+fn smooth(
+    surface: &Surface<'_>,
+    halves: &mut [Vec<[f32; 3]>; 2],
+    spacing: i32,
+    step: &mut impl FnMut() -> Result<()>,
+) -> Result<()> {
+    let variances = variances(surface, halves, spacing, step)?;
     let mut result = halves.clone();
     // One of each two opposite taps, below or in the same row to the right. The other end of the
     // exchange has the opposite one.
@@ -306,9 +327,11 @@ fn smooth(surface: &Surface<'_>, halves: &mut [Vec<[f32; 3]>; 2], spacing: i32) 
                     move_towards(&mut result[tap], light[tap], light[index], weight);
                 }
             }
+            step()?;
         }
     }
     *halves = result;
+    Ok(())
 }
 
 /// Adds `weight` of the way from the light `from` to the light `to`. The weights of all taps of a
@@ -334,7 +357,8 @@ fn variances(
     surface: &Surface<'_>,
     [one, other]: &[Vec<[f32; 3]>; 2],
     spacing: i32,
-) -> Vec<[f64; 3]> {
+    step: &mut impl FnMut() -> Result<()>,
+) -> Result<Vec<[f64; 3]>> {
     let variance = |index: usize| {
         let mut sums = [[0.0; 3]; 4];
         let mut counts = [0.0; 4];
@@ -369,7 +393,13 @@ fn variances(
             means.fold(f64::INFINITY, f64::min)
         })
     };
-    (0..surface.texels.len()).map(variance).collect()
+    let count = surface.texels.len();
+    let mut variances = Vec::with_capacity(count);
+    for part in 1..=VARIANCE_PARTS {
+        variances.extend((variances.len()..count * part / VARIANCE_PARTS).map(variance));
+        step()?;
+    }
+    Ok(variances)
 }
 
 /// For each texel, how far its tap is from it: the squared difference over the variance that noise
