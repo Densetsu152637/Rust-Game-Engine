@@ -652,6 +652,15 @@ fn a_created_asset_that_was_moved_is_refused() {
     declare("moved.json");
     project.load();
     refused(&project, "lightmap.record");
+    for error in [
+        project.bake(2.0, options()).unwrap_err(),
+        project.clear(options()).unwrap_err(),
+    ] {
+        // The message says where the asset belongs and where it is.
+        let message = error.to_string();
+        assert!(message.contains(&created), "{message}");
+        assert!(message.contains("moved.json"), "{message}");
+    }
 
     fs::rename(
         project.root().join("moved.json"),
@@ -662,6 +671,29 @@ fn a_created_asset_that_was_moved_is_refused() {
     project.bake(2.0, options()).unwrap();
     project.clear(options()).unwrap();
     assert_eq!(project.files(), TestProject::new(Start::Empty).files());
+}
+
+#[test]
+fn a_created_asset_whose_path_is_spelled_in_another_way_can_be_baked_and_cleared() {
+    let empty = TestProject::new(Start::Empty).files();
+    for path in spellings(&TestProject::baked("indirect.json")) {
+        let project = baked(Start::Empty);
+        project.edit("project.json", |manifest| {
+            manifest["assets"][1]["path"] = json!(path);
+        });
+        project.load();
+        project.clear(options()).unwrap();
+        assert_eq!(project.files(), empty, "{path}");
+
+        project.bake(1.0, options()).unwrap();
+        project.edit("project.json", |manifest| {
+            manifest["assets"][1]["path"] = json!(path);
+        });
+        project.bake(2.0, options()).unwrap();
+        project.load();
+        project.clear(options()).unwrap();
+        assert_eq!(project.files(), empty, "{path}");
+    }
 }
 
 #[test]
@@ -842,7 +874,7 @@ fn a_record_cannot_claim_an_asset_that_the_bake_did_not_create() {
     refused(&project, "lightmap.record");
 
     // The right ID, but the manifest or the descriptor is someone else's.
-    let changes: [&dyn Fn(&TestProject); 4] = [
+    let changes: [&dyn Fn(&TestProject); 3] = [
         &|project| {
             let path = TestProject::baked("indirect.json");
             let sky = TestProject::new(Start::Environment).files();
@@ -860,12 +892,6 @@ fn a_record_cannot_claim_an_asset_that_the_bake_did_not_create() {
             );
             project.edit("project.json", |manifest| {
                 manifest["assets"][1]["path"] = json!("mine.json");
-            });
-        },
-        &|project| {
-            project.edit("project.json", |manifest| {
-                let path = format!("./{}", TestProject::baked("indirect.json"));
-                manifest["assets"][1]["path"] = json!(path);
             });
         },
         &|project| {
