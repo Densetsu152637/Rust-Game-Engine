@@ -134,7 +134,7 @@ fn descriptor(
 /// error.
 pub fn descriptors() -> Vec<ComponentDescriptor> {
     let transform = ["Transform"];
-    vec![
+    let mut all = vec![
         descriptor(
             ENVIRONMENT,
             AcousticEnvironment::default(),
@@ -210,6 +210,15 @@ pub fn descriptors() -> Vec<ComponentDescriptor> {
             &transform,
             &[],
         ),
+    ];
+    all.extend(audio_descriptors());
+    all
+}
+
+/// The emitter and listener descriptors.
+fn audio_descriptors() -> [ComponentDescriptor; 2] {
+    let transform = ["Transform"];
+    [
         descriptor(
             EMITTER,
             AudioEmitter::default(),

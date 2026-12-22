@@ -563,9 +563,8 @@ impl Vehicle3D {
     }
 }
 
-/// Descriptor of `engine.Vehicle3D`.
-#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
-pub(crate) fn descriptors() -> Vec<crate::ComponentDescriptor> {
+/// Schema of `engine.Vehicle3D`.
+fn schema() -> serde_json::Value {
     let vector =
         |n: usize| json!({"type":"array","items":{"type":"number"},"minItems":n,"maxItems":n});
     let number = |min: f64, max: f64, doc: &str| json!({"type":"number","minimum":min,"maximum":max,"description":doc});
@@ -638,7 +637,7 @@ pub(crate) fn descriptors() -> Vec<crate::ComponentDescriptor> {
         "handbrake":action("Pedal action."),
         "shift_up":action("Pressed action requesting one gear up."),
         "shift_down":action("Pressed action requesting one gear down.")}});
-    let schema = json!({"type":"object","additionalProperties":false,"properties":{
+    json!({"type":"object","additionalProperties":false,"properties":{
         "wheels":{"type":"array","minItems":2,"maxItems":MAX_WHEELS,"items":wheel},
         "tyre":tyre,"engine":engine,"gearbox":gearbox,"differential":differential,
         "steering":steering,
@@ -656,11 +655,16 @@ pub(crate) fn descriptors() -> Vec<crate::ComponentDescriptor> {
         "steer":number(-1., 1., "Direct steering, positive turns right."),
         "shift_up":{"type":"integer","minimum":0,"description":"Increment to request one gear up."},
         "shift_down":{"type":"integer","minimum":0,"description":"Increment to request one gear down."}
-    }});
+    }})
+}
+
+/// Descriptor of `engine.Vehicle3D`.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
+pub(crate) fn descriptors() -> Vec<crate::ComponentDescriptor> {
     vec![crate::ComponentDescriptor {
         name: "engine.Vehicle3D".into(),
         version: 1,
-        schema,
+        schema: schema(),
         defaults: serde_json::to_value(Vehicle3D::default()).expect("finite defaults"),
         requires: vec!["Transform".into(), "engine.PhysicsBody3D".into()],
         entity_references: (0..MAX_WHEELS)

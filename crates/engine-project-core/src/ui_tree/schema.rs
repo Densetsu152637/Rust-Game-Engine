@@ -18,7 +18,47 @@ use serde_json::{Value, json};
 /// the exact variant shape, range relationships and hierarchy at the typed
 /// boundary.
 pub fn descriptor() -> ComponentDescriptor {
-    let extent = json!({"type":"number","minimum":0,"maximum":MAX_UI_EXTENT});
+    let node = node_schema();
+    ComponentDescriptor {
+        name: "engine.UiRoot".into(),
+        version: 1,
+        schema: json!({"type":"object","additionalProperties":false,"properties":{
+            "version":{"type":"integer","enum":[1]},
+            "tree":{"type":"object","additionalProperties":false,"properties":{
+                "nodes":{"type":"array","maxItems":MAX_UI_NODES,"items":node}
+            }},
+            "layer":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
+            "visible":{"type":"boolean"},"enabled":{"type":"boolean"},
+            "theme":{"type":"string","minLength":1,"maxLength":64},
+            "reducedMotion":{"type":"boolean"},
+            "bindings":{"type":"array","maxItems":MAX_UI_BINDINGS,"items":style_schema::binding_schema()}
+        }}),
+        defaults: json!({"version":1,"tree":{"nodes":[]},"layer":0,"visible":true,"enabled":true}),
+        requires: vec![],
+        entity_references: vec![],
+        data_only: false,
+    }
+}
+
+fn extent_schema() -> Value {
+    json!({"type":"number","minimum":0,"maximum":MAX_UI_EXTENT})
+}
+
+fn color_schema() -> Value {
+    array(json!({"type":"number","minimum":0,"maximum":1}), 4)
+}
+
+fn short_schema() -> Value {
+    json!({"type":"string","maxLength":128})
+}
+
+fn label_schema() -> Value {
+    json!({"type":"string","maxLength":MAX_UI_LABEL})
+}
+
+/// Schema of a node's `style`.
+fn style_object() -> Value {
+    let extent = extent_schema();
     let signed = json!({"type":"number","minimum":-MAX_UI_EXTENT,"maximum":MAX_UI_EXTENT});
     let length = |units: &[&str]| {
         json!({"type":"object","additionalProperties":false,"required":["unit"],"properties":{
@@ -28,10 +68,8 @@ pub fn descriptor() -> ComponentDescriptor {
     };
     let size = length(&["pixels", "percent", "fill", "auto"]);
     let limit = length(&["pixels", "percent", "auto"]);
-    let color = array(json!({"type":"number","minimum":0,"maximum":1}), 4);
-    let text = json!({"type":"string","maxLength":MAX_UI_TEXT});
-    let short = json!({"type":"string","maxLength":128});
-    let label = json!({"type":"string","maxLength":MAX_UI_LABEL});
+    let color = color_schema();
+    let short = short_schema();
     let edges = json!({"type":"object","additionalProperties":false,"properties":{
         "left":extent,"top":extent,"right":extent,"bottom":extent
     }});
@@ -84,6 +122,16 @@ pub fn descriptor() -> ComponentDescriptor {
             "scale":{"type":"number","minimum":0,"maximum":16}
         }),
     ]);
+    style
+}
+
+/// Schema of a node's `widget`.
+fn widget_object() -> Value {
+    let extent = extent_schema();
+    let color = color_schema();
+    let text = json!({"type":"string","maxLength":MAX_UI_TEXT});
+    let short = short_schema();
+    let label = label_schema();
     let strings = |max: usize| json!({"type":"array","maxItems":max,"items":label});
     let count = |max: u64| json!({"type":"integer","minimum":0,"maximum":max});
     let bar = json!({"type":"number","minimum":0,"maximum":256});
@@ -119,6 +167,14 @@ pub fn descriptor() -> ComponentDescriptor {
         }),
     ]);
     widget["required"] = json!(["kind"]);
+    widget
+}
+
+/// Schema of one node of the tree.
+fn node_schema() -> Value {
+    let label = label_schema();
+    let style = style_object();
+    let widget = widget_object();
     let tooltip = json!({"type":"object","additionalProperties":false,"required":["text"],"properties":{
         "text":{"type":"string","maxLength":1024},"delay":{"type":"number","minimum":0,"maximum":10}
     }});
@@ -146,25 +202,7 @@ pub fn descriptor() -> ComponentDescriptor {
         "classes":{"type":"array","maxItems":16,"items":{"type":"string","minLength":1,"maxLength":64}},
         "tooltip":tooltip,"nav":nav,"accessibility":accessibility
     }});
-    ComponentDescriptor {
-        name: "engine.UiRoot".into(),
-        version: 1,
-        schema: json!({"type":"object","additionalProperties":false,"properties":{
-            "version":{"type":"integer","enum":[1]},
-            "tree":{"type":"object","additionalProperties":false,"properties":{
-                "nodes":{"type":"array","maxItems":MAX_UI_NODES,"items":node}
-            }},
-            "layer":{"type":"integer","minimum":i32::MIN,"maximum":i32::MAX},
-            "visible":{"type":"boolean"},"enabled":{"type":"boolean"},
-            "theme":{"type":"string","minLength":1,"maxLength":64},
-            "reducedMotion":{"type":"boolean"},
-            "bindings":{"type":"array","maxItems":MAX_UI_BINDINGS,"items":style_schema::binding_schema()}
-        }}),
-        defaults: json!({"version":1,"tree":{"nodes":[]},"layer":0,"visible":true,"enabled":true}),
-        requires: vec![],
-        entity_references: vec![],
-        data_only: false,
-    }
+    node
 }
 
 /// Closed object schema whose properties are the union of `parts`.
