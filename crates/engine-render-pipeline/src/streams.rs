@@ -7,8 +7,10 @@
 //!   caller writes into itself (`queue.write_texture`, a copy from a
 //!   hardware decoder, or rendering into it: the texture is renderable).
 //!
-//! Either way materials and sprites sample the same texture object every
-//! frame, so nothing is re-created per frame.
+//! Either way materials sample the same texture object every frame, so nothing
+//! is re-created per frame. Sprites draw through the host's own texture cache,
+//! outside this map: the desktop host writes each new CPU frame into one cached
+//! sprite texture, and copies external stream textures into theirs.
 
 use crate::error::{Result, ensure};
 use crate::resources::GpuTexture;

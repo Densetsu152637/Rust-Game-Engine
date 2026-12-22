@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Texture IDs with this prefix name a [`TextureStreams`] stream instead of a
-/// catalog texture (`MeshMaterial.texture = "stream:intro_video"`).
+/// catalog texture (`MeshMaterial.texture` or `SpriteRenderer.texture` =
+/// `"stream:intro_video"`).
 pub const STREAM_TEXTURE_PREFIX: &str = "stream:";
 /// Most texture streams a runtime keeps.
 pub const MAX_TEXTURE_STREAMS: usize = 64;
