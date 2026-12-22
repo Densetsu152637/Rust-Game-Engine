@@ -28,13 +28,23 @@ engine-platform = { path = "../engine-platform" }
 engine-desktop = { path = "../engine-desktop" }
 engine-editor = { path = "../engine-editor" }
 engine-mcp = { path = "../engine-mcp" }
+# Lightmap baking (docs/decisions/lightmap-baker.md). Only this crate depends on the baker,
+# so games do not compile it.
+engine-lightmap = { path = "../engine-lightmap" }
+engine-render-pipeline = { path = "../engine-render-pipeline" }
 engine-steam = { path = "../engine-steam" }
 tempfile = "3"
+blake3 = "1"
+fs2 = "0.4"
+thiserror.workspace = true
 # Archive output for `project package --format zip|tar.gz`. Default features off: no
 # extended attributes, encryption or extra codecs.
 tar = { version = "0.4", default-features = false }
 flate2 = "1"
 zip = { version = "9.4.1", default-features = false, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+engine-render-rt = { path = "../engine-render-rt" }
 
 [features]
 default = []
