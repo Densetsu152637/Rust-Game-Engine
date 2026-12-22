@@ -40,10 +40,13 @@
 //! * a record with a draw holds everything the frame takes from the entity: the [`MeshDraw3D`]
 //!   (its ID is the authored ID, or `entity:<bits>` without one) and, under the same ID, the
 //!   options, present only for authored `MeshLods` levels or an enabled `HiZOccluder` on a mesh
-//!   without a `GeometryOverride`;
+//!   without a `GeometryOverride`. The [`StreamFrame`] of a `stream:` texture is not part of the
+//!   record: building the record pushes it into the frame, which is why such records are
+//!   volatile, and a holder of record copies must carry it separately;
 //! * a box is in world space, under the draw's model matrix, and is absent when the mesh cannot
 //!   be bounded or has a custom shader, which the culling then never rejects;
-//! * [`ExtractionDelta`] lists what that extraction rebuilt and dropped.
+//! * [`ExtractionDelta`] lists what that extraction rebuilt and, unless `reset` is set, what it
+//!   dropped; on a reset `removed` is empty.
 //!
 //! A scene frame without an active `Camera3D` leaves the records and the delta as they were.
 //!

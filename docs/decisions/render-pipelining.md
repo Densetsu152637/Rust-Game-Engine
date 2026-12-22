@@ -42,21 +42,21 @@ Everything runs on the winit main thread, in `DesktopRunner::redraw`
 | Publish renderer status | `runner/desktop.rs:261`, `:113-135` | renderer, simulation world |
 
 `Runtime::tick` calls `EngineApp::tick_with_post_update` in the middle of its own work
-(`crates/engine-project/src/runtime/mod.rs:400`): scripts and UI run before it, collision,
-audio, triggers and scene transitions after it (`:413-450`). Extract and Render therefore run
-inside the tick, not at its end.
+(`Runtime::step_world` in `crates/engine-project/src/runtime/lifecycle.rs`): scripts and UI run
+before it, collision, audio, triggers and scene transitions after it (`Runtime::tick_inner`).
+Extract and Render therefore run inside the tick, not at its end.
 
 Three facts in this table shape the design, because each one is a hidden use of render state
 by the simulation side:
 
 - `advance_particles` mutates the renderer once per **tick**, not per frame.
 - Every scene or sprite extraction replaces the frame in the shared `UiGpuQueue`
-  (`crates/engine-project/src/runtime/render.rs:347`), and the UI render features read that
+  (`Runtime::push_overlay_draws` in `crates/engine-project/src/runtime/render.rs`), and the UI render features read that
   queue while they encode (`crates/engine-ui-render/src/filter.rs:105`,
   `src/sdf_text.rs:253`, `:268`, `:310`). An extraction during a presentation would give that
   presentation the next frame's UI.
 - `engine_cpu::frame_tick` runs at the start of `Runtime::tick`
-  (`crates/engine-project/src/runtime/mod.rs:340`) and parks compute workers in a window in
+  (`crates/engine-project/src/runtime/lifecycle.rs`) and parks compute workers in a window in
   which "no system runs" ([Threading](../threading.md#parking-and-hints)). With a render
   thread, Render systems may be running then.
 
@@ -233,7 +233,7 @@ By types, not by convention:
 - The packet is `'static` and owned. `RenderJob` borrows nothing from the app, and render
   systems cannot capture a borrow of the simulation world; the compile-fail doctest and its
   control are in `crates/engine-core/src/app.rs:877-903`.
-- `Runtime` holds `RefCell` and `Cell` caches (`runtime/mod.rs:67-82`), so it is not `Sync` and
+- `Runtime` holds `RefCell` and `Cell` caches (the `Runtime` struct in `runtime/mod.rs`), so it is not `Sync` and
   no `&Runtime` can reach another thread.
 - The main thread has no `GpuRenderer` in pipelined mode. The runner's surface becomes an enum
   of "in place" (a `WindowSurface`) and "pipelined" (the window, a sender and a receiver), so
@@ -307,8 +307,9 @@ one side's `scope` can execute the other's tasks; the timings will show whether 
 
 For root to put into the plan:
 
-- **More owned paths.** `crates/engine-project/src/runtime/mod.rs` (split `Runtime::tick` into
-  an update half and an extract half around `mod.rs:400`), `crates/engine-project/src/threading.rs`
+- **More owned paths.** `crates/engine-project/src/runtime/lifecycle.rs` (split `Runtime::tick`
+  into an update half and an extract half around `Runtime::step_world`),
+  `crates/engine-project/src/threading.rs`
   (the render-thread request and the moved `frame_tick`) and
   `crates/engine-desktop/src/window.rs` (surface ownership and recreation) are needed.
 - **`ExtractionDelta`:** replace the checklist item by the revisit rule above, or keep it as its
