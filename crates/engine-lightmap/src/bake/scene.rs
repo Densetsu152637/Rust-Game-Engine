@@ -20,6 +20,18 @@ const MAX_TRIANGLES: u64 = 4_000_000;
 /// Farthest coordinate from the centre of the scene, in metres. Within it, no product of the ray
 /// tests leaves the range of `f32`.
 const MAX_HALF_EXTENT: f64 = 1.0e9;
+/// How much larger the boxes of the tree are than their content, over the offset of the rays, which
+/// is `1e-5 m + 1e-6 h` for the half extent `h` of the scene.
+///
+/// The box test must not lose a ray that meets a triangle in the box. Let `u = 2^-24`, half the
+/// step of `f32` near 1. Along each axis the test computes `(side - origin) * (1 / direction)`,
+/// with a relative error of at most `u` from each of the three operations. The side and the origin
+/// lie within `h` of the centre, so the point where the ray crosses the side is off by at most
+/// `3 u * 2 h = 6 u h`. Moving the side out by the margin rounds it by another `u h`. A margin of
+/// `7 u h = 4.2e-7 h` is thus enough, and this one is `5e-7 h + 5e-6 m`. The rest is far more than
+/// what was left out: terms of `u^2`, the margin itself, and that a ray starts up to 5 offsets
+/// from a surface, `15 u` offsets.
+const BOX_MARGIN: f32 = 0.5;
 /// Open nodes of a depth-first walk that opens both children: one per level and one more. The
 /// fallback tree is far shallower than [`MAX_BVH_DEPTH`].
 const STACK: usize = MAX_BVH_DEPTH + 2;
@@ -124,7 +136,7 @@ impl Scene {
             });
         }
         let offset = (1.0e-5 + 1.0e-6 * half_extent) as f32;
-        let (nodes, order) = build_tree(&unordered, offset * 0.25)?;
+        let (nodes, order) = build_tree(&unordered, offset * BOX_MARGIN)?;
         let mut slots: Vec<Option<Triangle>> = unordered.into_iter().map(Some).collect();
         let triangles: Vec<Triangle> = order
             .iter()
