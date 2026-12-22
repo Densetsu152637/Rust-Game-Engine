@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-audio-core",
       "text": "procedure steps 1-6"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-audio-core",
       "text": "`cargo test -p engine-audio --locked` (including `acoustic_comb`, `acoustic_band`, `acoustic_cost`)"
     }
@@ -20,16 +20,18 @@
   "id": "std-audio-core",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-audio/` (incl. `README.md`)\n**Objective:** the full procedure for `engine-audio` (9.4k lines, 1 oversize file),\n  including its `README.md`. About 1,200 lines.\n**Checklist:** \n  - [ ] steps 1-6; split the oversize file.\n**Aliases:** `std-audio`\n**Edge notes:** `std-foundations-core` (procedure). No edge to `std-foundations-graph`:\n  `engine-audio`'s graph kind module only constructs `ParamType`/`GraphEdit`, which the\n  audit confirmed still compiles.\n**Outcome:** pending.\n**Handoff notes:** Pause lifted by the owner on 2026-12-22; an earlier attempt left work in a kept worktree.",
+  "notes": "Owned paths: `crates/engine-audio/` (incl. `README.md`)\n**Objective:** the full procedure for `engine-audio` (9.4k lines, 1 oversize file),\n  including its `README.md`. About 1,200 lines.\n**Checklist:** \n  - [ ] steps 1-6; split the oversize file.\n**Aliases:** `std-audio`\n**Edge notes:** `std-foundations-core` (procedure). No edge to `std-foundations-graph`:\n  `engine-audio`'s graph kind module only constructs `ParamType`/`GraphEdit`, which the\n  audit confirmed still compiles.\n**Outcome:** pending.\n**Handoff notes:** Pause lifted by the owner on 2026-12-22; an earlier attempt left work in a kept worktree.\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #58; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone.",
   "paths": [
     "crates/engine-audio/",
     "crates/engine-audio/README.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#58"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "engine-audio standards"
 }

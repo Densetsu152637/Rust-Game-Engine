@@ -1,17 +1,17 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-xr",
       "text": "procedure steps 1-6"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-xr",
       "text": "every `unsafe` block in `crates/engine-xr/src/vulkan.rs` has a `// SAFETY:` comment"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-xr",
       "text": "`cargo test -p engine-xr --locked`"
     }
@@ -25,15 +25,17 @@
   "id": "std-xr",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** the full procedure for `engine-xr` (4.9k lines, 1 oversize file, unsafe\n  FFI), including F6 `// SAFETY:` comments in `src/vulkan.rs`. About 800 lines.\n**Checklist:** \n  - [ ] F6 comments; steps 1-6.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** the live OpenXR session check stays in `hw-verification`.",
+  "notes": "**Objective:** the full procedure for `engine-xr` (4.9k lines, 1 oversize file, unsafe\n  FFI), including F6 `// SAFETY:` comments in `src/vulkan.rs`. About 800 lines.\n**Checklist:** \n  - [ ] F6 comments; steps 1-6.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** the live OpenXR session check stays in `hw-verification`.\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #67; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone.",
   "paths": [
     "crates/engine-xr/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#67"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "done",
   "title": "engine-xr standards"
 }

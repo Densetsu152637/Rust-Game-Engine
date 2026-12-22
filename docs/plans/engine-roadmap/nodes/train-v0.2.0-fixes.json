@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "train-v0.2.0-fixes",
+      "text": "workspace clippy with -D warnings, the typed-result check and the workspace tests pass on Windows on the combined train"
+    },
+    {
+      "done": true,
+      "origin": "train-v0.2.0-fixes",
+      "text": "no test is weakened or deleted and no limit is loosened"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "train-v0.2.0-fixes",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** the owner had 23 finished node PRs squashed into the train on 2026-12-22 and checked once locally; one implementer fixes every failure and the verified critic findings on the combined tree.\n**Outcome 2026-12-22:** at 588f9a1 the combined train passes clippy (default and all features), the typed-result check, 6,433 workspace tests, the examples, the template and the Steam steps on Windows. Critic gate clean.",
+  "paths": [
+    "crates/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#80"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "done",
+  "title": "make the v0.2.0 train build and pass locally"
+}

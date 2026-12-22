@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-sim-ai-compile-size",
+      "text": "no non-test file in crates/engine-ai/src has over 800 lines, by verbatim moves"
+    },
+    {
+      "done": false,
+      "origin": "std-sim-ai-compile-size",
+      "text": "cargo test -p engine-ai --locked passes"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-sim-ai"
+  ],
+  "group": "std-simulation",
+  "id": "std-sim-ai-compile-size",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** `behavior_tree/compile.rs` has 841 lines after `std-sim-ai`; found by the v0.2.0 train fixer.",
+  "paths": [
+    "crates/engine-ai/src/behavior_tree/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "pending",
+  "title": "engine-ai behaviour tree compiler under the size limit"
+}

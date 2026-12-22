@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-net-nat-voice",
       "text": "procedure steps 1-6 for both crates"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-net-nat-voice",
       "text": "`cargo test -p engine-net-nat -p engine-net-voice --locked`"
     }
@@ -20,16 +20,18 @@
   "id": "std-net-nat-voice",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** the full procedure for `engine-net-nat` (4.9k lines, 1 oversize file) and\n  `engine-net-voice` (1.2k). About 1,000 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "notes": "**Objective:** the full procedure for `engine-net-nat` (4.9k lines, 1 oversize file) and\n  `engine-net-voice` (1.2k). About 1,000 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #66; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone.",
   "paths": [
     "crates/engine-net-nat/",
     "crates/engine-net-voice/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#66"
+  ],
   "repos": [],
   "security": true,
   "securityReason": "NAT traversal and voice packets from peers",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "NAT traversal and voice transport standards"
 }

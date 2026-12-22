@@ -1,22 +1,22 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-desktop-errors",
       "text": "step 1 for `engine-desktop` library modules"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-desktop-errors",
       "text": "`rg -n \"from_anyhow\" crates/engine-desktop` prints nothing"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-desktop-errors",
       "text": "`cargo test -p engine-desktop --locked`"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-desktop-errors",
       "text": "PR CI green"
     }
@@ -32,16 +32,18 @@
   "id": "std-desktop-errors",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-desktop/` (library modules' `anyhow` -> `thiserror`; `src/runner.rs` boundary conversion)\n**Objective:** procedure step 1 for `engine-desktop`'s library modules (16.9k lines, 49\n  `anyhow` lines); the runner keeps `anyhow` and converts engine-core errors at the\n  boundary with `.map_err(IntoStdError::into_std)?` (for example `self.tick(..)?` in\n  `crates/engine-desktop/src/runner.rs:513`), which type-checks under both aliases and\n  so passes both the default build and the scoped `--lib` typed check; never through\n  `Error::from_anyhow` or a plain `?`. The contract step deletes `from_anyhow`, the\n  `anyhow::Error` impl of the trait and `From<Error> for anyhow::Error` (so a plain `?`\n  into `anyhow` stops compiling), and these call sites keep compiling. About 600 lines.\n**Checklist:** \n  - [ ] `thiserror` enums for the library modules;\n  - [ ] boundary conversions in `runner.rs`.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** `std-foundations-core` supplies the procedure; the `engine-project` split keeps every public path, so it needs no edge; `thread-affinity` and\n  `simd-baseline` write the desktop runner entry first (recorded user-decision\n  exception). `std-editor` and `std-tooling` depend on this node because their typed\n  `--lib` checks compile `engine-desktop`.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: consumes no split output: engine_project paths are unchanged (docs/decisions/engine-project-split.md:190-200,'Downstream: none' and 'No public path changes'); owned files are outside the project crates",
+  "notes": "Owned paths: `crates/engine-desktop/` (library modules' `anyhow` -> `thiserror`; `src/runner.rs` boundary conversion)\n**Objective:** procedure step 1 for `engine-desktop`'s library modules (16.9k lines, 49\n  `anyhow` lines); the runner keeps `anyhow` and converts engine-core errors at the\n  boundary with `.map_err(IntoStdError::into_std)?` (for example `self.tick(..)?` in\n  `crates/engine-desktop/src/runner.rs:513`), which type-checks under both aliases and\n  so passes both the default build and the scoped `--lib` typed check; never through\n  `Error::from_anyhow` or a plain `?`. The contract step deletes `from_anyhow`, the\n  `anyhow::Error` impl of the trait and `From<Error> for anyhow::Error` (so a plain `?`\n  into `anyhow` stops compiling), and these call sites keep compiling. About 600 lines.\n**Checklist:** \n  - [ ] `thiserror` enums for the library modules;\n  - [ ] boundary conversions in `runner.rs`.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** `std-foundations-core` supplies the procedure; the `engine-project` split keeps every public path, so it needs no edge; `thread-affinity` and\n  `simd-baseline` write the desktop runner entry first (recorded user-decision\n  exception). `std-editor` and `std-tooling` depend on this node because their typed\n  `--lib` checks compile `engine-desktop`.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: consumes no split output: engine_project paths are unchanged (docs/decisions/engine-project-split.md:190-200,'Downstream: none' and 'No public path changes'); owned files are outside the project crates\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #56; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone.",
   "paths": [
     "crates/engine-desktop/",
     "crates/engine-desktop/src/runner.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#56"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "done",
   "title": "engine-desktop error enums and boundary conversion"
 }

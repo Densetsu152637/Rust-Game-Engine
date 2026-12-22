@@ -1,17 +1,17 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-audio-acoustics",
       "text": "procedure steps 1-6"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-audio-acoustics",
       "text": "`cargo test -p engine-acoustics --locked`"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-audio-acoustics",
       "text": "`cargo test -p engine-acoustics --test sweep --locked`"
     }
@@ -26,17 +26,19 @@
   "id": "std-audio-acoustics",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-acoustics/` (incl. `tests/`, `README.md`)\n**Objective:** the full procedure for `engine-acoustics` (8.1k lines, 1 oversize file),\n  including `tests/` and `README.md`. About 1,300 lines.\n**Checklist:** \n  - [ ] steps 1-6; split the oversize file; refactor the sweep test with the crate.\n**Aliases:** `std-audio`\n**Edge notes:** `std-foundations-core` (procedure); `acoustics-sweep` (done) and\n  `acoustics-cathedral` (done) wrote `crates/engine-acoustics/tests/`.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "notes": "Owned paths: `crates/engine-acoustics/` (incl. `tests/`, `README.md`)\n**Objective:** the full procedure for `engine-acoustics` (8.1k lines, 1 oversize file),\n  including `tests/` and `README.md`. About 1,300 lines.\n**Checklist:** \n  - [ ] steps 1-6; split the oversize file; refactor the sweep test with the crate.\n**Aliases:** `std-audio`\n**Edge notes:** `std-foundations-core` (procedure); `acoustics-sweep` (done) and\n  `acoustics-cathedral` (done) wrote `crates/engine-acoustics/tests/`.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #78; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone. `tests/sweep.rs` needed no change.",
   "paths": [
     "crates/engine-acoustics/",
     "crates/engine-acoustics/README.md",
     "crates/engine-acoustics/tests/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#78"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "engine-acoustics standards"
 }
