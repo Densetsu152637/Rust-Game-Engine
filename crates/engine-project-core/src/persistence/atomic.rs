@@ -1,11 +1,16 @@
 use super::*;
 
+/// A step of [`atomic_replace`] at which a failure can be injected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PersistenceStage {
+    /// Writing the temporary file.
     Write,
+    /// Flushing the temporary file to disk.
     Flush,
+    /// Renaming the temporary file over the target.
     Replace,
 }
+/// A test hook that fails a write at the stages for which it returns `true`; `None` in normal use.
 pub type FailureInjection = Option<fn(PersistenceStage) -> bool>;
 
 /// Resolve only macOS's standard temporary-directory aliases. The caller still

@@ -27,22 +27,27 @@ const FACE_EXTENSIONS: [&str; 4] = ["ttf", "otf", "ttc", "otc"];
 
 /// Which glyph atlas a family asks for.
 ///
-/// `Sdf` is the seam for scalable and world-space text. Until the render
-/// extension API reaches this branch, SDF requests are served by a coverage
-/// atlas at the pixel size actually needed; see `EngineTextBackend::sdf_status`.
+/// `Sdf` is for scalable and world-space text. A draw path that cannot use it
+/// falls back to a coverage atlas at the pixel size actually needed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FontAtlasMode {
+    /// A coverage atlas rasterized at the pixel size needed.
     #[default]
     Coverage,
+    /// A signed distance field atlas; a draw path that cannot use it falls back to a
+    /// coverage atlas.
     Sdf,
 }
 
 /// One face found in a font file.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FaceSummary {
+    /// Family name stored in the file.
     pub family: String,
+    /// Weight stored in the file.
     pub weight: u16,
+    /// Whether the face's style is italic or oblique.
     pub italic: bool,
     /// Index inside a collection (0 for a plain font).
     pub index: u32,
@@ -51,7 +56,9 @@ pub struct FaceSummary {
 /// A validated font file, kept as bytes until a text backend registers it.
 #[derive(Clone)]
 pub struct FontFace {
+    /// The font file's bytes.
     pub bytes: Arc<[u8]>,
+    /// The faces the file contains.
     pub faces: Vec<FaceSummary>,
 }
 
@@ -72,6 +79,10 @@ fn face_error(code: &str, message: impl Into<String>, path: &Path) -> Error {
 /// (not `.ttf/.otf/.ttc/.otc`), `asset.font_face.too_large` (above 32 MiB) and
 /// `asset.font_face.invalid` (not a parseable font; carries the `text.font.*`
 /// reason).
+///
+/// # Errors
+///
+/// The codes above, or `project.file.io` when the file cannot be read.
 pub fn load_font_face(path: &Path) -> Result<FontFace> {
     let extension = path
         .extension()
@@ -106,6 +117,10 @@ pub fn load_font_face(path: &Path) -> Result<FontFace> {
 }
 
 /// Validate font bytes already in memory.
+///
+/// # Errors
+///
+/// `asset.font_face.invalid` when the bytes are not a usable font.
 pub fn parse_font_face(bytes: Vec<u8>) -> Result<FontFace> {
     let bytes: Arc<[u8]> = bytes.into();
     let mut library = FontLibrary::new();
@@ -134,6 +149,7 @@ pub struct FontFamilySettings {
     /// Pixel size at `fontScale` 1; absent uses [`FontConfig::default_size`].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<f32>,
+    /// Atlas mode the family asks for.
     pub atlas: FontAtlasMode,
 }
 
@@ -150,6 +166,7 @@ pub struct FontFaceSettings {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct FontFallback {
+    /// Families tried for any script or language.
     pub default: Vec<String>,
     /// ISO 15924 script code (for example `Arab`) to families.
     pub by_script: BTreeMap<String, Vec<String>>,
@@ -168,15 +185,18 @@ pub struct FontFallback {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct FontConfig {
+    /// Document schema version; only 1 is supported.
     pub schema: u32,
     /// Family used by nodes whose `style.font` is empty.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_family: Option<String>,
+    /// Pixel size of families without their own, within [`FONT_SIZE_RANGE`].
     pub default_size: f32,
     /// Per `font_face` asset ID.
     pub faces: BTreeMap<String, FontFaceSettings>,
     /// Per logical family name.
     pub families: BTreeMap<String, FontFamilySettings>,
+    /// Fallback chains.
     pub fallback: FontFallback,
 }
 
@@ -239,6 +259,11 @@ impl FontConfig {
     }
 
     /// Range and shape checks that need no project context.
+    ///
+    /// # Errors
+    ///
+    /// `asset.font_config.invalid` when a value is out of range, a name is bad or a list is too
+    /// long.
     pub fn validate(&self) -> Result<()> {
         let invalid = |message: &str| config_error("asset.font_config.invalid", message);
         if self.schema != 1 {
@@ -301,6 +326,11 @@ impl FontConfig {
 
     /// Cross-check against the project's `font_face` asset IDs: face keys must
     /// be face assets; default and fallback families must exist.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::validate`], `asset.font_config.unknown_face` or
+    /// `asset.font_config.unknown_family`.
     pub fn validate_against(&self, faces: &BTreeSet<String>) -> Result<()> {
         self.validate()?;
         if let Some(asset) = self.faces.keys().find(|a| !faces.contains(*a)) {
@@ -333,6 +363,12 @@ impl FontConfig {
 
 /// Load a `font_config` document (range checks only; see
 /// [`FontConfig::validate_against`]).
+///
+/// # Errors
+///
+/// `asset.font_config.invalid` when the document does not parse or fails
+/// [`FontConfig::validate`]; `project.file.too_large` above 256 KiB; `project.file.io` when
+/// it cannot be read.
 pub fn load_font_config(path: &Path) -> Result<FontConfig> {
     let config: FontConfig = serde_json::from_slice(&read_bounded(path, MAX_FONT_CONFIG_BYTES)?)
         .map_err(|error| Error::new("asset.font_config.invalid", error.to_string()).at(path, ""))?;

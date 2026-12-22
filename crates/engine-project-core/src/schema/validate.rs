@@ -13,6 +13,13 @@ fn rectangle(r: [u32; 4]) -> bool {
         && r[1].checked_add(r[3]).is_some_and(|n| n <= 8192)
 }
 impl Scene {
+    /// Checks the scene's own rules; asset references are checked by [`Project::validate_scene`].
+    ///
+    /// # Errors
+    ///
+    /// `project.schema.unsupported`, `scene.invalid`, `scene.entity.id.duplicate`,
+    /// `scene.component.invalid`, `scene.camera.multiple`, `scene.camera.follow` or
+    /// `scene.parent.invalid`, or the diagnostic of a component's own validator.
     pub fn validate(&self) -> Result<()> {
         if self.schema != 1 {
             return Err(Error::new(
@@ -209,6 +216,12 @@ impl Scene {
         }
         Ok(())
     }
+    /// A BLAKE3 hex digest of the scene's serialized form.
+    ///
+    /// # Panics
+    ///
+    /// When the scene does not serialize to JSON.
+    #[allow(clippy::expect_used)] // Invariant: a `Scene` always serializes to JSON.
     pub fn revision(&self) -> String {
         blake3::hash(&serde_json::to_vec(self).expect("validated scene serialization"))
             .to_hex()

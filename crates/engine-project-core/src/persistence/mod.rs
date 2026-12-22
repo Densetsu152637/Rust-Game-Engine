@@ -16,18 +16,29 @@ pub use atomic::atomic_replace;
 use atomic::reject_link;
 pub use atomic::{FailureInjection, PersistenceStage};
 use limits::{depth, parser_nesting_within, safe_name};
+/// Upgrades older snapshot data: receives the stored schema version, content version and data.
 pub type Migration = fn(u32, u32, Map<String, Value>) -> Result<Map<String, Value>>;
+/// Where and how a [`PersistenceStore`] reads and writes snapshots.
 #[derive(Clone, Debug)]
 pub struct PersistenceOptions {
+    /// Directory holding the per-project save and settings folders.
     pub root: PathBuf,
+    /// Folder name of the project under `root`; a safe identifier.
     pub project_id: String,
+    /// Schema version written, and the newest one accepted; non-zero.
     pub schema_version: u32,
+    /// Content version written, and the newest one accepted; non-zero.
     pub content_version: u32,
+    /// Largest snapshot in bytes, `1..=64 MiB`.
     pub max_bytes: u64,
+    /// Deepest JSON nesting accepted, `1..=64`.
     pub max_depth: usize,
+    /// Injected write failures, for tests.
     pub fail: FailureInjection,
 }
 impl PersistenceOptions {
+    /// Options with version 1 for both, a 1 MiB size limit, depth 32 and no injected failures.
+    #[must_use]
     pub fn new(root: PathBuf, project_id: String) -> Self {
         Self {
             root,
@@ -46,9 +57,12 @@ pub type SaveListener = std::sync::Arc<dyn Fn(&str) + Send + Sync>;
 /// Version header of a stored snapshot (its data is not parsed).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SlotHeader {
+    /// Stored schema version.
     pub schema: u32,
+    /// Stored content version.
     pub content_version: u32,
 }
+/// Reads and writes the save slots and settings of one project.
 pub struct PersistenceStore {
     options: PersistenceOptions,
     listener: std::sync::Mutex<Option<SaveListener>>,
@@ -71,6 +85,12 @@ pub fn project_id(name: &str) -> String {
     format!("project-{hash}")
 }
 impl PersistenceStore {
+    /// A store with `options`.
+    ///
+    /// # Errors
+    ///
+    /// `persistence.options.invalid` when the project ID is unsafe or a version or limit is out of
+    /// range.
     pub fn new(options: PersistenceOptions) -> Result<Self> {
         if !safe_name(&options.project_id)
             || options.schema_version == 0
@@ -105,10 +125,20 @@ impl PersistenceStore {
         }
     }
     /// The validated, link-checked path of a save slot file (it may not exist yet).
+    ///
+    /// # Errors
+    ///
+    /// `persistence.slot.invalid` for an unsafe slot name, `persistence.path.link` when a path
+    /// component is a link, or `project.file.io` when the directories cannot be created or read.
     pub fn slot_path(&self, slot: &str) -> Result<PathBuf> {
         self.path("saves", slot)
     }
     /// Names of the existing save slots, sorted.
+    ///
+    /// # Errors
+    ///
+    /// `persistence.path.link` or `project.file.io` when the save directory cannot be prepared or
+    /// listed.
     pub fn slots(&self) -> Result<Vec<String>> {
         let probe = self.path("saves", "probe")?;
         let Some(dir) = probe.parent() else {
@@ -127,6 +157,11 @@ impl PersistenceStore {
         Ok(slots)
     }
     /// The version header of a slot, or `None` when the slot does not exist.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::slot_path`], `persistence.lock.busy`, a file read error, or those of
+    /// [`Self::parse_header`].
     pub fn slot_header(&self, slot: &str) -> Result<Option<SlotHeader>> {
         let path = self.path("saves", slot)?;
         let _lock = Self::lock(&path)?;
@@ -138,6 +173,11 @@ impl PersistenceStore {
             .map(Some)
     }
     /// Validates snapshot bytes (size, nesting, version header) and returns the header.
+    ///
+    /// # Errors
+    ///
+    /// `persistence.size.exceeded`, `persistence.depth.exceeded`, `persistence.corrupt` or
+    /// `persistence.version.newer`.
     pub fn parse_header(&self, bytes: &[u8]) -> Result<SlotHeader> {
         if bytes.len() as u64 > self.options.max_bytes {
             return Err(Error::new(
@@ -187,6 +227,12 @@ impl PersistenceStore {
     /// a slot, keeping the previous file as the backup. The bytes are validated like
     /// a read; invalid or newer-version bytes leave the slot untouched. No migration
     /// runs: the stored versions are preserved.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse_header`] and [`Self::slot_path`], `persistence.lock.busy`, or a
+    /// file read or replace failure (`persistence.write.failed`, `persistence.flush.failed`,
+    /// `persistence.replace.failed` or `project.file.io`).
     pub fn install_slot_bytes(&self, slot: &str, bytes: &[u8]) -> Result<()> {
         self.parse_header(bytes)?;
         let path = self.path("saves", slot)?;
@@ -197,9 +243,16 @@ impl PersistenceStore {
         }
         atomic_replace(&path, bytes, self.options.fail)
     }
+    /// The options the store was built with.
     pub fn options(&self) -> &PersistenceOptions {
         &self.options
     }
+    /// The directory that holds all player data for this user.
+    ///
+    /// # Errors
+    ///
+    /// `persistence.project.invalid` for an unsafe `project_id` and `persistence.root.unavailable`
+    /// when the platform gives no absolute data directory.
     pub fn default_user_data_root(project_id: &str) -> Result<PathBuf> {
         if !safe_name(project_id) {
             return Err(Error::new(
@@ -383,11 +436,27 @@ impl PersistenceStore {
         }
         atomic_replace(path, &bytes, self.options.fail)
     }
+    /// Reads the data of a save slot, running `migration` when its versions are older.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::slot_path`], `persistence.lock.busy`, `persistence.missing`,
+    /// `persistence.corrupt`, `persistence.depth.exceeded`, `persistence.version.newer`,
+    /// `persistence.migration.required`, `persistence.migration.failed`,
+    /// `persistence.migration.invalid`, the migration's own error or a file read error.
     pub fn load(&self, slot: &str, migration: Option<Migration>) -> Result<Map<String, Value>> {
         let path = self.path("saves", slot)?;
         let _lock = Self::lock(&path)?;
         self.read(&path, migration)
     }
+    /// Writes `data` to a save slot, keeping the previous file as the backup, then calls the save
+    /// listener. `migration` is only used to check that the existing file is readable.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::slot_path`], those of [`Self::load`] for an existing file that cannot
+    /// be kept, `persistence.size.exceeded`, `persistence.depth.exceeded`, `persistence.lock.busy`
+    /// or a write failure.
     pub fn save(
         &self,
         slot: &str,
@@ -402,6 +471,11 @@ impl PersistenceStore {
         self.notify_saved(slot);
         Ok(())
     }
+    /// Like [`Self::load`], but reads the slot's backup file.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::load`], applied to the backup.
     pub fn load_backup(
         &self,
         slot: &str,
@@ -411,6 +485,14 @@ impl PersistenceStore {
         let _lock = Self::lock(&path)?;
         self.read(&path.with_extension("json.bak"), migration)
     }
+    /// Replaces the slot file with its backup. The slot file may be readable, missing or
+    /// corrupt; a newer or otherwise unreadable one is left in place.
+    ///
+    /// # Errors
+    ///
+    /// The slot file's read error unless it is missing or corrupt, the errors of
+    /// [`Self::load_backup`], `persistence.size.exceeded`, `persistence.depth.exceeded` or a write
+    /// failure.
     pub fn recover_backup(&self, slot: &str, migration: Option<Migration>) -> Result<()> {
         let path = self.path("saves", slot)?;
         let _lock = Self::lock(&path)?;
@@ -448,11 +530,21 @@ impl PersistenceStore {
         }
         atomic_replace(&path, &bytes, self.options.fail)
     }
+    /// Reads the player settings file.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::load`].
     pub fn load_settings(&self, migration: Option<Migration>) -> Result<Map<String, Value>> {
         let path = self.path("settings", "preferences")?;
         let _lock = Self::lock(&path)?;
         self.read(&path, migration)
     }
+    /// Writes the player settings file, keeping a backup. The save listener is not called.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::save`].
     pub fn save_settings(
         &self,
         data: Map<String, Value>,

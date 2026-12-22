@@ -5,16 +5,21 @@ use bevy_ecs::{prelude::*, system::SystemState};
 use glam::{Mat4, Quat, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The `Parent` component: the authored ID of the parent entity.
 #[derive(Component, Clone, Debug)]
 pub struct Parent(pub String);
+/// The resolved world-space transform of an entity.
 #[derive(Component, Clone, Copy, Debug, PartialEq)]
 pub struct WorldTransform {
+    /// Column-major 4x4 matrix.
     pub matrix: [[f32; 4]; 4],
 }
 impl WorldTransform {
+    /// World-space position.
     pub fn position(self) -> [f32; 3] {
         self.transform_point([0.0; 3])
     }
+    /// Maps a local point into world space.
     pub fn transform_point(self, point: [f32; 3]) -> [f32; 3] {
         Mat4::from_cols_array_2d(&self.matrix)
             .transform_point3(Vec3::from(point))
@@ -24,6 +29,11 @@ impl WorldTransform {
 fn error(message: impl Into<String>) -> Error {
     Error::new("scene.transform.invalid", message)
 }
+/// The local matrix of `t`.
+///
+/// # Errors
+///
+/// `scene.transform.invalid` for non-finite values, a zero quaternion or a singular scale.
 pub fn local_matrix(t: &Transform) -> Result<Mat4> {
     let q = Quat::from_array(t.rotation);
     if t.position
@@ -73,6 +83,11 @@ fn resolve(
     Ok(matrix)
 }
 /// Resolves current local values, including mutations made earlier in a callback.
+///
+/// # Errors
+///
+/// `scene.transform.invalid` for a missing `Transform` or parent, a parent cycle, a hierarchy
+/// over 256 levels, an invalid local transform or an overflow.
 pub fn world_transform(world: &World, entity: Entity) -> Result<WorldTransform> {
     Ok(WorldTransform {
         matrix: resolve(world, entity, &mut BTreeSet::new(), &mut BTreeMap::new())?
@@ -169,6 +184,10 @@ fn plan_refresh(world: &World, watch: &mut TransformWatch) -> Result<Refresh> {
 /// recomputed: a static entity costs nothing per tick, and an entity without a `Transform`
 /// is never visited. An error leaves every `WorldTransform` as it was and makes the next
 /// refresh resolve all entities again.
+///
+/// # Errors
+///
+/// `scene.transform.invalid` as in [`world_transform`].
 pub fn refresh_world_transforms(world: &mut World) -> Result<()> {
     if !world.contains_resource::<TransformWatch>() {
         let state = SystemState::new(world);
@@ -207,6 +226,11 @@ fn apply_refresh(world: &mut World, plan: Refresh) -> Result<()> {
     Ok(())
 }
 /// Resolves an authored scene without constructing a runtime (transition validation).
+///
+/// # Errors
+///
+/// `scene.transform.invalid` for an unknown or untransformed entity, a parent cycle, a
+/// hierarchy over 256 levels, an invalid local transform or an overflow.
 pub fn scene_world_transform(scene: &crate::Scene, id: &str) -> Result<WorldTransform> {
     let mut chain = Vec::new();
     let mut current = id;
@@ -243,6 +267,12 @@ pub fn scene_world_transform(scene: &crate::Scene, id: &str) -> Result<WorldTran
         matrix: matrix.to_cols_array_2d(),
     })
 }
+/// Moves `entity` so that its world position is `position`.
+///
+/// # Errors
+///
+/// `scene.transform.invalid` for a missing `Transform` or parent, a non-finite result, or a
+/// parent whose transform does not resolve.
 pub fn set_world_position(world: &mut World, entity: Entity, position: [f32; 3]) -> Result<()> {
     let local = if let Some(parent) = world.get::<Parent>(entity) {
         let parent = crate::services::find_entity(world, &parent.0)

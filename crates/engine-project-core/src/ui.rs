@@ -1,3 +1,4 @@
+//! Immediate UI panels: layout, focus, modal input capture and panel events.
 use crate::{Error, Result, input::ActionFrame};
 use bevy_ecs::prelude::Resource;
 use serde::{Deserialize, Serialize};
@@ -5,12 +6,18 @@ use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     sync::Arc,
 };
+/// Returns the advance width of a character in a font.
 pub type GlyphAdvance = Arc<dyn Fn(char) -> f32 + Send + Sync>;
+/// A rectangle in UI pixels.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Rect {
+    /// Left edge.
     pub x: f32,
+    /// Top edge.
     pub y: f32,
+    /// Width.
     pub width: f32,
+    /// Height.
     pub height: f32,
 }
 impl Default for Rect {
@@ -23,24 +30,42 @@ impl Default for Rect {
         }
     }
 }
+/// What a panel shows and how it behaves.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PanelOptions {
+    /// Unique panel ID, 1 to 128 bytes.
     pub id: String,
+    /// ID of the font asset, at most 128 bytes.
     pub font_asset: String,
+    /// Body text, at most 64 KiB.
     pub text: String,
+    /// Position and size.
     pub rect: Rect,
+    /// RGBA text colour, each channel in `0..=1`.
     pub color: [f32; 4],
+    /// Text scale, above 0 and at most 16.
     pub scale: f32,
+    /// Row height before scaling, above 0 and at most 1024.
     pub line_height: f32,
+    /// Glyph advance used when no font metrics are set; positive.
     pub glyph_advance: f32,
+    /// Draw order layer.
     pub layer: i32,
+    /// Whether the panel blocks gameplay input.
     pub modal: bool,
+    /// Whether the cancel action closes the panel.
     pub dismissible: bool,
+    /// Selectable choices, at most 64 single-line strings.
     pub choices: Vec<String>,
+    /// Action that confirms.
     pub confirm_action: String,
+    /// Action that cancels.
     pub cancel_action: String,
+    /// Action that moves up or scrolls up.
     pub up_action: String,
+    /// Action that moves down or scrolls down.
     pub down_action: String,
+    /// Action that clicks at the pointer.
     pub pointer_action: String,
 }
 impl Default for PanelOptions {
@@ -66,22 +91,35 @@ impl Default for PanelOptions {
         }
     }
 }
+/// The state of one open panel.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PanelSnapshot {
+    /// The panel's options.
     pub options: PanelOptions,
+    /// How far the content is scrolled.
     pub scroll_offset: f32,
+    /// Height of all wrapped lines and choices.
     pub content_height: f32,
+    /// Whether this is the top panel.
     pub focused: bool,
+    /// Index of the selected choice.
     pub selected: usize,
+    /// The rectangle content is clipped to.
     pub clip: Rect,
+    /// The body text wrapped into lines.
     pub lines: Vec<String>,
 }
+/// Something that happened on a panel.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct UiEvent {
+    /// Panel ID.
     pub panel: String,
+    /// `cancel`, `selection` or `confirm`.
     pub kind: String,
+    /// Selected choice index at the time.
     pub selection: usize,
 }
+/// The stack of open UI panels and their pending events.
 #[derive(Clone, Default, Resource)]
 pub struct UiModel {
     panels: Vec<PanelSnapshot>,
@@ -106,9 +144,11 @@ fn clamp_scroll(p: &mut PanelSnapshot) {
         .clamp(0.0, (p.content_height - p.options.rect.height).max(0.0));
 }
 impl UiModel {
+    /// The open panels, bottom to top.
     pub fn panels(&self) -> &[PanelSnapshot] {
         &self.panels
     }
+    /// Whether a modal panel is open.
     pub fn modal_active(&self) -> bool {
         self.panels.iter().any(|p| p.options.modal)
     }
@@ -161,13 +201,25 @@ impl UiModel {
         clamp_scroll(panel);
         Ok(())
     }
+    /// Opens a panel on top, using the metrics set for its font.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::open_with_metrics`].
     pub fn open(&mut self, options: PanelOptions) -> Result<()> {
         let metrics = self.font_metrics.get(&options.font_asset).cloned();
         self.open_with_metrics(options, metrics)
     }
+    /// Sets the glyph metrics used by panels opened later with this font.
     pub fn set_font_metrics(&mut self, font_asset: impl Into<String>, advance: GlyphAdvance) {
         self.font_metrics.insert(font_asset.into(), advance);
     }
+    /// Opens a panel on top with the given glyph metrics.
+    ///
+    /// # Errors
+    ///
+    /// `ui.panel.invalid` for too many panels, a duplicate ID or out-of-range options, and
+    /// `ui.layout.invalid` or `ui.layout.limit` when the text cannot be laid out.
     pub fn open_with_metrics(
         &mut self,
         options: PanelOptions,
@@ -223,6 +275,7 @@ impl UiModel {
         self.capture();
         Ok(())
     }
+    /// Closes the panel `id`; false when it is not open.
     pub fn close(&mut self, id: &str) -> bool {
         if let Some(index) = self.panels.iter().position(|p| p.options.id == id) {
             self.capture();
@@ -236,6 +289,12 @@ impl UiModel {
             false
         }
     }
+    /// Replaces a panel's text and lays it out again.
+    ///
+    /// # Errors
+    ///
+    /// `ui.text.limit` above 64 KiB, `ui.panel.unknown`, or a layout error; the panel is then
+    /// unchanged.
     pub fn set_text(&mut self, id: &str, text: String) -> Result<()> {
         if text.len() > 65536 {
             return Err(Error::new("ui.text.limit", "Text exceeds 64KiB"));
@@ -252,6 +311,12 @@ impl UiModel {
         *panel = candidate;
         Ok(())
     }
+    /// Moves and resizes a panel.
+    ///
+    /// # Errors
+    ///
+    /// `ui.panel.invalid` for a bad rectangle, `ui.panel.unknown`, or a layout error; the panel is
+    /// then unchanged.
     pub fn resize(&mut self, id: &str, rect: Rect) -> Result<()> {
         if !valid_rect(rect) {
             return Err(Error::new("ui.panel.invalid", "Invalid panel rectangle"));
@@ -268,6 +333,11 @@ impl UiModel {
         *panel = candidate;
         Ok(())
     }
+    /// Scrolls a panel by `delta`, clamped to its content.
+    ///
+    /// # Errors
+    ///
+    /// `ui.scroll.invalid` for a non-finite delta and `ui.panel.unknown`.
     pub fn scroll(&mut self, id: &str, delta: f32) -> Result<()> {
         if !delta.is_finite() {
             return Err(Error::new("ui.scroll.invalid", "Invalid scroll delta"));
@@ -281,15 +351,18 @@ impl UiModel {
         clamp_scroll(panel);
         Ok(())
     }
+    /// Closes every panel and drops pending events.
     pub fn clear(&mut self) {
         self.capture();
         self.panels.clear();
         self.events.clear();
         self.panel_metrics.clear();
     }
+    /// Takes the oldest pending event.
     pub fn poll_event(&mut self) -> Option<UiEvent> {
         self.events.pop_front()
     }
+    /// Processes one tick of input for the top panel.
     pub fn tick(&mut self, input: ActionFrame) {
         self.raw = input;
         self.transition = false;
@@ -390,6 +463,8 @@ impl UiModel {
             self.events.pop_front();
         }
     }
+    /// The input gameplay may see: nothing while a modal panel is open or just after the panels
+    /// changed, otherwise the input without actions the UI consumed.
     pub fn gameplay_frame(&self) -> ActionFrame {
         if self.modal_active() || self.transition {
             return ActionFrame {

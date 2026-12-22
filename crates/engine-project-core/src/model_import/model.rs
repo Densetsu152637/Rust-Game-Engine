@@ -3,14 +3,23 @@ use engine_assets::{ChannelValues, ImportedScene, Interpolation};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+/// An imported glTF scene as stored in a `model` asset.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelDocument {
+    /// Document version; only 1 is valid.
     pub version: u32,
+    /// The imported scene.
     pub scene: ImportedScene,
     /// Original node index -> authored prefab entity ID (before instantiation prefix).
     pub node_entities: Vec<String>,
 }
+/// Loads and validates a model document of at most 256 MiB.
+///
+/// # Errors
+///
+/// `asset.model.invalid`, `project.document.malformed`, `project.file.too_large` or
+/// `project.file.io`.
 pub fn load_model(path: &Path) -> Result<ModelDocument> {
     let document: ModelDocument = serde_json::from_slice(&read_bounded(path, 256 * 1024 * 1024)?)?;
     document.validate()?;
@@ -23,6 +32,11 @@ fn invalid() -> Error {
     )
 }
 impl ModelDocument {
+    /// Checks indices, finiteness and the import limits of the document.
+    ///
+    /// # Errors
+    ///
+    /// `asset.model.invalid` for any violation.
     pub fn validate(&self) -> Result<()> {
         let scene = &self.scene;
         scene.validate_morphs().map_err(|_| invalid())?;

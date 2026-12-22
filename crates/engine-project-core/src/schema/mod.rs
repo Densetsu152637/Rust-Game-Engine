@@ -1,3 +1,4 @@
+//! The authored document schemas, project loading and scene validation.
 use crate::{
     Error, Result,
     input::{BindingMap, validate_bindings},

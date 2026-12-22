@@ -26,7 +26,9 @@ pub const COMPONENT_NAMES: [&str; 20] = [
 
 /// Documentation for one authored component type.
 pub struct ComponentDoc {
+    /// The component's key in an entity's `components` object.
     pub name: &'static str,
+    /// What the component does.
     pub description: &'static str,
     /// Components that must also be present on the entity.
     pub requires: &'static [&'static str],
@@ -419,6 +421,7 @@ fn builtin_docs() -> Vec<ComponentDoc> {
     ]
 }
 
+/// The cross-component rules scene validation applies, in prose.
 pub const SCENE_RULES: [&str; 7] = [
     "Entity `id` is the stable authored identifier: unique within the scene, 1-256 characters, no control characters. It cannot be changed after creation.",
     "A scene may contain at most one Camera2D.",

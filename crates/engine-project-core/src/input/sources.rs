@@ -1,14 +1,23 @@
 //! Native peripheral contracts. Samples are complete state, never unbounded event queues.
 use super::*;
 
+/// Most input sources that may be registered.
 pub const MAX_INPUT_DEVICES: usize = 32;
+/// Most controls one device may declare.
 pub const MAX_DEVICE_CONTROLS: usize = 128;
 
+/// What kind of value a device control reports.
+#[non_exhaustive]
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ControlKind {
+    /// An on/off control, on above 0.5.
     Button,
-    Axis { deadzone: f32 },
+    /// A signed analogue axis.
+    Axis {
+        /// Magnitude up to which the axis reads zero, in `[0, 1)`.
+        deadzone: f32,
+    },
 }
 impl ControlKind {
     pub(super) fn normalized(&self, value: f32) -> f32 {
@@ -26,12 +35,15 @@ impl ControlKind {
         }
     }
 }
+/// The static description of an input device.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct DeviceDescriptor {
     /// Stable application-selected ID; reconnecting hardware retains this ID.
     pub id: String,
+    /// Human-readable name.
     pub label: String,
+    /// Controls by name.
     pub controls: BTreeMap<String, ControlKind>,
 }
 pub(super) fn valid_name(name: &str) -> bool {
@@ -63,22 +75,32 @@ impl DeviceDescriptor {
     }
 }
 
+/// The complete state of a device at one poll.
 #[derive(Clone, Debug, Default)]
 pub struct DeviceSample {
     connected: bool,
     values: BTreeMap<String, f32>,
 }
 impl DeviceSample {
+    /// An empty sample of a connected device.
+    #[must_use]
     pub fn connected() -> Self {
         Self {
             connected: true,
             ..Default::default()
         }
     }
+    /// A sample of a disconnected device.
+    #[must_use]
     pub fn disconnected() -> Self {
         Self::default()
     }
     /// Values are signed [-1,1]; omitted controls are neutral. Nonfinite input is rejected.
+    ///
+    /// # Errors
+    ///
+    /// `input.sample.invalid` for a non-finite value, a bad control name or more than 128
+    /// controls.
     pub fn set(&mut self, control: impl Into<String>, value: f32) -> Result<()> {
         let control = control.into();
         if !valid_name(&control)
@@ -116,43 +138,68 @@ impl DeviceSample {
 /// inside native driver code. Returned failures disconnect that source for the tick
 /// and remain visible in InputDevices::snapshot; native panics are not caught.
 pub trait InputSource: Send + Sync + 'static {
+    /// The device's description, read once at registration.
     fn descriptor(&self) -> DeviceDescriptor;
+    /// Reads the current state of the device.
+    ///
+    /// # Errors
+    ///
+    /// Any adapter failure; the source then reads as disconnected for the tick.
     fn poll(&mut self) -> Result<DeviceSample>;
 }
 
+/// Which sign of a control's value drives an action.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum AxisDirection {
+    /// Positive values.
     #[default]
     Positive,
+    /// Negative values; not valid for buttons.
     Negative,
 }
+/// Binds one device control to an action.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct ControlBinding {
+    /// Device ID.
     pub device: String,
+    /// Control name on that device.
     pub control: String,
+    /// Which sign of the control's value counts.
     #[serde(default)]
     pub direction: AxisDirection,
 }
+/// Action name to the device controls that drive it.
 pub type DeviceBindings = BTreeMap<String, Vec<ControlBinding>>;
+/// How a held control drives its action.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ActionBehavior {
+    /// Held while the control is held.
     #[default]
     Hold,
+    /// Each press toggles the action.
     Toggle,
 }
 
+/// A registered device and its last poll result.
 #[derive(Clone, Debug, Serialize)]
 pub struct DeviceStatus {
+    /// The device's description.
     pub descriptor: DeviceDescriptor,
+    /// Whether the last poll reported it connected.
     pub connected: bool,
+    /// Why the last poll failed, if it did.
     pub error: Option<String>,
 }
+/// A read-only view of the registered devices and their mappings.
 #[derive(Clone, Debug, Serialize)]
 pub struct InputDevicesSnapshot {
+    /// The registered devices.
     pub devices: Vec<DeviceStatus>,
+    /// The device bindings.
     pub bindings: DeviceBindings,
+    /// Actions with a non-default behaviour.
     pub behaviors: BTreeMap<String, ActionBehavior>,
 }

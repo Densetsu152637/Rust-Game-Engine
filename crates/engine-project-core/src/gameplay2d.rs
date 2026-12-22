@@ -3,14 +3,22 @@ use crate::{Error, Result};
 use bevy_ecs::prelude::Resource;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+/// A 2D vector `[x, y]`.
 pub type Vec2 = [f32; 2];
+/// An axis-aligned collision body.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Body {
+    /// Position of the owner.
     pub position: Vec2,
+    /// Width and height.
     pub size: Vec2,
+    /// Offset of the box centre from the position.
     pub offset: Vec2,
+    /// Whether the body only reports overlaps.
     pub trigger: bool,
+    /// Collision layer bits.
     pub layer: u32,
+    /// Mask of layers the body interacts with.
     pub mask: u32,
 }
 impl Default for Body {
@@ -25,24 +33,36 @@ impl Default for Body {
         }
     }
 }
+/// The outcome of [`World::move_body`].
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MoveResult {
+    /// Where the body ended up.
     pub position: Vec2,
+    /// IDs of the solids touched, sorted.
     pub contacts: Vec<String>,
 }
+/// The stage of a trigger overlap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TriggerPhase {
+    /// The overlap began this step.
     Enter,
+    /// The overlap continues.
     Stay,
+    /// The overlap ended.
     Exit,
 }
+/// A change or continuation of a trigger overlap.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TriggerEvent {
+    /// The first body ID in sort order.
     pub first: String,
+    /// The second body ID.
     pub second: String,
+    /// The stage of the overlap.
     pub phase: TriggerPhase,
 }
+/// The 2D collision world: bodies by ID.
 #[derive(Clone, Debug, Default, Resource)]
 pub struct World {
     bodies: BTreeMap<String, Body>,
@@ -119,7 +139,13 @@ fn sweep(a: &Body, b: &Body, delta: Vec2) -> Hit {
     }
 }
 impl World {
+    /// Most bodies the world holds.
     pub const MAXIMUM_BODIES: usize = 1024;
+    /// Inserts or replaces the body `id`.
+    ///
+    /// # Errors
+    ///
+    /// `collision.body.invalid` for a bad ID or body and `collision.capacity` when full.
     pub fn upsert(&mut self, id: impl Into<String>, body: Body) -> Result<()> {
         let id = id.into();
         if id.is_empty() || id.len() > 256 || !valid_body(&body) {
@@ -134,19 +160,28 @@ impl World {
         self.bodies.insert(id, body);
         Ok(())
     }
+    /// Removes a body; false when it was absent.
     pub fn remove(&mut self, id: &str) -> bool {
         self.bodies.remove(id).is_some()
     }
+    /// Removes all bodies and trigger history.
     pub fn clear(&mut self) {
         self.bodies.clear();
         self.previous.clear();
     }
+    /// The body `id`.
     pub fn body(&self, id: &str) -> Option<Body> {
         self.bodies.get(id).copied()
     }
+    /// Body IDs in order.
     pub fn ids(&self) -> impl Iterator<Item = &str> {
         self.bodies.keys().map(String::as_str)
     }
+    /// IDs of bodies, other than `ignore`, whose layers match and whose boxes overlap `area`.
+    ///
+    /// # Errors
+    ///
+    /// `collision.query.invalid` for an invalid `area`.
     pub fn query(&self, area: Body, ignore: &str) -> Result<Vec<String>> {
         if !valid_body(&area) {
             return Err(Error::new("collision.query.invalid", "Invalid query body"));
@@ -160,6 +195,11 @@ impl World {
             .map(|(id, _)| id.clone())
             .collect())
     }
+    /// IDs of bodies overlapping the body `id`.
+    ///
+    /// # Errors
+    ///
+    /// `collision.body.unknown`, or `collision.query.invalid`.
     pub fn overlaps(&self, id: &str) -> Result<Vec<String>> {
         self.query(
             self.body(id)
@@ -167,6 +207,11 @@ impl World {
             id,
         )
     }
+    /// Whether `body` overlaps no matching solid other than `ignore`.
+    ///
+    /// # Errors
+    ///
+    /// `collision.body.invalid` for an invalid `body`.
     pub fn is_safe(&self, body: Body, ignore: &str) -> Result<bool> {
         if !valid_body(&body) {
             return Err(Error::new(
@@ -179,6 +224,12 @@ impl World {
             .iter()
             .any(|(id, b)| id != ignore && !b.trigger && matches(&body, b) && intersects(&body, b)))
     }
+    /// The first safe position found at `body`'s position or on rings `step` apart up to `radius`
+    /// around it, or `None`.
+    ///
+    /// # Errors
+    ///
+    /// `collision.search.invalid` for a bad body, radius or step, or more than 64 rings.
     pub fn find_safe(
         &self,
         mut body: Body,
@@ -226,6 +277,13 @@ impl World {
         }
         Ok(None)
     }
+    /// Moves the body `id` by `delta`, resolving initial overlap and sliding along solids;
+    /// triggers move freely.
+    ///
+    /// # Errors
+    ///
+    /// `collision.body.unknown`, `collision.move.invalid`, `collision.penetration` or
+    /// `collision.move.bounds`; the body is then unchanged.
     pub fn move_body(&mut self, id: &str, mut delta: Vec2) -> Result<MoveResult> {
         let mut candidate = self
             .body(id)
@@ -357,6 +415,7 @@ impl World {
             contacts: contacts.into_iter().collect(),
         })
     }
+    /// Updates the trigger overlap set and returns enter, stay and exit events.
     pub fn advance_triggers(&mut self) -> Vec<TriggerEvent> {
         let bodies: Vec<_> = self.bodies.iter().collect();
         let mut current = BTreeSet::new();
@@ -390,6 +449,11 @@ impl World {
         events
     }
 }
+/// Velocity of length `speed` from `from` towards `target`, or zero within `separation`.
+///
+/// # Errors
+///
+/// `gameplay.follow.invalid` for out-of-range parameters.
 pub fn follow_velocity(from: Vec2, target: Vec2, speed: f32, separation: f32) -> Result<Vec2> {
     if !valid(from)
         || !valid(target)
@@ -415,6 +479,12 @@ pub fn follow_velocity(from: Vec2, target: Vec2, speed: f32, separation: f32) ->
         ])
     }
 }
+/// The position of member `index` of `count` spaced on a circle around `center`.
+///
+/// # Errors
+///
+/// `gameplay.flock.invalid` for bad parameters and `gameplay.flock.bounds` when the result is
+/// out of range.
 pub fn flock_target(center: Vec2, index: usize, count: usize, radius: f32) -> Result<Vec2> {
     if !valid(center)
         || count == 0

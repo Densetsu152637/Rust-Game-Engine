@@ -1,5 +1,6 @@
 use super::*;
 
+/// Every binding token the engine accepts, such as `Key:A` or `Gamepad:LeftXPositive`.
 pub fn binding_registry() -> BTreeSet<String> {
     let mut result = BTreeSet::new();
     for c in ('A'..='Z').chain('0'..='9') {
@@ -109,11 +110,16 @@ pub fn binding_registry() -> BTreeSet<String> {
     result.extend(xr_binding_tokens());
     result
 }
+/// The result of [`validate_bindings`].
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct BindingValidation {
+    /// Problems that make the bindings unusable.
     pub errors: Vec<String>,
+    /// Binding tokens used by more than one action, with those actions.
     pub conflicts: BTreeMap<String, Vec<String>>,
 }
+/// Checks `bindings` against the token registry and limits; `strict` also reports conflicts as
+/// errors.
 pub fn validate_bindings(bindings: &BindingMap, strict: bool) -> BindingValidation {
     let mut result = BindingValidation::default();
     let registry = binding_registry();
