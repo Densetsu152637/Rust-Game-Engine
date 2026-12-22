@@ -132,8 +132,10 @@ const LARGE_FILL: f64 = 0.25;
 /// Texels inside solid meshes take the light of their neighbours. Warnings name the regions where
 /// these are many or all, and those that stay black.
 ///
-/// [`BakeControl::cancel`] is read before every path. Progress counts texels in the phase
-/// [`BakePhase::Trace`] and regions in the others. The callback runs on the worker threads, one of
+/// [`BakeControl::cancel`] is read before every path, and between the parts of the
+/// denoiser. The steps of a report count the scene and the regions in the phase
+/// [`BakePhase::Prepare`] and texels in [`BakePhase::Trace`]. In [`BakePhase::Filter`] they count
+/// the regions and, if the denoiser runs, each texel once for each of its parts. The callback runs on the worker threads, one of
 /// which is the calling thread, so reports can arrive out of order. If it panics on the calling
 /// thread, the panic passes through this function.
 ///

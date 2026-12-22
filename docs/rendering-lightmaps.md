@@ -113,8 +113,9 @@ again to repair the project.
 The editor can bake too: see [Lightmaps in the editor](portable-editor.md#lightmaps). It reads the
 scene again by itself.
 
-**An open editor does not notice a bake from the command line at once.** Its next check of the lightmaps, or the next
-save, finds the changed files. The save then writes nothing and asks which version stays
+**An open editor does not notice a bake from the command line at once.** Its next check of the lightmaps finds it and
+reads the project again, and saving then works as usual. If there are unsaved changes or the game runs, the check only
+shows a warning. A save that comes before the project was read again writes nothing and asks which version stays
 ([Files changed by another program](portable-editor.md#files-changed-by-another-program)). If you keep the version of
 the editor, the bake is undone in part, and the state becomes `incomplete`.
 
