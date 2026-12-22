@@ -770,11 +770,14 @@ fn a_file_at_the_place_of_the_new_descriptor_is_not_replaced() {
 
     // The same for the ID in the manifest.
     let project = TestProject::new(Start::Empty);
+    let mut collected = project.collected("a");
     project.edit("project.json", |manifest| {
         manifest["assets"][0]["id"] = json!(created_asset());
     });
     let before = project.files();
-    let error = project.bake(1.0, REPLACE).unwrap_err();
+    collected.manifest.hash = hash(&before["project.json"]);
+    let held = lock(project.root()).unwrap();
+    let error = publish(&held, &collected, &output(1.0), REPLACE).unwrap_err();
     assert_eq!(error.code(), "lightmap.record");
     assert_eq!(project.files(), before);
 }
