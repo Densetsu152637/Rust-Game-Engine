@@ -94,8 +94,12 @@ Details that follow from this order:
   are slower than 1/60 s; if the measurements show that case to matter, a second render world
   is the next step, not a later sync point.
 - **No tick in a redraw** (a display faster than 60 Hz): there is no work to overlap except
-  extraction, so the main thread waits first and extracts second. The blend factor `alpha` is
-  read from the clock after the wait; `step.alpha` from before it would be stale by the wait.
+  extraction, so the main thread waits first and extracts second.
+- **One clock for the blend.** The blend factor is `step.alpha`, taken at the start of the
+  redraw, whether or not the redraw ran a tick, as in place. The wait then makes every frame
+  older by about the same amount, and the drawn times are as evenly spaced as the redraws. An
+  earlier version of this record read the clock after the wait in a redraw without a tick only:
+  at 120 Hz with vsync every second frame then repeated the motion phase of the one before it.
 - **The wait is bounded.** The main thread owns the message pump, and on Windows DXGI can
   send messages to the window's thread from `Present` or `ResizeBuffers` (for full-screen swap
   chains Microsoft's DXGI documentation warns against a message thread that waits for the render
@@ -175,6 +179,10 @@ command encoding was rejected: `present_scene` interleaves uploads, submissions 
   the run with it at the sync point, which is within one presented frame. The Render stage's
   error comes from `finish_render`.
 - **Stop request in the Render stage:** taken at the same point, as above.
+- **Stop request in the first half of a tick** (game code in Update, a script, a host service):
+  ends the tick's stages at once, but the app's Shutdown stage runs in `tick_extract`, after the
+  frame in flight came back. Only after a
+  [timeout](#errors-stops-and-shutdown) can a Shutdown system run beside a presentation.
 - **Panic on the render thread:** the return channel disconnects. The main thread joins the
   thread and reports the panic as an error. The lent job is lost, so the app can only shut
   down, which `Runtime::stop` still does (`app.rs:909-914`).
@@ -222,7 +230,7 @@ both ways.
 | Headless runs | `run_headless` has no renderer (`runner/headless.rs:12`); the flag is ignored |
 | Screenshots | Drive `Runtime::tick` and `extract_scene_frame` directly (`crates/engine-tooling/src/runtime_entry/screenshot.rs:112-145`) |
 | Tests | Deterministic order; the thread node adds tests that turn it on |
-| Editor play | Its launcher must pass `false`, so that a crash or a reload has one thread to unwind |
+| Editor play | One thread to unwind after a crash or a reload. The generation passes `false`, and its launcher (`RunningGeneration`, which `engine run` uses too) sets `ENGINE_PIPELINED=0`, so an inherited variable does not turn the thread on |
 
 Both settings give the same simulation: ticks run in the same order with the same inputs, and
 only statuses and stop requests flow back. The thread node proves it with a state hash.
@@ -319,6 +327,8 @@ one side's `scope` can execute the other's tasks; the timings will show whether 
 - **A failure in the first half of a tick** (`Runtime::tick_update`) does not stop the runtime,
   unlike `Runtime::tick`: the frame is still in flight. The runner ends the run, which takes the
   frame back first.
+- **A stop request in the first half of a tick** no longer runs the Shutdown stage inside
+  `EngineApp::tick_update`, as PR #33 did: `tick_extract` runs it. The in-place tick is unchanged.
 - **After a stop** nothing more is presented. In place, the redraw in which a system asked for the
   stop still presents its frame.
 - **Dropping the main thread's end** without the shutdown order, as a panic there does, closes the
@@ -332,6 +342,7 @@ one side's `scope` can execute the other's tasks; the timings will show whether 
 | Render thread panics | its sender drops, `wait` joins and reports | `a_panicking_render_system_ends_the_run_with_its_message`, `a_panic_reaches_the_waiting_main_thread_after_the_presenter_is_dropped` |
 | Presentation or device error | the packet returns with it | `a_presentation_error_ends_the_run_at_the_next_sync_point`, `a_presentation_error_returns_the_world_and_leaves_the_thread_usable` |
 | Render stage fails or asks to stop | the job returns with it | `a_failing_render_stage_ends_the_run_at_the_next_sync_point`, `a_stop_from_the_render_stage_ends_the_run_at_the_next_sync_point` |
+| Update, a script or a service asks to stop | the sync point, then Shutdown in `tick_extract` | `a_stop_from_update_shuts_down_after_the_frame_in_flight`, `a_stop_during_the_update_half_shuts_down_after_the_lent_frame_returns` |
 | Render thread stuck in a packet | the 30 s limit; detached | `a_render_thread_that_keeps_its_packet_ends_the_run_without_a_second_wait` |
 | Render thread stuck at the end | the 60 s limit; detached | `a_render_thread_that_never_reports_done_ends_the_run_with_the_timeout` |
 | Renderer cannot be built | the `Ready` answer, or the panic | `a_renderer_that_cannot_be_built_fails_the_start` |

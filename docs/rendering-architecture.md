@@ -534,8 +534,12 @@ render  | present K ................. | idle                                    
   `RenderThreadError::Timeout`; a panic there ends it with `RenderThreadError::Panicked`.
 
 Headless runs, screenshots and editor play present in place or not at all: they never start the
-thread. A host of its own drives the split tick with `Runtime::tick_update`,
-`Runtime::frame_boundary`, `Runtime::tick_extract` and `Runtime::finish_render`.
+thread. The launcher of editor play and `engine run` sets `ENGINE_PIPELINED=0` for the game it
+starts, whatever its own environment says; to choose the setting, start the built game directly. A
+Shutdown system may release state that a render feature shares: it runs after the last
+presentation came back, unless that one timed out. A host of its own drives the split tick with
+`Runtime::tick_update`, `Runtime::frame_boundary`, `Runtime::tick_extract` and
+`Runtime::finish_render`.
 
 ## Authored data, status and MCP
 

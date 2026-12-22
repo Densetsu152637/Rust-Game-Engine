@@ -57,11 +57,11 @@ impl DesktopRunner {
         let alpha = if finished {
             // The final frame shows the final tick, not a blend toward it.
             1.0
-        } else if run > 0 {
-            step.alpha
         } else {
-            // `step` was taken before the wait, which can be most of a frame.
-            (step.alpha + self.last_frame.elapsed().as_secs_f64() / FIXED_DELTA).min(1.0)
+            // The clock of the redraw's start, whether or not a tick ran: successive frames
+            // are then as far apart as their redraws. Adding the wait to some of them would
+            // make motion uneven.
+            step.alpha
         };
         self.send_frame(alpha)?;
         Ok(finished)
@@ -72,7 +72,7 @@ impl DesktopRunner {
     fn tick_pipelined(&mut self, width: u32, height: u32, last: bool) -> Result<()> {
         let (camera, input) = self.prepare_tick(width, height)?;
         // A failure here leaves the frame in flight; ending the run takes it back before it
-        // stops the runtime.
+        // stops the runtime. After a stop request, `tick_extract` below stops the app.
         self.runtime.tick_update(FIXED_DELTA as f32, input)?;
         self.sync_point()?;
         // From here to the send, no system runs on another thread.

@@ -2,7 +2,7 @@
 //! tick and hand-off code on two real threads, without winit.
 use super::{DesktopRunner, FrameStep, Host, RunOptions, RunReport, host::PipelinedHost};
 use crate::{
-    WgpuBackends,
+    FIXED_DELTA, FramePacer, WgpuBackends,
     runner::{
         RenderThreadError,
         render_thread::{Limits, Presented, Presenter, RenderThread},
@@ -15,7 +15,7 @@ use anyhow::{Result, ensure};
 use engine_core::{RuntimeControl, Stage, Time, bevy_ecs::prelude::*};
 use engine_project::{
     ActionFrame, EventBinding, EventBindings, EventSchedule, HostService, Project, Runtime,
-    ScheduledEvent,
+    ScheduledEvent, Transform,
     particles::ParticleFrame,
     register_event_handler,
     rendering3d::SceneRenderFrame,
@@ -49,6 +49,8 @@ struct Events {
     rendered: Vec<(u64, u64)>,
     /// Tick of every particle step.
     particles: Vec<u64>,
+    /// Horizontal position of the sprite in every presented scene.
+    drawn: Vec<f32>,
     resizes: Vec<[u32; 2]>,
     /// The end of presents, and the steps of ending a run.
     steps: Vec<&'static str>,
@@ -105,11 +107,17 @@ impl Presenter for Fake {
     fn reset_history(&mut self) {}
     fn present(
         &mut self,
-        _: &SceneRenderFrame,
+        scene: &SceneRenderFrame,
         world: Option<&World>,
         _: Option<u64>,
     ) -> Result<Presented> {
         let world = world.expect("a drawn frame has its render world");
+        let draws = &scene.sprites.draws;
+        let sprite = draws.iter().find(|draw| draw.id == "sprite:sprite");
+        if let Some((draw, motion)) = sprite.and_then(|draw| Some((draw, draw.motion?))) {
+            let x = motion.position[0] + draw.offset[0];
+            self.trace.edit(|events| events.drawn.push(x));
+        }
         let presented = (self.present)(world)?;
         self.trace.step("presented");
         Ok(presented)
@@ -245,11 +253,17 @@ fn attach(
 
 /// A redraw that runs `ticks` ticks, in place without a render thread.
 fn redraw(runner: &mut DesktopRunner, ticks: u32) -> Result<bool> {
-    let step = FrameStep {
-        ticks,
-        alpha: 0.25,
-        dropped: 0.0,
-    };
+    redraw_step(
+        runner,
+        FrameStep {
+            ticks,
+            alpha: 0.25,
+            dropped: 0.0,
+        },
+    )
+}
+
+fn redraw_step(runner: &mut DesktopRunner, step: FrameStep) -> Result<bool> {
     runner.last_frame = Instant::now();
     if runner.surface.is_some() {
         runner.advance_pipelined(640, 360, step)
@@ -312,10 +326,48 @@ fn pipelining_does_not_change_the_simulation() {
 }
 
 #[test]
-fn the_next_update_overlaps_the_presentation_and_its_ui_frame_stays() {
-    const TICKS: u64 = 6;
+fn motion_advances_evenly_when_only_every_second_redraw_runs_a_tick() {
     let trace = Trace::default();
-    let mut runner = runner(TICKS, &trace, |_, _| {});
+    let mut runner = runner(100, &trace, |_, _| {});
+    let sprite = runner.runtime.entity("sprite").unwrap();
+    // Each presentation takes longer than a tick, so a blend factor that read the clock after
+    // the sync wait would run ahead of one that did not.
+    let present = |_: &World| {
+        std::thread::sleep(Duration::from_millis(30));
+        shown()
+    };
+    attach(&mut runner, &trace, GENEROUS, present, || {});
+    // A 120 Hz display.
+    let mut pacer = FramePacer::new(FIXED_DELTA);
+    let mut ticks = Vec::new();
+    for _ in 0..10 {
+        let step = pacer.advance(FIXED_DELTA / 2.0);
+        ticks.push(step.ticks);
+        if step.ticks > 0 {
+            // One unit per tick, so a position is the simulation time that is drawn.
+            let x = (runner.ticks + 1) as f32;
+            let world = runner.runtime.app_mut().world_mut();
+            world.get_mut::<Transform>(sprite).unwrap().position[0] = x;
+        }
+        assert!(!redraw_step(&mut runner, step).unwrap());
+    }
+    assert_eq!(ticks, [0, 1, 0, 1, 0, 1, 0, 1, 0, 1]);
+    runner.finish(Ok(())).unwrap();
+    let drawn = trace.edit(|events| events.drawn.clone());
+    // Nothing is drawn before tick 1, and nothing blends before tick 2.
+    assert_eq!(drawn, [1.0, 1.0, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0]);
+}
+
+#[test]
+fn a_presentation_keeps_its_own_ui_frame_and_overlaps_the_next_update() {
+    // Ticks per redraw. A redraw without a tick has nothing to overlap, but its extraction
+    // must wait as well.
+    const STEPS: [u32; 9] = [1, 1, 0, 1, 0, 0, 1, 1, 1];
+    /// How long a presentation watches for a frame that was published too early.
+    const WATCH: Duration = Duration::from_millis(50);
+    let trace = Trace::default();
+    let total: u64 = STEPS.iter().copied().map(u64::from).sum();
+    let mut runner = runner(total, &trace, |_, _| {});
     let queue = runner
         .runtime
         .app()
@@ -324,37 +376,54 @@ fn the_next_update_overlaps_the_presentation_and_its_ui_frame_stays() {
         .clone();
     queue.mark_registered(UiGpuFeature::SdfText);
     let frames = Arc::new(Mutex::new(Vec::new()));
-    let (seen, updates) = (frames.clone(), trace.clone());
+    let (seen, updates, shared) = (frames.clone(), trace.clone(), queue.clone());
+    let mut following = STEPS.into_iter().skip(1);
     attach(
         &mut runner,
         &trace,
         GENEROUS,
         move |world| {
             let tick = world.resource::<Time>().tick;
-            let frame = queue.frame();
-            // The presentation ends only once the next tick's update ran. A main thread that
-            // waited before the update would never get there.
+            let frame = shared.frame();
+            // Before a redraw with a tick, the presentation ends only once that tick's update
+            // ran. A main thread that waited before the update would never get there.
             ensure!(
-                tick == TICKS || updates.wait_until(|events| events.updates > tick),
+                following.next().unwrap_or(0) == 0
+                    || updates.wait_until(|events| events.updates > tick),
                 "tick {} did not start while frame {tick} was presented",
                 tick + 1
             );
-            ensure!(
-                Arc::ptr_eq(&frame, &queue.frame()),
-                "the next frame's UI was published during presentation {tick}"
-            );
+            let watched = Instant::now();
+            while watched.elapsed() < WATCH {
+                ensure!(
+                    Arc::ptr_eq(&frame, &shared.frame()),
+                    "the next frame's UI was published while tick {tick} was presented"
+                );
+                std::thread::sleep(Duration::from_millis(1));
+            }
             seen.lock().unwrap().push(frame);
             shown()
         },
         || {},
     );
-    for tick in 1..=TICKS {
-        assert_eq!(redraw(&mut runner, 1).unwrap(), tick == TICKS);
+    // The UI frame of each scene, as published when the scene was sent.
+    let mut sent = Vec::new();
+    for (index, &ticks) in STEPS.iter().enumerate() {
+        let done = redraw(&mut runner, ticks).unwrap();
+        assert_eq!(done, index + 1 == STEPS.len());
+        sent.push(queue.frame());
     }
-    assert_eq!(runner.finish(Ok(())).unwrap().presented_frames, TICKS);
-    // Every scene had a UI frame of its own.
+    let report = runner.finish(Ok(())).unwrap();
+    assert_eq!(report.presented_frames, STEPS.len() as u64);
+    // Every scene was presented with its own UI frame.
     let frames = frames.lock().unwrap();
-    assert_eq!(frames.len() as u64, TICKS);
+    assert_eq!(frames.len(), sent.len());
+    assert!(
+        frames
+            .iter()
+            .zip(&sent)
+            .all(|(seen, sent)| Arc::ptr_eq(seen, sent))
+    );
     assert!(
         frames
             .windows(2)
@@ -387,6 +456,47 @@ fn a_stop_from_the_render_stage_ends_the_run_at_the_next_sync_point() {
         let shutdowns = trace.steps().iter().filter(|s| **s == "shutdown").count();
         assert_eq!(shutdowns, 1);
     }
+}
+
+#[test]
+fn a_stop_from_update_shuts_down_after_the_frame_in_flight() {
+    let trace = Trace::default();
+    let mut runner = runner(100, &trace, |runtime, _| {
+        runtime.app_mut().schedule_mut(Stage::Update).add_systems(
+            |time: Res<Time>, mut control: ResMut<RuntimeControl>| {
+                if time.tick == 2 {
+                    control.request_stop();
+                }
+            },
+        );
+    });
+    let updates = trace.clone();
+    let present = move |_: &World| {
+        ensure!(
+            updates.wait_until(|events| events.updates > 1),
+            "tick 2 did not start while frame 1 was presented"
+        );
+        // Time for a Shutdown stage that does not wait to run beside this presentation.
+        std::thread::sleep(Duration::from_millis(100));
+        shown()
+    };
+    attach(&mut runner, &trace, GENEROUS, present, || {});
+    assert!(!redraw(&mut runner, 1).unwrap());
+    assert!(redraw(&mut runner, 1).unwrap());
+    let report = runner.finish(Ok(())).unwrap();
+    assert_eq!((report.ticks, report.presented_frames), (2, 1));
+    assert_eq!(
+        trace.steps(),
+        [
+            "presented",
+            "shutdown",
+            "gpu idle",
+            "renderer dropped",
+            "services"
+        ]
+    );
+    // The job of tick 1 came back; tick 2 was not extracted.
+    trace.edit(|events| assert_eq!(events.rendered, [(1, 10)]));
 }
 
 #[test]
