@@ -1,17 +1,17 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-sim-script",
       "text": "procedure steps 1-6"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-sim-script",
       "text": "`cargo test -p engine-script --locked` (including the Rhai adversarial suite)"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-sim-script",
       "text": "`cargo test --workspace --locked`"
     }
@@ -25,15 +25,17 @@
   "id": "std-sim-script",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-script/` (docs, panics, types, crate-root deny marker)\n**Objective:** procedure steps 1-4 and 6 for `engine-script` (5.3k lines, no `anyhow`)\n  after its file splits. About 600 lines.\n**Checklist:** \n  - [ ] steps 1-4 and 6 (step 5 done in `std-sim-script-size`).\n**Aliases:** `std-simulation`\n**Edge notes:** `std-sim-script-size` splits the oversize files and the dispatch match\n  first (hard edge, same crate), and carries the `std-foundations-graph` API\n  dependency.\n**Outcome:** pending.\n**Handoff notes:** split into a size node and this lints node in review round 4 (the\n  measured size node is about 2,750 counted lines).",
+  "notes": "Owned paths: `crates/engine-script/` (docs, panics, types, crate-root deny marker)\n**Objective:** procedure steps 1-4 and 6 for `engine-script` (5.3k lines, no `anyhow`)\n  after its file splits. About 600 lines.\n**Checklist:** \n  - [ ] steps 1-4 and 6 (step 5 done in `std-sim-script-size`).\n**Aliases:** `std-simulation`\n**Edge notes:** `std-sim-script-size` splits the oversize files and the dispatch match\n  first (hard edge, same crate), and carries the `std-foundations-graph` API\n  dependency.\n**Outcome:** pending.\n**Handoff notes:** split into a size node and this lints node in review round 4 (the\n  measured size node is about 2,750 counted lines).\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #64; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone.",
   "paths": [
     "crates/engine-script/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#64"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "engine-script standards"
 }

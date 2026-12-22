@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-audio-voice-video",
       "text": "procedure steps 1-6 for both crates"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-audio-voice-video",
       "text": "`cargo test -p engine-voice-audio -p engine-video --locked` (Linux runner for cmake)"
     }
@@ -20,16 +20,18 @@
   "id": "std-audio-voice-video",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** the full procedure for `engine-voice-audio` (1.0k lines) and\n  `engine-video` (1.1k); merged as two small crates. About 500 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-audio`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** `video-sprite-streams` depends on this node (`engine-video`).",
+  "notes": "**Objective:** the full procedure for `engine-voice-audio` (1.0k lines) and\n  `engine-video` (1.1k); merged as two small crates. About 500 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-audio`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** `video-sprite-streams` depends on this node (`engine-video`).\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #69; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone. Exception to step 2: no runnable doctest for the entry types, which need FFmpeg or an audio device.",
   "paths": [
     "crates/engine-video/",
     "crates/engine-voice-audio/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#69"
+  ],
   "repos": [],
   "security": true,
   "securityReason": "decodes voice data from the network and video files",
   "size": "few-medium",
-  "status": "pending",
+  "status": "done",
   "title": "voice audio and video standards"
 }

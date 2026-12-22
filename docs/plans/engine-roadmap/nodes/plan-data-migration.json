@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "plan-data-migration",
       "text": "plan.mjs check reports 0 errors"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "plan-data-migration",
       "text": "no node text, edge or acceptance check is lost without a recorded reason"
     }
@@ -29,6 +29,6 @@
   "security": false,
   "securityReason": "",
   "size": "minor-set",
-  "status": "in progress",
+  "status": "done",
   "title": "roadmap as plan data, edges re-cut for parallel work"
 }

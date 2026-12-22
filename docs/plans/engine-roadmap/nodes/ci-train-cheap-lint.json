@@ -1,0 +1,42 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "ci-train-cheap-lint",
+      "text": "on a PR into train/* the Format and Clippy job runs fmt, workspace clippy and the baseline guard, and skips the example-crate clippy, game template check and Steam steps"
+    },
+    {
+      "done": true,
+      "origin": "ci-train-cheap-lint",
+      "text": "a PR into main and a push to main still run every step"
+    },
+    {
+      "done": true,
+      "origin": "ci-train-cheap-lint",
+      "text": "docs/testing.md states which steps run where"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "ci-release-train"
+  ],
+  "group": "ci-hygiene",
+  "id": "ci-train-cheap-lint",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** the Format and Clippy job takes about 22 minutes per push on a node PR (run 50918849856): workspace clippy 3.5 min, standalone example clippy 10 min, template check 2 min, Steam clippy, build and check 6 min. Implementers use this job as their compiler, so move the last three groups to the train PR.\n**Edge notes:** std-project-split-seams-kernel also adds one step to ci.yml; merge whichever lands second against the first.",
+  "paths": [
+    ".github/workflows/ci.yml",
+    "docs/testing.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#59"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "done",
+  "title": "keep the lint job on train node PRs under about 6 minutes"
+}

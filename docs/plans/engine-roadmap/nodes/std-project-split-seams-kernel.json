@@ -1,27 +1,27 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-seams-kernel",
       "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-seams-kernel",
       "text": "no public `engine_project::` path changes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-seams-kernel",
       "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-seams-kernel",
       "text": "`bash scripts/ci/check-project-layers.sh` passes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-seams-kernel",
       "text": "PR CI green"
     }
@@ -35,7 +35,7 @@
   "id": "std-project-split-seams-kernel",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-project/src/runtime/{resources,scene,render,scripts,mod}.rs`, new kernel-only `crates/engine-project/src/runtime/{spawn,frame,script_registry}.rs`, `crates/engine-project/src/runtime/scheduled.rs` (new), `crates/engine-project/src/runtime/host.rs` (new), `crates/engine-project/src/scheduled_events.rs`, `crates/engine-project/src/world/coordinates/mod.rs`, `crates/engine-project/src/simulation/navigation.rs` (its import), `crates/engine-project/src/services.rs`, `crates/engine-project/src/networking/mod.rs`, `crates/engine-project/src/networking/settings.rs`, `crates/engine-project/src/transforms.rs`, `crates/engine-project/src/input/`, `crates/engine-project/src/events.rs`, kernel `use` lines in area files, `scripts/ci/check-project-layers.sh` (new), one step in `.github/workflows/ci.yml`\n**Objective:** phase 1 (seams, inside `engine-project`) of the [project split\n  decision](../../decisions/engine-project-split.md): runtime kernel, RuntimeHost and layer\n  script. Estimated about 1,000 counted lines (decision appendix).\n**Checklist:** \n  - [ ] kernel-only files: `spawn`, `apply_components` and `collision_from_scene` out of\n    `runtime/scene.rs` into `runtime/spawn.rs`; the frame types out of `runtime/render.rs`\n    into `runtime/frame.rs`; `NativeScript`, `ScriptFactory`, `ScriptRegistry`,\n    `register_script` and `spawn_owned` out of `runtime/scripts.rs` into\n    `runtime/script_registry.rs` (`scripts.rs` keeps `ActiveScript`, `invoke_owned`,\n    `despawn_owned`, `destroy_script` and `impl Runtime`); `runtime/mod.rs` re-exports\n    them at the same paths; the kernel files do not glob-import their parent;\n  - [ ] `runtime/scheduled.rs`: the two `impl Runtime` blocks out of\n    `scheduled_events.rs`, which keeps `EventTrace` with `capture` retyped to `&impl\n    RuntimeHost`;\n  - [ ] `WorldOrigin` moved to the kernel and re-exported from `world/coordinates/mod.rs`;\n    `simulation/navigation.rs` import;\n  - [ ] the network-attached check moved from `services.rs` to\n    `Runtime::prepare_transition`;\n  - [ ] `RuntimeHost` trait in `runtime/resources.rs` and `impl RuntimeHost for Runtime`\n    in `runtime/host.rs`; the `attach_*` functions, their helpers and `from_runtime` in\n    `networking/mod.rs` and `networking/settings.rs` retyped to `RuntimeHost`;\n  - [ ] `scripts/ci/check-project-layers.sh` (layer module lists, `use` join and allowlist\n    loop, the `Runtime` match, the glob ban, about 45 known-violation entries) and its\n    step in `.github/workflows/ci.yml`;\n**Aliases:** `std-project-split`\n**Edge notes:** `std-project-split-seams-paths` supplies the path guard. Seams-paths and\n  seams-kernel are two nodes because together they come to about 1,650 counted lines, over\n  the 1,500 cap; seams-kernel has about 500 lines of headroom if the known-violation list\n  is much longer than 45 entries.\n**Outcome:** pending.\n**Handoff notes:** Pause lifted by the owner on 2026-12-22; an earlier attempt left work in a kept worktree.",
+  "notes": "Owned paths: `crates/engine-project/src/runtime/{resources,scene,render,scripts,mod}.rs`, new kernel-only `crates/engine-project/src/runtime/{spawn,frame,script_registry}.rs`, `crates/engine-project/src/runtime/scheduled.rs` (new), `crates/engine-project/src/runtime/host.rs` (new), `crates/engine-project/src/scheduled_events.rs`, `crates/engine-project/src/world/coordinates/mod.rs`, `crates/engine-project/src/simulation/navigation.rs` (its import), `crates/engine-project/src/services.rs`, `crates/engine-project/src/networking/mod.rs`, `crates/engine-project/src/networking/settings.rs`, `crates/engine-project/src/transforms.rs`, `crates/engine-project/src/input/`, `crates/engine-project/src/events.rs`, kernel `use` lines in area files, `scripts/ci/check-project-layers.sh` (new), one step in `.github/workflows/ci.yml`\n**Objective:** phase 1 (seams, inside `engine-project`) of the [project split\n  decision](../../decisions/engine-project-split.md): runtime kernel, RuntimeHost and layer\n  script. Estimated about 1,000 counted lines (decision appendix).\n**Checklist:** \n  - [ ] kernel-only files: `spawn`, `apply_components` and `collision_from_scene` out of\n    `runtime/scene.rs` into `runtime/spawn.rs`; the frame types out of `runtime/render.rs`\n    into `runtime/frame.rs`; `NativeScript`, `ScriptFactory`, `ScriptRegistry`,\n    `register_script` and `spawn_owned` out of `runtime/scripts.rs` into\n    `runtime/script_registry.rs` (`scripts.rs` keeps `ActiveScript`, `invoke_owned`,\n    `despawn_owned`, `destroy_script` and `impl Runtime`); `runtime/mod.rs` re-exports\n    them at the same paths; the kernel files do not glob-import their parent;\n  - [ ] `runtime/scheduled.rs`: the two `impl Runtime` blocks out of\n    `scheduled_events.rs`, which keeps `EventTrace` with `capture` retyped to `&impl\n    RuntimeHost`;\n  - [ ] `WorldOrigin` moved to the kernel and re-exported from `world/coordinates/mod.rs`;\n    `simulation/navigation.rs` import;\n  - [ ] the network-attached check moved from `services.rs` to\n    `Runtime::prepare_transition`;\n  - [ ] `RuntimeHost` trait in `runtime/resources.rs` and `impl RuntimeHost for Runtime`\n    in `runtime/host.rs`; the `attach_*` functions, their helpers and `from_runtime` in\n    `networking/mod.rs` and `networking/settings.rs` retyped to `RuntimeHost`;\n  - [ ] `scripts/ci/check-project-layers.sh` (layer module lists, `use` join and allowlist\n    loop, the `Runtime` match, the glob ban, about 45 known-violation entries) and its\n    step in `.github/workflows/ci.yml`;\n**Aliases:** `std-project-split`\n**Edge notes:** `std-project-split-seams-paths` supplies the path guard. Seams-paths and\n  seams-kernel are two nodes because together they come to about 1,650 counted lines, over\n  the 1,500 cap; seams-kernel has about 500 lines of headroom if the known-violation list\n  is much longer than 45 entries.\n**Outcome:** pending.\n**Handoff notes:** Pause lifted by the owner on 2026-12-22; an earlier attempt left work in a kept worktree.\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #57; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone.",
   "paths": [
     ".github/workflows/ci.yml",
     "crates/engine-project/src/events.rs",
@@ -59,11 +59,13 @@
     "crates/engine-project/src/world/coordinates/mod.rs",
     "scripts/ci/check-project-layers.sh"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#57"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "runtime kernel, RuntimeHost and layer script"
 }

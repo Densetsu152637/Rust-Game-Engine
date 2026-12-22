@@ -1,17 +1,17 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-render-base",
       "text": "procedure steps 1-6 for both crates"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-render-base",
       "text": "`cargo test -p engine-render -p engine-render-wgpu --locked`"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-render-base",
       "text": "GPU suites pass with `cargo test -p engine-render -p engine-render-wgpu --locked -- --include-ignored --test-threads=1` on the RTX 5080 (local run, recorded)"
     }
@@ -25,16 +25,18 @@
   "id": "std-render-base",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** the full procedure for `engine-render` (3.5k lines) and\n  `engine-render-wgpu` (3.4k; 1 oversize file, 7 `anyhow` lines). About 1,100 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate, one commit each.\n**Aliases:** `std-render`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "notes": "**Objective:** the full procedure for `engine-render` (3.5k lines) and\n  `engine-render-wgpu` (3.4k; 1 oversize file, 7 `anyhow` lines). About 1,100 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate, one commit each.\n**Aliases:** `std-render`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #79; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone.",
   "paths": [
     "crates/engine-render-wgpu/",
     "crates/engine-render/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#79"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "engine-render and engine-render-wgpu standards"
 }

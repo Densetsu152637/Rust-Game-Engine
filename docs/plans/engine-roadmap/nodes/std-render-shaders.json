@@ -1,22 +1,22 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-render-shaders",
       "text": "naga validation tests pass for each composed shader module"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-render-shaders",
       "text": "`rg -c \"fn engine_light_contribution\" crates/engine-render-pipeline/src` finds one definition"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-render-shaders",
       "text": "`cargo test -p engine-render-pipeline --locked`"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-render-shaders",
       "text": "GPU suite on the RTX 5080 recorded"
     }
@@ -30,18 +30,20 @@
   "id": "std-render-shaders",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-render-pipeline/src/wgsl/*.wgsl`, `src/sprite_lighting/*.wgsl`, `src/shader.rs`, inline WGSL in `src/particles/`, shader validation tests\n**Objective:** deduplicate `engine_light_contribution`, `engine_direct_lighting`,\n  `engine_indirect_lighting`, `engine_world_from_local` and `pcg` through the existing\n  `#import` composition. About 600 lines.\n**Checklist:** \n  - [ ] one shared module per function, imported by every user;\n  - [ ] remove the copies from `src/wgsl/`, `src/sprite_lighting/` and inline WGSL in\n    `src/particles/`;\n  - [ ] a naga validation test per composed module.\n**Aliases:** `std-render`\n**Edge notes:** `std-render-pipeline-passes-lighting` owns `particles/mod.rs` (inline\n  `pcg`) and `lighting.rs`, so this node follows it. `std-render-pipeline-lints` follows this node\n  (it lints the whole crate, including `src/shader.rs` and the WGSL this node moves).\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "notes": "Owned paths: `crates/engine-render-pipeline/src/wgsl/*.wgsl`, `src/sprite_lighting/*.wgsl`, `src/shader.rs`, inline WGSL in `src/particles/`, shader validation tests\n**Objective:** deduplicate `engine_light_contribution`, `engine_direct_lighting`,\n  `engine_indirect_lighting`, `engine_world_from_local` and `pcg` through the existing\n  `#import` composition. About 600 lines.\n**Checklist:** \n  - [ ] one shared module per function, imported by every user;\n  - [ ] remove the copies from `src/wgsl/`, `src/sprite_lighting/` and inline WGSL in\n    `src/particles/`;\n  - [ ] a naga validation test per composed module.\n**Aliases:** `std-render`\n**Edge notes:** `std-render-pipeline-passes-lighting` owns `particles/mod.rs` (inline\n  `pcg`) and `lighting.rs`, so this node follows it. `std-render-pipeline-lints` follows this node\n  (it lints the whole crate, including `src/shader.rs` and the WGSL this node moves).\n**Outcome:** pending.\n**Handoff notes:** none.\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #62; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone. The two `pcg` functions stay separate on purpose: their constants differ, so merging would change output.",
   "paths": [
     "crates/engine-render-pipeline/src/particles/",
     "crates/engine-render-pipeline/src/shader.rs",
     "crates/engine-render-pipeline/src/sprite_lighting/",
     "crates/engine-render-pipeline/src/wgsl/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#62"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "done",
   "title": "WGSL deduplication (F13)"
 }

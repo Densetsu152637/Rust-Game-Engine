@@ -1,17 +1,17 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-render-rt",
       "text": "procedure steps 1-6"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-render-rt",
       "text": "`cargo test -p engine-render-rt --locked`"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-render-rt",
       "text": "GPU suite `--include-ignored --test-threads=1` on the RTX 5080 recorded"
     }
@@ -25,15 +25,17 @@
   "id": "std-render-rt",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** the full procedure for `engine-render-rt` (6.4k lines, 1 oversize file, no\n  `anyhow`). About 1,100 lines.\n**Checklist:** \n  - [ ] steps 1-6; split the oversize file.\n**Aliases:** `std-render`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** the unrefined `dlss-ray-reconstruction` will depend on this node.",
+  "notes": "**Objective:** the full procedure for `engine-render-rt` (6.4k lines, 1 oversize file, no\n  `anyhow`). About 1,100 lines.\n**Checklist:** \n  - [ ] steps 1-6; split the oversize file.\n**Aliases:** `std-render`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** the unrefined `dlss-ray-reconstruction` will depend on this node.\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #75; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone.",
   "paths": [
     "crates/engine-render-rt/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#75"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "engine-render-rt standards"
 }
