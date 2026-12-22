@@ -3,7 +3,7 @@
 Status: implemented. The single-scattering version was GPU-tested on Windows / RTX
 5080 (Vulkan); the lookup tables, multiple scattering and sun reddening of node
 `fx-atmosphere-luts`, and the sky light, blended surfaces and several suns of node
-`fx-atmosphere-integration`, have GPU tests that the release train runs. First of the
+`fx-atmosphere-integration`, were tested on it with their release trains. First of the
 stage 9 "atmosphere, fog, clouds" slices (node `render-round2` of the [engine roadmap](plans/engine-roadmap.md), dependency
 item 5). It covers the **sky, the planet below the horizon, the sun disks, aerial
 perspective on opaque and blended meshes, the light of the sky on surfaces** and the
