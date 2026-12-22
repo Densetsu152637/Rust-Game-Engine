@@ -59,6 +59,73 @@ fn chunk_mesh(
     }
 }
 
+/// Drops the chunks and restarts the CPU state when the LOD settings changed (or on first use).
+fn reset_cpu(
+    world: &mut World,
+    component: &TerrainComponent,
+    state: &mut State,
+    field: &Heightfield,
+) -> Result<()> {
+    if state.cpu.as_ref().is_none_or(|c| c.lod != component.lod) {
+        for (_, chunk) in std::mem::take(&mut state.chunks) {
+            world.despawn(chunk.entity);
+        }
+        state.cpu = Some(Cpu {
+            lod: component.lod,
+            layout: LodLayout::for_heightfield(field, &component.lod).map_err(mapped)?,
+            viewer: None,
+            revision: field.revision(),
+            pending: None,
+            nodes: 0,
+            histogram: Vec::new(),
+            budget_limited: false,
+        });
+    }
+    Ok(())
+}
+
+/// Puts `geometry` on the `existing` chunk entity, or spawns the chunk entity of node `key`.
+fn place_chunk(
+    world: &mut World,
+    existing: Option<Entity>,
+    entity: Entity,
+    owner: &str,
+    key: NodeKey,
+    geometry: GeometryOverride,
+) -> Entity {
+    let marker = TerrainChunk {
+        owner: entity,
+        node: key,
+    };
+    match existing {
+        Some(spawned) => {
+            world.entity_mut(spawned).insert(geometry);
+            spawned
+        }
+        None => {
+            let name = format!("terrain:{owner}/chunk/{}/{},{}", key.level, key.x, key.z);
+            world
+                .spawn((
+                    AuthoredId {
+                        id: name.clone(),
+                        name,
+                    },
+                    Transform::default(),
+                    Parent(owner.to_owned()),
+                    MeshRenderer {
+                        version: 1,
+                        mesh: String::new(),
+                        texture: None,
+                    },
+                    geometry,
+                    marker,
+                    TerrainGenerated { owner: entity },
+                ))
+                .id()
+        }
+    }
+}
+
 pub(super) fn sync_chunks(
     world: &mut World,
     entity: Entity,
@@ -68,21 +135,7 @@ pub(super) fn sync_chunks(
     viewer: Option<Vec3>,
 ) -> Result<()> {
     let field = state.field.clone();
-    if state.cpu.as_ref().is_none_or(|c| c.lod != component.lod) {
-        for (_, chunk) in std::mem::take(&mut state.chunks) {
-            world.despawn(chunk.entity);
-        }
-        state.cpu = Some(Cpu {
-            lod: component.lod,
-            layout: LodLayout::for_heightfield(&field, &component.lod).map_err(mapped)?,
-            viewer: None,
-            revision: field.revision(),
-            pending: None,
-            nodes: 0,
-            histogram: Vec::new(),
-            budget_limited: false,
-        });
-    }
+    reset_cpu(world, component, state, &field)?;
     let cpu = state.cpu.as_mut().expect("created above");
     // Without a camera the viewer sits far above the centre: only coarse nodes are drawn.
     let extent = field.extent();
@@ -121,38 +174,8 @@ pub(super) fn sync_chunks(
         let mesh = chunk_mesh(&field, &cpu.layout, node, &selection.viewer);
         let (vertices, triangles) = (mesh.vertices.len(), mesh.indices.len() / 3);
         let geometry = GeometryOverride(Arc::new(mesh));
-        let marker = TerrainChunk {
-            owner: entity,
-            node: node.key,
-        };
-        let spawned = match state.chunks.get(&node.key) {
-            Some(chunk) => {
-                world.entity_mut(chunk.entity).insert(geometry);
-                chunk.entity
-            }
-            None => {
-                let k = node.key;
-                let name = format!("terrain:{owner}/chunk/{}/{},{}", k.level, k.x, k.z);
-                world
-                    .spawn((
-                        AuthoredId {
-                            id: name.clone(),
-                            name,
-                        },
-                        Transform::default(),
-                        Parent(owner.to_owned()),
-                        MeshRenderer {
-                            version: 1,
-                            mesh: String::new(),
-                            texture: None,
-                        },
-                        geometry,
-                        marker,
-                        TerrainGenerated { owner: entity },
-                    ))
-                    .id()
-            }
-        };
+        let existing = state.chunks.get(&node.key).map(|chunk| chunk.entity);
+        let spawned = place_chunk(world, existing, entity, owner, node.key, geometry);
         state.chunks.insert(
             node.key,
             Chunk {

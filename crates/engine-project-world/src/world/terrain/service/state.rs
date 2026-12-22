@@ -4,7 +4,7 @@ use crate::Result;
 use crate::runtime::{AuthoredId, ProjectResource, RuntimeLog};
 use crate::world::pcg::PcgSurfaceRegistry;
 use crate::world::terrain::assets::load_terrain;
-use crate::world::terrain::component::{TerrainComponent, TerrainMaterial};
+use crate::world::terrain::component::{TerrainCollision, TerrainComponent, TerrainMaterial};
 use bevy_ecs::prelude::*;
 use engine_terrain::{Heightfield, LodLayout, LodSettings, NodeKey, SampleRect};
 use glam::Vec3;
