@@ -1,7 +1,7 @@
 //! Shared built-in authoring component documentation.
 use serde_json::{Value, json};
 /// The component keys of an entity's `components` object, in schema order.
-pub const COMPONENT_NAMES: [&str; 21] = [
+pub const COMPONENT_NAMES: [&str; 22] = [
     "Camera3D",
     "MeshMaterial",
     "EventBindings",
@@ -23,6 +23,7 @@ pub const COMPONENT_NAMES: [&str; 21] = [
     "RayTracing",
     "ParticleEmitter",
     "FogVolume",
+    "LightmapStatic",
 ];
 
 /// Documentation for one authored component type.
@@ -258,6 +259,7 @@ pub fn component_docs() -> Vec<ComponentDoc> {
     docs.push(super::post_docs::ray_tracing_doc());
     docs.extend(super::particle_docs::particle_docs());
     docs.push(super::fog_volume_docs::fog_volume_doc());
+    docs.push(lightmap_static_doc());
     docs
 }
 
@@ -458,8 +460,34 @@ fn more_builtin_docs() -> Vec<ComponentDoc> {
     ]
 }
 
+/// Documentation of `LightmapStatic`. `requires` cannot say "a mesh or a light", so the
+/// description and [`SCENE_RULES`] do.
+fn lightmap_static_doc() -> ComponentDoc {
+    ComponentDoc {
+        name: "LightmapStatic",
+        description: "Marks the entity's mesh or light as static for lightmap baking. Authoring \
+            data only: nothing bakes lightmaps yet and rendering ignores the mark; MeshLightmap \
+            binds a map that already exists. Requires a MeshRenderer or a light \
+            (DirectionalLight, PointLight, SpotLight or AreaLight) on the same entity. density, \
+            receive and side describe the mesh and must keep their defaults on a light without \
+            a MeshRenderer.",
+        requires: &[],
+        schema: closed(
+            json!({"version": version(),
+                "density": {"type": "number", "minimum": 0.01, "maximum": 100, "default": 1.0,
+                    "description": "Multiplier on the texels per metre that a bake gives this mesh."},
+                "receive": {"type": "boolean", "default": true,
+                    "description": "Whether the mesh gets a lightmap region of its own; without one it still blocks and reflects light for the others."},
+                "side": {"type": "string", "enum": ["front", "back"], "default": "front",
+                    "description": "Side of the surface whose light the region holds: front is the side the normals point to (the winding's front without normals), back the opposite one, for example the inside of a room whose normals point out."}}),
+            &[],
+        ),
+        example: json!({"density": 2.0}),
+    }
+}
+
 /// The cross-component rules scene validation applies, in prose.
-pub const SCENE_RULES: [&str; 7] = [
+pub const SCENE_RULES: [&str; 8] = [
     "Entity `id` is the stable authored identifier: unique within the scene, 1-256 characters, no control characters. It cannot be changed after creation.",
     "A scene may contain at most one Camera2D.",
     "SpriteRenderer, Collider2D, Camera3D, PointLight, SpotLight, AreaLight and FogVolume require a Transform on the same entity.",
@@ -467,4 +495,5 @@ pub const SCENE_RULES: [&str; 7] = [
     "Asset references (Script.asset, MeshRenderer.mesh/texture, MeshLods.meshes, SpriteRenderer.texture, MeshMaterial.shader/texture/normal_texture/metallic_roughness_texture, Camera3D.lighting.indirect, ParticleEmitter.texture) must be catalog asset IDs of the right kind; MeshMaterial.shader also accepts a graph asset with document kind material, and SpriteRenderer.texture and MeshMaterial.texture also accept stream:<name>.",
     "A scene may contain at most one `engine.AcousticEnvironment`; `engine.AudioEmitter` selects exactly one nonempty `clip` (`audio` asset) or `graph` (`graph` asset of kind `audio`) at runtime. File clips use bounded resident decoding by default or incremental decoding with `streamed: true`; graphs use bounded procedural streaming with atomic initial `parameters`. Nonresident sources reject `looped: true`; empty default emitter references remain structurally valid for authoring. `engine.AcousticGeometry.mesh` and `engine.AcousticVolume.mesh` must reference `mesh` assets, and `engine.AcousticEnvironment.geometry.asset` an `acoustics` asset.",
     "A scene may contain at most one `engine.NetworkSession`; `engine.NetworkReplication` requires `engine.NetworkReplica` on the same entity, and `engine.NetworkHitboxes` and `engine.NetworkVoice` require a Transform.",
+    "LightmapStatic requires a MeshRenderer or a light (DirectionalLight, PointLight, SpotLight or AreaLight) on the same entity; without a MeshRenderer its density, receive and side must keep their defaults.",
 ];

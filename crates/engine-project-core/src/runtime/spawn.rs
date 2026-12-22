@@ -78,6 +78,7 @@ pub fn apply_components(world: &mut World, entity: Entity, authored: &SceneEntit
     set_or_remove::<crate::rendering3d::MeshLods>(&mut e, c.mesh_lods.as_ref());
     set_or_remove::<crate::rendering3d::HiZOccluder>(&mut e, c.hiz_occluder.as_ref());
     set_or_remove::<crate::rendering3d::MeshLightmap>(&mut e, c.mesh_lightmap.as_ref());
+    set_or_remove::<crate::rendering3d::LightmapStatic>(&mut e, c.lightmap_static.as_ref());
     if let Some(v) = &c.sprite_renderer {
         e.insert(v.clone());
     }
