@@ -379,10 +379,10 @@ fn bad_input_is_an_error() {
             "panel",
         ),
         // The scene is as wide as that, so its centre is far from every triangle, and the first one
-        // is named.
+        // is named. The step between `f64` numbers is 0.12 mm there, so the panel keeps its area.
         (
             "distance",
-            |input| input.instances[3].world_from_local[3][0] = 1.0e20,
+            |input| input.instances[3].world_from_local[3][0] = 1.0e12,
             "ground",
         ),
     ];
@@ -396,6 +396,20 @@ fn bad_input_is_an_error() {
             other => panic!("{name}: {other:?}"),
         }
     }
+}
+
+/// At 10^20 m, the step between `f64` numbers is 2^66 / 2^52 = 16384 m. The corners of the panel fall
+/// together, so its two triangles have no area. They are left out and counted like any such
+/// triangle, and the scene is not wider for them.
+#[test]
+fn a_triangle_that_collapses_far_away_is_dropped_and_counted() {
+    let mut input = mixed_scene();
+    input.instances[3].world_from_local[3][0] = 1.0e20;
+    let far = bake_on(&input, &settings(2, 1), 1);
+    assert_eq!(far.stats.dropped_triangles, 2);
+    input.instances.pop();
+    let without = bake_on(&input, &settings(2, 1), 1);
+    assert_eq!(bits(&far), bits(&without));
 }
 
 #[test]
