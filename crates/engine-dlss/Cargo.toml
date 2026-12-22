@@ -8,7 +8,7 @@ publish.workspace = true
 description = "Optional NVIDIA NGX super resolution and frame generation for native Vulkan rendering"
 
 [features]
-default = ["ngx-vulkan"]
+default = []
 ngx-vulkan = ["dep:wgpu", "dep:ash", "dep:pollster"]
 
 [dependencies]
