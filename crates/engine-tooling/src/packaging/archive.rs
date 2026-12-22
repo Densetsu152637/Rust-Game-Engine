@@ -29,6 +29,12 @@ struct Entry {
 /// Populate a staging directory with `populate`, archive it as `folder/...` and
 /// publish the archive at `destination` only when complete. An existing
 /// destination is refused before and again when publishing.
+///
+/// # Errors
+///
+/// Returns `tooling.destination.exists`, `package.format` for a format other than zip
+/// or tar.gz, `tooling.path` for a staged file name that is not UTF-8, the failure of
+/// `populate`, or a staging, archive or I/O failure.
 pub fn export_new_archive(
     destination: &Path,
     folder: &str,

@@ -18,7 +18,7 @@ pub use build::{NATIVE_MAIN, compile_request, compile_request_with};
 pub(crate) use build::{prune, rust_crate};
 pub use errors::{UsageError, compiler_diagnostic};
 
-use engine_core::Result;
+use anyhow::Result;
 use errors::{classify, usage};
 use serde_json::{Value, json};
 use std::ffi::OsString;

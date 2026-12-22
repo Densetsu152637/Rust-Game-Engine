@@ -125,6 +125,7 @@ fn run_summaries_are_bounded() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // One run report checked field by field.
 fn run_telemetry_exposes_recent_profile_and_devices_with_explicit_bounds() {
     let report = json!({"profile": {
         "frames": (0..100).map(|tick| json!({"tick":tick})).collect::<Vec<_>>(),
