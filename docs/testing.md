@@ -181,7 +181,7 @@ runs, pinned action SHAs and the toolchain installed from `rust-toolchain.toml` 
 | Job | Runner | What it runs | Runs on `train/*` pull requests |
 | --- | --- | --- | --- |
 | Format and Clippy | `windows-latest` | `cargo fmt --check` for the workspace and each example crate, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and clippy for each example crate, the game template check and the Steam-feature steps | Partly: fmt, workspace clippy and the x86-64-v3 baseline guard only |
-| Typed engine_core::Result check (Linux) | `ubuntu-latest` | `scripts/ci/check-typed-result.sh` type-checks engine-core and the migrated crates under the typed `engine_core::Result` cfg, and `scripts/ci/check-anyhow-reexport.sh --self-test` guards against the anyhow re-export | Yes (fast feedback) |
+| Workspace check (Linux) | `ubuntu-latest` | `cargo check --workspace --all-targets --locked` with warnings denied, the x86-64-v3 baseline guard under the same `RUSTFLAGS`, and `scripts/ci/check-anyhow-reexport.sh` (self-test, then crates, templates, examples, README and docs) against the removed anyhow re-export | Yes (fast feedback) |
 | Workspace tests | `windows-latest` | `cargo test --workspace --locked`, `engine project validate` of the data-only `examples/pbr-shadows` project (its renderer example is built by the workspace tests) and a passed-test count | No (skipped) |
 | Example tests | `windows-latest`, one job per example | `cargo test --manifest-path` for `desktop-2d`, `first-project`, `native-extension`, `programmable-world` (default features) and `assets/scripts/moving_entity` (plus the desktop-2d fixture validator) and a passed-test count | No (skipped) |
 | Test count gate | `ubuntu-latest` | Collects the passed-test counts of the three workspace test jobs and the example jobs; fails when any OS is below its own minimum or the total is below the overall minimum | No (skipped) |
@@ -202,7 +202,7 @@ can be made. The train's own pull request into `main` is the one place the expen
 set runs for those changes.
 
 - A pull request whose base starts with `train/` runs only the fast-feedback jobs: Format and
-  Clippy, the typed-result check, the portable WebAssembly compile and supply-chain.
+  Clippy, the Linux workspace check, the portable WebAssembly compile and supply-chain.
   These are not free: node pull requests still compile the workspace on every push.
 - Format and Clippy is split by step for those pull requests:
   - Run: `cargo fmt --check` for the workspace and each example crate,

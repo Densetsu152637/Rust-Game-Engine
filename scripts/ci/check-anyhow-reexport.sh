@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Fail when any given path still uses the `engine_core::anyhow` re-export.
+# Fail when any given path uses the `engine_core::anyhow` re-export, removed in v0.2.0.
 #
 # Usage: check-anyhow-reexport.sh [rg arguments and paths...]
 #        check-anyhow-reexport.sh --self-test
 #
-# This is the single source of truth for finding users of the re-export (see the
-# std-errors-core node of docs/plans/engine-roadmap.md). Multiline mode catches
+# CI runs it over every file kind, because docs, READMEs and game-source strings are not
+# all compiled. Multiline mode catches
 # rustfmt-split groups such as `use engine_core::{\n    anyhow,` and `engine::core::{..}`
 # imports. Extra arguments pass through to rg, for example `--glob '!**/plans/**'`.
 # Exit status: 0 when nothing matches, 1 on a match, 2 on an rg error.
@@ -18,7 +18,7 @@ check() {
     rg -U -n "$pattern" "$@" || status=$?
     case "$status" in
         0)
-            echo "error: the engine_core::anyhow re-export is still used (matches above)" >&2
+            echo "error: the removed engine_core::anyhow re-export is used (matches above)" >&2
             return 1
             ;;
         1) return 0 ;;
