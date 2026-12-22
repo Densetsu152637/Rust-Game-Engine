@@ -27,6 +27,7 @@ engine is built this way.
 | `engine-project-core` | The core layer of `engine-project`: errors, schema and catalog, authored components and validators, content, persistence, input, events and the runtime kernel; use it through `engine-project` |
 | `engine-project-ui` | The game UI layer of `engine-project`: UI interaction, styling, data binding, text shaping, accessibility, captions, localization, input remapping and world text; use it through `engine-project` |
 | `engine-project-net` | The networking layer of `engine-project`: sessions, snapshot and delta replication, remote calls, lag compensation and voice; use it through `engine-project` |
+| `engine-project-sim` | The simulation layer of `engine-project`: physics and its features, animation, mesh deformation, navigation and crowds; use it through `engine-project` |
 | `engine-desktop` | Window/input/device lifecycle, 2D/3D rendering and headless execution |
 | `engine-editor`, `engine-mcp` | Human and agent interfaces over the same scene/document contracts |
 | `engine-tooling` | Cargo compilation, process/generation ownership, packaging and CLI/MCP execution tools |
@@ -41,8 +42,8 @@ desktop host owns the `AudioEngine` and shares its cloneable `AudioControl`.
 
 The [project split decision](decisions/engine-project-split.md) layers `engine-project`
 into the crates below; the `std-project-split-*` roadmap nodes create them one at a time.
-`engine-project-core`, `engine-project-ui` and `engine-project-net` exist; the other area
-crates are still modules of `engine-project`. The core holds the document half of every area
+`engine-project-core`, `engine-project-ui`, `engine-project-net` and `engine-project-sim`
+exist; the other area crates are still modules of `engine-project`. The core holds the document half of every area
 (authored component types, descriptors, validation, asset loaders); each area crate holds its runtime half (ECS systems,
 services, extraction). `engine-project` stays the top crate and re-exports
 every moved module at its old path, so `engine_project::<module>::<item>` and
@@ -61,10 +62,12 @@ chrome, the text contract with the bitmap backend, and draw extraction) is in th
 the shaping text backend, interaction and ECS integration are not. The compile-only test
 `crates/engine-project/tests/public_paths.rs` names every item path used outside the
 crate, so a dropped path fails the test run. Area and core crates never name `Runtime`: code
-that needs live runtime state takes the kernel's `RuntimeHost` trait, and the functions
-that build a `Runtime` (`simulation::physics::query_scene` and `debug_scene`,
-`world::water::sample_scene`) live in local `simulation` and `world` modules of the top
-crate at their old paths.
+that needs live runtime state takes the kernel's `RuntimeHost` trait. The functions that
+build a `Runtime` belong to the top crate at their old paths: `simulation::physics::query_scene`
+and `debug_scene` are in its local `simulation` module, which re-exports everything else of
+`engine-project-sim` by name, and `world::water::sample_scene` gets the same treatment when
+`engine-project-world` is extracted. A new public item of `engine-project-sim` therefore also
+needs its name in `crates/engine-project/src/simulation/`.
 
 | Crate | Responsibility | Depends on (project crates) |
 | --- | --- | --- |

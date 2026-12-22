@@ -15,18 +15,14 @@ text-scripting = ["engine-project-core/text-scripting", "engine-script/text"]
 [dependencies]
 engine-project-core = { path = "../engine-project-core", default-features = false }
 engine-project-net = { path = "../engine-project-net" }
+engine-project-sim = { path = "../engine-project-sim" }
 engine-project-ui = { path = "../engine-project-ui" }
-engine-assets = { path = "../engine-assets" }
 engine-core = { path = "../engine-core" }
 engine-cpu = { path = "../engine-cpu" }
-engine-destruction = { path = "../engine-destruction" }
-engine-fluids = { path = "../engine-fluids" }
 engine-foliage = { path = "../engine-foliage" }
 engine-audio = { path = "../engine-audio" }
 engine-video = { path = "../engine-video" }
 engine-acoustics = { path = "../engine-acoustics" }
-engine-physics = { path = "../engine-physics" }
-engine-animation = { path = "../engine-animation" }
 engine-sequencer = { path = "../engine-sequencer" }
 engine-navigation = { path = "../engine-navigation" }
 engine-graph = { path = "../engine-graph" }
@@ -38,7 +34,6 @@ engine-gameplay = { path = "../engine-gameplay" }
 engine-pcg = { path = "../engine-pcg" }
 engine-streaming = { path = "../engine-streaming" }
 engine-text = { path = "../engine-text" }
-engine-xpbd = { path = "../engine-xpbd" }
 engine-tilemap = { path = "../engine-tilemap" }
 engine-terrain = { path = "../engine-terrain" }
 engine-water = { path = "../engine-water" }
@@ -50,6 +45,8 @@ tempfile = "3"
 glam.workspace = true
 
 [dev-dependencies]
+engine-assets = { path = "../engine-assets" }
+engine-fluids = { path = "../engine-fluids" }
 engine-network = { path = "../engine-network" }
 engine-net-quic = { path = "../engine-net-quic" }
 engine-locale = { path = "../engine-locale" }

@@ -17,7 +17,7 @@
 //! `#[doc(hidden)] pub mod` so this crate can reach them); its descriptors are listed in
 //! `physics/descriptors.rs` of that crate. The feature registers the adapters in `register_components`.
 //! Native API functions go in the feature module and are re-exported from here with one
-//! `pub use` line.
+//! `pub use` line, and by name from `engine-project`'s `simulation/physics.rs`.
 use super::{Services, SimulationConfig, invalid, mapped};
 use crate::Result;
 use bevy_ecs::prelude::*;
@@ -76,9 +76,9 @@ pub use ragdoll::{
     ragdoll_from_hierarchy, ragdoll_hit, ragdoll_joint_state, ragdoll_set_blend, ragdoll_set_mode,
     ragdoll_set_strength, ragdoll_status,
 };
-pub use request::{
-    MAX_QUERY_LIMIT, MAX_QUERY_TICKS, QueryRequest, debug_scene, query_scene, run_query,
-};
+#[doc(hidden)]
+pub use request::summarize;
+pub use request::{MAX_QUERY_LIMIT, QueryRequest, run_query};
 pub use stepping::{StepStatus, interpolation_alpha, step_status};
 pub use vehicles::{
     AntiRollSettings, CastKind, CurveSettings, DifferentialKind, DifferentialSettings,
