@@ -21,8 +21,11 @@ pub use engine_project_core::ai::smart_object::{SMART_OBJECT, SmartObject, descr
 /// Objects listed in telemetry.
 pub const STATUS_MAX_OBJECTS: usize = 16;
 
+/// Emitted when a slot is claimed.
 pub const EVENT_CLAIMED: &str = "smart_object.claimed";
+/// Emitted when a claimed slot is occupied.
 pub const EVENT_ACTIVATED: &str = "smart_object.activated";
+/// Emitted when a slot is freed, with the reason.
 pub const EVENT_RELEASED: &str = "smart_object.released";
 
 /// The slot registry plus the configs it was built from.
@@ -36,16 +39,24 @@ pub struct SmartObjectService {
 /// A slot as the game sees it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SlotInfo {
+    /// Address of the slot.
     pub slot: SlotRef,
+    /// Entity that carries the object.
     pub entity: Entity,
+    /// Slot name.
     pub name: String,
+    /// World position of the slot.
     pub position: [f32; 3],
+    /// Tags of the slot.
     pub tags: Vec<String>,
+    /// Behaviour id of the slot.
     pub behavior: String,
+    /// Whether the slot is free, claimed or occupied.
     pub state: SlotState,
 }
 
 impl SmartObjectService {
+    /// The slot registry.
     pub fn objects(&self) -> &SmartObjects {
         &self.objects
     }
@@ -132,6 +143,10 @@ fn publish(world: &mut World, service: &mut SmartObjectService, events: Vec<Smar
 
 /// Keeps the registry in step with the components and expires claims. Runs once per
 /// tick before the trees.
+///
+/// # Errors
+/// The check error of a changed `engine.SmartObject`, or `smart_object.capacity` when
+/// the registry refuses it. A world without the service is `Ok`.
 pub fn step(world: &mut World, dt: f32) -> Result<()> {
     with_service(world, |world, service| -> Result<()> {
         sync(world, service)?;
@@ -156,6 +171,10 @@ pub fn step(world: &mut World, dt: f32) -> Result<()> {
 
 /// Brings the registry in line with the world; called at runtime start and after
 /// scene transitions.
+///
+/// # Errors
+/// The check error of a changed `engine.SmartObject`, or `smart_object.capacity` when
+/// the registry refuses it. A world without the service is `Ok`.
 pub fn prepare(world: &mut World) -> Result<()> {
     with_service(world, sync).transpose()?;
     Ok(())
@@ -324,13 +343,18 @@ pub fn release_slot(
 /// Telemetry for one object.
 #[derive(Clone, Debug, Serialize)]
 pub struct ObjectStatus {
+    /// Authored id of the object.
     pub entity: String,
+    /// Its slots.
     pub slots: Vec<SlotStatus>,
 }
 
+/// Telemetry for one slot.
 #[derive(Clone, Debug, Serialize)]
 pub struct SlotStatus {
+    /// Slot name.
     pub name: String,
+    /// Tags of the slot.
     pub tags: Vec<String>,
     /// `free`, `claimed` or `occupied`.
     pub state: &'static str,
@@ -341,13 +365,19 @@ pub struct SlotStatus {
 /// The `smart_objects` entry of the runtime snapshot.
 #[derive(Clone, Debug, Serialize)]
 pub struct SmartObjectStatus {
+    /// Registered objects.
     pub objects: usize,
+    /// Slots of all objects.
     pub slots: usize,
+    /// Free slots.
     pub free: usize,
+    /// Claimed slots.
     pub claimed: usize,
+    /// Occupied slots.
     pub occupied: usize,
     /// The first [`STATUS_MAX_OBJECTS`] objects by authored id.
     pub listed: Vec<ObjectStatus>,
+    /// Events lost because the engine event queue refused them.
     pub dropped_events: u64,
 }
 

@@ -83,6 +83,8 @@ pub fn apply_effect(
     })
 }
 
+/// Removes an active effect from `target`; returns whether it was there.
+///
 /// # Errors
 /// No running ability system.
 pub fn remove_effect(world: &mut World, target: Entity, handle: EffectHandle) -> Result<bool> {
@@ -101,6 +103,8 @@ pub fn cancel_ability(world: &mut World, actor: Entity, ability: &str) -> Result
     })
 }
 
+/// Cancels one ability instance; returns whether it was active.
+///
 /// # Errors
 /// No running ability system.
 pub fn cancel_instance(world: &mut World, instance: InstanceId) -> Result<bool> {
@@ -181,10 +185,12 @@ pub fn effects(world: &World, actor: Entity) -> Vec<EffectInfo> {
     system(world).map_or_else(Vec::new, |s| s.effects(actor.to_bits()))
 }
 
+/// How an ability instance stands; `None` without a running system or for an unknown instance.
 pub fn instance_outcome(world: &World, instance: InstanceId) -> Option<Outcome> {
     system(world)?.outcome(instance)
 }
 
+/// Whether `actor` has an active instance of `ability`.
 pub fn is_ability_active(world: &World, actor: Entity, ability: &str) -> bool {
     system(world).is_some_and(|s| s.is_active(actor.to_bits(), ability))
 }

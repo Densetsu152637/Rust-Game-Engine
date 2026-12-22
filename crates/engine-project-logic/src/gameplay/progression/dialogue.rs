@@ -138,7 +138,9 @@ pub(super) fn start_dialogue_in(
 /// quests and inventory it tests and changes). Replaces a conversation in progress.
 ///
 /// # Errors
-/// [`ProgressionError::NoConversation`] when `npc` is no dialogue participant.
+/// [`ProgressionError::Unavailable`] without a project runtime,
+/// [`ProgressionError::NoConversation`] when `npc` is no dialogue participant, and
+/// [`ProgressionError::Dialogue`] when the conversation cannot begin.
 pub fn start_dialogue(world: &mut World, npc: Entity, player: Entity) -> Outcome<Output> {
     run(world, |w, p| start_dialogue_in(w, p, npc, player))
 }
@@ -146,7 +148,9 @@ pub fn start_dialogue(world: &mut World, npc: Entity, player: Entity) -> Outcome
 /// Continues after a line.
 ///
 /// # Errors
-/// No conversation, or the conversation is not waiting on a line.
+/// [`ProgressionError::Unavailable`], [`ProgressionError::NoConversation`] when no
+/// conversation is running, and [`ProgressionError::Dialogue`], for example when it is not
+/// waiting on a line.
 pub fn advance_dialogue(world: &mut World, npc: Entity) -> Outcome<Output> {
     run(world, |w, p| converse(w, p, npc, |c, host| c.advance(host)))
 }
@@ -154,7 +158,9 @@ pub fn advance_dialogue(world: &mut World, npc: Entity) -> Outcome<Output> {
 /// Picks an offered option.
 ///
 /// # Errors
-/// No conversation, not waiting on a choice, or an index that was not offered.
+/// [`ProgressionError::Unavailable`], [`ProgressionError::NoConversation`] when no
+/// conversation is running, and [`ProgressionError::Dialogue`] when it is not waiting on
+/// a choice or the index was not offered.
 pub fn select_choice(world: &mut World, npc: Entity, index: usize) -> Outcome<Output> {
     run(world, |w, p| {
         converse(w, p, npc, |c, host| c.select(index, host))
