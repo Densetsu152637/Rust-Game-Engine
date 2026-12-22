@@ -122,7 +122,7 @@ impl PortableEditor {
 
 impl PortableEditor {
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.heading("Editor");
             if ui.selectable_label(!self.graph_view, "Scene").clicked() {
                 if let Some(tab) = &mut self.graph {
@@ -343,6 +343,8 @@ impl PortableEditor {
                 ui.add(
                     egui::TextEdit::multiline(&mut self.entity_json)
                         .code_editor()
+                        // Tab goes on to the next control, or the keyboard could not leave the field.
+                        .lock_focus(false)
                         .desired_rows(22),
                 );
             });

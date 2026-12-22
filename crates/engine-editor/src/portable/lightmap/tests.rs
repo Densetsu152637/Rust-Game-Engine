@@ -182,12 +182,19 @@ fn frame(
     events: Vec<egui::Event>,
     close: bool,
 ) -> egui::FullOutput {
+    frame_of(app, ctx, egui::vec2(1280.0, 800.0), events, close)
+}
+
+fn frame_of(
+    app: &mut PortableEditor,
+    ctx: &egui::Context,
+    size: egui::Vec2,
+    events: Vec<egui::Event>,
+    close: bool,
+) -> egui::FullOutput {
     use eframe::App;
     let mut input = egui::RawInput {
-        screen_rect: Some(egui::Rect::from_min_size(
-            egui::Pos2::ZERO,
-            egui::vec2(1280.0, 800.0),
-        )),
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
         events,
         ..Default::default()
     };
@@ -225,6 +232,51 @@ fn a_host_without_the_baker_offers_nothing() {
     assert!(position(&output, "Frame selection").is_some());
     assert!(position(&output, "Lightmaps").is_none());
     assert!(app.controller.bake_lightmaps(false, false).is_err());
+}
+
+#[test]
+fn the_keyboard_alone_starts_a_bake() {
+    let mut rig = Rig::new(true, found(State::Missing));
+    let bake = rig.place("Bake");
+    let press = |rig: &mut Rig, key| {
+        let event = |pressed| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Default::default(),
+        };
+        rig.frame(vec![event(true)], false);
+        rig.frame(vec![event(false)], false);
+    };
+    let reached = (0..80).any(|_| {
+        press(&mut rig, egui::Key::Tab);
+        let focused = rig.ctx.memory(|memory| memory.focused());
+        let focused = focused.and_then(|id| rig.ctx.read_response(id));
+        // The 3D view lies behind the button and is much larger.
+        focused.is_some_and(|control| control.rect.contains(bake) && control.rect.height() < 40.0)
+    });
+    assert!(reached, "Tab must reach the button");
+    rig.answer(running(Phase::Tracing, 10));
+    press(&mut rig, egui::Key::Space);
+    assert_eq!(rig.headline(), "Baking: tracing light");
+}
+
+#[test]
+fn a_narrow_window_still_shows_the_whole_toolbar() {
+    let mut rig = Rig::new(true, found(State::Missing));
+    rig.app.lightmaps.open = false;
+    rig.answer(running(Phase::Tracing, 425));
+    rig.app.controller.bake_lightmaps(false, false).unwrap();
+    let size = egui::vec2(640.0, 480.0);
+    let mut output = frame_of(&mut rig.app, &rig.ctx, size, vec![], false);
+    for _ in 0..12 {
+        output = frame_of(&mut rig.app, &rig.ctx, size, vec![], false);
+    }
+    for text in ["Save", "Lightmaps", "Baking: tracing light 42.5%"] {
+        let place = position(&output, text).unwrap_or_else(|| panic!("no {text:?}"));
+        assert!(place.x < size.x - 20.0, "{text}: {place}");
+    }
 }
 
 #[test]
