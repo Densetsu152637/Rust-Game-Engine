@@ -1,0 +1,40 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "dxc-third-party-notices",
+      "text": "every package with dxcompiler.dll contains the LLVM licence and the notices of the third-party code inside the library (SPIRV-Tools, SPIRV-Headers, DirectX-Headers), taken from the DXC repository at tag v1.10.2611"
+    },
+    {
+      "done": true,
+      "origin": "dxc-third-party-notices",
+      "text": "a missing notice stops the packaging"
+    },
+    {
+      "done": true,
+      "origin": "dxc-third-party-notices",
+      "text": "cargo test -p engine-tooling --locked"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "render-pipelining",
+  "id": "dxc-third-party-notices",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Outcome:** squashed into `train/v0.6.0` as #149 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
+  "paths": [
+    "crates/engine-tooling/src/packaging/",
+    "docs/desktop-packaging.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#149"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "done",
+  "title": "complete the licence notices shipped with dxcompiler.dll"
+}

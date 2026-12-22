@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "fx-particles-shading",
       "text": "a GPU readback test for each item"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "fx-particles-shading",
       "text": "no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_particles.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_particles --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI"
     }
@@ -20,18 +20,20 @@
   "id": "fx-particles-shading",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-render-pipeline/src/particles/`, the project crate's `particles.rs` (texture and lighting authoring), `crates/engine-desktop/src/renderer/particles.rs`, `docs/rendering-particles.md`\n**Objective:** scene-depth collisions, soft particles, textures, lighting. About 1,100\n  lines.\n**Checklist:** \n  - [ ] scene-depth collisions;\n  - [ ] soft particles;\n  - [ ] textures and lighting (project authoring).\n**Aliases:** `render-effects-followups`\n**Edge notes:** the same particles module, building on the sorted indirect path from\n  `fx-particles-gpu-pools`.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "notes": "Owned paths: `crates/engine-render-pipeline/src/particles/`, the project crate's `particles.rs` (texture and lighting authoring), `crates/engine-desktop/src/renderer/particles.rs`, `docs/rendering-particles.md`\n**Objective:** scene-depth collisions, soft particles, textures, lighting. About 1,100\n  lines.\n**Checklist:** \n  - [ ] scene-depth collisions;\n  - [ ] soft particles;\n  - [ ] textures and lighting (project authoring).\n**Aliases:** `render-effects-followups`\n**Edge notes:** the same particles module, building on the sorted indirect path from\n  `fx-particles-gpu-pools`.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Outcome:** squashed into `train/v0.6.0` as #148 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
   "paths": [
     "crates/engine-desktop/src/renderer/particles.rs",
     "crates/engine-project-core/src/particles.rs",
     "crates/engine-render-pipeline/src/particles/",
     "docs/rendering-particles.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#148"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "particle collisions, soft particles, textures, lighting"
 }

@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "fx-particles-gpu-pools",
       "text": "GPU readback tests (indirect draw count matches the live count, sorted order, pool positions after an origin shift)"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "fx-particles-gpu-pools",
       "text": "no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_particles.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_particles --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI"
     }
@@ -22,7 +22,7 @@
   "id": "fx-particles-gpu-pools",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-render-pipeline/src/particles/`, the project crate's `particles.rs` and `runtime/render3d.rs`, `crates/engine-desktop/src/renderer/particles.rs`, `docs/rendering-particles.md`\n**Objective:** simulation and draw plumbing: GPU alive-count indirect draw, sorting, and\n  floating-origin translation of live pools ([particles](../../rendering-particles.md)).\n  About 900 lines.\n**Checklist:** \n  - [ ] alive-count indirect draw;\n  - [ ] sorting;\n  - [ ] floating-origin translation of live pools.\n**Aliases:** `render-effects-followups`\n**Edge notes:** the same upstream edges as the other effect chain roots (see\n  `fx-atmosphere-luts`).\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: needs only its own project files refactored: particles.rs (core, CB) and runtime/render3d.rs (runtime lints) Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of render-pipelining-thread Dropped edge `std-render-shaders`: transitively redundant: std-render-shaders is an ancestor of render-pipelining-thread Added edge `video-sprite-streams`: both edit project extraction in runtime/render3d.rs (extract_scene_sprites, render3d.rs:71)",
+  "notes": "Owned paths: `crates/engine-render-pipeline/src/particles/`, the project crate's `particles.rs` and `runtime/render3d.rs`, `crates/engine-desktop/src/renderer/particles.rs`, `docs/rendering-particles.md`\n**Objective:** simulation and draw plumbing: GPU alive-count indirect draw, sorting, and\n  floating-origin translation of live pools ([particles](../../rendering-particles.md)).\n  About 900 lines.\n**Checklist:** \n  - [ ] alive-count indirect draw;\n  - [ ] sorting;\n  - [ ] floating-origin translation of live pools.\n**Aliases:** `render-effects-followups`\n**Edge notes:** the same upstream edges as the other effect chain roots (see\n  `fx-atmosphere-luts`).\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: needs only its own project files refactored: particles.rs (core, CB) and runtime/render3d.rs (runtime lints) Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of render-pipelining-thread Dropped edge `std-render-shaders`: transitively redundant: std-render-shaders is an ancestor of render-pipelining-thread Added edge `video-sprite-streams`: both edit project extraction in runtime/render3d.rs (extract_scene_sprites, render3d.rs:71)\n**Outcome:** squashed into `train/v0.6.0` as #142 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
   "paths": [
     "crates/engine-desktop/src/renderer/particles.rs",
     "crates/engine-project-core/src/particles.rs",
@@ -30,11 +30,13 @@
     "crates/engine-render-pipeline/src/particles/",
     "docs/rendering-particles.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#142"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "done",
   "title": "particle indirect draw, sorting and origin shift"
 }

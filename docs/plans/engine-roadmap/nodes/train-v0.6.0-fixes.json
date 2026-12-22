@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "train-v0.6.0-fixes",
+      "text": "workspace clippy with -D warnings (default and all features), the workspace check and the workspace tests pass on Windows on the combined train"
+    },
+    {
+      "done": true,
+      "origin": "train-v0.6.0-fixes",
+      "text": "no test is weakened or deleted and no limit is loosened"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "train-v0.6.0-fixes",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Outcome:** two compile and lint errors, one shader defect (sky map folds) and the open documentation findings fixed; 6,586 workspace tests and 727 GPU tests pass on Windows.",
+  "paths": [
+    "crates/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#154"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "done",
+  "title": "make the v0.6.0 train build and pass locally"
+}
