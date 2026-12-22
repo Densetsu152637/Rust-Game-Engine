@@ -39,6 +39,9 @@ fn component_invalid(name: &str, message: impl std::fmt::Display) -> Error {
 pub(super) fn finite_in(value: f32, low: f32, high: f32) -> bool {
     value.is_finite() && (low..=high).contains(&value)
 }
+pub(super) fn identifier(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 256 && !s.chars().any(char::is_control)
+}
 fn bands_in_unit(values: &BandGains) -> bool {
     values.iter().all(|v| finite_in(*v, 0.0, 1.0))
 }
@@ -527,7 +530,7 @@ impl Default for AcousticGeometry {
 }
 impl AcousticGeometry {
     pub fn validate(&self) -> Result<()> {
-        if self.mask == 0 || self.mesh.as_deref().is_some_and(|m| !super::identifier(m)) {
+        if self.mask == 0 || self.mesh.as_deref().is_some_and(|m| !identifier(m)) {
             return Err(component_invalid(
                 GEOMETRY,
                 "mask must be non-zero and mesh a valid asset ID",
@@ -614,7 +617,7 @@ impl AcousticVolume {
             return bad("half_extents must be 0.001-100000");
         }
         if (self.shape == VolumeShape::Mesh) != self.mesh.is_some()
-            || self.mesh.as_deref().is_some_and(|m| !super::identifier(m))
+            || self.mesh.as_deref().is_some_and(|m| !identifier(m))
         {
             return bad("mesh is required exactly when shape is \"mesh\"");
         }

@@ -15,7 +15,6 @@ use super::{Worlds, emit_step_clamped};
 use crate::Result;
 use bevy_ecs::prelude::*;
 use glam::{Quat, Vec3};
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Tolerance, in fractions of a step, when counting whole steps in the accumulator.
@@ -23,17 +22,6 @@ const STEP_TOLERANCE: f64 = 1e-3;
 /// Largest frame delta accepted when a fixed step is configured.
 pub(super) const MAX_FIXED_FRAME: f32 = 10.0;
 
-/// How dynamic body `Transform`s relate to the fixed steps.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Interpolation {
-    /// Transforms hold the latest simulated pose.
-    #[default]
-    None,
-    /// Transforms hold the pose blended between the previous and latest fixed step by
-    /// [`StepStatus::alpha`]. Physics state itself is never altered.
-    Interpolate,
-}
 /// What the last physics frame did. Without `fixed_timestep`, `alpha` is 1 and `steps`
 /// counts the variable substeps.
 #[derive(Clone, Copy, Debug, PartialEq)]

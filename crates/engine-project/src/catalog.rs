@@ -42,9 +42,9 @@ impl ComponentCatalog {
             ));
         }
         let mut result = Self::default();
-        for d in crate::simulation::component_descriptors()
+        for d in crate::simulation::descriptors::component_descriptors()
             .into_iter()
-            .chain(crate::world::component_descriptors())
+            .chain(crate::world::descriptors::component_descriptors())
             .chain(crate::lighting2d::descriptors())
             .chain(crate::ui_tree::descriptors())
             .chain([
@@ -55,10 +55,10 @@ impl ComponentCatalog {
                 crate::world_text::descriptor(),
                 crate::xr::descriptor(),
             ])
-            .chain(crate::acoustics::descriptors())
+            .chain(crate::acoustics::descriptors::descriptors())
             .chain(crate::ai::descriptors())
             .chain(crate::scripting::descriptors())
-            .chain(crate::networking::descriptors())
+            .chain(crate::networking::replica::descriptors())
             .chain(descriptors)
         {
             if d.name.len() > 128
@@ -112,8 +112,8 @@ impl ComponentCatalog {
         if name == crate::xr::XR_SETTINGS_COMPONENT {
             serde_json::from_value::<crate::xr::XrSettings>(value.data.clone())?.validate()?;
         }
-        crate::acoustics::validate_component(name, &value.data)?;
-        crate::networking::validate_component(name, &value.data)?;
+        crate::acoustics::components::validate_component(name, &value.data)?;
+        crate::networking::components::validate_component(name, &value.data)?;
         crate::lighting2d::validate_component(name, &value.data)?;
         Ok(())
     }

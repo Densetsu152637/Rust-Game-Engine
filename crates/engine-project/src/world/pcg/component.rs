@@ -80,7 +80,11 @@ impl PcgVolume {
     }
 }
 
-pub(super) fn descriptor() -> ComponentDescriptor {
+/// Component descriptors contributed by the pcg feature.
+pub fn component_descriptors() -> Vec<ComponentDescriptor> {
+    vec![descriptor()]
+}
+fn descriptor() -> ComponentDescriptor {
     let vector = |min: f64, max: f64| json!({"type":"array","items":{"type":"number","minimum":min,"maximum":max},"minItems":3,"maxItems":3});
     ComponentDescriptor {
         name: COMPONENT_NAME.into(),

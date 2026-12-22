@@ -292,7 +292,11 @@ fn zone_schema() -> Value {
     },"required":["shape"]})
 }
 
-pub(super) fn descriptor() -> ComponentDescriptor {
+/// Component descriptors contributed by the foliage feature.
+pub fn component_descriptors() -> Vec<ComponentDescriptor> {
+    vec![descriptor()]
+}
+fn descriptor() -> ComponentDescriptor {
     ComponentDescriptor {
         name: COMPONENT_NAME.into(),
         version: 1,

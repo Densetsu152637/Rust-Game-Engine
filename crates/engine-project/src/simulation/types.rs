@@ -1,5 +1,8 @@
+//! Authored simulation components and the simulation configuration.
 use bevy_ecs::prelude::*;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
 
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -183,6 +186,46 @@ impl Default for Formation {
             leader: None,
             yaw: 0.,
             follow_heading: false,
+        }
+    }
+}
+#[derive(Component, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AnimationGraphPlayer {
+    pub graph: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rig: Option<String>,
+    pub bindings: Vec<String>,
+    pub parameters: BTreeMap<String, Value>,
+}
+#[derive(Component, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MorphWeights {
+    pub model: String,
+    pub mesh_node: usize,
+    pub primitive: usize,
+    /// Empty selects the imported node defaults, then mesh defaults.
+    pub weights: Vec<f32>,
+}
+#[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MorphPlayer {
+    /// Clip index in the retained model. Only its weight channel for this node is used.
+    pub clip: usize,
+    /// Native code can seek by changing this value, even while paused.
+    pub time: f32,
+    pub speed: f32,
+    pub looping: bool,
+    pub playing: bool,
+}
+impl Default for MorphPlayer {
+    fn default() -> Self {
+        Self {
+            clip: 0,
+            time: 0.,
+            speed: 1.,
+            looping: true,
+            playing: true,
         }
     }
 }

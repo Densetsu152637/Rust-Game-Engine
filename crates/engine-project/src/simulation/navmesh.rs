@@ -1,5 +1,6 @@
 //! Shared navigation asset service for native callers, runtime agents and MCP.
-use super::*;
+use super::errors::{invalid, mapped};
+use crate::Result;
 pub use engine_navigation::{
     BakeInput, BakeSettings, NavLocation, NavMesh, NavPath, Obstacle, QuerySettings,
 };

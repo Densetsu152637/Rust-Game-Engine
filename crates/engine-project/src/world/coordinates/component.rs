@@ -1,6 +1,6 @@
 //! Authored components of large-world coordinates: `engine.LargeWorld` (rebasing settings) and
 //! `engine.AbsolutePosition` (f64 authoring of a root entity's position).
-use super::WorldOrigin;
+use crate::runtime::WorldOrigin;
 use crate::{ComponentDescriptor, Error, Parent, Result, Scene, Transform};
 use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::prelude::*;
@@ -171,7 +171,8 @@ fn absolute_inserted(mut world: DeferredWorld, context: HookContext) {
     }
 }
 
-pub(super) fn descriptors() -> Vec<ComponentDescriptor> {
+/// Component descriptors contributed by large-world coordinates.
+pub fn component_descriptors() -> Vec<ComponentDescriptor> {
     let absolute = json!({"type": "number", "minimum": -MAX_ABSOLUTE, "maximum": MAX_ABSOLUTE});
     vec![
         ComponentDescriptor {

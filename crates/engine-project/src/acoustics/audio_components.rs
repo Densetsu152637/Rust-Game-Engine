@@ -2,7 +2,7 @@
 //!
 //! Same conventions as [`super::components`]: `#[serde(default,
 //! deny_unknown_fields)]`, no nulls, and typed `validate()` methods.
-use super::components::{EMITTER, finite_in, invalid};
+use super::components::{EMITTER, finite_in, identifier, invalid};
 use crate::Result;
 use bevy_ecs::prelude::Component;
 use serde::{Deserialize, Serialize};
@@ -116,10 +116,10 @@ impl AudioEmitter {
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(invalid("audio.emitter.invalid", format!("{EMITTER}: {m}")));
         // Empty defaults are structurally valid catalog placeholders; runtime requires a source.
-        if !self.clip.is_empty() && !super::identifier(&self.clip) {
+        if !self.clip.is_empty() && !identifier(&self.clip) {
             return bad("clip must name an audio asset");
         }
-        if self.graph.as_ref().is_some_and(|id| !super::identifier(id)) {
+        if self.graph.as_ref().is_some_and(|id| !identifier(id)) {
             return bad("graph must name a graph asset");
         }
         if self.graph.is_some() && (!self.clip.is_empty() || self.streamed) {

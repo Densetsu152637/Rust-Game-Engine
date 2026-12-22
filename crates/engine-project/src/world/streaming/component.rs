@@ -192,7 +192,8 @@ pub struct DataLayer {
     pub layer: String,
 }
 
-pub(super) fn descriptors() -> Vec<ComponentDescriptor> {
+/// Component descriptors contributed by level streaming.
+pub fn component_descriptors() -> Vec<ComponentDescriptor> {
     let number = |min: f64, max: f64, description: &str| json!({"type": "number", "minimum": min, "maximum": max, "description": description});
     let integer = |min: u64, max: u64, description: &str| json!({"type": "integer", "minimum": min, "maximum": max, "description": description});
     let partition = WorldPartition::default();
