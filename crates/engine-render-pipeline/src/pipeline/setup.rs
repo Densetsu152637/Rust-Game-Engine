@@ -106,6 +106,7 @@ pub fn builtin_registry() -> Result<FeatureRegistry> {
         FeatureDescriptor::new(names::HIZ_DEPTH, Stage::OccluderDepth),
         FeatureDescriptor::new(names::HIZ_VISIBILITY, Stage::Visibility).disabled_by_default(),
         FeatureDescriptor::new(names::OPAQUE, Stage::Opaque),
+        crate::decals::material_descriptor(),
         FeatureDescriptor::new(names::SURFACE_MATERIAL, Stage::OpaqueEffects).before(names::SSR),
         FeatureDescriptor::new(names::SSR, Stage::OpaqueEffects)
             .after(names::SURFACE_MATERIAL)

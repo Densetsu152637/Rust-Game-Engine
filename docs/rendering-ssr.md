@@ -34,7 +34,7 @@ material logic cannot drift from the shaded image. It writes three
 
 | Target | Contents |
 | --- | --- |
-| `normal_roughness` | xyz: world-space unit **shaded** normal (vertex normal, normal map, facing the viewer); w: perceptual roughness (`MeshMaterial.roughness` times the metallic-roughness map's green) |
+| `normal_roughness` | xyz: world-space unit **shaded** normal (vertex normal, normal map, [decal normal](rendering-decals.md#normal-and-roughness-response), facing the viewer); w: perceptual roughness (`MeshMaterial.roughness` times the metallic-roughness map's green, then the roughness of decals) |
 | `f0_coverage` | rgb: specular F0 = `mix(0.04, albedo, metallic)`; a: 1 where a reflective built-in lit surface drew, otherwise 0 |
 | `fallback_specular` | rgb: the specular term `engine_material_indirect_lighting` added to the opaque colour (probe / environment specular or the reflected sky of an atmosphere; zero without either) |
 

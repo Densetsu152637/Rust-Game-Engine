@@ -379,6 +379,32 @@ fn engine_cluster_index(frag: vec2<f32>, depth: f32) -> u32 {
     return x + dims.x * (y + dims.y * z);
 }
 
+// -------------------------------------------------------------- decals
+
+// What engine.decals.material left for the opaque surface of each render pixel
+// (docs/rendering-decals.md); a 1x1 placeholder without it. Layer 0: rgb the
+// world normal of the decals times its weight, a the weight of the surface's own
+// normal. Layer 1: r and a the same for the roughness.
+@group(0) @binding(15) var engine_decal_material: texture_2d_array<f32>;
+
+// `surface` with the normal and roughness of the decals on render pixel `frag`,
+// unchanged where there are none. For opaque surfaces: the texel belongs to the
+// surface in the depth prepass, not to a blended one in front of it.
+fn engine_decal_surface(surface: EngineSurface, frag: vec2<f32>) -> EngineSurface {
+    let texel = engine_screen_texel(frag, textureDimensions(engine_decal_material));
+    let normal = textureLoad(engine_decal_material, texel, 0, 0);
+    let roughness = textureLoad(engine_decal_material, texel, 1, 0);
+    var decorated = surface;
+    if normal.a < 1.0 {
+        let mixed = surface.normal * normal.a + normal.rgb;
+        if length(mixed) > 0.000001 { decorated.normal = normalize(mixed); }
+    }
+    if roughness.a < 1.0 {
+        decorated.roughness = surface.roughness * roughness.a + roughness.r;
+    }
+    return decorated;
+}
+
 // Direct lighting of every light affecting `world`: directional lights,
 // then the local lights of the fragment's cluster (or every local light
 // when clustering is off). `frag` is the fragment's @builtin(position).xy.

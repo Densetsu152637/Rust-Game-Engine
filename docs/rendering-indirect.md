@@ -305,8 +305,9 @@ The native variant adds these bindings:
 | 1/8 | the draw's lightmap (a neutral 1x1 black image when it has none) |
 | 2/1 | 448-byte dynamic uniform: two diffuse coefficient sets, inverse rotations, weights, mip bounds and intensity flags |
 
-Material limits are 15 sampled textures, 4 samplers and 6 uniform bindings per
-fragment stage (the view group included), plus 3 dynamic uniform bindings. A restricted device keeps the
+Material limits are 16 sampled textures (all of wgpu's default limit: 9 of the view
+group, 7 of the material), 4 samplers and 6 uniform bindings per fragment stage, plus 3
+dynamic uniform bindings. A restricted device keeps the
 legacy pipeline; `set_indirect` returns a named error before changing the previous
 configuration. Cross-device resource sets are rejected. No fifth group, instance
 ABI change or mandatory new optional GPU feature is introduced.

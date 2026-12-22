@@ -28,6 +28,8 @@ pub(crate) struct LightingRenderer {
     pub(super) sky_default: wgpu::TextureView,
     /// 1x1 shadow map of the clouds, never sampled for the same reason.
     pub(super) cloud_shadow_default: wgpu::TextureView,
+    /// 1x1 decal material of a view whose decals change no surface.
+    pub(super) decal_default: wgpu::TextureView,
 }
 
 impl LightingRenderer {
@@ -115,6 +117,7 @@ impl LightingRenderer {
             sky_sampler,
             sky_default: create_volume(device, "engine sky default", [1; 3]),
             cloud_shadow_default: create_cloud_shadow_map(device, "engine cloud shadow default", 1),
+            decal_default: decal_material_default(gpu),
         })
     }
 
@@ -189,8 +192,45 @@ fn screen_lighting_defaults(gpu: &GpuContext) -> [wgpu::TextureView; 4] {
     })
 }
 
+/// A 1x1 [`crate::targets::DecalMaterial`] view holding the values the decal pass
+/// clears to: the whole weight stays with the surface.
+fn decal_material_default(gpu: &GpuContext) -> wgpu::TextureView {
+    let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("engine decal material default"),
+        size: wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 2,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: crate::targets::DECAL_MATERIAL_FORMAT,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let texels: Vec<u8> = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+        .into_iter()
+        .flat_map(|v| f32_to_f16(v).to_le_bytes())
+        .collect();
+    gpu.queue.write_texture(
+        texture.as_image_copy(),
+        &texels,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(8),
+            rows_per_image: Some(1),
+        },
+        texture.size(),
+    );
+    texture.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::D2Array),
+        ..Default::default()
+    })
+}
+
 /// IEEE half of a finite `value` (mantissa truncated; exact for the
-/// screen-lighting defaults).
+/// placeholder values of this module).
 fn f32_to_f16(value: f32) -> u16 {
     let bits = value.to_bits();
     let sign = ((bits >> 16) & 0x8000) as u16;

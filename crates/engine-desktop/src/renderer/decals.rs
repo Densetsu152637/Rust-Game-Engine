@@ -24,6 +24,9 @@ pub(super) fn native(authored: &Decal3D, applied_origin: [f64; 3]) -> Decal {
             DecalBlend3D::Paint => DecalBlend::Paint,
         },
         emissive: Vec3::from(authored.emissive),
+        normal_opacity: authored.normal_opacity,
+        roughness: authored.roughness,
+        roughness_opacity: authored.roughness_opacity,
         max_angle: authored.max_angle,
         angle_fade: authored.angle_fade,
         edge_fade: authored.edge_fade,
@@ -113,6 +116,9 @@ mod tests {
                 half_extents: [1.0, 2.0, 3.0],
                 albedo: [0.5, 0.25, 0.125],
                 blend: DecalBlend3D::Paint,
+                normal_opacity: 0.75,
+                roughness: 0.125,
+                roughness_opacity: 0.5,
                 ..Default::default()
             }],
             ..Default::default()
@@ -127,6 +133,14 @@ mod tests {
         assert_eq!(decal.half_extents, Vec3::new(1.0, 2.0, 3.0));
         assert_eq!(decal.albedo, Vec3::new(0.5, 0.25, 0.125));
         assert_eq!(decal.blend, DecalBlend::Paint);
+        assert_eq!(
+            (
+                decal.normal_opacity,
+                decal.roughness,
+                decal.roughness_opacity
+            ),
+            (0.75, 0.125, 0.5)
+        );
         decal.validate().unwrap();
     }
 

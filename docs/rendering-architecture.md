@@ -61,7 +61,7 @@ Per view, in order (render size until Upscale, output size after):
 | `Prepass` | `engine.prepass.normals`, `engine.prepass.motion`; `engine.rt.shadows`, `engine.rt.ao`, `engine.rt.reflections`, `engine.rt.gi` (desktop host, disabled by default) | prepasses run only when a running feature (or the host) needs them; the RT features write the screen-lighting inputs ([rendering-raytracing.md](rendering-raytracing.md#frame-integration)) |
 | `OccluderDepth` | `engine.hiz.depth` | certified current-frame occluders into a separate depth texture; idle unless the camera enables `engine.hiz.visibility` ([rendering-hiz.md](rendering-hiz.md#camera-visibility-consumer)) |
 | `Visibility` | `engine.hiz.visibility` (disabled by default) | Hi-Z pyramid of that depth, conservative queries and GPU compaction into indirect opaque draws |
-| `Opaque` | `engine.opaque` | instanced opaque engine meshes, or the compacted indirect draws when `Visibility` ran |
+| `Opaque` | `engine.decals.material` (disabled by default; on while a decal has a normal or roughness response), `engine.opaque` | that response as a target the lit material reads ([rendering-decals.md](rendering-decals.md#normal-and-roughness-response)); then instanced opaque engine meshes, or the compacted indirect draws when `Visibility` ran |
 | `Sky` | optional `engine.atmosphere` (host-registered, disabled by default) | background after opaque geometry; the atmosphere adds sky, planet and sun disk where depth is still at the far plane ([rendering-atmosphere.md](rendering-atmosphere.md)) |
 | `OpaqueEffects` | `engine.surface_material`, `engine.decals` (disabled by default; on when `ViewData::decals` is non-empty), `engine.ssr` (disabled by default), optional `engine.atmosphere.aerial`, `engine.clouds` and `engine.fog` (host-registered, disabled by default) | full-image render-size HDR effects; each reads the current scene colour and writes a distinct destination. `engine.surface_material` describes the visible built-in lit surfaces and `engine.decals` projects oriented-box decals onto scene depth and modulates the lit colour ([rendering-decals.md](rendering-decals.md)) and `engine.ssr` traces screen-space reflections over them ([rendering-ssr.md](rendering-ssr.md)); `engine.ssr` yields to an enabled `engine.rt.reflections` (the desktop host leaves RT reflections off when it has no RT device); the stage order is decals, then SSR, then aerial perspective (so reflections show decals and both are fogged); aerial perspective runs after SSR and tints opaque geometry by view distance, then `engine.clouds` (`.after` both) ray-marches a volumetric cloud layer over the sky and the tinted geometry (scene depth occludes and limits it), then `engine.fog` (`.after` all of them) fogs opaque geometry, sky pixels and the clouds by height fog with optional wind-advected noise (transparent geometry is untouched by any of them; the built-in material applies aerial perspective to blended meshes itself), see [rendering-atmosphere.md](rendering-atmosphere.md), [rendering-clouds.md](rendering-clouds.md) and [rendering-fog.md](rendering-fog.md) |
 | `Transparent` | `engine.transparent`; `engine.particles` (disabled by default; on while any emitter has spawned) | blended engine meshes, back to front; then GPU particle billboards, depth-tested and blended into the HDR colour. The particle simulation is not a stage: it runs once per scene tick through `ScenePipeline::advance_particles` ([rendering-particles.md](rendering-particles.md)) |
@@ -282,16 +282,19 @@ XR eyes use `LEFT_EYE`/`RIGHT_EYE`.
 | 12 | `var engine_sky_volume: texture_3d<f32>` (sky maps and aerial perspective, 1x1x1 placeholder without an atmosphere) |
 | 13 | `var engine_sky_sampler: sampler` |
 | 14 | `var engine_cloud_shadow_map: texture_2d<f32>` (1x1 placeholder without cloud shadows) |
+| 15 | `var engine_decal_material: texture_2d_array<f32>` (two layers: normal and roughness of the decals, 1x1 placeholder unless `engine.decals.material` runs) |
 | 16 | `var<uniform> engine_fog: EngineFog` (the fog and its volumes, 2656 bytes, zero without fog) |
 | 17 | `var engine_fog_light: texture_3d<f32>` (froxel grid of the fog, 1x1x1 placeholder until `engine.fog` has filled it) |
 
-Bindings 11-14 are declared by `engine::lighting`, which reads them through
-`engine_indirect_lighting`, `engine_aerial_perspective`
+Bindings 11-15 are declared by `engine::lighting`, which reads them through
+`engine_indirect_lighting`, `engine_decal_surface`
+([rendering-decals.md](rendering-decals.md#normal-and-roughness-response)),
+`engine_aerial_perspective`
 ([rendering-atmosphere.md](rendering-atmosphere.md#sky-light-on-surfaces)) and
 `engine_light_visibility` ([rendering-clouds.md](rendering-clouds.md#shadows-and-light-shafts)).
 Bindings 16 and 17 are declared by `engine::fog`, which `engine::material` imports for
 meshes; blended surfaces call `engine_surface_fog`
-([rendering-fog.md](rendering-fog.md#other-surfaces)). Binding 15 is unused.
+([rendering-fog.md](rendering-fog.md#other-surfaces)).
 
 `EngineView` fields in order (all `mat4x4<f32>` then `vec4`):
 `clip_from_world` (jittered: rasterize with it), `unjittered_clip_from_world`,
@@ -318,6 +321,7 @@ clip space, depth 0 near .. 1 far, not reversed. Helpers:
 | Motion | `Rg16Float` (current→previous, render px, y down) | render | after Prepass when a feature or the host needs motion |
 | Screen-lighting inputs (4) | `Rgba16Float` | render | when a running feature needs `screen_lighting`; 1x1 neutral placeholders otherwise |
 | Surface material (3) | `Rgba16Float` (shaded normal + roughness, F0 + coverage, fallback specular) | render | written in the OpaqueEffects stage (after Opaque and Sky, before `engine.ssr`) while `engine.ssr` runs in the view, so valid from `engine.ssr` onward; freed when it stops ([rendering-ssr.md](rendering-ssr.md#surface-material-the-producer)) |
+| Decal material | `Rgba16Float`, 2 layers (decal normal + weight, roughness + weight) | render | internal; while `engine.decals.material` runs, a 1x1 placeholder otherwise |
 | Post targets / upscaled | `Rgba16Float` | output | PostProcess / Upscale |
 
 Built-in prepasses use engine transforms: custom vertex displacement is not
@@ -343,8 +347,8 @@ directional (`engine_light_contribution_screen`), and `engine_indirect_lighting(
 v, frag)` returns the ambient / indirect term (constant ambient, sky light, AO, GI, reflections
 blended by Fresnel and roughness); `lit.wgsl` uses both. With no feature needing them the
 bindings hold 1x1 placeholders with the cleared values and the lit result is unchanged.
-The material contract allows these bindings (group 0, 7..=10), the sky's (11..=14)
-and the fog's (16..=17).
+The material contract allows these bindings (group 0, 7..=10), the sky's (11..=14),
+the decal material (15) and the fog's (16..=17).
 
 ### Light list and clusters
 

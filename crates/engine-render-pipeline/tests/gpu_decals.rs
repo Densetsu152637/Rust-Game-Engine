@@ -5,8 +5,12 @@
 //! top view, so every measured pixel is compared with the same pixel of a
 //! decal-free render of the same scene. Screen right is +X and screen down is
 //! +Z; 8 pixels per metre at the default 64 x 64 / 8 m view.
+//!
+//! The normal and roughness tests light the same floor and compare it with a floor
+//! whose material has the normal or roughness that the decal asks for.
 
 use engine_render_pipeline::BoxResult as Result;
+use engine_render_pipeline::indirect::*;
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;
 use glam::{Mat4, Quat, Vec3};
@@ -615,5 +619,381 @@ fn invalid_decal_lists_are_rejected_before_any_work_and_keep_history() -> Result
         "history must continue across rejected frames: {motion:?}"
     );
     rig.gpu.check_errors()?;
+    Ok(())
+}
+
+// ------------------------------------------------ normal and roughness response
+
+/// A tilted tangent-space normal, different along x and y.
+const TILT: [u8; 4] = [190, 80, 220, 255];
+
+/// A lit scene: one directional light and the floor, whose uv follow +X and +Z.
+struct LitRig {
+    rig: Rig,
+    light: Vec3,
+    tilt: Arc<GpuTexture>,
+}
+
+/// The material of the lit floor.
+#[derive(Clone, Copy, Default)]
+struct Floor {
+    roughness: f32,
+    /// Give the floor the [`TILT`] normal map.
+    tilted: bool,
+}
+
+impl LitRig {
+    /// `light` is the direction the light travels in.
+    fn new(light: Vec3) -> Result<Self> {
+        let mut rig = Rig::new()?;
+        let vertex = |x: f32, z: f32| EngineVertex {
+            position: [x, 0.0, z],
+            uv: [x / 40.0 + 0.5, z / 40.0 + 0.5],
+            color: [1.0; 4],
+            normal: [0.0, 1.0, 0.0],
+        };
+        rig.floor = GpuMesh::from_engine_vertices(
+            &rig.gpu.device,
+            "decal lit floor",
+            &[
+                vertex(-20.0, -20.0),
+                vertex(20.0, -20.0),
+                vertex(20.0, 20.0),
+                vertex(-20.0, 20.0),
+            ],
+            &[0, 3, 2, 0, 2, 1],
+        )?;
+        let tilt = GpuTexture::rgba8(&rig.gpu.device, &rig.gpu.queue, "decal tilt", [1, 1], &TILT)?;
+        Ok(Self { rig, light, tilt })
+    }
+
+    fn floor(&self, floor: Floor) -> SceneMesh<'static> {
+        let mut mesh = unlit("floor", &self.rig.floor, Mat4::IDENTITY, [GREY; 3]);
+        mesh.params.unlit = false;
+        mesh.params.roughness = floor.roughness;
+        mesh.normal_map = floor.tilted.then(|| self.tilt.clone());
+        mesh
+    }
+
+    /// Render `floor` and `extra` meshes under the light and a little ambient.
+    fn render(
+        &mut self,
+        floor: Floor,
+        decals: Vec<Decal>,
+        extra: &[SceneMesh<'_>],
+        configure: impl FnOnce(&mut ViewData),
+    ) -> Result<(HdrImage, ViewReport)> {
+        let mut view = top_view(64);
+        view.decals = decals;
+        view.ambient = Vec3::splat(0.05);
+        configure(&mut view);
+        let mut meshes = vec![self.floor(floor)];
+        meshes.extend(extra.iter().cloned());
+        let lights = LightList {
+            lights: vec![Light::directional(self.light, Vec3::ONE, 3.0)],
+        };
+        let (_texture, output) = target(&self.rig.gpu, 64);
+        let report = self.rig.pipeline.render_view(
+            &SceneFrame {
+                view: &view,
+                meshes: &meshes,
+                lights: &lights,
+                world: None,
+            },
+            &output,
+            &mut NoHost,
+        )?;
+        self.rig.gpu.check_errors()?;
+        Ok((self.rig.pipeline.read_scene_hdr(view.id)?, report))
+    }
+
+    fn image(&mut self, floor: Floor, decals: Vec<Decal>) -> Result<HdrImage> {
+        Ok(self.render(floor, decals, &[], |_| {})?.0)
+    }
+}
+
+/// A 2 m floor decal (16 pixels) without colour response.
+fn colourless() -> Decal {
+    Decal {
+        opacity: 0.0,
+        ..floor_decal(1.0)
+    }
+}
+
+fn material_activity(report: &ViewReport) -> Activity {
+    report
+        .features
+        .get(names::DECALS_MATERIAL)
+        .unwrap()
+        .activity
+        .clone()
+}
+
+/// `image` equals `expected` under the 2 m decal (away from its border) and is
+/// bit-identical to `base` outside it.
+fn assert_decorated(image: &HdrImage, expected: &HdrImage, base: &HdrImage) {
+    for (x, y) in [(32, 32), (26, 27), (37, 28), (27, 37), (36, 36)] {
+        let (got, want) = (image.pixel(x, y), expected.pixel(x, y));
+        for c in 0..3 {
+            assert!(
+                (got[c] - want[c]).abs() <= 0.02 * want[c].abs() + 0.002,
+                "({x}, {y}) inside: {got:?}, expected {want:?}"
+            );
+        }
+    }
+    for (x, y) in [(2, 2), (60, 60), (32, 20), (44, 32), (20, 32), (32, 44)] {
+        assert_eq!(image.pixel(x, y), base.pixel(x, y), "({x}, {y}) outside");
+    }
+}
+
+fn differs(a: &HdrImage, b: &HdrImage) -> bool {
+    let (a, b) = (a.pixel(32, 32), b.pixel(32, 32));
+    (0..3).any(|c| (a[c] - b[c]).abs() > 0.1 * b[c].abs() + 0.01)
+}
+
+const ROUGH: Floor = Floor {
+    roughness: 0.9,
+    tilted: false,
+};
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn a_decal_changes_the_roughness_response_of_the_surface() -> Result<()> {
+    // Straight down, so the highlight sits in the middle of the view.
+    let mut lit = LitRig::new(Vec3::NEG_Y)?;
+    let base = lit.image(ROUGH, vec![])?;
+    let smooth = lit.image(
+        Floor {
+            roughness: 0.3,
+            ..ROUGH
+        },
+        vec![],
+    )?;
+    assert!(differs(&smooth, &base), "the light shows roughness");
+    let wet = Decal {
+        roughness: 0.3,
+        roughness_opacity: 1.0,
+        ..colourless()
+    };
+    let (image, report) = lit.render(ROUGH, vec![wet.clone()], &[], |_| {})?;
+    assert_eq!(material_activity(&report), Activity::Ran);
+    let decals = lit.rig.pipeline.decal_report(ViewId::MAIN).unwrap();
+    assert_eq!((decals.drawn, decals.culled), (1, 0));
+    assert_decorated(&image, &smooth, &base);
+
+    // Half the opacity is half way between the two roughness values.
+    let half = Decal {
+        roughness_opacity: 0.5,
+        ..wet.clone()
+    };
+    let between = lit.image(
+        Floor {
+            roughness: 0.6,
+            ..ROUGH
+        },
+        vec![],
+    )?;
+    let image = lit.image(ROUGH, vec![half])?;
+    assert_decorated(&image, &between, &base);
+
+    // Later decals cover earlier ones.
+    let dry = Decal {
+        roughness: 0.6,
+        ..wet.clone()
+    };
+    let image = lit.image(ROUGH, vec![wet, dry])?;
+    assert_decorated(&image, &between, &base);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn a_decal_changes_the_normal_response_of_the_surface() -> Result<()> {
+    // Slanted along x and z, so both tangent axes matter.
+    let mut lit = LitRig::new(Vec3::new(0.5, -1.0, -0.35))?;
+    let tilted_floor = Floor {
+        tilted: true,
+        ..ROUGH
+    };
+    let flat = lit.image(ROUGH, vec![])?;
+    let tilted = lit.image(tilted_floor, vec![])?;
+    assert!(differs(&flat, &tilted), "the light shows the normal map");
+
+    // Without a map the decal flattens the normal map of the floor.
+    let flatten = Decal {
+        normal_opacity: 1.0,
+        ..colourless()
+    };
+    let image = lit.image(tilted_floor, vec![flatten.clone()])?;
+    assert_decorated(&image, &flat, &tilted);
+
+    // With one, its u and v axes are those of the mesh normal map of the floor.
+    let bump = Decal {
+        normal_texture: DecalTexture::Texture(lit.tilt.clone()),
+        ..flatten
+    };
+    let image = lit.image(ROUGH, vec![bump.clone()])?;
+    assert_decorated(&image, &tilted, &flat);
+
+    // A missing map renders the plain normal and is counted.
+    let missing = Decal {
+        normal_texture: DecalTexture::Missing,
+        ..bump
+    };
+    let image = lit.image(tilted_floor, vec![missing])?;
+    assert_decorated(&image, &flat, &tilted);
+    let report = lit.rig.pipeline.decal_report(ViewId::MAIN).unwrap();
+    assert_eq!(report.missing_textures, 1);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn decals_without_a_material_response_keep_the_image_and_run_no_extra_pass() -> Result<()> {
+    let mut lit = LitRig::new(Vec3::new(-0.5, -1.0, -0.35))?;
+    let (base, report) = lit.render(ROUGH, vec![], &[], |_| {})?;
+    assert_eq!(material_activity(&report), Activity::Disabled);
+    let stain = Decal {
+        albedo: red(),
+        ..floor_decal(1.0)
+    };
+    let (stained, report) = lit.render(ROUGH, vec![stain.clone()], &[], |_| {})?;
+    assert_eq!(material_activity(&report), Activity::Disabled);
+    let b = base.pixel(32, 32);
+    assert!(close(stained.pixel(32, 32), [b[0], 0.0, 0.0, b[3]], 0.002));
+
+    let wet = Decal {
+        roughness: 0.1,
+        roughness_opacity: 1.0,
+        normal_opacity: 1.0,
+        ..stain
+    };
+    // Switching the decals off switches the response off with them, also when the
+    // view asks for it by name.
+    let (off, report) = lit.render(ROUGH, vec![wet.clone()], &[], |view| {
+        view.features.set(names::DECALS, false);
+        view.features.set(names::DECALS_MATERIAL, true);
+    })?;
+    assert_eq!(material_activity(&report), Activity::Disabled);
+    assert_eq!(changed_pixels(&base, &off), 0, "decals off");
+    // Without the material pass the colour of the decal stays.
+    let (colour_only, report) = lit.render(ROUGH, vec![wet.clone()], &[], |view| {
+        view.features.set(names::DECALS_MATERIAL, false);
+    })?;
+    assert_eq!(material_activity(&report), Activity::Disabled);
+    assert_eq!(changed_pixels(&stained, &colour_only), 0, "colour only");
+    // Running it once leaves nothing behind.
+    let (_, report) = lit.render(ROUGH, vec![wet], &[], |_| {})?;
+    assert_eq!(material_activity(&report), Activity::Ran);
+    let removed = lit.image(ROUGH, vec![])?;
+    assert_eq!(changed_pixels(&base, &removed), 0, "removal");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn blended_surfaces_and_the_normals_prepass_ignore_the_decal_material() -> Result<()> {
+    let mut lit = LitRig::new(Vec3::NEG_Y)?;
+    let wet = Decal {
+        roughness: 0.1,
+        roughness_opacity: 1.0,
+        normal_opacity: 1.0,
+        normal_texture: DecalTexture::Texture(lit.tilt.clone()),
+        ..colourless()
+    };
+    // An opaque-looking pane of the Transparent stage above the decorated floor.
+    let mut pane = lit.floor(ROUGH);
+    pane.id = "pane";
+    pane.world_from_local = Mat4::from_translation(Vec3::Y * 0.5);
+    pane.params.transparent = true;
+    let panes = std::slice::from_ref(&pane);
+    let (base, _) = lit.render(ROUGH, vec![], panes, |_| {})?;
+    let (image, report) = lit.render(ROUGH, vec![wet.clone()], panes, |_| {})?;
+    assert_eq!(material_activity(&report), Activity::Ran);
+    assert_eq!(changed_pixels(&base, &image), 0, "the pane is undecorated");
+
+    // Ambient occlusion and ray tracing read the geometric normals.
+    lit.render(ROUGH, vec![], &[], |view| view.host_needs.normals = true)?;
+    let geometric = lit.rig.pipeline.read_normals(ViewId::MAIN)?;
+    lit.render(ROUGH, vec![wet], &[], |_| {})?;
+    let decorated = lit.rig.pipeline.read_normals(ViewId::MAIN)?;
+    assert_eq!(changed_pixels(&geometric, &decorated), 0);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn reflections_see_the_normal_and_roughness_of_the_decal() -> Result<()> {
+    let mut lit = LitRig::new(Vec3::NEG_Y)?;
+    let wet = Decal {
+        roughness: 0.25,
+        roughness_opacity: 1.0,
+        normal_opacity: 1.0,
+        normal_texture: DecalTexture::Texture(lit.tilt.clone()),
+        ..colourless()
+    };
+    lit.render(ROUGH, vec![wet], &[], |view| {
+        view.ssr = Some(SsrSettings::default());
+    })?;
+    let [surface, ..] = lit.rig.pipeline.read_surface_material(ViewId::MAIN)?;
+    // Red points along world +X, green along world +Z (local -Y), blue up.
+    let [r, g, b] = [TILT[0], TILT[1], TILT[2]].map(|v| f32::from(v) / 255.0 * 2.0 - 1.0);
+    let normal = Vec3::new(r, b, g).normalize();
+    let inside = surface.pixel(32, 32);
+    assert!(
+        close(inside, [normal.x, normal.y, normal.z, 0.25], 0.01),
+        "{inside:?}, expected {normal:?}"
+    );
+    let outside = surface.pixel(8, 32);
+    assert!(close(outside, [0.0, 1.0, 0.0, 0.9], 0.01), "{outside:?}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn image_based_lighting_sees_the_roughness_of_the_decal() -> Result<()> {
+    // The native indirect material binds the most textures, so this also proves
+    // that its layout fits the device with the decal material in it.
+    let mut lit = LitRig::new(Vec3::NEG_Y)?;
+    let environment = EnvironmentData::new(
+        DiffusePolynomial::new([[0.0; 3]; 9])?,
+        (0..4)
+            .map(|mip| {
+                std::array::from_fn(|_| {
+                    let edge = 8u32 >> mip;
+                    // Brighter where rougher surfaces look.
+                    let radiance = [1.0 + mip as f32; 3];
+                    RadianceImage::new([edge; 2], vec![radiance; (edge * edge) as usize]).unwrap()
+                })
+            })
+            .collect(),
+    )?;
+    let resources = Arc::new(GpuIndirectResources::prepare(
+        &lit.rig.gpu,
+        &[environment],
+        &[],
+        &BrdfLut::prepare(32, 1024)?,
+    )?);
+    let lighting = EnvironmentLighting::new(0, Quat::IDENTITY, 1.0)?;
+    let scene = IndirectScene::new(resources, Some(lighting), vec![])?;
+    lit.rig
+        .pipeline
+        .set_indirect(ViewId::MAIN, Some(Arc::new(scene)))?;
+    let base = lit.image(ROUGH, vec![])?;
+    let smooth = lit.image(
+        Floor {
+            roughness: 0.3,
+            ..ROUGH
+        },
+        vec![],
+    )?;
+    assert!(differs(&smooth, &base), "the lighting shows roughness");
+    let wet = Decal {
+        roughness: 0.3,
+        roughness_opacity: 1.0,
+        ..colourless()
+    };
+    let image = lit.image(ROUGH, vec![wet])?;
+    assert_decorated(&image, &smooth, &base);
     Ok(())
 }
