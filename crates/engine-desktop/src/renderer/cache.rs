@@ -10,6 +10,7 @@ use super::vertex::mesh_resource;
 use crate::error::Result;
 use engine_project::{
     content::{Mesh, Texture},
+    rendering3d::{StreamFrame, TextureStreamMode},
     runtime::Draw,
 };
 use engine_render::{
@@ -32,7 +33,7 @@ struct CachedMesh {
 }
 
 struct CachedTexture {
-    _source: Arc<Texture>,
+    source: Arc<Texture>,
     handle: TextureHandle,
 }
 
@@ -49,6 +50,8 @@ pub(crate) struct UploadCounts {
 pub(crate) struct ResourceCache {
     meshes: HashMap<usize, CachedMesh>,
     textures: HashMap<usize, CachedTexture>,
+    /// Address of the `Arc` each CPU-upload stream was last drawn with, by stream name.
+    streams: HashMap<String, usize>,
 }
 
 impl ResourceCache {
@@ -77,6 +80,66 @@ impl ResourceCache {
     /// Handle of the uploaded texture; `None` when it is not cached.
     pub fn texture_handle(&self, texture: &Arc<Texture>) -> Option<TextureHandle> {
         Some(self.textures.get(&address(texture))?.handle)
+    }
+
+    /// Write the new frame of each CPU-upload stream that `draws` sample into the GPU texture
+    /// that held its previous frame, so playback does not create a texture per frame. A stream
+    /// drawn for the first time, resized, or whose previous frame is still drawn is left to
+    /// [`Self::sync_with_textures`], which must follow with the same `draws` and `extra`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a frame is invalid or the device fails to write it.
+    pub fn update_streams<B: RenderBackend>(
+        &mut self,
+        device: &mut RenderDevice<B>,
+        draws: &[Draw],
+        extra: &[Arc<Texture>],
+        streams: &[StreamFrame],
+    ) -> Result<()> {
+        let previous = std::mem::take(&mut self.streams);
+        if streams.is_empty() {
+            return Ok(());
+        }
+        let live: HashSet<usize> = draws
+            .iter()
+            .filter_map(|d| d.texture.as_ref())
+            .chain(extra)
+            .map(address)
+            .collect();
+        for stream in streams {
+            let key = address(&stream.texture);
+            if stream.mode != TextureStreamMode::CpuUpload || !live.contains(&key) {
+                continue;
+            }
+            self.streams.insert(stream.name.clone(), key);
+            let Some(old) = previous.get(&stream.name).filter(|old| !live.contains(old)) else {
+                continue;
+            };
+            let texture = &stream.texture;
+            let reusable = self
+                .textures
+                .get(old)
+                .filter(|c| (c.source.width, c.source.height) == (texture.width, texture.height))
+                .map(|cached| cached.handle);
+            if let Some(handle) = reusable
+                && !self.textures.contains_key(&key)
+            {
+                device.update_texture(
+                    handle,
+                    &Texture2D::new(texture.width, texture.height, texture.pixels.clone())?,
+                )?;
+                self.textures.remove(old);
+                self.textures.insert(
+                    key,
+                    CachedTexture {
+                        source: texture.clone(),
+                        handle,
+                    },
+                );
+            }
+        }
+        Ok(())
     }
 
     /// Upload draw and data textures, then retire resources no longer referenced.
@@ -124,7 +187,7 @@ impl ResourceCache {
                     texture.pixels.clone(),
                 )?)?;
                 slot.insert(CachedTexture {
-                    _source: texture.clone(),
+                    source: texture.clone(),
                     handle,
                 });
                 counts.textures += 1;
@@ -269,6 +332,97 @@ mod tests {
         let counts = device.counts();
         assert_eq!((counts.meshes, counts.textures), (0, 0));
         assert_eq!(counts.pending_destruction, 2, "release is deferred");
+    }
+
+    fn stream(texture: &Arc<Texture>, revision: u64) -> StreamFrame {
+        StreamFrame {
+            name: "movie".into(),
+            mode: TextureStreamMode::CpuUpload,
+            size: [texture.width, texture.height],
+            revision,
+            texture: texture.clone(),
+        }
+    }
+
+    /// One frame of `draws` and `streams`, as the sprite renderer syncs them.
+    fn sync(
+        cache: &mut ResourceCache,
+        device: &mut RenderDevice<RecordingBackend>,
+        draws: &[Draw],
+        streams: &[StreamFrame],
+    ) -> UploadCounts {
+        cache.update_streams(device, draws, &[], streams).unwrap();
+        cache.sync_with_textures(device, draws, &[]).unwrap()
+    }
+
+    #[test]
+    fn new_stream_frames_reuse_the_gpu_texture_of_the_previous_frame() {
+        let mut device = device();
+        let mut cache = ResourceCache::default();
+        let (mesh, first, second) = (triangle(), texture(), texture());
+        let draws = |frame| [draw("a", &mesh, Some(frame)), draw("b", &mesh, Some(frame))];
+        let uploads = sync(
+            &mut cache,
+            &mut device,
+            &draws(&first),
+            &[stream(&first, 1)],
+        );
+        assert_eq!(uploads.textures, 1);
+        let handle = cache.texture_handle(&first).unwrap();
+        // The same revision again writes nothing; the next one is written in place.
+        sync(
+            &mut cache,
+            &mut device,
+            &draws(&first),
+            &[stream(&first, 1)],
+        );
+        assert_eq!(cache.texture_handle(&first), Some(handle));
+        let uploads = sync(
+            &mut cache,
+            &mut device,
+            &draws(&second),
+            &[stream(&second, 2)],
+        );
+        assert_eq!(uploads.textures, 0);
+        assert_eq!(cache.texture_handle(&second), Some(handle));
+        assert_eq!(cache.texture_handle(&first), None);
+        assert_eq!(device.counts().textures, 1);
+        assert_eq!(device.counts().pending_destruction, 0);
+    }
+
+    #[test]
+    fn stream_frames_that_cannot_share_a_texture_get_their_own() {
+        let mut device = device();
+        let mut cache = ResourceCache::default();
+        let (mesh, first, second) = (triangle(), texture(), texture());
+        sync(
+            &mut cache,
+            &mut device,
+            &[draw("a", &mesh, Some(&first))],
+            &[stream(&first, 1)],
+        );
+        // The previous frame is still drawn: overwriting it would change that draw.
+        let both = [
+            draw("a", &mesh, Some(&first)),
+            draw("b", &mesh, Some(&second)),
+        ];
+        let uploads = sync(&mut cache, &mut device, &both, &[stream(&second, 2)]);
+        assert_eq!(uploads.textures, 1);
+        assert_ne!(cache.texture_handle(&first), cache.texture_handle(&second));
+        // Another frame size needs another texture.
+        let wide = Arc::new(Texture {
+            width: 2,
+            height: 1,
+            pixels: vec![255; 8],
+        });
+        let uploads = sync(
+            &mut cache,
+            &mut device,
+            &[draw("a", &mesh, Some(&wide))],
+            &[stream(&wide, 1)],
+        );
+        assert_eq!(uploads.textures, 1);
+        assert_eq!(cache.texture_count(), 1);
     }
 
     #[test]
