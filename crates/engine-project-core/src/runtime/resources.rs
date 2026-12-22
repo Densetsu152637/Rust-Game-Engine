@@ -15,27 +15,40 @@ use std::{
 
 #[derive(Component, Clone, Debug)]
 pub struct AuthoredId {
+    /// Authored entity ID.
     pub id: String,
+    /// Entity name.
     pub name: String,
 }
+/// The loaded project.
 #[derive(Resource, Clone)]
 pub struct ProjectResource(pub Arc<Project>);
+/// Messages logged by the runtime.
 #[derive(Resource, Clone, Default)]
 pub struct RuntimeLog(pub Vec<String>);
+/// Entities by authored ID.
 #[derive(Resource, Clone, Default)]
 pub struct EntityLookup(pub BTreeMap<String, Entity>);
 impl EntityLookup {
+    /// The entity with authored ID `id`.
     pub fn get(&self, id: &str) -> Option<Entity> {
         self.0.get(id).copied()
     }
 }
 #[derive(Resource, Clone, Debug)]
 pub struct InputSettings {
+    /// Action bindings.
     pub bindings: BindingMap,
+    /// Analog deadzone.
     pub deadzone: f32,
+    /// Bumped on every rebind.
     pub revision: u64,
 }
 impl InputSettings {
+    /// Replaces the bindings and deadzone.
+    ///
+    /// # Errors
+    /// Returns an error when the bindings or the deadzone are invalid.
     pub fn rebind(&mut self, bindings: BindingMap, deadzone: f32) -> Result<()> {
         let check = crate::input::validate_bindings(&bindings, false);
         if !check.errors.is_empty() || !deadzone.is_finite() || !(0.0..1.0).contains(&deadzone) {
@@ -50,24 +63,34 @@ impl InputSettings {
         Ok(())
     }
 }
+/// Trigger events of the current tick.
 #[derive(Resource, Clone, Default)]
 pub struct TriggerEvents(pub Vec<TriggerEvent>);
+/// Game state values kept across scenes.
 #[derive(Resource, Clone, Default)]
 pub struct GameState(pub serde_json::Map<String, serde_json::Value>);
+/// The save store.
 #[derive(Resource, Clone)]
 pub struct Persistence(pub Arc<PersistenceStore>);
+/// Names of the active control locks.
 #[derive(Resource, Clone, Default)]
 pub struct ControlLocks(pub BTreeSet<String>);
 #[derive(Clone, Debug)]
 pub struct SceneRequest {
+    /// Scene asset to load.
     pub asset: String,
+    /// Spawn point in that scene.
     pub spawn: String,
+    /// Authored ID of the travelling entity.
     pub traveller: String,
 }
+/// The requested scene change, if any.
 #[derive(Resource, Clone, Default)]
 pub struct PendingScene(pub Option<SceneRequest>);
+/// Current sprite frame of an entity.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct SpriteFrame(pub usize);
+/// The entity owning this one.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct OwnedBy(pub Entity);
 /// Extra condition on scene changes, run before a requested scene is prepared. The runtime
@@ -85,6 +108,7 @@ pub struct SceneChangeGuard(pub fn(&World) -> Result<()>);
 /// next tick, see `engine_project::world::coordinates`).
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct WorldOrigin {
+    /// Offset of the floating origin.
     pub offset: [f64; 3],
 }
 impl WorldOrigin {

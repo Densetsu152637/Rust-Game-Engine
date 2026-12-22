@@ -18,11 +18,17 @@ pub const MAX_DISABLED_PAIRS: usize = 528;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct NamedMaterial {
+    /// Material name.
     pub name: String,
+    /// Collider density.
     pub density: f32,
+    /// Friction coefficient.
     pub friction: f32,
+    /// Restitution.
     pub restitution: f32,
+    /// How friction combines with the other collider's.
     pub friction_combine: CombineRule,
+    /// How restitution combines with the other collider's.
     pub restitution_combine: CombineRule,
 }
 impl Default for NamedMaterial {
@@ -54,13 +60,19 @@ pub enum Interpolation {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PhysicsSettings {
+    /// 2D gravity override.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gravity_2d: Option<[f32; 2]>,
+    /// 3D gravity override.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gravity_3d: Option<[f32; 3]>,
+    /// Solver iterations per step.
     pub solver_iterations: u32,
+    /// Collision layer names.
     pub layers: Vec<String>,
+    /// Layer name pairs that do not collide.
     pub disabled_pairs: Vec<[String; 2]>,
+    /// Named materials.
     pub materials: Vec<NamedMaterial>,
     /// Fixed simulation step in seconds. When set, frame time accumulates and whole steps
     /// of exactly this length run (see `StepStatus`); unset keeps the
@@ -105,16 +117,27 @@ impl Default for PhysicsSettings {
 #[derive(Clone, Debug, PartialEq)]
 #[doc(hidden)]
 pub struct Resolved {
+    /// Gravity of the 2D world.
     pub gravity_2d: [f32; 2],
+    /// Gravity of the 3D world.
     pub gravity_3d: [f32; 3],
+    /// Solver iterations per step.
     pub solver_iterations: usize,
+    /// Collision groups of the named layers.
     pub layers: CollisionLayers,
+    /// Named materials.
     pub materials: BTreeMap<String, engine_physics::Material>,
+    /// Fixed physics timestep, when set.
     pub fixed_timestep: Option<f32>,
+    /// Most physics substeps per tick.
     pub max_substeps: usize,
+    /// Pose interpolation mode.
     pub interpolation: Interpolation,
+    /// Draw physics debug geometry.
     pub debug: bool,
+    /// Also draw bounding boxes.
     pub debug_aabbs: bool,
+    /// Most debug items drawn.
     pub debug_max_items: usize,
 }
 impl Resolved {
@@ -128,6 +151,10 @@ impl Resolved {
             || self.layers != other.layers
             || self.materials != other.materials
     }
+    /// Resolves the simulation configuration against the authored settings.
+    ///
+    /// # Errors
+    /// Returns an error when the settings are invalid.
     #[doc(hidden)]
     pub fn new(config: &SimulationConfig, settings: Option<&PhysicsSettings>) -> Result<Self> {
         let default = PhysicsSettings::default();
