@@ -16,28 +16,45 @@ pub struct EntityRef(pub u64);
 /// A script value. `Int` is `i64`, `Float` is `f64` (rounded to `f32` at the
 /// `Vec3`, transform and component boundaries).
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Value {
+    /// No value.
     Unit,
+    /// A boolean.
     Bool(bool),
+    /// An integer.
     Int(i64),
+    /// A float.
     Float(f64),
+    /// A string.
     Str(Arc<str>),
+    /// A three-component vector.
     Vec3([f32; 3]),
+    /// An entity handle.
     Entity(EntityRef),
+    /// A JSON value.
     Json(Arc<serde_json::Value>),
 }
 
 /// The static type of a [`Value`] (everything but `Unit`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ValueType {
+    /// Type of [`Value::Bool`].
     Bool,
+    /// Type of [`Value::Int`].
     Int,
+    /// Type of [`Value::Float`].
     Float,
+    /// Type of [`Value::Str`].
     #[serde(rename = "string")]
     Str,
+    /// Type of [`Value::Vec3`].
     Vec3,
+    /// Type of [`Value::Entity`].
     Entity,
+    /// Type of [`Value::Json`].
     Json,
 }
 
@@ -91,6 +108,7 @@ impl ValueType {
             Self::Json => "json",
         }
     }
+    /// The type with the given [`name`](Self::name).
     pub fn parse(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|t| t.name() == name)
     }
@@ -109,9 +127,11 @@ impl ValueType {
 }
 
 impl Value {
+    /// A string value.
     pub fn str(text: &str) -> Self {
         Self::Str(Arc::from(text))
     }
+    /// A JSON value.
     pub fn json(value: serde_json::Value) -> Self {
         Self::Json(Arc::new(value))
     }

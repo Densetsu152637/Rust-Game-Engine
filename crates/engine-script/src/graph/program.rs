@@ -158,9 +158,13 @@ pub(crate) enum Op {
 /// What starts an entry region.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum EntryKey {
+    /// The `on_start` entry.
     Start,
+    /// The `on_update` entry.
     Update,
+    /// The `on_event` entry for the named event.
     Event(String),
+    /// The `on_stop` entry.
     Stop,
 }
 
