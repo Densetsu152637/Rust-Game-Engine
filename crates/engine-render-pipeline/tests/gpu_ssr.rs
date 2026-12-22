@@ -685,8 +685,20 @@ fn tilted_floor_normals(h: &mut Harness, uv: impl Fn(f32, f32) -> [f32; 2]) -> R
 /// [`tilted_floor_normals`] for a floor reaching `half` metres from the origin, seen in `view`.
 fn tilted_floor_normals_in(
     h: &mut Harness,
-    mut view: ViewData,
+    view: ViewData,
     half: f32,
+    uv: impl Fn(f32, f32) -> [f32; 2],
+) -> Result<HdrImage> {
+    let corners = [(-half, -half), (half, -half), (half, half), (-half, half)];
+    tilted_mesh_normals(h, view, &corners, &[0, 2, 1, 0, 3, 2], uv)
+}
+
+/// [`tilted_floor_normals`] for the triangles `indices` between `corners` (x, z), seen in `view`.
+fn tilted_mesh_normals(
+    h: &mut Harness,
+    mut view: ViewData,
+    corners: &[(f32, f32)],
+    indices: &[u32],
     uv: impl Fn(f32, f32) -> [f32; 2],
 ) -> Result<HdrImage> {
     let map = GpuTexture::rgba8(
@@ -697,13 +709,11 @@ fn tilted_floor_normals_in(
         &[189, 173, 230, 255],
     )?;
     let mut floor = h.floor_mesh("floor", 1.0, 0.0);
-    floor.mesh = GpuMesh::from_engine_vertices(
-        &h.gpu.device,
-        "tilted floor",
-        &[(-half, -half), (half, -half), (half, half), (-half, half)]
-            .map(|(x, z)| vertex([x, 0.0, z], uv(x, z), [0.0, 1.0, 0.0])),
-        &[0, 2, 1, 0, 3, 2],
-    )?;
+    let vertices: Vec<_> = corners
+        .iter()
+        .map(|&(x, z)| vertex([x, 0.0, z], uv(x, z), [0.0, 1.0, 0.0]))
+        .collect();
+    floor.mesh = GpuMesh::from_engine_vertices(&h.gpu.device, "tilted floor", &vertices, indices)?;
     floor.normal_map = Some(map);
     view.ssr = Some(SsrSettings::default());
     h.render(&view, &[floor], None)?;
@@ -1245,5 +1255,38 @@ fn aerial_perspective_fogs_the_reflection_after_ssr() -> Result<()> {
         both[2] > reflection[2],
         "the reflected wall carries the in-scatter tint: {both:?}"
     );
+    Ok(())
+}
+
+/// At a vertex with UV zero the interpolated extent of the vertex UVs is zero too, so only the
+/// minimum of the tolerance covers the error that the far vertices bring in.
+#[test]
+#[ignore = "requires a real GPU; collapsed UVs near a zero-UV corner of a 2 km triangle"]
+fn degenerate_uvs_near_a_zero_corner_give_the_unmapped_normal() -> Result<()> {
+    let mut h = Harness::new()?;
+    let line = |x: f32, z: f32| {
+        let u = (x + 0.6 * z) / 16.0;
+        [u, u / 3.0]
+    };
+    let clip_from_view = h.view(ViewId::MAIN, SIZE).clip_from_view;
+    let corners = [(0.0, 0.0), (2048.0, 0.0), (2048.0, 2048.0)];
+    for distance in [2.0, 20.0, 100.0] {
+        // Inside the triangle, 20 degrees from its edge.
+        let target = Vec3::new(0.94, 0.0, 0.342) * distance;
+        for (name, eye) in [
+            ("from above", Vec3::Y * 1.7),
+            ("at an angle", Vec3::new(0.0, 1.0, 1.4)),
+        ] {
+            let view = ViewData::new(
+                ViewId::MAIN,
+                glam::camera::rh::view::look_at_mat4(target + eye, target, Vec3::NEG_Z).inverse(),
+                clip_from_view,
+                SIZE,
+                SIZE,
+            )?;
+            let normals = tilted_mesh_normals(&mut h, view, &corners, &[0, 2, 1], line)?;
+            assert_floor_is_unmapped(&normals, &format!("{name}, {distance} m from the corner"));
+        }
+    }
     Ok(())
 }
