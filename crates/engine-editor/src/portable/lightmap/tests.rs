@@ -395,6 +395,27 @@ fn closing_during_a_bake_asks_stops_it_and_waits_without_blocking() {
 }
 
 #[test]
+fn a_stopped_bake_closes_the_window_although_another_program_used_the_lightmaps() {
+    let mut rig = Rig::new(true, found(State::Missing));
+    rig.answer(failed(LightmapFailure::BUSY, "another bake is running."));
+    rig.click("Bake");
+    rig.wait();
+    rig.settle();
+    rig.answer(running(Phase::Tracing, 10));
+    rig.click("Bake");
+    rig.frame(vec![], true);
+    rig.settle();
+    rig.click("Stop and close");
+    rig.answer(LightmapStatus::Cancelled);
+    let start = std::time::Instant::now();
+    while !sent(&rig.frame(vec![], false), &egui::ViewportCommand::Close) {
+        assert!(start.elapsed().as_secs() < 30, "the window must close");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(rig.headline(), "In use by another program");
+}
+
+#[test]
 fn the_question_about_closing_goes_when_the_bake_has_ended() {
     let mut rig = Rig::new(true, found(State::Missing));
     rig.answer(running(Phase::Finishing, 990));

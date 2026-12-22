@@ -221,6 +221,12 @@ impl Lightmaps {
         Ok(())
     }
 
+    /// Whether another program held the lightmaps and may still write them, or may have done so
+    /// after the document was read. A task that did not get the lock itself does not end this.
+    fn in_use_elsewhere(&self) -> bool {
+        self.failure.as_ref().is_some_and(LightmapFailure::is_busy)
+    }
+
     fn fail(&mut self, failure: LightmapFailure) {
         self.state = None;
         self.notes.clear();
@@ -257,7 +263,8 @@ impl EditorController {
             .flatten()
     }
 
-    /// Why the last task failed.
+    /// Why the last task failed. [`LightmapFailure::BUSY`] stays through later checks and cancelled
+    /// bakes until the open scene is known to have what the other program wrote.
     #[must_use]
     pub fn lightmap_failure(&self) -> Option<&LightmapFailure> {
         self.lightmaps.failure.as_ref()
@@ -462,7 +469,10 @@ impl EditorController {
         };
         let key = self.lightmap_key();
         let started = self.host.start_lightmaps(request);
-        self.lightmaps.failure = None;
+        let in_use = self.lightmaps.in_use_elsewhere();
+        if !in_use {
+            self.lightmaps.failure = None;
+        }
         self.lightmaps.notes.clear();
         if action == LightmapAction::Check {
             self.lightmaps.state = None;
@@ -470,7 +480,9 @@ impl EditorController {
             // unknown does not try again and again.
             self.lightmaps.checked = key;
         }
-        if let Err(error) = &started {
+        if let Err(error) = &started
+            && !in_use
+        {
             self.lightmaps.failure = Some(host_failure(format!("{error:#}")));
         }
         started
@@ -504,6 +516,10 @@ impl EditorController {
                 let message = "The bake was cancelled. The project is unchanged.";
                 self.lightmaps.notice = Some(message.into());
                 self.succeed(message);
+                if self.lightmaps.in_use_elsewhere() {
+                    // Not changed by this bake, but maybe by the other program.
+                    self.start_reading();
+                }
             }
         }
     }
@@ -521,14 +537,12 @@ impl EditorController {
             },
             LightmapActivity::Clearing => "The lightmap bake was removed.",
             _ => {
-                // Another project was opened during the check when no key is left.
-                if self.lightmaps.checked.is_some() {
-                    self.lightmaps.state = report.state;
-                    self.lightmaps.notes = report.notes;
-                }
+                self.check_finished(report);
                 return;
             }
         };
+        // The task had the lock, so the other program has ended.
+        self.lightmaps.failure = None;
         self.lightmaps.state = report.state;
         let mut notice = message.to_owned();
         if activity == LightmapActivity::Clearing {
@@ -542,17 +556,38 @@ impl EditorController {
         }
         self.succeed(&notice);
         self.lightmaps.notice = Some(notice);
-        if report.changed {
+        // Also when this task wrote nothing: it found the files as another program may have left
+        // them, and the open document can be older than that.
+        self.start_reading();
+    }
+
+    fn check_finished(&mut self, report: LightmapReport) {
+        // Another project was opened during the check when no key is left.
+        if self.lightmaps.checked.is_none() {
+            return;
+        }
+        let in_use = self.lightmaps.in_use_elsewhere();
+        // The document cannot be replaced after an edit or during play: the warning stays.
+        if in_use && (self.playing || !self.lightmap_state_is_current()) {
+            return;
+        }
+        // A check needs no lock, so the other program can still be running. Only a finished bake on
+        // disk shows that it is not.
+        if !in_use || report.state == Some(LightmapState::Fresh) {
+            self.lightmaps.failure = None;
+            self.lightmaps.state = report.state;
+            self.lightmaps.notes = report.notes;
+        }
+        if in_use {
+            self.lightmaps.notice = None;
             self.start_reading();
-        } else {
-            self.lightmaps.checked = self.lightmap_key();
         }
     }
 
     fn lightmaps_failed(&mut self, failure: LightmapFailure) {
         let activity = std::mem::take(&mut self.lightmaps.activity);
         if activity == LightmapActivity::Checking {
-            if self.lightmaps.checked.is_some() {
+            if self.lightmaps.checked.is_some() && !self.lightmaps.in_use_elsewhere() {
                 self.lightmaps.fail(failure);
             }
             return;

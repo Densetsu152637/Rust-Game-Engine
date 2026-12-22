@@ -29,7 +29,11 @@ enum Closing {
     /// The user is asked whether to stop the bake.
     Asked,
     /// The window closes when the task has ended.
-    Waiting,
+    Waiting {
+        /// Whether the task is a bake that was told to stop. That another program uses the
+        /// lightmaps then does not keep the window open.
+        stopped: bool,
+    },
 }
 
 /// What the window says.
@@ -183,13 +187,16 @@ impl PortableEditor {
         if self.controller.is_lightmap_busy() {
             return;
         }
-        let waited = std::mem::take(&mut self.lightmaps.closing) == Closing::Waiting;
-        if waited && self.controller.lightmap_failure().is_none() {
-            // The next frame sees this as a request to close, with the question about unsaved work.
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        } else if waited {
-            // A failure would go unseen.
-            self.lightmaps.open = true;
+        if let Closing::Waiting { stopped } = std::mem::take(&mut self.lightmaps.closing) {
+            let failure = self.controller.lightmap_failure();
+            if failure.is_none_or(|failure| stopped && failure.is_busy()) {
+                // The next frame sees this as a request to close, with the question about unsaved
+                // work.
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            } else {
+                // A failure would go unseen.
+                self.lightmaps.open = true;
+            }
         }
         if self.lightmaps.open && self.controller.needs_lightmap_check() {
             // The window shows a failure to start.
@@ -213,7 +220,10 @@ impl PortableEditor {
             self.lightmaps.closing = if self.is_baking() {
                 Closing::Asked
             } else {
-                Closing::Waiting
+                let activity = self.controller.lightmap_activity();
+                Closing::Waiting {
+                    stopped: matches!(activity, Activity::Baking { .. }),
+                }
             };
         }
         true
@@ -424,7 +434,7 @@ impl PortableEditor {
         let asked = match self.lightmaps.closing {
             Closing::No => return,
             Closing::Asked => true,
-            Closing::Waiting => false,
+            Closing::Waiting { .. } => false,
         };
         egui::Window::new("Closing the editor")
             .collapsible(false)
@@ -439,7 +449,7 @@ impl PortableEditor {
                     if ui.button("Stop and close").clicked() {
                         let result = self.controller.cancel_lightmaps();
                         if result.is_ok() {
-                            self.lightmaps.closing = Closing::Waiting;
+                            self.lightmaps.closing = Closing::Waiting { stopped: true };
                         }
                         self.report(result);
                     }

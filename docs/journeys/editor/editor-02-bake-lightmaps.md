@@ -49,7 +49,9 @@ At no time does the window stop drawing because of the bake itself.
 - **The bake fails:** "Failed" with the reason and what to do, for example the meshes without a second UV
   set. It stays until the scene is saved with a change or another action starts.
 - **Another program bakes or clears the project:** "In use by another program" and **Read project again**,
-  which takes over what that program wrote.
+  which takes over what that program wrote. **Bake** and **Check again** do so too once that program has
+  finished its bake: then "Up to date", and a notice if the scene was read again. While it still runs, or after
+  **Cancel bake**, the warning stays.
 - **The project cannot be read after the bake:** "Failed" with the reason. Editing and saving stay blocked,
   so that the old scene cannot undo the bake, until **Read project again** succeeds.
 - **Closing the window during a bake:** a question offers **Stop and close** and **Keep baking**. After the

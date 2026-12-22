@@ -95,7 +95,8 @@ viewed but not edited, saved or played. **Cancel bake** stops it at the next ste
 unchanged, unless the bake was already writing its files, which ends normally. Closing the window asks
 first, and then waits for the end without blocking.
 
-After a bake or a removal the project is read again on another thread:
+After a bake or a removal, also a bake that found everything up to date, the project is read again on
+another thread:
 
 - the selection and the view stay;
 - the undo history is cleared if the scene or the list of assets changed, because an older scene would
@@ -103,7 +104,11 @@ After a bake or a removal the project is read again on another thread:
 - until the project has been read, editing and saving stay blocked. If reading fails, for example because a file is
   damaged, **Read project again** retries it.
 
-A bake by another program is not noticed. Choose **Read project again** if the window offers it, or close
+When another program holds the lightmaps, the window says so and offers **Read project again**. The
+warning stays until the project was read that way, a bake here has ended, or a check found the
+lightmaps up to date. Checks and cancelled bakes until then also read the project again.
+
+Otherwise a bake by another program is not noticed. Choose **Read project again** if the window offers it, or close
 the editor and open the project again, before you save.
 
 The 3D view draws a scene with lightmaps with the exposure, ambient light and `indirect` asset of its own
