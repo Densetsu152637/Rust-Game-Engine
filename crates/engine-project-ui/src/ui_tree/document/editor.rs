@@ -128,8 +128,10 @@ impl UiDocument {
     ///
     /// # Errors
     ///
-    /// `ui.style.invalid`, `ui.style.selector` or `ui.theme.cycle` when the theme is invalid;
-    /// the current theme is kept.
+    /// `ui.style.invalid`, `ui.style.selector` or `ui.theme.cycle` when the theme is invalid.
+    /// A theme without `extends` can also give `ui.style.token_unknown`,
+    /// `ui.style.keyframes_unknown` or `ui.style.cascade_budget`. On an error the
+    /// current theme is kept.
     pub fn set_theme(&mut self, theme: Option<UiTheme>) -> Result<()> {
         if let Some(theme) = &theme {
             theme.validate()?;

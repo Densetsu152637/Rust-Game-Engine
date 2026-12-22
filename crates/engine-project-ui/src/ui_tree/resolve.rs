@@ -28,6 +28,8 @@ impl UiStyleSettings {
     /// # Errors
     ///
     /// `ui.style.invalid`, `ui.style.selector` or `ui.theme.cycle` when the theme is invalid.
+    /// A theme without `extends` can also give `ui.style.token_unknown`,
+    /// `ui.style.keyframes_unknown` or `ui.style.cascade_budget`.
     pub fn register_theme(&mut self, theme: UiTheme) -> Result<()> {
         self.themes.insert(theme)
     }
