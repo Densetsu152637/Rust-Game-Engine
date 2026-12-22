@@ -1,22 +1,22 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-perf-render",
       "text": "`cargo bench -p engine-render-pipeline` before/after numbers and per-frame allocation counts recorded in this node's Outcome"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-perf-render",
       "text": "each change shows a measured improvement or is reverted"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-perf-render",
       "text": "first Hi-Z numbers recorded"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-perf-render",
       "text": "`cargo test --workspace --locked`"
     }
@@ -31,18 +31,20 @@
   "id": "std-perf-render",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-render-pipeline/benches/` and the per-frame paths it measures, allocation counter (dev/test support), `crates/engine-render-hiz/benches/`, `Cargo.toml` `[workspace.dependencies]` (bench harness)\n**Objective:** add benchmarks and an allocation counter, then make measured render\n  changes: the per-frame view clone and `String` feature keys in\n  `render_view_with_visibility`, `&Vec<T>` parameters in `engine-render-pipeline`, and the\n  first Hi-Z culling numbers (audit batch 4, F12). About 1,000 lines.\n**Checklist:** \n  - [ ] choose the benchmark harness (criterion or divan; new dev dependency, root\n    approval) and add it to `[workspace.dependencies]`;\n  - [ ] allocation counter (dev/test support);\n  - [ ] before numbers, changes, after numbers;\n  - [ ] Hi-Z bench in `crates/engine-render-hiz`.\n**Aliases:** `std-perf`\n**Edge notes:** consumes the split render pipeline files from `std-render-pipeline-lints`\n  and the migrated Hi-Z crate from `std-render-post-hiz`.\n**Outcome:** pending.\n**Handoff notes:** the render effect nodes make no performance claim without a benchmark\n  from this harness.\n**Decision 2026-12-22 (root):** harness is `divan` (it has an allocation profiler). The node PR carries the benches and the proposed changes; the before and after numbers are measured on the RTX host in the train check, and a change without a measured gain is reverted there.",
+  "notes": "Owned paths: `crates/engine-render-pipeline/benches/` and the per-frame paths it measures, allocation counter (dev/test support), `crates/engine-render-hiz/benches/`, `Cargo.toml` `[workspace.dependencies]` (bench harness)\n**Objective:** add benchmarks and an allocation counter, then make measured render\n  changes: the per-frame view clone and `String` feature keys in\n  `render_view_with_visibility`, `&Vec<T>` parameters in `engine-render-pipeline`, and the\n  first Hi-Z culling numbers (audit batch 4, F12). About 1,000 lines.\n**Checklist:** \n  - [ ] choose the benchmark harness (criterion or divan; new dev dependency, root\n    approval) and add it to `[workspace.dependencies]`;\n  - [ ] allocation counter (dev/test support);\n  - [ ] before numbers, changes, after numbers;\n  - [ ] Hi-Z bench in `crates/engine-render-hiz`.\n**Aliases:** `std-perf`\n**Edge notes:** consumes the split render pipeline files from `std-render-pipeline-lints`\n  and the migrated Hi-Z crate from `std-render-post-hiz`.\n**Outcome:** pending.\n**Handoff notes:** the render effect nodes make no performance claim without a benchmark\n  from this harness.\n**Decision 2026-12-22 (root):** harness is `divan` (it has an allocation profiler). The node PR carries the benches and the proposed changes; the before and after numbers are measured on the RTX host in the train check, and a change without a measured gain is reverted there.\n**Outcome:** squashed into `train/v0.5.0` as #100 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed the full local check at 8e805296 with no fix (6,525 workspace tests, clippy default and all features, typed-result, layers, docs, examples, template, Steam, WebAssembly, cargo-deny), and 737 GPU tests on the RTX 5080. A \"PR CI green\" item refers to the full CI of the train PR.\n**Outcome:** numbers and verdicts are in #100: dbcd46fa 4,541 to 444 allocations per frame with 4,096 meshes; 25bfdec7 514.7 to 400 KB per frame with 1,024 decals; 757e82ca 28 fewer allocations per frame; b1b23d74 and 0b6760d5 reverted.",
   "paths": [
     "Cargo.toml",
     "[workspace.dependencies]",
     "crates/engine-render-hiz/benches/",
     "crates/engine-render-pipeline/benches/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#100"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "in progress",
+  "status": "done",
   "title": "render benchmarks and measured render changes"
 }

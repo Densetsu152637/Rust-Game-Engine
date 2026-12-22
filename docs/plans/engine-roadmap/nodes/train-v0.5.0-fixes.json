@@ -1,0 +1,32 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "train-v0.5.0-fixes",
+      "text": "workspace clippy with -D warnings (default and all features), the typed-result check and the workspace tests pass on Windows on the combined train"
+    },
+    {
+      "done": true,
+      "origin": "train-v0.5.0-fixes",
+      "text": "no test is weakened or deleted and no limit is loosened"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "train-v0.5.0-fixes",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Outcome:** no fix was needed, so there is no PR; the train passed unmodified at 8e805296.",
+  "paths": [
+    "crates/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "done",
+  "title": "make the v0.5.0 train build and pass locally"
+}

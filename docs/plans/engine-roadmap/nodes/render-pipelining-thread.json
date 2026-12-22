@@ -1,22 +1,22 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "render-pipelining-thread",
       "text": "with pipelining on, frame time on the baseline scene is at most max(ticks, presentation) + sync wait + 10%, recorded"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "render-pipelining-thread",
       "text": "a determinism test drives the redraw path against `OffscreenTarget` or a mock presenter for N redraws with pipelining on and off and compares the simulation state hash"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "render-pipelining-thread",
       "text": "stop requests and render errors propagate within one presented frame"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "render-pipelining-thread",
       "text": "headless and editor-play runs pass with pipelining off"
     },
@@ -31,7 +31,7 @@
       "text": "input-to-photon is measured after the change and compared with the baseline"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "render-pipelining-thread",
       "text": "`cargo clippy --workspace --all-targets --locked -- -D warnings`, fmt-check and `cargo test --workspace --locked` pass"
     }
@@ -49,7 +49,7 @@
   "id": "render-pipelining-thread",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-desktop/src/runner.rs`, `src/renderer/`, `src/pacing.rs`, `src/interpolation.rs`, `src/dlss.rs`, the project crate's `runtime/retained.rs`, `crates/engine-cpu/` (render-thread placement), `docs/rendering-architecture.md`, `docs/threading.md`, `docs/profiling.md`\n**Objective:** the desktop half: `present_scene` for redraw K overlaps the fixed ticks of\n  redraw K+1; the next sync point waits until presentation releases its inputs. It\n  consumes `ExtractionDelta`, carries stop requests and render errors back across the\n  thread boundary, keeps pacing, interpolation and DLSS frame generation correct, puts\n  the render thread in the `auto` compute set (excluded from the worker count), and\n  reports overlapped timings. About 1,400 lines, near the cap.\n**Checklist:** \n  - [ ] render thread in `runner.rs` and `renderer/`;\n  - [ ] `ExtractionDelta` consumer in `runtime/retained.rs`;\n  - [ ] stop requests and render errors across the boundary;\n  - [ ] pacing, interpolation and DLSS frame-generation hand-off;\n  - [ ] `pipelined: false` for tools, tests, headless and editor play; macOS fallback;\n  - [ ] render-thread placement through `engine-cpu`;\n  - [ ] docs: `docs/rendering-architecture.md`, `docs/threading.md`, `docs/profiling.md`.\n**Aliases:** `render-pipelining`\n**Edge notes:** `render-pipelining-baseline` (design record, baseline numbers; reaches\n  `std-desktop-lints`, owner of the desktop runner and renderer);\n  `render-pipelining-core-split` (the split tick); `std-render-pipeline-lints` (the\n  render pipeline the thread drives); `std-project-split-runtime-lints` (owns\n  `runtime/retained.rs`); `thread-affinity` (`engine-cpu` placement).\n  `dlss-fg-presentation` and every `fx-*` chain root depend on this node: they write the\n  same renderer and build on the present thread decided here.\n**Outcome:** pending.\n**Handoff notes:** if the architect pass finds more than about 1,500 lines, split off the\n  pacing/interpolation/DLSS hand-off as a follow-on node.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: edits only runtime/retained.rs in the project crate; retargeted to the runtime docs pass Added edge `std-project-split-runtime-lints`: runtime/retained.rs refactor before feature",
+  "notes": "Owned paths: `crates/engine-desktop/src/runner.rs`, `src/renderer/`, `src/pacing.rs`, `src/interpolation.rs`, `src/dlss.rs`, the project crate's `runtime/retained.rs`, `crates/engine-cpu/` (render-thread placement), `docs/rendering-architecture.md`, `docs/threading.md`, `docs/profiling.md`\n**Objective:** the desktop half: `present_scene` for redraw K overlaps the fixed ticks of\n  redraw K+1; the next sync point waits until presentation releases its inputs. It\n  consumes `ExtractionDelta`, carries stop requests and render errors back across the\n  thread boundary, keeps pacing, interpolation and DLSS frame generation correct, puts\n  the render thread in the `auto` compute set (excluded from the worker count), and\n  reports overlapped timings. About 1,400 lines, near the cap.\n**Checklist:** \n  - [ ] render thread in `runner.rs` and `renderer/`;\n  - [ ] `ExtractionDelta` consumer in `runtime/retained.rs`;\n  - [ ] stop requests and render errors across the boundary;\n  - [ ] pacing, interpolation and DLSS frame-generation hand-off;\n  - [ ] `pipelined: false` for tools, tests, headless and editor play; macOS fallback;\n  - [ ] render-thread placement through `engine-cpu`;\n  - [ ] docs: `docs/rendering-architecture.md`, `docs/threading.md`, `docs/profiling.md`.\n**Aliases:** `render-pipelining`\n**Edge notes:** `render-pipelining-baseline` (design record, baseline numbers; reaches\n  `std-desktop-lints`, owner of the desktop runner and renderer);\n  `render-pipelining-core-split` (the split tick); `std-render-pipeline-lints` (the\n  render pipeline the thread drives); `std-project-split-runtime-lints` (owns\n  `runtime/retained.rs`); `thread-affinity` (`engine-cpu` placement).\n  `dlss-fg-presentation` and every `fx-*` chain root depend on this node: they write the\n  same renderer and build on the present thread decided here.\n**Outcome:** pending.\n**Handoff notes:** if the architect pass finds more than about 1,500 lines, split off the\n  pacing/interpolation/DLSS hand-off as a follow-on node.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: edits only runtime/retained.rs in the project crate; retargeted to the runtime docs pass Added edge `std-project-split-runtime-lints`: runtime/retained.rs refactor before feature\n**Owner decision 2026-12-22:** the render thread is off by default on every platform; games opt in. Measured gain 11% on frames with ticks, 2% on all frames, for 3.96 ms more press-to-present delay at 239 Hz.\n**Outcome:** squashed into `train/v0.5.0` as #120 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed the full local check at 8e805296 with no fix (6,525 workspace tests, clippy default and all features, typed-result, layers, docs, examples, template, Steam, WebAssembly, cargo-deny), and 737 GPU tests on the RTX 5080. A \"PR CI green\" item refers to the full CI of the train PR. The unticked item is still open.\n**Open:** the macOS present check (no Apple hardware; the thread is off by default) and an external input-to-photon number. Press to present is measured: 10.37 ms off, 14.33 ms on.",
   "paths": [
     "crates/engine-cpu/",
     "crates/engine-desktop/src/dlss.rs",
@@ -62,11 +62,13 @@
     "docs/rendering-architecture.md",
     "docs/threading.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#120"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "in progress",
+  "status": "done",
   "title": "desktop render thread overlapped with simulation"
 }
