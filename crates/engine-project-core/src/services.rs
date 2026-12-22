@@ -169,6 +169,7 @@ pub fn snapshot_entity(world: &World, entity: Entity) -> Result<SceneEntity> {
             mesh_lods: e.get::<crate::rendering3d::MeshLods>().cloned(),
             hiz_occluder: e.get::<crate::rendering3d::HiZOccluder>().cloned(),
             mesh_lightmap: e.get::<crate::rendering3d::MeshLightmap>().cloned(),
+            lightmap_static: e.get::<crate::rendering3d::LightmapStatic>().cloned(),
             sprite_renderer: e.get::<crate::SpriteRenderer>().cloned(),
             camera_2d: e.get::<crate::Camera2D>().cloned(),
             collider_2d: e.get::<Collider2D>().cloned(),
