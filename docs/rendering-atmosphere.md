@@ -2,11 +2,12 @@
 
 Status: implemented. The single-scattering version was GPU-tested on Windows / RTX
 5080 (Vulkan); the lookup tables, multiple scattering and sun reddening of node
-`fx-atmosphere-luts` have GPU tests that the release train runs. First of the
+`fx-atmosphere-luts`, and the sky light, blended surfaces and several suns of node
+`fx-atmosphere-integration`, have GPU tests that the release train runs. First of the
 stage 9 "atmosphere, fog, clouds" slices (node `render-round2` of the [engine roadmap](plans/engine-roadmap.md), dependency
-item 5). It covers the **sky, the planet below the horizon, the sun disk and
-aerial perspective on opaque meshes**, and the reddening of direct sunlight on
-surfaces. Fog is the next slice
+item 5). It covers the **sky, the planet below the horizon, the sun disks, aerial
+perspective on opaque and blended meshes, the light of the sky on surfaces** and the
+reddening of direct sunlight on them, for up to four suns. Fog is the next slice
 ([rendering-fog.md](rendering-fog.md): `engine.fog`, ordered after
 `engine.atmosphere.aerial`, sharing this model's sun lookup and Cornette-Shanks
 phase through `wgsl/scatter.wgsl`); clouds are implemented too
@@ -16,16 +17,22 @@ This document marks the parameters they build on.
 
 ## What exists
 
-Two built-in features in `engine-render-pipeline` (`atmosphere` module, shaders
-`wgsl/atmosphere*.wgsl`), both disabled by default:
+Four built-in features in `engine-render-pipeline` (`atmosphere` module, shaders
+`wgsl/atmosphere*.wgsl`), all disabled by default:
 
 | Feature | Stage | Does |
 | --- | --- | --- |
-| `engine.atmosphere` | `Sky` | Adds sky radiance (all scattering orders), the Lambertian planet and the sun disk to pixels whose depth is still at the far plane. |
+| `engine.atmosphere` | `Sky` | Adds sky radiance (all scattering orders), the Lambertian planet and the sun disks to pixels whose depth is still at the far plane. |
 | `engine.atmosphere.aerial` | `OpaqueEffects` | Replaces opaque scene colour by `colour * transmittance + in-scatter` along the pixel's view distance. |
+| `engine.atmosphere.lighting` | `Prepare` | Renders the sky around the camera into maps that light surfaces: ambient, image-based lighting and reflections ([below](#sky-light-on-surfaces)). |
+| `engine.atmosphere.aerial.volume` | `Prepare` | Renders the aerial perspective of the view into a volume that blended meshes read ([below](#blended-surfaces)). |
+
+The last two follow the first two: a view that enables `engine.atmosphere` also runs
+`engine.atmosphere.lighting`, and one that enables `engine.atmosphere.aerial` also
+`engine.atmosphere.aerial.volume`, unless it sets that feature itself.
 
 The host feeds them through a cloneable `AtmosphereControls` handle: per view,
-`AtmosphereFrame { settings, camera_altitude }`. A view without an entry draws
+`AtmosphereFrame { settings, camera_altitude, sun_irradiance }`. A view without an entry draws
 nothing even if its features are enabled, and a view with the features disabled
 ignores its entry, so **absent settings give byte-identical output to a pipeline
 that never registered the features** (checked by a readback test). The desktop
@@ -33,37 +40,88 @@ host registers the features at pipeline creation and fills the handle from
 `Camera3D.atmosphere`; `register_features(&mut registry, &controls)` does the
 same for any other host.
 
-The sun is the view's **first directional light** (`engine_lights[0]` when
-`counts.y > 0`, the same convention as `engine_screen_shadow`). Direction,
-colour and intensity come straight from the light list in shading units
-(`lux * lighting.exposure`), so the sky is in the same unit system as lit
-surfaces and needs no separate calibration. With no directional light both
-passes do nothing (the sky stays at the background, geometry is unchanged).
+The suns are the view's **first four directional lights** (`MAX_SUNS`), in list order;
+`engine_lights[0]` is also the sun of the fog, the clouds and `engine_screen_shadow`.
+The direction of each comes from the light list. Its colour and intensity come from
+its entry of `sun_irradiance` when the host called `attenuate_sun` (the authored light
+before attenuation), otherwise from the light. Both are in shading units
+(`lux * lighting.exposure`), so the sky is in the same unit system as lit surfaces and
+needs no separate calibration. The light of the suns adds up; each draws a disk of
+`sun_angular_diameter`. Further directional lights only light surfaces, unattenuated.
+With no directional light every pass does nothing (the sky stays at the background,
+geometry is unchanged).
 
 ### Sunlight on surfaces
 
 Air removes blue light first, so a low sun is red on the ground too. A host calls
 `AtmosphereFrame::attenuate_sun(&mut lights)` on the frame's light list before
-anything reads it. It multiplies the **first directional light's** colour by the
-share of its light that reaches the camera's altitude: the transmittance to space
+anything reads it. It multiplies the colour of **every sun** by the share of its light that reaches the camera's altitude: the transmittance to space
 toward the sun, times the part of the sun's disk above the geometric horizon (so the
 light fades over the sun's angular diameter instead of switching off). The
 unattenuated irradiance stays in `AtmosphereFrame::sun_irradiance` and reaches the
-atmosphere shaders through their uniform, so the sky is not attenuated twice; the
-sun's direction still comes from the light. The light stays in the list, with colour
+atmosphere shaders through their uniform, so the sky and its light on surfaces are not
+attenuated twice. The light stays in the list, with colour
 zero after sunset. A host that does not call it gets the authored light on surfaces.
 
 The desktop host calls it for every view with an active atmosphere (settings present
 and at least one of the two features enabled, `intensity` above zero). There is one
 value per view: a mountain top and a valley seen by one camera get the same sun
-colour. Everything that reads the light list sees the attenuated sun: meshes, ray
-traced effects, `engine.fog` and `engine.clouds`.
+colour. Everything that reads the light list sees the attenuated suns: opaque and
+blended meshes, ray traced effects, `engine.fog` and `engine.clouds`.
+
+### Sky light on surfaces
+
+`engine.atmosphere.lighting` integrates the radiance of the sky and the planet (32
+steps per direction and sun, no disk: the directional light is the sun's reflection)
+into a 64 x 64 octahedral map around the camera, every frame. It filters that map with
+64 samples per texel into five maps for GGX lobes of roughness 0 to 1 and one of the
+cosine-weighted mean. `engine::lighting` adds them where a surface has no other
+environment:
+
+- **Ambient.** The mean radiance the surface faces, times its diffuse colour and
+  `1 - Fresnel`, is **added** to the camera's constant `lighting.ambient`. It reaches
+  everything shaded through `engine_indirect_lighting`: built-in meshes, terrain,
+  foliage, physics surfaces and lit particles.
+- **Reflections.** The map for the surface's roughness in the mirror direction, times
+  the split-sum environment BRDF. `engine.ssr` replaces it where a screen-space ray
+  hits and keeps it as the fallback where none does.
+- **Image-based lighting.** With a `lighting.indirect` asset the sky stands in for a
+  missing global environment and blends with the local probes like one. An authored
+  global environment is used instead of the sky, never together with it.
+
+Ambient occlusion darkens the diffuse part. Nothing else shadows the sky: it also
+lights closed rooms, unless a local probe covers them or `render_features`
+`"engine.atmosphere.lighting": false` turns it off. Screen-space or ray-traced global
+illumination and reflections replace it where they provide a value.
+
+### Blended surfaces
+
+Blended meshes are drawn after `engine.atmosphere.aerial` and are not in the depth
+buffer. `engine.atmosphere.aerial.volume` therefore marches 64 x 64 columns over the
+screen and stores, at 32 distances, the light scattered between the camera and that
+distance and the transmittance. The distances grow quadratically up to the far corners
+of the frustum (at most 1000 km after `aerial_perspective_scale`). The built-in
+material applies `colour * transmittance + in-scatter` for its own distance to blended
+meshes, lit or unlit, **before** the alpha: the light between the camera and the
+background is already in the background. Between two distances it assumes exponential
+extinction and a constant source.
+
+A custom material shader does the same for a blended mesh by passing its final colour
+through `engine_aerial_perspective(color, world, input.position.xy)`; `maps.w` is 1
+for a blended mesh. The function returns the colour unchanged without an atmosphere.
+
+### What an atmosphere changes
 
 **What changes for a scene that authors an atmosphere** (scenes without one render
 as before): the sky and the aerial in-scatter are brighter (a clear zenith by about
 half at 45 degrees sun elevation), more so over a bright `ground_albedo`; and
 surfaces receive the sun through the air, about `[0.94, 0.87, 0.76]` of it at the
-zenith, `[0.71, 0.46, 0.22]` at 10 degrees and nothing after sunset. `lux` is
+zenith, `[0.71, 0.46, 0.22]` at 10 degrees and nothing after sunset. Surfaces also
+receive the light of the sky, so their shaded sides are no longer black without
+`ambient`, and blended meshes fade into the distance. The second to fourth directional
+lights are suns: they draw a sky and a disk and are attenuated like the first, so a
+fill light that shines upward no longer reaches surfaces; use `ambient`, the sky or a
+local light instead. `lux` is
 therefore the sun **above the atmosphere**. A scene that already authored a dim, red
 sun for its sunset should author the plain sun again.
 
@@ -108,7 +166,7 @@ linear, clamped sampler. Texel centres sit on both ends of every axis.
 | --- | --- | --- | --- | --- |
 | Transmittance | 256 x 64 | distance to the top of the shell (between its shortest and its horizon value); altitude, as horizon distance | transmittance to space, 40 steps | when the view's medium changes |
 | Multiple scattering | 32 x 32 | sun cosine, signed square root (dense at the horizon); altitude, as horizon distance | `Psi`: 64 directions of 20 steps, including light reflected by the ground, times the geometric series `1 / (1 - f)` with `f` at most 0.98 | with the transmittance |
-| Sky view, 3 targets | 192 x 128 | azimuth from the sun, 0 to pi; zenith angle, 64 rows above and 64 below the horizon, both dense at the horizon | Rayleigh plus multiple scattering; Mie without its phase function; transmittance | every frame, per view, by `engine.atmosphere` |
+| Sky view, 3 targets, one layer per sun | 192 x 128 | azimuth from the sun, 0 to pi; zenith angle, 64 rows above and 64 below the horizon, both dense at the horizon | Rayleigh plus multiple scattering; Mie without its phase function; transmittance | every frame, per view, by `engine.atmosphere` |
 
 - The **sky pass** reads the sky-view table and applies the Mie phase, the ground
   and the sun disk per pixel, so neither a sharp forward peak nor the disk is
@@ -122,9 +180,14 @@ linear, clamped sampler. Texel centres sit on both ends of every axis.
   sun, `intensity` or the aerial scale. A bake is its own queue submission, so a
   frame that fails later cannot leave half-made tables behind. Clearing the
   settings or forgetting the view releases them.
-- All passes are render passes: no storage textures, and at most 10 sampled
-  textures in one fragment stage (five of them the `engine::view` group) and 24 bytes
-  of colour attachments per sample, inside wgpu's default limits.
+- The tables and the two passes that draw are render passes, with at most 11 sampled
+  textures in one fragment stage (six of them the `engine::view` group) and 24 bytes
+  of colour attachments per sample. The two Prepare features are compute passes that
+  write one `Rgba16Float` storage texture each. All stay inside wgpu's default limits.
+- The sky maps and the aerial volume are slices of one 64 x 64 x 70 `Rgba16Float` 3D
+  texture per view, bound in the `engine::view` group (binding 12, with a uniform at 11
+  and a sampler at 13). It is allocated while one of the two features is enabled in the
+  view; otherwise a 1x1x1 placeholder is bound and the uniform is zero.
 
 ### Precision
 
@@ -147,7 +210,7 @@ so no square leaves the `f32` range.
   stage run in registration order unless constrained) and itself writes or adds;
   a non-additive sky registered later overwrites the atmosphere. Depth is not
   written.
-- **Aerial perspective in `OpaqueEffects`.** It needs a per-channel transmittance
+- **Opaque aerial perspective in `OpaqueEffects`.** It needs a per-channel transmittance
   multiply of existing colour, which fixed-function blending cannot do without
   dual-source blending, so it is a ping-pong full-screen pass
   (`opaque_effect_io`) that reads colour and depth. Far-plane pixels pass through
@@ -186,9 +249,10 @@ so no square leaves the `f32` range.
 ## Authored settings
 
 `Camera3D.atmosphere` (absent or `null` = off; see `project-format.md`). Setting
-it turns both features on for that camera's view; `render_features`
-`engine.atmosphere` / `engine.atmosphere.aerial` = `false` disable a pass
-individually and win over the automatic enable. It lives on the camera, like the
+it turns the features on for that camera's view; `render_features`
+`engine.atmosphere`, `engine.atmosphere.aerial`, `engine.atmosphere.lighting` or
+`engine.atmosphere.aerial.volume` = `false` disable a pass individually and win over
+the automatic enable. It lives on the camera, like the
 other per-view effects, so editor viewports and split screens can differ.
 
 | Field | Default | Range | Meaning |
@@ -215,24 +279,15 @@ before any GPU work, in `Camera3D::validate`, again in the desktop adapter and i
 ## Aerial perspective and other surfaces
 
 - Opaque built-in meshes (and anything else written to depth in `Opaque`) get
-  aerial perspective. **Transparent geometry does not**: `Transparent` runs after
-  `OpaqueEffects`, so a distant window or particle is not tinted. Fog/volume work
-  that applies to blended surfaces needs a view-bound atmosphere sampled by the
-  material; that is future work.
+  aerial perspective from the full-screen pass, blended meshes with the built-in
+  material from the volume ([Blended surfaces](#blended-surfaces)). **Particles, water,
+  fluids and blended meshes with a custom shader** that does not call
+  `engine_aerial_perspective` get none, and the height fog leaves every blended surface
+  alone.
 - Direct sunlight on surfaces is reddened on the CPU, once per view
-  ([Sunlight on surfaces](#sunlight-on-surfaces)). The sky does not feed ambient or
-  reflections.
+  ([Sunlight on surfaces](#sunlight-on-surfaces)).
 - Pixels showing the sky receive no aerial perspective; opaque geometry that is
   exactly at the far plane is treated as sky.
-
-### IBL environment: out of scope
-
-The atmosphere does not generate an environment map. Image-based lighting keeps
-using the camera's `lighting.indirect` asset or ambient (`rendering-indirect.md`).
-Capturing the sky into a probe or diffuse SH/specular cubemap would be a
-separate slice (it needs a cubemap render of this pass plus the prefiltering that
-the indirect set already has); the pass is written against `engine::view`
-so a cube-face view could drive it later.
 
 ## Limits (honest list)
 
@@ -243,10 +298,18 @@ so a cube-face view could drive it later.
   numbers have been taken.
 - The sky-view table is least accurate for a camera near the top of the atmosphere
   looking at the limb, where a few rows span the whole shell.
-- Surfaces get one sun colour per view, evaluated at the camera's altitude; seen from
+- The aerial volume has 64 x 64 columns: across a very sharp Mie peak
+  (`mie_anisotropy` near 1) or a very wide view a blended surface is a little smoother
+  than an opaque one. It does not end at the planet, so a blended surface below world
+  `y = 0` gets the air of its full distance.
+- The sky light is one environment per view, seen from the camera, without clouds, fog
+  or the shadows of geometry. Its horizon is as sharp as the 64 x 64 map, about three
+  degrees. Water reads the constant ambient only, and the ray-traced reflections and
+  global illumination use their own sky for rays that hit nothing.
+- Surfaces get one colour per sun and view, evaluated at the camera's altitude; seen from
   above the atmosphere, ground lit by a low sun is not reddened.
-- The sun is the first directional light only; moon, extra suns and local lights
-  are not scattered. No cloud shadows, fog, volumetric light shafts or planet
+- At most four suns, all with the same disk size; local lights are not scattered. The
+  fog's beam and the clouds use the first one only. No cloud shadows, fog, volumetric light shafts or planet
   shadow penumbra.
 - Planet curvature is assumed (a flat game world is dressed with a spherical sky);
   geometry beyond the planet horizon is clamped to the horizon path length.
@@ -282,8 +345,10 @@ CPU (`cargo test -p engine-render-pipeline --lib atmosphere`, `-p engine-project
 - tables: transmittance vs a fine direct integral, ground and medium feeding the
   multiple scattering, day and twilight brighter than single scattering, extreme
   media finite, WGSL bindings and uniform size vs the Rust side;
-- sunlight: reddens toward the horizon, fades with the disk, only the first
-  directional light changes, the sky keeps the unattenuated irradiance;
+- sunlight: reddens toward the horizon, fades with the disk, the first four
+  directional lights change and no other, the sky keeps the unattenuated irradiance;
+- surface inputs: the volume reaches the far corners of the frustum and stays in range,
+  the layouts of the shader and Rust sides agree;
 - model: height formulation vs direct radius, phase normalisation, vertical
   optical depth vs the exponential integral, transmittance monotonic in length
   and blue removed first, atmosphere/planet intersections, planet blocking the
@@ -309,7 +374,13 @@ GPU (ignored, real adapter, `-- --ignored --test-threads=1`):
   an opaque wall at 300 m, 3 km and 30 km matches `colour*T + L` and fades toward
   the sky colour, aerial off or scale 0 leaves it untouched, scale 50 tints it
   further; geometry hides the sky; two views of different size and sun, resize,
-  and `forget_view` releasing the settings; orthographic views are finite.
+  and `forget_view` releasing the settings; orthographic views are finite;
+  blended quads at 300 m, 3 km and 30 km match the reference with and without alpha and
+  look like opaque ones; a rough wall and floor get the mean radiance of the reference
+  sky and mirrors show it; the sky replaces a missing global environment and leaves an
+  authored one alone; two suns add up in the sky and the air and are attenuated each by
+  its own path; meshes without an atmosphere are identical to a pipeline without it;
+  extreme media, altitudes and suns stay finite.
 - `engine-desktop/tests/gpu_atmosphere.rs`: authored project JSON (camera,
   directional light, far wall mesh) through the runtime and `GpuRenderer`: sky and
   wall against the reference, sRGB output bluish, floating-origin equivalence
@@ -317,5 +388,6 @@ GPU (ignored, real adapter, `-- --ignored --test-threads=1`):
   finite, disabling via `render_features` restores the plain image and
   re-enabling restores the atmosphere exactly, the preview status lists both
   features; a lit wall gets the authored sun times the transmittance at 40 and 4
-  degrees and no light 2 degrees below the horizon. The `Camera2D` logical size fixes the 3D viewport, so true size
+  degrees and no light 2 degrees below the horizon (sky light off), and more with the
+  sky light on. The `Camera2D` logical size fixes the 3D viewport, so true size
   changes are covered by the pipeline-level resize test.

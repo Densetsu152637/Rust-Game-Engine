@@ -78,7 +78,7 @@ fn controls_keep_views_independent_and_reject_without_mutation() {
         [0.0, 0.0, f32::INFINITY],
     ] {
         let dark = AtmosphereFrame {
-            sun_irradiance: Some(sun),
+            sun_irradiance: Some([[1.0; 3], sun, [0.0; 3], [0.0; 3]]),
             ..frame
         };
         assert!(controls.set(a, Some(dark)).is_err(), "{sun:?}");
@@ -106,8 +106,8 @@ fn altitude_is_absolute_and_rebasing_invariant() {
 }
 
 #[test]
-fn uniform_layout_is_seven_vec4s_and_carries_the_settings() {
-    assert_eq!(std::mem::size_of::<AtmosphereUniform>(), 112);
+fn uniform_layout_is_ten_vec4s_and_carries_the_settings() {
+    assert_eq!(std::mem::size_of::<AtmosphereUniform>(), 160);
     let settings = AtmosphereSettings {
         sun_angular_diameter: 0.02,
         intensity: 2.0,
@@ -121,9 +121,14 @@ fn uniform_layout_is_seven_vec4s_and_carries_the_settings() {
     assert_eq!(u.layer, [25_000.0, 15_000.0, 5.0, 0.01]);
     assert_eq!(u.ground[3], 2.0);
     assert_eq!(u.geometry, [6_360_000.0, 100_000.0, 250.0, 0.0]);
-    assert_eq!(u.sun, [0.0; 4], "the light list's sun");
-    frame.sun_irradiance = Some([1.0, 2.0, 3.0]);
-    assert_eq!(AtmosphereUniform::new(&frame).sun, [1.0, 2.0, 3.0, 1.0]);
+    assert_eq!(u.suns, [[0.0; 4]; MAX_SUNS], "the light list's suns");
+    frame.sun_irradiance = Some([[1.0, 2.0, 3.0], [4.0; 3], [0.0; 3], [0.0; 3]]);
+    let u = AtmosphereUniform::new(&frame);
+    assert_eq!(u.suns[0], [1.0, 2.0, 3.0, 1.0]);
+    assert_eq!(u.suns[1], [4.0, 4.0, 4.0, 1.0]);
+    assert_eq!(u.for_sun(2).geometry, [6_360_000.0, 100_000.0, 250.0, 2.0]);
+    let [r, g, b, _] = u.ozone;
+    assert_eq!(u.with_volume(7.0).ozone, [r, g, b, 7.0]);
 }
 
 #[test]
@@ -143,6 +148,15 @@ fn descriptors_are_disabled_by_default_in_the_right_stages() {
     assert!(at("engine.opaque") < at(ATMOSPHERE_FEATURE));
     assert!(at(ATMOSPHERE_FEATURE) < at(ATMOSPHERE_AERIAL_FEATURE));
     assert!(at(ATMOSPHERE_AERIAL_FEATURE) < at("engine.transparent"));
+    // The surface inputs are filled before anything is shaded.
+    for name in [
+        ATMOSPHERE_LIGHTING_FEATURE,
+        ATMOSPHERE_AERIAL_VOLUME_FEATURE,
+    ] {
+        let input = registry.descriptor(name).unwrap();
+        assert!(input.stage == Stage::Prepare && !input.enabled_by_default);
+        assert!(at(name) < at("engine.opaque"));
+    }
 }
 
 #[test]
@@ -199,7 +213,8 @@ fn the_shader_uniform_has_the_size_of_the_rust_one() {
     assert_eq!(size, Some(std::mem::size_of::<AtmosphereUniform>()));
 }
 
-/// A frame at 2 m and a light list with a lamp before the sun.
+/// A frame at 2 m and a light list with a lamp before two suns, the second one
+/// at the zenith.
 fn sunlit(elevation_degrees: f32, lux: f32) -> (AtmosphereFrame, LightList) {
     let e = elevation_degrees.to_radians();
     let travel = Vec3::new(-e.cos(), -e.sin(), 0.0);
@@ -215,18 +230,22 @@ fn sunlit(elevation_degrees: f32, lux: f32) -> (AtmosphereFrame, LightList) {
 }
 
 #[test]
-fn attenuating_the_sun_reddens_only_the_first_directional_light() {
+fn attenuating_reddens_every_sun_by_its_own_path_and_no_lamp() {
     let (mut frame, mut lights) = sunlit(3.0, 4.0);
     let before = lights.clone();
     frame.attenuate_sun(&mut lights);
     frame.validate().unwrap();
     lights.validate().unwrap();
     assert_eq!(lights.lights[0], before.lights[0]);
-    assert_eq!(lights.lights[2], before.lights[2]);
     let kept = frame.sun_irradiance.unwrap();
-    for (kept, expected) in kept.into_iter().zip([4.0, 3.6, 3.2]) {
+    for (kept, expected) in kept[0].into_iter().zip([4.0, 3.6, 3.2]) {
         assert!((kept - expected).abs() < 1e-5, "unattenuated: {kept}");
     }
+    assert_eq!(kept[1..], [[1.0; 3], [0.0; 3], [0.0; 3]]);
+    // Straight down through the least air.
+    let zenith = lights.lights[2].color;
+    assert!(zenith.x < 1.0 && zenith.x > zenith.y && zenith.y > zenith.z);
+    assert!(zenith.z > 0.7, "{zenith}");
     let (sun, authored) = (lights.lights[1], before.lights[1]);
     assert_eq!(sun.intensity, authored.intensity);
     let share = sun.color / authored.color;
@@ -242,9 +261,24 @@ fn a_set_sun_goes_dark_on_surfaces_but_keeps_lighting_the_sky() {
     let (mut frame, mut lights) = sunlit(-3.0, 4.0);
     frame.attenuate_sun(&mut lights);
     assert_eq!(lights.lights[1].color, Vec3::ZERO);
-    assert!(frame.sun_irradiance.unwrap()[0] > 3.9);
+    assert!(frame.sun_irradiance.unwrap()[0][0] > 3.9);
     assert_eq!(lights.lights.len(), 3, "the sky still finds its direction");
     lights.validate().unwrap();
+}
+
+#[test]
+fn lights_after_the_last_sun_are_not_part_of_the_atmosphere() {
+    let sun = Light::directional(Vec3::new(1.0, -0.2, 0.0), Vec3::ONE, 2.0);
+    let mut lights = LightList {
+        lights: vec![sun; MAX_SUNS + 1],
+    };
+    let mut frame = AtmosphereFrame::new(AtmosphereSettings::default(), 2.0).unwrap();
+    frame.attenuate_sun(&mut lights);
+    for attenuated in &lights.lights[..MAX_SUNS] {
+        assert!(attenuated.color.x < 1.0);
+    }
+    assert_eq!(lights.lights[MAX_SUNS], sun);
+    assert_eq!(frame.sun_irradiance, Some([[2.0; 3]; MAX_SUNS]));
 }
 
 #[test]

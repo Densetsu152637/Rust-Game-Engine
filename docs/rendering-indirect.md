@@ -283,7 +283,9 @@ background, automatic probe capture, convolution or scene baking is implied.
 
 Probe choice is evaluated at each draw's transformed origin. One highest-priority
 local box blends against global lighting using the validated smooth boundary
-weight; absent global data blends against the existing constant ambient instead.
+weight; absent global data blends against the existing constant ambient instead, plus
+the sky of the view's atmosphere if it has one
+([rendering-atmosphere.md](rendering-atmosphere.md#sky-light-on-surfaces)).
 Large meshes do not interpolate across several probes, and reflection parallax is
 not box-corrected. A missing environment is different from an explicit zero-intensity
 one: missing data retains legacy ambient; zero intensity intentionally supplies dark
@@ -303,8 +305,8 @@ The native variant adds these bindings:
 | 1/8 | the draw's lightmap (a neutral 1x1 black image when it has none) |
 | 2/1 | 448-byte dynamic uniform: two diffuse coefficient sets, inverse rotations, weights, mip bounds and intensity flags |
 
-Material limits are 12 sampled textures, 3 samplers and 4 uniform bindings per
-fragment stage, plus 3 dynamic uniform bindings. A restricted device keeps the
+Material limits are 13 sampled textures, 4 samplers and 5 uniform bindings per
+fragment stage (the view group included), plus 3 dynamic uniform bindings. A restricted device keeps the
 legacy pipeline; `set_indirect` returns a named error before changing the previous
 configuration. Cross-device resource sets are rejected. No fifth group, instance
 ABI change or mandatory new optional GPU feature is introduced.

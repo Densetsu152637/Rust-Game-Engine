@@ -1,8 +1,9 @@
-//! The sky and aerial-perspective render features.
+//! The render features that draw into the scene colour: the sky and the aerial
+//! perspective of opaque geometry.
 
-use super::gpu::{self, PassDescriptor};
+use super::gpu::{self, AtmosphereUniform, PassDescriptor};
 use super::luts::AtmosphereLuts;
-use super::model::SKY_VIEW_SIZE;
+use super::model::{MAX_SUNS, SKY_VIEW_SIZE};
 use super::{
     ATMOSPHERE_AERIAL_FEATURE, ATMOSPHERE_FEATURE, AtmosphereControls, AtmosphereFrame,
     AtmosphereSettings,
@@ -13,13 +14,14 @@ use crate::feature::{FeatureDescriptor, PipelineFeature, Stage};
 use crate::targets::DEPTH_FORMAT;
 use crate::view::ViewId;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 /// The colour targets of `atmosphere_sky_view.wgsl`: diffuse, Mie, transmittance.
 const SKY_VIEW_TARGETS: usize = 3;
 
 /// Bindings 0 to 3 of every view pass: uniform, transmittance, sampler,
 /// multiple scattering.
-fn table_bindings() -> [wgpu::BindingType; 4] {
+pub(super) fn table_bindings() -> [wgpu::BindingType; 4] {
     [
         gpu::uniform_binding(),
         gpu::texture_binding(true),
@@ -29,7 +31,7 @@ fn table_bindings() -> [wgpu::BindingType; 4] {
 }
 
 /// The resources of [`table_bindings`].
-fn table_resources<'a>(
+pub(super) fn table_resources<'a>(
     uniform: &'a wgpu::Buffer,
     luts: &'a AtmosphereLuts,
 ) -> [wgpu::BindingResource<'a>; 4] {
@@ -70,7 +72,12 @@ impl ViewPass {
             .compose(&gpu::pass_source(source))
             .with_context(|| format!("composing {label}"))?;
         let module = gpu::create_module(device, label, source);
-        let layout = gpu::create_layout(device, label, &[&table_bindings()[..], extra].concat());
+        let layout = gpu::create_layout(
+            device,
+            label,
+            wgpu::ShaderStages::FRAGMENT,
+            &[&table_bindings()[..], extra].concat(),
+        );
         let pipeline = gpu::create_pipeline(
             device,
             PassDescriptor {
@@ -114,7 +121,7 @@ impl SkyPipelines {
             setup,
             "engine.atmosphere",
             gpu::SKY_WGSL,
-            &[gpu::texture_binding(true); SKY_VIEW_TARGETS],
+            &[gpu::array_binding(); SKY_VIEW_TARGETS],
             Outputs {
                 targets: 1,
                 // Add the radiance, keep the alpha.
@@ -136,12 +143,53 @@ impl SkyPipelines {
     }
 }
 
-/// Sky, planet and sun disk added where depth is at the far plane.
+/// The sky-view tables of one view, one layer per sun.
+struct SkyViews {
+    /// The targets of each sun's table.
+    suns: Vec<[wgpu::TextureView; SKY_VIEW_TARGETS]>,
+    /// Every layer of each target.
+    arrays: [wgpu::TextureView; SKY_VIEW_TARGETS],
+}
+
+impl SkyViews {
+    fn new(device: &wgpu::Device, suns: usize) -> Self {
+        let textures: [wgpu::Texture; SKY_VIEW_TARGETS] = std::array::from_fn(|_| {
+            gpu::create_table(
+                device,
+                "engine.atmosphere sky view",
+                SKY_VIEW_SIZE,
+                suns as u32,
+            )
+        });
+        Self {
+            suns: (0..suns as u32)
+                .map(|layer| {
+                    textures.each_ref().map(|texture| {
+                        texture.create_view(&wgpu::TextureViewDescriptor {
+                            dimension: Some(wgpu::TextureViewDimension::D2),
+                            base_array_layer: layer,
+                            array_layer_count: Some(1),
+                            ..Default::default()
+                        })
+                    })
+                })
+                .collect(),
+            arrays: textures.each_ref().map(|texture| {
+                texture.create_view(&wgpu::TextureViewDescriptor {
+                    dimension: Some(wgpu::TextureViewDimension::D2Array),
+                    ..Default::default()
+                })
+            }),
+        }
+    }
+}
+
+/// Sky, planet and sun disks added where depth is at the far plane.
 pub struct AtmosphereFeature {
     controls: AtmosphereControls,
     pipelines: Option<SkyPipelines>,
-    /// The sky-view table of each view, rewritten every frame.
-    sky_views: HashMap<ViewId, [wgpu::TextureView; SKY_VIEW_TARGETS]>,
+    /// The sky-view tables of each view, rewritten every frame.
+    sky_views: HashMap<ViewId, SkyViews>,
 }
 
 impl AtmosphereFeature {
@@ -155,9 +203,16 @@ impl AtmosphereFeature {
     }
 }
 
+/// The number of suns of the current view: its first [`MAX_SUNS`] directional
+/// lights.
+pub(super) fn sun_count(ctx: &FeatureContext<'_>) -> usize {
+    ctx.shadows
+        .map_or(0, |lighting| lighting.report.directional.min(MAX_SUNS))
+}
+
 /// The frame and tables of the current view, or `None` when it has no
-/// atmosphere or `active` rejects its settings.
-fn active_frame(
+/// atmosphere, no sun or `active` rejects its settings.
+pub(super) fn active_frame(
     controls: &AtmosphereControls,
     ctx: &FeatureContext<'_>,
     active: impl Fn(&AtmosphereSettings) -> bool,
@@ -165,7 +220,7 @@ fn active_frame(
     let Some(frame) = controls.get(ctx.view.id)? else {
         return Ok(None);
     };
-    if !active(&frame.settings) {
+    if !active(&frame.settings) || sun_count(ctx) == 0 {
         return Ok(None);
     }
     let luts = controls.luts(ctx.gpu, ctx.view.id)?;
@@ -197,31 +252,42 @@ impl PipelineFeature for AtmosphereFeature {
         };
         let pipelines = self.pipelines.as_ref().context("atmosphere not prepared")?;
         let device = &ctx.gpu.device;
-        let sky_view = self.sky_views.entry(ctx.view.id).or_insert_with(|| {
-            std::array::from_fn(|_| {
-                gpu::create_table(device, "engine.atmosphere sky view", SKY_VIEW_SIZE)
-                    .create_view(&Default::default())
-            })
-        });
-        let uniform = gpu::uniform_buffer(ctx.gpu, "engine.atmosphere", &frame);
-        let tables = table_resources(&uniform, &luts);
+        let suns = sun_count(ctx);
+        let sky_views = match self.sky_views.entry(ctx.view.id) {
+            Entry::Occupied(known) if known.get().suns.len() >= suns => known.into_mut(),
+            Entry::Occupied(mut small) => {
+                small.insert(SkyViews::new(device, suns));
+                small.into_mut()
+            }
+            Entry::Vacant(vacant) => vacant.insert(SkyViews::new(device, suns)),
+        };
+        let shared = AtmosphereUniform::new(&frame);
         // From space the sky pass integrates its rays itself.
         if f64::from(frame.shader_altitude()) <= frame.settings.thickness() {
-            let bind = gpu::create_bind_group(
-                device,
-                "engine.atmosphere sky view",
-                &pipelines.sky_view.layout,
-                &tables,
-            );
-            gpu::draw_fullscreen(
-                ctx.encoder,
-                "engine.atmosphere sky view",
-                &pipelines.sky_view.pipeline,
-                &[ctx.view_bind_group, &bind],
-                &sky_view.each_ref(),
-            );
+            for (index, targets) in sky_views.suns.iter().take(suns).enumerate() {
+                let label = "engine.atmosphere sky view";
+                let uniform = gpu::uniform_buffer(ctx.gpu, label, &shared.for_sun(index));
+                let bind = gpu::create_bind_group(
+                    device,
+                    label,
+                    &pipelines.sky_view.layout,
+                    &table_resources(&uniform, &luts),
+                );
+                gpu::draw_fullscreen(
+                    ctx.encoder,
+                    label,
+                    &pipelines.sky_view.pipeline,
+                    &[ctx.view_bind_group, &bind],
+                    &targets.each_ref(),
+                );
+            }
         }
-        let sky_view = sky_view.each_ref().map(wgpu::BindingResource::TextureView);
+        let uniform = gpu::uniform_buffer(ctx.gpu, "engine.atmosphere", &shared);
+        let tables = table_resources(&uniform, &luts);
+        let sky_view = sky_views
+            .arrays
+            .each_ref()
+            .map(wgpu::BindingResource::TextureView);
         let bind = gpu::create_bind_group(
             device,
             "engine.atmosphere",
@@ -293,7 +359,11 @@ impl PipelineFeature for AerialPerspectiveFeature {
             .pass
             .as_ref()
             .context("aerial perspective not prepared")?;
-        let uniform = gpu::uniform_buffer(ctx.gpu, "engine.atmosphere.aerial", &frame);
+        let uniform = gpu::uniform_buffer(
+            ctx.gpu,
+            "engine.atmosphere.aerial",
+            &AtmosphereUniform::new(&frame),
+        );
         let depth = ctx.depth()?.view.clone();
         let (source, destination) = ctx.opaque_effect_io()?;
         let scene = [

@@ -37,6 +37,9 @@ pub const MULTI_STEPS: u32 = 20;
 /// Largest share of light scattered again that the infinite series sums; keeps
 /// a dense medium without absorption finite.
 pub const MAX_SCATTER_RATIO: f64 = 0.98;
+/// Most directional lights that are suns: they scatter in the air and are
+/// attenuated by it. Further ones only light surfaces, unattenuated.
+pub const MAX_SUNS: usize = 4;
 /// Largest radiance written (`Rgba16Float` holds 65504).
 pub const MAX_RADIANCE: f64 = 60_000.0;
 /// Fraction of the full disk's solid angle covered by the soft-limb coverage

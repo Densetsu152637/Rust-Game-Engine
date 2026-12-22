@@ -1,19 +1,25 @@
 //! Physically based atmospheric sky and aerial perspective.
 //!
-//! Two built-in features share one model (Rayleigh, Mie and ozone around a
-//! sphere of configurable radius, driven by the view's first directional
-//! light, all scattering orders):
+//! Four built-in features share one model (Rayleigh, Mie and ozone around a
+//! sphere of configurable radius, driven by the view's first [`MAX_SUNS`]
+//! directional lights, all scattering orders):
 //!
 //! * [`ATMOSPHERE_FEATURE`] (`engine.atmosphere`, Sky stage): sky radiance, the
-//!   planet below the horizon and a sun disk, added where scene depth is still
+//!   planet below the horizon and the sun disks, added where scene depth is still
 //!   at the far plane.
 //! * [`ATMOSPHERE_AERIAL_FEATURE`] (`engine.atmosphere.aerial`, OpaqueEffects
 //!   stage): opaque geometry becomes `scene * transmittance + in-scatter`
 //!   along its view distance.
+//! * [`ATMOSPHERE_LIGHTING_FEATURE`] (`engine.atmosphere.lighting`, Prepare
+//!   stage): the sky as ambient light, image-based lighting and reflections of
+//!   surfaces. On with `engine.atmosphere` unless the view says otherwise.
+//! * [`ATMOSPHERE_AERIAL_VOLUME_FEATURE`] (`engine.atmosphere.aerial.volume`,
+//!   Prepare stage): aerial perspective for blended meshes. On with
+//!   `engine.atmosphere.aerial` unless the view says otherwise.
 //!
-//! Both read precomputed tables ([`AtmosphereLuts`]): transmittance and multiple
+//! All read precomputed tables ([`AtmosphereLuts`]): transmittance and multiple
 //! scattering, baked when a view's medium changes, and the sky feature's sky-view
-//! table, rendered each frame. [`AtmosphereFrame::attenuate_sun`] applies the
+//! table of each sun, rendered each frame. [`AtmosphereFrame::attenuate_sun`] applies the
 //! same extinction to the sunlight that reaches surfaces.
 //!
 //! The features are disabled by default and do nothing for a view without
@@ -21,6 +27,7 @@
 //! See docs/rendering-atmosphere.md for the model, placement and limits.
 
 mod gpu;
+mod lighting;
 mod luts;
 mod model;
 mod passes;
@@ -36,20 +43,31 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 pub use gpu::AtmosphereUniform;
+pub use lighting::{AerialVolumeFeature, SkyLightingFeature};
 pub use luts::{AtmosphereLuts, LutImages};
 pub use model::{
-    AERIAL_STEPS, BLOCKED_DEPTH, MAX_RADIANCE, MAX_SCATTER_RATIO, MIN_SUN_RADIUS, MULTI_DIRECTIONS,
-    MULTI_SCATTERING_SIZE, MULTI_STEPS, Medium, SKY_STEPS, SKY_VIEW_SIZE, SUN_STEPS,
-    TRANSMITTANCE_SIZE, dot, interval, mie_phase, normalize, path_transmittance, rayleigh_phase,
-    sun_depth, sunlight,
+    AERIAL_STEPS, BLOCKED_DEPTH, MAX_RADIANCE, MAX_SCATTER_RATIO, MAX_SUNS, MIN_SUN_RADIUS,
+    MULTI_DIRECTIONS, MULTI_SCATTERING_SIZE, MULTI_STEPS, Medium, SKY_STEPS, SKY_VIEW_SIZE,
+    SUN_STEPS, TRANSMITTANCE_SIZE, dot, interval, mie_phase, normalize, path_transmittance,
+    rayleigh_phase, sun_depth, sunlight,
 };
 pub use passes::{AerialPerspectiveFeature, AtmosphereFeature};
 pub use reference::{SkyModel, aerial, sky_radiance};
 
-/// Sky, planet and sun disk (Sky stage).
+/// Sky, planet and sun disks (Sky stage).
 pub const ATMOSPHERE_FEATURE: &str = "engine.atmosphere";
 /// Aerial perspective on opaque geometry (OpaqueEffects stage).
 pub const ATMOSPHERE_AERIAL_FEATURE: &str = "engine.atmosphere.aerial";
+/// The sky in ambient light, image-based lighting and reflections (Prepare stage).
+pub const ATMOSPHERE_LIGHTING_FEATURE: &str = "engine.atmosphere.lighting";
+/// Aerial perspective on blended meshes (Prepare stage).
+pub const ATMOSPHERE_AERIAL_VOLUME_FEATURE: &str = "engine.atmosphere.aerial.volume";
+/// `(pass, input)`: a view that enables the pass runs the feature that hands the
+/// same atmosphere to lit and blended surfaces, unless it sets that one itself.
+pub(crate) const SURFACE_INPUTS: [(&str, &str); 2] = [
+    (ATMOSPHERE_FEATURE, ATMOSPHERE_LIGHTING_FEATURE),
+    (ATMOSPHERE_AERIAL_FEATURE, ATMOSPHERE_AERIAL_VOLUME_FEATURE),
+];
 
 /// Smallest and largest planet radius, in metres.
 pub const PLANET_RADIUS_RANGE: std::ops::RangeInclusive<f32> = 1.0e3..=1.0e8;
@@ -99,7 +117,7 @@ pub struct AtmosphereSettings {
     pub ozone_width: f32,
     /// Diffuse reflectance of the ground, per channel.
     pub ground_albedo: [f32; 3],
-    /// Angular diameter of the sun disk in radians; zero hides the disk.
+    /// Angular diameter of every sun disk in radians; zero hides the disks.
     pub sun_angular_diameter: f32,
     /// Multiplies the sun irradiance seen by sky, ground and aerial scattering.
     pub intensity: f32,
@@ -209,14 +227,16 @@ pub struct AtmosphereFrame {
     /// Camera altitude above the planet surface (world `y = 0`), in metres.
     /// Computed from absolute coordinates: see [`absolute_altitude`].
     pub camera_altitude: f64,
-    /// Sun irradiance above the atmosphere (linear RGB, shading units) for
-    /// the sky, planet and aerial scattering. `None` uses the view's first
-    /// directional light as it is. Set by [`Self::attenuate_sun`].
-    pub sun_irradiance: Option<[f32; 3]>,
+    /// Irradiance of each sun above the atmosphere (linear RGB, shading units)
+    /// for the sky, planet and aerial scattering: one entry per directional
+    /// light of the view, in list order, zero where there is none. `None` uses
+    /// the lights as they are. Set by [`Self::attenuate_sun`].
+    pub sun_irradiance: Option<[[f32; 3]; MAX_SUNS]>,
 }
 
 impl AtmosphereFrame {
-    /// A validated frame whose sun is the view's first directional light.
+    /// A validated frame whose suns are the view's first [`MAX_SUNS`] directional
+    /// lights as they are.
     ///
     /// # Errors
     ///
@@ -245,7 +265,7 @@ impl AtmosphereFrame {
         );
         ensure!(
             self.sun_irradiance
-                .is_none_or(|sun| sun.into_iter().all(|v| v.is_finite() && v >= 0.0)),
+                .is_none_or(|suns| suns.iter().flatten().all(|v| v.is_finite() && *v >= 0.0)),
             "sun irradiance must be finite and nonnegative"
         );
         Ok(())
@@ -262,39 +282,46 @@ impl AtmosphereFrame {
         self.camera_altitude.clamp(0.0, MAX_SHADER_ALTITUDE) as f32
     }
 
-    /// Redden the direct sunlight on surfaces: multiply the colour of the first
-    /// directional light of `lights` (the sun) by the fraction of its light that
-    /// reaches the camera's altitude ([`sunlight`]), and keep its unattenuated
-    /// irradiance in [`Self::sun_irradiance`] for the sky, which applies the
-    /// extinction along its own paths.
+    /// Redden the direct sunlight on surfaces: multiply the colour of each of the
+    /// first [`MAX_SUNS`] directional lights of `lights` (the suns) by the fraction
+    /// of its light that reaches the camera's altitude ([`sunlight`]), and keep
+    /// the unattenuated irradiance in [`Self::sun_irradiance`] for the sky, which
+    /// applies the extinction along its own paths. A light that shines from below
+    /// the horizon, such as an upward fill light, reaches no surface.
     ///
     /// Call it once on a frame's light list, before rendering with it. Without a
     /// directional light, or with zero `intensity` (which turns the atmosphere
     /// off), nothing changes.
     pub fn attenuate_sun(&mut self, lights: &mut LightList) {
-        let sun = lights
+        if self.settings.intensity <= 0.0 {
+            return;
+        }
+        let suns = lights
             .lights
             .iter_mut()
-            .find(|light| light.kind() == LightKind::Directional);
-        let Some(sun) = sun.filter(|_| self.settings.intensity > 0.0) else {
-            return;
-        };
-        let toward = -sun.direction.as_dvec3();
-        let Some(toward) = toward.try_normalize() else {
-            return;
-        };
-        let irradiance = sun.color.as_dvec3() * f64::from(sun.intensity);
-        let kept = irradiance
-            .to_array()
-            .map(|v| v.min(MAX_SUN_IRRADIANCE) as f32);
-        let reached = sunlight(
-            &self.medium(),
-            f64::from(self.shader_altitude()),
-            toward.to_array(),
-            0.5 * f64::from(self.settings.sun_angular_diameter),
-        );
-        self.sun_irradiance = Some(kept);
-        sun.color *= glam::DVec3::from_array(reached).as_vec3();
+            .filter(|light| light.kind() == LightKind::Directional);
+        let mut irradiance = [[0.0; 3]; MAX_SUNS];
+        let mut found = false;
+        for (kept, sun) in irradiance.iter_mut().zip(suns) {
+            found = true;
+            *kept = (sun.color.as_dvec3() * f64::from(sun.intensity))
+                .to_array()
+                .map(|v| v.min(MAX_SUN_IRRADIANCE) as f32);
+            // Without a direction (an invalid light) there is no path to follow.
+            let Some(toward) = (-sun.direction.as_dvec3()).try_normalize() else {
+                continue;
+            };
+            let reached = sunlight(
+                &self.medium(),
+                f64::from(self.shader_altitude()),
+                toward.to_array(),
+                0.5 * f64::from(self.settings.sun_angular_diameter),
+            );
+            sun.color *= glam::DVec3::from_array(reached).as_vec3();
+        }
+        if found {
+            self.sun_irradiance = Some(irradiance);
+        }
     }
 }
 
@@ -390,8 +417,9 @@ impl AtmosphereControls {
     }
 }
 
-/// Register [`AtmosphereFeature`] and [`AerialPerspectiveFeature`] (both
-/// disabled by default) under their reserved `engine.` names.
+/// Register [`AtmosphereFeature`], [`AerialPerspectiveFeature`],
+/// [`SkyLightingFeature`] and [`AerialVolumeFeature`] (all disabled by default)
+/// under their reserved `engine.` names.
 ///
 /// # Errors
 ///
@@ -402,7 +430,9 @@ pub fn register_features(
     controls: &AtmosphereControls,
 ) -> Result<()> {
     registry.register_engine(AtmosphereFeature::new(controls.clone()))?;
-    registry.register_engine(AerialPerspectiveFeature::new(controls.clone()))
+    registry.register_engine(AerialPerspectiveFeature::new(controls.clone()))?;
+    registry.register_engine(SkyLightingFeature::new(controls.clone()))?;
+    registry.register_engine(AerialVolumeFeature::new(controls.clone()))
 }
 
 #[cfg(test)]

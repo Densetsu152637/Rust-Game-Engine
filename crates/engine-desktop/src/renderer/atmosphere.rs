@@ -35,9 +35,9 @@ fn settings(authored: &Atmosphere3D) -> AtmosphereSettings {
 /// camera's effective overrides.
 ///
 /// `lights` is the view's light list before anything reads it: an active
-/// atmosphere attenuates its sun by the air between space and the camera's
-/// altitude, so surfaces, fog and clouds receive reddened sunlight while the
-/// atmosphere keeps the authored irradiance.
+/// atmosphere attenuates its suns (the first directional lights) by the air
+/// between space and the camera's altitude, so surfaces, fog and clouds receive
+/// reddened sunlight while the atmosphere keeps the authored irradiance.
 pub(super) fn prepare(
     controls: &AtmosphereControls,
     frame: &SceneRenderFrame,
@@ -227,7 +227,7 @@ mod tests {
         let color = lights.lights[0].color;
         assert!(color.x < 1.0 && color.x > color.y && color.y > color.z && color.z > 0.0);
         let stored = controls.get(v.id).unwrap().unwrap();
-        assert_eq!(stored.sun_irradiance, Some([3.0; 3]));
+        assert_eq!(stored.sun_irradiance.unwrap()[0], [3.0; 3]);
 
         // Without an atmosphere, or with both passes disabled, the authored
         // light reaches surfaces unchanged.

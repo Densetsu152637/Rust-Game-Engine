@@ -10,7 +10,7 @@ use engine_project::rendering3d::{
 };
 use engine_project::{Project, Runtime};
 use engine_render_pipeline::atmosphere::{
-    AtmosphereSettings, SkyModel, aerial, sky_radiance, sunlight,
+    ATMOSPHERE_LIGHTING_FEATURE, AtmosphereSettings, SkyModel, aerial, sky_radiance, sunlight,
 };
 use serde_json::{Value, json};
 use std::fs;
@@ -300,8 +300,12 @@ fn authored_atmosphere_renders_sky_aerial_perspective_and_survives_rebasing_and_
 #[test]
 #[ignore = "requires a real GPU adapter and HDR readback"]
 fn sunlight_on_surfaces_is_reddened_by_the_atmosphere() -> Result<()> {
-    // Aerial perspective off, so the wall shows its shading alone.
-    let (_dir, authored) = extract(json!({"aerial_perspective_scale":0.0}));
+    // Aerial perspective and sky light off, so the wall shows direct light alone.
+    let (_dir, mut authored) = extract(json!({"aerial_perspective_scale":0.0}));
+    let camera = &mut authored.camera3d.as_mut().unwrap().camera;
+    camera
+        .render_features
+        .insert(ATMOSPHERE_LIGHTING_FEATURE.into(), false);
     let gpu = render_pipeline::GpuContext::headless_with_options(&WgpuOptions::default())?;
     let target = OffscreenTarget::new(&gpu, SIZE, SIZE)?;
     let mut renderer = GpuRenderer::new(gpu, target.info, RenderLimits::default())?;
@@ -332,6 +336,18 @@ fn sunlight_on_surfaces_is_reddened_by_the_atmosphere() -> Result<()> {
             expected,
             0.02,
             &format!("sun at {elevation} degrees"),
+        );
+        // By default the sky lights the wall as well, after sunset too.
+        lit.camera3d
+            .as_mut()
+            .unwrap()
+            .camera
+            .render_features
+            .clear();
+        let skylit = centre(&hdr(&mut renderer, &target, &lit)?);
+        assert!(
+            (0..3).all(|k| skylit[k] > after[k]),
+            "{skylit:?} vs {after:?}"
         );
         if set {
             assert_eq!(after, [0.0; 3], "no direct light after sunset");

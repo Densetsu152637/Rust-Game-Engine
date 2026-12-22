@@ -12,8 +12,9 @@
 //!   faces, spot views in a [`ShadowAtlasConfig`] atlas; PCF or PCSS).
 //!   `engine.lights.clusters` builds a froxel grid of light lists per view
 //!   and `engine::lighting` shades them (docs/rendering-lights.md).
-//! * [`atmosphere`]: physically based sky and aerial perspective features
-//!   (`engine.atmosphere`, `engine.atmosphere.aerial`, docs/rendering-atmosphere.md).
+//! * [`atmosphere`]: physically based sky, sky light and aerial perspective
+//!   features (`engine.atmosphere`, `engine.atmosphere.aerial` and their surface
+//!   inputs, docs/rendering-atmosphere.md).
 //! * [`fog`]: height fog with wind-advected noise (`engine.fog`,
 //!   docs/rendering-fog.md).
 //! * [`clouds`]: volumetric clouds (`engine.clouds`, docs/rendering-clouds.md).

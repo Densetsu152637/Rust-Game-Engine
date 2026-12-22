@@ -66,3 +66,8 @@ fn engine_indirect_lighting(surface: EngineSurface, v: vec3<f32>, frag: vec2<f32
 fn engine_material_indirect_lighting(surface: EngineSurface, v: vec3<f32>, frag: vec2<f32>) -> vec3<f32> {
     return engine_indirect_lighting(surface, v, frag);
 }
+
+// Sprites have no air in front of them.
+fn engine_aerial_perspective(color: vec3<f32>, world: vec3<f32>, frag: vec2<f32>) -> vec3<f32> {
+    return color;
+}

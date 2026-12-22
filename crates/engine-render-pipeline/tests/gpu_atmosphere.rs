@@ -2,14 +2,20 @@
 //! The baked tables are read back and compared texel by texel with the CPU
 //! ones ([`SkyModel`]). Sky pixels are compared with the CPU reference, which
 //! integrates every ray over the same tables in `f64` (no sky-view table);
-//! aerial perspective uses an opaque wall at a chosen view distance. Run:
+//! aerial perspective uses an opaque wall at a chosen view distance, and engine
+//! meshes for blended surfaces and sky light. Run:
 //! `cargo test -p engine-render-pipeline --test gpu_atmosphere -- --ignored --test-threads=1 --nocapture`.
 
 use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::atmosphere::{
-    ATMOSPHERE_AERIAL_FEATURE, ATMOSPHERE_FEATURE, AtmosphereControls, AtmosphereFrame,
-    AtmosphereSettings, MULTI_SCATTERING_SIZE, SkyModel, TRANSMITTANCE_SIZE, aerial,
-    register_features, sky_radiance,
+    ATMOSPHERE_AERIAL_FEATURE, ATMOSPHERE_AERIAL_VOLUME_FEATURE, ATMOSPHERE_FEATURE,
+    ATMOSPHERE_LIGHTING_FEATURE, AtmosphereControls, AtmosphereFrame, AtmosphereSettings,
+    MULTI_SCATTERING_SIZE, SkyModel, TRANSMITTANCE_SIZE, aerial, register_features, sky_radiance,
+    sunlight,
+};
+use engine_render_pipeline::indirect::{
+    BrdfLut, DiffusePolynomial, EnvironmentData, EnvironmentLighting, GpuIndirectResources,
+    IndirectScene, RadianceImage,
 };
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;
@@ -177,8 +183,14 @@ struct Shot {
     ortho: bool,
     /// Sub-pixel projection jitter in render pixels (x right, y down).
     jitter: [f32; 2],
-    /// Attenuate the light list's sun as the desktop host does.
+    /// Attenuate the light list's suns as the desktop host does.
     attenuated: bool,
+    /// Elevation, azimuth (degrees) and lux of a second sun.
+    second: Option<(f32, f32, f32)>,
+    /// Let the atmosphere light surfaces (the default with the sky on).
+    sky_light: bool,
+    /// Give blended meshes aerial perspective (the default with it on).
+    blend_air: bool,
 }
 
 impl Shot {
@@ -199,6 +211,9 @@ impl Shot {
             ortho: false,
             jitter: [0.0; 2],
             attenuated: false,
+            second: None,
+            sky_light: true,
+            blend_air: true,
         }
     }
 
@@ -267,6 +282,24 @@ impl Shot {
         f64::from(z) / -self.local_dir(x, y).z
     }
 
+    /// The same shot with only its second sun.
+    fn only_second(&self) -> Self {
+        let (elevation, azimuth, lux) = self.second.expect("shot has a second sun");
+        Self {
+            sun_elevation: elevation,
+            sun_azimuth: azimuth,
+            lux,
+            second: None,
+            ..self.clone()
+        }
+    }
+
+    /// The light list's entry of the (first) sun.
+    fn light(&self) -> Light {
+        let [x, y, z] = self.sun().map(|v| -v as f32);
+        Light::directional(Vec3::new(x, y, z), Vec3::ONE, self.lux)
+    }
+
     fn irradiance(&self) -> [f64; 3] {
         let i = f64::from(self.lux) * self.settings.map_or(1.0, |s| f64::from(s.intensity));
         [i; 3]
@@ -301,6 +334,9 @@ struct Rig {
     scene: ScenePipeline,
     controls: AtmosphereControls,
     wall: Wall,
+    /// Engine quads drawn with [`Self::quad`].
+    quads: Vec<(Mat4, MaterialParams)>,
+    quad: Arc<GpuMesh>,
     atmosphere: bool,
 }
 
@@ -321,16 +357,40 @@ impl Rig {
             register_features(&mut registry, &controls)?;
         }
         scene.add_features(registry)?;
+        let vertex = |x, y| EngineVertex {
+            position: [x, y, 0.0],
+            uv: [0.0; 2],
+            color: [1.0; 4],
+            normal: [0.0, 0.0, 1.0],
+        };
+        let quad = GpuMesh::from_engine_vertices(
+            &gpu.device,
+            "atmosphere test quad",
+            &[
+                vertex(-1.0, -1.0),
+                vertex(1.0, -1.0),
+                vertex(1.0, 1.0),
+                vertex(-1.0, 1.0),
+            ],
+            &[0, 1, 2, 0, 2, 3],
+        )?;
         Ok(Self {
             gpu,
             scene,
             controls,
             wall,
+            quads: Vec::new(),
+            quad,
             atmosphere,
         })
     }
 
     fn render(&mut self, shot: &Shot) -> Result<HdrImage> {
+        self.render_at(shot, shot.altitude)
+    }
+
+    /// [`Self::render`] with the atmosphere at `altitude` instead of the camera's.
+    fn render_at(&mut self, shot: &Shot, altitude: f64) -> Result<HdrImage> {
         let projection = shot.projection();
         let mut view = ViewData::new(
             shot.id,
@@ -340,18 +400,17 @@ impl Rig {
             shot.size,
         )?;
         view.jitter = shot.jitter;
-        let [x, y, z] = shot.sun().map(|v| -v as f32);
-        let mut lights = LightList {
-            lights: if shot.sun {
-                vec![Light::directional(Vec3::new(x, y, z), Vec3::ONE, shot.lux)]
-            } else {
-                vec![]
-            },
-        };
+        let mut lights = LightList::default();
+        if shot.sun {
+            lights.lights.push(shot.light());
+            if shot.second.is_some() {
+                lights.lights.push(shot.only_second().light());
+            }
+        }
         if self.atmosphere {
             let mut frame = shot
                 .settings
-                .map(|s| AtmosphereFrame::new(s, shot.altitude))
+                .map(|s| AtmosphereFrame::new(s, altitude))
                 .transpose()?;
             if let Some(frame) = frame.as_mut().filter(|_| shot.attenuated) {
                 frame.attenuate_sun(&mut lights);
@@ -359,7 +418,30 @@ impl Rig {
             self.controls.set(shot.id, frame)?;
             view.features.set(ATMOSPHERE_FEATURE, shot.sky);
             view.features.set(ATMOSPHERE_AERIAL_FEATURE, shot.aerial);
+            if !shot.sky_light {
+                view.features.set(ATMOSPHERE_LIGHTING_FEATURE, false);
+            }
+            if !shot.blend_air {
+                view.features.set(ATMOSPHERE_AERIAL_VOLUME_FEATURE, false);
+            }
         }
+        let ids: Vec<String> = (0..self.quads.len()).map(|i| format!("quad {i}")).collect();
+        let meshes: Vec<_> = self
+            .quads
+            .iter()
+            .zip(&ids)
+            .map(|((world, params), id)| SceneMesh {
+                id: id.as_str(),
+                mesh: self.quad.clone(),
+                world_from_local: *world,
+                shader: None,
+                params: *params,
+                base_color: None,
+                metallic_roughness: None,
+                normal_map: None,
+                lightmap: None,
+            })
+            .collect();
         let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("atmosphere test output"),
             size: wgpu::Extent3d {
@@ -383,7 +465,7 @@ impl Rig {
         self.scene.render_view(
             &SceneFrame {
                 view: &view,
-                meshes: &[],
+                meshes: &meshes,
                 lights: &lights,
                 world: None,
             },
@@ -1179,6 +1261,465 @@ fn the_sky_ignores_the_attenuation_of_the_surface_sun() -> Result<()> {
     let attenuated = rig.render(&shot)?;
     for (a, b) in all_pixels(&attenuated).zip(all_pixels(&plain)) {
         assert_close(rgb(a), rgb(b), 0.002, "sky with an attenuated light");
+    }
+    Ok(())
+}
+
+/// A quad across the whole view of a level camera 2 m up, `distance` metres in
+/// front of it, facing it.
+fn screen(distance: f32) -> Mat4 {
+    Mat4::from_translation(Vec3::new(0.0, 2.0, -distance))
+        * Mat4::from_scale(Vec3::new(2.0 * distance, 2.0 * distance, 1.0))
+}
+
+fn grey(alpha: f32, unlit: bool) -> MaterialParams {
+    MaterialParams {
+        tint: [0.2, 0.2, 0.2, alpha],
+        unlit,
+        roughness: 1.0,
+        transparent: true,
+        ..Default::default()
+    }
+}
+
+/// Blended meshes get the aerial perspective of their own distance, before
+/// their alpha, and none when the feature or its volume is off.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn blended_meshes_get_the_aerial_perspective_of_their_distance() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut shot = Shot::new(60);
+    shot.sun_elevation = 45.0;
+    shot.sun_azimuth = 90.0;
+    shot.sky = false;
+    let expected = |shot: &Shot, x: u32, y: u32, distance: f32, alpha: f64| -> [f64; 3] {
+        let (inscatter, transmittance) = aerial(
+            &shot.model(),
+            shot.altitude,
+            shot.dir(x, y),
+            shot.sun(),
+            shot.irradiance(),
+            shot.wall_distance(x, y, distance),
+        );
+        std::array::from_fn(|k| alpha * (0.2 * transmittance[k] + inscatter[k]))
+    };
+    // At and above the horizon, where the reference is not cut by the planet.
+    let pixels = [(32, 18), (8, 4), (58, 10)];
+    for distance in [300.0f32, 3_000.0, 30_000.0] {
+        for alpha in [1.0f32, 0.5] {
+            rig.quads = vec![(screen(distance), grey(alpha, true))];
+            let image = rig.render(&shot)?;
+            for (x, y) in pixels {
+                assert_close(
+                    rgb(image.pixel(x, y)),
+                    expected(&shot, x, y, distance, f64::from(alpha)),
+                    0.05,
+                    &format!("alpha {alpha} at {distance} m, pixel ({x},{y})"),
+                );
+            }
+        }
+    }
+    // The nearer of two sheets is added over the farther one.
+    rig.quads = vec![
+        (screen(3_000.0), grey(0.5, true)),
+        (screen(30_000.0), grey(1.0, true)),
+    ];
+    let pixel = rgb(rig.render(&shot)?.pixel(32, 18));
+    let near = expected(&shot, 32, 18, 3_000.0, 0.5);
+    let far = expected(&shot, 32, 18, 30_000.0, 1.0);
+    let both = std::array::from_fn(|k| near[k] + 0.5 * far[k]);
+    assert_close(pixel, both, 0.05, "two sheets");
+
+    // Off, with the pass or alone: the plain tint.
+    rig.quads = vec![(screen(30_000.0), grey(1.0, true))];
+    for (aerial, blend_air) in [(false, true), (true, false)] {
+        let off = Shot {
+            aerial,
+            blend_air,
+            ..shot.clone()
+        };
+        assert_close(
+            rgb(rig.render(&off)?.pixel(32, 18)),
+            [0.2; 3],
+            0.002,
+            "aerial perspective off",
+        );
+    }
+    Ok(())
+}
+
+/// An opaque and a fully covering blended mesh look the same: both paths apply
+/// the same air, sunlight and sky light, each once.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn opaque_and_blended_meshes_are_lit_and_tinted_alike() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut shot = Shot::new(61);
+    // Behind the camera, on the quad.
+    shot.sun_elevation = 6.0;
+    shot.sun_azimuth = 180.0;
+    shot.attenuated = true;
+    for distance in [20.0f32, 2_000.0, 20_000.0] {
+        let blended = grey(1.0, false);
+        rig.quads = vec![(screen(distance), blended)];
+        let through_volume = rig.render(&shot)?;
+        rig.quads = vec![(
+            screen(distance),
+            MaterialParams {
+                transparent: false,
+                ..blended
+            },
+        )];
+        let full_screen = rig.render(&shot)?;
+        for (x, y) in [(32, 18), (8, 4), (58, 10)] {
+            assert_close(
+                rgb(through_volume.pixel(x, y)),
+                rgb(full_screen.pixel(x, y)),
+                0.04,
+                &format!("{distance} m, pixel ({x},{y})"),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// What the sky adds to the centre pixel of the quads of `rig`.
+fn sky_light(rig: &mut Rig, shot: &Shot) -> Result<[f64; 3]> {
+    let lit = rgb(rig.render(shot)?.pixel(32, 18));
+    let direct = rgb(rig
+        .render(&Shot {
+            sky_light: false,
+            ..shot.clone()
+        })?
+        .pixel(32, 18));
+    Ok(std::array::from_fn(|k| lit[k] - direct[k]))
+}
+
+/// Cosine-weighted mean radiance of the reference sky, without its sun disk, on
+/// a surface facing `n`.
+fn mean_radiance(shot: &Shot, n: DVec3) -> [f64; 3] {
+    let (rings, spokes) = (24, 48);
+    let (t, b) = n.any_orthonormal_pair();
+    let (model, sun, irradiance) = (shot.model(), shot.sun(), shot.irradiance());
+    let mut sum = [0.0; 3];
+    for i in 0..rings {
+        let square = (f64::from(i) + 0.5) / f64::from(rings);
+        for j in 0..spokes {
+            let phi = std::f64::consts::TAU * (f64::from(j) + 0.5) / f64::from(spokes);
+            let side = t * phi.cos() + b * phi.sin();
+            let dir = side * square.sqrt() + n * (1.0 - square).sqrt();
+            let sky = sky_radiance(&model, shot.altitude, dir.to_array(), sun, irradiance, 0.0);
+            for k in 0..3 {
+                sum[k] += sky[k] / f64::from(rings * spokes);
+            }
+        }
+    }
+    sum
+}
+
+/// A white rough surface gets the mean radiance of the sky and the ground it
+/// faces, and a mirror shows the sky it reflects.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn the_sky_lights_rough_surfaces_and_shows_in_mirrors() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut level = Shot::new(62);
+    level.sun_elevation = 35.0;
+    level.sun_azimuth = 60.0;
+    // The surface's own colours, without the air in front of it.
+    level.aerial = false;
+    let mut down = level.clone();
+    down.pitch = -std::f32::consts::FRAC_PI_2;
+    let rough = MaterialParams {
+        roughness: 1.0,
+        ..Default::default()
+    };
+    let floor = Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+    for (shot, world, normal) in [
+        (&level, screen(10.0), DVec3::Z),
+        (&down, floor * Mat4::from_scale(Vec3::splat(4.0)), DVec3::Y),
+    ] {
+        rig.quads = vec![(world, rough)];
+        let light = sky_light(&mut rig, shot)?;
+        // Diffuse share 1 - 0.04 plus the split sum 0.0157 of the specular lobe,
+        // which at roughness 1 sees about the same mean.
+        let expected = mean_radiance(shot, normal).map(|v| v * (0.96 + 0.0157));
+        eprintln!("facing {normal}: {light:?} reference {expected:?}");
+        assert_close(light, expected, 0.06, "rough surface");
+    }
+
+    let mirror = MaterialParams {
+        metallic: 1.0,
+        roughness: 0.0,
+        ..Default::default()
+    };
+    for elevation in [20.0f32, 60.0] {
+        // Tilted so that the view axis reflects to `elevation` behind the camera.
+        let e = elevation.to_radians();
+        let world = Mat4::from_translation(Vec3::new(0.0, 2.0, -10.0))
+            * Mat4::from_rotation_x(-0.5 * e)
+            * Mat4::from_scale(Vec3::splat(4.0));
+        rig.quads = vec![(world, mirror)];
+        let e = f64::from(e);
+        let expected = sky_radiance(
+            &level.model(),
+            level.altitude,
+            [0.0, e.sin(), e.cos()],
+            level.sun(),
+            level.irradiance(),
+            0.0,
+        );
+        assert_close(
+            sky_light(&mut rig, &level)?,
+            expected,
+            0.05,
+            &format!("mirror toward {elevation} degrees"),
+        );
+    }
+    Ok(())
+}
+
+fn empty_environment() -> EnvironmentData {
+    let mips = (0..3)
+        .map(|mip| {
+            std::array::from_fn(|_| {
+                let edge = 4u32 >> mip;
+                RadianceImage::new([edge; 2], vec![[0.0; 3]; (edge * edge) as usize]).unwrap()
+            })
+        })
+        .collect();
+    EnvironmentData::new(DiffusePolynomial::new([[0.0; 3]; 9]).unwrap(), mips).unwrap()
+}
+
+/// With native image-based lighting the sky is the global environment of a scene
+/// that has none, and leaves an authored one alone.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn the_sky_stands_in_for_a_missing_global_environment() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut shot = Shot::new(63);
+    shot.aerial = false;
+    rig.quads = vec![(
+        screen(10.0),
+        MaterialParams {
+            roughness: 1.0,
+            ..Default::default()
+        },
+    )];
+    let legacy = sky_light(&mut rig, &shot)?;
+    assert!(legacy.iter().all(|v| *v > 0.01), "{legacy:?}");
+    let resources = Arc::new(GpuIndirectResources::prepare(
+        &rig.gpu,
+        &[empty_environment()],
+        &[],
+        &BrdfLut::prepare(32, 1024)?,
+    )?);
+    let missing = IndirectScene::new(resources.clone(), None, vec![])?;
+    rig.scene.set_indirect(shot.id, Some(Arc::new(missing)))?;
+    // The two paths differ only in their environment BRDF.
+    assert_close(
+        sky_light(&mut rig, &shot)?,
+        legacy,
+        0.03,
+        "native image-based lighting without an environment",
+    );
+    let black = EnvironmentLighting::new(0, Quat::IDENTITY, 1.0)?;
+    let authored = IndirectScene::new(resources, Some(black), vec![])?;
+    rig.scene.set_indirect(shot.id, Some(Arc::new(authored)))?;
+    assert_eq!(
+        sky_light(&mut rig, &shot)?,
+        [0.0; 3],
+        "authored environment"
+    );
+    Ok(())
+}
+
+/// Two suns add up in the sky and in the air before opaque and blended surfaces,
+/// in a view that had one sun before and has one again.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn two_suns_add_up_in_the_sky_and_in_the_air() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut one = Shot::new(64);
+    one.sun_elevation = 30.0;
+    one.sun_azimuth = 100.0;
+    one.pitch = 0.3;
+    let alone = rig.render(&one)?;
+    let two = Shot {
+        second: Some((12.0, -80.0, 5.0)),
+        ..one.clone()
+    };
+    let image = rig.render(&two)?;
+    let sum = |a: [f64; 3], b: [f64; 3]| -> [f64; 3] { std::array::from_fn(|k| a[k] + b[k]) };
+    for (x, y) in [(3, 3), (32, 10), (60, 20), (20, 33)] {
+        let expected = sum(one.expected_sky(x, y), two.only_second().expected_sky(x, y));
+        assert_close(
+            rgb(image.pixel(x, y)),
+            expected,
+            0.04,
+            &format!("two suns, pixel ({x},{y})"),
+        );
+    }
+    // The host's attenuation of both lights leaves the sky alone.
+    let attenuated = rig.render(&Shot {
+        attenuated: true,
+        ..two.clone()
+    })?;
+    for (a, b) in all_pixels(&attenuated).zip(all_pixels(&image)) {
+        assert_close(rgb(a), rgb(b), 0.002, "sky with attenuated lights");
+    }
+    assert_eq!(rig.render(&one)?.pixels, alone.pixels, "one sun again");
+
+    let level = Shot {
+        pitch: 0.0,
+        sky: false,
+        ..two.clone()
+    };
+    let distance = 10_000.0f32;
+    let toward = |shot: &Shot| {
+        aerial(
+            &shot.model(),
+            shot.altitude,
+            shot.dir(32, 18),
+            shot.sun(),
+            shot.irradiance(),
+            f64::from(distance),
+        )
+    };
+    let ((a, transmittance), (b, _)) = (toward(&level), toward(&level.only_second()));
+    let expected = std::array::from_fn(|k| 0.2 * transmittance[k] + a[k] + b[k]);
+    for transparent in [false, true] {
+        let params = MaterialParams {
+            transparent,
+            ..grey(1.0, true)
+        };
+        rig.quads = vec![(screen(distance), params)];
+        assert_close(
+            rgb(rig.render(&level)?.pixel(32, 18)),
+            expected,
+            0.05,
+            &format!("two suns, blended {transparent}"),
+        );
+    }
+    Ok(())
+}
+
+/// Each sun loses the light its own path costs: here the first one has set and
+/// only the second one, low behind the camera, lights the wall.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn every_sun_is_attenuated_on_surfaces() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let shot = Shot {
+        sun_elevation: -10.0,
+        second: Some((4.0, 180.0, 5.0)),
+        attenuated: true,
+        aerial: false,
+        sky_light: false,
+        ..Shot::new(65)
+    };
+    rig.quads = vec![(screen(10.0), grey(1.0, false))];
+    let plain = rgb(rig
+        .render(&Shot {
+            settings: None,
+            ..shot.clone()
+        })?
+        .pixel(32, 18));
+    assert!(plain[0] > 0.1, "{plain:?}");
+    let reached = sunlight(
+        shot.model().medium(),
+        shot.altitude,
+        shot.only_second().sun(),
+        0.5 * f64::from(AtmosphereSettings::default().sun_angular_diameter),
+    );
+    let expected = std::array::from_fn(|k| plain[k] * reached[k]);
+    let actual = rgb(rig.render(&shot)?.pixel(32, 18));
+    assert_close(actual, expected, 0.01, "second sun");
+    assert!(actual[0] > 2.0 * actual[2], "red: {actual:?}");
+    Ok(())
+}
+
+/// Meshes of a view without an atmosphere render as in a pipeline that never
+/// registered one, also after the view had one.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn meshes_without_an_atmosphere_are_unchanged() -> Result<()> {
+    let mut baseline = Rig::new(false)?;
+    let mut rig = Rig::new(true)?;
+    let quads = vec![
+        (screen(50.0), MaterialParams::default()),
+        (screen(20.0), grey(0.5, false)),
+    ];
+    baseline.quads = quads.clone();
+    rig.quads = quads;
+    let mut shot = Shot::new(66);
+    shot.sun_azimuth = 150.0;
+    let plain = baseline.render(&shot)?;
+    let with = rig.render(&shot)?;
+    assert_ne!(with.pixels, plain.pixels, "the atmosphere shows");
+    let unset = Shot {
+        settings: None,
+        ..shot.clone()
+    };
+    assert_eq!(rig.render(&unset)?.pixels, plain.pixels, "no settings");
+    let disabled = Shot {
+        sky: false,
+        aerial: false,
+        ..shot.clone()
+    };
+    assert_eq!(rig.render(&disabled)?.pixels, plain.pixels, "features off");
+    assert_eq!(rig.render(&shot)?.pixels, with.pixels, "and on again");
+    Ok(())
+}
+
+/// Extreme but valid media, altitudes and suns give finite sky light and
+/// aerial perspective.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn sky_light_and_blended_air_stay_finite() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mirror = MaterialParams {
+        metallic: 1.0,
+        roughness: 0.0,
+        ..Default::default()
+    };
+    let dense = AtmosphereSettings {
+        rayleigh_scattering: [0.01; 3],
+        rayleigh_scale_height: 1.0e6,
+        mie_scattering: 0.01,
+        mie_absorption: 0.0,
+        mie_scale_height: 1.0e6,
+        mie_anisotropy: 0.99,
+        aerial_perspective_scale: 1000.0,
+        ..Default::default()
+    };
+    let empty = AtmosphereSettings {
+        rayleigh_scattering: [0.0; 3],
+        mie_scattering: 0.0,
+        mie_absorption: 0.0,
+        ozone_absorption: [0.0; 3],
+        ..Default::default()
+    };
+    for settings in [AtmosphereSettings::default(), dense, empty] {
+        for altitude in [0.0, 30_000.0, 400_000.0, 1.0e13] {
+            for ortho in [false, true] {
+                let shot = Shot {
+                    settings: Some(settings),
+                    sun_elevation: 90.0,
+                    second: Some((0.0, 120.0, 1000.0)),
+                    ortho,
+                    ..Shot::new(67)
+                };
+                // The quads stay near the camera, whose world height is small: only
+                // the frame's altitude is extreme.
+                rig.quads = vec![(screen(50.0), mirror), (screen(20.0), grey(0.5, false))];
+                let image = rig.render_at(&shot, altitude)?;
+                assert!(
+                    all_pixels(&image).all(|p| p.iter().all(|v| v.is_finite())),
+                    "{settings:?} at {altitude} m"
+                );
+            }
+        }
     }
     Ok(())
 }

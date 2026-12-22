@@ -1,4 +1,4 @@
-// Sky-view table of one camera: scattering and transmittance over direction,
+// Sky-view table of one camera and sun: scattering and transmittance over direction,
 // rendered each frame and read by atmosphere_sky.wgsl. Columns are the azimuth
 // from the sun (0..pi, the sky is symmetric), the first half of the rows the
 // directions above the horizon and the second half those below it, both dense
@@ -21,9 +21,9 @@ struct SkyView {
 
 @fragment fn fs_main(@builtin(position) frag: vec4<f32>) -> SkyView {
     var s = atm_no_scatter();
-    var sun = vec3<f32>(0.0, 1.0, 0.0);
-    var irradiance = vec3<f32>(0.0);
-    if atm_sun_irradiance(&sun, &irradiance) {
+    let index = u32(atmosphere.geometry.w);
+    if index < atm_sun_count() {
+        let sun = atm_sun(index).direction;
         let texel = floor(frag.xy);
         let rows = 0.5 * ATM_SKY_VIEW_SIZE.y;
         let below = texel.y >= rows;

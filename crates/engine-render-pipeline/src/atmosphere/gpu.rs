@@ -5,13 +5,13 @@
 //! order.
 
 use super::AtmosphereFrame;
-use super::model;
+use super::model::{self, MAX_SUNS};
 use crate::shader::SCATTER_WGSL;
 use crate::targets::HDR_FORMAT;
 use bytemuck::{Pod, Zeroable};
 use engine_render_wgpu::GpuContext;
 
-/// `Atmosphere` in `atmosphere.wgsl` (std140: seven `vec4`s).
+/// `Atmosphere` in `atmosphere.wgsl` (std140: six `vec4`s and one per sun).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub struct AtmosphereUniform {
@@ -21,11 +21,12 @@ pub struct AtmosphereUniform {
     pub(super) layer: [f32; 4],
     pub(super) ground: [f32; 4],
     pub(super) geometry: [f32; 4],
-    pub(super) sun: [f32; 4],
+    pub(super) suns: [[f32; 4]; MAX_SUNS],
 }
 
 impl AtmosphereUniform {
-    /// The GPU uniform of `frame`.
+    /// The GPU uniform of `frame`, for the first sun and without an aerial
+    /// volume.
     pub fn new(frame: &AtmosphereFrame) -> Self {
         let s = &frame.settings;
         let [or, og, ob] = s.ozone_absorption;
@@ -53,10 +54,22 @@ impl AtmosphereUniform {
                 frame.shader_altitude(),
                 0.0,
             ],
-            sun: frame
-                .sun_irradiance
-                .map_or([0.0; 4], |[r, g, b]| [r, g, b, 1.0]),
+            suns: frame.sun_irradiance.map_or([[0.0; 4]; MAX_SUNS], |suns| {
+                suns.map(|[r, g, b]| [r, g, b, 1.0])
+            }),
         }
+    }
+
+    /// For the sky-view table of sun `index` (below [`MAX_SUNS`]).
+    pub(super) fn for_sun(mut self, index: usize) -> Self {
+        self.geometry[3] = index as f32;
+        self
+    }
+
+    /// For an aerial volume covering `reach` scaled metres.
+    pub(super) fn with_volume(mut self, reach: f32) -> Self {
+        self.ozone[3] = reach;
+        self
     }
 }
 
@@ -66,12 +79,17 @@ const LUT_WGSL: &str = include_str!("../wgsl/atmosphere_lut.wgsl");
 pub(super) const SKY_VIEW_WGSL: &str = include_str!("../wgsl/atmosphere_sky_view.wgsl");
 pub(super) const SKY_WGSL: &str = include_str!("../wgsl/atmosphere_sky.wgsl");
 pub(super) const AERIAL_WGSL: &str = include_str!("../wgsl/atmosphere_aerial.wgsl");
+pub(super) const VOLUME_WGSL: &str = include_str!("../wgsl/atmosphere_volume.wgsl");
+pub(super) const ENVIRONMENT_WGSL: &str = include_str!("../wgsl/atmosphere_environment.wgsl");
+/// Self-contained: composed without [`pass_source`].
+pub(super) const PREFILTER_WGSL: &str = include_str!("../wgsl/atmosphere_prefilter.wgsl");
 
 /// The WGSL constants whose single source is `model.rs`.
 fn constants() -> String {
     let size = |[width, height]: [u32; 2]| format!("vec2<f32>({width}.0, {height}.0)");
     format!(
-        "const SKY_STEPS: u32 = {}u;
+        "const ATM_MAX_SUNS: u32 = {MAX_SUNS}u;
+const SKY_STEPS: u32 = {}u;
 const AERIAL_STEPS: u32 = {}u;
 const SUN_STEPS: u32 = {}u;
 const MULTI_STEPS: u32 = {}u;
@@ -129,6 +147,24 @@ pub(super) fn texture_binding(filterable: bool) -> wgpu::BindingType {
     }
 }
 
+/// A 2D array of colour textures, read through a sampler.
+pub(super) fn array_binding() -> wgpu::BindingType {
+    wgpu::BindingType::Texture {
+        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+        view_dimension: wgpu::TextureViewDimension::D2Array,
+        multisampled: false,
+    }
+}
+
+/// A write-only `Rgba16Float` storage texture.
+pub(super) fn storage_binding(view_dimension: wgpu::TextureViewDimension) -> wgpu::BindingType {
+    wgpu::BindingType::StorageTexture {
+        access: wgpu::StorageTextureAccess::WriteOnly,
+        format: HDR_FORMAT,
+        view_dimension,
+    }
+}
+
 /// A 2D depth texture.
 pub(super) fn depth_binding() -> wgpu::BindingType {
     wgpu::BindingType::Texture {
@@ -143,17 +179,18 @@ pub(super) fn sampler_binding() -> wgpu::BindingType {
     wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)
 }
 
-/// A fragment-stage layout binding `types` at 0, 1, 2, ...
+/// A layout binding `types` at 0, 1, 2, ... for the shader stage `visibility`.
 pub(super) fn create_layout(
     device: &wgpu::Device,
     label: &str,
+    visibility: wgpu::ShaderStages,
     types: &[wgpu::BindingType],
 ) -> wgpu::BindGroupLayout {
     let entries: Vec<_> = (0u32..)
         .zip(types)
         .map(|(binding, ty)| wgpu::BindGroupLayoutEntry {
             binding,
-            visibility: wgpu::ShaderStages::FRAGMENT,
+            visibility,
             ty: *ty,
             count: None,
         })
@@ -247,11 +284,11 @@ pub(super) fn create_module(
     })
 }
 
-/// A buffer holding the uniform of `frame`.
+/// A buffer holding `uniform`.
 pub(super) fn uniform_buffer(
     gpu: &GpuContext,
     label: &str,
-    frame: &AtmosphereFrame,
+    uniform: &AtmosphereUniform,
 ) -> wgpu::Buffer {
     let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some(label),
@@ -259,26 +296,25 @@ pub(super) fn uniform_buffer(
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
-    gpu.queue.write_buffer(
-        &buffer,
-        0,
-        bytemuck::bytes_of(&AtmosphereUniform::new(frame)),
-    );
+    gpu.queue
+        .write_buffer(&buffer, 0, bytemuck::bytes_of(uniform));
     buffer
 }
 
-/// An `Rgba16Float` texture that is rendered, sampled and read back.
+/// An `Rgba16Float` texture of `layers` layers that is rendered, sampled and
+/// read back.
 pub(super) fn create_table(
     device: &wgpu::Device,
     label: &str,
     [width, height]: [u32; 2],
+    layers: u32,
 ) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d {
             width,
             height,
-            depth_or_array_layers: 1,
+            depth_or_array_layers: layers,
         },
         mip_level_count: 1,
         sample_count: 1,

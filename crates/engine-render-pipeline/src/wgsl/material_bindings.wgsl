@@ -14,5 +14,6 @@ struct EngineMaterial {
 @group(1) @binding(2) var metallic_roughness_map: texture_2d<f32>;
 @group(1) @binding(3) var normal_map: texture_2d<f32>;
 @group(2) @binding(0) var<uniform> material: EngineMaterial;
-// x normal map enabled, y normal scale, z metallic-roughness map enabled.
+// x normal map enabled, y normal scale, z metallic-roughness map enabled,
+// w blended mesh (drawn in the Transparent stage).
 @group(2) @binding(2) var<uniform> maps: vec4<f32>;

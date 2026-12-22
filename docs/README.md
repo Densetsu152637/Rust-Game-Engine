@@ -79,7 +79,7 @@
   vignette and film grain; the `PostProcess` and `PostProcessVolume` components,
   volume blending and post status.
 - [Atmosphere](rendering-atmosphere.md): physically based sky with multiple scattering,
-  planet, sun disk, aerial perspective and reddened sunlight (`Camera3D.atmosphere`),
+  planet, sun disks, aerial perspective, sky light and reddened sunlight (`Camera3D.atmosphere`),
   model, lookup tables, placement and limits.
 - [Fog](rendering-fog.md): height fog with wind-advected 3D noise on opaque geometry and sky
   (`Camera3D.fog`), analytic optical depth, in-scatter of the lights and the ambient, placement after
