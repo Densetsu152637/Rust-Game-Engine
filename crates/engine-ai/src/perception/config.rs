@@ -14,13 +14,18 @@ pub const MAX_RANGE: f32 = 100_000.0;
 /// The channel a stimulus arrived through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Sense {
+    /// Seen.
     Sight,
+    /// Heard.
     Hearing,
+    /// Damage taken.
     Damage,
 }
 
 impl Sense {
+    /// The snake_case name, as serialized.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Sight => "sight",
@@ -34,12 +39,16 @@ impl Sense {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Affiliation {
+    /// An enemy.
     Hostile,
+    /// Neither enemy nor ally.
     Neutral,
+    /// An ally.
     Friendly,
 }
 
 impl Affiliation {
+    /// The snake_case name, as serialized.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Hostile => "hostile",
@@ -53,8 +62,11 @@ impl Affiliation {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "Vec<Affiliation>", into = "Vec<Affiliation>")]
 pub struct AffiliationFilter {
+    /// Reacts to hostile stimuli.
     pub hostile: bool,
+    /// Reacts to neutral stimuli.
     pub neutral: bool,
+    /// Reacts to friendly stimuli.
     pub friendly: bool,
 }
 
@@ -65,11 +77,13 @@ impl AffiliationFilter {
         neutral: false,
         friendly: false,
     };
+    /// Every affiliation.
     pub const ALL: Self = Self {
         hostile: true,
         neutral: true,
         friendly: true,
     };
+    /// Whether `affiliation` passes the filter.
     pub fn contains(self, affiliation: Affiliation) -> bool {
         match affiliation {
             Affiliation::Hostile => self.hostile,
@@ -132,6 +146,7 @@ impl Default for TeamTable {
 
 impl TeamTable {
     /// A table without explicit relations.
+    #[must_use]
     pub fn with_defaults(default_affiliation: Affiliation, unaffiliated: Affiliation) -> Self {
         Self {
             default_affiliation,
@@ -143,9 +158,11 @@ impl TeamTable {
     pub fn set(&mut self, a: u32, b: u32, affiliation: Affiliation) {
         self.relations.insert((a.min(b), a.max(b)), affiliation);
     }
+    /// Number of team pairs with an explicit affiliation.
     pub fn len(&self) -> usize {
         self.relations.len()
     }
+    /// Whether no team pair has an explicit affiliation.
     pub fn is_empty(&self) -> bool {
         self.relations.is_empty()
     }
@@ -169,6 +186,7 @@ impl TeamTable {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SightConfig {
+    /// Range inside which a stimulus is sensed.
     pub range: f32,
     /// Range at which an already sensed target is lost; at least `range`.
     pub lose_range: f32,
@@ -180,6 +198,7 @@ pub struct SightConfig {
     pub height_offset: f32,
     /// Seconds a lost target is remembered.
     pub max_age: f32,
+    /// Which affiliations the sense reacts to.
     pub affiliations: AffiliationFilter,
 }
 
@@ -248,7 +267,9 @@ pub struct HearingConfig {
     pub range: f32,
     /// Noises whose strength at the listener is below this are not heard.
     pub threshold: f32,
+    /// Seconds a stimulus is remembered.
     pub max_age: f32,
+    /// Which affiliations the sense reacts to.
     pub affiliations: AffiliationFilter,
 }
 
@@ -279,7 +300,9 @@ impl HearingConfig {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DamageConfig {
+    /// Seconds a stimulus is remembered.
     pub max_age: f32,
+    /// Which affiliations the sense reacts to.
     pub affiliations: AffiliationFilter,
 }
 
@@ -303,9 +326,13 @@ impl DamageConfig {
 /// The senses of one perceiver.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SensorConfig {
+    /// Team of the perceiver.
     pub team: u32,
+    /// Sight sense, if the perceiver has one.
     pub sight: Option<SightConfig>,
+    /// Hearing sense, if the perceiver has one.
     pub hearing: Option<HearingConfig>,
+    /// Damage sense, if the perceiver has one.
     pub damage: Option<DamageConfig>,
 }
 

@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 /// Textures and frame of one AO dispatch.
 pub struct AoInputs<'a> {
+    /// G-buffer views of this dispatch.
     pub gbuffer: RtGBuffer<'a>,
     /// Storage view of the kernel's format, `width x height`.
     pub output: &'a wgpu::TextureView,
@@ -48,6 +49,7 @@ fn gpu_params(width: u32, height: u32, frame_index: u32, s: &RtAoSettings) -> Gp
 /// (`texture_2d<f32>`, unfilterable), 2 `texture_storage_2d<format, write>`,
 /// 3 uniform `{ ray: vec4<f32> (radius, normal_bias), size: vec4<u32> (width,
 /// height, rays, mask), frame: vec4<u32> (frame, seed) }`.
+#[must_use]
 pub struct AmbientOcclusionKernel {
     core: Arc<Core>,
     format: RtScalarFormat,
@@ -56,6 +58,13 @@ pub struct AmbientOcclusionKernel {
 }
 
 impl AmbientOcclusionKernel {
+    /// Builds the pipeline writing `format`.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU
+    /// failure; [`RtError::Invalid`](crate::RtError::Invalid) when this device
+    /// cannot write `format` as a storage texture.
     pub fn new(rt: &RtDevice, format: RtScalarFormat) -> Result<Self, RtError> {
         let core = rt.core().clone();
         core.ensure_usable()?;
@@ -86,12 +95,20 @@ impl AmbientOcclusionKernel {
         })
     }
 
+    /// The output format given to [`Self::new`].
     pub fn format(&self) -> RtScalarFormat {
         self.format
     }
 
     /// Records one dispatch. The scene must be committed; `settings` are
     /// validated (`enabled` and `denoise` are for the caller).
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU
+    /// failure; [`RtError::Invalid`](crate::RtError::Invalid) when the scene is
+    /// uncommitted or from another device, the size is zero or beyond the device
+    /// limit, or a setting is out of range.
     pub fn record(
         &self,
         encoder: &mut wgpu::CommandEncoder,

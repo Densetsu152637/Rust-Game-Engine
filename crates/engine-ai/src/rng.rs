@@ -11,18 +11,22 @@ pub struct SplitMix64 {
 }
 
 impl SplitMix64 {
+    /// A generator seeded with `seed`.
+    #[must_use]
     pub fn new(seed: u64) -> Self {
         Self { state: seed }
     }
 
     /// Derives an independent stream from a base seed and a salt (for example a
     /// node index), so equal authored seeds on different nodes still diverge.
+    #[must_use]
     pub fn derive(seed: u64, salt: u64) -> Self {
         let mut mixer = Self::new(seed ^ salt.wrapping_mul(0xA076_1D64_78BD_642F));
         let state = mixer.next_u64();
         Self { state }
     }
 
+    /// The next value of the sequence.
     pub fn next_u64(&mut self) -> u64 {
         self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.state;

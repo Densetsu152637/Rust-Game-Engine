@@ -11,6 +11,10 @@ use engine_project::Project;
 use serde_json::{Map, Value, json};
 use std::{collections::BTreeMap, path::Path};
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "data table: one literal registry entry per tool"
+)]
 pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     vec![
         tool(

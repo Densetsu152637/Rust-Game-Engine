@@ -5,6 +5,7 @@ use std::{fmt, path::PathBuf};
 
 /// Where an active-runtime manifest location came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ManifestSource {
     /// `XR_RUNTIME_JSON` environment override (exclusive when set).
     EnvironmentOverride,
@@ -18,6 +19,7 @@ pub enum ManifestSource {
     SystemConfig,
 }
 impl ManifestSource {
+    /// Short name of the source, as used in diagnostics.
     pub fn label(self) -> &'static str {
         match self {
             Self::EnvironmentOverride => "XR_RUNTIME_JSON",
@@ -32,8 +34,11 @@ impl ManifestSource {
 /// One manifest location that was examined and why it did not yield a runtime.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckedLocation {
+    /// Which convention named the location.
     pub source: ManifestSource,
+    /// The path or registry key that was examined.
     pub location: String,
+    /// Why it did not yield a runtime.
     pub outcome: String,
 }
 impl fmt::Display for CheckedLocation {
@@ -71,6 +76,7 @@ impl SessionPhase {
     pub fn is_running(self) -> bool {
         matches!(self, Self::Synchronized | Self::Visible | Self::Focused)
     }
+    /// Lowercase phase name, as used in diagnostics.
     pub fn name(self) -> &'static str {
         match self {
             Self::Idle => "idle",
@@ -91,39 +97,77 @@ pub fn result_name(result: sys::Result) -> String {
 
 /// Honest XR availability, from runtime discovery to a lost session.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum XrStatus {
     /// No OpenXR runtime convention exists on this platform (macOS) and no
     /// `XR_RUNTIME_JSON` override is set.
-    PlatformUnsupported { platform: String },
+    PlatformUnsupported {
+        /// Name of the platform.
+        platform: String,
+    },
     /// No active-runtime manifest exists; lists every location checked.
-    RuntimeNotFound { checked: Vec<CheckedLocation> },
+    RuntimeNotFound {
+        /// The locations examined, in order.
+        checked: Vec<CheckedLocation>,
+    },
     /// A manifest exists but is unusable (malformed, oversize, missing library).
-    ManifestInvalid { manifest: PathBuf, reason: String },
+    ManifestInvalid {
+        /// Path of the manifest.
+        manifest: PathBuf,
+        /// Why it is unusable.
+        reason: String,
+    },
     /// The runtime (or Khronos loader) library could not be loaded or negotiated.
-    RuntimeLoadFailed { library: String, reason: String },
+    RuntimeLoadFailed {
+        /// The library that was tried.
+        library: String,
+        /// The load or negotiation failure.
+        reason: String,
+    },
     /// The runtime loaded but `xrEnumerateInstanceExtensionProperties` or
     /// `xrCreateInstance` failed.
     InstanceCreationFailed {
+        /// Runtime name and version.
         runtime: String,
+        /// The OpenXR code returned.
         result: sys::Result,
     },
     /// The instance exists but no head-mounted display system is available
     /// (`xrGetSystem` failed, normally `XR_ERROR_FORM_FACTOR_UNAVAILABLE`).
     NoHeadset {
+        /// Runtime name and version.
         runtime: String,
+        /// The OpenXR code returned.
         result: sys::Result,
     },
     /// A headset exists but the engine's renderer cannot bind to it.
-    GraphicsBindingUnavailable { runtime: String, reason: String },
+    GraphicsBindingUnavailable {
+        /// Runtime name and version.
+        runtime: String,
+        /// What is missing or failed.
+        reason: String,
+    },
     /// Headset system and Vulkan binding are available; no session yet.
-    SystemReady { runtime: String, system: String },
+    SystemReady {
+        /// Runtime name and version.
+        runtime: String,
+        /// Headset system name.
+        system: String,
+    },
     /// A session exists in `phase`.
     Session {
+        /// Runtime name and version.
         runtime: String,
+        /// Current session phase.
         phase: SessionPhase,
     },
     /// The session or instance was lost (runtime shutdown, device removed).
-    SessionLost { runtime: String, reason: String },
+    SessionLost {
+        /// Runtime name and version.
+        runtime: String,
+        /// Why the session was lost.
+        reason: String,
+    },
 }
 impl XrStatus {
     /// Stable snake_case state name for telemetry.

@@ -2,6 +2,7 @@ use std::{env, path::PathBuf};
 
 fn main() {
     println!("cargo:rustc-check-cfg=cfg(ngx_available)");
+    println!("cargo:rustc-cfg=ngx_available");
     println!("cargo:rerun-if-env-changed=NGX_SDK_DIR");
     println!("cargo:rerun-if-env-changed=VULKAN_HEADERS_DIR");
     println!("cargo:rerun-if-changed=native/ngx.cpp");

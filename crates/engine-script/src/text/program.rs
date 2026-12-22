@@ -11,6 +11,14 @@ pub const MAX_SOURCE_BYTES: usize = 256 * 1024;
 pub const MAX_EVENTS: usize = 64;
 
 /// Validated text script. Its executable AST contains functions only.
+///
+/// ```
+/// use engine_script::text::TextProgram;
+///
+/// let program = TextProgram::compile(b"fn on_start() {}")?;
+/// assert_eq!(program.functions().collect::<Vec<_>>(), [("on_start", 0)]);
+/// # Ok::<(), engine_script::ScriptError>(())
+/// ```
 #[derive(Clone)]
 pub struct TextProgram {
     pub(crate) ast: AST,
@@ -21,6 +29,12 @@ pub struct TextProgram {
 impl TextProgram {
     /// Parse and structurally validate bounded UTF-8 source without executing it.
     /// The optional `const events = ["name", ...];` declaration must be literal.
+    ///
+    /// # Errors
+    /// `script.text.parse` for source that is too large, not UTF-8 or does not
+    /// parse (with the position when Rhai reports one), `script.text.handler_missing`
+    /// for a handler with the wrong parameter count or events without `on_event`,
+    /// and `script.text.events` for an invalid `events` declaration.
     pub fn compile(bytes: &[u8]) -> Result<Self, ScriptError> {
         if bytes.len() > MAX_SOURCE_BYTES {
             return Err(ScriptError::new(
@@ -103,6 +117,7 @@ impl TextProgram {
             .map(|(name, arity)| (name.as_str(), *arity))
     }
 
+    /// Event names the script declares, sorted.
     pub fn subscriptions(&self) -> &[String] {
         &self.subscriptions
     }

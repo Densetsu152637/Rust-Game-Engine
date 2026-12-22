@@ -10,6 +10,10 @@ use engine_project::{Project, Scene, SceneEntity, load_scene};
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "data table: one literal registry entry per tool"
+)]
 pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     let scene_arg = || {
         schema::string(

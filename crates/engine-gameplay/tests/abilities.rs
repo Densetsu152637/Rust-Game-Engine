@@ -1046,7 +1046,9 @@ fn invalid_definitions_are_rejected_with_reasons() {
         ),
     ];
     for (doc, needle) in bad {
-        let err = Definitions::from_json(&serde_json::to_vec(&doc).unwrap()).unwrap_err();
+        let err = Definitions::from_json(&serde_json::to_vec(&doc).unwrap())
+            .unwrap_err()
+            .to_string();
         assert!(err.contains(needle), "{err} should mention {needle}");
     }
 }

@@ -2,6 +2,7 @@
 
 use crate::device::{Core, RtDevice};
 use crate::error::{RtError, invalid};
+use crate::kernel;
 use crate::material::{RtMaterial, upload_materials};
 use crate::scene::RtScene;
 use crate::wgsl;
@@ -19,18 +20,23 @@ pub struct PathTracerParams {
     /// through the unprojected point at NDC depth 0.5 (works for standard and
     /// reversed depth).
     pub inv_view_proj: [[f32; 4]; 4],
+    /// Camera position, the origin of the camera rays.
     pub eye: [f32; 3],
     /// Sky radiance is `horizon + (zenith - horizon) * max(dir.y, 0)`; equal
     /// colours give a uniform sky.
     pub sky_zenith: [f32; 3],
+    /// Sky radiance at and below the horizon (linear RGB, >= 0).
     pub sky_horizon: [f32; 3],
     /// Path vertices after the camera ray (0 = direct sky and emission only).
     pub max_bounces: u32,
     /// Russian roulette applies to continuation number `>= rr_start`
     /// (survival probability = max throughput channel clamped to [0.05, 0.95]).
     pub rr_start: u32,
+    /// Seed of the random sequence.
     pub seed: u32,
+    /// Cull mask of every ray.
     pub mask: u8,
+    /// Ray length in world units, finite and > 0.
     pub t_max: f32,
     /// Random sub-pixel jitter (anti-aliasing); off samples pixel centres.
     pub jitter: bool,
@@ -102,6 +108,41 @@ pub(crate) fn validate_params(p: &PathTracerParams) -> Result<(), RtError> {
     Ok(())
 }
 
+/// Group 1 of the path tracer (see [`PathTracer`]).
+fn bind_group_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    kernel::bind_group_layout(
+        device,
+        "engine-render-rt path tracer",
+        &[
+            kernel::texture_entry(0),
+            kernel::storage_texture_entry(1, wgpu::TextureFormat::Rgba32Float),
+            kernel::storage_buffer_entry(2, true),
+            kernel::uniform_entry(3),
+            kernel::storage_buffer_entry(4, false),
+        ],
+    )
+}
+
+/// One of the two ping-pong accumulation textures.
+fn accumulation_texture(device: &wgpu::Device, width: u32, height: u32) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("engine-render-rt path tracer accumulation"),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba32Float,
+        usage: wgpu::TextureUsages::STORAGE_BINDING
+            | wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    })
+}
+
 /// Compute kernel `path_trace` (`src/shaders/path_trace.wgsl`), workgroup 8 x 8,
 /// one sample per pixel per frame, accumulated as a running mean in two
 /// ping-pong `Rgba32Float` textures (alpha = samples so far).
@@ -110,6 +151,7 @@ pub(crate) fn validate_params(p: &PathTracerParams) -> Result<(), RtError> {
 /// `texture_2d<f32>`, 1 `texture_storage_2d<rgba32float, write>` output,
 /// 2 materials storage, 3 uniform parameters, 4 `array<atomic<u32>, 4>`
 /// statistics (`[0]` = non-finite samples discarded).
+#[must_use]
 pub struct PathTracer {
     core: Arc<Core>,
     pipeline: wgpu::ComputePipeline,
@@ -125,6 +167,14 @@ pub struct PathTracer {
 }
 
 impl PathTracer {
+    /// A path tracer with empty `width x height` accumulation.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU
+    /// failure; [`RtError::Invalid`](crate::RtError::Invalid) when the size is zero
+    /// or beyond the device limit, or `materials` are rejected (see
+    /// [`crate::RtMaterialTable::new`]).
     pub fn new(
         rt: &RtDevice,
         width: u32,
@@ -140,84 +190,18 @@ impl PathTracer {
             )));
         }
         let device = &core.device;
-        let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::COMPUTE,
-            ty,
-            count: None,
-        };
-        let buffer = |ty| wgpu::BindingType::Buffer {
-            ty,
-            has_dynamic_offset: false,
-            min_binding_size: None,
-        };
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("engine-render-rt path tracer"),
-            entries: &[
-                entry(
-                    0,
-                    wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                ),
-                entry(
-                    1,
-                    wgpu::BindingType::StorageTexture {
-                        access: wgpu::StorageTextureAccess::WriteOnly,
-                        format: wgpu::TextureFormat::Rgba32Float,
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                    },
-                ),
-                entry(
-                    2,
-                    buffer(wgpu::BufferBindingType::Storage { read_only: true }),
-                ),
-                entry(3, buffer(wgpu::BufferBindingType::Uniform)),
-                entry(
-                    4,
-                    buffer(wgpu::BufferBindingType::Storage { read_only: false }),
-                ),
-            ],
-        });
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("engine-render-rt path tracer"),
-            bind_group_layouts: &[Some(&core.scene_layout), Some(&layout)],
-            immediate_size: 0,
-        });
-        let module = wgsl::module(
+        let layout = bind_group_layout(device);
+        let pipeline = kernel::compute_pipeline(
             device,
             "engine-render-rt path tracer",
+            &[&core.scene_layout, &layout],
             wgsl::path_trace_source(),
+            "path_trace",
         );
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("engine-render-rt path tracer"),
-            layout: Some(&pipeline_layout),
-            module: &module,
-            entry_point: Some("path_trace"),
-            compilation_options: Default::default(),
-            cache: None,
-        });
-        let texture = || {
-            device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("engine-render-rt path tracer accumulation"),
-                size: wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba32Float,
-                usage: wgpu::TextureUsages::STORAGE_BINDING
-                    | wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::COPY_SRC,
-                view_formats: &[],
-            })
-        };
-        let textures = [texture(), texture()];
+        let textures = [
+            accumulation_texture(device, width, height),
+            accumulation_texture(device, width, height),
+        ];
         let views = [
             textures[0].create_view(&Default::default()),
             textures[1].create_view(&Default::default()),
@@ -246,6 +230,11 @@ impl PathTracer {
     }
 
     /// Replaces the materials and restarts accumulation.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) when `materials` are rejected (see
+    /// [`crate::RtMaterialTable::new`]); the previous materials are kept.
     pub fn set_materials(&mut self, materials: &[RtMaterial]) -> Result<(), RtError> {
         let (buffer, count) = upload_materials(&self.core.device, materials)?;
         self.materials = buffer;
@@ -264,6 +253,7 @@ impl PathTracer {
         self.frames
     }
 
+    /// The `(width, height)` of the accumulation in pixels.
     pub fn size(&self) -> (u32, u32) {
         (self.width, self.height)
     }
@@ -275,6 +265,7 @@ impl PathTracer {
         &self.textures[self.frames as usize % 2]
     }
 
+    /// The view of [`Self::output`].
     pub fn output_view(&self) -> &wgpu::TextureView {
         &self.views[self.frames as usize % 2]
     }
@@ -285,6 +276,12 @@ impl PathTracer {
     }
 
     /// Reads the number of non-finite samples discarded so far (blocking).
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU
+    /// failure; [`RtError::Gpu`](crate::RtError::Gpu) when the readback fails or
+    /// times out.
     pub fn read_non_finite_samples(&self) -> Result<u32, RtError> {
         let bytes = self
             .core
@@ -293,6 +290,12 @@ impl PathTracer {
     }
 
     /// Records one sample per pixel into `encoder` and advances the frame count.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU
+    /// failure; [`RtError::Invalid`](crate::RtError::Invalid) when the scene is
+    /// from another device or uncommitted, or a parameter is out of range.
     pub fn record_frame(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,

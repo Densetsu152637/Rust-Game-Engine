@@ -22,6 +22,10 @@ use std::path::{Path, PathBuf};
 const MAX_OPS: usize = 256;
 const MAX_SAMPLES_QUERIED: usize = 256;
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "data table: one literal registry entry per tool"
+)]
 pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     vec![
         tool(
