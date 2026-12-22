@@ -10,10 +10,11 @@ publish.workspace = true
 default = ["text-scripting"]
 # Rhai text scripts (`engine.TextScript`, `text_script` assets). Off: the component and asset
 # kind still load and validate their shape, but nothing parses or runs a .rhai source.
-text-scripting = ["engine-project-core/text-scripting", "engine-script/text"]
+text-scripting = ["engine-project-core/text-scripting", "engine-project-logic/text-scripting"]
 
 [dependencies]
 engine-project-core = { path = "../engine-project-core", default-features = false }
+engine-project-logic = { path = "../engine-project-logic", default-features = false }
 engine-project-net = { path = "../engine-project-net" }
 engine-project-sim = { path = "../engine-project-sim" }
 engine-project-ui = { path = "../engine-project-ui" }
@@ -23,13 +24,9 @@ engine-cpu = { path = "../engine-cpu" }
 engine-audio = { path = "../engine-audio" }
 engine-video = { path = "../engine-video" }
 engine-acoustics = { path = "../engine-acoustics" }
-engine-navigation = { path = "../engine-navigation" }
 engine-graph = { path = "../engine-graph" }
 engine-material-graph = { path = "../engine-material-graph" }
 engine-mesh-lod = { path = "../engine-mesh-lod" }
-engine-ai = { path = "../engine-ai" }
-engine-script = { path = "../engine-script", default-features = false }
-engine-gameplay = { path = "../engine-gameplay" }
 engine-text = { path = "../engine-text" }
 bevy_ecs = "=0.20.0"
 serde = { version = "1", features = ["derive"] }
@@ -39,13 +36,16 @@ tempfile = "3"
 glam.workspace = true
 
 [dev-dependencies]
+engine-ai = { path = "../engine-ai" }
 engine-assets = { path = "../engine-assets" }
 engine-fluids = { path = "../engine-fluids" }
 engine-foliage = { path = "../engine-foliage" }
+engine-gameplay = { path = "../engine-gameplay" }
 engine-network = { path = "../engine-network" }
 engine-net-quic = { path = "../engine-net-quic" }
 engine-locale = { path = "../engine-locale" }
 engine-pcg = { path = "../engine-pcg" }
+engine-script = { path = "../engine-script", default-features = false }
 engine-terrain = { path = "../engine-terrain" }
 engine-tilemap = { path = "../engine-tilemap" }
 engine-water = { path = "../engine-water" }

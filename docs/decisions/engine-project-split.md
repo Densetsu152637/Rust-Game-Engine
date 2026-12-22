@@ -542,6 +542,13 @@ Its `world/water.rs` defines `sample_scene` with its input checks and the `MAX_S
 `MAX_SAMPLE_TICKS` they use. The area crate's `sample_world`, `#[doc(hidden)] pub`, reads the report
 from the `World`.
 
+`engine-project-logic` holds the runtime halves of `ai`, `gameplay` and `scripting`, which the top
+crate re-exports as modules; the `text-scripting` feature of `engine-project` now turns on the same
+feature there. With it every area is a crate of its own, so the compiler rejects an upward import
+and any use of `Runtime` below the top crate. The layer script no longer scans import paths: it
+checks the project dependencies in the manifest of each layer crate against the table below, that
+no module of a layer crate comes back into `engine-project`, and the glob ban.
+
 Target crates (sizes are current `src` lines of the modules they take):
 
 | Crate | Takes | Lines | Depends on (project crates) |
