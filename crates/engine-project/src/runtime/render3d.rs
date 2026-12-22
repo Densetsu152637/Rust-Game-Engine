@@ -6,6 +6,11 @@ use crate::rendering3d::*;
 use glam::Mat4;
 use std::sync::Arc;
 
+mod lit2d;
+mod status;
+
+use lit2d::lighting2d_settings;
+
 impl Runtime {
     /// Extract immutable scene snapshots. A 3D camera redirects mesh renderers to
     /// the depth-tested world pass; sprites and UI retain their 2D behavior.
@@ -116,163 +121,6 @@ impl Runtime {
         frame.lighting2d = self.extract_lighting2d(&mut frame)?;
         Ok(frame)
     }
-    fn extract_lighting2d(&self, frame: &mut SceneRenderFrame) -> Result<Option<LightingFrame2D>> {
-        use crate::lighting2d::{Light2D, Light2DKind, SpriteLighting2D};
-        let world = self.app.world();
-        let Some(settings) = lighting2d_settings(world) else {
-            return Ok(None);
-        };
-        settings.validate()?;
-        let mut lights = Vec::new();
-        for entity in crate::walk::with::<Light2D>(world) {
-            let Some(light) = entity.get::<Light2D>().filter(|light| light.enabled) else {
-                continue;
-            };
-            light.validate()?;
-            let id = entity
-                .get::<AuthoredId>()
-                .map(|authored| authored.id.clone())
-                .unwrap_or_else(|| format!("entity:{}", entity.id().to_bits()));
-            let position = if entity.get::<Transform>().is_some() {
-                crate::world_transform(world, entity.id())?.position()
-            } else if light.kind == Light2DKind::Directional {
-                [0.0; 3]
-            } else {
-                return Err(Error::new(
-                    "render.light2d.transform",
-                    format!("{id}: point light requires Transform"),
-                ));
-            };
-            lights.push(crate::lighting2d::LightSnapshot2D {
-                id,
-                light: light.clone(),
-                position,
-            });
-        }
-        if lights.len() > 64 {
-            return Err(Error::new(
-                "render.light2d.limit",
-                "at most 64 enabled 2D lights",
-            ));
-        }
-        lights.sort_by(|a, b| a.id.cmp(&b.id));
-        let mut materials = BTreeMap::new();
-        let draws = draw_positions(frame);
-        // A lit entity is a sprite carrying the marker or a tile chunk whose owner carries it.
-        for entity in crate::walk::with_any!(
-            world,
-            SpriteLighting2D,
-            crate::world::tilemap::TileChunkRender
-        ) {
-            let owner = entity
-                .get::<crate::world::tilemap::TileChunkRender>()
-                .map(|chunk| chunk.owner)
-                .unwrap_or(entity.id());
-            if !world
-                .get::<SpriteLighting2D>(owner)
-                .is_some_and(|marker| marker.enabled)
-            {
-                continue;
-            }
-            let id = entity
-                .get::<AuthoredId>()
-                .map(|authored| authored.id.clone())
-                .unwrap_or_else(|| format!("entity:{}", entity.id().to_bits()));
-            let prefix = if entity.get::<SpriteRenderer>().is_some() {
-                "sprite"
-            } else if entity
-                .get::<crate::world::tilemap::TileChunkRender>()
-                .is_some()
-            {
-                "mesh"
-            } else {
-                continue;
-            };
-            let draw_id = format!("{prefix}:{id}");
-            let Some(&position) = draws.get(draw_id.as_str()) else {
-                continue;
-            };
-            let draw = &mut frame.sprites.draws[position];
-            let material = world
-                .get::<MeshMaterial>(owner)
-                .cloned()
-                .unwrap_or_default();
-            material.validate()?;
-            if let Some(id) = &material.texture {
-                draw.texture = Some(self.resolve_texture(id, &mut frame.streams)?);
-            }
-            let resolve_data = |id: &Option<String>| -> Result<Option<Arc<Texture>>> {
-                id.as_ref()
-                    .map(|id| {
-                        self.content
-                            .textures
-                            .get(id)
-                            .cloned()
-                            .ok_or_else(|| Error::new("render.texture.unknown", id))
-                    })
-                    .transpose()
-            };
-            let mr = resolve_data(&material.metallic_roughness_texture)?;
-            let normal = resolve_data(&material.normal_texture)?;
-            if let Some(base) = &draw.texture {
-                for atlas in [&mr, &normal].into_iter().flatten() {
-                    if (base.width, base.height) != (atlas.width, atlas.height) {
-                        return Err(Error::new(
-                            "render.light2d.atlas",
-                            format!("{draw_id}: data atlas dimensions must match base atlas"),
-                        ));
-                    }
-                }
-            }
-            materials.insert(
-                draw_id,
-                LitMaterialSnapshot2D {
-                    shader: self.material_shader_lit2d(&material)?,
-                    material,
-                    metallic_roughness_texture: mr,
-                    normal_texture: normal,
-                },
-            );
-        }
-        for id in materials.keys() {
-            frame.materials2d.remove(id);
-        }
-        Ok(Some(LightingFrame2D {
-            lighting: crate::lighting2d::LightingSnapshot2D {
-                ambient: settings.ambient,
-                exposure: settings.exposure,
-                lights,
-            },
-            materials,
-        }))
-    }
-    fn material_shader_lit2d(&self, material: &MeshMaterial) -> Result<Option<Arc<str>>> {
-        let Some(id) = &material.shader else {
-            return Ok(None);
-        };
-        if let Some(asset) = self
-            .project
-            .assets
-            .get(id)
-            .filter(|asset| asset.kind == "graph")
-        {
-            return self
-                .cached_shader(id, true, || {
-                    let document = crate::graphs::load_graph(&self.project, id)?;
-                    if document.kind != engine_material_graph::KIND {
-                        return Err(Error::new(
-                            "render.shader.kind",
-                            format!("{id}: graph kind must be material"),
-                        ));
-                    }
-                    engine_material_graph::compile_material_sprite_lit(&document)
-                        .map(|compiled| Arc::<str>::from(compiled.source))
-                        .map_err(|diagnostics| crate::graphs::into_error(diagnostics, &asset.path))
-                })
-                .map(Some);
-        }
-        self.material_shader(material)
-    }
     /// The source of shader asset `id` (`lit_2d` selects the lit 2D compilation of a material
     /// graph), read or compiled by `load` the first time and kept for the runtime's life: the
     /// project's assets do not change under a running runtime, and the same source is needed
@@ -375,28 +223,6 @@ impl Runtime {
         frame.luts = luts;
         Ok(frame)
     }
-    /// The renderer-reported post-processing state of the active camera
-    /// view. Before any 3D frame the state is `not_rendered` and the summary
-    /// is what the authored data resolves to at the camera; `None` without
-    /// an active 3D camera.
-    pub fn post_status(&self) -> Option<crate::post::PostStatus> {
-        let world = self.app.world();
-        let (entity, _) = active_camera3d(world)?;
-        let mut status = world
-            .get_resource::<crate::post::PostControl>()
-            .map(|control| control.status.clone())
-            .unwrap_or_default();
-        if status.state == RenderPipelineState::NotRendered {
-            let frame = self.extract_post(entity, false).ok()?;
-            let position = crate::world_transform(world, entity)
-                .map(|t| [t.matrix[3][0], t.matrix[3][1], t.matrix[3][2]])
-                .unwrap_or_default();
-            let resolved =
-                crate::post::resolve_post(frame.camera.as_ref(), &frame.volumes, position);
-            status = crate::post::PostStatus::of(resolved.as_ref(), frame.volumes.len());
-        }
-        Some(status)
-    }
     /// A catalog texture, or the current frame of a `stream:<name>` texture
     /// stream (recorded once in `streams`).
     pub(super) fn resolve_texture(
@@ -421,104 +247,6 @@ impl Runtime {
             .get(id)
             .cloned()
             .ok_or_else(|| Error::new("render.texture.unknown", id))
-    }
-    /// The renderer-reported render feature state of the active camera.
-    /// Before any 3D frame (for example headless runs) the effective
-    /// overrides are reported with state `not_rendered` and whatever feature
-    /// list the host published; `None` without an active 3D camera.
-    pub fn render_pipeline_status(&self) -> Option<RenderPipelineStatus> {
-        let world = self.app.world();
-        let (_, camera) = active_camera3d(world)?;
-        let mut status = world
-            .get_resource::<RenderPipelineControl>()
-            .map(|control| control.status.clone())
-            .unwrap_or_default();
-        status.overrides = camera.effective_render_features();
-        Some(status)
-    }
-    /// The renderer-reported ray-traced lighting of the active camera view.
-    /// Before any 3D frame the state is `not_rendered` and every effect the
-    /// camera's `RayTracing` enables reads `fallback` ("not rendered yet");
-    /// `None` without an active 3D camera.
-    pub fn ray_tracing_status(&self) -> Option<crate::raytracing::RayTracingReport> {
-        let world = self.app.world();
-        let (entity, _) = active_camera3d(world)?;
-        if let Some(status) = world
-            .get_resource::<crate::raytracing::RayTracingControl>()
-            .and_then(|control| control.status.clone())
-        {
-            return Some(status);
-        }
-        let authored = world.get::<crate::raytracing::RayTracing>(entity);
-        let effect = |name: &str, enabled: bool| crate::raytracing::RtEffectReport {
-            effect: name.into(),
-            mode: if enabled { "fallback" } else { "disabled" }.into(),
-            denoised: false,
-            fallback: None,
-            reason: Some(if enabled {
-                "no frame has been rendered".into()
-            } else {
-                "disabled in settings".into()
-            }),
-        };
-        let rt = authored.cloned().unwrap_or_default();
-        Some(crate::raytracing::RayTracingReport {
-            tier: "unavailable".into(),
-            reason: Some("no frame has been rendered".into()),
-            effects: vec![
-                effect("shadows", rt.shadows.enabled),
-                effect("ambient_occlusion", rt.ambient_occlusion.enabled),
-                effect("reflections", rt.reflections.enabled),
-                effect("diffuse_gi", rt.diffuse_gi.enabled),
-            ],
-            ..Default::default()
-        })
-    }
-    /// The renderer-reported lighting state of the active camera view.
-    /// Before any 3D frame the state is `not_rendered` with the number of
-    /// enabled authored lights; `None` without an active 3D camera.
-    pub fn lighting_status(&self) -> Option<crate::lights::LightingStatus> {
-        let world = self.app.world();
-        active_camera3d(world)?;
-        let mut status = world
-            .get_resource::<crate::lights::LightingControl>()
-            .map(|control| control.status.clone())
-            .unwrap_or_default();
-        if status.state == RenderPipelineState::NotRendered {
-            status.authored = extract_lights(world).map_or(0, |lights| lights.len() as u64);
-        }
-        Some(status)
-    }
-    /// The renderer-reported upscaler state. Before any 3D frame was presented
-    /// (for example in headless runs) the request of the active camera is
-    /// reported with state `not_rendered`; `None` without either.
-    pub fn upscaler_status(&self) -> Option<UpscalerStatus> {
-        let world = self.app.world();
-        let (_, camera) = active_camera3d(world)?;
-        let status = world.get_resource::<UpscalerControl>()?.status.clone();
-        if status.state != UpscalerState::NotRendered {
-            return Some(status);
-        }
-        Some(UpscalerStatus {
-            requested: effective_upscaler(world, camera),
-            ..status
-        })
-    }
-    /// The renderer-reported frame generation state, like [`Self::upscaler_status`].
-    pub fn frame_generation_status(&self) -> Option<FrameGenerationStatus> {
-        let world = self.app.world();
-        let (_, camera) = active_camera3d(world)?;
-        let status = world
-            .get_resource::<FrameGenerationControl>()?
-            .status
-            .clone();
-        if status.state != FrameGenerationState::NotRendered {
-            return Some(status);
-        }
-        Some(FrameGenerationStatus {
-            requested: effective_frame_generation(world, camera),
-            ..status
-        })
     }
     pub(super) fn material_shader(&self, material: &MeshMaterial) -> Result<Option<Arc<str>>> {
         material
@@ -646,21 +374,6 @@ impl Runtime {
         Some(local)
     }
 }
-
-/// The settings of the 2D lighting of the scene, when the 2D camera enables it.
-fn lighting2d_settings(world: &World) -> Option<crate::lighting2d::Lighting2D> {
-    crate::walk::with::<Camera2D>(world)
-        .find_map(|entity| {
-            entity.get::<Camera2D>().map(|_| {
-                entity
-                    .get::<crate::lighting2d::Lighting2D>()
-                    .cloned()
-                    .unwrap_or_default()
-            })
-        })
-        .filter(|settings| settings.enabled)
-}
-
 /// Whether the 3D pass draws the mesh of `entity`; the meshes it does not draw, when it runs at
 /// all, stay in the 2D layer or do not draw.
 /// `lit_2d` tells whether the frame has 2D lighting: generated tilemap chunks whose owner is lit
