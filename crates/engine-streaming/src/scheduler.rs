@@ -29,23 +29,32 @@ const MAX_BACKOFF_TICKS: u64 = 32;
 
 /// Interned data layer handle. [`Layer::DEFAULT`] is the unnamed layer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[must_use]
 pub struct Layer(pub u16);
 impl Layer {
+    /// The unnamed layer, always present.
     pub const DEFAULT: Layer = Layer(0);
 }
 
 /// One cell: a position in the grid plus the data layer holding its content.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CellId {
+    /// Grid position.
     pub key: CellKey,
+    /// Data layer.
     pub layer: Layer,
 }
 
+/// Where a cell is in the `Unloaded -> Loading -> Loaded -> Unloading` cycle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CellState {
+    /// Not loaded.
     Unloaded,
+    /// The host is loading the content.
     Loading,
+    /// The content is present.
     Loaded,
+    /// The host is removing the content.
     Unloading,
 }
 
@@ -56,6 +65,7 @@ pub struct Source {
     pub position: [f64; 3],
     /// Higher priority sources are served first.
     pub priority: i32,
+    /// Cells within this distance in metres are wanted.
     pub load_radius: f64,
     /// Raised to `load_radius` when smaller.
     pub unload_radius: f64,
@@ -139,10 +149,15 @@ pub struct Plan {
 /// Number of cells per state.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Counts {
+    /// Cells that are [`CellState::Unloaded`].
     pub unloaded: usize,
+    /// Cells that are [`CellState::Loading`].
     pub loading: usize,
+    /// Cells that are [`CellState::Loaded`].
     pub loaded: usize,
+    /// Cells that are [`CellState::Unloading`].
     pub unloading: usize,
+    /// Pinned cells, in any state.
     pub pinned: usize,
 }
 
@@ -183,6 +198,7 @@ pub struct Streamer {
 }
 
 impl Streamer {
+    /// A scheduler with no cells and only the default layer. Zero limits are raised to 1.
     pub fn new(grid: Grid, limits: Limits) -> Self {
         Self {
             grid,
@@ -195,12 +211,15 @@ impl Streamer {
             tick: 0,
         }
     }
+    /// The cell grid.
     pub fn grid(&self) -> &Grid {
         &self.grid
     }
+    /// The limits in effect.
     pub fn limits(&self) -> Limits {
         self.limits
     }
+    /// Replaces the limits; zero limits are raised to 1.
     pub fn set_limits(&mut self, limits: Limits) {
         self.limits = sanitize(limits);
     }
@@ -211,6 +230,10 @@ impl Streamer {
 
     // ---- layers -----------------------------------------------------------------------
     /// The handle of the layer `name`, creating it (enabled) when new. `""` is the default layer.
+    ///
+    ///
+    /// # Errors
+    /// [`StreamError`] when a new layer would exceed the `u16` handle range.
     pub fn layer(&mut self, name: &str) -> Result<Layer, StreamError> {
         if let Some(found) = self.layer_by_name(name) {
             return Ok(found);
@@ -223,17 +246,20 @@ impl Streamer {
         });
         Ok(Layer(index))
     }
+    /// The handle of an existing layer.
     pub fn layer_by_name(&self, name: &str) -> Option<Layer> {
         self.layers
             .iter()
             .position(|l| l.name == name)
             .map(|i| Layer(i as u16))
     }
+    /// The name of `layer`; empty for the default or an unknown layer.
     pub fn layer_name(&self, layer: Layer) -> &str {
         self.layers
             .get(usize::from(layer.0))
             .map_or("", |l| l.name.as_str())
     }
+    /// Whether `layer` exists and is enabled.
     pub fn layer_enabled(&self, layer: Layer) -> bool {
         self.layers
             .get(usize::from(layer.0))
@@ -256,6 +282,10 @@ impl Streamer {
 
     // ---- cells ------------------------------------------------------------------------
     /// Registers a cell with its content size in bytes. Fails on duplicates.
+    ///
+    ///
+    /// # Errors
+    /// [`StreamError`] for an unknown layer or a cell that is already registered.
     pub fn add_cell(&mut self, id: CellId, bytes: u64) -> Result<(), StreamError> {
         if usize::from(id.layer.0) >= self.layers.len() {
             return Err(StreamError(format!("unknown layer {}", id.layer.0)));
@@ -276,15 +306,19 @@ impl Streamer {
         );
         Ok(())
     }
+    /// The state of a registered cell.
     pub fn state(&self, id: CellId) -> Option<CellState> {
         self.cells.get(&id).map(|e| e.state)
     }
+    /// The registered content size of a cell.
     pub fn bytes(&self, id: CellId) -> Option<u64> {
         self.cells.get(&id).map(|e| e.bytes)
     }
+    /// Failed loads since the last success or reset; 0 for an unknown cell.
     pub fn failures(&self, id: CellId) -> u32 {
         self.cells.get(&id).map_or(0, |e| e.failures)
     }
+    /// Whether the cell is pinned.
     pub fn is_pinned(&self, id: CellId) -> bool {
         self.cells.get(&id).is_some_and(|e| e.pinned)
     }
@@ -292,12 +326,15 @@ impl Streamer {
     pub fn rank(&self, id: CellId) -> Option<Rank> {
         self.cells.get(&id).map(|e| e.rank)
     }
+    /// Every registered cell and its state, in [`CellId`] order.
     pub fn cells(&self) -> impl Iterator<Item = (CellId, CellState)> + '_ {
         self.cells.iter().map(|(id, e)| (*id, e.state))
     }
+    /// Number of registered cells.
     pub fn cell_count(&self) -> usize {
         self.cells.len()
     }
+    /// Cells per state.
     pub fn counts(&self) -> Counts {
         let mut counts = Counts::default();
         for e in self.cells.values() {
@@ -315,6 +352,10 @@ impl Streamer {
     // ---- requests ---------------------------------------------------------------------
     /// Keeps the cell wanted regardless of sources until [`unpin`](Self::unpin). Pinned cells
     /// are never evicted; a disabled layer still wins. Clears the failure history.
+    ///
+    ///
+    /// # Errors
+    /// [`StreamError`] for an unknown cell.
     pub fn pin(&mut self, id: CellId) -> Result<(), StreamError> {
         let entry = self.entry_mut(id)?;
         entry.pinned = true;
@@ -322,11 +363,19 @@ impl Streamer {
         entry.retry_at = 0;
         Ok(())
     }
+    /// Removes the pin.
+    ///
+    /// # Errors
+    /// [`StreamError`] for an unknown cell.
     pub fn unpin(&mut self, id: CellId) -> Result<(), StreamError> {
         self.entry_mut(id)?.pinned = false;
         Ok(())
     }
     /// Clears the failure history so a failed cell may be retried.
+    ///
+    ///
+    /// # Errors
+    /// [`StreamError`] for an unknown cell.
     pub fn reset_failures(&mut self, id: CellId) -> Result<(), StreamError> {
         let entry = self.entry_mut(id)?;
         entry.failures = 0;
@@ -334,6 +383,10 @@ impl Streamer {
         Ok(())
     }
     /// Starts loading an `Unloaded` cell now, outside the budgets (for forced loads).
+    ///
+    ///
+    /// # Errors
+    /// [`StreamError`] for an unknown cell or one that is not `Unloaded`.
     pub fn force_begin_load(&mut self, id: CellId) -> Result<(), StreamError> {
         let entry = self.entry_mut(id)?;
         expect(entry.state, CellState::Unloaded, "force_begin_load", id)?;
@@ -343,6 +396,10 @@ impl Streamer {
 
     // ---- host reports -----------------------------------------------------------------
     /// `Loading -> Loaded`.
+    ///
+    ///
+    /// # Errors
+    /// [`StreamError`] for an unknown cell or one that is not `Loading`.
     pub fn complete_load(&mut self, id: CellId) -> Result<(), StreamError> {
         let entry = self.entry_mut(id)?;
         expect(entry.state, CellState::Loading, "complete_load", id)?;
@@ -353,6 +410,10 @@ impl Streamer {
     }
     /// `Loading -> Unloaded` after a failed load; retried after an exponential backoff
     /// (2, 4, 8 ... ticks, at most 32) and not at all after [`MAX_AUTO_RETRIES`] failures.
+    ///
+    ///
+    /// # Errors
+    /// [`StreamError`] for an unknown cell or one that is not `Loading`.
     pub fn fail_load(&mut self, id: CellId) -> Result<(), StreamError> {
         let tick = self.tick;
         let entry = self.entry_mut(id)?;
@@ -364,6 +425,10 @@ impl Streamer {
         Ok(())
     }
     /// `Unloading -> Unloaded`.
+    ///
+    ///
+    /// # Errors
+    /// [`StreamError`] for an unknown cell or one that is not `Unloading`.
     pub fn complete_unload(&mut self, id: CellId) -> Result<(), StreamError> {
         let entry = self.entry_mut(id)?;
         expect(entry.state, CellState::Unloading, "complete_unload", id)?;
@@ -371,6 +436,10 @@ impl Streamer {
         Ok(())
     }
     /// `Loaded -> Unloading` on request (for forced unloads); also drops the pin.
+    ///
+    ///
+    /// # Errors
+    /// [`StreamError`] for an unknown cell or one that is not `Loaded`.
     pub fn force_begin_unload(&mut self, id: CellId) -> Result<(), StreamError> {
         let entry = self.entry_mut(id)?;
         expect(entry.state, CellState::Loaded, "force_begin_unload", id)?;
@@ -389,43 +458,7 @@ impl Streamer {
     /// Decides this tick's transitions for `sources` and applies them to the state machine.
     pub fn plan(&mut self, sources: &[Source]) -> Plan {
         self.tick += 1;
-        let tick = self.tick;
-        let mut wanted = BTreeMap::new();
-        let mut retained = BTreeMap::new();
-        for (id, entry) in &mut self.cells {
-            let enabled = self.layers[usize::from(id.layer.0)].enabled;
-            let (mut in_load, mut in_keep) = (false, false);
-            let mut rank = Rank::NONE;
-            for source in sources {
-                let d = self.grid.distance(source.position, id.key);
-                let keep = source.unload_radius.max(source.load_radius);
-                if d <= source.load_radius {
-                    in_load = true;
-                }
-                if d <= keep {
-                    in_keep = true;
-                    let candidate = Rank {
-                        neg_priority: -i64::from(source.priority),
-                        distance: d,
-                    };
-                    if candidate < rank {
-                        rank = candidate;
-                    }
-                }
-            }
-            if entry.pinned {
-                rank = Rank::PINNED;
-            }
-            entry.rank = rank;
-            retained.insert(*id, enabled && (in_keep || entry.pinned));
-            wanted.insert(
-                *id,
-                enabled
-                    && (in_load || entry.pinned)
-                    && entry.retry_at <= tick
-                    && (entry.failures < MAX_AUTO_RETRIES || entry.pinned),
-            );
-        }
+        let (wanted, retained) = self.rank_cells(sources);
 
         let mut plan = Plan::default();
         for (id, entry) in &mut self.cells {
@@ -488,6 +521,52 @@ impl Streamer {
             in_flight += 1;
         }
         plan
+    }
+
+    /// Ranks every cell against `sources` and returns which cells are wanted (may start
+    /// loading) and which are retained (may stay loaded) this tick.
+    fn rank_cells(
+        &mut self,
+        sources: &[Source],
+    ) -> (BTreeMap<CellId, bool>, BTreeMap<CellId, bool>) {
+        let tick = self.tick;
+        let mut wanted = BTreeMap::new();
+        let mut retained = BTreeMap::new();
+        for (id, entry) in &mut self.cells {
+            let enabled = self.layers[usize::from(id.layer.0)].enabled;
+            let (mut in_load, mut in_keep) = (false, false);
+            let mut rank = Rank::NONE;
+            for source in sources {
+                let d = self.grid.distance(source.position, id.key);
+                let keep = source.unload_radius.max(source.load_radius);
+                if d <= source.load_radius {
+                    in_load = true;
+                }
+                if d <= keep {
+                    in_keep = true;
+                    let candidate = Rank {
+                        neg_priority: -i64::from(source.priority),
+                        distance: d,
+                    };
+                    if candidate < rank {
+                        rank = candidate;
+                    }
+                }
+            }
+            if entry.pinned {
+                rank = Rank::PINNED;
+            }
+            entry.rank = rank;
+            retained.insert(*id, enabled && (in_keep || entry.pinned));
+            wanted.insert(
+                *id,
+                enabled
+                    && (in_load || entry.pinned)
+                    && entry.retry_at <= tick
+                    && (entry.failures < MAX_AUTO_RETRIES || entry.pinned),
+            );
+        }
+        (wanted, retained)
     }
 
     /// The worst-ranked unpinned `Loaded` cell, which must rank strictly worse than `than`.
