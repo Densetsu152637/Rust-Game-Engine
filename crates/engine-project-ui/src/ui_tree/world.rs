@@ -217,7 +217,6 @@ pub(super) fn process(
             .apply(id, entity.to_bits(), root, &parts.data);
     }
     let none = NodeStates::new();
-    let localization = world.get_resource::<Localization>().cloned();
     let themed = authored
         .iter()
         .any(|(_, root)| parts.settings.theme_name_for(root).is_some());
@@ -226,27 +225,7 @@ pub(super) fn process(
     } else {
         BTreeMap::new()
     };
-    let mut themes: Vec<Option<SharedTheme>> = Vec::with_capacity(authored.len());
-    let mut effective: Vec<(String, UiRoot)> = Vec::with_capacity(authored.len());
-    for (id, root) in &authored {
-        let theme = match parts.settings.theme_name_for(root) {
-            Some(name) => Some(parts.style.theme(world, &parts.settings, name)?),
-            None => None,
-        };
-        let resolved = match &theme {
-            Some(theme) => parts
-                .style
-                .resolve(id, root, theme, states.get(id).unwrap_or(&none))?,
-            None => root.clone(),
-        };
-        // Resolved text lives only in the effective root, never in the component.
-        let resolved = localization
-            .as_ref()
-            .and_then(|l| localize::localize_root(&resolved, l))
-            .unwrap_or(resolved);
-        effective.push((id.clone(), resolved));
-        themes.push(theme);
-    }
+    let (mut effective, themes) = effective_roots(world, parts, &authored, &states)?;
     for (_, root) in &mut effective {
         parts.scaling.apply_text(root, ctx.text);
     }
@@ -260,18 +239,7 @@ pub(super) fn process(
             .collect(),
     );
     let events = ui.tick_with(&mut effective, input, ctx)?;
-    // Interaction edits widget values on the effective roots; carry them over.
-    for ((_, authored), (_, effective)) in authored.iter_mut().zip(&effective) {
-        for (a, e) in authored.tree.nodes.iter_mut().zip(&effective.tree.nodes) {
-            if a.widget != e.widget {
-                let mut merged = e.widget.clone();
-                localize::restore_authored(&mut merged, &a.widget);
-                if a.widget != merged {
-                    a.widget = merged;
-                }
-            }
-        }
-    }
+    carry_widgets(&mut authored, &effective);
     for (id, root) in &authored {
         parts.bindings.write_back(id, root, &mut parts.data)?;
     }
@@ -298,6 +266,64 @@ pub(super) fn process(
         }
     }
     parts.events.extend(events.iter().cloned());
+    emit_widget_events(world, events, &sources)
+}
+
+/// The roots as drawn (theme and localized strings applied), and the theme of
+/// each.
+fn effective_roots(
+    world: &World,
+    parts: &mut TickParts,
+    authored: &[(String, UiRoot)],
+    states: &BTreeMap<String, NodeStates>,
+) -> Result<(Vec<(String, UiRoot)>, Vec<Option<SharedTheme>>)> {
+    let none = NodeStates::new();
+    let localization = world.get_resource::<Localization>().cloned();
+    let mut themes: Vec<Option<SharedTheme>> = Vec::with_capacity(authored.len());
+    let mut effective: Vec<(String, UiRoot)> = Vec::with_capacity(authored.len());
+    for (id, root) in authored {
+        let theme = match parts.settings.theme_name_for(root) {
+            Some(name) => Some(parts.style.theme(world, &parts.settings, name)?),
+            None => None,
+        };
+        let resolved = match &theme {
+            Some(theme) => parts
+                .style
+                .resolve(id, root, theme, states.get(id).unwrap_or(&none))?,
+            None => root.clone(),
+        };
+        // Resolved text lives only in the effective root, never in the component.
+        let resolved = localization
+            .as_ref()
+            .and_then(|l| localize::localize_root(&resolved, l))
+            .unwrap_or(resolved);
+        effective.push((id.clone(), resolved));
+        themes.push(theme);
+    }
+    Ok((effective, themes))
+}
+
+/// Interaction edits widget values on the effective roots; carry them over.
+fn carry_widgets(authored: &mut [(String, UiRoot)], effective: &[(String, UiRoot)]) {
+    for ((_, authored), (_, effective)) in authored.iter_mut().zip(effective) {
+        for (a, e) in authored.tree.nodes.iter_mut().zip(&effective.tree.nodes) {
+            if a.widget != e.widget {
+                let mut merged = e.widget.clone();
+                localize::restore_authored(&mut merged, &a.widget);
+                if a.widget != merged {
+                    a.widget = merged;
+                }
+            }
+        }
+    }
+}
+
+/// Emit the tick's widget events as engine events, sourced at their root's entity.
+fn emit_widget_events(
+    world: &mut World,
+    events: Vec<UiWidgetEvent>,
+    sources: &[(String, Entity, UiRoot)],
+) -> Result<()> {
     for event in events {
         let source = sources
             .iter()

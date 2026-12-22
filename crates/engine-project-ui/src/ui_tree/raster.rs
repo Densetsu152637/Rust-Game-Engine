@@ -234,25 +234,7 @@ fn draw_mesh(
         )));
     }
     let scale = f64::from(options.scale);
-    // Pixel rectangle all writes of this draw stay inside.
-    let (mut x0, mut y0, mut x1, mut y1) = (
-        0.0_f64,
-        0.0_f64,
-        f64::from(frame.width),
-        f64::from(frame.height),
-    );
-    if let Some([cx, cy, cw, ch]) = draw.clip {
-        if ![cx, cy, cw, ch].iter().all(|v| v.is_finite()) {
-            return Err(invalid_mesh(format!(
-                "Draw `{}` has a non-finite clip",
-                draw.id
-            )));
-        }
-        x0 = x0.max(f64::from(cx) * scale);
-        y0 = y0.max(f64::from(cy) * scale);
-        x1 = x1.min(f64::from(cx + cw) * scale);
-        y1 = y1.min(f64::from(cy + ch) * scale);
-    }
+    let [x0, y0, x1, y1] = clip_rect(frame, draw, scale)?;
     if x1 <= x0 || y1 <= y0 {
         return Ok(());
     }
@@ -308,47 +290,90 @@ fn draw_mesh(
             return Err(too_complex("The draw list needs too many pixel fills"));
         }
         *budget -= visits;
-        let own = [
-            owns_boundary(&b, &c),
-            owns_boundary(&c, &a),
-            owns_boundary(&a, &b),
-        ];
-        for py in iy0..iy1 {
-            let y = f64::from(py) + 0.5;
-            for px in ix0..ix1 {
-                let x = f64::from(px) + 0.5;
-                let w = [edge(&b, &c, x, y), edge(&c, &a, x, y), edge(&a, &b, x, y)];
-                let inside = w
-                    .iter()
-                    .zip(own)
-                    .all(|(w, own)| *w > 0.0 || (*w == 0.0 && own));
-                if !inside {
-                    continue;
-                }
-                // Weights relative to `a`, so equal vertex values interpolate exactly.
-                let (lb, lc) = (w[1] / area, w[2] / area);
-                let mix = |f: &dyn Fn(&Corner) -> f32| -> f32 {
-                    let (va, vb, vc) = (f64::from(f(&a)), f64::from(f(&b)), f64::from(f(&c)));
-                    (va + (vb - va) * lb + (vc - va) * lc) as f32
-                };
-                let mut src = [
-                    mix(&|v| v.color[0]),
-                    mix(&|v| v.color[1]),
-                    mix(&|v| v.color[2]),
-                    mix(&|v| v.color[3]),
-                ];
-                if let Some(texture) = texture {
-                    let uv = [mix(&|v| v.uv[0]), mix(&|v| v.uv[1])];
-                    let texel = sample(texture, uv, options.sampling);
-                    for (channel, texel) in src.iter_mut().zip(texel) {
-                        *channel *= texel;
-                    }
-                }
-                blend(frame, px, py, src);
-            }
-        }
+        fill_triangle(
+            frame,
+            [a, b, c],
+            area,
+            [ix0, iy0, ix1, iy1],
+            texture,
+            options.sampling,
+        );
     }
     Ok(())
+}
+
+/// The pixel rectangle `[x0, y0, x1, y1]` all writes of this draw stay inside.
+fn clip_rect(frame: &Frame, draw: &Draw, scale: f64) -> Result<[f64; 4]> {
+    let (mut x0, mut y0, mut x1, mut y1) = (
+        0.0_f64,
+        0.0_f64,
+        f64::from(frame.width),
+        f64::from(frame.height),
+    );
+    if let Some([cx, cy, cw, ch]) = draw.clip {
+        if ![cx, cy, cw, ch].iter().all(|v| v.is_finite()) {
+            return Err(invalid_mesh(format!(
+                "Draw `{}` has a non-finite clip",
+                draw.id
+            )));
+        }
+        x0 = x0.max(f64::from(cx) * scale);
+        y0 = y0.max(f64::from(cy) * scale);
+        x1 = x1.min(f64::from(cx + cw) * scale);
+        y1 = y1.min(f64::from(cy + ch) * scale);
+    }
+    Ok([x0, y0, x1, y1])
+}
+
+/// Blend the covered pixels of `[ix0, iy0, ix1, iy1]` for one triangle with
+/// positive `area`.
+fn fill_triangle(
+    frame: &mut Frame,
+    [a, b, c]: [Corner; 3],
+    area: f64,
+    [ix0, iy0, ix1, iy1]: [u32; 4],
+    texture: Option<&Texture>,
+    sampling: UiSampling,
+) {
+    let own = [
+        owns_boundary(&b, &c),
+        owns_boundary(&c, &a),
+        owns_boundary(&a, &b),
+    ];
+    for py in iy0..iy1 {
+        let y = f64::from(py) + 0.5;
+        for px in ix0..ix1 {
+            let x = f64::from(px) + 0.5;
+            let w = [edge(&b, &c, x, y), edge(&c, &a, x, y), edge(&a, &b, x, y)];
+            let inside = w
+                .iter()
+                .zip(own)
+                .all(|(w, own)| *w > 0.0 || (*w == 0.0 && own));
+            if !inside {
+                continue;
+            }
+            // Weights relative to `a`, so equal vertex values interpolate exactly.
+            let (lb, lc) = (w[1] / area, w[2] / area);
+            let mix = |f: &dyn Fn(&Corner) -> f32| -> f32 {
+                let (va, vb, vc) = (f64::from(f(&a)), f64::from(f(&b)), f64::from(f(&c)));
+                (va + (vb - va) * lb + (vc - va) * lc) as f32
+            };
+            let mut src = [
+                mix(&|v| v.color[0]),
+                mix(&|v| v.color[1]),
+                mix(&|v| v.color[2]),
+                mix(&|v| v.color[3]),
+            ];
+            if let Some(texture) = texture {
+                let uv = [mix(&|v| v.uv[0]), mix(&|v| v.uv[1])];
+                let texel = sample(texture, uv, sampling);
+                for (channel, texel) in src.iter_mut().zip(texel) {
+                    *channel *= texel;
+                }
+            }
+            blend(frame, px, py, src);
+        }
+    }
 }
 
 fn texel(texture: &Texture, x: i64, y: i64) -> [f32; 4] {
