@@ -41,7 +41,10 @@ pub(super) fn build(doc: &GraphDocument) -> Result<Dialogue, Vec<GraphDiagnostic
     };
     let mut steps = Vec::new();
     for &id in &order {
-        let node = index.node(id).expect("ordered ids exist");
+        // The kind check runs only on graphs whose edges all name existing nodes.
+        let Some(node) = index.node(id) else {
+            continue;
+        };
         let Some(def) = registry.get(&node.node_type) else {
             continue;
         };
