@@ -267,40 +267,36 @@ impl Edit<'_> {
         let shift = modifiers.shift;
         match key {
             UiEditKey::Left => {
-                let to = if start != end && !shift {
+                if start != end && !shift {
                     start
                 } else if modifiers.word {
-                    word_start(&chars, caret)
+                    word_start(chars, caret)
                 } else {
                     caret.saturating_sub(1)
-                };
-                to
+                }
             }
             UiEditKey::Right => {
-                let to = if start != end && !shift {
+                if start != end && !shift {
                     end
                 } else if modifiers.word {
-                    word_end(&chars, caret)
+                    word_end(chars, caret)
                 } else {
                     caret + 1
-                };
-                to
+                }
             }
             UiEditKey::Home => {
-                let to = if self.multiline {
-                    line_start(&chars, caret)
+                if self.multiline {
+                    line_start(chars, caret)
                 } else {
                     0
-                };
-                to
+                }
             }
             UiEditKey::End => {
-                let to = if self.multiline {
-                    line_end(&chars, caret)
+                if self.multiline {
+                    line_end(chars, caret)
                 } else {
                     len
-                };
-                to
+                }
             }
             UiEditKey::Up | UiEditKey::Down if !self.multiline => {
                 if key == UiEditKey::Up {
@@ -310,27 +306,25 @@ impl Edit<'_> {
                 }
             }
             UiEditKey::Up => {
-                let here = line_start(&chars, caret);
+                let here = line_start(chars, caret);
                 let column = caret - here;
-                let to = if here == 0 {
+                if here == 0 {
                     0
                 } else {
-                    let previous = line_start(&chars, here - 1);
+                    let previous = line_start(chars, here - 1);
                     previous + column.min(here - 1 - previous)
-                };
-                to
+                }
             }
             UiEditKey::Down => {
-                let here = line_start(&chars, caret);
+                let here = line_start(chars, caret);
                 let column = caret - here;
-                let this_end = line_end(&chars, caret);
-                let to = if this_end == len {
+                let this_end = line_end(chars, caret);
+                if this_end == len {
                     len
                 } else {
                     let next = this_end + 1;
-                    next + column.min(line_end(&chars, next) - next)
-                };
-                to
+                    next + column.min(line_end(chars, next) - next)
+                }
             }
             _ => caret,
         }

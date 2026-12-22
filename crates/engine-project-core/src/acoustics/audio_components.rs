@@ -137,7 +137,7 @@ impl AudioEmitter {
     /// Checks the source and playback settings.
     ///
     /// # Errors
-    /// Returns `acoustics.component.invalid` when a field is invalid.
+    /// Returns `audio.emitter.invalid` when a field is invalid.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(invalid("audio.emitter.invalid", format!("{EMITTER}: {m}")));
         // Empty defaults are structurally valid catalog placeholders; runtime requires a source.

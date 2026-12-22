@@ -58,7 +58,7 @@ fn key_char(c: char) -> bool {
 /// `[A-Za-z0-9_-]`; at most 128 bytes and 16 segments.
 ///
 /// # Errors
-/// Returns `ui.bind.invalid` for a malformed or too long path.
+/// Returns `ui.bind.path` for a malformed or too long path.
 pub fn parse_path(text: &str) -> Result<Vec<UiPathSegment>> {
     if text.is_empty() || text.len() > MAX_BIND_PATH {
         return Err(path_error(text, "empty or longer than 128 bytes"));

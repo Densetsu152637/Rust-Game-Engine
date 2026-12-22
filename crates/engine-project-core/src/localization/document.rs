@@ -67,7 +67,8 @@ pub fn parse_string_table(bytes: &[u8]) -> Result<StringTable> {
 /// `locale.invalid_utf8`, `locale.duplicate_message`, ...) and the file path.
 ///
 /// # Errors
-/// Returns the read error or a `locale.*` error, with the file path.
+/// Returns `asset.string_table.extension` when the path is not an `.ftl` file, otherwise the read
+/// error or a `locale.*` error, with the file path.
 pub fn load_string_table(path: &Path) -> Result<StringTable> {
     if path.extension().and_then(|e| e.to_str()) != Some("ftl") {
         return Err(Error::new(
