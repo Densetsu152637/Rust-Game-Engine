@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "fx-clouds-lighting",
       "text": "GPU readback tests (ground shadow under a cloud, curvature at the horizon)"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "fx-clouds-lighting",
       "text": "no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_clouds.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_clouds --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI"
     }
@@ -20,7 +20,7 @@
   "id": "fx-clouds-lighting",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-render-pipeline/src/clouds/`, `src/wgsl/clouds.wgsl`, `src/shadows.rs` and `src/wgsl/shadow.wgsl` (ground cloud shadows), `src/wgsl/lighting.wgsl` (cloud-shadow term), `crates/engine-desktop/src/renderer/clouds.rs`, `docs/rendering-clouds.md`\n**Objective:** planet curvature, cloud shadows on the ground, light shafts, and sun\n  transmittance and planet occultation ([clouds](../../rendering-clouds.md)). About 1,100\n  lines.\n**Checklist:** \n  - [ ] planet curvature;\n  - [ ] ground cloud shadows and light shafts;\n  - [ ] sun transmittance from the atmosphere LUT; occultation.\n**Aliases:** `render-effects-followups`\n**Edge notes:** sun transmittance consumes the transmittance LUT from `fx-atmosphere-luts`;\n  the upstream render-pipelining, render-pipeline and project-split edges are reached\n  through it. `fx-atmosphere-integration` writes `src/wgsl/lighting.wgsl` first (same\n  path: the ground cloud-shadow term goes into it).\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `fx-atmosphere-luts`: transitively redundant: fx-atmosphere-luts is an ancestor of fx-atmosphere-integration",
+  "notes": "Owned paths: `crates/engine-render-pipeline/src/clouds/`, `src/wgsl/clouds.wgsl`, `src/shadows.rs` and `src/wgsl/shadow.wgsl` (ground cloud shadows), `src/wgsl/lighting.wgsl` (cloud-shadow term), `crates/engine-desktop/src/renderer/clouds.rs`, `docs/rendering-clouds.md`\n**Objective:** planet curvature, cloud shadows on the ground, light shafts, and sun\n  transmittance and planet occultation ([clouds](../../rendering-clouds.md)). About 1,100\n  lines.\n**Checklist:** \n  - [ ] planet curvature;\n  - [ ] ground cloud shadows and light shafts;\n  - [ ] sun transmittance from the atmosphere LUT; occultation.\n**Aliases:** `render-effects-followups`\n**Edge notes:** sun transmittance consumes the transmittance LUT from `fx-atmosphere-luts`;\n  the upstream render-pipelining, render-pipeline and project-split edges are reached\n  through it. `fx-atmosphere-integration` writes `src/wgsl/lighting.wgsl` first (same\n  path: the ground cloud-shadow term goes into it).\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `fx-atmosphere-luts`: transitively redundant: fx-atmosphere-luts is an ancestor of fx-atmosphere-integration\n**Outcome:** squashed into `train/v0.7.0` as #157 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
   "paths": [
     "crates/engine-desktop/src/renderer/clouds.rs",
     "crates/engine-render-pipeline/src/clouds/",
@@ -30,11 +30,13 @@
     "crates/engine-render-pipeline/src/wgsl/shadow.wgsl",
     "docs/rendering-clouds.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#157"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "cloud curvature, shadows and sun transmittance"
 }
