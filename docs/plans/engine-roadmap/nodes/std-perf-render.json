@@ -43,6 +43,6 @@
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in progress",
   "title": "render benchmarks and measured render changes"
 }

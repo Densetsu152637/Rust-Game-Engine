@@ -1,0 +1,36 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "train-v0.4.0-fixes",
+      "text": "workspace clippy with -D warnings (default and all features), the typed-result check and the workspace tests pass on Windows on the combined train"
+    },
+    {
+      "done": true,
+      "origin": "train-v0.4.0-fixes",
+      "text": "no test is weakened or deleted and no limit is loosened"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "train-v0.4.0-fixes",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Step 1:** #103 makes the extracted core compile (one import). Step 2, the full local pass, follows when the train is complete.\n**Step 1b:** #116; the train compiled at #109 with no fix needed.\n**Outcome:** #124 merges main, fixes two clippy findings and completes the error and panic sections of the project crates. No test or limit changed. Tests that start Cargo builds need `CARGO_BUILD_JOBS` set and sccache off on the RTX host; two earlier runs failed only in those inner builds.",
+  "paths": [
+    "crates/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#103",
+    "Densetsu152637/Rust-Game-Engine#116",
+    "Densetsu152637/Rust-Game-Engine#124"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "done",
+  "title": "make the v0.4.0 train build and pass locally"
+}

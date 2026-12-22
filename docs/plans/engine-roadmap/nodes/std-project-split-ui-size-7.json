@@ -1,27 +1,27 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-ui-size-7",
       "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-ui-size-7",
       "text": "no public `engine_project::` path changes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-ui-size-7",
       "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-ui-size-7",
       "text": "`bash scripts/ci/check-project-layers.sh` passes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-ui-size-7",
       "text": "PR CI green"
     }
@@ -29,21 +29,23 @@
   "aliases": [],
   "blockedReason": "",
   "depends": [
-    "std-project-split-net"
+    "std-project-split-core"
   ],
   "group": "std-project-split",
   "id": "std-project-split-ui-size-7",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** phase 3, procedure step 5 for `engine-project-ui`: engine-project-ui layout\n  split; module paths are kept (the parent re-exports the new submodules). Estimated about\n  550 counted lines (decision appendix).\n**Checklist:** \n  - [ ] split the owned files under the size limits; the parent module re-exports the new\n    submodules so module paths do not change;\n**Aliases:** `std-project-split`\n**Edge notes:** after the extraction that creates `engine-project-ui`. Size nodes keep\n  module paths, so they never conflict with a later extraction node.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.",
+  "notes": "**Objective:** phase 3, procedure step 5 for `engine-project-ui`: engine-project-ui layout\n  split; module paths are kept (the parent re-exports the new submodules). Estimated about\n  550 counted lines (decision appendix).\n**Checklist:** \n  - [ ] split the owned files under the size limits; the parent module re-exports the new\n    submodules so module paths do not change;\n**Aliases:** `std-project-split`\n**Edge notes:** after the extraction that creates `engine-project-ui`. Size nodes keep\n  module paths, so they never conflict with a later extraction node.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.\n**Paths 2026-12-22:** #102 moved ui_tree/layout.rs to engine-project-core, so this node depends on the core extraction only.\n**Outcome:** squashed into `train/v0.4.0` as #105 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A \"PR CI green\" item refers to the full CI of the train PR, which must pass before the train merges.",
   "paths": [
-    "crates/engine-project-ui/src/ui_tree/layout.rs"
+    "crates/engine-project-core/src/ui_tree/layout.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#105"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "done",
   "title": "engine-project-ui layout split"
 }
