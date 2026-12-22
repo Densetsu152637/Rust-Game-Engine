@@ -70,7 +70,8 @@ pub(super) fn begin_record(
             );
         }
         #[allow(clippy::expect_used)] // Invariant: the output is set.
-        io.output.as_mut().expect("output").view = base.view.clone();
+        let output = io.output.as_mut().expect("output");
+        output.view = base.view.clone();
     }
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
         label: Some("engine scene stages"),

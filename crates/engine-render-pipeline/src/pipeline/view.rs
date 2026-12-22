@@ -422,14 +422,8 @@ fn run_scene_stages(
 fn apply_upscale_decision(record: &mut FrameRecord, decision: HostUpscale) {
     let io = &mut record.io;
     #[allow(clippy::expect_used)] // Invariant: the targets stay in the record until retained.
-    io.current_hdr = Some(
-        io.targets
-            .as_ref()
-            .expect("targets")
-            .scene_color(io.scene_index)
-            .view
-            .clone(),
-    );
+    let targets = io.targets.as_ref().expect("targets");
+    io.current_hdr = Some(targets.scene_color(io.scene_index).view.clone());
     if let HostUpscale::Upscaled(upscaled) = decision {
         io.current_hdr = Some(upscaled);
         io.source = HdrSource::Host;

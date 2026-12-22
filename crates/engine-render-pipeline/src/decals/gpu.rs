@@ -95,12 +95,13 @@ struct DecalInputs<'a> {
     normals: &'a wgpu::TextureView,
 }
 
-/// Bindings of one decal, with its uniform slot at `uniform` (buffer, offset).
+/// Bindings of one decal, with its uniform slot at `offset` of `buffer`.
 fn decal_bind_group(
     device: &wgpu::Device,
     gpu: &Gpu,
     inputs: &DecalInputs<'_>,
-    (buffer, offset): (&wgpu::Buffer, u64),
+    buffer: &wgpu::Buffer,
+    offset: u64,
     texture_view: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -298,7 +299,7 @@ impl PipelineFeature for DecalFeature {
                 depth: &depth,
                 normals: &normals,
             };
-            let bind = decal_bind_group(&device, gpu, &inputs, (buffer, offset), texture_view);
+            let bind = decal_bind_group(&device, gpu, &inputs, buffer, offset, texture_view);
             let rect = item.rect;
             {
                 let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
