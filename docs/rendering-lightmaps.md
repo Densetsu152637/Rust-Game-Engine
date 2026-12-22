@@ -139,7 +139,9 @@ project or the bake has a problem, 2 for wrong arguments and 3 for an internal e
 
 A bake writes:
 
-- the maps and a record, `bake.json`, in `assets/lightmaps/<scene>/`;
+- the maps and a record, `bake.json`, in `assets/lightmaps/<scene>/`. A map of 1024 x 1024 texels takes 4 MiB
+  ([RGB9E5](rendering-indirect.md#lightmap-formats)), in the file, in memory and on the graphics card, so 31 of them
+  fit in the 128 MiB of a project. Earlier versions wrote RGB32F maps of 12 MiB, of which ten fit. Those still work, and a new bake replaces them; if the state is `fresh`, use `--force`;
 - the `lightmaps` list of the `indirect` asset that the cameras name. If none names one, the bake
   creates an asset and adds it to `project.json`;
 - the scene: a `MeshLightmap` on every receiver, and the asset on every `Camera3D` without one.

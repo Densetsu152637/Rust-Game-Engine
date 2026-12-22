@@ -1,6 +1,7 @@
 # Decision: lightmap baker
 
-Status: implemented (node `render-lightmap-baker`), 2026-12-23. The baker, its command line and its MCP
+Status: implemented (node `render-lightmap-baker`), 2026-12-23. The maps are RGB9E5 since node
+`lightmap-compact-storage` ([Map format](#map-format)); the context below describes the state before it. The baker, its command line and its MCP
 tools exist; the guide is [Baking lightmaps](../rendering-lightmaps.md). Source references are to
 `train/v0.7.0` at `a874d6d6d`. No code was written or run for this record: figures marked
 *estimate* or *target* are not measurements.
@@ -273,7 +274,7 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
   same transaction: the target is the one asset that they name, or a new asset if none names one, and
   every camera without an asset is pointed at it. If any camera names a different asset, the bake is
   refused and names the camera (`lightmap.camera.conflict`). A camera that gains an asset also gains its environment; the report lists these cameras.
-- **Files** in `assets/lightmaps/<scene key>/`: payloads `lm-<16 hex>-<n>.rgb32f`, the record `bake.json` and, during
+- **Files** in `assets/lightmaps/<scene key>/`: payloads `lm-<16 hex>-<n>.rgb9e5` (`.rgb32f` from earlier bakes), the record `bake.json` and, during
   a publish, `bake.pending.json`. The scene key is a sanitised scene ID plus 8 hex digits of the hash of its path. The hex digits
   in a payload name come from the BLAKE3 hash of **its own bytes**, so a different result never reuses a name. The runtime never reads the
   records. A `bake` field in the descriptor was rejected: `deny_unknown_fields` (`indirect.rs:107`) would make it a format change.
@@ -344,7 +345,7 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
   the camera references, the manifest entry and the descriptor file, because an empty descriptor does not load (`indirect.rs:232-236`). It works on the
   JSON files without `Project::load`, so it also works with missing payloads.
 - **The records are untrusted.**
-  - Payload deletion accepts only a name matching `lm-[0-9a-f]{16}-[0-7].rgb32f`, directly in this scene's directory, a regular file and
+  - Payload deletion accepts only a name matching `lm-[0-9a-f]{16}-[0-7].(rgb32f|rgb9e5)`, directly in this scene's directory, a regular file and
     not a link, whose content has the recorded hash. A damaged file of that name stays, with a warning, unless a new payload replaces it.
     A payload that the former `lightmaps` name too, in any spelling of its path, is never deleted.
   - Before the first write, a bake and a clear check every other asset of the manifest, also a created asset that got another ID.
@@ -360,6 +361,29 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
   - Restored bindings must be valid `MeshLightmap` values on existing entities, and restored camera references must name `indirect` assets.
   - Descriptor, manifest and scene paths come from the project, never from a record. `confined_file` needs an existing file
     (`schema/files.rs:26-28`), so new files are built from a fixed name under a canonicalised, link-checked directory inside the root.
+
+#### Map format
+
+| Option | Bytes per texel in the file and in memory / on the GPU | Assessment |
+| --- | --- | --- |
+| RGB32F | 12 / 8 (`Rgba16Float`) | The first format. It stays the default of a descriptor, so existing projects load and count as before |
+| **RGB9E5 (chosen for new bakes)** | 4 / 4 (`Rgb9e5Ufloat`) | Filterable on every device, needs no other binding layout, sampler or shader. Cannot be a render target or storage texture, which no lightmap is |
+| BC6H | 1 / 1 | Needs an encoder and an optional device feature |
+
+- **Descriptor.** Each entry of `lightmaps` takes an optional `format`, `rgb32f` (default) or `rgb9e5`. One asset can hold both.
+  Any other value is an error that names the two. Environments and probes keep RGB32F.
+- **One codec**, `encode_rgb9e5` and `decode_rgb9e5` in `engine-project-core/src/indirect/rgb9e5.rs`. It follows
+  `EXT_texture_shared_exponent`: round to nearest, and raise the exponent when the largest mantissa rounds up to 512. The error
+  of a channel is at most 1/256 of the texel's largest one, or 2^-25 for texels darker than 2^-17. Values that are not finite, negative or over
+  65504 are refused as before. The format ends at 65408, so 65408..=65504 is stored as 65408, inside the same bound.
+- **Validation.** The length must be exact. Every word is a finite value of at most 65408, so no content is invalid.
+- **Input hash.** The format is not in it: it changes how a result is stored, not what is computed. So an RGB32F bake of an earlier version stays
+  `fresh` when nothing else changed, and `--force` stores it again in RGB9E5. The next bake writes RGB9E5 in any case. The hash still
+  has the version of the engine in it, so a release with another version makes bakes `stale`, as before this change.
+- **Record.** `bake.json` keeps version 1 and its fields. The extension of a payload name states the format, and the whole name must follow
+  from the recorded hash, the index and one of the two extensions. The length of the file is checked in that format, so a file that was only renamed is damaged, and is not deleted.
+  A descriptor entry whose format differs from the record makes the state `incomplete`.
+- **Older engines** refuse a descriptor with `format`, and a record with an `.rgb9e5` name. They never misread a map.
 
 ### 6. Denoising and seams
 
@@ -391,7 +415,7 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
 - **Cancel:** an atomic flag, as in the compiler (`compiler/cargo.rs:43`), polled per tile of 256 texels. Nothing is written before the bake ends, so cancel or Ctrl-C while baking leaves the project unchanged.
 - **Limits, checked before allocating:** 4096 receivers, 4 M static triangles, 1024 static lights, 1 GiB decoded textures, 16384 samples,
   16 bounces, 256 threads, 4 MiB for a record and 32 MiB for a pending one. The texel budget is 128 MiB, less the 32 KiB LUT reserve
-  (`indirect.rs:183`), less all other indirect data of the project, **not counting the maps being replaced**, divided by 12. Degenerate triangles are dropped and counted.
+  (`indirect.rs:183`), less all other indirect data of the project, **not counting the maps being replaced**, divided by the 4 bytes of an RGB9E5 texel. Maps that stay count 12 or 4 bytes per texel, by their format. Degenerate triangles are dropped and counted.
 - **Deep BVH.** The shared builder rejects trees deeper than 48 (`bvh.rs:32`). For a legal mesh that hits it, `engine-lightmap` builds a median-split
   tree instead (depth at most 22 for 4 M triangles). The shared builder stays unchanged for GPU parity.
 - **Optimised in dev builds.** The dev profile has no optimisation (`Cargo.toml:40-44`). `[profile.dev.package]` sets `opt-level = 3` for `engine-lightmap` and
@@ -856,7 +880,7 @@ pub struct BakeRecord {
 }
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PayloadRecord { pub file: String, pub size: [u32; 2], pub hash: String }
+pub struct PayloadRecord { pub file: String, pub size: [u32; 2], pub hash: String } // `file` ends in the format
 /// What `clear` restores. An absent value means the field was absent.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -951,12 +975,12 @@ mode: `Baked` gives `Replace`, `Realtime` gives `Add`.
 - `engine-lightmap` and `engine-bvh` are optimised in dev builds, so debugging them is harder and their first build slower.
 - Dynamic objects get no baked light: probe capture is separate work.
 - AO still darkens the baked diffuse, and screen or ray-traced GI still replaces it. The bake warns if a camera enables the latter.
-- Baked files are large binaries (12 MiB per 1024 map). Each game decides whether to commit them.
+- Baked files are large binaries (4 MiB per 1024 map, 12 MiB in RGB32F). Each game decides whether to commit them.
 
 ## Risks
 
 - **The project-wide 128 MiB limit** will be the first practical limit for multi-scene games.
-  `lightmap-compact-storage` (RGB9E5, 4 bytes per texel) triples capacity; per-scene loading would be a separate design.
+  RGB9E5 maps triple the capacity, to 31 maps of 1024 x 1024 for the whole project; per-scene loading would be a separate design.
 - **Fireflies** from small unlit emitters, which are found only by chance. The noise estimate exposes them; emitter sampling is the later fix.
 - **Moved acoustics code** could break CPU/GPU parity. The node is a pure move, checked by byte-level tests and one local GPU parity run.
 - **Light leaks** through thin walls: normal offset and the solid test only. Lights without shadows leak by design and are listed.

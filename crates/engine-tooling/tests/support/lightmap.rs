@@ -5,6 +5,7 @@ use engine_lightmap::{
     BakeInput, BakeInstance, BakeMaterial, BakeOutput, BakeSettings, BakeStats, LightmapImage,
     Region, Sky,
 };
+use engine_project::indirect::encode_rgb9e5;
 use engine_tooling::lightmap::{
     BakeState, BakeTarget, CollectedScene, FaultKind, PublishOptions, PublishReport, PublishStep,
     Result, SourceFile, ToolWarning, clear, lock, preflight, publish, state,
@@ -259,6 +260,32 @@ impl TestProject {
         publish(&lock, &collected, &output(shade), options)
     }
 
+    /// Bakes like [`Self::bake`] and turns the result into what a version before RGB9E5 left: maps
+    /// in RGB32F, named after their content, and no format in the descriptor.
+    pub fn bake_rgb32f(&self, shade: f32, options: PublishOptions) {
+        let baked = self.bake(shade, options).unwrap().record;
+        let mut entries = Vec::new();
+        let mut payloads = Vec::new();
+        for (index, map) in baked.payloads.iter().enumerate() {
+            fs::remove_file(self.root.join(Self::baked(&map.file))).unwrap();
+            let bytes = map_shade(shade, index).to_le_bytes().repeat(4 * 2 * 3);
+            let hash = hash(&bytes);
+            let file = format!("lm-{}-{index}.rgb32f", &hash[..16]);
+            self.write(&Self::baked(&file), &bytes);
+            entries.push(json!({"size": map.size, "path": Self::baked(&file)}));
+            payloads.push(json!({"file": file, "size": map.size, "hash": hash}));
+        }
+        self.edit(&Self::baked("bake.json"), |record| {
+            record["payloads"] = json!(payloads);
+        });
+        let manifest = self.read("project.json");
+        let mut assets = manifest["assets"].as_array().unwrap().iter();
+        let asset = assets.find(|asset| asset["id"] == baked.asset).unwrap();
+        self.edit(asset["path"].as_str().unwrap(), |descriptor| {
+            descriptor["lightmaps"] = json!(entries);
+        });
+    }
+
     pub fn clear(&self, options: PublishOptions) -> Result<Vec<ToolWarning>> {
         let lock = lock(&self.root).unwrap();
         clear(&lock, &self.manifest(), None, options)
@@ -343,7 +370,8 @@ fn map_shade(shade: f32, index: usize) -> f32 {
 
 /// The bytes of a 4 x 2 map of one brightness.
 fn texels(shade: f32) -> Vec<u8> {
-    shade.to_le_bytes().repeat(4 * 2 * 3)
+    let word = encode_rgb9e5([shade; 3]).unwrap();
+    word.to_le_bytes().repeat(4 * 2)
 }
 
 /// Two maps of 4 x 2 texels: the floor in the right half of the first, the wall in the second.

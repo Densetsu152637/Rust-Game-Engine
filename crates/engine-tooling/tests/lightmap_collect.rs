@@ -1063,14 +1063,21 @@ fn the_sky_is_the_environment_that_the_primary_camera_will_get() {
 
 #[test]
 fn the_texel_budget_leaves_out_the_maps_that_are_replaced() {
-    // 128 MiB less 32 KiB, over 12 bytes per texel.
-    assert_eq!(fixture().collect().texel_budget, 11_182_080);
+    // 128 MiB less 32 KiB, over the 4 bytes per texel of the RGB9E5 maps that a bake writes.
+    assert_eq!(fixture().collect().texel_budget, 33_546_240);
     let mut fixture = fixture();
     publish(&mut fixture, "maps", false);
-    assert_eq!(fixture.collect().texel_budget, 11_182_080);
-    let other = json!({"version": 1, "lightmaps": [{"size": [2048, 1024], "path": "gone"}]});
-    fixture.asset("other", "indirect", other.to_string().as_bytes());
-    assert_eq!(fixture.collect().texel_budget, 11_182_080 - 2_097_152);
+    assert_eq!(fixture.collect().texel_budget, 33_546_240);
+    // Maps that stay count in their own format: 12 bytes per texel without one.
+    let mut other = |id: &str, map: Value| {
+        let descriptor = json!({"version": 1, "lightmaps": [map]});
+        fixture.asset(id, "indirect", descriptor.to_string().as_bytes());
+        fixture.collect().texel_budget
+    };
+    let float = other("float", json!({"size": [2048, 1024], "path": "gone"}));
+    assert_eq!(float, 33_546_240 - 3 * 2_097_152);
+    let packed = json!({"size": [2048, 1024], "path": "gone", "format": "rgb9e5"});
+    assert_eq!(other("packed", packed), float - 2_097_152);
 }
 
 #[test]

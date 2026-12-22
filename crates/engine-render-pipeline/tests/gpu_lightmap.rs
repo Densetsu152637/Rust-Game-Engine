@@ -27,6 +27,8 @@ struct Harness {
     quad: Arc<GpuMesh>,
     /// The same quad without a second UV set.
     plain: Arc<GpuMesh>,
+    /// The lightmaps of [`Self::scene`].
+    lightmaps: Vec<RadianceImage>,
 }
 
 fn quad_vertices(half: f32) -> [EngineVertex; 4] {
@@ -72,6 +74,7 @@ impl Harness {
             gpu,
             quad,
             plain,
+            lightmaps: lightmaps(),
         })
     }
 
@@ -125,7 +128,7 @@ impl Harness {
         let resources = Arc::new(GpuIndirectResources::prepare(
             &self.gpu,
             environments,
-            &lightmaps(),
+            &self.lightmaps,
             &lut,
         )?);
         Ok(Arc::new(IndirectScene::new(resources, global, vec![])?))
@@ -187,6 +190,24 @@ fn lightmaps() -> Vec<RadianceImage> {
     ]
 }
 
+/// The images of [`lightmaps`] as RGB9E5 words, worked out by hand. The colours have exact words, so
+/// the tolerances are those of the float maps.
+fn packed_lightmaps() -> Vec<RadianceImage> {
+    let quadrants = [0x8880_8100, 0x8903_0020, 0x8600_8080, 0x8082_0140];
+    let atlas = (0..16)
+        .map(|i| {
+            let (x, y) = (i % 4, i / 4);
+            quadrants[(y / 2) * 2 + x / 2]
+        })
+        .collect();
+    let orientation = vec![0x9000_0100, 0x9002_0000, 0x9400_0000, 0x8802_0100];
+    vec![
+        RadianceImage::from_rgb9e5([4, 4], atlas).unwrap(),
+        RadianceImage::from_rgb9e5([2, 2], orientation).unwrap(),
+        RadianceImage::from_rgb9e5([1, 1], vec![0x8101_0100]).unwrap(),
+    ]
+}
+
 fn binding(index: usize, scale: [f32; 2], offset: [f32; 2], mode: LightmapMode) -> LightmapBinding {
     LightmapBinding::new(index, scale, offset, mode).unwrap()
 }
@@ -237,7 +258,66 @@ fn constant_environment(diffuse: [f32; 3]) -> EnvironmentData {
 #[test]
 #[ignore = "requires a real GPU; lightmapped lit pixels read back from the scene HDR target"]
 fn instances_sharing_one_mesh_sample_different_atlas_regions_and_texel_orientation() -> Result<()> {
+    check_regions_and_orientation(&mut Harness::new()?)
+}
+
+#[test]
+#[ignore = "requires a real GPU; RGB9E5 lightmaps show the same pixels as the float ones"]
+fn rgb9e5_lightmaps_sample_the_same_regions_and_orientation() -> Result<()> {
     let mut h = Harness::new()?;
+    h.lightmaps = packed_lightmaps();
+    check_regions_and_orientation(&mut h)?;
+    // One set with both formats, drawn in one frame.
+    h.lightmaps[0] = lightmaps().swap_remove(0);
+    check_regions_and_orientation(&mut h)?;
+    h.lightmaps = lightmaps();
+    h.lightmaps[0] = packed_lightmaps().swap_remove(0);
+    check_regions_and_orientation(&mut h)
+}
+
+#[test]
+#[ignore = "requires a real GPU; both formats are filtered in linear light"]
+fn rgb9e5_lightmaps_are_filtered_like_float_ones() -> Result<()> {
+    let mut h = Harness::new()?;
+    // Red 4 beside green 4, and 1, 0.5, 0.25 beside black: halfway between two texels.
+    let words = vec![0x9000_0100, 0x9002_0000];
+    let pixels = vec![[4.0, 0.0, 0.0], [0.0, 4.0, 0.0]];
+    h.lightmaps = vec![
+        RadianceImage::from_rgb9e5([2, 1], words)?,
+        RadianceImage::new([2, 1], pixels)?,
+        RadianceImage::from_rgb9e5([2, 1], vec![0x8101_0100, 0])?,
+    ];
+    h.pipeline
+        .set_indirect(ViewId::MAIN, Some(h.scene(&[], None)?))?;
+    // A region of almost no width in the middle of the map has one colour everywhere.
+    let middle = |index| binding(index, [0.001, 1.0], [0.4995, 0.0], LightmapMode::Replace);
+    let meshes = [
+        h.mesh("packed", -1.2, Some(middle(0))),
+        h.mesh("float", 0.0, Some(middle(1))),
+        h.mesh("dark", 1.2, Some(middle(2))),
+    ];
+    let image = h.draw(&meshes, Vec3::ZERO)?;
+    let mixed = scaled([2.0, 2.0, 0.0], WEIGHT);
+    for (x, expected, what) in [
+        (-1.2, mixed, "RGB9E5"),
+        (0.0, mixed, "float"),
+        (1.2, scaled(UNIFORM, 0.5 * WEIGHT), "RGB9E5 beside black"),
+    ] {
+        // The region is 0.002 texels wide, so its rim is off by up to 0.004 of the value 4, and
+        // samplers place the weights in steps of at least 1/256.
+        let actual = at(&image, x, 0.0);
+        for c in 0..3 {
+            let tolerance = 0.004 + 4.0 * (0.002 + 1.0 / 256.0);
+            assert!(
+                (actual[c] - expected[c]).abs() <= tolerance,
+                "{what}: {actual:?} vs {expected:?}"
+            );
+        }
+    }
+    Ok(h.gpu.check_errors()?)
+}
+
+fn check_regions_and_orientation(h: &mut Harness) -> Result<()> {
     h.pipeline
         .set_indirect(ViewId::MAIN, Some(h.scene(&[], None)?))?;
     let replace = LightmapMode::Replace;
