@@ -8,9 +8,9 @@ publishes the result.
 Games do not compile it. They link `engine-tooling` for their entry point, but the baker is
 behind that crate's default feature `lightmap`, which the generated game manifest turns off.
 
-**Status: not a working baker yet.** The input, settings, output and error types are final, and
-`BakeSettings`, `plan` and `Region::binding` work. `bake` returns `LightmapError::Unsupported`
-until the roadmap node `lightmap-trace` lands.
+**Status: `plan` and `bake` work.** The denoiser and the seam fit do not exist yet: a bake with
+`BakeSettings::denoise` or `BakeSettings::seams` on returns `LightmapError::Unsupported` before it
+traces anything.
 
 - `plan(input, settings, texel_budget)` checks the second UV sets and packs one region per
   receiver into at most 8 maps. It rejects UVs that are not finite or outside 0..=1, charts
@@ -22,8 +22,38 @@ until the roadmap node `lightmap-trace` lands.
   that a mesh of long slivers can take.
 - `bake(input, settings, plan, control)` returns the maps as irradiance / pi with the camera
   exposure applied, the unit of the engine's `indirect` asset. The same input gives the same
-  bytes for any thread count.
+  bytes for any thread count. The cancel flag is read before every path.
 - `Region::binding(map_size)` gives the scale and offset of a `MeshLightmap` component.
+
+## What a bake computes
+
+The maps hold the light of the sky and of unlit meshes, and the light of static lights after 1 to
+`bounces` diffuse reflections. The renderer adds the direct light of the lights and all specular
+light, so nothing counts twice. The module documentation of `src/bake.rs` derives the estimator, with
+its units and densities, and names the shader lines that it agrees with.
+
+- Surfaces reflect with `base colour * (1 - metallic)`, from textures, vertex colours and tint. Both
+  faces reflect. Bounces use the normal of the face, and the texel its interpolated normal.
+- A light without shadows shines through walls, as it does in the renderer. A mesh with
+  `cast_shadows: false` blocks no light source, but it blocks the rays between surfaces and to the sky.
+- Texels inside a closed mesh that is wound outwards, like the floor under a crate, take the light
+  of their neighbours. A closed mesh that receives light on its back (`BakeSide::Back`) is a room
+  and does not count.
+- Warnings name regions that stay black, that lie in a solid, or of which over a quarter was filled.
+- Unlit meshes and bright spots of the sky are found by chance. Small, bright ones need many samples;
+  `BakeStats::noise` shows it.
+
+A bake accepts at most 4,000,000 triangles over all instances, 1024 lights, 1 GiB of textures and 256
+threads. It holds about 110 bytes per texel of the plan while it runs.
+
+The speed of a release build has not been measured yet. To get it, divide `BakeStats::rays` by the
+time that `bake` takes.
+
+## Tests
+
+`tests/analytic.rs` compares bakes with closed-form solutions, and `tests/reference.rs` with a separate
+brute-force integrator. `tests/winding.rs`, `tests/orientation.rs` and `tests/determinism.rs` cover the
+baked side and solids, the way the renderer reads the maps, and repeatability, cancelling and bad input.
 
 The design, limits and validation targets are in the
 [lightmap baker decision](../../docs/decisions/lightmap-baker.md).
