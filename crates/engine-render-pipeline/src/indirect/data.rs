@@ -13,15 +13,36 @@ pub const MAX_PROBES: usize = 16;
 pub const MAX_ENVIRONMENTS: usize = MAX_PROBES + 1;
 /// Most lightmaps per set.
 pub const MAX_LIGHTMAPS: usize = 8;
-/// Separate ceilings for decoded RGB32 data and resident RGBA16 textures.
+/// Separate ceilings for decoded data (RGB32, or RGB9E5 lightmaps) and resident textures
+/// (RGBA16, or RGB9E5 lightmaps).
 pub const MAX_RADIANCE_BYTES: u64 = 128 * 1024 * 1024;
 
 /// Linear, unexposed RGB radiance, top row first. Alpha is not represented.
 /// Values must survive conversion to finite half floats; there is no clamping.
+/// A lightmap can hold RGB9E5 words instead, which are uploaded as they are.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RadianceImage {
     size: [u32; 2],
-    pixels: Vec<[f32; 3]>,
+    texels: Texels,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Texels {
+    Rgb32(Vec<[f32; 3]>),
+    Rgb9e5(Vec<u32>),
+}
+
+/// Checks the dimensions of an image with `texels` texels.
+fn check_size(size: [u32; 2], texels: usize) -> Result<()> {
+    ensure!(
+        size.iter().all(|&n| n > 0 && n <= MAX_RADIANCE_EDGE),
+        "indirect image dimensions must be 1..={MAX_RADIANCE_EDGE}"
+    );
+    ensure!(
+        texels as u64 == u64::from(size[0]) * u64::from(size[1]),
+        "indirect image texel count does not match its dimensions"
+    );
+    Ok(())
 }
 
 impl RadianceImage {
@@ -32,15 +53,7 @@ impl RadianceImage {
     /// Returns [`Error::Invalid`](crate::Error::Invalid) for a zero or oversized
     /// dimension, a wrong texel count or a value outside `0..=MAX_HALF`.
     pub fn new(size: [u32; 2], pixels: Vec<[f32; 3]>) -> Result<Self> {
-        ensure!(
-            size.iter().all(|&n| n > 0 && n <= MAX_RADIANCE_EDGE),
-            "indirect image dimensions must be 1..={MAX_RADIANCE_EDGE}"
-        );
-        let count = u64::from(size[0]) * u64::from(size[1]);
-        ensure!(
-            pixels.len() as u64 == count,
-            "indirect image texel count does not match its dimensions"
-        );
+        check_size(size, pixels.len())?;
         ensure!(
             pixels
                 .iter()
@@ -48,24 +61,59 @@ impl RadianceImage {
                 .all(|v| v.is_finite() && (0.0..=MAX_HALF).contains(v)),
             "indirect radiance must be finite, nonnegative and <= {MAX_HALF}"
         );
-        Ok(Self { size, pixels })
+        Ok(Self {
+            size,
+            texels: Texels::Rgb32(pixels),
+        })
+    }
+
+    /// A lightmap of row-major RGB9E5 `words`, in the layout of
+    /// [`wgpu::TextureFormat::Rgb9e5Ufloat`]: red in the lowest 9 bits, then green and
+    /// blue, and the shared exponent in the highest 5. Every word is a valid radiance.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for a zero or oversized
+    /// dimension or a wrong texel count.
+    pub fn from_rgb9e5(size: [u32; 2], words: Vec<u32>) -> Result<Self> {
+        check_size(size, words.len())?;
+        Ok(Self {
+            size,
+            texels: Texels::Rgb9e5(words),
+        })
     }
 
     /// Width and height in texels.
     pub fn size(&self) -> [u32; 2] {
         self.size
     }
-    /// Row-major RGB texels.
+    /// Row-major RGB texels; empty for an image of [`Self::rgb9e5`] words.
     pub fn pixels(&self) -> &[[f32; 3]] {
-        &self.pixels
+        match &self.texels {
+            Texels::Rgb32(pixels) => pixels,
+            Texels::Rgb9e5(_) => &[],
+        }
     }
-    /// Bytes of the decoded RGB32 data.
+    /// Row-major RGB9E5 words, or `None` for an image of [`Self::pixels`].
+    pub fn rgb9e5(&self) -> Option<&[u32]> {
+        match &self.texels {
+            Texels::Rgb32(_) => None,
+            Texels::Rgb9e5(words) => Some(words),
+        }
+    }
+    /// Bytes of the texels in memory: 12 for RGB32, 4 for RGB9E5.
     pub fn decoded_bytes(&self) -> u64 {
-        self.pixels.len() as u64 * 12
+        match &self.texels {
+            Texels::Rgb32(pixels) => pixels.len() as u64 * 12,
+            Texels::Rgb9e5(words) => words.len() as u64 * 4,
+        }
     }
-    /// Bytes of the RGBA16 texture.
+    /// Bytes of the texture: 8 per texel for RGBA16, 4 for RGB9E5.
     pub fn texture_bytes(&self) -> u64 {
-        self.pixels.len() as u64 * 8
+        match &self.texels {
+            Texels::Rgb32(pixels) => pixels.len() as u64 * 8,
+            Texels::Rgb9e5(words) => words.len() as u64 * 4,
+        }
     }
 
     /// Explicit scale for callers that need exposed input data. GPU upload never
@@ -74,15 +122,18 @@ impl RadianceImage {
     /// # Errors
     ///
     /// Returns [`Error::Invalid`](crate::Error::Invalid) if `scale` is negative or not
-    /// finite, or a scaled value leaves the valid range.
+    /// finite, a scaled value leaves the valid range, or the image holds RGB9E5 words.
     pub fn scaled(&self, scale: f32) -> Result<Self> {
         ensure!(
             scale.is_finite() && scale >= 0.0,
             "radiance scale must be finite and nonnegative"
         );
+        let Texels::Rgb32(pixels) = &self.texels else {
+            return Err(Error::Invalid("an RGB9E5 image cannot be scaled".into()));
+        };
         Self::new(
             self.size,
-            self.pixels.iter().map(|p| p.map(|v| v * scale)).collect(),
+            pixels.iter().map(|p| p.map(|v| v * scale)).collect(),
         )
     }
 }
@@ -164,7 +215,7 @@ impl EnvironmentData {
     /// # Errors
     ///
     /// Returns [`Error::Invalid`](crate::Error::Invalid) for an empty or incomplete mip
-    /// chain, faces of the wrong size or data over the byte budget.
+    /// chain, faces of the wrong size or in RGB9E5, or data over the byte budget.
     pub fn new(diffuse: DiffusePolynomial, mips: Vec<[RadianceImage; 6]>) -> Result<Self> {
         let first = mips
             .first()
@@ -183,6 +234,10 @@ impl EnvironmentData {
             ensure!(
                 faces.iter().all(|face| face.size() == expected),
                 "environment mip {level} must contain six {expected:?} faces"
+            );
+            ensure!(
+                faces.iter().all(|face| face.rgb9e5().is_none()),
+                "environment faces cannot be RGB9E5"
             );
         }
         let data = Self { diffuse, mips };

@@ -264,6 +264,7 @@ pub(super) fn map_entries(site: &Site, payloads: &[PayloadRecord]) -> Vec<MapEnt
         .map(|payload| MapEntry {
             size: payload.size,
             path: site.relative(&payload.file),
+            format: files::payload_format(payload),
         })
         .collect()
 }
@@ -426,7 +427,8 @@ pub(super) fn check_record(site: &Site, record: &BakeRecord) -> std::result::Res
     for (index, payload) in record.payloads.iter().enumerate() {
         check(is_hash(&payload.hash), "a map has no BLAKE3 hash")?;
         check(
-            payload.file == files::payload_name(&payload.hash, index),
+            payload.file
+                == files::payload_name(&payload.hash, index, files::payload_format(payload)),
             "a map has a name that does not follow from its content",
         )?;
         check(valid_size(payload.size), "a map has an invalid size")?;

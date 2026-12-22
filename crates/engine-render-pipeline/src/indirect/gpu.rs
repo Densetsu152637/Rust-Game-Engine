@@ -6,12 +6,15 @@ use std::sync::atomic::{AtomicU64, Ordering};
 static NEXT_RESOURCE_ID: AtomicU64 = AtomicU64::new(1);
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+/// Of lightmaps that come as RGB9E5 words.
+const PACKED_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgb9e5Ufloat;
 const USAGE: wgpu::TextureUsages = wgpu::TextureUsages::TEXTURE_BINDING
     .union(wgpu::TextureUsages::COPY_DST)
     .union(wgpu::TextureUsages::COPY_SRC);
 
 /// Checks the resources this module actually creates, not a future material
-/// layout. Errors are explicit; callers may report a constant-ambient fallback.
+/// layout. [`GpuIndirectResources::prepare`] checks the format of RGB9E5 lightmaps
+/// only when it gets one. Errors are explicit; callers may report a constant-ambient fallback.
 /// No optional device feature is silently requested after device creation.
 ///
 /// # Errors
@@ -19,17 +22,22 @@ const USAGE: wgpu::TextureUsages = wgpu::TextureUsages::TEXTURE_BINDING
 /// Returns [`Error::Invalid`](crate::Error::Invalid) if the adapter or device lacks
 /// a required capability.
 pub fn check_capabilities(gpu: &GpuContext) -> Result<()> {
-    let features = gpu.adapter.get_texture_format_features(FORMAT);
+    check_format(gpu, FORMAT)?;
+    ensure!(
+        gpu.device.limits().max_texture_array_layers >= 6,
+        "indirect unavailable: device needs six cube texture layers"
+    );
+    Ok(())
+}
+
+fn check_format(gpu: &GpuContext, format: wgpu::TextureFormat) -> Result<()> {
+    let features = gpu.adapter.get_texture_format_features(format);
     ensure!(
         features.allowed_usages.contains(USAGE)
             && features
                 .flags
                 .contains(wgpu::TextureFormatFeatureFlags::FILTERABLE),
-        "indirect unavailable: adapter needs filterable Rgba16Float with sampled/copy usages"
-    );
-    ensure!(
-        gpu.device.limits().max_texture_array_layers >= 6,
-        "indirect unavailable: device needs six cube texture layers"
+        "indirect unavailable: adapter needs filterable {format:?} with sampled/copy usages"
     );
     Ok(())
 }
@@ -125,6 +133,9 @@ impl GpuIndirectResources {
                 "lightmap exceeds device texture dimension limit {max}"
             );
         }
+        if lightmaps.iter().any(|data| data.rgb9e5().is_some()) {
+            check_format(gpu, PACKED_FORMAT)?;
+        }
         ensure!(
             brdf.size() <= max,
             "BRDF LUT exceeds device texture dimension limit {max}"
@@ -141,7 +152,7 @@ impl GpuIndirectResources {
             .enumerate()
             .map(|(index, data)| upload_lightmap(gpu, index, data))
             .collect();
-        let texture = texture(gpu, "indirect BRDF LUT", [brdf.size(); 2], 1, 1);
+        let texture = texture(gpu, "indirect BRDF LUT", [brdf.size(); 2], 1, 1, FORMAT);
         write(
             gpu,
             &texture,
@@ -185,6 +196,7 @@ fn upload_environment(gpu: &GpuContext, index: usize, data: &EnvironmentData) ->
         [data.edge(); 2],
         6,
         data.mips().len() as u32,
+        FORMAT,
     );
     for (mip, faces) in data.mips().iter().enumerate() {
         for (face, image) in faces.iter().enumerate() {
@@ -210,23 +222,22 @@ fn upload_environment(gpu: &GpuContext, index: usize, data: &EnvironmentData) ->
     }
 }
 
-/// Upload one validated lightmap.
+/// Upload one validated lightmap. Both formats sample as filterable floats, so the bind group
+/// layout and the shader are the same.
 fn upload_lightmap(gpu: &GpuContext, index: usize, data: &RadianceImage) -> GpuRadianceImage {
-    let texture = texture(
-        gpu,
-        &format!("indirect lightmap {index}"),
-        data.size(),
-        1,
-        1,
-    );
-    write(
-        gpu,
-        &texture,
-        0,
-        0,
-        data.size(),
-        data.pixels().iter().map(|p| [p[0], p[1], p[2], 1.0]),
-    );
+    let label = format!("indirect lightmap {index}");
+    let size = data.size();
+    let texture = if let Some(words) = data.rgb9e5() {
+        let texture = texture(gpu, &label, size, 1, 1, PACKED_FORMAT);
+        let bytes: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+        write_bytes(gpu, &texture, 0, 0, size, &bytes);
+        texture
+    } else {
+        let texture = texture(gpu, &label, size, 1, 1, FORMAT);
+        let pixels = data.pixels().iter().map(|p| [p[0], p[1], p[2], 1.0]);
+        write(gpu, &texture, 0, 0, size, pixels);
+        texture
+    };
     let view = texture.create_view(&Default::default());
     GpuRadianceImage {
         id: NEXT_RESOURCE_ID.fetch_add(1, Ordering::Relaxed),
@@ -235,7 +246,14 @@ fn upload_lightmap(gpu: &GpuContext, index: usize, data: &RadianceImage) -> GpuR
     }
 }
 
-fn texture(gpu: &GpuContext, label: &str, size: [u32; 2], layers: u32, mips: u32) -> wgpu::Texture {
+fn texture(
+    gpu: &GpuContext,
+    label: &str,
+    size: [u32; 2],
+    layers: u32,
+    mips: u32,
+    format: wgpu::TextureFormat,
+) -> wgpu::Texture {
     gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d {
@@ -246,7 +264,7 @@ fn texture(gpu: &GpuContext, label: &str, size: [u32; 2], layers: u32, mips: u32
         mip_level_count: mips,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: FORMAT,
+        format,
         usage: USAGE,
         view_formats: &[],
     })
@@ -267,6 +285,18 @@ fn write(
                 .flat_map(|v| f32_to_f16_bits(v).to_le_bytes())
         })
         .collect();
+    write_bytes(gpu, texture, mip, layer, size, &bytes);
+}
+
+/// Writes one layer of a mip from tightly packed `bytes`.
+fn write_bytes(
+    gpu: &GpuContext,
+    texture: &wgpu::Texture,
+    mip: u32,
+    layer: u32,
+    size: [u32; 2],
+    bytes: &[u8],
+) {
     gpu.queue.write_texture(
         wgpu::TexelCopyTextureInfo {
             texture,
@@ -278,10 +308,10 @@ fn write(
             },
             aspect: wgpu::TextureAspect::All,
         },
-        &bytes,
+        bytes,
         wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(size[0] * 8),
+            bytes_per_row: Some(bytes.len() as u32 / size[1]),
             rows_per_image: Some(size[1]),
         },
         wgpu::Extent3d {

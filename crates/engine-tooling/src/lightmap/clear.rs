@@ -324,7 +324,7 @@ fn check_restorable(
             .ok()
             .and_then(|path| path.metadata().ok())
             .map(|found| found.len());
-        if length != Some(files::payload_length(map.size)) {
+        if length != Some(files::payload_length(map.size, map.format)) {
             return Err(error(format!(
                 "the former map {} of {asset} is missing or has another size",
                 map.path

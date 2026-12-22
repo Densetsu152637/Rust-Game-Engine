@@ -5,10 +5,11 @@
 //! every payload, so it fails on a project without its baked maps. This reader applies the same
 //! limits to the descriptors, takes the payload sizes from them, and opens only the faces that
 //! the bake uses.
+use crate::lightmap::publish::files::BAKED_FORMAT;
 use crate::lightmap::{Result, SourceFile};
 use engine_lightmap::LightmapError;
 use engine_project::indirect::{
-    EnvironmentLightingAsset, IndirectProbeAsset, MAX_INDIRECT_BYTES, MAX_LIGHTMAPS,
+    EnvironmentLightingAsset, IndirectProbeAsset, LightmapFormat, MAX_INDIRECT_BYTES, MAX_LIGHTMAPS,
 };
 use engine_project::schema::read_bounded;
 use engine_project::{Error, Project, confined_file};
@@ -41,7 +42,8 @@ const MAX_HALF: f32 = 65_504.0;
 const MAX_FILES: usize = 4096;
 /// Room that the native set keeps for its BRDF table.
 const LUT_BYTES: u64 = 64 * 64 * 8;
-const TEXEL_BYTES: u64 = 12;
+/// Bytes of an RGB32F texel of a cube face.
+const FACE_TEXEL_BYTES: u64 = 12;
 
 fn check(what: &'static str, value: u64, max: u64) -> Result<()> {
     if value > max {
@@ -139,6 +141,8 @@ struct Descriptor {
 struct Map {
     size: [u32; 2],
     path: PathBuf,
+    #[serde(default)]
+    format: LightmapFormat,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -249,9 +253,9 @@ impl IndirectSets {
         self.0.get(asset)
     }
 
-    /// Most texels that the new maps may have: the native 128 MiB less the BRDF table and all
-    /// other indirect data of the project. The maps of `target` do not count, because the bake
-    /// replaces them.
+    /// Most texels that the new maps may have in the format that a bake writes: the native 128 MiB
+    /// less the BRDF table and all other indirect data of the project. The maps of `target` do not
+    /// count, because the bake replaces them.
     ///
     /// # Errors
     /// Returns `asset.indirect.invalid` when the data that stays is over the budget by itself.
@@ -269,7 +273,7 @@ impl IndirectSets {
                 return Err(invalid(id, "indirect project payloads exceed 128 MiB").into());
             }
         }
-        Ok(MAX_INDIRECT_BYTES.saturating_sub(LUT_BYTES + total) / TEXEL_BYTES)
+        Ok(MAX_INDIRECT_BYTES.saturating_sub(LUT_BYTES + total) / BAKED_FORMAT.texel_bytes())
     }
 }
 
@@ -278,7 +282,7 @@ fn map_bytes(descriptor: &Descriptor) -> u64 {
     descriptor
         .lightmaps
         .iter()
-        .map(|map| u64::from(map.size[0]) * u64::from(map.size[1]) * TEXEL_BYTES)
+        .map(|map| u64::from(map.size[0]) * u64::from(map.size[1]) * map.format.texel_bytes())
         .sum()
 }
 fn environment_bytes(descriptor: &Descriptor) -> u64 {
@@ -286,7 +290,7 @@ fn environment_bytes(descriptor: &Descriptor) -> u64 {
         .environments
         .iter()
         .flat_map(|environment| (0..=environment.edge.ilog2()).map(|mip| environment.edge >> mip))
-        .map(|edge| 6 * u64::from(edge) * u64::from(edge) * TEXEL_BYTES)
+        .map(|edge| 6 * u64::from(edge) * u64::from(edge) * FACE_TEXEL_BYTES)
         .sum()
 }
 
@@ -412,7 +416,7 @@ fn check_relative(path: &Path) -> Result<()> {
 
 /// The little-endian RGB32F texels of one cube face.
 fn read_face(root: &Path, path: &Path, edge: u32) -> Result<Vec<[f32; 3]>> {
-    let expected = u64::from(edge) * u64::from(edge) * TEXEL_BYTES;
+    let expected = u64::from(edge) * u64::from(edge) * FACE_TEXEL_BYTES;
     let bytes = read_bounded(&confined_file(root, path)?, expected)?;
     let bad = |message: String| Error::new("asset.indirect.invalid", message).at(path, "");
     if bytes.len() as u64 != expected {
@@ -476,7 +480,8 @@ mod tests {
     fn the_budget_ignores_replaced_maps_and_keeps_the_table() {
         let maps = serde_json::json!({
             "version": 1,
-            "lightmaps": [{"size": [1024, 512], "path": "a"}, {"size": [2048, 1024], "path": "b"}],
+            "lightmaps": [{"size": [1024, 512], "path": "a"},
+                {"size": [2048, 1024], "path": "b", "format": "rgb9e5"}],
         });
         let sky = serde_json::json!({
             "version": 1,
@@ -488,17 +493,18 @@ mod tests {
             ("sky".to_owned(), set(sky)),
         ]));
         // 128 MiB = 134217728 bytes, less 32768 for the table and 6 (16 + 4 + 1) x 12 = 1512
-        // bytes for the cube: 134183448 / 12.
-        assert_eq!(sets.texel_budget(Some("maps")).unwrap(), 11_181_954);
-        // The maps take 524288 + 2097152 texels.
+        // bytes for the cube: 134183448 / 4, because a bake writes RGB9E5.
+        assert_eq!(sets.texel_budget(Some("maps")).unwrap(), 33_545_862);
+        // The RGB32F map takes the bytes of three new texels for each of its 524288 texels, the
+        // RGB9E5 one those of one for each of its 2097152.
         for target in [None, Some("sky")] {
             assert_eq!(
                 sets.texel_budget(target).unwrap(),
-                11_181_954 - 524_288 - 2_097_152
+                33_545_862 - 3 * 524_288 - 2_097_152
             );
         }
         let empty = IndirectSets(BTreeMap::new());
-        assert_eq!(empty.texel_budget(None).unwrap(), 11_182_080);
+        assert_eq!(empty.texel_budget(None).unwrap(), 33_546_240);
     }
 
     #[test]
@@ -517,6 +523,24 @@ mod tests {
             let error = sets.texel_budget(target).unwrap_err();
             assert_eq!(error.code(), "asset.indirect.invalid");
         }
+        // Eight RGB9E5 maps of 2048 x 2048 are 128 MiB, which leaves no room for the table.
+        let packed = |count: usize| {
+            let map = serde_json::json!({"size": [2048, 2048], "path": "a", "format": "rgb9e5"});
+            let set = set(serde_json::json!({"version": 1, "lightmaps": vec![map; count]}));
+            IndirectSets(BTreeMap::from([("a".to_owned(), set)]))
+        };
+        assert_eq!(packed(7).texel_budget(None).unwrap(), 2048 * 2048 - 8192);
+        assert!(packed(8).texel_budget(None).is_err());
+    }
+
+    #[test]
+    fn an_unknown_map_format_is_refused_by_name() {
+        let json = serde_json::json!({
+            "version": 1, "lightmaps": [{"size": [1, 1], "path": "a", "format": "rgb10a2"}],
+        });
+        let error = serde_json::from_value::<Descriptor>(json).err().unwrap();
+        assert!(error.to_string().contains("rgb10a2"), "{error}");
+        assert!(error.to_string().contains("rgb9e5"), "{error}");
     }
 
     #[test]

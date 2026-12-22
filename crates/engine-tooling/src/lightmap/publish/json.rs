@@ -1,5 +1,6 @@
 //! Reads and edits the JSON files of a project as text, so that a publish leaves every byte that
 //! it does not have to change as the author or the editor wrote it.
+use engine_project::indirect::LightmapFormat;
 use engine_project::rendering3d::MeshLightmap;
 use engine_project::{Asset, Error, Result};
 use serde::{Deserialize, Serialize};
@@ -446,6 +447,13 @@ fn asset_list(manifest: &Document) -> Result<Span> {
 pub(crate) struct MapEntry {
     pub(crate) size: [u32; 2],
     pub(crate) path: String,
+    /// Absent in the text when it is the default, as in the bakes of earlier versions.
+    #[serde(default, skip_serializing_if = "is_default_format")]
+    pub(crate) format: LightmapFormat,
+}
+
+fn is_default_format(format: &LightmapFormat) -> bool {
+    *format == LightmapFormat::default()
 }
 
 /// An `indirect` descriptor, as far as a bake reads it.
@@ -651,6 +659,7 @@ mod tests {
             r#"{"version":2}"#,
             r#"{"version":1,"lightmaps":{}}"#,
             r#"{"version":1,"lightmaps":[{"size":[1,1],"path":"x","more":1}]}"#,
+            r#"{"version":1,"lightmaps":[{"size":[1,1],"path":"x","format":"rgba8"}]}"#,
         ] {
             assert!(
                 Descriptor::parse(text.as_bytes().to_vec()).is_err(),
