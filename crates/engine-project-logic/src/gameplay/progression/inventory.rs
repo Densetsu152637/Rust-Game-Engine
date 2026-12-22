@@ -83,7 +83,9 @@ pub(super) fn inv_add(
 /// overweight inventory also emits `inventory.full`.
 ///
 /// # Errors
-/// [`ProgressionError`]: no inventory, or the pure operation's error.
+/// [`ProgressionError::Unavailable`] without a project runtime,
+/// [`ProgressionError::NoInventory`], or [`ProgressionError::Inventory`] with the pure
+/// operation's error.
 pub fn add_item(world: &mut World, entity: Entity, item: &str, count: u32) -> Outcome<()> {
     run(world, |w, p| inv_add(w, p, entity, item, count, 0))
 }
@@ -143,7 +145,12 @@ pub fn split_item(world: &mut World, entity: Entity, from: usize, count: u32) ->
 /// Moves items between two entities' inventories, atomically.
 ///
 /// # Errors
-/// As [`add_item`]; neither inventory changes on error.
+/// As [`add_item`]; `from == to` is an inventory mismatch. Neither inventory changes on
+/// error.
+///
+/// # Panics
+/// Only if an inventory read just before were missing, a programming error.
+#[allow(clippy::expect_used)] // Invariant: both inventories were read just above.
 pub fn transfer_item(
     world: &mut World,
     from: Entity,
@@ -207,6 +214,10 @@ pub fn transfer_item(
 ///
 /// # Errors
 /// As [`add_item`].
+///
+/// # Panics
+/// Only if the inventory just changed were missing, a programming error.
+#[allow(clippy::expect_used)] // Invariant: the inventory was borrowed just above.
 pub fn equip_item(world: &mut World, entity: Entity, from: usize, slot: &str) -> Outcome<()> {
     run(world, |w, p| {
         let state = p

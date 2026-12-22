@@ -1121,13 +1121,16 @@ fn package_with(
     format: PackageFormat,
     library: Option<&packaging::steam::SteamLibrary>,
 ) -> std::path::PathBuf {
-    packaging::package_with_library(
+    packaging::package_with_libraries(
         &fixture.project,
         &fixture.artifact,
         &fixture.root.join(name),
         &fixture.engine,
         format,
-        library,
+        packaging::Libraries {
+            steam: library,
+            dxc: None,
+        },
     )
     .unwrap()
 }
@@ -1286,6 +1289,7 @@ fn steam_depot_lays_out_content_scripts_and_readme_for_windows_and_linux() {
             plan,
             &package_host(platform),
             &library,
+            None,
         )
         .unwrap();
         assert_eq!(path, destination);
@@ -1359,6 +1363,7 @@ fn steam_depot_refuses_macos_hosts_existing_destinations_and_source_overlap() {
             plan,
             &package_host(platform),
             &library,
+            None,
         )
     };
     let destination = fixture.root.join("depot");
@@ -1388,6 +1393,122 @@ fn steam_depot_refuses_macos_hosts_existing_destinations_and_source_overlap() {
         )),
         "package.format.steam_depot"
     );
+}
+
+/// The files and licences of a package with DXC, relative to the runtime's folder.
+const DXC_FILES: [(&str, &[u8]); 2] = [
+    ("dxcompiler.dll", b"shader compiler"),
+    ("licenses/DirectXShaderCompiler/LICENSE-LLVM.txt", b"terms"),
+];
+
+/// Texts that the tool adds to the licence of the DXC archive, below the same folder.
+const DXC_THIRD_PARTY: [&str; 8] = [
+    "DirectXShaderCompiler-LICENSE.txt",
+    "DirectXShaderCompiler-ThirdPartyNotices.txt",
+    "miniz-LICENSE.txt",
+    "miniz-zip-NOTICE.txt",
+    "HLSL-headers-LICENSE.txt",
+    "SPIRV-Tools-LICENSE.txt",
+    "SPIRV-Headers-LICENSE.txt",
+    "DirectX-Headers-LICENSE.txt",
+];
+
+fn fake_dxc() -> packaging::dxc::DxcLibrary {
+    packaging::dxc::DxcLibrary {
+        library: DXC_FILES[0].1.to_vec(),
+        notices: vec![("LICENSE-LLVM.txt".into(), DXC_FILES[1].1.to_vec())],
+    }
+}
+
+#[test]
+fn dxc_and_its_licences_sit_with_the_runtime_in_dir_zip_and_tar_gz() {
+    let fixture = package_fixture();
+    let dxc = fake_dxc();
+    let package = |name: &str, format| {
+        packaging::package_with_libraries(
+            &fixture.project,
+            &fixture.artifact,
+            &fixture.root.join(name),
+            &fixture.engine,
+            format,
+            packaging::Libraries {
+                steam: None,
+                dxc: Some(&dxc),
+            },
+        )
+        .unwrap()
+    };
+    let directory = package("dxc", PackageFormat::Dir);
+    let zip = package("dxc.zip", PackageFormat::Zip);
+    let (tar, _) = tar_listing(&package("dxc.tar.gz", PackageFormat::TarGz));
+    let mut zip = zip::ZipArchive::new(fs::File::open(zip).unwrap()).unwrap();
+    for (name, content) in DXC_FILES {
+        assert_eq!(fs::read(directory.join(name)).unwrap(), content, "{name}");
+        let entry = format!("dxc/{name}");
+        let mut bytes = Vec::new();
+        zip.by_name(&entry)
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
+        assert_eq!(bytes, content, "{name}");
+        assert!(tar.iter().any(|(path, ..)| *path == entry), "{name}");
+    }
+    let source = directory.join("licenses/DirectXShaderCompiler/SOURCE.txt");
+    let source = fs::read_to_string(source).unwrap();
+    assert!(source.contains(packaging::dxc::ARCHIVE_SHA256), "{source}");
+    for name in DXC_THIRD_PARTY {
+        let path = format!("licenses/DirectXShaderCompiler/{name}");
+        let text = fs::read(directory.join(&path)).unwrap();
+        assert!(!text.is_empty(), "{name}");
+        assert!(source.contains(name), "{name}: {source}");
+        let entry = format!("dxc/{path}");
+        let mut zipped = Vec::new();
+        zip.by_name(&entry)
+            .unwrap()
+            .read_to_end(&mut zipped)
+            .unwrap();
+        assert_eq!(zipped, text, "{name}");
+        assert!(tar.iter().any(|(path, ..)| *path == entry), "{name}");
+    }
+    let notes = fs::read_to_string(directory.join("PACKAGE.txt")).unwrap();
+    assert!(notes.contains("DirectX Shader Compiler"), "{notes}");
+    assert!(!depot_tree(&directory).iter().any(|n| n.contains("dxil")));
+
+    let plain = package_with(&fixture, "plain", PackageFormat::Dir, None);
+    let plain_notes = fs::read_to_string(plain.join("PACKAGE.txt")).unwrap();
+    assert!(!plain_notes.contains("DirectX"), "{plain_notes}");
+    assert!(!depot_tree(&plain).iter().any(|n| n.contains("dxc")));
+}
+
+#[test]
+fn a_windows_steam_depot_holds_dxc_beside_the_runtime() {
+    let fixture = package_fixture();
+    let library = fake_library(&fixture, "steam_api64.dll");
+    let depot = packaging::package_steam_depot_with(
+        &packaging::DepotInputs {
+            project: &fixture.project,
+            artifact: &fixture.artifact,
+            destination: &fixture.root.join("depot"),
+            engine_root: &fixture.engine,
+        },
+        packaging::steam::DepotPlan {
+            app_id: 480,
+            depot_id: 481,
+        },
+        &package_host(engine_platform::HostPlatform::Windows),
+        &library,
+        Some(&fake_dxc()),
+    )
+    .unwrap();
+    let content = depot.join("content/windows");
+    assert!(content.join("runtime.exe").is_file());
+    for (name, bytes) in DXC_FILES {
+        assert_eq!(fs::read(content.join(name)).unwrap(), bytes, "{name}");
+    }
+    let licenses = content.join("licenses/DirectXShaderCompiler");
+    for name in DXC_THIRD_PARTY {
+        assert!(licenses.join(name).is_file(), "{name}");
+    }
 }
 
 /// A thin Mach-O dylib whose `LC_ID_DYLIB` is `@loader_path/libsteam_api.dylib`.

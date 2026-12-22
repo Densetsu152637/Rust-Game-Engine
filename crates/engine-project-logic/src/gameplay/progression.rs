@@ -62,36 +62,59 @@ const STATUS_MAX_ITEMS: usize = 16;
 /// Nested quest completions (a reward completing another quest) are followed this deep.
 const MAX_CHAIN: usize = 8;
 
+/// Emitted when the count of an item in an inventory changes.
 pub const EVENT_CHANGED: &str = "inventory.changed";
+/// Emitted when a full or overweight inventory refuses items.
 pub const EVENT_FULL: &str = "inventory.full";
+/// Emitted when an item is equipped.
 pub const EVENT_EQUIPPED: &str = "inventory.equipped";
+/// Emitted when an item is taken off.
 pub const EVENT_UNEQUIPPED: &str = "inventory.unequipped";
+/// Emitted when a quest starts.
 pub const EVENT_QUEST_STARTED: &str = "quest.started";
+/// Emitted when a quest objective progresses.
 pub const EVENT_QUEST_PROGRESSED: &str = "quest.objective_progressed";
+/// Emitted when a quest advances a stage.
 pub const EVENT_QUEST_STAGE: &str = "quest.stage_advanced";
+/// Emitted when a quest completes.
 pub const EVENT_QUEST_COMPLETED: &str = "quest.completed";
+/// Emitted when a quest fails.
 pub const EVENT_QUEST_FAILED: &str = "quest.failed";
+/// Emitted when a conversation says a line.
 pub const EVENT_DIALOGUE_LINE: &str = "dialogue.line";
+/// Emitted when a conversation offers choices.
 pub const EVENT_DIALOGUE_CHOICES: &str = "dialogue.choices";
+/// Emitted when a conversation ends.
 pub const EVENT_DIALOGUE_ENDED: &str = "dialogue.ended";
+/// Input: starts a conversation between the target NPC and the source player.
 pub const EVENT_DIALOGUE_START: &str = "dialogue.start";
+/// Input: continues the target NPC's conversation after a line.
 pub const EVENT_DIALOGUE_ADVANCE: &str = "dialogue.advance";
+/// Input: picks the option `index` of the target NPC's conversation.
 pub const EVENT_DIALOGUE_SELECT: &str = "dialogue.select";
 
 /// Why an inventory, quest or dialogue call was refused.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ProgressionError {
     /// No project runtime.
     Unavailable,
+    /// The entity has no inventory.
     NoInventory,
+    /// The entity has no quest log.
     NoQuestLog,
+    /// The entity is no dialogue participant, or no conversation is running.
     NoConversation,
+    /// The inventory operation was refused.
     Inventory(InventoryError),
+    /// The quest operation was refused.
     Quest(QuestError),
+    /// The conversation refused the call.
     Dialogue(DialogueError),
 }
 
 impl ProgressionError {
+    /// The stable code of the refusal.
     pub fn code(&self) -> &'static str {
         match self {
             Self::Unavailable => "progression.unavailable",

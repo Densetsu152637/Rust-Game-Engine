@@ -269,7 +269,7 @@ fn material_values(mesh: &SceneMesh<'_>) -> ([f32; 8], [f32; 4]) {
             flag(mesh.normal_map.is_some()),
             p.normal_scale,
             flag(mesh.metallic_roughness.is_some()),
-            0.0,
+            flag(p.transparent),
         ],
     )
 }

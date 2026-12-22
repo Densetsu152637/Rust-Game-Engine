@@ -7,7 +7,7 @@
 //   result = scene + weight * (hit_radiance * split_sum - fallback_specular)
 //
 // `fallback_specular` is the specular term the opaque pass already added
-// (probe / environment specular, zero without indirect lighting), written by
+// (probe / environment or sky specular, zero without either), written by
 // the surface-material pass, so `weight = 0` is exactly the opaque image and
 // `weight = 1` replaces that specular with the traced one. Pixels without
 // surface-material coverage (custom shaders, unlit materials, sky) and pixels

@@ -2,8 +2,8 @@
 //! signed app bundle on macOS.
 
 use super::{
-    AppInputs, Inputs, PackageFormat, appimage, build_app, check_app_builds, macos, stage, steam,
-    validate_inputs,
+    AppInputs, Inputs, Libraries, PackageFormat, appimage, build_app, check_app_builds, dxc, macos,
+    stage, steam, validate_inputs,
 };
 use crate::artifacts::export_new_directory;
 use crate::compiler::BuildArtifact;
@@ -14,12 +14,14 @@ use std::path::{Path, PathBuf};
 /// Package a SteamPipe depot for the host platform at `destination` (a new
 /// directory) from one compiled generation, for Windows and Linux. The Steam
 /// backend, the manifest and the library are resolved from the process
-/// ([`steam::check_depot`]); a macOS host uses [`package_steam_depot_app`].
+/// ([`steam::check_depot`]), and DXC for Windows
+/// ([`dxc::DxcLibrary::from_process`]); a macOS host uses [`package_steam_depot_app`].
 ///
 /// # Errors
 ///
-/// Returns the failures of [`steam::check_depot`], `package.platform.unsupported`, or
-/// the failures of [`package_steam_depot_with`].
+/// Returns the failures of [`steam::check_depot`] and
+/// [`dxc::DxcLibrary::from_process`], `package.platform.unsupported`, or the failures of
+/// [`package_steam_depot_with`].
 pub fn package_steam_depot(
     project: &Project,
     artifact: &BuildArtifact,
@@ -28,6 +30,7 @@ pub fn package_steam_depot(
     depot_id: Option<u32>,
 ) -> Result<PathBuf> {
     let (plan, library) = steam::check_depot(project, depot_id)?;
+    let dxc = dxc::DxcLibrary::from_process()?;
     let host = engine_platform::PackageHost::current()
         .map_err(|error| Error::new("package.platform.unsupported", error.to_string()))?;
     let inputs = DepotInputs {
@@ -36,7 +39,7 @@ pub fn package_steam_depot(
         destination,
         engine_root,
     };
-    package_steam_depot_with(&inputs, plan, &host, &library)
+    package_steam_depot_with(&inputs, plan, &host, &library, dxc.as_ref())
 }
 
 /// The host-side inputs of a flat (Windows or Linux) depot.
@@ -51,8 +54,9 @@ pub struct DepotInputs<'a> {
     pub engine_root: &'a Path,
 }
 
-/// As [`package_steam_depot`] with the plan, host and library injected (tests run
-/// every platform's layout on any OS). `host` must be Windows or Linux.
+/// As [`package_steam_depot`] with the plan, host and libraries injected (tests run
+/// every platform's layout on any OS). `host` must be Windows or Linux, and `dxc` is for
+/// Windows only.
 ///
 /// # Errors
 ///
@@ -64,6 +68,7 @@ pub fn package_steam_depot_with(
     plan: steam::DepotPlan,
     host: &engine_platform::PackageHost,
     library: &steam::SteamLibrary,
+    dxc: Option<&dxc::DxcLibrary>,
 ) -> Result<PathBuf> {
     let platform = steam::DepotPlatform::of(host)
         .filter(|platform| *platform != steam::DepotPlatform::Macos)
@@ -86,7 +91,10 @@ pub fn package_steam_depot_with(
         package_host: host,
         engine_license: &engine_license,
         format: PackageFormat::SteamDepot,
-        steam_library: Some(library),
+        libraries: Libraries {
+            steam: Some(library),
+            dxc,
+        },
     };
     export_new_directory(destination, |staging| {
         let content = staging.join("content").join(platform.name());

@@ -35,8 +35,11 @@ const STATUS_MAX_STRING: usize = 64;
 pub const STATUS_MAX_TRANSITIONS: usize = 8;
 const EPS: f64 = 1e-6;
 
+/// Emitted when an agent's tree enters a state.
 pub const EVENT_STATE_ENTERED: &str = "state_tree.state_entered";
+/// Emitted when an agent's tree exits a state.
 pub const EVENT_STATE_EXITED: &str = "state_tree.state_exited";
+/// Emitted when an agent's tree ends.
 pub const EVENT_FINISHED: &str = "state_tree.finished";
 
 struct Agent {
@@ -107,11 +110,31 @@ fn invalid(code: &str, message: impl Into<String>) -> Error {
 
 /// Brings the service in line with the world's agent components and checks the
 /// native registries. Called at runtime start and after scene transitions.
+///
+/// # Errors
+/// `state_tree.capacity` for more than [`MAX_AGENTS`] agents, an invalid component or
+/// graph asset, `state_tree.native.unregistered`, `state_tree.blackboard.invalid`,
+/// `state_tree.native.failed`, or a rejected event other than a full queue. A world
+/// without the service is `Ok`.
+///
+/// # Panics
+/// If an enabled agent's graph has to be compiled in a world without a
+/// `ProjectResource`; a project runtime always has one.
 pub fn prepare(world: &mut World) -> Result<()> {
     with_state(world, sync)
 }
 
 /// Ticks every due agent. Runs once per runtime tick, before `simulation::step`.
+///
+/// # Errors
+/// `state_tree.capacity` for more than [`MAX_AGENTS`] agents, an invalid component or
+/// graph asset, `state_tree.native.unregistered`, `state_tree.blackboard.invalid`,
+/// `state_tree.native.failed`, or a rejected event other than a full queue. A world
+/// without the service is `Ok`.
+///
+/// # Panics
+/// If an enabled agent's graph has to be compiled in a world without a
+/// `ProjectResource`; a project runtime always has one.
 pub fn step(world: &mut World, dt: f32) -> Result<()> {
     with_state(world, |world, state| step_inner(world, state, dt))
 }
@@ -480,8 +503,11 @@ fn emit(
 pub struct AgentStatus {
     /// Authored entity id.
     pub entity: String,
+    /// Id of the `state_tree` graph asset.
     pub graph: String,
+    /// Whether the agent is enabled.
     pub enabled: bool,
+    /// Tree ticks so far.
     pub ticks: u64,
     /// `None` while the agent is disabled.
     pub phase: Option<Phase>,
@@ -501,6 +527,7 @@ pub struct StateTreeStatus {
     /// Agents in the world, of which the first [`STATUS_MAX_AGENTS`] by authored id
     /// are listed.
     pub total: usize,
+    /// Listed agents, ordered by authored id.
     pub agents: Vec<AgentStatus>,
     /// Events dropped by the per-tick bounds or a full event queue.
     pub dropped_events: u64,

@@ -15,17 +15,19 @@ affected.
 
 The simulation clock is explicit and independent of rendering:
 
-- `ScenePipeline::advance_particles(ParticleTick { id, dt }, &emitters)` is the
+- `ScenePipeline::advance_particles(ParticleTick { id, dt, origin }, &emitters)` is the
   only call that simulates. It validates everything first, records and submits
   its own compute work, and returns a `ParticleTickReport`.
 - A `tick.id` equal to the last simulated one is a **no-op**
   (`advanced: false`, counted in `ParticleReport::repeated_ticks`), even if the
-  emitter list differs. Any other id advances by `tick.dt`. Ids are opaque;
+  emitter list differs; only a changed `origin` still has an effect
+  ([Floating origin](#floating-origin)). Any other id advances by `tick.dt`. Ids are opaque;
   hosts pass a monotonically increasing scene tick number. `dt` must be finite
   in `(0, 0.25]`; longer steps are rejected by the pipeline (the desktop
   adapter clamps them).
 - `render_view` (and every view, eye, probe or shadow pass built on it) only
-  reads the pools. Rendering the same tick for any number of views, redraws
+  reads the pools. It leaves its scene depth for the
+  [collisions](#collisions-with-scene-depth) of the next tick. Rendering the same tick for any number of views, redraws
   between ticks, `GpuRenderer::render_eyes`, and DLSS Frame Generation
   presentations (`render_generated`, `present_generated`, `present_real`) never
   simulate. Observable through `ScenePipeline::particle_report()`:
@@ -37,28 +39,82 @@ The simulation clock is explicit and independent of rendering:
 - Multiple scene ticks between two presented frames each call
   `advance_particles`; `DesktopRunner` does so right after every
   `Runtime::tick`, using `Runtime::extract_particles()` (tick id = scene ticks
-  completed, `dt` = that tick's step). A host that renders without this call
+  completed, `dt` = that tick's step, `origin` = the origin the emitter transforms are
+  relative to). A host that renders without this call
   draws empty pools.
 
 ## Simulation
 
-Each emitter owns three GPU buffers: a pool of `capacity` 32-byte slots, a
-16-byte counter block, and the 176-byte emitter uniform written every tick. A
-tick records, per emitter, in one compute pass:
+Each emitter owns a pool of `capacity` 32-byte slots, a 16-byte counter block, the
+176-byte emitter uniform and 16-byte shading uniform written every tick, a 160-byte
+collider uniform, and the [draw list](#draw-list) buffers.
+A tick records, per emitter, in one compute pass:
 
 1. `integrate`: for every live slot, `age += dt`; at `age >= lifetime` the slot
    is zeroed (killed); otherwise
    `v = (v + gravity * dt) * max(1 - drag * dt, 0)` then `p += v * dt`
-   (semi-implicit Euler). Survivors are counted into `alive`.
+   (semi-implicit Euler). Survivors are counted into `alive`. An emitter with
+   `collision` then runs `collide` ([below](#collisions-with-scene-depth)).
 2. `emit`: `count` spawns; spawn `k` of the tick targets ring slot
    `(head + k) % capacity`. A free slot receives a new particle (age 0, not
    integrated until the next tick); a slot that is still alive **drops** the
    spawn (`dropped`). The spawn count is
    `floor(carry + spawn_rate * dt)` with the fraction carried to the next tick.
+3. The [draw list](#draw-list) is rebuilt from the live slots.
 
 A slot is alive exactly when `lifetime > 0`. The counters are
 `alive` (recomputed each tick), `spawned`, `dropped` and `killed` (cumulative,
 wrapping at 2^32).
+
+### Collisions with scene depth
+
+`ParticleEmitter::collision` (off by default) makes particles hit the scene. The surfaces
+are those of the **scene depth of the last view that drew particles**, as it was rendered;
+the ticks after that frame use it until another view replaces it. After `integrate` has
+moved the particles, `collide` (`particles_collide.wgsl`) projects each one into that
+view, rebuilds the tangent plane of the surface at its texel from the neighbouring texels
+(taking the nearer neighbour per axis, so a plane does not span a depth edge), and
+compares the signed distance `d` to that plane:
+
+- it touches when it moves into the plane and
+  `-(thickness + v_in * dt) <= d < radius`, with `v_in` its speed into the plane;
+- it is then put at distance `radius`, its velocity along the plane is scaled by
+  `1 - friction`, and `bounce * v_in` is returned along the normal.
+
+| Setting | Range | Default |
+| --- | --- | --- |
+| `radius` | `0..=1000` m | 0.05 |
+| `bounce`, `friction` | `0..=1` | 0.3, 0.2 |
+| `thickness` | `0..=1000` m | 0.5 |
+
+What the depth cannot tell, a particle passes through: anything outside the view, in front
+of its near plane or behind its far plane, the sky, and whatever lies more than
+`thickness` behind the visible surface. Without a depth nothing collides. That is the case
+before the first frame with particles, after a frame that failed until the view is drawn
+again, and once the view is closed or its `engine.particles` is off.
+`ParticleTickReport::depth_collisions` counts the emitters that did collide with a depth.
+
+With several views (split screen, XR eyes) the one drawn last decides, so the result
+depends on what is rendered: use collisions for effects, not for gameplay. The depth is
+moved with the pools when the floating origin shifts. `ParticleReference` does not model
+collisions; an emitter without the setting runs exactly the passes it ran before.
+
+### Floating origin
+
+Pools store positions relative to the local origin. `ParticleTick::origin` is that
+origin's absolute position (`WorldOrigin.offset` as applied to the transforms, zero for
+hosts without one). When it differs from the origin of the last call, one compute pass
+adds `old - new` (subtracted in f64, applied in f32) to every live particle before
+anything is simulated or spawned, so the emitters of the new frame and the particles of
+the old one line up. The pipeline remembers the origin, so a shift is applied exactly
+once however often the tick is repeated, and two shifts between calls become one.
+`ParticleReport::origin_shifts` counts the shifts that moved pools. The first call only
+records the origin.
+
+A tick id that repeats with a new origin moves the pools without simulating. A host that
+rebases between ticks and renders before the next one feeds `extract_particles()` again.
+Velocity, age and lifetime do not change. Each component is rounded once per shift to
+the f32 step at its new position. Origin components must be finite and within 1e30.
 
 ### Determinism and the CPU reference
 
@@ -105,8 +161,8 @@ never grown:
 
 Validation (`ParticleEmitter::validate`, `ParticleTick::validate`,
 `validate_tick`) is pure and runs before any state or GPU change: non-finite
-values, zero or excess capacity, negative rates, lifetimes, speeds, sizes and
-drag, inverted ranges, a zero direction, duplicate ids, and the emitter and
+values, an origin out of range, zero or excess capacity, negative rates, lifetimes, speeds, sizes and
+drag, a collision or soft fade value outside its range, inverted ranges, a zero direction, duplicate ids, and the emitter and
 total budgets are all errors.
 
 ## Placement and blending
@@ -118,28 +174,80 @@ particle, unless the view sets `engine.particles` to `false`
 (`Camera3D.render_features["engine.particles"]`). With no spawned particles the
 pass does not run and the frame is bit-identical to a particle-free frame.
 
-Drawing is one instanced draw of 6 vertices per emitter straight from the pool
-buffer; no CPU round trip. The instance count is the **high-water slot count**
-`min(capacity, spawn attempts)`, known to the CPU, rather than the GPU alive
-count, because the ring leaves holes: dead slots inside that range collapse
-outside the clip volume in the vertex shader. (A draw from the alive count would
-need an order-preserving GPU compaction; the alive count stays available for
-diagnostics through the counters.) Each billboard is a camera-facing disc (the
-fragment shader discards outside the unit circle) whose half size and colour
+Drawing is one **indirect** draw of 6 vertices per emitter; the GPU writes its instance
+count, the number of live particles, with no CPU round trip. Instance `i` draws the slot
+of draw list entry `i`. Each billboard is a camera-facing disc (the
+fragment shader discards outside the unit circle), or the whole square with a
+[texture](#soft-textured-and-lit-billboards), whose half size and colour
 interpolate linearly between birth and death over `age / lifetime`.
+`ParticleViewReport::instances` and the view's draw statistics stay CPU values: the
+**high-water slot count** `min(capacity, spawn attempts)`, a bound of the live count.
 
 - Depth: the scene depth is loaded and tested `LessEqual`; particles never write
   depth, so nearer opaque geometry (and anything drawn earlier in the stage)
   occludes them.
-- `alpha` blend: premultiplied "over" (`One`, `OneMinusSrcAlpha`). Overlapping
-  particles blend in **slot order** (emitters in id order, slots in index order);
-  there is no depth sort, so intersecting translucent particles at different
-  depths can blend out of order. This is deterministic frame to frame.
-- `additive` blend: `rgb * alpha` added to the scene; order independent, so
-  correct without sorting.
+- `alpha` blend: premultiplied "over" (`One`, `OneMinusSrcAlpha`). The particles of an
+  emitter blend **back to front**, sorted for each view by depth along the view axis;
+  equal depths keep slot order. Emitters draw in id order and are not sorted
+  against each other, so two overlapping alpha emitters can blend out of order.
+  Before the sort existed particles blended in slot order: only frames in which
+  translucent or differently coloured particles of one emitter overlap at different
+  depths look different.
+- `additive` blend: `rgb * alpha` added to the scene; order independent, so it is
+  drawn in slot order without sorting.
 - Particles are drawn at render resolution before the `Upscale` stage, so they are
   part of the image DLSS or the native upscaler consumes, and they use the
   jittered view-projection like all scene geometry.
+
+### Soft, textured and lit billboards
+
+Three settings, off by default and free to combine, draw an emitter with the `vs_shaded` /
+`fs_shaded` pipelines instead of the plain ones; an emitter that uses none keeps the plain
+pipelines. The colour is `start_color` to `end_color` over the lifetime, as before.
+
+- `soft_distance` (`0..=1000` m): alpha is multiplied by
+  `clamp(gap / soft_distance, 0, 1)`, where `gap` is the distance along the view axis from
+  the billboard to the scene surface behind it. The sky does not fade.
+- `texture`: an RGBA8 sRGB texture over the square, top row up, multiplied into the colour.
+  Its alpha gives the shape, so there is no disc. Sampling is linear, clamped to the edge
+  and without mipmaps, so a detailed texture can shimmer when it is small on screen.
+- `lit`: the colour becomes the surface colour of a matte sphere (metallic 0, roughness 1)
+  that fills the billboard, lit like a mesh by the view's direct lights with their shadows
+  and by the constant ambient and the sky of an atmosphere, with the screen lighting
+  inputs. Environment and probe
+  lighting do not apply, and particles cast no shadow. Without lights and ambient the
+  particle is black.
+
+While a drawn emitter fades, the pass attaches scene depth read-only so that it can sample
+it. An adapter that cannot (no `DownlevelFlags::READ_ONLY_DEPTH_STENCIL`) draws the hard
+edge; the other settings still work.
+
+### Draw list
+
+`particles_order.wgsl` maintains, per emitter, a list of `[sort key, slot]` entries (8
+bytes each, `max(64, capacity rounded up to a power of two)` entries), the 16-byte
+indirect arguments `[6, live, 0, 0]` and one `u32` per block of 64 slots:
+
+1. After every tick three dispatches count the live slots of each block, turn the counts
+   into offsets and write the live slots in slot order. Entries after them, up to the
+   end of the pool, name no slot.
+2. Before drawing an `alpha` emitter that may hold more than one particle, a view
+   replaces the keys with view-space depths and runs a bitonic sorting network over
+   `max(64, high water rounded up to a power of two)` entries. The key and the slot
+   together are unique, so the result does not depend on the order an earlier view
+   left behind.
+
+The pools themselves are never reordered, so rendering still cannot change simulation
+state. `reference_order` is the CPU reference of the sort (particles within rounding of
+the same depth may swap), `ParticleReadback::draw_args` returns the arguments and
+`ScenePipeline::read_particle_order` the list.
+
+An adapter without indirect draw execution (`DownlevelFlags::INDIRECT_EXECUTION`) draws
+the high-water count directly from the same list; entries without a slot collapse
+outside the clip volume. No device feature or raised limit is requested: the passes use
+64-lane workgroups and at most four storage buffers, and the vertex stage reads two
+storage buffers next to the four of `engine::view`. The shaded pipelines add one uniform
+buffer, two sampled textures and one sampler to the fragment stage.
 
 ## Authored settings
 
@@ -150,23 +258,34 @@ world position is the spawn centre; the launch axis is the component's local
 angle, radians), `spawn_extent` (half size of the spawn box), `gravity` (world),
 `drag`, `size` `[birth, death]` (billboard half size in metres), `start_color` and
 `end_color` (linear RGBA, rgb up to 1000 HDR, alpha 0..1), `blend` (`alpha` or
-`additive`), `seed`, `enabled`. Defaults, ranges and a valid example are in
+`additive`), `seed`, `enabled`, `collision` (`{radius, bounce, friction, thickness}`,
+every field optional), `soft_distance`, `texture` (a catalog texture ID; streams are not
+accepted) and `lit`. The last four are written to a saved document only when they differ
+from the defaults, so older documents do not change. Defaults, ranges and a valid example are in
 `component_schema ParticleEmitter`. The entity's authored ID is the emitter's
 identity across ticks. More than 16 enabled emitters or more than 262 144 total
 capacity fail extraction with `render.particles.limit`.
 
+A scene whose `texture` is not a declared texture asset is rejected when the project is
+validated or started (`project.asset.unknown`, `project.asset.kind`). One set to an unknown
+ID while the game runs fails `Runtime::extract_particles` with `render.texture.unknown`,
+like the texture of a material. The renderer uploads each texture once and releases it when
+no extracted emitter uses it.
+
 ## Known limits
 
-- Particles live in world space once spawned: they do not follow a moving emitter,
-  and a floating-origin rebase does not translate live pools (they displace for at
-  most their lifetime).
-- No collisions with scene depth, no soft-particle fade, no textures or flipbooks,
-  no per-particle random size or colour, no lighting or shadows on particles.
+- Particles live in world space once spawned: they do not follow a moving emitter.
+- Alpha-blended emitters are not sorted against each other or against transparent
+  meshes.
+- Collisions know only the visible surfaces of one view, one frame late.
+- No flipbooks, no per-particle random size, colour or rotation, and no shadows cast by
+  particles.
 - A multi-tick burst before a frame renders every tick (one compute submission per
   tick); only the pool state after the last tick is drawn.
 - Counters wrap at 2^32 and spawn indices at 2^32 (the random stream repeats).
 - The GPU tests (`gpu_particles`, `gpu_authored_particles`) passed in the stage 10 gate
-  at `c0ab566`; no performance number is recorded.
+  at `c0ab566`, before the draw list, the sort, the origin shift, the collisions and the
+  shaded billboards were added; no performance number is recorded for either state.
 
 ## Degenerate emitter transforms
 

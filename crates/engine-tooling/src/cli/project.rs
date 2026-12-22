@@ -5,6 +5,7 @@ use super::errors::{compiler_diagnostic, usage};
 use super::options::options;
 use super::{Outcome, USAGE};
 use crate::artifacts;
+use crate::packaging::dxc::{self, DxcLibrary};
 use crate::packaging::macos::{self, MacosTooling};
 use crate::packaging::steam::{self, DepotPlan, SteamLibrary};
 use crate::packaging::{self, PackageFormat};
@@ -218,6 +219,15 @@ fn package_generation(
         )
         .into());
     }
+    // The archive is checked before the compile; a wrong one stops the package.
+    let dxc = DxcLibrary::from_process()?;
+    if cfg!(windows) && dxc.is_none() {
+        tracing::warn!(
+            "{} is not set: the package has no {}, so its first start on DX12 is slow",
+            dxc::ARCHIVE_ENV,
+            dxc::LIBRARY_FILE
+        );
+    }
     let (mut compiler, mut request) = compile_request(project)?;
     request.release = release;
     let generation = compiler.compile(&request, &AtomicBool::new(false))?;
@@ -238,15 +248,18 @@ fn package_generation(
                 destination,
                 engine_root: &request.engine_root,
             };
-            packaging::package_steam_depot_with(&inputs, *plan, &host, library)?
+            packaging::package_steam_depot_with(&inputs, *plan, &host, library, dxc.as_ref())?
         }
-        AppTarget::Bundle(library) => packaging::package_with_library(
+        AppTarget::Bundle(library) => packaging::package_with_libraries(
             project,
             &generation,
             destination,
             &request.engine_root,
             format,
-            library.as_ref(),
+            packaging::Libraries {
+                steam: library.as_ref(),
+                dxc: dxc.as_ref(),
+            },
         )?,
     };
     tracing::info!(path = %path.display(), format = format.name(), "package written");
@@ -268,6 +281,9 @@ fn package_generation(
     result[key] = json!(path);
     if let Some(steam) = steam_summary(project, target) {
         result["steam"] = steam;
+    }
+    if dxc.is_some() {
+        result["dxc"] = json!({"file": dxc::LIBRARY_FILE, "version": dxc::VERSION});
     }
     Ok(Outcome::Json(result))
 }

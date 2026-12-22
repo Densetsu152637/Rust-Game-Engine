@@ -8,7 +8,6 @@ use std::{
 // Shadows the bevy prelude's `ContextExt` so `.context(..)` resolves to ours.
 use crate::{
     Context as ContextExt, Error, ErrorKind, Result,
-    error::lift,
     profile::{ProfileSnapshot, Profiler},
 };
 use engine_ecs::{
@@ -282,7 +281,7 @@ impl EngineApp {
     /// Returns an [`ErrorKind::InvalidInput`] error if `capacity` exceeds
     /// [`MAX_PROFILE_CAPACITY`](crate::MAX_PROFILE_CAPACITY); the capacity is unchanged.
     pub fn set_profile_capacity(&mut self, capacity: usize) -> Result<()> {
-        self.profiler.set_capacity(capacity).map_err(lift)
+        self.profiler.set_capacity(capacity)
     }
 
     /// The schedule of `stage`, for adding systems and configuring sets. While a
@@ -347,10 +346,10 @@ impl EngineApp {
             AppState::Running => return Ok(()),
             AppState::Configuring => {}
             other => {
-                return Err(lift(Error::new(
+                return Err(Error::new(
                     ErrorKind::InvalidState,
                     format!("cannot start app in state {other:?}; create a new generation"),
-                )));
+                ));
             }
         }
         info!("engine app starting");
@@ -402,12 +401,12 @@ impl EngineApp {
         dt: f32,
         post_update: impl FnOnce(&mut World) -> Result<()>,
     ) -> Result<()> {
-        check_dt(dt).map_err(lift)?;
+        check_dt(dt)?;
         if self.pending_extract.is_some() || self.lent.is_some() {
-            return Err(lift(Error::new(
+            return Err(Error::new(
                 ErrorKind::InvalidState,
                 "a split tick is in progress; finish it with tick_extract and finish_render",
-            )));
+            ));
         }
         if !self.begin_tick(dt)? {
             return self.shutdown();
@@ -445,12 +444,12 @@ impl EngineApp {
         dt: f32,
         post_update: impl FnOnce(&mut World) -> Result<()>,
     ) -> Result<bool> {
-        check_dt(dt).map_err(lift)?;
+        check_dt(dt)?;
         if self.pending_extract.is_some() {
-            return Err(lift(Error::new(
+            return Err(Error::new(
                 ErrorKind::InvalidState,
                 "the previous tick_update still awaits tick_extract",
-            )));
+            ));
         }
         if !self.begin_tick(dt)? {
             return Ok(false);
@@ -496,10 +495,10 @@ impl EngineApp {
     /// [`EngineApp::world_mut`]; a panicking extraction system panics through this call.
     pub fn tick_extract(&mut self) -> Result<Option<RenderJob>> {
         if self.lent.is_some() {
-            return Err(lift(Error::new(
+            return Err(Error::new(
                 ErrorKind::InvalidState,
                 "the previous RenderJob is still lent; return it with finish_render",
-            )));
+            ));
         }
         let Some(update_elapsed) = self.pending_extract.take() else {
             if self.state == AppState::Running && self.stop_requested() {
@@ -509,10 +508,10 @@ impl EngineApp {
             if self.state == AppState::Stopped {
                 return Ok(None);
             }
-            return Err(lift(Error::new(
+            return Err(Error::new(
                 ErrorKind::InvalidState,
                 "tick_extract needs a tick_update that reached extraction",
-            )));
+            ));
         };
         if self.state != AppState::Running {
             // A returned frame stopped or failed the app between the two halves.
@@ -560,10 +559,10 @@ impl EngineApp {
     /// As [`EngineApp::shutdown`] when render systems requested a stop.
     pub fn finish_render(&mut self, frame: RenderJob) -> Result<()> {
         if frame.owner != self.id || self.lent != Some(frame.tick) {
-            return Err(lift(Error::new(
+            return Err(Error::new(
                 ErrorKind::InvalidInput,
                 "this RenderJob was not lent by this app",
-            )));
+            ));
         }
         let RenderJob {
             render,
@@ -605,7 +604,7 @@ impl EngineApp {
         if !dropped_systems {
             return result;
         }
-        let dropped = lift(Error::new(ErrorKind::InvalidState, DROPPED_RENDER_SYSTEMS));
+        let dropped = Error::new(ErrorKind::InvalidState, DROPPED_RENDER_SYSTEMS);
         Err(match result {
             Ok(()) => dropped,
             Err(shutdown) => dropped.context(format!("shutdown also failed: {shutdown:#}")),
@@ -623,8 +622,7 @@ impl EngineApp {
         time.tick = time
             .tick
             .checked_add(1)
-            .context("simulation tick overflow")
-            .map_err(lift)?;
+            .context("simulation tick overflow")?;
         time.dt = dt;
         time.elapsed += f64::from(dt);
         Ok(true)
@@ -731,7 +729,7 @@ impl EngineApp {
     ///
     /// As [`EngineApp::tick_with_post_update`].
     pub fn run_fixed(&mut self, ticks: u64, dt: f32) -> Result<()> {
-        check_dt(dt).map_err(lift)?;
+        check_dt(dt)?;
         let run: Result<()> = (|| {
             self.startup()?;
             for _ in 0..ticks {
@@ -797,10 +795,10 @@ impl EngineApp {
     fn execute_stage(&mut self, stage: Stage) -> Result<()> {
         if stage == Stage::Extract {
             if self.world.contains_resource::<RenderWorld>() {
-                return Err(lift(Error::new(
+                return Err(Error::new(
                     ErrorKind::InvalidState,
                     "RenderWorld is reserved for extraction",
-                )));
+                ));
             }
             self.world.insert_resource(std::mem::take(&mut self.render));
         }
@@ -816,10 +814,10 @@ impl EngineApp {
         let result = run_schedule(stage, schedule, world);
         if stage == Stage::Extract {
             self.render = self.world.remove_resource::<RenderWorld>().ok_or_else(|| {
-                lift(Error::new(
+                Error::new(
                     ErrorKind::InvalidState,
                     "an extraction system removed the reserved RenderWorld",
-                ))
+                )
             })?;
         }
         if stage == Stage::Render && render_stop_requested(&self.render) {
@@ -846,10 +844,10 @@ fn run_schedule(stage: Stage, schedule: &mut Schedule, world: &mut World) -> Res
     schedule
         .initialize(world)
         .map_err(|error| {
-            lift(Error::new(
+            Error::new(
                 ErrorKind::Schedule,
                 format!("{stage:?} schedule is invalid: {error}"),
-            ))
+            )
         })
         .map(|_| schedule.run(world))
 }

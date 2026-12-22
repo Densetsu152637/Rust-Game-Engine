@@ -153,11 +153,11 @@ fn atmosphere_schema() -> Value {
         "ozone_absorption":channels([0.650e-6, 1.881e-6, 0.085e-6], 0.01, "Ozone absorption at the centre of its layer per colour channel, 1/m."),
         "ozone_center_height":{"type":"number","minimum":0,"maximum":1.0e7,"default":25_000.0,"description":"Altitude of the ozone layer centre in metres."},
         "ozone_width":{"type":"number","minimum":1,"maximum":1.0e7,"default":15_000.0,"description":"Distance in metres from the layer centre to where ozone density reaches zero."},
-        "ground_albedo":channels([0.3, 0.3, 0.3], 1.0, "Lambertian albedo of the planet seen below the horizon."),
+        "ground_albedo":channels([0.3, 0.3, 0.3], 1.0, "Lambertian albedo of the planet seen below the horizon; the light it reflects into the air also brightens the sky."),
         "sun_angular_diameter":{"type":"number","minimum":0,"maximum":0.5,"default":0.0093,"description":"Sun disk angular diameter in radians; zero hides the disk."},
-        "intensity":{"type":"number","minimum":0,"maximum":1000,"default":1.0,"description":"Multiplier on the sun irradiance (lux times lighting exposure) seen by the atmosphere; zero skips both passes."},
-        "aerial_perspective_scale":{"type":"number","minimum":0,"maximum":1000,"default":1.0,"description":"Multiplier on geometry view distance for aerial perspective on opaque meshes; one is physical, zero disables it."}
-    }), &[]), {"type":"null"}],"description":"Optional single-scattering atmosphere (sky, planet, sun disk, aerial perspective); absent or null disables it. The sun is the first directional light; with none the atmosphere draws nothing. Camera3D.render_features.engine.atmosphere=false and engine.atmosphere.aerial=false disable the passes individually."})
+        "intensity":{"type":"number","minimum":0,"maximum":1000,"default":1.0,"description":"Multiplier on the sun irradiance (lux times lighting exposure) seen by the atmosphere; zero skips every pass."},
+        "aerial_perspective_scale":{"type":"number","minimum":0,"maximum":1000,"default":1.0,"description":"Multiplier on geometry view distance for aerial perspective on opaque and blended meshes; one is physical, zero disables it."}
+    }), &[]), {"type":"null"}],"description":"Optional atmosphere with multiple scattering (sky, planet, sun disks, aerial perspective, sky light on surfaces); absent or null disables it. The suns are the first four directional lights, whose lux is then the sun above the atmosphere: the air also dims and reddens it on surfaces, fog and clouds, down to zero after sunset. With no directional light the atmosphere draws nothing. Camera3D.render_features.engine.atmosphere=false and engine.atmosphere.aerial=false disable the passes individually."})
 }
 
 fn fog_schema() -> Value {
@@ -168,8 +168,8 @@ fn fog_schema() -> Value {
         "height_falloff":non_negative(1.0, 0.1, "Exponential decay of the density with height in 1/m; zero is uniform fog."),
         "base_height":{"type":"number","minimum":-1.0e7,"maximum":1.0e7,"default":0.0,"description":"World height in metres at which the density equals density; the floating origin is included."},
         "albedo":vec3(0.0, 1.0, [0.8, 0.85, 0.9], "Scattering albedo (fog colour under white light) per channel."),
-        "anisotropy":{"type":"number","minimum":-0.99,"maximum":0.99,"default":0.3,"description":"Cornette-Shanks asymmetry of the sun in-scatter; positive scatters forward."},
-        "sun_intensity":non_negative(1000.0, 1.0, "Multiplier on the in-scatter of the first directional light."),
+        "anisotropy":{"type":"number","minimum":-0.99,"maximum":0.99,"default":0.3,"description":"Cornette-Shanks asymmetry of the in-scatter of the lights; positive scatters forward."},
+        "sun_intensity":non_negative(1000.0, 1.0, "Multiplier on the in-scatter of the directional lights."),
         "ambient_intensity":non_negative(1000.0, 1.0, "Multiplier on the in-scatter of the view's ambient radiance (Camera3D.lighting.ambient)."),
         "sky_distance":non_negative(1.0e6, 10_000.0, "Distance in metres integrated along the view ray for sky (far-plane) pixels; zero leaves the sky unfogged."),
         "noise_amount":non_negative(1.0, 0.0, "Strength of the 3D noise modulation of the density, 1 +- amount; zero is pure height fog."),
@@ -178,7 +178,7 @@ fn fog_schema() -> Value {
         "noise_steps":{"type":"integer","minimum":1,"maximum":64,"default":16,"description":"Noise segments per pixel."},
         "noise_seed":{"type":"integer","minimum":0,"maximum":4294967295u64,"default":0,"description":"Selects one of the noise patterns."},
         "wind":vec3(-200.0, 200.0, [0.0, 0.0, 0.0], "Wind velocity in m/s that advects the noise with the scene clock; zero keeps the fog static.")
-    }), &[]), {"type":"null"}],"description":"Optional height fog (participating medium with exponential height density, optional wind-advected 3D noise, sun and ambient in-scatter) on opaque geometry and sky pixels; absent or null disables it. Camera3D.render_features.engine.fog=false takes precedence. Not applied while the camera is under water (docs/rendering-fog.md)."})
+    }), &[]), {"type":"null"}],"description":"Optional height fog (participating medium with exponential height density, optional wind-advected 3D noise, in-scatter of the scene's lights and the ambient) on opaque geometry and sky pixels; absent or null disables it. Camera3D.render_features.engine.fog=false takes precedence. Not applied while the camera is under water (docs/rendering-fog.md)."})
 }
 
 fn clouds_schema() -> Value {
@@ -439,7 +439,7 @@ pub const SCENE_RULES: [&str; 7] = [
     "A scene may contain at most one Camera2D.",
     "SpriteRenderer, Collider2D, Camera3D, PointLight, SpotLight and AreaLight require a Transform on the same entity.",
     "Camera2D.follow must name an entity that has a Transform.",
-    "Asset references (Script.asset, MeshRenderer.mesh/texture, MeshLods.meshes, SpriteRenderer.texture, MeshMaterial.shader/texture/normal_texture/metallic_roughness_texture, Camera3D.lighting.indirect) must be catalog asset IDs of the right kind; MeshMaterial.shader also accepts a graph asset with document kind material, and SpriteRenderer.texture and MeshMaterial.texture also accept stream:<name>.",
+    "Asset references (Script.asset, MeshRenderer.mesh/texture, MeshLods.meshes, SpriteRenderer.texture, MeshMaterial.shader/texture/normal_texture/metallic_roughness_texture, Camera3D.lighting.indirect, ParticleEmitter.texture) must be catalog asset IDs of the right kind; MeshMaterial.shader also accepts a graph asset with document kind material, and SpriteRenderer.texture and MeshMaterial.texture also accept stream:<name>.",
     "A scene may contain at most one `engine.AcousticEnvironment`; `engine.AudioEmitter` selects exactly one nonempty `clip` (`audio` asset) or `graph` (`graph` asset of kind `audio`) at runtime. File clips use bounded resident decoding by default or incremental decoding with `streamed: true`; graphs use bounded procedural streaming with atomic initial `parameters`. Nonresident sources reject `looped: true`; empty default emitter references remain structurally valid for authoring. `engine.AcousticGeometry.mesh` and `engine.AcousticVolume.mesh` must reference `mesh` assets, and `engine.AcousticEnvironment.geometry.asset` an `acoustics` asset.",
     "A scene may contain at most one `engine.NetworkSession`; `engine.NetworkReplication` requires `engine.NetworkReplica` on the same entity, and `engine.NetworkHitboxes` and `engine.NetworkVoice` require a Transform.",
 ];

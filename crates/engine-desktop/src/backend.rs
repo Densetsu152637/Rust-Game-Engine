@@ -98,14 +98,14 @@ impl OffscreenSprites {
         height: u32,
         limits: RenderLimits,
     ) -> Result<Self> {
-        let mut options = WgpuOptions {
+        let options = WgpuOptions {
             backends,
             frames_in_flight: limits.max_frames_in_flight as u32,
             ..Default::default()
         };
-        let instance = GpuContext::instance_with(backends);
-        let request =
-            match pollster::block_on(GpuContext::request_adapter(&instance, None, &options)) {
+        let open = async |instance: wgpu::Instance| -> Result<_> {
+            let mut options = options.clone();
+            let request = match GpuContext::request_adapter(&instance, None, &options).await {
                 Ok(adapter) => crate::request_ray_tracing(&mut options, &adapter),
                 Err(error) => Err(engine_render_rt::RayTracingStatus {
                     tier: engine_render_rt::RayTracingTier::Unavailable,
@@ -114,8 +114,12 @@ impl OffscreenSprites {
                     adapter: None,
                 }),
             };
-        let gpu = pollster::block_on(GpuContext::request_with_options(instance, None, &options))
-            .map_err(Error::external)?;
+            let gpu = GpuContext::request_with_options(instance, None, &options)
+                .await
+                .map_err(Error::external)?;
+            Ok((gpu, request))
+        };
+        let (gpu, request) = pollster::block_on(GpuContext::open_with(&options, open))?;
         let target = OffscreenTarget::new(&gpu, width, height).map_err(Error::external)?;
         let mut renderer = GpuRenderer::new(gpu, target.info, limits)?;
         renderer.note_ray_tracing_request(Some(request));

@@ -1,0 +1,2 @@
+# Verbatim copies: no line-ending conversion and no whitespace checks.
+*.txt -text -whitespace

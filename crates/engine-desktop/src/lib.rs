@@ -71,8 +71,8 @@ pub use engine_render_pipeline as render_pipeline;
 pub use engine_render_pipeline::PipelineFeatures;
 pub use engine_render_rt as render_rt;
 pub use engine_render_wgpu::{
-    BACKEND_ENV_VAR, DeviceFeatureReport, DeviceFeatureRequest, GpuContext, GpuRequirements,
-    OffscreenTarget, RenderTargetInfo, WgpuBackend, WgpuBackends, WgpuOptions,
+    BACKEND_ENV_VAR, DXC_FILE, DeviceFeatureReport, DeviceFeatureRequest, GpuContext,
+    GpuRequirements, OffscreenTarget, RenderTargetInfo, WgpuBackend, WgpuBackends, WgpuOptions,
 };
 pub use error::{BoxError, Error, ExternalError, Result};
 pub use hdr::{

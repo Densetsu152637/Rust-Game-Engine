@@ -58,8 +58,8 @@
 //! | [`desktop`] | winit/wgpu desktop host, headless runner, GPU renderer, render pipeline (feature `desktop`) |
 //! | `ml` | Machine-learning inference (not available on `wasm32`) |
 //!
-//! `engine::bevy_ecs` and `engine::anyhow` are the exact crates the engine uses;
-//! derive `Component`/`Resource` through them so derives resolve against the right copy.
+//! `engine::bevy_ecs` is the exact crate the engine uses; derive `Component`/`Resource`
+//! through it so derives resolve against the right copy.
 //!
 //! # Features
 //!
@@ -114,8 +114,7 @@ pub use engine_animation as animation;
 pub use engine_assets as assets;
 pub use engine_audio as audio;
 pub use engine_core as core;
-pub use engine_core::{AppState, EngineApp, Result, RuntimeControl, Stage, Time};
-pub use engine_core::{anyhow, bevy_ecs};
+pub use engine_core::{AppState, EngineApp, Error, Result, RuntimeControl, Stage, Time, bevy_ecs};
 pub use engine_destruction as destruction;
 pub use engine_ecs as ecs;
 pub use engine_fluids as fluids;

@@ -83,7 +83,9 @@ directory.
   manifest and tooling built with `--features steam`; `--depot-id n` sets the depot id,
   default app id + 1). With the Steam backend and a `steam` block every format also
   places Valve's `steam_api` library beside the runtime (`ENGINE_STEAM_API_LIB`,
-  `STEAM_SDK_LOCATION`). See [Desktop packages](desktop-packaging.md) and
+  `STEAM_SDK_LOCATION`). A Windows package gets Microsoft's `dxcompiler.dll` from the
+  release archive that `ENGINE_DXC_ARCHIVE` names; without it DX12 starts slowly. See
+  [Desktop packages](desktop-packaging.md) and
   [Steam](steam.md#shipping-the-steam-variant).
 - **`scene inspect`** loads a scene, validates it against the project's asset
   catalog and returns its revision, entity count and contents.

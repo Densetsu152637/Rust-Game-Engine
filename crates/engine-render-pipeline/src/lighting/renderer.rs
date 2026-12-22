@@ -2,6 +2,7 @@
 
 use super::CLUSTER_COUNT;
 use super::resources::READBACK_IDLE;
+use super::sky::create_volume;
 use super::view::ViewLighting;
 use crate::error::{Context, Result};
 use crate::shader::{CLUSTERS_WGSL, ShaderComposer};
@@ -9,8 +10,8 @@ use crate::view::VIEW_UNIFORM_BYTES;
 use engine_render_wgpu::GpuContext;
 use std::sync::atomic::Ordering;
 
-/// Shared GPU objects of lighting: the cluster pass and the shadow
-/// comparison sampler.
+/// Shared GPU objects of lighting: the cluster pass, the samplers and the
+/// placeholders of inputs a view does not have.
 pub(crate) struct LightingRenderer {
     cluster_pipeline: wgpu::ComputePipeline,
     pub(super) compute_view_layout: wgpu::BindGroupLayout,
@@ -20,6 +21,10 @@ pub(crate) struct LightingRenderer {
     /// 1x1 screen-lighting placeholders holding
     /// [`crate::targets::SCREEN_LIGHTING_DEFAULTS`].
     pub(super) screen_defaults: [wgpu::TextureView; 4],
+    /// Linear, clamped sampler of the sky volume.
+    pub(super) sky_sampler: wgpu::Sampler,
+    /// 1x1x1 sky volume, never sampled: `EngineSky` is zero with it.
+    pub(super) sky_default: wgpu::TextureView,
 }
 
 impl LightingRenderer {
@@ -91,6 +96,12 @@ impl LightingRenderer {
             ..Default::default()
         });
         let screen_defaults = screen_lighting_defaults(gpu);
+        let sky_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("engine sky"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
         Ok(Self {
             cluster_pipeline,
             compute_view_layout,
@@ -98,6 +109,8 @@ impl LightingRenderer {
             sampler,
             timestamps: device.features().contains(wgpu::Features::TIMESTAMP_QUERY),
             screen_defaults,
+            sky_sampler,
+            sky_default: create_volume(device, "engine sky default", [1; 3]),
         })
     }
 

@@ -74,9 +74,11 @@ see the layer from inside it; rays that leave it upward or point away from it
 cost nothing (no samples are taken).
 
 **Lighting.** The sun is the view's first directional light (`scatter_sun`, the
-atmosphere's lookup) with irradiance `E` (lux times exposure), unattenuated by
-the atmosphere. Each sample marches `light_steps` midpoint samples (at most 12)
-over `light_distance` metres toward the sun and accumulates the optical depth
+atmosphere's lookup) with irradiance `E` (lux times exposure), which the
+clouds do not attenuate for the air above them (in a view with an atmosphere the
+desktop host has already reddened that light at the camera's altitude, see
+[rendering-atmosphere.md](rendering-atmosphere.md)). Each sample marches
+`light_steps` midpoint samples (at most 12) over `light_distance` metres toward the sun and accumulates the optical depth
 `tau` (Beer-Lambert self-shadowing: the base of a cloud sees the sun through the
 cloud above it and is darker than its top). The source per unit extinction is
 
@@ -209,8 +211,9 @@ rays rather than noise.
   altitude, so the horizon never curves away and very long grazing rays clamp at
   `max_distance`. The atmosphere's planet radius is not consulted.
 - **No cloud shadows** on the ground or on geometry, no light shafts, no
-  atmosphere transmittance on the sun (clouds do not redden at sunset), and the
-  sun is not occulted by the planet (a sun below the horizon plane simply lights
+  atmosphere transmittance per cloud sample (in a view with an atmosphere the
+  desktop host reddens the sun once, at the camera's altitude, not at the
+  cloud's), and the sun is not occulted by the planet (a sun below the horizon plane simply lights
   nothing).
 - **Only the first directional light** scatters; the ambient is the flat view
   ambient, not the IBL.

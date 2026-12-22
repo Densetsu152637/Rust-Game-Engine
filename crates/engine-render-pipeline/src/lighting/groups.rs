@@ -2,6 +2,7 @@
 
 use super::renderer::LightingRenderer;
 use super::resources::Atlas;
+use super::sky::SKY_UNIFORM_BYTES;
 use crate::context::PipelineLayouts;
 
 /// Buffers, sampler and views the lighting bind groups bind.
@@ -13,6 +14,8 @@ pub(super) struct Parts<'a> {
     pub(super) lists: &'a wgpu::Buffer,
     pub(super) sampler: &'a wgpu::Sampler,
     pub(super) screen: &'a [wgpu::TextureView; 4],
+    pub(super) sky_uniform: &'a wgpu::Buffer,
+    pub(super) sky_sampler: &'a wgpu::Sampler,
 }
 
 pub(super) fn view_group(
@@ -20,6 +23,7 @@ pub(super) fn view_group(
     layouts: &PipelineLayouts,
     parts: &Parts<'_>,
     atlas: &Atlas,
+    sky: &wgpu::TextureView,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("engine view"),
@@ -69,6 +73,18 @@ pub(super) fn view_group(
                 binding: 10,
                 resource: wgpu::BindingResource::TextureView(&parts.screen[3]),
             },
+            wgpu::BindGroupEntry {
+                binding: 11,
+                resource: parts.sky_uniform.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 12,
+                resource: wgpu::BindingResource::TextureView(sky),
+            },
+            wgpu::BindGroupEntry {
+                binding: 13,
+                resource: wgpu::BindingResource::Sampler(parts.sky_sampler),
+            },
         ],
     })
 }
@@ -114,12 +130,12 @@ pub(super) fn compute_groups(
     (view, lists)
 }
 
-/// The `engine::view` layout entries 4..=10 (cluster grid, cluster lists,
-/// shadow comparison sampler, the four screen-lighting textures) appended to
-/// the view layout.
+/// The `engine::view` layout entries 4..=13 (cluster grid, cluster lists,
+/// shadow comparison sampler, the four screen-lighting textures, the sky
+/// uniform, volume and sampler) appended to the view layout.
 pub(crate) fn view_layout_entries(
     visibility: wgpu::ShaderStages,
-) -> [wgpu::BindGroupLayoutEntry; 7] {
+) -> [wgpu::BindGroupLayoutEntry; 10] {
     let storage = |binding| wgpu::BindGroupLayoutEntry {
         binding,
         visibility,
@@ -153,5 +169,31 @@ pub(crate) fn view_layout_entries(
         screen(8),
         screen(9),
         screen(10),
+        wgpu::BindGroupLayoutEntry {
+            binding: 11,
+            visibility,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: wgpu::BufferSize::new(SKY_UNIFORM_BYTES),
+            },
+            count: None,
+        },
+        wgpu::BindGroupLayoutEntry {
+            binding: 12,
+            visibility,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D3,
+                multisampled: false,
+            },
+            count: None,
+        },
+        wgpu::BindGroupLayoutEntry {
+            binding: 13,
+            visibility,
+            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+            count: None,
+        },
     ]
 }

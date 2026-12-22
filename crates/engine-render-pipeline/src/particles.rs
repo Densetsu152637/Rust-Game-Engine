@@ -5,17 +5,29 @@
 //! `docs/rendering-particles.md`): the [`ParticleEmitter`] description and its
 //! validation, the explicit [`ParticleTick`], the deterministic spawn plan, the
 //! GPU uniform layout, the shared random generator, and a CPU
-//! [`ParticleReference`] that performs the same step as the compute shader.
-//! The GPU resources, the tick entry point and the render pass live in the
-//! private `gpu` module.
+//! [`ParticleReference`] that performs the same step as the compute shader, and
+//! the [`reference_order`] alpha-blended particles draw in. The GPU resources, the
+//! tick entry point and the render pass live in the private `gpu` module; the
+//! draw list, its sort and the origin shift in the private `upkeep` module, the
+//! collisions with scene depth in `collide`, and the soft, textured and lit
+//! billboards in `shade`.
 
+mod bindings;
+mod collide;
 mod gpu;
+mod order;
+mod settings;
+mod shade;
 mod sim;
+mod upkeep;
 
 use crate::error::{Result, ensure};
 use glam::{Vec3, Vec4};
 
 pub(crate) use gpu::{ParticleShared, descriptor, install};
+pub use order::{depth_key, reference_order};
+use settings::MAX_SOFT_DISTANCE;
+pub use settings::{ParticleCollision, ParticleTexture};
 pub use sim::{
     COUNTERS_BYTES, EMITTER_UNIFORM_BYTES, EmitterCursor, EmitterUniform, GpuParticle,
     IntegrateResult, PARTICLE_BYTES, ParticleCounters, ParticleReference, SpawnPlan,
@@ -32,6 +44,9 @@ pub const MAX_TOTAL_PARTICLES: u32 = 262_144;
 pub const MAX_EMITTER_ID_BYTES: usize = 64;
 /// Longest simulation step, in seconds. Larger steps are rejected, not split.
 pub const MAX_TICK_DT: f32 = 0.25;
+/// Largest accepted [`ParticleTick::origin`] component magnitude: any difference
+/// of two origins is a finite `f32`.
+pub const MAX_PARTICLE_ORIGIN: f64 = 1e30;
 /// Largest accepted position or gravity component magnitude.
 pub const MAX_PARTICLE_EXTENT: f32 = 100_000.0;
 /// Largest spawn rate, in particles per second.
@@ -53,14 +68,15 @@ pub const MAX_DRAG: f32 = 1000.0;
 /// Spawn decisions, counts and slots are exact; only floating-point
 /// contraction (fused multiply-add) and `normalize` rounding differ.
 pub const REFERENCE_TOLERANCE: f32 = 1e-3;
-/// Threads per workgroup of both compute entry points.
+/// Threads per workgroup of the compute entry points that run over slots.
 pub const WORKGROUP_SIZE: u32 = 64;
 
 /// How an emitter's billboards combine with the scene colour.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ParticleBlend {
-    /// Premultiplied alpha "over". Overlapping particles blend in slot order
-    /// (spawn order, wrapping at the ring head); there is no depth sort.
+    /// Premultiplied alpha "over". The particles of one emitter blend back to
+    /// front for each view, equal depths in slot order; emitters are not sorted
+    /// against each other.
     #[default]
     Alpha,
     /// Add `rgb * alpha`. Order independent, so no sort is needed.
@@ -101,7 +117,8 @@ pub struct ParticleEmitter {
     pub drag: f32,
     /// Billboard half size at birth and at death (linear in age).
     pub size: [f32; 2],
-    /// Linear RGBA at birth and at death (linear in age); alpha `0..=1`.
+    /// Linear RGBA at birth and at death (linear in age); alpha `0..=1`. The
+    /// surface colour when `lit`; `texture` multiplies it.
     pub start_color: Vec4,
     /// Linear RGBA at death; alpha `0..=1`.
     pub end_color: Vec4,
@@ -109,6 +126,18 @@ pub struct ParticleEmitter {
     pub blend: ParticleBlend,
     /// Seed of the deterministic random streams.
     pub seed: u32,
+    /// Collide with the scene depth of the last view that drew particles; `None`
+    /// passes through everything.
+    pub collision: Option<ParticleCollision>,
+    /// Distance in world units, `0..=1000`, over which a billboard fades out as it
+    /// nears the scene surface behind it. Zero keeps the hard edge.
+    pub soft_distance: f32,
+    /// Texture over the whole square billboard, its alpha giving the shape. `None`
+    /// draws a disc.
+    pub texture: Option<ParticleTexture>,
+    /// Light billboards as matte spheres with the view's lights, shadows and ambient
+    /// instead of emitting their colour.
+    pub lit: bool,
 }
 
 impl Default for ParticleEmitter {
@@ -130,6 +159,10 @@ impl Default for ParticleEmitter {
             end_color: Vec4::new(1.0, 1.0, 1.0, 0.0),
             blend: ParticleBlend::Alpha,
             seed: 1,
+            collision: None,
+            soft_distance: 0.0,
+            texture: None,
+            lit: false,
         }
     }
 }
@@ -214,7 +247,11 @@ impl ParticleEmitter {
             color_ok(self.start_color) && color_ok(self.end_color),
             "emitter {id}: colour channels must be within 0..={MAX_PARTICLE_RADIANCE} and alpha within 0..=1"
         );
-        Ok(())
+        ensure!(
+            in_range(self.soft_distance, 0.0, MAX_SOFT_DISTANCE),
+            "emitter {id}: soft_distance must be within 0..={MAX_SOFT_DISTANCE}"
+        );
+        self.collision.iter().try_for_each(|c| c.validate(id))
     }
 }
 
@@ -225,26 +262,36 @@ impl ParticleEmitter {
 /// rendering a tick for any number of views or presentations cannot advance
 /// it. Ids are opaque: hosts normally pass a monotonically increasing scene
 /// tick number.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ParticleTick {
     /// Tick identity; a repeated id does not advance.
     pub id: u64,
     /// Seconds simulated by this tick, finite and in `(0, MAX_TICK_DT]`.
     pub dt: f32,
+    /// Absolute position of the local origin that emitter positions are relative
+    /// to, finite and within [`MAX_PARTICLE_ORIGIN`]. Live particles move once by
+    /// `old - new` when it changes. Hosts without a floating origin leave it zero.
+    pub origin: [f64; 3],
 }
 
 impl ParticleTick {
-    /// Check the time step.
+    /// Check the time step and the origin.
     ///
     /// # Errors
     ///
     /// Returns [`Error::Invalid`](crate::Error::Invalid) if `dt` is outside
-    /// `(0, MAX_TICK_DT]`.
+    /// `(0, MAX_TICK_DT]` or `origin` is not finite or too large.
     pub fn validate(&self) -> Result<()> {
         ensure!(
             self.dt.is_finite() && self.dt > 0.0 && self.dt <= MAX_TICK_DT,
             "particle tick dt must be finite and within (0, {MAX_TICK_DT}] seconds, got {}",
             self.dt
+        );
+        ensure!(
+            self.origin
+                .iter()
+                .all(|v| v.is_finite() && v.abs() <= MAX_PARTICLE_ORIGIN),
+            "particle tick origin must be finite and within {MAX_PARTICLE_ORIGIN:e}"
         );
         Ok(())
     }
@@ -294,6 +341,10 @@ pub struct ParticleTickReport {
     pub queued_spawns: u32,
     /// Spawns dropped this call because one tick asked for more than a pool holds.
     pub rate_limited: u32,
+    /// Emitters that collided with scene depth this call. An emitter with
+    /// [`ParticleEmitter::collision`] is missing from it, and passed through
+    /// everything, when no drawn view provided a depth.
+    pub depth_collisions: usize,
 }
 
 /// Observable state of the simulation clock and pools.
@@ -305,6 +356,8 @@ pub struct ParticleReport {
     pub repeated_ticks: u64,
     /// Id of the last simulated tick.
     pub last_tick: Option<u64>,
+    /// Origin changes that moved live pools.
+    pub origin_shifts: u64,
     /// One entry per live emitter, in id order.
     pub emitters: Vec<ParticleEmitterReport>,
 }
@@ -323,7 +376,7 @@ pub struct ParticleEmitterReport {
     /// Spawns dropped before any attempt because a single tick asked for more
     /// than the capacity. Ring-slot drops are in the GPU counters.
     pub rate_limited: u64,
-    /// Slots that can ever have held a particle (the draw's instance count).
+    /// Slots that can ever have held a particle: a bound of the live count.
     pub high_water: u32,
 }
 
@@ -332,7 +385,8 @@ pub struct ParticleEmitterReport {
 pub struct ParticleViewReport {
     /// Emitters with a draw.
     pub emitters_drawn: usize,
-    /// Billboard instances drawn.
+    /// Bound of the billboard instances drawn: the sum of the drawn emitters'
+    /// [`ParticleEmitterReport::high_water`]. The GPU draws the live ones.
     pub instances: u32,
 }
 
@@ -343,6 +397,9 @@ pub struct ParticleReadback {
     pub particles: Vec<GpuParticle>,
     /// The GPU counters.
     pub counters: ParticleCounters,
+    /// The indirect draw arguments the GPU wrote: vertex count, instance count
+    /// (the live particles), first vertex and first instance.
+    pub draw_args: [u32; 4],
     /// Spawn attempts planned on the CPU.
     pub spawn_attempts: u64,
     /// Spawns dropped by the per-tick limit.

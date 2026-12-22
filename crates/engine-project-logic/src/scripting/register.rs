@@ -13,8 +13,9 @@ use engine_script::{FnSig, NativeFn, ScriptError};
 /// the registered signature differs from the declaration.
 ///
 /// # Errors
-/// `script.function.invalid` (bad name, signature or reserved namespace),
-/// `script.function.duplicate`, or an `app` that is not a project runtime.
+/// `script.unavailable` for an `app` that is not a project runtime,
+/// `script.function.invalid` (bad name, signature or reserved namespace) and
+/// `script.function.duplicate`.
 pub fn register_script_fn(
     app: &mut EngineApp,
     name: &str,

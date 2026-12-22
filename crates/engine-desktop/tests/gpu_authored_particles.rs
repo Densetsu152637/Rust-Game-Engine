@@ -203,3 +203,76 @@ fn a_zero_scaled_emitter_is_skipped_and_reported_without_stopping_the_tick() -> 
     draw(&mut renderer, &target, &runtime)?;
     Ok(())
 }
+
+#[test]
+#[ignore = "requires a real GPU adapter and HDR readback"]
+fn a_floating_origin_shift_moves_the_live_pool_with_the_scene() -> Result<()> {
+    let dir = project();
+    let mut runtime = Runtime::new(Project::load(dir.path().join("project.json"))?)?;
+    runtime.start()?;
+    let gpu = render_pipeline::GpuContext::headless_with_options(&WgpuOptions::default())?;
+    let target = OffscreenTarget::new(&gpu, 64, 64)?;
+    let mut renderer = GpuRenderer::new(gpu, target.info, RenderLimits::default())?;
+    tick(&mut runtime, &mut renderer)?;
+    let before = draw(&mut renderer, &target, &runtime)?;
+
+    engine_project::world::coordinates::rebase_now(
+        runtime.app_mut().world_mut(),
+        [512.0, 0.0, 0.0],
+    )?;
+    // The particle of the first tick moved once and the second spawned beside it.
+    for spawned in 2..=3u32 {
+        tick(&mut runtime, &mut renderer)?;
+        let pool = renderer.pipeline()?.read_particles("sparks")?.unwrap();
+        assert_eq!(pool.counters.alive, spawned);
+        for particle in pool.particles.iter().filter(|p| p.is_alive()) {
+            assert_eq!(particle.position, [-512.0, 0.0, 0.0]);
+        }
+    }
+    assert_eq!(renderer.particle_report().unwrap().origin_shifts, 1);
+    // The camera moved with them, so the opaque disc is where it was.
+    let after = draw(&mut renderer, &target, &runtime)?;
+    assert_eq!(after.pixel(32, 32), before.pixel(32, 32));
+    assert_eq!(after.pixel(2, 2), before.pixel(2, 2));
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a real GPU adapter and HDR readback"]
+fn an_authored_texture_covers_the_square_billboard() -> Result<()> {
+    let dir = project();
+    let root = dir.path();
+    fs::write(root.join("green.ppm"), "P3\n1 1\n255\n0 255 0\n")?;
+    let scene = fs::read_to_string(root.join("scene.json"))?;
+    let mut scene: serde_json::Value = serde_json::from_str(&scene)?;
+    let emitter = &mut scene["entities"][1]["components"]["ParticleEmitter"];
+    emitter["texture"] = json!("green");
+    emitter["start_color"] = json!([1, 1, 1, 1]);
+    emitter["end_color"] = json!([1, 1, 1, 1]);
+    fs::write(root.join("scene.json"), serde_json::to_vec(&scene)?)?;
+    fs::write(
+        root.join("project.json"),
+        serde_json::to_vec(&json!({"schema":1,"name":"authored-particles",
+            "startup_scene":"scene.json",
+            "assets":[{"id":"green","kind":"texture","path":"green.ppm"}]}))?,
+    )?;
+    let mut runtime = Runtime::new(Project::load(root.join("project.json"))?)?;
+    runtime.start()?;
+    let gpu = render_pipeline::GpuContext::headless_with_options(&WgpuOptions::default())?;
+    let target = OffscreenTarget::new(&gpu, 64, 64)?;
+    let mut renderer = GpuRenderer::new(gpu, target.info, RenderLimits::default())?;
+    // Two ticks: the second uses the texture uploaded by the first.
+    for _ in 0..2 {
+        tick(&mut runtime, &mut renderer)?;
+    }
+    let image = draw(&mut renderer, &target, &runtime)?;
+    // The centre, and a corner outside the 8 px disc of an untextured particle.
+    for (x, y) in [(32, 32), (25, 25)] {
+        let pixel = image.pixel(x, y);
+        assert!(
+            pixel[0] < 0.01 && pixel[1] > 0.99 && pixel[2] < 0.01,
+            "({x}, {y}): {pixel:?}"
+        );
+    }
+    Ok(())
+}

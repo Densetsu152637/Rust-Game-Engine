@@ -51,8 +51,7 @@ lines. A large `match` dispatch is a review trigger even under these limits.
 
 - Libraries return `Result<T, E>` with a typed error enum (`thiserror`, from
   `[workspace.dependencies]`). `anyhow` stays only in `engine-tooling` and the
-  `engine-desktop` runner. Until a crate migrates, do not add new `anyhow` types to its
-  public API.
+  `engine-desktop` runner; no other crate has it in its public API.
 - `engine_core::Error` is the engine-wide carrier, for code that only forwards
   failures (game code, `PlayHost`, `configure`). It is anyhow-style: `?` converts any
   `std::error::Error + Send + Sync + 'static` value (such as a crate's `thiserror`
@@ -73,23 +72,14 @@ lines. A large `match` dispatch is a review trigger even under these limits.
   `std::error::Error` sink, call `.map_err(engine_core::IntoStdError::into_std)?`; the
   `StdErrorAdapter` it returns keeps the whole source chain. Converting an adapter made
   from an `engine_core::Error` back into `engine_core::Error` returns the original error
-  with its `kind()`. An error that passed through `anyhow` (every `EngineApp` error in a
-  default build, and `Error::from_anyhow`) comes back as `ErrorKind::External`.
-- `engine_core::Result` is `anyhow::Result` until the v0.2.0 contract step makes it
-  `Result<T, engine_core::Error>`; the `engine_typed_result` rustc cfg
-  (`RUSTFLAGS="--cfg engine_typed_result"`) switches it early, and
-  `scripts/ci/check-typed-result.sh` checks migrated crates under it. It is a cfg, not
-  a Cargo feature, because `--all-features` (and any crate enabling a feature) would
-  flip the alias workspace-wide and break unmigrated crates. Code
-  that returns `engine_core::Result` must compile under both aliases: use `?`,
-  `engine_core::Context` and `Error::msg` (as `Err(Error::msg(..))?`: an `.into()` there
-  trips `clippy::useless_conversion` under `engine_typed_result`), never `anyhow!` or `bail!`.
-  A default build converts `engine_core::Error` into `anyhow::Error` for this (an
-  expand-bridge `From` impl). One residual: `Context` cannot apply to a `Result<T,
-  anyhow::Error>` (it would overlap the blanket `From`, E0119), so adding context to an
-  `engine_core::Result` value from another call needs
-  `.map_err(IntoStdError::into_std).context(..)`. `scripts/ci/check-anyhow-reexport.sh
-  <paths>` finds remaining users of the `engine_core::anyhow` re-export.
+  with its `kind()`. There is no conversion from `anyhow::Error` into
+  `engine_core::Error`.
+- `engine_core::Result<T>` is `Result<T, engine_core::Error>` since v0.2.0, and
+  `engine-core` and `engine` no longer re-export `anyhow`. Code that returns it uses `?`,
+  `engine_core::Context` (also directly on another call's `engine_core::Result`) and
+  `return Err(Error::msg(..))`. `scripts/ci/check-anyhow-reexport.sh <paths>`, run in
+  CI, fails on any use of the removed re-export. See
+  [Moving a game to v0.2.0](using-the-engine.md#moving-a-game-to-v020).
 - Rejected alternatives: keeping `pub use anyhow::{self, Result}` in `engine-core` (no
   typed errors in library APIs, and game code depends on `anyhow` through the engine),
   and one workspace-wide error enum (couples every crate to every other crate's failure
@@ -117,28 +107,21 @@ status in the node's outcome in the roadmap, not here.
 
 1. **Errors.** Replace `anyhow` in the crate's public API and internals with a
    `thiserror` enum, or with `engine_core::Error` where the crate only forwards
-   failures, and drop `anyhow` from `[dependencies]`. Code that returns
-   `engine_core::Result` compiles under both aliases (see
-   [Errors and panics](#errors-and-panics)): `?`, `engine_core::Context`,
-   `Err(Error::msg(..))?`, and `.map_err(IntoStdError::into_std).context(..)` to add
-   context to another call's `engine_core::Result`. The rule covers the whole crate
+   failures, and drop `anyhow` from `[dependencies]` (see
+   [Errors and panics](#errors-and-panics)). The rule covers the whole crate
    directory: `src`, tests, benches, examples, READMEs, and game-source string fixtures
    compiled at run time.
    Check: `cargo tree -e normal -i anyhow -p <crate> --depth 1 --locked` does not list
    the crate; `rg -n "anyhow" crates/<crate>/src` prints nothing (a crate allowed to
-   keep `anyhow`, such as `engine-tooling`, shows only its own dependency, never the
-   `engine_core::anyhow` re-export); `bash scripts/ci/check-anyhow-reexport.sh
-   crates/<crate>` passes; and once step 6 marks the crate,
-   `bash scripts/ci/check-typed-result.sh` passes. `engine-core` and `engine` skip this
-   step until `std-errors-contract`, which removes the expand bridge.
+   keep `anyhow`, such as `engine-tooling`, shows only its own dependency); and
+   `bash scripts/ci/check-anyhow-reexport.sh crates/<crate>` passes.
 2. **Docs.** Every public item has a doc comment; fallible functions have `# Errors`
    and panicking functions `# Panics`. Entry types (such as `EngineApp`) have a runnable
    doctest. Clippy flags only panics it can see in the function body: document by hand
    the panics of calls such as bevy's `World::resource` (which panics when the resource
    was removed) and of functions that forward to a panicking one. A doctest that uses
    `engine_core::Result` wraps its body in a hidden
-   `# fn main() -> engine_core::Result<()> {` ... `# Ok(())` `# }`, which compiles
-   under both aliases; never end it with `Ok::<(), engine_core::anyhow::Error>(())`.
+   `# fn main() -> engine_core::Result<()> {` ... `# Ok(())` `# }`.
    Check: step 6's clippy and `cargo test --doc -p <crate> --locked`.
 3. **Panics.** No `unwrap` or `expect` outside tests unless the invariant is
    documented on the same line. Prefer a rewrite that cannot panic: index a fixed-size
@@ -187,21 +170,6 @@ Lessons from the first batch (`std-foundations`):
   modules. Integration tests, benches and examples are separate crates, so neither the
   denies nor the `cfg_attr(test, ..)` allowance apply there; the step 1 rule for those
   files is enforced by `check-anyhow-reexport.sh`, not by lints.
-- The step 6 deny line is also the migration marker of
-  `scripts/ci/check-typed-result.sh`: once it is present, the gate runs
-  `cargo check -p <crate> --lib` (engine-core: `--all-targets`) with
-  `RUSTFLAGS="--cfg engine_typed_result"`, which
-  compiles the crate's whole dependency tree under the typed alias. A marked crate
-  therefore fails the gate if any engine crate it depends on, migrated or not, does not
-  compile under both aliases. Run
-  `RUSTFLAGS="-D warnings" bash scripts/ci/check-typed-result.sh` right after adding
-  the marker. If it fails only in crates another `std-*` node owns, leave the marker
-  out of this crate, finish the other steps, and record the crate as blocked on the
-  failing crates; never patch another node's crates to get through.
-- Doctests are not built with `RUSTFLAGS`. To check a doctest under the typed alias,
-  run `cargo test --doc -p <crate> --locked` with both
-  `RUSTFLAGS="--cfg engine_typed_result"` and
-  `RUSTDOCFLAGS="--cfg engine_typed_result"`, in a separate target directory.
 - `#[non_exhaustive]` on an enum does not affect matches inside its own crate, so
   internal exhaustive matches (such as `Stage::index`) keep catching new variants.
 

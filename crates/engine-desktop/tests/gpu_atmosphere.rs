@@ -9,7 +9,10 @@ use engine_project::rendering3d::{
     ATMOSPHERE_AERIAL_FEATURE, ATMOSPHERE_FEATURE, Atmosphere3D, Camera3D, SceneRenderFrame,
 };
 use engine_project::{Project, Runtime};
-use engine_render_pipeline::atmosphere::{AtmosphereSettings, Medium, aerial, sky_radiance};
+use engine_render_pipeline::atmosphere::{
+    ATMOSPHERE_AERIAL_VOLUME_FEATURE, ATMOSPHERE_LIGHTING_FEATURE, AtmosphereSettings, SkyModel,
+    aerial, sky_radiance, sunlight,
+};
 use serde_json::{Value, json};
 use std::fs;
 
@@ -118,7 +121,7 @@ fn sun() -> [f64; 3] {
 }
 
 #[test]
-fn the_preview_lists_both_features_off_unless_the_camera_authors_an_atmosphere() {
+fn the_preview_lists_every_feature_off_unless_the_camera_authors_an_atmosphere() {
     let plain = Camera3D::default();
     let status = preview_pipeline_status(None, &plain.effective_render_features()).unwrap();
     let find = |status: &engine_project::rendering3d::RenderPipelineStatus, name: &str| {
@@ -128,7 +131,12 @@ fn the_preview_lists_both_features_off_unless_the_camera_authors_an_atmosphere()
             .position(|f| f.name == name)
             .unwrap_or_else(|| panic!("{name} listed"))
     };
-    for name in [ATMOSPHERE_FEATURE, ATMOSPHERE_AERIAL_FEATURE] {
+    for name in [
+        ATMOSPHERE_FEATURE,
+        ATMOSPHERE_AERIAL_FEATURE,
+        ATMOSPHERE_LIGHTING_FEATURE,
+        ATMOSPHERE_AERIAL_VOLUME_FEATURE,
+    ] {
         let feature = &status.features[find(&status, name)];
         assert!(!feature.enabled && feature.source == "default", "{name}");
     }
@@ -140,6 +148,8 @@ fn the_preview_lists_both_features_off_unless_the_camera_authors_an_atmosphere()
     for (name, stage) in [
         (ATMOSPHERE_FEATURE, "sky"),
         (ATMOSPHERE_AERIAL_FEATURE, "opaque_effects"),
+        (ATMOSPHERE_LIGHTING_FEATURE, "prepare"),
+        (ATMOSPHERE_AERIAL_VOLUME_FEATURE, "prepare"),
     ] {
         let feature = &status.features[find(&status, name)];
         assert!(
@@ -152,6 +162,31 @@ fn the_preview_lists_both_features_off_unless_the_camera_authors_an_atmosphere()
     assert!(find(&status, ATMOSPHERE_FEATURE) < find(&status, ATMOSPHERE_AERIAL_FEATURE));
     assert!(find(&status, ATMOSPHERE_AERIAL_FEATURE) < find(&status, "engine.transparent"));
     assert!(status.unknown_overrides.is_empty());
+}
+
+#[test]
+fn the_preview_keeps_surface_features_the_camera_turned_off() {
+    let inputs = [
+        ATMOSPHERE_LIGHTING_FEATURE,
+        ATMOSPHERE_AERIAL_VOLUME_FEATURE,
+    ];
+    let camera = Camera3D {
+        atmosphere: Some(Atmosphere3D::default()),
+        render_features: inputs.map(|name| (name.to_owned(), false)).into(),
+        ..Default::default()
+    };
+    let status = preview_pipeline_status(None, &camera.effective_render_features()).unwrap();
+    let state = |name: &str| {
+        let feature = status.features.iter().find(|f| f.name == name);
+        let feature = feature.unwrap_or_else(|| panic!("{name} listed"));
+        (feature.enabled, feature.source.as_str())
+    };
+    for name in [ATMOSPHERE_FEATURE, ATMOSPHERE_AERIAL_FEATURE] {
+        assert_eq!(state(name), (true, "view_override"), "{name}");
+    }
+    for name in inputs {
+        assert_eq!(state(name), (false, "view_override"), "{name}");
+    }
 }
 
 #[test]
@@ -182,11 +217,11 @@ fn authored_atmosphere_renders_sky_aerial_perspective_and_survives_rebasing_and_
     );
 
     // Authored sky matches the CPU reference at the view centre (level, -Z).
-    let medium = Medium::new(&AtmosphereSettings::default());
+    let model = SkyModel::new(&AtmosphereSettings::default());
     let irradiance = [LUX; 3];
     let sky = hdr(&mut renderer, &target, &sky_frame)?;
     let expected = sky_radiance(
-        &medium,
+        &model,
         2.0,
         [0.0, 0.0, -1.0],
         sun(),
@@ -211,7 +246,7 @@ fn authored_atmosphere_renders_sky_aerial_perspective_and_survives_rebasing_and_
     // Aerial perspective on the wall 20 km away.
     let wall = hdr(&mut renderer, &target, &frame)?;
     let (inscatter, transmittance) = aerial(
-        &medium,
+        &model,
         2.0,
         [0.0, 0.0, -1.0],
         sun(),
@@ -290,5 +325,68 @@ fn authored_atmosphere_renders_sky_aerial_perspective_and_survives_rebasing_and_
     target = OffscreenTarget::new(&renderer.gpu, 81, 81)?;
     let resized = hdr(&mut renderer, &target, &sky_frame)?;
     close(centre(&resized), expected, 0.05, "after resize");
+    Ok(())
+}
+
+/// Direct sunlight on a lit wall is the authored light times the transmittance
+/// from space to the camera's altitude; at sunset it is red and after it dark.
+#[test]
+#[ignore = "requires a real GPU adapter and HDR readback"]
+fn sunlight_on_surfaces_is_reddened_by_the_atmosphere() -> Result<()> {
+    // Aerial perspective and sky light off, so the wall shows direct light alone.
+    let (_dir, mut authored) = extract(json!({"aerial_perspective_scale":0.0}));
+    let camera = &mut authored.camera3d.as_mut().unwrap().camera;
+    camera
+        .render_features
+        .insert(ATMOSPHERE_LIGHTING_FEATURE.into(), false);
+    let gpu = render_pipeline::GpuContext::headless_with_options(&WgpuOptions::default())?;
+    let target = OffscreenTarget::new(&gpu, SIZE, SIZE)?;
+    let mut renderer = GpuRenderer::new(gpu, target.info, RenderLimits::default())?;
+    let settings = AtmosphereSettings::default();
+    let model = SkyModel::new(&settings);
+    for (elevation, set) in [(40.0f32, false), (4.0, false), (-2.0, true)] {
+        let mut lit = authored.clone();
+        // The sun behind the camera, shining on the wall.
+        let e = elevation.to_radians();
+        lit.lights[0].world = glam::Mat4::from_rotation_x(-e).to_cols_array_2d();
+        lit.meshes[0].material.unlit = false;
+        let mut plain = lit.clone();
+        plain.camera3d.as_mut().unwrap().camera.atmosphere = None;
+
+        let before = centre(&hdr(&mut renderer, &target, &plain)?);
+        let after = centre(&hdr(&mut renderer, &target, &lit)?);
+        assert!(before[0] > 0.1, "the wall is lit: {before:?}");
+        let e = f64::from(e);
+        let reached = sunlight(
+            model.medium(),
+            2.0,
+            [0.0, e.sin(), e.cos()],
+            0.5 * f64::from(settings.sun_angular_diameter),
+        );
+        let expected: [f64; 3] = std::array::from_fn(|k| before[k] * reached[k]);
+        close(
+            after,
+            expected,
+            0.02,
+            &format!("sun at {elevation} degrees"),
+        );
+        // By default the sky lights the wall as well, after sunset too.
+        lit.camera3d
+            .as_mut()
+            .unwrap()
+            .camera
+            .render_features
+            .clear();
+        let skylit = centre(&hdr(&mut renderer, &target, &lit)?);
+        assert!(
+            (0..3).all(|k| skylit[k] > after[k]),
+            "{skylit:?} vs {after:?}"
+        );
+        if set {
+            assert_eq!(after, [0.0; 3], "no direct light after sunset");
+        } else {
+            assert!(after[0] > after[1] && after[1] > after[2], "{after:?}");
+        }
+    }
     Ok(())
 }

@@ -9,7 +9,7 @@ pub const ATMOSPHERE_AERIAL_FEATURE: &str = "engine.atmosphere.aerial";
 
 /// Optional physically based atmosphere for one camera. Absent means off.
 /// Lengths are metres and coefficients 1/m; the defaults are an Earth-like
-/// atmosphere. The sun is the scene's first directional light, and the
+/// atmosphere. The suns are the scene's first four directional lights, and the
 /// camera altitude is its absolute height above world `y = 0` (the applied
 /// floating origin included). See docs/rendering-atmosphere.md.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
@@ -93,7 +93,7 @@ pub struct Fog3D {
     pub albedo: [f32; 3],
     /// Cornette-Shanks asymmetry in `-0.99..=0.99`; positive scatters forward.
     pub anisotropy: f32,
-    /// Multiplier on the in-scatter of the sun.
+    /// Multiplier on the in-scatter of the directional lights.
     pub sun_intensity: f32,
     /// Multiplier on the in-scatter of the view's ambient radiance.
     pub ambient_intensity: f32,

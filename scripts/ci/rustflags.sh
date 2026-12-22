@@ -6,7 +6,7 @@
 # RUSTFLAGS therefore drops the x86-64-v3 baseline (docs/platforms.md) unless it adds
 # the flag back, which this helper does:
 #
-#   export RUSTFLAGS="$(bash scripts/ci/rustflags.sh --cfg engine_typed_result)"
+#   export RUSTFLAGS="$(bash scripts/ci/rustflags.sh -D warnings)"
 #
 # Output: any RUSTFLAGS already set, then the arguments, then
 # `-C target-cpu=x86-64-v3` when rustc's host is x86_64 (the baseline is for x86_64

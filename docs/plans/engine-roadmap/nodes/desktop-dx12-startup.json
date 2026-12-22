@@ -1,0 +1,40 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "desktop-dx12-startup",
+      "text": "the cause is shown with evidence, not assumed"
+    },
+    {
+      "done": false,
+      "origin": "desktop-dx12-startup",
+      "text": "programmable-world opens its window on DX12 in under 5 s on the RTX host, or the decision record says why not and players see a loading state"
+    },
+    {
+      "done": false,
+      "origin": "desktop-dx12-startup",
+      "text": "the Vulkan start time does not get worse"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "render-pipelining",
+  "id": "desktop-dx12-startup",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Cause 2026-12-22 (proven by a D3DCompile trace, build cba1f613):** without dxcompiler.dll wgpu uses FXC, which compiles 74 shader stages one after another on one thread before the first frame; terrain, foliage, surface, fluid and mesh take about 10 s each (traced). With DXC 1.8.2502 on PATH the window opened after 7.9 s, then 4.2 s. A pipeline cache does not help (wgpu-hal has none for DX12); six parallel FXC threads cut the heavy shaders from 53 to 22 s.\n**Recommended:** ship dxcompiler.dll and dxil.dll (about 16 MB) beside Windows builds, loaded by explicit path (Dx12Compiler::DynamicDxc), falling back to the current behaviour. To check: licences, and that DX12 ray query stays off unless validated (docs/spatial-audio-design.md:211, engine-acoustics-gpu device.rs, engine-render-rt device.rs and status.rs). Alternative without DLLs: loading screen plus parallel compile. **Waits for the owner's choice.** Players normally get Vulkan; DX12 is used without a usable Vulkan driver (inferred from wgpu-core).\n**Owner decision 2026-12-22:** ship Microsoft DXC with Windows builds (an exception to the Cargo-only rule), after the licence check. Load it by explicit path beside the executable, fall back to the current behaviour when it is absent.\n**Licence and source 2026-12-22 (research, inbox dxc-redist.r1.md):** ship only dxcompiler.dll (x64 22.5 MB; NCSA/LLVM licence, medium-high confidence), not dxil.dll and nothing from the Windows SDK. Source: GitHub release v1.10.2611, dxc_2026_11_26.zip, SHA-256 c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113. With DynamicDxc and a missing or failing DLL wgpu drops the DX12 backend, and DXC hides adapters limited to shader model 5.1, so the engine must check the file, choose FXC itself and retry. DXC also unlocks DX12 ray query and other features.\n**Outcome:** squashed into `train/v0.6.0` as #145 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Early test 2026-12-22 (old build cba1f613 with the pinned DLL beside it, PC busy with a build):** DX12 window after 11.4, 6.3 and 6.8 s; without the DLL no window within 60 s under the same load (37 s when idle); Vulkan 1.3 s. The merged code still has to be tested on an idle PC against the 5 s goal.\n**Open:** the DX12 start time on an idle PC. On a busy PC the first frame took 3 to 9 s with DXC and 29 to 38 s with FXC.",
+  "paths": [
+    "crates/engine-desktop/src/",
+    "crates/engine-render-wgpu/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#145"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "done",
+  "title": "DX12 opens its window after 37 s (Vulkan 0.7 s)"
+}

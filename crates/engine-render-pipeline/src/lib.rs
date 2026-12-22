@@ -12,8 +12,9 @@
 //!   faces, spot views in a [`ShadowAtlasConfig`] atlas; PCF or PCSS).
 //!   `engine.lights.clusters` builds a froxel grid of light lists per view
 //!   and `engine::lighting` shades them (docs/rendering-lights.md).
-//! * [`atmosphere`]: physically based sky and aerial perspective features
-//!   (`engine.atmosphere`, `engine.atmosphere.aerial`, docs/rendering-atmosphere.md).
+//! * [`atmosphere`]: physically based sky, sky light and aerial perspective
+//!   features (`engine.atmosphere`, `engine.atmosphere.aerial` and their surface
+//!   inputs, docs/rendering-atmosphere.md).
 //! * [`fog`]: height fog with wind-advected noise (`engine.fog`,
 //!   docs/rendering-fog.md).
 //! * [`clouds`]: volumetric clouds (`engine.clouds`, docs/rendering-clouds.md).
@@ -105,10 +106,10 @@ pub use lights::{
 pub use overlay::{OverlayBatch, OverlayItem, OverlayOrderKey};
 pub use particles::{
     EMITTER_UNIFORM_BYTES, EmitterCursor, EmitterUniform, GpuParticle, MAX_EMITTERS,
-    MAX_PARTICLES_PER_EMITTER, MAX_TICK_DT, MAX_TOTAL_PARTICLES, ParticleBlend, ParticleCounters,
-    ParticleEmitter, ParticleEmitterReport, ParticleReadback, ParticleReference, ParticleReport,
-    ParticleTick, ParticleTickReport, ParticleViewReport, REFERENCE_TOLERANCE, SpawnPlan,
-    validate_tick,
+    MAX_PARTICLES_PER_EMITTER, MAX_TICK_DT, MAX_TOTAL_PARTICLES, ParticleBlend, ParticleCollision,
+    ParticleCounters, ParticleEmitter, ParticleEmitterReport, ParticleReadback, ParticleReference,
+    ParticleReport, ParticleTexture, ParticleTick, ParticleTickReport, ParticleViewReport,
+    REFERENCE_TOLERANCE, SpawnPlan, validate_tick,
 };
 pub use pipeline::{
     AutoExposureState, HdrImage, HostStages, HostUpscale, NoHost, SceneFrame, ScenePipeline,

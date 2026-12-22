@@ -38,20 +38,48 @@ pub use status::{
     StreamingStatus,
 };
 
+/// Registers the typed ECS adapters for `engine.WorldPartition`, `engine.StreamingSource` and
+/// `engine.DataLayer`.
+///
+/// # Errors
+///
+/// `component.schema.invalid` when the app has no project, a component is undeclared or has
+/// another version or storage mode in the project, or an adapter for it is already registered.
 pub fn register_components(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<WorldPartition>(app, PARTITION_NAME, 1)?;
     crate::register_component::<StreamingSource>(app, SOURCE_NAME, 1)?;
     crate::register_component::<DataLayer>(app, LAYER_NAME, 1)
 }
+/// Installs the streaming runtime and its status.
+///
+/// # Errors
+///
+/// Never fails; the `Result` matches the other world services.
 pub fn install(world: &mut World) -> Result<()> {
     world.init_resource::<StreamingRuntime>();
     world.init_resource::<StreamingStatus>();
     Ok(())
 }
+/// Matches partitions to the world, loads and unloads cells for the current sources and updates
+/// HLOD proxies.
+///
+/// # Errors
+///
+/// Never fails; failures are recorded in the partition's diagnostics.
+///
+/// # Panics
+///
+/// When [`install`] did not run on `world`, or a partition is opened or streamed without the
+/// project, entity lookup and runtime log resources of a runtime.
 pub fn pre_simulation(world: &mut World, _dt: f32) -> Result<()> {
     partition::run(world);
     Ok(())
 }
+/// Does nothing: streaming happens before the simulation step.
+///
+/// # Errors
+///
+/// Never fails; the `Result` matches the other world services.
 pub fn post_transforms(_world: &mut World, _dt: f32) -> Result<()> {
     Ok(())
 }

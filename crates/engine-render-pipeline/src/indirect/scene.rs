@@ -205,7 +205,7 @@ pub struct IndirectMaterialLayouts {
     pub params: wgpu::BindGroupLayout,
 }
 
-/// Existing view/material resources plus 2 cubes, a LUT, a lightmap, a sampler
+/// Existing view (with its sky volume), material resources plus 2 cubes, a LUT, a lightmap, a sampler
 /// and uniform.
 /// Rejection leaves the ordinary material path available.
 ///
@@ -214,15 +214,15 @@ pub struct IndirectMaterialLayouts {
 /// Returns [`Error::Invalid`](crate::Error::Invalid) if a limit is too low.
 pub fn check_material_limits(limits: &wgpu::Limits) -> Result<()> {
     ensure!(
-        limits.max_sampled_textures_per_shader_stage >= 12
-            && limits.max_samplers_per_shader_stage >= 3,
-        "indirect material unavailable: needs 12 sampled textures and 3 samplers per fragment stage"
+        limits.max_sampled_textures_per_shader_stage >= 13
+            && limits.max_samplers_per_shader_stage >= 4,
+        "indirect material unavailable: needs 13 sampled textures and 4 samplers per fragment stage"
     );
     ensure!(
-        limits.max_uniform_buffers_per_shader_stage >= 4
+        limits.max_uniform_buffers_per_shader_stage >= 5
             && limits.max_dynamic_uniform_buffers_per_pipeline_layout >= 3
             && limits.max_uniform_buffer_binding_size >= INDIRECT_UNIFORM_BYTES,
-        "indirect material unavailable: needs four uniform bindings, three dynamic bindings and a 448-byte uniform"
+        "indirect material unavailable: needs five uniform bindings, three dynamic bindings and a 448-byte uniform"
     );
     Ok(())
 }

@@ -3,7 +3,7 @@
 use super::Outcome;
 use super::errors::usage;
 use super::options::options;
-use crate::boundary::IntoAnyhow;
+use crate::boundary::into_anyhow;
 use anyhow::Result;
 use serde_json::json;
 use std::ffi::OsString;
@@ -19,6 +19,6 @@ pub(super) fn editor(arguments: &[OsString]) -> Result<Outcome> {
         Some(manifest) => engine_editor::run(Path::new(manifest), host),
         None => engine_editor::run_launcher(host),
     }
-    .map_err(IntoAnyhow::into_anyhow)?;
+    .map_err(into_anyhow)?;
     Ok(Outcome::Json(json!({"closed": true})))
 }

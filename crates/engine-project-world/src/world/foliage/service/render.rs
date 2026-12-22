@@ -90,6 +90,15 @@ fn render_item(
 
 /// Chooses each foliage's render path, builds CPU cluster meshes for the active `Camera3D`
 /// and publishes GPU-path foliage in [`FoliageRenderSet`]. Runs from `world::post_transforms`.
+///
+/// # Errors
+///
+/// Never fails at present: render asset errors hide that foliage and appear in its status notes.
+///
+/// # Panics
+///
+/// When other code despawned a CPU cluster entity that this call rebuilds.
+#[allow(clippy::expect_used)] // Invariant: `owners` are keys of `states`, and each state is put back.
 pub fn update_foliage_render(world: &mut World) -> Result<()> {
     if !world.contains_resource::<Foliages>() {
         return Ok(());

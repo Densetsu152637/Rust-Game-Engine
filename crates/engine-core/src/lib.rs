@@ -21,20 +21,8 @@ mod app;
 mod error;
 mod profile;
 
-// Expand bridge: `std-errors-contract` deletes the re-export and the default alias.
-pub use anyhow;
-
-/// The engine result alias. By default it is `anyhow::Result`; the
-/// `engine_typed_result` rustc cfg (`RUSTFLAGS="--cfg engine_typed_result"`) switches
-/// it to `Result<T, engine_core::Error>` ahead of the v0.2.0 contract step. It is a
-/// cfg rather than a Cargo feature so `--all-features` cannot flip the alias for
-/// unmigrated crates. Code that returns it compiles under both aliases when it uses
-/// only `?`, [`Context`] and [`Error::msg`].
-#[cfg(not(engine_typed_result))]
-pub type Result<T, E = anyhow::Error> = std::result::Result<T, E>;
-
-/// The engine result alias, switched to the typed engine error by `engine_typed_result`.
-#[cfg(engine_typed_result)]
+/// The engine result alias. Its error is [`Error`], into which `?` converts any
+/// `std::error::Error + Send + Sync + 'static` value.
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 pub use engine_ecs::{

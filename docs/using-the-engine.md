@@ -139,6 +139,49 @@ What still applies:
 - Engine crates reached only through a dependency outside your repository (a registry or
   third-party git crate that itself depends on the engine over git) are not redirected.
 
+## Moving a game to v0.2.0
+
+`engine::Result<T>` is now `Result<T, engine::Error>` instead of an `anyhow` result, and
+`engine` and `engine::core` no longer re-export the `anyhow` crate. `?` still converts
+any `std::error::Error + Send + Sync + 'static` value, `engine::project::Error` included,
+so a `configure` that only uses `?` needs no change. `Error`, `Result` and the
+`.context(..)` and `.with_context(..)` methods come with `engine::prelude::*`:
+
+```rust
+use engine::prelude::*;
+
+#[derive(Resource)]
+struct Tuning(String);
+
+pub fn configure(app: &mut EngineApp) -> Result<()> {
+    let text = std::fs::read_to_string("tuning.txt").context("reading tuning.txt")?;
+    if text.is_empty() {
+        return Err(Error::msg("tuning.txt is empty"));
+    }
+    app.world_mut().insert_resource(Tuning(text));
+    Ok(())
+}
+```
+
+| Before | From v0.2.0 |
+| --- | --- |
+| `anyhow::Result<T>` through the engine | `Result<T>` from the prelude, or `engine::Result<T>` |
+| `anyhow!("...")` | `Error::msg("...")`, or `Error::msg(format!(...))` |
+| `bail!("...")` | `return Err(Error::msg("..."))` |
+| `ensure!(ok, "...")` | `if !ok { return Err(Error::msg("...")); }` |
+| `error.downcast_ref::<T>()` through context layers | `error.chain().find_map(\|cause\| cause.downcast_ref::<T>())` |
+
+- `engine::desktop::run` still returns an `anyhow` result, which does not convert into
+  `engine::Error`. Let `main` return `Result<(), Box<dyn std::error::Error>>`, as the
+  template does: both kinds of error convert into it with `?`.
+- A game that wants `anyhow` for its own code adds it to its own `Cargo.toml`. An engine
+  error goes into it with `.map_err(engine::core::IntoStdError::into_std)?`. The other
+  direction has no conversion, so functions called from `configure` return
+  `engine::Result` or a `std::error::Error` type.
+- When `configure` fails under `engine run`, the reported diagnostics and exit code come
+  from an `engine::project::Error` only if no context was added to it; any other failure
+  is reported as `runtime.failed`, with the messages of the whole chain.
+
 ## Versioning
 
 Tags `vX.Y.Z` mark releases of the engine workspace version; the facade has the same

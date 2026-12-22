@@ -76,7 +76,7 @@ pub const SURFACE_MATERIAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg
 /// | --- | --- |
 /// | `normal_roughness` | xyz: world-space unit normal after normal mapping, facing the viewer; w: perceptual roughness 0..1 |
 /// | `f0_coverage` | rgb: specular F0 (`mix(0.04, albedo, metallic)`); a: 1 where a lit surface drew, else 0 |
-/// | `fallback_specular` | rgb: the specular term the opaque pass already added (probe / environment specular; zero without native indirect lighting) |
+/// | `fallback_specular` | rgb: the specular term the opaque pass already added (probe / environment or reflected sky; zero without either) |
 #[derive(Clone, Debug)]
 pub struct SurfaceMaterial {
     /// World normal and perceptual roughness.

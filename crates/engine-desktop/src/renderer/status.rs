@@ -102,7 +102,9 @@ pub fn preview_pipeline_status(
     if let Some(features) = features {
         registry.absorb(features.0.descriptor_copy()?)?;
     }
-    let resolved = registry.resolve(&FeatureOverrides(overrides.clone()));
+    let mut effective = FeatureOverrides(overrides.clone());
+    engine_render_pipeline::atmosphere::enable_surface_inputs(&registry, &mut effective);
+    let resolved = registry.resolve(&effective);
     let report = ViewReport {
         features: resolved,
         ..Default::default()

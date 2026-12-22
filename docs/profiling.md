@@ -20,7 +20,7 @@ app.run_fixed(300, 1.0 / 60.0)?;
 let profile = app.profile();
 assert_eq!(profile.frames.len(), 240);
 assert_eq!(profile.frames_dropped, 60);
-# Ok::<(), engine_core::anyhow::Error>(())
+# Ok::<(), engine_core::Error>(())
 ```
 
 `ProfileSnapshot` and its nested records implement `serde::Serialize`. The
@@ -93,6 +93,10 @@ Each entry of `frames` is one presented frame, in nanoseconds:
 | `gpu_span_ns` | GPU time from the acquire to the end of the frame's drawing. The GPU may idle in between while the CPU still encodes, so this is an upper bound of the GPU work, and close to it only when the GPU is the bottleneck |
 | `frame_ns` | Time since the previous frame's `present_scene` returned |
 | `input_to_present_ns` | From the first key or mouse press this frame is the first to show, as delivered by the event loop, until `present_scene` returned. Time the press waited in the operating system's queue, and the time to reach the display, are not included |
+
+`context` says what was measured: the adapter, driver, graphics API, present mode and window
+size. On DX12 `context.dx12_shader_compiler` names the shader compiler and, for FXC, the reason
+([decision](decisions/dx12-shader-compiler.md)); on other APIs it is null.
 
 With a render thread (`pipelined` is true in the report) the phases of one frame overlap those of
 its neighbours: `present_cpu_ns` and `acquire_wait_ns` of frame K run beside the first tick of

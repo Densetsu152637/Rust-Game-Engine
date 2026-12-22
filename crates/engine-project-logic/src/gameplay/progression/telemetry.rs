@@ -5,37 +5,53 @@ use engine_gameplay::quest::QuestState;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+/// Telemetry for one inventory.
 #[derive(Clone, Debug, Serialize)]
 pub struct InventoryStatus {
+    /// Authored entity id.
     pub entity: String,
+    /// Number of slots.
     pub slots: usize,
+    /// Occupied slots.
     pub used: usize,
+    /// Total weight carried.
     pub weight: f32,
     /// Units per item, the first 16 items by id.
     pub items: BTreeMap<String, u32>,
+    /// Worn item id per equipment slot.
     pub equipped: BTreeMap<String, String>,
 }
 
+/// Telemetry for one quest of a log.
 #[derive(Clone, Debug, Serialize)]
 pub struct QuestEntry {
+    /// Quest id.
     pub quest: String,
+    /// State of the quest as text.
     pub state: &'static str,
+    /// Current stage, if any.
     pub stage: Option<String>,
     /// `[objective, value, target]` of the current stage.
     pub objectives: Vec<(String, u32, u32)>,
 }
 
+/// Telemetry for one quest log.
 #[derive(Clone, Debug, Serialize)]
 pub struct QuestLogStatus {
+    /// Authored entity id.
     pub entity: String,
     /// The first 16 tracked quests by id.
     pub quests: Vec<QuestEntry>,
+    /// The first 16 flags that are set.
     pub flags: Vec<String>,
 }
 
+/// Telemetry for one dialogue participant.
 #[derive(Clone, Debug, Serialize)]
 pub struct DialogueStatus {
+    /// Authored id of the participant.
     pub npc: String,
+    /// Authored id of the player in the running conversation.
     pub player: Option<String>,
     /// `idle`, `line`, `choice` or `over` (absent when no conversation runs).
     pub waiting: Option<&'static str>,
@@ -44,10 +60,15 @@ pub struct DialogueStatus {
 /// The `progression` entry of the runtime snapshot.
 #[derive(Clone, Debug, Serialize)]
 pub struct ProgressionStatus {
+    /// The first [`STATUS_MAX_ENTITIES`] inventories by authored id.
     pub inventories: Vec<InventoryStatus>,
+    /// The first [`STATUS_MAX_ENTITIES`] quest logs by authored id.
     pub quest_logs: Vec<QuestLogStatus>,
+    /// The first [`STATUS_MAX_ENTITIES`] dialogue participants by authored id.
     pub dialogues: Vec<DialogueStatus>,
+    /// Events lost to the per-tick bound, a refusing event queue or an unpublished output kind.
     pub dropped_events: u64,
+    /// Quest rewards that could not be delivered.
     pub dropped_rewards: u64,
 }
 

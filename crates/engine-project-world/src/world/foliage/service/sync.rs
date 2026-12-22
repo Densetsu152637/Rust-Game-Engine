@@ -133,6 +133,11 @@ fn sync_one(
 
 /// Generates, loads and re-projects foliage. Runs from `world::pre_simulation`, after the
 /// terrain service, so an edit made by a script reaches the foliage on the next tick.
+///
+/// # Errors
+///
+/// Never fails at present: a foliage entity that cannot be served is logged and reported by
+/// [`failure`](super::failure) or in its status diagnostics.
 pub fn sync_foliage(world: &mut World) -> Result<()> {
     if !world.contains_resource::<Foliages>() {
         return Ok(());

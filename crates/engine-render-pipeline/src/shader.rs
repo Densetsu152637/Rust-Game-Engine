@@ -53,6 +53,8 @@ pub(crate) const SCATTER_WGSL: &str = include_str!("wgsl/scatter.wgsl");
 pub(crate) const SSR_WGSL: &str = include_str!("wgsl/ssr.wgsl");
 pub(crate) const DECALS_WGSL: &str = include_str!("wgsl/decals.wgsl");
 pub(crate) const PARTICLES_SIM_WGSL: &str = include_str!("wgsl/particles_sim.wgsl");
+pub(crate) const PARTICLES_COLLIDE_WGSL: &str = include_str!("wgsl/particles_collide.wgsl");
+pub(crate) const PARTICLES_ORDER_WGSL: &str = include_str!("wgsl/particles_order.wgsl");
 pub(crate) const PARTICLES_DRAW_WGSL: &str = include_str!("wgsl/particles_draw.wgsl");
 pub(crate) const HDR_OUTPUT_WGSL: &str = include_str!("wgsl/hdr_output.wgsl");
 
@@ -275,6 +277,9 @@ pub fn material_bindings(target: MaterialTarget) -> &'static [(u32, u32)] {
             (0, 8),
             (0, 9),
             (0, 10),
+            (0, 11),
+            (0, 12),
+            (0, 13),
             (1, 0),
             (1, 1),
             (1, 2),
@@ -640,6 +645,8 @@ mod tests {
             SSR_WGSL,
             DECALS_WGSL,
             PARTICLES_SIM_WGSL,
+            PARTICLES_COLLIDE_WGSL,
+            PARTICLES_ORDER_WGSL,
             PARTICLES_DRAW_WGSL,
             HDR_OUTPUT_WGSL,
         ] {

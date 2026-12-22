@@ -56,6 +56,7 @@ enum PreparedStaged {
     Component(crate::catalog::PreparedComponentWrite),
 }
 
+#[allow(clippy::expect_used)] // Invariant: the snapshot is inserted just above the lookup.
 fn prepare_writes(world: &World) -> Result<Vec<PreparedStaged>> {
     let mut prepared = Vec::new();
     let mut snapshots: BTreeMap<Entity, BTreeMap<String, CustomValue>> = BTreeMap::new();
@@ -504,6 +505,7 @@ pub(crate) fn commit(world: &mut World) -> Result<()> {
     };
     for write in prepared {
         match write {
+            #[allow(clippy::expect_used)] // Invariant: `prepare_writes` saw the transform.
             PreparedStaged::SetPosition { entity, position } => {
                 world
                     .get_mut::<Transform>(entity)

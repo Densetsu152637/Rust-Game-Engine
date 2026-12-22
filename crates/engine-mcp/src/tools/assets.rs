@@ -361,7 +361,8 @@ fn data_details(
 /// One asset reference held by an entity: component, field and asset ID.
 type Reference<'a> = (&'static str, &'static str, &'a str);
 
-/// References held by the built-in script, mesh, material, camera and sprite components.
+/// References held by the built-in script, mesh, material, camera, sprite and particle
+/// components.
 fn render_references<'a>(c: &'a Components, fields: &mut Vec<Reference<'a>>) {
     if let Some(s) = &c.script {
         fields.push(("Script", "asset", &s.asset));
@@ -401,6 +402,9 @@ fn render_references<'a>(c: &'a Components, fields: &mut Vec<Reference<'a>>) {
     }
     if let Some(s) = &c.sprite_renderer {
         fields.push(("SpriteRenderer", "texture", &s.texture));
+    }
+    if let Some(texture) = c.particle_emitter.as_ref().and_then(|p| p.texture.as_ref()) {
+        fields.push(("ParticleEmitter", "texture", texture));
     }
 }
 

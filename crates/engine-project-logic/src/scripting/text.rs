@@ -6,7 +6,7 @@ use super::{
     component::{FaultPolicy, TextScript},
     runtime::{
         EVENT_FAULTED, FaultStatus, InstanceStatus, MAX_EVENTS_PER_INSTANCE, MAX_INSTANCES,
-        WorldHost,
+        TickContext, WorldHost,
     },
 };
 use crate::{EngineEvent, Error, Result, runtime::ProjectResource};
@@ -242,19 +242,13 @@ impl TextState {
         Ok(())
     }
 
-    // Mirrors the graph service's `tick_instance`: the per-tick context is passed
-    // through as plain values instead of a one-use struct.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn step(
         &mut self,
         world: &mut World,
         registry: &HostRegistry<World>,
         graph_count: usize,
-        dt: f32,
-        time: f64,
-        delivered: &[EngineEvent],
+        context: TickContext<'_>,
         fuel: &mut u64,
-        tick: u64,
     ) -> Result<()> {
         self.sync(world, registry, graph_count, fuel)?;
         self.apply_reloads(world, registry, fuel)?;
@@ -263,35 +257,21 @@ impl TextState {
             let Some(mut running) = self.instances.remove(&key) else {
                 continue;
             };
-            let result = self.tick_one(
-                world,
-                registry,
-                key.1,
-                &mut running,
-                dt,
-                time,
-                delivered,
-                fuel,
-                tick,
-            );
+            let result = self.tick_one(world, registry, key.1, &mut running, context, fuel);
             self.instances.insert(key, running);
             result?;
         }
         Ok(())
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn tick_one(
         &mut self,
         world: &mut World,
         registry: &HostRegistry<World>,
         entity: Entity,
         running: &mut Running,
-        dt: f32,
-        time: f64,
-        delivered: &[EngineEvent],
+        context: TickContext<'_>,
         fuel: &mut u64,
-        tick: u64,
     ) -> Result<()> {
         let Some(mut instance) = running.instance.take() else {
             return Ok(());
@@ -317,7 +297,8 @@ impl TextState {
             sequence.push(Trigger::Start);
         }
         sequence.extend(
-            delivered
+            context
+                .delivered
                 .iter()
                 .filter(|event| {
                     (event.target == Some(entity) || event.target.is_none())
@@ -332,11 +313,11 @@ impl TextState {
                         .map(|entity| engine_script::EntityRef(entity.to_bits())),
                 }),
         );
-        sequence.push(Trigger::Update { dt });
+        sequence.push(Trigger::Update { dt: context.dt });
         let mut fault = None;
         let mut outcome = Ok(());
         for trigger in sequence {
-            begin(world, running, time);
+            begin(world, running, context.time);
             let result = {
                 let mut host = WorldHost {
                     world,
@@ -359,7 +340,7 @@ impl TextState {
         running.last_fuel_used = used;
         *fuel = fuel.saturating_sub(used);
         if let Some(fault) = fault {
-            self.record_fault(world, entity, running, &fault, tick)?;
+            self.record_fault(world, entity, running, &fault, context.tick)?;
         } else {
             running.instance = Some(instance);
         }

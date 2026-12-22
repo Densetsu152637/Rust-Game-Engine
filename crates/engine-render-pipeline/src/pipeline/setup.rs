@@ -40,44 +40,30 @@ pub(super) fn layouts(device: &wgpu::Device) -> PipelineLayouts {
     };
     let float = wgpu::TextureSampleType::Float { filterable: true };
     let d2 = wgpu::TextureViewDimension::D2;
-    let [
-        clusters,
-        cluster_lights,
-        shadow_sampler,
-        screen_shadow,
-        screen_ao,
-        screen_indirect,
-        screen_reflection,
-    ] = crate::lighting::view_layout_entries(all);
+    let lighting = crate::lighting::view_layout_entries(all);
+    let view = [
+        wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: all,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: wgpu::BufferSize::new(VIEW_UNIFORM_BYTES),
+            },
+            count: None,
+        },
+        storage(1),
+        storage(2),
+        texture(
+            3,
+            wgpu::TextureSampleType::Depth,
+            wgpu::TextureViewDimension::D2Array,
+        ),
+    ];
     PipelineLayouts {
         view: device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("engine::view"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: all,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: wgpu::BufferSize::new(VIEW_UNIFORM_BYTES),
-                    },
-                    count: None,
-                },
-                storage(1),
-                storage(2),
-                texture(
-                    3,
-                    wgpu::TextureSampleType::Depth,
-                    wgpu::TextureViewDimension::D2Array,
-                ),
-                clusters,
-                cluster_lights,
-                shadow_sampler,
-                screen_shadow,
-                screen_ao,
-                screen_indirect,
-                screen_reflection,
-            ],
+            entries: &[&view[..], &lighting[..]].concat(),
         }),
         instances: device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("engine::mesh instances"),

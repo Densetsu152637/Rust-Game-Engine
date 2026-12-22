@@ -2,6 +2,7 @@
 //! document edits (what MCP `component_set` applies) and the per-tick
 //! `ParticleFrame` extraction that drives the renderer.
 use engine_project::particles::{MAX_EMITTER_CAPACITY, MAX_PARTICLE_EMITTERS, ParticleBlend3D};
+use engine_project::world::coordinates;
 use engine_project::{ActionFrame, EditOperation, Project, Runtime, Scene, SceneDocument};
 use serde_json::json;
 use std::fs;
@@ -64,6 +65,13 @@ fn the_component_validates_and_is_documented() {
         ("unknown field", json!({"sparkle": true})),
         ("unknown blend", json!({"blend": "multiply"})),
         ("future version", json!({"version": 2})),
+        ("negative soft distance", json!({"soft_distance": -1.0})),
+        ("bounce above one", json!({"collision": {"bounce": 2.0}})),
+        (
+            "unknown collision field",
+            json!({"collision": {"sticky": true}}),
+        ),
+        ("empty texture", json!({"texture": ""})),
     ] {
         assert!(
             scene_with(json!({"Transform": transform, "ParticleEmitter": emitter})).is_err(),
@@ -91,6 +99,10 @@ fn the_component_validates_and_is_documented() {
         "end_color",
         "blend",
         "seed",
+        "collision",
+        "soft_distance",
+        "texture",
+        "lit",
     ] {
         assert!(doc.schema["properties"][field].is_object(), "{field}");
     }
@@ -133,6 +145,74 @@ fn component_set_edits_apply_and_reject_invalid_values() {
 }
 
 #[test]
+fn a_document_that_uses_no_collision_or_shading_setting_saves_none() {
+    let saved = |emitter: serde_json::Value| {
+        let dir = fixture(json!([emitter_entity("smoke", [0.0; 3], emitter)]));
+        let mut document = SceneDocument::load(dir.path().join("project.json")).unwrap();
+        let revision = document.revision().to_owned();
+        let edit = EditOperation::SetComponent {
+            entity_id: "smoke".into(),
+            component: "ParticleEmitter".into(),
+            value: json!({"capacity": 32}),
+            merge: true,
+        };
+        let revision = document.apply(edit, &revision).unwrap();
+        document.save(&revision).unwrap();
+        let text = fs::read_to_string(dir.path().join("scene.json")).unwrap();
+        let scene: serde_json::Value = serde_json::from_str(&text).unwrap();
+        scene["entities"][0]["components"]["ParticleEmitter"].clone()
+    };
+    let old = saved(json!({"seed": 3}));
+    assert_eq!(old["capacity"], 32);
+    for field in ["collision", "soft_distance", "texture", "lit"] {
+        assert!(
+            old.get(field).is_none(),
+            "{field} is not in an old document"
+        );
+    }
+    let new = saved(json!({"collision": {"radius": 0.25}, "lit": true}));
+    assert_eq!(new["collision"]["radius"], 0.25);
+    assert_eq!(new["lit"], true);
+}
+
+#[test]
+fn an_emitter_texture_is_a_catalog_texture_the_frame_carries() {
+    let load = |texture: &str| {
+        let dir = fixture(json!([
+            emitter_entity("plain", [0.0; 3], json!({})),
+            emitter_entity("smoke", [0.0; 3], json!({"texture": texture})),
+        ]));
+        fs::write(dir.path().join("red.ppm"), "P3\n1 1\n255\n255 0 0\n").unwrap();
+        fs::write(
+            dir.path().join("project.json"),
+            serde_json::to_vec(&json!({"schema":1,"name":"particles",
+                "startup_scene":"scene.json",
+                "assets":[{"id":"red","kind":"texture","path":"red.ppm"},
+                    {"id":"scene","kind":"scene","path":"scene.json"}]}))
+            .unwrap(),
+        )
+        .unwrap();
+        Project::load(dir.path().join("project.json"))
+            .and_then(Runtime::new)
+            .and_then(|runtime| runtime.extract_particles())
+    };
+    let frame = load("red").unwrap();
+    assert_eq!(frame.emitters[0].texture, None);
+    let texture = frame.emitters[1].texture.as_ref().unwrap();
+    assert_eq!((texture.width, texture.height), (1, 1));
+    assert_eq!(texture.pixels, [255, 0, 0, 255]);
+
+    for (id, code) in [
+        ("absent", "project.asset.unknown"),
+        ("scene", "project.asset.kind"),
+        ("stream:movie", "project.asset.unknown"),
+    ] {
+        let error = load(id).unwrap_err();
+        assert_eq!(error.diagnostics[0].code, code, "{id}: {error}");
+    }
+}
+
+#[test]
 fn the_particle_frame_carries_the_scene_tick_and_the_enabled_emitters() {
     let dir = fixture(json!([
         emitter_entity("b_smoke", [1.0, 2.0, 3.0], json!({"capacity": 128})),
@@ -170,6 +250,34 @@ fn the_particle_frame_carries_the_scene_tick_and_the_enabled_emitters() {
     runtime.tick(0.02, ActionFrame::default()).unwrap();
     let second = runtime.extract_particles().unwrap();
     assert_eq!((second.tick, second.dt), (2, 0.02));
+}
+
+#[test]
+fn the_particle_frame_names_the_origin_its_transforms_are_relative_to() {
+    let dir = fixture(json!([emitter_entity("smoke", [1.0, 2.0, 3.0], json!({}))]));
+    let mut runtime =
+        Runtime::new(Project::load(dir.path().join("project.json")).unwrap()).unwrap();
+    runtime.tick(0.05, ActionFrame::default()).unwrap();
+    let before = runtime.extract_particles().unwrap();
+    assert_eq!(before.origin, [0.0; 3]);
+
+    coordinates::rebase_now(runtime.app_mut().world_mut(), [512.0, 0.0, -256.0]).unwrap();
+    let shifted = runtime.extract_particles().unwrap();
+    assert_eq!(shifted.origin, [512.0, 0.0, -256.0]);
+    assert_eq!(&shifted.emitters[0].world[3][..3], &[-511.0, 2.0, 259.0]);
+    assert_eq!(shifted.tick, before.tick, "a shift is not a tick");
+
+    // A direct write waits for the tick that moves the transforms with it.
+    runtime
+        .app_mut()
+        .world_mut()
+        .resource_mut::<coordinates::WorldOrigin>()
+        .offset = [0.0; 3];
+    assert_eq!(runtime.extract_particles().unwrap(), shifted);
+    runtime.tick(0.05, ActionFrame::default()).unwrap();
+    let back = runtime.extract_particles().unwrap();
+    assert_eq!(back.origin, [0.0; 3]);
+    assert_eq!(&back.emitters[0].world[3][..3], &[1.0, 2.0, 3.0]);
 }
 
 #[test]

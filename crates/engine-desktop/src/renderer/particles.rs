@@ -6,18 +6,74 @@
 //! right after each scene tick, so drawing a tick for several views, eyes or
 //! generated frames never advances the simulation.
 
+use super::cache::address;
 use crate::error::{Context, Result};
+use engine_project::content::Texture;
 use engine_project::particles::{
     MAX_PARTICLE_DT, ParticleBlend3D, ParticleEmitterInstance, ParticleFrame,
 };
 use engine_render_pipeline::{
-    ParticleBlend, ParticleEmitter, ParticleTick, ParticleTickReport, ScenePipeline,
+    GpuContext, GpuTexture, ParticleBlend, ParticleCollision, ParticleEmitter, ParticleTexture,
+    ParticleTick, ParticleTickReport, ScenePipeline,
 };
 use glam::{Mat4, Vec3, Vec4};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// Uploaded emitter textures by the address of the `Arc` each entry retains: the same
+/// `Arc` means unchanged.
+#[derive(Default)]
+pub(super) struct ParticleTextures(HashMap<usize, (Arc<Texture>, Arc<GpuTexture>)>);
+
+impl ParticleTextures {
+    /// The texture of each emitter of `frame`, in order. Uploads new ones and releases
+    /// those no emitter uses.
+    pub(super) fn sync(
+        &mut self,
+        gpu: &GpuContext,
+        frame: &ParticleFrame,
+    ) -> Result<Vec<Option<Arc<GpuTexture>>>> {
+        let used = |key: &usize| {
+            let mut sources = frame.emitters.iter().filter_map(|e| e.texture.as_ref());
+            sources.any(|source| address(source) == *key)
+        };
+        self.0.retain(|key, _| used(key));
+        frame
+            .emitters
+            .iter()
+            .map(|instance| self.uploaded(gpu, instance))
+            .collect()
+    }
+
+    fn uploaded(
+        &mut self,
+        gpu: &GpuContext,
+        instance: &ParticleEmitterInstance,
+    ) -> Result<Option<Arc<GpuTexture>>> {
+        let Some(source) = &instance.texture else {
+            return Ok(None);
+        };
+        let key = address(source);
+        if let Some((_, uploaded)) = self.0.get(&key) {
+            return Ok(Some(uploaded.clone()));
+        }
+        let uploaded = GpuTexture::rgba8(
+            &gpu.device,
+            &gpu.queue,
+            "engine particle texture",
+            [source.width, source.height],
+            &source.pixels,
+        )
+        .with_context(|| format!("uploading the texture of emitter {}", instance.id))?;
+        self.0.insert(key, (source.clone(), uploaded.clone()));
+        Ok(Some(uploaded))
+    }
+}
 
 /// The native emitter of an extracted one: position from the world
 /// transform, launch axis rotated into world space. The matrix already
-/// carries the applied floating origin, like the extracted camera and meshes.
+/// carries the applied floating origin, like the extracted camera and meshes. The
+/// texture is left out: [`advance`] adds the uploaded one.
 pub(super) fn native(instance: &ParticleEmitterInstance) -> ParticleEmitter {
     let authored = &instance.emitter;
     let world = Mat4::from_cols_array_2d(&instance.world);
@@ -41,10 +97,20 @@ pub(super) fn native(instance: &ParticleEmitterInstance) -> ParticleEmitter {
             ParticleBlend3D::Additive => ParticleBlend::Additive,
         },
         seed: authored.seed,
+        collision: authored.collision.map(|c| ParticleCollision {
+            radius: c.radius,
+            bounce: c.bounce,
+            friction: c.friction,
+            thickness: c.thickness,
+        }),
+        soft_distance: authored.soft_distance,
+        texture: None,
+        lit: authored.lit,
     }
 }
 
-/// Simulate `frame`'s tick on `pipeline`. Emitters whose transformed
+/// Simulate `frame`'s tick on `pipeline`; `textures` holds the texture of each emitter
+/// ([`ParticleTextures::sync`]). Emitters whose transformed
 /// description fails native validation (a zero-scaled or otherwise degenerate
 /// entity, the usual way to hide one) are skipped, not fatal: their ids are
 /// returned and their pools are freed, while every other emitter simulates.
@@ -55,6 +121,7 @@ pub(super) fn native(instance: &ParticleEmitterInstance) -> ParticleEmitter {
 pub(super) fn advance(
     pipeline: &mut ScenePipeline,
     frame: &ParticleFrame,
+    textures: Vec<Option<Arc<GpuTexture>>>,
 ) -> Result<(ParticleTickReport, Vec<String>)> {
     if frame.dt.is_nan() || frame.dt <= 0.0 {
         return Ok((
@@ -67,8 +134,9 @@ pub(super) fn advance(
     }
     let mut emitters = Vec::with_capacity(frame.emitters.len());
     let mut skipped = Vec::new();
-    for instance in &frame.emitters {
-        let emitter = native(instance);
+    for (instance, texture) in frame.emitters.iter().zip(textures) {
+        let mut emitter = native(instance);
+        emitter.texture = texture.map(ParticleTexture);
         if emitter.validate().is_ok() {
             emitters.push(emitter);
         } else {
@@ -80,6 +148,7 @@ pub(super) fn advance(
             ParticleTick {
                 id: frame.tick,
                 dt: frame.dt.min(MAX_PARTICLE_DT),
+                origin: frame.origin,
             },
             &emitters,
         )
@@ -90,12 +159,13 @@ pub(super) fn advance(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use engine_project::particles::ParticleEmitter as Authored;
+    use engine_project::particles::{ParticleCollision3D, ParticleEmitter as Authored};
 
     fn instance(world: Mat4, emitter: Authored) -> ParticleEmitterInstance {
         ParticleEmitterInstance {
             id: "spark".to_owned(),
             emitter,
+            texture: None,
             world: world.to_cols_array_2d(),
         }
     }
@@ -108,6 +178,14 @@ mod tests {
             capacity: 32,
             seed: 7,
             blend: ParticleBlend3D::Additive,
+            collision: Some(ParticleCollision3D {
+                radius: 0.1,
+                bounce: 0.2,
+                friction: 0.3,
+                thickness: 0.4,
+            }),
+            soft_distance: 0.5,
+            lit: true,
             ..Default::default()
         };
         let native = native(&instance(world, authored));
@@ -117,6 +195,16 @@ mod tests {
         assert!((native.direction - Vec3::X).length() < 1e-5, "{native:?}");
         assert_eq!((native.capacity, native.seed), (32, 7));
         assert_eq!(native.blend, ParticleBlend::Additive);
+        assert_eq!((native.soft_distance, native.lit), (0.5, true));
+        assert_eq!(
+            native.collision,
+            Some(ParticleCollision {
+                radius: 0.1,
+                bounce: 0.2,
+                friction: 0.3,
+                thickness: 0.4,
+            })
+        );
         native.validate().unwrap();
     }
 
