@@ -323,7 +323,8 @@ fn limit_excess_uses_rapiers_per_axis_measure() {
     assert!((limit_excess(-3.0, [0., 3.]) - (TAU - 6.0)).abs() < 1e-5);
 }
 
-/// One limp fall from the T-pose with the pelvis moved by `offset` from its rest position.
+/// One limp fall from the T-pose with the pelvis moved by `offset` from its rest position, at
+/// `iterations` solver iterations.
 struct LimpFall {
     offset: Vec3,
     settled_at: Option<usize>,
@@ -334,17 +335,20 @@ struct LimpFall {
     /// Limit excess ten ticks after settling, or at the last tick of a fall that never
     /// settled (rad), and the bone it occurs at.
     resting: (f32, String),
+    /// Spine joint angles `[twist, swing Y, swing Z]` at that same tick, as rapier measures
+    /// them (rad).
+    spine: [f32; 3],
     settled_events: usize,
     pelvis_height: f32,
     /// Distance between the pelvis body and its synchronized transform (m).
     pelvis_sync: f32,
 }
-fn limp_fall(offset: Vec3) -> LimpFall {
+fn limp_fall(offset: Vec3, iterations: usize) -> LimpFall {
     let mut entities = skeleton();
     let pelvis = entities.iter_mut().find(|e| e["id"] == "pelvis").unwrap();
     pelvis["components"]["Transform"]["position"] = json!((Vec3::Y + offset).to_array());
     entities.push(floor());
-    entities.push(settings(json!({"solver_iterations":16})));
+    entities.push(settings(json!({"solver_iterations":iterations})));
     let mut rig = humanoid_from(entities, |r| r.mode = RagdollMode::Ragdoll);
     let bones = rig.world().get::<Ragdoll>(rig.rig).unwrap().bones.clone();
     let mut fall = LimpFall {
@@ -353,6 +357,7 @@ fn limp_fall(offset: Vec3) -> LimpFall {
         lowest: f32::MAX,
         worst: 0.,
         resting: (f32::NAN, String::new()),
+        spine: [f32::NAN; 3],
         settled_events: 0,
         pelvis_height: f32::NAN,
         pelvis_sync: f32::NAN,
@@ -374,6 +379,8 @@ fn limp_fall(offset: Vec3) -> LimpFall {
         }
     }
     fall.resting = worst_limit_excess(&rig, &bones);
+    let spine = physics::ragdoll_joint_state(rig.world(), rig.rig, rig.bone("spine")).unwrap();
+    fall.spine = rapier_axis_angles(spine.angles);
     fall.settled_events = rig.events("physics.ragdoll.settled").len();
     let body = rig.bone_state("pelvis").position;
     fall.pelvis_height = body.y;
@@ -409,25 +416,38 @@ fn limp_offsets() -> Vec<Vec3> {
         .collect()
 }
 
-/// Bounds on the limp falls (rad of joint-limit excess; see the test for the evidence).
-const MEDIAN_WORST: f32 = 0.6;
-const MEDIAN_RESTING: f32 = 0.05;
-const CEILING: f32 = 1.5;
+/// Bounds on the limp falls (rad of joint-limit excess; see `check_limp_falls` for the
+/// evidence). `RESTING` holds for every joint of every fall and is documented in
+/// docs/physics-ragdoll.md.
+const MEDIAN_WORST: f32 = 0.3;
+const RESTING: f32 = 0.01;
+const CEILING: f32 = 0.6;
 
 #[test]
 fn a_limp_ragdoll_falls_settles_above_the_floor_and_respects_joint_limits() {
+    check_limp_falls(16);
+}
+
+/// The ragdoll brings its own solver passes, so its limits do not depend on the project
+/// raising `solver_iterations` above the default.
+#[test]
+fn a_limp_ragdoll_respects_joint_limits_at_the_default_solver_iterations() {
+    check_limp_falls(4);
+}
+
+fn check_limp_falls(iterations: usize) {
     let falls: Vec<LimpFall> = std::thread::scope(|scope| {
         let handles: Vec<_> = limp_offsets()
             .into_iter()
-            .map(|offset| scope.spawn(move || limp_fall(offset)))
+            .map(|offset| scope.spawn(move || limp_fall(offset, iterations)))
             .collect();
         handles.into_iter().map(|h| h.join().unwrap()).collect()
     });
     for fall in &falls {
         let o = fall.offset;
         println!(
-            "limp {o:?}: settled at {:?}, lowest {}, worst excess {}, resting {:?}",
-            fall.settled_at, fall.lowest, fall.worst, fall.resting
+            "limp {o:?}: settled at {:?}, lowest {}, worst excess {}, resting {:?}, spine {:?}",
+            fall.settled_at, fall.lowest, fall.worst, fall.resting, fall.spine
         );
     }
     // Every fall stays above the floor and ends lying down with its transforms in sync.
@@ -463,29 +483,35 @@ fn a_limp_ragdoll_falls_settles_above_the_floor_and_respects_joint_limits() {
     for fall in settled {
         assert_eq!(fall.settled_events, 1, "{:?}", fall.offset);
     }
-    // Joint limits are soft constraints: they give during the landing transient and should
-    // hold at rest. Known weakness (product follow-up): a spine landing at a corner of its
-    // twist and swing limits holds a steady twist violation, 0.2-0.75 rad in about 1 fall in
-    // 10. So the bounds are on the median fall, whose resting excess is ~1e-5 rad and landing
-    // excess ~0.23 rad, plus a ceiling per fall. Over 48 offsets no fall exceeded 0.76 rad;
-    // with every limit opened up (twist and hinge ±3.1, swing 1.5) and measured against the
+    // Joint limits are soft constraints: they give during the landing transient and hold at
+    // rest. With the ragdoll's 64 solver passes per step (`PASSES_PER_STEP`) 320 falls each
+    // at 4, 16 and 48 iterations rest within 0.0075, 0.0011 and 0.0002 rad of every limit and
+    // land with a median excess of 0.14-0.15 rad, at most 0.37. With one pass per iteration 21 of
+    // the 320 falls rested with the spine twisted 0.04-0.66 rad past its limit, always at a
+    // corner of its twist and swing limits. With every limit opened up (twist and hinge ±3.1, swing 1.5) and measured against the
     // real limits, falls exceed them by 2.5-2.8 rad. Opening only the hinge limits gives a
     // median landing and resting excess of 1.6 rad, and only the spherical twist and swing
     // limits a median landing excess of ~2.5 rad (resting ~1.7), so a limit that stops working
-    // in either joint type fails the median bounds. Tighten them when the spine twist is fixed.
+    // in either joint type fails the bounds.
     let worst = median(falls.iter().map(|f| f.worst).collect());
-    let resting = median(falls.iter().map(|f| f.resting.0).collect());
-    println!("limp median: worst excess {worst}, resting {resting}");
+    println!("limp median at {iterations} iterations: worst excess {worst}");
     assert!(
         worst < MEDIAN_WORST,
         "median landing limit excess {worst} rad"
     );
-    assert!(
-        resting < MEDIAN_RESTING,
-        "median resting limit excess {resting} rad"
-    );
     for fall in &falls {
         let o = fall.offset;
+        let twist = limit_excess(fall.spine[0], [-0.3, 0.3]);
+        assert!(
+            twist < RESTING,
+            "{o:?}: spine {:?} rests {twist} rad past its twist limit",
+            fall.spine
+        );
+        assert!(
+            fall.resting.0 < RESTING,
+            "{o:?}: a limit is exceeded at rest: {:?} rad",
+            fall.resting
+        );
         assert!(
             fall.worst < CEILING,
             "{o:?}: limit exceeded by {} rad",

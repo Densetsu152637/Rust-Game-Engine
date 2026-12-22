@@ -340,6 +340,27 @@ impl World {
         });
         Ok(())
     }
+    /// Runs `extra` more solver passes in every solver iteration (0..=63, default 0) for body
+    /// `id` and everything it is connected to by joints or contacts. Unlike more
+    /// [`World::set_solver_iterations`], the rest of the world keeps its cost and its results.
+    /// Use it for joint chains whose thin links (little rotational inertia about their axis)
+    /// one pass per iteration cannot hold at their limits.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `extra` is out of range and [`Error::NotFound`] when body `id`
+    /// does not exist.
+    pub fn set_extra_solver_passes(&mut self, id: u64, extra: usize) -> Result<()> {
+        if extra >= crate::MAX_SOLVER_ITERATIONS {
+            return Err(Error::Invalid("extra solver passes must be 0..=63"));
+        }
+        self.core.body_mut(id)?.set_additional_pgs_iterations(extra);
+        Ok(())
+    }
+    /// Extra solver passes of body `id` (see [`World::set_extra_solver_passes`]).
+    pub fn extra_solver_passes(&self, id: u64) -> Option<usize> {
+        Some(self.core.body(id).ok()?.additional_pgs_iterations())
+    }
     /// Contact exclusion group of body `id` (`0`: none).
     pub fn contact_exclusion(&self, id: u64) -> Option<u64> {
         let handle = self.core.entry(id).ok()?.collider;

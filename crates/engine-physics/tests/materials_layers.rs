@@ -232,6 +232,12 @@ fn world_parameters_and_velocity_reads_are_validated() {
     assert_eq!(world.solver_iterations(), 8);
     assert!(world.set_solver_iterations(0).is_err());
     assert!(world.set_solver_iterations(65).is_err());
+    assert_eq!(world.extra_solver_passes(1), Some(0));
+    world.set_extra_solver_passes(1, 63).unwrap();
+    assert_eq!(world.extra_solver_passes(1), Some(63));
+    assert!(world.set_extra_solver_passes(1, 64).is_err());
+    assert!(world.set_extra_solver_passes(99, 1).is_err());
+    assert_eq!(world.extra_solver_passes(99), None);
     world.set_gravity([0., 0., -2.]).unwrap();
     assert_eq!(world.gravity(), [0., 0., -2.]);
     assert!(world.set_gravity([f32::NAN, 0., 0.]).is_err());
