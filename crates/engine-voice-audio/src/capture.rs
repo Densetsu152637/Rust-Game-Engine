@@ -117,11 +117,16 @@ impl InputSample for u16 {
     }
 }
 
+/// Counters of one capture session.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CaptureStats {
+    /// Input frames delivered by the device.
     pub captured_input_frames: u64,
+    /// Input frames lost to a full or busy ring.
     pub dropped_input_frames: u64,
+    /// Callbacks that found the ring locked.
     pub contended_callbacks: u64,
+    /// Output samples skipped after gaps or the packet budget.
     pub skipped_output_frames: u64,
 }
 
@@ -144,6 +149,12 @@ pub struct CaptureSession {
     needs_encoder_reset: bool,
 }
 impl CaptureSession {
+    /// Creates a closed session that sends on `channel`, with packets sized for the
+    /// endpoint's unreliable payload budget.
+    ///
+    /// # Errors
+    ///
+    /// Rejects a budget that is too small and reports encoder setup failures.
     pub fn new(endpoint_unreliable_payload: usize, channel: u8) -> Result<Self> {
         let cap = payload_cap(endpoint_unreliable_payload)?;
         let limits = VoiceLimits {
@@ -169,9 +180,11 @@ impl CaptureSession {
             needs_encoder_reset: false,
         })
     }
+    /// Whether the microphone is open and delivering.
     pub fn is_active(&self) -> bool {
         self.stream.is_some() && self.ingress.active.load(Ordering::Acquire)
     }
+    /// Current counters.
     pub fn stats(&self) -> CaptureStats {
         CaptureStats {
             captured_input_frames: self.ingress.clock.load(Ordering::Relaxed),
@@ -181,6 +194,11 @@ impl CaptureSession {
         }
     }
     /// Opens and starts the default input device only after the application opts in.
+    ///
+    /// # Errors
+    ///
+    /// [`BridgeError::Device`] when no usable microphone exists, the stream cannot be
+    /// built or started, or an earlier callback stopped; encoder reset failures.
     pub fn start(&mut self) -> Result<()> {
         if self.stream.is_some() {
             return if self.ingress.active.load(Ordering::Acquire) {
@@ -248,7 +266,10 @@ impl CaptureSession {
             cpal::SampleFormat::F32 => build::<f32>(&device, config, self.ingress.clone(), epoch),
             cpal::SampleFormat::I16 => build::<i16>(&device, config, self.ingress.clone(), epoch),
             cpal::SampleFormat::U16 => build::<u16>(&device, config, self.ingress.clone(), epoch),
-            _ => unreachable!("input formats filtered above"),
+            // Unreachable: input formats are filtered above.
+            _ => Err(BridgeError::Device(
+                "unsupported microphone sample format".into(),
+            )),
         };
         let stream = match stream {
             Ok(s) => s,
@@ -278,6 +299,10 @@ impl CaptureSession {
     }
     /// Stops native capture and clears all held microphone samples. Returns an encoded
     /// silent end frame for the caller to send, when this talkspurt sent audio.
+    ///
+    /// # Errors
+    ///
+    /// Reports failures to reset the encoder or encode the end frame.
     pub fn stop(&mut self) -> Result<Option<Vec<u8>>> {
         if self.stream.is_none() && !self.ingress.active.load(Ordering::Acquire) {
             return Ok(None);
@@ -312,6 +337,12 @@ impl CaptureSession {
         self.needs_encoder_reset = false;
         Ok(())
     }
+    /// Mutes by stopping capture, or unmutes by starting it. Returns the end frame of
+    /// [`stop`](Self::stop) when muting.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`stop`](Self::stop) and [`start`](Self::start).
     pub fn set_muted(&mut self, muted: bool) -> Result<Option<Vec<u8>>> {
         if muted {
             self.stop()
@@ -321,6 +352,11 @@ impl CaptureSession {
         }
     }
     /// Returns at most eight packets; unprocessed ring samples remain bounded by 200 ms.
+    ///
+    /// # Errors
+    ///
+    /// [`BridgeError::Device`] after the callback failed or stopped, and encoding
+    /// failures.
     pub fn pump(&mut self) -> Result<Vec<Vec<u8>>> {
         if !self.ingress.active.load(Ordering::Acquire) {
             return Ok(Vec::new());

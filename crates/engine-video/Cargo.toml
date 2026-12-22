@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 engine-audio = { path = "../engine-audio" }
 serde_json = "1"
+thiserror.workspace = true
 
 [dev-dependencies]
 tempfile = "3"

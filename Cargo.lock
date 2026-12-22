@@ -2233,6 +2233,7 @@ dependencies = [
  "engine-audio",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2244,6 +2245,7 @@ dependencies = [
  "engine-net-voice",
  "engine-network",
  "opusic-c",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
