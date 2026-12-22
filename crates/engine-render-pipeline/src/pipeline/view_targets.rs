@@ -69,6 +69,7 @@ pub(super) fn begin_record(
                 wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             );
         }
+        #[allow(clippy::expect_used)] // Invariant: the frame's output is set before the scene stages.
         io.output.as_mut().expect("output").view = base.view.clone();
     }
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {

@@ -96,6 +96,7 @@ impl ViewPost {
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        #[allow(clippy::expect_used)] // Invariant: no code panics while holding this lock.
         shared
             .readbacks
             .lock()
@@ -354,6 +355,7 @@ impl PostPipelines {
 impl PipelineFeature for PostFeature {
     fn forget_view(&mut self, view: ViewId) {
         self.views.remove(&view);
+        #[allow(clippy::expect_used)] // Invariant: no code panics while holding this lock.
         self.shared
             .readbacks
             .lock()

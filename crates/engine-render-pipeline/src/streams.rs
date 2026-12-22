@@ -38,6 +38,7 @@ pub struct TextureStreams {
 }
 
 impl TextureStreams {
+    #[allow(clippy::expect_used)] // Invariant: the stream is present or was inserted above.
     fn entry(
         &mut self,
         device: &wgpu::Device,

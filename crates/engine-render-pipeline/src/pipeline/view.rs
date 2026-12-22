@@ -398,6 +398,7 @@ fn run_scene_stages(
     );
     gpu.queue.submit([finished.finish()]);
     run.state.lighting.after_submit();
+    #[allow(clippy::expect_used)] // Invariant: the targets stay in the record until retained.
     let targets = record.io.targets.as_ref().expect("targets set above");
     let view = run.view;
     let textures = SceneTextures {
@@ -415,6 +416,7 @@ fn run_scene_stages(
 /// image, which replaces the built-in upscale.
 fn apply_upscale_decision(record: &mut FrameRecord, decision: HostUpscale) {
     let io = &mut record.io;
+    #[allow(clippy::expect_used)] // Invariant: the targets stay in the record until retained.
     io.current_hdr = Some(
         io.targets
             .as_ref()
@@ -593,6 +595,7 @@ fn encode_late_presentation(
 fn retain_outputs(run: &mut StageRun<'_, '_>, record: &mut FrameRecord) {
     let io = &mut record.io;
     let state = &mut *run.state;
+    #[allow(clippy::expect_used)] // Invariant: the targets stay in the record until retained.
     let targets = io.targets.take().expect("targets set above");
     state.final_hdr = match io.source {
         HdrSource::Scene => Some(targets.scene_color(io.scene_index).texture.clone()),

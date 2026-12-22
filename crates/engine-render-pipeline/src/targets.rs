@@ -170,6 +170,7 @@ pub struct FrameTargets {
 }
 
 impl FrameTargets {
+    #[allow(clippy::expect_used)] // Invariant: index 1 is only selected once the scratch exists.
     pub(crate) fn scene_color(&self, index: usize) -> &Target {
         if index == 0 {
             &self.hdr

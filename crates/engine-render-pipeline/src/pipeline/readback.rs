@@ -24,6 +24,7 @@ impl ScenePipeline {
     /// target exposure value (log2 of the exposure scale) and the scale.
     /// `None` when the view never ran auto-exposure. Blocks on the GPU.
     pub fn auto_exposure(&self, view: ViewId) -> Result<Option<AutoExposureState>> {
+        #[allow(clippy::expect_used)] // Invariant: no code panics while holding this lock.
         let Some(buffer) = self
             .post
             .readbacks

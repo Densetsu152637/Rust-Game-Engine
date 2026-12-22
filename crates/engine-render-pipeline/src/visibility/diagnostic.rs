@@ -101,7 +101,9 @@ pub(crate) fn read_survivors(
         let slice = bytes
             .get(at..at + 4)
             .context("indirect argument out of range")?;
-        Ok(u32::from_le_bytes(slice.try_into().expect("four bytes")))
+        #[allow(clippy::expect_used)] // Invariant: `slice` is exactly four bytes long.
+        let word = slice.try_into().expect("four bytes");
+        Ok(u32::from_le_bytes(word))
     };
     output
         .batches

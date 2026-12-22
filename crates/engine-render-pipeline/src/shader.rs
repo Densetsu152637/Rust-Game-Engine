@@ -340,8 +340,11 @@ pub(crate) fn lit_surface_source(lit: &str) -> Result<String> {
             "the built-in lit shader changed; surface-material anchor missing: {anchor}"
         );
     }
+    #[allow(clippy::expect_used)] // Invariant: each anchor occurs exactly once, checked above.
     let signature = lit.find(SURFACE_SIGNATURE).expect("checked above");
+    #[allow(clippy::expect_used)] // Invariant: each anchor occurs exactly once, checked above.
     let start = lit.find(SURFACE_TAIL_START).expect("checked above");
+    #[allow(clippy::expect_used)] // Invariant: each anchor occurs exactly once, checked above.
     let end = lit.find(SURFACE_TAIL_END).expect("checked above") + SURFACE_TAIL_END.len();
     ensure!(
         signature < start && start < end,
