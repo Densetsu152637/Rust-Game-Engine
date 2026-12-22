@@ -221,6 +221,7 @@ impl Scene {
     /// # Panics
     ///
     /// When the scene does not serialize to JSON.
+    #[allow(clippy::expect_used)] // Invariant: a `Scene` always serializes to JSON.
     pub fn revision(&self) -> String {
         blake3::hash(&serde_json::to_vec(self).expect("validated scene serialization"))
             .to_hex()

@@ -475,6 +475,8 @@ impl PreparedComponentWrite {
                 name,
                 value,
             } => {
+                #[allow(clippy::expect_used)]
+                // Invariant: `prepare_component_write` prevalidates the dynamic storage.
                 world
                     .entity_mut(entity)
                     .get_mut::<DynamicComponents>()
