@@ -5,15 +5,15 @@
 
 ## Overview
 
-Nodes: 188. Revision: 4.
+Nodes: 190. Revision: 4.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 8 |
+| pending | 7 |
 | in progress | 2 |
 | in review | 0 |
-| blocked | 2 |
-| done | 174 |
+| blocked | 1 |
+| done | 178 |
 | owner-deferred | 2 |
 
 Open gates: none.
@@ -221,7 +221,8 @@ Open gates: none.
 | plan-roadmap-sync-6 | roadmap statuses for the v0.5.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#151 |
 | plan-roadmap-sync-7 | roadmap statuses for the v0.6.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#155 |
 | plan-roadmap-sync-8 | roadmap statuses for the v0.7.0 train and the lightmap nodes | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#173 |
-| plan-roadmap-sync-9 | roadmap statuses for the v0.8.0 train | pr | minor-set | in progress | none |  |  |
+| plan-roadmap-sync-9 | roadmap statuses for the v0.8.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#184 |
+| plan-roadmap-sync-10 | roadmap statuses for the v0.9.0 train and the first v0.10.0 nodes | pr | minor-set | in progress | none |  |  |
 
 ## ci-hygiene
 
@@ -242,6 +243,7 @@ Open gates: none.
 | train-v0.6.0-fixes | make the v0.6.0 train build and pass locally | pr | large | done | none |  | Densetsu152637/Rust-Game-Engine#154 |
 | train-v0.7.0-fixes | fixes from the first combined build of train v0.7.0 | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#170 |
 | train-v0.8.0-fixes | fixes from the first combined build of train v0.8.0 | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#169, Densetsu152637/Rust-Game-Engine#177, Densetsu152637/Rust-Game-Engine#183 |
+| train-v0.9.0-fixes | fixes from trying the lightmap bake in the real editor (train v0.9.0) | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#185 |
 
 ## simulation-correctness
 
@@ -303,7 +305,7 @@ No nodes.
 | lightmap-bvh-extract | Shared BVH, math and sampling crate | pr | few-medium | done | lightmap-core |  | Densetsu152637/Rust-Game-Engine#167 |
 | lightmap-cli-mcp | CLI, MCP, package warning, guide | pr | large | done | lightmap-collect, lightmap-publish, lightmap-trace | yes | Densetsu152637/Rust-Game-Engine#178 |
 | lightmap-collect | Project scene to bake input, input hash | pr | large | done | lightmap-authoring, lightmap-core | yes | Densetsu152637/Rust-Game-Engine#171 |
-| lightmap-compact-storage | RGB9E5 payloads | pr | few-medium | pending | lightmap-collect, lightmap-publish |  |  |
+| lightmap-compact-storage | RGB9E5 payloads | pr | few-medium | done | lightmap-collect, lightmap-publish |  | Densetsu152637/Rust-Game-Engine#188 |
 | lightmap-core | Crates, all shared declarations, settings, decision record | pr | large | done | none |  | Densetsu152637/Rust-Game-Engine#166 |
 | lightmap-denoise | A-trous denoiser | pr | few-medium | done | lightmap-trace |  | Densetsu152637/Rust-Game-Engine#180 |
 | lightmap-editor | Bake action with progress and cancel | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#182 |
@@ -311,7 +313,7 @@ No nodes.
 | lightmap-publish | States, transactional publish, clear | pr | large | done | lightmap-core | yes | Densetsu152637/Rust-Game-Engine#172 |
 | lightmap-seams | Least-squares seam fit | pr | few-medium | pending | lightmap-trace |  |  |
 | lightmap-trace | CPU path-traced bake | pr | large | done | lightmap-atlas, lightmap-bvh-extract |  | Densetsu152637/Rust-Game-Engine#175 |
-| lightmap-unwrap | Generated UV2 as a new mesh asset | pr | few-medium | blocked | lightmap-cli-mcp |  |  |
+| lightmap-unwrap | Generated UV2 as a new mesh asset | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#186 |
 | video-sprite-streams | video on 2D sprites | pr | few-medium | done | platform-services, std-audio-voice-video, std-perf-render, std-project-split-core-lints-b, std-project-split-runtime-lints |  | Densetsu152637/Rust-Game-Engine#128 |
 
 ## runtime-threading
@@ -392,132 +394,134 @@ graph TD
   n61["plan-roadmap-sync-7"]
   n62["plan-roadmap-sync-8"]
   n63["plan-roadmap-sync-9"]
-  n64["platform-closeout"]
-  n65["platform-runtime"]
-  n66["platform-services"]
-  n67["project-render-thread-option"]
-  n68["render-pipelining-baseline"]
-  n69["render-pipelining-core-split"]
-  n70["render-pipelining-thread"]
-  n71["render-round2"]
-  n72["runtime-perf"]
-  n73["sim-ragdoll-joint-limits"]
-  n74["simd-baseline"]
-  n75["standards-batch-0"]
-  n76["std-assets-streaming"]
-  n77["std-audio-acoustics"]
-  n78["std-audio-acoustics-gpu"]
-  n79["std-audio-core"]
-  n80["std-audio-voice-video"]
-  n81["std-desktop-errors"]
-  n82["std-desktop-lints"]
-  n83["std-desktop-renderer-split"]
-  n84["std-desktop-renderer-split-moves"]
-  n85["std-desktop-rt-runner-split"]
-  n86["std-desktop-runner-split"]
-  n87["std-dlss"]
-  n88["std-editor"]
-  n89["std-errors-contract"]
-  n90["std-errors-core"]
-  n91["std-foundations-core"]
-  n92["std-foundations-graph"]
-  n93["std-foundations-leaves"]
-  n94["std-locale-text"]
-  n95["std-mcp-lints"]
-  n96["std-mcp-split"]
-  n97["std-net-core"]
-  n98["std-net-nat-voice"]
-  n99["std-net-replication"]
-  n100["std-online"]
-  n101["std-online-size-lobby"]
-  n102["std-online-size-token"]
-  n103["std-perf-extraction-profile"]
-  n104["std-perf-render"]
-  n105["std-project-split-core"]
-  n106["std-project-split-core-lints-a"]
-  n107["std-project-split-core-lints-b"]
-  n108["std-project-split-core-size-2"]
-  n109["std-project-split-decision"]
-  n110["std-project-split-logic"]
-  n111["std-project-split-logic-lints"]
-  n112["std-project-split-logic-size-1"]
-  n113["std-project-split-logic-size-2"]
-  n114["std-project-split-net"]
-  n115["std-project-split-net-size"]
-  n116["std-project-split-net-std"]
-  n117["std-project-split-project-lints"]
-  n118["std-project-split-project-size"]
-  n119["std-project-split-runtime-lints"]
-  n120["std-project-split-seams-docs-ui"]
-  n121["std-project-split-seams-docs-world"]
-  n122["std-project-split-seams-kernel"]
-  n123["std-project-split-seams-paths"]
-  n124["std-project-split-sim"]
-  n125["std-project-split-sim-lints"]
-  n126["std-project-split-sim-size-1"]
-  n127["std-project-split-sim-size-2"]
-  n128["std-project-split-sim-size-3"]
-  n129["std-project-split-sim-size-4"]
-  n130["std-project-split-ui-lints"]
-  n131["std-project-split-ui-size-1"]
-  n132["std-project-split-ui-size-2"]
-  n133["std-project-split-ui-size-3"]
-  n134["std-project-split-ui-size-4"]
-  n135["std-project-split-ui-size-5"]
-  n136["std-project-split-ui-size-6"]
-  n137["std-project-split-ui-size-7"]
-  n138["std-project-split-world-lints"]
-  n139["std-project-split-world-size-1"]
-  n140["std-project-split-world-size-2"]
-  n141["std-project-split-world-size-3"]
-  n142["std-render-base"]
-  n143["std-render-pipeline-errors"]
-  n144["std-render-pipeline-frame"]
-  n145["std-render-pipeline-frame-moves"]
-  n146["std-render-pipeline-lints"]
-  n147["std-render-pipeline-passes"]
-  n148["std-render-pipeline-passes-lighting"]
-  n149["std-render-post-hiz"]
-  n150["std-render-rt"]
-  n151["std-render-shaders"]
-  n152["std-render-ui-physics"]
-  n153["std-render-world"]
-  n154["std-sim-ai"]
-  n155["std-sim-ai-compile-size"]
-  n156["std-sim-ai-size"]
-  n157["std-sim-animation-sequencer"]
-  n158["std-sim-fluids-destruction"]
-  n159["std-sim-gameplay"]
-  n160["std-sim-gameplay-size"]
-  n161["std-sim-lod-ml"]
-  n162["std-sim-navigation"]
-  n163["std-sim-physics"]
-  n164["std-sim-procedural"]
-  n165["std-sim-script"]
-  n166["std-sim-script-size"]
-  n167["std-sim-terrain"]
-  n168["std-steam"]
-  n169["std-tooling"]
-  n170["std-xr"]
-  n171["steam-core"]
-  n172["steam-input-workshop"]
-  n173["steam-net-lobbies"]
-  n174["steam-packaging"]
-  n175["test-ragdoll-limit-measure"]
-  n176["test-replication-queue-flake"]
-  n177["test-tooling-etxtbsy"]
-  n178["thread-affinity"]
-  n179["train-v0.2.0-fixes"]
-  n180["train-v0.3.0-fixes"]
-  n181["train-v0.4.0-fixes"]
-  n182["train-v0.5.0-fixes"]
-  n183["train-v0.6.0-fixes"]
-  n184["train-v0.7.0-fixes"]
-  n185["train-v0.8.0-fixes"]
-  n186["video-sprite-streams"]
-  n187["world-suite"]
+  n64["plan-roadmap-sync-10"]
+  n65["platform-closeout"]
+  n66["platform-runtime"]
+  n67["platform-services"]
+  n68["project-render-thread-option"]
+  n69["render-pipelining-baseline"]
+  n70["render-pipelining-core-split"]
+  n71["render-pipelining-thread"]
+  n72["render-round2"]
+  n73["runtime-perf"]
+  n74["sim-ragdoll-joint-limits"]
+  n75["simd-baseline"]
+  n76["standards-batch-0"]
+  n77["std-assets-streaming"]
+  n78["std-audio-acoustics"]
+  n79["std-audio-acoustics-gpu"]
+  n80["std-audio-core"]
+  n81["std-audio-voice-video"]
+  n82["std-desktop-errors"]
+  n83["std-desktop-lints"]
+  n84["std-desktop-renderer-split"]
+  n85["std-desktop-renderer-split-moves"]
+  n86["std-desktop-rt-runner-split"]
+  n87["std-desktop-runner-split"]
+  n88["std-dlss"]
+  n89["std-editor"]
+  n90["std-errors-contract"]
+  n91["std-errors-core"]
+  n92["std-foundations-core"]
+  n93["std-foundations-graph"]
+  n94["std-foundations-leaves"]
+  n95["std-locale-text"]
+  n96["std-mcp-lints"]
+  n97["std-mcp-split"]
+  n98["std-net-core"]
+  n99["std-net-nat-voice"]
+  n100["std-net-replication"]
+  n101["std-online"]
+  n102["std-online-size-lobby"]
+  n103["std-online-size-token"]
+  n104["std-perf-extraction-profile"]
+  n105["std-perf-render"]
+  n106["std-project-split-core"]
+  n107["std-project-split-core-lints-a"]
+  n108["std-project-split-core-lints-b"]
+  n109["std-project-split-core-size-2"]
+  n110["std-project-split-decision"]
+  n111["std-project-split-logic"]
+  n112["std-project-split-logic-lints"]
+  n113["std-project-split-logic-size-1"]
+  n114["std-project-split-logic-size-2"]
+  n115["std-project-split-net"]
+  n116["std-project-split-net-size"]
+  n117["std-project-split-net-std"]
+  n118["std-project-split-project-lints"]
+  n119["std-project-split-project-size"]
+  n120["std-project-split-runtime-lints"]
+  n121["std-project-split-seams-docs-ui"]
+  n122["std-project-split-seams-docs-world"]
+  n123["std-project-split-seams-kernel"]
+  n124["std-project-split-seams-paths"]
+  n125["std-project-split-sim"]
+  n126["std-project-split-sim-lints"]
+  n127["std-project-split-sim-size-1"]
+  n128["std-project-split-sim-size-2"]
+  n129["std-project-split-sim-size-3"]
+  n130["std-project-split-sim-size-4"]
+  n131["std-project-split-ui-lints"]
+  n132["std-project-split-ui-size-1"]
+  n133["std-project-split-ui-size-2"]
+  n134["std-project-split-ui-size-3"]
+  n135["std-project-split-ui-size-4"]
+  n136["std-project-split-ui-size-5"]
+  n137["std-project-split-ui-size-6"]
+  n138["std-project-split-ui-size-7"]
+  n139["std-project-split-world-lints"]
+  n140["std-project-split-world-size-1"]
+  n141["std-project-split-world-size-2"]
+  n142["std-project-split-world-size-3"]
+  n143["std-render-base"]
+  n144["std-render-pipeline-errors"]
+  n145["std-render-pipeline-frame"]
+  n146["std-render-pipeline-frame-moves"]
+  n147["std-render-pipeline-lints"]
+  n148["std-render-pipeline-passes"]
+  n149["std-render-pipeline-passes-lighting"]
+  n150["std-render-post-hiz"]
+  n151["std-render-rt"]
+  n152["std-render-shaders"]
+  n153["std-render-ui-physics"]
+  n154["std-render-world"]
+  n155["std-sim-ai"]
+  n156["std-sim-ai-compile-size"]
+  n157["std-sim-ai-size"]
+  n158["std-sim-animation-sequencer"]
+  n159["std-sim-fluids-destruction"]
+  n160["std-sim-gameplay"]
+  n161["std-sim-gameplay-size"]
+  n162["std-sim-lod-ml"]
+  n163["std-sim-navigation"]
+  n164["std-sim-physics"]
+  n165["std-sim-procedural"]
+  n166["std-sim-script"]
+  n167["std-sim-script-size"]
+  n168["std-sim-terrain"]
+  n169["std-steam"]
+  n170["std-tooling"]
+  n171["std-xr"]
+  n172["steam-core"]
+  n173["steam-input-workshop"]
+  n174["steam-net-lobbies"]
+  n175["steam-packaging"]
+  n176["test-ragdoll-limit-measure"]
+  n177["test-replication-queue-flake"]
+  n178["test-tooling-etxtbsy"]
+  n179["thread-affinity"]
+  n180["train-v0.2.0-fixes"]
+  n181["train-v0.3.0-fixes"]
+  n182["train-v0.4.0-fixes"]
+  n183["train-v0.5.0-fixes"]
+  n184["train-v0.6.0-fixes"]
+  n185["train-v0.7.0-fixes"]
+  n186["train-v0.8.0-fixes"]
+  n187["train-v0.9.0-fixes"]
+  n188["video-sprite-streams"]
+  n189["world-suite"]
   n2 --> n0
-  n75 --> n0
+  n76 --> n0
   n0 --> n1
   n20 --> n2
   n51 --> n3
@@ -526,37 +530,37 @@ graph TD
   n7 --> n9
   n15 --> n12
   n14 --> n13
-  n70 --> n14
   n71 --> n14
-  n87 --> n14
+  n72 --> n14
+  n88 --> n14
   n13 --> n15
-  n169 --> n15
-  n107 --> n18
-  n169 --> n18
+  n170 --> n15
+  n108 --> n18
+  n170 --> n18
   n52 --> n19
   n24 --> n23
-  n70 --> n24
   n71 --> n24
-  n104 --> n24
+  n72 --> n24
+  n105 --> n24
   n23 --> n25
   n25 --> n26
   n29 --> n26
-  n107 --> n26
+  n108 --> n26
   n29 --> n27
-  n71 --> n27
-  n70 --> n28
+  n72 --> n27
   n71 --> n28
-  n104 --> n28
+  n72 --> n28
+  n105 --> n28
   n23 --> n29
   n28 --> n29
   n30 --> n29
-  n153 --> n29
-  n70 --> n30
+  n154 --> n29
   n71 --> n30
-  n186 --> n30
+  n72 --> n30
+  n188 --> n30
   n30 --> n31
   n52 --> n32
-  n172 --> n32
+  n173 --> n32
   n41 --> n33
   n38 --> n34
   n38 --> n36
@@ -576,227 +580,227 @@ graph TD
   n33 --> n47
   n37 --> n47
   n38 --> n48
-  n64 --> n49
-  n169 --> n49
-  n65 --> n50
+  n65 --> n49
+  n170 --> n49
+  n66 --> n50
   n2 --> n51
   n3 --> n52
   n4 --> n52
-  n66 --> n52
-  n71 --> n52
-  n187 --> n52
-  n50 --> n64
-  n174 --> n64
-  n5 --> n65
-  n4 --> n66
-  n70 --> n67
-  n82 --> n68
-  n91 --> n69
-  n93 --> n69
-  n68 --> n70
-  n69 --> n70
-  n119 --> n70
-  n146 --> n70
-  n178 --> n70
-  n51 --> n71
-  n187 --> n71
-  n52 --> n72
-  n128 --> n73
-  n163 --> n73
-  n90 --> n74
-  n178 --> n74
-  n91 --> n76
-  n1 --> n77
-  n91 --> n77
-  n77 --> n78
-  n91 --> n79
-  n91 --> n80
-  n74 --> n81
-  n91 --> n81
-  n178 --> n81
-  n84 --> n82
-  n85 --> n82
-  n86 --> n82
-  n81 --> n83
-  n83 --> n84
-  n81 --> n85
-  n81 --> n86
-  n91 --> n87
-  n81 --> n88
+  n67 --> n52
+  n72 --> n52
+  n189 --> n52
+  n50 --> n65
+  n175 --> n65
+  n5 --> n66
+  n4 --> n67
+  n71 --> n68
+  n83 --> n69
+  n92 --> n70
+  n94 --> n70
+  n69 --> n71
+  n70 --> n71
+  n120 --> n71
+  n147 --> n71
+  n179 --> n71
+  n51 --> n72
+  n189 --> n72
+  n52 --> n73
+  n129 --> n74
+  n164 --> n74
+  n91 --> n75
+  n179 --> n75
+  n92 --> n77
+  n1 --> n78
+  n92 --> n78
+  n78 --> n79
+  n92 --> n80
+  n92 --> n81
+  n75 --> n82
+  n92 --> n82
+  n179 --> n82
+  n85 --> n83
+  n86 --> n83
+  n87 --> n83
+  n82 --> n84
+  n84 --> n85
+  n82 --> n86
+  n82 --> n87
   n92 --> n88
-  n93 --> n88
-  n64 --> n89
-  n70 --> n89
-  n76 --> n89
-  n78 --> n89
-  n79 --> n89
-  n80 --> n89
-  n87 --> n89
-  n91 --> n89
-  n92 --> n89
+  n82 --> n89
   n93 --> n89
   n94 --> n89
-  n95 --> n89
-  n98 --> n89
-  n99 --> n89
-  n100 --> n89
-  n142 --> n89
-  n149 --> n89
-  n150 --> n89
-  n152 --> n89
-  n153 --> n89
-  n154 --> n89
-  n157 --> n89
-  n158 --> n89
-  n159 --> n89
-  n161 --> n89
-  n162 --> n89
-  n163 --> n89
-  n164 --> n89
-  n165 --> n89
-  n167 --> n89
-  n168 --> n89
-  n169 --> n89
-  n170 --> n89
-  n75 --> n90
-  n90 --> n91
-  n90 --> n92
-  n90 --> n93
+  n65 --> n90
+  n71 --> n90
+  n77 --> n90
+  n79 --> n90
+  n80 --> n90
+  n81 --> n90
+  n88 --> n90
+  n92 --> n90
+  n93 --> n90
+  n94 --> n90
+  n95 --> n90
+  n96 --> n90
+  n99 --> n90
+  n100 --> n90
+  n101 --> n90
+  n143 --> n90
+  n150 --> n90
+  n151 --> n90
+  n153 --> n90
+  n154 --> n90
+  n155 --> n90
+  n158 --> n90
+  n159 --> n90
+  n160 --> n90
+  n162 --> n90
+  n163 --> n90
+  n164 --> n90
+  n165 --> n90
+  n166 --> n90
+  n168 --> n90
+  n169 --> n90
+  n170 --> n90
+  n171 --> n90
+  n76 --> n91
+  n91 --> n92
+  n91 --> n93
   n91 --> n94
-  n96 --> n95
-  n0 --> n96
-  n91 --> n96
-  n92 --> n96
-  n93 --> n96
-  n91 --> n97
-  n91 --> n98
-  n91 --> n99
-  n101 --> n100
-  n102 --> n100
-  n91 --> n101
-  n91 --> n102
-  n104 --> n103
-  n110 --> n103
-  n146 --> n104
-  n149 --> n104
-  n120 --> n105
-  n105 --> n106
+  n92 --> n95
+  n97 --> n96
+  n0 --> n97
+  n92 --> n97
+  n93 --> n97
+  n94 --> n97
+  n92 --> n98
+  n92 --> n99
+  n92 --> n100
+  n102 --> n101
+  n103 --> n101
+  n92 --> n102
+  n92 --> n103
+  n105 --> n104
+  n111 --> n104
+  n147 --> n105
+  n150 --> n105
+  n121 --> n106
   n106 --> n107
-  n108 --> n107
-  n136 --> n107
-  n137 --> n107
-  n105 --> n108
-  n90 --> n109
-  n178 --> n109
-  n124 --> n110
-  n112 --> n111
-  n113 --> n111
-  n110 --> n112
-  n110 --> n113
-  n105 --> n114
-  n114 --> n115
+  n107 --> n108
+  n109 --> n108
+  n137 --> n108
+  n138 --> n108
+  n106 --> n109
+  n91 --> n110
+  n179 --> n110
+  n125 --> n111
+  n113 --> n112
+  n114 --> n112
+  n111 --> n113
+  n111 --> n114
+  n106 --> n115
   n115 --> n116
-  n107 --> n117
-  n111 --> n117
   n116 --> n117
-  n119 --> n117
-  n125 --> n117
-  n130 --> n117
-  n138 --> n117
+  n108 --> n118
+  n112 --> n118
+  n117 --> n118
   n120 --> n118
-  n105 --> n119
-  n118 --> n119
-  n121 --> n120
+  n126 --> n118
+  n131 --> n118
+  n139 --> n118
+  n121 --> n119
+  n106 --> n120
+  n119 --> n120
   n122 --> n121
   n123 --> n122
-  n0 --> n123
-  n91 --> n123
-  n92 --> n123
-  n109 --> n123
-  n178 --> n123
-  n114 --> n124
-  n73 --> n125
-  n126 --> n125
-  n127 --> n125
-  n129 --> n125
-  n124 --> n126
-  n124 --> n127
-  n124 --> n128
-  n124 --> n129
-  n132 --> n130
-  n133 --> n130
-  n134 --> n130
-  n135 --> n130
-  n136 --> n130
-  n137 --> n130
-  n114 --> n131
-  n131 --> n132
-  n114 --> n133
-  n114 --> n134
-  n114 --> n135
-  n114 --> n136
-  n105 --> n137
-  n139 --> n138
-  n140 --> n138
-  n141 --> n138
-  n110 --> n139
-  n110 --> n140
-  n110 --> n141
-  n91 --> n142
-  n91 --> n143
-  n143 --> n144
+  n124 --> n123
+  n0 --> n124
+  n92 --> n124
+  n93 --> n124
+  n110 --> n124
+  n179 --> n124
+  n115 --> n125
+  n74 --> n126
+  n127 --> n126
+  n128 --> n126
+  n130 --> n126
+  n125 --> n127
+  n125 --> n128
+  n125 --> n129
+  n125 --> n130
+  n133 --> n131
+  n134 --> n131
+  n135 --> n131
+  n136 --> n131
+  n137 --> n131
+  n138 --> n131
+  n115 --> n132
+  n132 --> n133
+  n115 --> n134
+  n115 --> n135
+  n115 --> n136
+  n115 --> n137
+  n106 --> n138
+  n140 --> n139
+  n141 --> n139
+  n142 --> n139
+  n111 --> n140
+  n111 --> n141
+  n111 --> n142
+  n92 --> n143
+  n92 --> n144
   n144 --> n145
   n145 --> n146
-  n147 --> n146
-  n148 --> n146
-  n151 --> n146
-  n143 --> n147
-  n143 --> n148
-  n91 --> n149
-  n91 --> n150
-  n148 --> n151
-  n91 --> n152
-  n91 --> n153
-  n156 --> n154
-  n154 --> n155
-  n91 --> n156
-  n92 --> n156
-  n91 --> n157
+  n146 --> n147
+  n148 --> n147
+  n149 --> n147
+  n152 --> n147
+  n144 --> n148
+  n144 --> n149
+  n92 --> n150
+  n92 --> n151
+  n149 --> n152
+  n92 --> n153
+  n92 --> n154
+  n157 --> n155
+  n155 --> n156
   n92 --> n157
-  n91 --> n158
-  n160 --> n159
-  n91 --> n160
-  n92 --> n160
-  n91 --> n161
-  n91 --> n162
-  n91 --> n163
-  n91 --> n164
-  n166 --> n165
-  n91 --> n166
-  n92 --> n166
-  n91 --> n167
-  n97 --> n168
-  n88 --> n169
-  n93 --> n169
-  n178 --> n169
-  n91 --> n170
-  n19 --> n171
-  n171 --> n172
-  n171 --> n173
-  n50 --> n174
+  n93 --> n157
+  n92 --> n158
+  n93 --> n158
+  n92 --> n159
+  n161 --> n160
+  n92 --> n161
+  n93 --> n161
+  n92 --> n162
+  n92 --> n163
+  n92 --> n164
+  n92 --> n165
+  n167 --> n166
+  n92 --> n167
+  n93 --> n167
+  n92 --> n168
+  n98 --> n169
+  n89 --> n170
+  n94 --> n170
+  n179 --> n170
+  n92 --> n171
+  n19 --> n172
+  n172 --> n173
   n172 --> n174
-  n173 --> n174
-  n52 --> n178
-  n66 --> n186
-  n80 --> n186
-  n104 --> n186
-  n107 --> n186
-  n119 --> n186
-  n20 --> n187
+  n50 --> n175
+  n173 --> n175
+  n174 --> n175
+  n52 --> n179
+  n67 --> n188
+  n81 --> n188
+  n105 --> n188
+  n108 --> n188
+  n120 --> n188
+  n20 --> n189
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n17,n18,n19,n20,n21,n23,n24,n25,n26,n27,n28,n29,n30,n31,n33,n34,n35,n37,n38,n39,n41,n42,n43,n44,n45,n47,n50,n51,n52,n53,n54,n55,n56,n57,n58,n59,n60,n61,n62,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n116,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n17,n18,n19,n20,n21,n23,n24,n25,n26,n27,n28,n29,n30,n31,n33,n34,n35,n37,n38,n39,n40,n41,n42,n43,n44,n45,n47,n48,n50,n51,n52,n53,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n116,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189 done
   classDef blocked fill:#f8d4d4
-  class n12,n48 blocked
+  class n12 blocked
 ```
 
 ## Nodes
@@ -2049,18 +2053,19 @@ Acceptance:
 - Group: render-features
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `lightmap-collect`, `lightmap-publish`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/scene3d/indirect.rs`, `crates/engine-project-core/src/indirect.rs`, `crates/engine-render-pipeline/src/indirect/{data,gpu,mod}.rs`, `crates/engine-tooling/src/lightmap/collect/limits.rs`, `crates/engine-tooling/src/lightmap/publish/files.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#188`
 - Issues: none
 
 > **Objective:** Optional descriptor `format: "rgb9e5"`, default `rgb32f`; CPU and GPU keep and count 4 bytes per texel; baker writes it; payload name pattern extended
 > **Paths:** `crates/engine-project-core/src/indirect.rs`, `crates/engine-render-pipeline/src/indirect/{data,gpu,mod}.rs`, `crates/engine-desktop/src/renderer/scene3d/indirect.rs`, `crates/engine-tooling/src/lightmap/publish/files.rs`, `crates/engine-tooling/src/lightmap/collect/limits.rs`, tests, docs
 > **Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.
+> **Outcome:** squashed into `train/v0.10.0` as #188 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
 - [ ] `cargo test -p engine-project --test indirect_asset --locked` and `cargo test -p engine-render-pipeline --test indirect --locked` exit 0: old files load unchanged, error <= 1/256 of the largest channel, budget counts 4 bytes. Local GPU: `gpu_lightmap` exits 0 with both formats
@@ -2139,7 +2144,7 @@ Acceptance:
 > **Outcome:** squashed into `train/v0.9.0` as #182 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] `cargo test -p engine-editor -p engine-tooling --locked` exits 0: start, progress, cancel and refusal with a fake host; no blocking call on the UI thread
+- [x] `cargo test -p engine-editor -p engine-tooling --locked` exits 0: start, progress, cancel and refusal with a fake host; no blocking call on the UI thread
 
 ### lightmap-gpu-validation: Rendered bake against the path tracer
 
@@ -2257,18 +2262,19 @@ Acceptance:
 - Group: render-features
 - Kind: pr
 - Size: few-medium
-- Status: blocked (waits for the owner's approval of the uvunwrap crate)
+- Status: done
 - Security: no
 - Depends on: `lightmap-cli-mcp`
 - Aliases: none
 - Repos: none
 - Paths: `Cargo.lock`, `crates/engine-tooling/{Cargo.toml,src/lightmap.rs,src/lightmap/unwrap.rs,src/cli.rs,src/cli/{lightmaps,project}.rs,tests/lightmap_unwrap.rs}`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#186`
 - Issues: none
 
-> **Objective:** Blocked until the owner answers. `engine project unwrap-uv2 <manifest> <mesh> --output-id <id>`; attributes copied through the source map; result passes our UV2 validation; dependency review in the PR
+> **Objective:** Owner approved uvunwrap on 2026-12-23 after a source review by root. `engine project unwrap-uv2 <manifest> <mesh> --output-id <id>`; attributes copied through the source map; result passes our UV2 validation; dependency review in the PR
 > **Paths:** `Cargo.lock`, `crates/engine-tooling/{Cargo.toml,src/lightmap.rs,src/lightmap/unwrap.rs,src/cli.rs,src/cli/{lightmaps,project}.rs,tests/lightmap_unwrap.rs}`, guide
 > **Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.
+> **Outcome:** squashed into `train/v0.10.0` as #186 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
 - [ ] `cargo test -p engine-tooling --test lightmap_unwrap --locked` exits 0: cube, sphere and a 100k-triangle mesh valid; source file unchanged; two runs identical. `cargo deny check` exits 0
@@ -2580,6 +2586,23 @@ Acceptance:
 - [x] plan.mjs check reports 0 errors and every PR on the train maps to one done node
 
 ### plan-roadmap-sync-9: roadmap statuses for the v0.8.0 train
+
+- Group: plan-maintenance
+- Kind: pr
+- Size: minor-set
+- Status: done
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `docs/plans/`
+- PRs: `Densetsu152637/Rust-Game-Engine#184`
+- Issues: none
+
+Acceptance:
+- [x] plan.mjs check reports 0 errors and every PR on the train maps to one done node
+
+### plan-roadmap-sync-10: roadmap statuses for the v0.9.0 train and the first v0.10.0 nodes
 
 - Group: plan-maintenance
 - Kind: pr
@@ -7118,6 +7141,26 @@ Acceptance:
 Acceptance:
 - [x] workspace clippy with -D warnings (default and all features), the workspace check and the workspace tests pass on Windows on the combined train
 - [x] no test is weakened or deleted and no limit is loosened
+
+### train-v0.9.0-fixes: fixes from trying the lightmap bake in the real editor (train v0.9.0)
+
+- Group: ci-hygiene
+- Kind: pr
+- Size: minor-set
+- Status: done
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-editor/`, `crates/engine-lightmap/`, `crates/engine-project/`
+- PRs: `Densetsu152637/Rust-Game-Engine#185`
+- Issues: none
+
+> **Outcome:** using the bake in the real editor showed faults that its tests did not: progress that stood still, questions over the toolbar, controls out of reach in small windows, and a confirmation that a second press answered and so dropped unsaved edits. All are fixed. 6,991 workspace tests and 82 GPU tests in engine-desktop passed on Windows before the critic round, and 2,595 tests of the three changed crates after it. Dragging with the mouse was not tried.
+
+Acceptance:
+- [x] workspace build, clippy and tests pass on Windows on the combined train
+- [x] journeys editor-01 and editor-02 are walked in the real editor on Windows
 
 ### video-sprite-streams: video on 2D sprites
 

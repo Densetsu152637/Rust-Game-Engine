@@ -7,7 +7,7 @@
     }
   ],
   "aliases": [],
-  "blockedReason": "waits for the owner's approval of the uvunwrap crate",
+  "blockedReason": "",
   "depends": [
     "lightmap-cli-mcp"
   ],
@@ -15,16 +15,18 @@
   "id": "lightmap-unwrap",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** Blocked until the owner answers. `engine project unwrap-uv2 <manifest> <mesh> --output-id <id>`; attributes copied through the source map; result passes our UV2 validation; dependency review in the PR\n**Paths:** `Cargo.lock`, `crates/engine-tooling/{Cargo.toml,src/lightmap.rs,src/lightmap/unwrap.rs,src/cli.rs,src/cli/{lightmaps,project}.rs,tests/lightmap_unwrap.rs}`, guide\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.",
+  "notes": "**Objective:** Owner approved uvunwrap on 2026-12-23 after a source review by root. `engine project unwrap-uv2 <manifest> <mesh> --output-id <id>`; attributes copied through the source map; result passes our UV2 validation; dependency review in the PR\n**Paths:** `Cargo.lock`, `crates/engine-tooling/{Cargo.toml,src/lightmap.rs,src/lightmap/unwrap.rs,src/cli.rs,src/cli/{lightmaps,project}.rs,tests/lightmap_unwrap.rs}`, guide\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.\n**Outcome:** squashed into `train/v0.10.0` as #186 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
   "paths": [
     "Cargo.lock",
     "crates/engine-tooling/{Cargo.toml,src/lightmap.rs,src/lightmap/unwrap.rs,src/cli.rs,src/cli/{lightmaps,project}.rs,tests/lightmap_unwrap.rs}"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#186"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "blocked",
+  "status": "done",
   "title": "Generated UV2 as a new mesh asset"
 }

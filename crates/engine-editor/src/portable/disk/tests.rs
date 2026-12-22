@@ -106,3 +106,71 @@ fn reading_the_project_again_ends_the_question() {
     assert_eq!(rig.app.selected().unwrap().name, "Written later");
     assert!(rig.app.disk_question.is_none());
 }
+
+#[test]
+fn a_question_leaves_the_toolbar_free_and_its_confirmation_takes_its_place() {
+    for lightmaps_open in [true, false] {
+        let mut rig = changed_elsewhere();
+        rig.app.lightmaps.open = lightmaps_open;
+        // Until a closed window has faded out, egui places others around it.
+        for _ in 0..8 {
+            rig.settle();
+        }
+        rig.click("Save");
+        let toolbar = rig.place("View settings");
+        let question = rig.place("Changed by another program");
+        assert!(question.y > toolbar.y + 20.0, "{question} {toolbar}");
+
+        rig.click("Keep my version...");
+        let confirmation = rig.place("Overwrite the scene file?");
+        assert!(
+            confirmation.distance(question) < 40.0,
+            "{question} {confirmation}"
+        );
+    }
+}
+
+/// The editor with the question which version stays.
+fn asked() -> Rig {
+    let mut rig = changed_elsewhere();
+    rig.click("Save");
+    rig
+}
+
+#[test]
+fn pressing_twice_does_not_drop_the_unsaved_changes() {
+    Rig::press_twice("Use the version on disk...", asked, |rig, how| {
+        assert_eq!(rig.app.selected().unwrap().name, "Renamed", "by {how}");
+        assert_eq!(rig.app.disk_question, Some(Question::ReadAgain), "by {how}");
+    });
+}
+
+#[test]
+fn pressing_twice_does_not_overwrite_the_scene_file() {
+    Rig::press_twice("Keep my version...", asked, |rig, how| {
+        assert!(on_disk(rig).contains("Written elsewhere"), "by {how}");
+        let question = &rig.app.disk_question;
+        assert!(matches!(question, Some(Question::Overwrite(_))), "by {how}");
+    });
+}
+
+#[test]
+fn a_question_asked_again_keeps_its_answers_on_a_small_screen_and_off_the_button() {
+    for width in [1280.0, 640.0] {
+        let mut rig = asked();
+        rig.size = egui::vec2(width, 480.0);
+        rig.settle();
+        rig.click("Keep my version...");
+        write_again(&rig);
+        let pressed = rig.place("Overwrite");
+        rig.click("Overwrite");
+        for answer in ["Use the version on disk...", "Keep my version...", "Cancel"] {
+            let place = rig.place(answer);
+            let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, rig.size).shrink(20.0);
+            assert!(screen.contains(place), "{answer} at {place} of {width}");
+        }
+        rig.click_at(pressed);
+        let question = &rig.app.disk_question;
+        assert!(matches!(question, Some(Question::Choose(_))), "{width}");
+    }
+}
