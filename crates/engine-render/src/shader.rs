@@ -23,6 +23,9 @@ pub const MAX_WGSL_BYTES: usize = 16 * 1024 * 1024;
 /// requirements are checked when the backend creates the pipeline. Diagnostics
 /// retain naga source spans. Sources must contain an entry point and fit within
 /// 16 MiB.
+///
+/// # Errors
+/// [`RenderError::Shader`] with the parse or validation diagnostics.
 pub fn validate_wgsl(source: &str) -> Result<()> {
     parse_and_validate(source).map(|_| ())
 }
@@ -57,19 +60,26 @@ fn parse_and_validate(source: &str) -> Result<(naga::Module, naga::valid::Module
 /// Scalar class of a vertex input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScalarClass {
+    /// 32-bit float.
     Float,
+    /// 32-bit signed integer.
     Sint,
+    /// 32-bit unsigned integer.
     Uint,
 }
 
 /// One `@location(n)` vertex-stage input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VertexInput {
+    /// Shader `@location`.
     pub location: u32,
+    /// Scalar class of the components.
     pub scalar: ScalarClass,
+    /// Number of components, 1 to 4.
     pub components: u32,
 }
 
+/// What a reflected binding holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BindingKind {
     /// `var<uniform>`; `size` is the byte size the draw must supply.
@@ -85,15 +95,22 @@ pub enum BindingKind {
 /// Pipeline stages that reference a binding.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StageUsage {
+    /// Referenced by the vertex entry point.
     pub vertex: bool,
+    /// Referenced by the fragment entry point.
     pub fragment: bool,
 }
 
+/// One resource binding of a shader.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShaderBinding {
+    /// `@group` and `@binding`.
     pub slot: UniformSlot,
+    /// Resource type.
     pub kind: BindingKind,
+    /// WGSL variable name.
     pub name: Option<String>,
+    /// Stages that reference it.
     pub stages: StageUsage,
 }
 
@@ -101,8 +118,11 @@ pub struct ShaderBinding {
 /// two selected entry points actually reference are listed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShaderInterface {
+    /// Vertex entry point name.
     pub vertex_entry: String,
+    /// Fragment entry point name.
     pub fragment_entry: String,
+    /// Vertex inputs, sorted by location.
     pub vertex_inputs: Vec<VertexInput>,
     /// Number of `@location` color outputs of the fragment stage.
     pub fragment_outputs: u32,
@@ -112,6 +132,10 @@ pub struct ShaderInterface {
 
 impl ShaderInterface {
     /// Parse, validate and reflect a [`ShaderResource`].
+    ///
+    /// # Errors
+    /// [`RenderError::Shader`] for invalid source, missing entry points or misplaced
+    /// bindings, and [`RenderError::Unsupported`] for other resource types.
     pub fn reflect(resource: &ShaderResource) -> Result<Self> {
         let ShaderLanguage::Wgsl = resource.source.language;
         let source = &resource.source;
@@ -155,70 +179,7 @@ impl ShaderInterface {
             fragment_outputs = outputs.len() as u32;
         }
 
-        let mut bindings = Vec::new();
-        let ctx = module.to_ctx();
-        for (handle, variable) in module.global_variables.iter() {
-            let Some(binding) = variable.binding else {
-                continue;
-            };
-            let used = |entry: usize| !info.get_entry_point(entry)[handle].is_empty();
-            let stages = StageUsage {
-                vertex: used(vs),
-                fragment: used(fs),
-            };
-            if !stages.vertex && !stages.fragment {
-                continue;
-            }
-            let slot = UniformSlot::new(binding.group, binding.binding);
-            let kind = match (&variable.space, &module.types[variable.ty].inner) {
-                (naga::AddressSpace::Uniform, inner) => BindingKind::UniformBuffer {
-                    size: inner.size(ctx),
-                },
-                (
-                    naga::AddressSpace::Handle,
-                    naga::TypeInner::Image {
-                        dim: naga::ImageDimension::D2,
-                        arrayed: false,
-                        class:
-                            naga::ImageClass::Sampled {
-                                kind: naga::ScalarKind::Float,
-                                multi: false,
-                            },
-                    },
-                ) => BindingKind::SampledTexture2d,
-                (
-                    naga::AddressSpace::Handle,
-                    naga::TypeInner::Image {
-                        dim: naga::ImageDimension::D2,
-                        arrayed: false,
-                        class: naga::ImageClass::Depth { multi: false },
-                    },
-                ) => BindingKind::ShadowTexture2d,
-                (naga::AddressSpace::Handle, naga::TypeInner::Sampler { comparison: false }) => {
-                    BindingKind::Sampler
-                }
-                (space, _) => {
-                    return Err(RenderError::Unsupported {
-                        feature: format!(
-                            "binding @group({}) @binding({})",
-                            binding.group, binding.binding
-                        ),
-                        reason: format!(
-                            "shader {:?} uses a resource ({space:?}) other than a uniform \
-                             buffer, texture_2d<f32> or filtering sampler",
-                            resource.name
-                        ),
-                    });
-                }
-            };
-            bindings.push(ShaderBinding {
-                slot,
-                kind,
-                name: variable.name.clone(),
-                stages,
-            });
-        }
-        bindings.sort_by_key(|b| b.slot);
+        let bindings = collect_bindings(&module, &info, (vs, fs), &resource.name)?;
         let interface = Self {
             vertex_entry: source.vertex_entry.clone(),
             fragment_entry: source.fragment_entry.clone(),
@@ -257,6 +218,9 @@ impl ShaderInterface {
 
     /// Check the reflected bindings against device limits: bind group indices,
     /// binding numbers, bindings per group and uniform sizes.
+    ///
+    /// # Errors
+    /// [`RenderError::LimitExceeded`] naming the limit.
     pub fn check_limits(&self, limits: &DeviceLimits) -> Result<()> {
         let exceeded = |limit: &'static str, requested: u64, max: u32| {
             Err(RenderError::LimitExceeded {
@@ -301,6 +265,7 @@ impl ShaderInterface {
             .any(|b| b.kind == BindingKind::SampledTexture2d)
     }
 
+    /// Whether the program declares the conventional sampler.
     pub fn uses_sampler(&self) -> bool {
         self.bindings.iter().any(|b| b.kind == BindingKind::Sampler)
     }
@@ -315,6 +280,9 @@ impl ShaderInterface {
 
     /// A mesh layout satisfies the shader when every vertex input location has an
     /// attribute with a float format of at least as many components.
+    ///
+    /// # Errors
+    /// [`RenderError::InvalidDraw`] naming the unsatisfied vertex input.
     pub fn check_vertex_layout(&self, layout: &VertexLayout) -> Result<()> {
         for input in &self.vertex_inputs {
             let Some(attribute) = layout.attribute(input.location) else {
@@ -343,6 +311,9 @@ impl ShaderInterface {
 
     /// Every declared uniform buffer must be supplied exactly once with exactly
     /// the declared byte size, and nothing else may be supplied.
+    ///
+    /// # Errors
+    /// [`RenderError::InvalidDraw`] for a missing, extra, repeated or wrongly sized uniform.
     pub fn check_uniforms(&self, uniforms: &[DrawUniform]) -> Result<()> {
         for (index, uniform) in uniforms.iter().enumerate() {
             if uniforms[..index].iter().any(|u| u.slot == uniform.slot) {
@@ -383,6 +354,85 @@ impl ShaderInterface {
         }
         Ok(())
     }
+}
+
+/// Bindings the entry points at `vs` and `fs` reference, sorted by slot.
+fn collect_bindings(
+    module: &naga::Module,
+    info: &naga::valid::ModuleInfo,
+    (vs, fs): (usize, usize),
+    shader_name: &str,
+) -> Result<Vec<ShaderBinding>> {
+    let mut bindings = Vec::new();
+    for (handle, variable) in module.global_variables.iter() {
+        let Some(binding) = variable.binding else {
+            continue;
+        };
+        let used = |entry: usize| !info.get_entry_point(entry)[handle].is_empty();
+        let stages = StageUsage {
+            vertex: used(vs),
+            fragment: used(fs),
+        };
+        if !stages.vertex && !stages.fragment {
+            continue;
+        }
+        bindings.push(ShaderBinding {
+            slot: UniformSlot::new(binding.group, binding.binding),
+            kind: binding_kind(module, variable, binding, shader_name)?,
+            name: variable.name.clone(),
+            stages,
+        });
+    }
+    bindings.sort_by_key(|b| b.slot);
+    Ok(bindings)
+}
+
+fn binding_kind(
+    module: &naga::Module,
+    variable: &naga::GlobalVariable,
+    binding: naga::ResourceBinding,
+    shader_name: &str,
+) -> Result<BindingKind> {
+    Ok(match (&variable.space, &module.types[variable.ty].inner) {
+        (naga::AddressSpace::Uniform, inner) => BindingKind::UniformBuffer {
+            size: inner.size(module.to_ctx()),
+        },
+        (
+            naga::AddressSpace::Handle,
+            naga::TypeInner::Image {
+                dim: naga::ImageDimension::D2,
+                arrayed: false,
+                class:
+                    naga::ImageClass::Sampled {
+                        kind: naga::ScalarKind::Float,
+                        multi: false,
+                    },
+            },
+        ) => BindingKind::SampledTexture2d,
+        (
+            naga::AddressSpace::Handle,
+            naga::TypeInner::Image {
+                dim: naga::ImageDimension::D2,
+                arrayed: false,
+                class: naga::ImageClass::Depth { multi: false },
+            },
+        ) => BindingKind::ShadowTexture2d,
+        (naga::AddressSpace::Handle, naga::TypeInner::Sampler { comparison: false }) => {
+            BindingKind::Sampler
+        }
+        (space, _) => {
+            return Err(RenderError::Unsupported {
+                feature: format!(
+                    "binding @group({}) @binding({})",
+                    binding.group, binding.binding
+                ),
+                reason: format!(
+                    "shader {shader_name:?} uses a resource ({space:?}) other than a uniform \
+                         buffer, texture_2d<f32> or filtering sampler"
+                ),
+            });
+        }
+    })
 }
 
 fn collect_inputs(
@@ -696,114 +746,4 @@ mod tests {
 }
 
 #[cfg(test)]
-mod wgsl_contract_tests {
-    use super::*;
-
-    const VERTEX_ONLY: &str =
-        "@vertex fn vs() -> @builtin(position) vec4<f32> { return vec4<f32>(0.0, 0.0, 0.0, 1.0); }";
-
-    macro_rules! accepts {
-        ($($name:ident: $source:expr;)*) => {$(
-            #[test]
-            fn $name() {
-                validate_wgsl($source).unwrap();
-            }
-        )*};
-    }
-
-    accepts! {
-        accepts_minimal_vertex_shader: VERTEX_ONLY;
-        accepts_fragment_only_shader: "@fragment fn fs() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }";
-        accepts_compute_shader_with_workgroup_size: "@compute @workgroup_size(8, 8, 1) fn main() {}";
-        accepts_compute_shader_with_storage_buffer: "@group(0) @binding(0) var<storage, read_write> data: array<u32>;\n@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3<u32>) { data[id.x] = id.x * 2u; }";
-        accepts_uniform_buffer_and_texture_bindings: "struct U { m: mat4x4<f32> }\n@group(0) @binding(0) var<uniform> u: U;\n@group(1) @binding(0) var t: texture_2d<f32>;\n@group(1) @binding(1) var s: sampler;\n@fragment fn fs(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> { return textureSample(t, s, uv) * u.m[0]; }";
-        accepts_multiple_entry_points_in_one_module: "@vertex fn vs() -> @builtin(position) vec4<f32> { return vec4<f32>(0.0); }\n@fragment fn fs() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }";
-        accepts_comments_and_unicode_in_comments: "// shader \u{3b1}\u{3b2}\u{3b3}\n/* block */ @vertex fn vs() -> @builtin(position) vec4<f32> { return vec4<f32>(0.0); }";
-        accepts_helper_functions_and_constants: "const SCALE: f32 = 2.0;\nfn twice(x: f32) -> f32 { return x * SCALE; }\n@fragment fn fs() -> @location(0) vec4<f32> { return vec4<f32>(twice(0.25)); }";
-        accepts_loops_and_branches: "@fragment fn fs() -> @location(0) vec4<f32> { var acc = 0.0; for (var i = 0; i < 4; i++) { if (i == 2) { continue; } acc += 0.25; } return vec4<f32>(acc); }";
-    }
-
-    macro_rules! rejects {
-        ($($name:ident: $source:expr => $message:expr;)*) => {$(
-            #[test]
-            fn $name() {
-                let error = validate_wgsl($source).unwrap_err().to_string();
-                assert!(error.contains($message), "expected {:?} in:\n{error}", $message);
-            }
-        )*};
-    }
-
-    rejects! {
-        rejects_empty_source: "" => "no entry point";
-        rejects_whitespace_only_source: "  \n\t  \n" => "no entry point";
-        rejects_comment_only_source: "// nothing here" => "no entry point";
-        rejects_module_without_entry_point: "fn helper() -> f32 { return 1.0; }" => "no entry point";
-        rejects_unterminated_parameter_list: "@vertex fn broken(" => "WGSL parse failed";
-        rejects_missing_semicolon: "@fragment fn fs() -> @location(0) vec4<f32> { let x = 1.0 return vec4<f32>(x); }" => "WGSL parse failed";
-        rejects_unbalanced_braces: "@fragment fn fs() -> @location(0) vec4<f32> { return vec4<f32>(1.0);" => "WGSL parse failed";
-        rejects_unknown_type: "@fragment fn fs() -> @location(0) vec4<nope> { return vec4<f32>(1.0); }" => "WGSL parse failed";
-        rejects_undefined_identifier: "@fragment fn fs() -> @location(0) vec4<f32> { return vec4<f32>(missing); }" => "missing";
-        rejects_unknown_attribute: "@bogus fn f() {}\n@vertex fn vs() -> @builtin(position) vec4<f32> { return vec4<f32>(0.0); }" => "WGSL parse failed";
-        rejects_duplicate_function_names: "fn f() {}\nfn f() {}\n@compute @workgroup_size(1) fn main() { f(); }" => "WGSL parse failed";
-        rejects_compute_entry_without_workgroup_size: "@compute fn main() {}" => "WGSL parse failed";
-        rejects_float_integer_mismatch: "@fragment fn fs() -> @location(0) vec4<f32> { let x: i32 = 1.5; return vec4<f32>(0.0); }" => "WGSL parse failed";
-        rejects_vertex_entry_returning_non_position: "@vertex fn main() -> @builtin(position) f32 { return 1.0; }" => "WGSL validation failed";
-        rejects_fragment_output_without_binding: "@fragment fn fs() -> vec4<f32> { return vec4<f32>(1.0); }" => "WGSL validation failed";
-        rejects_vertex_without_position_output: "@vertex fn vs() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }" => "WGSL validation failed";
-        rejects_two_bindings_sharing_a_slot: "@group(0) @binding(0) var<uniform> a: vec4<f32>;\n@group(0) @binding(0) var<uniform> b: vec4<f32>;\n@fragment fn fs() -> @location(0) vec4<f32> { return a + b; }" => "WGSL validation failed";
-        rejects_unsized_array_in_uniform_space: "@group(0) @binding(0) var<uniform> a: array<f32>;\n@fragment fn fs() -> @location(0) vec4<f32> { return vec4<f32>(a[0]); }" => "WGSL";
-    }
-
-    #[test]
-    fn parse_errors_carry_line_and_column_spans() {
-        let source = "@vertex\nfn broken() -> @builtin(position) vec4<f32> {\n    return vec4<f32>(oops);\n}\n";
-        let error = validate_wgsl(source).unwrap_err().to_string();
-        assert!(error.contains("oops"), "{error}");
-        assert!(error.contains(":3:"), "line number missing:\n{error}");
-    }
-
-    #[test]
-    fn validation_errors_name_the_offending_entry_point() {
-        let source = "@vertex
-fn main() -> @builtin(position) f32 {
-    return 1.0;
-}
-";
-        let error = validate_wgsl(source).unwrap_err().to_string();
-        assert!(error.contains("WGSL validation failed"), "{error}");
-        assert!(error.contains("Entry point main"), "{error}");
-    }
-
-    #[test]
-    fn size_limit_is_sixteen_mebibytes_inclusive() {
-        let limit = 16 * 1024 * 1024;
-        let at_limit = " ".repeat(limit);
-        let error = validate_wgsl(&at_limit).unwrap_err().to_string();
-        assert!(
-            !error.contains("16 MiB"),
-            "limit itself must not trip the size check"
-        );
-        let over = " ".repeat(limit + 1);
-        let error = validate_wgsl(&over).unwrap_err().to_string();
-        assert!(error.contains("exceeds 16 MiB"), "{error}");
-    }
-
-    #[test]
-    fn oversized_source_is_rejected_before_parsing() {
-        let mut source = String::from(VERTEX_ONLY);
-        source.push_str(&" ".repeat(16 * 1024 * 1024));
-        assert!(
-            validate_wgsl(&source)
-                .unwrap_err()
-                .to_string()
-                .contains("exceeds 16 MiB")
-        );
-    }
-
-    #[test]
-    fn validation_is_deterministic() {
-        let first = validate_wgsl("@vertex fn x(").unwrap_err().to_string();
-        let second = validate_wgsl("@vertex fn x(").unwrap_err().to_string();
-        assert_eq!(first, second);
-    }
-}
+mod wgsl_contract_tests;

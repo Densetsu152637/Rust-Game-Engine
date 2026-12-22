@@ -11,8 +11,11 @@ use std::fmt;
 /// Kinds of device-owned resource.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ResourceKind {
+    /// Shader program.
     Shader,
+    /// Vertex and index data.
     Mesh,
+    /// Sampled texture.
     Texture,
     /// Offscreen render target created through the device.
     Target,
@@ -40,6 +43,7 @@ macro_rules! typed_handle {
             pub const fn from_raw(id: u64) -> Self {
                 Self(id)
             }
+            /// The raw id.
             pub const fn id(self) -> u64 {
                 self.0
             }
@@ -66,13 +70,18 @@ typed_handle! {
 /// Kind-tagged handle used where any resource may appear (destruction, errors).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ResourceId {
+    /// A shader.
     Shader(ShaderHandle),
+    /// A mesh.
     Mesh(MeshHandle),
+    /// A sampled texture.
     Texture(TextureHandle),
+    /// An offscreen target.
     Target(TargetHandle),
 }
 
 impl ResourceId {
+    /// Kind of the tagged handle.
     pub fn kind(self) -> ResourceKind {
         match self {
             Self::Shader(_) => ResourceKind::Shader,
@@ -81,6 +90,7 @@ impl ResourceId {
             Self::Target(_) => ResourceKind::Target,
         }
     }
+    /// Raw id of the tagged handle.
     pub fn raw(self) -> u64 {
         match self {
             Self::Shader(h) => h.id(),
@@ -102,15 +112,20 @@ impl fmt::Display for ResourceId {
 /// Shader-facing vertex attribute formats. Offsets must be 4-byte aligned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum VertexFormat {
+    /// One 32-bit float.
     Float32,
+    /// Two 32-bit floats.
     Float32x2,
+    /// Three 32-bit floats.
     Float32x3,
+    /// Four 32-bit floats.
     Float32x4,
     /// Four bytes read as normalized floats, for packed colors.
     Unorm8x4,
 }
 
 impl VertexFormat {
+    /// Size of one value in bytes.
     pub const fn byte_size(self) -> u32 {
         match self {
             Self::Float32 | Self::Unorm8x4 => 4,
@@ -130,21 +145,29 @@ impl VertexFormat {
     }
 }
 
+/// One attribute of a vertex layout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct VertexAttribute {
+    /// Shader `@location`.
     pub location: u32,
+    /// Data format.
     pub format: VertexFormat,
+    /// Byte offset within a vertex.
     pub offset: u32,
 }
 
 /// Explicit vertex input metadata for one interleaved vertex buffer.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct VertexLayout {
+    /// Bytes from one vertex to the next.
     pub stride: u32,
+    /// Attributes read from each vertex.
     pub attributes: Vec<VertexAttribute>,
 }
 
 impl VertexLayout {
+    /// A layout; checked by [`Self::validate`], not here.
+    #[must_use]
     pub fn new(stride: u32, attributes: impl IntoIterator<Item = VertexAttribute>) -> Self {
         Self {
             stride,
@@ -153,6 +176,9 @@ impl VertexLayout {
     }
 
     /// Check the stride, attribute bounds, alignment and location uniqueness.
+    ///
+    /// # Errors
+    /// [`RenderError::InvalidResource`] describing the first problem.
     pub fn validate(&self) -> Result<()> {
         let invalid = |message: String| Err(RenderError::InvalidResource(message));
         if self.stride == 0 || !self.stride.is_multiple_of(4) {
@@ -189,6 +215,9 @@ impl VertexLayout {
     }
 
     /// Check the layout against device limits (stride, attribute count).
+    ///
+    /// # Errors
+    /// [`RenderError::LimitExceeded`] naming the limit.
     pub fn check_limits(&self, limits: &DeviceLimits) -> Result<()> {
         if self.stride > limits.max_vertex_buffer_array_stride {
             return Err(RenderError::LimitExceeded {
@@ -207,6 +236,7 @@ impl VertexLayout {
         Ok(())
     }
 
+    /// The attribute feeding `location`.
     pub fn attribute(&self, location: u32) -> Option<&VertexAttribute> {
         self.attributes.iter().find(|a| a.location == location)
     }
@@ -219,22 +249,31 @@ impl VertexLayout {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ShaderLanguage {
+    /// WebGPU Shading Language.
     Wgsl,
 }
 
+/// Shader source code and its entry points.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShaderSource {
+    /// Language of `code`.
     pub language: ShaderLanguage,
+    /// Source text.
     pub code: String,
+    /// Vertex entry point name.
     pub vertex_entry: String,
+    /// Fragment entry point name.
     pub fragment_entry: String,
 }
 
 impl ShaderSource {
+    /// Entry point [`Self::wgsl`] uses for the vertex stage.
     pub const DEFAULT_VERTEX_ENTRY: &'static str = "vs_main";
+    /// Entry point [`Self::wgsl`] uses for the fragment stage.
     pub const DEFAULT_FRAGMENT_ENTRY: &'static str = "fs_main";
 
     /// WGSL with the conventional `vs_main` / `fs_main` entry points.
+    #[must_use]
     pub fn wgsl(code: impl Into<String>) -> Self {
         Self {
             language: ShaderLanguage::Wgsl,
@@ -244,6 +283,8 @@ impl ShaderSource {
         }
     }
 
+    /// Use other entry point names.
+    #[must_use]
     pub fn with_entry_points(
         mut self,
         vertex: impl Into<String>,
@@ -258,11 +299,15 @@ impl ShaderSource {
 /// A named vertex+fragment shader program.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ShaderResource {
+    /// Name shown in diagnostics.
     pub name: String,
+    /// Source and entry points.
     pub source: ShaderSource,
 }
 
 impl ShaderResource {
+    /// A named shader.
+    #[must_use]
     pub fn new(name: impl Into<String>, source: ShaderSource) -> Self {
         Self {
             name: name.into(),
@@ -277,14 +322,21 @@ impl ShaderResource {
 /// an optional `u32` index list. The primitive is always a triangle list.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MeshResource {
+    /// Interleaved vertex bytes.
     pub vertices: Vec<u8>,
+    /// Layout of one vertex.
     pub layout: VertexLayout,
+    /// Number of vertices in `vertices`.
     pub vertex_count: u32,
+    /// Triangle list indices; empty for unindexed meshes.
     pub indices: Vec<u32>,
 }
 
 impl MeshResource {
     /// Build a mesh, deriving `vertex_count` from the byte length and stride.
+    ///
+    /// # Errors
+    /// [`RenderError::InvalidResource`] for an inconsistent layout, data or index list.
     pub fn new(vertices: Vec<u8>, layout: VertexLayout, indices: Vec<u32>) -> Result<Self> {
         layout.validate()?;
         let stride = layout.stride as usize;
@@ -315,10 +367,15 @@ impl MeshResource {
         }
     }
 
+    /// Whether draws use the index list.
     pub fn is_indexed(&self) -> bool {
         !self.indices.is_empty()
     }
 
+    /// Check that the layout, byte length, indices and triangle count agree.
+    ///
+    /// # Errors
+    /// [`RenderError::InvalidResource`] describing the first inconsistency.
     pub fn validate(&self) -> Result<()> {
         let invalid = |message: String| Err(RenderError::InvalidResource(message));
         self.layout.validate()?;
@@ -357,12 +414,19 @@ impl MeshResource {
 /// through an unmodified sample round-trips byte-exactly.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Texture2D {
+    /// Width in texels.
     pub width: u32,
+    /// Height in texels.
     pub height: u32,
+    /// `width * height * 4` bytes in RGBA order.
     pub rgba8: Vec<u8>,
 }
 
 impl Texture2D {
+    /// A validated texture.
+    ///
+    /// # Errors
+    /// [`RenderError::InvalidResource`] for a zero size or a byte count that does not match it.
     pub fn new(width: u32, height: u32, rgba8: Vec<u8>) -> Result<Self> {
         let texture = Self {
             width,
@@ -382,12 +446,17 @@ impl Texture2D {
         }
     }
 
+    /// Bytes a texture of this size needs, or `None` on overflow.
     pub fn byte_len(&self) -> Option<usize> {
         (self.width as usize)
             .checked_mul(self.height as usize)?
             .checked_mul(4)
     }
 
+    /// Check the size and byte count.
+    ///
+    /// # Errors
+    /// [`RenderError::InvalidResource`] for a zero size or a byte count that does not match it.
     pub fn validate(&self) -> Result<()> {
         if self.width == 0 || self.height == 0 {
             return Err(RenderError::InvalidResource(
