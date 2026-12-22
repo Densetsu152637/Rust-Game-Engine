@@ -204,7 +204,8 @@ fn validate_view_frame(frame: &SceneFrame<'_>, target: &OutputTarget) -> Result<
 
 /// Start a scene evaluation attempt: forget the retained outputs of the last
 /// one and return the effective view, whose history resets after a resize or
-/// an aborted attempt. Only a view that must reset without asking is copied.
+/// an aborted attempt. Only a view that must reset without asking is copied
+/// here; [`commit_scene`] still copies the view of every committed frame.
 fn begin_attempt<'v>(
     state: &mut ViewState,
     registry: &mut FeatureRegistry,
@@ -465,6 +466,8 @@ fn commit_scene(
     state.history.commit(current);
     state.mesh.commit_scene();
     state.committed_evaluation_id = Some(evaluation_id);
+    // One full copy per committed frame (decals and overrides included): late
+    // presentation and `committed_scene_reset` read it after the frame ends.
     state.committed_view = Some(view.clone());
     state.scene_readable = true;
     state.reset_next = false;

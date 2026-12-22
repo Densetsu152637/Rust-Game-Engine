@@ -125,7 +125,7 @@ fn queries(size: [u32; 2], count: u32) -> Vec<VisibilityQuery> {
             let x = (i.wrapping_mul(7919) % (size[0] - QUERY_EDGE)) as i32;
             let y = (i.wrapping_mul(104_729) % (size[1] - QUERY_EDGE)) as i32;
             let edge = QUERY_EDGE as i32;
-            let depth = if i % 2 == 0 { 0.25 } else { 0.75 };
+            let depth = if i.is_multiple_of(2) { 0.25 } else { 0.75 };
             VisibilityQuery::new([x, y, x + edge, y + edge], depth, false)
         })
         .collect()
