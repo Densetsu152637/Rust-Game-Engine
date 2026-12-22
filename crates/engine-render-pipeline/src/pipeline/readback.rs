@@ -137,6 +137,10 @@ impl ScenePipeline {
     /// Returns [`Error::Invalid`] if the last scene attempt did not commit readable
     /// colour, [`Error::Missing`] if the view has no frame, and an error if the GPU
     /// readback fails.
+    ///
+    /// # Panics
+    ///
+    /// Only if the pipeline selected a scene scratch image it never allocated.
     pub fn read_scene_hdr(&self, view: ViewId) -> Result<HdrImage> {
         let state = self
             .views

@@ -48,6 +48,10 @@ impl ScenePipeline {
     ///
     /// The errors of [`Self::render_view`], plus [`Error::Invalid`](crate::Error::Invalid)
     /// for visibility metadata that does not match `frame.meshes`.
+    ///
+    /// # Panics
+    ///
+    /// The panics of [`Self::render_view`].
     pub fn render_view_with_visibility(
         &mut self,
         frame: &SceneFrame<'_>,

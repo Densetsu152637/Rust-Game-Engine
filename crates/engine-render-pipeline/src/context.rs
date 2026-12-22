@@ -346,6 +346,10 @@ impl<'a> FeatureContext<'a> {
     ///
     /// Returns [`Error::Invalid`] outside the scene stages (Prepare to Transparent,
     /// except OpaqueEffects) or in a frame without a 3D view.
+    ///
+    /// # Panics
+    ///
+    /// Only if the pipeline selected a scene scratch image it never allocated.
     pub fn scene_pass(&mut self, label: &str) -> Result<wgpu::RenderPass<'static>> {
         self.scene_stage()?;
         let targets = self.targets()?;

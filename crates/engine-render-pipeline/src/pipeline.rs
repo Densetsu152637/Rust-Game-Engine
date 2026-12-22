@@ -150,6 +150,15 @@ const OVERLAY_ONLY: ViewId = ViewId(u64::MAX);
 
 /// The 3D renderer: registered features plus built-ins, per-view state,
 /// and stage execution. Built on a shared [`GpuContext`].
+///
+/// ```no_run
+/// use engine_render_pipeline::{GpuContext, ScenePipeline};
+///
+/// let gpu = pollster::block_on(GpuContext::headless())?;
+/// let pipeline = ScenePipeline::new(gpu)?;
+/// # drop(pipeline);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub struct ScenePipeline {
     gpu: GpuContext,
     layouts: PipelineLayouts,
@@ -419,6 +428,10 @@ impl ScenePipeline {
     }
 
     /// Drop a view's targets and history (for example a closed viewport).
+    ///
+    /// # Panics
+    ///
+    /// If another thread panicked while holding the post-processing readback lock.
     pub fn forget_view(&mut self, view: ViewId) {
         for entry in &mut self.registry.features {
             if let FeatureBody::Owned(feature) = &mut entry.body {
@@ -575,6 +588,11 @@ impl ScenePipeline {
     /// Returns [`Error::Invalid`](crate::Error::Invalid) for invalid view, light or
     /// mesh data, [`Error::Context`](crate::Error::Context) naming a failed feature or
     /// host overlay node, and the errors of GPU validation and the other host hooks.
+    ///
+    /// # Panics
+    ///
+    /// If another thread panicked while holding the post-processing readback lock, or
+    /// if the pipeline selected a scene scratch image it never allocated.
     pub fn render_view(
         &mut self,
         frame: &SceneFrame<'_>,
