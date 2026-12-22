@@ -1,6 +1,6 @@
 //! Deterministic, scriptable in-memory backend for tests of later stages.
 //!
-//! It is always compiled. Tests script state with the `with_*`/`push_event`
+//! It is compiled only with the `testing` feature. Tests script state with the `with_*`/`push_event`
 //! methods and inspect the recorded call order through [`FakeBackend::calls`].
 
 use std::collections::{BTreeMap, BTreeSet};

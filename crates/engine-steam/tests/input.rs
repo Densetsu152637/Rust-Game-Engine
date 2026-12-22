@@ -231,7 +231,13 @@ fn an_unknown_set_requested_before_the_first_poll_fails_once_and_is_dropped() {
 fn controller_connect_and_disconnect_raise_events_and_the_device_status() {
     let mut rig = Rig::new(ready(), layout());
     rig.bind("Jump", "jump", AxisDirection::Positive);
+    // No list before the first poll starts Steam Input: an error, not an empty list.
+    assert!(matches!(
+        rig.session.controllers(),
+        Err(SteamError::Rejected(_))
+    ));
     rig.tick();
+    assert_eq!(rig.session.controllers(), Ok(vec![]));
     assert!(!rig.device_connected(), "no controller means disconnected");
     assert!(rig.session.run_callbacks().is_empty());
 

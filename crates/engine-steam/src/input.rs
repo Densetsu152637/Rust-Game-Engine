@@ -258,12 +258,12 @@ pub(crate) struct InputState {
 }
 
 impl SteamSession {
-    /// Controllers Steam Input currently reports (empty until Steam Input is initialised
-    /// by the first [`SteamInputSource`] poll).
+    /// Controllers Steam Input currently reports.
     ///
     /// # Errors
     ///
-    /// Those of [`crate::SteamBackend::controllers`].
+    /// [`SteamError::Rejected`] until the first [`SteamInputSource`] poll initialises Steam
+    /// Input, and otherwise those of [`crate::SteamBackend::controllers`].
     pub fn controllers(&self) -> SteamResult<Vec<ControllerId>> {
         self.with_backend(|backend| backend.controllers())
     }
