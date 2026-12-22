@@ -7,6 +7,7 @@ use openxr::SessionState;
 /// What the session owner must do after an event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LifecycleAction {
+    /// Nothing to do.
     None,
     /// Call `xrBeginSession` (state READY).
     BeginSession,
@@ -29,6 +30,7 @@ pub enum ExitRequest {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+/// Phase and flags of one session, advanced by runtime events.
 pub struct SessionLifecycle {
     phase: SessionPhase,
     begun: bool,
@@ -48,6 +50,7 @@ impl Default for SessionLifecycle {
     }
 }
 impl SessionLifecycle {
+    /// The last session state the runtime reported.
     pub fn phase(&self) -> SessionPhase {
         self.phase
     }
@@ -59,9 +62,11 @@ impl SessionLifecycle {
     pub fn frame_loop_active(&self) -> bool {
         self.begun && self.lost.is_none() && !self.destroyed
     }
+    /// Why the session or instance was lost, if it was.
     pub fn lost_reason(&self) -> Option<&str> {
         self.lost.as_deref()
     }
+    /// Whether [`Self::request_exit`] has been called.
     pub fn exit_requested(&self) -> bool {
         self.exit_requested
     }

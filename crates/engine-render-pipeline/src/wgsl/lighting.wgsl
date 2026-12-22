@@ -6,6 +6,7 @@
 // Every function here is safe in non-uniform control flow (no derivatives).
 #import engine::view
 #import engine::brdf
+#import engine::light_contribution
 
 // One light's incident light at a point, before the BRDF.
 struct EngineIncident {
@@ -300,11 +301,7 @@ fn engine_light_visibility(light: EngineLight, world: vec3<f32>, n: vec3<f32>) -
     return visibility;
 }
 
-// Outgoing radiance from one light (BRDF x irradiance x shadow).
-fn engine_light_contribution(light: EngineLight, surface: EngineSurface, world: vec3<f32>, v: vec3<f32>, receive_shadows: bool) -> vec3<f32> {
-    return engine_light_contribution_screen(light, surface, world, v, receive_shadows, vec2<f32>(1.0, 0.0));
-}
-
+// Outgoing radiance from one light (BRDF x irradiance x shadow), as
 // engine_light_contribution with a screen-space visibility `screen`
 // (x visibility, y 1 = replace the shadow-map visibility, 0 = multiply it).
 fn engine_light_contribution_screen(light: EngineLight, surface: EngineSurface, world: vec3<f32>, v: vec3<f32>, receive_shadows: bool, screen: vec2<f32>) -> vec3<f32> {

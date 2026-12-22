@@ -7,7 +7,7 @@ use crate::{
     registry::{Annotations, Tool, ToolContext, ToolFailure, ToolOutcome, ToolResult},
     schema::{self, Args},
 };
-use engine_project::{Asset, Project, content, load_scene};
+use engine_project::{Asset, Components, Project, content, load_scene};
 use serde_json::{Map, Value, json};
 use std::path::Path;
 
@@ -164,11 +164,24 @@ fn asset_list(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
 
 fn details(cx: &ToolContext<'_>, project: &Project, asset: &Asset) -> Result<Value, ToolFailure> {
     let file = project.resolve_asset(&asset.id)?;
-    Ok(match asset.kind.as_str() {
+    match asset.kind.as_str() {
+        kind @ ("texture" | "mesh" | "font" | "font_face" | "font_config") => {
+            media_details(kind, &file)
+        }
+        "string_table" | "caption_track" | "locale_config" | "script" => {
+            text_details(cx, project, asset, &file)
+        }
+        _ => data_details(cx, project, asset, &file),
+    }
+}
+
+/// Details of image, mesh and font assets, read from the file alone.
+fn media_details(kind: &str, file: &Path) -> Result<Value, ToolFailure> {
+    Ok(match kind {
         "texture" => {
-            let texture = content::load_texture(&file)?;
+            let texture = content::load_texture(file)?;
             let mut magic = [0_u8; 8];
-            let png = std::fs::File::open(&file)
+            let png = std::fs::File::open(file)
                 .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut magic))
                 .is_ok()
                 && magic == *b"\x89PNG\r\n\x1a\n";
@@ -176,7 +189,7 @@ fn details(cx: &ToolContext<'_>, project: &Project, asset: &Asset) -> Result<Val
                 "format": if png { "png" } else { "ppm" }, "channels": "rgba8"})
         }
         "mesh" => {
-            let mesh = content::load_mesh(&file)?;
+            let mesh = content::load_mesh(file)?;
             let mut min = [f32::MAX; 3];
             let mut max = [f32::MIN; 3];
             for vertex in &mesh.vertices {
@@ -189,12 +202,12 @@ fn details(cx: &ToolContext<'_>, project: &Project, asset: &Asset) -> Result<Val
                 "bounds": {"min": min, "max": max}})
         }
         "font" => {
-            let font = content::load_font(&file)?;
+            let font = content::load_font(file)?;
             json!({"glyphs": font.glyphs.len(), "line_height": font.line_height,
                 "fallback_codepoint": font.fallback, "texture_asset": font.texture})
         }
         "font_face" => {
-            let face = content::load_font_face(&file)?;
+            let face = content::load_font_face(file)?;
             let faces: Vec<Value> = face
                 .faces
                 .iter()
@@ -203,12 +216,24 @@ fn details(cx: &ToolContext<'_>, project: &Project, asset: &Asset) -> Result<Val
             json!({"bytes": face.bytes.len(), "faces": faces})
         }
         "font_config" => {
-            let config = content::load_font_config(&file)?;
+            let config = content::load_font_config(file)?;
             json!({"default_family": config.default_family, "default_size": config.default_size,
                 "faces": config.faces.len(), "families": config.families.len()})
         }
+        _ => json!({}),
+    })
+}
+
+/// Details of string, caption, locale configuration and script assets.
+fn text_details(
+    cx: &ToolContext<'_>,
+    project: &Project,
+    asset: &Asset,
+    file: &Path,
+) -> Result<Value, ToolFailure> {
+    Ok(match asset.kind.as_str() {
         "string_table" => {
-            let table = engine_project::localization::load_string_table(&file)?;
+            let table = engine_project::localization::load_string_table(file)?;
             let locales = engine_project::localization::locale_config(project)?
                 .map(|info| {
                     info.settings
@@ -226,12 +251,12 @@ fn details(cx: &ToolContext<'_>, project: &Project, asset: &Asset) -> Result<Val
             json!({"entries": table.entries, "bytes": table.text.len(), "locales": locales})
         }
         "caption_track" => {
-            let track = engine_project::captions::load_caption_track(&file)?;
+            let track = engine_project::captions::load_caption_track(file)?;
             json!({"cues": track.cues.len(), "speakers": track.speakers.len(),
                 "duration": track.duration()})
         }
         "locale_config" => {
-            let config = engine_project::localization::load_locale_config(&file)?;
+            let config = engine_project::localization::load_locale_config(file)?;
             json!({"default_locale": config.default_locale,
                 "available_locales": config.available_locales,
                 "string_tables": config.resources.iter().map(|r| r.paths.len()).sum::<usize>(),
@@ -239,13 +264,25 @@ fn details(cx: &ToolContext<'_>, project: &Project, asset: &Asset) -> Result<Val
                 "locales_with_assets": config.assets.len()})
         }
         "script" => {
-            let bytes = paths::read_bounded(&file, cx.limits.max_file_scan_bytes)
+            let bytes = paths::read_bounded(file, cx.limits.max_file_scan_bytes)
                 .map_err(|_| ToolFailure::new("file_too_large", "script source is too large"))?;
             let lines = String::from_utf8_lossy(&bytes).lines().count();
             json!({"language": "rust", "lines": lines, "bytes": bytes.len()})
         }
+        _ => json!({}),
+    })
+}
+
+/// Details of model, simulation, world and scene assets.
+fn data_details(
+    cx: &ToolContext<'_>,
+    project: &Project,
+    asset: &Asset,
+    file: &Path,
+) -> Result<Value, ToolFailure> {
+    Ok(match asset.kind.as_str() {
         "model" => {
-            let model = engine_project::model_import::load_model(&file)?;
+            let model = engine_project::model_import::load_model(file)?;
             json!({"version":model.version,"nodes":model.scene.nodes.len(),"meshes":model.scene.meshes.len(),
                 "materials":model.scene.materials.len(),"images":model.scene.images.len(),"skins":model.scene.skins.len(),
                 "morph_primitives":model.scene.morphs.primitives.len(),"morph_targets":model.scene.morphs.primitives.iter().map(|m|m.targets.len()).sum::<usize>(),
@@ -262,7 +299,7 @@ fn details(cx: &ToolContext<'_>, project: &Project, asset: &Asset) -> Result<Val
         }
         "acoustics" => {
             let bytes =
-                paths::read_bounded(&file, engine_project::acoustics::MAX_BAKED_DOCUMENT_BYTES)
+                paths::read_bounded(file, engine_project::acoustics::MAX_BAKED_DOCUMENT_BYTES)
                     .map_err(|_| {
                         ToolFailure::new("file_too_large", "acoustics document is too large")
                     })?;
@@ -280,7 +317,7 @@ fn details(cx: &ToolContext<'_>, project: &Project, asset: &Asset) -> Result<Val
         }
         "tilemap" => {
             let map = engine_tilemap::Tilemap::from_json(
-                &paths::read_bounded(&file, 16 * 1024 * 1024)
+                &paths::read_bounded(file, 16 * 1024 * 1024)
                     .map_err(|_| ToolFailure::new("file_too_large", "tilemap is too large"))?,
                 None,
             )
@@ -320,6 +357,117 @@ fn details(cx: &ToolContext<'_>, project: &Project, asset: &Asset) -> Result<Val
     })
 }
 
+/// One asset reference held by an entity: component, field and asset ID.
+type Reference<'a> = (&'static str, &'static str, &'a str);
+
+/// References held by the built-in script, mesh, material, camera and sprite components.
+fn render_references<'a>(c: &'a Components, fields: &mut Vec<Reference<'a>>) {
+    if let Some(s) = &c.script {
+        fields.push(("Script", "asset", &s.asset));
+    }
+    if let Some(m) = &c.mesh_renderer {
+        fields.push(("MeshRenderer", "mesh", &m.mesh));
+        if let Some(t) = &m.texture {
+            fields.push(("MeshRenderer", "texture", t));
+        }
+    }
+    if let Some(lods) = &c.mesh_lods {
+        for mesh in &lods.meshes {
+            fields.push(("MeshLods", "meshes", mesh));
+        }
+    }
+    if let Some(material) = &c.material {
+        for (field, reference) in [
+            ("shader", &material.shader),
+            ("texture", &material.texture),
+            ("normal_texture", &material.normal_texture),
+            (
+                "metallic_roughness_texture",
+                &material.metallic_roughness_texture,
+            ),
+        ] {
+            if let Some(reference) = reference {
+                fields.push(("MeshMaterial", field, reference));
+            }
+        }
+    }
+    if let Some(indirect) = c
+        .camera3d
+        .as_ref()
+        .and_then(|camera| camera.lighting.indirect.as_deref())
+    {
+        fields.push(("Camera3D", "lighting.indirect", indirect));
+    }
+    if let Some(s) = &c.sprite_renderer {
+        fields.push(("SpriteRenderer", "texture", &s.texture));
+    }
+}
+
+/// References held by the named `engine.*` components.
+fn custom_references<'a>(c: &'a Components, fields: &mut Vec<Reference<'a>>) {
+    if let Some(clip) = c
+        .custom
+        .get("engine.AnimationPlayer")
+        .and_then(|v| v.data.get("clip"))
+        .and_then(Value::as_str)
+    {
+        fields.push(("engine.AnimationPlayer", "clip", clip));
+    }
+    for component in ["engine.SkinBinding", "engine.MorphWeights"] {
+        if let Some(model) = c
+            .custom
+            .get(component)
+            .and_then(|v| v.data.get("model"))
+            .and_then(Value::as_str)
+        {
+            fields.push((component, "model", model));
+        }
+    }
+    for component in [
+        "engine.NavigationAgent",
+        "engine.CrowdAgent",
+        "engine.NavigationObstacle",
+        "engine.OffMeshLink",
+        "engine.Formation",
+    ] {
+        if let Some(navmesh) = c
+            .custom
+            .get(component)
+            .and_then(|v| v.data.get("navmesh"))
+            .and_then(Value::as_str)
+        {
+            fields.push((component, "navmesh", navmesh));
+        }
+    }
+    for field in ["clip", "graph"] {
+        if let Some(id) = c
+            .custom
+            .get("engine.AudioEmitter")
+            .and_then(|v| v.data.get(field))
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+        {
+            fields.push(("engine.AudioEmitter", field, id));
+        }
+    }
+    for agent in [
+        "engine.BehaviorTreeAgent",
+        "engine.ScriptGraph",
+        "engine.StateTreeAgent",
+    ] {
+        for field in ["graph", "navmesh"] {
+            if let Some(id) = c
+                .custom
+                .get(agent)
+                .and_then(|v| v.data.get(field))
+                .and_then(Value::as_str)
+            {
+                fields.push((agent, field, id));
+            }
+        }
+    }
+}
+
 /// Scenes and fonts that reference `asset`.
 fn used_by(cx: &ToolContext<'_>, project: &Project, asset: &Asset) -> (Vec<Value>, bool) {
     let mut uses = Vec::new();
@@ -333,108 +481,9 @@ fn used_by(cx: &ToolContext<'_>, project: &Project, asset: &Asset) -> (Vec<Value
             continue;
         };
         for entity in &scene.entities {
-            let c = &entity.components;
-            let mut fields: Vec<(&str, &str, &str)> = Vec::new();
-            if let Some(s) = &c.script {
-                fields.push(("Script", "asset", &s.asset));
-            }
-            if let Some(m) = &c.mesh_renderer {
-                fields.push(("MeshRenderer", "mesh", &m.mesh));
-                if let Some(t) = &m.texture {
-                    fields.push(("MeshRenderer", "texture", t));
-                }
-            }
-            if let Some(lods) = &c.mesh_lods {
-                for mesh in &lods.meshes {
-                    fields.push(("MeshLods", "meshes", mesh));
-                }
-            }
-            if let Some(material) = &c.material {
-                for (field, reference) in [
-                    ("shader", &material.shader),
-                    ("texture", &material.texture),
-                    ("normal_texture", &material.normal_texture),
-                    (
-                        "metallic_roughness_texture",
-                        &material.metallic_roughness_texture,
-                    ),
-                ] {
-                    if let Some(reference) = reference {
-                        fields.push(("MeshMaterial", field, reference));
-                    }
-                }
-            }
-            if let Some(indirect) = c
-                .camera3d
-                .as_ref()
-                .and_then(|camera| camera.lighting.indirect.as_deref())
-            {
-                fields.push(("Camera3D", "lighting.indirect", indirect));
-            }
-            if let Some(s) = &c.sprite_renderer {
-                fields.push(("SpriteRenderer", "texture", &s.texture));
-            }
-            if let Some(clip) = c
-                .custom
-                .get("engine.AnimationPlayer")
-                .and_then(|v| v.data.get("clip"))
-                .and_then(Value::as_str)
-            {
-                fields.push(("engine.AnimationPlayer", "clip", clip));
-            }
-            for component in ["engine.SkinBinding", "engine.MorphWeights"] {
-                if let Some(model) = c
-                    .custom
-                    .get(component)
-                    .and_then(|v| v.data.get("model"))
-                    .and_then(Value::as_str)
-                {
-                    fields.push((component, "model", model));
-                }
-            }
-            for component in [
-                "engine.NavigationAgent",
-                "engine.CrowdAgent",
-                "engine.NavigationObstacle",
-                "engine.OffMeshLink",
-                "engine.Formation",
-            ] {
-                if let Some(navmesh) = c
-                    .custom
-                    .get(component)
-                    .and_then(|v| v.data.get("navmesh"))
-                    .and_then(Value::as_str)
-                {
-                    fields.push((component, "navmesh", navmesh));
-                }
-            }
-            for field in ["clip", "graph"] {
-                if let Some(id) = c
-                    .custom
-                    .get("engine.AudioEmitter")
-                    .and_then(|v| v.data.get(field))
-                    .and_then(Value::as_str)
-                    .filter(|id| !id.is_empty())
-                {
-                    fields.push(("engine.AudioEmitter", field, id));
-                }
-            }
-            for agent in [
-                "engine.BehaviorTreeAgent",
-                "engine.ScriptGraph",
-                "engine.StateTreeAgent",
-            ] {
-                for field in ["graph", "navmesh"] {
-                    if let Some(id) = c
-                        .custom
-                        .get(agent)
-                        .and_then(|v| v.data.get(field))
-                        .and_then(Value::as_str)
-                    {
-                        fields.push((agent, field, id));
-                    }
-                }
-            }
+            let mut fields: Vec<Reference<'_>> = Vec::new();
+            render_references(&entity.components, &mut fields);
+            custom_references(&entity.components, &mut fields);
             for (component, field, id) in fields {
                 if id == asset.id {
                     uses.push(json!({"scene": path, "entity": entity.id,

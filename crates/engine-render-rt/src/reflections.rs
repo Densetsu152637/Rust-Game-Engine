@@ -22,13 +22,16 @@ pub const REFLECTION_NO_GEOMETRY_FLAG: f32 = -2.0;
 
 /// Textures, materials, lighting and camera of one reflection dispatch.
 pub struct ReflectionInputs<'a> {
+    /// G-buffer views of this dispatch.
     pub gbuffer: RtGBuffer<'a>,
     /// Perceptual roughness in `.x`, `[0, 1]` (any float or unorm format,
     /// `width x height`).
     pub roughness: &'a wgpu::TextureView,
     /// `Rgba16Float` storage view, `width x height`.
     pub output: &'a wgpu::TextureView,
+    /// Hit materials, created on the same device.
     pub materials: &'a RtMaterialTable,
+    /// Sun and sky of this frame.
     pub lighting: &'a RtLighting,
     /// Camera position (the view direction is `normalize(eye - position)`).
     pub eye: [f32; 3],
@@ -66,6 +69,7 @@ const REFLECTION_SEED: u32 = 0x4ef1_ec75;
 /// 5 uniform (128 bytes: lighting, `vec4(eye, cutoff)`, `vec4(normal_bias,
 /// max_distance)`, `vec4<u32>(width, height, mask, material_count)`,
 /// `vec4<u32>(frame, seed)`).
+#[must_use]
 pub struct ReflectionKernel {
     core: Arc<Core>,
     pipeline: wgpu::ComputePipeline,
@@ -73,6 +77,11 @@ pub struct ReflectionKernel {
 }
 
 impl ReflectionKernel {
+    /// Builds the reflection pipeline.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU failure.
     pub fn new(rt: &RtDevice) -> Result<Self, RtError> {
         let core = rt.core().clone();
         core.ensure_usable()?;
@@ -105,6 +114,14 @@ impl ReflectionKernel {
 
     /// Records one dispatch. The scene must be committed and the materials
     /// created on the same device.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU
+    /// failure; [`RtError::Invalid`](crate::RtError::Invalid) when the scene is
+    /// uncommitted or from another device, the materials are from another device,
+    /// the size is zero or beyond the device limit, or a setting, `eye` or the
+    /// lighting is invalid.
     pub fn record(
         &self,
         encoder: &mut wgpu::CommandEncoder,

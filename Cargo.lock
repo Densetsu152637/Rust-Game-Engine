@@ -1684,6 +1684,7 @@ dependencies = [
  "ash",
  "cc",
  "pollster 0.4.0",
+ "thiserror 2.0.21",
  "wgpu",
 ]
 
@@ -1757,6 +1758,7 @@ dependencies = [
  "engine-net-predict",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2296,6 +2298,7 @@ dependencies = [
  "pollster 0.4.0",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "wgpu",
  "windows-sys 0.61.2",
 ]

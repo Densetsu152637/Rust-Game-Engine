@@ -13,7 +13,17 @@
 //!
 //! The crate has no engine or ECS dependency: `engine-project` wraps it as the
 //! `engine.AbilitySystem` component, the `gameplay` asset kind and its runtime service.
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 pub mod ability;
 pub mod dialogue;
+mod error;
 pub mod inventory;
 pub mod quest;

@@ -16,27 +16,49 @@ pub const MAX_CHILDREN: usize = 64;
 
 /// Node type names.
 pub mod node {
+    /// The `root` node type.
     pub const ROOT: &str = "root";
+    /// The `sequence` node type.
     pub const SEQUENCE: &str = "sequence";
+    /// The `selector` node type.
     pub const SELECTOR: &str = "selector";
+    /// The `parallel` node type.
     pub const PARALLEL: &str = "parallel";
+    /// The `random_selector` node type.
     pub const RANDOM_SELECTOR: &str = "random_selector";
+    /// The `inverter` node type.
     pub const INVERTER: &str = "inverter";
+    /// The `repeat` node type.
     pub const REPEAT: &str = "repeat";
+    /// The `retry` node type.
     pub const RETRY: &str = "retry";
+    /// The `cooldown` node type.
     pub const COOLDOWN: &str = "cooldown";
+    /// The `time_limit` node type.
     pub const TIME_LIMIT: &str = "time_limit";
+    /// The `force_success` node type.
     pub const FORCE_SUCCESS: &str = "force_success";
+    /// The `force_failure` node type.
     pub const FORCE_FAILURE: &str = "force_failure";
+    /// The `blackboard_condition` node type.
     pub const BLACKBOARD_CONDITION: &str = "blackboard_condition";
+    /// The `wait` node type.
     pub const WAIT: &str = "wait";
+    /// The `set_blackboard` node type.
     pub const SET_BLACKBOARD: &str = "set_blackboard";
+    /// The `clear_blackboard` node type.
     pub const CLEAR_BLACKBOARD: &str = "clear_blackboard";
+    /// The `emit_event` node type.
     pub const EMIT_EVENT: &str = "emit_event";
+    /// The `move_to` node type.
     pub const MOVE_TO: &str = "move_to";
+    /// The `native_task` node type.
     pub const NATIVE_TASK: &str = "native_task";
+    /// The `native_service` node type.
     pub const NATIVE_SERVICE: &str = "native_service";
+    /// The `set_blackboard_service` node type.
     pub const SET_BLACKBOARD_SERVICE: &str = "set_blackboard_service";
+    /// The `emit_event_service` node type.
     pub const EMIT_EVENT_SERVICE: &str = "emit_event_service";
 }
 

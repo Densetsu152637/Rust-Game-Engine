@@ -26,12 +26,33 @@ pub struct FrameGenerationOptions {
     pub output_size: [u32; 2],
     /// Depth and motion-vector size (the render resolution before upscaling).
     pub render_size: [u32; 2],
+    /// Format of the backbuffer, HUD-less and generated frames.
     pub color_format: ColorFormat,
     /// Whether every evaluation supplies a HUD-less scene color. Required for
     /// FG to keep UI stable; without it the backbuffer must contain no UI.
     pub hudless: bool,
 }
 impl FrameGenerationOptions {
+    /// Check the sizes against a device's largest 2D texture dimension.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`] when a size is zero or above `maximum_dimension`,
+    /// or the render size exceeds the output size.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use engine_dlss::{ColorFormat, FrameGenerationOptions};
+    ///
+    /// let options = FrameGenerationOptions {
+    ///     output_size: [1920, 1080],
+    ///     render_size: [1280, 720],
+    ///     color_format: ColorFormat::Rgba8Unorm,
+    ///     hudless: true,
+    /// };
+    /// assert!(options.validate(8192).is_ok());
+    /// ```
     pub fn validate(&self, maximum_dimension: u32) -> Result<()> {
         let valid = |size: [u32; 2]| size.iter().all(|&x| x > 0 && x <= maximum_dimension);
         if !valid(self.output_size) || !valid(self.render_size) {
@@ -55,22 +76,33 @@ impl FrameGenerationOptions {
 /// buffer and motion vectors.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
+    /// View space to clip space.
     pub view_to_clip: [[f32; 4]; 4],
+    /// Inverse of `view_to_clip`.
     pub clip_to_view: [[f32; 4]; 4],
     /// Lens distortion in clip space; identity when no distortion is applied.
     pub clip_to_lens_clip: [[f32; 4]; 4],
+    /// Current clip space to the previous frame's clip space.
     pub clip_to_prev_clip: [[f32; 4]; 4],
+    /// Inverse of `clip_to_prev_clip`.
     pub prev_clip_to_clip: [[f32; 4]; 4],
+    /// World-space camera position.
     pub position: [f32; 3],
+    /// World-space camera up vector.
     pub up: [f32; 3],
+    /// World-space camera right vector.
     pub right: [f32; 3],
+    /// World-space camera forward vector.
     pub forward: [f32; 3],
+    /// Near plane distance.
     pub near: f32,
+    /// Far plane distance.
     pub far: f32,
     /// Vertical field of view in radians (ignored for orthographic cameras).
     pub fov_y: f32,
     /// View-space width divided by height.
     pub aspect: f32,
+    /// Principal point offset of the projection (NGX "CameraPinholeOffset").
     pub pinhole_offset: [f32; 2],
 }
 const IDENTITY: [[f32; 4]; 4] = [
@@ -105,7 +137,9 @@ impl Default for Camera {
 /// `count` 1 is 2x; multi-frame generation asks for indices `1..=count`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Interpolation {
+    /// Which generated frame to produce, from 1.
     pub index: u32,
+    /// Generated frames per real-frame pair.
     pub count: u32,
 }
 impl Default for Interpolation {
@@ -117,6 +151,7 @@ impl Default for Interpolation {
 /// Per-real-frame FG constants.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GenerationFrame {
+    /// Camera constants of the current real frame.
     pub camera: Camera,
     /// Projection jitter of the current frame (NGX "JitterOffset", documented
     /// only as a clip-space offset); zero without TAA/DLSS SR jitter. Matrices
@@ -130,12 +165,15 @@ pub struct GenerationFrame {
     /// resize, first frame after FG was paused, or a scene/load transition.
     /// Only valid on interpolation index 1; later indices inherit it.
     pub reset: bool,
+    /// Depth is reversed: larger values are nearer.
     pub depth_inverted: bool,
     /// Motion vectors already include camera motion (not only object motion).
     pub camera_motion_included: bool,
     /// Color buffers hold HDR values for an HDR display.
     pub hdr: bool,
+    /// The camera is orthographic.
     pub orthographic: bool,
+    /// Which generated frame of the pair to produce.
     pub interpolation: Interpolation,
 }
 impl Default for GenerationFrame {
@@ -154,6 +192,12 @@ impl Default for GenerationFrame {
     }
 }
 impl GenerationFrame {
+    /// Check the constants before any native work.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`] for non-finite values, a zero motion scale, an
+    /// impossible camera or an interpolation index outside `1..=count`.
     pub fn validate(&self) -> Result<()> {
         let c = &self.camera;
         let finite = [
@@ -268,17 +312,24 @@ pub(crate) fn check_sequence(
     }
 }
 
+/// What a live frame generator reports about itself.
 #[derive(Clone, Debug)]
 pub struct FrameGenerationStatus {
+    /// Vulkan physical device name.
     pub device_name: String,
+    /// Vulkan driver version of the device.
     pub driver_version: u32,
     /// NGX-reported minimum driver for FG (`FrameGeneration.MinDriverVersion*`).
     pub minimum_driver: [u32; 2],
     /// Maximum generated frames per real-frame pair (1 means no multi-frame).
     pub multi_frame_max: u32,
+    /// NGX API version of the SDK headers the adapter was built with.
     pub sdk_api_version: u32,
+    /// Backbuffer and generated-frame size.
     pub output_size: [u32; 2],
+    /// Depth and motion-vector size.
     pub render_size: [u32; 2],
+    /// Color format of the frames.
     pub color_format: ColorFormat,
     /// Successful native evaluations (including NoHistory/Disabled outcomes).
     pub evaluated_frames: u64,
@@ -294,7 +345,9 @@ pub struct GenerationInputs<'a> {
     pub backbuffer: &'a wgpu::Texture,
     /// Scene color before UI; required exactly when options.hudless is true.
     pub hudless: Option<&'a wgpu::Texture>,
+    /// Depth at render size.
     pub depth: &'a wgpu::Texture,
+    /// Motion vectors at render size.
     pub motion: &'a wgpu::Texture,
 }
 

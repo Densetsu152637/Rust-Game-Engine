@@ -25,6 +25,10 @@ const MAX_WRITTEN_ENTITIES: usize = 8192;
 const MAX_SAMPLE: u64 = 64;
 const MAX_GRAPH_BYTES: usize = 1024 * 1024;
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "data table: one literal registry entry per tool"
+)]
 pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     vec![
         tool(

@@ -13,6 +13,10 @@ use engine_project::simulation::physics::{
 };
 use serde_json::{Map, Value, json};
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "data table: one literal registry entry per tool"
+)]
 pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     vec![
         tool(

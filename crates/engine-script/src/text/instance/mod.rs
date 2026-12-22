@@ -24,8 +24,11 @@ mod convert;
 /// registry whose signatures constructed these bindings.
 #[derive(Clone)]
 pub struct HostBinding {
+    /// Dotted host function name the script calls.
     pub name: String,
+    /// Id passed to [`ScriptHost::call`].
     pub id: FnId,
+    /// Signature the arguments and result are checked against.
     pub sig: FnSig,
 }
 
@@ -53,6 +56,17 @@ enum Request {
     },
 }
 
+/// The worker's side of one call: what it needs to run handlers within the budget.
+struct Link {
+    sender: SyncSender<Request>,
+    ops: Arc<AtomicU64>,
+    host_cost: Arc<AtomicU64>,
+    timer_count: Arc<AtomicU64>,
+    fuel: u64,
+    max_call_depth: u16,
+    trap: Arc<Mutex<Option<Trap>>>,
+}
+
 /// One persistent text script. A scoped worker exists only during `handle`;
 /// neither channels nor a borrowed host survive a call.
 pub struct TextInstance {
@@ -65,6 +79,10 @@ pub struct TextInstance {
 }
 
 impl TextInstance {
+    /// A fresh instance of `program` that may call `bindings`.
+    ///
+    /// # Errors
+    /// `script.function.invalid` when a binding has an invalid name or signature.
     pub fn new(program: Arc<TextProgram>, bindings: Vec<HostBinding>) -> Result<Self, ScriptError> {
         for binding in &bindings {
             binding
@@ -88,18 +106,17 @@ impl TextInstance {
         })
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn run_handlers(
-        &mut self,
-        trigger: &Trigger<'_>,
-        sender: SyncSender<Request>,
-        ops: Arc<AtomicU64>,
-        host_cost: Arc<AtomicU64>,
-        timer_count: Arc<AtomicU64>,
-        fuel: u64,
-        max_call_depth: u16,
-        trap: Arc<Mutex<Option<Trap>>>,
-    ) -> Result<(), Fault> {
+    fn run_handlers(&mut self, trigger: &Trigger<'_>, link: Link) -> Result<(), Fault> {
+        // `sender` drops when this returns, which ends the serving loop.
+        let Link {
+            sender,
+            ops,
+            host_cost,
+            timer_count,
+            fuel,
+            max_call_depth,
+            trap,
+        } = link;
         let (engine, progress_base) =
             self.handler_engine(&sender, &ops, host_cost, fuel, max_call_depth, &trap);
         let call = |instance: &mut Self, name: &str, args: Vec<Dynamic>| -> Result<(), Fault> {
@@ -225,29 +242,13 @@ impl TextInstance {
     /// Runs one trigger, then enforces the persistent state budget. State that is
     /// too large or nested deeper than the bridge walks is discarded here, on the
     /// worker thread, so the deep structure is never dropped on the host's stack.
-    #[allow(clippy::too_many_arguments)]
     fn run(
         &mut self,
         trigger: &Trigger<'_>,
-        sender: SyncSender<Request>,
-        ops: Arc<AtomicU64>,
-        host_cost: Arc<AtomicU64>,
-        timer_count: Arc<AtomicU64>,
-        fuel: u64,
+        link: Link,
         max_state_bytes: usize,
-        max_call_depth: u16,
-        trap: Arc<Mutex<Option<Trap>>>,
     ) -> Result<(), Fault> {
-        let result = self.run_handlers(
-            trigger,
-            sender,
-            ops,
-            host_cost,
-            timer_count,
-            fuel,
-            max_call_depth,
-            trap,
-        );
+        let result = self.run_handlers(trigger, link);
         let too_big =
             dynamic_size(&self.state, 0, &mut 0).map_or(true, |size| size > max_state_bytes);
         if too_big {
@@ -299,26 +300,19 @@ impl ScriptInstance for TextInstance {
         let mut pending = Vec::new();
         let program = Arc::clone(&self.program);
         let result = thread::scope(|scope| {
-            let ops_worker = Arc::clone(&ops);
-            let cost_worker = Arc::clone(&host_cost);
-            let count_worker = Arc::clone(&timer_count);
-            let trap_worker = Arc::clone(&trapped);
+            let link = Link {
+                sender,
+                ops: Arc::clone(&ops),
+                host_cost: Arc::clone(&host_cost),
+                timer_count: Arc::clone(&timer_count),
+                fuel,
+                max_call_depth,
+                trap: Arc::clone(&trapped),
+            };
             let instance = &mut *self;
             let worker = thread::Builder::new()
                 .stack_size(super::WORKER_STACK_BYTES)
-                .spawn_scoped(scope, move || {
-                    instance.run(
-                        trigger,
-                        sender,
-                        ops_worker,
-                        cost_worker,
-                        count_worker,
-                        fuel,
-                        max_state_bytes,
-                        max_call_depth,
-                        trap_worker,
-                    )
-                })
+                .spawn_scoped(scope, move || instance.run(trigger, link, max_state_bytes))
                 .map_err(|e| Fault {
                     trap: Trap::host(codes::HOST_FAILED, format!("text worker: {e}")),
                     site: None,

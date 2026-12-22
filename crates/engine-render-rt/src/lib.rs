@@ -22,6 +22,16 @@
 //! denies unsafe code instead. Its only `unsafe` expression is the
 //! experimental-feature token in `device.rs`.
 
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
 mod ao;
 mod denoiser;
 mod device;

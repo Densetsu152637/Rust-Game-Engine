@@ -34,14 +34,18 @@ pub struct TagContainer {
 }
 
 impl TagContainer {
+    /// An empty container.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Adds one count of `tag`.
     pub fn add(&mut self, tag: &str) {
         *self.counts.entry(tag.to_owned()).or_default() += 1;
     }
 
+    /// Adds one count of every tag.
     pub fn add_all<'a>(&mut self, tags: impl IntoIterator<Item = &'a String>) {
         for tag in tags {
             self.add(tag);
@@ -80,14 +84,17 @@ impl TagContainer {
             .any(|(k, _)| tag_matches(k, tag))
     }
 
+    /// Whether every tag is held (see [`Self::has`]); true for no tags.
     pub fn has_all(&self, tags: &[String], exact: bool) -> bool {
         tags.iter().all(|t| self.has(t, exact))
     }
 
+    /// Whether any tag is held (see [`Self::has`]).
     pub fn has_any(&self, tags: &[String], exact: bool) -> bool {
         tags.iter().any(|t| self.has(t, exact))
     }
 
+    /// Whether no tag is held (see [`Self::has`]).
     pub fn has_none(&self, tags: &[String], exact: bool) -> bool {
         !self.has_any(tags, exact)
     }
@@ -102,6 +109,7 @@ impl TagContainer {
         self.counts.len()
     }
 
+    /// Whether no tag is held.
     pub fn is_empty(&self) -> bool {
         self.counts.is_empty()
     }
@@ -122,12 +130,14 @@ pub struct TagQuery {
 }
 
 impl TagQuery {
+    /// Whether `tags` satisfies the query.
     pub fn matches(&self, tags: &TagContainer) -> bool {
         tags.has_all(&self.all, self.exact)
             && (self.any.is_empty() || tags.has_any(&self.any, self.exact))
             && tags.has_none(&self.none, self.exact)
     }
 
+    /// Whether the query has no `all`, `any` or `none` tags.
     pub fn is_empty(&self) -> bool {
         self.all.is_empty() && self.any.is_empty() && self.none.is_empty()
     }
@@ -144,10 +154,12 @@ pub struct Requirements {
 }
 
 impl Requirements {
+    /// Whether `tags` holds every required tag and no blocked one.
     pub fn met(&self, tags: &TagContainer) -> bool {
         tags.has_all(&self.required, false) && tags.has_none(&self.blocked, false)
     }
 
+    /// Whether the rule requires and blocks nothing.
     pub fn is_empty(&self) -> bool {
         self.required.is_empty() && self.blocked.is_empty()
     }

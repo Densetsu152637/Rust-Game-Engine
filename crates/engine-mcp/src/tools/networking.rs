@@ -16,6 +16,10 @@ use serde_json::{Map, Value, json};
 /// Entity that carries the session component when the scene has none yet.
 const DEFAULT_CARRIER: &str = "network_session";
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "data table: one literal registry entry per tool"
+)]
 pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     let number = |min: f64, max: f64, description: &str| json!({"type":"number","minimum":min,"maximum":max,"description":description});
     let conditions = schema::object(
@@ -293,6 +297,73 @@ fn overlay(target: &mut Map<String, Value>, source: &Map<String, Value>, keys: &
     }
 }
 
+/// Merges the supplied settings, conditions and voice options into the session
+/// component data.
+fn merge_settings(
+    data: &mut Map<String, Value>,
+    args: &Map<String, Value>,
+    clear: bool,
+    conditions: Option<&Map<String, Value>>,
+    voice: Option<&Map<String, Value>>,
+) {
+    overlay(
+        data,
+        args,
+        &[
+            "mode",
+            "bytes_per_second",
+            "view_radius",
+            "max_entities",
+            "rpc_calls_per_second",
+            "property_events",
+            "remote_smoothing_hz",
+            "lag_rewind_ticks",
+            "history_ticks",
+        ],
+    );
+    let nested = |data: &mut Map<String, Value>, key: &str| -> Map<String, Value> {
+        data.get(key)
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default()
+    };
+    if clear {
+        data.remove("conditions");
+    }
+    if let Some(patch) = conditions {
+        let mut merged = nested(data, "conditions");
+        overlay(
+            &mut merged,
+            patch,
+            &[
+                "loss",
+                "latency_ms",
+                "jitter_ms",
+                "duplicate",
+                "reorder",
+                "bandwidth_bytes_per_second",
+                "seed",
+            ],
+        );
+        data.insert("conditions".into(), Value::Object(merged));
+    }
+    if let Some(patch) = voice {
+        let mut merged = nested(data, "voice");
+        overlay(
+            &mut merged,
+            patch,
+            &[
+                "enabled",
+                "sample_rate",
+                "frame_ms",
+                "routing",
+                "max_distance",
+            ],
+        );
+        data.insert("voice".into(), Value::Object(merged));
+    }
+}
+
 fn settings_set(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
     let a = Args(args);
     let requested = a.optional_string("entity")?.map(str::to_owned);
@@ -336,62 +407,7 @@ fn settings_set(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome 
             .and_then(|e| e.components.custom.get(SESSION_COMPONENT))
             .and_then(|v| v.data.as_object().cloned())
             .unwrap_or_default();
-        overlay(
-            &mut data,
-            args,
-            &[
-                "mode",
-                "bytes_per_second",
-                "view_radius",
-                "max_entities",
-                "rpc_calls_per_second",
-                "property_events",
-                "remote_smoothing_hz",
-                "lag_rewind_ticks",
-                "history_ticks",
-            ],
-        );
-        let nested = |data: &mut Map<String, Value>, key: &str| -> Map<String, Value> {
-            data.get(key)
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default()
-        };
-        if clear {
-            data.remove("conditions");
-        }
-        if let Some(patch) = &conditions {
-            let mut merged = nested(&mut data, "conditions");
-            overlay(
-                &mut merged,
-                patch,
-                &[
-                    "loss",
-                    "latency_ms",
-                    "jitter_ms",
-                    "duplicate",
-                    "reorder",
-                    "bandwidth_bytes_per_second",
-                    "seed",
-                ],
-            );
-            data.insert("conditions".into(), Value::Object(merged));
-        }
-        if let Some(patch) = &voice {
-            let mut merged = nested(&mut data, "voice");
-            overlay(
-                &mut merged,
-                patch,
-                &[
-                    "enabled",
-                    "sample_rate",
-                    "frame_ms",
-                    "routing",
-                    "max_distance",
-                ],
-            );
-            data.insert("voice".into(), Value::Object(merged));
-        }
+        merge_settings(&mut data, args, clear, conditions.as_ref(), voice.as_ref());
         let data = Value::Object(data);
         networking::validate_component(SESSION_COMPONENT, &data).map_err(ToolFailure::from)?;
         *resulting.borrow_mut() = data.clone();

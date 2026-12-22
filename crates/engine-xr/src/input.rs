@@ -19,12 +19,17 @@ pub const PROFILES: [&str; 4] = [
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+/// A controller hand.
 pub enum Hand {
+    /// The left hand.
     Left,
+    /// The right hand.
     Right,
 }
 impl Hand {
+    /// Both hands, left first.
     pub const BOTH: [Self; 2] = [Self::Left, Self::Right];
+    /// Top-level OpenXR user path of the hand.
     pub fn path(self) -> &'static str {
         HAND_PATHS[self as usize]
     }
@@ -32,29 +37,47 @@ impl Hand {
 
 /// Value type of an action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ActionKind {
+    /// Analogue value in one dimension.
     Float,
+    /// Two-dimensional analogue value.
     Vector2,
+    /// Button state.
     Boolean,
+    /// Tracked pose.
     Pose,
+    /// Vibration output.
     Haptic,
 }
 
 /// Engine actions, each created once with both hand subaction paths.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[non_exhaustive]
 pub enum ActionId {
+    /// Index-finger trigger.
     Trigger,
+    /// Grip squeeze.
     Grip,
+    /// Thumbstick or trackpad position.
     Thumbstick,
+    /// Thumbstick or trackpad press.
     ThumbstickClick,
+    /// Primary face button.
     Primary,
+    /// Secondary face button.
     Secondary,
+    /// Menu button.
     Menu,
+    /// Pose of the hand holding the controller.
     GripPose,
+    /// Pose of the pointing ray.
     AimPose,
+    /// Controller vibration.
     Haptic,
 }
 impl ActionId {
+    /// Every action, in declaration order.
     pub const ALL: [Self; 10] = [
         Self::Trigger,
         Self::Grip,
@@ -82,6 +105,7 @@ impl ActionId {
             Self::Haptic => "haptic",
         }
     }
+    /// Human-readable action name shown by runtimes.
     pub fn localized_name(self) -> &'static str {
         match self {
             Self::Trigger => "Trigger",
@@ -96,6 +120,7 @@ impl ActionId {
             Self::Haptic => "Vibration",
         }
     }
+    /// Value type of the action.
     pub fn kind(self) -> ActionKind {
         match self {
             Self::Trigger | Self::Grip => ActionKind::Float,
@@ -112,7 +137,9 @@ impl ActionId {
 /// One suggested binding: an action and a full component path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SuggestedBinding {
+    /// The bound action.
     pub action: ActionId,
+    /// Full component path, for example `/user/hand/left/input/aim/pose`.
     pub path: String,
 }
 

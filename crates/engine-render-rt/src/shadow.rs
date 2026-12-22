@@ -16,7 +16,9 @@ pub struct ShadowMaskParams {
     pub direction_to_light: [f32; 3],
     /// Offset of the ray origin along the surface normal, in world units.
     pub normal_bias: f32,
+    /// Start of the shadow ray, >= 0.
     pub t_min: f32,
+    /// End of the shadow ray, > `t_min`.
     pub t_max: f32,
     /// Instance mask of occluders.
     pub mask: u8,
@@ -70,10 +72,15 @@ impl ShadowMaskParams {
 /// texture whose xyz is the world normal (`Rgba16Float` or `Rgba32Float`);
 /// `output` is a storage view of the kernel's format. All are `width x height`.
 pub struct ShadowMaskTargets<'a> {
+    /// World positions; see the type's layout.
     pub world_position: &'a wgpu::TextureView,
+    /// World normals; see the type's layout.
     pub world_normal: &'a wgpu::TextureView,
+    /// Visibility output.
     pub output: &'a wgpu::TextureView,
+    /// Width of the textures in pixels.
     pub width: u32,
+    /// Height of the textures in pixels.
     pub height: u32,
 }
 
@@ -141,6 +148,7 @@ fn gpu_params(
 /// shadows write the unoccluded fraction of `samples` rays in the light's
 /// cone. Background pixels are 1 and surfaces facing away from the light
 /// centre are 0.
+#[must_use]
 pub struct ShadowMaskKernel {
     core: Arc<Core>,
     format: RtScalarFormat,
@@ -149,6 +157,13 @@ pub struct ShadowMaskKernel {
 }
 
 impl ShadowMaskKernel {
+    /// Builds the pipeline writing `format`.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU
+    /// failure; [`RtError::Invalid`](crate::RtError::Invalid) when this device
+    /// cannot write `format` as a storage texture.
     pub fn new(rt: &RtDevice, format: RtScalarFormat) -> Result<Self, RtError> {
         let core = rt.core().clone();
         core.ensure_usable()?;
@@ -179,11 +194,19 @@ impl ShadowMaskKernel {
         })
     }
 
+    /// The output format given to [`Self::new`].
     pub fn format(&self) -> RtScalarFormat {
         self.format
     }
 
     /// Records one dispatch into `encoder`. The scene must be committed.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU
+    /// failure; [`RtError::Invalid`](crate::RtError::Invalid) when the scene is
+    /// uncommitted or from another device, the size is zero or beyond the device
+    /// limit, or a parameter is out of range.
     pub fn record(
         &self,
         encoder: &mut wgpu::CommandEncoder,

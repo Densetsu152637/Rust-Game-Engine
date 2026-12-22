@@ -103,23 +103,28 @@ pub struct ServerConfig {
 }
 
 impl ServerConfig {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
+    #[must_use]
     pub fn allow_write(mut self, allowed: bool) -> Self {
         self.access.write = allowed;
         self
     }
+    #[must_use]
     pub fn allow_exec(mut self, allowed: bool) -> Self {
         self.access.exec = allowed;
         self
     }
+    #[must_use]
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = limits;
         self
     }
     /// Registers extra tools. Provider tools are only listed and callable when
     /// the configured [`Access`] allows their declared level.
+    #[must_use]
     pub fn with_provider(mut self, provider: impl ToolProvider + 'static) -> Self {
         self.providers.push(Arc::new(provider));
         self
