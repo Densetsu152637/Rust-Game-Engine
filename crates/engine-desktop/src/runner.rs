@@ -61,8 +61,9 @@ pub struct RunOptions {
     /// Present on a render thread that overlaps the next redraw's simulation. The simulation
     /// is the same either way; a press reaches the screen at most one presented frame later.
     /// `false` presents on the calling thread between the ticks. Off by default on every
-    /// platform; a game opts in with `true`. Headless runs ignore it. [`PIPELINED_ENV_VAR`]
-    /// overrides it.
+    /// platform; a game opts in with `true`. The runner does not read the project's
+    /// `threading.render_thread`: a host passes it here. Headless runs ignore this option.
+    /// [`PIPELINED_ENV_VAR`] overrides it.
     pub pipelined: bool,
 }
 impl Default for RunOptions {

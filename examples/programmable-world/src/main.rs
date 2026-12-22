@@ -8,10 +8,12 @@ fn main() -> engine::core::Result<()> {
     }
     #[cfg(feature = "desktop")]
     {
-        engine::desktop::run(
-            programmable_world::load()?,
-            engine::desktop::RunOptions::default(),
-        )?;
+        let runtime = programmable_world::load()?;
+        let options = engine::desktop::RunOptions {
+            pipelined: runtime.project().threading.render_thread,
+            ..Default::default()
+        };
+        engine::desktop::run(runtime, options)?;
         Ok(())
     }
     #[cfg(not(feature = "desktop"))]

@@ -5,7 +5,7 @@ use super::errors::diagnostic;
 use super::{Outcome, envelope};
 use crate::{
     arguments::{parse_run, validate_actions},
-    compiler::RunningGeneration,
+    compiler::{GenerationRole, RunningGeneration},
 };
 use anyhow::{Result, anyhow};
 use engine_project::Project;
@@ -28,8 +28,12 @@ pub(super) fn run(arguments: &[OsString]) -> Result<Outcome> {
     let (mut compiler, request) = compile_request(&project)?;
     let artifact = compiler.compile(&request, &AtomicBool::new(false))?;
     prune(&request, &artifact.directory);
-    let mut child =
-        RunningGeneration::prepare_with_output(artifact, arguments, &AtomicBool::new(false), true)?;
+    let mut child = RunningGeneration::prepare_as(
+        GenerationRole::SingleRun,
+        artifact,
+        arguments,
+        &AtomicBool::new(false),
+    )?;
     let stdout = child
         .take_stdout()
         .ok_or_else(|| anyhow!("Generation stdout was not captured"))?;

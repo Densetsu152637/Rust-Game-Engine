@@ -2,7 +2,7 @@
 
 use super::support::*;
 use super::*;
-use crate::compiler::{BuildArtifact, BuildFailure, RunningGeneration};
+use crate::compiler::{BuildArtifact, BuildFailure, GenerationRole, RunningGeneration};
 use engine_mcp::{
     ToolContext, ToolFailure,
     schema::{self, Args},
@@ -128,9 +128,13 @@ pub(super) fn execute(
         )
         .with_hint("Rebuild with project_build and retry.")
     };
-    let mut child =
-        RunningGeneration::prepare_with_output(artifact, arguments, &AtomicBool::new(false), true)
-            .map_err(spawn_error)?;
+    let mut child = RunningGeneration::prepare_as(
+        GenerationRole::SingleRun,
+        artifact,
+        arguments,
+        &AtomicBool::new(false),
+    )
+    .map_err(spawn_error)?;
     let stdout = child
         .take_stdout()
         .ok_or_else(|| ToolFailure::new("tooling_error", "generation stdout was not captured"))?;
