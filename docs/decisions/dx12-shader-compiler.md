@@ -81,6 +81,7 @@ A game that asks for such a feature itself, through `GpuRequirements`, can now g
 | Address | <https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.10.2611> |
 | SHA-256 | `c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113` |
 | Files used | `bin/x64/dxcompiler.dll` or `bin/arm64/dxcompiler.dll`, and the licence and notice files at the top level |
+| Entry names | Microsoft's archive has `\` between folders (`bin\x64\dxcompiler.dll`); the package step accepts `\` and `/` |
 
 The package step ([Desktop packages](../desktop-packaging.md#dx12-shader-compiler)) checks the
 whole archive before it reads anything from it. No binary is in the repository.
@@ -97,10 +98,8 @@ Checked on the real archive on 2026-12-22: its SHA-256 matches the pin, the x64 
 valid Microsoft signature, and it imports only system libraries, so it needs no Visual C++
 runtime.
 
-Still to confirm before the first arm64 package that ships the library:
-
-- `bin/arm64/dxcompiler.dll` exists, and it needs no Visual C++ runtime that a clean Windows
-  lacks. Without that runtime the library does not load and the engine uses FXC.
+The arm64 library is there too and imports the same four system libraries. No arm64 package
+has been made or run yet.
 
 ## Updating the pin
 
