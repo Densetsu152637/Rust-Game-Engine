@@ -22,20 +22,17 @@ use std::collections::BTreeMap;
 
 mod api;
 mod build;
-mod component;
+pub(super) mod component;
 
 pub use api::{
     BoneReadout, HitReaction, RagdollStatus, add_ragdoll, ragdoll_blend_out, ragdoll_bone_impulse,
     ragdoll_bone_state, ragdoll_from_hierarchy, ragdoll_hit, ragdoll_joint_state,
     ragdoll_set_blend, ragdoll_set_mode, ragdoll_set_strength, ragdoll_status,
 };
-pub use component::{BoneJoint, BoneShape, Ragdoll, RagdollBone, RagdollMode};
+pub use component::{BoneJoint, BoneShape, MAX_BONES, Ragdoll, RagdollBone, RagdollMode};
 
 use api::{Command, Hub};
 use build::{Layout, Rest};
-
-/// Most bones in one ragdoll.
-pub const MAX_BONES: usize = 64;
 
 /// Joint IDs live in their own namespace; this keeps them apart from authored joints, which
 /// use entity bits.
@@ -791,9 +788,6 @@ fn apply_impulse(
 impl Feature for Ragdolls {
     fn name(&self) -> &'static str {
         "ragdoll"
-    }
-    fn descriptors(&self) -> Vec<crate::ComponentDescriptor> {
-        component::descriptors()
     }
     fn register_components(&self, app: &mut engine_core::EngineApp) -> Result<()> {
         crate::register_component::<Ragdoll>(app, "engine.Ragdoll", 1)?;

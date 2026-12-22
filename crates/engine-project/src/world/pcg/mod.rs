@@ -11,21 +11,20 @@
 //! rebasing the origin does not change the generated world.
 //!
 //! [`WorldOrigin`]: super::coordinates::WorldOrigin
-mod component;
+pub(crate) mod component;
 mod generate;
 mod surfaces;
 
-use crate::{ComponentDescriptor, Result};
+use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
 
-pub use component::{COMPONENT_NAME, PcgMode, PcgVolume, load_graph, validate_scene};
+pub use component::{
+    COMPONENT_NAME, PcgMode, PcgVolume, component_descriptors, load_graph, validate_scene,
+};
 pub use generate::{PcgReport, PcgState, PcgStatus, instance_entities};
 pub use surfaces::{PcgNodes, PcgSurfaceRegistry};
 
-pub fn component_descriptors() -> Vec<ComponentDescriptor> {
-    vec![component::descriptor()]
-}
 pub fn register_components(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<PcgVolume>(app, COMPONENT_NAME, 1)
 }

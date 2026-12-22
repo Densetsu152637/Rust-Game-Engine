@@ -13,10 +13,10 @@
 //!
 //! See `docs/world-coordinates.md`.
 mod api;
-mod component;
+pub(crate) mod component;
 mod service;
 
-use crate::{ComponentDescriptor, Result};
+use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
 
@@ -30,15 +30,12 @@ pub fn render_origin(world: &World) -> [f64; 3] {
 
 pub use component::{
     ABSOLUTE_POSITION_NAME, AbsolutePosition, LARGE_WORLD_NAME, LargeWorld, MAX_ABSOLUTE,
-    SNAP_VALUES, THRESHOLD_RANGE, validate_scene,
+    SNAP_VALUES, THRESHOLD_RANGE, component_descriptors, validate_scene,
 };
 pub use service::{
     EVENT_ORIGIN_SHIFTED, MAX_DIAGNOSTICS, ShiftCause, ShiftReport, WorldOriginStatus,
 };
 
-pub fn component_descriptors() -> Vec<ComponentDescriptor> {
-    component::descriptors()
-}
 pub fn register_components(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<AbsolutePosition>(app, ABSOLUTE_POSITION_NAME, 1)?;
     crate::register_component::<LargeWorld>(app, LARGE_WORLD_NAME, 1)

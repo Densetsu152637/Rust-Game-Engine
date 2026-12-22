@@ -4,11 +4,12 @@
 //! Each submodule owns its authored `engine.*` component descriptors, ECS registration,
 //! installed services and per-tick hooks. This module only aggregates them in a fixed order
 //! so the catalog, runtime and MCP see one stable list.
-use crate::{ComponentDescriptor, Result};
+use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
 
 pub mod coordinates;
+pub(crate) mod descriptors;
 pub mod foliage;
 pub mod pcg;
 pub mod streaming;
@@ -16,18 +17,7 @@ pub mod terrain;
 pub mod tilemap;
 pub mod water;
 
-/// Authored component descriptors for every world-building feature.
-pub fn component_descriptors() -> Vec<ComponentDescriptor> {
-    let mut result = Vec::new();
-    result.extend(coordinates::component_descriptors());
-    result.extend(terrain::component_descriptors());
-    result.extend(foliage::component_descriptors());
-    result.extend(water::component_descriptors());
-    result.extend(streaming::component_descriptors());
-    result.extend(pcg::component_descriptors());
-    result.extend(tilemap::component_descriptors());
-    result
-}
+pub use descriptors::component_descriptors;
 
 /// Registers typed native ECS adapters for every world-building component.
 pub fn register_components(app: &mut EngineApp) -> Result<()> {

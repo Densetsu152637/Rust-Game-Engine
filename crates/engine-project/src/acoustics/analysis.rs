@@ -30,8 +30,6 @@ pub const MAX_QUERY_REVERB_RAYS: u32 = 65_536;
 /// reported as a geometry leak.
 const LEAK_THRESHOLD: f32 = 0.005;
 const LEAK_RAYS: u32 = 2048;
-/// Largest serialized baked document (design record section 7.6).
-pub const MAX_BAKED_DOCUMENT_BYTES: usize = ac::MAX_DOCUMENT_BYTES;
 
 /// A scene hydrated into its acoustic world.
 pub struct SceneAcoustics {
@@ -492,22 +490,4 @@ pub fn bake_scene(
         .build(ac::WorldLimits::default())
         .map_err(from_engine)?;
     Ok((document, world.stats().triangles))
-}
-
-/// Parse a baked `"acoustics"` asset and replay it through the builder under the
-/// default limits (the BVH is rebuilt, never trusted). Errors name the asset.
-pub fn validate_document(asset: &str, bytes: &[u8]) -> Result<AcousticWorldDocument> {
-    let document: AcousticWorldDocument = serde_json::from_slice(bytes).map_err(|e| {
-        Error::new(
-            "acoustics.document.invalid",
-            format!("Acoustics asset {asset} is not a world document: {e}"),
-        )
-    })?;
-    document.build(ac::WorldLimits::default()).map_err(|e| {
-        Error::new(
-            e.code,
-            format!("Acoustics asset {asset} does not build: {}", e.message),
-        )
-    })?;
-    Ok(document)
 }
