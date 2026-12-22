@@ -43,6 +43,11 @@ pub use runtime::{
 };
 
 /// Registers the component adapter and the service resources.
+///
+/// # Errors
+/// `component.schema.invalid` when a component adapter cannot be registered (no project,
+/// undeclared component, version mismatch or already registered), or the error of
+/// registering a built-in host function (a programming error).
 pub fn register(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<ScriptGraph>(app, SCRIPT_GRAPH, 1)?;
     crate::register_component::<TextScript>(app, TEXT_SCRIPT, 1)?;

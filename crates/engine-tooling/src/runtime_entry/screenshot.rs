@@ -159,32 +159,32 @@ fn open_offscreen(
         .remove_resource::<DlssConfig>()
         .unwrap_or_default();
     let request = DlssRequest::for_frame(&frame, &dlss);
-    let mut options = WgpuOptions {
+    let options = WgpuOptions {
         backends,
         requirements,
         ..Default::default()
     };
-    let instance = GpuContext::instance_with(backends);
-    let ray_tracing = pollster::block_on(engine_desktop::prepare_ray_tracing(
-        &instance,
-        None,
-        &mut options,
-        &frame,
-    ));
-    let (gpu, upscaler) = pollster::block_on(engine_desktop::request_upscaler_gpu(
-        instance, None, &options, &dlss, request,
-    ))
-    .map_err(|error| {
-        engine_project::Error::new(
-            "render.gpu.unavailable",
-            format!("No usable GPU adapter for an offscreen render: {error:#}"),
-        )
-    })?;
+    let open = async |instance: engine_desktop::wgpu::Instance| -> engine_desktop::Result<_> {
+        let mut options = options.clone();
+        let ray_tracing =
+            engine_desktop::prepare_ray_tracing(&instance, None, &mut options, &frame).await;
+        let (gpu, upscaler) =
+            engine_desktop::request_upscaler_gpu(instance, None, &options, &dlss, request).await?;
+        Ok((gpu, (upscaler, ray_tracing)))
+    };
+    let (gpu, (upscaler, ray_tracing)) = pollster::block_on(GpuContext::open_with(&options, open))
+        .map_err(|error| {
+            engine_project::Error::new(
+                "render.gpu.unavailable",
+                format!("No usable GPU adapter for an offscreen render: {error:#}"),
+            )
+        })?;
     let info = gpu.adapter.get_info();
     let adapter = json!({
         "name": info.name,
         "backend": format!("{:?}", info.backend),
         "device_type": format!("{:?}", info.device_type),
+        "dx12_shader_compiler": gpu.dx12_compiler().map(ToString::to_string),
     });
     let target = OffscreenTarget::new(&gpu, width, height)?;
     let mut renderer =

@@ -31,6 +31,10 @@ pub use runtime::{
 };
 
 /// Registers the component adapter and the runtime service.
+///
+/// # Errors
+/// `component.schema.invalid` when the component adapter cannot be registered (no
+/// project, undeclared component, version mismatch or already registered).
 pub fn register(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<StateTreeAgent>(app, STATE_TREE_AGENT, 1)?;
     app.world_mut().insert_resource(StateTrees::default());
@@ -65,7 +69,9 @@ pub(super) fn register_builtin(
 /// while the task still runs.
 ///
 /// # Errors
-/// A repeated name, or an `app` that is not a project runtime.
+/// `state_tree.unavailable` for an `app` that is not a project runtime, and
+/// `state_tree.native.duplicate` for a repeated name or one that is not 1-128
+/// characters long.
 pub fn register_state_tree_task(
     app: &mut EngineApp,
     name: &str,
@@ -83,7 +89,9 @@ pub fn register_state_tree_task(
 /// The returned status is ignored. Names are separate from task names.
 ///
 /// # Errors
-/// A repeated name, or an `app` that is not a project runtime.
+/// `state_tree.unavailable` for an `app` that is not a project runtime, and
+/// `state_tree.native.duplicate` for a repeated name or one that is not 1-128
+/// characters long.
 pub fn register_state_tree_evaluator(
     app: &mut EngineApp,
     name: &str,

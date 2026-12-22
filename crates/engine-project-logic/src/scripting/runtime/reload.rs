@@ -44,6 +44,16 @@ pub(super) fn apply_reloads(
 /// Compiles `id` as a candidate and, on success, makes it the program of every
 /// affected instance at the next tick boundary. On failure the last good program
 /// stays and the error is returned.
+///
+/// # Errors
+/// `script.unavailable` without a script service, the compile errors of the asset,
+/// `script.component.invalid` for an affected component, and the instantiation errors of
+/// an affected instance. With the `text-scripting` feature off, a `text_script` asset
+/// fails with `script.text.disabled`.
+///
+/// # Panics
+/// If the world has a script service but no `ProjectResource`, which a project runtime
+/// always has, or if a built-in script signature were invalid (a programming error).
 pub fn reload_asset(world: &mut World, id: &str) -> Result<()> {
     let Some(mut state) = world.remove_resource::<ScriptState>() else {
         return Err(invalid(

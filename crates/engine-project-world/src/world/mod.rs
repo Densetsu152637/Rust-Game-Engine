@@ -19,6 +19,11 @@ pub mod water;
 pub use engine_project_core::world::component_descriptors;
 
 /// Registers typed native ECS adapters for every world-building component.
+///
+/// # Errors
+///
+/// `component.schema.invalid` when the app has no project, a component is undeclared or has
+/// another version or storage mode in the project, or an adapter for it is already registered.
 pub fn register_components(app: &mut EngineApp) -> Result<()> {
     coordinates::register_components(app)?;
     terrain::register_components(app)?;
@@ -30,6 +35,10 @@ pub fn register_components(app: &mut EngineApp) -> Result<()> {
 }
 
 /// Installs world services into a fresh runtime world.
+///
+/// # Errors
+///
+/// Never fails at present: no service installation returns an error.
 pub fn install(world: &mut World) -> Result<()> {
     coordinates::install(world)?;
     terrain::install(world)?;
@@ -41,6 +50,17 @@ pub fn install(world: &mut World) -> Result<()> {
 }
 
 /// Runs before the simulation step (forces, streaming requests, generation).
+///
+/// # Errors
+///
+/// Never fails at present: each service records its own failures and the tick goes on.
+///
+/// # Panics
+///
+/// When [`install`] did not run on `world` (level streaming and PCG need its resources), or
+/// content to stream or generate exists without the project, entity lookup and runtime log
+/// resources of a runtime. Also the panics of the `pre_simulation` of [`coordinates`],
+/// [`terrain`], [`water`] and [`tilemap`].
 pub fn pre_simulation(world: &mut World, dt: f32) -> Result<()> {
     coordinates::pre_simulation(world, dt)?;
     streaming::pre_simulation(world, dt)?;
@@ -52,6 +72,14 @@ pub fn pre_simulation(world: &mut World, dt: f32) -> Result<()> {
 }
 
 /// Runs after world transforms are refreshed (view-dependent LOD and render geometry).
+///
+/// # Errors
+///
+/// Never fails at present: each service records its own failures and the tick goes on.
+///
+/// # Panics
+///
+/// The panics of the `post_transforms` of [`terrain`], [`water`] and [`foliage`].
 pub fn post_transforms(world: &mut World, dt: f32) -> Result<()> {
     coordinates::post_transforms(world, dt)?;
     terrain::post_transforms(world, dt)?;

@@ -78,7 +78,8 @@ pub(super) fn quest_events(
 /// Starts a quest of the entity.
 ///
 /// # Errors
-/// No quest log, or the [`QuestError`](engine_gameplay::quest::QuestError).
+/// [`ProgressionError::Unavailable`] without a project runtime,
+/// [`ProgressionError::NoQuestLog`], or [`ProgressionError::Quest`].
 pub fn start_quest(world: &mut World, entity: Entity, quest: &str) -> Outcome<()> {
     run(world, |w, p| start_quest_in(w, p, entity, quest))
 }
@@ -104,7 +105,8 @@ pub(super) fn start_quest_in(
 /// Drops an active quest's progress.
 ///
 /// # Errors
-/// No quest log.
+/// [`ProgressionError::Unavailable`] without a project runtime, or
+/// [`ProgressionError::NoQuestLog`].
 pub fn abandon_quest(world: &mut World, entity: Entity, quest: &str) -> Outcome<bool> {
     run(world, |_, p| {
         Ok(p.quests
@@ -118,7 +120,8 @@ pub fn abandon_quest(world: &mut World, entity: Entity, quest: &str) -> Outcome<
 /// Fails an active quest.
 ///
 /// # Errors
-/// No quest log.
+/// [`ProgressionError::Unavailable`] without a project runtime, or
+/// [`ProgressionError::NoQuestLog`].
 pub fn fail_quest(world: &mut World, entity: Entity, quest: &str) -> Outcome<()> {
     run(world, |w, p| {
         let events = p
@@ -135,7 +138,8 @@ pub fn fail_quest(world: &mut World, entity: Entity, quest: &str) -> Outcome<()>
 /// Sets a quest flag (flag objectives complete).
 ///
 /// # Errors
-/// No quest log.
+/// [`ProgressionError::Unavailable`] without a project runtime, or
+/// [`ProgressionError::NoQuestLog`].
 pub fn set_quest_flag(world: &mut World, entity: Entity, flag: &str) -> Outcome<()> {
     run(world, |w, p| {
         let events = {

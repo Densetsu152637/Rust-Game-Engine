@@ -35,6 +35,16 @@ rustup). The commands below are the ones CI runs; the job names are from main CI
   here. A universal `.app` also needs both Apple Rust targets (the "Install both
   Apple Rust targets" step of the "App bundle (macOS)" job).
 
+A build needs nothing but Cargo and the tools above. The one exception, approved by the
+project owner, is optional and only for Windows packages: `dxcompiler.dll`, Microsoft's
+prebuilt shader compiler, which the package step takes from a pinned release archive
+([DX12 shader compiler](decisions/dx12-shader-compiler.md)). It is not in the repository
+and no build downloads it. A developer build has no such file beside its executable, so
+DX12 compiles shaders with FXC and the first window can take more than half a minute;
+Vulkan, the usual choice, is not affected. To develop on DX12 with DXC, run
+`scripts/package/fetch-dxc.sh <dir>`, unpack the archive it prints and copy
+`bin/x64/dxcompiler.dll` beside the executable that opens the window.
+
 CI verifies builds and tests on all three. It does not verify interactive execution
 (window, GPU, audio device) on real Linux or macOS hardware.
 

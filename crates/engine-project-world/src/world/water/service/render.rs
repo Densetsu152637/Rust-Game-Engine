@@ -28,6 +28,15 @@ fn active_camera_position(world: &World) -> Option<Vec3> {
 /// Chooses each body's render path, rebuilds CPU surface meshes, publishes GPU-path bodies in
 /// [`WaterRenderSet`] and updates [`UnderwaterView`] for the active camera. Runs from
 /// `world::post_transforms`.
+///
+/// # Errors
+///
+/// Never fails.
+///
+/// # Panics
+///
+/// When [`Waters`](super::Waters) is present without the [`WaterClock`](super::WaterClock) that
+/// [`install`](crate::world::water::install) inserts.
 pub fn update_water_render(world: &mut World) -> Result<()> {
     if !world.contains_resource::<Waters>() {
         return Ok(());

@@ -30,6 +30,7 @@ pub(super) struct State {
 }
 
 impl State {
+    #[allow(clippy::expect_used)] // Invariant: 32.0 is a valid cell size.
     pub(super) fn new() -> Self {
         Self {
             applied: None,

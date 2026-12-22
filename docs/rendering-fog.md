@@ -1,4 +1,4 @@
-# Fog: height fog with wind-advected noise
+# Fog: height fog with wind-advected noise and shadowed light
 
 Status: implemented, merged to main and passed the stage 10 gate (c0ab566); GPU readback
 tests written and run on Windows / RTX 5080 (Vulkan). Second of the stage 9
@@ -9,14 +9,19 @@ the pieces listed under
 [Parameters later slices can reuse](#parameters-later-slices-can-reuse) and are
 composited before the fog, so the fog also covers them.
 
+The [froxel grid](#froxel-grid) and the noise octaves (node `fx-fog-froxel`) are
+implemented; their GPU tests are written but not yet run (the release train runs
+them on the RTX 5080).
+
 ## What exists
 
-One built-in feature in `engine-render-pipeline` (`fog` module, shader
-`wgsl/fog.wgsl`, shared helpers `wgsl/scatter.wgsl`), disabled by default:
+One built-in feature in `engine-render-pipeline` (`fog` module, shaders
+`wgsl/fog.wgsl` and `wgsl/fog_froxel.wgsl` over the common `wgsl/fog_medium.wgsl`,
+shared helpers `wgsl/scatter.wgsl`), disabled by default:
 
 | Feature | Stage | Does |
 | --- | --- | --- |
-| `engine.fog` | `OpaqueEffects` | Replaces the scene colour by `colour * T + source * (1 - T)` along each pixel's view ray, for opaque geometry (to its depth) and for sky pixels (to `sky_distance`). |
+| `engine.fog` | `OpaqueEffects` | Replaces the scene colour by `colour * T + source * (1 - T)` along each pixel's view ray, for opaque geometry (to its depth) and for sky pixels (to `sky_distance`). With `FogSettings::froxels`, a compute pass first fills the view's [froxel grid](#froxel-grid). |
 
 The host feeds it through a cloneable `FogControls` handle: per view,
 `FogFrame { settings, camera_position, time }`. A view without an entry draws
@@ -38,14 +43,14 @@ m(p)       = 1 + amount * (2 n(p - wind * t) - 1)       n in [0, 1], m in 1 -+ a
 ```
 
 `y` is the **absolute** world height (floating origin included), `n` is 3D
-value noise (quintic interpolation) on a lattice of `noise_scale` metre cells,
-and `t` the scene clock. Scattering is `albedo * sigma_t` (the rest of the
+value noise (quintic interpolation) on a lattice of `noise_scale` metre cells
+(one to four octaves of it), and `t` the scene clock. Scattering is `albedo * sigma_t` (the rest of the
 extinction is absorption), with a Cornette-Shanks phase of asymmetry `g` for the
-sun and an isotropic term for the ambient light.
+sun (and the other lights of a froxel grid) and an isotropic term for the ambient
+light.
 
-Single scattering along a view ray of length `D` collapses to a closed form,
-because the source term does not vary along the ray (no shadowing of the sun
-inside the fog, see limits):
+Without a froxel grid, single scattering along a view ray of length `D` collapses
+to a closed form, because the source term does not vary along the ray:
 
 ```
 tau    = integral_0^D sigma_t ds                          (optical depth)
@@ -68,7 +73,8 @@ L      = L_scene * T + source * (1 - T)
   written as `density * D * e^{-falloff h0} * (1 - x/2 + x^2/6 - x^3/24 + x^4/120)`
   for `|x| < 0.01` (the exponential difference would cancel there; zero falloff
   is Beer-Lambert). Exponents are clamped to 80 so `exp` stays finite in `f32`;
-  beyond that the optical depth is astronomically large and `T` is exactly 0.
+  beyond that the density stops growing, the optical depth is astronomically
+  large and `T` is exactly 0 in every direction, downward rays included.
   `fog::height_optical_depth` is the same function in `f64` and is the oracle of the
   GPU density test.
 - **Noise.** The first `noise_distance` metres of the ray are cut into
@@ -76,9 +82,14 @@ L      = L_scene * T + source * (1 - T)
   height integral times `m(p_mid)`. The remainder out to `D` is the analytic
   height integral with `m = 1` (the noise has mean 1, so far fog keeps its mean
   density). With `noise_amount = 0` no noise is evaluated at all. Cost per pixel is
-  at most 64 value-noise evaluations (8 hashes each); there is no per-pixel
+  at most 64 value-noise evaluations (8 hashes each) per octave; there is no per-pixel
   dithering, so coarse steps of a long `noise_distance` show as banding: keep
   `noise_distance / noise_steps` below about half a noise cell.
+- **Octaves.** `noise_octaves` (1 to 4) sums that many octaves of the value noise,
+  each with half the cell size, half the weight and the next seed of the one
+  before, divided by the total weight so `n` stays in [0, 1]. One octave is exactly
+  the noise above. Doubling the frequency keeps the wrapped noise origin valid. Fine
+  octaves need proportionally shorter noise segments to be resolved.
 - **Determinism.** The lattice hash is an integer PCG-style hash of the cell,
   wrapped to a period of 1024 cells per axis, seeded by `noise_seed`
   (`fog::cell_value` is the bit-identical CPU twin). The result depends only on
@@ -102,6 +113,73 @@ runtime's accumulated tick `dt` (`Runtime::extract_scene_frame`). It never reads
 time, so a paused or single-stepped runtime holds the fog still, and re-rendering
 the same frame later gives the same image (tested end to end with a sleep in
 between).
+
+## Froxel grid
+
+`FogSettings::froxels` (`FroxelSettings`, `None` by default in the pipeline crate)
+adds light that varies along the ray: the sun with its shadow, and every other
+light of the view.
+
+| Setting | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| `grid` | `[160, 90, 64]` | 16..=256 columns and rows, 8..=128 slices | size of the grid; the render size does not change it |
+| `distance` | 100 | 1..=1000 m | distance from the camera the grid covers |
+| `local_intensity` | 1 | 0..=1000 | multiplies point, spot and area lights; 0 leaves them out |
+
+The grid is one `Rgba16Float` 3D texture per view that uses it (7 MiB at the
+default size, 64 MiB at the largest). A column covers one tile of the render target
+and slice `k` of `n` ends at `distance * ((k + 1) / n)^2`, so slices are thin near
+the camera and need no near plane. One compute dispatch (`fog_froxel.wgsl`, one
+invocation per column, front to back) evaluates the lights at the middle of each
+slice.
+
+**What a texel holds.** Not a sum of radiance but the mean over the ray from the
+camera to the end of the slice, weighted by the opacity
+`T_front * (1 - e^{-tau_slice})` each slice contributes: the visibility `V` of the
+sun in alpha, and the phase-weighted light `G` of all other lights in rgb. The fog
+pass samples it (trilinear) at the pixel's distance and uses
+
+```
+source = albedo * (sun_intensity * E_sun * P_CS(cos, g) * V + G + ambient_intensity * L_ambient)
+```
+
+in the formula above. The transmittance stays the full-resolution integral, and so
+does the phase of the sun. An unshadowed sun has `V = 1` in every texel, so a view
+whose only light is an unshadowed sun looks the same with and without a grid.
+
+- **Shadows** are the shadow maps and filters the surfaces use
+  (`engine_light_visibility` in `lighting.wgsl`): cascades, spot views and cube
+  faces, without a normal bias. Beyond the last cascade the sun is unshadowed.
+- **Lights.** Directional lights after the first are scaled by `sun_intensity`;
+  point, spot and area lights come from the light clusters (or all lights when
+  `engine.lights.clusters` is off) and are scaled by `local_intensity`. Their
+  irradiance is that of a surface facing the light, and their phase function is
+  evaluated per froxel. A point or spot light closer to a froxel's centre than half
+  the froxel's size counts as that far away, which bounds the inverse square.
+- **Beyond `distance`** the ray sees an unshadowed sun and no other light. The two
+  parts are weighted by their share of the ray's opacity, so there is no seam.
+- **No history.** Each frame fills the whole grid from that frame's inputs, without
+  jitter or reprojection. There is nothing to reset on a camera cut, a resize or a
+  changed setting; a different `grid` replaces the texture.
+- **Lifetime.** `forget_view` frees a view's grid. So does the next frame in which
+  `engine.fog` runs for the view without settings, without a grid or with invisible
+  fog. A disabled `engine.fog` does not run, so the view keeps its grid (7 MiB at the
+  default size) until `forget_view` or such a frame. In the desktop host, removing
+  `Camera3D.fog` also disables the feature and therefore keeps the grid.
+
+### Fog authored in a project
+
+The desktop host gives every authored `Camera3D.fog` the default grid. What changes
+for a scene with fog:
+
+- a sun with shadows enabled now shadows the fog within 100 m (light shafts);
+- additional directional lights and point, spot and area lights now light the fog;
+- a scene whose only light is a sun without shadows (the default of
+  `DirectionalLight`) looks as before.
+
+Scenes without fog run neither pass. The froxel settings and `noise_octaves` are
+settings of the pipeline crate only: `Camera3D.fog` has no fields for them yet, and
+the desktop host uses one octave. The cost of the grid has not been measured.
 
 ## Placement decisions
 
@@ -175,7 +253,7 @@ the automatic enable. It lives on the camera like the other per-view effects.
 | `base_height` | 0 | +-1e7 m | world height where the density equals `density` (below it the density grows) |
 | `albedo` | `[0.8, 0.85, 0.9]` | 0..=1 per channel | fog colour under white light |
 | `anisotropy` | 0.3 | -0.99..=0.99 | Cornette-Shanks asymmetry; positive: bright toward the sun |
-| `sun_intensity` | 1 | 0..=1000 | multiplies the sun in-scatter |
+| `sun_intensity` | 1 | 0..=1000 | multiplies the in-scatter of the directional lights |
 | `ambient_intensity` | 1 | 0..=1000 | multiplies the ambient in-scatter |
 | `sky_distance` | 10 000 | 0..=1e6 m | distance integrated for sky pixels; 0 leaves the sky |
 | `noise_amount` | 0 | 0..=1 | noise strength `1 -+ amount`; 0 = no noise |
@@ -194,22 +272,23 @@ change `Camera3D.fog.wind` between ticks.
 
 ## Limits (honest list)
 
-- **No shadowing inside the fog.** The sun in-scatter is unshadowed: no light
-  shafts, no shadow-map sampling along the ray (a froxel / volumetric-shadow
-  grid is the standard follow-up and was deliberately left out), no planet
-  shadow, and the sun is not attenuated by the atmosphere or the fog layer
-  above the sample. The source term is therefore constant along the ray, which
-  is what makes the closed form exact.
-- **Only the first directional light** scatters; point/spot/area lights do not
-  light the fog. The ambient term is the flat view ambient, not the IBL.
+- **Coarse light.** Shadows and local lights have the resolution of the froxel grid:
+  shaft edges are as soft as a tile, thin distant shadows are missed, and thick
+  slices blur along the ray. Without a grid (`froxels: None`) the sun is unshadowed
+  and no other light scatters.
+- **Shadow maps only.** Lights without shadows light the fog through walls, and the
+  screen-space sun visibility of ray-traced shadows does not apply inside the fog.
+  There is no planet shadow, clouds do not shadow the fog, and lights are not
+  attenuated by the atmosphere or by the fog between the light and the sample.
+- The ambient term is the flat view ambient, not the IBL.
+- In an orthographic view the density uses the camera's height for every pixel.
 - **Opaque and sky pixels only.** Transparent geometry (glass, particles, the
   water surface, the second SSR hop) is drawn after `OpaqueEffects` and is not
   fogged, as with aerial perspective; a distant window next to fogged terrain
   looks clear.
 - **Reflections** (SSR) are fogged by the reflecting surface's distance, not by
   the reflected ray's longer path.
-- Noise is a single value-noise octave on a periodic lattice (1024 cells): fine
-  for drifting banks, repeats every `1024 * noise_scale` metres. No
+- Noise is value noise on a periodic lattice (1024 cells): it repeats every `1024 * noise_scale` metres. No
   per-pixel dithering of the step offset (banding for coarse steps). Fog density is
   not shared with other systems (no volumes, no per-object density, no fog
   volumes); there is one fog per camera.
@@ -223,7 +302,7 @@ change `Camera3D.fog.wind` between ticks.
 
 - `scatter.wgsl` (Cornette-Shanks phase, pixel ray, view distance, sun lookup) is
   shared by the atmosphere and the fog, and is what a cloud pass should import.
-- `fog::value_noise` / `fog.wgsl::fog_noise`, the wrapped `noise_origin` and the
+- `fog::value_noise` / `fog_medium.wgsl::fog_noise`, the wrapped `noise_origin` and the
   scene-clock plumbing (`SceneRenderFrame::scene_time`) are the wind-advected
   density source clouds need; only the height-layer shape and a march with
   self-shadowing differ.
@@ -237,12 +316,12 @@ render_fog`, `-p engine-desktop --lib renderer::fog`):
 
 - settings ranges and non-finite rejection, frames/controls independence and
   rejected-set safety, absolute position summed in `f64` and rebasing invariance,
-  uniform layout, feature stage/order/defaults (after SSR and aerial perspective,
-  before transparents), shader composition and naga validation;
+  uniform layout, froxel settings, slices and dispatch size, feature stage/order/defaults (after SSR and aerial perspective,
+  before transparents), composition and naga validation of both shaders;
 - model: closed form against a 200 000-step numeric integral (up, down, level,
   below the base, uniform), continuity across the series switch, finite and
   non-negative in extreme geometry, noise determinism / range / mean / periodicity /
-  seed, the noise origin (wrapped, rebasing invariant, wind equals a moved camera),
+  seed, octaves, the noise origin (wrapped, rebasing invariant, wind equals a moved camera),
   modulation bounds and the noise distance, fogged-pixel blend and sun
   anisotropy;
 - project: authored JSON to runtime to snapshot round trip, feature enabling and
@@ -267,6 +346,14 @@ gpu_fog -- --include-ignored --test-threads=1`:
 | `disabled_or_unconfigured_fog_is_identical_to_a_pipeline_without_it` | feature off, no settings, zero density are bit-identical to a pipeline without it; re-enabling restores the fog |
 | `resize_two_views_and_forget_view` | targets recreate on resize, two views keep their settings apart, `forget_view` drops the state |
 | `jittered_views_fog_along_the_shifted_ray` | jittered rays and distances match the reference; an unshifted shader would miss at least 20 pixels |
+| `an_unshadowed_sun_scatters_the_same_with_and_without_the_grid` | same image within 2e-3 with and without a grid, with noise, for walls inside and beyond the grid, the sky and an orthographic view |
+| `a_shadowed_shaft_is_visible_behind_an_occluder` | the ray through a blocker's shadow loses the in-scatter of the shadowed segment (5 %); fog in front of the shadow, above it, with an unshadowed sun or without a grid matches the lit reference |
+| `every_directional_light_scatters` | a second, green sun adds its closed form (3 %) |
+| `local_lights_scatter_with_colour_cone_and_shadow` | a point light matches a numeric integral along the ray (5 %), with and without clustering; intensity scales it, two lights add, a spot lights only its cone, a blocker removes the light |
+| `noise_octaves_match_the_cpu_march` | four octaves equal the CPU march (3 %) and differ from one |
+| `the_grid_keeps_no_state_between_frames_sizes_and_views` | the same frame gives the same bits after turning, resizing, another grid size, another view and `forget_view` |
+| `fog_is_opaque_in_every_direction_far_below_the_base` | a camera 10 km below the base sees `T = 0` upward and downward, with and without noise |
+| `extreme_fog_and_lights_stay_finite` | dense, thin and vanishing fog with lights at the camera gives finite, non-negative pixels |
 
 `cargo test -p engine-desktop --test gpu_fog -- --include-ignored --test-threads=1`:
 authored fog end to end (reference match, sky, rebasing, disable/enable

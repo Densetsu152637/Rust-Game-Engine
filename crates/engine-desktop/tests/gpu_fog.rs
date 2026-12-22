@@ -132,6 +132,7 @@ fn settings_of(fog: &Fog3D) -> FogSettings {
         noise_steps: fog.noise_steps,
         noise_seed: fog.noise_seed,
         wind: fog.wind,
+        ..Default::default()
     }
 }
 
