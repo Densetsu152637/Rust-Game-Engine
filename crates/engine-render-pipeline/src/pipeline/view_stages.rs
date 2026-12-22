@@ -62,26 +62,25 @@ pub(super) fn run_stage(
     if stage == Stage::Shadow {
         run.state.lighting.clear_shadows(encoder);
     }
-    let order: Vec<usize> = run.registry.ordered().to_vec();
-    for index in order {
-        let registered = &run.registry.features[index];
-        if registered.descriptor.stage != stage {
+    // The resolved states are in registry order and carry the registry index.
+    for state in resolved.states.iter_mut().filter(|s| s.stage == stage) {
+        if !state.runs() {
             continue;
         }
-        let name = registered.descriptor.name.clone();
-        if !resolved.is_enabled(&name) {
-            continue;
-        }
-        let builtin = matches!(registered.body, FeatureBody::Builtin);
+        let name = state.name.as_str();
+        let builtin = matches!(
+            run.registry.features[state.index].body,
+            FeatureBody::Builtin
+        );
         if builtin {
-            let ran = run_builtin(run, &name, encoder, io, stats)
+            let ran = run_builtin(run, name, encoder, io, stats)
                 .with_context(|| format!("render feature {name}"))?;
             if !ran {
-                resolved.set_activity(&name, Activity::Idle);
+                state.activity = Activity::Idle;
             }
             continue;
         }
-        let registered = &mut run.registry.features[index];
+        let registered = &mut run.registry.features[state.index];
         match &mut registered.body {
             FeatureBody::Builtin | FeatureBody::Host | FeatureBody::Descriptor => {}
             FeatureBody::Owned(feature) => {
@@ -104,7 +103,7 @@ pub(super) fn run_stage(
                     shadows: Some(&run.state.lighting),
                     io,
                     stats,
-                    name: &name,
+                    name,
                 };
                 feature
                     .encode(&mut context)
