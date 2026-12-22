@@ -569,6 +569,27 @@ fn a_check_warns_when_the_edited_scene_is_older_than_its_file() {
 }
 
 #[test]
+fn a_check_says_that_a_deleted_scene_file_must_be_put_back() {
+    let project = project();
+    let scene = project.path().join("scene.json");
+    let (mut controller, baker) = open(project.path());
+    controller.check_lightmaps().unwrap();
+    move_lamp(&mut controller, 1.0).unwrap();
+    fs::remove_file(&scene).unwrap();
+    baker.borrow_mut().status = failed("lightmap.scene");
+    assert!(!settle(&mut controller));
+    let message = &controller.lightmap_failure().unwrap().message;
+    assert!(message.contains("scene.json is missing"), "{message}");
+    assert!(!message.contains("which version"), "{message}");
+    assert!(controller.save().is_err());
+    assert!(!scene.exists());
+
+    fs::write(&scene, SCENE).unwrap();
+    controller.save().unwrap();
+    assert!(controller.lightmap_failure().is_none());
+}
+
+#[test]
 fn a_check_does_not_replace_the_scene_of_a_running_game() {
     let project = project();
     let (mut controller, baker) = open(project.path());

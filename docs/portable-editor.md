@@ -79,11 +79,13 @@ control update, or removed the manifest, nothing is written and a window names t
   the undo history are lost, and a running game is stopped.
 - **Keep my version...** writes the open scene over the file after a confirmation. The editor never
   writes the manifest: a changed one stays, and the project is loaded again with it. If it does not load,
-  the next save asks again.
+  the next save asks again. Only the change that the refused save found is overwritten: if a program
+  writes one of the two files again before you confirm, the window asks again and names that file.
 - **Cancel** changes nothing; the next save asks again.
 
 A new layout of the same JSON counts as a change too. A scene file that was removed cannot be saved
-("project.asset.missing"); put it back first. The files are compared, not locked: a write by another
+("project.asset.missing"); put it back first. Reading the project again closes the window.
+The files are compared, not locked: a write by another
 program in the moment between the comparison and the replacement is not seen. Graphs have a check of
 their own when they are saved. **Save view settings** has none and replaces `editor.json`. **Save and
 close** writes the scene only if it has unsaved changes.

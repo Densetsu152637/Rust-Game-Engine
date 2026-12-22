@@ -178,6 +178,8 @@ impl PortableEditor {
         if self.controller.poll_lightmaps() {
             // The maps can differ when the scene is the same.
             self.cancel_interaction();
+            // A question about the former files has no answer any more.
+            self.disk_question = None;
             self.runtime = None;
             self.dirty_preview = true;
         }

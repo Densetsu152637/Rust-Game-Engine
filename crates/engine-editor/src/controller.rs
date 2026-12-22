@@ -405,13 +405,14 @@ impl EditorController {
         self.write_scene("Scene saved", SceneDocument::save)
     }
 
-    /// Writes the scene to disk and replaces what another program wrote there. For the answer to
-    /// [`EditorError::ChangedOnDisk`], after the user has confirmed it;
+    /// Writes the scene to disk and replaces the change that the last refused save found. For the
+    /// answer to [`EditorError::ChangedOnDisk`], after the user has confirmed it;
     /// [`reload`](Self::reload) is the other answer.
     ///
     /// # Errors
     ///
-    /// As [`save`](Self::save), but never [`EditorError::ChangedOnDisk`].
+    /// As [`save`](Self::save), with [`EditorError::ChangedOnDisk`] when another program changed a
+    /// file again after the refused save: the user must then be asked again.
     pub fn save_over_changes(&mut self) -> Result<()> {
         self.write_scene(
             "Scene saved over the change of another program",

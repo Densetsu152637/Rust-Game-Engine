@@ -31,8 +31,8 @@ pub enum EditorError {
     /// A save found that another program changed a file of the project after it was read here, and
     /// wrote nothing.
     #[error(
-        "another program changed {} after it was read here, so nothing was saved: read the project \
-         again, or save over the change",
+        "another program changed {} after it was read here, so nothing was saved; read the project \
+         again to use that version",
         .file.display()
     )]
     ChangedOnDisk {

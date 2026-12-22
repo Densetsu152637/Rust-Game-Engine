@@ -58,3 +58,51 @@ fn a_save_on_close_asks_instead_of_overwriting() {
     assert!(rig.shows("Keep my version..."));
     assert!(!rig.app.confirm_close && !rig.app.close_approved);
 }
+
+/// Another program writes the scene file once more.
+fn write_again(rig: &Rig) {
+    let scene = MARKED.replace("\"Object\"", "\"Written later\"");
+    std::fs::write(rig.dir.path().join("scene.json"), scene).unwrap();
+}
+
+#[test]
+fn a_change_after_the_refusal_is_asked_about_again() {
+    let mut rig = changed_elsewhere();
+    rig.click("Save");
+    write_again(&rig);
+    rig.click("Keep my version...");
+    rig.click("Overwrite");
+    assert!(on_disk(&rig).contains("Written later"));
+    assert!(rig.shows("Keep my version..."), "asked again");
+    rig.click("Keep my version...");
+    rig.click("Overwrite");
+    assert!(on_disk(&rig).contains("Renamed"));
+}
+
+#[test]
+fn a_scene_change_after_a_refusal_for_the_manifest_is_named() {
+    let mut rig = Rig::new(true, found(LightmapState::Missing));
+    let manifest = rig.dir.path().join("project.json");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(&manifest, format!("{text}\n")).unwrap();
+    rig.click("Save");
+    let asked = |file: &str| Some(Question::Choose(file.into()));
+    assert_eq!(rig.app.disk_question, asked("project.json"));
+    write_again(&rig);
+    rig.click("Keep my version...");
+    rig.click("Overwrite");
+    assert!(on_disk(&rig).contains("Written later"));
+    assert_eq!(rig.app.disk_question, asked("scene.json"));
+}
+
+#[test]
+fn reading_the_project_again_ends_the_question() {
+    let mut rig = Rig::new(true, found(LightmapState::Missing));
+    write_again(&rig);
+    rig.click("Save");
+    assert!(rig.app.disk_question.is_some());
+    rig.app.controller.read_project_again().unwrap();
+    rig.settle();
+    assert_eq!(rig.app.selected().unwrap().name, "Written later");
+    assert!(rig.app.disk_question.is_none());
+}

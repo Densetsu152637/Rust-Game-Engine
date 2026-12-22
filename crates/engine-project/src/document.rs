@@ -1,6 +1,9 @@
 //! Scene authoring: edit operations, and a document with undo history and revision checks.
 use crate::{Error, Result, schema::*};
-use std::path::{Path, PathBuf};
+use std::{
+    cell::Cell,
+    path::{Path, PathBuf},
+};
 
 /// One edit of a scene, as [`SceneDocument::apply`] takes it. Serialized with its name in `op`.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -194,7 +197,8 @@ fn scene_hash(root: &Path, source: &Path) -> Option<blake3::Hash> {
     file_hash(&confined_file(root, source).ok()?)
 }
 
-/// What the files of a document held when it last read or wrote them.
+/// What the files of a document held at one moment.
+#[derive(Clone, Copy)]
 struct KnownFiles {
     manifest: Option<blake3::Hash>,
     scene: Option<blake3::Hash>,
@@ -237,8 +241,10 @@ pub struct SceneDocument {
     undo: Vec<Scene>,
     redo: Vec<Scene>,
     playing: bool,
-    /// `None` for a document that was made from a project in memory.
+    /// What the document last read or wrote. `None` when it was made from a project in memory.
     files: Option<KnownFiles>,
+    /// What the last refused save found instead: all that [`Self::save_over_changes`] may replace.
+    refused: Option<KnownFiles>,
 }
 impl SceneDocument {
     /// The diagnostic code of a [`Self::save`] that found a file changed by another program. The
@@ -275,6 +281,7 @@ impl SceneDocument {
             redo: vec![],
             playing: false,
             files: None,
+            refused: None,
         }
     }
     /// A document over an arbitrary scene of `project`, not only its startup
@@ -469,13 +476,20 @@ impl SceneDocument {
     /// [`Self::load`].
     #[must_use]
     pub fn changed_file(&self) -> Option<&Path> {
-        let known = self.files.as_ref()?;
-        let Project { root, manifest, .. } = &self.project;
-        if scene_hash(root, &self.scene.source) != known.scene {
+        self.different_file(self.files?, self.files_now())
+    }
+    fn files_now(&self) -> KnownFiles {
+        KnownFiles {
+            manifest: file_hash(&self.project.manifest),
+            scene: scene_hash(&self.project.root, &self.scene.source),
+        }
+    }
+    fn different_file(&self, accepted: KnownFiles, now: KnownFiles) -> Option<&Path> {
+        if now.scene != accepted.scene {
             return Some(&self.scene.source);
         }
-        (file_hash(manifest) != known.manifest)
-            .then(|| manifest.strip_prefix(root).unwrap_or(manifest))
+        let Project { root, manifest, .. } = &self.project;
+        (now.manifest != accepted.manifest).then(|| manifest.strip_prefix(root).unwrap_or(manifest))
     }
     /// Go on with `read`, the same project loaded again. The undo history stays when `read` has the
     /// same scene and assets; otherwise its older scenes would bring back what was replaced, so it is
@@ -508,14 +522,16 @@ impl SceneDocument {
     pub fn save(&mut self, expected: &str) -> Result<String> {
         self.write(expected, false)
     }
-    /// Like [`Self::save`], but replaces the scene file also when another program changed it. The
+    /// Like [`Self::save`], but also replaces the change that the last refused save found. A later
+    /// change is refused in the same way, so that nothing is replaced that nobody was asked about. The
     /// manifest is never written: when that was changed, the project is loaded again around the saved
     /// scene and the undo history stays. If it does not load, the document keeps the former project,
     /// and the next [`Self::save`] reports the manifest again.
     ///
     /// # Errors
     ///
-    /// Those of [`Self::save`] except [`Self::CHANGED_ON_DISK`].
+    /// Those of [`Self::save`]; [`Self::CHANGED_ON_DISK`] when a file is not as the last refused save
+    /// found it.
     ///
     /// # Panics
     ///
@@ -546,18 +562,27 @@ impl SceneDocument {
         let original_permissions = std::fs::metadata(&destination)
             .ok()
             .map(|m| m.permissions());
-        crate::persistence::atomic_replace_if(&destination, &bytes, None, || {
-            if over_changes {
+        let accepted = self.refused.filter(|_| over_changes).or(self.files);
+        let refused = Cell::new(None);
+        let replaced = crate::persistence::atomic_replace_if(&destination, &bytes, None, || {
+            let Some(accepted) = accepted else {
                 return Ok(());
-            }
-            self.changed_file().map_or(Ok(()), |file| {
-                let message = format!(
-                    "Another program changed {} after it was read here; nothing was saved",
-                    file.display()
-                );
-                Err(Error::new(Self::CHANGED_ON_DISK, message).at(file, ""))
-            })
-        })?;
+            };
+            let now = self.files_now();
+            let Some(file) = self.different_file(accepted, now) else {
+                return Ok(());
+            };
+            refused.set(Some(now));
+            let message = format!(
+                "Another program changed {} after it was read here; nothing was saved",
+                file.display()
+            );
+            Err(Error::new(Self::CHANGED_ON_DISK, message).at(file, ""))
+        });
+        // Any other failure leaves the former answer valid.
+        self.refused = refused.get().or(self.refused);
+        replaced?;
+        self.refused = None;
         if let Some(files) = &mut self.files {
             files.scene = Some(blake3::hash(&bytes));
         }

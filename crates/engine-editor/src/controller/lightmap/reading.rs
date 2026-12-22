@@ -52,11 +52,22 @@ impl EditorController {
         let Some(file) = document.and_then(SceneDocument::changed_file) else {
             return false;
         };
-        let message = format!(
-            "Another program changed {} after it was read here. Choose \"Read project again\", or save \
-             the scene to choose which version stays.",
-            file.display()
-        );
+        let missing = document.is_some_and(|open| {
+            file == open.snapshot().source && !open.project().root.join(file).exists()
+        });
+        let message = if missing {
+            // A save needs the file, so it cannot offer a choice.
+            format!(
+                "The scene file {} is missing. Put it back before you save.",
+                file.display()
+            )
+        } else {
+            format!(
+                "Another program changed {} after it was read here. Choose \"Read project again\", or \
+                 save the scene to choose which version stays.",
+                file.display()
+            )
+        };
         if self.playing || self.is_dirty() {
             self.record_error(&message);
             self.lightmaps.fail(LightmapFailure {

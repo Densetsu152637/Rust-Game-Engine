@@ -703,6 +703,7 @@ fn a_save_over_the_changes_keeps_the_open_scene_and_takes_the_new_manifest() {
     p.manifest["name"] = "Renamed".into();
     move_elsewhere(&mut p);
     let manifest = p.read("project.json");
+    assert_save_is_refused(&p, &mut d, "scene.json");
     let r = d.revision().to_owned();
     d.save_over_changes(&r).unwrap();
     assert_eq!(player_x(&loaded(&p)), 1.0);
@@ -717,11 +718,52 @@ fn a_save_over_the_changes_keeps_the_open_scene_and_takes_the_new_manifest() {
 }
 
 #[test]
+fn a_save_over_the_changes_replaces_only_what_the_refused_save_found() {
+    for first in ["scene.json", "project.json"] {
+        let mut p = Proj::new();
+        let mut d = loaded(&p);
+        let r = move_to(&mut d, 1.0);
+        if first == "scene.json" {
+            move_elsewhere(&mut p);
+        } else {
+            p.manifest["name"] = "Renamed".into();
+            p.write("project.json", p.manifest.to_string());
+        }
+        assert_save_is_refused(&p, &mut d, first);
+
+        p.entity("player")["components"]["Transform"]["position"] = serde_json::json!([8, 0, 0]);
+        p.write("scene.json", p.scene.to_string());
+        let error = d.save_over_changes(&r).unwrap_err();
+        assert_eq!(error.diagnostics[0].code, SceneDocument::CHANGED_ON_DISK);
+        assert_eq!(
+            error.diagnostics[0].file,
+            std::path::Path::new("scene.json")
+        );
+        assert_eq!(player_x(&loaded(&p)), 8.0);
+
+        // The second refusal can be answered in turn.
+        d.save_over_changes(&r).unwrap();
+        assert_eq!(player_x(&loaded(&p)), 1.0);
+    }
+}
+
+#[test]
+fn a_save_over_changes_that_no_save_found_is_refused() {
+    let mut p = Proj::new();
+    let mut d = loaded(&p);
+    let r = move_to(&mut d, 1.0);
+    move_elsewhere(&mut p);
+    expect_code(d.save_over_changes(&r), SceneDocument::CHANGED_ON_DISK);
+    assert_eq!(player_x(&loaded(&p)), 9.0);
+}
+
+#[test]
 fn a_damaged_manifest_is_reported_again_after_a_save_over_it() {
     let p = Proj::new();
     let mut d = loaded(&p);
     let r = move_to(&mut d, 1.0);
     p.write("project.json", "{");
+    assert_save_is_refused(&p, &mut d, "project.json");
     d.save_over_changes(&r).unwrap();
     assert_save_is_refused(&p, &mut d, "project.json");
 }
