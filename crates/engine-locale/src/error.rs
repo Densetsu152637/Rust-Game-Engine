@@ -4,59 +4,145 @@ use std::fmt;
 
 /// Every failure the crate reports. [`LocaleError::code`] is stable and machine readable.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LocaleError {
     /// A locale identifier did not parse (`locale.invalid_id`).
-    InvalidLocale { input: String, reason: String },
+    InvalidLocale {
+        /// The rejected input, cut to [`crate::MAX_LOCALE_BYTES`] characters.
+        input: String,
+        /// Why it did not parse.
+        reason: String,
+    },
     /// A resource exceeded `max_resource_bytes` (`locale.resource_too_large`).
-    ResourceTooLarge { bytes: usize, max: usize },
+    ResourceTooLarge {
+        /// Size of the resource in bytes.
+        bytes: usize,
+        /// The configured limit.
+        max: usize,
+    },
     /// Resource bytes were not UTF-8 (`locale.invalid_utf8`).
     InvalidUtf8,
     /// The `.ftl` source had syntax errors (`locale.parse`).
     Parse {
+        /// Number of syntax errors.
         count: usize,
+        /// Line of the first error, from 1.
         line: usize,
+        /// Text of the first error.
         detail: String,
     },
     /// More messages and terms than `max_messages_per_locale` (`locale.too_many_messages`).
-    TooManyMessages { count: usize, max: usize },
+    TooManyMessages {
+        /// Messages plus terms the locale would hold.
+        count: usize,
+        /// The configured limit.
+        max: usize,
+    },
     /// Placeables or call arguments nested deeper than the limit (`locale.too_deep`).
-    TooDeep { depth: usize, max: usize },
+    TooDeep {
+        /// The nesting depth reached.
+        depth: usize,
+        /// The configured limit.
+        max: usize,
+    },
     /// More locales loaded than `max_locales` (`locale.too_many_locales`).
-    TooManyLocales { max: usize },
+    TooManyLocales {
+        /// The configured limit.
+        max: usize,
+    },
     /// A message or term id is defined twice for one locale (`locale.duplicate_message`).
-    DuplicateMessage { locale: String, id: String },
+    DuplicateMessage {
+        /// The locale holding the duplicate.
+        locale: String,
+        /// The message id, or `-name` for a term.
+        id: String,
+    },
     /// The locale has no loaded catalog (`locale.unknown_locale`).
-    UnknownLocale { locale: String },
+    UnknownLocale {
+        /// The locale without a catalog.
+        locale: String,
+    },
     /// Neither the locale nor its fallbacks have a catalog (`locale.unavailable`).
-    Unavailable { locale: String },
+    Unavailable {
+        /// The requested locale.
+        locale: String,
+    },
     /// No locale in the chain defines the message (`locale.missing_message`).
-    MissingMessage { key: String },
+    MissingMessage {
+        /// The key that was looked up.
+        key: String,
+    },
     /// A message key or attribute name is malformed (`locale.invalid_key`).
-    InvalidKey { key: String, reason: String },
+    InvalidKey {
+        /// The rejected key, cut to 64 characters.
+        key: String,
+        /// Why it was rejected.
+        reason: String,
+    },
     /// Fluent reported resolution errors (`locale.format_failed`).
-    Format { key: String, detail: String },
+    Format {
+        /// The key being formatted.
+        key: String,
+        /// The Fluent resolution errors.
+        detail: String,
+    },
     /// A formatted message exceeded `max_output_bytes` (`locale.output_too_large`).
     OutputTooLarge {
+        /// The key being formatted.
         key: String,
+        /// Size of the output in bytes.
         bytes: usize,
+        /// The configured limit.
         max: usize,
     },
     /// A locale is listed twice in settings (`locale.duplicate_locale`).
-    DuplicateLocale { locale: String },
+    DuplicateLocale {
+        /// The repeated locale.
+        locale: String,
+    },
     /// The default locale is not an available locale (`locale.default_unavailable`).
-    DefaultUnavailable { locale: String },
+    DefaultUnavailable {
+        /// The default locale.
+        locale: String,
+    },
     /// A resource path is empty (`locale.empty_path`).
-    EmptyPath { locale: String },
+    EmptyPath {
+        /// The locale listing the empty path.
+        locale: String,
+    },
     /// A resource path is absolute, contains `..` or is duplicated (`locale.bad_path`).
-    BadPath { path: String, reason: String },
+    BadPath {
+        /// The rejected path.
+        path: String,
+        /// Why it was rejected.
+        reason: String,
+    },
     /// Pseudo-localization options are out of range (`locale.invalid_pseudo`).
-    InvalidPseudo { reason: String },
+    InvalidPseudo {
+        /// Which option is out of range.
+        reason: String,
+    },
     /// A font or asset-override entry is malformed (`locale.invalid_asset`).
-    InvalidAsset { locale: String, reason: String },
+    InvalidAsset {
+        /// The locale of the entry.
+        locale: String,
+        /// What is wrong with it.
+        reason: String,
+    },
     /// Settings list more entries than allowed (`locale.settings_too_large`).
-    SettingsTooLarge { what: String, max: usize },
+    SettingsTooLarge {
+        /// Name of the oversized list.
+        what: String,
+        /// Most entries allowed.
+        max: usize,
+    },
     /// The caller-supplied loader failed for a path (`locale.load_failed`).
-    LoadFailed { path: String, detail: String },
+    LoadFailed {
+        /// The path the loader was given.
+        path: String,
+        /// The loader's error text.
+        detail: String,
+    },
 }
 
 impl LocaleError {

@@ -4,6 +4,7 @@ use std::sync::Mutex;
 
 /// What happened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DiagnosticKind {
     /// No locale in the chain defines the key; the visible marker was used.
     MissingMessage,
@@ -30,9 +31,11 @@ impl DiagnosticKind {
 /// One deduplicated diagnostic.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
+    /// What happened.
     pub kind: DiagnosticKind,
     /// The locale that was requested.
     pub locale: String,
+    /// The key that was looked up.
     pub key: String,
     /// Extra detail (the fallback locale that answered, or the format error text).
     pub detail: String,
