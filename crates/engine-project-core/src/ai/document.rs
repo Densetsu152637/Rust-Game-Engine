@@ -12,6 +12,10 @@ use crate::{
 };
 
 /// Catalog descriptors of this module's components.
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn descriptors() -> Vec<crate::ComponentDescriptor> {
     let mut all = vec![descriptor(), state_tree::descriptor()];
     all.extend(perception::descriptors());
@@ -24,6 +28,9 @@ pub fn descriptors() -> Vec<crate::ComponentDescriptor> {
 
 /// Scene-level checks of every AI component: see [`validate_behavior_trees`] and
 /// [`state_tree::validate_scene`].
+///
+/// # Errors
+/// Returns the error of the first invalid AI component or missing asset.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     validate_behavior_trees(project, scene)?;
     state_tree::validate_scene(project, scene)?;

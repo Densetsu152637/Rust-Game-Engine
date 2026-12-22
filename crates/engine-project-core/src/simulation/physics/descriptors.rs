@@ -18,6 +18,7 @@ fn combine() -> Value {
         "description":"Coefficient combine rule; on disagreement max > multiply > min > average."})
 }
 /// Descriptor for a built-in component; `requires` lists required components.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 fn descriptor<T: serde::Serialize>(
     name: &str,
     defaults: T,

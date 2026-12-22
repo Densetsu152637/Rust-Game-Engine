@@ -11,23 +11,30 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Bindings per root.
 pub const MAX_UI_BINDINGS: usize = 512;
+/// Longest binding path, in bytes.
 pub const MAX_BIND_PATH: usize = 128;
+/// Most segments of a binding path.
 pub const MAX_BIND_SEGMENTS: usize = 16;
+/// Longest format string.
 pub const MAX_BIND_FORMAT: usize = 256;
+/// Most message arguments.
 pub const MAX_BIND_ARGS: usize = 8;
 /// Estimated memory of one data context.
 pub const MAX_DATA_BYTES: usize = 16 << 20;
+/// Deepest nesting of bound data.
 pub const MAX_DATA_DEPTH: usize = 16;
 /// Longest string value.
 pub const MAX_DATA_STRING: usize = 65536;
 /// Longest array and most object keys.
 pub const MAX_DATA_ITEMS: usize = 1_000_000;
 
+/// An error about a binding.
 #[doc(hidden)]
 pub fn bind_error(message: impl Into<String>) -> Error {
     Error::new("ui.bind.invalid", message)
 }
 
+/// An error about a binding path.
 #[doc(hidden)]
 pub fn path_error(path: &str, why: &str) -> Error {
     let head: String = path.chars().take(48).collect();
@@ -37,7 +44,9 @@ pub fn path_error(path: &str, why: &str) -> Error {
 /// One step of a data path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UiPathSegment {
+    /// An object key.
     Key(String),
+    /// An array index.
     Index(usize),
 }
 
@@ -47,6 +56,9 @@ fn key_char(c: char) -> bool {
 
 /// Parse `a.b[2].c`: a key, then `.key` or `[index]` steps. Keys use
 /// `[A-Za-z0-9_-]`; at most 128 bytes and 16 segments.
+///
+/// # Errors
+/// Returns `ui.bind.path` for a malformed or too long path.
 pub fn parse_path(text: &str) -> Result<Vec<UiPathSegment>> {
     if text.is_empty() || text.len() > MAX_BIND_PATH {
         return Err(path_error(text, "empty or longer than 128 bytes"));
@@ -99,6 +111,9 @@ pub fn parse_path(text: &str) -> Result<Vec<UiPathSegment>> {
 }
 
 /// Estimated memory of `value`, checking depth and size bounds.
+///
+/// # Errors
+/// Returns `ui.bind.invalid` when a depth or size limit is exceeded.
 #[doc(hidden)]
 pub fn measure(value: &Value, depth: usize) -> Result<usize> {
     if depth > MAX_DATA_DEPTH {
@@ -136,6 +151,7 @@ pub fn measure(value: &Value, depth: usize) -> Result<usize> {
     })
 }
 
+/// Which widget property a binding drives.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum UiBindProperty {
@@ -147,7 +163,9 @@ pub enum UiBindProperty {
     Checked,
     /// Dropdown, list, virtual list or tab selection (`null` clears it).
     Selected,
+    /// Whether the node is shown.
     Visible,
+    /// Whether the node is enabled.
     Enabled,
     /// Virtual-list item count from an array length or a number.
     ItemCount,
@@ -155,6 +173,7 @@ pub enum UiBindProperty {
     ItemText,
 }
 
+/// Direction of a binding.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum UiBindMode {
@@ -173,10 +192,13 @@ fn is_one_way(mode: &UiBindMode) -> bool {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct UiBinding {
+    /// ID of the bound node.
     pub node: String,
+    /// Bound property.
     pub property: UiBindProperty,
     /// Data path; for `itemText` the array of items.
     pub path: String,
+    /// One-way or two-way.
     #[serde(default, skip_serializing_if = "is_one_way")]
     pub mode: UiBindMode,
     /// Template with `{path}`, `{path:.2}`, `{}` (this binding's value),
@@ -196,6 +218,7 @@ pub struct UiBinding {
 }
 
 impl UiBinding {
+    /// A one-way binding of `property` of `node` to `path`.
     pub fn one_way(
         node: impl Into<String>,
         property: UiBindProperty,
@@ -213,6 +236,7 @@ impl UiBinding {
         }
     }
 
+    /// A two-way binding of `property` of `node` to `path`.
     pub fn two_way(
         node: impl Into<String>,
         property: UiBindProperty,
@@ -224,11 +248,13 @@ impl UiBinding {
         }
     }
 
+    /// Sets the format string.
     pub fn with_format(mut self, format: impl Into<String>) -> Self {
         self.format = Some(format.into());
         self
     }
 
+    /// Sets a message key and its arguments.
     pub fn with_message(
         mut self,
         key: impl Into<String>,
@@ -239,6 +265,7 @@ impl UiBinding {
         self
     }
 
+    /// Sets the per-item path of an `itemText` binding.
     pub fn with_item_path(mut self, path: impl Into<String>) -> Self {
         self.item_path = Some(path.into());
         self
@@ -408,7 +435,9 @@ fn check_template(template: &str) -> Result<()> {
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiData {
+    /// Format version.
     pub version: u32,
+    /// The bound values.
     pub values: Map<String, Value>,
 }
 
@@ -422,6 +451,10 @@ impl Default for UiData {
 }
 
 impl UiData {
+    /// Checks the version, size and depth of the data.
+    ///
+    /// # Errors
+    /// Returns `ui.bind.invalid` when a limit is exceeded.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 {
             return Err(bind_error("Unsupported UiData version"));

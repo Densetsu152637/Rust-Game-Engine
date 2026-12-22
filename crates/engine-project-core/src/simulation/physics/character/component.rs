@@ -45,6 +45,7 @@ macro_rules! controller {
             pub max_slope_climb_angle: f32,
             /// Slopes steeper than this (radians) make a grounded character slide down.
             pub min_slope_slide_angle: f32,
+            /// Automatic stepping over small obstacles.
             #[serde(skip_serializing_if = "Option::is_none")]
             pub autostep: Option<AutostepSettings>,
             /// Ground snapping distance in meters; 0 disables snapping.
@@ -83,6 +84,10 @@ macro_rules! controller {
             }
         }
         impl $component {
+            /// The engine-physics description of this controller.
+            ///
+            /// # Errors
+            /// Returns `simulation.invalid` when a value is invalid.
             #[doc(hidden)]
             pub fn desc(&self) -> Result<$dim::CharacterDesc> {
                 if !self.desired_velocity.iter().all(|v| v.is_finite())
@@ -135,6 +140,7 @@ controller!(
 );
 
 /// Descriptors of both character controllers.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub(crate) fn descriptors() -> Vec<crate::ComponentDescriptor> {
     fn schema(n: usize) -> Value {
         let vector = json!({"type":"array","items":{"type":"number"},"minItems":n,"maxItems":n});

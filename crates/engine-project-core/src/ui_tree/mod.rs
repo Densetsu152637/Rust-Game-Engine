@@ -23,6 +23,7 @@ pub mod markup;
 pub mod render;
 #[doc(hidden)]
 pub mod root;
+/// JSON schema of the UI components.
 #[doc(hidden)]
 pub mod schema;
 #[doc(hidden)]

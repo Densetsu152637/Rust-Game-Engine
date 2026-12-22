@@ -22,15 +22,19 @@ fn one() -> u32 {
 pub struct ScriptFunctionDecl {
     /// Dotted lower-case name such as `game.damage`; `engine.*` is reserved.
     pub name: String,
+    /// Parameter types.
     #[serde(default)]
     pub params: Vec<FnParam>,
+    /// Return type.
     #[serde(default)]
     pub returns: Option<ValueType>,
+    /// Whether the function is pure.
     #[serde(default)]
     pub pure: bool,
     /// Fuel one call costs (at least 1).
     #[serde(default = "one")]
     pub cost: u32,
+    /// Effects the function has.
     #[serde(default)]
     pub effects: Effects,
 }
@@ -139,6 +143,10 @@ pub fn builtin_signatures() -> Vec<(&'static str, FnSig)> {
 
 /// Every signature a graph of `project` may call: the built-ins plus the project's
 /// declarations. Never runs game code.
+///
+/// # Panics
+/// Only if a built-in signature were invalid, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in signatures are valid and unique.
 pub fn signature_table(project: &Project) -> SigTable {
     let mut table = SigTable::new();
     for (name, sig) in builtin_signatures() {

@@ -35,6 +35,10 @@ pub fn confined_file(root: &Path, relative: &Path) -> Result<PathBuf> {
     }
     Ok(file)
 }
+/// Reads a file of at most `limit` bytes.
+///
+/// # Errors
+/// Returns `project.file.too_large` for a longer file, and the I/O error.
 #[doc(hidden)]
 pub fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>> {
     use std::io::Read;

@@ -47,7 +47,9 @@ impl UpscalerMode {
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum UpscalerBackend {
+    /// NVIDIA DLSS Super Resolution.
     DlssSr,
+    /// The engine's native temporal resolve.
     NativeTemporal,
 }
 
@@ -58,11 +60,16 @@ pub enum UpscalerBackend {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum UpscalerQuality {
+    /// Smallest render size (one third per axis natively).
     UltraPerformance,
+    /// Half resolution per axis natively.
     Performance,
+    /// 0.58 per axis natively.
     Balanced,
+    /// Two thirds per axis natively (the default).
     #[default]
     Quality,
+    /// Render at output size: anti-aliasing only.
     Dlaa,
 }
 
@@ -86,10 +93,13 @@ impl UpscalerQuality {
     }
 }
 
+/// An upscaler request.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(default, deny_unknown_fields)]
 pub struct UpscalerSettings {
+    /// Which upscaler to use.
     pub mode: UpscalerMode,
+    /// Quality preset.
     pub quality: UpscalerQuality,
 }
 
@@ -118,17 +128,24 @@ pub const MAX_UPSCALER_REASON_BYTES: usize = 512;
 /// `fallback_reason` means the native resolve ran because DLSS could not.
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct UpscalerStatus {
+    /// The request in effect.
     pub requested: UpscalerSettings,
+    /// What the renderer did with it.
     pub state: UpscalerState,
+    /// Why the request fell back, when it did.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fallback_reason: Option<String>,
+    /// Size the scene rendered at.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub render_size: Option<[u32; 2]>,
+    /// Output size.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output_size: Option<[u32; 2]>,
+    /// Successful upscaler evaluations.
     pub evaluated_frames: u64,
     /// Temporal history discards (first frame, cuts, resizes, quality changes).
     pub history_resets: u64,
+    /// Graphics adapter name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub adapter: Option<String>,
     /// Which implementation resolved the frame (`Active` only).
@@ -152,6 +169,7 @@ pub fn bounded_upscaler_reason(reason: &str) -> String {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum FrameGenerationMode {
+    /// No generated frames (the default).
     #[default]
     Off,
     /// NVIDIA DLSS Frame Generation through NGX on Vulkan (desktop `dlss`
@@ -162,9 +180,11 @@ pub enum FrameGenerationMode {
 /// Inclusive multiplier range: presented frames per real frame.
 pub const FRAME_GENERATION_MULTIPLIERS: std::ops::RangeInclusive<u32> = 2..=4;
 
+/// A frame generation request.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, Hash)]
 #[serde(default, deny_unknown_fields)]
 pub struct FrameGenerationSettings {
+    /// Whether frames are generated.
     pub mode: FrameGenerationMode,
     /// Presented frames per rendered frame: 2 inserts one generated frame,
     /// 4 inserts three. The renderer also checks NGX's reported maximum.
@@ -179,6 +199,11 @@ impl Default for FrameGenerationSettings {
     }
 }
 impl FrameGenerationSettings {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `camera3d.frame_generation.invalid` when the multiplier is outside
+    /// [`FRAME_GENERATION_MULTIPLIERS`].
     pub fn validate(&self) -> Result<()> {
         if !FRAME_GENERATION_MULTIPLIERS.contains(&self.multiplier) {
             return Err(Error::new(
@@ -209,8 +234,11 @@ pub enum FrameGenerationState {
 /// that an actual NGX evaluation produced.
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct FrameGenerationStatus {
+    /// The request in effect.
     pub requested: FrameGenerationSettings,
+    /// What the renderer did with it.
     pub state: FrameGenerationState,
+    /// Why the request fell back, when it did.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fallback_reason: Option<String>,
     /// Effective multiplier of an active frame.
@@ -233,8 +261,11 @@ pub struct FrameGenerationStatus {
 /// `status` after each frame.
 #[derive(bevy_ecs::prelude::Resource, Clone, Debug, Default)]
 pub struct FrameGenerationControl {
+    /// Request that replaces the authored one while set.
     pub override_settings: Option<FrameGenerationSettings>,
+    /// Set to discard frame generation and upscaler history.
     pub reset_history: bool,
+    /// Status of the last frame, written by the host.
     pub status: FrameGenerationStatus,
 }
 
@@ -245,7 +276,10 @@ pub struct FrameGenerationControl {
 /// `status` after each presented frame; callbacks should treat it as read-only.
 #[derive(bevy_ecs::prelude::Resource, Clone, Debug, Default)]
 pub struct UpscalerControl {
+    /// Request that replaces the active camera's authored `upscaler` while set.
     pub override_settings: Option<UpscalerSettings>,
+    /// Set to discard temporal history on the next presented frame.
     pub reset_history: bool,
+    /// Status of the last presented frame, written by the host.
     pub status: UpscalerStatus,
 }

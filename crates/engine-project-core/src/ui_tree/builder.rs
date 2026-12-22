@@ -3,6 +3,7 @@
 use super::*;
 
 impl UiNode {
+    /// A node with `widget` and default style.
     pub fn new(id: impl Into<String>, widget: UiWidget) -> Self {
         Self {
             id: id.into(),
@@ -10,6 +11,7 @@ impl UiNode {
             ..Default::default()
         }
     }
+    /// A container with the given layout.
     pub fn container(id: impl Into<String>, layout: UiLayout) -> Self {
         let mut node = Self::new(id, UiWidget::Container);
         node.style.layout = layout;
@@ -22,9 +24,11 @@ impl UiNode {
         node.style.grid_rows = rows;
         node
     }
+    /// A text label.
     pub fn label(id: impl Into<String>, text: impl Into<String>) -> Self {
         Self::new(id, UiWidget::Label { text: text.into() })
     }
+    /// A rich-text label.
     pub fn rich_label(id: impl Into<String>, markup: impl Into<String>) -> Self {
         Self::new(
             id,
@@ -33,6 +37,7 @@ impl UiNode {
             },
         )
     }
+    /// An image.
     pub fn image(id: impl Into<String>, texture: impl Into<String>, fit: UiImageFit) -> Self {
         Self::new(
             id,
@@ -44,6 +49,7 @@ impl UiNode {
             },
         )
     }
+    /// A nine-slice image.
     pub fn nine_slice(id: impl Into<String>, texture: impl Into<String>, slices: [f32; 4]) -> Self {
         Self::new(
             id,
@@ -56,6 +62,7 @@ impl UiNode {
             },
         )
     }
+    /// A button.
     pub fn button(
         id: impl Into<String>,
         text: impl Into<String>,
@@ -69,6 +76,7 @@ impl UiNode {
             },
         )
     }
+    /// A toggle.
     pub fn toggle(id: impl Into<String>, text: impl Into<String>, checked: bool) -> Self {
         Self::new(
             id,
@@ -79,6 +87,7 @@ impl UiNode {
             },
         )
     }
+    /// A slider.
     pub fn slider(id: impl Into<String>, value: f32, min: f32, max: f32, step: f32) -> Self {
         Self::new(
             id,
@@ -91,9 +100,11 @@ impl UiNode {
             },
         )
     }
+    /// A progress bar.
     pub fn progress(id: impl Into<String>, value: f32, min: f32, max: f32) -> Self {
         Self::new(id, UiWidget::Progress { value, min, max })
     }
+    /// A text field.
     pub fn text_input(
         id: impl Into<String>,
         placeholder: impl Into<String>,
@@ -113,6 +124,7 @@ impl UiNode {
             },
         )
     }
+    /// A dropdown.
     pub fn dropdown(id: impl Into<String>, options: Vec<String>, selected: Option<u32>) -> Self {
         Self::new(
             id,
@@ -125,6 +137,7 @@ impl UiNode {
             },
         )
     }
+    /// A scroll view.
     pub fn scroll_view(id: impl Into<String>, axes: UiScrollAxes) -> Self {
         Self::new(
             id,
@@ -169,6 +182,7 @@ impl UiNode {
             },
         )
     }
+    /// A tab strip.
     pub fn tabs(id: impl Into<String>, labels: Vec<String>) -> Self {
         Self::new(
             id,
@@ -180,6 +194,7 @@ impl UiNode {
             },
         )
     }
+    /// A modal dialog.
     pub fn dialog(id: impl Into<String>, title: impl Into<String>, buttons: Vec<String>) -> Self {
         Self::new(
             id,
@@ -194,19 +209,23 @@ impl UiNode {
         )
     }
 
+    /// Sets the parent node.
     pub fn child_of(mut self, parent: impl Into<String>) -> Self {
         self.parent = Some(parent.into());
         self
     }
+    /// Sets width and height.
     pub fn with_size(mut self, width: UiLength, height: UiLength) -> Self {
         self.style.width = width;
         self.style.height = height;
         self
     }
+    /// Edits the style in place.
     pub fn with_style(mut self, edit: impl FnOnce(&mut UiStyle)) -> Self {
         edit(&mut self.style);
         self
     }
+    /// Sets the action name of widgets that have one.
     pub fn with_action(mut self, action: impl Into<String>) -> Self {
         let action = action.into();
         match &mut self.widget {
@@ -224,6 +243,7 @@ impl UiNode {
         }
         self
     }
+    /// Adds a hover tooltip.
     pub fn with_tooltip(mut self, text: impl Into<String>, delay: f32) -> Self {
         self.tooltip = Some(UiTooltip {
             text: text.into(),

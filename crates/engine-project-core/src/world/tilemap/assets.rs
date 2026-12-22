@@ -12,6 +12,9 @@ pub fn mapped(error: engine_tilemap::Error) -> Error {
 
 /// Loads and validates the `tileset` asset `id`, including that its texture asset exists and
 /// that every atlas rectangle fits the texture.
+///
+/// # Errors
+/// The asset lookup, read and tileset validation errors.
 pub fn load_tileset(project: &Project, id: &str) -> Result<(Tileset, [u32; 2])> {
     let asset = project.require_asset(id, "tileset")?;
     let path = crate::confined_file(&project.root, &asset.path)?;
@@ -23,6 +26,9 @@ pub fn load_tileset(project: &Project, id: &str) -> Result<(Tileset, [u32; 2])> 
 }
 
 /// Pixel size of the project `texture` asset.
+///
+/// # Errors
+/// The texture asset lookup and decode errors.
 pub fn texture_size(project: &Project, texture: &str) -> Result<[u32; 2]> {
     project.require_asset(texture, "texture")?;
     let path = project.resolve_asset(texture)?;
@@ -36,6 +42,9 @@ pub fn texture_size(project: &Project, texture: &str) -> Result<[u32; 2]> {
 }
 
 /// Loads and validates the `tilemap` asset `id` against `tileset` (rule tiles are resolved).
+///
+/// # Errors
+/// The asset lookup, read and tilemap validation errors.
 pub fn load_tilemap(project: &Project, id: &str, tileset: &Tileset) -> Result<Tilemap> {
     let asset = project.require_asset(id, "tilemap")?;
     let path = crate::confined_file(&project.root, &asset.path)?;

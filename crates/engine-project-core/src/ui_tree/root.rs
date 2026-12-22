@@ -16,15 +16,22 @@ use serde_json::Value;
 /// by the 64 KiB component limit; serialization omits default values, so a
 /// minimal node costs about 30 bytes and a styled text button about 180.
 pub const MAX_UI_NODES: usize = 1024;
+/// Deepest node nesting.
 pub const MAX_UI_DEPTH: usize = 64;
 
+/// `engine.UiRoot`: one authored UI document.
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct UiRoot {
+    /// Format version; must be 1.
     pub version: u32,
+    /// The nodes.
     pub tree: UiTree,
+    /// Draw layer.
     pub layer: i32,
+    /// Whether the root is drawn.
     pub visible: bool,
+    /// Whether the root takes input.
     pub enabled: bool,
     /// Theme name for this root; unset uses `UiStyleSettings::active_theme`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -52,6 +59,7 @@ impl Default for UiRoot {
     }
 }
 
+/// The node list of a root.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiTree {
@@ -59,25 +67,34 @@ pub struct UiTree {
     pub nodes: Vec<UiNode>,
 }
 
+/// One UI node.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiNode {
+    /// Node ID, unique in its root.
     pub id: String,
+    /// ID of the parent node; `None` for a top-level node.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
+    /// Widget kind and state.
     #[serde(skip_serializing_if = "is_container")]
     pub widget: UiWidget,
+    /// Layout and paint style.
     #[serde(skip_serializing_if = "is_default_style")]
     pub style: UiStyle,
+    /// Whether the node is shown.
     #[serde(skip_serializing_if = "is_true")]
     pub visible: bool,
+    /// Whether the node takes input.
     #[serde(skip_serializing_if = "is_true")]
     pub enabled: bool,
     /// Class names matched by `.class` stylesheet selectors.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub classes: Vec<String>,
+    /// Hover tooltip.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tooltip: Option<UiTooltip>,
+    /// Keyboard and gamepad navigation.
     #[serde(skip_serializing_if = "is_default_nav")]
     pub nav: UiNavigation,
     /// Accessible name, description, role, live region and hiding overrides.
@@ -115,12 +132,17 @@ impl Default for UiNode {
     }
 }
 
+/// A `ui.tree.invalid` error.
 #[doc(hidden)]
 pub fn invalid(message: impl Into<String>) -> Error {
     Error::new("ui.tree.invalid", message)
 }
 
 impl UiRoot {
+    /// Checks the document: version, theme, tree and bindings.
+    ///
+    /// # Errors
+    /// Returns `ui.tree.invalid` or the error of the failing node, style or binding.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 {
             return Err(invalid("Unsupported UiRoot version"));

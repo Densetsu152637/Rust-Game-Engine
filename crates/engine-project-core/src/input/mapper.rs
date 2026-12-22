@@ -142,59 +142,13 @@ impl ActionMapper {
                     }
                     continue;
                 }
-                let mut v = if let Some(wheel) = token.strip_prefix("Mouse:Wheel") {
-                    match wheel {
-                        "Up" => next.wheel[1].max(0.0),
-                        "Down" => (-next.wheel[1]).max(0.0),
-                        "Right" => next.wheel[0].max(0.0),
-                        "Left" => (-next.wheel[0]).max(0.0),
-                        _ => 0.0,
-                    }
-                } else if let Some(axis) = token.strip_prefix("Gamepad:").and_then(|s| {
-                    [
-                        "LeftX",
-                        "LeftY",
-                        "RightX",
-                        "RightY",
-                        "LeftTrigger",
-                        "RightTrigger",
-                    ]
-                    .into_iter()
-                    .find(|name| s.starts_with(name))
-                }) {
-                    let direction = if token.ends_with("Negative") {
-                        -1.0
-                    } else {
-                        1.0
-                    };
-                    let raw = (clean(input.axes.get(axis).copied().unwrap_or(0.0)) * direction)
-                        .clamp(0.0, 1.0);
-                    if raw > self.deadzone {
-                        (raw - self.deadzone) / (1.0 - self.deadzone)
-                    } else {
-                        0.0
-                    }
-                } else if input.down.contains(token) {
-                    1.0
-                } else {
-                    0.0
-                };
-                if self.blocked_tokens.contains(token) {
-                    if v == 0.0 {
-                        self.blocked_tokens.remove(token);
-                    }
-                    v = 0.0;
-                }
+                let mut v = raw_value(token, input, next.wheel, self.deadzone);
+                v = gate(&mut self.blocked_tokens, token, v);
                 if pad {
                     if self.sampled && !self.was_connected && v > 0.0 {
                         self.blocked_gamepad.insert(token.clone());
                     }
-                    if self.blocked_gamepad.contains(token) {
-                        if v == 0.0 {
-                            self.blocked_gamepad.remove(token);
-                        }
-                        v = 0.0;
-                    }
+                    v = gate(&mut self.blocked_gamepad, token, v);
                 }
                 value = value.max(v.min(1.0));
             }
@@ -224,4 +178,56 @@ impl ActionMapper {
         self.frame = next.clone();
         next
     }
+}
+
+/// The value of one binding token in `input`, before quarantine.
+fn raw_value(token: &str, input: &RawInput, wheel: [f32; 2], deadzone: f32) -> f32 {
+    let clean = |v: f32| if v.is_finite() { v } else { 0.0 };
+    if let Some(direction) = token.strip_prefix("Mouse:Wheel") {
+        match direction {
+            "Up" => wheel[1].max(0.0),
+            "Down" => (-wheel[1]).max(0.0),
+            "Right" => wheel[0].max(0.0),
+            "Left" => (-wheel[0]).max(0.0),
+            _ => 0.0,
+        }
+    } else if let Some(axis) = token.strip_prefix("Gamepad:").and_then(|s| {
+        [
+            "LeftX",
+            "LeftY",
+            "RightX",
+            "RightY",
+            "LeftTrigger",
+            "RightTrigger",
+        ]
+        .into_iter()
+        .find(|name| s.starts_with(name))
+    }) {
+        let direction = if token.ends_with("Negative") {
+            -1.0
+        } else {
+            1.0
+        };
+        let raw = (clean(input.axes.get(axis).copied().unwrap_or(0.0)) * direction).clamp(0.0, 1.0);
+        if raw > deadzone {
+            (raw - deadzone) / (1.0 - deadzone)
+        } else {
+            0.0
+        }
+    } else if input.down.contains(token) {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+/// Zero while `token` is quarantined; a neutral value releases it.
+fn gate(blocked: &mut BTreeSet<String>, token: &str, value: f32) -> f32 {
+    if !blocked.contains(token) {
+        return value;
+    }
+    if value == 0.0 {
+        blocked.remove(token);
+    }
+    0.0
 }

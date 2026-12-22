@@ -13,9 +13,13 @@ use glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+/// Component name of [`NetworkReplication`].
 pub const REPLICATION_COMPONENT: &str = "engine.NetworkReplication";
+/// Component name of [`NetworkHitboxes`].
 pub const HITBOXES_COMPONENT: &str = "engine.NetworkHitboxes";
+/// Component name of [`NetworkVoice`].
 pub const VOICE_COMPONENT: &str = "engine.NetworkVoice";
+/// Component name of the authored network session.
 pub const SESSION_COMPONENT: &str = "engine.NetworkSession";
 /// Every component name added by the delta stack (`engine.NetworkReplica` is separate).
 pub const NAMES: [&str; 4] = [
@@ -61,6 +65,7 @@ impl From<RelevanceRule> for EntityRelevance {
 pub struct NetworkReplication {
     /// Bandwidth weight, snapped to the nearest of 0.25, 0.5, 1, 2, 4 or 8.
     pub priority: f32,
+    /// Which peers receive the entity.
     pub relevance: RelevanceRule,
     /// Cap on pose updates per second per peer; 0 means every tick.
     pub max_update_hz: f32,
@@ -75,6 +80,10 @@ impl Default for NetworkReplication {
     }
 }
 impl NetworkReplication {
+    /// Checks the replication settings.
+    ///
+    /// # Errors
+    /// Returns `network.component.invalid` when a field is out of range.
     pub fn validate(&self) -> Result<()> {
         if !finite_in(self.priority, 0.1, 16.0) {
             return Err(invalid(
@@ -92,12 +101,16 @@ impl NetworkReplication {
     }
 }
 
+/// Shape of a lag-compensation hit volume.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HitboxShape {
+    /// A sphere.
     #[default]
     Sphere,
+    /// A capsule.
     Capsule,
+    /// An oriented box.
     Box,
 }
 
@@ -106,13 +119,19 @@ pub enum HitboxShape {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct HitboxSpec {
+    /// Shape of the volume.
     pub shape: HitboxShape,
     /// Part tag reported with hits (head, torso, ...).
     pub part: u16,
+    /// Centre of a sphere or box.
     pub center: [f32; 3],
+    /// Sphere or capsule radius.
     pub radius: f32,
+    /// First capsule end.
     pub a: [f32; 3],
+    /// Second capsule end.
     pub b: [f32; 3],
+    /// Box half sizes.
     pub half_extents: [f32; 3],
     /// Box rotation quaternion `[x, y, z, w]`.
     pub rotation: [f32; 4],
@@ -158,6 +177,7 @@ impl HitboxSpec {
             ))
         }
     }
+    /// The `engine-net-predict` hitbox.
     pub fn hitbox(&self) -> Hitbox {
         let shape = match self.shape {
             HitboxShape::Sphere => HitShape::Sphere {
@@ -189,6 +209,7 @@ impl HitboxSpec {
 pub struct NetworkHitboxes {
     /// Layer bits matched by query masks; must be non-zero.
     pub layers: u32,
+    /// The hit volumes.
     pub hitboxes: Vec<HitboxSpec>,
 }
 impl Default for NetworkHitboxes {
@@ -200,6 +221,10 @@ impl Default for NetworkHitboxes {
     }
 }
 impl NetworkHitboxes {
+    /// Checks the layers and volumes.
+    ///
+    /// # Errors
+    /// Returns `network.component.invalid` when a field is out of range.
     pub fn validate(&self) -> Result<()> {
         if self.layers == 0 || self.hitboxes.is_empty() || self.hitboxes.len() > 32 {
             return Err(invalid(
@@ -209,6 +234,7 @@ impl NetworkHitboxes {
         }
         self.hitboxes.iter().try_for_each(HitboxSpec::validate)
     }
+    /// All volumes as `engine-net-predict` hitboxes.
     pub fn to_hitboxes(&self) -> Vec<Hitbox> {
         self.hitboxes.iter().map(HitboxSpec::hitbox).collect()
     }
@@ -232,6 +258,10 @@ impl Default for NetworkVoice {
     }
 }
 impl NetworkVoice {
+    /// Checks the voice settings.
+    ///
+    /// # Errors
+    /// Returns `network.component.invalid` when a field is out of range.
     pub fn validate(&self) -> Result<()> {
         if self.proximity_distance != 0.0 && !finite_in(self.proximity_distance, 0.01, 1.0e6) {
             return Err(invalid(
@@ -266,6 +296,7 @@ fn vector(len: u64, bound: f64, description: &str) -> Value {
 fn object(properties: Value, description: &str) -> Value {
     json!({"type":"object","properties":properties,"additionalProperties":false,"description":description})
 }
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 fn descriptor(
     name: &str,
     defaults: impl Serialize,
@@ -284,6 +315,10 @@ fn descriptor(
 }
 
 /// Catalog descriptors chained into [`crate::ComponentCatalog::new`].
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn descriptors() -> Vec<ComponentDescriptor> {
     let hitbox = object(
         json!({
@@ -378,6 +413,10 @@ pub fn descriptors() -> Vec<ComponentDescriptor> {
     ]
 }
 
+/// Registers the networking components.
+///
+/// # Errors
+/// Returns the error of a failed component registration.
 pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
     crate::register_component::<NetworkHitboxes>(app, HITBOXES_COMPONENT, 1)?;
     crate::register_component::<NetworkReplication>(app, REPLICATION_COMPONENT, 1)?;
@@ -386,6 +425,9 @@ pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
 }
 
 /// Typed validation of one authored component (called by the catalog).
+///
+/// # Errors
+/// Returns `network.component.invalid` or the error of the component's `validate`.
 pub fn validate_component(name: &str, data: &Value) -> Result<()> {
     fn parse<T: serde::de::DeserializeOwned>(name: &str, data: &Value) -> Result<T> {
         serde_json::from_value(data.clone()).map_err(|e| invalid(name, e))
@@ -400,6 +442,9 @@ pub fn validate_component(name: &str, data: &Value) -> Result<()> {
 }
 
 /// Scene-level checks: at most one session component; replication rules need a replica.
+///
+/// # Errors
+/// Returns an error when a networking component is invalid or appears too often.
 pub fn validate_scene(scene: &Scene) -> Result<()> {
     let mut sessions = 0;
     for entity in &scene.entities {

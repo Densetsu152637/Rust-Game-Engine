@@ -10,19 +10,32 @@ pub const MAX_TEXT_EVENTS: usize = 256;
 /// Bytes of text carried by one event.
 pub const MAX_TEXT_EVENT_BYTES: usize = 1024;
 
+/// An editing key or command of a text field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UiEditKey {
+    /// Delete backwards.
     Backspace,
+    /// Delete forwards.
     Delete,
+    /// Move the caret left.
     Left,
+    /// Move the caret right.
     Right,
+    /// Move the caret up.
     Up,
+    /// Move the caret down.
     Down,
+    /// Move to the start.
     Home,
+    /// Move to the end.
     End,
+    /// Select everything.
     SelectAll,
+    /// Copy the selection.
     Copy,
+    /// Cut the selection.
     Cut,
+    /// Paste the clipboard.
     Paste,
     /// Newline in multiline inputs; submits single-line inputs.
     Enter,
@@ -30,6 +43,7 @@ pub enum UiEditKey {
     Escape,
 }
 
+/// Modifiers of an editing key.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UiEditModifiers {
     /// Extend the selection instead of collapsing it.
@@ -41,18 +55,23 @@ pub struct UiEditModifiers {
 /// IME composition shown at the caret but not yet part of the value.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct UiPreedit {
+    /// The composition text.
     pub text: String,
     /// Byte range of the IME cursor/selection inside `text`.
     pub cursor: Option<[usize; 2]>,
 }
 
+/// One text input event.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UiTextEvent {
     /// Committed typed characters (keyboard text). Control characters other
     /// than newline (multiline only) and tab are dropped.
     Insert(String),
+    /// A key press.
     Key {
+        /// The key.
         key: UiEditKey,
+        /// Modifiers held with it.
         modifiers: UiEditModifiers,
     },
     /// Replace the IME composition; empty text clears it.
@@ -62,6 +81,7 @@ pub enum UiTextEvent {
 }
 
 impl UiTextEvent {
+    /// A key event with no modifiers.
     pub fn key(key: UiEditKey) -> Self {
         Self::Key {
             key,
@@ -69,6 +89,11 @@ impl UiTextEvent {
         }
     }
 
+    /// Checks the text length and preedit cursor.
+    ///
+    ///
+    /// # Errors
+    /// Returns `ui.text_event.invalid` when the text is too long or the preedit cursor is invalid.
     #[doc(hidden)]
     pub fn validate(&self) -> Result<()> {
         let text_ok = |t: &str| t.len() <= MAX_TEXT_EVENT_BYTES;
@@ -100,7 +125,9 @@ impl UiTextEvent {
 /// so `GameUi` stays cloneable; the desktop runner can install the system
 /// clipboard with `GameUi::set_clipboard`.
 pub trait UiClipboard: Send + Sync {
+    /// The clipboard text, if any.
     fn get(&self) -> Option<String>;
+    /// Replaces the clipboard text.
     fn set(&self, text: &str);
 }
 
@@ -123,23 +150,33 @@ impl UiClipboard for MemoryClipboard {
 /// Mutable view of a `TextInput`'s authored state.
 #[doc(hidden)]
 pub struct Edit<'a> {
+    /// The text being edited.
     pub value: &'a mut String,
+    /// Caret position, in characters.
     pub caret: &'a mut u32,
+    /// Other end of the selection, in characters.
     pub anchor: &'a mut u32,
+    /// Most characters the value may hold.
     pub max_length: u32,
     /// Most bytes the value may hold: the string limit, further capped by what
     /// is left of the root's text budget. `max_length` counts characters, so
     /// multi-byte text needs this second bound.
     pub max_bytes: usize,
+    /// Whether newlines are allowed.
     pub multiline: bool,
+    /// Whether the field is a password.
     pub password: bool,
 }
 
+/// What applying an event did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[doc(hidden)]
 pub struct Outcome {
+    /// The value changed.
     pub changed: bool,
+    /// The field was submitted.
     pub submitted: bool,
+    /// Editing was cancelled.
     pub cancelled: bool,
 }
 
@@ -222,6 +259,78 @@ impl Edit<'_> {
         true
     }
 
+    /// Where a caret movement key leads.
+    fn movement(&self, chars: &[char], key: UiEditKey, modifiers: UiEditModifiers) -> usize {
+        let len = chars.len();
+        let caret = *self.caret as usize;
+        let (start, end) = self.selection();
+        let shift = modifiers.shift;
+        match key {
+            UiEditKey::Left => {
+                if start != end && !shift {
+                    start
+                } else if modifiers.word {
+                    word_start(chars, caret)
+                } else {
+                    caret.saturating_sub(1)
+                }
+            }
+            UiEditKey::Right => {
+                if start != end && !shift {
+                    end
+                } else if modifiers.word {
+                    word_end(chars, caret)
+                } else {
+                    caret + 1
+                }
+            }
+            UiEditKey::Home => {
+                if self.multiline {
+                    line_start(chars, caret)
+                } else {
+                    0
+                }
+            }
+            UiEditKey::End => {
+                if self.multiline {
+                    line_end(chars, caret)
+                } else {
+                    len
+                }
+            }
+            UiEditKey::Up | UiEditKey::Down if !self.multiline => {
+                if key == UiEditKey::Up {
+                    0
+                } else {
+                    len
+                }
+            }
+            UiEditKey::Up => {
+                let here = line_start(chars, caret);
+                let column = caret - here;
+                if here == 0 {
+                    0
+                } else {
+                    let previous = line_start(chars, here - 1);
+                    previous + column.min(here - 1 - previous)
+                }
+            }
+            UiEditKey::Down => {
+                let here = line_start(chars, caret);
+                let column = caret - here;
+                let this_end = line_end(chars, caret);
+                if this_end == len {
+                    len
+                } else {
+                    let next = this_end + 1;
+                    next + column.min(line_end(chars, next) - next)
+                }
+            }
+            _ => caret,
+        }
+    }
+
+    /// Applies one event to the field, using `clipboard` for copy, cut and paste.
     pub fn apply(&mut self, event: &UiTextEvent, clipboard: &dyn UiClipboard) -> Outcome {
         let mut chars: Vec<char> = self.value.chars().collect();
         let len = chars.len();
@@ -273,66 +382,13 @@ impl Edit<'_> {
                     outcome.changed = true;
                 }
             }
-            UiEditKey::Left => {
-                let to = if start != end && !shift {
-                    start
-                } else if modifiers.word {
-                    word_start(&chars, caret)
-                } else {
-                    caret.saturating_sub(1)
-                };
-                moved(self, to);
-            }
-            UiEditKey::Right => {
-                let to = if start != end && !shift {
-                    end
-                } else if modifiers.word {
-                    word_end(&chars, caret)
-                } else {
-                    caret + 1
-                };
-                moved(self, to);
-            }
-            UiEditKey::Home => {
-                let to = if self.multiline {
-                    line_start(&chars, caret)
-                } else {
-                    0
-                };
-                moved(self, to);
-            }
-            UiEditKey::End => {
-                let to = if self.multiline {
-                    line_end(&chars, caret)
-                } else {
-                    len
-                };
-                moved(self, to);
-            }
-            UiEditKey::Up | UiEditKey::Down if !self.multiline => {
-                moved(self, if key == UiEditKey::Up { 0 } else { len });
-            }
-            UiEditKey::Up => {
-                let here = line_start(&chars, caret);
-                let column = caret - here;
-                let to = if here == 0 {
-                    0
-                } else {
-                    let previous = line_start(&chars, here - 1);
-                    previous + column.min(here - 1 - previous)
-                };
-                moved(self, to);
-            }
-            UiEditKey::Down => {
-                let here = line_start(&chars, caret);
-                let column = caret - here;
-                let this_end = line_end(&chars, caret);
-                let to = if this_end == len {
-                    len
-                } else {
-                    let next = this_end + 1;
-                    next + column.min(line_end(&chars, next) - next)
-                };
+            UiEditKey::Left
+            | UiEditKey::Right
+            | UiEditKey::Home
+            | UiEditKey::End
+            | UiEditKey::Up
+            | UiEditKey::Down => {
+                let to = self.movement(&chars, key, modifiers);
                 moved(self, to);
             }
             UiEditKey::SelectAll => {

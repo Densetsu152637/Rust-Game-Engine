@@ -8,6 +8,10 @@ pub const MAX_BAKED_DOCUMENT_BYTES: usize = ac::MAX_DOCUMENT_BYTES;
 
 /// Scene-level checks: at most one environment, and asset references of the
 /// right kind (`audio` clips, `mesh` geometry, `acoustics` baked worlds).
+///
+/// # Errors
+/// Returns an error when a component is invalid, a referenced asset is missing or of the wrong
+/// kind, or a scene limit is exceeded.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     let mut environments = 0;
     for entity in &scene.entities {
@@ -50,6 +54,9 @@ pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
 
 /// Parse a baked `"acoustics"` asset and replay it through the builder under the
 /// default limits (the BVH is rebuilt, never trusted). Errors name the asset.
+///
+/// # Errors
+/// Returns `acoustics.document.invalid` when the document does not parse or validate.
 pub fn validate_document(asset: &str, bytes: &[u8]) -> Result<AcousticWorldDocument> {
     let document: AcousticWorldDocument = serde_json::from_slice(bytes).map_err(|e| {
         Error::new(

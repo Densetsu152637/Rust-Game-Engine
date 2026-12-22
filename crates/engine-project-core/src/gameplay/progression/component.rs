@@ -13,15 +13,20 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::Arc};
 
+/// Component name of [`InventoryComponent`].
 pub const INVENTORY: &str = "engine.Inventory";
+/// Component name of [`QuestLogComponent`].
 pub const QUEST_LOG: &str = "engine.QuestLog";
+/// Component name of [`DialogueParticipantComponent`].
 pub const DIALOGUE_PARTICIPANT: &str = "engine.DialogueParticipant";
 
 /// An item the inventory starts with.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InitialItem {
+    /// Item ID.
     pub item: String,
+    /// Number of items.
     pub count: u32,
 }
 
@@ -31,8 +36,11 @@ pub struct InitialItem {
 pub struct InventoryComponent {
     /// Id of the `gameplay` asset holding `items`.
     pub definitions: String,
+    /// Capacity limits.
     pub capacity: Capacity,
+    /// Items held at the start.
     pub items: Vec<InitialItem>,
+    /// Equipment slots.
     pub equipment: Vec<EquipmentSlotDef>,
 }
 
@@ -65,6 +73,10 @@ fn arr(items: Value, max: u32) -> Value {
 }
 
 /// Catalog descriptors of the three components.
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn descriptors() -> Vec<ComponentDescriptor> {
     let text = |max: u32| json!({"type":"string","maxLength":max});
     vec![
@@ -125,14 +137,19 @@ pub fn descriptors() -> Vec<ComponentDescriptor> {
 /// An inventory built from its component: the checked start state the service then runs.
 #[doc(hidden)]
 pub struct InvState {
+    /// The authored component.
     pub config: InventoryComponent,
+    /// Item definitions.
     pub table: Arc<ItemTable>,
+    /// Held items.
     pub container: Container,
+    /// Equipped items.
     pub equipment: Equipment,
     /// Effect handle per equipment slot.
     pub effects: BTreeMap<String, engine_gameplay::ability::EffectHandle>,
 }
 
+/// An error about the progression data of an entity.
 #[doc(hidden)]
 pub fn invalid(entity: &str, message: impl std::fmt::Display) -> Error {
     Error::new(
@@ -141,6 +158,11 @@ pub fn invalid(entity: &str, message: impl std::fmt::Display) -> Error {
     )
 }
 
+/// Builds the runtime inventory of an entity.
+///
+/// # Errors
+/// Returns `progression.component.invalid` when the items or equipment do not fit, or the item data
+/// fails to load.
 #[doc(hidden)]
 pub fn build_inventory(
     project: &Project,
@@ -175,6 +197,10 @@ pub fn build_inventory(
     })
 }
 
+/// Loads and compiles the dialogue asset `id`.
+///
+/// # Errors
+/// Returns the asset lookup and load errors, and the graph compile errors.
 #[doc(hidden)]
 pub fn compile_dialogue(project: &Project, id: &str) -> Result<Dialogue> {
     let document = crate::graphs::load_graph(project, id)?;
@@ -192,6 +218,10 @@ pub fn compile_dialogue(project: &Project, id: &str) -> Result<Dialogue> {
 
 /// Scene checks: assets exist and compile, initial items fit, quests start, dialogues
 /// reference known quests and items.
+///
+/// # Errors
+/// Returns an error when a component is invalid or an item, quest or dialogue reference does not
+/// resolve.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     for entity in &scene.entities {
         let custom = &entity.components.custom;

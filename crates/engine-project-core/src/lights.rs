@@ -60,6 +60,7 @@ fn shared_shadow_ok(
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct LightShadows {
+    /// Whether the light casts shadows.
     pub enabled: bool,
     /// Texels per shadow view edge: a power of two in 64..=4096.
     pub resolution: u32,
@@ -67,6 +68,7 @@ pub struct LightShadows {
     pub depth_bias: f32,
     /// Receiver offset along its normal, in shadow texels (0..=16).
     pub normal_bias: f32,
+    /// How shadow samples are filtered.
     pub filter: ShadowFilterMode,
     /// PCF kernel radius in texels (0..=4).
     pub pcf_radius: u32,
@@ -93,6 +95,11 @@ impl Default for LightShadows {
     }
 }
 impl LightShadows {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `light.shadows.invalid` when the resolution, a bias, a filter radius, the source
+    /// radius or the near plane is outside its range.
     pub fn validate(&self) -> Result<()> {
         if !shared_shadow_ok(
             self.resolution,
@@ -117,13 +124,19 @@ impl LightShadows {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct DirectionalShadows {
+    /// Whether the light casts shadows.
     pub enabled: bool,
     /// Texels per cascade edge: a power of two in 64..=4096.
     pub resolution: u32,
+    /// Receiver offset toward the light, in shadow texels (0..=16).
     pub depth_bias: f32,
+    /// Receiver offset along its normal, in shadow texels (0..=16).
     pub normal_bias: f32,
+    /// How shadow samples are filtered.
     pub filter: ShadowFilterMode,
+    /// PCF kernel radius in texels (0..=4).
     pub pcf_radius: u32,
+    /// Largest PCSS filter radius in texels (1..=32).
     pub pcss_max_radius: u32,
     /// Angular diameter of the light source in radians, for PCSS
     /// (0.0001..=0.2; the sun is about 0.0093).
@@ -160,6 +173,10 @@ impl Default for DirectionalShadows {
     }
 }
 impl DirectionalShadows {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `light.shadows.invalid` when a setting is outside its range.
     pub fn validate(&self) -> Result<()> {
         if !shared_shadow_ok(
             self.resolution,
@@ -195,13 +212,16 @@ fn one() -> u32 {
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct DirectionalLight {
+    /// Component format version; must be 1.
     #[serde(default = "one")]
     pub version: u32,
+    /// Whether the light is lit.
     pub enabled: bool,
     /// Linear RGB in 0..1.
     pub color: [f32; 3],
     /// Illuminance in lux on a surface facing the light (0..=200000).
     pub lux: f32,
+    /// Cascaded shadow settings.
     pub shadows: DirectionalShadows,
 }
 impl Default for DirectionalLight {
@@ -216,6 +236,11 @@ impl Default for DirectionalLight {
     }
 }
 impl DirectionalLight {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `light.directional.invalid` for a wrong version, color or lux, and
+    /// `light.shadows.invalid` for bad shadow settings.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 || !colour_ok(&self.color) || !(0.0..=MAX_LUX).contains(&self.lux) {
             return Err(invalid(
@@ -240,14 +265,18 @@ fn local_ok(version: u32, color: &[f32; 3], lumens: f32, range: f32) -> bool {
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct PointLight {
+    /// Component format version; must be 1.
     #[serde(default = "one")]
     pub version: u32,
+    /// Whether the light is lit.
     pub enabled: bool,
+    /// Linear RGB in 0..1.
     pub color: [f32; 3],
     /// Luminous power in lumens (0..=1e8); intensity is lumens / 4 pi cd.
     pub lumens: f32,
     /// Metres where the windowed inverse-square falloff reaches zero.
     pub range: f32,
+    /// Shadow settings.
     pub shadows: LightShadows,
 }
 impl Default for PointLight {
@@ -263,6 +292,11 @@ impl Default for PointLight {
     }
 }
 impl PointLight {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `light.point.invalid` for a wrong version, color, power or range, and
+    /// `light.shadows.invalid` for bad shadow settings.
     pub fn validate(&self) -> Result<()> {
         if !local_ok(self.version, &self.color, self.lumens, self.range) {
             return Err(invalid(
@@ -278,18 +312,23 @@ impl PointLight {
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct SpotLight {
+    /// Component format version; must be 1.
     #[serde(default = "one")]
     pub version: u32,
+    /// Whether the light is lit.
     pub enabled: bool,
+    /// Linear RGB in 0..1.
     pub color: [f32; 3],
     /// Luminous power of the equivalent point light: the axis intensity is
     /// lumens / 4 pi cd whatever the cone angles.
     pub lumens: f32,
+    /// Metres where the falloff reaches zero.
     pub range: f32,
     /// Half angle of the fully lit cone, radians (0 <= inner < outer).
     pub inner_angle_radians: f32,
     /// Half angle where the light reaches zero, radians (<= pi/2).
     pub outer_angle_radians: f32,
+    /// Shadow settings.
     pub shadows: LightShadows,
 }
 impl Default for SpotLight {
@@ -307,6 +346,11 @@ impl Default for SpotLight {
     }
 }
 impl SpotLight {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `light.spot.invalid` for a wrong version, color, power, range or cone angles, and
+    /// `light.shadows.invalid` for bad shadow settings.
     pub fn validate(&self) -> Result<()> {
         if !local_ok(self.version, &self.color, self.lumens, self.range)
             || !self.inner_angle_radians.is_finite()
@@ -331,17 +375,23 @@ impl SpotLight {
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct AreaLight {
+    /// Component format version; must be 1.
     #[serde(default = "one")]
     pub version: u32,
+    /// Whether the light is lit.
     pub enabled: bool,
+    /// Linear RGB in 0..1.
     pub color: [f32; 3],
     /// Luminous power; luminance is lumens / (pi * width * height) per side.
     pub lumens: f32,
     /// Metres from the centre where the falloff window reaches zero; must
     /// exceed half the rectangle's diagonal.
     pub range: f32,
+    /// Width of the rectangle, in metres.
     pub width: f32,
+    /// Height of the rectangle, in metres.
     pub height: f32,
+    /// Also emit along local +Z.
     pub two_sided: bool,
     /// Six cube faces from the centre (an approximation for large lights).
     pub shadows: LightShadows,
@@ -362,6 +412,11 @@ impl Default for AreaLight {
     }
 }
 impl AreaLight {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `light.area.invalid` for a wrong version, color, power, size or range, and
+    /// `light.shadows.invalid` for bad shadow settings.
     pub fn validate(&self) -> Result<()> {
         let size_ok = |v: f32| v.is_finite() && v > 0.0 && v <= 1000.0;
         if !local_ok(self.version, &self.color, self.lumens, self.range)
@@ -382,9 +437,13 @@ impl AreaLight {
 /// An extracted light component.
 #[derive(Clone, Debug, PartialEq)]
 pub enum SceneLight {
+    /// A directional light.
     Directional(DirectionalLight),
+    /// A point light.
     Point(PointLight),
+    /// A spot light.
     Spot(SpotLight),
+    /// An area light.
     Area(AreaLight),
 }
 
@@ -393,13 +452,18 @@ pub enum SceneLight {
 pub struct LightInstance3D {
     /// Authored entity ID (or `entity:<bits>`).
     pub id: String,
+    /// The light component.
     pub light: SceneLight,
+    /// World transform of the entity.
     pub world: [[f32; 4]; 4],
 }
 
 impl LightInstance3D {
     /// A directional light shining from `toward` (a vector from surfaces
     /// toward the light, normalised here; nonzero and finite).
+    ///
+    /// # Errors
+    /// Returns `light.direction.invalid` when `toward` is not finite or is (almost) zero.
     pub fn directional_toward(
         id: impl Into<String>,
         toward: [f32; 3],
@@ -446,35 +510,51 @@ impl LightInstance3D {
 /// the active camera's view (kept small for run reports).
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct LightingStatus {
+    /// State of the render pipeline.
     pub state: crate::rendering3d::RenderPipelineState,
     /// Enabled authored lights extracted for the frame.
     pub authored: u64,
     /// Lights the renderer received, culled (outside the view or black) and
     /// dropped over the per-view budget.
     pub submitted: u64,
+    /// Lights culled from the view (outside it or black).
     pub culled: u64,
+    /// Lights dropped over the per-view budget.
     pub over_budget: u64,
+    /// Directional lights.
     pub directional: u64,
+    /// Local lights.
     pub local: u64,
     /// `clustered` or `all_lights` (engine.lights.clusters disabled).
     pub cluster_mode: String,
     /// Local lights the cluster pass assigned.
     pub clustered: u64,
+    /// Cluster grid dimensions.
     pub cluster_dims: [u32; 3],
     /// From the latest completed GPU readback of the cluster pass.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cluster_overflowed: Option<u32>,
+    /// Longest light list of a cluster.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cluster_longest_list: Option<u32>,
+    /// GPU time of the cluster pass, in milliseconds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cluster_gpu_ms: Option<f64>,
+    /// Whether shadows are rendered.
     pub shadows_enabled: bool,
+    /// Lights that received shadows.
     pub shadowed_lights: u64,
+    /// Shadow views rendered.
     pub shadow_views: u64,
+    /// Shadows that could not be allocated.
     pub shadow_dropped: u64,
+    /// Edge of one shadow atlas page, in texels.
     pub atlas_page_size: u32,
+    /// Number of shadow atlas pages.
     pub atlas_pages: u32,
+    /// Shadow atlas texels in use.
     pub atlas_texels_used: u64,
+    /// Shadow atlas texels available.
     pub atlas_texels_capacity: u64,
     /// Why lights or shadows were dropped (at most 4 entries).
     pub overflow: Vec<String>,
@@ -483,5 +563,6 @@ pub struct LightingStatus {
 /// Host-written lighting status (sibling of `RenderPipelineControl`).
 #[derive(bevy_ecs::prelude::Resource, Clone, Debug, Default)]
 pub struct LightingControl {
+    /// The latest status.
     pub status: LightingStatus,
 }

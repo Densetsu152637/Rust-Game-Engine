@@ -9,14 +9,21 @@ use std::collections::BTreeMap;
 /// Resolved parent/child indices of a validated tree.
 #[doc(hidden)]
 pub struct Hierarchy {
+    /// Child indices of each node.
     pub children: Vec<Vec<usize>>,
+    /// Indices of the top-level nodes.
     pub roots: Vec<usize>,
+    /// Parent index of each node.
     pub parents: Vec<Option<usize>>,
+    /// Node indices by ID.
     pub index: BTreeMap<String, usize>,
 }
 
 impl Hierarchy {
     /// True when `ancestor` is `node` or one of its ancestors.
+    ///
+    /// # Panics
+    /// Panics if `node` is outside the tree and differs from `ancestor`.
     pub fn contains(&self, ancestor: usize, node: usize) -> bool {
         let mut cursor = Some(node);
         while let Some(current) = cursor {
@@ -27,6 +34,10 @@ impl Hierarchy {
         }
         false
     }
+    /// Indices of the ancestors of `node`, nearest first.
+    ///
+    /// # Panics
+    /// Panics if `node` is outside the tree.
     pub fn ancestors(&self, node: usize) -> impl Iterator<Item = usize> + '_ {
         std::iter::successors(self.parents[node], |n| self.parents[*n])
     }
@@ -74,6 +85,10 @@ impl UiTree {
             .sum()
     }
 
+    /// Builds the parent and child indices.
+    ///
+    /// # Errors
+    /// Returns `ui.tree.invalid` for duplicate or unknown IDs, cycles or a too deep tree.
     #[doc(hidden)]
     pub fn hierarchy(&self) -> Result<Hierarchy> {
         if self.nodes.len() > MAX_UI_NODES {
@@ -154,6 +169,10 @@ impl UiTree {
         Ok(hierarchy)
     }
 
+    /// Checks every node and the hierarchy.
+    ///
+    /// # Errors
+    /// Returns `ui.tree.invalid` or the failing node's error.
     pub fn validate(&self) -> Result<()> {
         self.hierarchy().map(|_| ())
     }

@@ -13,14 +13,19 @@ use serde_json::json;
 pub const MAX_FLUID_CAPACITY: u32 = 131_072;
 /// Most initial fill regions, emitters and kill volumes.
 pub const MAX_FILLS: usize = 8;
+/// Most emitters of one volume.
 pub const MAX_EMITTERS: usize = 16;
+/// Most kill volumes of one volume.
 pub const MAX_KILL_VOLUMES: usize = 16;
 
+/// Shape of a [`FluidRegion`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RegionShape {
+    /// A box.
     #[default]
     Box,
+    /// A sphere.
     Sphere,
 }
 
@@ -28,7 +33,9 @@ pub enum RegionShape {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct FluidRegion {
+    /// Box or sphere.
     pub shape: RegionShape,
+    /// Centre of the region.
     pub center: [f32; 3],
     /// Box half extents.
     pub half_extents: [f32; 3],
@@ -49,6 +56,7 @@ impl Default for FluidRegion {
     }
 }
 
+/// How an emitter releases particles.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum EmitterShape {
@@ -59,25 +67,34 @@ pub enum EmitterShape {
     Nozzle,
 }
 
+/// A particle source of a fluid volume.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct FluidEmitter {
+    /// Rate or nozzle.
     pub kind: EmitterShape,
     /// Rate: emission box.
     pub center: [f32; 3],
+    /// Rate: half size of the emission box.
     pub half_extents: [f32; 3],
+    /// Rate: particles per second.
     pub per_second: f32,
     /// Rate: particle velocity.
     pub velocity: [f32; 3],
+    /// Rate: seed of the particle placement.
     pub seed: u64,
     /// Nozzle: disc centre, axis, radius and exit speed.
     pub position: [f32; 3],
+    /// Nozzle: exit direction.
     pub direction: [f32; 3],
+    /// Nozzle: disc radius.
     pub nozzle_radius: f32,
+    /// Nozzle: exit speed.
     pub speed: f32,
     /// Seconds each particle lives; omitted is unlimited.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lifetime: Option<f32>,
+    /// Whether the emitter runs.
     pub enabled: bool,
 }
 impl Default for FluidEmitter {
@@ -105,29 +122,45 @@ impl Default for FluidEmitter {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct FluidVolume {
+    /// Lower corner of the domain.
     pub domain_min: [f32; 3],
+    /// Upper corner of the domain.
     pub domain_max: [f32; 3],
     /// Wall bounce, 0..=1.
     pub restitution: f32,
     /// Wall friction, 0..=10.
     pub wall_friction: f32,
+    /// Particle radius in meters; rest spacing is twice this.
     pub particle_radius: f32,
+    /// Smoothing radius in rest spacings.
     pub kernel_scale: f32,
+    /// Rest density in kg/m^3.
     pub rest_density: f32,
+    /// XSPH viscosity.
     pub viscosity: f32,
+    /// Vorticity confinement.
     pub vorticity: f32,
+    /// Solver substeps per step.
     pub substeps: u32,
+    /// Constraint iterations per substep.
     pub iterations: u32,
+    /// Constraint relaxation.
     pub relaxation: f32,
+    /// Tensile instability correction.
     pub tensile_k: f32,
+    /// Tensile correction reference distance.
     pub tensile_dq: f32,
+    /// Particle speed clamp in m/s.
     pub max_speed: f32,
+    /// Colour-field normal length marking surface particles.
     pub surface_threshold: f32,
+    /// Multiplier on scene gravity.
     pub gravity_scale: f32,
     /// Most particles the volume holds; emitters stop (and report) when it is full.
     pub capacity: u32,
     /// Regions filled with a lattice of particles when the volume is created.
     pub fills: Vec<FluidRegion>,
+    /// Particle sources.
     pub emitters: Vec<FluidEmitter>,
     /// Particles inside these regions are removed.
     pub kill_volumes: Vec<FluidRegion>,
@@ -197,6 +230,7 @@ impl FluidRegion {
         }
     }
     /// The world region for an entity at `position` with `scale`.
+    ///
     #[doc(hidden)]
     pub fn world(&self, position: Vec3, scale: Vec3) -> Region {
         let center = position + Vec3::from(self.center) * scale;
@@ -213,6 +247,7 @@ impl FluidRegion {
     }
 }
 impl FluidEmitter {
+    /// The engine-fluids emitter for an entity at `position` with `scale`.
     #[doc(hidden)]
     pub fn world(&self, position: Vec3, scale: Vec3) -> EmitterDesc {
         let kind = match self.kind {
@@ -240,6 +275,7 @@ impl FluidEmitter {
     }
 }
 impl FluidVolume {
+    /// The rigid-body coupling settings.
     #[doc(hidden)]
     pub fn coupling(&self) -> Coupling {
         Coupling {
@@ -248,6 +284,7 @@ impl FluidVolume {
             mask: self.collision_mask,
         }
     }
+    /// The solver parameters under `gravity`, scaled by `gravity_scale`.
     #[doc(hidden)]
     pub fn params(&self, gravity: Vec3) -> FluidParams {
         FluidParams {
@@ -266,6 +303,7 @@ impl FluidVolume {
             surface_threshold: self.surface_threshold,
         }
     }
+    /// The world domain for an entity at `position` with `scale`.
     #[doc(hidden)]
     pub fn domain(&self, position: Vec3, scale: Vec3) -> Domain {
         Domain {
@@ -281,6 +319,11 @@ impl FluidVolume {
         &self.fills
     }
     /// Bounds of every authored value; no world access.
+    ///
+    ///
+    /// # Errors
+    /// Returns `simulation.invalid` when a value is out of range or the solver, domain or an
+    /// emitter rejects it.
     pub fn validate(&self) -> Result<()> {
         const NAME: &str = "engine.FluidVolume";
         let convert = |e: engine_fluids::Error| invalid(format!("{NAME}: {e}"));

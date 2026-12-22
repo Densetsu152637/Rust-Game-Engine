@@ -9,6 +9,7 @@ use std::{collections::BTreeMap, sync::Arc};
 /// How the backend interprets [`UiTextRequest::text`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UiTextKind {
+    /// Plain text.
     Plain,
     /// Rich-text markup. Backends without rich text render it as plain text
     /// with `<...>` tags removed and `&lt; &gt; &amp; &quot;` decoded.
@@ -19,10 +20,13 @@ pub enum UiTextKind {
 /// top-left origin at (0, 0).
 #[derive(Clone, Copy, Debug)]
 pub struct UiTextRequest<'a> {
+    /// The text to lay out.
     pub text: &'a str,
+    /// How `text` is interpreted.
     pub kind: UiTextKind,
     /// Font asset key (`UiStyle::font`).
     pub font: &'a str,
+    /// Text size multiplier.
     pub scale: f32,
     /// Base colour; markup may override it per glyph.
     pub color: [f32; 4],
@@ -30,6 +34,7 @@ pub struct UiTextRequest<'a> {
     pub max_width: Option<f32>,
 }
 
+/// Measured size of a text.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct UiTextMetrics {
     /// Widest line.
@@ -38,6 +43,7 @@ pub struct UiTextMetrics {
     pub height: f32,
     /// Height of one line at the requested scale.
     pub line_height: f32,
+    /// Number of lines.
     pub lines: u32,
     /// Widest unbreakable run (CSS min-content width).
     pub min_width: f32,
@@ -46,8 +52,11 @@ pub struct UiTextMetrics {
 /// A textured glyph rectangle. `uv` is `[u0, v0, u1, v1]` (top-left, bottom-right).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct UiGlyphQuad {
+    /// Destination rectangle.
     pub rect: Rect,
+    /// Texture rectangle.
     pub uv: [f32; 4],
+    /// Glyph color.
     pub color: [f32; 4],
     /// Index into [`UiTextLayout::pages`].
     pub page: u32,
@@ -57,9 +66,13 @@ pub struct UiGlyphQuad {
 /// out text (plain text after markup removal); the last stop is the end.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct UiCaretStop {
+    /// Byte index in the laid-out text.
     pub index: u32,
+    /// Horizontal position.
     pub x: f32,
+    /// Top of the caret.
     pub y: f32,
+    /// Caret height.
     pub height: f32,
 }
 
@@ -67,7 +80,9 @@ pub struct UiCaretStop {
 /// the layout origin. A link that wraps has one region per line.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UiLinkRegion {
+    /// Link ID.
     pub id: String,
+    /// Clickable rectangle.
     pub rect: Rect,
 }
 
@@ -75,7 +90,9 @@ pub struct UiLinkRegion {
 /// layout origin. `key` names a runtime texture.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UiInlineImage {
+    /// Image key.
     pub key: String,
+    /// Destination rectangle.
     pub rect: Rect,
 }
 
@@ -83,6 +100,7 @@ pub struct UiInlineImage {
 /// own coordinates. Indices are byte offsets into the laid-out text. Backends
 /// that can place carets inside bidirectional or wrapped text provide it;
 /// otherwise text input falls back to [`UiTextLayout::carets`].
+///
 pub trait UiTextGeometry: std::fmt::Debug + Send + Sync {
     /// Caret rectangle (width 0, full line height) before byte `index`.
     fn caret_rect(&self, index: usize) -> Rect;
@@ -94,9 +112,12 @@ pub trait UiTextGeometry: std::fmt::Debug + Send + Sync {
     fn move_vertical(&self, index: usize, down: bool) -> usize;
 }
 
+/// Laid-out text.
 #[derive(Clone, Debug, Default)]
 pub struct UiTextLayout {
+    /// Measured size.
     pub metrics: UiTextMetrics,
+    /// Glyph quads.
     pub glyphs: Vec<UiGlyphQuad>,
     /// RGBA8 atlas pages; glyph pages use white RGB with coverage in alpha.
     pub pages: Vec<Arc<Texture>>,
@@ -118,7 +139,15 @@ pub struct UiTextLayout {
 /// request so layout, hit testing and rendering agree, and must return errors
 /// (stable `render.*`/`text.*` codes) instead of panicking.
 pub trait UiTextBackend: Send + Sync {
+    /// Measures the text.
+    ///
+    /// # Errors
+    /// Returns the backend's error for an invalid request or an unavailable font.
     fn measure(&self, request: &UiTextRequest<'_>) -> Result<UiTextMetrics>;
+    /// Lays the text out into glyphs and caret stops.
+    ///
+    /// # Errors
+    /// Returns the backend's error for an invalid request or unavailable font or glyph resources.
     fn layout(&self, request: &UiTextRequest<'_>) -> Result<UiTextLayout>;
     /// Called at the start of every UI tick and every draw extraction, so
     /// backends with a glyph cache can age it. The default does nothing.
@@ -155,11 +184,14 @@ impl UiTextBackend for NullTextBackend {
 /// `content::text_mesh`: words wrap first, then over-long words break per glyph.
 #[derive(Clone, Copy)]
 pub struct BitmapTextBackend<'a> {
+    /// Font atlases by key.
     pub fonts: &'a BTreeMap<String, FontAtlas>,
+    /// Textures by key.
     pub textures: &'a BTreeMap<String, Arc<Texture>>,
 }
 
 impl<'a> BitmapTextBackend<'a> {
+    /// A backend drawing from `fonts` and `textures`.
     pub fn new(
         fonts: &'a BTreeMap<String, FontAtlas>,
         textures: &'a BTreeMap<String, Arc<Texture>>,

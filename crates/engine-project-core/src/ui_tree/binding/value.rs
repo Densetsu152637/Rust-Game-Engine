@@ -15,6 +15,9 @@ fn clip_text(mut text: String, limit: usize) -> String {
 /// Store a normalized binding value into the widget or node. `spare` is how
 /// many bytes the root's text budget still has room for: bound text is cut to
 /// its slot plus that, so a binding cannot make the root invalid.
+///
+/// # Panics
+/// Panics for a slider or progress node with `min > max` or a NaN bound.
 #[doc(hidden)]
 pub fn apply_value(node: &mut UiNode, property: UiBindProperty, value: &Value, spare: usize) {
     use UiBindProperty as P;
@@ -77,28 +80,7 @@ pub fn apply_value(node: &mut UiNode, property: UiBindProperty, value: &Value, s
                 *checked = b;
             }
         }
-        P::Selected => {
-            let index = value.as_u64().map(|v| v.min(u64::from(u32::MAX)) as u32);
-            match &mut node.widget {
-                UiWidget::Dropdown {
-                    selected, options, ..
-                } => *selected = index.filter(|i| (*i as usize) < options.len()),
-                UiWidget::List { selected, .. } => *selected = index,
-                UiWidget::VirtualList {
-                    selected,
-                    item_count,
-                    ..
-                } => *selected = index.filter(|i| i < item_count),
-                UiWidget::Tabs {
-                    selected, labels, ..
-                } => {
-                    if let Some(i) = index {
-                        *selected = i.min(labels.len().saturating_sub(1) as u32);
-                    }
-                }
-                _ => {}
-            }
-        }
+        P::Selected => apply_selected(&mut node.widget, value),
         P::Visible => node.visible = value.as_bool().unwrap_or(node.visible),
         P::Enabled => node.enabled = value.as_bool().unwrap_or(node.enabled),
         P::ItemCount => {
@@ -121,6 +103,30 @@ pub fn apply_value(node: &mut UiNode, property: UiBindProperty, value: &Value, s
     }
 }
 
+/// Applies a bound selection index to the widgets that have one.
+fn apply_selected(widget: &mut UiWidget, value: &Value) {
+    let index = value.as_u64().map(|v| v.min(u64::from(u32::MAX)) as u32);
+    match widget {
+        UiWidget::Dropdown {
+            selected, options, ..
+        } => *selected = index.filter(|i| (*i as usize) < options.len()),
+        UiWidget::List { selected, .. } => *selected = index,
+        UiWidget::VirtualList {
+            selected,
+            item_count,
+            ..
+        } => *selected = index.filter(|i| i < item_count),
+        UiWidget::Tabs {
+            selected, labels, ..
+        } => {
+            if let Some(i) = index {
+                *selected = i.min(labels.len().saturating_sub(1) as u32);
+            }
+        }
+        _ => {}
+    }
+}
+
 impl UiNode {
     /// Copy of this node showing `text` (labels, buttons, toggles, rich labels).
     #[doc(hidden)]
@@ -138,6 +144,7 @@ impl UiNode {
 
 /// Text of virtual-list template nodes for an item (render-time hook).
 pub trait UiItemTextSource: Send + Sync {
+    /// The text of item `index` of the virtual list, for the label `node`.
     fn text(&self, node: &str, item: u32) -> Option<String>;
 }
 
@@ -147,12 +154,15 @@ pub trait UiItemTextSource: Send + Sync {
 pub struct UiItemTexts(Option<Arc<dyn UiItemTextSource>>);
 
 impl UiItemTexts {
+    /// Creates a source over the given item data.
     pub fn new(source: Arc<dyn UiItemTextSource>) -> Self {
         Self(Some(source))
     }
+    /// The text of item `index`.
     pub fn text(&self, node: &str, item: u32) -> Option<String> {
         self.0.as_ref()?.text(node, item)
     }
+    /// Whether there is no item text.
     pub fn is_empty(&self) -> bool {
         self.0.is_none()
     }

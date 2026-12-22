@@ -5,6 +5,7 @@ use engine_terrain::{LodSettings, NodeKey};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+/// Component name of [`TerrainComponent`].
 pub const COMPONENT_NAME: &str = "engine.Terrain";
 
 /// How a terrain reaches the screen.
@@ -49,7 +50,9 @@ pub struct TerrainCollision {
     /// Tile edge in cells (8..=255): one fixed heightfield collider per tile (hole cells are
     /// removed from the heightfield, not meshed).
     pub tile_cells: u32,
+    /// Collider friction.
     pub friction: f32,
+    /// Collider restitution.
     pub restitution: f32,
 }
 impl Default for TerrainCollision {
@@ -82,7 +85,9 @@ pub struct TerrainComponent {
     pub update_distance: f32,
     /// Per-layer overrides, at most 8.
     pub materials: Vec<TerrainMaterial>,
+    /// Collision settings.
     pub collision: TerrainCollision,
+    /// How the terrain is drawn.
     pub render_mode: TerrainRenderMode,
     /// Whether the terrain draws (collision and queries are unaffected).
     pub visible: bool,
@@ -105,6 +110,9 @@ impl Default for TerrainComponent {
 }
 impl TerrainComponent {
     /// Validates every field (asset existence is checked when the terrain loads).
+    ///
+    /// # Errors
+    /// Returns `terrain.component.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(Error::new("terrain.component.invalid", m.to_string()));
         if self.asset.is_empty() || self.asset.len() > 128 {
@@ -163,11 +171,13 @@ impl TerrainComponent {
 pub struct TerrainChunk {
     /// The entity carrying `engine.Terrain`.
     pub owner: Entity,
+    /// The quadtree node of the chunk.
     pub node: NodeKey,
 }
 /// Marks a generated collider tile entity.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TerrainColliderTile {
+    /// The terrain entity this was generated from.
     pub owner: Entity,
     /// Tile coordinate.
     pub tile: [u32; 2],
@@ -175,6 +185,7 @@ pub struct TerrainColliderTile {
 /// Marks every entity the terrain service generated.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TerrainGenerated {
+    /// The terrain entity this was generated from.
     pub owner: Entity,
 }
 
@@ -183,9 +194,14 @@ fn vector(n: usize, min: f64, max: f64) -> Value {
 }
 
 /// Component descriptors contributed by the terrain feature.
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn component_descriptors() -> Vec<ComponentDescriptor> {
     vec![descriptor()]
 }
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 fn descriptor() -> ComponentDescriptor {
     ComponentDescriptor {
         name: COMPONENT_NAME.into(),
@@ -232,6 +248,9 @@ fn descriptor() -> ComponentDescriptor {
 }
 
 /// Scene validation: terrains must be well formed and reference an existing `terrain` asset.
+///
+/// # Errors
+/// Returns `terrain.component.invalid` for an invalid component, and the asset errors.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     for entity in &scene.entities {
         let Some(value) = entity.components.custom.get(COMPONENT_NAME) else {

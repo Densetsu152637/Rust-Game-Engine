@@ -36,6 +36,7 @@ pub struct Decal3D {
     pub albedo: [f32; 3],
     /// Opacity, `0..=1`.
     pub opacity: f32,
+    /// How the decal blends.
     pub blend: DecalBlend3D,
     /// Added radiance (HDR scene units), each channel `0..=1000`; not scaled
     /// by `opacity`, so an `opacity` of zero is an emissive-only decal.
@@ -67,6 +68,10 @@ impl Default for Decal3D {
 }
 
 impl Decal3D {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `camera3d.decals.invalid` when a value is invalid.
     pub fn validate(&self) -> Result<()> {
         let finite = |values: &[f32]| values.iter().all(|v| v.is_finite());
         let in_range = |v: f32, low: f32, high: f32| v.is_finite() && (low..=high).contains(&v);

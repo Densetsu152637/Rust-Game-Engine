@@ -2,21 +2,30 @@
 use serde::{Deserialize, Serialize};
 use std::{fmt, path::PathBuf};
 
+/// One problem, with its location.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Diagnostic {
+    /// Stable diagnostic code.
     pub code: String,
+    /// Severity name.
     pub severity: String,
+    /// File the diagnostic refers to.
     pub file: PathBuf,
+    /// Location within the file.
     pub path: String,
+    /// Human-readable message.
     pub message: String,
 }
 
+/// The error of the project crates.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Error {
+    /// The diagnostics of the failure.
     pub diagnostics: Vec<Diagnostic>,
 }
 
 impl Error {
+    /// An error with one diagnostic.
     pub fn new(code: &str, message: impl Into<String>) -> Self {
         Self {
             diagnostics: vec![Diagnostic {
@@ -35,6 +44,7 @@ impl Error {
         }
         self
     }
+    /// Sets the file and path of the first diagnostic.
     pub fn at(mut self, file: impl Into<PathBuf>, path: impl Into<String>) -> Self {
         if let Some(diagnostic) = self.diagnostics.first_mut() {
             diagnostic.file = file.into();
@@ -65,4 +75,5 @@ impl From<serde_json::Error> for Error {
         Self::new("project.document.malformed", value.to_string())
     }
 }
+/// Result type of the project crates.
 pub type Result<T> = std::result::Result<T, Error>;

@@ -14,6 +14,13 @@ use engine_script::{
 use std::sync::Arc;
 
 /// Compiles the `script_graph` asset `id` against `signatures`.
+///
+/// # Errors
+/// Returns `script.graph.kind` for a graph of the wrong kind, and the graph load and compile
+/// errors.
+///
+/// # Panics
+/// Only if a built-in script signature were invalid, a programming error.
 #[doc(hidden)]
 pub fn compile_program(
     project: &Project,
@@ -36,6 +43,12 @@ pub fn compile_program(
 }
 
 /// Read and structurally compile a `.rhai` asset. No script code runs here.
+///
+/// # Errors
+/// The asset lookup, read and compile errors.
+///
+/// # Panics
+/// Only if a built-in script signature were invalid, a programming error.
 #[cfg(feature = "text-scripting")]
 #[doc(hidden)]
 pub fn compile_text_program(
@@ -112,6 +125,12 @@ pub(crate) fn project_check(project: &Project, document: &GraphDocument) -> Vec<
 /// Scene-level checks of every `engine.ScriptGraph`: shape, the graph asset
 /// compiles against the declared functions, variable overrides fit the graph and
 /// capability lists name catalog components.
+///
+/// # Errors
+/// Returns the error of the first script component that does not parse, check or compile.
+///
+/// # Panics
+/// Only if a built-in script signature were invalid, a programming error.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     for entity in &scene.entities {
         let Some(value) = entity.components.custom.get(SCRIPT_GRAPH) else {
@@ -171,6 +190,9 @@ pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
 }
 
 /// Parse and structurally validate a text asset without invoking any handler.
+///
+/// # Errors
+/// The errors of looking up, reading and checking the script.
 pub fn check_text_asset(project: &Project, id: &str) -> Result<()> {
     compile_text_program(project, id).map(|_| ())
 }
@@ -188,11 +210,15 @@ pub struct TextReport {
     pub functions: Vec<(String, usize)>,
     /// Statically declared event subscriptions (`const events = [...]`), sorted.
     pub events: Vec<String>,
+    /// Size of the script source in bytes.
     pub source_bytes: usize,
 }
 
 /// Parse and structurally validate bounded `.rhai` source bytes. Nothing is run, no
 /// top-level statement is evaluated and no project is needed.
+///
+/// # Errors
+/// The compile error of the script.
 #[cfg(feature = "text-scripting")]
 pub fn check_text_source(bytes: &[u8]) -> std::result::Result<TextReport, ScriptError> {
     let program = engine_script::text::TextProgram::compile(bytes)?;
@@ -207,6 +233,9 @@ pub fn check_text_source(bytes: &[u8]) -> std::result::Result<TextReport, Script
 }
 
 /// Parse and structurally validate bounded `.rhai` source bytes.
+///
+/// # Errors
+/// The errors of checking the script source.
 #[cfg(not(feature = "text-scripting"))]
 pub fn check_text_source(_bytes: &[u8]) -> std::result::Result<TextReport, ScriptError> {
     Err(ScriptError::new(

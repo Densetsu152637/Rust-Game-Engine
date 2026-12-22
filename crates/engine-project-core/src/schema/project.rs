@@ -42,79 +42,7 @@ impl Project {
                 "Invalid project name or asset capacity exceeded",
             ));
         }
-        let mut assets = BTreeMap::new();
-        let mut paths = BTreeSet::new();
-        for asset in raw.assets {
-            if asset.id.starts_with('@') {
-                return Err(Error::new(
-                    "project.asset.id.reserved",
-                    "Asset IDs starting with '@' are reserved for content roots",
-                ));
-            }
-            if !identifier(&asset.id) || assets.contains_key(&asset.id) {
-                return Err(Error::new(
-                    "project.asset.id.duplicate",
-                    "Invalid or duplicate asset ID",
-                ));
-            }
-            if ![
-                "script",
-                "text_script",
-                "mesh",
-                "texture",
-                "indirect",
-                "font",
-                "font_face",
-                "font_config",
-                "string_table",
-                "caption_track",
-                "locale_config",
-                "audio",
-                "video",
-                "scene",
-                "shader",
-                "prefab",
-                "model",
-                "animation",
-                "navigation",
-                "acoustics",
-                "pcg",
-                "partition",
-                "lut",
-                "graph",
-                "tileset",
-                "tilemap",
-                "terrain",
-                "foliage",
-                "gameplay",
-            ]
-            .contains(&asset.kind.as_str())
-            {
-                return Err(Error::new("project.asset.kind", "Unsupported asset kind"));
-            }
-            let file = confined_file(&root, &asset.path)?;
-            if !paths.insert(file.to_string_lossy().to_lowercase()) {
-                return Err(Error::new(
-                    "project.asset.path.duplicate",
-                    "Asset paths must be unique",
-                ));
-            }
-            if asset.kind == "script" && file.extension().and_then(|e| e.to_str()) != Some("rs") {
-                return Err(Error::new(
-                    "project.script.language",
-                    "Native scripts must be Rust .rs sources",
-                ));
-            }
-            if asset.kind == "text_script"
-                && file.extension().and_then(|e| e.to_str()) != Some("rhai")
-            {
-                return Err(Error::new(
-                    "project.script.language",
-                    "Text scripts must be .rhai sources",
-                ));
-            }
-            assets.insert(asset.id.clone(), asset);
-        }
+        let assets = index_assets(&root, raw.assets)?;
         let scene = load_scene(&root, &raw.startup_scene)?;
         let mut bindings = raw.input_bindings;
         for (action, key) in &raw.input_actions {
@@ -491,4 +419,81 @@ fn validate_steam(steam: &SteamManifest) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The manifest's assets by ID, with their IDs, kinds and confined paths checked.
+fn index_assets(root: &Path, declared: Vec<Asset>) -> Result<BTreeMap<String, Asset>> {
+    let mut assets = BTreeMap::new();
+    let mut paths = BTreeSet::new();
+    for asset in declared {
+        if asset.id.starts_with('@') {
+            return Err(Error::new(
+                "project.asset.id.reserved",
+                "Asset IDs starting with '@' are reserved for content roots",
+            ));
+        }
+        if !identifier(&asset.id) || assets.contains_key(&asset.id) {
+            return Err(Error::new(
+                "project.asset.id.duplicate",
+                "Invalid or duplicate asset ID",
+            ));
+        }
+        if ![
+            "script",
+            "text_script",
+            "mesh",
+            "texture",
+            "indirect",
+            "font",
+            "font_face",
+            "font_config",
+            "string_table",
+            "caption_track",
+            "locale_config",
+            "audio",
+            "video",
+            "scene",
+            "shader",
+            "prefab",
+            "model",
+            "animation",
+            "navigation",
+            "acoustics",
+            "pcg",
+            "partition",
+            "lut",
+            "graph",
+            "tileset",
+            "tilemap",
+            "terrain",
+            "foliage",
+            "gameplay",
+        ]
+        .contains(&asset.kind.as_str())
+        {
+            return Err(Error::new("project.asset.kind", "Unsupported asset kind"));
+        }
+        let file = confined_file(root, &asset.path)?;
+        if !paths.insert(file.to_string_lossy().to_lowercase()) {
+            return Err(Error::new(
+                "project.asset.path.duplicate",
+                "Asset paths must be unique",
+            ));
+        }
+        if asset.kind == "script" && file.extension().and_then(|e| e.to_str()) != Some("rs") {
+            return Err(Error::new(
+                "project.script.language",
+                "Native scripts must be Rust .rs sources",
+            ));
+        }
+        if asset.kind == "text_script" && file.extension().and_then(|e| e.to_str()) != Some("rhai")
+        {
+            return Err(Error::new(
+                "project.script.language",
+                "Text scripts must be .rhai sources",
+            ));
+        }
+        assets.insert(asset.id.clone(), asset);
+    }
+    Ok(assets)
 }

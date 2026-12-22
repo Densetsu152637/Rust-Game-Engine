@@ -34,6 +34,7 @@ pub enum ClothSource {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClothEdge {
+    /// No edge is fixed.
     #[default]
     None,
     /// The edge at local `x = -size[0]/2`.
@@ -66,6 +67,7 @@ pub struct ClothAttachment {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Cloth {
+    /// Generated grid or inline mesh.
     pub source: ClothSource,
     /// Grid width (X) and depth (Z) in meters.
     pub size: [f32; 2],
@@ -83,22 +85,32 @@ pub struct Cloth {
     pub attachments: Vec<ClothAttachment>,
     /// Mass per area in kg/m^2.
     pub density: f32,
+    /// Compliance of the stretch constraints.
     pub stretch_compliance: f32,
+    /// Compliance of the bend constraints.
     pub bend_compliance: f32,
     /// Long-range tether slack factor (>= 1); omitted disables tethers.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tether_slack: Option<f32>,
+    /// Velocity damping.
     pub damping: f32,
     /// Collision margin above rigid surfaces in meters.
     pub thickness: f32,
+    /// Friction against colliders.
     pub friction: f32,
+    /// Aerodynamic drag coefficient.
     pub drag: f32,
+    /// Aerodynamic lift coefficient.
     pub lift: f32,
     /// Air velocity in m/s; with `drag` and `lift` it drives the cloth.
     pub wind: [f32; 3],
+    /// Air density for the aerodynamic forces.
     pub air_density: f32,
+    /// Multiplier on scene gravity.
     pub gravity_scale: f32,
+    /// Solver substeps per step.
     pub substeps: u32,
+    /// Constraint iterations per substep.
     pub iterations: u32,
     /// Reaction impulses on dynamic rigid bodies (two-way coupling); off keeps one-way collision.
     pub two_way: bool,
@@ -140,6 +152,7 @@ impl Default for Cloth {
     }
 }
 impl Cloth {
+    /// The rigid-body coupling settings.
     #[doc(hidden)]
     pub fn coupling(&self) -> Coupling {
         Coupling {
@@ -157,13 +170,12 @@ impl Cloth {
             ClothSource::Mesh => self.positions.len(),
         }
     }
-    /// Bounds of every authored value; no world access.
-    pub fn validate(&self) -> Result<()> {
-        const NAME: &str = "engine.Cloth";
+    /// Bounds of the grid or inline mesh the cloth is made from.
+    fn validate_source(&self, name: &str) -> Result<()> {
         match self.source {
             ClothSource::Grid => {
                 check(
-                    NAME,
+                    name,
                     &[
                         (
                             self.size.iter().all(|v| (0.001..=1000.).contains(v)),
@@ -183,7 +195,7 @@ impl Cloth {
                     || !(1..=MAX_CLOTH_TRIANGLES).contains(&self.triangles.len())
                 {
                     return bad(
-                        NAME,
+                        name,
                         "mesh needs 3..=16384 positions and 1..=32768 triangles",
                     );
                 }
@@ -198,13 +210,22 @@ impl Cloth {
                         .flatten()
                         .any(|&i| i as usize >= self.positions.len())
                 {
-                    return bad(NAME, "mesh positions must be finite and indices in range");
+                    return bad(name, "mesh positions must be finite and indices in range");
                 }
                 if self.fixed != ClothEdge::None {
-                    return bad(NAME, "fixed edges apply to the grid source only");
+                    return bad(name, "fixed edges apply to the grid source only");
                 }
             }
         }
+        Ok(())
+    }
+    /// Bounds of every authored value; no world access.
+    ///
+    /// # Errors
+    /// Returns `simulation.invalid` when a value is out of range.
+    pub fn validate(&self) -> Result<()> {
+        const NAME: &str = "engine.Cloth";
+        self.validate_source(NAME)?;
         let count = self.particle_count();
         if self.pinned.len() > MAX_PINNED || self.pinned.iter().any(|&p| p as usize >= count) {
             return bad(NAME, "pinned needs at most 4096 in-range particle indices");
@@ -286,6 +307,7 @@ impl Cloth {
             ..self.clone()
         }
     }
+    /// The solver parameters.
     #[doc(hidden)]
     pub fn params(&self) -> ClothParams {
         ClothParams {
@@ -301,6 +323,9 @@ impl Cloth {
     }
 
     /// World-space description at the entity pose `(scale, rotation, position)`.
+    ///
+    /// # Errors
+    /// Returns `simulation.invalid` when the description is rejected.
     #[doc(hidden)]
     pub fn describe(&self, pose: (Vec3, Quat, Vec3)) -> Result<ClothDesc> {
         let to_world = |p: Vec3| pose.2 + pose.1 * (p * pose.0);
@@ -403,6 +428,7 @@ pub(crate) fn descriptor() -> crate::ComponentDescriptor {
     )
 }
 
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub(super) fn descriptor_for<T: Serialize>(
     name: &str,
     defaults: T,

@@ -5,6 +5,7 @@ use engine_foliage::{ExclusionZone, FoliageType, WindParams, validate_types};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+/// Component name of [`FoliageComponent`].
 pub const COMPONENT_NAME: &str = "engine.Foliage";
 /// Largest extent of the placement box per axis.
 const MAX_EXTENT: f32 = 1.0e5;
@@ -73,7 +74,9 @@ pub struct FoliageComponent {
     /// `PcgSurfaceRegistry` name to grow on when `terrain` is empty; empty = flat ground at
     /// y = 0. Holes of terrains are not visible through a registry surface.
     pub surface: String,
+    /// Placement seed.
     pub seed: u64,
+    /// Where the foliage types come from.
     pub mode: FoliageMode,
     /// Id of a `foliage` asset (`asset` mode).
     pub instances: String,
@@ -82,6 +85,7 @@ pub struct FoliageComponent {
     /// Placement box size in metres; `y` sets the altitude range (`bounds.min.y` is the floor
     /// that types' `altitude` limits are relative to).
     pub size: [f32; 3],
+    /// Areas without foliage.
     pub exclusion_zones: Vec<ExclusionZone>,
     /// Storage and culling cell edge in metres (1..=4096).
     pub cell_size: f32,
@@ -89,8 +93,11 @@ pub struct FoliageComponent {
     pub max_instances: u32,
     /// Bump to regenerate with otherwise unchanged values.
     pub regenerate: u32,
+    /// Distance culling settings.
     pub culling: FoliageCulling,
+    /// Wind sway parameters.
     pub wind: WindParams,
+    /// How instances are drawn.
     pub render_mode: FoliageRenderMode,
     /// CPU fallback: most vertices of all merged cluster meshes (1000..=4000000); farther
     /// clusters are dropped first.
@@ -125,6 +132,9 @@ impl Default for FoliageComponent {
 
 impl FoliageComponent {
     /// Validates every field (assets are checked when the foliage loads).
+    ///
+    /// # Errors
+    /// Returns `foliage.component.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(Error::new("foliage.component.invalid", m.to_string()));
         validate_types(&self.types).map_err(|e| Error::new(e.code, e.message))?;
@@ -217,12 +227,15 @@ pub struct GenerationKey {
 pub struct FoliageCluster {
     /// The entity carrying `engine.Foliage`.
     pub owner: Entity,
+    /// The storage cell.
     pub cell: engine_foliage::CellKey,
+    /// Index of the foliage type.
     pub type_index: u16,
 }
 /// Marks every entity the foliage service generated.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FoliageGenerated {
+    /// The foliage entity this was generated from.
     pub owner: Entity,
 }
 
@@ -295,9 +308,14 @@ fn zone_schema() -> Value {
 }
 
 /// Component descriptors contributed by the foliage feature.
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn component_descriptors() -> Vec<ComponentDescriptor> {
     vec![descriptor()]
 }
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 fn descriptor() -> ComponentDescriptor {
     ComponentDescriptor {
         name: COMPONENT_NAME.into(),
@@ -343,6 +361,9 @@ fn descriptor() -> ComponentDescriptor {
 }
 
 /// Scene validation: components must be well formed and reference existing assets.
+///
+/// # Errors
+/// Returns `foliage.component.invalid` for an invalid component, and the asset errors.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     for entity in &scene.entities {
         let Some(value) = entity.components.custom.get(COMPONENT_NAME) else {

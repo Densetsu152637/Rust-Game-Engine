@@ -23,14 +23,21 @@ pub const MAX_RULE_TRANSITIONS: usize = 8;
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Easing {
+    /// No easing.
     #[default]
     Linear,
     /// Quadratic.
+    ///
     EaseIn,
+    /// Quadratic, decelerating.
     EaseOut,
+    /// Quadratic, accelerating then decelerating.
     EaseInOut,
+    /// Cubic, accelerating.
     CubicIn,
+    /// Cubic, decelerating.
     CubicOut,
+    /// Cubic, accelerating then decelerating.
     CubicInOut,
     /// CSS `cubic-bezier(x1, y1, x2, y2)`; `x1` and `x2` lie in 0..=1.
     Bezier([f32; 4]),
@@ -114,8 +121,11 @@ impl Easing {
 /// A value of an animatable style property.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum UiValue {
+    /// A scalar such as opacity, scale or a pixel size.
     Number(f32),
+    /// A two-component value such as an offset.
     Pair([f32; 2]),
+    /// An RGBA color.
     Color([f32; 4]),
 }
 
@@ -143,10 +153,15 @@ impl UiValue {
 pub enum UiAnimProperty {
     /// Every property below (transitions only).
     All,
+    /// Background color.
     Background,
+    /// Foreground color.
     Foreground,
+    /// Accent color.
     Accent,
+    /// Paint opacity.
     Opacity,
+    /// Paint scale.
     Scale,
     /// The post-layout translation `offset`.
     Offset,
@@ -223,6 +238,7 @@ fn is_all(property: &UiAnimProperty) -> bool {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct UiTransition {
+    /// Which property the transition animates.
     #[serde(skip_serializing_if = "is_all")]
     pub property: UiAnimProperty,
     /// Seconds from the end of the delay to the target value.
@@ -230,6 +246,7 @@ pub struct UiTransition {
     /// Seconds the starting value is held before the transition runs.
     #[serde(skip_serializing_if = "is_zero_f32")]
     pub delay: f32,
+    /// Timing function.
     #[serde(skip_serializing_if = "is_linear")]
     pub easing: Easing,
 }
@@ -246,6 +263,7 @@ impl Default for UiTransition {
 }
 
 impl UiTransition {
+    /// A transition with no delay.
     pub fn new(property: UiAnimProperty, duration: f32, easing: Easing) -> Self {
         Self {
             property,
@@ -295,17 +313,24 @@ impl UiTransition {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct UiKeyframe {
+    /// Position of the keyframe in the timeline, 0..=1.
     pub at: f32,
+    /// Background color.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background: Option<[f32; 4]>,
+    /// Foreground color.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub foreground: Option<[f32; 4]>,
+    /// Accent color.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accent: Option<[f32; 4]>,
+    /// Paint opacity.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub opacity: Option<f32>,
+    /// Paint scale.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scale: Option<f32>,
+    /// Post-layout translation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub offset: Option<[f32; 2]>,
 }
@@ -339,6 +364,7 @@ const KEYFRAME_PROPERTIES: [UiAnimProperty; 6] = [
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiKeyframes {
+    /// Keyframes in increasing `at` order.
     pub frames: Vec<UiKeyframe>,
 }
 
@@ -426,7 +452,9 @@ impl UiKeyframes {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(untagged)]
 pub enum UiIterations {
+    /// Run this many times.
     Count(u32),
+    /// Repeat forever.
     Infinite(InfiniteTag),
 }
 
@@ -434,10 +462,12 @@ pub enum UiIterations {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum InfiniteTag {
+    /// Repeat forever.
     Infinite,
 }
 
 impl UiIterations {
+    /// Repeat forever.
     pub const INFINITE: Self = Self::Infinite(InfiniteTag::Infinite);
     fn count(self) -> Option<u32> {
         match self {
@@ -453,14 +483,18 @@ impl Default for UiIterations {
     }
 }
 
+/// Playback direction of an animation.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum UiAnimationDirection {
+    /// Every iteration runs forwards.
     #[default]
     Normal,
+    /// Every iteration runs backwards.
     Reverse,
     /// Odd iterations run backwards.
     Alternate,
+    /// Alternate, starting backwards.
     AlternateReverse,
 }
 
@@ -490,10 +524,13 @@ pub struct UiAnimation {
     pub name: String,
     /// Seconds per iteration.
     pub duration: f32,
+    /// Seconds before the first iteration.
     #[serde(skip_serializing_if = "is_zero_f32")]
     pub delay: f32,
+    /// Number of iterations.
     #[serde(skip_serializing_if = "is_default")]
     pub iterations: UiIterations,
+    /// Playback direction.
     #[serde(skip_serializing_if = "is_default")]
     pub direction: UiAnimationDirection,
     /// Applied to the iteration's progress before the keyframe lookup.
@@ -508,6 +545,7 @@ pub struct UiAnimation {
 }
 
 impl UiAnimation {
+    /// An animation that repeats forever with otherwise default settings.
     pub fn looping(name: impl Into<String>, duration: f32) -> Self {
         Self {
             name: name.into(),
@@ -724,5 +762,6 @@ impl NodeMotion {
 #[derive(Clone, Debug, Default)]
 #[doc(hidden)]
 pub struct RootMotion {
+    /// Motion state by node ID.
     pub nodes: BTreeMap<String, NodeMotion>,
 }

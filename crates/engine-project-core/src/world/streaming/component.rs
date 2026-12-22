@@ -7,8 +7,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeSet;
 
+/// Component name of [`WorldPartition`].
 pub const PARTITION_NAME: &str = "engine.WorldPartition";
+/// Component name of [`StreamingSource`].
 pub const SOURCE_NAME: &str = "engine.StreamingSource";
+/// Component name of [`DataLayer`].
 pub const LAYER_NAME: &str = "engine.DataLayer";
 /// Asset kind of a partition manifest.
 pub const MANIFEST_KIND: &str = "partition";
@@ -26,7 +29,9 @@ fn yes() -> bool {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DataLayerSetting {
+    /// Layer name.
     pub name: String,
+    /// Whether the layer streams.
     #[serde(default = "yes")]
     pub enabled: bool,
 }
@@ -63,6 +68,7 @@ pub struct WorldPartition {
     pub hlod_radius: f64,
     /// Most HLOD proxies shown at once; the nearest to a source win.
     pub hlod_max_proxies: u32,
+    /// Data layer settings.
     pub layers: Vec<DataLayerSetting>,
 }
 
@@ -88,6 +94,9 @@ impl Default for WorldPartition {
 
 impl WorldPartition {
     /// Checks what the JSON schema cannot: radii ordering, finiteness and unique layer names.
+    ///
+    /// # Errors
+    /// Returns `streaming.partition.invalid` when a value is out of range.
     pub fn check(&self) -> Result<()> {
         let bad = |m: &str| Error::new("streaming.partition.invalid", m.to_owned());
         let radius = |v: f64| v.is_finite() && v > 0.0 && v <= MAX_RADIUS;
@@ -154,6 +163,7 @@ impl WorldPartition {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct StreamingSource {
+    /// Whether the source streams cells in.
     pub enabled: bool,
     /// Higher priority sources are served first and win eviction ties.
     pub priority: i32,
@@ -172,6 +182,10 @@ impl Default for StreamingSource {
 }
 
 impl StreamingSource {
+    /// Checks that the settings are valid.
+    ///
+    /// # Errors
+    /// Returns an error when a setting is out of range.
     pub fn check(&self) -> Result<()> {
         if self.radius_scale.is_finite() && (0.01..=100.0).contains(&self.radius_scale) {
             Ok(())
@@ -189,10 +203,15 @@ impl StreamingSource {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DataLayer {
+    /// Data layer name.
     pub layer: String,
 }
 
 /// Component descriptors contributed by level streaming.
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn component_descriptors() -> Vec<ComponentDescriptor> {
     let number = |min: f64, max: f64, description: &str| json!({"type": "number", "minimum": min, "maximum": max, "description": description});
     let integer = |min: u64, max: u64, description: &str| json!({"type": "integer", "minimum": min, "maximum": max, "description": description});
@@ -270,6 +289,10 @@ pub fn component_descriptors() -> Vec<ComponentDescriptor> {
 }
 
 /// Loads and validates the `partition` asset `id`.
+///
+/// # Errors
+/// Returns the asset lookup and read errors, and `streaming.manifest.invalid` when the manifest
+/// does not parse.
 pub fn load_manifest(project: &Project, id: &str) -> Result<PartitionManifest> {
     let asset = project.require_asset(id, MANIFEST_KIND)?;
     let file = crate::confined_file(&project.root, &asset.path)?;
@@ -279,6 +302,10 @@ pub fn load_manifest(project: &Project, id: &str) -> Result<PartitionManifest> {
 }
 
 /// Scene validation: components are well formed and the manifest asset exists.
+///
+/// # Errors
+/// Returns `streaming.partition.invalid` or `streaming.source.invalid` for an invalid component,
+/// and the asset errors.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     for entity in &scene.entities {
         let custom = &entity.components.custom;

@@ -108,6 +108,7 @@ fn environment_schema() -> Value {
     )
 }
 
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 fn descriptor(
     name: &str,
     defaults: impl serde::Serialize,
@@ -127,9 +128,13 @@ fn descriptor(
 }
 
 /// Descriptors chained into [`crate::ComponentCatalog::new`].
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn descriptors() -> Vec<ComponentDescriptor> {
     let transform = ["Transform"];
-    vec![
+    let mut all = vec![
         descriptor(
             ENVIRONMENT,
             AcousticEnvironment::default(),
@@ -205,6 +210,15 @@ pub fn descriptors() -> Vec<ComponentDescriptor> {
             &transform,
             &[],
         ),
+    ];
+    all.extend(audio_descriptors());
+    all
+}
+
+/// The emitter and listener descriptors.
+fn audio_descriptors() -> [ComponentDescriptor; 2] {
+    let transform = ["Transform"];
+    [
         descriptor(
             EMITTER,
             AudioEmitter::default(),

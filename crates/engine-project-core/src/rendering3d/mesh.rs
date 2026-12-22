@@ -8,10 +8,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct MeshLods {
+    /// Format version; must be 1.
     pub version: u32,
+    /// Coarser mesh asset IDs, at most seven.
     pub meshes: Vec<String>,
     /// One screen-height threshold per level, including level zero.
     pub thresholds: Vec<f32>,
+    /// Hysteresis between LOD switches.
     pub hysteresis: f32,
 }
 
@@ -27,6 +30,7 @@ impl Default for MeshLods {
 }
 
 impl MeshLods {
+    /// The screen-size selection policy.
     pub fn policy(&self) -> engine_mesh_lod::ScreenSizeLods {
         engine_mesh_lod::ScreenSizeLods {
             thresholds: self.thresholds.clone(),
@@ -35,6 +39,10 @@ impl MeshLods {
         }
     }
 
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `mesh_lods.invalid` when the version, mesh list or thresholds are invalid.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1
             || self.meshes.len() > 7
@@ -56,7 +64,9 @@ impl MeshLods {
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, deny_unknown_fields)]
 pub struct HiZOccluder {
+    /// Format version; must be 1.
     pub version: u32,
+    /// Whether the mesh is used as a trusted-depth occluder.
     pub enabled: bool,
 }
 
@@ -70,6 +80,10 @@ impl Default for HiZOccluder {
 }
 
 impl HiZOccluder {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns an error when the version is unsupported.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 {
             return Err(Error::new(
@@ -102,6 +116,7 @@ pub enum LightmapMode {
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct MeshLightmap {
+    /// Format version; must be 1.
     pub version: u32,
     /// Index into the indirect asset's `lightmaps`.
     pub lightmap: usize,
@@ -109,6 +124,7 @@ pub struct MeshLightmap {
     pub scale: [f32; 2],
     /// Atlas region origin as a fraction of the lightmap; the region must fit.
     pub offset: [f32; 2],
+    /// How the lightmap combines with the lighting.
     pub mode: LightmapMode,
 }
 
@@ -128,6 +144,10 @@ impl MeshLightmap {
     /// Most lightmaps one indirect asset (and the native set) holds.
     pub const MAX_LIGHTMAPS: usize = crate::indirect::MAX_LIGHTMAPS;
 
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `mesh_lightmap.invalid` when the version, lightmap index or atlas region is invalid.
     pub fn validate(&self) -> Result<()> {
         let bad = |message: &str| Err(Error::new("mesh_lightmap.invalid", message));
         if self.version != 1 {
@@ -157,21 +177,35 @@ impl MeshLightmap {
     }
 }
 
+/// Material of a mesh draw.
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct MeshMaterial {
+    /// Format version; must be 1.
     pub version: u32,
+    /// Custom shader asset; `None` uses the built-in lit shader.
     pub shader: Option<String>,
+    /// Base color texture asset.
     pub texture: Option<String>,
+    /// Metallic-roughness texture asset.
     pub metallic_roughness_texture: Option<String>,
+    /// Normal map asset.
     pub normal_texture: Option<String>,
+    /// Normal map strength (0 to 10).
     pub normal_scale: f32,
+    /// RGBA multiplier in 0..=1.
     pub tint: [f32; 4],
+    /// Skip lighting.
     pub unlit: bool,
+    /// Draw blended.
     pub transparent: bool,
+    /// Metallic factor (0 to 1).
     pub metallic: f32,
+    /// Roughness factor (0 to 1).
     pub roughness: f32,
+    /// Whether the draw casts shadows.
     pub cast_shadows: bool,
+    /// Whether the draw receives shadows.
     pub receive_shadows: bool,
 }
 impl Default for MeshMaterial {
@@ -194,6 +228,11 @@ impl Default for MeshMaterial {
     }
 }
 impl MeshMaterial {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `material.invalid` when the version, a factor, the tint or an asset reference is
+    /// invalid.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1
             || !self.metallic.is_finite()
