@@ -678,6 +678,17 @@ fn the_surface_normal_is_the_normal_mapped_shading_normal() -> Result<()> {
 /// The surface normals of the 16 x 16 m floor with the given UVs, under a normal map
 /// tilted by (0.48, 0.36, 0.8) in tangent space.
 fn tilted_floor_normals(h: &mut Harness, uv: impl Fn(f32, f32) -> [f32; 2]) -> Result<HdrImage> {
+    let view = h.view(ViewId::MAIN, SIZE);
+    tilted_floor_normals_in(h, view, 8.0, uv)
+}
+
+/// [`tilted_floor_normals`] for a floor reaching `half` metres from the origin, seen in `view`.
+fn tilted_floor_normals_in(
+    h: &mut Harness,
+    mut view: ViewData,
+    half: f32,
+    uv: impl Fn(f32, f32) -> [f32; 2],
+) -> Result<HdrImage> {
     let map = GpuTexture::rgba8(
         &h.gpu.device,
         &h.gpu.queue,
@@ -689,12 +700,11 @@ fn tilted_floor_normals(h: &mut Harness, uv: impl Fn(f32, f32) -> [f32; 2]) -> R
     floor.mesh = GpuMesh::from_engine_vertices(
         &h.gpu.device,
         "tilted floor",
-        &[(-8.0, -8.0), (8.0, -8.0), (8.0, 8.0), (-8.0, 8.0)]
+        &[(-half, -half), (half, -half), (half, half), (-half, half)]
             .map(|(x, z)| vertex([x, 0.0, z], uv(x, z), [0.0, 1.0, 0.0])),
         &[0, 2, 1, 0, 3, 2],
     )?;
     floor.normal_map = Some(map);
-    let mut view = h.view(ViewId::MAIN, SIZE);
     view.ssr = Some(SsrSettings::default());
     h.render(&view, &[floor], None)?;
     let [normal, _, _] = h.pipeline.read_surface_material(ViewId::MAIN)?;
@@ -782,19 +792,49 @@ fn degenerate_uvs_give_the_unmapped_normal() -> Result<()> {
     for (name, uv) in cases {
         let normals = tilted_floor_normals(&mut h, uv)?;
         close(at(&normals, p), [0.0, 1.0, 0.0], 0.01, name);
-        let mut floor_pixels = 0;
-        for y in 0..SIZE[1] {
-            for x in 0..SIZE[0] {
-                let n = normals.pixel(x, y);
-                assert!(n.iter().all(|v| v.is_finite()), "{name} at {x},{y}: {n:?}");
-                // The background has no normal.
-                if n[..3] != [0.0; 3] {
-                    close(n, [0.0, 1.0, 0.0], 0.01, &format!("{name} at {x},{y}"));
-                    floor_pixels += 1;
-                }
+        assert_floor_is_unmapped(&normals, name);
+    }
+    Ok(())
+}
+
+/// Every floor pixel of `normals` has the vertex normal (0, 1, 0).
+fn assert_floor_is_unmapped(normals: &HdrImage, name: &str) {
+    let mut floor_pixels = 0;
+    for y in 0..SIZE[1] {
+        for x in 0..SIZE[0] {
+            let n = normals.pixel(x, y);
+            assert!(n.iter().all(|v| v.is_finite()), "{name} at {x},{y}: {n:?}");
+            // The background has no normal.
+            if n[..3] != [0.0; 3] {
+                close(n, [0.0, 1.0, 0.0], 0.01, &format!("{name} at {x},{y}"));
+                floor_pixels += 1;
             }
         }
-        assert!(floor_pixels > 1000, "{name}: {floor_pixels} floor pixels");
+    }
+    assert!(floor_pixels > 1000, "{name}: {floor_pixels} floor pixels");
+}
+
+/// The UVs of a visible pixel are near zero while those of the vertices are not, so the rounding
+/// error is far larger than the UV of the pixel suggests.
+#[test]
+#[ignore = "requires a real GPU; UVs that collapse to a line through zero on a 2 km floor"]
+fn degenerate_uvs_through_zero_on_a_large_floor_give_the_unmapped_normal() -> Result<()> {
+    let mut h = Harness::new()?;
+    let line = |x: f32, z: f32| {
+        let u = (x + 0.6 * z) / 16.0;
+        [u, u / 3.0]
+    };
+    let oblique = h.view(ViewId::MAIN, SIZE);
+    let down = ViewData::new(
+        ViewId::MAIN,
+        glam::camera::rh::view::look_at_mat4(Vec3::Y * 1.7, Vec3::ZERO, Vec3::Z).inverse(),
+        oblique.clip_from_view,
+        SIZE,
+        SIZE,
+    )?;
+    for (name, view) in [("from above", down), ("at an angle", oblique)] {
+        let normals = tilted_floor_normals_in(&mut h, view, 1024.0, line)?;
+        assert_floor_is_unmapped(&normals, name);
     }
     Ok(())
 }

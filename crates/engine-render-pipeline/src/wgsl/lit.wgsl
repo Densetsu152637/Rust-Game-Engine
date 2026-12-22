@@ -6,6 +6,8 @@ struct Output {
     @location(0) world: vec3<f32>,
     @location(1) uv: vec2<f32>,
     @location(2) color: vec4<f32>,
+    // Magnitude of the vertex UVs. Locations 4 and 5 belong to the lightmapped variant.
+    @location(6) uv_extent: f32,
     @location(3) normal: vec3<f32>,
 }
 
@@ -15,6 +17,7 @@ struct Output {
     out.position = engine_clip_from_world() * world;
     out.world = world.xyz;
     out.uv = vertex.uv;
+    out.uv_extent = max(abs(vertex.uv.x), abs(vertex.uv.y));
     out.color = vertex.color;
     out.normal = (engine_normal_from_local(instance) * vec4<f32>(vertex.normal, 0.0)).xyz;
     return out;
@@ -40,9 +43,10 @@ struct Output {
     let determinant = tx.x * ty.y - tx.y * ty.x;
     let sampled_normal = textureSample(normal_map, image_sampler, input.uv).xyz * 2.0 - vec3<f32>(1.0);
     // Interpolated UVs carry a few f32 rounding steps of error, which the division by uv_scale
-    // magnifies close up. The error follows the vertex UVs, so a UV near zero in a large triangle
-    // counts as at least 1024 pixels away from zero.
-    let uv_noise = 4.8e-7 * max(max(abs(input.uv.x), abs(input.uv.y)) / uv_scale, 1024.0);
+    // magnifies close up. The error follows the vertex UVs, not the UV of the pixel, which can be
+    // zero in the middle of a large triangle. The minimum covers the error of the interpolation
+    // weights where the vertex UVs are small too.
+    let uv_noise = 4.8e-7 * max(input.uv_extent / uv_scale, 1024.0);
     // The determinant over the lengths is the sine of the angle between the derivatives: zero, up
     // to that error, where the UVs collapse to a line or point.
     if maps.x > 0.5 && abs(determinant) > 0.0001 * length(tx) * length(ty) + uv_noise {

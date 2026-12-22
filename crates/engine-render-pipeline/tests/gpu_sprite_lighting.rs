@@ -524,19 +524,22 @@ fn degenerate_uvs_give_the_unmapped_sprite_normal() -> Result<()> {
         [0.5; 3],
     );
     // Values that are not exact in binary, so the UV derivatives carry rounding error. The sprite
-    // spans 32 pixels times the zoom. In the last case it is 8,192 pixels wide with UV zero in the
-    // visible centre: the rounding error follows the vertex UVs, not the small UV of the pixel.
-    let cases: [(&str, f32, fn(f32, f32) -> [f32; 2]); 4] = [
+    // spans 32 pixels times the zoom. In the last two it is 8,192 and 131,072 pixels wide with UV
+    // zero in the visible centre: the rounding error follows the vertex UVs, not the small UV of
+    // the pixel, and a floor that ignores them fails at the larger size.
+    let through_zero = |x: f32, y: f32| {
+        let u = (x - 0.5) + 0.6 * (y - 0.5);
+        [u, u / 3.0]
+    };
+    let cases: [(&str, f32, fn(f32, f32) -> [f32; 2]); 5] = [
         ("point", 1.0, |_, _| [0.3, 0.7]),
         ("constant u", 1.0, |_, y| [0.3, y / 256.0 + 0.7]),
         ("sloped line", 1.0, |x, y| {
             let u = (x + 0.6 * y) / 256.0 + 0.3;
             [u, 0.7 * u + 0.1]
         }),
-        ("sloped line through zero", 256.0, |x, y| {
-            let u = (x - 0.5) + 0.6 * (y - 0.5);
-            [u, u / 3.0]
-        }),
+        ("sloped line through zero", 256.0, through_zero),
+        ("sloped line through zero, larger", 4096.0, through_zero),
     ];
     for (name, zoom, map) in cases {
         eprintln!("case: {name}");
