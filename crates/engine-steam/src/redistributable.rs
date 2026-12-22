@@ -20,7 +20,9 @@ pub const SDK_LOCATION_ENV: &str = "STEAM_SDK_LOCATION";
 /// name the loader asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LibraryFile {
+    /// Subdirectory of `redistributable_bin`.
     pub directory: &'static str,
+    /// Library file name.
     pub file: &'static str,
 }
 

@@ -2127,6 +2127,7 @@ dependencies = [
  "engine-network",
  "engine-online",
  "engine-project",
+ "engine-steam",
  "serde_json",
  "steamworks",
  "tempfile",
