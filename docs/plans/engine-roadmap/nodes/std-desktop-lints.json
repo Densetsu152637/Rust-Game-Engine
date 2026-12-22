@@ -1,22 +1,22 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-desktop-lints",
       "text": "procedure steps 1-6 for `engine-desktop` (step 1 for library modules)"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-desktop-lints",
       "text": "`cargo test -p engine-desktop --locked`"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-desktop-lints",
       "text": "`bash scripts/ci/check-typed-result.sh` with the crate marked"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-desktop-lints",
       "text": "`bash scripts/ci/check-desktop-examples.sh` passes"
     }
@@ -32,15 +32,17 @@
   "id": "std-desktop-lints",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-desktop/` (docs, panics, crate-root deny marker)\n**Objective:** procedure steps 2, 3 and 6 for `engine-desktop` after the splits. Final\n  desktop node.\n**Checklist:** \n  - [ ] docs, panics, crate-root deny marker.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** `clippy::too_many_lines` needs all four split nodes merged\n  (`std-desktop-renderer-split-moves`, which follows `std-desktop-renderer-split`,\n  `std-desktop-rt-runner-split` and `std-desktop-runner-split`).\n**Outcome:** pending.\n**Handoff notes:** `render-pipelining-baseline` and the DLSS chain depend on this node.",
+  "notes": "Owned paths: `crates/engine-desktop/` (docs, panics, crate-root deny marker)\n**Objective:** procedure steps 2, 3 and 6 for `engine-desktop` after the splits. Final\n  desktop node.\n**Checklist:** \n  - [ ] docs, panics, crate-root deny marker.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** `clippy::too_many_lines` needs all four split nodes merged\n  (`std-desktop-renderer-split-moves`, which follows `std-desktop-renderer-split`,\n  `std-desktop-rt-runner-split` and `std-desktop-runner-split`).\n**Outcome:** pending.\n**Handoff notes:** `render-pipelining-baseline` and the DLSS chain depend on this node.\n**Outcome:** squashed into `train/v0.3.0` as #95 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).",
   "paths": [
     "crates/engine-desktop/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#95"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "desktop docs, panics and marker"
 }

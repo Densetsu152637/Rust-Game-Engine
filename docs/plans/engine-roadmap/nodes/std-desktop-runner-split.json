@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-desktop-runner-split",
       "text": "`find crates/engine-desktop/src -path '*/renderer' -prune -o -name '*.rs' -print | xargs wc -l | awk '$1 > 800 && $2 != \"total\"'` prints nothing"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-desktop-runner-split",
       "text": "`cargo test -p engine-desktop --locked`"
     }
@@ -20,18 +20,20 @@
   "id": "std-desktop-runner-split",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-desktop/src/runner.rs`, `src/accessibility.rs`, any other file or function over the limits in `crates/engine-desktop/src/` outside `renderer/`, and their new submodules\n**Objective:** procedure step 5 for `crates/engine-desktop/src/runner.rs` (953 lines),\n  `src/accessibility.rs` (864) and any other file or function over the limits in\n  `crates/engine-desktop/src/` outside `renderer/`. About 520 moved lines plus function\n  splits, about 1,200 counted.\n**Checklist:** \n  - [ ] split `runner.rs` and `accessibility.rs` under 800 lines;\n  - [ ] functions under 100 lines outside `renderer/`.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** consumes the error enums from `std-desktop-errors` (which edits the\n  boundary conversions in `runner.rs` first).\n**Outcome:** pending.\n**Handoff notes:** `render-pipelining-baseline` and `render-pipelining-thread` rewrite\n  `runner.rs` afterwards; keep the split behaviour-neutral.",
+  "notes": "Owned paths: `crates/engine-desktop/src/runner.rs`, `src/accessibility.rs`, any other file or function over the limits in `crates/engine-desktop/src/` outside `renderer/`, and their new submodules\n**Objective:** procedure step 5 for `crates/engine-desktop/src/runner.rs` (953 lines),\n  `src/accessibility.rs` (864) and any other file or function over the limits in\n  `crates/engine-desktop/src/` outside `renderer/`. About 520 moved lines plus function\n  splits, about 1,200 counted.\n**Checklist:** \n  - [ ] split `runner.rs` and `accessibility.rs` under 800 lines;\n  - [ ] functions under 100 lines outside `renderer/`.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** consumes the error enums from `std-desktop-errors` (which edits the\n  boundary conversions in `runner.rs` first).\n**Outcome:** pending.\n**Handoff notes:** `render-pipelining-baseline` and `render-pipelining-thread` rewrite\n  `runner.rs` afterwards; keep the split behaviour-neutral.\n**Outcome:** squashed into `train/v0.3.0` as #83 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).",
   "paths": [
     "crates/engine-desktop/src/accessibility.rs",
     "crates/engine-desktop/src/accessibility/",
     "crates/engine-desktop/src/runner.rs",
     "crates/engine-desktop/src/runner/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#83"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "desktop runner and accessibility split"
 }
