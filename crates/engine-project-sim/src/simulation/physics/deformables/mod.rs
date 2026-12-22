@@ -111,6 +111,7 @@ fn solver_world(settings: XpbdSettings, name: &str) -> Result<XpbdWorld> {
 }
 
 impl Deformables {
+    #[allow(clippy::expect_used)] // Invariant: each private solver holds `OBJECT`.
     fn sync_cloth(
         &mut self,
         entity: Entity,
@@ -200,6 +201,7 @@ impl Deformables {
         Ok(())
     }
 
+    #[allow(clippy::expect_used)] // Invariant: each private solver holds `OBJECT`.
     fn sync_soft(
         &mut self,
         entity: Entity,
@@ -408,6 +410,7 @@ impl Feature for Deformables {
         self.fluids.retain(|id, _| fluids.contains(id));
         Ok(())
     }
+    #[allow(clippy::expect_used)] // Invariant: each private solver holds `OBJECT`.
     fn after_substep(&mut self, mut cx: Context<'_>, world: &mut World, dt: f32) -> Result<()> {
         if self.is_empty() {
             return Ok(());
@@ -505,6 +508,7 @@ impl Feature for Deformables {
         super::pressure::note_proxies_omitted(world, omitted);
         Ok(())
     }
+    #[allow(clippy::expect_used)] // Invariant: each private solver holds `OBJECT`.
     fn after_step(&mut self, _cx: Context<'_>, world: &mut World) -> Result<()> {
         if self.is_empty() && !world.contains_resource::<PhysicsRenderData>() {
             return Ok(());

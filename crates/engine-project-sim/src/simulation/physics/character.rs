@@ -65,6 +65,7 @@ fn shape_allowed(shape: super::Shape, three: bool) -> bool {
         TriMesh | HeightField | Compound => false,
     }
 }
+#[allow(clippy::expect_used)] // Invariant: without `two`, `three` is `Some`.
 fn check_scene(world: &World) -> Result<()> {
     for entity in crate::walk::with_any!(world, CharacterController2D, CharacterController3D) {
         let two = entity.get::<CharacterController2D>();
@@ -182,6 +183,7 @@ macro_rules! dimension {
                 physics
                     .set_character_velocity(id, config.desired_velocity)
                     .map_err(mapped)?;
+                #[allow(clippy::expect_used)] // Invariant: the `match` kept or inserted it.
                 let link = links.get_mut(&e).expect("link was inserted above");
                 if config.jump != link.jump {
                     link.jump = config.jump;
