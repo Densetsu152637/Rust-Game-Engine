@@ -1,7 +1,7 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-editor",
       "text": "`cargo test -p engine-editor -p engine-tooling --locked` exits 0: start, progress, cancel and refusal with a fake host; no blocking call on the UI thread"
     }

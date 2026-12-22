@@ -16,7 +16,7 @@
   "id": "lightmap-compact-storage",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** Optional descriptor `format: \"rgb9e5\"`, default `rgb32f`; CPU and GPU keep and count 4 bytes per texel; baker writes it; payload name pattern extended\n**Paths:** `crates/engine-project-core/src/indirect.rs`, `crates/engine-render-pipeline/src/indirect/{data,gpu,mod}.rs`, `crates/engine-desktop/src/renderer/scene3d/indirect.rs`, `crates/engine-tooling/src/lightmap/publish/files.rs`, `crates/engine-tooling/src/lightmap/collect/limits.rs`, tests, docs\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.",
+  "notes": "**Objective:** Optional descriptor `format: \"rgb9e5\"`, default `rgb32f`; CPU and GPU keep and count 4 bytes per texel; baker writes it; payload name pattern extended\n**Paths:** `crates/engine-project-core/src/indirect.rs`, `crates/engine-render-pipeline/src/indirect/{data,gpu,mod}.rs`, `crates/engine-desktop/src/renderer/scene3d/indirect.rs`, `crates/engine-tooling/src/lightmap/publish/files.rs`, `crates/engine-tooling/src/lightmap/collect/limits.rs`, tests, docs\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.\n**Outcome:** squashed into `train/v0.10.0` as #188 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
   "paths": [
     "crates/engine-desktop/src/renderer/scene3d/indirect.rs",
     "crates/engine-project-core/src/indirect.rs",
@@ -24,11 +24,13 @@
     "crates/engine-tooling/src/lightmap/collect/limits.rs",
     "crates/engine-tooling/src/lightmap/publish/files.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#188"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "done",
   "title": "RGB9E5 payloads"
 }

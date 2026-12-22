@@ -41,7 +41,7 @@ digraph plan {
   "lightmap-bvh-extract" [label="lightmap-bvh-extract\ndone"];
   "lightmap-cli-mcp" [label="lightmap-cli-mcp\ndone"];
   "lightmap-collect" [label="lightmap-collect\ndone"];
-  "lightmap-compact-storage" [label="lightmap-compact-storage\npending"];
+  "lightmap-compact-storage" [label="lightmap-compact-storage\ndone"];
   "lightmap-core" [label="lightmap-core\ndone"];
   "lightmap-denoise" [label="lightmap-denoise\ndone"];
   "lightmap-editor" [label="lightmap-editor\ndone"];
@@ -49,7 +49,7 @@ digraph plan {
   "lightmap-publish" [label="lightmap-publish\ndone"];
   "lightmap-seams" [label="lightmap-seams\npending"];
   "lightmap-trace" [label="lightmap-trace\ndone"];
-  "lightmap-unwrap" [label="lightmap-unwrap\nblocked"];
+  "lightmap-unwrap" [label="lightmap-unwrap\ndone"];
   "macos-signing" [label="macos-signing\nowner-deferred"];
   "packaging-release" [label="packaging-release\ndone"];
   "parity-wave" [label="parity-wave\ndone"];
@@ -64,7 +64,8 @@ digraph plan {
   "plan-roadmap-sync-6" [label="plan-roadmap-sync-6\ndone"];
   "plan-roadmap-sync-7" [label="plan-roadmap-sync-7\ndone"];
   "plan-roadmap-sync-8" [label="plan-roadmap-sync-8\ndone"];
-  "plan-roadmap-sync-9" [label="plan-roadmap-sync-9\nin progress"];
+  "plan-roadmap-sync-9" [label="plan-roadmap-sync-9\ndone"];
+  "plan-roadmap-sync-10" [label="plan-roadmap-sync-10\nin progress"];
   "platform-closeout" [label="platform-closeout\ndone"];
   "platform-runtime" [label="platform-runtime\ndone"];
   "platform-services" [label="platform-services\ndone"];
@@ -187,6 +188,7 @@ digraph plan {
   "train-v0.6.0-fixes" [label="train-v0.6.0-fixes\ndone"];
   "train-v0.7.0-fixes" [label="train-v0.7.0-fixes\ndone"];
   "train-v0.8.0-fixes" [label="train-v0.8.0-fixes\ndone"];
+  "train-v0.9.0-fixes" [label="train-v0.9.0-fixes\ndone"];
   "video-sprite-streams" [label="video-sprite-streams\ndone"];
   "world-suite" [label="world-suite\ndone"];
   "advanced-engine" -> "acoustics-cathedral";
