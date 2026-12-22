@@ -205,9 +205,8 @@ fn the_mark_does_not_change_the_frame_and_is_not_saved_when_absent() {
         ]))
     };
     let (_plain_dir, plain) = load(&json!({"MeshRenderer":{"mesh":"quad"}}));
-    let (_marked_dir, marked) = load(&marked_mesh(
-        &json!({"density":4.0,"receive":false,"side":"back"}),
-    ));
+    let mark = json!({"density":4.0,"receive":false,"side":"back"});
+    let (_marked_dir, marked) = load(&marked_mesh(&mark));
     let plain_frame = plain.extract_scene_frame().unwrap();
     let marked_frame = marked.extract_scene_frame().unwrap();
     assert_eq!(plain_frame.meshes.len(), 1);
