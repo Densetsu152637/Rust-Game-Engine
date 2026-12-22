@@ -112,8 +112,7 @@ fn display(controller: &EditorController) -> Display {
         let mut detail = failure.message.clone();
         if failure.is_busy() {
             detail.push_str(
-                " When it has ended, choose \"Read project again\" before you change the scene \
-                 here: saving the old scene would undo that bake.",
+                " When it has ended, choose \"Read project again\" to go on with its result.",
             );
         }
         return Display::new(headline, detail, true);
@@ -375,13 +374,17 @@ impl PortableEditor {
             }
             let outdated = self.controller.is_document_outdated();
             let failure = self.controller.lightmap_failure();
-            let elsewhere = failure.is_some_and(crate::LightmapFailure::is_from_another_program);
+            let elsewhere = failure.is_some_and(|found| found.is_busy() || found.is_changed());
             if activity == Activity::Idle
                 && (outdated || elsewhere)
                 && ui.button("Read project again").clicked()
             {
-                let result = self.controller.read_project_again();
-                self.report(result);
+                if self.controller.is_dirty() {
+                    self.disk_question = Some(disk::Question::ReadAgain);
+                } else {
+                    let result = self.controller.read_project_again();
+                    self.report(result);
+                }
             }
         });
     }
@@ -464,4 +467,4 @@ impl PortableEditor {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

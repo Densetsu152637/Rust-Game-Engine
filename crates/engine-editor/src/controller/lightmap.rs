@@ -2,8 +2,8 @@
 //! thread; this side decides what is allowed, keeps the result and reads the project again.
 //!
 //! A bake rewrites the scene file. So from its start until the project has been read again, the
-//! document cannot be edited, saved or played: otherwise the next save would put the old
-//! lightmap bindings back.
+//! document cannot be edited, saved or played: the edits would be made on a scene that is replaced.
+//! Changes by other programs are caught by the save itself; the comparison here only shows them early.
 use super::EditorController;
 use crate::EditorError;
 use engine_core::Result;
@@ -114,7 +114,7 @@ impl LightmapFailure {
     /// The code for a project whose lightmaps another program is baking or clearing.
     pub const BUSY: &'static str = "lightmap.busy";
 
-    /// The code for a project that another program changed after it was opened, while unsaved edits
+    /// The code for a project that another program changed after it was read here, while unsaved edits
     /// or a running game keep the editor from reading it again.
     pub const CHANGED: &'static str = "lightmap.changed";
 
@@ -124,16 +124,10 @@ impl LightmapFailure {
         self.code == Self::BUSY
     }
 
-    /// Whether another program changed the project after it was opened.
+    /// Whether another program changed the project after it was read here.
     #[must_use]
     pub fn is_changed(&self) -> bool {
         self.code == Self::CHANGED
-    }
-
-    /// Whether a save of the open scene can undo what another program wrote.
-    #[must_use]
-    pub fn is_from_another_program(&self) -> bool {
-        self.is_busy() || self.is_changed()
     }
 }
 
@@ -178,9 +172,6 @@ const BUSY: &str = "the lightmaps of this scene are being written: wait until th
     cancel the bake";
 const OUTDATED: &str = "the project on disk is newer than the open scene: read the project again \
     in the Lightmaps window first";
-/// In place of the advice to save, which would destroy the work of the other program.
-const TAKE_BACK: &str = "take back your changes with Undo or Redo first: saving them would undo what \
-    another program wrote";
 
 /// The saved scene and the quality that a state belongs to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -202,16 +193,19 @@ pub(super) struct Lightmaps {
     /// How the last bake or clear ended.
     notice: Option<String>,
     reader: Option<reading::Reader>,
-    /// What the host found, while a check compares the open scene with the file.
-    found: LightmapReport,
     /// The files of the project may have changed since the document was read.
     outdated: bool,
 }
 
 impl Lightmaps {
-    /// Drops the result of a running check: the scene file is another one now.
+    /// Drops the result of a running check, because the scene file is another one now, and the
+    /// warning about a change by another program, because the save has dealt with it.
     pub(super) fn scene_saved(&mut self) {
-        if self.activity == LightmapActivity::Checking {
+        let warned = self
+            .failure
+            .take_if(|failure| failure.is_changed())
+            .is_some();
+        if warned || self.activity == LightmapActivity::Checking {
             self.checked = None;
         }
     }
@@ -250,14 +244,6 @@ impl Lightmaps {
         Ok(())
     }
 
-    /// Whether another program held the lightmaps and may still write them, or has changed the
-    /// project after the document was read. A task that did not get the lock itself does not end this.
-    fn in_use_elsewhere(&self) -> bool {
-        self.failure
-            .as_ref()
-            .is_some_and(LightmapFailure::is_from_another_program)
-    }
-
     fn fail(&mut self, failure: LightmapFailure) {
         self.state = None;
         self.notes.clear();
@@ -294,9 +280,8 @@ impl EditorController {
             .flatten()
     }
 
-    /// Why the last task failed. [`LightmapFailure::BUSY`] stays through later checks and cancelled
-    /// bakes until the open scene is known to have what the other program wrote, and
-    /// [`LightmapFailure::CHANGED`] until the project was read again.
+    /// Why the last task failed. [`LightmapFailure::CHANGED`] stays until the project was read again,
+    /// the scene was saved or another task starts.
     #[must_use]
     pub fn lightmap_failure(&self) -> Option<&LightmapFailure> {
         self.lightmaps.failure.as_ref()
@@ -345,8 +330,6 @@ impl EditorController {
             Some(OUTDATED)
         } else if self.playing {
             Some("stop the game first: a bake changes files that the game reads")
-        } else if self.is_dirty() && self.lightmaps.in_use_elsewhere() {
-            Some(TAKE_BACK)
         } else if self.is_dirty() {
             Some("save the scene first: a bake reads the scene from disk")
         } else if self.lightmaps.activity == LightmapActivity::Checking {
@@ -374,7 +357,7 @@ impl EditorController {
     /// Starts to find the state of the lightmaps; [`poll_lightmaps`](Self::poll_lightmaps)
     /// receives it. When another program has changed the project meanwhile, the project is read again;
     /// with unsaved edits or during play it stays, and the check ends with
-    /// [`LightmapFailure::CHANGED`].
+    /// [`LightmapFailure::CHANGED`]. This also holds for a check that fails.
     ///
     /// # Errors
     ///
@@ -458,12 +441,10 @@ impl EditorController {
                 return Err(EditorError::Lightmap("stop the game first").into());
             }
             if self.is_dirty() {
-                let reason = if self.lightmaps.in_use_elsewhere() {
-                    TAKE_BACK
-                } else {
-                    "save the scene first"
-                };
-                return Err(EditorError::Lightmap(reason).into());
+                return Err(EditorError::Lightmap(
+                    "save the scene or take back your changes first",
+                )
+                .into());
             }
             if self.lightmaps.activity == LightmapActivity::Checking {
                 return Err(EditorError::Lightmap(
@@ -490,7 +471,6 @@ impl EditorController {
         match self.lightmaps.activity {
             LightmapActivity::Idle => false,
             LightmapActivity::Reading => self.poll_reader(),
-            LightmapActivity::Checking if self.lightmaps.reader.is_some() => self.poll_comparison(),
             _ => {
                 self.poll_lightmap_host();
                 false
@@ -511,20 +491,18 @@ impl EditorController {
         };
         let key = self.lightmap_key();
         let started = self.host.start_lightmaps(request);
-        let in_use = self.lightmaps.in_use_elsewhere();
-        if !in_use {
-            self.lightmaps.failure = None;
-        }
+        self.lightmaps.failure = None;
         self.lightmaps.notes.clear();
         if action == LightmapAction::Check {
             self.lightmaps.state = None;
             // Set also when the start failed, so that a caller that checks whenever the state is
             // unknown does not try again and again.
             self.lightmaps.checked = key;
+        } else if started.is_ok() && self.lightmaps.state.is_none() {
+            // The failure that was shown is gone, so a cancelled bake leaves nothing known.
+            self.lightmaps.checked = None;
         }
-        if let Err(error) = &started
-            && !in_use
-        {
+        if let Err(error) = &started {
             self.lightmaps.failure = Some(host_failure(format!("{error:#}")));
         }
         started
@@ -558,10 +536,8 @@ impl EditorController {
                 let message = "The bake was cancelled. The project is unchanged.";
                 self.lightmaps.notice = Some(message.into());
                 self.succeed(message);
-                if self.lightmaps.in_use_elsewhere() {
-                    // Not changed by this bake, but maybe by the other program.
-                    self.start_reading();
-                }
+                // Not changed by this bake, but maybe by another program.
+                self.notice_another_program();
             }
         }
     }
@@ -583,8 +559,6 @@ impl EditorController {
                 return;
             }
         };
-        // The task had the lock, so the other program has ended.
-        self.lightmaps.failure = None;
         self.lightmaps.state = report.state;
         let mut notice = message.to_owned();
         if activity == LightmapActivity::Clearing {
@@ -608,30 +582,17 @@ impl EditorController {
         if self.lightmaps.checked.is_none() {
             return;
         }
-        if !self.lightmaps.in_use_elsewhere() {
-            // The state is that of the files, which says nothing about the open document.
-            self.start_comparing(report);
-            return;
-        }
-        // The document cannot be replaced after an edit or during play: the warning stays.
-        if self.playing || !self.lightmap_state_is_current() {
-            return;
-        }
-        // A check needs no lock, so the other program can still be running. Only a finished bake on
-        // disk shows that it is not.
-        if report.state == Some(LightmapState::Fresh) {
-            self.lightmaps.failure = None;
+        // The state is that of the files, which says nothing about the open document.
+        if !self.notice_another_program() {
             self.lightmaps.state = report.state;
             self.lightmaps.notes = report.notes;
         }
-        self.lightmaps.notice = None;
-        self.start_reading();
     }
 
     fn lightmaps_failed(&mut self, failure: LightmapFailure) {
         let activity = std::mem::take(&mut self.lightmaps.activity);
         if activity == LightmapActivity::Checking {
-            if self.lightmaps.checked.is_some() && !self.lightmaps.in_use_elsewhere() {
+            if self.lightmaps.checked.is_some() && !self.notice_another_program() {
                 self.lightmaps.fail(failure);
             }
             return;

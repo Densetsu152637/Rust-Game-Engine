@@ -41,6 +41,7 @@ fn window_options() -> eframe::NativeOptions {
     options
 }
 
+mod disk;
 mod gizmo;
 mod graph;
 mod launcher;
@@ -78,6 +79,7 @@ struct PortableEditor {
     bookmark_name: String,
     picker: picking::Picker,
     lightmaps: lightmap::LightmapPanel,
+    disk_question: Option<disk::Question>,
     confirm_close: bool,
     close_approved: bool,
     viewport_rect: Option<egui::Rect>,
@@ -117,6 +119,7 @@ impl PortableEditor {
             bookmark_name: String::new(),
             picker: Default::default(),
             lightmaps: Default::default(),
+            disk_question: None,
             confirm_close: false,
             close_approved: false,
             viewport_rect: None,
@@ -130,7 +133,14 @@ impl PortableEditor {
                 self.error.clear();
                 self.dirty_preview = true;
             }
-            Err(error) => self.error = format!("{error:#}"),
+            Err(error) => {
+                self.error = format!("{error:#}");
+                if let Some(EditorError::ChangedOnDisk { file }) = error.downcast_ref() {
+                    self.disk_question = Some(disk::Question::Choose(file.clone()));
+                    // One question at a time; the window can be closed after the answer.
+                    self.confirm_close = false;
+                }
+            }
         }
     }
     fn selected(&self) -> Option<SceneEntity> {
@@ -385,6 +395,7 @@ impl eframe::App for PortableEditor {
         });
         self.lightmap_windows(&ctx);
         self.close_prompt(&ctx);
+        self.disk_window(&ctx);
         ctx.request_repaint_after(std::time::Duration::from_millis(33));
     }
 }

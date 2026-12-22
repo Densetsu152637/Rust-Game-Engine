@@ -61,6 +61,20 @@ pub(super) fn reject_link(path: &Path) -> Result<()> {
 /// and the I/O errors.
 #[doc(hidden)]
 pub fn atomic_replace(path: &Path, bytes: &[u8], fail: FailureInjection) -> Result<()> {
+    atomic_replace_if(path, bytes, fail, || Ok(()))
+}
+/// Like [`atomic_replace`], but asks `allowed` directly before each attempt to replace the target,
+/// when the temporary file is already complete on disk. An error keeps the target as it is.
+///
+/// # Errors
+/// The error of `allowed`, and those of [`atomic_replace`].
+#[doc(hidden)]
+pub fn atomic_replace_if(
+    path: &Path,
+    bytes: &[u8],
+    fail: FailureInjection,
+    allowed: impl Fn() -> Result<()>,
+) -> Result<()> {
     reject_link(path)?;
     let parent = path
         .parent()
@@ -91,6 +105,7 @@ pub fn atomic_replace(path: &Path, bytes: &[u8], fail: FailureInjection) -> Resu
     // handle (for example a concurrent link check); retry before reporting failure.
     let mut attempt = 0_u64;
     loop {
+        allowed()?;
         match temporary.persist(path) {
             Ok(_) => break,
             Err(e) if attempt < 8 => {

@@ -50,13 +50,18 @@ At no time does the window stop drawing because of the bake itself.
   set. It stays until the scene is saved with a change or another action starts.
 - **Another program bakes or clears the project:** "In use by another program" and **Read project again**,
   which takes over what that program wrote. **Bake** and **Check again** do so too once that program has
-  finished its bake: then "Up to date", and a notice if the scene was read again. While it still runs, or after
-  **Cancel bake**, the warning stays. If the scene was edited meanwhile, **Read project again** is refused and
-  a line says to take the changes back with Undo or Redo, not to save them; after that it works.
+  written its files: then the state, and a notice if the scene was read again. A check while it still
+  runs shows the state of the files so far.
 - **Another program baked the project unnoticed:** opening the window for the first time or **Check again**
-  finds the changed files: a notice says that another program changed the project and that the scene was
-  read again, then the state is shown. With unsaved changes or during play the scene stays, and the
-  warning "Changed by another program" says how to go on; "Up to date" is not shown.
+  finds the changed files, also when the check then fails: a notice says that another program changed the
+  project and that the scene was read again, then the state or the failure is shown. With unsaved changes
+  or during play the scene stays, and the warning "Changed by another program" says how to go on; "Up to
+  date" is not shown. **Read project again** asks "Drop your changes?" when there are unsaved changes.
+- **Save after another program changed the project:** with or without the window or a check, **Save** and
+  **Save and close** write nothing. A window "Changed by another program" names the file and offers three
+  answers. **Use the version on disk...**, then **Drop my changes**, shows the scene from disk with its
+  baked light. **Keep my version...**, then **Overwrite**, writes the open scene, and the other bake's
+  bindings are gone. **Cancel** changes nothing, and the next **Save** asks again.
 - **The project cannot be read after the bake:** "Failed" with the reason. Editing and saving stay blocked,
   so that the old scene cannot undo the bake, until **Read project again** succeeds.
 - **Closing the window during a bake:** a question offers **Stop and close** and **Keep baking**. After the

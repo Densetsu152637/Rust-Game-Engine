@@ -68,6 +68,26 @@ Invalid preview data leaves the last successful image visible with diagnostics.
 Closing a dirty document prompts Save, Discard or Cancel. Changes are validated
 through the document model before they reach disk.
 
+### Files changed by another program
+
+The editor remembers what the manifest and the scene file held when it last read or wrote them, as a
+hash of each. A save compares both files with that, directly before it replaces the scene file. If
+another program changed or damaged one, for example a bake or a tool on the command line or a version
+control update, or removed the manifest, nothing is written and a window names the file:
+
+- **Use the version on disk...** reads the project again after a confirmation. Unsaved scene changes and
+  the undo history are lost, and a running game is stopped.
+- **Keep my version...** writes the open scene over the file after a confirmation. The editor never
+  writes the manifest: a changed one stays, and the project is loaded again with it. If it does not load,
+  the next save asks again.
+- **Cancel** changes nothing; the next save asks again.
+
+A new layout of the same JSON counts as a change too. A scene file that was removed cannot be saved
+("project.asset.missing"); put it back first. The files are compared, not locked: a write by another
+program in the moment between the comparison and the replacement is not seen. Graphs have a check of
+their own when they are saved. **Save view settings** has none and replaces `editor.json`. **Save and
+close** writes the scene only if it has unsaved changes.
+
 The **Graph** view opens project graph assets through **Open graph <asset id>** in
 Assets. Its shared canvas supports registered behavior tree, state tree and
 animation schemas, node/port editing, undo/redo, complete diagnostics and
@@ -104,17 +124,16 @@ another thread:
 - until the project has been read, editing and saving stay blocked. If reading fails, for example because a file is
   damaged, **Read project again** retries it.
 
-When another program holds the lightmaps, the window says so and offers **Read project again**. The
-warning stays until the project was read that way, a bake here has ended, or a check found the
-lightmaps up to date. Checks and cancelled bakes until then also read the project again. If you have
-edited the scene meanwhile, take the changes back with **Undo** or **Redo** first: saving them would
-undo the other bake.
+When another program holds the lightmaps, a bake or removal ends with "In use by another program", and
+the window offers **Read project again**. The next check or bake replaces this message: a check shows the
+state of the files as they are then, also while the other program still runs.
 
-Every check also compares the open scene and the list of assets with the files. If another program has
-changed them, the project is read again as after a bake, and the state is checked once more. With unsaved
-changes or during play the scene stays as it is, and the window says "Changed by another program" until
-you have read the project again. Nothing is compared before a save, between checks or while the window is
-closed: after a bake by another program, open the window or choose **Check again** before you edit.
+Every check, also one that fails, and every cancelled bake compares the files as a
+[save](#files-changed-by-another-program) does. If another program has changed them, the project is read
+again as after a bake, and the state is checked once more. With unsaved changes or during play the scene
+stays as it is, and the window says "Changed by another program" until you read the project again or save.
+**Read project again** then asks before it drops unsaved changes. This only shows the change early: a change
+between checks, or while the window is closed, is caught by the save.
 
 The 3D view draws a scene with lightmaps with the exposure, ambient light and `indirect` asset of its own
 active camera, because the maps belong to them. It has no default light then. As after every edit, the

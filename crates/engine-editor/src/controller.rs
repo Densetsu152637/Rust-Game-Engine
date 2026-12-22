@@ -392,21 +392,46 @@ impl EditorController {
         self.finish("Scene edit applied", result)
     }
 
-    /// Writes the scene to disk.
+    /// Writes the scene to disk, unless another program changed the project after it was read here.
     ///
     /// # Errors
     ///
-    /// Returns [`EditorError::NoProject`] when nothing is open,
+    /// Returns [`EditorError::ChangedOnDisk`] when another program changed the scene
+    /// or the manifest, [`EditorError::NoProject`] when nothing is open,
     /// [`EditorError::Lightmap`] while a lightmap task writes the project and
     /// until it has been read again, or the document's
     /// failure to save.
     pub fn save(&mut self) -> Result<()> {
+        self.write_scene("Scene saved", SceneDocument::save)
+    }
+
+    /// Writes the scene to disk and replaces what another program wrote there. For the answer to
+    /// [`EditorError::ChangedOnDisk`], after the user has confirmed it;
+    /// [`reload`](Self::reload) is the other answer.
+    ///
+    /// # Errors
+    ///
+    /// As [`save`](Self::save), but never [`EditorError::ChangedOnDisk`].
+    pub fn save_over_changes(&mut self) -> Result<()> {
+        self.write_scene(
+            "Scene saved over the change of another program",
+            SceneDocument::save_over_changes,
+        )
+    }
+
+    fn write_scene(
+        &mut self,
+        success: &str,
+        write: fn(&mut SceneDocument, &str) -> engine_project::Result<String>,
+    ) -> Result<()> {
         let result = self.document_mut().and_then(|document| {
             let revision = document.revision().to_owned();
-            document.save(&revision).map(|_| ()).map_err(Into::into)
+            write(document, &revision).map(|_| ()).map_err(save_error)
         });
-        self.lightmaps.scene_saved();
-        self.finish("Scene saved", result)
+        if result.is_ok() {
+            self.lightmaps.scene_saved();
+        }
+        self.finish(success, result)
     }
 
     /// Reverts the latest edit.
@@ -655,6 +680,18 @@ impl EditorController {
             self.log.pop_front();
         }
         self.log.push_back(message);
+    }
+}
+
+/// The failure of a save, with the type of the editor when the user can choose how to go on.
+fn save_error(error: engine_project::Error) -> engine_core::Error {
+    let first = error.diagnostics.first();
+    match first.filter(|found| found.code == SceneDocument::CHANGED_ON_DISK) {
+        Some(found) => EditorError::ChangedOnDisk {
+            file: found.file.clone(),
+        }
+        .into(),
+        None => error.into(),
     }
 }
 

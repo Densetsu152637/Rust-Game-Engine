@@ -249,8 +249,10 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
   without any `indirect` asset, camera reference to one, or `MeshLightmap`. It validates that scene copy, and reads the descriptors,
   the mip 0 faces of the target's environment and the sizes for the budget itself, with the loader's limits. No loader changes. Other
   scenes with missing maps do not matter either; each is rebaked on its own.
-- **Open editor.** `SceneDocument::save` does not compare the file on disk (`engine-project/src/document.rs:318-329`), so an
-  editor that was open during a bake can write old bindings back. That is then reported as `incomplete`. The command output says that an open editor must reload the scene.
+- **Open editor.** `SceneDocument::save` writes nothing when the scene file or the manifest is not what the
+  editor last read or wrote, and the editor asks which version stays
+  ([details](../portable-editor.md#files-changed-by-another-program)). Old bindings return only if the author
+  chooses to overwrite the bake. That is then reported as `incomplete`. The command output says that an open editor must reload the scene.
 - **Runtime.** A stale bake still renders. The runtime cannot detect it cheaply, so the tools report it and `project package`
   warns. A never-baked scene uses probes and ambient. Broken bindings keep today's `render.lightmap.*` errors.
 - **Lock.** A bake or clear holds an exclusive `.lightmap-bake.lock` in the project root, opened as `.model-import.lock` is

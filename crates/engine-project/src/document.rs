@@ -1,6 +1,6 @@
 //! Scene authoring: edit operations, and a document with undo history and revision checks.
 use crate::{Error, Result, schema::*};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// One edit of a scene, as [`SceneDocument::apply`] takes it. Serialized with its name in `op`.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -182,9 +182,53 @@ fn instantiate_prefab(
         .extend(prefab_entities(project, prefab.entities, prefix, parent));
     Ok(())
 }
+/// Largest manifest or scene file that a project loads.
+const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
+
+/// The hash of a file, or `None` when it cannot be read.
+fn file_hash(path: &Path) -> Option<blake3::Hash> {
+    let bytes = read_bounded(path, MAX_FILE_BYTES).ok()?;
+    Some(blake3::hash(&bytes))
+}
+fn scene_hash(root: &Path, source: &Path) -> Option<blake3::Hash> {
+    file_hash(&confined_file(root, source).ok()?)
+}
+
+/// What the files of a document held when it last read or wrote them.
+struct KnownFiles {
+    manifest: Option<blake3::Hash>,
+    scene: Option<blake3::Hash>,
+}
+impl KnownFiles {
+    /// Reads the files of the project at `manifest`. Called before the project is loaded: a change
+    /// in between then counts as unknown to the document, and never as known.
+    fn read(manifest: &Path) -> Self {
+        #[derive(serde::Deserialize)]
+        struct StartupScene {
+            startup_scene: PathBuf,
+        }
+        let manifest = std::fs::canonicalize(manifest).ok();
+        let bytes = manifest
+            .as_deref()
+            .and_then(|path| read_bounded(path, MAX_FILE_BYTES).ok());
+        let startup = bytes
+            .as_deref()
+            .and_then(|bytes| serde_json::from_slice::<StartupScene>(bytes).ok());
+        let root = manifest.as_deref().and_then(Path::parent);
+        Self {
+            manifest: bytes.as_deref().map(blake3::hash),
+            scene: root
+                .zip(startup)
+                .and_then(|(root, startup)| scene_hash(root, &startup.startup_scene)),
+        }
+    }
+}
+
 /// A scene under edit, with its project and undo history.
 ///
-/// Authoring history is separate from live ECS state. Revision checks reject stale edits.
+/// Authoring history is separate from live ECS state. Revision checks reject stale edits. A document
+/// from [`Self::load`] also remembers what its files held, so that [`Self::save`] does not replace
+/// the work of another program.
 pub struct SceneDocument {
     project: Project,
     scene: Scene,
@@ -193,8 +237,14 @@ pub struct SceneDocument {
     undo: Vec<Scene>,
     redo: Vec<Scene>,
     playing: bool,
+    /// `None` for a document that was made from a project in memory.
+    files: Option<KnownFiles>,
 }
 impl SceneDocument {
+    /// The diagnostic code of a [`Self::save`] that found a file changed by another program. The
+    /// diagnostic names the file, relative to the project.
+    pub const CHANGED_ON_DISK: &'static str = "scene.file.changed";
+
     /// Load the project at `manifest` and open its startup scene.
     ///
     /// # Errors
@@ -205,9 +255,13 @@ impl SceneDocument {
     ///
     /// The panics of [`Project::load`].
     pub fn load(manifest: impl AsRef<Path>) -> Result<Self> {
-        Ok(Self::new(Project::load(manifest)?))
+        let files = KnownFiles::read(manifest.as_ref());
+        let mut document = Self::new(Project::load(manifest)?);
+        document.files = Some(files);
+        Ok(document)
     }
-    /// A clean document over the scene in `project`.
+    /// A clean document over the scene in `project`. It does not know what the files held when the
+    /// project was read, so [`Self::save`] does not compare them.
     #[must_use]
     pub fn new(project: Project) -> Self {
         let scene = project.scene.clone();
@@ -220,6 +274,7 @@ impl SceneDocument {
             undo: vec![],
             redo: vec![],
             playing: false,
+            files: None,
         }
     }
     /// A document over an arbitrary scene of `project`, not only its startup
@@ -409,10 +464,40 @@ impl SceneDocument {
         self.revision = self.scene.revision();
         Ok(self.revision.clone())
     }
-    /// Write the scene to its `source` file, atomically, and return its revision.
+    /// The scene or manifest file, relative to the project, that another program changed or removed
+    /// after this document last read or wrote it. Always `None` for a document that was not made by
+    /// [`Self::load`].
+    #[must_use]
+    pub fn changed_file(&self) -> Option<&Path> {
+        let known = self.files.as_ref()?;
+        let Project { root, manifest, .. } = &self.project;
+        if scene_hash(root, &self.scene.source) != known.scene {
+            return Some(&self.scene.source);
+        }
+        (file_hash(manifest) != known.manifest)
+            .then(|| manifest.strip_prefix(root).unwrap_or(manifest))
+    }
+    /// Go on with `read`, the same project loaded again. The undo history stays when `read` has the
+    /// same scene and assets; otherwise its older scenes would bring back what was replaced, so it is
+    /// dropped. Returns whether it stayed.
+    pub fn adopt(&mut self, read: Self) -> bool {
+        let same = self.scene == read.scene && self.project.assets == read.project.assets;
+        let undo = std::mem::take(&mut self.undo);
+        let redo = std::mem::take(&mut self.redo);
+        *self = read;
+        if same {
+            self.undo = undo;
+            self.redo = redo;
+        }
+        same
+    }
+    /// Write the scene to its `source` file, atomically, and return its revision. Nothing is written
+    /// when [`Self::changed_file`] names a file; that is checked last, directly before the
+    /// replacement.
     ///
     /// # Errors
     ///
+    /// [`Self::CHANGED_ON_DISK`] when another program changed the scene or the manifest;
     /// `scene.revision.conflict` when `expected` is not the current revision; the errors of
     /// [`Project::validate_scene`]; those of [`confined_file`], for example when the file does not
     /// exist; and `persistence.*` or an I/O error when it cannot be replaced.
@@ -421,6 +506,36 @@ impl SceneDocument {
     ///
     /// The panics of [`Project::validate_scene`].
     pub fn save(&mut self, expected: &str) -> Result<String> {
+        self.write(expected, false)
+    }
+    /// Like [`Self::save`], but replaces the scene file also when another program changed it. The
+    /// manifest is never written: when that was changed, the project is loaded again around the saved
+    /// scene and the undo history stays. If it does not load, the document keeps the former project,
+    /// and the next [`Self::save`] reports the manifest again.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Self::save`] except [`Self::CHANGED_ON_DISK`].
+    ///
+    /// # Panics
+    ///
+    /// The panics of [`Project::validate_scene`] and [`Project::load`].
+    pub fn save_over_changes(&mut self, expected: &str) -> Result<String> {
+        let revision = self.write(expected, true)?;
+        let manifest = &self.project.manifest;
+        let now = file_hash(manifest);
+        if let Some(files) = &mut self.files
+            && files.manifest != now
+            && let Ok(mut project) = Project::load(manifest)
+            && project.scene.source == self.scene.source
+        {
+            files.manifest = now;
+            project.scene = self.scene.clone();
+            self.project = project;
+        }
+        Ok(revision)
+    }
+    fn write(&mut self, expected: &str, over_changes: bool) -> Result<String> {
         self.check(expected)?;
         self.project.validate_scene(&self.scene)?;
         let destination = confined_file(&self.project.root, &self.scene.source)?;
@@ -431,7 +546,21 @@ impl SceneDocument {
         let original_permissions = std::fs::metadata(&destination)
             .ok()
             .map(|m| m.permissions());
-        crate::persistence::atomic_replace(&destination, &bytes, None)?;
+        crate::persistence::atomic_replace_if(&destination, &bytes, None, || {
+            if over_changes {
+                return Ok(());
+            }
+            self.changed_file().map_or(Ok(()), |file| {
+                let message = format!(
+                    "Another program changed {} after it was read here; nothing was saved",
+                    file.display()
+                );
+                Err(Error::new(Self::CHANGED_ON_DISK, message).at(file, ""))
+            })
+        })?;
+        if let Some(files) = &mut self.files {
+            files.scene = Some(blake3::hash(&bytes));
+        }
         #[cfg(unix)]
         if let Some(permissions) = original_permissions {
             // Best effort: the scene is already saved atomically.
@@ -464,8 +593,7 @@ impl SceneDocument {
                 "Reload would discard unsaved work",
             ));
         }
-        let project = Project::load(&self.project.manifest)?;
-        *self = Self::new(project);
+        *self = Self::load(&self.project.manifest)?;
         Ok(())
     }
     /// Start play and return the project with the edited scene, for a `Runtime`.

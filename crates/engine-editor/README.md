@@ -57,7 +57,9 @@ play state, and terminal runtime failures appear in the log pane.
 
 `EditorController::apply(operation, expected_revision)` exposes the same stale
 revision protection as `SceneDocument`. `open`/`reload` require an explicit
-discard flag when dirty. `select`, `save`, `undo`, `redo`, `play`, `stop`, `poll`,
+discard flag when dirty. `save` writes nothing and returns `EditorError::ChangedOnDisk` when another
+program changed the scene or the manifest after they were read; the answers are `reload(true)` and
+`save_over_changes`. `select`, `save`, `undo`, `redo`, `play`, `stop`, `poll`,
 `reload_play`, `cancel_play_reload`, and `close` are independently testable without a native window.
 Reload Game uses the current authored snapshot while project-file `reload` still
 protects unsaved edits and reads disk content. See [Native hot reload](../../docs/editor-hot-reload.md)

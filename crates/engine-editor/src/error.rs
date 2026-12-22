@@ -1,4 +1,5 @@
 //! The editor's own failures.
+use std::path::PathBuf;
 
 /// A failure raised by the editor itself.
 ///
@@ -27,6 +28,17 @@ pub enum EditorError {
     /// Unsaved edits block the action until they are saved or discarded.
     #[error("{0}")]
     Unsaved(&'static str),
+    /// A save found that another program changed a file of the project after it was read here, and
+    /// wrote nothing.
+    #[error(
+        "another program changed {} after it was read here, so nothing was saved: read the project \
+         again, or save over the change",
+        .file.display()
+    )]
+    ChangedOnDisk {
+        /// The changed file, relative to the project.
+        file: PathBuf,
+    },
     /// The action does not fit the current play or reload state.
     #[error("{0}")]
     PlayState(&'static str),

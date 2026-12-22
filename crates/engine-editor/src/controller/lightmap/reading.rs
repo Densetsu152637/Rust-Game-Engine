@@ -1,6 +1,5 @@
-//! Reading the open project again on another thread: to go on with what is on disk, or only to find
-//! out whether the open scene is still the one on disk.
-use super::{EditorController, LightmapActivity, LightmapFailure, LightmapReport};
+//! Reading the open project again on another thread, to go on with what is on disk.
+use super::{EditorController, LightmapActivity, LightmapFailure};
 use engine_project::SceneDocument;
 use std::path::PathBuf;
 use std::thread::{self, JoinHandle};
@@ -44,77 +43,34 @@ impl EditorController {
         }
     }
 
-    /// Goes on with a check: the host has found the state of the files, but the open document can be
-    /// older than they are. The author can edit meanwhile.
-    pub(super) fn start_comparing(&mut self, report: LightmapReport) {
-        let Some(document) = &self.document else {
-            return;
-        };
-        match spawn_reader(document.project().manifest.clone()) {
-            Ok(reader) => {
-                self.lightmaps.reader = Some(reader);
-                self.lightmaps.found = report;
-                self.lightmaps.activity = LightmapActivity::Checking;
-            }
-            Err(error) => {
-                self.disk_differs(Err(error.to_string()));
-            }
-        }
-    }
-
-    /// Ends a check. Returns true when the project on disk was another one and has been taken over.
-    pub(super) fn poll_comparison(&mut self) -> bool {
-        let Some(read) = self.take_read() else {
+    /// Compares the files with what the document last read or wrote, as a save does, to tell the
+    /// author early. When another program changed them, the project is read again, or a warning
+    /// takes the place of the state when that would lose edits or disturb the game. Returns whether
+    /// they changed.
+    pub(super) fn notice_another_program(&mut self) -> bool {
+        let document = self.document.as_ref();
+        let Some(file) = document.and_then(SceneDocument::changed_file) else {
             return false;
         };
-        let report = std::mem::take(&mut self.lightmaps.found);
-        // A save during the check wrote the file itself, and left no key.
-        let (Some(key), Some(open)) = (&self.lightmaps.checked, &self.document) else {
-            return false;
-        };
-        let same = read.as_ref().is_ok_and(|read| {
-            read.revision() == key.revision && read.project().assets == open.project().assets
-        });
-        if same {
-            self.lightmaps.state = report.state;
-            self.lightmaps.notes = report.notes;
-            return false;
-        }
-        // The report may be from before the change, so the state stays unknown.
-        self.disk_differs(read)
-    }
-
-    /// Takes over a project that another program has changed, or warns when that would lose edits or
-    /// disturb the game. Returns whether it was taken over.
-    fn disk_differs(&mut self, read: Result<SceneDocument, String>) -> bool {
+        let message = format!(
+            "Another program changed {} after it was read here. Choose \"Read project again\", or save \
+             the scene to choose which version stays.",
+            file.display()
+        );
         if self.playing || self.is_dirty() {
-            let mut message = String::from(
-                "Another program changed the project after it was read here. Saving the scene would \
-                 undo that change. Stop the game and take back unsaved changes with Undo or Redo, \
-                 then choose \"Read project again\".",
-            );
-            if let Err(error) = read {
-                message.push_str(&format!(" The project cannot be read now: {error}."));
-            }
             self.record_error(&message);
             self.lightmaps.fail(LightmapFailure {
                 code: LightmapFailure::CHANGED.into(),
                 message,
             });
-            return false;
+        } else {
+            // What was found may be from before the change.
+            self.lightmaps.state = None;
+            self.lightmaps.notes.clear();
+            self.lightmaps.notice = Some("Another program changed the project.".into());
+            self.start_reading();
         }
-        match read {
-            Ok(document) => {
-                self.lightmaps.notice = Some("Another program changed the project.".into());
-                self.adopt(document);
-                true
-            }
-            Err(error) => {
-                self.lightmaps.outdated = true;
-                self.reading_failed(&error);
-                false
-            }
-        }
+        true
     }
 
     /// What the reader has read, once it has ended.
@@ -134,17 +90,12 @@ impl EditorController {
     /// the old lightmap bindings back.
     fn adopt(&mut self, read: SceneDocument) {
         self.lightmaps.outdated = false;
-        // The open scene is the one on disk from here on.
-        let failure = self.lightmaps.failure.as_ref();
-        if failure.is_some_and(LightmapFailure::is_changed) {
-            self.lightmaps.failure = None;
-        }
-        let same = self.document.as_ref().is_some_and(|open| {
-            open.snapshot() == read.snapshot() && open.project().assets == read.project().assets
-        });
+        let Some(document) = &mut self.document else {
+            return;
+        };
+        let same = document.adopt(read);
         let mut message = self.lightmaps.notice.take().unwrap_or_default();
         if !same {
-            self.document = Some(read);
             if !message.is_empty() {
                 message.push(' ');
             }

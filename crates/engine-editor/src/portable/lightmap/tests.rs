@@ -50,7 +50,7 @@ fn running(phase: Phase, permille: u16) -> LightmapStatus {
     LightmapStatus::Running(LightmapProgress { phase, permille })
 }
 
-fn found(state: State) -> LightmapStatus {
+pub(in crate::portable) fn found(state: State) -> LightmapStatus {
     LightmapStatus::Finished(LightmapReport {
         state: Some(state),
         ..LightmapReport::default()
@@ -64,18 +64,18 @@ fn failed(code: &str, message: &str) -> LightmapStatus {
     })
 }
 
-const MARKED: &str = r#"{"schema":1,"scene_id":"scene","entities":[{"id":"object","name":"Object","components":{"Transform":{"position":[0,0,0]},"DirectionalLight":{},"LightmapStatic":{}}}]}"#;
+pub(in crate::portable) const MARKED: &str = r#"{"schema":1,"scene_id":"scene","entities":[{"id":"object","name":"Object","components":{"Transform":{"position":[0,0,0]},"DirectionalLight":{},"LightmapStatic":{}}}]}"#;
 
 /// The editor with its Lightmaps window open.
-struct Rig {
-    dir: tempfile::TempDir,
-    app: PortableEditor,
+pub(in crate::portable) struct Rig {
+    pub dir: tempfile::TempDir,
+    pub app: PortableEditor,
     ctx: egui::Context,
     calls: Rc<RefCell<Calls>>,
 }
 
 impl Rig {
-    fn new(marked: bool, status: LightmapStatus) -> Self {
+    pub fn new(marked: bool, status: LightmapStatus) -> Self {
         let dir = fixture();
         if marked {
             std::fs::write(dir.path().join("scene.json"), MARKED).unwrap();
@@ -107,7 +107,7 @@ impl Rig {
 
     /// A new window needs some frames before it is drawn where it can be clicked. A task that the
     /// host has ended also needs the thread that reads the project.
-    fn settle(&mut self) {
+    pub fn settle(&mut self) {
         for _ in 0..4 {
             self.frame(vec![], false);
         }
@@ -121,11 +121,11 @@ impl Rig {
         }
     }
 
-    fn shows(&mut self, text: &str) -> bool {
+    pub fn shows(&mut self, text: &str) -> bool {
         position(&self.frame(vec![], false), text).is_some()
     }
 
-    fn click(&mut self, text: &str) {
+    pub fn click(&mut self, text: &str) {
         let output = self.frame(vec![], false);
         let pos = position(&output, text).unwrap_or_else(|| panic!("no {text:?} to click"));
         for pressed in [true, false] {
@@ -386,14 +386,13 @@ fn a_change_by_another_program_is_not_called_up_to_date() {
     rig.answer(found(State::Fresh));
     rig.settle();
     assert_eq!(rig.headline(), "Changed by another program");
-    rig.click("Read project again");
-    assert!(rig.shows(
-        "A bake cannot start: take back your changes with Undo or Redo first: saving them would \
-         undo what another program wrote."
-    ));
 
-    rig.app.controller.undo().unwrap();
+    // The unsaved change is dropped only after a question.
     rig.click("Read project again");
+    rig.click("Cancel");
+    assert_eq!(rig.app.selected().unwrap().name, "Renamed");
+    rig.click("Read project again");
+    rig.click("Drop my changes");
     assert_eq!(rig.app.selected().unwrap().name, "Baked elsewhere");
     assert_eq!(rig.headline(), "Up to date");
 }
@@ -444,7 +443,7 @@ fn a_stopped_bake_closes_the_window_although_another_program_used_the_lightmaps(
         assert!(start.elapsed().as_secs() < 30, "the window must close");
         std::thread::sleep(std::time::Duration::from_millis(2));
     }
-    assert_eq!(rig.headline(), "In use by another program");
+    assert!(rig.app.controller.lightmap_failure().is_none());
 }
 
 #[test]
