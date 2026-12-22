@@ -7,8 +7,9 @@ use crate::types::BakeMesh;
 /// chart reads one texel past it, and that texel must not belong to the next chart.
 const BLEED_TEXELS: f64 = 2.0;
 
-/// Edge pairs that one plan compares at most. Reached only by meshes with thousands of rims in a
-/// few texels; the search then reports the smallest gap found until there.
+/// Edge pairs that one plan compares at most, over all receivers. Reached only by meshes with
+/// thousands of rims in a few texels. The search of that receiver then reports the smallest gap
+/// found until there, and later receivers are not checked.
 pub(super) const MAX_COMPARISONS: u64 = 1 << 28;
 
 /// Cell keys count along rows of this many cells. The last cell of a row has the index 1024, so
@@ -139,4 +140,28 @@ fn distance2(a: [Point; 2], b: [Point; 2]) -> f64 {
         .map(|([from, to], point)| nearest_on_segment(from, to, point).1)
         .into_iter()
         .fold(f64::INFINITY, f64::min)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_receiver_after_the_last_comparison_is_not_checked() {
+        // Two vertical rims at the columns 2 and 3 of an 8 texel region.
+        let mesh = BakeMesh {
+            positions: vec![[0.0; 3]; 4],
+            normals: Vec::new(),
+            uv: vec![[0.0; 2]; 4],
+            uv2: vec![[0.25, 0.25], [0.25, 0.75], [0.375, 0.25], [0.375, 0.75]],
+            colors: vec![[1.0; 3]; 4],
+            indices: Vec::new(),
+        };
+        let rims =
+            [([0, 1], 0), ([2, 3], 1)].map(|(vertices, chart)| BoundaryEdge { vertices, chart });
+        let mut comparisons = 1;
+        let mut search = || smallest_gap(&mesh, &rims, [8, 8], &mut comparisons);
+        assert_eq!(search(), Some(1.0));
+        assert_eq!(search(), None);
+    }
 }

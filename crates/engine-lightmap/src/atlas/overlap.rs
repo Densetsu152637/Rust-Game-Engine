@@ -161,3 +161,32 @@ fn owned_columns(edges: [[[i64; 2]; 2]; 3], row: i64, width: i64) -> Option<Rang
     }
     (first <= last).then(|| first as usize..last as usize + 1)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_span_limit_counts_what_earlier_calls_spanned() {
+        let mesh = BakeMesh {
+            positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+            normals: Vec::new(),
+            uv: vec![[0.0; 2]; 3],
+            uv2: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+            colors: vec![[1.0; 3]; 3],
+            indices: vec![0, 1, 2],
+        };
+        // From 0 to 4 texels, both ends counted, on each axis.
+        let triangle_spans = 10;
+        let overlapping = |spans: &mut u64| overlapping_texels(&mesh, &[0], [4, 4], spans);
+
+        let mut spans = MAX_SPANS - triangle_spans;
+        assert_eq!(overlapping(&mut spans), Ok(0));
+        assert_eq!(spans, MAX_SPANS);
+        assert!(matches!(
+            overlapping(&mut spans),
+            Err(LightmapError::Limit { value, max: MAX_SPANS, .. })
+                if value == MAX_SPANS + triangle_spans
+        ));
+    }
+}

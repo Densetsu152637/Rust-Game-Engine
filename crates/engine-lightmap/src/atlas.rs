@@ -56,7 +56,9 @@ struct Receiver<'a> {
 /// texels per edge, at least 4, and holds the whole 0..=1 range of the second UV set. Regions are
 /// at least twice `padding` texels apart. An input without receivers gives an empty plan.
 ///
-/// Triangles belong to one chart if vertices of the same position and UV join them. Charts less than 2 texels apart give a [`BakeWarning::ChartGap`].
+/// Triangles belong to one chart if vertices of the same position and UV join them. Charts less
+/// than 2 texels apart give a [`BakeWarning::ChartGap`]. That search stops after 2^28 edge
+/// comparisons over all receivers. From then on a warning can be missing or overstate the gap.
 ///
 /// # Errors
 /// - [`LightmapError::Setting`] if `settings` are not valid.
@@ -66,8 +68,9 @@ struct Receiver<'a> {
 /// - [`LightmapError::Input`] if an instance names no mesh, or if the density, the transform or
 ///   the mesh of a receiver is inconsistent or not finite.
 /// - [`LightmapError::MissingUv2`] with every receiver whose mesh has no second UV set.
-/// - [`LightmapError::InvalidUv2`] for a coordinate outside 0..=1, a chart without area, or two
-///   triangles without a common edge that own the centre of the same texel.
+/// - [`LightmapError::InvalidUv2`] for a coordinate outside 0..=1, a chart without area, or a
+///   texel whose centre is owned by more than two triangles, or by two that do not use two of the
+///   same vertex indices. Vertices duplicated along an edge, as for normals, are not the same.
 /// - [`LightmapError::AtlasFull`] if the regions need more than 8 maps of `max_edge` texels, or
 ///   more texels than `texel_budget`. A density 1% above the reported one does not fit either.
 pub fn plan(input: &BakeInput, settings: &BakeSettings, texel_budget: u64) -> Result<AtlasPlan> {
