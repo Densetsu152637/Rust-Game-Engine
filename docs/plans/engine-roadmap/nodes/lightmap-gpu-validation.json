@@ -1,17 +1,17 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-gpu-validation",
       "text": "Local GPU: `cargo test -p engine-tooling --test gpu_lightmap_bake -- --ignored --test-threads=1 --nocapture` exits 0 and prints both error figures within target. Without a ray-query adapter it fails with a clear reason; it never passes silently"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-gpu-validation",
       "text": "Local GPU: `cargo test -p engine-render-pipeline --test gpu_lightmap -- --ignored --test-threads=1` exits 0"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-gpu-validation",
       "text": "`git diff --exit-code <commit before lightmap-core> -- crates/engine-render-pipeline/src/visibility/compact.wgsl crates/engine-render-pipeline/src/wgsl/mesh.wgsl` exits 0, unless another node on the train changed them"
     }
@@ -25,16 +25,18 @@
   "id": "lightmap-gpu-validation",
   "issues": [],
   "kind": "pr",
-  "notes": "Objective: prove the rendered error of Decision 8.\n- [ ] Fixture: closed room, unlit emitter, coloured wall, roughness 1; second scene with a sky opening\n- [ ] Bake through `run`, render with `GpuRenderer`, compare with `PathTracer` from the same camera: `max_bounces = bounces + 1`, `rr_start` above it\n- [ ] Two adjacent regions of very different brightness; orientation\n- [ ] Record adapter, date and measured errors in the guide\n\nPaths: `crates/engine-tooling/tests/gpu_lightmap_bake.rs`, `docs/rendering-lightmaps.md`\n**Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).\n**Aliases:** `render-lightmap-baker`",
+  "notes": "Objective: prove the rendered error of Decision 8.\n- [ ] Fixture: closed room, unlit emitter, coloured wall, roughness 1; second scene with a sky opening\n- [ ] Bake through `run`, render with `GpuRenderer`, compare with `PathTracer` from the same camera: `max_bounces = bounces + 1`, `rr_start` above it\n- [ ] Two adjacent regions of very different brightness; orientation\n- [ ] Record adapter, date and measured errors in the guide\n\nPaths: `crates/engine-tooling/tests/gpu_lightmap_bake.rs`, `docs/rendering-lightmaps.md`\n**Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).\n**Aliases:** `render-lightmap-baker`\n**Outcome:** squashed into `train/v0.8.0` as #179 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
   "paths": [
     "crates/engine-tooling/tests/gpu_lightmap_bake.rs",
     "docs/rendering-lightmaps.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#179"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "done",
   "title": "Rendered bake against the path tracer"
 }

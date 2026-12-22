@@ -1,22 +1,22 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-atlas",
       "text": "out-of-range, degenerate and overlapping UV2 rejected with the entity; shared edges accepted"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-atlas",
       "text": "no two regions closer than the padding over 1,000 seeded sets; two runs identical"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-atlas",
       "text": "the reported density fits, and 1% more does not"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-atlas",
       "text": "`dilate` fills invalid texels and padding, and leaves a region with no valid texel unchanged"
     }
