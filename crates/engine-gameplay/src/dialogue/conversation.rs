@@ -125,7 +125,8 @@ enum Wait {
 ///         {"id": "bye", "node_type": "end", "params": {"reason": "goodbye"}}
 ///     ],
 ///     "edges": [{"from": {"node": "start", "port": "next"}, "to": {"node": "bye", "port": "parent"}}]
-/// }))?;
+/// }))
+/// .map_err(|d| format!("{d:?}"))?;
 /// let dialogue = dialogue::compile(&document).map_err(|d| format!("{d:?}"))?;
 /// let mut talk = Conversation::new(Arc::new(dialogue));
 /// let output = talk.begin(&mut Host)?;
