@@ -18,6 +18,8 @@ pub struct InMemoryDirectory {
     banned: BTreeSet<String>,
 }
 impl InMemoryDirectory {
+    /// An empty directory holding at most `max_entries` ratings and as many bans.
+    #[must_use]
     pub fn new(max_entries: usize) -> Self {
         Self {
             max_entries,
@@ -32,6 +34,7 @@ impl InMemoryDirectory {
         self.ratings.insert(subject.to_owned(), rating);
         true
     }
+    /// Bans `subject`; false when the table is full.
     pub fn ban(&mut self, subject: &str) -> bool {
         if !self.banned.contains(subject) && self.banned.len() >= self.max_entries {
             return false;
@@ -39,6 +42,7 @@ impl InMemoryDirectory {
         self.banned.insert(subject.to_owned());
         true
     }
+    /// Lifts a ban.
     pub fn unban(&mut self, subject: &str) {
         self.banned.remove(subject);
     }

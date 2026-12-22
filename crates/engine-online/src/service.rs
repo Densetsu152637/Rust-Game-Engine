@@ -30,8 +30,10 @@ use crate::{
 use engine_network::PeerId;
 use std::{collections::BTreeMap, sync::Arc};
 
+/// Settings of an [`OnlineService`].
 #[derive(Clone, Debug)]
 pub struct ServiceConfig {
+    /// Resource limits.
     pub limits: OnlineLimits,
     /// Audience of the tokens that authenticate to this service.
     pub online_audience: String,
@@ -39,6 +41,7 @@ pub struct ServiceConfig {
     pub game_audience: String,
     /// Audience of relay tokens; `None` disables `RequestRelayToken`.
     pub relay_audience: Option<String>,
+    /// Lifetime of join tokens.
     pub join_token_ttl_secs: u64,
     /// Lifetime of relay credentials. It is also the hard limit of the relay allocation made
     /// with the credential (refreshes cannot extend past it), so it should cover a match;
@@ -46,6 +49,7 @@ pub struct ServiceConfig {
     pub relay_token_ttl_secs: u64,
     /// Consume connect-token nonces so a captured token cannot be replayed.
     pub connect_token_single_use: bool,
+    /// Matchmaking modes.
     pub modes: Vec<ModeRules>,
 }
 impl Default for ServiceConfig {
@@ -66,25 +70,47 @@ impl Default for ServiceConfig {
 /// Instruction for the transport driver.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
-    Send { peer: PeerId, payload: Vec<u8> },
-    Disconnect { peer: PeerId, reason: &'static str },
+    /// Send `payload` to `peer` on `Lane::SESSION`, reliable and ordered.
+    Send {
+        /// The recipient.
+        peer: PeerId,
+        /// An encoded [`ServerEnvelope`].
+        payload: Vec<u8>,
+    },
+    /// Close the connection of `peer`.
+    Disconnect {
+        /// The peer to close.
+        peer: PeerId,
+        /// Nonsecret reason.
+        reason: &'static str,
+    },
 }
 
 /// Nonsecret counters (safe to log).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ServiceStats {
+    /// Well-formed messages received from tracked peers.
     pub requests: u64,
+    /// Peers that authenticated.
     pub auth_success: u64,
+    /// Refused authentication attempts.
     pub auth_failures: u64,
+    /// Messages that did not decode or validate.
     pub malformed: u64,
+    /// Requests refused for rate or guessing limits.
     pub rate_limited: u64,
+    /// Wrong join codes.
     pub join_code_failures: u64,
     /// Windows in which failed guesses across the server reached
     /// `OnlineLimits::join_code_failures_global` (an alert signal; it blocks nobody).
     pub join_code_alarms: u64,
+    /// Sessions created by players or matchmaking.
     pub sessions_created: u64,
+    /// Matches turned into sessions.
     pub matches_formed: u64,
+    /// Tickets that waited too long.
     pub tickets_expired: u64,
+    /// Disconnects the service asked for.
     pub forced_disconnects: u64,
 }
 
@@ -97,6 +123,7 @@ struct PeerState {
     rtt_ms: Option<u32>,
 }
 
+/// The sans-IO control plane; see the crate example.
 pub struct OnlineService {
     cfg: ServiceConfig,
     gate: SessionGate,
@@ -118,6 +145,11 @@ pub struct OnlineService {
 impl OnlineService {
     /// `verifier` must trust the key that signs connect tokens (often `issuer`'s own key or an
     /// external identity provider's). Uses an empty in-memory directory and migration store.
+    ///
+    /// # Errors
+    ///
+    /// [`OnlineError::Invalid`] for unusable limits, a join or relay token lifetime that is zero
+    /// or above the issuer's maximum, or invalid matchmaking modes.
     pub fn new(
         cfg: ServiceConfig,
         issuer: TokenIssuer,
@@ -167,25 +199,32 @@ impl OnlineService {
             stats: ServiceStats::default(),
         })
     }
+    /// Replaces the player directory.
+    #[must_use]
     pub fn with_directory(mut self, directory: Box<dyn PlayerDirectory>) -> Self {
         self.directory = directory;
         self
     }
     /// Replaces the host-migration state hook (call before any session exists).
+    #[must_use]
     pub fn with_migration_state(mut self, state: Box<dyn MigrationState>) -> Self {
         self.lobby = Lobby::with_migration_state(self.cfg.limits.clone(), state);
         self
     }
 
+    /// The counters.
     pub fn stats(&self) -> &ServiceStats {
         &self.stats
     }
+    /// The sessions.
     pub fn lobby(&self) -> &Lobby {
         &self.lobby
     }
+    /// The matchmaking queue.
     pub fn matchmaker(&self) -> &Matchmaker {
         &self.matchmaker
     }
+    /// Peers that presented a valid token.
     pub fn authenticated_peers(&self) -> usize {
         self.peers.len()
     }
@@ -193,15 +232,19 @@ impl OnlineService {
     pub fn tracked_code_guessers(&self) -> usize {
         self.guessers.len()
     }
+    /// Pending plus authenticated peers.
     pub fn tracked_peers(&self) -> usize {
         self.gate.len()
     }
+    /// The player name of an authenticated peer.
     pub fn subject_of(&self, peer: PeerId) -> Option<&str> {
         self.peers.get(&peer).map(|p| p.subject.as_str())
     }
+    /// Authenticated peers, in ID order.
     pub fn authenticated_peer_ids(&self) -> Vec<PeerId> {
         self.peers.keys().copied().collect()
     }
+    /// Takes the pending actions.
     pub fn drain_actions(&mut self) -> Vec<Action> {
         std::mem::take(&mut self.actions)
     }
@@ -220,6 +263,7 @@ impl OnlineService {
         }
     }
 
+    /// Forgets the peer: it leaves its sessions and the queue.
     pub fn on_disconnected(&mut self, peer: PeerId, now: Now) {
         self.drop_peer(peer, now);
     }
@@ -278,6 +322,10 @@ impl OnlineService {
     }
 
     /// Operator hook: depose a session's host and elect another member.
+    ///
+    /// # Errors
+    ///
+    /// As [`Lobby::force_migrate`].
     pub fn force_migrate(&mut self, session: SessionId, now: Now) -> Result<(), LobbyError> {
         let result = self.lobby.force_migrate(session);
         self.flush_lobby_events(now);

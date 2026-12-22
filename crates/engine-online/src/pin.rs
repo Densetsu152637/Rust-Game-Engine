@@ -37,6 +37,8 @@ pub struct HostCertPin {
     algorithms: WebPkiSupportedAlgorithms,
 }
 impl HostCertPin {
+    /// A verifier that accepts only the certificate with `fingerprint`.
+    #[must_use]
     pub fn new(fingerprint: CertFingerprint) -> Self {
         Self {
             fingerprint,
@@ -87,6 +89,10 @@ impl ServerCertVerifier for HostCertPin {
 /// `host_fingerprint`, and presents `chain`/`key` as the client certificate (the one the join
 /// token is bound to). Pass it to `QuicClientSecurity::from_rustls_config` or
 /// `engine_network::ClientSecurity::from_rustls_config`.
+///
+/// # Errors
+///
+/// [`OnlineError::Invalid`] if TLS 1.3 is unavailable or `chain` and `key` are refused.
 pub fn pinned_client_config(
     host_fingerprint: CertFingerprint,
     chain: Vec<CertificateDer<'static>>,

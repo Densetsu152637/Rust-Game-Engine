@@ -25,11 +25,14 @@ use std::{
     time::Duration,
 };
 
+/// Transport the reference server listens on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TransportChoice {
+    /// QUIC with mutual TLS.
     #[default]
     Quic,
+    /// TLS over TCP.
     Tcp,
 }
 
@@ -51,36 +54,49 @@ pub struct TlsFiles {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VerifyKey {
+    /// Identifier of the key.
     pub key_id: String,
+    /// Issuer name the key may assert.
     pub issuer: String,
     /// 32-byte Ed25519 public key, base64url without padding.
     pub public_key: String,
 }
 
+/// Token keys, audiences and lifetimes.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TokenSettings {
     /// Ed25519 PKCS#8 signing key (PEM `PRIVATE KEY` or DER). A secret.
     pub signing_key: PathBuf,
+    /// Identifier of the signing key.
     pub key_id: String,
+    /// Issuer name the signing key asserts.
     pub issuer: String,
+    /// Audience of connect tokens.
     #[serde(default = "default_online_audience")]
     pub online_audience: String,
+    /// Audience of join tokens.
     #[serde(default = "default_game_audience")]
     pub game_audience: String,
+    /// Audience of relay credentials; absent disables them.
     #[serde(default)]
     pub relay_audience: Option<String>,
+    /// Lifetime of join tokens.
     #[serde(default = "default_join_ttl")]
     pub join_token_ttl_secs: u64,
     /// Lifetime of relay credentials (also the hard end of the relay allocation made with one).
     #[serde(default = "default_relay_ttl")]
     pub relay_token_ttl_secs: u64,
+    /// Refuse a second presentation of a connect token.
     #[serde(default = "yes")]
     pub connect_token_single_use: bool,
+    /// Longest token lifetime signed or accepted.
     #[serde(default = "default_max_lifetime")]
     pub max_token_lifetime_secs: u64,
+    /// Tolerated clock difference with token issuers.
     #[serde(default = "default_skew")]
     pub clock_skew_secs: u64,
+    /// Capacity of the replay cache.
     #[serde(default = "default_replay_entries")]
     pub replay_cache_entries: usize,
     /// Most live replay entries one certificate fingerprint may hold (its own oldest are evicted).
@@ -127,6 +143,7 @@ fn default_mode_list() -> Vec<ModeRules> {
     default_modes()
 }
 
+/// The reference server's JSON configuration.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ServerFileConfig {
@@ -134,20 +151,31 @@ pub struct ServerFileConfig {
     /// explicit operator decision.
     #[serde(default = "default_listen")]
     pub listen: String,
+    /// Transport to listen on.
     #[serde(default)]
     pub transport: TransportChoice,
+    /// TLS material.
     pub tls: TlsFiles,
+    /// Token settings.
     pub tokens: TokenSettings,
     /// Transport connections (admitted + handshaking) accepted at once.
     #[serde(default = "default_max_connections")]
     pub max_connections: usize,
+    /// Service limits.
     #[serde(default)]
     pub limits: OnlineLimits,
+    /// Matchmaking modes.
     #[serde(default = "default_mode_list")]
     pub modes: Vec<ModeRules>,
 }
 impl ServerFileConfig {
     /// Parses config JSON; relative paths resolve against `base_dir`.
+    ///
+    /// # Errors
+    ///
+    /// [`OnlineError::Config`] for JSON that does not match the schema, a `listen` value that
+    /// is not a socket address, `max_connections` outside `1..=4096` or a zero token lifetime;
+    /// [`OnlineError::Invalid`] for unusable limits.
     pub fn from_json(bytes: &[u8], base_dir: &Path) -> Result<Self, OnlineError> {
         let mut config: Self = serde_json::from_slice(bytes)
             .map_err(|e| OnlineError::Config(format!("invalid server config: {e}")))?;
@@ -164,11 +192,22 @@ impl ServerFileConfig {
         config.validate()?;
         Ok(config)
     }
+    /// Reads and parses the file at `path`; relative paths resolve against its directory.
+    ///
+    /// # Errors
+    ///
+    /// [`OnlineError::Config`] if the file cannot be read or is over
+    /// [`pem::MAX_FILE_BYTES`]; otherwise as [`from_json`](Self::from_json).
     pub fn load(path: &Path) -> Result<Self, OnlineError> {
         let bytes = pem::read_file(path)?;
         let base = path.parent().unwrap_or_else(|| Path::new("."));
         Self::from_json(&bytes, base)
     }
+    /// `listen` parsed.
+    ///
+    /// # Errors
+    ///
+    /// [`OnlineError::Config`] if it is not a socket address.
     pub fn listen_addr(&self) -> Result<SocketAddr, OnlineError> {
         self.listen
             .parse()
@@ -208,10 +247,17 @@ fn decode_public_key(text: &str) -> Result<[u8; 32], OnlineError> {
 
 /// Server endpoint for either transport behind one `MessageEndpoint`.
 pub enum AnyEndpoint {
+    /// A QUIC server.
     Quic(Box<QuicServer>),
+    /// A TLS-over-TCP server.
     Tcp(Box<Server>),
 }
 impl AnyEndpoint {
+    /// The bound address.
+    ///
+    /// # Errors
+    ///
+    /// [`OnlineError::Network`] if the transport cannot report it.
     pub fn local_addr(&self) -> Result<SocketAddr, OnlineError> {
         match self {
             Self::Quic(server) => server.local_addr(),
@@ -279,7 +325,9 @@ impl MessageEndpoint for AnyEndpoint {
 
 /// A constructed reference server and the public facts an operator needs to print.
 pub struct BuiltServer {
+    /// The server; drive it with [`OnlineServer::poll`].
     pub server: OnlineServer<AnyEndpoint>,
+    /// The bound address.
     pub local_addr: SocketAddr,
     /// Public half of the signing key, for game servers and relays.
     pub public_key: TrustedKey,
@@ -303,6 +351,14 @@ fn load_issuer(config: &ServerFileConfig) -> Result<TokenIssuer, OnlineError> {
 }
 
 /// Binds the server described by `config` (a socket is opened here and nowhere earlier).
+///
+/// # Errors
+///
+/// [`OnlineError::Config`] for a key, certificate or public key file or value that cannot
+/// be used (on Unix also a secret file accessible by group or others) or a bad `listen`;
+/// [`OnlineError::Token`] for invalid verify keys or verifier settings;
+/// [`OnlineError::Invalid`] for service settings [`OnlineService::new`] refuses;
+/// [`OnlineError::Network`] if the TLS setup or the bind fails.
 pub fn build_server(config: &ServerFileConfig) -> Result<BuiltServer, OnlineError> {
     let issuer = load_issuer(config)?;
     let public_key = issuer.trusted_key();
@@ -390,6 +446,12 @@ pub fn build_server(config: &ServerFileConfig) -> Result<BuiltServer, OnlineErro
 
 /// Writes a new Ed25519 signing key (PEM, mode 0600 on Unix) and returns its public half. Refuses
 /// to overwrite an existing file.
+///
+/// # Errors
+///
+/// [`OnlineError::Token`] for an invalid key id or issuer or a failed random generator;
+/// [`OnlineError::Config`] if the file cannot be created, which includes an existing one;
+/// [`OnlineError::Io`] if writing it fails.
 pub fn generate_signing_key(
     path: &Path,
     key_id: &str,
@@ -416,6 +478,12 @@ pub fn generate_signing_key(
 /// Mints a connect token for the holder of `client_certificate` (leaf = first certificate in the
 /// file). Intended for development and operations; production deployments run an account
 /// service that calls [`TokenIssuer::issue`] after real authentication.
+///
+/// # Errors
+///
+/// [`OnlineError::Config`] if the signing key or the client certificate file cannot be
+/// used; [`OnlineError::Token`] if the subject, audience or `ttl_secs` is refused or the
+/// random generator fails.
 pub fn issue_connect_token(
     config: &ServerFileConfig,
     client_certificate: &Path,
@@ -443,6 +511,10 @@ pub fn issue_connect_token(
 }
 
 /// Decodes a token printed by [`issue_connect_token`].
+///
+/// # Errors
+///
+/// [`OnlineError::Invalid`] if the text is not base64url without padding.
 pub fn decode_token_text(text: &str) -> Result<Vec<u8>, OnlineError> {
     URL_SAFE_NO_PAD
         .decode(text.trim().as_bytes())

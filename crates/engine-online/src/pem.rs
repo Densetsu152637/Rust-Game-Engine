@@ -27,6 +27,11 @@ pub fn encode(label: &str, der: &[u8]) -> String {
 }
 
 /// Reads at most [`MAX_FILE_BYTES`]; larger files are refused.
+///
+/// # Errors
+///
+/// [`OnlineError::Config`] if the file cannot be opened or read or is over
+/// [`MAX_FILE_BYTES`].
 pub fn read_file(path: &Path) -> Result<Vec<u8>, OnlineError> {
     let describe = |what: &str| OnlineError::Config(format!("{what}: {}", path.display()));
     let file = File::open(path).map_err(|_| describe("cannot open"))?;
@@ -47,6 +52,11 @@ fn read_secret(path: &Path) -> Result<Zeroizing<Vec<u8>>, OnlineError> {
 
 /// Refuses (on Unix) a secret file that group or others can access, like `ssh` does for keys.
 /// Other platforms rely on the directory ACL the operator configured.
+///
+/// # Errors
+///
+/// On Unix, [`OnlineError::Config`] if the file cannot be inspected or group or others have
+/// any access. Never fails elsewhere.
 pub fn ensure_owner_only(path: &Path) -> Result<(), OnlineError> {
     #[cfg(unix)]
     {
@@ -71,6 +81,11 @@ fn is_pem(bytes: &[u8]) -> bool {
 }
 
 /// All certificates in a PEM file (leaf first), or one DER certificate.
+///
+/// # Errors
+///
+/// [`OnlineError::Config`] if the file cannot be read within [`MAX_FILE_BYTES`], its PEM
+/// does not parse or it holds no certificate or more than 16. DER bytes are not parsed here.
 pub fn load_certificates(path: &Path) -> Result<Vec<CertificateDer<'static>>, OnlineError> {
     let bytes = read_file(path)?;
     let bad = || OnlineError::Config(format!("no valid certificate in {}", path.display()));
@@ -88,6 +103,11 @@ pub fn load_certificates(path: &Path) -> Result<Vec<CertificateDer<'static>>, On
 }
 
 /// A private key from PEM (`PRIVATE KEY`, `RSA PRIVATE KEY` or `EC PRIVATE KEY`) or PKCS#8 DER.
+///
+/// # Errors
+///
+/// [`OnlineError::Config`] if the file cannot be read within [`MAX_FILE_BYTES`] or its PEM
+/// holds no private key. DER bytes are not parsed here.
 pub fn load_private_key(path: &Path) -> Result<PrivateKeyDer<'static>, OnlineError> {
     let bytes = read_secret(path)?;
     let bad = || OnlineError::Config(format!("no valid private key in {}", path.display()));
@@ -101,6 +121,11 @@ pub fn load_private_key(path: &Path) -> Result<PrivateKeyDer<'static>, OnlineErr
 }
 
 /// PKCS#8 DER of an Ed25519 signing key from PEM (`PRIVATE KEY`) or raw DER.
+///
+/// # Errors
+///
+/// [`OnlineError::Config`] if the file cannot be read within [`MAX_FILE_BYTES`] or its PEM
+/// holds no PKCS#8 key. DER bytes are not parsed here.
 pub fn load_pkcs8(path: &Path) -> Result<Zeroizing<Vec<u8>>, OnlineError> {
     let bytes = read_secret(path)?;
     if is_pem(&bytes) {
