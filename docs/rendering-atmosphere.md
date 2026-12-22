@@ -29,7 +29,8 @@ Four built-in features in `engine-render-pipeline` (`atmosphere` module, shaders
 
 The last two follow the first two: a view that enables `engine.atmosphere` also runs
 `engine.atmosphere.lighting`, and one that enables `engine.atmosphere.aerial` also
-`engine.atmosphere.aerial.volume`, unless it sets that feature itself.
+`engine.atmosphere.aerial.volume`, unless it sets that feature itself. The pipeline status
+of a headless run (`preview_pipeline_status`) applies the same rule.
 
 The host feeds them through a cloneable `AtmosphereControls` handle: per view,
 `AtmosphereFrame { settings, camera_altitude, sun_irradiance }`. A view without an entry draws
@@ -389,8 +390,8 @@ GPU (ignored, real adapter, `-- --ignored --test-threads=1`):
   wall against the reference, sRGB output bluish, floating-origin equivalence
   (camera height vs applied origin give identical pixels), a 1e9 m origin stays
   finite, disabling via `render_features` restores the plain image and
-  re-enabling restores the atmosphere exactly, the preview status lists both
-  features; a lit wall gets the authored sun times the transmittance at 40 and 4
+  re-enabling restores the atmosphere exactly, the preview status lists all
+  four features and keeps the ones the camera turned off; a lit wall gets the authored sun times the transmittance at 40 and 4
   degrees and no light 2 degrees below the horizon (sky light off), and more with the
   sky light on. The `Camera2D` logical size fixes the 3D viewport, so true size
   changes are covered by the pipeline-level resize test.

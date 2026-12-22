@@ -172,11 +172,7 @@ impl ScenePipeline {
         }
         // An atmosphere lights surfaces and tints blended ones unless the view says
         // otherwise.
-        for (pass, input) in crate::atmosphere::SURFACE_INPUTS {
-            if overrides.get(pass) == Some(true) && self.registry.descriptor(input).is_some() {
-                overrides.0.entry(input.to_owned()).or_insert(true);
-            }
-        }
+        crate::atmosphere::enable_surface_inputs(&self.registry, &mut overrides);
         let resolved = self.registry.resolve(&overrides);
         if !resolved.is_enabled(names::DECALS)
             && let Ok(mut reports) = self.decals.reports.lock()

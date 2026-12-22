@@ -34,7 +34,7 @@ mod passes;
 mod reference;
 
 use crate::error::{Error, Result, ensure};
-use crate::feature::FeatureRegistry;
+use crate::feature::{FeatureOverrides, FeatureRegistry};
 use crate::lights::{LightKind, LightList};
 use crate::view::ViewId;
 use engine_render_wgpu::GpuContext;
@@ -433,6 +433,18 @@ pub fn register_features(
     registry.register_engine(AerialPerspectiveFeature::new(controls.clone()))?;
     registry.register_engine(SkyLightingFeature::new(controls.clone()))?;
     registry.register_engine(AerialVolumeFeature::new(controls.clone()))
+}
+
+/// Enable [`ATMOSPHERE_LIGHTING_FEATURE`] with [`ATMOSPHERE_FEATURE`] and
+/// [`ATMOSPHERE_AERIAL_VOLUME_FEATURE`] with [`ATMOSPHERE_AERIAL_FEATURE`] in
+/// `overrides`, as every rendered view does. A value already set wins, and a
+/// feature missing from `registry` is left out.
+pub fn enable_surface_inputs(registry: &FeatureRegistry, overrides: &mut FeatureOverrides) {
+    for (pass, input) in SURFACE_INPUTS {
+        if overrides.get(pass) == Some(true) && registry.descriptor(input).is_some() {
+            overrides.0.entry(input.to_owned()).or_insert(true);
+        }
+    }
 }
 
 #[cfg(test)]
