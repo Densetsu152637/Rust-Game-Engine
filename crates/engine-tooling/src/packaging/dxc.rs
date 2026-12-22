@@ -8,8 +8,7 @@
 //! archive is read once into memory and must have the pinned SHA-256 before any of it is
 //! interpreted, so the bytes that were checked are the bytes that are packaged.
 //!
-//! `dxil.dll` is not packaged: DXC has used its internal validator since 1.8.2505, and
-//! that file has other licence terms.
+//! `dxil.dll` is not packaged: DXC has used its internal validator since 1.8.2505.
 //!
 //! The archive has the licence of the library but not the notices of the third-party code
 //! compiled into it. Copies of those are embedded here, and every package with the library
@@ -40,8 +39,9 @@ pub const NOTICE_FOLDER: &str = "DirectXShaderCompiler";
 
 /// The licence of `dxcompiler.dll`; an archive without it is refused.
 const LLVM_LICENSE: &str = "LICENSE-LLVM.txt";
-/// Terms of `dxil.dll` and the command-line tools, which are not packaged. The file is left
-/// out so that it does not look like a licence of `dxcompiler.dll`.
+/// Microsoft terms that name no file. The release notes do not list them and put
+/// `dxcompiler.dll` under [`LLVM_LICENSE`], so the file is left out: beside the library it
+/// would look like its licence.
 const UNSHIPPED_LICENSE: &str = "LICENSE-MS.txt";
 /// Written beside the notices; [`notice_name`] refuses an archive entry of this name.
 const SOURCE_NOTE: &str = "SOURCE.txt";
@@ -56,9 +56,9 @@ const MAX_NOTICES: usize = 16;
 pub struct DxcLibrary {
     /// The bytes of `dxcompiler.dll`.
     pub library: Vec<u8>,
-    /// File name and content of each licence and notice file of the archive, except the
-    /// terms of files that are not packaged. [`Self::write_into`] adds the notices of the
-    /// third-party code.
+    /// File name and content of each licence and notice file of the archive, except
+    /// `LICENSE-MS.txt`, which is not a licence of the library. [`Self::write_into`] adds
+    /// the notices of the third-party code.
     pub notices: Vec<(String, Vec<u8>)>,
 }
 
@@ -138,7 +138,9 @@ impl DxcLibrary {
             if notices.len() == MAX_NOTICES {
                 return Err(invalid("Too many notice files in the DXC archive"));
             }
-            let text = read_bounded(entry, MAX_NOTICE_BYTES, &name)?;
+            // One byte over the limit is enough for `checked_texts` to refuse the text.
+            let limit = MAX_NOTICE_BYTES + 1;
+            let text = read_bounded(entry.take(limit), limit, &name)?;
             notices.push((name, text));
         }
         let dxc = Self { library, notices };
@@ -243,9 +245,9 @@ fn source_note(third_party: &[ThirdPartyNotice]) -> String {
         "{LIBRARY_FILE} beside the runtime is the unmodified DirectX Shader Compiler library of\n\
          Microsoft's release {VERSION}:\n{ARCHIVE_URL}\nSHA-256 of the archive: {ARCHIVE_SHA256}\n\n\
          {LLVM_LICENSE} is from that archive and covers {LIBRARY_FILE}. An MIT licence from the\n\
-         archive covers its header d3d12shader.h, which is not in this package. The archive's\n\
-         terms for dxil.dll and the command-line tools are left out, because this package does\n\
-         not contain those files.\n\n\
+         archive covers its header d3d12shader.h, which is not in this package. The archive\n\
+         also has Microsoft terms that name no file. They are left out, because the release\n\
+         notes do not list them and put {LIBRARY_FILE} under {LLVM_LICENSE}.\n\n\
          The archive has no notices for the third-party code inside {LIBRARY_FILE}. These files\n\
          are copies of the originals at the commits of that release:\n"
     );
@@ -309,7 +311,7 @@ mod tests {
         ("LICENSE-LLVM.txt", b"llvm terms"),
         ("LICENSE-MIT.txt", b"mit terms"),
         ("LICENCE-MIT.txt", b"mit terms, as the release spells it"),
-        ("LICENSE-MS.txt", b"terms of files that are not packaged"),
+        ("LICENSE-MS.txt", b"terms that name no file"),
         ("docs/LICENSE.txt", b"not at the top"),
         ("README.md", b"readme"),
     ];
@@ -417,15 +419,26 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_notice_in_the_archive_is_refused() {
-        let temp = tempfile::tempdir().unwrap();
-        let mut entries = RELEASE.to_vec();
-        entries.push(("NOTICE.txt", b" \r\n"));
-        let (path, sha256) = archive(temp.path(), &entries);
-        assert_eq!(
-            code(DxcLibrary::load(&path, "x86_64", &sha256)),
-            "tooling.dxc.notice_invalid"
-        );
+    fn an_empty_or_oversized_notice_in_the_archive_is_refused() {
+        let limit = MAX_NOTICE_BYTES as usize;
+        let large = vec![b'x'; 2 * limit];
+        for (text, expected) in [
+            (b" \r\n".as_slice(), "tooling.dxc.notice_invalid"),
+            (&large[..limit], "ok"),
+            (&large[..=limit], "tooling.dxc.notice_invalid"),
+            (&large[..], "tooling.dxc.notice_invalid"),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let mut entries = RELEASE.to_vec();
+            entries.push(("NOTICE.txt", text));
+            let (path, sha256) = archive(temp.path(), &entries);
+            assert_eq!(
+                code(DxcLibrary::load(&path, "x86_64", &sha256)),
+                expected,
+                "{} bytes",
+                text.len()
+            );
+        }
     }
 
     #[test]

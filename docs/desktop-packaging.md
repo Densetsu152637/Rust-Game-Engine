@@ -172,11 +172,12 @@ lists the address of each original, with the release, the archive address and it
 - **`LICENCE-MIT.txt`:** `docs/ReleaseNotes.md` at the tag assigns the MIT licence to
   `d3d12shader.h` and `LICENSE-LLVM.txt` to all other files. Apart from line endings, the
   text is the licence of DirectX-Headers.
-- **`LICENSE-MS.txt` is left out:** these are Microsoft's terms for `dxil.dll` and the
-  command-line tools of the archive, which no package contains. The text is titled
-  "Microsoft DirectX Shader Compiler" and names no file, so beside `dxcompiler.dll` it would
-  look like that library's licence, which is `LICENSE-LLVM.txt`. A package that adds one of
-  those files must add these terms too.
+- **`LICENSE-MS.txt` is left out:** the same release notes put `dxcompiler.dll` under
+  `LICENSE-LLVM.txt` and do not list `LICENSE-MS.txt`. The text is titled "Microsoft DirectX
+  Shader Compiler" and names no file, so beside `dxcompiler.dll` it would look like that
+  library's licence. Our reading, which no DXC document confirms, is that these terms are for
+  `dxil.dll` and the command-line tools. No package contains those files; one that adds any of
+  them must add these terms too.
 - **Incomplete notices stop packaging:** all texts are checked before anything is written,
   and the library is written after them. A missing embedded file stops the build of `engine`.
 
