@@ -15,6 +15,10 @@ pub use loaders::*;
 pub use viewport::*;
 
 /// Evaluated mesh geometry, consumed in place of the immutable asset mesh.
+///
+/// An authored component whose service writes this must also be in the `SHAPE_CHANGING` list of
+/// the lightmap collector (`engine-tooling/src/lightmap/collect.rs`), which cannot see this
+/// component and would otherwise bake the asset mesh.
 #[derive(bevy_ecs::prelude::Component, Clone, Debug)]
 pub struct GeometryOverride(pub std::sync::Arc<Mesh>);
 

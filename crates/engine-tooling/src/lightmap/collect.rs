@@ -13,7 +13,7 @@ use engine_project::{
     Components, Error, MeshRenderer, Project, Runtime, Scene, SceneEntity, confined_file,
     load_scene, world_transform,
 };
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -68,6 +68,10 @@ const SEQUENCE: &str = "engine.SequencePlayer";
 /// The network places, moves and removes its entity, unless its authority is `server`.
 const REPLICA: &str = "engine.NetworkReplica";
 
+/// Largest distance in metres from the world origin on an axis without a warning. The spacing of
+/// `f32` values is just under 1 mm there.
+const MAX_PRECISE_POSITION: f32 = 10_000.0;
+
 /// The material of a mesh without a `MeshMaterial`, as in the renderer.
 static DEFAULT_MATERIAL: LazyLock<MeshMaterial> = LazyLock::new(MeshMaterial::default);
 
@@ -83,7 +87,11 @@ static DEFAULT_MATERIAL: LazyLock<MeshMaterial> = LazyLock::new(MeshMaterial::de
 /// entities, the maps that the bake replaces or settings that only change the rendering.
 ///
 /// A valid `engine.AbsolutePosition` places its entity as in the running game with the world origin
-/// at zero: it replaces the position of the `Transform`, in the matrices and in the hash.
+/// at zero: it replaces the position of the `Transform`, in the matrices and in the hash. World
+/// positions are `f32`, so far from the origin the bake rounds them: to about 8 mm at 100 km and
+/// 6 cm at 1000 km. A game with `engine.LargeWorld` moves its origin and keeps those positions
+/// exact, so there the maps can be off by the rounding. Static entities over 10 km from the origin
+/// give a [`ToolWarning::FarFromOrigin`].
 ///
 /// An entity counts as movable when it or an ancestor has a physics body that is not fixed, a
 /// component that moves its entity (such as a character controller or a remote network replica),
@@ -135,6 +143,7 @@ pub fn collect(manifest: &Path, request: &CollectRequest) -> Result<CollectedSce
     let statics = Statics::find(scene, &entities)?;
     material::check_texture_sizes(project, &statics.meshes)?;
     let worlds = world_matrices(project, scene, &statics)?;
+    warnings.extend(far_from_origin(&statics, &worlds));
     let exposure = cameras.exposure();
     let lights = bake_lights(&statics.lights, &worlds, exposure, &mut warnings)?;
     let mut content = Content::new(project);
@@ -551,6 +560,28 @@ fn matrix_of(worlds: &BTreeMap<&str, Matrix>, entity: &str) -> Result<Matrix> {
         .get(entity)
         .copied()
         .ok_or_else(|| LightmapError::Internal("no world matrix").into())
+}
+
+/// The warning about static entities so far from the origin that rounding moves them visibly.
+fn far_from_origin(statics: &Statics<'_>, worlds: &BTreeMap<&str, Matrix>) -> Option<ToolWarning> {
+    let meshes = statics.meshes.iter().map(|mesh| mesh.entity.id.as_str());
+    let lights = statics.lights.iter();
+    let placed = lights
+        .filter(|light| !matches!(light.light, SceneLight::Directional(_)))
+        .map(|light| light.entity);
+    let far = |entity: &&str| {
+        let position = worlds.get(*entity).map(|matrix| matrix[3]);
+        position.is_some_and(|[x, y, z, _]| {
+            [x, y, z]
+                .iter()
+                .any(|value| value.abs() > MAX_PRECISE_POSITION)
+        })
+    };
+    // An entity can carry a mesh and several lights.
+    let entities: BTreeSet<&str> = meshes.chain(placed).filter(far).collect();
+    (!entities.is_empty()).then(|| ToolWarning::FarFromOrigin {
+        entities: entities.into_iter().map(str::to_owned).collect(),
+    })
 }
 
 fn bake_lights(

@@ -582,6 +582,52 @@ fn problems_that_do_not_stop_a_bake_are_warnings() {
     );
 }
 
+#[test]
+fn static_entities_over_ten_kilometres_from_the_origin_are_warned_about() {
+    let limit = 10_000.0_f32;
+    let far = |fixture: &Fixture| {
+        let warnings = fixture.collect().warnings;
+        let mut found = warnings.into_iter().filter_map(|warning| match warning {
+            ToolWarning::FarFromOrigin { entities } => Some(entities),
+            _ => None,
+        });
+        let entities = found.next().unwrap_or_default();
+        assert_eq!(found.next(), None, "one warning names them all");
+        entities
+    };
+    // The room carries the floor, which is a receiver; the crate only occludes. The sun has no
+    // use for a position, and the camera is not static.
+    let place = |x: f32, y: f32, z: f32| {
+        let mut fixture = fixture();
+        fixture.of("room")["Transform"]["position"] = json!([x, 0, 0]);
+        fixture.of("lamp")["Transform"]["position"] = json!([0, y, 0]);
+        fixture.of("lamp")["SpotLight"] = json!({});
+        fixture.of("crate")["Transform"]["position"] = json!([0, 0, z]);
+        fixture.of("crate")["LightmapStatic"] = json!({"receive": false});
+        fixture.of("sun")["Transform"] = json!({"position": [1e6, 0, 0]});
+        fixture.of("cam")["Transform"]["position"] = json!([1e6, 0, 0]);
+        fixture
+    };
+    let (none, beyond) = (Vec::<String>::new(), limit.next_up());
+    assert_eq!(far(&place(limit, -limit, limit)), none);
+    assert_eq!(far(&place(limit.next_down(), 0.0, 0.0)), none);
+    assert_eq!(far(&place(beyond, 0.0, 0.0)), ["floor"]);
+    assert_eq!(far(&place(0.0, -beyond, 0.0)), ["lamp"]);
+    assert_eq!(far(&place(0.0, 0.0, beyond)), ["crate"]);
+    assert_eq!(
+        far(&place(beyond, beyond, -beyond)),
+        ["crate", "floor", "lamp"]
+    );
+
+    // An absolute position counts, and the `Transform` that it replaces does not.
+    let mut absolute = place(0.0, beyond, 0.0);
+    let custom = |x: f64| json!({"engine.AbsolutePosition": {"version": 1, "data": {"position": [x, 0.0, 0.0]}}});
+    absolute.of("lamp")["custom"] = custom(10_000.0);
+    assert_eq!(far(&absolute), none);
+    absolute.of("lamp")["custom"] = custom(-10_000.01);
+    assert_eq!(far(&absolute), ["lamp"]);
+}
+
 type Edit = fn(&mut Fixture);
 
 #[test]

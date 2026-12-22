@@ -203,8 +203,11 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
   So are meshes and lights that an animation or animation graph player, a sequence timeline, a ragdoll (its bones), a
   vehicle (its wheel visuals) or a remote network replica moves, directly or through an ancestor. Motion by scripts or
   native systems is not detected.
-- **Absolute positions.** An `engine.AbsolutePosition` places its entity as in a running world whose origin is zero. A
-  later shift of the origin moves everything alike, so it does not change a bake.
+- **Absolute positions.** An `engine.AbsolutePosition` places its entity as in a running world whose origin is zero.
+  World positions are `f32`, so far from the origin the bake rounds them: the spacing is about 1 mm at 10 km, 8 mm at
+  100 km and 6 cm at 1000 km. A game with `engine.LargeWorld` recomputes positions from `f64` relative to a moved origin,
+  so there its geometry can differ from the baked geometry by that rounding. The bake warns with the list of static meshes
+  and lights over 10 km from the origin on any axis; directional lights are left out, because their position is unused.
 
 ### 5. Storage, invalidation, stale or missing bakes
 
@@ -733,6 +736,7 @@ pub enum BakeTarget {
 #[non_exhaustive]
 pub enum ToolWarning {
     LightsWithoutShadows { lights: Vec<String> },
+    FarFromOrigin { entities: Vec<String> },
     CameraExposureDiffers { camera: String, exposure: f32 },
     EnvironmentMismatch { asset: String, relative: f32 },
     LodMismatch { entity: String, level: usize },
