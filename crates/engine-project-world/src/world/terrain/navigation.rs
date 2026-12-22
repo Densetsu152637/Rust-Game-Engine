@@ -8,6 +8,11 @@ use engine_terrain::{Heightfield, NavInputOptions, navigation_soup};
 /// Bake input for `field` placed at `options.origin`; the soup's raster uses
 /// `settings.cell_size` (the `cell_size` in `options` is ignored). Holes and cells steeper than
 /// `settings.max_slope_degrees` are excluded.
+///
+/// # Errors
+///
+/// `terrain.navigation.empty` when the region has no walkable cell, and the errors of building
+/// the triangle soup.
 pub fn navigation_input(
     field: &Heightfield,
     options: &NavInputOptions,
@@ -35,6 +40,10 @@ pub fn navigation_input(
 }
 
 /// A validated (baked once) navigation document for `field`.
+///
+/// # Errors
+///
+/// The errors of [`navigation_input`], and those of baking the document.
 pub fn navigation_document(
     field: &Heightfield,
     options: &NavInputOptions,

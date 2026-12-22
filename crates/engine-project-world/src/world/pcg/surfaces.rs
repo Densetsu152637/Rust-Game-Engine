@@ -34,6 +34,7 @@ impl PcgSurfaceRegistry {
     pub fn insert(&mut self, name: impl Into<String>, surface: Arc<dyn Surface>) {
         self.named.insert(name.into(), surface);
     }
+    /// Removes a named surface and returns it, if it was registered.
     pub fn remove(&mut self, name: &str) -> Option<Arc<dyn Surface>> {
         self.named.remove(name)
     }

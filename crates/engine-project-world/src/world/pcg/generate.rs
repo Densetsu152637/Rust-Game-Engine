@@ -303,6 +303,11 @@ fn build(
 
 /// Scene entities for `instances`: one per mesh instance, an anchor plus the prefab's entities
 /// per prefab instance. Ids are `pcg:<volume>:<n>` (prefab children append their prefab ids).
+///
+/// # Errors
+///
+/// A message when a prefab asset is undeclared, is not a prefab or its scene cannot be loaded,
+/// or the result would exceed 262144 entities.
 pub fn instance_entities(
     project: &Project,
     volume_id: &str,

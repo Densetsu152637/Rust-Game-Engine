@@ -36,7 +36,9 @@ pub enum ShiftCause {
 /// What one shift did.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShiftReport {
+    /// The origin offset before the shift.
     pub previous: [f64; 3],
+    /// The origin offset after the shift.
     pub offset: [f64; 3],
     /// `offset - previous`; every root `Transform` moved by `-delta`.
     pub delta: [f64; 3],
@@ -59,6 +61,7 @@ pub struct WorldOriginStatus {
     pub last_delta: [f64; 3],
     /// Coordinates tick (1 = the first tick) of the last shift.
     pub last_shift_tick: Option<u64>,
+    /// Why the last shift happened.
     pub last_cause: Option<ShiftCause>,
     /// Authored id of the `engine.LargeWorld` entity in use.
     pub settings: Option<String>,
@@ -68,6 +71,7 @@ pub struct WorldOriginStatus {
     pub anchor_distance: f64,
     /// Why a due shift did not happen (for example physics state the public API cannot move).
     pub blocked: Option<String>,
+    /// The last [`MAX_DIAGNOSTICS`] problems, oldest first.
     pub diagnostics: Vec<String>,
 }
 

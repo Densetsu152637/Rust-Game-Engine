@@ -41,9 +41,13 @@ pub struct TerrainGpuRenderer;
 /// One splat layer as drawn: asset definition plus the component's overrides.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResolvedLayer {
+    /// Layer name from the terrain asset.
     pub name: String,
+    /// Colour multiplier (RGBA).
     pub tint: [f32; 4],
+    /// Texture tiling factor.
     pub uv_tiling: f32,
+    /// Texture asset id, if the layer has one.
     pub texture: Option<String>,
     /// Decoded texture (GPU path only; `None` until needed or when the layer has none).
     pub image: Option<Arc<Texture>>,
@@ -52,12 +56,17 @@ pub struct ResolvedLayer {
 /// A terrain the GPU feature draws this frame.
 #[derive(Clone, Debug)]
 pub struct TerrainRenderItem {
+    /// The entity with the `engine.Terrain`.
     pub owner: Entity,
     /// Authored id of the terrain entity.
     pub id: String,
+    /// The live heightfield.
     pub field: Arc<Heightfield>,
+    /// Level-of-detail settings of the component.
     pub lod: LodSettings,
+    /// The splat layers.
     pub layers: Vec<ResolvedLayer>,
+    /// World transform of the terrain.
     pub world_from_local: [[f32; 4]; 4],
 }
 
@@ -65,6 +74,7 @@ pub struct TerrainRenderItem {
 /// it into the render world; [`TerrainRenderItem::field`] is shared, not copied.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct TerrainRenderSet {
+    /// One item per terrain on the GPU path.
     pub items: Vec<TerrainRenderItem>,
 }
 
@@ -79,16 +89,21 @@ pub struct TerrainStatus {
     pub levels: u32,
     /// `cpu-mesh-chunks`, `gpu-feature` or `hidden`.
     pub render_path: &'static str,
-    /// CPU path: selected nodes and per-level counts (finest first).
+    /// CPU path: selected nodes.
     pub nodes: usize,
+    /// CPU path: selected nodes per level, finest first.
     pub level_histogram: Vec<usize>,
+    /// CPU path: the node selection was limited by its budget.
     pub budget_limited: bool,
-    /// CPU path: chunk entities, vertices and triangles.
+    /// CPU path: chunk entities.
     pub chunk_entities: usize,
+    /// CPU path: vertices over all chunk entities.
     pub vertices: usize,
+    /// CPU path: triangles over all chunk entities.
     pub triangles: usize,
-    /// Collider tiles (heightfields), and how many of them have removed hole cells.
+    /// Collider tiles (heightfields).
     pub colliders: usize,
+    /// Collider tiles with removed hole cells.
     pub holed_colliders: usize,
     /// Registered `PcgSurfaceRegistry` name.
     pub surface: Option<String>,

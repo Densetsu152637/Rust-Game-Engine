@@ -9,6 +9,7 @@ use engine_terrain::{Brush, EditReport, Heightfield, SampleRect, SculptOp};
 use glam::{Mat4, Vec3};
 use std::sync::Arc;
 
+#[allow(clippy::expect_used)] // Invariant: `ensure_loaded` inserted the state.
 fn edit<R>(
     world: &mut World,
     entity: Entity,
@@ -44,6 +45,12 @@ fn samples_of_cells(rect: SampleRect) -> SampleRect {
 /// Applies a sculpt brush (centre in terrain-local coordinates, see [`world_to_local`]).
 /// Render chunks and collider tiles touching the returned region rebuild at the next tick.
 /// Runtime edits change the live heightfield only; [`export_asset`] serializes it.
+///
+/// # Errors
+///
+/// `terrain.component.missing` without an `engine.Terrain`, the component's validation errors,
+/// `terrain.capacity` for too many terrains, `runtime.project.unavailable` without a project,
+/// and the errors of loading the terrain asset; and the errors of the sculpt operation.
 pub fn sculpt(
     world: &mut World,
     entity: Entity,
@@ -58,6 +65,13 @@ pub fn sculpt(
     )
 }
 /// Paints the splat layer named `layer`.
+///
+/// # Errors
+///
+/// `terrain.component.missing` without an `engine.Terrain`, the component's validation errors,
+/// `terrain.capacity` for too many terrains, `runtime.project.unavailable` without a project,
+/// and the errors of loading the terrain asset; `terrain.layer.unknown` for an unknown layer
+/// name; and the errors of the paint operation.
 pub fn paint_layer(
     world: &mut World,
     entity: Entity,
@@ -77,6 +91,12 @@ pub fn paint_layer(
     )
 }
 /// Marks (`hole = true`) or clears hole cells; the report's region is in cells.
+///
+/// # Errors
+///
+/// `terrain.component.missing` without an `engine.Terrain`, the component's validation errors,
+/// `terrain.capacity` for too many terrains, `runtime.project.unavailable` without a project,
+/// and the errors of loading the terrain asset; and the errors of the paint operation.
 pub fn paint_holes(
     world: &mut World,
     entity: Entity,
@@ -91,6 +111,12 @@ pub fn paint_holes(
     )
 }
 /// Runs `change` on the live heightfield; everything rebuilds at the next tick.
+///
+/// # Errors
+///
+/// `terrain.component.missing` without an `engine.Terrain`, the component's validation errors,
+/// `terrain.capacity` for too many terrains, `runtime.project.unavailable` without a project,
+/// and the errors of loading the terrain asset.
 pub fn with_heightfield<R>(
     world: &mut World,
     entity: Entity,
@@ -99,11 +125,22 @@ pub fn with_heightfield<R>(
     edit(world, entity, |f| Ok(change(f)), |_| None)
 }
 /// The live heightfield (loading the asset first if needed).
+///
+/// # Errors
+///
+/// `terrain.component.missing` without an `engine.Terrain`, the component's validation errors,
+/// `terrain.capacity` for too many terrains, `runtime.project.unavailable` without a project,
+/// and the errors of loading the terrain asset.
 pub fn heightfield(world: &mut World, entity: Entity) -> Result<Arc<Heightfield>> {
     ensure_loaded(world, entity)?;
     Ok(world.resource::<Terrains>().states[&entity].field.clone())
 }
 /// Terrain-local coordinates of a world-space point.
+///
+/// # Errors
+///
+/// `scene.transform.invalid` when the entity's world transform does not resolve, and
+/// `terrain.transform` when it is singular.
 pub fn world_to_local(world: &World, entity: Entity, point: [f32; 3]) -> Result<[f32; 3]> {
     let matrix = Mat4::from_cols_array_2d(&crate::world_transform(world, entity)?.matrix);
     if matrix.determinant().abs() < 1e-12 {
@@ -113,6 +150,10 @@ pub fn world_to_local(world: &World, entity: Entity, point: [f32; 3]) -> Result<
 }
 /// World-space surface point under world `(x, z)`, or `None` outside the terrain or over a
 /// hole. Assumes an upright terrain.
+///
+/// # Errors
+///
+/// The errors of [`heightfield`] and of [`world_to_local`].
 pub fn height_at_world(world: &mut World, entity: Entity, x: f32, z: f32) -> Result<Option<f32>> {
     let field = heightfield(world, entity)?;
     let local = world_to_local(world, entity, [x, 0.0, z])?;
@@ -126,12 +167,22 @@ pub fn height_at_world(world: &mut World, entity: Entity, x: f32, z: f32) -> Res
     ))
 }
 /// The live heightfield as `.terrain` file bytes (write them to the asset to keep edits).
+///
+/// # Errors
+///
+/// The errors of [`heightfield`].
 pub fn export_asset(world: &mut World, entity: Entity) -> Result<Vec<u8>> {
     Ok(engine_terrain::asset::encode(&*heightfield(world, entity)?))
 }
 /// Navigation bake input of the terrain in absolute space (`WorldOrigin.offset` plus the local
 /// position; `region` is absolute too). The terrain transform must be a pure translation
 /// (navigation meshes are axis-aligned).
+///
+/// # Errors
+///
+/// The errors of [`heightfield`]; `scene.transform.invalid` for an unresolvable transform;
+/// `terrain.navigation.transform` when it is not a pure translation; `terrain.navigation.empty`
+/// without a walkable cell; and the errors of building the triangle soup.
 pub fn navigation_input(
     world: &mut World,
     entity: Entity,

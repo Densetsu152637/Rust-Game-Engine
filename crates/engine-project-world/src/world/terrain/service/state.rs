@@ -211,6 +211,7 @@ pub(super) fn owner_id(world: &World, entity: Entity) -> Result<String> {
         })
 }
 
+#[allow(clippy::expect_used)] // Invariant: callers have just run `ensure_loaded` or read the key.
 pub(super) fn take_state(world: &mut World, entity: Entity) -> State {
     world
         .resource_mut::<Terrains>()
