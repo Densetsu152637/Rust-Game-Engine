@@ -186,8 +186,10 @@ fn lane_step(
 /// - `network.transport` when polling or (snapshot client) the heartbeat fails.
 /// - Snapshot mode: an `event.*` code when a network event cannot be queued.
 /// - Client: `network.runtime.invalid` when a remote template ID now belongs to a local
-///   entity, `scene.transform.invalid` for a non-finite or degenerate received pose, and the
-///   errors of hydrating a spawned template.
+///   entity, and the errors of hydrating a spawned template.
+/// - Client: `scene.transform.invalid` for a non-finite or degenerate received pose, or when
+///   refreshing world transforms finds an invalid transform or parent chain on any entity,
+///   local ones included.
 ///
 /// # Panics
 ///

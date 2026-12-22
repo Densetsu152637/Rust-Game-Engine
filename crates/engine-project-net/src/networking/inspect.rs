@@ -23,7 +23,8 @@ fn finding(severity: &str, code: &str, message: impl Into<String>) -> Value {
 /// # Errors
 ///
 /// `network.runtime.invalid` when an `engine.NetworkSession` component does not parse.
-/// `project.document.malformed` when a replication, hitbox or voice component does not.
+/// `project.document.malformed` when a hitbox or voice component, or the replication component
+/// of a replica, does not.
 pub fn inspect_scene(scene: &Scene) -> Result<Value> {
     let mut replicas = Vec::new();
     let mut session = None;
