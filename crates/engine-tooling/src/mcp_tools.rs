@@ -55,6 +55,7 @@ pub struct ExecTools {
 }
 
 impl ExecTools {
+    /// Tools with no build to reuse yet.
     pub fn new() -> Self {
         Self::default()
     }

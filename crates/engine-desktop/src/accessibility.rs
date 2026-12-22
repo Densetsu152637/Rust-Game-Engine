@@ -5,7 +5,7 @@
 //!
 //! The conversion ([`access_node`], [`access_tree_update`],
 //! [`access_action_request`]) is pure so it is tested without a window. The
-//! [`AccessBridge`] owns the adapter: the platform tells it when an assistive
+//! `AccessBridge` owns the adapter: the platform tells it when an assistive
 //! technology connects, the bridge then turns the tree on in the `GameUi`
 //! (`GameUi::set_accessibility`), sends only the nodes that changed, and
 //! forwards the technology's action requests back as `UiAccessRequest`s.
