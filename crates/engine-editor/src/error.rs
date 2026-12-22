@@ -34,6 +34,10 @@ pub enum EditorError {
     /// its message.
     #[error("{0}")]
     Play(String),
+    /// The action does not fit the current lightmap task, or no such task can start; this says what
+    /// to do.
+    #[error("{0}")]
+    Lightmap(&'static str),
     /// An inspector value could not be used.
     #[error("{0}")]
     InvalidInput(&'static str),

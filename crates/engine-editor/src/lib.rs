@@ -18,7 +18,11 @@ mod error;
 mod native;
 mod portable;
 
-pub use controller::{EditorController, PlayHost, PlayStatus};
+pub use controller::{
+    EditorController, LightmapAction, LightmapActivity, LightmapFailure, LightmapPhase,
+    LightmapProgress, LightmapQuality, LightmapReport, LightmapRequest, LightmapState,
+    LightmapStatus, PlayHost, PlayStatus,
+};
 pub use engine_core::Result;
 pub use error::EditorError;
 pub use portable::ViewNavigation;

@@ -44,6 +44,7 @@ fn window_options() -> eframe::NativeOptions {
 mod gizmo;
 mod graph;
 mod launcher;
+mod lightmap;
 mod panels;
 mod picking;
 mod recent;
@@ -76,6 +77,7 @@ struct PortableEditor {
     settings_valid: bool,
     bookmark_name: String,
     picker: picking::Picker,
+    lightmaps: lightmap::LightmapPanel,
     confirm_close: bool,
     close_approved: bool,
     viewport_rect: Option<egui::Rect>,
@@ -114,6 +116,7 @@ impl PortableEditor {
             settings_valid,
             bookmark_name: String::new(),
             picker: Default::default(),
+            lightmaps: Default::default(),
             confirm_close: false,
             close_approved: false,
             viewport_rect: None,
@@ -186,12 +189,13 @@ impl PortableEditor {
                 .entity_mut(entity)
                 .remove::<Camera3D>();
         }
+        let camera = preview_camera(document.snapshot());
         if self.navigation.three_dimensional {
             self.preview_camera = Some(
                 runtime
                     .app_mut()
                     .world_mut()
-                    .spawn((Camera3D::default(), engine_project::Transform::default()))
+                    .spawn((camera.clone(), engine_project::Transform::default()))
                     .id(),
             );
         }
@@ -204,10 +208,10 @@ impl PortableEditor {
         frame.sprites.camera.pixel_snap = false;
         if self.navigation.three_dimensional {
             frame.camera3d = Some(CameraInstance3D {
-                camera: Camera3D::default(),
+                camera,
                 world: self.navigation.camera_world().to_cols_array_2d(),
             });
-            if frame.lights.is_empty() {
+            if frame.lights.is_empty() && frame.indirect.is_none() {
                 // Unlit scenes preview with a default directional light.
                 frame
                     .lights
@@ -244,6 +248,61 @@ impl PortableEditor {
         self.dirty_preview = false;
         Ok(())
     }
+    /// Answers a request to close the window. Nothing here waits for a running bake.
+    fn handle_close(&mut self, ctx: &egui::Context) {
+        if !ctx.input(|i| i.viewport().close_requested()) || self.close_approved {
+            return;
+        }
+        if self.defer_close(ctx) {
+            return;
+        }
+        if self.controller.is_dirty() || self.graph_is_dirty() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.confirm_close = true;
+        } else if let Err(error) = self.controller.close(false) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.error = error.to_string();
+        }
+    }
+    /// The question about unsaved changes, while it is open.
+    fn close_prompt(&mut self, ctx: &egui::Context) {
+        if !self.confirm_close {
+            return;
+        }
+        egui::Window::new("Unsaved changes")
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.label("Save scene and graph changes before closing?");
+                ui.horizontal(|ui| {
+                    if ui.button("Save and close").clicked() {
+                        let r = self
+                            .save_all_documents()
+                            .and_then(|()| self.controller.close(false));
+                        let success = r.is_ok();
+                        self.report(r);
+                        if success {
+                            self.close_approved = true;
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                            self.confirm_close = false;
+                        }
+                    }
+                    if ui.button("Discard and close").clicked() {
+                        let r = self.controller.close(true);
+                        let success = r.is_ok();
+                        self.report(r);
+                        if success {
+                            self.close_approved = true;
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                            self.confirm_close = false;
+                        }
+                    }
+                    if ui.button("Cancel").clicked() {
+                        self.confirm_close = false;
+                    }
+                });
+            });
+    }
     fn world_position(&self, entity: &SceneEntity) -> Option<[f32; 3]> {
         let world = self.runtime.as_ref()?.app().world();
         let id = engine_project::runtime::find_entity(world, &entity.id)?;
@@ -252,6 +311,26 @@ impl PortableEditor {
             .map(|transform| transform.position())
     }
 }
+
+/// The camera of the 3D preview. A scene with lightmaps is drawn with the lighting of its own camera:
+/// the maps belong to that camera's `indirect` asset and hold its exposure.
+fn preview_camera(scene: &engine_project::Scene) -> Camera3D {
+    let entities = scene.entities.iter();
+    let has_lightmaps = |e: &SceneEntity| e.components.mesh_lightmap.is_some();
+    if !entities.clone().any(has_lightmaps) {
+        return Camera3D::default();
+    }
+    let cameras = entities.filter_map(|e| Some((&e.id, e.components.camera3d.as_ref()?)));
+    // The active camera first, and the first one by ID, as in a bake.
+    let shown = cameras
+        .filter(|(_, camera)| camera.lighting.indirect.is_some())
+        .min_by_key(|(id, camera)| (!camera.active, *id));
+    Camera3D {
+        lighting: shown.map_or_else(Default::default, |(_, camera)| camera.lighting.clone()),
+        ..Camera3D::default()
+    }
+}
+
 impl eframe::App for PortableEditor {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -271,15 +350,8 @@ impl eframe::App for PortableEditor {
         {
             self.dirty_preview = true;
         }
-        if ctx.input(|i| i.viewport().close_requested()) && !self.close_approved {
-            if self.controller.is_dirty() || self.graph_is_dirty() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.confirm_close = true;
-            } else if let Err(error) = self.controller.close(false) {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.error = error.to_string();
-            }
-        }
+        self.poll_lightmaps(&ctx);
+        self.handle_close(&ctx);
         egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui));
         egui::Panel::bottom("console")
             .min_size(90.0)
@@ -311,41 +383,8 @@ impl eframe::App for PortableEditor {
                 self.viewport(ui);
             }
         });
-        if self.confirm_close {
-            egui::Window::new("Unsaved changes")
-                .collapsible(false)
-                .resizable(false)
-                .show(&ctx, |ui| {
-                    ui.label("Save scene and graph changes before closing?");
-                    ui.horizontal(|ui| {
-                        if ui.button("Save and close").clicked() {
-                            let r = self
-                                .save_all_documents()
-                                .and_then(|()| self.controller.close(false));
-                            let success = r.is_ok();
-                            self.report(r);
-                            if success {
-                                self.close_approved = true;
-                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                                self.confirm_close = false;
-                            }
-                        }
-                        if ui.button("Discard and close").clicked() {
-                            let r = self.controller.close(true);
-                            let success = r.is_ok();
-                            self.report(r);
-                            if success {
-                                self.close_approved = true;
-                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                                self.confirm_close = false;
-                            }
-                        }
-                        if ui.button("Cancel").clicked() {
-                            self.confirm_close = false;
-                        }
-                    });
-                });
-        }
+        self.lightmap_windows(&ctx);
+        self.close_prompt(&ctx);
         ctx.request_repaint_after(std::time::Duration::from_millis(33));
     }
 }
