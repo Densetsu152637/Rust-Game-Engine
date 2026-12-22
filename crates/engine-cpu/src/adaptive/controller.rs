@@ -151,34 +151,52 @@ impl Controller {
 
     /// Restrict every registered thread as `profile` says and reset its hint.
     pub(crate) fn apply(&mut self, profile: Profile, threads: &[Arc<Registered>]) {
-        let paced = profile != Profile::Throughput;
-        let main = match &self.plan.paced_main_thread {
-            Pin::Set(set) => Some(set),
-            Pin::Free | Pin::Core(_) => None,
-        };
-        let mut failures = 0;
-        for thread in threads {
-            let target: Option<&CoreSet> = match thread.kind {
-                PoolKind::Compute => paced.then_some(&self.plan.performance),
-                PoolKind::AsyncCompute | PoolKind::Io => paced.then_some(&self.plan.efficiency),
-                PoolKind::Main if main.is_some() => main.filter(|_| paced),
-                PoolKind::Main => continue,
-            };
-            thread.hint.store(NO_HINT, Ordering::Relaxed);
-            let Some(os) = &thread.os else {
-                continue;
-            };
-            if let Err(error) = os.restrict(target, &self.plan.allowed) {
-                failures += 1;
-                tracing::debug!("{:?} thread not restricted: {error}", thread.kind);
-            }
-        }
+        let failures = threads
+            .iter()
+            .filter(|thread| !self.restrict(profile, thread))
+            .count();
         if failures > 0 {
             tracing::warn!(
                 "thread affinity: {failures} threads not restricted for the {profile} profile"
             );
         }
         self.applied = profile;
+    }
+
+    /// Restrict one thread as `profile` says and reset its hint; `false` when the OS refused.
+    fn restrict(&self, profile: Profile, thread: &Registered) -> bool {
+        let paced = profile != Profile::Throughput;
+        let frame_thread = match &self.plan.paced_main_thread {
+            Pin::Set(set) => Some(set),
+            Pin::Free | Pin::Core(_) => None,
+        };
+        let target: Option<&CoreSet> = match thread.kind {
+            PoolKind::Compute => paced.then_some(&self.plan.performance),
+            PoolKind::AsyncCompute | PoolKind::Io => paced.then_some(&self.plan.efficiency),
+            PoolKind::Main | PoolKind::Render if frame_thread.is_some() => {
+                frame_thread.filter(|_| paced)
+            }
+            PoolKind::Main | PoolKind::Render => return true,
+        };
+        thread.hint.store(NO_HINT, Ordering::Relaxed);
+        let Some(os) = &thread.os else {
+            return true;
+        };
+        if let Err(error) = os.restrict(target, &self.plan.allowed) {
+            tracing::debug!("{:?} thread not restricted: {error}", thread.kind);
+            return false;
+        }
+        true
+    }
+
+    /// Put the render thread, which registers after start-up, where the applied profile
+    /// wants it; later switches reach it like every other thread.
+    pub(crate) fn place_render_thread(&self) {
+        for thread in &self.registry.snapshot() {
+            if thread.kind == PoolKind::Render && !self.restrict(self.applied, thread) {
+                tracing::warn!("thread affinity: render thread not restricted");
+            }
+        }
     }
 
     /// Run one parking admission window for the applied profile (called from
@@ -225,7 +243,7 @@ impl Controller {
             let (set, next) = match thread.kind {
                 PoolKind::Compute if !parked.contains(&thread.id) => (&compute, &mut next_compute),
                 PoolKind::AsyncCompute | PoolKind::Io => (&background, &mut next_background),
-                PoolKind::Compute | PoolKind::Main => continue,
+                PoolKind::Compute | PoolKind::Main | PoolKind::Render => continue,
             };
             if set.is_empty() {
                 continue;

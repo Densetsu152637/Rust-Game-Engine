@@ -85,13 +85,20 @@ Each entry of `frames` is one presented frame, in nanoseconds:
 | Field | Measures |
 | --- | --- |
 | `frame`, `ticks` | Zero-based index, and the fixed ticks run before it |
-| `simulation_ns` | CPU time of those ticks: input sampling, host services, `Runtime::tick` with its Extract and Render stages, the submission of the particle simulation, accessibility and event capture |
+| `simulation_ns` | CPU time of those ticks without `sync_wait_ns`: input sampling, host services, `Runtime::tick` with its Extract and Render stages, the submission of the particle simulation, accessibility and event capture |
+| `sync_wait_ns` | Time the main thread waited for the render thread to finish the previous frame; zero without a [render thread](rendering-architecture.md#render-thread) |
 | `extraction_ns` | CPU time of the sprite extraction of the last two ticks, the interpolation and the scene extraction |
 | `present_cpu_ns` | CPU time of `present_scene` without the next field: encoding, submission, `present`, waits for a free frame in flight, and the pacing sleeps of frame generation |
 | `acquire_wait_ns` | Time `present_scene` blocked acquiring the swapchain image; under vsync most of the frame |
 | `gpu_span_ns` | GPU time from the acquire to the end of the frame's drawing. The GPU may idle in between while the CPU still encodes, so this is an upper bound of the GPU work, and close to it only when the GPU is the bottleneck |
 | `frame_ns` | Time since the previous frame's `present_scene` returned |
 | `input_to_present_ns` | From the first key or mouse press this frame is the first to show, as delivered by the event loop, until `present_scene` returned. Time the press waited in the operating system's queue, and the time to reach the display, are not included |
+
+With a render thread (`pipelined` is true in the report) the phases of one frame overlap those of
+its neighbours: `present_cpu_ns` and `acquire_wait_ns` of frame K run beside the first tick of
+frame K+1, so the phases of a frame no longer add up to `frame_ns`. `simulation_ns` then leaves out
+the Render stage of the last tick, which runs on the render thread before the present and is in
+neither field. `ENGINE_PIPELINED=0` and `1` measure one binary both ways.
 
 The last three can be null. `gpu_span_ns` is null without timestamp queries (the optional wgpu
 features `TIMESTAMP_QUERY` and `TIMESTAMP_QUERY_INSIDE_ENCODERS`, requested only while timing is

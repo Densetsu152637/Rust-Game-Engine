@@ -21,15 +21,21 @@ use std::{
 
 mod desktop;
 mod headless;
+mod render_thread;
 mod shutdown;
 mod timing;
 
 use desktop::run_windowed;
 use headless::run_headless;
+pub use render_thread::RenderThreadError;
 use shutdown::{ServiceSet, stop_after_error};
 
 /// Length of one simulation tick, in seconds.
 pub const FIXED_DELTA: f64 = 1.0 / 60.0;
+
+/// Environment variable that overrides [`RunOptions::pipelined`] of a windowed run: `0` or
+/// `1`. Unset or blank keeps the option. One binary can so be measured both ways.
+pub const PIPELINED_ENV_VAR: &str = "ENGINE_PIPELINED";
 
 /// Options of one [`run`].
 pub struct RunOptions {
@@ -52,6 +58,12 @@ pub struct RunOptions {
     /// Checked at tick boundaries. Cooperative shutdown runs game cleanup before
     /// releasing native devices; the generation launcher owns the flag.
     pub shutdown: Option<Arc<AtomicBool>>,
+    /// Present on a render thread that overlaps the next redraw's simulation. The simulation
+    /// is the same either way; a press reaches the screen at most one presented frame later.
+    /// `false` presents on the calling thread between the ticks. Off by default on every
+    /// platform; a game opts in with `true`. Headless runs ignore it. [`PIPELINED_ENV_VAR`]
+    /// overrides it.
+    pub pipelined: bool,
 }
 impl Default for RunOptions {
     fn default() -> Self {
@@ -63,6 +75,7 @@ impl Default for RunOptions {
             user_data: None,
             acoustics_backend: None,
             shutdown: None,
+            pipelined: false,
         }
     }
 }
@@ -178,6 +191,25 @@ pub fn resolve_backends_from_environment(option: Option<WgpuBackends>) -> Result
     }
 }
 
+/// Whether a windowed run presents on a render thread: `env_value` (the content of
+/// [`PIPELINED_ENV_VAR`]) when it is `0` or `1`, otherwise `option`.
+///
+/// # Errors
+///
+/// Returns an error for any other value that is not blank.
+pub fn resolve_pipelined(option: bool, env_value: Option<&str>) -> Result<bool> {
+    match env_value.map(str::trim) {
+        None | Some("") => Ok(option),
+        Some("0") => Ok(false),
+        Some("1") => Ok(true),
+        Some(other) => {
+            anyhow::bail!(
+                "{PIPELINED_ENV_VAR}={other:?} is not a pipelining setting; expected 0 or 1"
+            )
+        }
+    }
+}
+
 /// Run a native generation. Headless mode never initializes winit, GPU, gamepad
 /// or audio devices. Native mode must be called from the process main thread.
 ///
@@ -219,12 +251,12 @@ pub fn run_with_wgpu_backends(
 ///
 /// # Errors
 ///
-/// Returns an error if the CPU lacks the baseline, the backend selection or `options`
-/// are invalid, a host service fails, starting or ticking the runtime fails, the window
+/// Returns an error if the CPU lacks the baseline, the backend selection, `options` or
+/// [`PIPELINED_ENV_VAR`] are invalid, a host service fails, starting or ticking the runtime fails, the window
 /// or graphics host fails, or cleanup fails.
 pub fn run_with_services(
     mut runtime: Runtime,
-    options: RunOptions,
+    mut options: RunOptions,
     backends: Option<WgpuBackends>,
     services: Vec<Box<dyn HostService>>,
 ) -> Result<RunReport> {
@@ -232,6 +264,15 @@ pub fn run_with_services(
     let mut services = ServiceSet(services);
     let backends = resolve_backends_from_environment(backends)?;
     validate_options(&runtime, &options)?;
+    if !options.headless {
+        let value = std::env::var_os(PIPELINED_ENV_VAR);
+        let value = value.as_ref().map(|value| value.to_string_lossy());
+        options.pipelined = resolve_pipelined(options.pipelined, value.as_deref())?;
+        if options.pipelined {
+            // The task pools are sized at start-up, before the render thread exists.
+            runtime.reserve_render_thread()?;
+        }
+    }
     if let Some(path) = &options.user_data {
         runtime.set_user_data_root(path.clone())?;
     }

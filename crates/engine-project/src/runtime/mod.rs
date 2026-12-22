@@ -33,6 +33,7 @@ mod retained;
 mod scene;
 mod scheduled;
 mod scripts;
+mod split;
 
 pub use crate::audio::RuntimeAudio;
 pub use crate::services::{
@@ -92,6 +93,10 @@ pub struct Runtime {
     /// Localization generation last applied to the text engine, and its locale.
     localized_generation: u64,
     localized_locale: String,
+    /// The host renders on its own thread ([`Runtime::reserve_render_thread`]).
+    render_thread: bool,
+    /// The split tick between [`Runtime::tick_update`] and [`Runtime::tick_extract`].
+    split: Option<split::SplitTick>,
 }
 impl Runtime {
     /// The app and, through it, the world.
