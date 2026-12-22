@@ -427,11 +427,17 @@ impl eframe::App for PortableEditor {
             });
         egui::Panel::left("hierarchy")
             .default_size(210.0)
-            .show(ui, |ui| self.hierarchy(ui));
+            .show(ui, |ui| {
+                let scroll = egui::ScrollArea::vertical().auto_shrink(false);
+                scroll.show(ui, |ui| self.hierarchy(ui));
+            });
         if !self.graph_view {
             egui::Panel::right("inspector")
                 .default_size(300.0)
-                .show(ui, |ui| self.inspector(ui));
+                .show(ui, |ui| {
+                    let scroll = egui::ScrollArea::vertical().auto_shrink(false);
+                    scroll.show(ui, |ui| self.inspector(ui));
+                });
         }
         egui::CentralPanel::default().show(ui, |ui| {
             if self.graph_view {

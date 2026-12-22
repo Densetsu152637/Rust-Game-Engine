@@ -282,16 +282,13 @@ impl PortableEditor {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            for asset in assets {
-                ui.label(format!("{} · {}", asset.kind, asset.id));
-                if asset.kind == "graph" && ui.button(format!("Open graph {}", asset.id)).clicked()
-                {
-                    let result = self.open_graph(&asset.id);
-                    self.report(result);
-                }
+        for asset in assets {
+            ui.label(format!("{} · {}", asset.kind, asset.id));
+            if asset.kind == "graph" && ui.button(format!("Open graph {}", asset.id)).clicked() {
+                let result = self.open_graph(&asset.id);
+                self.report(result);
             }
-        });
+        }
     }
     pub(super) fn inspector(&mut self, ui: &mut egui::Ui) {
         ui.heading("Inspector");

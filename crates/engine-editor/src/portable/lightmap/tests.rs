@@ -332,6 +332,46 @@ fn a_narrow_window_still_shows_the_whole_toolbar() {
 }
 
 #[test]
+fn the_side_panels_scroll_to_their_end_in_a_small_window() {
+    let mut rig = Rig::new(true, found(State::Missing));
+    rig.app.lightmaps.open = false;
+    let mut entity = rig.app.selected().unwrap();
+    let revision = |rig: &Rig| rig.app.controller.document().unwrap().revision().to_owned();
+    for number in 0..40 {
+        entity.id = format!("copy{number}");
+        entity.name = format!("Copy {number}");
+        let create = EditOperation::CreateEntity {
+            entity: entity.clone(),
+        };
+        let revision = revision(&rig);
+        rig.app.controller.apply(create, &revision).unwrap();
+    }
+    let size = egui::vec2(640.0, 480.0);
+    for (text, x) in [("Copy 39", 60.0), ("Apply entity", 560.0)] {
+        for _ in 0..60 {
+            let wheel = egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -400.0),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers: Default::default(),
+            };
+            let events = vec![egui::Event::PointerMoved(egui::pos2(x, 200.0)), wheel];
+            frame_of(&mut rig.app, &rig.ctx, size, events, false);
+        }
+        let output = frame_of(&mut rig.app, &rig.ctx, size, vec![], false);
+        let shown = output.shapes.iter().any(|shape| match &shape.shape {
+            egui::epaint::Shape::Text(found) if found.galley.job.text == text => {
+                let middle = found.pos + found.galley.size() / 2.0;
+                shape.clip_rect.contains(middle) && middle.y < size.y - 90.0
+            }
+            _ => false,
+        });
+        assert!(shown, "{text:?} must be on screen");
+    }
+}
+
+#[test]
 fn every_state_on_disk_has_its_own_words() {
     for (marked, state, headline) in [
         (false, State::Missing, "No static objects"),
