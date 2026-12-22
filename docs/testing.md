@@ -94,6 +94,24 @@ sequences (with and without culling, some frames skipped) the incremental frame 
 rebuilt from scratch. The last test prints changed, copied, retained, outside-frustum and drawn
 counts of a 5,000-mesh static scene and, in release, requires it to cost a third of a rebuild.
 
+### Render benchmarks
+
+The render benchmarks use [divan](https://docs.rs/divan) and need a real GPU adapter.
+They gate nothing and CI only compiles them.
+
+```text
+cargo bench -p engine-render-pipeline --bench frame
+cargo bench -p engine-render-hiz --bench hiz
+```
+
+`divan::AllocProfiler` is the global allocator of both, so every case also prints the
+allocations, reallocations and frees of the benchmark thread. One sample is one frame (or
+one Hi-Z encode), which makes those figures per frame. Allocations on other threads are
+not counted. `record*` cases time CPU work only, after the GPU has finished the previous
+frame; `complete_*` and `cull_*` cases include the wait for the GPU. A case name after
+`--` filters, for example `-- record_meshes`. To claim a gain, compare both revisions on
+the same machine and report the median and the allocation count.
+
 ## What the tests establish
 
 Ordinary tests are headless: they use temporary directories, injected input and the
