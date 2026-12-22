@@ -159,6 +159,10 @@ fn number(min: f64, max: f64, description: &str) -> serde_json::Value {
     json!({"type":"number","minimum":min,"maximum":max,"description":description})
 }
 /// Built-in catalog descriptor of [`XrSettings`].
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn descriptor() -> ComponentDescriptor {
     let haptics = json!({"type":"object","additionalProperties":false,
     "description":"Defaults for haptic requests that leave a field unset",

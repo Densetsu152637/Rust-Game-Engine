@@ -90,6 +90,10 @@ impl AbilitySystemComponent {
 }
 
 /// Catalog descriptor.
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn descriptor() -> ComponentDescriptor {
     let grant = |field: &str, what: &str| {
         json!({"type":"array","maxItems":64,"items":{"type":"object","additionalProperties":false,

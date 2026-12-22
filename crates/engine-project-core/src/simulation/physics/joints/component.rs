@@ -350,6 +350,7 @@ fn schema(n: usize) -> Value {
     json!({"type":"object","properties":properties,"additionalProperties":false})
 }
 /// Descriptors of both joint components.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub(crate) fn descriptors() -> Vec<crate::ComponentDescriptor> {
     let make = |name: &str, defaults: Value, n| crate::ComponentDescriptor {
         name: name.into(),

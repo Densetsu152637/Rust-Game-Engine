@@ -187,6 +187,9 @@ pub fn snapshot_entity(world: &World, entity: Entity) -> Result<SceneEntity> {
 ///
 /// # Errors
 /// The errors of looking up, loading and preparing the requested scene.
+///
+/// # Panics
+/// When `world` has no [`ScriptRegistry`] resource.
 #[doc(hidden)]
 pub fn prepare_scene(
     world: &World,

@@ -38,6 +38,10 @@ pub fn descriptor() -> ComponentDescriptor {
     }
 }
 /// Descriptors of every network component, chained into the component catalog.
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn descriptors() -> Vec<ComponentDescriptor> {
     let mut all = vec![descriptor()];
     all.extend(super::components::descriptors());

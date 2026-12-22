@@ -143,6 +143,10 @@ pub fn builtin_signatures() -> Vec<(&'static str, FnSig)> {
 
 /// Every signature a graph of `project` may call: the built-ins plus the project's
 /// declarations. Never runs game code.
+///
+/// # Panics
+/// Only if a built-in signature were invalid, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in signatures are valid and unique.
 pub fn signature_table(project: &Project) -> SigTable {
     let mut table = SigTable::new();
     for (name, sig) in builtin_signatures() {

@@ -28,6 +28,9 @@ pub fn collision_from_scene(scene: &Scene) -> Result<gameplay2d::World> {
     Ok(world)
 }
 /// Inserts the authored components of `components` on `entity`.
+///
+/// # Panics
+/// When `entity` does not exist in `world`.
 #[doc(hidden)]
 pub fn apply_components(world: &mut World, entity: Entity, authored: &SceneEntity) {
     let mut e = world.entity_mut(entity);
@@ -132,6 +135,9 @@ pub fn apply_components(world: &mut World, entity: Entity, authored: &SceneEntit
     }
 }
 /// Spawns one authored entity and indexes it by ID.
+///
+/// # Panics
+/// When `world` has no [`EntityLookup`] resource.
 #[doc(hidden)]
 pub fn spawn(world: &mut World, authored: &SceneEntity) -> Entity {
     let entity = world.spawn_empty().id();

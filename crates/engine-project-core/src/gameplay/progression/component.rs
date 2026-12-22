@@ -73,6 +73,10 @@ fn arr(items: Value, max: u32) -> Value {
 }
 
 /// Catalog descriptors of the three components.
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn descriptors() -> Vec<ComponentDescriptor> {
     let text = |max: u32| json!({"type":"string","maxLength":max});
     vec![

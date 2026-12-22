@@ -17,6 +17,10 @@ use crate::{Result, catalog::ComponentDescriptor};
 use serde_json::{Value, json};
 
 /// Descriptors of every UI component, `engine.UiRoot` first.
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn descriptors() -> Vec<ComponentDescriptor> {
     vec![
         descriptor(),

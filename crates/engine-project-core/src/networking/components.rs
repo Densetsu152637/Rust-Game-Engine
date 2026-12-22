@@ -296,6 +296,7 @@ fn vector(len: u64, bound: f64, description: &str) -> Value {
 fn object(properties: Value, description: &str) -> Value {
     json!({"type":"object","properties":properties,"additionalProperties":false,"description":description})
 }
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 fn descriptor(
     name: &str,
     defaults: impl Serialize,
@@ -314,6 +315,10 @@ fn descriptor(
 }
 
 /// Catalog descriptors chained into [`crate::ComponentCatalog::new`].
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn descriptors() -> Vec<ComponentDescriptor> {
     let hitbox = object(
         json!({

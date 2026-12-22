@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 fn vector(n: usize) -> Value {
     json!({"type":"array","items":{"type":"number"},"minItems":n,"maxItems":n})
 }
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 fn descriptor<T: serde::Serialize>(
     name: &str,
     defaults: T,
@@ -23,6 +24,10 @@ fn descriptor<T: serde::Serialize>(
     }
 }
 /// Descriptors of the simulation components.
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn component_descriptors() -> Vec<crate::ComponentDescriptor> {
     let mut result = vec![];
     result.push(descriptor("engine.SkinBinding",SkinBinding::default(),json!({"model":{"type":"string","maxLength":128},"mesh_node":{"type":"integer","minimum":0,"maximum":4095},"primitive":{"type":"integer","minimum":0,"maximum":65535},"bindings":{"type":"array","maxItems":4096,"items":{"type":"string","maxLength":128}}})));

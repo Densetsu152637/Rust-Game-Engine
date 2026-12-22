@@ -206,6 +206,7 @@ impl Destructible3D {
 }
 
 /// Descriptor of `engine.Destructible3D`.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub(crate) fn descriptor() -> crate::ComponentDescriptor {
     let vector3 = json!({"type":"array","items":{"type":"number"},"minItems":3,"maxItems":3});
     let number = |min: f64, max: f64, doc: &str| json!({"type":"number","minimum":min,"maximum":max,"description":doc});

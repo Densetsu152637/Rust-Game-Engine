@@ -18,6 +18,9 @@ use std::sync::Arc;
 /// # Errors
 /// Returns `script.graph.kind` for a graph of the wrong kind, and the graph load and compile
 /// errors.
+///
+/// # Panics
+/// Only if a built-in script signature were invalid, a programming error.
 #[doc(hidden)]
 pub fn compile_program(
     project: &Project,
@@ -43,6 +46,9 @@ pub fn compile_program(
 ///
 /// # Errors
 /// The asset lookup, read and compile errors.
+///
+/// # Panics
+/// Only if a built-in script signature were invalid, a programming error.
 #[cfg(feature = "text-scripting")]
 #[doc(hidden)]
 pub fn compile_text_program(
@@ -122,6 +128,9 @@ pub(crate) fn project_check(project: &Project, document: &GraphDocument) -> Vec<
 ///
 /// # Errors
 /// Returns the error of the first script component that does not parse, check or compile.
+///
+/// # Panics
+/// Only if a built-in script signature were invalid, a programming error.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     for entity in &scene.entities {
         let Some(value) = entity.components.custom.get(SCRIPT_GRAPH) else {

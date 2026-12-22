@@ -191,6 +191,10 @@ fn absolute_inserted(mut world: DeferredWorld, context: HookContext) {
 }
 
 /// Component descriptors contributed by large-world coordinates.
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn component_descriptors() -> Vec<ComponentDescriptor> {
     let absolute = json!({"type": "number", "minimum": -MAX_ABSOLUTE, "maximum": MAX_ABSOLUTE});
     vec![

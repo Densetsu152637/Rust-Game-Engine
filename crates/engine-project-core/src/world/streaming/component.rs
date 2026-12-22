@@ -206,6 +206,10 @@ pub struct DataLayer {
 }
 
 /// Component descriptors contributed by level streaming.
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn component_descriptors() -> Vec<ComponentDescriptor> {
     let number = |min: f64, max: f64, description: &str| json!({"type": "number", "minimum": min, "maximum": max, "description": description});
     let integer = |min: u64, max: u64, description: &str| json!({"type": "integer", "minimum": min, "maximum": max, "description": description});

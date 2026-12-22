@@ -86,9 +86,14 @@ impl PcgVolume {
 }
 
 /// Component descriptors contributed by the pcg feature.
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn component_descriptors() -> Vec<ComponentDescriptor> {
     vec![descriptor()]
 }
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 fn descriptor() -> ComponentDescriptor {
     let vector = |min: f64, max: f64| json!({"type":"array","items":{"type":"number","minimum":min,"maximum":max},"minItems":3,"maxItems":3});
     ComponentDescriptor {

@@ -12,6 +12,10 @@ use crate::{
 };
 
 /// Catalog descriptors of this module's components.
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn descriptors() -> Vec<crate::ComponentDescriptor> {
     let mut all = vec![descriptor(), state_tree::descriptor()];
     all.extend(perception::descriptors());

@@ -162,6 +162,10 @@ impl WorldText {
 }
 
 /// Authoring metadata for MCP `component_set`, scene documents and the editor.
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn descriptor() -> ComponentDescriptor {
     let unit = json!({"type":"number","minimum":0,"maximum":1});
     let array = |items: serde_json::Value, count: usize| json!({"type":"array","items":items,"minItems":count,"maxItems":count});

@@ -358,9 +358,14 @@ fn optics_schema() -> Value {
 }
 
 /// Component descriptors contributed by the water feature.
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn component_descriptors() -> Vec<ComponentDescriptor> {
     vec![water_descriptor(), buoyancy_descriptor()]
 }
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 fn water_descriptor() -> ComponentDescriptor {
     ComponentDescriptor {
         name: WATER_BODY.into(),
@@ -404,6 +409,7 @@ fn water_descriptor() -> ComponentDescriptor {
     }
 }
 
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 fn buoyancy_descriptor() -> ComponentDescriptor {
     ComponentDescriptor {
         name: BUOYANCY.into(),

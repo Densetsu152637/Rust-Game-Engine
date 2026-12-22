@@ -223,6 +223,10 @@ fn decals_schema() -> Value {
 }
 
 /// All authored component documents.
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn component_docs() -> Vec<ComponentDoc> {
     let mut docs = builtin_docs();
     docs.extend(super::light_docs::light_docs());

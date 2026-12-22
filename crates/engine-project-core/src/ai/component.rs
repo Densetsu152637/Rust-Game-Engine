@@ -91,6 +91,10 @@ impl BehaviorTreeAgent {
 }
 
 /// Catalog descriptor: JSON schema and defaults.
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn descriptor() -> crate::ComponentDescriptor {
     crate::ComponentDescriptor {
         name: BEHAVIOR_TREE_AGENT.into(),

@@ -62,6 +62,10 @@ impl SequencePlayer {
 }
 
 /// Component descriptor of [`SequencePlayer`].
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn descriptor() -> ComponentDescriptor {
     ComponentDescriptor {
         name: SEQUENCE_PLAYER_COMPONENT.into(),

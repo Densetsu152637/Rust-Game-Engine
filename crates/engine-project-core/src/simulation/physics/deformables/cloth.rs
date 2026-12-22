@@ -423,6 +423,7 @@ pub(crate) fn descriptor() -> crate::ComponentDescriptor {
     )
 }
 
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub(super) fn descriptor_for<T: Serialize>(
     name: &str,
     defaults: T,

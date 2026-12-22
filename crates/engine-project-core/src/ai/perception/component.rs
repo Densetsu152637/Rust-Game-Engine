@@ -327,6 +327,10 @@ fn senses_schema() -> Value {
 }
 
 /// Catalog descriptors of the perception components.
+///
+/// # Panics
+/// Only if a built-in default value failed to serialize, a programming error.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub fn descriptors() -> Vec<ComponentDescriptor> {
     let mut sensor_props = senses_schema();
     let props = sensor_props.as_object_mut().expect("object");

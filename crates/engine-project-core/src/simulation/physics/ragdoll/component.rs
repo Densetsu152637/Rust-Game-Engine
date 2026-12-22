@@ -344,6 +344,7 @@ fn schema() -> Value {
     }})
 }
 /// Descriptor of `engine.Ragdoll`.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub(crate) fn descriptors() -> Vec<crate::ComponentDescriptor> {
     vec![crate::ComponentDescriptor {
         name: "engine.Ragdoll".into(),

@@ -194,9 +194,14 @@ fn vector(n: usize, min: f64, max: f64) -> Value {
 }
 
 /// Component descriptors contributed by the terrain feature.
+///
+/// # Panics
+/// Only if a built-in default value of a component descriptor failed to serialize, a programming
+/// error.
 pub fn component_descriptors() -> Vec<ComponentDescriptor> {
     vec![descriptor()]
 }
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 fn descriptor() -> ComponentDescriptor {
     ComponentDescriptor {
         name: COMPONENT_NAME.into(),

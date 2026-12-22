@@ -51,6 +51,10 @@ impl ComponentCatalog {
     /// `component.schema.invalid` for more than 256 project types, a project name in the
     /// `engine.` namespace, a bad or duplicate name, a zero version, an unsupported schema,
     /// defaults that do not satisfy it, or bad entity references.
+    ///
+    /// # Panics
+    /// Only if a built-in default value of a component descriptor failed to serialize, a
+    /// programming error.
     pub fn new(descriptors: Vec<ComponentDescriptor>) -> Result<Self> {
         if descriptors.len() > 256 {
             return Err(invalid("At most 256 custom component types"));
@@ -473,6 +477,9 @@ pub enum PreparedComponentWrite {
 
 impl PreparedComponentWrite {
     /// Writes the prepared component to the entity.
+    ///
+    /// # Panics
+    /// When the entity of the write no longer exists.
     #[doc(hidden)]
     pub fn apply(self, world: &mut World) {
         match self {

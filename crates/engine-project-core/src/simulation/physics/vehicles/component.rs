@@ -564,6 +564,7 @@ impl Vehicle3D {
 }
 
 /// Descriptor of `engine.Vehicle3D`.
+#[allow(clippy::expect_used)] // Invariant: built-in default values always serialize.
 pub(crate) fn descriptors() -> Vec<crate::ComponentDescriptor> {
     let vector =
         |n: usize| json!({"type":"array","items":{"type":"number"},"minItems":n,"maxItems":n});
