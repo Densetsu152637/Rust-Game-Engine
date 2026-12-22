@@ -433,7 +433,7 @@ impl UiThemeSet {
     /// Add or replace a theme after validating it.
     ///
     /// # Errors
-    /// The errors of [`UiTheme::validate`], and an error when the set is full.
+    /// The errors of [`UiTheme::validate`].
     pub fn insert(&mut self, theme: UiTheme) -> Result<()> {
         theme.validate()?;
         self.themes.insert(theme.name.clone(), theme);

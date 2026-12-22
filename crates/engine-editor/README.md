@@ -7,6 +7,9 @@ the authored scene model used by MCP. The embedded viewport uses the engine GPU
 renderer for 2D and 3D previews; camera navigation and translation gestures do not
 run gameplay callbacks. Play remains an isolated Cargo-built process.
 
+`engine_editor::run_launcher(play_host)` opens the same window on a project launcher:
+recent projects, a native file dialog and a manifest path field.
+
 See [Portable editor](../../docs/portable-editor.md) for controls, supported
 contracts and performance limits. The legacy Windows-only controls remain available
 through `native_smoke` for structural regression coverage.

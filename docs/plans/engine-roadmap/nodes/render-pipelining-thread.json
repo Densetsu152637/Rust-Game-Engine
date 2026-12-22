@@ -67,6 +67,6 @@
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in progress",
   "title": "desktop render thread overlapped with simulation"
 }

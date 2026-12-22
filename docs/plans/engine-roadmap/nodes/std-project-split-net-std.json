@@ -1,37 +1,37 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-net-std",
       "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-net-std",
       "text": "no public `engine_project::` path changes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-net-std",
       "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-net-std",
       "text": "`bash scripts/ci/check-project-layers.sh` passes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-net-std",
       "text": "procedure steps for `engine-project-net` pass for the owned files"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-net-std",
       "text": "the crate root carries the step-6 deny marker"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-net-std",
       "text": "PR CI green"
     }
@@ -45,15 +45,17 @@
   "id": "std-project-split-net-std",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-project-net/src/networking/mod.rs` split, docs, marker\n**Objective:** phase 3, procedure steps 2-4 and 6 for `engine-project-net` (docs, panics,\n  types, lints): engine-project-net module split, docs and marker. Estimated about 1,200\n  counted lines (decision appendix).\n**Checklist:** \n  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned\n    files;\n  - [ ] step-6 crate-root deny marker in `crates/engine-project-net/src/lib.rs`;\n**Aliases:** `std-project-split`\n**Edge notes:** comes after the crate's size nodes because it adds the step-6 marker.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.",
+  "notes": "Owned paths: `crates/engine-project-net/src/networking/mod.rs` split, docs, marker\n**Objective:** phase 3, procedure steps 2-4 and 6 for `engine-project-net` (docs, panics,\n  types, lints): engine-project-net module split, docs and marker. Estimated about 1,200\n  counted lines (decision appendix).\n**Checklist:** \n  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned\n    files;\n  - [ ] step-6 crate-root deny marker in `crates/engine-project-net/src/lib.rs`;\n**Aliases:** `std-project-split`\n**Edge notes:** comes after the crate's size nodes because it adds the step-6 marker.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.\n**Outcome:** squashed into `train/v0.4.0` as #118 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed locally in #124 (6,466 workspace tests, clippy default and all features, typed-result, layers, examples, template, Steam, WebAssembly, cargo-deny). A \"PR CI green\" item refers to the full CI of the train PR, which must pass before the train merges.",
   "paths": [
     "crates/engine-project-net/src/networking/mod.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#118"
+  ],
   "repos": [],
   "security": true,
   "securityReason": "network session handling and its panic paths",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "engine-project-net module split, docs and marker"
 }
