@@ -135,8 +135,8 @@ pub(super) fn apply_buoyancy(world: &mut World, dt: f32) -> Result<()> {
     Ok(())
 }
 
-/// The buoyancy impulse of one body, or the note saying why it does not float. `previous` is
-/// its position after the previous tick.
+/// The buoyancy impulse of one body, or the note saying why it does not float. `previous` is its
+/// position at the previous tick's buoyancy pass (before that tick's physics step).
 fn float_body(
     world: &World,
     entity: Entity,
