@@ -310,4 +310,4 @@ builds and changes it atomically (see [Graph documents](ai-graphs.md#mcp-tools))
 Attach the tree with `component_set` on `engine.BehaviorTreeAgent`; `component_schema`
 returns its schema and defaults. `project_run_headless` reports the telemetry above.
 
-Focused validation: `cargo test -p engine-ai`, `cargo test -p engine-project --test behavior_tree`.
+Focused validation: `cargo test -p engine-ai`, `cargo test -p engine-project --test ai -- behavior_tree::`.

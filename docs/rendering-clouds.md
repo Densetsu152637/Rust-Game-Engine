@@ -339,7 +339,7 @@ rays rather than noise.
 ## Tests
 
 CPU (`cargo test -p engine-render-pipeline --lib clouds`, `-p engine-project
---test render_clouds`, `-p engine-desktop --lib renderer::clouds`):
+--test rendering -- render_clouds::`, `-p engine-desktop --lib renderer::clouds`):
 
 - settings ranges and non-finite rejection (base at or above top, thickness
   bounds, coverage, density, steps, octaves, wind, distances), frames/controls

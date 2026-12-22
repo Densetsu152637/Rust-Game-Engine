@@ -169,5 +169,5 @@ is a primary reference for eroding walkable regions before path queries;
 this implementation deliberately uses a simpler conservative square erosion.
 
 Focused validation: `cargo test -p engine-navigation`,
-`cargo test -p engine-project --test navmesh --test simulation`, and
+`cargo test -p engine-project --test ai --test physics -- navmesh:: simulation::`, and
 `cargo test -p engine-mcp --test navigation`.

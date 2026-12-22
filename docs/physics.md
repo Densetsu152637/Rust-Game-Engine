@@ -279,5 +279,6 @@ Fallible calls return `engine_physics::Result<T>` with the `#[non_exhaustive]`
 6. Native API functions live in the feature module and are re-exported from
    `physics/mod.rs` with one `pub use foo::{...};` line; use the crate-internal
    `service`/`service_mut` helpers to reach the worlds.
-7. Feature tests go in a new `crates/engine-project/tests/physics_foo.rs`; update the
+7. Feature tests go in a new `crates/engine-project/tests/physics/physics_foo.rs`, declared
+   in `tests/physics/main.rs`; update the
    `engine-mcp` component list test when a component is added.

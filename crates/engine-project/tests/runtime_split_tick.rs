@@ -1,6 +1,9 @@
 //! The split tick of a pipelined host (`Runtime::tick_update`, `tick_extract`,
 //! `finish_render`): the same simulation as `Runtime::tick`, with the previous Render stage
 //! running on another thread.
+//!
+//! A binary of its own: reserving the render thread changes how the process-global task pools
+//! are sized for every other test of the process.
 use bevy_ecs::prelude::*;
 use engine_core::{Stage, Time};
 use engine_project::{ActionFrame, Project, Runtime};

@@ -343,7 +343,7 @@ before any GPU work, in `Camera3D::validate`, again in the desktop adapter and i
 ## Tests
 
 CPU (`cargo test -p engine-render-pipeline --lib atmosphere`, `-p engine-project
---test render_atmosphere`, `-p engine-desktop --lib renderer::atmosphere`):
+--test rendering -- render_atmosphere::`, `-p engine-desktop --lib renderer::atmosphere`):
 
 - settings ranges and non-finite rejection, controls independence and
   rejected-set safety, uniform layout, feature stage/order/defaults, shader

@@ -114,7 +114,7 @@ field as well, capped at 64 KiB; an oversized field becomes null and is named in
 `telemetry_omitted`. It contains no raw driver handles. No hardware-specific
 compatibility is implied by a registered descriptor.
 
-`cargo test -p engine-project --test input_devices` verifies fake native adapters
+`cargo test -p engine-project --test gameplay -- input_devices::` verifies fake native adapters
 through ordinary runtime ticks, hotplug/focus recovery, competing held sources,
 remapping, toggles, bounded/invalid samples and same-callback modal capture.
 Physical assistive hardware still requires driver-specific testing.

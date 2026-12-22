@@ -10,7 +10,7 @@
 //! such entities. Run it in release to see the figures:
 //!
 //! ```text
-//! cargo test -p engine-project --release --test runtime_entity_walk -- --nocapture
+//! cargo test -p engine-project --release --test runtime -- runtime_entity_walk:: --nocapture
 //! ```
 //!
 //! In release the overhead of each is gated at 1 ms (best of many samples, so a noisy

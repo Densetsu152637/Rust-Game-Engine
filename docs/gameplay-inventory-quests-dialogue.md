@@ -173,4 +173,4 @@ slot, quest id, objective id and entity, and nothing reads a clock or a random n
 runs of the same headless project give identical events and telemetry (tested).
 
 Focused validation: `cargo test -p engine-gameplay --test progression`,
-`cargo test -p engine-project --test progression`, `cargo test -p engine-mcp --test progression`.
+`cargo test -p engine-project --test gameplay -- progression::`, `cargo test -p engine-mcp --test progression`.

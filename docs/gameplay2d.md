@@ -65,7 +65,7 @@ controller and progression modules.
 
 ## Tests
 
-`crates/engine-project/tests/parity.rs` covers swept collision without tunneling,
+`crates/engine-project/tests/gameplay/parity.rs` covers swept collision without tunneling,
 touching and corner grazing, ordered triggers with removal exits and bounded safe
 search, follow and flock. `examples/desktop-2d/tests/gameplay.rs` drives the real
 `Runtime` with injected input for movement speed, normalized diagonals, solid sweeps,

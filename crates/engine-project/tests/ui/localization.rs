@@ -1,4 +1,3 @@
-#![recursion_limit = "512"]
 //! Localization in the game UI: `string_table` / `locale_config` assets, `@key`
 //! text references, bindings with message keys and plural arguments, the
 //! runtime language switch, per-locale fonts and asset overrides, pseudo

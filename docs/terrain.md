@@ -197,7 +197,7 @@ both triangles of each (Parry cell status) and bodies fall through exactly those
 whose cells are all holes have no collider. Edits rebuild only
 the tiles intersecting the edit region (widened by one sample).
 
-Measured (`crates/engine-project/tests/terrain.rs`): a dynamic 0.5 m ball dropped on a flat
+Measured (`crates/engine-project/tests/world/terrain.rs`): a dynamic 0.5 m ball dropped on a flat
 plateau (height 3) of a 257 x 257 hilly terrain placed at y = 1 comes to rest at y = 4.5
 within **0.05 m** after 150 steps of 0.02 s; a ball over an 8 x 8 cell hole falls through
 (below y = -5); 15 heightfield tiles and 1 mesh tile for 64-cell tiles.
@@ -362,7 +362,7 @@ and holes.
 - `cargo test -p engine-terrain` (heightfield sampling and diagonal, brushes, asset
   round-trip and rejection, collision tiles, navigation soup, LOD selection;
   `tests/lod_cracks.rs` for crack-freedom and morph-to-coarse).
-- `cargo test -p engine-project --test terrain` (validation, CPU chunks following the camera,
+- `cargo test -p engine-project --test world -- terrain::` (validation, CPU chunks following the camera,
   GPU-renderer takeover, ball rest and hole fall-through, edits rebuilding chunks and
   colliders, PCG surface and regeneration, navigation).
 - `cargo test -p engine-mcp --test terrain` (tools, bounds, navigation, `component_set`).

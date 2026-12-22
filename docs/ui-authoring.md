@@ -285,7 +285,7 @@ The editor domain owns the panels; it builds on `UiDocument` and does not duplic
 
 ## Tests
 
-`cargo test -p engine-project --test ui_authoring` covers every operation with undo/redo to
+`cargo test -p engine-project --test ui -- ui_authoring::` covers every operation with undo/redo to
 identical JSON, batches as one step, rename references, cycle rejection, unique duplicates, invalid
 operations leaving the document unchanged, bounded history, selection and notifications, diff
 round trips, inspection against `layout_with`, hit testing and issue detection, rasterizer pixel

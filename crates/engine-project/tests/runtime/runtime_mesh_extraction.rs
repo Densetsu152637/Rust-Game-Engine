@@ -12,7 +12,7 @@
 //! the figures:
 //!
 //! ```text
-//! cargo test -p engine-project --release --test runtime_mesh_extraction -- --nocapture --test-threads=1
+//! cargo test -p engine-project --release --test runtime -- runtime_mesh_extraction:: --nocapture --test-threads=1
 //! ```
 //!
 //! In release each extraction is gated at 2 ms (best of many samples, so a noisy machine

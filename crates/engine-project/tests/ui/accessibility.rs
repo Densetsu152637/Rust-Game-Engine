@@ -1,4 +1,3 @@
-#![recursion_limit = "512"]
 //! Accessibility: the neutral tree (roles, names, states, modal and tab
 //! hiding, incremental updates), assistive-technology action requests,
 //! settings (UI scale, text scale, reduced motion, high-contrast theme), the

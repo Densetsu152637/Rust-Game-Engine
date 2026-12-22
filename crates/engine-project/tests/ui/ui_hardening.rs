@@ -1,4 +1,3 @@
-#![recursion_limit = "512"]
 //! Regression tests for player-reachable UI failures: text input past the
 //! string byte limit, rich-label markup that the text engine rejects, text
 //! scale pushing the pixel size out of range, unvalidated accessibility

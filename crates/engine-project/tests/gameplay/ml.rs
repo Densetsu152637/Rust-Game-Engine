@@ -1,4 +1,3 @@
-#![cfg(not(target_arch = "wasm32"))]
 use bevy_ecs::prelude::World;
 use engine_project::ml;
 use std::{

@@ -551,6 +551,6 @@ Release builds were not measured.
 - **Shared chrome geometry.** Popup, scrollbar, tab, dialog and text-input
   geometry is computed once, in `chrome.rs`, for both hit testing and drawing.
 
-Run `cargo test -p engine-project --test game_ui --test ui_layout --test
-ui_interaction` for coverage of layout, clipping, navigation, widgets, text
+Run `cargo test -p engine-project --test ui -- game_ui:: ui_layout::
+ui_interaction::` for coverage of layout, clipping, navigation, widgets, text
 editing, rendering, schema and native callbacks.

@@ -1,4 +1,4 @@
-#[path = "support/model_fixture.rs"]
+#[path = "../support/model_fixture.rs"]
 mod fixture;
 use engine_project::{
     EditOperation, Project, SceneDocument, content, load_scene,

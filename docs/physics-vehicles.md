@@ -239,7 +239,7 @@ suspension force (blue) and the tyre force (red) at the contact points.
 ## Determinism
 
 Vehicles iterate in id order and use only f32 arithmetic with no randomness, so fixed-step runs
-are bitwise identical (two runs and frame splits are compared in `tests/physics_vehicles.rs`).
+are bitwise identical (two runs and frame splits are compared in `tests/physics/physics_vehicles.rs`).
 The `deterministic` crate feature applies as in [Physics queries](physics-queries.md).
 
 ## Measured behaviour

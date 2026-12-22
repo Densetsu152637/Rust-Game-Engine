@@ -1,4 +1,3 @@
-#![recursion_limit = "512"]
 //! Stylesheets, themes, state selectors, transitions, keyframes, reduced
 //! motion, data binding, world-space panels, descriptors and serialized size.
 use bevy_ecs::prelude::World;
