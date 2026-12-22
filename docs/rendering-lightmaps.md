@@ -156,6 +156,38 @@ change the baked part.
 Screen-space ambient occlusion still darkens baked light. Screen-space or ray-traced GI replaces it
 where it runs.
 
+## Accuracy
+
+`crates/engine-tooling/tests/gpu_lightmap_bake.rs` bakes three small scenes, draws them with the
+renderer and compares the pixels, before tone mapping, with the reference path tracer of
+`engine-render-rt`: a closed room lit by an unlit plate, the same room lit by the sky through a hole in
+its ceiling, and two panels of very different brightness that lie side by side in one map.
+
+```text
+cargo test -p engine-tooling --test gpu_lightmap_bake -- --ignored --test-threads=1 --nocapture
+```
+
+It needs a Vulkan graphics card with ray queries, and fails on any other. The targets are a mean
+absolute relative error of at most 5%, and at most 10% error in 95% of the pixels that are not on an
+edge. The test also makes faults on purpose (one bounce more or less, a factor of pi, flipped maps)
+and fails if the comparison does not find them.
+
+The table holds only measured values, from the lines of the test output that start with `MEASURED`.
+
+| Scene | Mean error | Pixels within 10% | Adapter | Date |
+| --- | --- | --- | --- | --- |
+| Emitter room | not measured yet | not measured yet | | |
+| Sky room | not measured yet | not measured yet | | |
+| Neighbours, bright panel | not measured yet | not measured yet | | |
+| Neighbours, dark panel | not measured yet | not measured yet | | |
+
+The path tracer has no point, spot, area or directional lights. The tests in
+`crates/engine-lightmap/tests/`, which need no graphics card, cover their bounced light.
+
+A surface also reflects a small part of the light as highlights instead of diffusely: 4% for a
+non-metal at roughness 1. The renderer takes that part off when it draws the map, but the bounces
+inside the map leave it out, as the path tracer does.
+
 ## Known limits
 
 - **Atmosphere.** A scene in which any camera has an `atmosphere` is refused for now
