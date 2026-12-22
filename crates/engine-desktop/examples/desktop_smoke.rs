@@ -35,12 +35,14 @@ fn main() -> anyhow::Result<()> {
         .and_then(|at| arguments.get(at + 1))
         .and_then(|value| value.parse().ok())
         .unwrap_or(120);
+    let pipelined = runtime.project().threading.render_thread;
     let started = std::time::Instant::now();
     let report = run(
         runtime,
         RunOptions {
             headless: arguments.iter().any(|arg| arg == "--headless"),
             ticks,
+            pipelined,
             ..Default::default()
         },
     )?;
