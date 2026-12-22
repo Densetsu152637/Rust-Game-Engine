@@ -16,15 +16,16 @@ use bevy_ecs::prelude::*;
 use engine_fluids::{FluidWorld, VolumeDesc};
 use engine_xpbd::{XpbdSettings, XpbdWorld};
 use glam::Vec3;
-use serde_json::{Value, json};
+use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-mod cloth;
+pub(super) mod cloth;
 mod colliders;
-mod fluid;
+mod coupling;
+pub(super) mod fluid;
 mod render;
-mod softbody;
+pub(super) mod softbody;
 
 pub use cloth::{Cloth, ClothAttachment, ClothEdge, ClothSource};
 pub use fluid::{
@@ -36,6 +37,7 @@ pub use render::{
 pub use softbody::{SoftBody, SoftBodySource};
 
 use colliders::Collider;
+use coupling::Coupling;
 
 /// Most objects of each kind in one scene.
 pub const MAX_CLOTHS: usize = 256;
@@ -45,48 +47,6 @@ pub const MAX_FLUID_VOLUMES: usize = 32;
 const OBJECT: u64 = 1;
 /// Extra distance around a deformable within which rigid bodies become collider proxies.
 const PROXY_MARGIN: f32 = 0.25;
-
-/// Rigid coupling controls shared by the three components.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Coupling {
-    pub two_way: bool,
-    pub scale: f32,
-    pub mask: u32,
-}
-impl Coupling {
-    fn validate(&self, name: &str) -> Result<()> {
-        check(
-            name,
-            &[(
-                self.scale.is_finite() && (0. ..=100.).contains(&self.scale),
-                "coupling_scale (0..=100)",
-            )],
-        )
-    }
-}
-fn bad<T>(name: &str, what: &str) -> Result<T> {
-    Err(invalid(format!("{name}: {what}")))
-}
-/// Fails naming the first violated bound.
-fn check(name: &str, checks: &[(bool, &str)]) -> Result<()> {
-    match checks.iter().find(|(ok, _)| !ok) {
-        Some((_, what)) => bad(name, &format!("invalid {what}")),
-        None => Ok(()),
-    }
-}
-fn number(min: f64, max: f64, doc: &str) -> Value {
-    json!({"type":"number","minimum":min,"maximum":max,"description":doc})
-}
-fn vector(n: usize) -> Value {
-    json!({"type":"array","items":{"type":"number"},"minItems":n,"maxItems":n})
-}
-fn coupling_schema(properties: &mut Value) {
-    properties["two_way"] = json!({"type":"boolean",
-        "description":"Apply reaction impulses to dynamic rigid bodies; off keeps one-way collision."});
-    properties["coupling_scale"] = number(0., 100., "Multiplier on the reaction impulses.");
-    properties["collision_mask"] = json!({"type":"integer","minimum":0,"maximum":4294967295u64,
-        "description":"Rigid bodies whose material layer shares a bit with this mask collide."});
-}
 
 struct Attached {
     particle: usize,
@@ -380,13 +340,6 @@ impl Deformables {
 impl Feature for Deformables {
     fn name(&self) -> &'static str {
         "deformables"
-    }
-    fn descriptors(&self) -> Vec<crate::ComponentDescriptor> {
-        vec![
-            cloth::descriptor(),
-            softbody::descriptor(),
-            fluid::descriptor(),
-        ]
     }
     fn register_components(&self, app: &mut engine_core::EngineApp) -> Result<()> {
         crate::register_component::<Cloth>(app, "engine.Cloth", 1)?;

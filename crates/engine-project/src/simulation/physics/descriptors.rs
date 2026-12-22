@@ -1,6 +1,7 @@
 //! Schema descriptors for `engine.PhysicsBody2D`, `engine.PhysicsBody3D` and
-//! `engine.PhysicsSettings`.
-use super::{PhysicsBody2D, PhysicsBody3D, PhysicsSettings};
+//! `engine.PhysicsSettings`, and the list of every physics component descriptor.
+use super::settings::{MAX_DISABLED_PAIRS, MAX_FIXED_SUBSTEPS, MAX_MATERIALS, PhysicsSettings};
+use super::types::{PhysicsBody2D, PhysicsBody3D};
 use serde_json::{Value, json};
 
 fn vector(n: usize) -> Value {
@@ -88,7 +89,20 @@ fn body(n: usize) -> Value {
     }
     properties
 }
-pub(super) fn component_descriptors() -> Vec<crate::ComponentDescriptor> {
+/// Descriptors of the bodies, the settings and every physics feature, in feature order.
+pub(crate) fn component_descriptors() -> Vec<crate::ComponentDescriptor> {
+    let mut result = body_descriptors();
+    result.extend(super::joints::component::descriptors());
+    result.extend(super::character::component::descriptors());
+    result.push(super::destruction::component::descriptor());
+    result.extend(super::vehicles::component::descriptors());
+    result.extend(super::ragdoll::component::descriptors());
+    result.push(super::deformables::cloth::descriptor());
+    result.push(super::deformables::softbody::descriptor());
+    result.push(super::deformables::fluid::descriptor());
+    result
+}
+fn body_descriptors() -> Vec<crate::ComponentDescriptor> {
     let material = json!({"type":"object","additionalProperties":false,"properties":{
         "name":name(),"density":{"type":"number","minimum":0.000001,"maximum":10000},
         "friction":{"type":"number","minimum":0,"maximum":10000},
@@ -99,11 +113,11 @@ pub(super) fn component_descriptors() -> Vec<crate::ComponentDescriptor> {
         "gravity_2d":vector(2),"gravity_3d":vector(3),
         "solver_iterations":{"type":"integer","minimum":1,"maximum":engine_physics::MAX_SOLVER_ITERATIONS},
         "layers":list(engine_physics::MAX_LAYERS, name()),
-        "disabled_pairs":list(super::MAX_DISABLED_PAIRS, json!({"type":"array","minItems":2,"maxItems":2,"items":name()})),
-        "materials":list(super::MAX_MATERIALS, material),
+        "disabled_pairs":list(MAX_DISABLED_PAIRS, json!({"type":"array","minItems":2,"maxItems":2,"items":name()})),
+        "materials":list(MAX_MATERIALS, material),
         "fixed_timestep":{"type":"number","minimum":0.001,"maximum":0.1,
             "description":"Fixed step in seconds. Frame time accumulates and only whole steps run; unset keeps variable substepping."},
-        "max_substeps":{"type":"integer","minimum":1,"maximum":super::MAX_FIXED_SUBSTEPS,
+        "max_substeps":{"type":"integer","minimum":1,"maximum":MAX_FIXED_SUBSTEPS,
             "description":"Most fixed steps per frame; excess time is dropped and reported (physics.step.clamped)."},
         "interpolation":{"type":"string","enum":["none","interpolate"],
             "description":"interpolate writes dynamic Transforms blended between the last two fixed steps; requires fixed_timestep."},

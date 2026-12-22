@@ -1,8 +1,8 @@
 //! Authored `engine.FluidVolume`: data, validation, schema and the engine-fluids description.
 use super::cloth::descriptor_for;
-use super::{Coupling, bad, check, number, vector};
+use super::coupling::{Coupling, bad, check, coupling_schema, number, vector};
 use crate::Result;
-use crate::simulation::invalid;
+use crate::simulation::errors::invalid;
 use bevy_ecs::prelude::*;
 use engine_fluids::{Domain, EmitterDesc, EmitterKind, FluidParams, Region};
 use glam::Vec3;
@@ -334,7 +334,8 @@ impl FluidVolume {
     }
 }
 
-pub(super) fn descriptor() -> crate::ComponentDescriptor {
+/// Descriptor of `engine.FluidVolume`.
+pub(crate) fn descriptor() -> crate::ComponentDescriptor {
     let region = json!({"type":"object","additionalProperties":false,"properties":{
         "shape":{"type":"string","enum":["box","sphere"]},
         "center":vector(3),"half_extents":vector(3),
@@ -372,7 +373,7 @@ pub(super) fn descriptor() -> crate::ComponentDescriptor {
         "emitters":{"type":"array","maxItems":MAX_EMITTERS,"items":emitter},
         "kill_volumes":{"type":"array","maxItems":MAX_KILL_VOLUMES,"items":region}
     });
-    super::coupling_schema(&mut properties);
+    coupling_schema(&mut properties);
     descriptor_for(
         "engine.FluidVolume",
         FluidVolume::default(),

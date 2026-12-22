@@ -1,6 +1,6 @@
 //! Authored `engine.SoftBody`: data, validation, schema and the engine-xpbd description.
 use super::cloth::descriptor_for;
-use super::{Coupling, bad, check, number, vector};
+use super::coupling::{Coupling, bad, check, coupling_schema, number, vector};
 use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_xpbd::{SoftBodyDesc, SoftBodyParams};
@@ -202,8 +202,9 @@ impl SoftBody {
     /// World-space description at the entity pose `(scale, rotation, position)`.
     pub(super) fn describe(&self, pose: (Vec3, Quat, Vec3)) -> Result<SoftBodyDesc> {
         let to_world = |p: Vec3| pose.2 + pose.1 * (p * pose.0);
-        let convert =
-            |e: engine_xpbd::Error| crate::simulation::invalid(format!("engine.SoftBody: {e}"));
+        let convert = |e: engine_xpbd::Error| {
+            crate::simulation::errors::invalid(format!("engine.SoftBody: {e}"))
+        };
         let mut desc = match self.source {
             SoftBodySource::Box => {
                 let half = Vec3::from(self.size) / 2.;
@@ -229,7 +230,8 @@ impl SoftBody {
     }
 }
 
-pub(super) fn descriptor() -> crate::ComponentDescriptor {
+/// Descriptor of `engine.SoftBody`.
+pub(crate) fn descriptor() -> crate::ComponentDescriptor {
     let mut properties = json!({
         "source":{"type":"string","enum":["box","mesh"]},
         "size":{"type":"array","items":{"type":"number","minimum":0.001,"maximum":1000},"minItems":3,"maxItems":3,
@@ -252,6 +254,6 @@ pub(super) fn descriptor() -> crate::ComponentDescriptor {
         "substeps":{"type":"integer","minimum":1,"maximum":64},
         "iterations":{"type":"integer","minimum":1,"maximum":16}
     });
-    super::coupling_schema(&mut properties);
+    coupling_schema(&mut properties);
     descriptor_for("engine.SoftBody", SoftBody::default(), properties, vec![])
 }

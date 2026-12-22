@@ -4,19 +4,8 @@ use engine_animation::{
     LocalPose, Skeleton,
     graph::{Graph, GraphPlayer, GraphRigs},
 };
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::sync::Arc;
 
-#[derive(Component, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct AnimationGraphPlayer {
-    pub graph: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub rig: Option<String>,
-    pub bindings: Vec<String>,
-    pub parameters: BTreeMap<String, Value>,
-}
 pub(super) fn bindings(
     world: &World,
     owner: Entity,
@@ -81,7 +70,7 @@ impl GraphAnimations {
                 })?);
                 let clips = graph
                     .clip_ids()
-                    .map(|id| Ok((id.to_owned(), animation::load_clip(project, id)?)))
+                    .map(|id| Ok((id.to_owned(), load_clip(project, id)?)))
                     .collect::<Result<_>>()?;
                 let rest = targets
                     .iter()

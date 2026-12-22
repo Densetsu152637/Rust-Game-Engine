@@ -3,6 +3,7 @@
 //!
 //! Every type is `#[serde(default, deny_unknown_fields)]` and is checked twice: by the
 //! declarative catalog schema in [`descriptors`] and by the typed `validate()` methods.
+use super::replica::REPLICA_COMPONENT;
 use super::settings::NetworkSessionConfig;
 use crate::{ComponentDescriptor, Error, Result, Scene};
 use bevy_ecs::prelude::Component;
@@ -333,7 +334,7 @@ pub fn descriptors() -> Vec<ComponentDescriptor> {
                 }),
                 "Delta-mode replication rules of a server replica. Requires engine.NetworkReplica.",
             ),
-            &[super::REPLICA_COMPONENT],
+            &[REPLICA_COMPONENT],
         ),
         descriptor(
             SESSION_COMPONENT,
@@ -406,9 +407,7 @@ pub fn validate_scene(scene: &Scene) -> Result<()> {
         if custom.contains_key(SESSION_COMPONENT) {
             sessions += 1;
         }
-        if custom.contains_key(REPLICATION_COMPONENT)
-            && !custom.contains_key(super::REPLICA_COMPONENT)
-        {
+        if custom.contains_key(REPLICATION_COMPONENT) && !custom.contains_key(REPLICA_COMPONENT) {
             return Err(invalid(
                 REPLICATION_COMPONENT,
                 format!("entity {} also needs engine.NetworkReplica", entity.id),
