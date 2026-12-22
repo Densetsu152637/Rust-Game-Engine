@@ -319,15 +319,7 @@ fn check_size(mesh: &Mesh) -> Result<()> {
             ),
         ));
     }
-    // By position, as the unwrapper joins vertices. Adding 0 turns -0 into 0.
-    let mut around: HashMap<[u32; 3], usize> = HashMap::new();
-    for &index in &mesh.indices {
-        let position = mesh.vertices[index as usize].position;
-        *around
-            .entry(position.map(|value| (value + 0.0).to_bits()))
-            .or_default() += 1;
-    }
-    let fan = around.values().copied().max().unwrap_or(0);
+    let fan = largest_fan(mesh);
     if fan > MAX_FAN {
         return Err(refused(
             "lightmap.unwrap.limit",
@@ -338,6 +330,25 @@ fn check_size(mesh: &Mesh) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+/// The most triangles that meet at one point. Points are compared by position, as the unwrapper
+/// joins vertices. A triangle with several corners in one point counts once there.
+fn largest_fan(mesh: &Mesh) -> usize {
+    let mut around: HashMap<[u32; 3], usize> = HashMap::new();
+    for corners in mesh.indices.chunks_exact(3) {
+        let points = [corners[0], corners[1], corners[2]].map(|index| {
+            // Adding 0 turns -0 into 0.
+            let position = mesh.vertices[index as usize].position;
+            position.map(|value| (value + 0.0).to_bits())
+        });
+        for (corner, point) in points.iter().enumerate() {
+            if !points[..corner].contains(point) {
+                *around.entry(*point).or_default() += 1;
+            }
+        }
+    }
+    around.into_values().max().unwrap_or(0)
 }
 
 /// The new mesh file and what the report says about it.
@@ -620,6 +631,7 @@ fn diagonal(mesh: &Mesh) -> f64 {
 mod tests {
     use super::super::publish::support::{Start, TestProject};
     use super::*;
+    use engine_project::content::Vertex;
     use serde_json::json;
 
     fn prepare(project: &TestProject) -> Prepared {
@@ -683,6 +695,40 @@ mod tests {
             assert_eq!(error.code(), "lightmap.conflict", "{file}");
             assert_eq!(project.files(), before, "{file}");
         }
+    }
+
+    #[test]
+    fn a_triangle_counts_once_around_a_point() {
+        // Vertices 0 and 1 are one point, because -0 equals 0.
+        let positions = [
+            [0.0, 0.0, 0.0],
+            [-0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+        ];
+        let mesh = |indices: Vec<u32>| Mesh {
+            normals: Vec::new(),
+            uv2: Vec::new(),
+            vertices: positions
+                .iter()
+                .map(|&position| Vertex {
+                    position,
+                    uv: [0.0; 2],
+                    color: [1.0; 4],
+                })
+                .collect(),
+            indices,
+        };
+        assert_eq!(largest_fan(&mesh(vec![0, 1, 2])), 1, "two corners");
+        assert_eq!(largest_fan(&mesh(vec![0, 1, 0])), 1, "three corners");
+        assert_eq!(largest_fan(&mesh(vec![0, 1, 2, 1, 2, 3])), 2);
+
+        // Triangles with two corners in the point reach the same limit as others.
+        assert!(check_size(&mesh([0, 1, 2].repeat(MAX_FAN))).is_ok());
+        let over = mesh([0, 1, 2].repeat(MAX_FAN + 1));
+        let error = check_size(&over).unwrap_err();
+        assert_eq!(error.code(), "lightmap.unwrap.limit");
+        assert!(error.to_string().contains("4097 triangles"), "{error}");
     }
 
     #[test]
