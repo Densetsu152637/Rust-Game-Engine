@@ -182,6 +182,23 @@ fn screen_space_reflections_register_between_opaque_and_transparent() {
 }
 
 #[test]
+fn the_decal_material_runs_before_the_opaque_meshes_and_is_off_by_default() {
+    use crate::pipeline::names::{DECALS_MATERIAL, NORMALS, OPAQUE, SURFACE_MATERIAL};
+    let registry = crate::pipeline::builtin_registry().unwrap();
+    let names = registry.names();
+    let at = |name: &str| names.iter().position(|n| *n == name).unwrap();
+    assert!(at(NORMALS) < at(DECALS_MATERIAL), "it reads the prepass");
+    assert!(at(DECALS_MATERIAL) < at(OPAQUE));
+    assert!(at(OPAQUE) < at(SURFACE_MATERIAL));
+    let resolved = registry.resolve(&FeatureOverrides::default());
+    assert!(!resolved.is_enabled(DECALS_MATERIAL));
+    assert!(
+        !registry.needs(&resolved).normals,
+        "no prepass without decals"
+    );
+}
+
+#[test]
 fn hardware_reflections_supersede_screen_space_reflections() {
     let mut registry = crate::pipeline::builtin_registry().unwrap();
     registry

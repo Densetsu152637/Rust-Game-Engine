@@ -12,6 +12,8 @@
   is layered into core, area and top crates, with compile-time and import measurements.
 - [Render pipelining decision](decisions/render-pipelining.md): how presentation can overlap
   the next redraw's ticks (off by default), and the measured timings.
+- [Decal material response decision](decisions/decal-material-response.md): how decals change
+  normals and roughness without a G-buffer.
 - [DX12 shader compiler decision](decisions/dx12-shader-compiler.md): why Windows packages
   carry Microsoft's `dxcompiler.dll`, how it is chosen and its licences.
 - [Scripting](scripting.md): native Rust game crates (trusted), the shared script
@@ -100,6 +102,7 @@
   crate, SDK setup and feature scope.
 - [Projected decals](rendering-decals.md): `engine.decals` depth-projected box
   decals with edge and angle fades, albedo/emissive response on the lit colour,
+  normal/roughness response before lighting ([decision](decisions/decal-material-response.md)),
   the 64-decal budget and the authored `Camera3D.decals` list.
 - [Hardware ray tracing core](rendering-raytracing.md): `engine-render-rt` tiers and
   status, the audited experimental token, BLAS/TLAS scenes, the WGSL ray-query library,

@@ -51,6 +51,8 @@ struct Output {
     surface.metallic = material.options.y * select(1.0, mr.b, maps.z > 0.5);
     surface.roughness = material.options.z * select(1.0, mr.g, maps.z > 0.5);
     surface.normal = n;
+    // Decals describe the opaque surface of the pixel, not a blended one before it.
+    if maps.w <= 0.5 { surface = engine_decal_surface(surface, input.position.xy); }
     let direct = engine_direct_lighting(surface, input.world, v, input.position.xy, material.options.w > 0.5);
     let ambient = engine_material_indirect_lighting(surface, v, input.position.xy);
     let shaded = direct + ambient;

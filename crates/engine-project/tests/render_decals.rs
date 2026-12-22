@@ -37,6 +37,7 @@ fn authored_decals_validate_load_extract_and_snapshot() {
         "decals":[
             {"position":[1.0,0.0,-2.0],"rotation":[0.0,0.0,0.0,1.0],"half_extents":[0.5,0.5,1.0],
              "albedo":[0.8,0.1,0.1],"opacity":0.75,"blend":"paint","emissive":[0.0,0.0,2.0],
+             "normal_opacity":0.5,"roughness":0.125,"roughness_opacity":0.75,
              "max_angle":1.0,"angle_fade":0.25,"edge_fade":0.3},
             {}
         ]
@@ -53,6 +54,14 @@ fn authored_decals_validate_load_extract_and_snapshot() {
     assert_eq!(first.blend, DecalBlend3D::Paint);
     assert_eq!(first.emissive, [0.0, 0.0, 2.0]);
     assert_eq!(
+        (
+            first.normal_opacity,
+            first.roughness,
+            first.roughness_opacity
+        ),
+        (0.5, 0.125, 0.75)
+    );
+    assert_eq!(
         (first.max_angle, first.angle_fade, first.edge_fade),
         (1.0, 0.25, 0.3)
     );
@@ -67,6 +76,22 @@ fn authored_decals_validate_load_extract_and_snapshot() {
     assert_eq!(saved.decals, camera.decals);
     let roundtrip: Camera3D = serde_json::from_value(serde_json::to_value(saved).unwrap()).unwrap();
     assert_eq!(&roundtrip, saved);
+}
+
+#[test]
+fn a_decal_without_normal_or_roughness_response_saves_as_before() {
+    let saved = serde_json::to_value(Decal3D::default()).unwrap();
+    for key in ["normal_opacity", "roughness", "roughness_opacity"] {
+        assert!(saved.get(key).is_none(), "{key}");
+    }
+    let wet = Decal3D {
+        roughness: 0.125,
+        roughness_opacity: 1.0,
+        ..Default::default()
+    };
+    let saved = serde_json::to_value(wet).unwrap();
+    assert_eq!(saved["roughness"], 0.125);
+    assert_eq!(serde_json::from_value::<Decal3D>(saved).unwrap(), wet);
 }
 
 #[test]
@@ -116,6 +141,10 @@ fn invalid_decals_fail_validation_and_the_schema_is_closed() {
         json!({"opacity":-0.1}),
         json!({"emissive":[0.0,0.0,-1.0]}),
         json!({"emissive":[0.0,0.0,1001.0]}),
+        json!({"normal_opacity":1.5}),
+        json!({"roughness":-0.1}),
+        json!({"roughness":1.5}),
+        json!({"roughness_opacity":-0.1}),
         json!({"max_angle":0.0}),
         json!({"max_angle":1.6}),
         json!({"max_angle":0.5,"angle_fade":0.6}),
@@ -209,6 +238,9 @@ fn invalid_decals_fail_validation_and_the_schema_is_closed() {
         "opacity",
         "blend",
         "emissive",
+        "normal_opacity",
+        "roughness",
+        "roughness_opacity",
         "max_angle",
         "angle_fade",
         "edge_fade",

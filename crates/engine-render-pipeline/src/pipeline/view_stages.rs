@@ -37,6 +37,8 @@ pub(super) struct StageRun<'a, 'f> {
     pub(super) needs: FeatureNeeds,
     /// Screen-space reflection settings while `engine.ssr` is active in the view.
     pub(super) ssr: Option<SsrSettings>,
+    /// Whether `engine.decals.material` runs in the view.
+    pub(super) decal_material: bool,
 }
 
 /// What one view's frame records across its stages: targets and outputs,

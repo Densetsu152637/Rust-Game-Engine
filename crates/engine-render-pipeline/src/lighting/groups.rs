@@ -20,6 +20,8 @@ pub(super) struct Parts<'a> {
     pub(super) fog_uniform: &'a wgpu::Buffer,
     /// The froxel grid of the fog, or a placeholder.
     pub(super) fog_light: &'a wgpu::TextureView,
+    /// The normal and roughness response of the decals, or a placeholder.
+    pub(super) decals: &'a wgpu::TextureView,
 }
 
 /// The textures that differ between the view groups of one view.
@@ -100,6 +102,10 @@ pub(super) fn view_group(
                 resource: wgpu::BindingResource::TextureView(maps.cloud_shadows),
             },
             wgpu::BindGroupEntry {
+                binding: 15,
+                resource: wgpu::BindingResource::TextureView(parts.decals),
+            },
+            wgpu::BindGroupEntry {
                 binding: 16,
                 resource: parts.fog_uniform.as_entire_binding(),
             },
@@ -152,13 +158,13 @@ pub(super) fn compute_groups(
     (view, lists)
 }
 
-/// The `engine::view` layout entries 4..=14 (cluster grid, cluster lists,
+/// The `engine::view` layout entries 4..=17 (cluster grid, cluster lists,
 /// shadow comparison sampler, the four screen-lighting textures, the sky
-/// uniform, volume and sampler, the clouds' shadow map) and 16..=17 (the fog
-/// uniform and its froxel grid) appended to the view layout.
+/// uniform, volume and sampler, the clouds' shadow map, the decal material, the
+/// fog uniform and its froxel grid) appended to the view layout.
 pub(crate) fn view_layout_entries(
     visibility: wgpu::ShaderStages,
-) -> [wgpu::BindGroupLayoutEntry; 13] {
+) -> [wgpu::BindGroupLayoutEntry; 14] {
     let storage = |binding| wgpu::BindGroupLayoutEntry {
         binding,
         visibility,
@@ -222,6 +228,16 @@ pub(crate) fn view_layout_entries(
         },
         // Filterable like the screen-lighting textures.
         screen(14),
+        wgpu::BindGroupLayoutEntry {
+            binding: 15,
+            visibility,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2Array,
+                multisampled: false,
+            },
+            count: None,
+        },
         uniform(16, FOG_VIEW_UNIFORM_BYTES),
         volume(17),
     ]

@@ -220,10 +220,13 @@ fn decals_schema() -> Value {
         "opacity":{"type":"number","minimum":0,"maximum":1,"default":1.0,"description":"Opacity of the albedo response."},
         "blend":{"enum":["multiply","paint"],"default":"multiply","description":"multiply: lit * lerp(1, albedo, opacity). paint: lerp(lit, albedo * luma(lit), opacity)."},
         "emissive":{"type":"array","items":{"type":"number","minimum":0,"maximum":1000},"minItems":3,"maxItems":3,"default":[0,0,0],"description":"Radiance added where the decal covers the surface; not scaled by opacity."},
+        "normal_opacity":{"type":"number","minimum":0,"maximum":1,"default":0.0,"description":"How far the decal flattens the normal map of the surface to its geometric normal; not scaled by opacity."},
+        "roughness":{"type":"number","minimum":0,"maximum":1,"default":0.5,"description":"Perceptual roughness of the decal, applied by roughness_opacity."},
+        "roughness_opacity":{"type":"number","minimum":0,"maximum":1,"default":0.0,"description":"How far roughness replaces the roughness of the surface; not scaled by opacity."},
         "max_angle":{"type":"number","exclusiveMinimum":0,"maximum":std::f64::consts::FRAC_PI_2,"default":1.2217,"description":"Largest radians between the surface normal and the decal axis that still receives the decal."},
         "angle_fade":{"type":"number","minimum":0,"default":0.2618,"description":"Fade width in radians below max_angle; at most max_angle."},
         "edge_fade":{"type":"number","minimum":0,"maximum":1,"default":0.1,"description":"Fade width at each box face as a fraction of the half extent."}
-    }), &[]),"description":"Optional projected decals in world space, drawn in list order. Absent or empty disables them. Camera3D.render_features.engine.decals=false takes precedence. Decals tint the lit scene colour of opaque built-in meshes; they do not change normals or roughness (docs/rendering-decals.md)."})
+    }), &[]),"description":"Optional projected decals in world space, drawn in list order. Absent or empty disables them. Camera3D.render_features.engine.decals=false takes precedence. Decals tint the lit scene colour of opaque surfaces and can flatten the normal map and change the roughness of built-in lit materials before they are lit (docs/rendering-decals.md)."})
 }
 
 /// All authored component documents.

@@ -285,6 +285,7 @@ pub fn material_bindings(target: MaterialTarget) -> &'static [(u32, u32)] {
             (0, 12),
             (0, 13),
             (0, 14),
+            (0, 15),
             (0, 16),
             (0, 17),
             (1, 0),
@@ -383,7 +384,7 @@ const SURFACE_TAIL_END: &str = "    return vec4<f32>(result, color.a);";
 
 /// The built-in lit material with its lighting tail replaced by the
 /// surface-material outputs read by screen-space reflections: the shaded
-/// (normal-mapped) world normal with perceptual roughness, F0 with coverage
+/// (normal-mapped and decorated) world normal with perceptual roughness, F0 with coverage
 /// (zero for unlit materials) and the specular term the opaque pass adds. It
 /// is derived from `lit` (the plain or the lightmapped source) so the normal
 /// and material logic can never drift from the shading body.
@@ -422,7 +423,7 @@ pub(crate) fn lit_surface_source(lit: &str) -> Result<String> {
     out.push_str(&lit[signature + SURFACE_SIGNATURE.len()..start]);
     out.push_str(
         "    var out: EngineSurfaceMaterialOut;
-    out.normal_roughness = vec4<f32>(n, surface.roughness);
+    out.normal_roughness = vec4<f32>(surface.normal, surface.roughness);
     out.f0_coverage = vec4<f32>(mix(vec3<f32>(0.04), surface.albedo, surface.metallic), select(1.0, 0.0, material.options.x > 0.5));
     out.fallback = vec4<f32>(engine_material_indirect_specular(surface, v), 1.0);
     return out;",
@@ -569,6 +570,9 @@ mod tests {
         }
         // The shading body is the lit material's: normal-map logic stays shared.
         assert!(plain.contains("let sampled_normal = textureSample(normal_map"));
+        // So is the response of the decals, which reflections therefore see.
+        assert!(plain.contains("surface = engine_decal_surface(surface, input.position.xy);"));
+        assert!(plain.contains("vec4<f32>(surface.normal, surface.roughness)"));
         assert!(!plain.contains("engine_direct_lighting("));
         assert!(plain.contains("engine_material_indirect_specular(surface, v)"));
         assert!(!plain.contains("return vec4<f32>(result, color.a);"));
