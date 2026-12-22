@@ -8,47 +8,53 @@
 //! mottling at every scale; this removes the blobs of up to about ten texels, which are the ones
 //! that stand out in a room, and a further pass gained nothing in trials.
 //!
-//! Taps come in **pairs** on opposite sides of the texel, and a pair counts as the mean of its two
-//! ends. So a light that changes evenly across the surface stays as it is, however steep the change.
-//! At the rim of a chart one end can be missing, and the other then counts alone.
+//! Two texels **exchange** light: what one gains, the other loses. So the filter adds no light and takes
+//! none away; the mean of a region changes only by rounding, also where few paths find a lamp and a
+//! few bright texels hold most of the light. The result lies between the lowest and the highest
+//! light that the filter reads.
 //!
 //! # What it does not mix
 //!
 //! - **Regions.** One call sees one region.
 //! - **Texels inside solids.** They are neither read nor changed. If a region has no other texels,
 //!   nothing changes.
-//! - **Charts and creases.** The texels are first sorted into sheets: neighbours belong to one sheet
-//!   if the surface continues from one to the other (`Surface::continues`). A tap must lie in the
-//!   sheet of its texel, and the surface must continue between the two directly as well. This stops
-//!   at a crease of more than 18 degrees, at a ledge, at an uncovered texel and where charts touch in
-//!   the UV plane but not in space.
-//! - **Edges in the light**, like the foot of a wall that stands on a floor of one piece, or a contact
-//!   shadow. The two half-sample buffers tell how strong the noise is. A pair is used only as far as
-//!   noise explains its difference from the texel, in the texel itself (`OWN_LIMIT`) and on
-//!   average over the 3 x 3 texels around it (`PATCH_LIMIT`).
+//! - **Charts, creases and gaps.** The surface must continue between the two texels directly
+//!   (`Surface::continues`) and from texel to texel on the way between them (`Surface::tap`). This
+//!   stops at a crease of more than 18 degrees, at a ledge, where charts touch in the UV plane but not
+//!   in space, and at uncovered texels and those inside solids. So no tap jumps over the foot of a
+//!   wall, even if the floor goes around it through a door.
+//! - **Edges in the light**, like the foot of a thin wall that stands on a floor of one piece, or a
+//!   contact shadow. The two half-sample buffers tell how strong the noise is. Two texels exchange
+//!   light only as far as noise explains their difference, in these two (`OWN_LIMIT`) and on
+//!   average over the 3 x 3 such differences around (`PATCH_LIMIT`). The noise of a texel is that of
+//!   its calmest side (`variances`), so the noise of a bright side does not count on the dark one.
+//!   A black side beside a straight wall stays black, unless there is light behind it as well, less
+//!   than about 16 texels away.
 //!
 //! # What is lost
 //!
-//! - Detail that is weak against the noise. In trials with a dark line, 3 texels wide and 40% deep,
-//!   all of its depth stayed with noise of 2%, 94% with 5% and 78% with 15%. So a contact shadow can
-//!   get softer in a bake with few samples, and stays sharp with many.
+//! The numbers are from trials with a model of the filter outside this crate.
+//!
+//! - Detail that is weak against the noise. A dark line, 3 texels wide and 40% deep, kept all of its
+//!   depth with noise of 2% and 5%, and 87% with 15%. So a contact shadow can get softer in a
+//!   bake with few samples, and stays sharp with many.
+//! - A narrow black strip between lit surfaces. If 5% of the paths on both sides find the light and a
+//!   texel has 64 samples, 40% of that light gets into a strip of 1 texel, 8% into one of 2 texels and
+//!   0.6% into one of 3.
 //! - Some of the effect at edges. Next to one, at the rim of a chart and on a chart of a few texels
-//!   there are fewer taps, so more noise remains. Single bright texels, from a small lamp that few
-//!   paths find, stay in part.
-//! - A clean cut where the light on the bright side of a wall is as faint as its noise. There, a
-//!   trace of it can pass at few samples.
+//!   there are fewer taps, so more noise remains. A slope of the light that is weak against the noise
+//!   gets flatter there.
+//! - Much of the effect where very few paths find the light, because most texels are black there, as
+//!   behind a wall. With 64 samples, 0.3 of the noise remains if 2% of the paths find it, 0.5 with
+//!   1%, 0.7 with 0.5% and 0.9 with 0.2%. With 256 samples, 0.5 remains with 0.2%.
 //!
 //! Without noise, the light passes through unchanged.
-//!
-//! The filter does not add light: the result lies between the lowest and the highest light that it
-//! reads. The mean of a region is not kept exactly, because an edge can stop a tap in one direction
-//! only.
 //!
 //! # Repeatable and bounded
 //!
 //! The filter runs on the calling thread and uses only `+ - * /`, `sqrt`, comparisons and rounding,
-//! which IEEE 754 fixes to the bit. It looks up fewer than 600 neighbours per texel in total, and holds
-//! about 60 bytes per texel of the region while it runs.
+//! which IEEE 754 fixes to the bit. It looks up fewer than 2000 neighbours per texel in total, and
+//! holds about 60 bytes per texel of the region while it runs.
 use crate::atlas::geometry::{MAX_EDGE, Vector, dot, sub};
 use crate::error::{LightmapError, Result};
 use crate::output::Region;
@@ -64,17 +70,18 @@ const LEAST_COSINE: f64 = 0.95;
 const MOST_SLOPE2: f64 = 0.1;
 /// Most distance in space, as a multiple of the usual distance of texels so far apart in the map.
 const MOST_STRETCH: f64 = 2.0;
-/// Squared difference of a pair, over its variance, from which on the pair is not used.
-const OWN_LIMIT: f64 = 25.0;
-/// The same for the mean over the texels around, which noise alone brings to 1 or 2.
-const PATCH_LIMIT: f64 = 8.0;
-/// The mean up to which the pair counts in full.
-const PATCH_NOISE: f64 = 2.0;
+/// Squared difference of two texels, over its variance, from which on they exchange nothing. Noise
+/// alone seldom gets there, although the variance is the least of several estimates.
+const OWN_LIMIT: f64 = 40.0;
+/// The same for the mean over the differences around, which noise alone brings to 2 or 3.
+const PATCH_LIMIT: f64 = 16.0;
+/// The mean up to which the exchange counts in full.
+const PATCH_NOISE: f64 = 4.0;
 /// Stands for a difference without any noise to explain it. Finite, so that means stay finite.
 const NOT_NOISE: f64 = 1.0e6;
-/// Marks a texel without a pair in the buffer of differences.
-const NO_PAIR: f32 = -1.0;
-/// Marks a place without a valid texel.
+/// Marks a texel without a tap in the buffer of differences.
+const NO_TAP: f32 = -1.0;
+/// Marks a place without a valid texel, and a texel without a tap.
 const NONE: u32 = u32::MAX;
 
 /// The traced light of one region, before the filters.
@@ -125,8 +132,8 @@ struct Surface<'a> {
     grid: Vec<u32>,
     /// The usual distance in space between neighbours along a row and along a column.
     steps: [f64; 2],
-    /// The sheet of each texel; `NONE` for one that is not valid.
-    sheets: Vec<u32>,
+    /// Whether the surface goes on from each texel to the next one in its row, and in its column.
+    links: Vec<[bool; 2]>,
 }
 
 impl<'a> Surface<'a> {
@@ -151,10 +158,10 @@ impl<'a> Surface<'a> {
             size: region.size,
             grid,
             steps: [0.0; 2],
-            sheets: Vec::new(),
+            links: Vec::new(),
         };
         surface.steps = [surface.usual_step([1, 0]), surface.usual_step([0, 1])];
-        surface.sheets = surface.find_sheets();
+        surface.links = surface.find_links();
         Some(surface)
     }
 
@@ -220,45 +227,48 @@ impl<'a> Surface<'a> {
         distance2 <= reach * reach && level(a) && level(b)
     }
 
-    /// Numbers the connected pieces of the surface.
-    fn find_sheets(&self) -> Vec<u32> {
-        let mut sheets = vec![NONE; self.texels.len()];
-        let mut open = Vec::new();
-        let mut count = 0;
-        for first in self.valid() {
-            if sheets[first] != NONE {
-                continue;
-            }
-            sheets[first] = count;
-            open.push(first);
-            while let Some(index) = open.pop() {
-                for offset in [[1, 0], [-1, 0], [0, 1], [0, -1]] {
-                    let Some(next) = self.at(index, offset) else {
-                        continue;
-                    };
-                    if sheets[next] == NONE && self.continues(index, next, offset) {
-                        sheets[next] = count;
-                        open.push(next);
-                    }
-                }
-            }
-            count += 1;
+    fn find_links(&self) -> Vec<[bool; 2]> {
+        let mut links = vec![[false; 2]; self.texels.len()];
+        for index in self.valid() {
+            links[index] = [[1, 0], [0, 1]].map(|offset| {
+                self.at(index, offset)
+                    .is_some_and(|next| self.continues(index, next, offset))
+            });
         }
-        sheets
+        links
     }
 
-    /// The texel `offset` away, if it is valid and in the same sheet.
-    fn in_sheet(&self, index: usize, offset: [i32; 2]) -> Option<usize> {
-        let other = self.at(index, offset)?;
-        (self.sheets[index] == self.sheets[other]).then_some(other)
+    /// The next texel in a row or column, if the surface goes on to it.
+    fn neighbour(&self, from: usize, offset: [i32; 2]) -> Option<usize> {
+        let next = self.at(from, offset)?;
+        let [columns, rows] = offset;
+        let first = if columns + rows > 0 { from } else { next };
+        self.links[first][usize::from(columns == 0)].then_some(next)
     }
 
-    /// The texels `offset` away on both sides, where the light may come from there.
-    fn pair(&self, index: usize, [columns, rows]: [i32; 2]) -> [Option<usize>; 2] {
-        [[columns, rows], [-columns, -rows]].map(|offset| {
-            let other = self.in_sheet(index, offset)?;
-            self.continues(index, other, offset).then_some(other)
-        })
+    /// The same for one of the 8 texels around. The way to a diagonal one leads over one of the two
+    /// texels beside it, so it does not slip through a wall that runs along the other diagonal.
+    fn step(&self, from: usize, [columns, rows]: [i32; 2]) -> Option<usize> {
+        if columns == 0 || rows == 0 {
+            return self.neighbour(from, [columns, rows]);
+        }
+        let over = |first, second| self.neighbour(self.neighbour(from, first)?, second);
+        over([columns, 0], [0, rows]).or_else(|| over([0, rows], [columns, 0]))
+    }
+
+    /// The texel `offset` away, if the surface goes on to it, both directly and at each texel of the
+    /// straight way there. The texel itself for no offset.
+    fn tap(&self, index: usize, offset: [i32; 2]) -> Option<usize> {
+        let [columns, rows] = offset;
+        let count = columns.abs().max(rows.abs());
+        let (mut last, mut at) = (index, [0, 0]);
+        for step in 1..=count {
+            // The place on the way, rounded to a texel.
+            let next = offset.map(|way| (2 * step * way + count).div_euclid(2 * count));
+            last = self.step(last, [next[0] - at[0], next[1] - at[1]])?;
+            at = next;
+        }
+        (count == 0 || self.continues(index, last, offset)).then_some(last)
     }
 }
 
@@ -266,7 +276,8 @@ impl<'a> Surface<'a> {
 fn smooth(surface: &Surface<'_>, halves: &mut [Vec<[f32; 3]>; 2], spacing: i32) {
     let variances = variances(surface, halves, spacing);
     let mut result = halves.clone();
-    // One of each two opposite taps: below, or in the same row to the right.
+    // One of each two opposite taps, below or in the same row to the right. The other end of the
+    // exchange has the opposite one.
     for row in 0..=2_i32 {
         for column in -2..=2_i32 {
             if row == 0 && column <= 0 {
@@ -274,16 +285,25 @@ fn smooth(surface: &Surface<'_>, halves: &mut [Vec<[f32; 3]>; 2], spacing: i32) 
             }
             let offset = [column * spacing, row * spacing];
             let kernel = kernel(column, row);
-            let differences = differences(surface, halves, &variances, offset);
+            let mut taps = vec![NONE; surface.texels.len()];
             for index in surface.valid() {
+                // The numbers of all valid texels fit, as `Surface::new` has checked.
+                taps[index] = surface.tap(index, offset).map_or(NONE, |tap| tap as u32);
+            }
+            let differences = differences(halves, &variances, &taps);
+            for (index, &tap) in taps.iter().enumerate() {
+                if tap == NONE {
+                    continue;
+                }
+                let tap = tap as usize;
                 let weight = kernel * noise_share(surface, &differences, index);
                 if weight <= 0.0 {
                     continue;
                 }
-                for tap in surface.pair(index, offset).into_iter().flatten() {
-                    for (result, light) in result.iter_mut().zip(&*halves) {
-                        move_towards(&mut result[index], light[index], light[tap], weight);
-                    }
+                // The same weight for both, so no light is added or lost.
+                for (result, light) in result.iter_mut().zip(&*halves) {
+                    move_towards(&mut result[index], light[index], light[tap], weight);
+                    move_towards(&mut result[tap], light[tap], light[index], weight);
                 }
             }
         }
@@ -306,83 +326,86 @@ fn kernel(column: i32, row: i32) -> f64 {
 /// The variance of the mean of both halves, for each texel and channel.
 ///
 /// The square of half the difference of the halves has this expected value, but a single one says
-/// little. So this is its mean over the taps of the pass within the sheet.
+/// little. So this is a mean over taps of the pass. It is taken over each of the four quadrants of
+/// 3 x 3 taps that have the texel in their corner, and the least one counts: whichever way an edge
+/// runs past the texel, one quadrant lies on its own side. So a black texel beside a lit one has the
+/// variance 0.
 fn variances(
     surface: &Surface<'_>,
     [one, other]: &[Vec<[f32; 3]>; 2],
     spacing: i32,
 ) -> Vec<[f64; 3]> {
     let variance = |index: usize| {
-        let (mut sum, mut total) = ([0.0; 3], 0.0);
+        let mut sums = [[0.0; 3]; 4];
+        let mut counts = [0.0; 4];
         for row in -2..=2_i32 {
             for column in -2..=2_i32 {
-                let offset = [column * spacing, row * spacing];
-                let Some(tap) = surface.in_sheet(index, offset) else {
+                let Some(tap) = surface.tap(index, [column * spacing, row * spacing]) else {
                     continue;
                 };
-                let weight = kernel(column, row);
-                total += weight;
-                for (channel, sum) in sum.iter_mut().enumerate() {
+                let squares = [0, 1, 2].map(|channel| {
                     let half =
                         (f64::from(one[tap][channel]) - f64::from(other[tap][channel])) / 2.0;
-                    *sum += weight * half * half;
+                    half * half
+                });
+                let quadrants = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
+                for (quadrant, [across, down]) in quadrants.into_iter().enumerate() {
+                    if column * across < 0 || row * down < 0 {
+                        continue;
+                    }
+                    counts[quadrant] += 1.0;
+                    for (sum, square) in sums[quadrant].iter_mut().zip(squares) {
+                        *sum += square;
+                    }
                 }
             }
         }
-        // A texel that is not valid has no taps.
-        if total > 0.0 {
-            sum.map(|sum| sum / total)
-        } else {
-            sum
-        }
+        // Each quadrant has at least the texel itself.
+        [0, 1, 2].map(|channel| {
+            let means = sums
+                .iter()
+                .zip(counts)
+                .map(|(sum, count)| sum[channel] / count);
+            means.fold(f64::INFINITY, f64::min)
+        })
     };
     (0..surface.texels.len()).map(variance).collect()
 }
 
-/// For each texel, how far the pair `offset` away is from it: the squared difference over the
-/// variance that noise gives this difference, of the channel where this is largest. `NO_PAIR`
-/// without a tap.
+/// For each texel, how far its tap is from it: the squared difference over the variance that noise
+/// gives this difference, of the channel where this is largest. `NO_TAP` without a tap.
 ///
-/// The least noisy of the texels sets the variance. So the strong noise of a bright side does not
+/// The less noisy of the two texels sets the variance. So the strong noise of a bright side does not
 /// excuse a difference from the dark side of a wall.
 fn differences(
-    surface: &Surface<'_>,
     [one, other]: &[Vec<[f32; 3]>; 2],
     variances: &[[f64; 3]],
-    offset: [i32; 2],
+    taps: &[u32],
 ) -> Vec<f32> {
     let light = |index: usize, channel: usize| {
         (f64::from(one[index][channel]) + f64::from(other[index][channel])) / 2.0
     };
-    let difference = |index: usize| {
-        let pair = surface.pair(index, offset);
-        let count = pair.iter().flatten().count();
-        if count == 0 {
-            return NO_PAIR;
+    let difference = |(index, &tap): (usize, &u32)| {
+        if tap == NONE {
+            return NO_TAP;
         }
-        let share = 1.0 / count as f64;
+        let tap = tap as usize;
         let of_channel = |channel: usize| {
-            let (mut mean, mut least) = (0.0, variances[index][channel]);
-            for &tap in pair.iter().flatten() {
-                mean += share * light(tap, channel);
-                least = least.min(variances[tap][channel]);
-            }
-            // The variance of the difference, if all of them have the least one.
-            let variance = least * (1.0 + share);
-            let difference = mean - light(index, channel);
+            let difference = light(tap, channel) - light(index, channel);
             if difference == 0.0 {
-                0.0
-            } else {
-                (difference * difference / variance).min(NOT_NOISE)
+                return 0.0;
             }
+            // The variance of the difference, if both have the lower one.
+            let variance = 2.0 * variances[index][channel].min(variances[tap][channel]);
+            (difference * difference / variance).min(NOT_NOISE)
         };
         of_channel(0).max(of_channel(1)).max(of_channel(2)) as f32
     };
-    (0..surface.texels.len()).map(difference).collect()
+    taps.iter().enumerate().map(difference).collect()
 }
 
 /// How far noise explains what `differences` holds for a texel and those around it: 1 if it does,
-/// 0 if there is an edge or no pair.
+/// 0 if there is an edge or no tap.
 fn noise_share(surface: &Surface<'_>, differences: &[f32], index: usize) -> f64 {
     let own = f64::from(differences[index]);
     if !(0.0..OWN_LIMIT).contains(&own) {
@@ -392,7 +415,7 @@ fn noise_share(surface: &Surface<'_>, differences: &[f32], index: usize) -> f64 
     let (mut sum, mut count) = (0.0, 0.0);
     for row in -1..=1 {
         for column in -1..=1 {
-            let near = surface.in_sheet(index, [column, row]);
+            let near = surface.tap(index, [column, row]);
             if let Some(near) = near.filter(|&near| differences[near] >= 0.0) {
                 sum += f64::from(differences[near]);
                 count += 1.0;

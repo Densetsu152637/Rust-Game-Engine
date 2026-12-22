@@ -120,7 +120,10 @@ Agents can do the same over [MCP](mcp.md): `lightmap_inspect` reads the state, a
 
 Each texel is computed from random paths, so its light is slightly wrong, and neighbours are wrong by
 different amounts. A bake therefore ends with a denoiser that smooths these differences within each
-surface. It stops at walls, creases and the borders of charts. It cannot tell a very faint shadow from noise, so
+surface. It stops at creases, at the borders of charts and at
+walls, also when the floor goes around the wall through a door, and it keeps the total amount of light. Where
+a thin wall stands on a floor of one piece, only the light shows the wall: a dark strip narrower than 3 texels
+can then get some light from beside it. The denoiser cannot tell a very faint shadow from noise, so
 if a soft contact shadow looks washed out or some mottling is left, use more `--samples`. The noise estimate in
 the output is the one before the denoiser.
 

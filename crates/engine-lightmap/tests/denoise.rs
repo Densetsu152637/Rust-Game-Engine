@@ -19,14 +19,14 @@ fn denoised(samples: u32) -> BakeSettings {
     }
 }
 
-/// A black floor of 4 m x 4 m below a glowing panel. Nothing reflects, so a texel is the share of
-/// its paths that find the panel.
-fn floor_below_panel(edge: usize) -> BakeInput {
+/// A black floor of 4 m x 4 m below a glowing panel, which reaches `half` metres from its middle.
+/// Nothing reflects, so a texel is the share of its paths that find the panel.
+fn floor_below_panel(edge: usize, half: f32) -> BakeInput {
     let mut input = empty(Sky::None);
     let ground = floor([-2.0, 2.0], [-2.0, 2.0], 0.0);
     let ground = add(&mut input, "floor", ground.mesh(), matte([0.0; 3]));
     receive(&mut input, ground, edge, 16.0, BakeSide::Front);
-    let panel = floor([-1.5, 1.5], [-1.5, 1.5], 2.5);
+    let panel = floor([-half, half], [-half, half], 2.5);
     add(&mut input, "panel", panel.mesh(), unlit([1.0; 3]));
     input
 }
@@ -45,27 +45,34 @@ fn rms_error(values: &[f64], reference: &[f64]) -> f64 {
     mean(&squares.collect::<Vec<_>>()).sqrt()
 }
 
-/// A trial of the filter outside this crate gave 0.3 of the error and a change of the mean by 0.5%.
+/// Below the small panel, only 0.5% to 2.4% of the paths find it, so many texels are black and a few
+/// hold most of the light. A trial of the filter outside this crate left 0.31 and 0.44 of the error.
+/// The filter only exchanges light between texels, so the mean may change by rounding alone.
 #[test]
 fn it_halves_the_error_and_keeps_the_mean() {
-    let input = floor_below_panel(48);
-    let reference = light(&baked(&input, &settings(4096, 1)), 0);
-    let raw = light(&baked(&input, &settings(64, 1)), 0);
-    let smooth = light(&baked(&input, &denoised(64)), 0);
-    let (before, after) = (rms_error(&raw, &reference), rms_error(&smooth, &reference));
-    assert!(after <= 0.5 * before, "RMSE {before} became {after}");
-    let change = mean(&smooth) / mean(&raw) - 1.0;
-    assert!(
-        change.abs() <= 0.01,
-        "the mean changed by {:.2}%",
-        100.0 * change
-    );
+    for (half, limit) in [(1.5, 0.5), (0.35, 0.6)] {
+        let input = floor_below_panel(48, half);
+        let reference = light(&baked(&input, &settings(4096, 1)), 0);
+        let raw = light(&baked(&input, &settings(64, 1)), 0);
+        let smooth = light(&baked(&input, &denoised(64)), 0);
+        let (before, after) = (rms_error(&raw, &reference), rms_error(&smooth, &reference));
+        assert!(
+            after <= limit * before,
+            "panel {half}: RMSE {before} became {after}"
+        );
+        let change = mean(&smooth) / mean(&raw) - 1.0;
+        assert!(
+            change.abs() <= 1.0e-4,
+            "panel {half}: the mean changed by {:.4}%",
+            100.0 * change
+        );
+    }
 }
 
 /// A share of 64 paths is a whole number of 64ths, and an average of several is not.
 #[test]
 fn without_it_a_bake_holds_what_the_tracer_found() {
-    let input = floor_below_panel(24);
+    let input = floor_below_panel(24, 1.5);
     let is_share = |value: &f64| (value * 64.0).fract() == 0.0;
     let raw = baked(&input, &settings(64, 1));
     assert!(light(&raw, 0).iter().all(is_share));
@@ -88,7 +95,8 @@ fn add_wall_and_panel(input: &mut BakeInput) {
     add(input, "panel", panel.mesh(), unlit([1.0; 3]));
 }
 
-/// The floor is one piece, so only the light shows that there is a wall.
+/// The floor is one piece, so only the light shows that there is a wall. The sample counts are those of
+/// the presets, and one with less noise.
 #[test]
 fn no_light_crosses_a_wall_on_a_floor_of_one_piece() {
     let mut input = empty(Sky::None);
@@ -96,14 +104,17 @@ fn no_light_crosses_a_wall_on_a_floor_of_one_piece() {
     let ground = add(&mut input, "floor", ground.mesh(), matte([0.0; 3]));
     receive(&mut input, ground, 24, 16.0, BakeSide::Front);
     add_wall_and_panel(&mut input);
-    let raw = light(&baked(&input, &settings(1024, 1)), 0);
-    let smooth = light(&baked(&input, &denoised(1024)), 0);
-    assert_ne!(raw, smooth);
-    // The rows run along x.
-    let (dark, bright) = smooth.split_at(12 * 24);
-    assert!(dark.iter().all(|value| *value == 0.0));
-    let before = mean(&raw[12 * 24..]);
-    assert!((mean(bright) - before).abs() <= 0.01 * before);
+    for samples in [64, 256, 1024] {
+        let raw = light(&baked(&input, &settings(samples, 1)), 0);
+        let smooth = light(&baked(&input, &denoised(samples)), 0);
+        assert_ne!(raw, smooth);
+        // The rows run along x.
+        let (dark, bright) = smooth.split_at(12 * 24);
+        let most = dark.iter().copied().fold(0.0, f64::max);
+        assert!(most == 0.0, "{samples} samples: {most} on the dark side");
+        let before = mean(&raw[12 * 24..]);
+        assert!((mean(bright) - before).abs() <= 1.0e-4 * before);
+    }
 }
 
 /// With 2 samples, noise would explain any difference, but the floor has two regions.
@@ -123,9 +134,14 @@ fn no_light_crosses_from_one_region_to_another() {
 }
 
 const WIDTH: u32 = 24;
-const HEIGHT: u32 = 12;
+const HEIGHT: u32 = 48;
 /// The first column of the right side.
 const MIDDLE: u32 = 12;
+/// The first of the rows where a wall between the sides has a door.
+const DOOR: u32 = 46;
+/// Rows so far from the door that nothing gets there from it: a pass with the spacing `n` depends on
+/// texels up to `4 n + 1` rows away, so all three on 31.
+const FAR_ROWS: u32 = 12;
 /// Metres from one texel to the next.
 const STEP: f32 = 0.1;
 
@@ -174,12 +190,12 @@ fn made_up(place: Place, right: f32, noise: f32) -> TracedRegion {
     traced
 }
 
-/// The bits of both halves on the left or on the right.
-fn side(traced: &TracedRegion, is_right: bool) -> Vec<[u32; 6]> {
+/// The bits of both halves of the texels at some places.
+fn bits(traced: &TracedRegion, is_there: impl Fn([u32; 2]) -> bool) -> Vec<[u32; 6]> {
     let [one, other] = &traced.halves;
     let lights = traced.texels.iter().zip(one.iter().zip(other));
     lights
-        .filter(|(texel, _)| (texel.at[0] >= MIDDLE) == is_right)
+        .filter(|(texel, _)| is_there(texel.at))
         .map(|(_, (one, other))| {
             let [a, b, c] = one.map(f32::to_bits);
             let [d, e, f] = other.map(f32::to_bits);
@@ -188,17 +204,31 @@ fn side(traced: &TracedRegion, is_right: bool) -> Vec<[u32; 6]> {
         .collect()
 }
 
-/// Whether the light on the right has an effect on the left.
-fn light_crosses(place: Place) -> bool {
+fn is_left(at: [u32; 2]) -> bool {
+    at[0] < MIDDLE
+}
+
+/// Whether the light on the right has an effect on the first `rows` rows of the left, if the texels
+/// at some places lie inside a solid.
+fn light_reaches(place: Place, is_solid: fn([u32; 2]) -> bool, rows: u32) -> bool {
     let [one, other] = [1.1, 1.3].map(|right| {
         let mut traced = made_up(place, right, 0.9);
-        let before = side(&traced, false);
+        for (texel, valid) in traced.texels.iter().zip(&mut traced.valid) {
+            *valid = !is_solid(texel.at);
+        }
+        let is_seen = |at: [u32; 2]| is_left(at) && at[1] < rows;
+        let before = bits(&traced, is_seen);
         denoise(&mut traced).unwrap();
-        let after = side(&traced, false);
+        let after = bits(&traced, is_seen);
         assert_ne!(before, after, "the filter did nothing");
         after
     });
     one != other
+}
+
+/// Whether the light on the right has an effect on the left.
+fn light_crosses(place: Place) -> bool {
+    light_reaches(place, |_| false, HEIGHT)
 }
 
 #[test]
@@ -243,17 +273,39 @@ fn no_light_crosses_a_gap_between_charts() {
     }));
 }
 
+/// The two sides are one surface, because it goes around the end of the gap or of the solid wall. Light
+/// may take that way, but not jump over the wall further up.
+#[test]
+fn light_goes_through_a_door_but_not_over_the_wall_beside_it() {
+    let gap: Place = |x, z| {
+        if (1.2..1.4).contains(&x) && z < 4.6 {
+            return None;
+        }
+        level(x, z)
+    };
+    assert!((DOOR as f32 * STEP - 4.6).abs() < 1.0e-5);
+    let straight = |at: [u32; 2]| (MIDDLE..MIDDLE + 2).contains(&at[0]) && at[1] < DOOR;
+    // One texel in each row, which touch only at their corners.
+    let jagged = |at: [u32; 2]| at[0] + at[1] % 2 == MIDDLE && at[1] < DOOR;
+    let walls: [(Place, fn([u32; 2]) -> bool); 3] =
+        [(gap, |_| false), (level, straight), (level, jagged)];
+    for (number, (place, is_solid)) in walls.into_iter().enumerate() {
+        assert!(light_reaches(place, is_solid, HEIGHT), "wall {number}");
+        assert!(!light_reaches(place, is_solid, FAR_ROWS), "wall {number}");
+    }
+}
+
 #[test]
 fn texels_inside_solids_are_neither_read_nor_changed() {
     let [one, other] = [1.1, 9.0].map(|right| {
         let mut traced = made_up(level, right, 0.9);
         for (texel, valid) in traced.texels.iter().zip(&mut traced.valid) {
-            *valid = texel.at[0] < MIDDLE;
+            *valid = is_left(texel.at);
         }
-        let before = side(&traced, true);
+        let before = bits(&traced, |at| !is_left(at));
         denoise(&mut traced).unwrap();
-        assert_eq!(before, side(&traced, true));
-        side(&traced, false)
+        assert_eq!(before, bits(&traced, |at| !is_left(at)));
+        bits(&traced, is_left)
     });
     assert_eq!(one, other);
 

@@ -51,12 +51,13 @@ time that `bake` takes.
 
 ## The denoiser
 
-Both presets turn on `BakeSettings::denoise`. It is an edge-avoiding a-trous filter that reaches 14 texels
-and works on one region at a time. It does not mix light across creases of more than 18 degrees,
-between charts, or with texels inside solids, and it stops at edges of the light that are stronger
-than the noise. The noise is known from the two half-sample buffers of the tracer. Detail that is
-weak against the noise gets softer; more samples keep it. `BakeStats::noise` is the noise before the
-filter. The module documentation of `src/denoise.rs` says how the filter works and what is lost.
+Both presets turn on `BakeSettings::denoise`. It is an edge-avoiding a-trous filter that reaches 14
+texels and works on one region at a time. It does not mix light across creases of more than 18 degrees,
+between charts, with texels inside solids or across such texels, and it stops at edges of the light that
+are stronger than the noise. The noise is known from the two half-sample buffers of the tracer. Detail
+that is weak against the noise gets softer; more samples keep it. Texels exchange light in equal
+amounts, so the mean of a region stays the same but for rounding. `BakeStats::noise` is the noise before
+the filter. The module documentation of `src/denoise.rs` says how the filter works and what is lost.
 
 The filter runs on one thread, and the cancel flag is read between regions.
 
