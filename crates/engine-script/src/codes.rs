@@ -51,19 +51,33 @@ pub const TEXT_DISABLED: &str = "script.text.disabled";
 
 /// `script_graph` kind rules.
 pub mod graph {
+    /// The graph has no `on_start`, `on_update`, `on_event` or `on_stop` entry.
     pub const ENTRY_MISSING: &str = "script.graph.entry_missing";
+    /// No entry node reaches a flow node.
     pub const UNREACHABLE: &str = "script.graph.unreachable";
+    /// A value is read where the node that produces it has not run.
     pub const VALUE_UNAVAILABLE: &str = "script.graph.value_unavailable";
+    /// A flow port has too many edges, or flows merge into one node.
     pub const FLOW_FANOUT: &str = "script.graph.flow_fanout";
+    /// A literal loop exceeds [`MAX_STATIC_LOOP`](crate::graph::MAX_STATIC_LOOP).
     pub const LOOP_BOUND: &str = "script.graph.loop_bound";
+    /// A `wait` node appears inside a function.
     pub const LATENT_IN_FUNCTION: &str = "script.graph.latent_in_function";
+    /// A call names a function the document does not define.
     pub const FUNCTION_UNKNOWN: &str = "script.graph.function_unknown";
+    /// A function is defined twice.
     pub const FUNCTION_DUPLICATE: &str = "script.graph.function_duplicate";
+    /// A function calls itself, directly or indirectly.
     pub const FUNCTION_RECURSIVE: &str = "script.graph.function_recursive";
+    /// The extra ports of a function, return or call node do not fit.
     pub const FUNCTION_PORTS: &str = "script.graph.function_ports";
+    /// An event name is not lower-case dotted segments within 128 bytes.
     pub const EVENT_NAME: &str = "script.graph.event_name";
+    /// A constant is not a finite, in-limit value of its declared type.
     pub const CONST_TYPE: &str = "script.graph.const_type";
+    /// An operand type does not match the port it feeds.
     pub const TYPE_MISMATCH: &str = "script.graph.type_mismatch";
+    /// The compiled script exceeds the op or register limit.
     pub const CODE_SIZE: &str = "script.graph.code_size";
 }
 
