@@ -69,8 +69,9 @@ Dependencies: `engine-lightmap` -> `engine-bvh`, `glam`, `thiserror`. New crate 
 takes `bvh.rs`, `rng.rs`, `math.rs` (`Affine3`, `Aabb`, ray tests) and the 32-byte
 `BvhNode` out of `engine-acoustics`, which re-exports them at the old paths.
 `engine-tooling` -> `engine-lightmap`, `engine-render-pipeline`, `blake3`, `fs2` and `thiserror`, all already in the lock
-file, and `engine-render-rt` for tests. `lightmap-core` adds them all. No new
-third-party dependency and no `engine-project-*` layer change.
+file, and `engine-render-rt` for tests. `lightmap-core` adds them all. The only new
+third-party dependency is the optional `uvunwrap` of `lightmap-unwrap` (Decision 3), and there is no
+`engine-project-*` layer change.
 
 **Games link `engine-tooling`.** The generated package of every game depends on it for
 `runtime_entry::run`, so an unconditional dependency would compile the baker into each Play and
@@ -112,15 +113,37 @@ platforms `sin` and `cos` may differ in the last bit, so cross-platform tests us
 - **Author-supplied UV2 first.** Baking never edits a mesh. A static receiver without UV2 is
   an error that lists the meshes. UV2 outside 0..1, zero-area charts and overlaps (two
   non-adjacent triangles own one texel centre) are errors.
-- **Generated unwrap second, optional and explicit** (`lightmap-unwrap`): a command that writes
+- **Generated unwrap second, optional and explicit** (`lightmap-unwrap`): the command `engine project unwrap-uv2` writes
   a *new* mesh asset, because an unwrap duplicates seam vertices. Candidates:
 
 | Candidate | Licence, state (crates.io, 2026-12-23) | Verdict |
 | --- | --- | --- |
-| [`uvunwrap`](https://crates.io/crates/uvunwrap) 0.3.0 | MIT; pure Rust; no mandatory dependency; documents deterministic output; first published 2026-10-18, one publisher | Recommended behind our validator, pinned, `default-features = false`, after a source review. **Needs owner approval.** |
+| [`uvunwrap`](https://crates.io/crates/uvunwrap) 0.3.0 | MIT; pure Rust; no mandatory dependency; documents deterministic output; first published 2026-10-18, one publisher | **Approved by the owner on 2026-12-23** after a review of its whole source, pinned to `=0.3.0`, with `default-features = false`, in `engine-tooling` only, under the conditions below |
 | [`xatlas-rs-v2`](https://crates.io/crates/xatlas-rs-v2) 0.1.4 | C++ FFI fork of an unmaintained wrapper; licence not confirmed | Rejected: C++ build and FFI on untrusted meshes |
 | [`viewport-lib-lightbake`](https://crates.io/crates/viewport-lib-lightbake) 0.3.0 | GPL-3.0-only | Rejected by `deny.toml` |
 | In-house normal-cone charts with planar projection | None | Fallback, about 800 lines (*estimate*), weaker on curved meshes |
+
+  The review found no unsafe code, build script, macro, or access to files, network, processes, environment or clock.
+  Without its default features the crate has no dependencies, uses one thread and does not call the platform's math
+  library. Its conditions, and how `engine-tooling/src/lightmap/unwrap.rs` meets them:
+
+| Condition | Implementation |
+| --- | --- |
+| The overlap check takes far more than linear time and memory on slivers that share a point (1,000, 4,000 and 10,000 triangles: 0.06, 0.94 and 10.4 s), and cannot be interrupted. So a limit on triangles, and no use in the runtime, the editor or MCP | At most 200,000 triangles, and at most 4096 around one point, checked before the unwrap. Only the command line calls it. The dependency is behind the feature `lightmap`, so games do not compile it |
+| Chart splitting recurses, in the worst case once per triangle | A thread with 256 MiB of stack. A panic there is `lightmap.internal` |
+| Triangles thinner than about a millionth of the mesh's diagonal get no UV area | They collapse onto a point of a chart that they touch, which `plan` accepts, and are counted. One that touches no chart is refused with `lightmap.unwrap.degenerate` and the number of them |
+| Several pages, or a cropped page whose UVs are divided by different width and height, would not fit one region | A fixed density on one page that grows. Any other number of pages is an error. UVs are scaled to the longer side |
+
+- **The result is checked** as the baker will read it: the bytes of the new file are parsed again and laid out by `plan`
+  at region edges from 64 to 2000 texels, because overlaps are counted at texel centres.
+- **Density of the unwrap:** 8 texels per metre, as in the `final` preset, so that charts are 4 texels apart in the bake. The
+  automatic density of `uvunwrap` on a 1024 page would leave a fraction of a texel between the charts of a small object.
+  The density is lowered for surfaces over 128 m x 128 m and raised under 0.5 m x 0.5 m.
+- **Publishing** uses the lock and the undo list of Decision 5: first the mesh, beside its source, then the manifest. The lock is taken
+  after the unwrap, and a manifest or source that changed meanwhile is `lightmap.conflict`. A crash between the two
+  writes leaves an unlisted mesh, which the next identical run adopts.
+- **Not carried over:** the mesh format holds no submeshes, materials, skin or morph data. Fields that the loader would ignore
+  are refused.
 
 - **Packing:** in-house deterministic skyline packer, no rotation, sorted by height, width,
   then entity ID. Regions start on whole texels. Default 1024 edge, allowed 64..=2048,
@@ -354,6 +377,7 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
   [--samples N] [--bounces N] [--sky baked|realtime] [--threads N] [--check | --clear] [--force]
   [--replace-supplied]`. One JSON envelope on stdout, progress and warnings on stderr. `--check` exits 1 unless `fresh`,
   and its envelope then holds the state beside `diagnostics`. An option that the action would ignore is a usage error.
+- **Unwrap:** `engine project unwrap-uv2 <manifest> <mesh-asset> --output-id <new-asset>` (Decision 3), on the command line only.
 - **MCP:** `lightmap_inspect` (read) and `lightmap_bake` (write, not exec: no project code runs), from a
   provider in `engine-tooling` like `ExecTools`. The server has no progress or cancel support (`engine-mcp/src/protocol.rs:167`),
   so `lightmap_bake` takes `timeout_s` (1..=1800, default 600). The limit is checked between the steps of `run` and before every
@@ -396,7 +420,7 @@ The path tracer has no punctual lights, so the GPU reference covers sky and emis
 
 ## Interfaces between nodes
 
-Everything that one node calls and another implements. `lightmap-core` creates every file below except the two marked,
+Everything that one node calls and another implements. `lightmap-core` creates every file below except the two marked and `unwrap.rs`,
 with full declarations and documentation. A function that a later node owns starts as a stub: one that returns a `Result`
 returns `Unsupported`, `texels` returns an empty list and `dilate` does nothing. No caller sees the last two, because the `bake` stub
 returns `Unsupported` first. So later nodes replace bodies in files that only they own. No new trait crosses a node boundary: the tools
@@ -417,6 +441,7 @@ its files below at `engine_tooling::lightmap`.
 | `engine-tooling/src/lightmap/collect.rs` | core | `lightmap-collect` |
 | `engine-tooling/src/lightmap/{publish,state,clear}.rs` | core | `lightmap-publish` |
 | `engine-tooling/src/lightmap/run.rs` | core | `lightmap-cli-mcp` |
+| `engine-tooling/src/lightmap/unwrap.rs` | `lightmap-unwrap` | `lightmap-unwrap` |
 | `engine-bvh/src/lib.rs` | core, empty with crate docs | `lightmap-bvh-extract` (exception) |
 | `engine-project-core/src/rendering3d/lightmap_static.rs` | `lightmap-authoring` (exception: it needs the schema files) | `lightmap-authoring` |
 

@@ -32,6 +32,10 @@ engine-mcp = { path = "../engine-mcp" }
 # links this crate: the generated manifest turns the default `lightmap` feature off, so games
 # do not compile the baker.
 engine-lightmap = { path = "../engine-lightmap", optional = true }
+# `project unwrap-uv2` only, never in a game. Pinned, because a source review covers this version,
+# and without its default features, which add threads and a platform dependent solver
+# (docs/decisions/lightmap-baker.md, Decision 3).
+uvunwrap = { version = "=0.3.0", default-features = false, optional = true }
 engine-render-pipeline = { path = "../engine-render-pipeline" }
 engine-steam = { path = "../engine-steam" }
 tempfile = "3"
@@ -51,7 +55,7 @@ engine-render-rt = { path = "../engine-render-rt" }
 default = ["lightmap"]
 # The lightmap tools (`engine_tooling::lightmap`) and their baker. Code outside that module
 # that uses it needs `#[cfg(feature = "lightmap")]`.
-lightmap = ["dep:engine-lightmap"]
+lightmap = ["dep:engine-lightmap", "dep:uvunwrap"]
 # Real Steamworks backend for runtime builds. Needs the steam_api library next to
 # the executable; without it Steam settings in a project report "not compiled".
 steam = ["engine-steam/steam"]

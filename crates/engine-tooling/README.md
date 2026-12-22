@@ -78,6 +78,7 @@ A logging initialisation failure prints a warning and the command continues.
 | `project assets <manifest>` | Writes the stable-ID, content-hashed `.derived/assets.json` index |
 | `project shaders <manifest>` | Validates every WGSL shader without a GPU, then publishes content-hashed sources and `index.json` under `.derived/shaders` |
 | `project lightmaps <manifest> [options]` | Bakes, checks (`--check`) or removes (`--clear`) the lightmaps of one scene; needs the default feature `lightmap`. Options, states and exit codes: [Baking lightmaps](../../docs/rendering-lightmaps.md) |
+| `project unwrap-uv2 <manifest> <mesh-asset> --output-id <new-asset>` | Copies a mesh asset into a new asset with a generated second UV set; needs the default feature `lightmap`. See [Generate a second UV set](../../docs/rendering-lightmaps.md#generate-a-second-uv-set) |
 | `project package <manifest> <destination> [--profile release\|dev] [--format dir\|zip\|tar.gz\|appimage\|app\|steam-depot] [--bundle-id reverse.dns] [--depot-id n]` | Builds a generation (release by default) and exports `runtime(.exe)`, `game/`, `licenses/`, `generation.json` and `run.cmd`/`run.sh` launchers that work from any working directory, as a directory (default) or a zip / tar.gz archive file, or a Linux AppImage file (Linux host with `appimagetool`; `ENGINE_APPIMAGETOOL`, optional `ENGINE_APPIMAGE_RUNTIME`), or a macOS `.app` bundle (`--format app`; macOS host, targets `aarch64-apple-darwin` and `x86_64-apple-darwin` installed; universal runtime joined with `lipo`, ad-hoc signed or signed with `ENGINE_MACOS_SIGN_IDENTITY`), or a SteamPipe depot directory (`--format steam-depot`; `content/<platform>/`, `scripts/*.vdf`, `README.txt`; needs a `steam` manifest block and tooling built with `--features steam`; `--depot-id` defaults to app id + 1). Steam builds of the tooling also stage Valve's `steam_api` library into every format (`ENGINE_STEAM_API_LIB`, then `STEAM_SDK_LOCATION`, then the pinned `steamworks-sys` source) |
 | `scene inspect <scene> --project-root <dir>` | Validated scene document, entity count and revision |
 | `run <manifest> [--headless] [--ticks N] [--input action:tick]... [--user-data dir] [--scene-override file] [--render-backend api]` | Compiles and runs the generation; forwards its `run` result. `--render-backend primary\|vulkan\|dx12\|metal\|gl\|all` picks the wgpu graphics API (overrides `ENGINE_RENDER_BACKEND`; headless runs ignore it) |
@@ -161,6 +162,11 @@ state and removes it. The design is in the
 - Records are untrusted. A file is deleted only if it lies in the directory of the scene, is not a
   link, has the name of a map and has the recorded content; any other file stays, and
   `ToolWarning::FileNotDeleted` names it.
+
+`unwrap_uv2` copies a mesh asset into a new one with a generated second UV set
+([guide](../../docs/rendering-lightmaps.md#generate-a-second-uv-set)). It blocks, cannot be cancelled and can take
+minutes, so only `project unwrap-uv2` calls it. The conditions for its dependency `uvunwrap` are in the decision
+record, Decision 3.
 
 An open editor does not notice a publish: reload the scene, or saving it writes the old bindings back.
 

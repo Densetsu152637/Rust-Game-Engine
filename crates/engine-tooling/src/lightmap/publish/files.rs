@@ -15,6 +15,8 @@ const MIB: u64 = 1024 * 1024;
 pub(crate) const DOCUMENT_LIMIT: u64 = 16 * MIB;
 /// Largest `indirect` descriptor that the project loader reads.
 pub(crate) const DESCRIPTOR_LIMIT: u64 = MIB;
+/// Largest mesh file that the project loader reads.
+pub(crate) const MESH_LIMIT: u64 = 64 * MIB;
 pub(crate) const RECORD_LIMIT: u64 = 4 * MIB;
 pub(crate) const PENDING_LIMIT: u64 = 32 * MIB;
 /// Largest edge of a map that the project loader reads.
