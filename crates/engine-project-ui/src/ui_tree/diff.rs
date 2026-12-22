@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Fields of one surviving node that differ.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct UiNodeChange {
+    /// ID of the node.
     pub id: String,
     /// Any of `parent`, `widget`, `style`, `visible`, `enabled`, `classes`,
     /// `tooltip`, `nav`, `accessibility`.
@@ -24,8 +25,11 @@ pub struct UiDiff {
     pub root: Vec<String>,
     /// The binding list differs.
     pub bindings: bool,
+    /// IDs of nodes only the second root has.
     pub added: Vec<String>,
+    /// IDs of nodes only the first root has.
     pub removed: Vec<String>,
+    /// Surviving nodes whose fields differ.
     pub changed: Vec<UiNodeChange>,
     /// Parents (`None`: top level) whose child order differs, counting only
     /// children that kept that parent.
@@ -33,6 +37,7 @@ pub struct UiDiff {
 }
 
 impl UiDiff {
+    /// Whether the two roots have no difference.
     pub fn is_empty(&self) -> bool {
         self.root.is_empty()
             && !self.bindings
@@ -168,6 +173,10 @@ fn sibling_index(root: &UiRoot, id: &str) -> Option<usize> {
 /// yields a root whose [`UiTree::canonical`] tree equals that of `b`; the
 /// position of unrelated subtrees inside the node vector is not reproduced.
 /// Both roots must be valid.
+///
+/// # Errors
+///
+/// An operation of the difference cannot be applied to the intermediate tree.
 pub fn diff_ops(a: &UiRoot, b: &UiRoot) -> Result<Vec<UiOp>> {
     let diff = diff_roots(a, b);
     let mut ops: Vec<UiOp> = vec![];

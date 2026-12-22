@@ -27,6 +27,10 @@ const PALETTE: [[f32; 4]; 6] = [
 
 /// Import the text of a WebVTT (starts with `WEBVTT`) or SRT file.
 /// Errors: `captions.import.*`.
+///
+/// # Errors
+///
+/// The `captions.import.*` error for text that is too large or malformed, or the error of the built track's validation.
 pub fn import_captions(text: &str) -> Result<CaptionTrack> {
     if text.len() as u64 > MAX_CAPTION_FILE_BYTES {
         return Err(invalid(
@@ -121,6 +125,10 @@ pub fn import_captions(text: &str) -> Result<CaptionTrack> {
 }
 
 /// Read and import a `.vtt` or `.srt` file.
+///
+/// # Errors
+///
+/// The error of reading the file (bounded size), `captions.import.utf8`, or an error of [`import_captions`] reported at `path`.
 pub fn import_captions_file(path: &Path) -> Result<CaptionTrack> {
     let bytes = crate::schema::read_bounded(path, MAX_CAPTION_FILE_BYTES)?;
     let text = String::from_utf8(bytes)

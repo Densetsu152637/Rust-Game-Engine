@@ -6,12 +6,18 @@ use std::collections::VecDeque;
 /// Change records kept for [`UiDocument::take_changes`] before the oldest drop.
 const MAX_PENDING_CHANGES: usize = 256;
 
+/// What a document change was.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UiChangeKind {
+    /// An operation or batch was applied.
     Edit,
+    /// A change was undone.
     Undo,
+    /// A change was redone.
     Redo,
+    /// The theme changed.
     Theme,
+    /// The selection changed.
     Selection,
 }
 
@@ -21,8 +27,11 @@ pub enum UiChangeKind {
 pub struct UiChange {
     /// Document generation after the change.
     pub generation: u64,
+    /// What kind of change.
     pub kind: UiChangeKind,
+    /// The edit's label.
     pub label: String,
+    /// How the root changed.
     pub diff: UiDiff,
     /// Selection after the change.
     pub selection: Vec<String>,
@@ -63,6 +72,10 @@ impl std::fmt::Debug for UiDocument {
 
 impl UiDocument {
     /// Wrap a validated root.
+    ///
+    /// # Errors
+    ///
+    /// `root` fails validation.
     pub fn new(root: UiRoot) -> Result<Self> {
         root.validate()?;
         Ok(Self {
@@ -80,16 +93,22 @@ impl UiDocument {
     }
 
     /// Parse the `data` of an `engine.UiRoot` component.
+    ///
+    /// # Errors
+    ///
+    /// `ui.tree.invalid` when `data` is not a root, or `root` fails validation.
     pub fn from_json(data: &Value) -> Result<Self> {
         let root: UiRoot = serde_json::from_value(data.clone())
             .map_err(|e| op_error("ui.tree.invalid", e.to_string()))?;
         Self::new(root)
     }
 
+    /// The current root.
     pub fn root(&self) -> &UiRoot {
         &self.root
     }
 
+    /// Take the root out of the document.
     pub fn into_root(self) -> UiRoot {
         self.root
     }
@@ -99,6 +118,7 @@ impl UiDocument {
         self.root.to_json()
     }
 
+    /// The document's theme.
     pub fn theme(&self) -> Option<&UiTheme> {
         self.theme.as_ref()
     }
@@ -132,6 +152,10 @@ impl UiDocument {
     // ---- edits ----
 
     /// Apply one operation as one undo step.
+    ///
+    /// # Errors
+    ///
+    /// The operation cannot be applied; the document is unchanged.
     pub fn apply(&mut self, op: UiOp) -> Result<UiOpReport> {
         let label = op.name().to_owned();
         let mut reports = self.apply_labeled(&label, vec![op])?;
@@ -139,12 +163,20 @@ impl UiDocument {
     }
 
     /// Apply `ops` atomically as ONE undo step.
+    ///
+    /// # Errors
+    ///
+    /// Any operation cannot be applied; the document is unchanged.
     pub fn apply_batch(&mut self, ops: Vec<UiOp>) -> Result<Vec<UiOpReport>> {
         let label = format!("batch of {}", ops.len());
         self.apply_labeled(&label, ops)
     }
 
     /// [`Self::apply_batch`] with a history label.
+    ///
+    /// # Errors
+    ///
+    /// Any operation cannot be applied; the document is unchanged.
     pub fn apply_labeled(&mut self, label: &str, ops: Vec<UiOp>) -> Result<Vec<UiOpReport>> {
         let (next, reports) = apply_ops(&self.root, &ops)?;
         if next == self.root {
@@ -194,18 +226,22 @@ impl UiDocument {
 
     // ---- history ----
 
+    /// Whether there is something to undo.
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
 
+    /// Whether there is something to redo.
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }
 
+    /// Number of undo steps held.
     pub fn undo_depth(&self) -> usize {
         self.undo.len()
     }
 
+    /// Number of redo steps held.
     pub fn redo_depth(&self) -> usize {
         self.redo.len()
     }
@@ -215,10 +251,12 @@ impl UiDocument {
         self.undo.back().map(|s| s.label.as_str())
     }
 
+    /// Label of the step redo would apply.
     pub fn redo_label(&self) -> Option<&str> {
         self.redo.last().map(|s| s.label.as_str())
     }
 
+    /// Most undo steps kept.
     pub fn history_limit(&self) -> usize {
         self.history_limit
     }
@@ -276,6 +314,7 @@ impl UiDocument {
 
     // ---- selection ----
 
+    /// IDs of the selected nodes.
     pub fn selection(&self) -> &[String] {
         &self.selection
     }
@@ -304,6 +343,7 @@ impl UiDocument {
         Ok(())
     }
 
+    /// Clear the selection.
     pub fn clear_selection(&mut self) {
         let _ = self.select(&[]);
     }
@@ -324,6 +364,7 @@ impl UiDocument {
         self.next_listener
     }
 
+    /// Remove the listener `id`; `true` if it was registered.
     pub fn remove_listener(&mut self, id: u64) -> bool {
         let before = self.listeners.len();
         self.listeners.retain(|(listener, _)| *listener != id);

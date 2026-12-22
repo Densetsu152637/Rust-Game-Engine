@@ -9,10 +9,13 @@ pub const MAX_UI_ISSUES: usize = 200;
 /// Overlap tolerated before a child counts as overflowing, in pixels.
 const OVERFLOW_TOLERANCE: f32 = 0.5;
 
+/// How serious a [`UiIssue`] is.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum UiIssueSeverity {
+    /// Likely a defect.
     Warning,
+    /// Worth a look.
     Info,
 }
 
@@ -22,16 +25,22 @@ pub enum UiIssueSeverity {
 /// `ui.issue.nav_target_not_focusable`.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct UiIssue {
+    /// The issue code, `ui.issue.*`.
     pub code: String,
+    /// How serious it is.
     pub severity: UiIssueSeverity,
+    /// ID of the node concerned.
     pub node: String,
+    /// Human-readable description.
     pub message: String,
 }
 
 /// The computed layout of one visible node.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UiNodeLayout {
+    /// Node ID.
     pub id: String,
+    /// ID of the parent node; `None` at the top level.
     pub parent: Option<String>,
     /// Widget `kind`.
     pub kind: &'static str,
@@ -51,10 +60,13 @@ pub struct UiNodeLayout {
     pub overlay: bool,
     /// Virtual-list item index of a template replica.
     pub item: Option<u32>,
+    /// Scroll offset.
     pub scroll: [f32; 2],
+    /// Largest scroll offset.
     pub scroll_max: [f32; 2],
     /// Index in paint order (later paints above).
     pub paint: usize,
+    /// Interaction state flags.
     pub states: UiStateFlags,
 }
 
@@ -70,11 +82,13 @@ pub enum UiHitMode {
 /// Layout of a whole root at one viewport.
 #[derive(Clone, Debug)]
 pub struct UiInspection {
+    /// Viewport the layout was computed for, in pixels.
     pub viewport: [u32; 2],
     /// Boxes in paint order.
     pub nodes: Vec<UiNodeLayout>,
     /// IDs of nodes with no box: hidden, in an unselected tab, or a closed dialog.
     pub unplaced: Vec<String>,
+    /// The findings.
     pub issues: Vec<UiIssue>,
     /// More issues existed than [`MAX_UI_ISSUES`].
     pub issues_truncated: bool,
@@ -103,22 +117,21 @@ impl UiNodeLayout {
             "clip": rect_json(self.clip), "visible_rect": rect_json(self.visible_rect),
             "enabled": self.enabled,
         });
-        let object = value.as_object_mut().expect("object literal");
         if let Some(parent) = &self.parent {
-            object.insert("parent".into(), json!(parent));
+            value["parent"] = json!(parent);
         }
         if self.overlay {
-            object.insert("overlay".into(), json!(true));
+            value["overlay"] = json!(true);
         }
         if let Some(item) = self.item {
-            object.insert("item".into(), json!(item));
+            value["item"] = json!(item);
         }
         if self.scroll_max != [0.0; 2] {
-            object.insert("scroll".into(), json!(self.scroll.map(round3)));
-            object.insert("scroll_max".into(), json!(self.scroll_max.map(round3)));
+            value["scroll"] = json!(self.scroll.map(round3));
+            value["scroll_max"] = json!(self.scroll_max.map(round3));
         }
         if !self.states.is_empty() {
-            object.insert("states".into(), json!(state_names(self.states)));
+            value["states"] = json!(state_names(self.states));
         }
         value
     }
@@ -202,6 +215,10 @@ fn scrolls(kind: &UiWidget) -> bool {
 
 /// Lay `root` out at `viewport` through `text` and describe the result.
 /// `states` are the interaction flags to report per node ID.
+///
+/// # Errors
+///
+/// `root` fails validation or its layout fails.
 pub fn inspect_layout(
     root: &UiRoot,
     viewport: [u32; 2],
@@ -376,6 +393,10 @@ pub fn inspect_layout(
 impl UiDocument {
     /// [`inspect_layout`] of the current root (use [`effective_root`] first to
     /// inspect a themed or localized look).
+    ///
+    /// # Errors
+    ///
+    /// Any error of [`inspect_layout`].
     pub fn inspect(
         &self,
         viewport: [u32; 2],

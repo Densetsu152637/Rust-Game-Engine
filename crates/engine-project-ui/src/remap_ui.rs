@@ -37,6 +37,7 @@ fn invalid(message: impl Into<String>) -> Error {
 /// every tick (the desktop runner does); capture reads new presses from it.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct RawInputTokens {
+    /// The tokens of the keys and buttons held now.
     pub down: BTreeSet<String>,
 }
 
@@ -50,10 +51,12 @@ pub enum RemapConflicts {
     Reject,
 }
 
+/// How the generated remap screen looks and behaves.
 #[derive(Clone, Debug)]
 pub struct RemapOptions {
     /// Root ID of the generated UI (the `AuthoredId` of the entity).
     pub root_id: String,
+    /// Heading of the screen.
     pub title: String,
     /// Font key for every text node (a bitmap font or `font_face` asset).
     pub font: String,
@@ -61,9 +64,11 @@ pub struct RemapOptions {
     pub actions: Vec<String>,
     /// Display names by action; the action name is the fallback.
     pub labels: BTreeMap<String, String>,
+    /// What happens when a new binding is already in use.
     pub conflicts: RemapConflicts,
     /// Pressing this token during capture cancels it (it cannot be bound).
     pub cancel_token: String,
+    /// `layer` of the generated [`UiRoot`].
     pub layer: i32,
 }
 
@@ -85,13 +90,18 @@ impl Default for RemapOptions {
 /// Which binding of an action a capture replaces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemapSlot {
+    /// Replace the binding at this index.
     Replace(usize),
+    /// Add another binding.
     Add,
 }
 
+/// A capture in progress: the next new press becomes a binding.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemapCapture {
+    /// Action being rebound.
     pub action: String,
+    /// Which of its bindings the press replaces.
     pub slot: RemapSlot,
 }
 
@@ -101,30 +111,48 @@ pub struct RemapCapture {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum RemapEvent {
+    /// A capture began.
     CaptureStarted {
+        /// The action being rebound.
         action: String,
     },
+    /// A capture was cancelled.
     CaptureCancelled {
+        /// The action that was being rebound.
         action: String,
     },
+    /// A binding changed.
     Rebound {
+        /// The rebound action.
         action: String,
+        /// The token that was replaced, if one was.
         previous: Option<String>,
+        /// The new token.
         token: String,
+        /// The action's bindings after the change.
         bindings: Vec<String>,
     },
     /// The new binding is shared with other actions.
     Conflict {
+        /// The contested token.
         token: String,
+        /// The other actions that use it.
         actions: Vec<String>,
+        /// Whether the binding was applied despite the conflict.
         applied: bool,
     },
+    /// One action was reset to its default.
     Reset {
+        /// The reset action.
         action: String,
+        /// The action's bindings after the reset.
         bindings: Vec<String>,
     },
+    /// Every action was reset to its default.
     ResetAll,
+    /// A press was not applied.
     Rejected {
+        /// Why.
         reason: String,
     },
 }
@@ -151,6 +179,10 @@ enum Command {
 
 impl RemapScreen {
     /// `defaults` are what reset restores; `current` the bindings in force.
+    ///
+    /// # Errors
+    ///
+    /// `remap.invalid` for invalid bindings, too many actions, a bad or unknown action name or a bad root ID.
     pub fn new(defaults: BindingMap, current: BindingMap, options: RemapOptions) -> Result<Self> {
         for (label, map) in [("defaults", &defaults), ("current", &current)] {
             let check = validate_bindings(map, false);
@@ -201,6 +233,10 @@ impl RemapScreen {
     }
 
     /// Defaults from the project manifest, current from `InputSettings`.
+    ///
+    /// # Errors
+    ///
+    /// `remap.invalid` when `InputSettings` is missing, or any error of [`Self::new`].
     pub fn from_world(world: &World, options: RemapOptions) -> Result<Self> {
         let current = world
             .get_resource::<InputSettings>()
@@ -213,12 +249,15 @@ impl RemapScreen {
         Self::new(defaults, current, options)
     }
 
+    /// The bindings in force, by action.
     pub fn bindings(&self) -> &BindingMap {
         &self.bindings
     }
+    /// The actions listed, in order.
     pub fn actions(&self) -> &[String] {
         &self.actions
     }
+    /// The capture in progress, if any.
     pub fn capturing(&self) -> Option<&RemapCapture> {
         self.capture.as_ref()
     }
@@ -230,6 +269,7 @@ impl RemapScreen {
     pub fn message(&self) -> &str {
         &self.message
     }
+    /// The options the screen was built with.
     pub fn options(&self) -> &RemapOptions {
         &self.options
     }
@@ -343,6 +383,7 @@ impl RemapScreen {
         }]
     }
 
+    /// Restore every listed action's default binding and cancel any capture.
     pub fn reset_all(&mut self) -> Vec<RemapEvent> {
         self.capture = None;
         for action in self.actions.clone() {
@@ -464,6 +505,10 @@ impl RemapScreen {
     // ---- the generated UI --------------------------------------------------
 
     /// The screen as a `UiRoot` (regenerate after every change).
+    ///
+    /// # Errors
+    ///
+    /// The generated tree fails validation.
     pub fn root(&self) -> Result<UiRoot> {
         let font = self.options.font.clone();
         let text = move |node: UiNode| {
@@ -646,6 +691,7 @@ pub fn display_token(token: &str) -> String {
 /// Drives a [`RemapScreen`] on one `UiRoot` entity.
 #[derive(Debug)]
 pub struct RemapController {
+    /// The model the UI is generated from.
     pub screen: RemapScreen,
     entity: Entity,
     root_key: String,
@@ -656,6 +702,14 @@ pub struct RemapController {
 impl RemapController {
     /// Create the UI on `entity` (inserting `UiRoot` and, when it has none,
     /// an `AuthoredId` named by `options.root_id`).
+    ///
+    /// # Errors
+    ///
+    /// Any error of [`RemapScreen::from_world`] or of [`RemapScreen::root`].
+    ///
+    /// # Panics
+    ///
+    /// When `entity` does not exist in `world`.
     pub fn new(world: &mut World, entity: Entity, options: RemapOptions) -> Result<Self> {
         let root_id = options.root_id.clone();
         let screen = RemapScreen::from_world(world, options)?;
@@ -697,6 +751,14 @@ impl RemapController {
     /// a pressed key while capturing, apply changed bindings to
     /// `InputSettings` and refresh the UI. Returns the events of this tick,
     /// which are also emitted as engine events.
+    ///
+    /// # Errors
+    ///
+    /// The error of rebinding in `InputSettings`, of regenerating the UI or of emitting an event.
+    ///
+    /// # Panics
+    ///
+    /// When the controller's entity has been despawned and the UI has to be rewritten.
     pub fn tick(&mut self, world: &mut World) -> Result<Vec<RemapEvent>> {
         let before = self.screen.bindings().clone();
         let mut events = vec![];

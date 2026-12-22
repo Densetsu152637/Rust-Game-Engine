@@ -29,9 +29,11 @@ pub enum UiSampling {
     /// What the engine's GPU path uses.
     #[default]
     Nearest,
+    /// Bilinear filtering.
     Bilinear,
 }
 
+/// How to rasterize draws.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RasterOptions {
     /// Image size in pixels.
@@ -40,12 +42,15 @@ pub struct RasterOptions {
     pub scale: f32,
     /// Straight RGBA the image starts as.
     pub clear: [f32; 4],
+    /// Texture filtering.
     pub sampling: UiSampling,
     /// Pixel visits allowed (capped at [`MAX_RASTER_FILL`]).
     pub max_fill: u64,
 }
 
 impl RasterOptions {
+    /// An image of `size` at scale 1, cleared to opaque black, with nearest sampling and the
+    /// maximum fill budget.
     pub fn new(size: [u32; 2]) -> Self {
         Self {
             size,
@@ -60,12 +65,22 @@ impl RasterOptions {
 /// RGBA8 image, rows top to bottom.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RasterImage {
+    /// Width in pixels.
     pub width: u32,
+    /// Height in pixels.
     pub height: u32,
+    /// RGBA bytes.
     pub pixels: Vec<u8>,
 }
 
 impl RasterImage {
+    /// The RGBA value at (`x`, `y`).
+    ///
+    /// # Panics
+    ///
+    /// When the computed offset `(y * width + x) * 4` leaves fewer than four bytes of
+    /// `pixels`, or overflows with overflow checks on. An `x` of `width` or more reads
+    /// from a later row rather than panicking.
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         let at = ((y * self.width + x) * 4) as usize;
         [
@@ -77,6 +92,14 @@ impl RasterImage {
     }
 
     /// PNG bytes (8-bit RGBA).
+    ///
+    /// # Errors
+    ///
+    /// `ui.preview.encode` when encoding fails.
+    ///
+    /// # Panics
+    ///
+    /// When `pixels` does not hold exactly `width * height * 4` bytes.
     pub fn to_png(&self) -> Result<Vec<u8>> {
         use image::ImageEncoder;
         let mut bytes = Vec::new();
@@ -106,6 +129,10 @@ fn invalid_mesh(message: impl Into<String>) -> Error {
 }
 
 /// Rasterize the screen-space ([`DrawSpace::Ui`]) draws of `draws`.
+///
+/// # Errors
+///
+/// The options are out of range, or the draws exceed the raster limits.
 pub fn rasterize(draws: &[Draw], options: &RasterOptions) -> Result<RasterImage> {
     let [width, height] = options.size;
     if width == 0

@@ -17,6 +17,7 @@ use std::{
 /// The fonts and textures a preview draws with.
 #[derive(Default)]
 pub struct UiPreviewAssets {
+    /// Textures by key.
     pub textures: BTreeMap<String, Arc<Texture>>,
     /// Bitmap fonts by asset ID.
     pub fonts: BTreeMap<String, FontAtlas>,
@@ -57,6 +58,10 @@ impl UiPreviewAssets {
     /// with its atlas texture, every `font_face` (and the `font_config`), the
     /// textures the roots refer to, and the localization. Other assets stay
     /// on disk.
+    ///
+    /// # Errors
+    ///
+    /// The error of loading an asset, the font configuration or the localization.
     pub fn from_project(project: &Project, wanted: &BTreeSet<String>) -> Result<Self> {
         let mut assets = Self::default();
         let mut faces = BTreeMap::new();
@@ -137,6 +142,10 @@ pub struct UiViewOptions<'a> {
 
 /// The root as the runtime would draw it: theme cascade, message references
 /// and the default font applied. `id` keys the root (used for stable draw IDs).
+///
+/// # Errors
+///
+/// The theme cannot be resolved for `root`.
 pub fn effective_root(root: &UiRoot, id: &str, view: &UiViewOptions<'_>) -> Result<UiRoot> {
     let mut out = match view.theme {
         Some(theme) => UiStyleRuntime::default().resolve(id, root, theme, &view.states)?,
@@ -157,8 +166,10 @@ pub fn effective_root(root: &UiRoot, id: &str, view: &UiViewOptions<'_>) -> Resu
     Ok(out)
 }
 
+/// How to render a preview.
 #[derive(Clone)]
 pub struct UiPreviewOptions<'a> {
+    /// The node states and data to preview with.
     pub view: UiViewOptions<'a>,
     /// Layout viewport in logical pixels.
     pub viewport: [u32; 2],
@@ -166,10 +177,12 @@ pub struct UiPreviewOptions<'a> {
     pub scale: f32,
     /// Straight RGBA behind the UI.
     pub clear: [f32; 4],
+    /// Texture filtering.
     pub sampling: UiSampling,
 }
 
 impl UiPreviewOptions<'_> {
+    /// Default view, scale 1, a dark clear colour and nearest sampling for `viewport`.
     pub fn new(viewport: [u32; 2]) -> Self {
         Self {
             view: UiViewOptions::default(),
@@ -184,13 +197,19 @@ impl UiPreviewOptions<'_> {
 /// A rendered preview.
 #[derive(Clone, Debug)]
 pub struct UiPreview {
+    /// The rendered image.
     pub image: RasterImage,
     /// Draws and triangles the root produced.
     pub draws: usize,
+    /// Triangles the root produced.
     pub triangles: usize,
 }
 
 /// Lay `root` out, extract its draws and rasterize them.
+///
+/// # Errors
+///
+/// The viewport or scale is out of range, or resolving, extracting or rasterizing fails.
 pub fn render_preview(
     root: &UiRoot,
     id: &str,
@@ -268,12 +287,20 @@ pub fn render_preview(
 impl UiDocument {
     /// The attached theme composed for cascading (themes that `extends`
     /// another need a `UiThemeSet`).
+    ///
+    /// # Errors
+    ///
+    /// The attached theme cannot be composed.
     pub fn composed_theme(&self) -> Result<Option<UiComposedTheme>> {
         self.theme().map(UiComposedTheme::new).transpose()
     }
 
     /// Render the document; the document theme applies unless `options`
     /// names one.
+    ///
+    /// # Errors
+    ///
+    /// Any error of [`Self::composed_theme`] or [`render_preview`].
     pub fn preview(
         &self,
         assets: &UiPreviewAssets,

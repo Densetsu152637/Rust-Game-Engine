@@ -67,6 +67,7 @@ impl std::fmt::Debug for UiBindingState {
 }
 
 impl UiBindingState {
+    /// The binding counters.
     pub fn stats(&self) -> UiBindingStats {
         self.stats
     }
@@ -77,6 +78,7 @@ impl UiBindingState {
         self.epoch += 1;
     }
 
+    /// Remove the string resolver.
     pub fn clear_resolver(&mut self) {
         self.resolver = None;
         self.epoch += 1;

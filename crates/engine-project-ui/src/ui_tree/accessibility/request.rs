@@ -9,20 +9,32 @@ use std::collections::VecDeque;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UiAccessAction {
+    /// Move focus to the target.
     Focus,
+    /// Activate the target.
     Click,
+    /// Step its value up.
     Increment,
+    /// Step its value down.
     Decrement,
+    /// Set its numeric value.
     SetNumeric(f64),
+    /// Set its text.
     SetText(String),
+    /// Open it.
     Expand,
+    /// Close it.
     Collapse,
+    /// Scroll it into view.
     ScrollIntoView,
 }
 
+/// An action an assistive technology asks a node to do.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UiAccessRequest {
+    /// The node to act on.
     pub target: AccessId,
+    /// What to do.
     pub action: UiAccessAction,
 }
 
@@ -42,9 +54,12 @@ pub enum UiAccessStatus {
     Rejected,
 }
 
+/// A handled [`UiAccessRequest`] and what came of it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UiAccessOutcome {
+    /// The request.
     pub request: UiAccessRequest,
+    /// What came of it.
     pub status: UiAccessStatus,
 }
 
@@ -55,7 +70,10 @@ pub(in crate::ui_tree) struct AccessState {
     pub enabled: bool,
     /// The accessibility settings declare a screen reader.
     pub hint: bool,
+    /// The tree built by the last tick that built one.
     pub tree: Option<AccessTree>,
+    /// Requests waiting for the next tick.
     pub requests: VecDeque<UiAccessRequest>,
+    /// Outcomes of handled requests.
     pub outcomes: Vec<UiAccessOutcome>,
 }

@@ -2,6 +2,7 @@
 use super::*;
 
 impl GameUi {
+    /// The focused node.
     pub fn focus(&self) -> Option<&UiInteraction> {
         self.focus.as_ref()
     }
@@ -22,6 +23,7 @@ impl GameUi {
         &self.states
     }
 
+    /// The hovered node.
     pub fn hovered(&self) -> Option<&UiInteraction> {
         self.hovered.as_ref()
     }
@@ -73,6 +75,7 @@ impl GameUi {
         self.item_texts = texts;
     }
 
+    /// The input method's uncommitted text.
     pub fn preedit(&self) -> Option<&UiPreedit> {
         self.preedit.as_ref().map(|(_, p)| p)
     }
@@ -96,6 +99,7 @@ impl GameUi {
         Ok(())
     }
 
+    /// Reset the interaction state, keeping the clipboard and whether accessibility is on.
     pub fn clear(&mut self) {
         let clipboard = self.clipboard.clone();
         let access = AccessState {

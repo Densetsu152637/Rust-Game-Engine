@@ -14,6 +14,7 @@ use crate::{Error, Result};
 pub struct FtlEntry {
     /// Message id, or `-name` for a term.
     pub id: String,
+    /// Whether the entry is a term (`-name`).
     pub is_term: bool,
     /// 1-based line of the `id =` line.
     pub line: usize,
@@ -136,7 +137,9 @@ pub fn find<'a>(entries: &'a [FtlEntry], id: &str) -> Option<&'a FtlEntry> {
 /// Result of [`set_entry`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SetResult {
+    /// The whole source after the edit.
     pub source: String,
+    /// ID of the entry that was set.
     pub id: String,
     /// The text of the entry that was replaced; `None` when the entry is new.
     pub previous: Option<String>,
@@ -145,6 +148,10 @@ pub struct SetResult {
 /// Replace the entry `ftl` defines, or append it. `ftl` must be exactly one
 /// message or term (optionally with a `#` comment above it); a replaced entry
 /// keeps its old comment unless `ftl` brings its own.
+///
+/// # Errors
+///
+/// `ftl` is not exactly one message or term, or `source` cannot take it; the diagnostics say why.
 pub fn set_entry(source: &str, ftl: &str) -> Result<SetResult> {
     let normalized = ftl.replace("\r\n", "\n");
     let block = normalized.trim_matches(['\n', '\r']);

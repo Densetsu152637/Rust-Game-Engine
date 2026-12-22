@@ -5,15 +5,21 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AccessAction {
+    /// Move focus to the node.
     Focus,
     /// Activate (press a button, toggle, select an item, open a dropdown).
     Click,
+    /// Step a numeric value up.
     Increment,
+    /// Step a numeric value down.
     Decrement,
     /// Set the numeric value of a slider or the text of a text input.
     SetValue,
+    /// Scroll the node into view.
     ScrollIntoView,
+    /// Open it.
     Expand,
+    /// Close it.
     Collapse,
 }
 
@@ -35,10 +41,14 @@ pub enum AccessPart {
 /// replicates for, and the synthetic part (tab, dialog button, option).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct AccessId {
+    /// Root ID.
     pub root: String,
+    /// Node ID.
     pub node: String,
+    /// The virtual-list item the node replicates for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<u32>,
+    /// The synthetic part of the node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<AccessPart>,
 }
@@ -62,6 +72,7 @@ impl AccessId {
             part: None,
         }
     }
+    /// The ID of node `node` of root `root`, without item or part.
     pub fn node(root: impl Into<String>, node: impl Into<String>) -> Self {
         Self {
             root: root.into(),
@@ -70,14 +81,17 @@ impl AccessId {
             part: None,
         }
     }
+    /// The same ID for the synthetic `part`.
     pub fn with_part(mut self, part: AccessPart) -> Self {
         self.part = Some(part);
         self
     }
+    /// The same ID for virtual-list item `item`.
     pub fn with_item(mut self, item: u32) -> Self {
         self.item = Some(item);
         self
     }
+    /// Whether this is the window node: both `root` and `node` are empty.
     pub fn is_window(&self) -> bool {
         self.root.is_empty() && self.node.is_empty()
     }

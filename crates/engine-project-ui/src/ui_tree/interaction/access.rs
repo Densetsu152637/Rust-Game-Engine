@@ -22,6 +22,7 @@ impl GameUi {
         }
     }
 
+    /// Whether the accessibility tree is built: a bridge asked for it or a screen reader is declared.
     pub fn accessibility_enabled(&self) -> bool {
         self.access.enabled || self.access.hint
     }

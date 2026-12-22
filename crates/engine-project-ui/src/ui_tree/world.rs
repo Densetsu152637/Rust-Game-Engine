@@ -21,6 +21,11 @@ use std::{
     sync::Arc,
 };
 
+/// Register the UI components and resources with `app`.
+///
+/// # Errors
+///
+/// The error of registering a component.
 pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
     crate::register_component::<UiRoot>(app, "engine.UiRoot", 1)?;
     crate::register_component::<UiTheme>(app, "engine.UiTheme", 1)?;
@@ -87,11 +92,17 @@ fn roots(world: &World) -> Vec<(String, Entity, UiRoot)> {
 /// The UI resources, taken out of the world for one tick.
 #[derive(Default)]
 pub(super) struct TickParts {
+    /// Interaction state.
     pub ui: GameUi,
+    /// Theme and transition state.
     pub style: UiStyleRuntime,
+    /// Data bindings.
     pub bindings: UiBindingState,
+    /// Bound data.
     pub data: UiDataContext,
+    /// Style settings.
     pub settings: UiStyleSettings,
+    /// World panel state.
     pub panels: UiWorldPanels,
     /// Accessibility scaling of this tick.
     pub scaling: UiScaling,
@@ -305,6 +316,11 @@ pub(super) fn process(
     Ok(())
 }
 
+/// Extract the draws of every screen-space UI root, with bitmap fonts.
+///
+/// # Errors
+///
+/// The errors of [`extract_world_with`].
 pub fn extract_world(
     world: &World,
     viewport: [u32; 2],
@@ -322,6 +338,10 @@ pub fn extract_world(
 /// [`extract_world`] with an explicit text backend (for example a
 /// [`SelectingTextBackend`] that adds shaped TrueType text). Calls
 /// `text.begin_frame()` once. Everything stays on the 2D path.
+///
+/// # Errors
+///
+/// Any error of [`extract_world_routed`].
 pub fn extract_world_with(
     world: &World,
     viewport: [u32; 2],
@@ -348,6 +368,10 @@ pub struct UiExtraction {
 /// rasterise text at their own density). Screen text, including dialogs,
 /// dropdowns and tooltips, participates in the same painter stream as backgrounds, foregrounds,
 /// dialogs and popups.
+///
+/// # Errors
+///
+/// More than 64 roots, a duplicate root ID, or an error resolving or extracting a root or panel.
 pub fn extract_world_routed(
     world: &World,
     viewport: [u32; 2],

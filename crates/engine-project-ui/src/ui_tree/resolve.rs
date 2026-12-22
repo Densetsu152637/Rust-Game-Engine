@@ -28,6 +28,7 @@ impl UiStyleSettings {
         self.themes.insert(theme)
     }
 
+    /// The loaded themes.
     pub fn themes(&self) -> &UiThemeSet {
         &self.themes
     }
@@ -38,10 +39,12 @@ impl UiStyleSettings {
         self.active_theme = Some(name.into());
     }
 
+    /// Stop using the active theme.
     pub fn clear_active_theme(&mut self) {
         self.active_theme = None;
     }
 
+    /// Name of the active theme.
     pub fn active_theme(&self) -> Option<&str> {
         self.active_theme.as_deref()
     }
@@ -52,6 +55,7 @@ impl UiStyleSettings {
         self.reduced_motion = reduced;
     }
 
+    /// Whether reduced motion is on.
     pub fn reduced_motion(&self) -> bool {
         self.reduced_motion
     }
@@ -183,6 +187,10 @@ impl UiStyleRuntime {
 
     /// Cascade `root` against `theme` and overlay the current motion state;
     /// motion does not advance. `states` holds interaction flags by node ID.
+    ///
+    /// # Errors
+    ///
+    /// The theme cannot be cascaded over `root`.
     pub fn resolve(
         &self,
         id: &str,
@@ -197,6 +205,10 @@ impl UiStyleRuntime {
     /// Cascade `root`, advance transitions and animations by `dt` seconds and
     /// return the effective root. `reduced_motion` makes transitions instant
     /// and drops non-essential animations.
+    ///
+    /// # Errors
+    ///
+    /// The theme cannot be cascaded over `root`.
     pub fn advance(
         &mut self,
         id: &str,

@@ -10,9 +10,11 @@ use std::collections::BTreeMap;
 
 /// Everything the builder reads from one UI tick.
 pub(in crate::ui_tree) struct AccessInput<'a> {
+    /// The UI roots with their keys, in draw order.
     pub roots: &'a [(String, UiRoot)],
     /// Laid-out visible roots in paint order: (index into `roots`, layout).
     pub frames: Vec<(usize, &'a Laid)>,
+    /// The focused node.
     pub focus: Option<&'a UiInteraction>,
     /// The open dropdown popup and its geometry.
     pub popup: Option<(&'a UiInteraction, Popup)>,

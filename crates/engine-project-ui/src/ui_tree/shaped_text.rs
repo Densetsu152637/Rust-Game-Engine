@@ -109,6 +109,10 @@ fn rect(r: engine_text::Rect) -> Rect {
 
 impl EngineTextBackend {
     /// An empty backend; add fonts with [`Self::register_font`].
+    ///
+    /// # Errors
+    ///
+    /// `atlas` is not a valid atlas configuration.
     pub fn new(atlas: AtlasConfig) -> Result<Self> {
         Ok(Self {
             families: BTreeMap::new(),
@@ -131,6 +135,10 @@ impl EngineTextBackend {
 
     /// Build from loaded `font_face` assets (asset ID to face) and the optional
     /// `font_config`.
+    ///
+    /// # Errors
+    ///
+    /// A face cannot be registered or the fallback configuration is rejected.
     pub fn from_content(
         faces: &BTreeMap<String, Arc<FontFace>>,
         config: &FontConfig,
@@ -203,6 +211,7 @@ impl EngineTextBackend {
         Ok(())
     }
 
+    /// The fallback font configuration.
     pub fn fallback(&self) -> FallbackConfig {
         self.lock().library.fallback().clone()
     }

@@ -33,6 +33,11 @@ pub use engine_project_core::world_text::{
     MAX_WORLD_TEXT, WORLD_TEXT_COMPONENT, WorldText, WorldTextAlign, descriptor,
 };
 
+/// Register the `engine.WorldText` component with `app`.
+///
+/// # Errors
+///
+/// The error of registering the component.
 pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
     crate::register_component::<WorldText>(app, WORLD_TEXT_COMPONENT, 1)
 }
@@ -40,9 +45,13 @@ pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
 /// One extracted world-text draw (a mesh per atlas page).
 #[doc(hidden)]
 pub struct WorldTextDraw {
+    /// ID of the text's entity.
     pub id: String,
+    /// Sort layer.
     pub layer: i32,
+    /// The atlas page or texture the mesh samples.
     pub texture: Arc<Texture>,
+    /// The glyph quads.
     pub mesh: Mesh,
     /// Entity position, for presentation-time interpolation.
     pub position: [f32; 3],
@@ -152,6 +161,10 @@ fn place_all(
 
 /// Extract every visible `WorldText` as world-space draws. A project with
 /// world text but no `font_face` assets fails with `render.font.unknown`.
+///
+/// # Errors
+///
+/// A world text cannot be placed, for example `render.font.unknown`.
 #[doc(hidden)]
 pub fn extract(world: &World, engine: Option<&EngineTextBackend>) -> Result<Vec<WorldTextDraw>> {
     let mut draws = vec![];
@@ -194,6 +207,10 @@ pub fn extract(world: &World, engine: Option<&EngineTextBackend>) -> Result<Vec<
 /// text-local units (anchor at the origin, x right, y up) with the entity
 /// matrix and the camera-facing mode left to the feature. Texts that request
 /// SDF use SDF atlas pages.
+///
+/// # Errors
+///
+/// A world text cannot be placed, for example `render.font.unknown`.
 #[doc(hidden)]
 pub fn extract_items(
     world: &World,

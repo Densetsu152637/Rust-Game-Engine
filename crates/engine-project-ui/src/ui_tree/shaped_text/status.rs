@@ -24,6 +24,7 @@ pub enum TextRenderState {
 /// (`ui.world`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct SdfPathStatus {
+    /// How the path draws SDF text.
     pub state: UiFeatureState,
     /// Why the path uses a coverage atlas, when `state` is `fallback`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -35,6 +36,7 @@ pub struct SdfPathStatus {
 pub struct TextRenderStatus {
     /// `Sdf` when any family requests it.
     pub requested: FontAtlasMode,
+    /// The mode in effect.
     pub state: TextRenderState,
     /// Families that requested SDF.
     pub sdf_families: Vec<String>,
@@ -59,11 +61,17 @@ pub struct TextRenderStatus {
 pub struct UiTextStats {
     /// Atlas page snapshots published (each one is a renderer upload).
     pub texture_uploads: u64,
+    /// Atlas pages in use.
     pub atlas_pages: usize,
+    /// Glyphs cached.
     pub cached_glyphs: usize,
+    /// Cache entries evicted.
     pub evictions: u64,
+    /// Layouts cached.
     pub cached_layouts: usize,
+    /// Font families loaded.
     pub families: usize,
+    /// Font faces loaded.
     pub faces: usize,
 }
 impl EngineTextBackend {

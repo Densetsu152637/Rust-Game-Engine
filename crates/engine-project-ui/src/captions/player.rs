@@ -25,6 +25,7 @@ pub type CaptionClock = Arc<dyn Fn() -> Option<f64> + Send + Sync>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct PlaybackId(pub u64);
 
+/// Options of [`Captions::play`].
 #[derive(Clone, Default)]
 pub struct PlayOptions {
     /// Starting position in seconds.
@@ -38,15 +39,20 @@ pub struct PlayOptions {
 /// A cue pushed from code, shown for `duration` seconds of tick time.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AdHocCue {
+    /// Who says the line.
     pub speaker: Option<CaptionSpeaker>,
     /// Markup or a message reference (`@key`).
     pub text: String,
+    /// How long the cue stays visible, in seconds of tick time.
     pub duration: f64,
+    /// Category the player's caption settings filter by.
     pub category: CaptionCategory,
+    /// Ordering priority among the cues visible at once.
     pub priority: i32,
 }
 
 impl AdHocCue {
+    /// A dialogue cue without a speaker, at priority 0.
     pub fn new(text: impl Into<String>, duration: f64) -> Self {
         Self {
             speaker: None,
@@ -56,6 +62,7 @@ impl AdHocCue {
             priority: 0,
         }
     }
+    /// Set the speaker.
     pub fn spoken(mut self, speaker: CaptionSpeaker) -> Self {
         self.speaker = Some(speaker);
         self
@@ -67,12 +74,17 @@ impl AdHocCue {
 pub struct ActiveCue {
     /// Stable key: `<playback>:<cue id>` or `adhoc:<n>`.
     pub key: String,
+    /// The track playback the cue came from; `None` for an ad-hoc cue.
     pub playback: Option<PlaybackId>,
+    /// Cue ID.
     pub cue: String,
+    /// The resolved speaker, if the cue names one.
     pub speaker: Option<CaptionSpeaker>,
     /// Authored text (markup or `@key`), not yet localized.
     pub text: String,
+    /// Category the player's caption settings filter by.
     pub category: CaptionCategory,
+    /// Ordering priority among the cues visible at once.
     pub priority: i32,
     /// Track time at which the cue starts (infinite for ad-hoc cues).
     pub start: f64,
@@ -83,11 +95,14 @@ pub struct ActiveCue {
 /// `captions.cue_started` / `captions.cue_ended`, also emitted as engine events.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CaptionEvent {
+    /// `true` when the cue appeared, `false` when it left.
     pub started: bool,
+    /// The cue that changed.
     pub cue: ActiveCue,
 }
 
 impl CaptionEvent {
+    /// The engine event name: `captions.cue_started` or `captions.cue_ended`.
     pub fn name(&self) -> &'static str {
         if self.started {
             "captions.cue_started"
@@ -95,6 +110,7 @@ impl CaptionEvent {
             "captions.cue_ended"
         }
     }
+    /// The engine event payload: cue, playback, speaker ID, text and category.
     pub fn payload(&self) -> serde_json::Value {
         json!({"cue": self.cue.cue, "playback": self.cue.playback.map(|p| p.0),
             "speaker": self.cue.speaker.as_ref().map(|s| s.id.clone()),
@@ -105,9 +121,13 @@ impl CaptionEvent {
 /// Read-only view of a running track.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlaybackInfo {
+    /// Handle of the playback.
     pub id: PlaybackId,
+    /// Track ID.
     pub track: String,
+    /// Position in seconds.
     pub position: f64,
+    /// Whether the track restarts after its last cue.
     pub looping: bool,
 }
 
@@ -180,6 +200,10 @@ pub struct Captions {
 
 impl Captions {
     /// Load every `caption_track` asset of the project.
+    ///
+    /// # Errors
+    ///
+    /// The error of resolving or loading a `caption_track` asset.
     pub fn from_project(project: &Project) -> Result<Self> {
         let mut captions = Self::default();
         for asset in project
@@ -207,12 +231,17 @@ impl Captions {
         Ok(())
     }
 
+    /// The registered track `id`.
     pub fn track(&self, id: &str) -> Option<&Arc<CaptionTrack>> {
         self.tracks.get(id)
     }
 
     /// Start a track. `captions.track.unknown` when it is not registered,
     /// `captions.playback.limit` past 32 concurrent playbacks.
+    ///
+    /// # Errors
+    ///
+    /// `captions.track.unknown`, `captions.playback.limit`, or `captions.playback.offset` for a negative or non-finite offset.
     pub fn play(&mut self, track: &str, options: PlayOptions) -> Result<PlaybackId> {
         let found = self.tracks.get(track).cloned().ok_or_else(|| {
             invalid(
@@ -292,6 +321,10 @@ impl Captions {
     }
 
     /// Show a cue for `cue.duration` seconds of tick time.
+    ///
+    /// # Errors
+    ///
+    /// `captions.cue.range` for a duration outside (0, 3600] seconds, the error of the cue text check, or `captions.cue.limit`.
     pub fn push(&mut self, cue: AdHocCue) -> Result<u64> {
         if !cue.duration.is_finite() || cue.duration <= 0.0 || cue.duration > 3600.0 {
             return Err(invalid(
