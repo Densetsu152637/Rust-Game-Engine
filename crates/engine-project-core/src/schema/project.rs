@@ -265,6 +265,9 @@ impl Project {
             if let Some(s) = &c.sprite_renderer {
                 self.validate_streamable_texture(&s.texture)?;
             }
+            if let Some(texture) = c.particle_emitter.as_ref().and_then(|p| p.texture.as_ref()) {
+                self.require_asset(texture, "texture")?;
+            }
         }
         self.validate_feature_components(scene)
     }

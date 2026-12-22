@@ -105,10 +105,10 @@ pub use lights::{
 pub use overlay::{OverlayBatch, OverlayItem, OverlayOrderKey};
 pub use particles::{
     EMITTER_UNIFORM_BYTES, EmitterCursor, EmitterUniform, GpuParticle, MAX_EMITTERS,
-    MAX_PARTICLES_PER_EMITTER, MAX_TICK_DT, MAX_TOTAL_PARTICLES, ParticleBlend, ParticleCounters,
-    ParticleEmitter, ParticleEmitterReport, ParticleReadback, ParticleReference, ParticleReport,
-    ParticleTick, ParticleTickReport, ParticleViewReport, REFERENCE_TOLERANCE, SpawnPlan,
-    validate_tick,
+    MAX_PARTICLES_PER_EMITTER, MAX_TICK_DT, MAX_TOTAL_PARTICLES, ParticleBlend, ParticleCollision,
+    ParticleCounters, ParticleEmitter, ParticleEmitterReport, ParticleReadback, ParticleReference,
+    ParticleReport, ParticleTexture, ParticleTick, ParticleTickReport, ParticleViewReport,
+    REFERENCE_TOLERANCE, SpawnPlan, validate_tick,
 };
 pub use pipeline::{
     AutoExposureState, HdrImage, HostStages, HostUpscale, NoHost, SceneFrame, ScenePipeline,

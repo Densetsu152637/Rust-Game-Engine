@@ -289,7 +289,8 @@ impl ParticleReference {
     }
 
     /// Simulate one tick of `emitter` (whose capacity must equal this
-    /// reference's): integrate and kill, then emit.
+    /// reference's): integrate and kill, then emit. Collisions with scene depth are
+    /// not part of the reference.
     pub fn step(&mut self, emitter: &ParticleEmitter, dt: f32) {
         debug_assert_eq!(self.particles.len(), emitter.capacity as usize);
         let plan = self.cursor.plan(emitter, dt);

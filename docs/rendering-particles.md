@@ -26,7 +26,8 @@ The simulation clock is explicit and independent of rendering:
   in `(0, 0.25]`; longer steps are rejected by the pipeline (the desktop
   adapter clamps them).
 - `render_view` (and every view, eye, probe or shadow pass built on it) only
-  reads the pools. Rendering the same tick for any number of views, redraws
+  reads the pools. It leaves its scene depth for the
+  [collisions](#collisions-with-scene-depth) of the next tick. Rendering the same tick for any number of views, redraws
   between ticks, `GpuRenderer::render_eyes`, and DLSS Frame Generation
   presentations (`render_generated`, `present_generated`, `present_real`) never
   simulate. Observable through `ScenePipeline::particle_report()`:
@@ -45,13 +46,15 @@ The simulation clock is explicit and independent of rendering:
 ## Simulation
 
 Each emitter owns a pool of `capacity` 32-byte slots, a 16-byte counter block, the
-176-byte emitter uniform written every tick, and the [draw list](#draw-list) buffers.
+176-byte emitter uniform and 16-byte shading uniform written every tick, a 160-byte
+collider uniform, and the [draw list](#draw-list) buffers.
 A tick records, per emitter, in one compute pass:
 
 1. `integrate`: for every live slot, `age += dt`; at `age >= lifetime` the slot
    is zeroed (killed); otherwise
    `v = (v + gravity * dt) * max(1 - drag * dt, 0)` then `p += v * dt`
-   (semi-implicit Euler). Survivors are counted into `alive`.
+   (semi-implicit Euler). Survivors are counted into `alive`. An emitter with
+   `collision` then runs `collide` ([below](#collisions-with-scene-depth)).
 2. `emit`: `count` spawns; spawn `k` of the tick targets ring slot
    `(head + k) % capacity`. A free slot receives a new particle (age 0, not
    integrated until the next tick); a slot that is still alive **drops** the
@@ -62,6 +65,39 @@ A tick records, per emitter, in one compute pass:
 A slot is alive exactly when `lifetime > 0`. The counters are
 `alive` (recomputed each tick), `spawned`, `dropped` and `killed` (cumulative,
 wrapping at 2^32).
+
+### Collisions with scene depth
+
+`ParticleEmitter::collision` (off by default) makes particles hit the scene. The surfaces
+are those of the **scene depth of the last view that drew particles**, as it was rendered;
+the ticks after that frame use it until another view replaces it. After `integrate` has
+moved the particles, `collide` (`particles_collide.wgsl`) projects each one into that
+view, rebuilds the tangent plane of the surface at its texel from the neighbouring texels
+(taking the nearer neighbour per axis, so a plane does not span a depth edge), and
+compares the signed distance `d` to that plane:
+
+- it touches when it moves into the plane and
+  `-(thickness + v_in * dt) <= d < radius`, with `v_in` its speed into the plane;
+- it is then put at distance `radius`, its velocity along the plane is scaled by
+  `1 - friction`, and `bounce * v_in` is returned along the normal.
+
+| Setting | Range | Default |
+| --- | --- | --- |
+| `radius` | `0..=1000` m | 0.05 |
+| `bounce`, `friction` | `0..=1` | 0.3, 0.2 |
+| `thickness` | `0..=1000` m | 0.5 |
+
+What the depth cannot tell, a particle passes through: anything outside the view, in front
+of its near plane or behind its far plane, the sky, and whatever lies more than
+`thickness` behind the visible surface. Without a depth nothing collides. That is the case
+before the first frame with particles, after a frame that failed until the view is drawn
+again, and once the view is closed or its `engine.particles` is off.
+`ParticleTickReport::depth_collisions` counts the emitters that did collide with a depth.
+
+With several views (split screen, XR eyes) the one drawn last decides, so the result
+depends on what is rendered: use collisions for effects, not for gameplay. The depth is
+moved with the pools when the floating origin shifts. `ParticleReference` does not model
+collisions; an emitter without the setting runs exactly the passes it ran before.
 
 ### Floating origin
 
@@ -126,7 +162,7 @@ never grown:
 Validation (`ParticleEmitter::validate`, `ParticleTick::validate`,
 `validate_tick`) is pure and runs before any state or GPU change: non-finite
 values, an origin out of range, zero or excess capacity, negative rates, lifetimes, speeds, sizes and
-drag, inverted ranges, a zero direction, duplicate ids, and the emitter and
+drag, a collision or soft fade value outside its range, inverted ranges, a zero direction, duplicate ids, and the emitter and
 total budgets are all errors.
 
 ## Placement and blending
@@ -141,7 +177,8 @@ pass does not run and the frame is bit-identical to a particle-free frame.
 Drawing is one **indirect** draw of 6 vertices per emitter; the GPU writes its instance
 count, the number of live particles, with no CPU round trip. Instance `i` draws the slot
 of draw list entry `i`. Each billboard is a camera-facing disc (the
-fragment shader discards outside the unit circle) whose half size and colour
+fragment shader discards outside the unit circle), or the whole square with a
+[texture](#soft-textured-and-lit-billboards), whose half size and colour
 interpolate linearly between birth and death over `age / lifetime`.
 `ParticleViewReport::instances` and the view's draw statistics stay CPU values: the
 **high-water slot count** `min(capacity, spawn attempts)`, a bound of the live count.
@@ -161,6 +198,28 @@ interpolate linearly between birth and death over `age / lifetime`.
 - Particles are drawn at render resolution before the `Upscale` stage, so they are
   part of the image DLSS or the native upscaler consumes, and they use the
   jittered view-projection like all scene geometry.
+
+### Soft, textured and lit billboards
+
+Three settings, off by default and free to combine, draw an emitter with the `vs_shaded` /
+`fs_shaded` pipelines instead of the plain ones; an emitter that uses none keeps the plain
+pipelines. The colour is `start_color` to `end_color` over the lifetime, as before.
+
+- `soft_distance` (`0..=1000` m): alpha is multiplied by
+  `clamp(gap / soft_distance, 0, 1)`, where `gap` is the distance along the view axis from
+  the billboard to the scene surface behind it. The sky does not fade.
+- `texture`: an RGBA8 sRGB texture over the square, top row up, multiplied into the colour.
+  Its alpha gives the shape, so there is no disc. Sampling is linear, clamped to the edge
+  and without mipmaps, so a detailed texture can shimmer when it is small on screen.
+- `lit`: the colour becomes the surface colour of a matte sphere (metallic 0, roughness 1)
+  that fills the billboard, lit like a mesh by the view's direct lights with their shadows
+  and by the constant ambient, with the screen lighting inputs. Environment and probe
+  lighting do not apply, and particles cast no shadow. Without lights and ambient the
+  particle is black.
+
+While a drawn emitter fades, the pass attaches scene depth read-only so that it can sample
+it. An adapter that cannot (no `DownlevelFlags::READ_ONLY_DEPTH_STENCIL`) draws the hard
+edge; the other settings still work.
 
 ### Draw list
 
@@ -186,7 +245,8 @@ An adapter without indirect draw execution (`DownlevelFlags::INDIRECT_EXECUTION`
 the high-water count directly from the same list; entries without a slot collapse
 outside the clip volume. No device feature or raised limit is requested: the passes use
 64-lane workgroups and at most four storage buffers, and the vertex stage reads two
-storage buffers next to the four of `engine::view`.
+storage buffers next to the four of `engine::view`. The shaded pipelines add one uniform
+buffer, two sampled textures and one sampler to the fragment stage.
 
 ## Authored settings
 
@@ -197,24 +257,34 @@ world position is the spawn centre; the launch axis is the component's local
 angle, radians), `spawn_extent` (half size of the spawn box), `gravity` (world),
 `drag`, `size` `[birth, death]` (billboard half size in metres), `start_color` and
 `end_color` (linear RGBA, rgb up to 1000 HDR, alpha 0..1), `blend` (`alpha` or
-`additive`), `seed`, `enabled`. Defaults, ranges and a valid example are in
+`additive`), `seed`, `enabled`, `collision` (`{radius, bounce, friction, thickness}`,
+every field optional), `soft_distance`, `texture` (a catalog texture ID; streams are not
+accepted) and `lit`. The last four are written to a saved document only when they differ
+from the defaults, so older documents do not change. Defaults, ranges and a valid example are in
 `component_schema ParticleEmitter`. The entity's authored ID is the emitter's
 identity across ticks. More than 16 enabled emitters or more than 262 144 total
 capacity fail extraction with `render.particles.limit`.
+
+A scene whose `texture` is not a declared texture asset is rejected when the project is
+validated or started (`project.asset.unknown`, `project.asset.kind`). One set to an unknown
+ID while the game runs fails `Runtime::extract_particles` with `render.texture.unknown`,
+like the texture of a material. The renderer uploads each texture once and releases it when
+no extracted emitter uses it.
 
 ## Known limits
 
 - Particles live in world space once spawned: they do not follow a moving emitter.
 - Alpha-blended emitters are not sorted against each other or against transparent
   meshes.
-- No collisions with scene depth, no soft-particle fade, no textures or flipbooks,
-  no per-particle random size or colour, no lighting or shadows on particles.
+- Collisions know only the visible surfaces of one view, one frame late.
+- No flipbooks, no per-particle random size, colour or rotation, and no shadows cast by
+  particles.
 - A multi-tick burst before a frame renders every tick (one compute submission per
   tick); only the pool state after the last tick is drawn.
 - Counters wrap at 2^32 and spawn indices at 2^32 (the random stream repeats).
 - The GPU tests (`gpu_particles`, `gpu_authored_particles`) passed in the stage 10 gate
-  at `c0ab566`, before the draw list, the sort and the origin shift were added; no
-  performance number is recorded for either state.
+  at `c0ab566`, before the draw list, the sort, the origin shift, the collisions and the
+  shaded billboards were added; no performance number is recorded for either state.
 
 ## Degenerate emitter transforms
 

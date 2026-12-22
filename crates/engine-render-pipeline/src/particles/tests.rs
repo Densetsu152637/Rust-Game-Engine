@@ -1,7 +1,9 @@
+use super::collide::{COLLIDER_BYTES, rebased_clip};
 use super::order::{
     DRAW_ARGS_BYTES, ENTRY_BYTES, ORDER_UNIFORM_BYTES, SORT_STEP_BYTES, SortStep, VIEW_Z_OFFSET,
     origin_shift, sort_count, sort_steps,
 };
+use super::shade::{SHADING_BYTES, is_shaded, shading_params};
 use super::*;
 use glam::Mat4;
 
@@ -66,12 +68,91 @@ fn invalid_emitters_are_rejected_by_field() {
         ("nan size", |e| e.size[1] = f32::NAN),
         ("negative colour", |e| e.start_color.x = -0.5),
         ("alpha above one", |e| e.end_color.w = 1.5),
+        ("negative soft distance", |e| e.soft_distance = -0.1),
+        ("nan soft distance", |e| e.soft_distance = f32::NAN),
+        ("negative radius", |e| {
+            e.collision = Some(ParticleCollision {
+                radius: -0.1,
+                ..Default::default()
+            })
+        }),
+        ("bounce above one", |e| {
+            e.collision = Some(ParticleCollision {
+                bounce: 1.1,
+                ..Default::default()
+            })
+        }),
+        ("nan friction", |e| {
+            e.collision = Some(ParticleCollision {
+                friction: f32::NAN,
+                ..Default::default()
+            })
+        }),
+        ("infinite thickness", |e| {
+            e.collision = Some(ParticleCollision {
+                thickness: f32::INFINITY,
+                ..Default::default()
+            })
+        }),
     ];
     for (name, mutate) in cases {
         let mut e = ParticleEmitter::default();
         mutate(&mut e);
         assert!(e.validate().is_err(), "{name} must be rejected");
     }
+}
+
+#[test]
+fn only_the_shading_settings_select_the_shaded_billboards() {
+    let plain = ParticleEmitter {
+        collision: Some(ParticleCollision::default()),
+        ..Default::default()
+    };
+    plain.validate().unwrap();
+    assert!(!is_shaded(&plain) && !is_shaded(&ParticleEmitter::default()));
+    let soft = ParticleEmitter {
+        soft_distance: 0.5,
+        ..Default::default()
+    };
+    assert!(is_shaded(&soft));
+    assert_eq!(shading_params(&soft, true), [0.5, 0.0, 0.0, 0.0]);
+    assert_eq!(
+        shading_params(&soft, false),
+        [0.0; 4],
+        "no fade on an adapter that cannot sample the depth attachment"
+    );
+    let lit = ParticleEmitter {
+        lit: true,
+        ..Default::default()
+    };
+    assert!(is_shaded(&lit));
+    assert_eq!(shading_params(&lit, false), [0.0, 0.0, 1.0, 0.0]);
+}
+
+#[test]
+fn captured_depth_follows_the_local_origin() {
+    let projection = glam::camera::rh::proj::directx::perspective(1.0, 1.0, 0.1, 100.0);
+    let clip = projection * Mat4::from_translation(Vec3::new(0.0, -1.0, -5.0));
+    let captured = [1.0e9, 0.0, 256.0];
+    let point = Vec3::new(0.5, 1.25, -2.0);
+
+    let (same, inverse) = rebased_clip(clip, captured, captured).unwrap();
+    assert_eq!(same, clip);
+    assert!(
+        inverse
+            .project_point3(clip.project_point3(point))
+            .abs_diff_eq(point, 1e-3)
+    );
+
+    // The origin moves by (8, 0, -16), so the same place is at the opposite offset.
+    let moved = [captured[0] + 8.0, 0.0, captured[2] - 16.0];
+    let local = point + Vec3::new(-8.0, 0.0, 16.0);
+    let (shifted, inverse) = rebased_clip(clip, captured, moved).unwrap();
+    let ndc = shifted.project_point3(local);
+    assert!(ndc.abs_diff_eq(clip.project_point3(point), 1e-5), "{ndc}");
+    assert!(inverse.project_point3(ndc).abs_diff_eq(local, 1e-3));
+
+    assert!(rebased_clip(Mat4::NAN, captured, captured).is_none());
 }
 
 #[test]
@@ -501,6 +582,15 @@ fn the_shaders_match_the_rust_layouts_and_workgroups() {
     assert_eq!(bound_layout(&draw, 1, 1), pool);
     assert_eq!(bound_layout(&draw, 1, 2), list);
 
+    assert_eq!(bound_layout(&draw, 2, 0), (SHADING_BYTES as u32, 0));
+    let entries: Vec<_> = draw.entry_points.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(entries, ["vs", "vs_shaded", "fs", "fs_shaded"]);
+
+    let collide = module(crate::shader::PARTICLES_COLLIDE_WGSL);
+    assert_eq!(bound_layout(&collide, 0, 0), (COLLIDER_BYTES as u32, 0));
+    assert_eq!(bound_layout(&collide, 0, 1), pool);
+    assert_eq!(collide.entry_points.len(), 1);
+
     let order = module(crate::shader::PARTICLES_ORDER_WGSL);
     assert_eq!(bound_layout(&order, 0, 0), (ORDER_UNIFORM_BYTES as u32, 0));
     assert_eq!(bound_layout(&order, 0, 1), pool);
@@ -529,7 +619,8 @@ fn the_shaders_match_the_rust_layouts_and_workgroups() {
             "disperse"
         ]
     );
-    for entry in sim.entry_points.iter().chain(&order.entry_points) {
+    let compute = [&sim, &collide, &order];
+    for entry in compute.iter().flat_map(|module| &module.entry_points) {
         let lanes = if entry.name == "sum_blocks" {
             1
         } else {

@@ -8,10 +8,16 @@
 //! [`ParticleReference`] that performs the same step as the compute shader, and
 //! the [`reference_order`] alpha-blended particles draw in. The GPU resources, the
 //! tick entry point and the render pass live in the private `gpu` module; the
-//! draw list, its sort and the origin shift in the private `upkeep` module.
+//! draw list, its sort and the origin shift in the private `upkeep` module, the
+//! collisions with scene depth in `collide`, and the soft, textured and lit
+//! billboards in `shade`.
 
+mod bindings;
+mod collide;
 mod gpu;
 mod order;
+mod settings;
+mod shade;
 mod sim;
 mod upkeep;
 
@@ -20,6 +26,8 @@ use glam::{Vec3, Vec4};
 
 pub(crate) use gpu::{ParticleShared, descriptor, install};
 pub use order::{depth_key, reference_order};
+use settings::MAX_SOFT_DISTANCE;
+pub use settings::{ParticleCollision, ParticleTexture};
 pub use sim::{
     COUNTERS_BYTES, EMITTER_UNIFORM_BYTES, EmitterCursor, EmitterUniform, GpuParticle,
     IntegrateResult, PARTICLE_BYTES, ParticleCounters, ParticleReference, SpawnPlan,
@@ -109,7 +117,8 @@ pub struct ParticleEmitter {
     pub drag: f32,
     /// Billboard half size at birth and at death (linear in age).
     pub size: [f32; 2],
-    /// Linear RGBA at birth and at death (linear in age); alpha `0..=1`.
+    /// Linear RGBA at birth and at death (linear in age); alpha `0..=1`. The
+    /// surface colour when `lit`; `texture` multiplies it.
     pub start_color: Vec4,
     /// Linear RGBA at death; alpha `0..=1`.
     pub end_color: Vec4,
@@ -117,6 +126,18 @@ pub struct ParticleEmitter {
     pub blend: ParticleBlend,
     /// Seed of the deterministic random streams.
     pub seed: u32,
+    /// Collide with the scene depth of the last view that drew particles; `None`
+    /// passes through everything.
+    pub collision: Option<ParticleCollision>,
+    /// Distance in world units, `0..=1000`, over which a billboard fades out as it
+    /// nears the scene surface behind it. Zero keeps the hard edge.
+    pub soft_distance: f32,
+    /// Texture over the whole square billboard, its alpha giving the shape. `None`
+    /// draws a disc.
+    pub texture: Option<ParticleTexture>,
+    /// Light billboards as matte spheres with the view's lights, shadows and ambient
+    /// instead of emitting their colour.
+    pub lit: bool,
 }
 
 impl Default for ParticleEmitter {
@@ -138,6 +159,10 @@ impl Default for ParticleEmitter {
             end_color: Vec4::new(1.0, 1.0, 1.0, 0.0),
             blend: ParticleBlend::Alpha,
             seed: 1,
+            collision: None,
+            soft_distance: 0.0,
+            texture: None,
+            lit: false,
         }
     }
 }
@@ -222,7 +247,11 @@ impl ParticleEmitter {
             color_ok(self.start_color) && color_ok(self.end_color),
             "emitter {id}: colour channels must be within 0..={MAX_PARTICLE_RADIANCE} and alpha within 0..=1"
         );
-        Ok(())
+        ensure!(
+            in_range(self.soft_distance, 0.0, MAX_SOFT_DISTANCE),
+            "emitter {id}: soft_distance must be within 0..={MAX_SOFT_DISTANCE}"
+        );
+        self.collision.iter().try_for_each(|c| c.validate(id))
     }
 }
 
@@ -312,6 +341,10 @@ pub struct ParticleTickReport {
     pub queued_spawns: u32,
     /// Spawns dropped this call because one tick asked for more than a pool holds.
     pub rate_limited: u32,
+    /// Emitters that collided with scene depth this call. An emitter with
+    /// [`ParticleEmitter::collision`] is missing from it, and passed through
+    /// everything, when no drawn view provided a depth.
+    pub depth_collisions: usize,
 }
 
 /// Observable state of the simulation clock and pools.
