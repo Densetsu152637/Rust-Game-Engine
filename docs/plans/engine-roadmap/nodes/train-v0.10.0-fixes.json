@@ -1,0 +1,31 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "train-v0.10.0-fixes",
+      "text": "workspace build, clippy and tests pass on Windows on the combined train"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "train-v0.10.0-fixes",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Outcome:** two clippy failures fixed without a change of behaviour. 7,038 workspace tests passed on Windows. The video sprite GPU test needs FFmpeg and did not run.",
+  "paths": [
+    "crates/engine-desktop/src/renderer/scene3d/indirect.rs",
+    "crates/engine-tooling/src/lightmap/unwrap.rs",
+    "crates/engine-tooling/tests/lightmap_unwrap.rs"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#190"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "done",
+  "title": "lint fixes from the combined check of train v0.10.0"
+}
