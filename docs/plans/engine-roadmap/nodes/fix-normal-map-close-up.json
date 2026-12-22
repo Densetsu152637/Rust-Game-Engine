@@ -1,0 +1,38 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "fix-normal-map-close-up",
+      "text": "a GPU readback test shows the same normal response of one surface at several magnifications, including a texture over 4,000 pixels wide, and fails with the old threshold"
+    },
+    {
+      "done": false,
+      "origin": "fix-normal-map-close-up",
+      "text": "degenerate UVs (constant along a line or a point) still give the unmapped normal, with no NaN or infinity"
+    },
+    {
+      "done": false,
+      "origin": "fix-normal-map-close-up",
+      "text": "every other shader with the same threshold is fixed or shown not to need it"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "render-features",
+  "id": "fix-normal-map-close-up",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** `lit.wgsl` drops the normal map where the texture covers more than about 1,000 pixels, because the UV derivative determinant is compared with a fixed 1e-6. Use a test that does not depend on scale, so only truly degenerate UVs skip the map. Found while checking train v0.7.0; the line dates from the first PBR shader.",
+  "paths": [
+    "crates/engine-render-pipeline/src/wgsl/lit.wgsl",
+    "docs/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "in progress",
+  "title": "normal maps keep working on magnified surfaces"
+}

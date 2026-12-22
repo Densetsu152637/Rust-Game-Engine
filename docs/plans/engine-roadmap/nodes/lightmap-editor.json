@@ -1,0 +1,32 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "lightmap-editor",
+      "text": "`cargo test -p engine-editor -p engine-tooling --locked` exits 0: start, progress, cancel and refusal with a fake host; no blocking call on the UI thread"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "lightmap-cli-mcp"
+  ],
+  "group": "render-features",
+  "id": "lightmap-editor",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** Host-trait methods start, poll, cancel with defaults; worker thread; state and progress in the panel; refuse while playing or with unsaved edits; reload after publish\n**Paths:** `crates/engine-editor/src/{controller.rs,portable/{mod,panels,lightmap}.rs}`, `crates/engine-tooling/src/play_host.rs`, `docs/portable-editor.md`, affected `docs/journeys/`\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.",
+  "paths": [
+    "crates/engine-editor/src/{controller.rs,portable/{mod,panels,lightmap}.rs}",
+    "crates/engine-tooling/src/play_host.rs",
+    "docs/journeys/",
+    "docs/portable-editor.md"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "Bake action with progress and cancel"
+}

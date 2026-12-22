@@ -1,0 +1,42 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "lightmap-authoring",
+      "text": "`cargo test -p engine-project --test lightmap_static --test public_paths --locked` exits 0: JSON round trip; spawn then `snapshot_entity` returns the same component; unknown field, bad density, no mesh or light, and `side` on a pure light rejected"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-authoring",
+      "text": "`cargo test -p engine-mcp --locked` exits 0"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-authoring",
+      "text": "`bash scripts/ci/check-project-layers.sh` exits 0"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "render-features",
+  "id": "lightmap-authoring",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Objective: authors mark what is static.\n- [ ] `LightmapStatic` with validation; needs a `MeshRenderer` or a light\n- [ ] Schema field, component docs, spawn, **scene snapshot** (`services.rs:160-186` lists every component), MCP component list, project-format docs\n\nPaths: `crates/engine-project-core/src/{rendering3d.rs,rendering3d/lightmap_static.rs,schema/{components,docs,validate}.rs,runtime/spawn.rs,services.rs}`, `crates/engine-project/tests/{public_paths,lightmap_static}.rs`, `crates/engine-mcp/{src/tools/components.rs,tests/resources.rs}`, `docs/project-format.md`\n**Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).\n**Aliases:** `render-lightmap-baker`\n**Outcome:** squashed into `train/v0.8.0` as #165 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
+  "paths": [
+    "crates/engine-mcp/{src/tools/components.rs,tests/resources.rs}",
+    "crates/engine-project-core/src/{rendering3d.rs,rendering3d/lightmap_static.rs,schema/{components,docs,validate}.rs,runtime/spawn.rs,services.rs}",
+    "crates/engine-project/tests/{public_paths,lightmap_static}.rs",
+    "docs/project-format.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#165"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "done",
+  "title": "LightmapStatic component"
+}
