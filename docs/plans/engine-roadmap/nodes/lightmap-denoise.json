@@ -1,7 +1,7 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-denoise",
       "text": "`cargo test -p engine-lightmap --test denoise --locked` exits 0: 64 samples denoised has at most half the RMSE of 64 raw against 4096; mean changes <= 1%; a step across a wall stays unblended; `denoise: false` keeps the earlier bytes"
     }
@@ -15,15 +15,17 @@
   "id": "lightmap-denoise",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** Filter of Decision 6; both presets turn it on\n**Paths:** `crates/engine-lightmap/{src/{denoise,settings}.rs,tests/{denoise,contract,determinism}.rs}`\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.",
+  "notes": "**Objective:** Filter of Decision 6; both presets turn it on\n**Paths:** `crates/engine-lightmap/{src/{denoise,settings}.rs,tests/{denoise,contract,determinism}.rs}`\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.\n**Outcome:** squashed into `train/v0.8.0` as #180 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
   "paths": [
     "crates/engine-lightmap/{src/{denoise,settings}.rs,tests/{denoise,contract,determinism}.rs}"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#180"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "done",
   "title": "A-trous denoiser"
 }

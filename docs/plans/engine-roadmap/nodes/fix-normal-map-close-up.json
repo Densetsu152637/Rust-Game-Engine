@@ -1,17 +1,17 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "fix-normal-map-close-up",
       "text": "a GPU readback test shows the same normal response of one surface at several magnifications, including a texture over 4,000 pixels wide, and fails with the old threshold"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "fix-normal-map-close-up",
       "text": "degenerate UVs (constant along a line or a point) still give the unmapped normal, with no NaN or infinity"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "fix-normal-map-close-up",
       "text": "every other shader with the same threshold is fixed or shown not to need it"
     }
@@ -23,16 +23,18 @@
   "id": "fix-normal-map-close-up",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** `lit.wgsl` drops the normal map where the texture covers more than about 1,000 pixels, because the UV derivative determinant is compared with a fixed 1e-6. Use a test that does not depend on scale, so only truly degenerate UVs skip the map. Found while checking train v0.7.0; the line dates from the first PBR shader.",
+  "notes": "**Objective:** `lit.wgsl` drops the normal map where the texture covers more than about 1,000 pixels, because the UV derivative determinant is compared with a fixed 1e-6. Use a test that does not depend on scale, so only truly degenerate UVs skip the map. Found while checking train v0.7.0; the line dates from the first PBR shader.\n**Outcome:** squashed into `train/v0.8.0` as #174 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
   "paths": [
     "crates/engine-render-pipeline/src/wgsl/lit.wgsl",
     "docs/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#174"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "minor-set",
-  "status": "in progress",
+  "status": "done",
   "title": "normal maps keep working on magnified surfaces"
 }

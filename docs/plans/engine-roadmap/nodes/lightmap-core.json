@@ -1,22 +1,22 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-core",
       "text": "`cargo test -p engine-lightmap --test contract --locked` exits 0: each setting rejected just outside its range; presets valid; `binding` of every region of a 2048 map stays within 1/65535 and passes `offset + scale <= 1`"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-core",
       "text": "`cargo test -p engine-tooling --test lightmap_contract --locked` exits 0: each error has a distinct code; both records, with abandoned attempts, round-trip and reject unknown fields"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-core",
       "text": "`cargo tree -p engine-lightmap -e normal --locked` lists no `wgpu`, `bevy_ecs` or `engine-project`"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-core",
       "text": "`cargo deny check` exits 0"
     }

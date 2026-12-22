@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-publish",
       "text": "`cargo test -p engine-tooling --test lightmap_publish --locked` exits 0 and covers:"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-publish",
       "text": "`cargo test -p engine-tooling --test lightmap_crash --locked` exits 0: for a first bake, a rebake and a clear, `FaultKind::Crash` at **each** step leaves a project that loads, state `incomplete` (except after `Finish`), and a rerun that ends `fresh` or cleared with no stray payload. No crash of a clear leaves a binding without its map. Two crashes in a row with different inputs, at every pair of steps, are repaired by a third run; a clear after them restores the state before the first bake"
     }
@@ -20,17 +20,19 @@
   "id": "lightmap-publish",
   "issues": [],
   "kind": "pr",
-  "notes": "Objective: write, inspect and remove a bake safely.\n- [ ] Lock, `preflight` and five states, publish order, rollback, crash repair and `clear` of Decision 5\n- [ ] Restricted deletion and creation of files\n\nPaths: `crates/engine-tooling/{src/lightmap/{publish,state,clear}.rs,src/lightmap/publish/{files,json,rollback}.rs,tests/{lightmap_publish,lightmap_crash}.rs}`. The tests build `CollectedScene` and `BakeOutput` by hand, so collect and trace are not needed.\n**Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).\n**Aliases:** `render-lightmap-baker`",
+  "notes": "Objective: write, inspect and remove a bake safely.\n- [ ] Lock, `preflight` and five states, publish order, rollback, crash repair and `clear` of Decision 5\n- [ ] Restricted deletion and creation of files\n\nPaths: `crates/engine-tooling/{src/lightmap/{publish,state,clear}.rs,src/lightmap/publish/{files,json,rollback}.rs,tests/{lightmap_publish,lightmap_crash}.rs}`. The tests build `CollectedScene` and `BakeOutput` by hand, so collect and trace are not needed.\n**Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).\n**Aliases:** `render-lightmap-baker`\n**Outcome:** squashed into `train/v0.8.0` as #172 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
   "paths": [
     "BakeOutput",
     "CollectedScene",
     "crates/engine-tooling/{src/lightmap/{publish,state,clear}.rs,src/lightmap/publish/{files,json,rollback}.rs,tests/{lightmap_publish,lightmap_crash}.rs}"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#172"
+  ],
   "repos": [],
   "security": true,
   "securityReason": "reads untrusted project files and writes or deletes files at paths taken from them",
   "size": "large",
-  "status": "in progress",
+  "status": "done",
   "title": "States, transactional publish, clear"
 }
