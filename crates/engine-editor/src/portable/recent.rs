@@ -147,7 +147,7 @@ mod tests {
             &file,
             &[
                 directory.path().join("gone.json"),
-                PathBuf::from("relative.json"),
+                PathBuf::from("Cargo.toml"),
                 directory.path().to_path_buf(),
                 kept.clone(),
                 kept.clone(),

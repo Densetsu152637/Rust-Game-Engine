@@ -11,7 +11,7 @@
 | # | Intent | Action | Expected visible result |
 | --- | --- | --- | --- |
 | 1 | Start the editor | Run `engine editor` | A window titled "Rust Game Engine" shows "Open a project", the **Open project...** button, an empty manifest path field, a disabled **Open** button and "None yet" under "Recent projects" |
-| 2 | Pick the project | Click **Open project...** | The native file dialog opens with a JSON filter; the launcher behind it keeps repainting and its controls are disabled |
+| 2 | Pick the project | Click **Open project...** | The native file dialog opens with a JSON filter; the launcher behind it stays responsive and its controls are disabled |
 | 3 | Confirm | Choose `project.json` | The same window shows the editor with the project's hierarchy |
 | 4 | Come back later | Close the window, run `engine editor` again | The project's path is the first entry under "Recent projects" |
 | 5 | Reopen | Click that entry | The editor shows the project |
