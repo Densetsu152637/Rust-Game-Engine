@@ -4,7 +4,7 @@ use super::super::cache::address;
 use super::{BuiltFrame, CAMERA_SLOT, RenderStats, SpriteRenderer};
 use crate::error::{Context, Result};
 use crate::{CameraView, PixelRect as CameraRect};
-use engine_project::rendering3d::{LightingFrame2D, MaterialSnapshot};
+use engine_project::rendering3d::{LightingFrame2D, MaterialSnapshot, StreamFrame};
 use engine_project::runtime::{BlendMode, Draw, DrawSpace, RenderFrame};
 use engine_render::{DrawCommand, DrawState, DrawUniform, MeshHandle, PixelRect, RenderBackend};
 use engine_render_pipeline::sprite_lighting::SpriteLightingUniform;
@@ -20,7 +20,7 @@ struct MaterialSources<'a> {
 impl<B: RenderBackend> SpriteRenderer<B> {
     /// Validate, sync caches and convert `frame` for a target of `size`.
     pub(crate) fn build(&mut self, frame: &RenderFrame, size: (u32, u32)) -> Result<BuiltFrame> {
-        let built = self.build_with_materials(frame, size, &Default::default(), None)?;
+        let built = self.build_with_materials(frame, size, &Default::default(), None, &[])?;
         self.materials
             .retire_lit(&mut self.device, &BTreeMap::new())?;
         Ok(built)
@@ -32,6 +32,7 @@ impl<B: RenderBackend> SpriteRenderer<B> {
         size: (u32, u32),
         materials: &BTreeMap<String, MaterialSnapshot>,
         lighting: Option<&LightingFrame2D>,
+        streams: &[StreamFrame],
     ) -> Result<BuiltFrame> {
         let camera = CameraView::new(&frame.camera, size.0, size.1)?;
         let prepared = lighting
@@ -46,6 +47,8 @@ impl<B: RenderBackend> SpriteRenderer<B> {
             .cloned()
             .collect();
         self.validate(frame, &camera, &extra)?;
+        self.cache
+            .update_streams(&mut self.device, &frame.draws, &extra, streams)?;
         let uploads = self
             .cache
             .sync_with_textures(&mut self.device, &frame.draws, &extra)?;

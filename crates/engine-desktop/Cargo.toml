@@ -56,6 +56,8 @@ dlss = ["dep:engine-dlss", "engine-dlss/ngx-vulkan"]
 [dev-dependencies]
 # Terrain assets for the default render feature tests (workspace crate).
 engine-terrain = { path = "../engine-terrain" }
+# Decoder tools for the video sprite GPU test (workspace crate).
+engine-video = { path = "../engine-video" }
 # Water surfaces for the submerged-camera fog test (workspace crate).
 engine-water = { path = "../engine-water" }
 # Test fonts for the TrueType text GPU test (already used by other crates).

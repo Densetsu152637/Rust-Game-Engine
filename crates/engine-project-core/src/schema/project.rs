@@ -236,19 +236,7 @@ impl Project {
                     }
                 }
                 if let Some(texture) = &material.texture {
-                    match texture.strip_prefix(crate::rendering3d::STREAM_TEXTURE_PREFIX) {
-                        // Streams are registered natively at runtime.
-                        Some(name) if crate::rendering3d::valid_stream_name(name) => {}
-                        Some(_) => {
-                            return Err(Error::new(
-                                "project.asset.stream",
-                                format!("Invalid texture stream reference {texture}"),
-                            ));
-                        }
-                        None => {
-                            self.require_asset(texture, "texture")?;
-                        }
-                    }
+                    self.validate_streamable_texture(texture)?;
                 }
                 for texture in [
                     &material.metallic_roughness_texture,
@@ -275,10 +263,22 @@ impl Project {
                 }
             }
             if let Some(s) = &c.sprite_renderer {
-                self.require_asset(&s.texture, "texture")?;
+                self.validate_streamable_texture(&s.texture)?;
             }
         }
         self.validate_feature_components(scene)
+    }
+    /// Checks a texture field that takes a catalog texture or a `stream:<name>` texture stream.
+    /// Streams are registered natively at runtime, so only the form of their name is checked.
+    fn validate_streamable_texture(&self, texture: &str) -> Result<()> {
+        match texture.strip_prefix(crate::rendering3d::STREAM_TEXTURE_PREFIX) {
+            Some(name) if crate::rendering3d::valid_stream_name(name) => Ok(()),
+            Some(_) => Err(Error::new(
+                "project.asset.stream",
+                format!("Invalid texture stream reference {texture}"),
+            )),
+            None => self.require_asset(texture, "texture").map(drop),
+        }
     }
     /// Validates the feature components of `scene` that reference assets or carry semantic
     /// constraints beyond the JSON schema (acoustics and every world feature). Unlike
