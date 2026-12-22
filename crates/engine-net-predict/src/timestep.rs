@@ -5,12 +5,15 @@ use std::{ops::Range, time::Duration};
 /// Ticks due after one [`FixedTimestep::advance`] call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TimestepTicks {
+    /// First tick to simulate.
     pub first_tick: u64,
+    /// Number of ticks to simulate.
     pub count: u32,
     /// Ticks discarded because more than `max_ticks_per_update` were due (spiral-of-death cap).
     pub dropped: u64,
 }
 impl TimestepTicks {
+    /// The ticks to simulate, oldest first.
     pub fn ticks(&self) -> Range<u64> {
         self.first_tick..self.first_tick + u64::from(self.count)
     }
@@ -27,6 +30,10 @@ pub struct FixedTimestep {
 }
 impl FixedTimestep {
     /// `tick` must be within 100 µs..=1 s and `max_ticks_per_update` within 1..=1024.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when the tick duration or the tick cap is out of range.
     pub fn new(tick: Duration, max_ticks_per_update: u32, first_tick: u64) -> Result<Self> {
         if tick < Duration::from_micros(100) || tick > Duration::from_secs(1) {
             return Err(PredictError::Invalid("tick duration must be 100 us..=1 s"));
@@ -45,6 +52,10 @@ impl FixedTimestep {
         })
     }
     /// Convenience constructor; the tick is rounded down to whole nanoseconds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when `hz` is 0 or the resulting settings are out of range.
     pub fn from_hz(hz: u32, max_ticks_per_update: u32, first_tick: u64) -> Result<Self> {
         if hz == 0 {
             return Err(PredictError::Invalid("tick rate must be positive"));
@@ -55,6 +66,7 @@ impl FixedTimestep {
             first_tick,
         )
     }
+    /// Length of one tick.
     pub fn tick_duration(&self) -> Duration {
         Duration::from_nanos(self.tick_nanos)
     }
@@ -62,6 +74,7 @@ impl FixedTimestep {
     pub fn next_tick(&self) -> u64 {
         self.next_tick
     }
+    /// Ticks discarded because an update exceeded its cap.
     pub fn dropped_ticks(&self) -> u64 {
         self.dropped_ticks
     }
