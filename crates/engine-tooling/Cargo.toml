@@ -60,9 +60,5 @@ steam = ["engine-steam/steam"]
 name = "engine"
 path = "src/main.rs"
 
-[[test]]
-name = "lightmap_contract"
-required-features = ["lightmap"]
-
 [lints]
 workspace = true

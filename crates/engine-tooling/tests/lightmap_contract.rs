@@ -1,5 +1,7 @@
 //! The contract between the lightmap tools: stable error codes and the records on disk
 //! (`docs/decisions/lightmap-baker.md`).
+#![cfg(feature = "lightmap")]
+
 use engine_lightmap::{LightmapError, Uv2Problem};
 use engine_tooling::lightmap::{
     BakeRecord, BakeState, LightmapToolError, PayloadRecord, PendingRecord, PriorState,

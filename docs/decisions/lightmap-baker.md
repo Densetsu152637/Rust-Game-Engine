@@ -80,7 +80,9 @@ Consequences for the later nodes:
 - `engine_tooling::lightmap` exists only with the feature. Code outside that module that uses it (the
   CLI command, the MCP provider, the `project package` warning, the editor job) needs `#[cfg(feature = "lightmap")]`, and
   `engine-tooling` must build with `--no-default-features`.
-- An integration test that uses it needs a `[[test]]` entry with `required-features = ["lightmap"]`.
+- An integration test that uses it starts with `#![cfg(feature = "lightmap")]`, so the file that a node
+  owns is enough and `Cargo.toml` needs no entry. This check fails if a test omits it:
+  `cargo check -p engine-tooling --tests --no-default-features --locked`.
 - `engine-bvh` is not behind the feature: games compile it through `engine-acoustics`.
 
 Rejected for the BVH: a copy (two builders to fix), and a dependency on `engine-acoustics`
