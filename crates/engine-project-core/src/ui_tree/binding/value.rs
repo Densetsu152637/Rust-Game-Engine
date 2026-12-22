@@ -15,6 +15,9 @@ fn clip_text(mut text: String, limit: usize) -> String {
 /// Store a normalized binding value into the widget or node. `spare` is how
 /// many bytes the root's text budget still has room for: bound text is cut to
 /// its slot plus that, so a binding cannot make the root invalid.
+///
+/// # Panics
+/// Panics for a slider or progress node with `min > max` or a NaN bound.
 #[doc(hidden)]
 pub fn apply_value(node: &mut UiNode, property: UiBindProperty, value: &Value, spare: usize) {
     use UiBindProperty as P;

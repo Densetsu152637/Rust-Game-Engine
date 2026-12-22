@@ -21,6 +21,9 @@ pub struct Hierarchy {
 
 impl Hierarchy {
     /// True when `ancestor` is `node` or one of its ancestors.
+    ///
+    /// # Panics
+    /// Panics if `node` is outside the tree and differs from `ancestor`.
     pub fn contains(&self, ancestor: usize, node: usize) -> bool {
         let mut cursor = Some(node);
         while let Some(current) = cursor {
@@ -32,6 +35,9 @@ impl Hierarchy {
         false
     }
     /// Indices of the ancestors of `node`, nearest first.
+    ///
+    /// # Panics
+    /// Panics if `node` is outside the tree.
     pub fn ancestors(&self, node: usize) -> impl Iterator<Item = usize> + '_ {
         std::iter::successors(self.parents[node], |n| self.parents[*n])
     }

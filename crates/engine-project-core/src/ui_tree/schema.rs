@@ -94,7 +94,7 @@ fn style_object() -> Value {
     let align = json!({"type":"string","enum":["start","end","center","baseline","stretch"]});
     let justify = json!({"type":"string","enum":["start","end","center","stretch","space_between","space_around","space_evenly"]});
     let factor = json!({"type":"number","minimum":0,"maximum":1024});
-    let style = closed(&[
+    closed(&[
         json!({
             "width":size,"height":size,
             "minWidth":limit,"minHeight":limit,"maxWidth":limit,"maxHeight":limit,
@@ -121,8 +121,7 @@ fn style_object() -> Value {
             "opacity":{"type":"number","minimum":0,"maximum":1},
             "scale":{"type":"number","minimum":0,"maximum":16}
         }),
-    ]);
-    style
+    ])
 }
 
 /// Schema of a node's `widget`.

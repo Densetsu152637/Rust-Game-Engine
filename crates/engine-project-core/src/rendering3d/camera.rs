@@ -164,7 +164,9 @@ impl Camera3D {
     /// Checks the projection, lighting and effect settings.
     ///
     /// # Errors
-    /// Returns `camera3d.invalid` or the error of the failing setting group.
+    /// Returns `camera3d.invalid`, `camera3d.decals.too_many`,
+    /// `camera3d.render_features.invalid`, or the error of the failing setting group,
+    /// decal, lighting or frame generation.
     pub fn validate(&self) -> Result<()> {
         if let Some(settings) = self.depth_of_field {
             settings.validate()?;
