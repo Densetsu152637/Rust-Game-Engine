@@ -339,6 +339,19 @@ fn meshes_that_move_or_change_shape_are_refused() {
             );
         }
     }
+    // So do a ragdoll and a vehicle with the entities that they name as bones and wheels.
+    for target in ["floor", "room", "lamp"] {
+        for (name, data) in [
+            ("engine.Ragdoll", json!({"bones": [{"bone": target}]})),
+            ("engine.Vehicle3D", json!({"wheels": [{"entity": target}]})),
+        ] {
+            let mut fixture = fixture();
+            fixture.of("crate")["custom"] = custom(name, data);
+            let error = fixture.error();
+            assert_eq!(error.code(), "lightmap.static.invalid", "{name} {target}");
+            assert!(error.to_string().contains(name), "{error}");
+        }
+    }
     let mut streamed = fixture();
     streamed.of("floor")["MeshMaterial"]["texture"] = json!("stream:video");
     assert_eq!(streamed.code(), "lightmap.static.invalid");

@@ -54,6 +54,11 @@ const MOVING: [&str; 6] = [
 ];
 /// Components that move the entities named in their `bindings`, or their own without any.
 const ANIMATING: [&str; 2] = ["engine.AnimationPlayer", "engine.AnimationGraphPlayer"];
+/// Components that move the entities named in a list of parts, as component, list and field.
+const PART_MOVING: [(&str, &str, &str); 2] = [
+    ("engine.Ragdoll", "bones", "bone"),
+    ("engine.Vehicle3D", "wheels", "entity"),
+];
 const BODIES: [&str; 2] = ["engine.PhysicsBody2D", "engine.PhysicsBody3D"];
 
 /// The material of a mesh without a `MeshMaterial`, as in the renderer.
@@ -71,8 +76,9 @@ static DEFAULT_MATERIAL: LazyLock<MeshMaterial> = LazyLock::new(MeshMaterial::de
 /// entities, the maps that the bake replaces or settings that only change the rendering.
 ///
 /// An entity counts as movable when it or an ancestor has a physics body that is not fixed, a
-/// component that moves its entity (such as a character controller), or is the target of an
-/// animation or animation graph player anywhere in the scene. Motion by `engine.SequencePlayer`
+/// component that moves its entity (such as a character controller), or is named by a component
+/// anywhere in the scene that moves it: the target of an animation or animation graph player, a
+/// bone of a ragdoll or the wheel visual of a vehicle. Motion by `engine.SequencePlayer`
 /// timelines, scripts or native systems is not detected: do not mark such entities static.
 ///
 /// # Errors
@@ -325,7 +331,7 @@ impl<'a> Statics<'a> {
     fn find(scene: &'a Scene, entities: &Entities<'_>) -> Result<Self> {
         let mut sorted: Vec<&SceneEntity> = scene.entities.iter().collect();
         sorted.sort_by(|a, b| a.id.cmp(&b.id));
-        let animated = animated(scene);
+        let driven = driven(scene);
         let mut statics = Self {
             meshes: Vec::new(),
             lights: Vec::new(),
@@ -344,7 +350,7 @@ impl<'a> Statics<'a> {
             if let Some(reason) = mesh.as_ref().and_then(changing_shape) {
                 return Err(not_static(entity, reason));
             }
-            if let Some(reason) = moving(entities, &animated, entity) {
+            if let Some(reason) = moving(entities, &driven, entity) {
                 return Err(not_static(entity, reason));
             }
             statics.meshes.extend(mesh);
@@ -389,9 +395,9 @@ fn changing_shape(mesh: &StaticMesh<'_>) -> Option<String> {
         .map(|texture| format!("its texture {texture} is streamed"))
 }
 
-/// The entities that an animation player of the scene moves, with the name of its component. The
-/// player can be on any entity. Malformed bindings are left to the loader of the player.
-fn animated(scene: &Scene) -> HashMap<&str, &'static str> {
+/// The entities that a component names and moves, with the name of that component. The component
+/// can be on any entity. Malformed data is left to the loader of the component.
+fn driven(scene: &Scene) -> HashMap<&str, &'static str> {
     let mut targets = HashMap::new();
     for entity in &scene.entities {
         for name in ANIMATING {
@@ -408,19 +414,28 @@ fn animated(scene: &Scene) -> HashMap<&str, &'static str> {
                 }
             }
         }
+        for (name, list, field) in PART_MOVING {
+            let owner = entity.components.custom.get(name);
+            let parts = owner.and_then(|owner| owner.data.get(list)?.as_array());
+            for part in parts.into_iter().flatten() {
+                if let Some(id) = part.get(field).and_then(|id| id.as_str()) {
+                    targets.insert(id, name);
+                }
+            }
+        }
     }
     targets
 }
 
-/// Why the entity can move: a component of its own or of an ancestor, or an animation of either.
+/// Why the entity can move: a component of its own or of an ancestor, or one that names either.
 fn moving(
     entities: &Entities<'_>,
-    animated: &HashMap<&str, &'static str>,
+    driven: &HashMap<&str, &'static str>,
     entity: &SceneEntity,
 ) -> Option<String> {
     entities.lineage(&entity.id).find_map(|carrier| {
         let name = moving_component(&carrier.components)
-            .or_else(|| animated.get(carrier.id.as_str()).copied())?;
+            .or_else(|| driven.get(carrier.id.as_str()).copied())?;
         Some(if carrier.id == entity.id {
             format!("{name} moves it")
         } else {
@@ -646,7 +661,30 @@ mod tests {
             ("c", ANIMATING[0]),
             ("d", ANIMATING[1]),
         ]);
-        assert_eq!(animated(&scene), expected);
+        assert_eq!(driven(&scene), expected);
+    }
+
+    #[test]
+    fn a_ragdoll_moves_its_bones_and_a_vehicle_its_wheel_visuals() {
+        let scene: Scene = serde_json::from_value(serde_json::json!({
+            "schema": 1, "scene_id": "s", "entities": [
+                {"id": "a", "name": "a", "components": {"custom": {
+                    "engine.Ragdoll": {"version": 1, "data": {
+                        "bones": [{"bone": "hip"}, {"bone": 7}, {}, "odd", {"bone": "knee"}]}},
+                    "engine.Vehicle3D": {"version": 1, "data": {
+                        "wheels": [{"entity": "tyre"}, {"brake": true}]}}}}},
+                {"id": "b", "name": "b", "components": {"custom": {
+                    "engine.Ragdoll": {"version": 1, "data": {"bones": "odd"}},
+                    "engine.Vehicle3D": {"version": 1, "data": [1]}}}},
+            ]
+        }))
+        .unwrap();
+        let expected = HashMap::from([
+            ("hip", "engine.Ragdoll"),
+            ("knee", "engine.Ragdoll"),
+            ("tyre", "engine.Vehicle3D"),
+        ]);
+        assert_eq!(driven(&scene), expected);
     }
 
     #[test]
