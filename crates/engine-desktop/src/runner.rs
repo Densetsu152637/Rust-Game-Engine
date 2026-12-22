@@ -290,10 +290,9 @@ pub fn run_with_services(
     let cleanup = app.runtime.stop().map_err(anyhow::Error::from);
     let audio_error = app.audio.device_error();
     app.audio.shutdown();
-    let gpu_cleanup = app
-        .surface
-        .as_ref()
-        .map_or(Ok(()), |host| host.renderer.gpu.wait_idle());
+    let gpu_cleanup = app.surface.as_ref().map_or(Ok(()), |host| {
+        host.renderer.gpu.wait_idle().map_err(anyhow::Error::from)
+    });
     app.services.finish();
     combine(
         app.error.take().map_or(event_result, Err),

@@ -99,7 +99,7 @@ fn render(
     scene: &SceneRenderFrame,
 ) -> Result<Vec<u8>> {
     renderer.render_scene(scene, &target.view, None)?;
-    target.read_rgba(&renderer.gpu)
+    Ok(target.read_rgba(&renderer.gpu)?)
 }
 
 fn maximum_red_change(a: &[u8], b: &[u8], size: [u32; 2]) -> u8 {

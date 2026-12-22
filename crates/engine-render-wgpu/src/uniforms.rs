@@ -22,6 +22,7 @@ pub struct UniformPacker {
 
 impl UniformPacker {
     /// `alignment` is the device's `min_uniform_buffer_offset_alignment`.
+    #[must_use]
     pub fn new(alignment: u32) -> Self {
         Self {
             alignment: u64::from(alignment.max(4)),
@@ -43,6 +44,7 @@ impl UniformPacker {
         offset
     }
 
+    /// Whether nothing was pushed.
     pub fn is_empty(&self) -> bool {
         self.bytes.is_empty()
     }

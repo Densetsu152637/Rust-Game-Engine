@@ -3,10 +3,11 @@
 
 use crate::core::{Arena, Core, create_depth};
 use crate::error::{backend_error, check_gpu};
-use crate::shader::{BindKey, PipelineKey};
+use crate::shader::{BindKey, GroupEntry, PipelineKey};
 use crate::surface::Acquired;
 use crate::translate::{COLOR_FORMAT, effective_rect};
 use crate::uniforms::{UniformPacker, arena_capacity};
+use engine_render::shader::BindingKind;
 use engine_render::{
     DrawCommand, FrameDesc, FrameOutcome, FrameStats, PixelRect, RenderError, RenderFeature,
     RenderTarget, Result, UniformSlot,
@@ -38,6 +39,63 @@ impl Prepared {
             && self.vertex == other.vertex
             && self.index == other.index
     }
+}
+
+/// Draw the prepared entries, rebinding only what changed. Returns the number
+/// of batches.
+fn encode_draws(pass: &mut wgpu::RenderPass<'_>, prepared: &[Option<Prepared>]) -> usize {
+    let mut batches = 0;
+    let mut previous: Option<&Prepared> = None;
+    for draw in prepared.iter().flatten() {
+        let changed = previous.is_none_or(|previous| !previous.same_batch(draw));
+        if changed {
+            let pipeline_changed =
+                previous.is_none_or(|previous| previous.pipeline != draw.pipeline);
+            if pipeline_changed {
+                pass.set_pipeline(&draw.pipeline);
+            }
+            for (index, group, offsets) in &draw.sets {
+                pass.set_bind_group(*index, group, offsets);
+            }
+            pass.set_scissor_rect(
+                draw.scissor.x,
+                draw.scissor.y,
+                draw.scissor.width,
+                draw.scissor.height,
+            );
+            pass.set_vertex_buffer(0, draw.vertex.slice(..));
+            if let Some(index) = &draw.index {
+                pass.set_index_buffer(index.slice(..), wgpu::IndexFormat::Uint32);
+            }
+            batches += 1;
+        }
+        if draw.index.is_some() {
+            pass.draw_indexed(0..draw.count, 0, 0..1);
+        } else {
+            pass.draw(0..draw.count, 0..1);
+        }
+        previous = Some(draw);
+    }
+    batches
+}
+
+/// Dynamic offsets of `group` in binding order.
+fn dynamic_offsets(group: &GroupEntry, offsets: &[(UniformSlot, u32)]) -> Result<Vec<u32>> {
+    let mut dynamic = Vec::new();
+    for (binding, _) in group.uniforms() {
+        let offset = offsets
+            .iter()
+            .find(|(slot, _)| *slot == binding.slot)
+            .map(|(_, offset)| *offset)
+            .ok_or_else(|| {
+                RenderError::InvalidDraw(format!(
+                    "missing uniform at (group {}, binding {})",
+                    binding.slot.group, binding.slot.binding
+                ))
+            })?;
+        dynamic.push(offset);
+    }
+    Ok(dynamic)
 }
 
 fn stale_resource(what: &str, id: u64) -> RenderError {
@@ -202,37 +260,7 @@ impl Core {
                     0.0,
                     1.0,
                 );
-                let mut previous: Option<&Prepared> = None;
-                for draw in prepared.iter().flatten() {
-                    let changed = previous.is_none_or(|previous| !previous.same_batch(draw));
-                    if changed {
-                        let pipeline_changed =
-                            previous.is_none_or(|previous| previous.pipeline != draw.pipeline);
-                        if pipeline_changed {
-                            pass.set_pipeline(&draw.pipeline);
-                        }
-                        for (index, group, offsets) in &draw.sets {
-                            pass.set_bind_group(*index, group, offsets);
-                        }
-                        pass.set_scissor_rect(
-                            draw.scissor.x,
-                            draw.scissor.y,
-                            draw.scissor.width,
-                            draw.scissor.height,
-                        );
-                        pass.set_vertex_buffer(0, draw.vertex.slice(..));
-                        if let Some(index) = &draw.index {
-                            pass.set_index_buffer(index.slice(..), wgpu::IndexFormat::Uint32);
-                        }
-                        batches += 1;
-                    }
-                    if draw.index.is_some() {
-                        pass.draw_indexed(0..draw.count, 0, 0..1);
-                    } else {
-                        pass.draw(0..draw.count, 0..1);
-                    }
-                    previous = Some(draw);
-                }
+                batches = encode_draws(&mut pass, &prepared);
             }
         }
         check_gpu(&self.gpu)?;
@@ -334,7 +362,9 @@ impl Core {
             // Bind groups referenced the previous buffer.
             self.bind_groups.clear();
         }
-        let arena = self.arena.as_ref().expect("arena allocated above");
+        let Some(arena) = &self.arena else {
+            return Err(RenderError::Backend("uniform arena is missing".into()));
+        };
         self.gpu.queue.write_buffer(&arena.buffer, 0, &bytes);
         Ok(())
     }
@@ -357,10 +387,9 @@ impl Core {
             mesh.draw_count,
             mesh.layout.clone(),
         );
-        let shader = self
-            .shaders
-            .get(&shader_id)
-            .ok_or_else(|| stale_resource("shader", shader_id))?;
+        if !self.shaders.contains_key(&shader_id) {
+            return Err(stale_resource("shader", shader_id));
+        }
         let texture_id = draw.texture.map(|texture| texture.id());
         if let Some(id) = texture_id
             && !self.textures.contains_key(&id)
@@ -368,23 +397,16 @@ impl Core {
             return Err(stale_resource("texture", id));
         }
 
-        let key = PipelineKey {
+        let pipeline = self.pipeline(PipelineKey {
             shader: shader_id,
             layout,
             state: draw.state.pipeline_state(),
             format: destination.format,
-        };
-        let pipeline = match self.pipelines.get(&key) {
-            Some(pipeline) => pipeline.clone(),
-            None => {
-                let pipeline = self.gpu.validated(|| {
-                    shader.create_pipeline(&self.gpu.device, &key.layout, &key.state, key.format)
-                })?;
-                check_gpu(&self.gpu)?;
-                self.pipelines.insert(key, pipeline.clone());
-                pipeline
-            }
-        };
+        })?;
+        let shader = self
+            .shaders
+            .get(&shader_id)
+            .ok_or_else(|| stale_resource("shader", shader_id))?;
 
         let mut sets = Vec::with_capacity(shader.groups.len());
         for group in &shader.groups {
@@ -401,82 +423,12 @@ impl Core {
             let bind_group = match self.bind_groups.get(&bind_key) {
                 Some(bind_group) => bind_group.clone(),
                 None => {
-                    let texture = texture_id
-                        .and_then(|id| self.textures.get(&id))
-                        .unwrap_or(&self.white);
-                    let arena = self.arena.as_ref();
-                    let mut entries = Vec::with_capacity(group.bindings.len());
-                    for binding in &group.bindings {
-                        let resource = match binding.kind {
-                            engine_render::shader::BindingKind::UniformBuffer { size } => {
-                                let arena = arena.ok_or_else(|| {
-                                    RenderError::InvalidDraw(
-                                        "the shader declares a uniform but the draw supplied none"
-                                            .into(),
-                                    )
-                                })?;
-                                wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                                    buffer: &arena.buffer,
-                                    offset: 0,
-                                    size: wgpu::BufferSize::new(u64::from(size)),
-                                })
-                            }
-                            engine_render::shader::BindingKind::SampledTexture2d => {
-                                if matches!(binding.slot.binding, 2 | 3) {
-                                    let data = draw.data_textures
-                                        [(binding.slot.binding - 2) as usize]
-                                        .map(|h| {
-                                            self.textures
-                                                .get(&h.id())
-                                                .ok_or_else(|| stale_resource("texture", h.id()))
-                                        })
-                                        .transpose()?
-                                        .unwrap_or(&self.white);
-                                    wgpu::BindingResource::TextureView(&data.linear_view)
-                                } else {
-                                    wgpu::BindingResource::TextureView(&texture.view)
-                                }
-                            }
-                            engine_render::shader::BindingKind::Sampler => {
-                                wgpu::BindingResource::Sampler(&self.sampler)
-                            }
-                            engine_render::shader::BindingKind::ShadowTexture2d => {
-                                wgpu::BindingResource::TextureView(&self.shadow.view)
-                            }
-                        };
-                        entries.push(wgpu::BindGroupEntry {
-                            binding: binding.slot.binding,
-                            resource,
-                        });
-                    }
-                    let created = self.gpu.validated(|| {
-                        Ok(self
-                            .gpu
-                            .device
-                            .create_bind_group(&wgpu::BindGroupDescriptor {
-                                label: Some("engine bindings"),
-                                layout: &group.layout,
-                                entries: &entries,
-                            }))
-                    })?;
+                    let created = self.create_bind_group(group, draw)?;
                     self.bind_groups.insert(bind_key, created.clone());
                     created
                 }
             };
-            let mut dynamic = Vec::new();
-            for (binding, _) in group.uniforms() {
-                let offset = offsets
-                    .iter()
-                    .find(|(slot, _)| *slot == binding.slot)
-                    .map(|(_, offset)| *offset)
-                    .ok_or_else(|| {
-                        RenderError::InvalidDraw(format!(
-                            "missing uniform at (group {}, binding {})",
-                            binding.slot.group, binding.slot.binding
-                        ))
-                    })?;
-                dynamic.push(offset);
-            }
+            let dynamic = dynamic_offsets(group, offsets)?;
             sets.push((group.group, bind_group, dynamic));
         }
         Ok(Prepared {
@@ -486,6 +438,82 @@ impl Core {
             index,
             count,
             scissor,
+        })
+    }
+
+    /// The cached pipeline for `key`, building it on first use.
+    fn pipeline(&mut self, key: PipelineKey) -> Result<wgpu::RenderPipeline> {
+        if let Some(pipeline) = self.pipelines.get(&key) {
+            return Ok(pipeline.clone());
+        }
+        let shader = self
+            .shaders
+            .get(&key.shader)
+            .ok_or_else(|| stale_resource("shader", key.shader))?;
+        let pipeline = self.gpu.validated(|| {
+            shader.create_pipeline(&self.gpu.device, &key.layout, &key.state, key.format)
+        })?;
+        check_gpu(&self.gpu)?;
+        self.pipelines.insert(key, pipeline.clone());
+        Ok(pipeline)
+    }
+
+    /// A new bind group of `group` for the resources `draw` names.
+    fn create_bind_group(&self, group: &GroupEntry, draw: &DrawCommand) -> Result<wgpu::BindGroup> {
+        let texture = draw
+            .texture
+            .and_then(|texture| self.textures.get(&texture.id()))
+            .unwrap_or(&self.white);
+        let arena = self.arena.as_ref();
+        let mut entries = Vec::with_capacity(group.bindings.len());
+        for binding in &group.bindings {
+            let resource = match binding.kind {
+                BindingKind::UniformBuffer { size } => {
+                    let arena = arena.ok_or_else(|| {
+                        RenderError::InvalidDraw(
+                            "the shader declares a uniform but the draw supplied none".into(),
+                        )
+                    })?;
+                    wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: &arena.buffer,
+                        offset: 0,
+                        size: wgpu::BufferSize::new(u64::from(size)),
+                    })
+                }
+                BindingKind::SampledTexture2d => {
+                    if matches!(binding.slot.binding, 2 | 3) {
+                        let data = draw.data_textures[(binding.slot.binding - 2) as usize]
+                            .map(|h| {
+                                self.textures
+                                    .get(&h.id())
+                                    .ok_or_else(|| stale_resource("texture", h.id()))
+                            })
+                            .transpose()?
+                            .unwrap_or(&self.white);
+                        wgpu::BindingResource::TextureView(&data.linear_view)
+                    } else {
+                        wgpu::BindingResource::TextureView(&texture.view)
+                    }
+                }
+                BindingKind::Sampler => wgpu::BindingResource::Sampler(&self.sampler),
+                BindingKind::ShadowTexture2d => {
+                    wgpu::BindingResource::TextureView(&self.shadow.view)
+                }
+            };
+            entries.push(wgpu::BindGroupEntry {
+                binding: binding.slot.binding,
+                resource,
+            });
+        }
+        self.gpu.validated(|| {
+            Ok(self
+                .gpu
+                .device
+                .create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("engine bindings"),
+                    layout: &group.layout,
+                    entries: &entries,
+                }))
         })
     }
 }

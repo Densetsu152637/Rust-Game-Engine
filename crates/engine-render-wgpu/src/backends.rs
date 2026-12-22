@@ -10,13 +10,17 @@ pub const BACKEND_ENV_VAR: &str = "ENGINE_RENDER_BACKEND";
 
 /// Which graphics APIs wgpu may use for adapter selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
 pub enum WgpuBackends {
     /// Vulkan, DX12 or Metal, whichever the platform offers (wgpu's default
     /// preference; `WGPU_BACKEND` may override it).
     #[default]
     Primary,
+    /// Vulkan only.
     Vulkan,
+    /// Direct3D 12 only.
     Dx12,
+    /// Metal only.
     Metal,
     /// OpenGL (ES), compiled in through wgpu's `gles` feature. May find no
     /// adapter on machines without a GL driver (an `Unavailable` error).
@@ -26,6 +30,7 @@ pub enum WgpuBackends {
 }
 
 impl WgpuBackends {
+    /// Every selection, in declaration order.
     pub const ALL: [WgpuBackends; 6] = [
         Self::Primary,
         Self::Vulkan,
@@ -35,6 +40,7 @@ impl WgpuBackends {
         Self::All,
     ];
 
+    /// Name accepted by `FromStr` and printed by `Display`.
     pub const fn name(self) -> &'static str {
         match self {
             Self::Primary => "primary",
@@ -48,6 +54,9 @@ impl WgpuBackends {
 
     /// Read [`BACKEND_ENV_VAR`]. `Ok(None)` when unset or blank; an unrecognized
     /// value is an error listing the accepted spellings.
+    ///
+    /// # Errors
+    /// [`RenderError::Unavailable`] for a value that is not unicode or names no API.
     pub fn from_env() -> Result<Option<Self>, RenderError> {
         match std::env::var(BACKEND_ENV_VAR) {
             Ok(value) => Self::from_env_value(Some(&value)),
@@ -59,6 +68,9 @@ impl WgpuBackends {
     }
 
     /// Pure form of [`Self::from_env`] taking the variable's content.
+    ///
+    /// # Errors
+    /// [`RenderError::Unavailable`] for a value that names no graphics API.
     pub fn from_env_value(value: Option<&str>) -> Result<Option<Self>, RenderError> {
         match value.map(str::trim) {
             None | Some("") => Ok(None),
@@ -71,6 +83,7 @@ impl WgpuBackends {
         }
     }
 
+    /// The wgpu backend set for this selection.
     pub fn to_wgpu(self) -> wgpu::Backends {
         match self {
             Self::Primary => wgpu::Backends::PRIMARY,

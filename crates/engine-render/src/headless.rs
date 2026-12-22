@@ -26,77 +26,128 @@ use std::sync::{Arc, Mutex, MutexGuard};
 /// A draw as the backend received it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecordedDraw {
+    /// Shader drawn with.
     pub shader: ShaderHandle,
+    /// Mesh drawn.
     pub mesh: MeshHandle,
+    /// Sampled texture, if any.
     pub texture: Option<TextureHandle>,
+    /// Linear data textures.
     pub data_textures: [Option<TextureHandle>; 2],
+    /// Shadow caster settings, if any.
     pub shadow: Option<crate::ShadowCaster>,
+    /// Uniform bytes by slot.
     pub uniforms: Vec<(UniformSlot, Vec<u8>)>,
+    /// Draw state.
     pub state: DrawState,
+    /// Final position in the frame.
     pub order: u64,
 }
 
+/// A submitted frame as the backend received it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecordedFrame {
+    /// Frame description.
     pub desc: FrameDesc,
+    /// Draws in submission order.
     pub draws: Vec<RecordedDraw>,
 }
 
+/// One backend call, in the order it happened.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum BackendEvent {
+    /// `initialize` acquired the device.
     Initialize,
+    /// A shader was created.
     CreateShader {
+        /// Its handle.
         handle: ShaderHandle,
+        /// Its resource name.
         name: String,
     },
+    /// A mesh was created.
     CreateMesh {
+        /// Its handle.
         handle: MeshHandle,
+        /// Number of vertices.
         vertex_count: u32,
+        /// Number of indices.
         index_count: usize,
     },
+    /// A texture was created.
     CreateTexture {
+        /// Its handle.
         handle: TextureHandle,
+        /// Width in texels.
         width: u32,
+        /// Height in texels.
         height: u32,
     },
+    /// An offscreen target was created.
     CreateTarget {
+        /// Its handle.
         handle: TargetHandle,
+        /// Width in pixels.
         width: u32,
+        /// Height in pixels.
         height: u32,
     },
+    /// Mesh contents were replaced.
     UpdateMesh {
+        /// The mesh.
         handle: MeshHandle,
     },
+    /// Texture contents were replaced.
     UpdateTexture {
+        /// The texture.
         handle: TextureHandle,
     },
+    /// A resource was destroyed.
     Destroy(ResourceId),
+    /// The surface was resized.
     Resize {
+        /// New width in pixels.
         width: u32,
+        /// New height in pixels.
         height: u32,
     },
+    /// A frame was submitted.
     Frame(RecordedFrame),
+    /// A target was read back.
     Readback(TargetHandle),
+    /// `wait_idle` was called.
     WaitIdle,
+    /// The backend was shut down.
     Shutdown,
 }
 
 /// Operation a test can make fail once via [`RecordingLog::fail_next`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[non_exhaustive]
 pub enum FailPoint {
+    /// `initialize`.
     Initialize,
+    /// `create_shader`.
     CreateShader,
+    /// `create_mesh`.
     CreateMesh,
+    /// `create_texture`.
     CreateTexture,
+    /// `submit_frame`.
     SubmitFrame,
+    /// `read_target`.
     Readback,
+    /// `destroy_resource`.
     Destroy,
 }
 
 /// Static behavior of a [`RecordingBackend`].
 #[derive(Clone, Debug)]
 pub struct RecordingConfig {
+    /// Reported `max_frames_in_flight`.
     pub max_frames_in_flight: u32,
+    /// Reported `max_texture_dimension`.
     pub max_texture_dimension: u32,
     /// Limits reported in the capabilities (wgpu downlevel defaults by default).
     pub limits: DeviceLimits,
@@ -129,6 +180,7 @@ struct Inner {
 
 /// Shared view of everything a [`RecordingBackend`] did. Clone it before moving
 /// the backend into a device.
+#[must_use]
 #[derive(Clone, Default)]
 pub struct RecordingLog {
     inner: Arc<Mutex<Inner>>,
@@ -141,10 +193,12 @@ impl RecordingLog {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    /// Every event so far.
     pub fn events(&self) -> Vec<BackendEvent> {
         self.lock().events.clone()
     }
 
+    /// The submitted frames among the events.
     pub fn frames(&self) -> Vec<RecordedFrame> {
         self.lock()
             .events
@@ -171,6 +225,7 @@ impl RecordingLog {
         self.lock().events.iter().position(wanted)
     }
 
+    /// Forget recorded events; resources stay live.
     pub fn clear_events(&self) {
         self.lock().events.clear();
     }
@@ -180,6 +235,7 @@ impl RecordingLog {
         self.lock().failures.entry(point).or_default().push(error);
     }
 
+    /// Whether `shutdown` was called.
     pub fn is_shut_down(&self) -> bool {
         self.lock().shut_down
     }
@@ -198,10 +254,14 @@ impl Default for RecordingBackend {
 }
 
 impl RecordingBackend {
+    /// Backend with the default [`RecordingConfig`].
+    #[must_use]
     pub fn new() -> Self {
         Self::with_config(RecordingConfig::default())
     }
 
+    /// Backend behaving as `config` says.
+    #[must_use]
     pub fn with_config(config: RecordingConfig) -> Self {
         let log = RecordingLog::default();
         log.lock().surface_size = config.surface;

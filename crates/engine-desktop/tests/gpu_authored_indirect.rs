@@ -246,7 +246,7 @@ fn authored_hdr_priority_blend_disable_resize_and_forget() -> Result<()> {
         [0.0, 0.0, 3.84],
         0.04,
     );
-    renderer.gpu.check_errors()
+    Ok(renderer.gpu.check_errors()?)
 }
 
 #[test]
@@ -290,5 +290,5 @@ fn authored_sh_rotation_and_rebase_keep_absolute_probe_placement() -> Result<()>
         [0.0, 0.0, 3.84],
         0.04,
     );
-    renderer.gpu.check_errors()
+    Ok(renderer.gpu.check_errors()?)
 }

@@ -8,7 +8,6 @@ publish.workspace = true
 description = "wgpu implementation of the engine-render backend trait, plus the shared native GPU context."
 
 [dependencies]
-anyhow = "1"
 bevy_ecs = { workspace = true }
 bytemuck = { workspace = true }
 engine-render = { workspace = true }

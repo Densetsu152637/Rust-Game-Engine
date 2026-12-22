@@ -9,11 +9,14 @@ use std::collections::BTreeSet;
 /// (`@group(g) @binding(b) var<uniform>`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct UniformSlot {
+    /// `@group` index.
     pub group: u32,
+    /// `@binding` number.
     pub binding: u32,
 }
 
 impl UniformSlot {
+    /// Slot at `@group(group) @binding(binding)`.
     pub const fn new(group: u32, binding: u32) -> Self {
         Self { group, binding }
     }
@@ -29,9 +32,12 @@ pub const SAMPLER_SLOT: UniformSlot = UniformSlot::new(1, 1);
 /// Directional shadow depth map generated before the color pass.
 pub const SHADOW_SLOT: UniformSlot = UniformSlot::new(3, 0);
 
+/// Makes a draw cast into the frame's directional shadow map.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ShadowCaster {
+    /// Column-major light model-view-projection matrix.
     pub light_mvp: [[f32; 4]; 4],
+    /// Shadow map side in texels; one value per frame.
     pub resolution: u32,
 }
 
@@ -40,11 +46,15 @@ pub struct ShadowCaster {
 pub struct DrawUniform {
     /// Diagnostic name only; binding is by `slot`.
     pub name: String,
+    /// Slot the bytes bind to.
     pub slot: UniformSlot,
+    /// Uniform contents, exactly the size the shader declares.
     pub bytes: Vec<u8>,
 }
 
 impl DrawUniform {
+    /// Uniform from raw bytes.
+    #[must_use]
     pub fn from_bytes(
         name: impl Into<String>,
         slot: UniformSlot,
@@ -58,6 +68,7 @@ impl DrawUniform {
     }
 
     /// Copy a plain-old-data value (laid out as the WGSL struct expects).
+    #[must_use]
     pub fn from_pod<T: bytemuck::NoUninit>(
         name: impl Into<String>,
         slot: UniformSlot,
@@ -70,11 +81,14 @@ impl DrawUniform {
 /// Stable ordering key: sorts by `producer`, then `draw`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DrawOrderKey {
+    /// Producer of the draw; the major sort key.
     pub producer: u64,
+    /// Draw index within the producer; the minor sort key.
     pub draw: u64,
 }
 
 impl DrawOrderKey {
+    /// Key for draw `draw` of `producer`.
     pub const fn new(producer: u64, draw: u64) -> Self {
         Self { producer, draw }
     }
@@ -83,12 +97,17 @@ impl DrawOrderKey {
 /// One mesh drawn with one shader, optional texture, uniforms and state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DrawCommand {
+    /// Shader program to draw with.
     pub shader: ShaderHandle,
+    /// Geometry to draw.
     pub mesh: MeshHandle,
+    /// Texture bound at [`TEXTURE_SLOT`].
     pub texture: Option<TextureHandle>,
     /// Linear-data textures at group 1 bindings 2 (metallic/roughness) and 3 (normal).
     pub data_textures: [Option<TextureHandle>; 2],
+    /// Uniform buffer contents, one per declared slot.
     pub uniforms: Vec<DrawUniform>,
+    /// Blend, depth, cull and scissor state.
     pub state: DrawState,
     /// Assigned by [`RenderCommandBuffer`]: the serial index, or the position
     /// after key sorting. Any value set by the caller is overwritten.
@@ -100,6 +119,8 @@ pub struct DrawCommand {
 }
 
 impl DrawCommand {
+    /// A draw with default state, no texture and no uniforms.
+    #[must_use]
     pub fn new(shader: ShaderHandle, mesh: MeshHandle) -> Self {
         Self {
             shader,
@@ -114,16 +135,22 @@ impl DrawCommand {
         }
     }
 
+    /// Bind `texture` at [`TEXTURE_SLOT`].
+    #[must_use]
     pub fn with_texture(mut self, texture: TextureHandle) -> Self {
         self.texture = Some(texture);
         self
     }
 
+    /// Replace the draw state.
+    #[must_use]
     pub fn with_state(mut self, state: DrawState) -> Self {
         self.state = state;
         self
     }
 
+    /// Add a uniform binding.
+    #[must_use]
     pub fn with_uniform(mut self, uniform: DrawUniform) -> Self {
         self.uniforms.push(uniform);
         self
@@ -160,11 +187,16 @@ pub struct RenderCommandBuffer {
 }
 
 impl RenderCommandBuffer {
+    /// An empty buffer whose ordering mode is not yet chosen.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Serial path: returns the assigned order index.
+    ///
+    /// # Errors
+    /// [`RenderError::MixedDrawOrdering`] after [`Self::record_keyed`].
     pub fn record(&mut self, mut draw: DrawCommand) -> Result<u64> {
         self.enter(Ordering::Serial)?;
         let order = self.draws.len() as u64;
@@ -175,6 +207,10 @@ impl RenderCommandBuffer {
     }
 
     /// Keyed path: keys sort lexicographically by producer, then draw.
+    ///
+    /// # Errors
+    /// [`RenderError::MixedDrawOrdering`] after [`Self::record`], or
+    /// [`RenderError::DuplicateDrawKey`] for a key already used.
     pub fn record_keyed(&mut self, mut draw: DrawCommand, key: DrawOrderKey) -> Result<()> {
         self.enter(Ordering::Keyed)?;
         if !self.keys.insert(key) {
@@ -192,6 +228,9 @@ impl RenderCommandBuffer {
     /// Both buffers must use the same mode. In keyed mode a key present in both
     /// is rejected and `self` is left unchanged; in serial mode the other
     /// buffer's draws follow this buffer's.
+    ///
+    /// # Errors
+    /// [`RenderError::MixedDrawOrdering`] or [`RenderError::DuplicateDrawKey`].
     pub fn merge(&mut self, other: RenderCommandBuffer) -> Result<()> {
         let Some(mode) = other.mode else {
             return Ok(());
@@ -214,10 +253,12 @@ impl RenderCommandBuffer {
         Ok(())
     }
 
+    /// Number of recorded draws.
     pub fn len(&self) -> usize {
         self.draws.len()
     }
 
+    /// Whether no draw was recorded.
     pub fn is_empty(&self) -> bool {
         self.draws.is_empty()
     }
