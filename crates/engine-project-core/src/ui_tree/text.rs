@@ -34,6 +34,7 @@ pub struct UiTextRequest<'a> {
     pub max_width: Option<f32>,
 }
 
+/// Measured size of a text.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct UiTextMetrics {
     /// Widest line.
@@ -112,6 +113,7 @@ pub trait UiTextGeometry: std::fmt::Debug + Send + Sync {
     fn move_vertical(&self, index: usize, down: bool) -> usize;
 }
 
+/// Laid-out text.
 #[derive(Clone, Debug, Default)]
 pub struct UiTextLayout {
     /// Measured size.

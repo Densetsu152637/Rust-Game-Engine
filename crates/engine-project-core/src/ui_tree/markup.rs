@@ -2,11 +2,16 @@
 use crate::{Error, Result};
 use engine_text::{MarkupOptions, RichText, TextError, UnknownTagPolicy};
 
+/// A project error from a text-engine error, keeping its code.
 #[doc(hidden)]
 pub fn text_error(error: TextError) -> Error {
     Error::new(error.code(), error.to_string())
 }
 
+/// Parses rich-text markup.
+///
+/// # Errors
+/// Returns the text engine's error for malformed markup.
 #[doc(hidden)]
 pub fn parse(text: &str, markup: bool) -> Result<RichText> {
     if !markup {

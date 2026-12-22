@@ -272,6 +272,10 @@ impl Default for BuoyancyComponent {
     }
 }
 impl BuoyancyComponent {
+    /// Checks the buoyancy settings.
+    ///
+    /// # Errors
+    /// Returns `water.component.invalid` when a field is out of range.
     pub fn validate(&self) -> Result<()> {
         if self.points.len() > MAX_BUOYANCY_POINTS {
             return Err(invalid("at most 64 buoyancy points"));

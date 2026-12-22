@@ -33,12 +33,14 @@ pub struct EventRecord {
     /// JSON payload.
     pub payload: Value,
 }
+/// Events recorded in the trace.
 #[doc(hidden)]
 pub fn records(world: &World) -> Vec<EventRecord> {
     world
         .get_resource::<DeliveredRecords>()
         .map_or_else(Vec::new, |r| r.0.to_vec())
 }
+/// Events that were delivered.
 #[doc(hidden)]
 pub fn delivered_records(world: &World) -> &[EventRecord] {
     world
@@ -129,6 +131,7 @@ pub fn pending_audio_contacts(world: &World) -> Vec<(Entity, String)> {
 pub struct DeliveredEvents(pub Vec<EngineEvent>);
 /// A native event handler: the world, the entity and the event.
 pub type EventHandler = fn(&mut World, Entity, &EngineEvent) -> Result<()>;
+/// The registered event handlers.
 #[derive(Resource, Default)]
 #[doc(hidden)]
 pub struct EventHandlers(pub BTreeMap<String, EventHandler>);
@@ -222,6 +225,7 @@ pub fn register_event_handler(
     handlers.0.insert(name.into(), handler);
     Ok(())
 }
+/// Removes and returns the pending events.
 #[doc(hidden)]
 pub fn take_events(world: &mut World) -> Vec<EngineEvent> {
     let events: Vec<_> = world
@@ -238,12 +242,14 @@ pub fn take_events(world: &mut World) -> Vec<EngineEvent> {
     world.insert_resource(DeliveredEvents(events.clone()));
     events
 }
+/// Drops all queued and recorded events.
 #[doc(hidden)]
 pub fn clear(world: &mut World) {
     world.insert_resource(EventQueue::default());
     world.insert_resource(DeliveredEvents::default());
     world.insert_resource(DeliveredRecords::default());
 }
+/// Drops the pending events.
 #[doc(hidden)]
 pub fn discard_pending(world: &mut World) {
     world.insert_resource(EventQueue::default());

@@ -17,6 +17,7 @@ pub const MAX_LOCALE_CONFIG_BYTES: u64 = 256 * 1024;
 /// override is a replacement key, so it obeys the same limit.
 pub const MAX_ASSET_KEY_BYTES: usize = 128;
 
+/// A project error from a locale error, keeping its code.
 #[doc(hidden)]
 pub fn locale_error(error: LocaleError) -> Error {
     Error::new(error.code(), error.to_string())
@@ -44,6 +45,7 @@ fn normalize_path(path: &str) -> String {
 /// A validated `string_table` file.
 #[derive(Clone, Debug)]
 pub struct StringTable {
+    /// Translated strings by key.
     pub text: String,
     /// Messages and terms defined.
     pub entries: usize,
@@ -197,6 +199,7 @@ pub struct LocaleConfigInfo {
     pub asset: String,
     /// Project-relative path of the document.
     pub path: String,
+    /// The localization settings.
     pub settings: LocalizationSettings,
 }
 

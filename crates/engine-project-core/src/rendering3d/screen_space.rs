@@ -50,6 +50,10 @@ impl Default for ScreenSpaceReflections3D {
 }
 
 impl ScreenSpaceReflections3D {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `camera3d.screen_space_reflections.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         if !(1..=MAX_SSR_STEPS).contains(&self.max_steps)
             || !self.max_distance.is_finite()
@@ -95,6 +99,10 @@ impl Default for SpatialAa3D {
 }
 
 impl SpatialAa3D {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `camera3d.spatial_aa.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         if !self.edge_threshold.is_finite()
             || !(0.0..=1.0).contains(&self.edge_threshold)
@@ -136,6 +144,10 @@ impl Default for DepthOfField3D {
 }
 
 impl DepthOfField3D {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `camera3d.depth_of_field.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         if !self.focus_distance.is_finite()
             || self.focus_distance <= 0.0
@@ -178,6 +190,10 @@ impl Default for MotionBlur3D {
 }
 
 impl MotionBlur3D {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `camera3d.motion_blur.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         if !self.shutter_scale.is_finite()
             || !(0.0..=2.0).contains(&self.shutter_scale)

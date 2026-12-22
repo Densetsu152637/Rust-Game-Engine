@@ -80,6 +80,10 @@ impl Default for NetworkReplication {
     }
 }
 impl NetworkReplication {
+    /// Checks the replication settings.
+    ///
+    /// # Errors
+    /// Returns `network.component.invalid` when a field is out of range.
     pub fn validate(&self) -> Result<()> {
         if !finite_in(self.priority, 0.1, 16.0) {
             return Err(invalid(
@@ -97,6 +101,7 @@ impl NetworkReplication {
     }
 }
 
+/// Shape of a lag-compensation hit volume.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HitboxShape {
@@ -216,6 +221,10 @@ impl Default for NetworkHitboxes {
     }
 }
 impl NetworkHitboxes {
+    /// Checks the layers and volumes.
+    ///
+    /// # Errors
+    /// Returns `network.component.invalid` when a field is out of range.
     pub fn validate(&self) -> Result<()> {
         if self.layers == 0 || self.hitboxes.is_empty() || self.hitboxes.len() > 32 {
             return Err(invalid(
@@ -249,6 +258,10 @@ impl Default for NetworkVoice {
     }
 }
 impl NetworkVoice {
+    /// Checks the voice settings.
+    ///
+    /// # Errors
+    /// Returns `network.component.invalid` when a field is out of range.
     pub fn validate(&self) -> Result<()> {
         if self.proximity_distance != 0.0 && !finite_in(self.proximity_distance, 0.01, 1.0e6) {
             return Err(invalid(

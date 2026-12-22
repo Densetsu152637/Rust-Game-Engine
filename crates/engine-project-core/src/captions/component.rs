@@ -49,6 +49,10 @@ impl Default for CaptionPlayer {
 }
 
 impl CaptionPlayer {
+    /// Checks the player settings.
+    ///
+    /// # Errors
+    /// Returns an error when a field is invalid.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(invalid("captions.player.invalid", m));
         if self.version != 1 {

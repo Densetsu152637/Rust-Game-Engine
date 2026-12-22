@@ -188,6 +188,7 @@ pub struct TextReport {
     pub functions: Vec<(String, usize)>,
     /// Statically declared event subscriptions (`const events = [...]`), sorted.
     pub events: Vec<String>,
+    /// Size of the script source in bytes.
     pub source_bytes: usize,
 }
 

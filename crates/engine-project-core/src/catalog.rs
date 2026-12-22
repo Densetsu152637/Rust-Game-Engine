@@ -348,6 +348,7 @@ pub struct DynamicComponents(pub BTreeMap<String, CustomValue>);
 pub type PreparedApply = Box<dyn FnOnce(&mut World, Entity) + Send + Sync>;
 #[derive(Clone, Copy)]
 pub(crate) struct ComponentAdapter {
+    /// Component format version.
     pub version: u32,
     type_id: std::any::TypeId,
     insert: fn(&mut World, Entity, &Value) -> Result<()>,
@@ -421,6 +422,10 @@ where
     );
     Ok(())
 }
+/// Fills `world` entities with their custom components.
+///
+/// # Errors
+/// Returns `component.schema.invalid` or the adapter's error when a component cannot be applied.
 #[doc(hidden)]
 pub fn hydrate(world: &mut World, scene: &crate::Scene, catalog: &ComponentCatalog) -> Result<()> {
     for authored in &scene.entities {
@@ -467,6 +472,7 @@ pub enum PreparedComponentWrite {
 }
 
 impl PreparedComponentWrite {
+    /// Writes the prepared component to the entity.
     #[doc(hidden)]
     pub fn apply(self, world: &mut World) {
         match self {
@@ -489,6 +495,10 @@ impl PreparedComponentWrite {
     }
 }
 
+/// Validates a component write before applying it.
+///
+/// # Errors
+/// Returns the catalog's error when the component or its data is rejected.
 #[doc(hidden)]
 pub fn prepare_component_write(
     world: &World,
@@ -526,6 +536,10 @@ pub fn prepare_component_write(
     })
 }
 
+/// The custom components of the world's entities.
+///
+/// # Errors
+/// Returns the catalog's error when a component cannot be read back.
 #[doc(hidden)]
 pub fn snapshot(world: &World, entity: Entity) -> Result<BTreeMap<String, CustomValue>> {
     let mut values = world

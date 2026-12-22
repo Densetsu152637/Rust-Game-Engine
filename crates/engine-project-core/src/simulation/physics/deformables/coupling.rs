@@ -8,8 +8,11 @@ use serde_json::{Value, json};
 #[derive(Clone, Copy, Debug)]
 #[doc(hidden)]
 pub struct Coupling {
+    /// Apply reaction impulses to dynamic rigid bodies.
     pub two_way: bool,
+    /// Multiplier on the reaction impulses.
     pub scale: f32,
+    /// Layer mask of the colliding rigid bodies.
     pub mask: u32,
 }
 impl Coupling {

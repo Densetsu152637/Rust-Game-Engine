@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 /// Component name of [`SequencePlayer`].
 pub const SEQUENCE_PLAYER_COMPONENT: &str = "engine.SequencePlayer";
 
+/// `engine.SequencePlayer`: plays a timeline.
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SequencePlayer {
@@ -35,6 +36,10 @@ impl Default for SequencePlayer {
     }
 }
 impl SequencePlayer {
+    /// Checks the bindings, timeline and speed.
+    ///
+    /// # Errors
+    /// Returns `sequence.invalid` when one of them is rejected.
     pub fn validate(&self) -> Result<()> {
         let mut unique = BTreeSet::new();
         if self.bindings.len() > engine_sequencer::MAX_BINDINGS

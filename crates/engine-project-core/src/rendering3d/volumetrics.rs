@@ -219,6 +219,10 @@ impl Default for Clouds3D {
 }
 
 impl Clouds3D {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `camera3d.clouds.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         let within = |v: f32, max: f32| v.is_finite() && (0.0..=max).contains(&v);
         let thickness = f64::from(self.top_altitude) - f64::from(self.base_altitude);
@@ -260,6 +264,10 @@ impl Clouds3D {
 }
 
 impl Fog3D {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `camera3d.fog.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         let within = |v: f32, max: f32| v.is_finite() && (0.0..=max).contains(&v);
         if !within(self.density, 10.0)
@@ -293,6 +301,10 @@ impl Fog3D {
 }
 
 impl Atmosphere3D {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `camera3d.atmosphere.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         let coefficient = |v: f32| v.is_finite() && (0.0..=1.0e-2).contains(&v);
         let height = |v: f32| v.is_finite() && (1.0..=1.0e6).contains(&v);

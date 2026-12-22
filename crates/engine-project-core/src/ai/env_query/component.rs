@@ -5,6 +5,7 @@ use engine_ai::env_query::QueryTemplate;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+/// Component name of [`EnvironmentQueries`].
 pub const ENVIRONMENT_QUERIES: &str = "engine.EnvironmentQueries";
 /// Templates one component may carry.
 pub const MAX_TEMPLATES: usize = 32;
@@ -13,6 +14,7 @@ pub const MAX_TEMPLATES: usize = 32;
 #[derive(Component, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EnvironmentQueries {
+    /// The queries.
     pub queries: Vec<QueryTemplate>,
 }
 

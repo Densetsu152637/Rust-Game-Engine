@@ -42,9 +42,13 @@ pub enum TonemapMode {
     /// Linear clamp: the default appearance.
     #[default]
     None,
+    /// ACES filmic tone mapping.
     Aces,
+    /// AgX tone mapping.
     Agx,
+    /// AgX with the punchy look.
     AgxPunchy,
+    /// Neutral tone mapping.
     Neutral,
 }
 
@@ -55,7 +59,9 @@ pub enum ExposureMode {
     /// Only `Camera3D.lighting.exposure` applies.
     #[default]
     Off,
+    /// A fixed exposure.
     Manual,
+    /// Automatic exposure.
     Auto,
 }
 switch_blend!(TonemapMode, ExposureMode);

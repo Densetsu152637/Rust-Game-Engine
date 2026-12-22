@@ -5,15 +5,18 @@ use engine_ai::smart_object::{ObjectDef, SlotDef};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+/// Component name of [`SmartObject`].
 pub const SMART_OBJECT: &str = "engine.SmartObject";
 
 /// Slots users can claim on an entity.
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SmartObject {
+    /// Whether the object can be used.
     pub enabled: bool,
     /// Seconds a claim may wait for its occupation (0: never expires).
     pub claim_timeout: f32,
+    /// Interaction slots.
     pub slots: Vec<SlotDef>,
 }
 
@@ -28,6 +31,7 @@ impl Default for SmartObject {
 }
 
 impl SmartObject {
+    /// The `engine-ai` definition.
     #[doc(hidden)]
     pub fn def(&self) -> ObjectDef {
         ObjectDef {
@@ -35,6 +39,10 @@ impl SmartObject {
             claim_timeout: self.claim_timeout,
         }
     }
+    /// Checks the object definition.
+    ///
+    /// # Errors
+    /// Returns an error when the object is invalid.
     #[doc(hidden)]
     pub fn check(&self) -> Result<()> {
         self.def()

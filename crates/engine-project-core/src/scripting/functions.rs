@@ -22,15 +22,19 @@ fn one() -> u32 {
 pub struct ScriptFunctionDecl {
     /// Dotted lower-case name such as `game.damage`; `engine.*` is reserved.
     pub name: String,
+    /// Parameter types.
     #[serde(default)]
     pub params: Vec<FnParam>,
+    /// Return type.
     #[serde(default)]
     pub returns: Option<ValueType>,
+    /// Whether the function is pure.
     #[serde(default)]
     pub pure: bool,
     /// Fuel one call costs (at least 1).
     #[serde(default = "one")]
     pub cost: u32,
+    /// Effects the function has.
     #[serde(default)]
     pub effects: Effects,
 }

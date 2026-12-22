@@ -29,6 +29,10 @@ impl Default for VideoPlayerComponent {
     }
 }
 impl VideoPlayerComponent {
+    /// Checks the stream name and asset IDs.
+    ///
+    /// # Errors
+    /// Returns an error when one is invalid.
     pub fn validate(&self) -> Result<()> {
         if !valid_stream_name(&self.stream)
             || [&self.asset, &self.captions]

@@ -20,6 +20,7 @@ pub struct Popup {
 }
 
 impl Popup {
+    /// The popup of an open dropdown, placed against its box within the viewport.
     pub fn new(
         anchor: Rect,
         count: usize,
@@ -264,6 +265,7 @@ fn offset(mut rect: Rect, by: [f32; 2]) -> Rect {
     rect
 }
 
+/// Lays out a text field and scrolls it to keep the caret visible.
 #[doc(hidden)]
 pub fn input_view(
     node: &UiNode,

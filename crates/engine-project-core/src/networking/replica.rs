@@ -4,12 +4,16 @@ use crate::ComponentDescriptor;
 use bevy_ecs::prelude::Component;
 use serde::{Deserialize, Serialize};
 
+/// Component name of [`NetworkReplica`].
 pub const REPLICA_COMPONENT: &str = "engine.NetworkReplica";
 
+/// Who simulates a replicated entity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReplicaAuthority {
+    /// The server simulates it.
     Server,
+    /// It mirrors a remote authority.
     Remote,
 }
 
@@ -17,9 +21,11 @@ pub enum ReplicaAuthority {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NetworkReplica {
+    /// Who simulates the entity.
     pub authority: ReplicaAuthority,
 }
 
+/// Component descriptor of [`NetworkReplica`].
 pub fn descriptor() -> ComponentDescriptor {
     ComponentDescriptor {
         name: REPLICA_COMPONENT.into(),

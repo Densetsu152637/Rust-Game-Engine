@@ -80,6 +80,7 @@ impl Default for PostProcess {
 }
 
 impl PostProcess {
+    /// Checks that every setting is in range.
     pub fn validate(&self) -> Result<()> {
         let e = &self.exposure;
         let b = &self.bloom;

@@ -183,6 +183,7 @@ pub fn snapshot_entity(world: &World, entity: Entity) -> Result<SceneEntity> {
         },
     })
 }
+/// Prepares a scene for play.
 #[doc(hidden)]
 pub fn prepare_scene(
     world: &World,

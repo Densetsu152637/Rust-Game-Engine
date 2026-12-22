@@ -145,6 +145,7 @@ pub fn measure(value: &Value, depth: usize) -> Result<usize> {
     })
 }
 
+/// Which widget property a binding drives.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum UiBindProperty {
@@ -444,6 +445,10 @@ impl Default for UiData {
 }
 
 impl UiData {
+    /// Checks the version, size and depth of the data.
+    ///
+    /// # Errors
+    /// Returns `ui.bind.invalid` when a limit is exceeded.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 {
             return Err(bind_error("Unsupported UiData version"));

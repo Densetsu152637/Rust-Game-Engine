@@ -191,6 +191,10 @@ impl Default for AccessibilitySettings {
 }
 
 impl AccessibilitySettings {
+    /// Checks that every setting is in range.
+    ///
+    /// # Errors
+    /// Returns `accessibility.invalid` when a setting is out of range.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 {
             return Err(invalid("Unsupported AccessibilitySettings version"));

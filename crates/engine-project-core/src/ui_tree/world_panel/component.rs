@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 /// Largest panel surface edge in pixels.
 pub const MAX_PANEL_PIXELS: u32 = 4096;
 
+/// How a world panel turns toward the camera.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum UiBillboard {
@@ -74,6 +75,10 @@ fn panel_error(message: impl Into<String>) -> Error {
 }
 
 impl UiWorldPanel {
+    /// Checks the panel settings.
+    ///
+    /// # Errors
+    /// Returns an error when a field is out of range.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 {
             return Err(panel_error("Unsupported UiWorldPanel version"));

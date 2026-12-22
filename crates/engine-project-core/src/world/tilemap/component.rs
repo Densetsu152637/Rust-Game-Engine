@@ -72,6 +72,10 @@ impl Default for TilemapComponent {
     }
 }
 impl TilemapComponent {
+    /// Checks the component settings.
+    ///
+    /// # Errors
+    /// Returns `tilemap.component.invalid` when a field is out of range.
     #[doc(hidden)]
     pub fn validate(&self) -> crate::Result<()> {
         let bad = |m: &str| crate::Error::new("tilemap.component.invalid", m.to_string());

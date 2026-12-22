@@ -55,6 +55,7 @@ pub trait NativeScript: Send + Sync + 'static {
 }
 /// Creates the script of an entity.
 pub type ScriptFactory = fn(&mut World, Entity) -> Result<Box<dyn NativeScript>>;
+/// The registered native scripts.
 #[derive(Resource, Default)]
 pub struct ScriptRegistry {
     /// Factories by name.

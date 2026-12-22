@@ -83,6 +83,7 @@ macro_rules! controller {
             }
         }
         impl $component {
+            /// The engine-physics description of this controller.
             #[doc(hidden)]
             pub fn desc(&self) -> Result<$dim::CharacterDesc> {
                 if !self.desired_velocity.iter().all(|v| v.is_finite())

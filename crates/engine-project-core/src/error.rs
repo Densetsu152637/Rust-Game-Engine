@@ -2,6 +2,7 @@
 use serde::{Deserialize, Serialize};
 use std::{fmt, path::PathBuf};
 
+/// One problem, with its location.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Diagnostic {
     /// Stable diagnostic code.
@@ -16,6 +17,7 @@ pub struct Diagnostic {
     pub message: String,
 }
 
+/// The error of the project crates.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Error {
     /// The diagnostics of the failure.

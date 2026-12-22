@@ -79,6 +79,10 @@ impl UiTree {
             .sum()
     }
 
+    /// Builds the parent and child indices.
+    ///
+    /// # Errors
+    /// Returns `ui.tree.invalid` for duplicate or unknown IDs, cycles or a too deep tree.
     #[doc(hidden)]
     pub fn hierarchy(&self) -> Result<Hierarchy> {
         if self.nodes.len() > MAX_UI_NODES {
@@ -159,6 +163,10 @@ impl UiTree {
         Ok(hierarchy)
     }
 
+    /// Checks every node and the hierarchy.
+    ///
+    /// # Errors
+    /// Returns `ui.tree.invalid` or the failing node's error.
     pub fn validate(&self) -> Result<()> {
         self.hierarchy().map(|_| ())
     }

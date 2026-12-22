@@ -55,6 +55,7 @@ pub(in crate::ui_tree) fn mask(value: &str) -> String {
     std::iter::repeat_n(PASSWORD_MASK, value.chars().count()).collect()
 }
 
+/// The measure request of a node's text.
 #[doc(hidden)]
 pub fn text_request<'a>(
     node: &'a UiNode,

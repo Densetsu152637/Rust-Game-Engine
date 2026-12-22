@@ -42,6 +42,7 @@ pub enum ParticleBlend3D {
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct ParticleEmitter {
+    /// Format version.
     #[serde(default = "one")]
     pub version: u32,
     /// Disabled emitters are not extracted; their pool is freed.
@@ -70,6 +71,7 @@ pub struct ParticleEmitter {
     pub start_color: [f32; 4],
     /// Linear RGBA at death.
     pub end_color: [f32; 4],
+    /// How particles blend.
     pub blend: ParticleBlend3D,
     /// Seed of the deterministic random streams.
     pub seed: u32,
@@ -149,6 +151,7 @@ pub struct ParticleEmitterInstance {
     /// The entity's authored ID (or `entity:<bits>`): the emitter's identity
     /// across ticks.
     pub id: String,
+    /// The emitter settings.
     pub emitter: ParticleEmitter,
     /// Column-major world transform (position in column 3).
     pub world: [[f32; 4]; 4],

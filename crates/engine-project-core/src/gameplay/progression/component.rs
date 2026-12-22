@@ -154,6 +154,11 @@ pub fn invalid(entity: &str, message: impl std::fmt::Display) -> Error {
     )
 }
 
+/// Builds the runtime inventory of an entity.
+///
+/// # Errors
+/// Returns `progression.component.invalid` when the items or equipment do not fit, or the item data
+/// fails to load.
 #[doc(hidden)]
 pub fn build_inventory(
     project: &Project,
@@ -188,6 +193,10 @@ pub fn build_inventory(
     })
 }
 
+/// Loads and compiles the dialogue asset `id`.
+///
+/// # Errors
+/// Returns the asset lookup and load errors, and the graph compile errors.
 #[doc(hidden)]
 pub fn compile_dialogue(project: &Project, id: &str) -> Result<Dialogue> {
     let document = crate::graphs::load_graph(project, id)?;

@@ -30,6 +30,7 @@ pub enum JointKind {
     /// Per-axis free/locked/limited degrees of freedom in arbitrary joint frames.
     Generic,
 }
+/// Whether a joint axis is free, locked or limited.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AxisKind {

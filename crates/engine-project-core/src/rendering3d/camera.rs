@@ -161,6 +161,10 @@ impl Camera3D {
         features
     }
 
+    /// Checks the projection, lighting and effect settings.
+    ///
+    /// # Errors
+    /// Returns `camera3d.invalid` or the error of the failing setting group.
     pub fn validate(&self) -> Result<()> {
         if let Some(settings) = self.depth_of_field {
             settings.validate()?;
@@ -255,6 +259,10 @@ impl Default for SceneLighting {
     }
 }
 impl SceneLighting {
+    /// Checks exposure and ambient.
+    ///
+    /// # Errors
+    /// Returns `lighting.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         if !self.ambient.is_finite()
             || !(0.0..=1.0).contains(&self.ambient)

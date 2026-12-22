@@ -99,6 +99,10 @@ impl PostProcessVolume {
         self.grain.apply(&mut settings.grain, t);
     }
 
+    /// Checks the shape, blending and overrides.
+    ///
+    /// # Errors
+    /// Returns `post.volume.invalid` when a field is out of range.
     pub fn validate(&self) -> Result<()> {
         let shape_ok = match self.shape {
             VolumeShape::Global => true,

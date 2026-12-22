@@ -18,6 +18,7 @@ pub const MAX_EMITTERS: usize = 16;
 /// Most kill volumes of one volume.
 pub const MAX_KILL_VOLUMES: usize = 16;
 
+/// Shape of a [`FluidRegion`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RegionShape {

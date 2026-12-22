@@ -23,10 +23,13 @@ pub const UI_POPUP_LAYER: i32 = i32::MAX;
 /// Interaction state one root needs for drawing (see `GameUi::render_state`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UiRenderState {
+    /// Node with keyboard focus.
     pub focus: Option<String>,
+    /// Node being pressed.
     pub pressed: Option<String>,
     /// Open dropdown: node, highlighted option, first visible option.
     pub popup: Option<(String, u32, u32)>,
+    /// Active input-method composition.
     pub preedit: Option<(String, UiPreedit)>,
     /// Tooltip owner, text and anchor point.
     pub tooltip: Option<(String, String, [f32; 2])>,

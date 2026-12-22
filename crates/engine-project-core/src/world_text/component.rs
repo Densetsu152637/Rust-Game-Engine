@@ -112,6 +112,10 @@ fn invalid(message: impl Into<String>) -> Error {
 }
 
 impl WorldText {
+    /// Checks the text and layout settings.
+    ///
+    /// # Errors
+    /// Returns `world_text.invalid` when a field is invalid.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 {
             return Err(invalid("Unsupported WorldText version"));

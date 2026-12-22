@@ -7,6 +7,7 @@ use crate::{
 };
 use bevy_ecs::prelude::{Entity, World};
 
+/// The collision set of a scene's colliders.
 #[doc(hidden)]
 pub fn collision_from_scene(scene: &Scene) -> Result<gameplay2d::World> {
     let mut world = gameplay2d::World::default();
@@ -23,6 +24,7 @@ pub fn collision_from_scene(scene: &Scene) -> Result<gameplay2d::World> {
     }
     Ok(world)
 }
+/// Inserts the authored components of `components` on `entity`.
 #[doc(hidden)]
 pub fn apply_components(world: &mut World, entity: Entity, authored: &SceneEntity) {
     let mut e = world.entity_mut(entity);
@@ -126,6 +128,7 @@ pub fn apply_components(world: &mut World, entity: Entity, authored: &SceneEntit
         e.insert(v.clone());
     }
 }
+/// Spawns one authored entity and indexes it by ID.
 #[doc(hidden)]
 pub fn spawn(world: &mut World, authored: &SceneEntity) -> Entity {
     let entity = world.spawn_empty().id();

@@ -8,7 +8,9 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 pub(super) struct Generated {
+    /// Generated asset entries.
     pub assets: Vec<Asset>,
+    /// Warnings about unsupported or approximated content.
     pub warnings: Vec<String>,
 }
 struct Output<'a> {

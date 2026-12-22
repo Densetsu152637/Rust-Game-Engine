@@ -7,6 +7,7 @@ use engine_assets::{ChannelValues, ImportedScene, ImportedSkin, Interpolation};
 use glam::{Mat4, Quat, Vec3};
 use std::collections::BTreeMap;
 
+/// The skeleton of an imported model.
 pub fn imported_skeleton(scene: &ImportedScene) -> Result<Skeleton> {
     if scene.nodes.is_empty() || scene.nodes.len() > 4096 {
         return Err(invalid("Imported skeleton node budget exceeded"));
@@ -34,6 +35,7 @@ pub fn imported_skeleton(scene: &ImportedScene) -> Result<Skeleton> {
     )
     .map_err(mapped)
 }
+/// The animation clip `index` of an imported model.
 pub fn imported_clip(scene: &ImportedScene, index: usize) -> Result<ClipDocument> {
     if scene.nodes.is_empty() || scene.nodes.len() > 4096 {
         return Err(invalid("Imported animation node budget exceeded"));

@@ -138,6 +138,7 @@ impl UiNode {
 
 /// Text of virtual-list template nodes for an item (render-time hook).
 pub trait UiItemTextSource: Send + Sync {
+    /// The text of item `index` of the virtual list, for the label `node`.
     fn text(&self, node: &str, item: u32) -> Option<String>;
 }
 
@@ -147,12 +148,15 @@ pub trait UiItemTextSource: Send + Sync {
 pub struct UiItemTexts(Option<Arc<dyn UiItemTextSource>>);
 
 impl UiItemTexts {
+    /// Creates a source over the given item data.
     pub fn new(source: Arc<dyn UiItemTextSource>) -> Self {
         Self(Some(source))
     }
+    /// The text of item `index`.
     pub fn text(&self, node: &str, item: u32) -> Option<String> {
         self.0.as_ref()?.text(node, item)
     }
+    /// Whether there is no item text.
     pub fn is_empty(&self) -> bool {
         self.0.is_none()
     }

@@ -63,6 +63,7 @@ impl UiBox {
     }
 }
 
+/// A finished layout.
 #[doc(hidden)]
 pub struct Laid {
     /// The boxes.
@@ -91,6 +92,10 @@ impl UiTree {
         Ok(self.laid(viewport, text)?.boxes)
     }
 
+    /// Lays the tree out in `viewport`.
+    ///
+    /// # Errors
+    /// Returns `ui.tree.invalid` for an invalid viewport or tree, and the text backend's errors.
     #[doc(hidden)]
     pub fn laid(&self, viewport: [u32; 2], text: &dyn UiTextBackend) -> Result<Laid> {
         if viewport.contains(&0) || viewport.iter().any(|v| *v > 16384) {

@@ -763,5 +763,6 @@ impl NodeMotion {
 #[derive(Clone, Debug, Default)]
 #[doc(hidden)]
 pub struct RootMotion {
+    /// Motion state by node ID.
     pub nodes: BTreeMap<String, NodeMotion>,
 }

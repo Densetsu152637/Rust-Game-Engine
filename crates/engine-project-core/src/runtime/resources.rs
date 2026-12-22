@@ -13,6 +13,7 @@ use std::{
     sync::Arc,
 };
 
+/// The authored identity of an entity.
 #[derive(Component, Clone, Debug)]
 pub struct AuthoredId {
     /// Authored entity ID.
@@ -35,6 +36,7 @@ impl EntityLookup {
         self.0.get(id).copied()
     }
 }
+/// The input bindings in effect.
 #[derive(Resource, Clone, Debug)]
 pub struct InputSettings {
     /// Action bindings.
@@ -75,6 +77,7 @@ pub struct Persistence(pub Arc<PersistenceStore>);
 /// Names of the active control locks.
 #[derive(Resource, Clone, Default)]
 pub struct ControlLocks(pub BTreeSet<String>);
+/// A requested scene change.
 #[derive(Clone, Debug)]
 pub struct SceneRequest {
     /// Scene asset to load.

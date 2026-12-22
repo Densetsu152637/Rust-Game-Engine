@@ -11,10 +11,16 @@ use std::sync::Arc;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NavMeshDocument {
+    /// Format version.
     pub version: u32,
+    /// Input geometry and bake settings.
     pub input: BakeInput,
 }
 impl NavMeshDocument {
+    /// Bakes the navmesh.
+    ///
+    /// # Errors
+    /// Returns `simulation.invalid` when the version is unsupported or the bake fails.
     pub fn bake(&self) -> Result<Arc<NavMesh>> {
         if self.version != 1 {
             return Err(invalid("Unsupported navigation document version"));
@@ -66,6 +72,10 @@ pub fn navigation_from_meshes(
     document.bake()?;
     Ok(document)
 }
+/// Loads the navmesh asset `id`.
+///
+/// # Errors
+/// Returns the asset, read and parse errors, and the bake errors.
 pub fn load_navmesh(project: &crate::Project, id: &str) -> Result<Arc<NavMesh>> {
     project.require_asset(id, "navigation")?;
     load_navmesh_file(
@@ -73,6 +83,10 @@ pub fn load_navmesh(project: &crate::Project, id: &str) -> Result<Arc<NavMesh>> 
         &project.require_asset(id, "navigation")?.path,
     )
 }
+/// Loads and bakes a navmesh file.
+///
+/// # Errors
+/// Returns the read and parse errors, and the bake errors.
 pub fn load_navmesh_file(root: &std::path::Path, path: &std::path::Path) -> Result<Arc<NavMesh>> {
     let path = crate::confined_file(root, path)?;
     let document: NavMeshDocument =

@@ -83,14 +83,18 @@ pub fn resolve_density_maps(project: &Project, types: &mut [FoliageType]) -> Res
 pub struct LoadedType {
     /// LOD 0 first.
     pub meshes: Vec<Arc<Mesh>>,
+    /// Texture asset.
     pub texture: Option<Arc<Texture>>,
+    /// Impostor asset.
     pub impostor: Option<Arc<Texture>>,
 }
 
 /// The decoded render assets of a type list; `types` is the list they were built from.
 #[derive(Clone, Debug)]
 pub struct Loaded {
+    /// The loaded foliage types.
     pub types: Vec<FoliageType>,
+    /// Density and painting data.
     pub data: Vec<LoadedType>,
 }
 

@@ -5,6 +5,7 @@ use engine_pcg::Graph;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+/// Component name of [`PcgVolume`].
 pub const COMPONENT_NAME: &str = "engine.PcgVolume";
 /// Largest graph document the project loader reads.
 const MAX_GRAPH_BYTES: u64 = 4 * 1024 * 1024;
@@ -35,6 +36,7 @@ pub struct PcgVolume {
     pub center: [f32; 3],
     /// Box size in metres.
     pub size: [f32; 3],
+    /// How the generated output is applied.
     pub mode: PcgMode,
     /// Bump to force regeneration with otherwise unchanged values.
     pub regenerate: u32,

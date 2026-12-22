@@ -82,12 +82,20 @@ impl AccessibilityControl {
         self.settings = settings;
         Ok(())
     }
+    /// Sets the UI scale.
+    ///
+    /// # Errors
+    /// The error of [`Self::set`] for a scale that fails validation.
     pub fn set_ui_scale(&mut self, scale: f32) -> Result<()> {
         self.set(AccessibilitySettings {
             ui_scale: scale,
             ..self.settings.clone()
         })
     }
+    /// Sets the text scale.
+    ///
+    /// # Errors
+    /// The error of [`Self::set`] for a scale that fails validation.
     pub fn set_text_scale(&mut self, scale: f32) -> Result<()> {
         self.set(AccessibilitySettings {
             text_scale: scale,

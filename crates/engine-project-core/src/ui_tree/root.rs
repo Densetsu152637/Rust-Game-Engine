@@ -139,6 +139,10 @@ pub fn invalid(message: impl Into<String>) -> Error {
 }
 
 impl UiRoot {
+    /// Checks the document: version, theme, tree and bindings.
+    ///
+    /// # Errors
+    /// Returns `ui.tree.invalid` or the error of the failing node, style or binding.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 {
             return Err(invalid("Unsupported UiRoot version"));

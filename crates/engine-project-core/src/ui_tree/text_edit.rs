@@ -67,6 +67,7 @@ pub enum UiTextEvent {
     /// Committed typed characters (keyboard text). Control characters other
     /// than newline (multiline only) and tab are dropped.
     Insert(String),
+    /// A key press.
     Key {
         /// The key.
         key: UiEditKey,
