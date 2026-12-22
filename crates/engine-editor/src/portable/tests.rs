@@ -25,7 +25,11 @@ fn the_window_never_loads_dxcompiler_from_the_search_path() {
     };
     // `Auto`, the default, loads the library by its bare name.
     assert!(matches!(
-        setup.instance_descriptor.backend_options.dx12.shader_compiler,
+        setup
+            .instance_descriptor
+            .backend_options
+            .dx12
+            .shader_compiler,
         eframe::wgpu::Dx12Compiler::Fxc
     ));
 }

@@ -32,8 +32,11 @@ fn window_options() -> eframe::NativeOptions {
         ..Default::default()
     };
     if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_options.wgpu_setup {
-        setup.instance_descriptor.backend_options.dx12.shader_compiler =
-            eframe::wgpu::Dx12Compiler::Fxc;
+        setup
+            .instance_descriptor
+            .backend_options
+            .dx12
+            .shader_compiler = eframe::wgpu::Dx12Compiler::Fxc;
     }
     options
 }
