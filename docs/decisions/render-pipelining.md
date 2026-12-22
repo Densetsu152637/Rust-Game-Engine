@@ -8,8 +8,9 @@ holds the "before" numbers. It is built: the engine-core half in PR #33
 `runner/desktop/pipelined.rs`). [Built differently](#built-differently) lists what the code
 settled that the design left open or got wrong.
 
-File and line references, and "today", are to the commit that added this record. Performance statements
-are expectations until the [baseline](#baseline) and its rerun are filled in.
+File and line references, and "today", are to the commit that added this record. The
+[baseline](#baseline) and the [pipelined rerun](#pipelined-rerun) are measured on one scene;
+performance statements beyond those numbers are expectations.
 
 ## Decision in short
 
@@ -380,17 +381,27 @@ Rollback is the flag: `false` is the old path until a later release removes it.
 | --- | --- |
 | Message-pump deadlock on Windows | Bounded wait, then the timeout rule: stop without a second wait or a join; resize tests on DX12 and Vulkan |
 | Compute workers parked while Render systems run | `frame_tick` moves to the sync point |
-| No gain in small scenes: the hand-off costs more than it saves | Measured below; the flag stays |
+| No gain in small scenes: the hand-off costs more than it saves | [Measured](#what-the-numbers-say) on one small scene; the flag stays |
 | Latency felt in vsync play | One packet in flight; before and after numbers |
 
 ## Baseline
 
-**Status: to be measured by root.** No number below has been measured. The implementing agent
-could not run the engine.
+**Status: measured on 2026-12-22**, baseline (`ENGINE_PIPELINED=0`) and pipelined
+(`ENGINE_PIPELINED=1`) on one binary of commit `cba1f613`. The external input-to-photon latency
+and macOS are not measured.
+
+Conditions: RTX 5080, driver 621.47, Vulkan, 1280 x 720 physical pixels, display scaling 100 %,
+239 Hz display, exclusive machine lease with 8-12 % background CPU. Deviations from the
+procedure below:
+
+- `immediate` runs lasted 12 s instead of 30 s, and `fifo` runs 36 s instead of 60 s, with 110
+  or more presses each.
+- Runs with pipelining off and on alternated.
+- A script posted the Tab presses to the window; they were not typed.
 
 ### Setup
 
-- Commit: the merge of this record. Machine: RTX 5080 desktop, driver recorded by the run.
+- Commit: one for both settings (see the conditions above). Machine: RTX 5080 desktop, driver recorded by the run.
 - Scene: `examples/programmable-world`, unmodified: one directional light, four lit cubes,
   physics, animation, navigation and the HUD.
 - Window: 1280 x 720 **physical** pixels. The runner opens twice the scene's 640 x 360 logical
@@ -451,25 +462,44 @@ PY
 
 ### Frame timings
 
-Mean / p50 / p99 in ms, from `frames_with_ticks` unless the row says otherwise.
+Mean / p50 / p99 in ms of the median run by `frame_ms.p50`, from `frames_with_ticks` unless the
+row says otherwise. "Off" is the baseline, "on" is pipelined.
 
-| Measurement | `immediate` | `fifo` |
-| --- | --- | --- |
-| Fixed ticks (`simulation_ms`) | to be measured | to be measured |
-| Scene extraction (`extraction_ms`) | to be measured | to be measured |
-| `present_scene` CPU time (`present_cpu_ms`) | to be measured | to be measured |
-| Swapchain wait (`acquire_wait_ms`) | to be measured | to be measured |
-| GPU span (`gpu_span_ms`, an upper bound) | to be measured | to be measured |
-| Frame time (`frame_ms`) | to be measured | to be measured |
-| Frame time, `all_frames` | to be measured | to be measured |
-| Window, driver, backend (`context`) | to be measured | to be measured |
+| Measurement | `immediate` off | `immediate` on | `fifo` off | `fifo` on |
+| --- | --- | --- | --- | --- |
+| Fixed ticks (`simulation_ms`) | 0.351 / 0.342 / 0.493 | 0.375 / 0.357 / 0.594 | 0.354 / 0.349 / 0.462 | 0.351 / 0.348 / 0.436 |
+| Wait for the render thread (`sync_wait_ms`) | 0.000 / 0.000 / 0.000 | 2.005 / 1.953 / 2.627 | 0.000 / 0.000 / 0.000 | 3.729 / 3.741 / 4.542 |
+| Scene extraction (`extraction_ms`) | 0.135 / 0.133 / 0.230 | 0.149 / 0.139 / 0.291 | 0.137 / 0.136 / 0.185 | 0.147 / 0.143 / 0.186 |
+| `present_scene` CPU time (`present_cpu_ms`) | 2.411 / 2.361 / 2.975 | 2.333 / 2.287 / 3.006 | 2.341 / 2.315 / 2.851 | 2.372 / 2.330 / 2.965 |
+| Swapchain wait (`acquire_wait_ms`) | 0.018 / 0.017 / 0.043 | 0.017 / 0.015 / 0.047 | 1.379 / 1.406 / 2.101 | 1.574 / 1.607 / 2.294 |
+| GPU span (`gpu_span_ms`, an upper bound) | 2.224 / 2.192 / 2.780 | 2.153 / 2.113 / 2.927 | 2.157 / 2.133 / 2.864 | 2.158 / 2.129 / 2.799 |
+| Frame time (`frame_ms`) | 2.966 / 2.925 / 3.551 | 2.645 / 2.605 / 3.311 | 4.279 / 4.252 / 5.098 | 4.231 / 4.219 / 5.013 |
+| Frame time, `all_frames` | 2.516 / 2.430 / 3.364 | 2.427 / 2.370 / 3.067 | 4.167 / 4.156 / 4.920 | 4.167 / 4.152 / 4.958 |
+
+Window, driver and backend (`context`): 1280 x 720, NVIDIA 621.47, Vulkan, in every column.
+
+p50 in ms of each of the three runs, in run order:
+
+| Measurement | `immediate` off | `immediate` on | `fifo` off | `fifo` on |
+| --- | --- | --- | --- | --- |
+| `simulation_ms` | 0.358, 0.333, 0.342 | 0.339, 0.343, 0.357 | 0.349, 0.345, 0.345 | 0.348, 0.347, 0.344 |
+| `sync_wait_ms` | 0.000, 0.000, 0.000 | 1.916, 2.020, 1.953 | 0.000, 0.000, 0.000 | 3.741, 3.755, 3.776 |
+| `extraction_ms` | 0.137, 0.131, 0.133 | 0.135, 0.135, 0.139 | 0.136, 0.133, 0.132 | 0.143, 0.142, 0.142 |
+| `present_cpu_ms` | 2.416, 2.303, 2.361 | 2.244, 2.352, 2.287 | 2.315, 2.312, 2.337 | 2.330, 2.401, 2.318 |
+| `acquire_wait_ms` | 0.018, 0.017, 0.017 | 0.015, 0.015, 0.015 | 1.406, 1.362, 1.378 | 1.607, 1.535, 1.637 |
+| `gpu_span_ms` | 2.212, 2.093, 2.192 | 2.064, 2.189, 2.113 | 2.133, 2.122, 2.134 | 2.129, 2.197, 2.110 |
+| `frame_ms` | 3.005, 2.839, 2.925 | 2.541, 2.639, 2.605 | 4.252, 4.210, 4.253 | 4.219, 4.197, 4.228 |
+| `frame_ms`, `all_frames` | 2.479, 2.329, 2.430 | 2.326, 2.439, 2.370 | 4.160, 4.156, 4.152 | 4.158, 4.151, 4.152 |
 
 ### Input to photon
 
-| Measurement | `fifo` |
-| --- | --- |
-| Press to present (`input_to_present_ms`, `all_frames`) | to be measured |
-| Input to photon, external | to be measured |
+`fifo`, `all_frames`; mean / p50 / p99 in ms of the median run by `frame_ms.p50`.
+
+| Measurement | off | on |
+| --- | --- | --- |
+| Press to present (`input_to_present_ms`) | 10.540 / 8.626 / 17.157 | 14.904 / 16.249 / 21.326 |
+| Press to present, p50 of each run | 8.947, 8.626, 8.587 | 12.535, 12.726, 16.249 |
+| Input to photon, external | not measured (no camera or PresentMon) | not measured (no camera or PresentMon) |
 
 `input_to_present_ms` starts when the event loop delivers the press and ends when `present`
 returns. It misses the time a press waits in the operating system's queue while the main thread
@@ -486,13 +516,13 @@ The photon number needs an outside observer. Use one and name it in the table:
 - **A high-speed camera** (240 frames per second or more) filming the mouse button and the SCORE
   text, which changes on the click: 20 clicks, count frames.
 
-When the numbers are in, copy both tables to the Outcome of `render-pipelining-baseline`.
+Copy both tables to the Outcome of `render-pipelining-baseline`.
 
 ### Pipelined rerun
 
 `render-pipelining-thread` repeats the same commands with `ENGINE_PIPELINED=1` and other file
-names; the option is on by default, so the baseline runs need the `0`. Still to be measured by
-root, on the same machine and commit:
+names; the option is on by default, so the baseline runs need the `0`. The results are in the
+tables above.
 
 ```bash
 for run in 1 2 3; do
@@ -509,12 +539,33 @@ The frame-time check of the node, on `frames_with_ticks` p50 of the `immediate` 
 is at most `max(simulation_ms + extraction_ms, present_cpu_ms + acquire_wait_ms) + sync_wait_ms`
 plus 10 %. Measure input to photon in `fifo` with the same tool, once per setting.
 
+### What the numbers say
+
+- With `immediate` presentation, frames with ticks have a `frame_ms` p50 of 2.925 ms off and
+  2.605 ms on. Over all frames it is 2.430 ms and 2.370 ms, and the ranges of the three runs
+  overlap.
+- The frame-time check of the node, stated for `immediate` presentation, passes with pipelining
+  on: 2.605 ms against a limit of 4.681 ms.
+- With `fifo` presentation the frame time is unchanged.
+- Mean press-to-present in `fifo` rises from 10.540 ms to 14.904 ms, roughly one refresh of the
+  239 Hz display.
+- The scene simulates only about 0.35 ms per tick, so it cannot show the gain for a heavy
+  simulation. That gain is not measured.
+
+**Default of `pipelined` on Windows and Linux: open.** The project owner decides on or off; the
+code currently defaults to on. macOS stays off until its check below passes.
+
+### Manual checks
+
 Two manual checks belong to the rerun:
 
 - **Windows, Vulkan and DX12** (`ENGINE_RENDER_BACKEND=vulkan`, then `dx12`): resize, maximise,
   minimise and restore the window for a minute while it runs with `ENGINE_PIPELINED=1`. No hang,
   no `did not finish presenting a frame` error.
-- **macOS** (Apple silicon, release build), the check that decides its default:
+
+  **Passed on 2026-12-22**: 64 scripted resize, maximise, minimise and restore actions on each
+  backend, clean exit, no errors in the log.
+- **macOS** (Apple silicon, release build), the check that decides its default. **Not measured.**
 
   ```bash
   cargo build --release --manifest-path examples/programmable-world/Cargo.toml --features desktop
@@ -524,3 +575,8 @@ Two manual checks belong to the rerun:
 
   Run it for 10 minutes with live resize, full screen, minimise and moving between displays. Until
   that passes the fallback holds: macOS stays `pipelined: false`.
+
+### Separate finding: DX12 start-up
+
+On DX12 the window opens after about 37 s, with pipelining off and on; on Vulkan it takes 0.7 s.
+Node `desktop-dx12-startup` tracks it.
