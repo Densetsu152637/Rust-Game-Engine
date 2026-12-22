@@ -1,10 +1,13 @@
-fn main() -> engine::core::Result<()> {
+use engine::core::Error;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args.is_empty() || args == ["--headless"] {
-        return programmable_world::run_headless();
+        programmable_world::run_headless()?;
+        return Ok(());
     }
     if args != ["--window"] {
-        engine::core::anyhow::bail!("Usage: programmable-world [--headless|--window]");
+        return Err(Error::msg("Usage: programmable-world [--headless|--window]").into());
     }
     #[cfg(feature = "desktop")]
     {
@@ -15,5 +18,7 @@ fn main() -> engine::core::Result<()> {
         Ok(())
     }
     #[cfg(not(feature = "desktop"))]
-    engine::core::anyhow::bail!("Window mode requires cargo run --features desktop -- --window")
+    {
+        Err(Error::msg("Window mode requires cargo run --features desktop -- --window").into())
+    }
 }
