@@ -1,4 +1,5 @@
-//! `engine project <action>`: init, validate, assets, shaders and package.
+//! `engine project <action>`: init, validate, assets, import-model, shaders and package. The
+//! `lightmaps` action has its own module.
 
 use super::build::{compile_request, prune, rust_crate};
 use super::errors::{compiler_diagnostic, usage};
@@ -34,6 +35,12 @@ pub(super) fn project(action: &str, arguments: &[OsString]) -> Result<Outcome> {
             let imported = artifacts::import_shaders(&project)?;
             Ok(Outcome::Json(serde_json::to_value(imported)?))
         }
+        #[cfg(feature = "lightmap")]
+        "lightmaps" => super::lightmaps::lightmaps(arguments),
+        #[cfg(not(feature = "lightmap"))]
+        "lightmaps" => Err(usage(
+            "This tool was built without the `lightmap` feature, so it cannot bake",
+        )),
         "package" => package(arguments),
         "" => Err(usage(format!("Expected a project command\n{USAGE}"))),
         other => Err(usage(format!("Unknown project command: {other}\n{USAGE}"))),
@@ -197,10 +204,16 @@ fn package(arguments: &[OsString]) -> Result<Outcome> {
             AppTarget::Bundle(steam::library_for_package(&project)?)
         }
     };
-    if bundled {
-        return package_app(&project, destination, release, bundle_id, target);
-    }
-    package_generation(&project, destination, release, format, &target)
+    #[cfg(feature = "lightmap")]
+    let warnings = super::lightmaps::package_warnings(&project);
+    let outcome = if bundled {
+        package_app(&project, destination, release, bundle_id, target)
+    } else {
+        package_generation(&project, destination, release, format, &target)
+    }?;
+    #[cfg(feature = "lightmap")]
+    let outcome = super::lightmaps::with_warnings(outcome, warnings);
+    Ok(outcome)
 }
 
 /// Compiles one host generation and packages it as a folder, archive, AppImage or

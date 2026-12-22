@@ -77,6 +77,7 @@ A logging initialisation failure prints a warning and the command continues.
 | `project validate <manifest> [--no-rust]` | Validates the manifest, every scene and content asset, then compile-only checks the Rust crate (`rust` is `null` for content-only projects) |
 | `project assets <manifest>` | Writes the stable-ID, content-hashed `.derived/assets.json` index |
 | `project shaders <manifest>` | Validates every WGSL shader without a GPU, then publishes content-hashed sources and `index.json` under `.derived/shaders` |
+| `project lightmaps <manifest> [options]` | Bakes, checks (`--check`) or removes (`--clear`) the lightmaps of one scene; needs the default feature `lightmap`. Options, states and exit codes: [Baking lightmaps](../../docs/rendering-lightmaps.md) |
 | `project package <manifest> <destination> [--profile release\|dev] [--format dir\|zip\|tar.gz\|appimage\|app\|steam-depot] [--bundle-id reverse.dns] [--depot-id n]` | Builds a generation (release by default) and exports `runtime(.exe)`, `game/`, `licenses/`, `generation.json` and `run.cmd`/`run.sh` launchers that work from any working directory, as a directory (default) or a zip / tar.gz archive file, or a Linux AppImage file (Linux host with `appimagetool`; `ENGINE_APPIMAGETOOL`, optional `ENGINE_APPIMAGE_RUNTIME`), or a macOS `.app` bundle (`--format app`; macOS host, targets `aarch64-apple-darwin` and `x86_64-apple-darwin` installed; universal runtime joined with `lipo`, ad-hoc signed or signed with `ENGINE_MACOS_SIGN_IDENTITY`), or a SteamPipe depot directory (`--format steam-depot`; `content/<platform>/`, `scripts/*.vdf`, `README.txt`; needs a `steam` manifest block and tooling built with `--features steam`; `--depot-id` defaults to app id + 1). Steam builds of the tooling also stage Valve's `steam_api` library into every format (`ENGINE_STEAM_API_LIB`, then `STEAM_SDK_LOCATION`, then the pinned `steamworks-sys` source) |
 | `scene inspect <scene> --project-root <dir>` | Validated scene document, entity count and revision |
 | `run <manifest> [--headless] [--ticks N] [--input action:tick]... [--user-data dir] [--scene-override file] [--render-backend api]` | Compiles and runs the generation; forwards its `run` result. `--render-backend primary\|vulkan\|dx12\|metal\|gl\|all` picks the wgpu graphics API (overrides `ENGINE_RENDER_BACKEND`; headless runs ignore it) |
@@ -137,6 +138,9 @@ bounded editor retention or a cross-process lease protocol. See
 state and removes it. The design is in the
 [decision record](../../docs/decisions/lightmap-baker.md), Decision 5.
 
+- `run` is the whole bake: lock, checks, `collect`, `engine_lightmap::plan` and `bake`, `publish`.
+  The command line and the MCP tool `lightmap_bake` both call it. `inspect` finds the state without a
+  lock and without writing. `run` reads the cancel flag for the last time right before the publish.
 - `lock` takes `.lightmap-bake.lock` in the project root. Hold it from before `collect` until after
   `publish` or `clear`.
 - `publish` writes the maps to `assets/lightmaps/<scene key>/` and changes the `indirect`

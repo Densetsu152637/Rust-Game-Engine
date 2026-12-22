@@ -696,6 +696,6 @@ rebasing. Supplied lightmaps are consumed by the built-in lit shader through an
 optional second UV vertex stream (`GpuMesh::from_engine_vertices_with_uv2`, slot 1)
 and a per-instance atlas binding stored in the reserved `EngineInstance.params.yzw`
 words, so the 208-byte instance ABI, Hi-Z compaction and custom material ABI are
-unchanged; the native material layout gains one lightmap texture (`1/8`). Nothing is
-baked and custom shaders, sprites and World materials are not lightmapped;
+unchanged; the native material layout gains one lightmap texture (`1/8`). Maps are
+baked offline ([Baking lightmaps](rendering-lightmaps.md)); custom shaders, sprites and World materials are not lightmapped;
 see [indirect lighting](rendering-indirect.md) for limits, precedence and lifecycle.

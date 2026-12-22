@@ -46,7 +46,8 @@ path checks and opening a file are not an atomic cross-platform operation. GPU
 resources are separately bounded to 128 MiB across active view sets. The
 native integrator generates the BRDF LUT; supplied cube chains must already
 be GGX-prefiltered. This path does not capture probes, prefilter environments,
-or bake a scene; supplied lightmaps are consumed per mesh (below), never produced.
+or bake a scene; lightmaps are consumed per mesh (below). An offline tool
+produces them: see [Baking lightmaps](rendering-lightmaps.md).
 
 Probe `positionAbsolute` is f64 world space. Extraction subtracts the applied
 floating origin in f64 before producing local f32 probe volumes. A rebase
@@ -81,7 +82,7 @@ six-layer D2 resource with a Cube view. For direction (x,y,z), the cube's face-l
 The supplied specular chain must already be GGX-prefiltered. The intended material
 LOD is perceptual roughness times (mip_count - 1). Validation establishes dimensions
 and finite data, not whether an external producer actually used GGX convolution.
-No runtime convolution, probe capture, UV unwrapping or scene baking is provided.
+No convolution, probe capture, UV unwrapping or scene baking is provided at runtime.
 
 `DiffusePolynomial` stores preconvolved incident diffuse radiance (irradiance/pi)
 in the exact local-direction basis `[1,x,y,z,xy,yz,3z*z-1,xz,x*x-y*y]`.
@@ -163,8 +164,9 @@ readback to establish completion. There is no camera/history/scene-stage couplin
 ## Supplied lightmaps (UV2)
 
 The built-in lit shader samples a supplied lightmap through a second UV set and a
-per-instance atlas region. This consumes baked data only: nothing in the engine
-bakes, unwraps UVs, denoises, packs atlases or estimates visibility, and
+per-instance atlas region. `engine project lightmaps` bakes such maps and writes the
+descriptor and the bindings ([Baking lightmaps](rendering-lightmaps.md)); maps from
+another tool work the same way. The renderer only consumes the data, and
 validation cannot tell whether a texture really holds irradiance.
 
 - **Lightmap data.** `indirect` descriptors list up to 8 `lightmaps`:
