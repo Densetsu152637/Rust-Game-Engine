@@ -16,36 +16,6 @@ pub(super) struct RunTool(pub(super) Arc<State>);
 
 impl Tool for RunTool {
     fn definition(&self) -> ToolDefinition {
-        let mut properties = vec![
-            (
-                "ticks",
-                schema::integer(
-                    "Fixed 1/60 s simulation ticks to run.",
-                    1,
-                    MAX_TICKS as i64,
-                    Some(60),
-                ),
-            ),
-            ("inputs", inputs_schema()),
-            ("events", events_schema()),
-            (
-                "scene",
-                schema::string("Project-relative scene to run instead of the startup scene."),
-            ),
-            (
-                "entities",
-                schema::array_of(
-                    "Report only these entity IDs (default: all, capped by max_entities).",
-                    json!({"type": "string"}),
-                    200,
-                ),
-            ),
-            (
-                "max_entities",
-                schema::integer("Most entities to report.", 1, 200, Some(50)),
-            ),
-        ];
-        properties.extend(timeout_properties());
         ToolDefinition {
             name: "project_run_headless".into(),
             title: "Run headless".into(),
@@ -56,77 +26,8 @@ impl Tool for RunTool {
                 throw-away user-data directory, so saves are not touched. Executes the project's \
                 native game code with your privileges."
                 .into(),
-            input_schema: schema::object(properties, &[]),
-            output_schema: Some(schema::output(vec![
-                (
-                    "ticks",
-                    json!({"type": "integer", "description": "Ticks actually simulated."}),
-                ),
-                ("fixed_delta", json!({"type": "number"})),
-                (
-                    "scene_id",
-                    schema::string("Active scene at the end of the run."),
-                ),
-                ("live_entities", json!({"type": "integer"})),
-                ("active_scripts", json!({"type": "integer"})),
-                ("entity_count", json!({"type": "integer"})),
-                (
-                    "entities",
-                    json!({"type": "array", "items": {"type": "object"}}),
-                ),
-                ("entities_truncated", json!({"type": "boolean"})),
-                (
-                    "logs",
-                    json!({"type": "array", "items": {"type": "string"}}),
-                ),
-                ("log_count", json!({"type": "integer"})),
-                ("logs_truncated", json!({"type": "boolean"})),
-                (
-                    "triggers",
-                    json!({"type": "array", "items": {"type": "object"}}),
-                ),
-                ("event_trace", json!({"type":"array","items":{"type":"object"}})),
-                ("event_count", json!({"type":"integer"})),
-                ("event_trace_truncated", json!({"type":"boolean"})),
-                ("profile", json!({"type":["object","null"]})),
-                ("profile_frames_truncated", json!({"type":"boolean"})),
-                ("network", json!({"type":["object","null"], "description":
-                    "Network session status: role, mode (snapshot or delta), transport kind and security, peers (at most 16) with per-peer link statistics (rtt, bytes, packets, lost, dropped_unreliable), replication telemetry (bytes per tick, compression ratio, relevant/sent/deferred entities, RPC counters), voice and lag-compensation counters and the active link simulation. Pass it to network_inspect for an analysis. Null without an attached session; dropped when above 64 KiB."})),
-                ("input_devices", json!({"type":["object","null"]})),
-                ("upscaler", json!({"type":["object","null"], "description":
-                    "Temporal upscaler request and what the renderer did (state not_rendered in headless runs)."})),
-                ("frame_generation", json!({"type":["object","null"], "description":
-                    "Frame generation request and what the renderer did (state not_rendered in headless runs)."})),
-                ("localization", json!({"type":["object","null"], "description":
-                    "Active locale, loaded locales, string-resolution and missing-message counters; null without localization."})),
-                ("ui_render", json!({"type":["object","null"], "description":
-                    "Engine UI GPU features as {features:[{name, state, reason?, frames, last_draws, last_items}]} for ui.sdf_text, ui.world and ui.color_filter: state is gpu or fallback, reason says why a feature is in fallback (omitted when gpu), frames is the number of frames it encoded, last_draws and last_items describe the last encoded frame; null when no UI feature status was published."})),
-                ("render_pipeline", json!({"type":["object","null"], "description":
-                    "Registered render features in execution order with their state in the active camera view (enabled, source, activity), the camera's render_features overrides and unknown override names (state not_rendered in headless runs)."})),
-                ("ray_tracing", json!({"type":["object","null"], "description":
-                    "Ray-traced lighting of the active camera: tier and, per effect (shadows, ambient_occlusion, reflections, diffuse_gi), mode ray_traced / fallback / disabled with the fallback and reason (state not_rendered in headless runs)."})),
-                ("acoustics", json!({"type":["object","null"], "description":
-                    "Acoustic propagation status: requested and active backend, state and fallback reason, world statistics, update counters and timings, mixer counters and up to 32 per-source entries. Null without an engine.AcousticEnvironment."})),
-                ("behavior_trees", json!({"type":["object","null"], "description":
-                    "Behavior tree agents: {total, agents:[{entity, graph, enabled, ticks, last_finished, active_path, blackboard}], dropped_events}; at most 32 agents, 16 path nodes and 16 blackboard keys each. Null without an engine.BehaviorTreeAgent."})),
-                ("state_trees", json!({"type":["object","null"], "description":
-                    "State tree agents: {total, agents:[{entity, graph, enabled, ticks, phase, last_finished, active_path, transitions, blackboard}], dropped_events}; at most 32 agents, 16 path states, 8 recent transitions ({tick, event, id, to}) and 16 blackboard keys each. Null without an engine.StateTreeAgent."})),
-                ("perception", json!({"type":["object","null"], "description":
-                    "Perception: {total, stimuli, perceivers:[{entity, team, known, sensed, best, records}], rays_cast, rays_deferred, noises, dropped_events, dropped_stimuli}; best and records entries are {subject, sense, affiliation, position, strength, sensed, age}; at most 32 perceivers and 8 records each. Null without an engine.PerceptionSensor."})),
-                ("env_queries", json!({"type":["object","null"], "description":
-                    "Environment queries: {templates, running, finished_untaken, completed, failed, recent:[{querier, query, items, best_score, best_position, generated, rejected, cost, steps}]}; at most 8 recent queries. Null without query templates or queries."})),
-                ("smart_objects", json!({"type":["object","null"], "description":
-                    "Smart objects: {objects, slots, free, claimed, occupied, listed:[{entity, slots:[{name, tags, state, user}]}], dropped_events}; at most 16 objects listed. Null without an engine.SmartObject."})),
-                ("abilities", json!({"type":["object","null"], "description":
-                    "Ability systems: {definitions, actors, active_effects, active_abilities, pending_predictions, dropped_events, listed:[{entity, attributes:[{name, base, current}], tags, effects:[{effect, stacks, remaining, predicted}], active, granted}]}; at most 16 actors, 16 attributes, tags and effects and 8 active abilities each. Null without an engine.AbilitySystem."})),
-                ("scripts", json!({"type":["object","null"], "description":
-                    "Script graph instances: {total, faults, skipped, instances:[{entity, graph, enabled, ticks, fault:{code, site, message, tick}|null, fuel_used, state_bytes, pending, variables}]}; at most 32 instances and 16 variables each. Null without an engine.ScriptGraph."})),
-                ("progression", json!({"type":["object","null"], "description":
-                    "Inventories, quest logs and conversations: {inventories:[{entity, slots, used, weight, items, equipped}], quest_logs:[{entity, quests:[{quest, state, stage, objectives}], flags}], dialogues:[{npc, player, waiting}], dropped_events, dropped_rewards}; at most 16 entities per kind. Null without engine.Inventory, engine.QuestLog or engine.DialogueParticipant."})),
-                ("telemetry_omitted", json!({"type":"array","items":{"type":"string"}})),
-                ("build", json!({"type": "object"})),
-                ("run_millis", json!({"type": "integer"})),
-            ])),
+            input_schema: input_schema(),
+            output_schema: Some(output_schema()),
             annotations: Annotations {
                 read_only: false,
                 destructive: true,
@@ -165,6 +66,167 @@ impl Tool for RunTool {
     }
 }
 
+fn input_schema() -> Value {
+    let mut properties = vec![
+        (
+            "ticks",
+            schema::integer(
+                "Fixed 1/60 s simulation ticks to run.",
+                1,
+                MAX_TICKS as i64,
+                Some(60),
+            ),
+        ),
+        ("inputs", inputs_schema()),
+        ("events", events_schema()),
+        (
+            "scene",
+            schema::string("Project-relative scene to run instead of the startup scene."),
+        ),
+        (
+            "entities",
+            schema::array_of(
+                "Report only these entity IDs (default: all, capped by max_entities).",
+                json!({"type": "string"}),
+                200,
+            ),
+        ),
+        (
+            "max_entities",
+            schema::integer("Most entities to report.", 1, 200, Some(50)),
+        ),
+    ];
+    properties.extend(timeout_properties());
+    schema::object(properties, &[])
+}
+
+fn output_schema() -> Value {
+    schema::output(vec![
+        (
+            "ticks",
+            json!({"type": "integer", "description": "Ticks actually simulated."}),
+        ),
+        ("fixed_delta", json!({"type": "number"})),
+        (
+            "scene_id",
+            schema::string("Active scene at the end of the run."),
+        ),
+        ("live_entities", json!({"type": "integer"})),
+        ("active_scripts", json!({"type": "integer"})),
+        ("entity_count", json!({"type": "integer"})),
+        (
+            "entities",
+            json!({"type": "array", "items": {"type": "object"}}),
+        ),
+        ("entities_truncated", json!({"type": "boolean"})),
+        (
+            "logs",
+            json!({"type": "array", "items": {"type": "string"}}),
+        ),
+        ("log_count", json!({"type": "integer"})),
+        ("logs_truncated", json!({"type": "boolean"})),
+        (
+            "triggers",
+            json!({"type": "array", "items": {"type": "object"}}),
+        ),
+        (
+            "event_trace",
+            json!({"type":"array","items":{"type":"object"}}),
+        ),
+        ("event_count", json!({"type":"integer"})),
+        ("event_trace_truncated", json!({"type":"boolean"})),
+        ("profile", json!({"type":["object","null"]})),
+        ("profile_frames_truncated", json!({"type":"boolean"})),
+        (
+            "network",
+            json!({"type":["object","null"], "description":
+            "Network session status: role, mode (snapshot or delta), transport kind and security, peers (at most 16) with per-peer link statistics (rtt, bytes, packets, lost, dropped_unreliable), replication telemetry (bytes per tick, compression ratio, relevant/sent/deferred entities, RPC counters), voice and lag-compensation counters and the active link simulation. Pass it to network_inspect for an analysis. Null without an attached session; dropped when above 64 KiB."}),
+        ),
+        ("input_devices", json!({"type":["object","null"]})),
+        (
+            "upscaler",
+            json!({"type":["object","null"], "description":
+            "Temporal upscaler request and what the renderer did (state not_rendered in headless runs)."}),
+        ),
+        (
+            "frame_generation",
+            json!({"type":["object","null"], "description":
+            "Frame generation request and what the renderer did (state not_rendered in headless runs)."}),
+        ),
+        (
+            "localization",
+            json!({"type":["object","null"], "description":
+            "Active locale, loaded locales, string-resolution and missing-message counters; null without localization."}),
+        ),
+        (
+            "ui_render",
+            json!({"type":["object","null"], "description":
+            "Engine UI GPU features as {features:[{name, state, reason?, frames, last_draws, last_items}]} for ui.sdf_text, ui.world and ui.color_filter: state is gpu or fallback, reason says why a feature is in fallback (omitted when gpu), frames is the number of frames it encoded, last_draws and last_items describe the last encoded frame; null when no UI feature status was published."}),
+        ),
+        (
+            "render_pipeline",
+            json!({"type":["object","null"], "description":
+            "Registered render features in execution order with their state in the active camera view (enabled, source, activity), the camera's render_features overrides and unknown override names (state not_rendered in headless runs)."}),
+        ),
+        (
+            "ray_tracing",
+            json!({"type":["object","null"], "description":
+            "Ray-traced lighting of the active camera: tier and, per effect (shadows, ambient_occlusion, reflections, diffuse_gi), mode ray_traced / fallback / disabled with the fallback and reason (state not_rendered in headless runs)."}),
+        ),
+        (
+            "acoustics",
+            json!({"type":["object","null"], "description":
+            "Acoustic propagation status: requested and active backend, state and fallback reason, world statistics, update counters and timings, mixer counters and up to 32 per-source entries. Null without an engine.AcousticEnvironment."}),
+        ),
+        (
+            "behavior_trees",
+            json!({"type":["object","null"], "description":
+            "Behavior tree agents: {total, agents:[{entity, graph, enabled, ticks, last_finished, active_path, blackboard}], dropped_events}; at most 32 agents, 16 path nodes and 16 blackboard keys each. Null without an engine.BehaviorTreeAgent."}),
+        ),
+        (
+            "state_trees",
+            json!({"type":["object","null"], "description":
+            "State tree agents: {total, agents:[{entity, graph, enabled, ticks, phase, last_finished, active_path, transitions, blackboard}], dropped_events}; at most 32 agents, 16 path states, 8 recent transitions ({tick, event, id, to}) and 16 blackboard keys each. Null without an engine.StateTreeAgent."}),
+        ),
+        (
+            "perception",
+            json!({"type":["object","null"], "description":
+            "Perception: {total, stimuli, perceivers:[{entity, team, known, sensed, best, records}], rays_cast, rays_deferred, noises, dropped_events, dropped_stimuli}; best and records entries are {subject, sense, affiliation, position, strength, sensed, age}; at most 32 perceivers and 8 records each. Null without an engine.PerceptionSensor."}),
+        ),
+        (
+            "env_queries",
+            json!({"type":["object","null"], "description":
+            "Environment queries: {templates, running, finished_untaken, completed, failed, recent:[{querier, query, items, best_score, best_position, generated, rejected, cost, steps}]}; at most 8 recent queries. Null without query templates or queries."}),
+        ),
+        (
+            "smart_objects",
+            json!({"type":["object","null"], "description":
+            "Smart objects: {objects, slots, free, claimed, occupied, listed:[{entity, slots:[{name, tags, state, user}]}], dropped_events}; at most 16 objects listed. Null without an engine.SmartObject."}),
+        ),
+        (
+            "abilities",
+            json!({"type":["object","null"], "description":
+            "Ability systems: {definitions, actors, active_effects, active_abilities, pending_predictions, dropped_events, listed:[{entity, attributes:[{name, base, current}], tags, effects:[{effect, stacks, remaining, predicted}], active, granted}]}; at most 16 actors, 16 attributes, tags and effects and 8 active abilities each. Null without an engine.AbilitySystem."}),
+        ),
+        (
+            "scripts",
+            json!({"type":["object","null"], "description":
+            "Script graph instances: {total, faults, skipped, instances:[{entity, graph, enabled, ticks, fault:{code, site, message, tick}|null, fuel_used, state_bytes, pending, variables}]}; at most 32 instances and 16 variables each. Null without an engine.ScriptGraph."}),
+        ),
+        (
+            "progression",
+            json!({"type":["object","null"], "description":
+            "Inventories, quest logs and conversations: {inventories:[{entity, slots, used, weight, items, equipped}], quest_logs:[{entity, quests:[{quest, state, stage, objectives}], flags}], dialogues:[{npc, player, waiting}], dropped_events, dropped_rewards}; at most 16 entities per kind. Null without engine.Inventory, engine.QuestLog or engine.DialogueParticipant."}),
+        ),
+        (
+            "telemetry_omitted",
+            json!({"type":"array","items":{"type":"string"}}),
+        ),
+        ("build", json!({"type": "object"})),
+        ("run_millis", json!({"type": "integer"})),
+    ])
+}
+
 /// A bounded view of a run report.
 pub(super) fn summarize(report: &Value, wanted: Option<&[&str]>, max_entities: usize) -> Value {
     let snapshot = &report["scene"];
@@ -176,18 +238,7 @@ pub(super) fn summarize(report: &Value, wanted: Option<&[&str]>, max_entities: u
         .iter()
         .filter(|e| wanted.is_none_or(|ids| e["id"].as_str().is_some_and(|id| ids.contains(&id))))
         .collect();
-    let mut entities = Vec::new();
-    let mut bytes = 0;
-    let mut truncated = false;
-    for entity in selected.iter().take(max_entities) {
-        bytes += entity.to_string().len();
-        if bytes > MAX_ENTITY_BYTES {
-            truncated = true;
-            break;
-        }
-        entities.push((*entity).clone());
-    }
-    truncated |= entities.len() < selected.len();
+    let (entities, truncated) = bounded_entities(&selected, max_entities);
     let logs: Vec<String> = snapshot["logs"]
         .as_array()
         .map(|logs| {
@@ -206,23 +257,7 @@ pub(super) fn summarize(report: &Value, wanted: Option<&[&str]>, max_entities: u
         .as_array()
         .map(|t| t.iter().take(100).collect())
         .unwrap_or_default();
-    let mut event_trace = Vec::new();
-    let mut trace_bytes = 0;
-    let source_events = report["event_trace"]["events"].as_array();
-    if let Some(events) = source_events {
-        for event in events.iter().take(100) {
-            let size = event.to_string().len();
-            if trace_bytes + size > 64 * 1024 {
-                break;
-            }
-            trace_bytes += size;
-            event_trace.push(event);
-        }
-    }
-    let trace_truncated = report["event_trace"]["truncated"]
-        .as_bool()
-        .unwrap_or(false)
-        || source_events.is_some_and(|events| events.len() > event_trace.len());
+    let (event_trace, trace_truncated) = bounded_event_trace(&report["event_trace"]);
     let mut profile = report["profile"].clone();
     let mut profile_frames_truncated = false;
     if let Some(frames) = profile.get_mut("frames").and_then(Value::as_array_mut) {
@@ -279,6 +314,44 @@ pub(super) fn summarize(report: &Value, wanted: Option<&[&str]>, max_entities: u
         "logs": shown, "log_count": log_count, "logs_truncated": log_count > MAX_LOGS,
         "triggers": triggers,
     })
+}
+
+/// The first `max_entities` of `selected` within the byte budget, and whether any
+/// were left out.
+fn bounded_entities(selected: &[&Value], max_entities: usize) -> (Vec<Value>, bool) {
+    let mut entities = Vec::new();
+    let mut bytes = 0;
+    let mut truncated = false;
+    for entity in selected.iter().take(max_entities) {
+        bytes += entity.to_string().len();
+        if bytes > MAX_ENTITY_BYTES {
+            truncated = true;
+            break;
+        }
+        entities.push((*entity).clone());
+    }
+    truncated |= entities.len() < selected.len();
+    (entities, truncated)
+}
+
+/// At most 100 events and 64 KiB of the run's event trace, and whether it is partial.
+fn bounded_event_trace(trace: &Value) -> (Vec<&Value>, bool) {
+    let mut event_trace = Vec::new();
+    let mut trace_bytes = 0;
+    let source_events = trace["events"].as_array();
+    if let Some(events) = source_events {
+        for event in events.iter().take(100) {
+            let size = event.to_string().len();
+            if trace_bytes + size > 64 * 1024 {
+                break;
+            }
+            trace_bytes += size;
+            event_trace.push(event);
+        }
+    }
+    let truncated = trace["truncated"].as_bool().unwrap_or(false)
+        || source_events.is_some_and(|events| events.len() > event_trace.len());
+    (event_trace, truncated)
 }
 
 // ---- render_screenshot ------------------------------------------------------------------

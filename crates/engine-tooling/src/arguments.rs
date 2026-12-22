@@ -57,7 +57,6 @@ pub fn parse_run(arguments: &[OsString]) -> Result<RunArguments> {
         render_backend: None,
         acoustics_backend: None,
     };
-    let mut size_given = false;
     let mut events = Vec::new();
     let mut seen = BTreeSet::new();
     let mut index = 1;
@@ -79,81 +78,10 @@ pub fn parse_run(arguments: &[OsString]) -> Result<RunArguments> {
         let value = arguments
             .get(index + 1)
             .ok_or_else(|| Error::new("command.arguments", format!("Missing value for {name}")))?;
-        match name {
-            "--ticks" => {
-                result.ticks = value
-                    .to_str()
-                    .and_then(|v| v.parse().ok())
-                    .filter(|ticks| (1..=1_000_000).contains(ticks))
-                    .ok_or_else(|| {
-                        Error::new("command.arguments", "Ticks must be between 1 and 1000000")
-                    })?;
-            }
-            "--input" => {
-                let value = value
-                    .to_str()
-                    .ok_or_else(|| Error::new("command.arguments", "Input must be UTF-8"))?;
-                let (action, tick) = value
-                    .rsplit_once(':')
-                    .ok_or_else(|| Error::new("command.arguments", "Input expects action:tick"))?;
-                if action.is_empty() {
-                    return Err(Error::new("command.arguments", "Input action is empty"));
-                }
-                let tick = tick
-                    .parse::<u64>()
-                    .map_err(|_| Error::new("command.arguments", "Invalid input tick"))?;
-                events.push((action.to_owned(), tick));
-            }
-            "--events" => {
-                result.events = engine_project::EventSchedule::load(&PathBuf::from(value))?
-            }
-            "--user-data" => result.user_data = Some(value.into()),
-            "--scene-override" => result.scene_override = Some(value.into()),
-            "--screenshot" => result.screenshot = Some(value.into()),
-            "--render-backend" => {
-                result.render_backend =
-                    Some(value.to_str().and_then(|v| v.parse().ok()).ok_or_else(|| {
-                        Error::new(
-                            "command.arguments",
-                            "Render backend must be primary, vulkan, dx12, metal, gl or all",
-                        )
-                    })?);
-            }
-            "--acoustics-backend" => {
-                result.acoustics_backend = Some(
-                    value
-                        .to_str()
-                        .and_then(|v| engine_desktop::parse_acoustics_backend(v).ok())
-                        .ok_or_else(|| {
-                            Error::new(
-                                "command.arguments",
-                                "Acoustics backend must be auto, ray_query, compute or cpu",
-                            )
-                        })?,
-                );
-            }
-            "--screenshot-size" => {
-                result.screenshot_size = value.to_str().and_then(parse_size).ok_or_else(|| {
-                    Error::new(
-                        "command.arguments",
-                        format!(
-                            "Screenshot size must be WIDTHxHEIGHT, each 1 to {MAX_SCREENSHOT_EDGE}"
-                        ),
-                    )
-                })?;
-                size_given = true;
-            }
-            "--format" if value == "json" => {}
-            _ => {
-                return Err(Error::new(
-                    "command.arguments",
-                    format!("Unknown option or invalid value: {name}"),
-                ));
-            }
-        }
+        apply_option(&mut result, &mut events, name, value)?;
         index += 2;
     }
-    if size_given && result.screenshot.is_none() {
+    if seen.contains("--screenshot-size") && result.screenshot.is_none() {
         return Err(Error::new(
             "command.arguments",
             "--screenshot-size requires --screenshot",
@@ -170,6 +98,86 @@ pub fn parse_run(arguments: &[OsString]) -> Result<RunArguments> {
     }
     result.events.validate_run(result.ticks)?;
     Ok(result)
+}
+
+/// Applies one `name value` option of [`parse_run`]; `--input` entries are
+/// collected into `events` and bounded against the tick count afterwards.
+fn apply_option(
+    result: &mut RunArguments,
+    events: &mut Vec<(String, u64)>,
+    name: &str,
+    value: &OsString,
+) -> Result<()> {
+    match name {
+        "--ticks" => {
+            result.ticks = value
+                .to_str()
+                .and_then(|v| v.parse().ok())
+                .filter(|ticks| (1..=1_000_000).contains(ticks))
+                .ok_or_else(|| {
+                    Error::new("command.arguments", "Ticks must be between 1 and 1000000")
+                })?;
+        }
+        "--input" => {
+            let value = value
+                .to_str()
+                .ok_or_else(|| Error::new("command.arguments", "Input must be UTF-8"))?;
+            let (action, tick) = value
+                .rsplit_once(':')
+                .ok_or_else(|| Error::new("command.arguments", "Input expects action:tick"))?;
+            if action.is_empty() {
+                return Err(Error::new("command.arguments", "Input action is empty"));
+            }
+            let tick = tick
+                .parse::<u64>()
+                .map_err(|_| Error::new("command.arguments", "Invalid input tick"))?;
+            events.push((action.to_owned(), tick));
+        }
+        "--events" => result.events = engine_project::EventSchedule::load(&PathBuf::from(value))?,
+        "--user-data" => result.user_data = Some(value.into()),
+        "--scene-override" => result.scene_override = Some(value.into()),
+        "--screenshot" => result.screenshot = Some(value.into()),
+        "--render-backend" => {
+            result.render_backend =
+                Some(value.to_str().and_then(|v| v.parse().ok()).ok_or_else(|| {
+                    Error::new(
+                        "command.arguments",
+                        "Render backend must be primary, vulkan, dx12, metal, gl or all",
+                    )
+                })?);
+        }
+        "--acoustics-backend" => {
+            result.acoustics_backend = Some(
+                value
+                    .to_str()
+                    .and_then(|v| engine_desktop::parse_acoustics_backend(v).ok())
+                    .ok_or_else(|| {
+                        Error::new(
+                            "command.arguments",
+                            "Acoustics backend must be auto, ray_query, compute or cpu",
+                        )
+                    })?,
+            );
+        }
+        "--screenshot-size" => {
+            result.screenshot_size = value.to_str().and_then(parse_size).ok_or_else(|| {
+                Error::new(
+                    "command.arguments",
+                    format!(
+                        "Screenshot size must be WIDTHxHEIGHT, each 1 to {MAX_SCREENSHOT_EDGE}"
+                    ),
+                )
+            })?;
+        }
+        "--format" if value == "json" => {}
+        _ => {
+            return Err(Error::new(
+                "command.arguments",
+                format!("Unknown option or invalid value: {name}"),
+            ));
+        }
+    }
+    Ok(())
 }
 
 pub fn validate_actions(project: &Project, arguments: &RunArguments) -> Result<()> {
