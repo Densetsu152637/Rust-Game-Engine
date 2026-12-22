@@ -4,6 +4,10 @@ Three data-driven gameplay frameworks next to the [ability system](gameplay-abil
 Pure logic lives in `engine-gameplay` (`inventory`, `quest`, `dialogue`: no ECS, deterministic);
 `engine-project` wraps it as components, a service, events, native functions and telemetry
 (`crate::gameplay::progression`).
+The runtime is in `crates/engine-project-logic/src/gameplay/`: `progression.rs` holds the service
+types, event names and shared helpers, and `progression/` holds component sync and the per-tick
+step (`lifecycle.rs`), the natives (`inventory.rs`, `quests.rs`, `dialogue.rs`) and the
+telemetry (`telemetry.rs`).
 
 **Definitions** reuse the `gameplay` asset kind: the same JSON document that holds attribute sets,
 effects and abilities gains two optional lists, `items` and `quests`, validated with the rest
