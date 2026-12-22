@@ -32,7 +32,7 @@ pub use render::{
 };
 
 use colliders::Collider;
-use engine_project_core::simulation::physics::deformables::coupling::Coupling;
+use engine_project_core::simulation::physics::deformables::{coupling::Coupling, fluid};
 
 /// Most objects of each kind in one scene.
 pub const MAX_CLOTHS: usize = 256;
