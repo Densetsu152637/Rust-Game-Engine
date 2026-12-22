@@ -130,6 +130,15 @@ fn sync(world: &mut World, p: &mut Progression) -> Result<()> {
 
 /// Syncs components, then feeds this tick's delivered events to quests and dialogue
 /// inputs. Runs once per tick before the trees.
+///
+/// # Errors
+/// `progression.component.invalid` for an inventory or quest log that does not fit its
+/// definitions, and the errors of loading the `gameplay` asset or compiling a `dialogue`
+/// graph. A world without the service is `Ok`.
+///
+/// # Panics
+/// If the service exists in a world without a `ProjectResource`; a project runtime
+/// always has one.
 pub fn step(world: &mut World, _dt: f32) -> Result<()> {
     with_prog(world, |world, p| -> Result<()> {
         p.emitted = 0;
@@ -177,6 +186,7 @@ pub fn step(world: &mut World, _dt: f32) -> Result<()> {
             for entity in owners {
                 let events = {
                     let Progression { inv, quests, .. } = &mut *p;
+                    #[allow(clippy::expect_used)] // Invariant: `owners` was filtered from `quests`.
                     let state = quests.get_mut(&entity).expect("listed");
                     let ctx = InvCtx(inv.get(&entity).map(|i| &i.container));
                     state.log.on_event(&state.table, &name, &payload, &ctx)
@@ -204,6 +214,15 @@ pub fn shutdown(world: &mut World) {
 }
 
 /// Brings the service in line with the world (runtime start, scene transitions).
+///
+/// # Errors
+/// `progression.component.invalid` for an inventory or quest log that does not fit its
+/// definitions, and the errors of loading the `gameplay` asset or compiling a `dialogue`
+/// graph. A world without the service is `Ok`.
+///
+/// # Panics
+/// If the service exists in a world without a `ProjectResource`; a project runtime
+/// always has one.
 pub fn prepare(world: &mut World) -> Result<()> {
     with_prog(world, |world, p| {
         p.emitted = 0;

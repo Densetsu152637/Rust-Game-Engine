@@ -42,11 +42,15 @@ pub const STATUS_MAX_PERCEIVERS: usize = 32;
 pub const STATUS_MAX_RECORDS: usize = 8;
 const EPS: f64 = 1e-6;
 
+/// Emitted when a perceiver starts sensing a subject.
 pub const EVENT_SENSED: &str = "perception.sensed";
+/// Emitted when a perceiver stops sensing a subject it remembers.
 pub const EVENT_LOST: &str = "perception.lost";
+/// Emitted when a perceiver drops a memory record.
 pub const EVENT_FORGOTTEN: &str = "perception.forgotten";
-/// Engine events the service consumes.
+/// Engine event reporting a noise, consumed by the service.
 pub const EVENT_NOISE: &str = "perception.noise";
+/// Engine event reporting damage taken by its target, consumed by the service.
 pub const EVENT_DAMAGE: &str = "perception.damage";
 
 #[derive(Clone, Copy, Debug)]
@@ -101,8 +105,9 @@ impl Perceptions {
 /// `engine.PerceptionStimulus` (0 without one).
 ///
 /// # Errors
-/// A world without a perception service (not a project runtime), or invalid
-/// numbers.
+/// `perception.value.invalid` for a non-finite position, loudness or range or a range
+/// that is not positive, and `perception.unavailable` for a world without a perception
+/// service (not a project runtime).
 pub fn report_noise(
     world: &mut World,
     source: Option<Entity>,
@@ -147,7 +152,8 @@ pub fn report_noise(
 /// the `instigator` was.
 ///
 /// # Errors
-/// A world without a perception service, or a non-finite amount.
+/// `perception.value.invalid` for a non-finite amount and `perception.unavailable` for a
+/// world without a perception service.
 pub fn report_damage(
     world: &mut World,
     victim: Entity,
@@ -198,6 +204,10 @@ pub(super) fn set_hearing_hook(world: &mut World, hook: HearingHook) -> Result<(
 
 /// Brings the service in line with the world; called at runtime start and after
 /// scene transitions.
+///
+/// # Errors
+/// `perception.settings.duplicate` for more than one `engine.PerceptionSettings`, or the
+/// error of invalid settings.
 pub fn prepare(world: &mut World) -> Result<()> {
     with_state(world, |world, state| {
         sync_settings(world, state)?;
@@ -210,6 +220,12 @@ pub fn prepare(world: &mut World) -> Result<()> {
 
 /// Updates perception for one runtime tick. Runs before the tree services so their
 /// blackboards are current when they tick.
+///
+/// # Errors
+/// The settings errors of [`prepare`], `perception.capacity` for more than
+/// [`MAX_PERCEIVERS`] sensors or [`MAX_STIMULI`] stimuli, `perception.occlusion.layers`
+/// for unknown occlusion layers, `perception.blackboard.invalid` when a blackboard write
+/// is refused, and a rejected event other than a full queue.
 pub fn step(world: &mut World, dt: f32) -> Result<()> {
     with_state(world, |world, state| step_inner(world, state, dt))
 }
@@ -656,21 +672,32 @@ fn emit(
 pub struct KnownStatus {
     /// Authored id of the subject; absent for anonymous noises and despawned entities.
     pub subject: Option<String>,
+    /// Sense that produced the record.
     pub sense: Sense,
+    /// How the perceiver sees the subject.
     pub affiliation: Affiliation,
+    /// Position recorded for the subject.
     pub position: [f32; 3],
+    /// Strength of the record.
     pub strength: f32,
+    /// Whether the sense currently detects the subject.
     pub sensed: bool,
+    /// Age of the record.
     pub age: f32,
 }
 
 /// Telemetry for one perceiver.
 #[derive(Clone, Debug, Serialize)]
 pub struct PerceiverStatus {
+    /// Authored id of the perceiver.
     pub entity: String,
+    /// Team of the sensor.
     pub team: u32,
+    /// Number of memory records.
     pub known: usize,
+    /// Number of records currently sensed.
     pub sensed: usize,
+    /// The most relevant record, if any.
     pub best: Option<KnownStatus>,
     /// The first records by `(subject, sense)`, at most [`STATUS_MAX_RECORDS`].
     pub records: Vec<KnownStatus>,
@@ -681,10 +708,13 @@ pub struct PerceiverStatus {
 pub struct PerceptionStatus {
     /// Enabled sensors; the first [`STATUS_MAX_PERCEIVERS`] by authored id are listed.
     pub total: usize,
+    /// Enabled `engine.PerceptionStimulus` components.
     pub stimuli: usize,
+    /// Listed perceivers, ordered by authored id.
     pub perceivers: Vec<PerceiverStatus>,
-    /// Sight rays cast and deferred by the latest tick.
+    /// Sight rays cast by the latest tick.
     pub rays_cast: usize,
+    /// Sight rays deferred by the latest tick.
     pub rays_deferred: usize,
     /// Noises processed by the latest tick.
     pub noises: usize,

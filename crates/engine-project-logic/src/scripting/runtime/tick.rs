@@ -1,7 +1,7 @@
 //! One runtime tick: every instance's triggers and fault handling.
 use super::{
     EVENT_FAULTED, FaultRecord, GLOBAL_FUEL_PER_TICK, Instance, MAX_EVENTS_PER_INSTANCE,
-    ScriptState, WorldHost,
+    ScriptState, TickContext, WorldHost,
     components::{prune, sync},
     instance::{begin_run, end_run},
     invalid,
@@ -31,6 +31,12 @@ pub(super) fn step_inner(world: &mut World, state: &mut ScriptState, dt: f32) ->
         .map(|d| d.0.clone())
         .unwrap_or_default();
     let time = state.ticks as f64 * f64::from(dt);
+    let context = TickContext {
+        dt,
+        time,
+        delivered: &delivered,
+        tick: state.ticks,
+    };
     let keys: Vec<(String, Entity)> = state.instances.keys().cloned().collect();
     for key in keys {
         let Some(mut instance) = state.instances.remove(&key) else {
@@ -41,9 +47,7 @@ pub(super) fn step_inner(world: &mut World, state: &mut ScriptState, dt: f32) ->
             state,
             key.1,
             &mut instance,
-            dt,
-            time,
-            &delivered,
+            context,
             &mut global_fuel,
         );
         state.instances.insert(key, instance);
@@ -53,23 +57,17 @@ pub(super) fn step_inner(world: &mut World, state: &mut ScriptState, dt: f32) ->
         world,
         &state.registry,
         state.instances.len(),
-        dt,
-        time,
-        &delivered,
+        context,
         &mut global_fuel,
-        state.ticks,
     )
 }
 
-#[allow(clippy::too_many_arguments)]
 fn tick_instance(
     world: &mut World,
     state: &mut ScriptState,
     entity: Entity,
     instance: &mut Instance,
-    dt: f32,
-    time: f64,
-    delivered: &[EngineEvent],
+    context: TickContext<'_>,
     global_fuel: &mut u64,
 ) -> Result<()> {
     let Some(mut running) = instance.instance.take() else {
@@ -96,7 +94,8 @@ fn tick_instance(
         (e.target == Some(entity) || e.target.is_none()) && subscriptions.contains(&e.name)
     };
     triggers.extend(
-        delivered
+        context
+            .delivered
             .iter()
             .filter(mine)
             .take(MAX_EVENTS_PER_INSTANCE)
@@ -116,9 +115,9 @@ fn tick_instance(
             }),
         }
     }
-    sequence.push(Trigger::Update { dt });
+    sequence.push(Trigger::Update { dt: context.dt });
     for trigger in &sequence {
-        begin_run(world, instance, time);
+        begin_run(world, instance, context.time);
         let result = {
             let mut host = WorldHost {
                 world,

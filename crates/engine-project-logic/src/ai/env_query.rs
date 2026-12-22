@@ -51,12 +51,14 @@ pub const STATUS_MAX_RECENT: usize = 8;
 const MAX_MESHES: usize = 4;
 
 /// Handle of a submitted query.
+#[must_use]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct QueryHandle(pub u64);
 
 /// State of a submitted query.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Poll {
+    /// Still running, or waiting for budget.
     Pending,
     /// Finished; the job is released.
     Ready(QueryResult),
@@ -78,14 +80,23 @@ struct Job {
 /// One finished query, for telemetry.
 #[derive(Clone, Debug, Serialize)]
 pub struct RecentQuery {
+    /// Authored id of the querier.
     pub querier: String,
+    /// Name of the query template.
     pub query: String,
+    /// Number of items in the result.
     pub items: usize,
+    /// Score of the best item, if any.
     pub best_score: Option<f32>,
+    /// Position of the best item, if any.
     pub best_position: Option<[f32; 3]>,
+    /// Number of items generated.
     pub generated: usize,
+    /// Items rejected by a filter, a gate or a failed projection.
     pub rejected: usize,
+    /// Evaluation units spent.
     pub cost: usize,
+    /// `step` calls the query took.
     pub steps: u32,
 }
 
@@ -394,8 +405,15 @@ fn advance(world: &World, service: &mut EnvQueries, job: &mut Job, budget: usize
 /// [`take_query`].
 ///
 /// # Errors
-/// An unknown query name, a missing target or navmesh, a bad template reference, or
-/// too many queries in flight.
+/// `env_query.unknown` for an unknown query name, `env_query.querier.invalid` when the
+/// querier has no valid transform, `env_query.unavailable` without the query service,
+/// `env_query.capacity` with [`MAX_JOBS`] queries in flight, `env_query.navmesh.missing`
+/// or the navmesh load errors when the template needs one, and `env_query.start` when the
+/// query cannot start (for example without a required target).
+///
+/// # Panics
+/// If the template needs a navmesh that is not cached and the world has no
+/// `ProjectResource`; a project runtime always has one.
 pub fn submit_query(
     world: &mut World,
     querier: Entity,
@@ -471,6 +489,9 @@ pub fn cancel_query(world: &mut World, handle: QueryHandle) {
 /// Runs a query to completion now. Prefer [`submit_query`] for big queries.
 ///
 /// # Errors
+/// As [`submit_query`], and `env_query.failed` when the query fails or its job vanishes.
+///
+/// # Panics
 /// As [`submit_query`].
 pub fn run_query(
     world: &mut World,
@@ -497,6 +518,9 @@ pub fn run_query(
 
 /// Spends this tick's budget on running queries (oldest first) and expires results
 /// nobody took.
+///
+/// # Errors
+/// None at present; the `Result` matches the other AI service steps.
 pub fn step(world: &mut World) -> Result<()> {
     with_service(world, |world, service| {
         service.tick += 1;
@@ -527,11 +551,17 @@ pub fn step(world: &mut World) -> Result<()> {
 /// Telemetry of the query service.
 #[derive(Clone, Debug, Serialize)]
 pub struct EnvQueryStatus {
+    /// Templates in all `engine.EnvironmentQueries` components.
     pub templates: usize,
+    /// Jobs that have not finished.
     pub running: usize,
+    /// Finished jobs whose result has not been taken.
     pub finished_untaken: usize,
+    /// Queries finished with a result since the start.
     pub completed: u64,
+    /// Queries dropped because the querier no longer existed.
     pub failed: u64,
+    /// The latest finished queries, oldest first, at most [`STATUS_MAX_RECENT`].
     pub recent: Vec<RecentQuery>,
 }
 

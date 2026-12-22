@@ -61,6 +61,13 @@ pub use state_tree::{
 };
 
 /// Registers the component adapters and the runtime services.
+///
+/// # Errors
+/// `component.schema.invalid` when a component adapter cannot be registered (no project,
+/// undeclared component, version mismatch or already registered),
+/// `event.handler.invalid`/`event.handler.duplicate` for the ability trigger handler, and
+/// `behavior_tree.native.duplicate` or `state_tree.native.duplicate` when a built-in task
+/// name is taken.
 pub fn register(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<BehaviorTreeAgent>(app, BEHAVIOR_TREE_AGENT, 1)?;
     app.world_mut().insert_resource(BehaviorTrees::default());
@@ -97,6 +104,18 @@ pub fn register(app: &mut EngineApp) -> Result<()> {
 
 /// Brings every AI service in line with the world's agent components. Called at
 /// runtime start and after scene transitions.
+///
+/// # Errors
+/// The errors of [`perception::prepare`], `smart_object::prepare`,
+/// [`gameplay::prepare`](crate::gameplay::prepare), the behavior tree service
+/// (`behavior_tree.capacity`, an invalid component or graph asset,
+/// `behavior_tree.native.unregistered`, `behavior_tree.blackboard.invalid`,
+/// `behavior_tree.native.failed` or a rejected event) and [`state_tree::prepare`], in that
+/// order; the first one stops the rest.
+///
+/// # Panics
+/// If an enabled agent's graph has to be compiled in a world without a
+/// `ProjectResource`; a project runtime always has one.
 pub fn prepare(world: &mut World) -> Result<()> {
     perception::prepare(world)?;
     smart_object::prepare(world)?;
@@ -107,6 +126,15 @@ pub fn prepare(world: &mut World) -> Result<()> {
 
 /// Ticks every due agent: behavior trees, then state trees. Runs once per runtime
 /// tick, before `simulation::step`.
+///
+/// # Errors
+/// The errors of [`perception::step`], [`smart_object::step`],
+/// [`gameplay::step`](crate::gameplay::step), the behavior tree service (as in
+/// [`prepare`]) and [`state_tree::step`], in that order; the first one stops the rest.
+///
+/// # Panics
+/// If an enabled agent's graph has to be compiled in a world without a
+/// `ProjectResource`; a project runtime always has one.
 pub fn step(world: &mut World, dt: f32) -> Result<()> {
     perception::step(world, dt)?;
     smart_object::step(world, dt)?;
@@ -129,7 +157,9 @@ pub fn shutdown(world: &mut World) {
 /// once per agent and graph node and its result is reused across activations.
 ///
 /// # Errors
-/// A repeated name, or an `app` that is not a project runtime.
+/// `behavior_tree.unavailable` for an `app` that is not a project runtime, and
+/// `behavior_tree.native.duplicate` for a repeated name or one that is not 1-128
+/// characters long.
 pub fn register_bt_task(
     app: &mut EngineApp,
     name: &str,

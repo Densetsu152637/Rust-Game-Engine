@@ -2,8 +2,12 @@
 //! assets keep their data shape (so projects stay portable) but no Rhai source is
 //! parsed or run, and a world that holds a live component fails with
 //! `script.text.disabled` instead of silently ignoring it.
-use super::{check::disabled, component::TextScript, runtime::InstanceStatus};
-use crate::{EngineEvent, Result};
+use super::{
+    check::disabled,
+    component::TextScript,
+    runtime::{InstanceStatus, TickContext},
+};
+use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_script::HostRegistry;
 
@@ -36,17 +40,13 @@ impl TextState {
         Err(disabled())
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn step(
         &mut self,
         world: &mut World,
         registry: &HostRegistry<World>,
         graph_count: usize,
-        _dt: f32,
-        _time: f64,
-        _delivered: &[EngineEvent],
+        _context: TickContext<'_>,
         fuel: &mut u64,
-        _tick: u64,
     ) -> Result<()> {
         self.sync(world, registry, graph_count, fuel)
     }

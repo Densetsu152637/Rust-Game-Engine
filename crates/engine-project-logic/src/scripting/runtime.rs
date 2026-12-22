@@ -1,7 +1,7 @@
 //! The script runtime service: one resource owning every `engine.ScriptGraph`
 //! instance, stepped immediately before the AI services.
 use super::{builtins, component::ScriptGraph, text::TextState};
-use crate::{Error, Result};
+use crate::{EngineEvent, Error, Result};
 use bevy_ecs::prelude::*;
 use engine_ai::SplitMix64;
 use engine_script::{Capabilities, HostRegistry, ScriptInstance, graph::Program};
@@ -33,6 +33,17 @@ const STATUS_MAX_VARIABLES: usize = 16;
 
 /// Name of the event emitted when an instance faults.
 pub const EVENT_FAULTED: &str = "script.faulted";
+
+/// What one runtime tick hands to every instance.
+#[derive(Clone, Copy)]
+pub(in crate::scripting) struct TickContext<'a> {
+    pub(in crate::scripting) dt: f32,
+    /// Simulated seconds since the runtime started.
+    pub(in crate::scripting) time: f64,
+    pub(in crate::scripting) delivered: &'a [EngineEvent],
+    /// Number of this runtime tick, recorded with faults.
+    pub(in crate::scripting) tick: u64,
+}
 
 struct FaultRecord {
     code: &'static str,
@@ -89,6 +100,18 @@ fn invalid(code: &str, message: impl Into<String>) -> Error {
 
 /// Brings the service in line with the world's components and checks that every
 /// declared function has a matching native implementation.
+///
+/// # Errors
+/// `script.function.unregistered` or `script.function.signature` for a declared function
+/// without a matching implementation, `script.capacity` for more than [`MAX_INSTANCES`]
+/// instances, `script.component.invalid`, and the compile or instantiation errors of a
+/// graph or text script. With the `text-scripting` feature off, `script.text.disabled` for
+/// a live `engine.TextScript`. A world without the service is `Ok`.
+///
+/// # Panics
+/// If a script has to be compiled in a world without a `ProjectResource`, which a project
+/// runtime always has, or if a built-in script signature were invalid (a programming
+/// error).
 pub fn prepare(world: &mut World) -> Result<()> {
     with_state(world, |world, state| {
         verify_functions(world, state)?;
@@ -101,11 +124,25 @@ pub fn prepare(world: &mut World) -> Result<()> {
 }
 
 /// Runs every instance once. Called once per runtime tick, before `ai::step`.
+///
+/// # Errors
+/// The instance errors of [`prepare`] (the declared functions are not checked again), the
+/// errors of committing a run's staged component writes, and a trap's code when the
+/// instance's fault policy stops the runtime. A world without the service is `Ok`.
+///
+/// # Panics
+/// If a script has to be compiled, or a staged component write committed, in a world
+/// without a `ProjectResource`, which a project runtime always has, or if a built-in
+/// script signature were invalid (a programming error).
 pub fn step(world: &mut World, dt: f32) -> Result<()> {
     with_state(world, |world, state| step_inner(world, state, dt))
 }
 
 /// Stops every instance (running `on_stop`). Called when the runtime stops.
+///
+/// # Panics
+/// If an `on_stop` component write is committed in a world without a
+/// `ProjectResource`; a project runtime always has one.
 pub fn shutdown(world: &mut World) {
     let Some(mut state) = world.remove_resource::<ScriptState>() else {
         return;

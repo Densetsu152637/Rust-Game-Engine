@@ -4,25 +4,35 @@ use bevy_ecs::prelude::*;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+/// Telemetry for one attribute.
 #[derive(Clone, Debug, Serialize)]
 pub struct AttributeStatus {
+    /// Attribute name.
     pub name: String,
+    /// Base value.
     pub base: f32,
+    /// Current value.
     pub current: f32,
 }
 
+/// Telemetry for one active effect.
 #[derive(Clone, Debug, Serialize)]
 pub struct EffectStatus {
+    /// Effect id.
     pub effect: String,
+    /// Number of stacks.
     pub stacks: u32,
     /// Seconds left; absent for infinite effects.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remaining: Option<f32>,
+    /// Whether the effect is a prediction.
     pub predicted: bool,
 }
 
+/// Telemetry for one actor.
 #[derive(Clone, Debug, Serialize)]
 pub struct ActorStatus {
+    /// Authored entity id.
     pub entity: String,
     /// The first 16 attributes in evaluation order.
     pub attributes: Vec<AttributeStatus>,
@@ -32,17 +42,24 @@ pub struct ActorStatus {
     pub effects: Vec<EffectStatus>,
     /// Active ability instances (at most 8).
     pub active: Vec<String>,
+    /// Number of granted abilities.
     pub granted: usize,
 }
 
 /// The `abilities` entry of the runtime snapshot.
 #[derive(Clone, Debug, Serialize)]
 pub struct AbilitiesStatus {
+    /// Id of the `gameplay` asset in use.
     pub definitions: String,
+    /// Actors in the ability system.
     pub actors: usize,
+    /// Active effects of all actors.
     pub active_effects: usize,
+    /// Active ability instances.
     pub active_abilities: usize,
+    /// Predictions not yet confirmed or rejected.
     pub pending_predictions: usize,
+    /// Events the service dropped.
     pub dropped_events: u64,
     /// The first [`STATUS_MAX_ACTORS`] actors by authored id.
     pub listed: Vec<ActorStatus>,
