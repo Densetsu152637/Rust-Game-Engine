@@ -535,6 +535,13 @@ defined there (such as `query_scene` or `MAX_QUERY_TICKS`) fails the check. The 
 a use through an imported module name, such as `physics::query_scene` after
 `use crate::simulation::physics`; the compiler rejects that once the area is a crate of its own.
 
+Carried out by `std-project-split-logic`, which also covers `std-project-split-world`:
+`engine-project-world` holds the runtime halves of `world` and `sequencer`. The top crate re-exports
+`sequencer` as a module and has a local `world/`, which re-exports the area's by name.
+Its `world/water.rs` defines `sample_scene` with its input checks and the `MAX_SAMPLE_POINTS` and
+`MAX_SAMPLE_TICKS` they use. The area crate's `sample_world`, `#[doc(hidden)] pub`, reads the report
+from the `World`.
+
 Target crates (sizes are current `src` lines of the modules they take):
 
 | Crate | Takes | Lines | Depends on (project crates) |

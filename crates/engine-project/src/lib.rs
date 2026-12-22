@@ -2,8 +2,9 @@
 //! Native game systems register directly on [`engine_core::EngineApp`].
 //!
 //! The schema, catalog, authored components and runtime kernel are in `engine-project-core`,
-//! the game UI in `engine-project-ui`, networking in `engine-project-net` and the simulation
-//! services in `engine-project-sim`; all four are re-exported here at their module paths.
+//! the game UI in `engine-project-ui`, networking in `engine-project-net`, the simulation
+//! services in `engine-project-sim` and world building and sequencing in
+//! `engine-project-world`; all five are re-exported here at their module paths.
 pub mod acoustics;
 pub mod ai;
 pub mod audio;
@@ -14,7 +15,6 @@ pub mod host_service;
 pub mod ml;
 pub mod runtime;
 pub mod scripting;
-pub mod sequencer;
 pub mod simulation;
 pub mod video;
 pub mod world;
@@ -28,6 +28,7 @@ pub use engine_project_core::{
 };
 pub use engine_project_net::networking;
 pub use engine_project_ui::{accessibility, captions, localization, remap_ui, ui_tree, world_text};
+pub use engine_project_world::sequencer;
 
 pub use document::{EditOperation, SceneDocument};
 pub use engine_project_core::schema::{

@@ -5,7 +5,7 @@ Foliage is a data model plus a runtime service and a GPU feature:
 | Part | Where | What |
 | --- | --- | --- |
 | Data model | [`engine-foliage`](../crates/engine-foliage/README.md) | foliage types, spatial-cell instance storage, deterministic scatter over a PCG `Surface`, brush painting, LOD bands with hysteresis, the wind model, the `.foliage` file |
-| Scene integration | `engine_project::world::foliage` (`crates/engine-project/src/world/foliage/`) | `engine.Foliage`, ground resolution (terrain entity or PCG surface), regeneration and re-projection, CPU merged-cluster fallback, the GPU render set, the native painting API |
+| Scene integration | `engine_project::world::foliage` (`crates/engine-project-world/src/world/foliage/`) | `engine.Foliage`, ground resolution (terrain entity or PCG surface), regeneration and re-projection, CPU merged-cluster fallback, the GPU render set, the native painting API |
 | GPU rendering | [`engine-world-render`](../crates/engine-world-render/README.md) | the `world.foliage` render feature |
 | Authoring | `crates/engine-mcp/src/tools/foliage.rs` | `foliage_scatter`, `foliage_paint`, `foliage_info` |
 

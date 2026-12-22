@@ -37,22 +37,20 @@ world: world sequencer
 logic: ai gameplay scripting
 top: runtime document acoustics audio video xr ml host_service
 '
-extracted='core ui net sim'
+extracted='core ui net sim world'
 # Modules of an extracted layer that engine-project keeps as a local module: it re-exports the
 # layer's items by name and adds functions that build a `Runtime`. Its files, and the public
 # items they define, belong to the top crate. Only a `crate::` or `super::` path that ends in such
 # an item is rejected. A use through an imported module name (`physics::query_scene` after
 # `use crate::simulation::physics`) is not seen; the compiler rejects it once the area is a crate.
-local_modules='simulation'
+local_modules='simulation world'
 # Layers each area still in engine-project may import besides itself.
 allowed='
-world: core net sim
 logic: core sim
 '
 # Known violations, as `importing file: targets`. The node that removes an edge deletes
 # its entry; a stale entry fails the check.
 known='
-world/water/request.rs: runtime::Runtime
 '
 
 # Module paths of the core crate's files. A module with submodules is not listed: an area may
