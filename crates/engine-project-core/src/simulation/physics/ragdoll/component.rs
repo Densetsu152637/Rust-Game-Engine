@@ -35,9 +35,12 @@ impl RagdollMode {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BoneShape {
+    /// A capsule.
     #[default]
     Capsule,
+    /// A box.
     Box,
+    /// A ball.
     Ball,
 }
 /// Joint between a bone and its parent bone.
@@ -60,6 +63,7 @@ pub enum BoneJoint {
 pub struct RagdollBone {
     /// Authored id of the bone entity (needs `Transform`). Its position is the joint position.
     pub bone: String,
+    /// Collider shape.
     pub shape: BoneShape,
     /// Collider length along the bone in meters; default is the distance to the child joint.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -79,6 +83,7 @@ pub struct RagdollBone {
     /// Density in kg/m^3; default is the ragdoll `density`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub density: Option<f32>,
+    /// Joint to the parent bone.
     pub joint: BoneJoint,
     /// Hinge axis in bone-local space.
     pub axis: [f32; 3],
@@ -118,6 +123,7 @@ impl Default for RagdollBone {
 #[derive(bevy_ecs::prelude::Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Ragdoll {
+    /// Ragdoll mode.
     pub mode: RagdollMode,
     /// Weight of the physics pose written to the joint transforms, 0..=1.
     pub blend: f32,
@@ -134,7 +140,9 @@ pub struct Ragdoll {
     pub inherit_velocity: bool,
     /// Default bone density in kg/m^3.
     pub density: f32,
+    /// Default bone friction.
     pub friction: f32,
+    /// Default bone restitution.
     pub restitution: f32,
     /// Optional named physics layer for the bone colliders.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -147,6 +155,7 @@ pub struct Ragdoll {
     pub settle_speed: f32,
     /// Seconds all bones must stay slow before `physics.ragdoll.settled`.
     pub settle_seconds: f32,
+    /// The bones.
     pub bones: Vec<RagdollBone>,
 }
 impl Default for Ragdoll {

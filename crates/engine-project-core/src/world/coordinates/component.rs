@@ -8,7 +8,9 @@ use bevy_ecs::world::DeferredWorld;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+/// Component name of [`LargeWorld`].
 pub const LARGE_WORLD_NAME: &str = "engine.LargeWorld";
+/// Component name of [`AbsolutePosition`].
 pub const ABSOLUTE_POSITION_NAME: &str = "engine.AbsolutePosition";
 /// Largest absolute coordinate, in metres, accepted for positions and origin offsets. Every
 /// multiple of a snap grid below it is exact in f64 (2^53 > 1e12 * 2^13).
@@ -31,6 +33,7 @@ const MAX_ANCHOR: usize = 128;
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct LargeWorld {
+    /// Whether origin rebasing is on.
     pub enabled: bool,
     /// Metres from the origin, on any axis, at which the anchor triggers a rebase.
     pub threshold: f64,
@@ -85,6 +88,7 @@ impl LargeWorld {
 #[component(on_insert = absolute_inserted)]
 #[serde(default, deny_unknown_fields)]
 pub struct AbsolutePosition {
+    /// Absolute position in metres.
     pub position: [f64; 3],
     /// The local `Transform` position the service last derived from `position`; a different
     /// `Transform` means the entity moved and `position` is stale.
@@ -95,12 +99,14 @@ pub struct AbsolutePosition {
     #[serde(skip)]
     #[doc(hidden)]
     pub applied_absolute: Option<[f64; 3]>,
+    /// Rounding residual of the local position.
     #[serde(skip)]
     #[doc(hidden)]
     pub residual: [f64; 3],
 }
 
 impl AbsolutePosition {
+    /// An absolute position at `position`.
     pub fn new(position: [f64; 3]) -> Self {
         Self {
             position,
@@ -109,6 +115,8 @@ impl AbsolutePosition {
             residual: [0.; 3],
         }
     }
+    /// # Errors
+    /// Returns an error when a value is invalid.
     pub fn check(&self) -> Result<()> {
         if self
             .position
@@ -132,6 +140,7 @@ impl AbsolutePosition {
             [0.; 3]
         }
     }
+    /// Records the local position and residual that were applied.
     #[doc(hidden)]
     pub fn mark_applied(&mut self, local: [f32; 3], residual: [f64; 3]) {
         self.applied = Some(local);

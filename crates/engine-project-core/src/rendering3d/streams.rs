@@ -36,9 +36,13 @@ pub enum TextureStreamMode {
 /// The latest frame of one stream, as extracted for rendering.
 #[derive(Clone, Debug)]
 pub struct StreamFrame {
+    /// Stream name.
     pub name: String,
+    /// Stream mode.
     pub mode: TextureStreamMode,
+    /// Frame size.
     pub size: [u32; 2],
+    /// Bumped with every new frame.
     pub revision: u64,
     /// CPU pixels of the current revision (CPU mode), or a stable
     /// transparent placeholder of the stream size (external mode). Draws
@@ -139,18 +143,22 @@ impl TextureStreams {
         Ok(stream.revision)
     }
 
+    /// Removes the stream `name`; whether it existed.
     pub fn remove(&mut self, name: &str) -> bool {
         self.streams.remove(name).is_some()
     }
 
+    /// The latest frame of stream `name`.
     pub fn get(&self, name: &str) -> Option<&StreamFrame> {
         self.streams.get(name)
     }
 
+    /// Number of streams.
     pub fn len(&self) -> usize {
         self.streams.len()
     }
 
+    /// Whether there are no streams.
     pub fn is_empty(&self) -> bool {
         self.streams.is_empty()
     }

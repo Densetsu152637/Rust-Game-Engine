@@ -22,9 +22,12 @@ pub enum XrReferenceSpace {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum XrMirrorMode {
+    /// No mirror.
     None,
+    /// Mirror the left eye.
     #[default]
     LeftEye,
+    /// Mirror the right eye.
     RightEye,
 }
 
@@ -58,9 +61,11 @@ impl Default for XrHapticDefaults {
 pub struct XrSettings {
     /// Request an XR session when an XR host runs this project.
     pub enabled: bool,
+    /// Tracking reference space.
     pub reference_space: XrReferenceSpace,
     /// Multiplier on the runtime's recommended per-eye resolution, in [0.25, 2].
     pub render_scale: f32,
+    /// What the desktop window shows.
     pub mirror: XrMirrorMode,
     /// Near clip distance in metres, in [0.001, 10].
     pub near_clip: f32,
@@ -70,6 +75,7 @@ pub struct XrSettings {
     pub trigger_deadzone: f32,
     /// Deadzone of thumbsticks and trackpads, in [0, 0.95].
     pub thumbstick_deadzone: f32,
+    /// Default haptic pulse.
     pub haptics: XrHapticDefaults,
 }
 impl Default for XrSettings {
@@ -87,10 +93,12 @@ impl Default for XrSettings {
         }
     }
 }
+/// An XR settings error.
 #[doc(hidden)]
 pub fn invalid(message: impl Into<String>) -> Error {
     Error::new("xr.settings.invalid", message)
 }
+/// Whether `value` is finite and within `min..=max`.
 #[doc(hidden)]
 pub fn within(value: f32, min: f32, max: f32) -> bool {
     value.is_finite() && (min..=max).contains(&value)

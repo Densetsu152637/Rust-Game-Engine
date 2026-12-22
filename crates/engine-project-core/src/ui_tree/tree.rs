@@ -9,9 +9,13 @@ use std::collections::BTreeMap;
 /// Resolved parent/child indices of a validated tree.
 #[doc(hidden)]
 pub struct Hierarchy {
+    /// Child indices of each node.
     pub children: Vec<Vec<usize>>,
+    /// Indices of the top-level nodes.
     pub roots: Vec<usize>,
+    /// Parent index of each node.
     pub parents: Vec<Option<usize>>,
+    /// Node indices by ID.
     pub index: BTreeMap<String, usize>,
 }
 
@@ -27,6 +31,7 @@ impl Hierarchy {
         }
         false
     }
+    /// Indices of the ancestors of `node`, nearest first.
     pub fn ancestors(&self, node: usize) -> impl Iterator<Item = usize> + '_ {
         std::iter::successors(self.parents[node], |n| self.parents[*n])
     }

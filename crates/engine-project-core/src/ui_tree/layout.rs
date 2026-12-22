@@ -31,6 +31,7 @@ pub(super) const PASSWORD_MASK: char = '*';
 /// A visible node's logical-pixel rectangle and ancestor clip, in paint order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UiBox {
+    /// Index of the node.
     pub node: usize,
     /// Border box after layout, scroll and `offset` translation.
     pub rect: Rect,
@@ -39,6 +40,7 @@ pub struct UiBox {
     pub content: Rect,
     /// Intersection of ancestor clips; `rect` itself is not included.
     pub clip: Rect,
+    /// Whether the node takes input.
     pub enabled: bool,
     /// Virtual-list item index when this box is a template replica.
     pub item: Option<u32>,
@@ -51,6 +53,7 @@ pub struct UiBox {
 }
 
 impl UiBox {
+    /// Whether `point` hits the box within its clip.
     pub fn hit(&self, point: [f32; 2]) -> bool {
         self.enabled && contains(self.rect, point) && contains(self.clip, point)
     }
@@ -62,7 +65,9 @@ impl UiBox {
 
 #[doc(hidden)]
 pub struct Laid {
+    /// The boxes.
     pub boxes: Vec<UiBox>,
+    /// The tree hierarchy.
     pub hierarchy: Hierarchy,
 }
 

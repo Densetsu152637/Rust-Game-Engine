@@ -5,6 +5,7 @@ use engine_terrain::{LodSettings, NodeKey};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+/// Component name of [`TerrainComponent`].
 pub const COMPONENT_NAME: &str = "engine.Terrain";
 
 /// How a terrain reaches the screen.
@@ -49,7 +50,9 @@ pub struct TerrainCollision {
     /// Tile edge in cells (8..=255): one fixed heightfield collider per tile (hole cells are
     /// removed from the heightfield, not meshed).
     pub tile_cells: u32,
+    /// Collider friction.
     pub friction: f32,
+    /// Collider restitution.
     pub restitution: f32,
 }
 impl Default for TerrainCollision {
@@ -82,7 +85,9 @@ pub struct TerrainComponent {
     pub update_distance: f32,
     /// Per-layer overrides, at most 8.
     pub materials: Vec<TerrainMaterial>,
+    /// Collision settings.
     pub collision: TerrainCollision,
+    /// How the terrain is drawn.
     pub render_mode: TerrainRenderMode,
     /// Whether the terrain draws (collision and queries are unaffected).
     pub visible: bool,
@@ -163,11 +168,13 @@ impl TerrainComponent {
 pub struct TerrainChunk {
     /// The entity carrying `engine.Terrain`.
     pub owner: Entity,
+    /// The quadtree node of the chunk.
     pub node: NodeKey,
 }
 /// Marks a generated collider tile entity.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TerrainColliderTile {
+    /// The terrain entity this was generated from.
     pub owner: Entity,
     /// Tile coordinate.
     pub tile: [u32; 2],
@@ -175,6 +182,7 @@ pub struct TerrainColliderTile {
 /// Marks every entity the terrain service generated.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TerrainGenerated {
+    /// The terrain entity this was generated from.
     pub owner: Entity,
 }
 

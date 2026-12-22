@@ -19,6 +19,10 @@ pub fn spawn_owned<B: Bundle>(world: &mut World, owner: Entity, bundle: B) -> Re
 /// Native code has full World access; callbacks run serially at lifecycle boundaries.
 /// Use ordinary Bevy schedules for data-parallel custom component systems.
 pub trait NativeScript: Send + Sync + 'static {
+    /// Handles an engine event.
+    ///
+    /// # Errors
+    /// The script's own failure.
     fn on_event(
         &mut self,
         _world: &mut World,
@@ -27,19 +31,33 @@ pub trait NativeScript: Send + Sync + 'static {
     ) -> Result<()> {
         Ok(())
     }
+    /// Called when the script is created.
+    ///
+    /// # Errors
+    /// The script's own failure.
     fn on_create(&mut self, _world: &mut World, _owner: Entity) -> Result<()> {
         Ok(())
     }
+    /// Called every tick.
+    ///
+    /// # Errors
+    /// The script's own failure.
     fn on_update(&mut self, _world: &mut World, _owner: Entity, _dt: f32) -> Result<()> {
         Ok(())
     }
+    /// Called when the script is removed.
+    ///
+    /// # Errors
+    /// The script's own failure.
     fn on_destroy(&mut self, _world: &mut World, _owner: Entity) -> Result<()> {
         Ok(())
     }
 }
+/// Creates the script of an entity.
 pub type ScriptFactory = fn(&mut World, Entity) -> Result<Box<dyn NativeScript>>;
 #[derive(Resource, Default)]
 pub struct ScriptRegistry {
+    /// Factories by name.
     pub factories: BTreeMap<String, ScriptFactory>,
 }
 /// Called by an external game's configure(&mut EngineApp), keyed by manifest asset ID.

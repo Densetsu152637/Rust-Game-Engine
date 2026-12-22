@@ -69,6 +69,7 @@ impl Default for AccessBridgeStatus {
 /// Native accessibility resource: the effective settings and the bridge status.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct AccessibilityControl {
+    /// The settings in effect.
     pub settings: AccessibilitySettings,
     /// Published by the platform bridge (the desktop runner).
     pub bridge: AccessBridgeStatus,
@@ -93,6 +94,7 @@ impl AccessibilityControl {
             ..self.settings.clone()
         })
     }
+    /// Turns reduced motion on or off.
     pub fn set_reduced_motion(&mut self, reduced: bool) {
         self.settings.reduced_motion = reduced;
     }
@@ -115,8 +117,11 @@ impl AccessibilityControl {
 /// UI scale, text scale and the text-size floor for one tick or extraction.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct UiScaling {
+    /// UI scale factor.
     pub ui_scale: f32,
+    /// Text scale factor.
     pub text_scale: f32,
+    /// Smallest text size.
     pub min_text_size: f32,
 }
 
@@ -169,6 +174,7 @@ impl UiScaling {
         }
     }
 
+    /// Whether nothing is scaled.
     pub fn is_identity(&self) -> bool {
         *self == Self::default()
     }

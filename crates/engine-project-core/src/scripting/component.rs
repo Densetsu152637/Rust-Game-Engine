@@ -44,6 +44,7 @@ pub struct ScriptCapabilities {
 }
 
 impl ScriptCapabilities {
+    /// The `engine-script` capability set.
     #[doc(hidden)]
     pub fn to_runtime(&self) -> Capabilities {
         Capabilities {
@@ -73,7 +74,9 @@ pub struct ScriptGraph {
     pub enabled: bool,
     /// Fuel per tick (one op costs one), within 100..=1,000,000.
     pub fuel_per_tick: u64,
+    /// What the script may do.
     pub capabilities: ScriptCapabilities,
+    /// What happens when the script faults.
     pub fault_policy: FaultPolicy,
 }
 
@@ -139,9 +142,13 @@ pub struct TextScript {
     pub script: String,
     /// Seeds deterministic `engine.random_*` host calls.
     pub seed: u64,
+    /// Whether the script runs.
     pub enabled: bool,
+    /// Instruction budget per tick.
     pub fuel_per_tick: u64,
+    /// What the script may do.
     pub capabilities: ScriptCapabilities,
+    /// What happens when the script faults.
     pub fault_policy: FaultPolicy,
 }
 
@@ -159,6 +166,8 @@ impl Default for TextScript {
 }
 
 impl TextScript {
+    /// # Errors
+    /// Returns an error when a field is out of range.
     #[doc(hidden)]
     pub fn check_shape(&self) -> Result<()> {
         if self.script.is_empty() {

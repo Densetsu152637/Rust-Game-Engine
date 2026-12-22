@@ -31,6 +31,7 @@ pub enum SoftBodySource {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SoftBody {
+    /// Generated box or inline mesh.
     pub source: SoftBodySource,
     /// Box extents (X, Y, Z) in meters.
     pub size: [f32; 3],
@@ -44,15 +45,21 @@ pub struct SoftBody {
     pub pinned: Vec<u32>,
     /// Density in kg/m^3.
     pub density: f32,
+    /// Compliance of the edge constraints.
     pub edge_compliance: f32,
     /// Inverse bulk modulus in 1/Pa.
     pub volume_compliance: f32,
+    /// Velocity damping.
     pub damping: f32,
     /// Collision margin above rigid surfaces in meters.
     pub particle_radius: f32,
+    /// Friction against colliders.
     pub friction: f32,
+    /// Multiplier on scene gravity.
     pub gravity_scale: f32,
+    /// Solver substeps per step.
     pub substeps: u32,
+    /// Constraint iterations per substep.
     pub iterations: u32,
     /// Reaction impulses on dynamic rigid bodies (two-way coupling); off keeps one-way collision.
     pub two_way: bool,
@@ -87,6 +94,7 @@ impl Default for SoftBody {
     }
 }
 impl SoftBody {
+    /// The rigid-body coupling settings.
     #[doc(hidden)]
     pub fn coupling(&self) -> Coupling {
         Coupling {
@@ -192,6 +200,7 @@ impl SoftBody {
             ..self.clone()
         }
     }
+    /// The solver parameters.
     #[doc(hidden)]
     pub fn params(&self) -> SoftBodyParams {
         SoftBodyParams {

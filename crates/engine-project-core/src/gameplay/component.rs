@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{collections::BTreeMap, sync::Arc};
 
+/// Component name of [`AbilitySystemComponent`].
 pub const ABILITY_SYSTEM: &str = "engine.AbilitySystem";
 /// Asset kind of the definitions document.
 pub const ASSET_KIND: &str = "gameplay";
@@ -17,7 +18,9 @@ pub const MAX_DOCUMENT_BYTES: u64 = 1 << 20;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GrantedAbility {
+    /// Ability ID.
     pub ability: String,
+    /// Ability level.
     pub level: u32,
 }
 
@@ -34,7 +37,9 @@ impl Default for GrantedAbility {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct InitialEffect {
+    /// Effect ID.
     pub effect: String,
+    /// Effect level.
     pub level: u32,
 }
 
@@ -59,13 +64,16 @@ pub struct AbilitySystemComponent {
     pub attribute_sets: Vec<String>,
     /// Initial base values overriding the definitions.
     pub attributes: BTreeMap<String, f32>,
+    /// Abilities granted at the start.
     pub abilities: Vec<GrantedAbility>,
+    /// Effects applied at the start.
     pub effects: Vec<InitialEffect>,
     /// Loose gameplay tags.
     pub tags: Vec<String>,
 }
 
 impl AbilitySystemComponent {
+    /// The initial actor state.
     #[doc(hidden)]
     pub fn init(&self) -> ActorInit {
         ActorInit {

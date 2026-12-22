@@ -24,15 +24,18 @@ pub enum RenderPipelineState {
     /// what the renderer would resolve for the active camera.
     #[default]
     NotRendered,
+    /// A frame was rendered.
     Rendered,
 }
 
 /// One render feature in the active camera's view.
 #[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
 pub struct RenderFeatureView {
+    /// Feature name.
     pub name: String,
     /// Stage name (`opaque`, `post_process`, `overlay`, ...).
     pub stage: String,
+    /// Whether the feature is on.
     pub enabled: bool,
     /// `default`, `view_override`, `required` or `required_override_ignored`.
     pub source: String,
@@ -46,6 +49,7 @@ pub const MAX_REPORTED_RENDER_FEATURES: usize = 256;
 /// Renderer-reported render feature list and per-view state.
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct RenderPipelineStatus {
+    /// State of the pipeline.
     pub state: RenderPipelineState,
     /// The effective overrides of the active camera, including optional
     /// depth-of-field and motion-blur settings when authored.
@@ -56,12 +60,15 @@ pub struct RenderPipelineStatus {
     pub unknown_overrides: Vec<String>,
     /// Built-in mesh draws, instanced draw calls and instances of the frame.
     pub draws: u64,
+    /// Draw calls of the frame.
     pub draw_calls: u64,
+    /// Instances drawn.
     pub instances: u64,
 }
 
 /// Host-written render pipeline status (sibling of [`UpscalerControl`](crate::rendering3d::UpscalerControl)).
 #[derive(bevy_ecs::prelude::Resource, Clone, Debug, Default)]
 pub struct RenderPipelineControl {
+    /// The latest status.
     pub status: RenderPipelineStatus,
 }

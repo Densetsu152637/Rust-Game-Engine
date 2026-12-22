@@ -26,7 +26,9 @@ pub enum UiWorldPointer {
     /// The active `Camera3D` when there is one, else the `Camera2D`.
     #[default]
     Auto,
+    /// Pointer rays from the 2D camera.
     Camera2d,
+    /// Pointer rays from the 3D camera.
     Camera3d,
     /// Not interactive.
     None,
@@ -37,6 +39,7 @@ pub enum UiWorldPointer {
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct UiWorldPanel {
+    /// Format version.
     pub version: u32,
     /// Quad size in world units (before the entity's scale).
     pub size: [f32; 2],
@@ -44,7 +47,9 @@ pub struct UiWorldPanel {
     pub pixels_per_unit: f32,
     /// Quad origin as a fraction of `size`, from the top-left (0.5, 0.5 is centred).
     pub pivot: [f32; 2],
+    /// How the quad turns toward the camera.
     pub billboard: UiBillboard,
+    /// Which camera delivers pointer input.
     pub pointer: UiWorldPointer,
     /// Also receive keyboard/gamepad navigation actions (`ui_next`, `ui_confirm`, ...).
     pub keyboard: bool,

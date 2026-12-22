@@ -7,8 +7,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::BTreeSet;
 
+/// Component name of [`WorldPartition`].
 pub const PARTITION_NAME: &str = "engine.WorldPartition";
+/// Component name of [`StreamingSource`].
 pub const SOURCE_NAME: &str = "engine.StreamingSource";
+/// Component name of [`DataLayer`].
 pub const LAYER_NAME: &str = "engine.DataLayer";
 /// Asset kind of a partition manifest.
 pub const MANIFEST_KIND: &str = "partition";
@@ -26,7 +29,9 @@ fn yes() -> bool {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DataLayerSetting {
+    /// Layer name.
     pub name: String,
+    /// Whether the layer streams.
     #[serde(default = "yes")]
     pub enabled: bool,
 }
@@ -63,6 +68,7 @@ pub struct WorldPartition {
     pub hlod_radius: f64,
     /// Most HLOD proxies shown at once; the nearest to a source win.
     pub hlod_max_proxies: u32,
+    /// Data layer settings.
     pub layers: Vec<DataLayerSetting>,
 }
 
@@ -154,6 +160,7 @@ impl WorldPartition {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct StreamingSource {
+    /// Whether the source streams cells in.
     pub enabled: bool,
     /// Higher priority sources are served first and win eviction ties.
     pub priority: i32,
@@ -172,6 +179,8 @@ impl Default for StreamingSource {
 }
 
 impl StreamingSource {
+    /// # Errors
+    /// Returns an error when a setting is out of range.
     pub fn check(&self) -> Result<()> {
         if self.radius_scale.is_finite() && (0.01..=100.0).contains(&self.radius_scale) {
             Ok(())
@@ -189,6 +198,7 @@ impl StreamingSource {
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DataLayer {
+    /// Data layer name.
     pub layer: String,
 }
 

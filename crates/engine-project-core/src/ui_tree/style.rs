@@ -166,14 +166,20 @@ pub enum UiAlign {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum UiTrackSize {
     /// A fixed size.
-    /// `value` is in logical pixels.
-    Px { value: f32 },
+    Px {
+        /// Size in logical pixels.
+        value: f32,
+    },
     /// A share of the grid container.
-    /// `value` is a fraction in 0..=1.
-    Percent { value: f32 },
+    Percent {
+        /// Fraction of the grid container, in 0..=1.
+        value: f32,
+    },
     /// A share of the free space; not allowed as a `minmax` minimum.
-    /// `value` is the flex factor, above 0 and at most 1024.
-    Fr { value: f32 },
+    Fr {
+        /// Flex factor, above 0 and at most 1024.
+        value: f32,
+    },
     /// Sized by the grid's `auto` rule.
     Auto,
     /// The smallest size the content allows.
@@ -187,14 +193,20 @@ pub enum UiTrackSize {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum UiTrack {
     /// A fixed size.
-    /// `value` is in logical pixels.
-    Px { value: f32 },
+    Px {
+        /// Size in logical pixels.
+        value: f32,
+    },
     /// A share of the grid container.
-    /// `value` is a fraction in 0..=1.
-    Percent { value: f32 },
+    Percent {
+        /// Fraction of the grid container, in 0..=1.
+        value: f32,
+    },
     /// A share of the free space.
-    /// `value` is the flex factor, above 0 and at most 1024.
-    Fr { value: f32 },
+    Fr {
+        /// Flex factor, above 0 and at most 1024.
+        value: f32,
+    },
     /// Sized by the grid's `auto` rule.
     Auto,
     /// The smallest size the content allows.
@@ -202,7 +214,12 @@ pub enum UiTrack {
     /// The size the content takes without wrapping.
     MaxContent,
     /// A track sized between a minimum and a maximum.
-    Minmax { min: UiTrackSize, max: UiTrackSize },
+    Minmax {
+        /// Lower bound of the track.
+        min: UiTrackSize,
+        /// Upper bound of the track.
+        max: UiTrackSize,
+    },
 }
 
 /// Direction in which grid items without a placement are filled in.
