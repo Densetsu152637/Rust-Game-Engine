@@ -363,8 +363,8 @@ fn check_size(mesh: &Mesh) -> Result<()> {
 /// joins vertices. A triangle with several corners in one point counts once there.
 fn largest_fan(mesh: &Mesh) -> usize {
     let mut around: HashMap<[u32; 3], usize> = HashMap::new();
-    for corners in mesh.indices.chunks_exact(3) {
-        let points = [corners[0], corners[1], corners[2]].map(|index| {
+    for corners in mesh.indices.as_chunks::<3>().0 {
+        let points = corners.map(|index| {
             // Adding 0 turns -0 into 0.
             let position = mesh.vertices[index as usize].position;
             position.map(|value| (value + 0.0).to_bits())
@@ -550,8 +550,9 @@ fn unplaced_triangles(output: &OutputMesh) -> usize {
         let vertex = output.vertices.get(*corner as usize);
         vertex.is_some_and(|vertex| vertex.chart.is_none())
     };
-    let triangles = output.indices.chunks_exact(3);
+    let (triangles, _) = output.indices.as_chunks::<3>();
     triangles
+        .iter()
         .filter(|corners| corners.iter().all(unplaced))
         .count()
 }
@@ -606,8 +607,10 @@ fn check_for_baker(mesh: &Mesh) -> engine_lightmap::Result<()> {
 
 /// The vertices of every triangle. The loader has checked the indices.
 fn corners(mesh: &Mesh) -> impl Iterator<Item = [usize; 3]> {
-    let triangles = mesh.indices.chunks_exact(3);
-    triangles.map(|corners| [0, 1, 2].map(|corner| corners[corner] as usize))
+    let (triangles, _) = mesh.indices.as_chunks::<3>();
+    triangles
+        .iter()
+        .map(|corners| corners.map(|vertex| vertex as usize))
 }
 
 fn surface_area(mesh: &Mesh) -> f64 {
