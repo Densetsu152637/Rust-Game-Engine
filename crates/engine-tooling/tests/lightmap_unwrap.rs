@@ -239,7 +239,7 @@ fn a_cube_keeps_its_proportions() {
     // The sides are flat, so every edge has the same scale in the UV plane, along both axes. That
     // fails when the width and height of the cropped page are mixed up.
     let mut scales = Vec::new();
-    for corners in copy.indices.chunks_exact(3) {
+    for corners in copy.indices.as_chunks::<3>().0 {
         for (from, to) in [(0, 1), (1, 2), (2, 0)] {
             let [from, to] = [corners[from] as usize, corners[to] as usize];
             let length = |a: &[f32], b: &[f32]| {

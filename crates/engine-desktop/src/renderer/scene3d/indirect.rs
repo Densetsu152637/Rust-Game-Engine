@@ -1,7 +1,7 @@
 //! Conversion and bounded device-local caching of authored indirect scenes.
 use crate::error::{Error, Result, ensure};
 use engine_project::{
-    indirect::{IndirectAsset, LightmapFormat},
+    indirect::{IndirectAsset, LightmapFormat, LightmapImage},
     rendering3d::SceneRenderFrame,
 };
 use engine_render_pipeline::{
@@ -112,6 +112,14 @@ fn resident_bytes(source: &IndirectAsset) -> Result<u64> {
     Ok(bytes)
 }
 
+/// The texels of a loaded lightmap in the format of its file.
+fn lightmap_image(source: &LightmapImage) -> Result<RadianceImage, engine_render_pipeline::Error> {
+    match &source.rgb9e5 {
+        Some(words) => RadianceImage::from_rgb9e5(source.size, words.clone()),
+        None => RadianceImage::new(source.size, source.pixels.clone()),
+    }
+}
+
 impl AuthoredIndirectCache {
     pub(crate) fn resolve(
         &mut self,
@@ -169,11 +177,8 @@ impl AuthoredIndirectCache {
             let lightmaps = source
                 .lightmaps
                 .iter()
-                .map(|lightmap| match &lightmap.rgb9e5 {
-                    Some(words) => RadianceImage::from_rgb9e5(lightmap.size, words.clone()),
-                    None => RadianceImage::new(lightmap.size, lightmap.pixels.clone()),
-                })
-                .collect::<Result<Vec<_>, engine_render_pipeline::Error>>()?;
+                .map(lightmap_image)
+                .collect::<Result<Vec<_>, _>>()?;
             if self.lut.is_none() {
                 self.lut = Some(BrdfLut::prepare(64, 256)?);
             }
@@ -280,7 +285,7 @@ mod tests {
     use super::*;
     use engine_project::{
         Camera2D,
-        indirect::{EnvironmentLightingAsset, IndirectEnvironment, LightmapImage, RadianceFace},
+        indirect::{EnvironmentLightingAsset, IndirectEnvironment, RadianceFace},
         runtime::RenderFrame,
     };
 
