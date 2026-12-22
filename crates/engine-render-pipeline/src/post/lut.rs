@@ -4,6 +4,7 @@ use crate::error::{Error, Result, bail, ensure};
 
 /// Smallest and largest accepted `LUT_3D_SIZE`.
 pub const LUT_MIN_SIZE: u32 = 2;
+/// Largest accepted `LUT_3D_SIZE`.
 pub const LUT_MAX_SIZE: u32 = 64;
 /// Largest accepted `.cube` file, in bytes.
 pub const LUT_MAX_BYTES: usize = 16 * 1024 * 1024;
@@ -11,9 +12,11 @@ pub const LUT_MAX_BYTES: usize = 16 * 1024 * 1024;
 /// A cubic RGB lookup table: `size^3` entries, red varying fastest.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lut3d {
+    /// Entries per axis.
     pub size: u32,
     /// Input domain per channel (`DOMAIN_MIN` / `DOMAIN_MAX`).
     pub domain_min: [f32; 3],
+    /// Upper end of the input domain.
     pub domain_max: [f32; 3],
     /// `size^3` RGB triples.
     pub data: Vec<[f32; 3]>,
@@ -21,6 +24,10 @@ pub struct Lut3d {
 
 impl Lut3d {
     /// The identity table of `size` per axis.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] if `size` is out of range.
     pub fn identity(size: u32) -> Result<Self> {
         ensure!(
             (LUT_MIN_SIZE..=LUT_MAX_SIZE).contains(&size),
@@ -47,6 +54,11 @@ impl Lut3d {
     /// Parse and validate a 3D `.cube` file. Rejects 1D tables, a missing or
     /// out-of-range size, wrong entry counts, non-finite values and bad
     /// domains; `TITLE` and comments are ignored.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] for a file over [`LUT_MAX_BYTES`] or content that is
+    /// not a valid 3D `.cube` table.
     pub fn parse_cube(text: &str) -> Result<Self> {
         ensure!(text.len() <= LUT_MAX_BYTES, "the .cube file is too large");
         let mut size = None;

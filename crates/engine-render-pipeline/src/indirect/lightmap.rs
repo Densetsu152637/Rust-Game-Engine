@@ -44,6 +44,11 @@ impl LightmapBinding {
     /// `[offset, offset + scale]` must lie inside the atlas: scale in
     /// `(0, 1]`, offset in `[0, 1]`, finite. The instance stores both as
     /// unsigned 16-bit fractions (step 1/65535 of the atlas).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for an index past the limit or
+    /// a region outside the atlas.
     pub fn new(
         lightmap: usize,
         scale: [f32; 2],
@@ -82,12 +87,15 @@ impl LightmapBinding {
     pub fn lightmap(&self) -> usize {
         self.lightmap
     }
+    /// Atlas UV scale.
     pub fn scale(&self) -> [f32; 2] {
         self.scale
     }
+    /// Atlas UV offset.
     pub fn offset(&self) -> [f32; 2] {
         self.offset
     }
+    /// How the lightmap combines with other diffuse light.
     pub fn mode(&self) -> LightmapMode {
         self.mode
     }

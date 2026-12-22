@@ -13,11 +13,15 @@ use wgpu::util::DeviceExt;
 
 pub use diagnostic::{BatchSurvivors, VisibilityDiagnostic};
 
+/// Most candidate instances of one compaction.
 pub const MAX_INDIRECT_INSTANCES: usize = 65_536;
+/// Most batches of one compaction.
 pub const MAX_INDIRECT_BATCHES: usize = 256;
+/// Most candidates in one batch.
 pub const MAX_INSTANCES_PER_BATCH: u32 = 1024;
 /// Hard per-view trusted depth budget; excess markers remain visible candidates.
 pub const MAX_OCCLUDERS: usize = 64;
+/// Per-view occluder triangle budget.
 pub const MAX_OCCLUDER_TRIANGLES: u32 = 200_000;
 
 /// Optional per-draw camera visibility contract, in `SceneFrame.meshes` order.
@@ -26,8 +30,11 @@ pub const MAX_OCCLUDER_TRIANGLES: u32 = 200_000;
 /// built-in shader and opaque material. `shadow_mesh` is level-zero geometry.
 #[derive(Clone, Debug)]
 pub struct MeshVisibility {
+    /// Local-space `(min, max)`; `None` keeps the mesh always visible.
     pub bounds: Option<([f32; 3], [f32; 3])>,
+    /// Draw the mesh into the occluder depth.
     pub occluder: bool,
+    /// Geometry to use in shadow maps.
     pub shadow_mesh: Option<Arc<GpuMesh>>,
 }
 /// What the optional Hi-Z camera path did for one view's last frame.
@@ -59,7 +66,9 @@ const _: () = assert!(std::mem::size_of::<GpuInstance>() == 208);
 /// the current cursor still emits a valid zero-instance indirect command.
 #[derive(Clone)]
 pub struct VisibilityBatch {
+    /// The mesh the batch draws.
     pub mesh: Arc<GpuMesh>,
+    /// Its range in the source instances.
     pub instances: Range<u32>,
 }
 
@@ -74,27 +83,40 @@ struct BatchMeta {
 
 /// Renderer binding and command offsets for one batch.
 pub struct IndirectBatch {
+    /// The mesh to draw.
     pub mesh: Arc<GpuMesh>,
+    /// Group 3 over the batch's compacted instances.
     pub instance_bind_group: wgpu::BindGroup,
+    /// Byte offset of the non-indexed indirect command.
     pub draw_offset: u64,
+    /// Byte offset of the indexed indirect command.
     pub indexed_offset: u64,
     /// Byte offset of the batch's aligned group-3 instance range.
     pub instance_offset: u64,
+    /// The batch's candidate range.
     pub source: Range<u32>,
 }
 
 /// Generated GPU records and indirect argument arrays. The generated
 /// `instance_count` is unknown until GPU execution and lives only in args.
 pub struct IndirectOutput {
+    /// Compacted instance records.
     pub instances: wgpu::Buffer,
+    /// Non-indexed indirect commands.
     pub draw_args: wgpu::Buffer,
+    /// Indexed indirect commands.
     pub indexed_args: wgpu::Buffer,
+    /// One entry per input batch.
     pub batches: Vec<IndirectBatch>,
 }
 
 impl IndirectOutput {
     /// Bind group 3 and issue the actual generated indexed/nonindexed command.
     /// The caller binds a compatible pipeline, view and material groups first.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] if `index` is out of range.
     pub fn draw_batch(&self, pass: &mut wgpu::RenderPass<'_>, index: usize) -> Result<()> {
         let batch = self
             .batches
@@ -148,6 +170,12 @@ pub struct HiZIndirect {
 }
 
 impl HiZIndirect {
+    /// Build the compaction pipeline.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] if the adapter or limits do not support it and
+    /// [`Error::Validation`] if the GPU rejects the pipeline.
     pub fn new(gpu: &GpuContext) -> Result<Self> {
         let limits = gpu.device.limits();
         ensure!(
@@ -225,6 +253,12 @@ impl HiZIndirect {
     /// entry `i`; batch ranges index both arrays and must cover every entry
     /// exactly once in order. On any error the caller
     /// should use its normal direct draw path for the whole frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] for inconsistent input or an exceeded limit,
+    /// [`Error::Overflow`] if a size computation overflows and
+    /// [`Error::Validation`] if the GPU rejects a bind group.
     pub fn encode(
         &self,
         gpu: &GpuContext,
@@ -585,6 +619,11 @@ fn validate_partition(total: usize, ranges: &[Range<u32>]) -> Result<()> {
 }
 
 /// CPU reference of stable survivors, independent of the GPU scan.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`] unless `ranges` are an ordered contiguous partition
+/// of `masks`.
 pub fn reference_ranges(masks: &[u32], ranges: &[Range<u32>]) -> Result<Vec<Vec<u32>>> {
     validate_partition(masks.len(), ranges)?;
     let mut result = Vec::with_capacity(ranges.len());
@@ -594,6 +633,11 @@ pub fn reference_ranges(masks: &[u32], ranges: &[Range<u32>]) -> Result<Vec<Vec<
     Ok(result)
 }
 
+/// [`reference_ranges`] over the batches' ranges.
+///
+/// # Errors
+///
+/// See [`reference_ranges`].
 pub fn reference_batches(masks: &[u32], batches: &[VisibilityBatch]) -> Result<Vec<Vec<u32>>> {
     let ranges: Vec<_> = batches
         .iter()

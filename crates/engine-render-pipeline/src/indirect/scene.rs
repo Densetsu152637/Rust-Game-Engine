@@ -7,7 +7,9 @@ use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Quat, Vec3};
 use std::sync::Arc;
 
+/// Most distinct indirect materials per view.
 pub const MAX_INDIRECT_MATERIALS: usize = 4096;
+/// Bytes of the per-draw indirect uniform.
 pub const INDIRECT_UNIFORM_BYTES: u64 = std::mem::size_of::<IndirectUniform>() as u64;
 pub(crate) const MATERIAL_WGSL: &str = include_str!("material.wgsl");
 
@@ -20,6 +22,12 @@ pub struct EnvironmentLighting {
     intensity: f32,
 }
 impl EnvironmentLighting {
+    /// A reference to environment number `environment`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for a non-unit rotation or an
+    /// intensity outside `0..=1000`.
     pub fn new(environment: usize, world_from_environment: Quat, intensity: f32) -> Result<Self> {
         ensure!(
             world_from_environment.is_finite()
@@ -36,14 +44,18 @@ impl EnvironmentLighting {
             intensity,
         })
     }
+    /// The environment index.
     pub fn environment(&self) -> usize {
         self.environment
     }
 }
 
+/// A local probe volume and the environment it applies.
 #[derive(Clone, Debug)]
 pub struct IndirectProbe {
+    /// Where it applies.
     pub volume: ProbeVolume,
+    /// What it applies.
     pub lighting: EnvironmentLighting,
 }
 
@@ -56,6 +68,12 @@ pub struct IndirectScene {
     volumes: Vec<ProbeVolume>,
 }
 impl IndirectScene {
+    /// A validated scene.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for too many resources or
+    /// probes, a missing environment index or duplicate probe ids.
     pub fn new(
         resources: Arc<GpuIndirectResources>,
         global: Option<EnvironmentLighting>,
@@ -87,12 +105,18 @@ impl IndirectScene {
             volumes,
         })
     }
+    /// The prepared resources.
     pub fn resources(&self) -> &GpuIndirectResources {
         &self.resources
     }
 
     /// The prepared lightmap a binding names, or a clear error when the view's
     /// resource set holds fewer lightmaps.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Missing`](crate::Error::Missing) if the set has no such
+    /// lightmap.
     pub fn lightmap(&self, binding: &LightmapBinding) -> Result<&GpuRadianceImage> {
         self.resources
             .lightmaps
@@ -175,13 +199,19 @@ pub(crate) struct ResolvedIndirect {
 
 /// Optional groups 1/2 for native IBL; legacy material layouts remain unchanged.
 pub struct IndirectMaterialLayouts {
+    /// Group 1: material and IBL textures.
     pub textures: wgpu::BindGroupLayout,
+    /// Group 2: material and IBL uniforms.
     pub params: wgpu::BindGroupLayout,
 }
 
 /// Existing view/material resources plus 2 cubes, a LUT, a lightmap, a sampler
 /// and uniform.
 /// Rejection leaves the ordinary material path available.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`](crate::Error::Invalid) if a limit is too low.
 pub fn check_material_limits(limits: &wgpu::Limits) -> Result<()> {
     ensure!(
         limits.max_sampled_textures_per_shader_stage >= 12
@@ -321,6 +351,7 @@ pub(crate) struct MaterialArena {
     pub stride: u64,
 }
 impl MaterialArena {
+    ///
     pub fn new(alignment: u32, indirect: bool) -> Self {
         let align = u64::from(alignment).max(16);
         let maps = 32u64.div_ceil(align) * align;

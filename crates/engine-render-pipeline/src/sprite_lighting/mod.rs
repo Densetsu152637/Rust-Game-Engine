@@ -8,9 +8,13 @@ use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
 use std::collections::BTreeSet;
 
+/// Most lights of one lit sprite view.
 pub const MAX_SPRITE_LIGHTS: usize = 64;
+/// Most lit sprite draws of one view.
 pub const MAX_LIT_SPRITE_DRAWS: usize = 4096;
+/// Bytes of [`SpriteLightingUniform`].
 pub const SPRITE_LIGHTING_UNIFORM_BYTES: u64 = std::mem::size_of::<SpriteLightingUniform>() as u64;
+/// The built-in lit sprite shader.
 pub const SPRITE_LIT_WGSL: &str = include_str!("lit.wgsl");
 pub(crate) const MATERIAL_WGSL: &str = include_str!("material.wgsl");
 const MAX_COORDINATE: f32 = 1_000_000.0;
@@ -24,6 +28,13 @@ pub struct SpriteLight {
     light: Light,
 }
 impl SpriteLight {
+    /// A validated light.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for a bad id, shape, shadow
+    /// request or out-of-range value, and [`Error::Context`](crate::Error::Context) if
+    /// [`Light::validate`] fails.
     pub fn new(id: String, mut light: Light) -> Result<Self> {
         ensure!(
             !id.is_empty() && id.len() <= 64,
@@ -51,9 +62,11 @@ impl SpriteLight {
         light.direction = light.direction.normalize();
         Ok(Self { id, light })
     }
+    /// The light's id.
     pub fn id(&self) -> &str {
         &self.id
     }
+    /// The light, with a normalised direction.
     pub fn light(&self) -> &Light {
         &self.light
     }
@@ -66,6 +79,12 @@ pub struct SpriteLighting {
     lights: Vec<SpriteLight>,
 }
 impl SpriteLighting {
+    /// A validated snapshot.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for an out-of-range ambient,
+    /// too many lights or duplicate ids.
     pub fn new(ambient: Vec3, mut lights: Vec<SpriteLight>) -> Result<Self> {
         ensure!(
             ambient.is_finite()
@@ -89,9 +108,11 @@ impl SpriteLighting {
         lights.sort_by(|a, b| a.id.cmp(&b.id));
         Ok(Self { ambient, lights })
     }
+    /// The lights, sorted by id.
     pub fn lights(&self) -> &[SpriteLight] {
         &self.lights
     }
+    /// Ambient radiance.
     pub fn ambient(&self) -> Vec3 {
         self.ambient
     }
@@ -99,6 +120,11 @@ impl SpriteLighting {
     /// Validate the whole draw set before allocating its uniforms. Each result
     /// corresponds to the offset at the SAME index. No upload/submission occurs.
     /// Supply these POD values at group 2/binding 1 using the existing DrawUniform.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for insufficient limits, too
+    /// many draws, a bad offset or uniforms over the buffer budget.
     pub fn prepare_draws(
         &self,
         limits: &wgpu::Limits,
@@ -149,9 +175,11 @@ pub struct SpriteLightingUniform {
     lights: [GpuLight; MAX_SPRITE_LIGHTS],
 }
 impl SpriteLightingUniform {
+    /// Number of lights in the uniform.
     pub fn light_count(&self) -> u32 {
         self.count[0]
     }
+    /// The draw's presenter offset.
     pub fn offset(&self) -> Vec3 {
         Vec3::new(self.offset[0], self.offset[1], self.offset[2])
     }
@@ -160,6 +188,10 @@ impl SpriteLightingUniform {
 /// Check the actual three-group SpriteLit material before creating resources.
 /// It uses four dynamic bindings overall, three uniform bindings in fragments,
 /// three sampled D2 textures and one nearest/clamp sampler. No optional feature.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`](crate::Error::Invalid) if a limit is too low.
 pub fn check_limits(limits: &wgpu::Limits) -> Result<()> {
     ensure!(
         limits.max_bind_groups >= 3 && limits.max_bindings_per_bind_group >= 4,
@@ -185,15 +217,24 @@ pub fn check_limits(limits: &wgpu::Limits) -> Result<()> {
 /// through DrawCommand.data_textures in MR/normal order; these flags enable them.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SpriteTextureMaps {
+    /// A normal map is bound.
     pub normal: bool,
+    /// A metallic-roughness map is bound.
     pub metallic_roughness: bool,
 }
+/// Material and map uniforms of a lit sprite.
 #[derive(Clone, Copy, Debug)]
 pub struct SpriteMaterialUniforms {
     material: [[f32; 4]; 2],
     maps: [f32; 4],
 }
 impl SpriteMaterialUniforms {
+    /// The uniforms of `params` with `textures`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if [`crate::validate_params`]
+    /// rejects `params`.
     pub fn new(params: crate::MaterialParams, textures: SpriteTextureMaps) -> Result<Self> {
         crate::validate_params(&params)?;
         let flag = |value: bool| if value { 1.0 } else { 0.0 };
@@ -210,9 +251,11 @@ impl SpriteMaterialUniforms {
             ],
         })
     }
+    /// The `EngineMaterial` words.
     pub fn material(&self) -> &[[f32; 4]; 2] {
         &self.material
     }
+    /// The `maps` words.
     pub fn maps(&self) -> &[f32; 4] {
         &self.maps
     }

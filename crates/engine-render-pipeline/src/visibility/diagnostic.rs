@@ -17,7 +17,9 @@ pub struct BatchSurvivors {
 /// Readback of one view's last compacted opaque camera draws.
 #[derive(Clone, Debug)]
 pub struct VisibilityDiagnostic {
+    /// Width and height of the image in pixels.
     pub size: [u32; 2],
+    /// Survivors of every batch.
     pub batches: Vec<BatchSurvivors>,
     /// `Rgba8Unorm` pixels, row-major without padding. Each surviving
     /// instance covers its screen footprint: `rgb` holds the draw-id hash of
