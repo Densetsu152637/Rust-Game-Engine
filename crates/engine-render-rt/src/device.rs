@@ -197,6 +197,7 @@ pub struct StandaloneOptions {
     /// Backends to search; `None` means Vulkan, the only validated backend.
     /// Other backends report why the hardware tier is unavailable.
     pub backends: Option<wgpu::Backends>,
+    /// Test hooks of the device that is created.
     pub init: RtInitOptions,
 }
 
@@ -205,6 +206,21 @@ pub struct StandaloneOptions {
 /// Existence of an `RtDevice` is the proof that the hardware tier works on that
 /// device; [`RtDevice::status`] stays `Hardware` until a GPU failure is
 /// recorded. Scenes ([`RtScene`]) and kernels are created from it.
+///
+/// # Examples
+///
+/// ```no_run
+/// use engine_render_rt::{RtDevice, RtScene, RtSceneLimits, StandaloneOptions};
+///
+/// // Without a ray-query adapter the status says why; use the raster path.
+/// let Ok(rt) = RtDevice::open_standalone(&StandaloneOptions::default()) else {
+///     return Ok(());
+/// };
+/// let scene = RtScene::new(&rt, RtSceneLimits::for_device(rt.limits()))?;
+/// assert!(scene.bind_group().is_none());
+/// # Ok::<(), engine_render_rt::RtError>(())
+/// ```
+#[must_use]
 pub struct RtDevice {
     core: Arc<Core>,
     probe: ProbeKernel,
@@ -232,6 +248,12 @@ impl RtDevice {
     ///
     /// Does not install wgpu error or device-lost callbacks (the renderer owns
     /// those); report a loss with [`RtDevice::report_device_lost`].
+    ///
+    /// # Errors
+    ///
+    /// The `Unavailable` status, with its cause and reason, when the adapter is not
+    /// eligible, the device lacks the ray-query feature or limits, or the self-test
+    /// fails.
     pub fn new(
         adapter: &wgpu::Adapter,
         device: &wgpu::Device,
@@ -240,6 +262,12 @@ impl RtDevice {
         Self::new_with_options(adapter, device, queue, &RtInitOptions::default())
     }
 
+    /// [`RtDevice::new`] with test hooks.
+    ///
+    /// # Errors
+    ///
+    /// As [`RtDevice::new`], and the `SelfTestFailed` status when
+    /// [`RtInitOptions`] forces the failure.
     pub fn new_with_options(
         adapter: &wgpu::Adapter,
         device: &wgpu::Device,
@@ -345,6 +373,11 @@ impl RtDevice {
     /// Opens its own instance, adapter and device with the ray-tracing request
     /// (for tests, tools and headless use), then runs the self-test. Installs
     /// error and device-lost callbacks that demote the status.
+    ///
+    /// # Errors
+    ///
+    /// The `Unavailable` status when no adapter matches `options`, the adapter is not
+    /// eligible, device creation fails or the self-test fails.
     pub fn open_standalone(options: &StandaloneOptions) -> Result<Self, RayTracingStatus> {
         let backends = options.backends.unwrap_or(wgpu::Backends::VULKAN);
         let instance = create_instance(backends);
@@ -381,18 +414,22 @@ impl RtDevice {
         &self.report
     }
 
+    /// The wgpu device that scenes and kernels record on.
     pub fn device(&self) -> &wgpu::Device {
         &self.core.device
     }
 
+    /// The queue of [`Self::device`].
     pub fn queue(&self) -> &wgpu::Queue {
         &self.core.queue
     }
 
+    /// The adapter the device was created from.
     pub fn adapter_info(&self) -> &wgpu::AdapterInfo {
         &self.core.info
     }
 
+    /// The limits of [`Self::device`].
     pub fn limits(&self) -> &wgpu::Limits {
         &self.core.limits
     }
@@ -424,6 +461,14 @@ impl RtDevice {
     /// Traces `rays` against `scene` and returns, per ray, the closest hit with
     /// its surface and the any-hit visibility of the same ray. Blocking; for
     /// tests and tools.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU
+    /// failure; [`RtError::Invalid`](crate::RtError::Invalid) when the scene is
+    /// uncommitted or from another device, the ray count is outside
+    /// `1..=MAX_PROBE_RAYS` or a ray has non-finite values or a bad `[t_min,
+    /// t_max]`; [`RtError::Gpu`](crate::RtError::Gpu) on a GPU failure.
     pub fn cast_rays(&self, scene: &RtScene, rays: &[ProbeRay]) -> Result<Vec<ProbeHit>, RtError> {
         self.probe.cast(&self.core, scene, rays)
     }

@@ -4,6 +4,7 @@ use crate::status::RayTracingStatus;
 
 /// A failed ray-tracing operation.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum RtError {
     /// Input rejected at the crate boundary (mesh, instance, transform, kernel
     /// parameters or a resource limit). Nothing was submitted to the GPU.
