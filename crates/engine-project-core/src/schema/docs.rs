@@ -169,7 +169,7 @@ fn fog_schema() -> Value {
         "base_height":{"type":"number","minimum":-1.0e7,"maximum":1.0e7,"default":0.0,"description":"World height in metres at which the density equals density; the floating origin is included."},
         "albedo":vec3(0.0, 1.0, [0.8, 0.85, 0.9], "Scattering albedo (fog colour under white light) per channel."),
         "anisotropy":{"type":"number","minimum":-0.99,"maximum":0.99,"default":0.3,"description":"Cornette-Shanks asymmetry of the sun in-scatter; positive scatters forward."},
-        "sun_intensity":non_negative(1000.0, 1.0, "Multiplier on the in-scatter of the first directional light."),
+        "sun_intensity":non_negative(1000.0, 1.0, "Multiplier on the in-scatter of the directional lights."),
         "ambient_intensity":non_negative(1000.0, 1.0, "Multiplier on the in-scatter of the view's ambient radiance (Camera3D.lighting.ambient)."),
         "sky_distance":non_negative(1.0e6, 10_000.0, "Distance in metres integrated along the view ray for sky (far-plane) pixels; zero leaves the sky unfogged."),
         "noise_amount":non_negative(1.0, 0.0, "Strength of the 3D noise modulation of the density, 1 +- amount; zero is pure height fog."),
