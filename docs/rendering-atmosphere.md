@@ -55,13 +55,14 @@ geometry is unchanged).
 
 Air removes blue light first, so a low sun is red on the ground too. A host calls
 `AtmosphereFrame::attenuate_sun(&mut lights)` on the frame's light list before
-anything reads it. It multiplies the colour of **every sun** by the share of its light that reaches the camera's altitude: the transmittance to space
-toward the sun, times the part of the sun's disk above the geometric horizon (so the
-light fades over the sun's angular diameter instead of switching off). The
-unattenuated irradiance stays in `AtmosphereFrame::sun_irradiance` and reaches the
-atmosphere shaders through their uniform, so the sky and its light on surfaces are not
-attenuated twice. The light stays in the list, with colour
-zero after sunset. A host that does not call it gets the authored light on surfaces.
+anything reads it. It multiplies the colour of **every sun** by the share of its light
+that reaches the camera's altitude: the transmittance to space toward the sun, times
+the part of the sun's disk above the geometric horizon (so the light fades over the
+sun's angular diameter instead of switching off). The unattenuated irradiance stays in
+`AtmosphereFrame::sun_irradiance` and reaches the atmosphere shaders through their
+uniform, so the sky and its light on surfaces are not attenuated twice. The light stays
+in the list, with colour zero after sunset. A host that does not call it gets the
+authored light on surfaces.
 
 The desktop host calls it for every view with an active atmosphere (settings present
 and at least one of the two features enabled, `intensity` above zero). There is one
