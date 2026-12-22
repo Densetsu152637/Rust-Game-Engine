@@ -1,3 +1,5 @@
+//! Scene frame extraction: the 3D camera, meshes, lights, post-processing and particles on top
+//! of the 2D layer.
 use super::cull::{self, Aabb, Culler};
 use super::retained::Pass;
 use super::*;
@@ -14,6 +16,18 @@ use lit2d::lighting2d_settings;
 impl Runtime {
     /// Extract immutable scene snapshots. A 3D camera redirects mesh renderers to
     /// the depth-tested world pass; sprites and UI retain their 2D behavior.
+    ///
+    /// Only the mesh draws are kept between extractions ([`Self::extraction_delta`]).
+    ///
+    /// # Errors
+    ///
+    /// A `render.*` diagnostic for a missing or wrong-kind asset, a missing `Transform` or an
+    /// exceeded frame limit, and the errors of the components that fail validation, of
+    /// unreadable shader, graph or LUT files and of transforms that cannot be resolved.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn extract_scene_frame(&self) -> Result<SceneRenderFrame> {
         let mut frame = self.extract_scene_2d()?;
         let world = self.app.world();
@@ -73,6 +87,14 @@ impl Runtime {
     /// their material and lit textures, without the 3D meshes, lights and post-processing.
     /// A presenter that keeps a history of past frames' sprites calls this for every tick
     /// and extracts the full scene frame once per presented frame.
+    ///
+    /// # Errors
+    ///
+    /// The errors of the 2D part of [`Self::extract_scene_frame`].
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn extract_scene_sprites(&self) -> Result<RenderFrame> {
         Ok(self.extract_scene_2d()?.sprites)
     }
@@ -93,6 +115,8 @@ impl Runtime {
         });
         let draws = draw_positions(&frame);
         for entity in crate::walk::with::<MeshMaterial>(world) {
+            #[allow(clippy::expect_used)]
+            // Invariant: the walk yields only `MeshMaterial` entities.
             let material = entity
                 .get::<MeshMaterial>()
                 .expect("filtered to MeshMaterial");
@@ -539,6 +563,11 @@ impl Runtime {
     /// transforms. Cheap and independent of [`Self::extract_scene_frame`] so a
     /// host can feed the renderer once per tick (docs/rendering-particles.md).
     /// `tick` is zero and `dt` zero before the first tick.
+    ///
+    /// # Errors
+    ///
+    /// An emitter that fails validation, `render.particles.transform` for one without a
+    /// `Transform`, an unresolvable transform, or `render.particles.limit`.
     pub fn extract_particles(&self) -> Result<crate::particles::ParticleFrame> {
         use crate::particles::{
             MAX_PARTICLE_EMITTERS, MAX_TOTAL_EMITTER_CAPACITY, ParticleEmitter,

@@ -16,9 +16,7 @@ use serde::Serialize;
 use serde_json::json;
 use std::collections::BTreeMap;
 
-pub(crate) mod component;
-
-pub use component::{SMART_OBJECT, SmartObject, descriptor};
+pub use engine_project_core::ai::smart_object::{SMART_OBJECT, SmartObject, descriptor};
 
 /// Objects listed in telemetry.
 pub const STATUS_MAX_OBJECTS: usize = 16;

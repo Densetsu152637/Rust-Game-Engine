@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "author": "Original synthetic engine fixture generated for this task",
-  "license": "Same MIT terms as engine repository LICENSE",
+  "license": "Same terms as engine repository LICENSE",
   "source": "tools/generate_assets.py",
   "assets": [
     "sprites.png",

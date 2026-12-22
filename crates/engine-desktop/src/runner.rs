@@ -22,6 +22,7 @@ use std::{
 mod desktop;
 mod headless;
 mod shutdown;
+mod timing;
 
 use desktop::run_windowed;
 use headless::run_headless;

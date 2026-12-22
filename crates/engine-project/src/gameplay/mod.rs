@@ -29,11 +29,10 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-pub(crate) mod component;
 pub mod progression;
 pub(crate) mod tasks;
 
-pub use component::{
+pub use engine_project_core::gameplay::{
     ABILITY_SYSTEM, ASSET_KIND, AbilitySystemComponent, GrantedAbility, InitialEffect,
     MAX_DOCUMENT_BYTES, descriptor, load_definitions, validate_scene,
 };

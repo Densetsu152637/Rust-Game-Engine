@@ -11,15 +11,15 @@
 //! rebasing the origin does not change the generated world.
 //!
 //! [`WorldOrigin`]: super::coordinates::WorldOrigin
-pub(crate) mod component;
 mod generate;
 mod surfaces;
 
 use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
+use engine_project_core::world::pcg::component;
 
-pub use component::{
+pub use engine_project_core::world::pcg::{
     COMPONENT_NAME, PcgMode, PcgVolume, component_descriptors, load_graph, validate_scene,
 };
 pub use generate::{PcgReport, PcgState, PcgStatus, instance_entities};

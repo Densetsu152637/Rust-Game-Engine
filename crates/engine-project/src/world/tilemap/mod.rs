@@ -4,22 +4,19 @@
 use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
+use engine_project_core::world::tilemap::{assets, component};
 
-pub(crate) mod assets;
-pub(crate) mod component;
 mod service;
-pub(crate) mod validate;
 
-pub use assets::{load_tilemap, load_tileset, texture_size};
-pub use component::{
+pub use engine_project_core::world::tilemap::{
     TileChunkRender, TilemapCollision, TilemapComponent, TilemapGenerated, component_descriptors,
+    load_tilemap, load_tileset, texture_size, validate_scene,
 };
 pub use service::{
     LoadedTileset, MAX_COLLIDERS, TileHit, TilemapStatus, Tilemaps, cell_to_world, erase,
     export_document, failure, fill_rect, flood_fill, paint, regenerate_collision, status,
     store_inline, sync_tilemaps, tile_at_world, with_tilemap, world_to_cell,
 };
-pub use validate::validate_scene;
 
 /// Registers the typed ECS adapter for `engine.Tilemap`.
 pub fn register_components(app: &mut EngineApp) -> Result<()> {

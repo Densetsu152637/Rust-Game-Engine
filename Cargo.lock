@@ -1308,6 +1308,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38"
 dependencies = [
  "bitflags 2.13.2",
+ "block2 0.6.2",
+ "libc",
  "objc2 0.6.5",
 ]
 
@@ -1769,6 +1771,7 @@ dependencies = [
  "engine-editor-settings",
  "engine-project",
  "glam 0.34.1",
+ "rfd",
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
@@ -2061,13 +2064,13 @@ dependencies = [
  "engine-mesh-lod",
  "engine-ml",
  "engine-navigation",
- "engine-net-predict",
  "engine-net-quic",
- "engine-net-replication",
- "engine-net-voice",
  "engine-network",
  "engine-pcg",
  "engine-physics",
+ "engine-project-core",
+ "engine-project-net",
+ "engine-project-ui",
  "engine-script",
  "engine-sequencer",
  "engine-streaming",
@@ -2084,9 +2087,84 @@ dependencies = [
  "rcgen",
  "serde",
  "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "engine-project-core"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "blake3",
+ "engine-acoustics",
+ "engine-ai",
+ "engine-animation",
+ "engine-assets",
+ "engine-audio",
+ "engine-core",
+ "engine-cpu",
+ "engine-fluids",
+ "engine-foliage",
+ "engine-gameplay",
+ "engine-graph",
+ "engine-locale",
+ "engine-material-graph",
+ "engine-mesh-lod",
+ "engine-navigation",
+ "engine-net-predict",
+ "engine-net-replication",
+ "engine-net-voice",
+ "engine-network",
+ "engine-pcg",
+ "engine-physics",
+ "engine-script",
+ "engine-sequencer",
+ "engine-streaming",
+ "engine-terrain",
+ "engine-text",
+ "engine-tilemap",
+ "engine-water",
+ "engine-xpbd",
+ "fs2",
+ "glam 0.34.1",
+ "image",
+ "serde",
+ "serde_json",
  "taffy",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "engine-project-net"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "engine-core",
+ "engine-net-predict",
+ "engine-net-replication",
+ "engine-net-voice",
+ "engine-network",
+ "engine-project-core",
+ "glam 0.34.1",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-project-ui"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "blake3",
+ "engine-core",
+ "engine-locale",
+ "engine-project-core",
+ "engine-text",
+ "glam 0.34.1",
+ "image",
+ "serde",
+ "serde_json",
  "unicode-linebreak",
 ]
 
@@ -4983,6 +5061,30 @@ name = "renderdoc-sys"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
+
+[[package]]
+name = "rfd"
+version = "0.17.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20dafead71c16a34e1ff357ddefc8afc11e7d51d6d2b9fbd07eaa48e3e540220"
+dependencies = [
+ "block2 0.6.2",
+ "dispatch2",
+ "js-sys",
+ "libc",
+ "log",
+ "objc2 0.6.5",
+ "objc2-app-kit 0.3.2",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "percent-encoding",
+ "pollster 0.4.0",
+ "raw-window-handle",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "rhai"

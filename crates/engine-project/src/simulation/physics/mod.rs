@@ -13,14 +13,16 @@
 //! 4. `after_step` — after dynamic body poses were written back to `Transform`s.
 //!
 //! Authored components, their validation and descriptors go in the feature's document file
-//! (`<feature>/component.rs`), which imports no runtime code; its descriptors are listed in
-//! `physics/descriptors.rs`. The feature registers the adapters in `register_components`.
+//! in `engine-project-core` (`<feature>/component.rs` there, with both modules declared
+//! `#[doc(hidden)] pub mod` so this crate can reach them); its descriptors are listed in
+//! `physics/descriptors.rs` of that crate. The feature registers the adapters in `register_components`.
 //! Native API functions go in the feature module and are re-exported from here with one
 //! `pub use` line.
 use super::{Services, SimulationConfig, invalid, mapped};
 use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_physics::{World2D, World3D};
+use engine_project_core::simulation::physics::{settings, types};
 use std::collections::BTreeSet;
 mod api;
 mod bodies;
@@ -28,16 +30,13 @@ mod character;
 mod contacts;
 mod debug_view;
 mod deformables;
-pub(super) mod descriptors;
 mod destruction;
 mod joints;
 mod pressure;
 mod queries;
 mod ragdoll;
 mod request;
-mod settings;
 mod stepping;
-mod types;
 mod vehicles;
 pub use api::*;
 pub(crate) use bodies::Bodies;
@@ -58,6 +57,12 @@ pub use destruction::{
     RecyclePolicy, ThresholdMode, debris_count, destructible_status, fracture_now, fragment_mesh,
     fragments, preview_fracture, set_fracture_threshold,
 };
+pub(crate) use engine_project_core::simulation::physics::Resolved;
+pub use engine_project_core::simulation::physics::{
+    BodyMaterial, CombineRule, CompoundPart2D, CompoundPart3D, FIXED_TIMESTEP_RANGE, Interpolation,
+    MAX_DISABLED_PAIRS, MAX_FIXED_SUBSTEPS, MAX_MATERIALS, Motion, NamedMaterial, PhysicsBody2D,
+    PhysicsBody3D, PhysicsSettings, Shape,
+};
 pub use joints::{
     AxisKind, AxisSetting, BrokenJoint, JointKind, JointMotor, JointReadout, JointStatus,
     PhysicsJoint2D, PhysicsJoint3D, add_joint_2d, add_joint_3d, broken_joints, clear_joint_motor,
@@ -74,13 +79,7 @@ pub use ragdoll::{
 pub use request::{
     MAX_QUERY_LIMIT, MAX_QUERY_TICKS, QueryRequest, debug_scene, query_scene, run_query,
 };
-pub(crate) use settings::Resolved;
-pub use settings::{
-    FIXED_TIMESTEP_RANGE, Interpolation, MAX_DISABLED_PAIRS, MAX_FIXED_SUBSTEPS, MAX_MATERIALS,
-    NamedMaterial, PhysicsSettings,
-};
 pub use stepping::{StepStatus, interpolation_alpha, step_status};
-pub use types::*;
 pub use vehicles::{
     AntiRollSettings, CastKind, CurveSettings, DifferentialKind, DifferentialSettings,
     EngineSettings, GearMode, GearboxSettings, InputMapping, SteeringSettings, TyreSettings,

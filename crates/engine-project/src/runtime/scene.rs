@@ -1,12 +1,17 @@
+//! Scene transitions and the runtime snapshot.
 use super::*;
 
+/// The observable state of a [`Runtime`], as hosts serialise it: [`Runtime::snapshot`].
 #[derive(Clone, Debug, Serialize)]
 pub struct RuntimeSnapshot {
     /// Nonempty means the compatibility snapshot is incomplete; hosts use try_snapshot.
     pub diagnostics: Vec<crate::Diagnostic>,
+    /// Events delivered in the most recent tick.
     pub events: Vec<crate::events::EventRecord>,
+    /// Network session status, when the world has one to report.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub network: Option<crate::networking::NetworkStatus>,
+    /// The connected input devices; absent without the input devices resource.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub input_devices: Option<crate::input::InputDevicesSnapshot>,
     /// Renderer-reported temporal upscaler state; absent without a 3D camera.
@@ -85,16 +90,35 @@ pub struct RuntimeSnapshot {
     /// without an `engine.ScriptGraph`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scripts: Option<crate::scripting::ScriptsStatus>,
+    /// Completed ticks.
     pub ticks: u64,
+    /// The active scene with the live entities that have an authored ID, as they are now.
     pub scene: Scene,
+    /// Every entity of the world except resource entities.
     pub live_entities: usize,
+    /// Attached native scripts.
     pub active_scripts: usize,
+    /// Scene transitions so far ([`Runtime::scene_revision`]).
     pub scene_revision: u64,
+    /// The trigger events of the most recent tick.
     pub triggers: Vec<TriggerEvent>,
+    /// The lines of the [`RuntimeLog`].
     pub logs: Vec<String>,
 }
 
 impl Runtime {
+    /// Ask for a transition to the scene asset `asset` at the end of the next tick. The entity
+    /// `traveller` moves to the spawn point `spawn` of the new scene.
+    ///
+    /// # Errors
+    ///
+    /// `runtime.scene.network_attached` while a network session is attached, the errors of
+    /// [`crate::services::prepare_scene`] for a scene or spawn that cannot be used, or
+    /// `runtime.scene.pending` when a transition is already pending.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn request_scene(
         &mut self,
         asset: impl Into<String>,
@@ -215,6 +239,12 @@ impl Runtime {
     pub(super) fn snapshot_entity(&self, entity: Entity) -> Result<SceneEntity> {
         crate::services::snapshot_entity(self.app.world(), entity)
     }
+    /// The observable state now. An entity that cannot be snapshotted is left out of `scene` and
+    /// reported in `diagnostics`; [`Self::try_snapshot`] fails instead.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world.
     pub fn snapshot(&self) -> RuntimeSnapshot {
         let mut scene = self.scene.clone();
         let mut diagnostics = Vec::new();
@@ -280,6 +310,15 @@ impl Runtime {
             logs: self.app.world().resource::<RuntimeLog>().0.clone(),
         }
     }
+    /// [`Self::snapshot`], only when it is complete.
+    ///
+    /// # Errors
+    ///
+    /// The diagnostics of every entity that could not be snapshotted.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn try_snapshot(&self) -> Result<RuntimeSnapshot> {
         let snapshot = self.snapshot();
         if snapshot.diagnostics.is_empty() {

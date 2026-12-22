@@ -24,9 +24,8 @@ use crate::{Error, Result};
 use bevy_ecs::prelude::*;
 use engine_ai::behavior_tree::TaskFactory;
 use engine_core::EngineApp;
+use engine_project_core::ai::component;
 
-mod component;
-pub(crate) mod document;
 pub mod env_query;
 mod host;
 pub mod perception;
@@ -35,10 +34,10 @@ pub mod smart_object;
 pub mod state_tree;
 mod tasks;
 
-pub use component::{
-    BEHAVIOR_TREE_AGENT, BehaviorTreeAgent, MAX_OVERRIDES, descriptor, validate_behavior_trees,
+pub use engine_project_core::ai::{
+    BEHAVIOR_TREE_AGENT, BehaviorTreeAgent, MAX_OVERRIDES, descriptor, descriptors,
+    validate_behavior_trees, validate_scene,
 };
-pub use document::{descriptors, validate_scene};
 // Native tasks implement `NativeTask<World>`: `cx.world` is the live world and
 // `cx.subject` the agent entity's bits (`Entity::from_bits`).
 pub use engine_ai::{

@@ -35,6 +35,23 @@ pub fn run(manifest: impl AsRef<std::path::Path>, host: Box<dyn PlayHost>) -> Re
     portable::run(manifest.as_ref(), host)
 }
 
+/// Opens the editor without a project: a launcher with the recent projects, a native
+/// "Open project..." dialog and a manifest path field. A chosen manifest is loaded like
+/// [`run`] loads it and the editor continues in the same window. Returns when the window
+/// closes, on the calling UI thread.
+///
+/// The recent list holds at most 10 canonical manifest paths in `editor/recent.json`
+/// under the platform's per-user data directory and is written after a successful open.
+///
+/// # Errors
+///
+/// Returns [`EditorError::Window`] when the window or its graphics context cannot be
+/// created or the event loop fails. A project that does not load is shown in the
+/// launcher instead of being returned.
+pub fn run_launcher(host: Box<dyn PlayHost>) -> Result<()> {
+    portable::run_launcher(host)
+}
+
 /// Native controls verified by the bounded smoke test. This is structural UI
 /// evidence, not a claim about subjective layout quality or physical input.
 #[derive(Debug, Clone)]

@@ -11,19 +11,18 @@
 use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
+use engine_project_core::world::foliage::{assets, component};
 
-pub(crate) mod assets;
-pub(crate) mod component;
 mod cpu;
 mod ground;
 mod service;
 
-pub use assets::{Loaded, LoadedType, load_foliage, mapped};
-pub use component::{
-    COMPONENT_NAME, FoliageCluster, FoliageComponent, FoliageCulling, FoliageGenerated,
-    FoliageMode, FoliageRenderMode, component_descriptors, validate_scene,
-};
 pub use cpu::{IMPOSTOR_VERTICES, impostor_mesh, merge_instances};
+pub use engine_project_core::world::foliage::{
+    COMPONENT_NAME, FoliageCluster, FoliageComponent, FoliageCulling, FoliageGenerated,
+    FoliageMode, FoliageRenderMode, Loaded, LoadedType, component_descriptors, load_foliage,
+    mapped, validate_scene,
+};
 pub use ground::TerrainGround;
 pub use service::{
     FoliageGpuRenderer, FoliageRenderItem, FoliageRenderSet, FoliageRenderType, FoliageStatus,

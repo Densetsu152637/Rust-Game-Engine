@@ -1,0 +1,5 @@
+# User journeys
+
+| Id | Persona | Goal | Area | Status | Last walked revision |
+| --- | --- | --- | --- | --- | --- |
+| [editor-01-open-project](editor/editor-01-open-project.md) | Game developer | Open a project from the launcher | editor | written | not walked |

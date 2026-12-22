@@ -18,9 +18,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
-pub(super) mod component;
-
-pub use component::{
+pub use engine_project_core::simulation::physics::destruction::{
     DebrisSettings, Destructible3D, DestructibleMesh, FracturePattern, RecyclePolicy, ThresholdMode,
 };
 

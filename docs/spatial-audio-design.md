@@ -37,7 +37,7 @@ callbacks/components/events; no claims of unverified features.
 - `sources.rs`: `AudioSources` gives one reusable voice per `SourceHandle` (≤1024 sources and ≤1024 observers), with event-observer playback.
 - Tests: `tests/{audio,mix_math,spatial,voices,wav_decode}.rs` (2,790 lines), including exact gain checks.
 
-**`crates/engine-project/src/audio.rs`** (ECS adapter): the `RuntimeAudio` resource holds the control and the loaded clips. Per entity, the `EntityAudio` component owns `AudioSources` plus `attachments: SourceHandle → (Entity, PlayOptions)`. `audio::source/configure/listener` resolve `world_transform(entity).position()`. `synchronize(world)` runs every tick after `refresh_world_transforms` (`runtime/mod.rs` line 284 and `runtime/scene.rs` line 130). It re-`configure`s **every attached source every tick** with its new position, and removes sources whose attachment died. There is **no authored audio component**: playback is created by native scripts. The listener is native-only as well.
+**`crates/engine-project/src/audio.rs`** (ECS adapter): the `RuntimeAudio` resource holds the control and the loaded clips. Per entity, the `EntityAudio` component owns `AudioSources` plus `attachments: SourceHandle → (Entity, PlayOptions)`. `audio::source/configure/listener` resolve `world_transform(entity).position()`. `synchronize(world)` runs every tick after `refresh_world_transforms` (`Runtime::tick_inner` in `runtime/lifecycle.rs` and `Runtime::transition` in `runtime/scene.rs`). It re-`configure`s **every attached source every tick** with its new position, and removes sources whose attachment died. There is **no authored audio component**: playback is created by native scripts. The listener is native-only as well.
 
 **Scene geometry sources:**
 
@@ -48,7 +48,7 @@ callbacks/components/events; no claims of unverified features.
 **Precedents reused:**
 
 - NavMesh baking (`engine-navigation`, `docs/navigation.md`): explicit world-space input, double precision where needed, a work budget (4M operations), hard limits (65,536 vertices, 32,768 triangles, 4,096 obstacles), assets that store **source data rather than trusted topology**, an MCP `navigation_bake` that never overwrites and returns a manifest entry for the caller to register, and a read-only `navigation_query`.
-- The `UpscalerStatus`/`UpscalerControl` resource (`rendering3d.rs`): a request is not a claim, `state` plus a bounded `fallback_reason` (512 bytes), and host-written status.
+- The `UpscalerStatus`/`UpscalerControl` resource (`rendering3d/upscaling.rs`): a request is not a claim, `state` plus a bounded `fallback_reason` (512 bytes), and host-written status.
 - `RuntimeSnapshot` (`runtime/scene.rs`) carries `upscaler`, `network` and `input_devices`. `engine-tooling/src/mcp_tools/run.rs` (`project_run_headless`) caps each telemetry object at 64 KiB and lists oversized ones in `telemetry_omitted`.
 - `engine-dlss` opts out of workspace lints and confines its `unsafe` to one documented module. This is the precedent for the single experimental-feature token (§6.1).
 - `engine-render-wgpu::GpuContext` (`context.rs`): `InstanceDescriptor::new_without_display_handle()`, `PollType::Wait { timeout }`, and an uncaptured-error sink.

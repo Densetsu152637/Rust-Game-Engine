@@ -6,6 +6,32 @@ Windows, Linux and macOS; build and interactive verification on each platform
 must be reported separately. The legacy Win32 smoke entry point remains for its
 existing control tests.
 
+## Launcher
+
+`engine editor` with no argument opens a launcher instead of a project. It offers:
+
+- **Open project...**, the platform's native file dialog, filtered to JSON files with
+  `project.json` as the suggested name;
+- a manifest path field, opened with **Open** or Enter;
+- the recent projects, newest first.
+
+Each choice is loaded by the same loader as `engine editor <manifest>`. A project that
+does not load is reported in the launcher; one that loads continues in the same window
+as the editor. The dialog runs without blocking the window's frame loop.
+
+The recent list holds at most 10 canonical manifest paths as a JSON array in
+`editor/recent.json` under the per-user data directory (`LOCALAPPDATA` on Windows,
+`~/Library/Application Support` on macOS, `XDG_DATA_HOME` or else `~/.local/share`
+elsewhere). Only the launcher writes it, after a successful open. The file is treated as
+untrusted: a file over 64 KiB or one that does not parse reads as an empty list, only its
+first 10 entries are examined, and entries that are relative or name no file are dropped.
+
+On Linux the dialog uses the XDG desktop portal (`xdg-desktop-portal`), falling back to
+`zenity`; building it needs no GTK development packages. It is not attached to the editor
+window on Wayland. Without a working dialog, use the path field.
+
+## Editor window
+
 The hierarchy and inspector edit the same `SceneDocument` model used by MCP.
 Position, quaternion rotation and scale have numeric controls. The validated
 entity JSON editor exposes all authored components, including custom registered

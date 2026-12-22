@@ -225,7 +225,7 @@ Lessons from the first batch (`std-foundations`):
 
 ## Dependencies
 
-- Workspace crates are not published (`publish = false`) and are MIT licensed. Both
+- Workspace crates are not published (`publish = false`) and are licensed under the MIT + No AI License. Both
   values come from `[workspace.package]`.
 - `deny.toml` configures `cargo deny check`: RustSec advisories, allowed licences, and
   crates.io as the only source. CI runs it in the supply-chain job. A new advisory is

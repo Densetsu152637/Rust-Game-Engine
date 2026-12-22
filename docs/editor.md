@@ -4,6 +4,10 @@
 platform-independent `EditorController`. Launch it with `engine editor <manifest>`
 or `engine_editor::run(project_manifest, play_host)`.
 
+`engine editor` without a manifest, or `engine_editor::run_launcher(play_host)`, opens a
+launcher with the recent projects, an **Open project...** dialog and a manifest path
+field; see [Portable editor](portable-editor.md#launcher).
+
 The window provides save, undo/redo, hierarchy selection, transform controls,
 validated entity/component JSON editing, an asset list, diagnostics, play/stop and game reload,
 and a real GPU scene preview with 2D/3D navigation, multi-object transform

@@ -1,3 +1,4 @@
+//! The loaded content of a project and the 2D extraction: sprites, 2D meshes, UI and world text.
 use super::*;
 
 #[derive(Default)]
@@ -108,6 +109,7 @@ impl Runtime {
         self.content.text.as_ref()
     }
     fn cached_mesh(&self, id: &str, mesh: Mesh) -> Arc<Mesh> {
+        #[allow(clippy::expect_used)] // Invariant: a `Mesh` has only string keys, so it serializes.
         let hash = blake3::hash(&serde_json::to_vec(&mesh).expect("finite geometry"));
         let mut cache = self.geometry.borrow_mut();
         if let Some((previous, cached)) = cache.get(id)
@@ -125,6 +127,10 @@ impl Runtime {
         self.scene_revision
     }
     /// The camera [`Self::extract_frame`] would use, without building draws.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn extract_camera(&self) -> Camera2D {
         let mut camera = crate::walk::with::<Camera2D>(self.app.world())
             .find_map(|e| e.get::<Camera2D>().cloned())
@@ -134,6 +140,17 @@ impl Runtime {
         }
         camera
     }
+    /// The 2D frame: sprites, meshes, UI panels and world text in draw order. Hands the content
+    /// of the GPU UI features to their queue when one is registered.
+    ///
+    /// # Errors
+    ///
+    /// A `render.*` diagnostic for a missing texture, mesh or font, or the failure to resolve a
+    /// transform or to build the geometry of a draw.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn extract_frame(&self) -> Result<RenderFrame> {
         self.extract_frame_without(|_| false)
     }
@@ -163,111 +180,150 @@ impl Runtime {
                 .map(|a| a.id.clone())
                 .unwrap_or_else(|| format!("entity:{}", entity.id().to_bits()));
             if let Some(renderer) = entity.get::<SpriteRenderer>().filter(|s| s.visible) {
-                let texture = self
-                    .content
-                    .textures
-                    .get(&renderer.texture)
-                    .ok_or_else(|| Error::new("render.texture.unknown", &renderer.texture))?
-                    .clone();
-                let frame = entity.get::<SpriteFrame>().map(|f| f.0).unwrap_or_else(|| {
-                    content::animation_frame(
-                        self.elapsed,
-                        renderer.frames_per_second,
-                        renderer.frames.len(),
-                        renderer.looping,
-                    )
-                });
-                let source = if renderer.frames.is_empty() {
-                    renderer
-                        .source
-                        .unwrap_or([0, 0, texture.width, texture.height])
-                } else {
-                    renderer.frames[frame.min(renderer.frames.len() - 1)]
-                };
-                let motion = DrawMotion {
-                    position: transform.position(),
-                    pixel_snap: camera.pixel_snap,
-                };
-                let mut mesh = content::sprite_quad(
-                    [0.0; 3],
-                    renderer.size,
-                    renderer.pivot,
-                    source,
-                    &texture,
-                    renderer.tint,
-                )?;
-                let baked = motion.baked_position(camera.pixels_per_unit);
-                for vertex in &mut mesh.vertices {
-                    vertex.position = transform.transform_point(vertex.position);
-                    for (axis, value) in baked.iter().enumerate() {
-                        vertex.position[axis] += value - motion.position[axis];
-                    }
-                }
-                let draw_id = format!("sprite:{id}");
-                draws.push(Draw {
-                    id: draw_id.clone(),
-                    mesh: self.cached_mesh(&draw_id, mesh),
-                    texture: Some(texture),
-                    layer: renderer.layer,
-                    space: DrawSpace::World,
-                    clip: None,
-                    state: DrawState::default(),
-                    motion: Some(motion),
-                    offset: [0.0; 3],
-                });
+                draws.push(self.sprite_draw(&entity, renderer, &transform, &id, &camera)?);
             }
             if let Some(renderer) = entity.get::<MeshRenderer>().filter(|_| {
                 !skipped_mesh
                     && !(fragments_drawn
                         && entity.contains::<crate::simulation::physics::Fractured>())
             }) {
-                let original = entity
-                    .get::<crate::GeometryOverride>()
-                    .map(|geometry| &geometry.0)
-                    .or_else(|| self.content.meshes.get(&renderer.mesh))
-                    .ok_or_else(|| Error::new("render.mesh.unknown", &renderer.mesh))?;
-                let mut mesh = (**original).clone();
-                for vertex in &mut mesh.vertices {
-                    vertex.position = transform.transform_point(vertex.position);
-                }
-                let texture = renderer
-                    .texture
-                    .as_ref()
-                    .map(|id| {
-                        self.content
-                            .textures
-                            .get(id)
-                            .cloned()
-                            .ok_or_else(|| Error::new("render.texture.unknown", id))
-                    })
-                    .transpose()?;
-                let draw_id = format!("mesh:{id}");
-                // Generated tilemap chunks draw through the 2D path: alpha blended, ordered by layer.
-                let tile = entity.get::<crate::world::tilemap::TileChunkRender>();
-                draws.push(Draw {
-                    id: draw_id.clone(),
-                    mesh: self.cached_mesh(&draw_id, mesh),
-                    texture,
-                    layer: tile.map_or(0, |t| t.draw_layer),
-                    space: DrawSpace::World,
-                    clip: None,
-                    state: if tile.is_some() {
-                        DrawState::default()
-                    } else {
-                        DrawState {
-                            blend: BlendMode::Opaque,
-                            depth_test: true,
-                            depth_write: true,
-                        }
-                    },
-                    motion: Some(DrawMotion {
-                        position: transform.position(),
-                        pixel_snap: false,
-                    }),
-                    offset: [0.0; 3],
-                });
+                draws.push(self.mesh_draw(&entity, renderer, &transform, &id)?);
             }
         }
+        self.push_panel_draws(&mut draws)?;
+        self.push_overlay_draws(&mut draws, camera.logical_size)?;
+        draws.sort_by(|a, b| {
+            (a.space == DrawSpace::Ui, a.layer, &a.id).cmp(&(
+                b.space == DrawSpace::Ui,
+                b.layer,
+                &b.id,
+            ))
+        });
+        let active: BTreeSet<_> = draws.iter().map(|d| d.id.clone()).collect();
+        self.geometry
+            .borrow_mut()
+            .retain(|id, _| active.contains(id));
+        Ok(RenderFrame { camera, draws })
+    }
+    /// The draw of a visible `SpriteRenderer`.
+    fn sprite_draw(
+        &self,
+        entity: &EntityRef,
+        renderer: &SpriteRenderer,
+        transform: &crate::WorldTransform,
+        id: &str,
+        camera: &Camera2D,
+    ) -> Result<Draw> {
+        let texture = self
+            .content
+            .textures
+            .get(&renderer.texture)
+            .ok_or_else(|| Error::new("render.texture.unknown", &renderer.texture))?
+            .clone();
+        let frame = entity.get::<SpriteFrame>().map(|f| f.0).unwrap_or_else(|| {
+            content::animation_frame(
+                self.elapsed,
+                renderer.frames_per_second,
+                renderer.frames.len(),
+                renderer.looping,
+            )
+        });
+        let source = if renderer.frames.is_empty() {
+            renderer
+                .source
+                .unwrap_or([0, 0, texture.width, texture.height])
+        } else {
+            renderer.frames[frame.min(renderer.frames.len() - 1)]
+        };
+        let motion = DrawMotion {
+            position: transform.position(),
+            pixel_snap: camera.pixel_snap,
+        };
+        let mut mesh = content::sprite_quad(
+            [0.0; 3],
+            renderer.size,
+            renderer.pivot,
+            source,
+            &texture,
+            renderer.tint,
+        )?;
+        let baked = motion.baked_position(camera.pixels_per_unit);
+        for vertex in &mut mesh.vertices {
+            vertex.position = transform.transform_point(vertex.position);
+            for (axis, value) in baked.iter().enumerate() {
+                vertex.position[axis] += value - motion.position[axis];
+            }
+        }
+        let draw_id = format!("sprite:{id}");
+        Ok(Draw {
+            id: draw_id.clone(),
+            mesh: self.cached_mesh(&draw_id, mesh),
+            texture: Some(texture),
+            layer: renderer.layer,
+            space: DrawSpace::World,
+            clip: None,
+            state: DrawState::default(),
+            motion: Some(motion),
+            offset: [0.0; 3],
+        })
+    }
+    /// The 2D draw of a `MeshRenderer`.
+    fn mesh_draw(
+        &self,
+        entity: &EntityRef,
+        renderer: &MeshRenderer,
+        transform: &crate::WorldTransform,
+        id: &str,
+    ) -> Result<Draw> {
+        let original = entity
+            .get::<crate::GeometryOverride>()
+            .map(|geometry| &geometry.0)
+            .or_else(|| self.content.meshes.get(&renderer.mesh))
+            .ok_or_else(|| Error::new("render.mesh.unknown", &renderer.mesh))?;
+        let mut mesh = (**original).clone();
+        for vertex in &mut mesh.vertices {
+            vertex.position = transform.transform_point(vertex.position);
+        }
+        let texture = renderer
+            .texture
+            .as_ref()
+            .map(|id| {
+                self.content
+                    .textures
+                    .get(id)
+                    .cloned()
+                    .ok_or_else(|| Error::new("render.texture.unknown", id))
+            })
+            .transpose()?;
+        let draw_id = format!("mesh:{id}");
+        // Generated tilemap chunks draw through the 2D path: alpha blended, ordered by layer.
+        let tile = entity.get::<crate::world::tilemap::TileChunkRender>();
+        Ok(Draw {
+            id: draw_id.clone(),
+            mesh: self.cached_mesh(&draw_id, mesh),
+            texture,
+            layer: tile.map_or(0, |t| t.draw_layer),
+            space: DrawSpace::World,
+            clip: None,
+            state: if tile.is_some() {
+                DrawState::default()
+            } else {
+                DrawState {
+                    blend: BlendMode::Opaque,
+                    depth_test: true,
+                    depth_write: true,
+                }
+            },
+            motion: Some(DrawMotion {
+                position: transform.position(),
+                pixel_snap: false,
+            }),
+            offset: [0.0; 3],
+        })
+    }
+    /// One text draw per UI panel of the [`UiModel`].
+    fn push_panel_draws(&self, draws: &mut Vec<Draw>) -> Result<()> {
+        let world = self.app.world();
         for panel in world.resource::<UiModel>().panels() {
             let o = &panel.options;
             let font = self
@@ -318,6 +374,12 @@ impl Runtime {
                 offset: [0.0; 3],
             });
         }
+        Ok(())
+    }
+    /// World text and the retained UI. The content the UI render features draw goes to their
+    /// queue instead.
+    fn push_overlay_draws(&self, draws: &mut Vec<Draw>, ui_size: [u32; 2]) -> Result<()> {
+        let world = self.app.world();
         // Content the UI render features draw leaves the 2D path (the routing
         // rule is documented on `UiGpuQueue`).
         let queue = world.get_resource::<crate::ui_tree::UiGpuQueue>();
@@ -331,12 +393,12 @@ impl Runtime {
             world_items = crate::world_text::extract_items(world, self.content.text.as_deref())?;
         } else {
             for text in crate::world_text::extract(world, self.content.text.as_deref())? {
-                self.push_world_text(&mut draws, text);
+                self.push_world_text(draws, text);
             }
         }
         let ui = crate::ui_tree::extract_world_routed(
             world,
-            camera.logical_size,
+            ui_size,
             &self.ui_text(),
             &self.content.textures,
             routing,
@@ -345,7 +407,7 @@ impl Runtime {
         if let Some(queue) = queue.filter(|q| q.any_registered()) {
             world_items.extend(ui.panels);
             queue.publish(crate::ui_tree::UiGpuFrame {
-                ui_size: camera.logical_size,
+                ui_size,
                 sdf_text: ui.sdf_text,
                 world: world_items,
                 color_filter: world
@@ -354,17 +416,6 @@ impl Runtime {
                     .unwrap_or_default(),
             });
         }
-        draws.sort_by(|a, b| {
-            (a.space == DrawSpace::Ui, a.layer, &a.id).cmp(&(
-                b.space == DrawSpace::Ui,
-                b.layer,
-                &b.id,
-            ))
-        });
-        let active: BTreeSet<_> = draws.iter().map(|d| d.id.clone()).collect();
-        self.geometry
-            .borrow_mut()
-            .retain(|id, _| active.contains(id));
-        Ok(RenderFrame { camera, draws })
+        Ok(())
     }
 }

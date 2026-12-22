@@ -6,45 +6,13 @@ impl Runtime {
         &self,
         frame: &mut SceneRenderFrame,
     ) -> Result<Option<LightingFrame2D>> {
-        use crate::lighting2d::{Light2D, Light2DKind, SpriteLighting2D};
+        use crate::lighting2d::SpriteLighting2D;
         let world = self.app.world();
         let Some(settings) = lighting2d_settings(world) else {
             return Ok(None);
         };
         settings.validate()?;
-        let mut lights = Vec::new();
-        for entity in crate::walk::with::<Light2D>(world) {
-            let Some(light) = entity.get::<Light2D>().filter(|light| light.enabled) else {
-                continue;
-            };
-            light.validate()?;
-            let id = entity
-                .get::<AuthoredId>()
-                .map(|authored| authored.id.clone())
-                .unwrap_or_else(|| format!("entity:{}", entity.id().to_bits()));
-            let position = if entity.get::<Transform>().is_some() {
-                crate::world_transform(world, entity.id())?.position()
-            } else if light.kind == Light2DKind::Directional {
-                [0.0; 3]
-            } else {
-                return Err(Error::new(
-                    "render.light2d.transform",
-                    format!("{id}: point light requires Transform"),
-                ));
-            };
-            lights.push(crate::lighting2d::LightSnapshot2D {
-                id,
-                light: light.clone(),
-                position,
-            });
-        }
-        if lights.len() > 64 {
-            return Err(Error::new(
-                "render.light2d.limit",
-                "at most 64 enabled 2D lights",
-            ));
-        }
-        lights.sort_by(|a, b| a.id.cmp(&b.id));
+        let lights = collect_lights2d(world)?;
         let mut materials = BTreeMap::new();
         let draws = draw_positions(frame);
         // A lit entity is a sprite carrying the marker or a tile chunk whose owner carries it.
@@ -81,47 +49,8 @@ impl Runtime {
             let Some(&position) = draws.get(draw_id.as_str()) else {
                 continue;
             };
-            let draw = &mut frame.sprites.draws[position];
-            let material = world
-                .get::<MeshMaterial>(owner)
-                .cloned()
-                .unwrap_or_default();
-            material.validate()?;
-            if let Some(id) = &material.texture {
-                draw.texture = Some(self.resolve_texture(id, &mut frame.streams)?);
-            }
-            let resolve_data = |id: &Option<String>| -> Result<Option<Arc<Texture>>> {
-                id.as_ref()
-                    .map(|id| {
-                        self.content
-                            .textures
-                            .get(id)
-                            .cloned()
-                            .ok_or_else(|| Error::new("render.texture.unknown", id))
-                    })
-                    .transpose()
-            };
-            let mr = resolve_data(&material.metallic_roughness_texture)?;
-            let normal = resolve_data(&material.normal_texture)?;
-            if let Some(base) = &draw.texture {
-                for atlas in [&mr, &normal].into_iter().flatten() {
-                    if (base.width, base.height) != (atlas.width, atlas.height) {
-                        return Err(Error::new(
-                            "render.light2d.atlas",
-                            format!("{draw_id}: data atlas dimensions must match base atlas"),
-                        ));
-                    }
-                }
-            }
-            materials.insert(
-                draw_id,
-                LitMaterialSnapshot2D {
-                    shader: self.material_shader_lit2d(&material)?,
-                    material,
-                    metallic_roughness_texture: mr,
-                    normal_texture: normal,
-                },
-            );
+            let snapshot = self.lit_material(frame, &draw_id, position, owner)?;
+            materials.insert(draw_id, snapshot);
         }
         for id in materials.keys() {
             frame.materials2d.remove(id);
@@ -134,6 +63,55 @@ impl Runtime {
             },
             materials,
         }))
+    }
+    /// The lit material of the draw at `position`, from the `MeshMaterial` of `owner`; its
+    /// texture replaces the draw's.
+    fn lit_material(
+        &self,
+        frame: &mut SceneRenderFrame,
+        draw_id: &str,
+        position: usize,
+        owner: Entity,
+    ) -> Result<LitMaterialSnapshot2D> {
+        let world = self.app.world();
+        let draw = &mut frame.sprites.draws[position];
+        let material = world
+            .get::<MeshMaterial>(owner)
+            .cloned()
+            .unwrap_or_default();
+        material.validate()?;
+        if let Some(id) = &material.texture {
+            draw.texture = Some(self.resolve_texture(id, &mut frame.streams)?);
+        }
+        let resolve_data = |id: &Option<String>| -> Result<Option<Arc<Texture>>> {
+            id.as_ref()
+                .map(|id| {
+                    self.content
+                        .textures
+                        .get(id)
+                        .cloned()
+                        .ok_or_else(|| Error::new("render.texture.unknown", id))
+                })
+                .transpose()
+        };
+        let mr = resolve_data(&material.metallic_roughness_texture)?;
+        let normal = resolve_data(&material.normal_texture)?;
+        if let Some(base) = &draw.texture {
+            for atlas in [&mr, &normal].into_iter().flatten() {
+                if (base.width, base.height) != (atlas.width, atlas.height) {
+                    return Err(Error::new(
+                        "render.light2d.atlas",
+                        format!("{draw_id}: data atlas dimensions must match base atlas"),
+                    ));
+                }
+            }
+        }
+        Ok(LitMaterialSnapshot2D {
+            shader: self.material_shader_lit2d(&material)?,
+            material,
+            metallic_roughness_texture: mr,
+            normal_texture: normal,
+        })
     }
     fn material_shader_lit2d(&self, material: &MeshMaterial) -> Result<Option<Arc<str>>> {
         let Some(id) = &material.shader else {
@@ -162,6 +140,45 @@ impl Runtime {
         }
         self.material_shader(material)
     }
+}
+
+/// The enabled 2D lights in stable ID order.
+fn collect_lights2d(world: &World) -> Result<Vec<crate::lighting2d::LightSnapshot2D>> {
+    use crate::lighting2d::{Light2D, Light2DKind};
+    let mut lights = Vec::new();
+    for entity in crate::walk::with::<Light2D>(world) {
+        let Some(light) = entity.get::<Light2D>().filter(|light| light.enabled) else {
+            continue;
+        };
+        light.validate()?;
+        let id = entity
+            .get::<AuthoredId>()
+            .map(|authored| authored.id.clone())
+            .unwrap_or_else(|| format!("entity:{}", entity.id().to_bits()));
+        let position = if entity.get::<Transform>().is_some() {
+            crate::world_transform(world, entity.id())?.position()
+        } else if light.kind == Light2DKind::Directional {
+            [0.0; 3]
+        } else {
+            return Err(Error::new(
+                "render.light2d.transform",
+                format!("{id}: point light requires Transform"),
+            ));
+        };
+        lights.push(crate::lighting2d::LightSnapshot2D {
+            id,
+            light: light.clone(),
+            position,
+        });
+    }
+    if lights.len() > 64 {
+        return Err(Error::new(
+            "render.light2d.limit",
+            "at most 64 enabled 2D lights",
+        ));
+    }
+    lights.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(lights)
 }
 
 /// The settings of the 2D lighting of the scene, when the 2D camera enables it.

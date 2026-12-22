@@ -9,7 +9,6 @@ use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
 
 pub mod coordinates;
-pub(crate) mod descriptors;
 pub mod foliage;
 pub mod pcg;
 pub mod streaming;
@@ -17,7 +16,7 @@ pub mod terrain;
 pub mod tilemap;
 pub mod water;
 
-pub use descriptors::component_descriptors;
+pub use engine_project_core::world::component_descriptors;
 
 /// Registers typed native ECS adapters for every world-building component.
 pub fn register_components(app: &mut EngineApp) -> Result<()> {
