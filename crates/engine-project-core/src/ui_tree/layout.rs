@@ -2,6 +2,7 @@
 //! onto taffy so version-1 trees keep their rectangles: `absolute` becomes a
 //! one-cell overlay grid, `row`/`column` become flex lines with `fill` as
 //! `flex: 1 1 0` (zero minimum) and non-shrinking pixel/percent items.
+#![deny(clippy::too_many_lines)]
 use super::{tree::Hierarchy, *};
 use emit::Emitter;
 use measure::measure;

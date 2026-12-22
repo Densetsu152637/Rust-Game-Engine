@@ -3,7 +3,7 @@ use super::{MAX_UI_BOXES, SCROLLBAR, UiBox};
 use crate::{
     Error, Result,
     ui::Rect,
-    ui_tree::{UiTree, UiWidget, intersection, tree::Hierarchy, virtual_range},
+    ui_tree::{UiNode, UiTree, UiWidget, intersection, tree::Hierarchy, virtual_range},
 };
 use taffy as tf;
 
@@ -52,11 +52,29 @@ impl Emitter<'_> {
             height: (rect.height - l.padding.top - l.padding.bottom).max(0.0),
         };
         let enabled = enabled && node.enabled;
-        let children = &self.hierarchy.children[index];
-        let (scroll, scroll_max) = match &node.widget {
+        let (scroll, scroll_max) = self.scroll_state(index, &l, content);
+        let child_clip = child_clip(node, rect, clip);
+        let slot = self.boxes.len();
+        self.boxes.push(UiBox {
+            node: index,
+            rect,
+            content,
+            clip,
+            enabled,
+            item,
+            overlay,
+            scroll,
+            scroll_max,
+        });
+        self.emit_children(slot, child_clip)
+    }
+
+    /// The applied scroll offset of the node and its largest valid value.
+    fn scroll_state(&self, index: usize, l: &tf::Layout, content: Rect) -> ([f32; 2], [f32; 2]) {
+        match &self.tree.nodes[index].widget {
             UiWidget::ScrollView { offset, axes, .. } => {
                 let mut extent = [0.0_f32; 2];
-                for child in children {
+                for child in &self.hierarchy.children[index] {
                     if let Some(c) = self.layout(*child) {
                         extent[0] = extent[0].max(c.location.x + c.size.width + c.margin.right);
                         extent[1] = extent[1].max(c.location.y + c.size.height + c.margin.bottom);
@@ -100,48 +118,23 @@ impl Emitter<'_> {
                 }
             }
             _ => ([0.0; 2], [0.0; 2]),
-        };
-        let scrolls = matches!(
-            node.widget,
-            UiWidget::ScrollView { .. } | UiWidget::VirtualList { .. }
-        );
-        let child_clip = if scrolls {
-            // Children never paint over scroll view chrome (gutters live in padding).
-            let gutter = match &node.widget {
-                UiWidget::ScrollView {
-                    axes,
-                    scrollbars: true,
-                    ..
-                } => [
-                    if axes.vertical() { SCROLLBAR } else { 0.0 },
-                    if axes.horizontal() { SCROLLBAR } else { 0.0 },
-                ],
-                _ => [0.0; 2],
-            };
-            intersection(
-                clip,
-                Rect {
-                    width: (rect.width - gutter[0]).max(0.0),
-                    height: (rect.height - gutter[1]).max(0.0),
-                    ..rect
-                },
-            )
-        } else if node.style.clip {
-            intersection(clip, rect)
-        } else {
-            clip
-        };
-        self.boxes.push(UiBox {
+        }
+    }
+
+    /// Emits the boxes under the already pushed box at `slot`.
+    fn emit_children(&mut self, slot: usize, clip: Rect) -> Result<()> {
+        let UiBox {
             node: index,
             rect,
             content,
-            clip,
             enabled,
             item,
             overlay,
             scroll,
-            scroll_max,
-        });
+            ..
+        } = self.boxes[slot];
+        let tree = self.tree;
+        let children = &self.hierarchy.children[index];
         let child_origin = [rect.x - scroll[0], rect.y - scroll[1]];
         if let UiWidget::VirtualList {
             item_count,
@@ -149,7 +142,7 @@ impl Emitter<'_> {
             overscan,
             horizontal,
             ..
-        } = &node.widget
+        } = &tree.nodes[index].widget
         {
             let Some(template) = children.first().copied() else {
                 return Ok(());
@@ -166,15 +159,49 @@ impl Emitter<'_> {
                 } else {
                     [child_origin[0], child_origin[1] + shift]
                 };
-                self.emit(template, origin, child_clip, enabled, Some(i), overlay)?;
+                self.emit(template, origin, clip, enabled, Some(i), overlay)?;
             }
             return Ok(());
         }
         for child in children {
-            if !matches!(self.tree.nodes[*child].widget, UiWidget::ModalDialog { .. }) {
-                self.emit(*child, child_origin, child_clip, enabled, item, overlay)?;
+            if !matches!(tree.nodes[*child].widget, UiWidget::ModalDialog { .. }) {
+                self.emit(*child, child_origin, clip, enabled, item, overlay)?;
             }
         }
         Ok(())
+    }
+}
+
+/// The clip that applies to the node's children.
+fn child_clip(node: &UiNode, rect: Rect, clip: Rect) -> Rect {
+    let scrolls = matches!(
+        node.widget,
+        UiWidget::ScrollView { .. } | UiWidget::VirtualList { .. }
+    );
+    if scrolls {
+        // Children never paint over scroll view chrome (gutters live in padding).
+        let gutter = match &node.widget {
+            UiWidget::ScrollView {
+                axes,
+                scrollbars: true,
+                ..
+            } => [
+                if axes.vertical() { SCROLLBAR } else { 0.0 },
+                if axes.horizontal() { SCROLLBAR } else { 0.0 },
+            ],
+            _ => [0.0; 2],
+        };
+        intersection(
+            clip,
+            Rect {
+                width: (rect.width - gutter[0]).max(0.0),
+                height: (rect.height - gutter[1]).max(0.0),
+                ..rect
+            },
+        )
+    } else if node.style.clip {
+        intersection(clip, rect)
+    } else {
+        clip
     }
 }

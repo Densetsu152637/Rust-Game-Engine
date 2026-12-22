@@ -2,7 +2,7 @@
 use super::{Parent, SCROLLBAR};
 use crate::ui_tree::{
     UiAlign, UiEdges, UiGridFlow, UiGridPlacement, UiJustify, UiLayout, UiLength, UiNode,
-    UiPosition, UiTrack, UiTrackSize, UiWidget, UiWrap,
+    UiPosition, UiStyle, UiTrack, UiTrackSize, UiWidget, UiWrap,
 };
 use taffy as tf;
 
@@ -144,7 +144,21 @@ fn padding(node: &UiNode) -> UiEdges {
 
 pub(super) fn taffy_style(node: &UiNode, parent: Parent) -> tf::Style {
     let s = &node.style;
-    let mut t = match (&node.widget, s.layout) {
+    let mut t = display_style(node);
+    container_properties(&mut t, node);
+    item_properties(&mut t, s);
+    if s.position == UiPosition::Absolute {
+        absolute_item(&mut t, s);
+    } else {
+        flow_item(&mut t, s, parent);
+    }
+    t
+}
+
+/// The display mode and tracks or direction chosen by the widget and layout.
+fn display_style(node: &UiNode) -> tf::Style {
+    let s = &node.style;
+    match (&node.widget, s.layout) {
         (UiWidget::VirtualList { horizontal, .. }, _) => tf::Style {
             display: tf::Display::Flex,
             flex_direction: if *horizontal {
@@ -187,8 +201,12 @@ pub(super) fn taffy_style(node: &UiNode, parent: Parent) -> tf::Style {
             },
             ..Default::default()
         },
-    };
-    // Container properties.
+    }
+}
+
+/// Alignment, wrapping, gaps, padding and overflow applied to the children.
+fn container_properties(t: &mut tf::Style, node: &UiNode) {
+    let s = &node.style;
     if let Some(a) = s.align_items {
         t.align_items = align(a);
     }
@@ -230,7 +248,10 @@ pub(super) fn taffy_style(node: &UiNode, parent: Parent) -> tf::Style {
             y: scroll(axes.vertical()),
         };
     }
-    // Item properties.
+}
+
+/// Margin, sizes, self alignment and position kind, whatever the parent.
+fn item_properties(t: &mut tf::Style, s: &UiStyle) {
     let m = s.margin;
     t.margin = tf::Rect {
         left: tf::LengthPercentageAuto::length(m.left),
@@ -254,33 +275,37 @@ pub(super) fn taffy_style(node: &UiNode, parent: Parent) -> tf::Style {
     t.align_self = s.align_self.map(align);
     t.justify_self = s.justify_self.map(align);
     t.flex_basis = dimension(s.basis);
-    let absolute = s.position == UiPosition::Absolute;
-    t.position = if absolute {
+    t.position = if s.position == UiPosition::Absolute {
         tf::Position::Absolute
     } else {
         tf::Position::Relative
     };
-    if absolute {
-        let side = |v: Option<f32>| {
-            v.map_or(
-                tf::LengthPercentageAuto::auto(),
-                tf::LengthPercentageAuto::length,
-            )
-        };
-        t.inset = tf::Rect {
-            left: side(s.inset.left),
-            right: side(s.inset.right),
-            top: side(s.inset.top),
-            bottom: side(s.inset.bottom),
-        };
-        if s.width == UiLength::Fill {
-            t.size.width = tf::Dimension::percent(1.0);
-        }
-        if s.height == UiLength::Fill {
-            t.size.height = tf::Dimension::percent(1.0);
-        }
-        return t;
+}
+
+/// Insets and `fill` sizes of an absolutely positioned item.
+fn absolute_item(t: &mut tf::Style, s: &UiStyle) {
+    let side = |v: Option<f32>| {
+        v.map_or(
+            tf::LengthPercentageAuto::auto(),
+            tf::LengthPercentageAuto::length,
+        )
+    };
+    t.inset = tf::Rect {
+        left: side(s.inset.left),
+        right: side(s.inset.right),
+        top: side(s.inset.top),
+        bottom: side(s.inset.bottom),
+    };
+    if s.width == UiLength::Fill {
+        t.size.width = tf::Dimension::percent(1.0);
     }
+    if s.height == UiLength::Fill {
+        t.size.height = tf::Dimension::percent(1.0);
+    }
+}
+
+/// Sizing of an in-flow item according to the kind of parent it sits in.
+fn flow_item(t: &mut tf::Style, s: &UiStyle, parent: Parent) {
     let fixed = |l: UiLength| matches!(l, UiLength::Pixels(_) | UiLength::Percent(_));
     match parent {
         Parent::Overlay | Parent::Grid => {
@@ -349,7 +374,6 @@ pub(super) fn taffy_style(node: &UiNode, parent: Parent) -> tf::Style {
             t.align_self = Some(tf::AlignItems::STRETCH);
         }
     }
-    t
 }
 
 /// `fill` on an axis where the parent aligns items: stretch unless the node

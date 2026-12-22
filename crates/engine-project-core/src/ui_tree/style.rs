@@ -1,5 +1,6 @@
 //! Authored layout and paint style. Fields map onto taffy flexbox/grid styles in
-//! `layout.rs`; every field has a serde default so version-1 JSON keeps loading.
+//! `layout/taffy_style.rs`; every field has a serde default so version-1 JSON
+//! keeps loading.
 use super::root::invalid;
 use crate::Result;
 use serde::{Deserialize, Serialize};
