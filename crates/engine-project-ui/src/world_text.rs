@@ -38,7 +38,8 @@ pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
 }
 
 /// One extracted world-text draw (a mesh per atlas page).
-pub(crate) struct WorldTextDraw {
+#[doc(hidden)]
+pub struct WorldTextDraw {
     pub id: String,
     pub layer: i32,
     pub texture: Arc<Texture>,
@@ -151,10 +152,8 @@ fn place_all(
 
 /// Extract every visible `WorldText` as world-space draws. A project with
 /// world text but no `font_face` assets fails with `render.font.unknown`.
-pub(crate) fn extract(
-    world: &World,
-    engine: Option<&EngineTextBackend>,
-) -> Result<Vec<WorldTextDraw>> {
+#[doc(hidden)]
+pub fn extract(world: &World, engine: Option<&EngineTextBackend>) -> Result<Vec<WorldTextDraw>> {
     let mut draws = vec![];
     for item in place_all(world, engine, false)? {
         let matrix = placement(&item.text, item.world, item.box_size);
@@ -195,7 +194,8 @@ pub(crate) fn extract(
 /// text-local units (anchor at the origin, x right, y up) with the entity
 /// matrix and the camera-facing mode left to the feature. Texts that request
 /// SDF use SDF atlas pages.
-pub(crate) fn extract_items(
+#[doc(hidden)]
+pub fn extract_items(
     world: &World,
     engine: Option<&EngineTextBackend>,
 ) -> Result<Vec<WorldUiItem>> {

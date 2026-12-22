@@ -38,6 +38,7 @@ protocols need an adapter. See [Custom and accessible input](docs/custom-input.m
 | `crates/engine-network` | Opt-in authoritative sessions over mutual-TLS 1.3 (or explicit plaintext trusted-LAN TCP), ownership-checked input, snapshots and interpolation |
 | `crates/engine-platform` | Explicit host capabilities, unsupported-host errors and native package host metadata |
 | `crates/engine-project-core` | Core layer of `engine-project` (schema, catalog, authored components, content, persistence, events, runtime kernel); use it through `engine-project` |
+| `crates/engine-project-ui` | Game UI layer of `engine-project` (interaction, styling, binding, text shaping, accessibility, captions, localization, remapping, world text); use it through `engine-project` |
 | `crates/engine-project` | Authored schemas and typed component catalog, hierarchy, callbacks, simulation/network/UI adapters, runtime snapshots, persistence and transactional scene/prefab editing |
 | `crates/engine-desktop` | Main-thread winit host, 2D sprites and depth-tested 3D scenes, materials/custom WGSL, input, headless runner and native render passes |
 | `crates/engine-dlss` | Optional standalone NVIDIA DLSS Super Resolution (NGX/Vulkan) crate; not part of the renderer's default path |

@@ -4,9 +4,9 @@
 #
 # usage: check-project-layers.sh
 #
-# The core layer is the crate engine-project-core, so the compiler rejects an upward import
-# there. The areas are still modules of engine-project; this script fails when one of their
-# files names a module above its layer:
+# The extracted layers are crates of their own, so the compiler rejects an upward import
+# there. The other areas are still modules of engine-project; this script fails when one of
+# their files names a module above its layer:
 #   - every `crate::`, `super::` and `self::` path, in `use` trees of any shape and in
 #     code, is resolved to a crate-root module; root re-exports are followed through lib.rs;
 #   - `runtime` counts as core only for the items of the kernel files (the files of
@@ -17,15 +17,15 @@
 #     the file's own path (`crate::world::terrain::component`), not by an area's re-export;
 #   - `Runtime` in a type or path position is a use of the top crate, however it was
 #     imported. Strings, comments and the PcgMode::Runtime variant do not count.
-# Also fails on a glob re-export from another project crate, on a core module that is a file of
-# engine-project, on a module of lib.rs that no layer lists, and on a known violation that no
-# longer occurs.
+# Also fails on a glob re-export from another project crate, on a module of an extracted layer
+# that is a file of engine-project, on a module of lib.rs that no layer lists, and on a known
+# violation that no longer occurs.
 set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "${BASH_SOURCE[0]}")/../../crates"
 
-# Layers, as `crate: modules`. The core modules are re-exports of engine-project-core. The top
-# crate may import everything and is not scanned.
+# Layers, as `crate: modules`. The modules of an extracted layer are re-exports of its crate,
+# engine-project-<layer>. The top crate may import everything and is not scanned.
 layers='
 core: schema catalog content content_roots persistence threading input events
 core: scheduled_events transforms walk services ui gameplay2d graphs model_import
@@ -37,9 +37,9 @@ world: world sequencer
 logic: ai gameplay scripting
 top: runtime document acoustics audio video xr ml host_service
 '
-# Layers each area may import besides itself.
+extracted='core ui'
+# Layers each area still in engine-project may import besides itself.
 allowed='
-ui: core
 net: core
 sim: core net
 world: core net sim
@@ -68,7 +68,7 @@ kernel_items=$(sed -nE \
 # lib.rs comes first: the other files resolve root re-exports through it.
 mapfile -t files < <(find engine-project*/src -name '*.rs' ! -path engine-project/src/lib.rs | sort)
 
-awk -v layers="$layers" -v allowed="$allowed" -v known="$known" \
+awk -v layers="$layers" -v extracted="$extracted" -v allowed="$allowed" -v known="$known" \
     -v core_files="${core_files[*]}" -v kernel_items="$kernel_items" -f /dev/stdin \
     engine-project/src/lib.rs "${files[@]}" <<'AWK'
 function fail(message) { print message; failed = 1 }
@@ -102,6 +102,7 @@ BEGIN {
         is_document[path] = 1
     }
     read_set(kernel_items, kernel_item)
+    read_set(extracted, is_extracted)
     split("runtime Runtime", runtime_path, " ")
 }
 
@@ -334,7 +335,7 @@ function begin_file(    n, parts, i, name) {
         module_depth = n
         layer = layer_of[parts[1]]
         if (layer == "") fail(source ": module " parts[1] " is in no layer")
-        if (layer == "core") fail(source ": module " parts[1] " belongs in engine-project-core")
+        if (layer in is_extracted) fail(source ": module " parts[1] " belongs in engine-project-" layer)
     }
 }
 

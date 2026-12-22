@@ -2007,6 +2007,7 @@ dependencies = [
  "engine-pcg",
  "engine-physics",
  "engine-project-core",
+ "engine-project-ui",
  "engine-script",
  "engine-sequencer",
  "engine-streaming",
@@ -2024,7 +2025,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "unicode-linebreak",
 ]
 
 [[package]]
@@ -2070,6 +2070,23 @@ dependencies = [
  "taffy",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "engine-project-ui"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "blake3",
+ "engine-core",
+ "engine-locale",
+ "engine-project-core",
+ "engine-text",
+ "glam 0.34.1",
+ "image",
+ "serde",
+ "serde_json",
+ "unicode-linebreak",
 ]
 
 [[package]]
