@@ -1,7 +1,8 @@
-//! Execution tools for the MCP server (`engine mcp <root> --allow-exec`).
+//! MCP tools of this crate: the execution tools (`engine mcp <root> --allow-exec`) and, with the
+//! feature `lightmap`, `lightmap_inspect` and `lightmap_bake`.
 //!
-//! `engine-mcp` cannot depend on the native compiler, so these tools live here
-//! and are registered through [`engine_mcp::ToolProvider`]. They reuse the real
+//! `engine-mcp` cannot depend on the native compiler or the baker, so these tools live here
+//! and are registered through [`engine_mcp::ToolProvider`]. The execution tools reuse the real
 //! pipeline: [`NativeCompiler`] builds a unique generation (a failed build never
 //! touches earlier generations), and runs execute the generation as a child
 //! process through [`RunningGeneration`], exactly like `engine run`.
@@ -12,6 +13,8 @@
 
 mod build;
 mod exec;
+#[cfg(feature = "lightmap")]
+mod lightmap;
 mod run;
 mod screenshot;
 mod support;
@@ -19,6 +22,8 @@ mod support;
 mod tests;
 
 use build::BuildTool;
+#[cfg(feature = "lightmap")]
+pub use lightmap::LightmapTools;
 use run::RunTool;
 use screenshot::ScreenshotTool;
 

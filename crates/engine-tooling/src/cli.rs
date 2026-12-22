@@ -7,6 +7,8 @@
 mod build;
 mod editor;
 mod errors;
+#[cfg(feature = "lightmap")]
+mod lightmaps;
 mod mcp;
 mod options;
 mod platform;
@@ -30,6 +32,7 @@ project validate <manifest> [--no-rust]\n  \
 project assets <manifest>\n  \
 project import-model <manifest> <project-relative-source> --prefix <unique-name>\n  \
 project shaders <manifest>\n  \
+project lightmaps <manifest> [--scene S] [--camera C] [--preset draft|final] [--density N] [--samples N] [--bounces N] [--sky baked|realtime] [--threads N] [--check | --clear] [--force] [--replace-supplied]\n  \
 project package <manifest> <destination> [--profile release|dev] [--format dir|zip|tar.gz|appimage|app|steam-depot] [--bundle-id reverse.dns] [--depot-id n]\n  \
 scene inspect <scene> --project-root <project-directory>\n  \
 run <manifest> [--headless] [--ticks N] [--input action:tick]... [--events schedule.json] [--user-data dir] [--scene-override file] [--render-backend primary|vulkan|dx12|metal|gl|all] [--acoustics-backend auto|ray_query|compute|cpu] [--screenshot file.png [--screenshot-size WxH]]\n  \
@@ -42,29 +45,32 @@ pub fn main(arguments: Vec<OsString>) -> i32 {
         return mcp::serve(&arguments[1..]);
     }
     let command = command_name(&arguments);
-    match dispatch(&arguments) {
-        Ok(Outcome::Exit(code)) => code,
-        Ok(Outcome::Json(value)) => {
-            println!("{}", envelope(true, &command, value));
-            0
-        }
+    let (code, result) = match dispatch(&arguments) {
+        Ok(Outcome::Exit(code)) => return code,
+        Ok(Outcome::Json(value)) => (0, value),
+        #[cfg(feature = "lightmap")]
+        Ok(Outcome::Failed(code, value)) => (code, value),
         Err(error) => {
             let (code, diagnostics) = classify(&error);
-            for diagnostic in &diagnostics {
-                match diagnostic["rendered"].as_str() {
-                    Some(rendered) => eprint!("{rendered}"),
-                    None => eprintln!(
-                        "{}: {}",
-                        diagnostic["code"].as_str().unwrap_or("error"),
-                        diagnostic["message"].as_str().unwrap_or_default()
-                    ),
-                }
-            }
-            println!(
-                "{}",
-                envelope(false, &command, json!({"diagnostics": diagnostics}))
-            );
-            code
+            (code, json!({"diagnostics": diagnostics}))
+        }
+    };
+    if code != 0 {
+        print_diagnostics(&result["diagnostics"]);
+    }
+    println!("{}", envelope(code == 0, &command, result));
+    code
+}
+
+fn print_diagnostics(diagnostics: &Value) {
+    for diagnostic in diagnostics.as_array().into_iter().flatten() {
+        match diagnostic["rendered"].as_str() {
+            Some(rendered) => eprint!("{rendered}"),
+            None => eprintln!(
+                "{}: {}",
+                diagnostic["code"].as_str().unwrap_or("error"),
+                diagnostic["message"].as_str().unwrap_or_default()
+            ),
         }
     }
 }
@@ -89,6 +95,9 @@ fn command_name(arguments: &[OsString]) -> String {
 
 enum Outcome {
     Json(Value),
+    /// A failure with this exit code, whose result holds more than its `diagnostics`.
+    #[cfg(feature = "lightmap")]
+    Failed(i32, Value),
     Exit(i32),
 }
 

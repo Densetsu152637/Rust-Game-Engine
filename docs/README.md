@@ -76,6 +76,8 @@
   instancing), WGSL
   composition and the material shader contract, device feature composition,
   XR eye targets and texture streams.
+- [Baking lightmaps](rendering-lightmaps.md): marking static objects and lights, second UV
+  sets, `engine project lightmaps`, states, what is baked and what stays live, and limits.
 - [Lights and shadows](rendering-lights.md): directional, point, spot and area
   light components in photometric units, clustered forward shading, cascaded,
   spot and cube shadows in a shadow atlas with PCF/PCSS, and lighting status.

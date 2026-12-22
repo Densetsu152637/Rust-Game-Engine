@@ -1,6 +1,8 @@
 //! `engine mcp`: the MCP stdio server. Stdout carries JSON-RPC only.
 
 use crate::mcp_tools::ExecTools;
+#[cfg(feature = "lightmap")]
+use crate::mcp_tools::LightmapTools;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -46,6 +48,11 @@ pub(super) fn serve(arguments: &[OsString]) -> i32 {
     let mut config = engine_mcp::ServerConfig::new()
         .allow_write(mcp.allow_write)
         .allow_exec(mcp.allow_exec);
+    // Always registered: the server lists each tool only with the access that it needs.
+    #[cfg(feature = "lightmap")]
+    {
+        config = config.with_provider(LightmapTools);
+    }
     if mcp.allow_exec {
         config = config.with_provider(ExecTools::new());
     }

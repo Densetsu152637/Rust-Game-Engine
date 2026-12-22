@@ -466,7 +466,7 @@ fn lightmap_static_doc() -> ComponentDoc {
     ComponentDoc {
         name: "LightmapStatic",
         description: "Marks the entity's mesh or light as static for lightmap baking. Authoring \
-            data only: nothing bakes lightmaps yet and rendering ignores the mark; MeshLightmap \
+            data for `engine project lightmaps`; rendering ignores the mark. MeshLightmap \
             binds a map that already exists. Requires a MeshRenderer or a light \
             (DirectionalLight, PointLight, SpotLight or AreaLight) on the same entity. density, \
             receive and side describe the mesh and must keep their defaults on a light without \

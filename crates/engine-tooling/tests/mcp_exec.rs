@@ -169,6 +169,10 @@ fn tool_names(session: &Session) -> Vec<String> {
 }
 
 const EXEC_TOOLS: [&str; 3] = ["project_build", "project_run_headless", "render_screenshot"];
+/// `lightmap_inspect` and `lightmap_bake` exist only with the feature.
+const LIGHTMAP_TOOL: usize = if cfg!(feature = "lightmap") { 1 } else { 0 };
+const READ_TOOLS: usize = 37 + LIGHTMAP_TOOL;
+const WRITE_TOOLS: usize = 33 + LIGHTMAP_TOOL;
 
 // ---- CLI flags and gating (no builds) -------------------------------------------------------
 
@@ -182,7 +186,7 @@ fn default_server_is_read_only_and_lists_no_write_or_exec_tools() {
     );
     assert_eq!(session.code, 0, "{}", session.stderr);
     let names = tool_names(&session);
-    assert_eq!(names.len(), 37);
+    assert_eq!(names.len(), READ_TOOLS);
     assert!(names.contains(&"navigation_query".to_owned()));
     assert!(names.contains(&"physics_query".to_owned()));
     assert!(names.contains(&"physics_debug".to_owned()));
@@ -225,6 +229,7 @@ fn default_server_is_read_only_and_lists_no_write_or_exec_tools() {
         "locale_add_locale",
         "ui_edit",
         "graph_edit",
+        "lightmap_bake",
     ]) {
         assert!(!names.contains(&(*hidden).to_owned()), "{hidden}");
     }
@@ -264,7 +269,7 @@ fn allow_write_adds_only_the_write_tools() {
         &[request(1, "tools/list", json!({}))],
     );
     let names = tool_names(&session);
-    assert_eq!(names.len(), 70);
+    assert_eq!(names.len(), READ_TOOLS + WRITE_TOOLS);
     assert!(names.contains(&"graph_edit".to_owned()));
     assert!(names.contains(&"navigation_bake".to_owned()));
     assert!(names.contains(&"acoustics_bake".to_owned()));
@@ -314,25 +319,30 @@ fn allow_exec_adds_the_execution_tools_with_accurate_metadata() {
         &[request(1, "tools/list", json!({}))],
     );
     let names = tool_names(&session);
-    assert_eq!(names.len(), 40, "no write tools without --allow-write");
-    assert_eq!(names[37..], EXEC_TOOLS);
+    assert_eq!(
+        names.len(),
+        READ_TOOLS + EXEC_TOOLS.len(),
+        "no write tools without --allow-write"
+    );
+    assert_eq!(names[READ_TOOLS..], EXEC_TOOLS);
     assert!(!names.contains(&"graph_edit".to_owned()));
     assert!(!names.contains(&"ui_edit".to_owned()));
     assert!(!names.contains(&"file_write".to_owned()));
     assert!(!names.contains(&"navigation_bake".to_owned()));
     assert!(!names.contains(&"acoustics_bake".to_owned()));
     let tools = session.responses[0]["result"]["tools"].as_array().unwrap();
-    for tool in &tools[37..] {
+    for tool in &tools[READ_TOOLS..] {
         assert_eq!(tool["annotations"]["readOnlyHint"], false);
         assert_eq!(tool["annotations"]["openWorldHint"], true);
         assert!(tool["description"].as_str().unwrap().len() > 100);
         assert_eq!(tool["inputSchema"]["additionalProperties"], false);
         assert!(tool["outputSchema"].is_object());
     }
-    assert_eq!(tools[37]["annotations"]["destructiveHint"], false);
-    assert_eq!(tools[37]["annotations"]["idempotentHint"], true);
+    assert_eq!(tools[READ_TOOLS]["annotations"]["destructiveHint"], false);
+    assert_eq!(tools[READ_TOOLS]["annotations"]["idempotentHint"], true);
     assert_eq!(
-        tools[38]["annotations"]["destructiveHint"], true,
+        tools[READ_TOOLS + 1]["annotations"]["destructiveHint"],
+        true,
         "runs arbitrary native code"
     );
 }
@@ -345,7 +355,8 @@ fn both_flags_list_everything() {
         &[],
         &[request(1, "tools/list", json!({}))],
     );
-    assert_eq!(tool_names(&session).len(), 73);
+    let all = READ_TOOLS + WRITE_TOOLS + EXEC_TOOLS.len();
+    assert_eq!(tool_names(&session).len(), all);
 }
 
 #[test]

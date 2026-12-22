@@ -7,8 +7,8 @@ use std::ops::RangeInclusive;
 /// Allowed values of [`LightmapStatic::density`].
 const DENSITY_RANGE: RangeInclusive<f32> = 0.01..=100.0;
 
-/// Marks a mesh or light as static for lightmap baking. The mark is authoring data only:
-/// nothing bakes lightmaps yet, and rendering ignores it. A map that already exists is bound
+/// Marks a mesh or light as static for lightmap baking. The mark is authoring data for
+/// `engine project lightmaps`; rendering ignores it. The bake binds the finished maps
 /// with [`MeshLightmap`](crate::rendering3d::MeshLightmap).
 ///
 /// Scene validation requires a `MeshRenderer` or a light on the same entity. `density`,

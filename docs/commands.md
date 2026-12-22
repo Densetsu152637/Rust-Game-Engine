@@ -28,6 +28,7 @@ engine project init <template-manifest> <new-directory>
 engine project validate <manifest> [--no-rust]
 engine project assets <manifest>
 engine project shaders <manifest>
+engine project lightmaps <manifest> [--scene S] [--camera C] [--preset draft|final] [--density N] [--samples N] [--bounces N] [--sky baked|realtime] [--threads N] [--check | --clear] [--force] [--replace-supplied]
 engine project package <manifest> <destination> [--profile release|dev] [--format dir|zip|tar.gz|appimage|app|steam-depot] [--bundle-id reverse.dns] [--depot-id n]
 engine scene inspect <scene> --project-root <project-directory>
 engine run <manifest> [--headless] [--ticks N] [--input action:tick]... [--user-data dir] [--scene-override file] [--render-backend api] [--acoustics-backend tier] [--screenshot file.png [--screenshot-size WxH]]
@@ -64,6 +65,11 @@ directory.
 - **`project shaders`** validates every `shader` asset (WGSL, at most 8 MiB) with
   Naga, without a GPU, and publishes a content-hashed copy plus `index.json` under
   `.derived/shaders`.
+- **`project lightmaps`** bakes the indirect light of the objects marked `LightmapStatic` in one
+  scene into lightmaps, on the CPU, and publishes them in the project. It does nothing when they
+  are up to date, unless `--force` is given. `--check` only reports the state and exits with 1
+  unless it is `fresh`; `--clear` removes the bake. Progress and warnings go to stderr. An error
+  or Ctrl-C while it bakes leaves the project unchanged. See [Baking lightmaps](rendering-lightmaps.md).
 - **`project package`** compiles the game (release by default, `--profile dev` for a
   debug build) and exports a relocatable directory: `runtime` (`runtime.exe` on
   Windows), `game/` (the project content with `project.json`), `licenses/` (the
@@ -84,7 +90,9 @@ directory.
   default app id + 1). With the Steam backend and a `steam` block every format also
   places Valve's `steam_api` library beside the runtime (`ENGINE_STEAM_API_LIB`,
   `STEAM_SDK_LOCATION`). A Windows package gets Microsoft's `dxcompiler.dll` from the
-  release archive that `ENGINE_DXC_ARCHIVE` names; without it DX12 starts slowly. See
+  release archive that `ENGINE_DXC_ARCHIVE` names; without it DX12 starts slowly. Scenes
+  whose baked lightmaps are not up to date give a warning on stderr and in `warnings` of
+  the result ([Baking lightmaps](rendering-lightmaps.md#read-the-state)). See
   [Desktop packages](desktop-packaging.md) and
   [Steam](steam.md#shipping-the-steam-variant).
 - **`scene inspect`** loads a scene, validates it against the project's asset
@@ -136,6 +144,7 @@ failure (the editor prints `{"closed":true}` after its window closes):
 ```
 
 Result fields are `schema`, `ok`, `command` and a command-specific `result`.
+`project lightmaps --check` fails with its normal result plus `diagnostics`.
 Diagnostics have `code`, `severity`, `file`, `path` and `message`; compiler
 diagnostics use `rust.<code>` codes and also carry the rendered compiler text.
 Codes and paths are the machine contract; messages may change. `--format json` is
@@ -144,7 +153,8 @@ stderr. For `run`, the compiled game prints the run result (`ticks`, `fixed_delt
 the final scene snapshot and `presented_frames`) and the launcher forwards it.
 
 Exit status: `0` success, `1` project, validation or build failure, `2` invalid
-command arguments, `3` runtime or internal failure.
+command arguments, `3` runtime or internal failure. `project lightmaps --check` exits
+with `1` when the lightmaps are not `fresh`.
 
 For the shipped sample projects, equal ticks and input produce equal normalized
 state on the same platform; the fixtures use no random values. This is not a

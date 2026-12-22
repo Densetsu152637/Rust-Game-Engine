@@ -1,6 +1,7 @@
 # Decision: lightmap baker
 
-Status: proposed (node `render-lightmap-baker`), 2026-12-23. Source references are to
+Status: implemented (node `render-lightmap-baker`), 2026-12-23. The baker, its command line and its MCP
+tools exist; the guide is [Baking lightmaps](../rendering-lightmaps.md). Source references are to
 `train/v0.7.0` at `a874d6d6d`. No code was written or run for this record: figures marked
 *estimate* or *target* are not measurements.
 
@@ -312,10 +313,17 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
 
 - **CLI:** `engine project lightmaps <manifest> [--scene S] [--camera C] [--preset draft|final] [--density N]
   [--samples N] [--bounces N] [--sky baked|realtime] [--threads N] [--check | --clear] [--force]
-  [--replace-supplied]`. One JSON envelope on stdout, progress on stderr. `--check` exits 1 unless `fresh`.
+  [--replace-supplied]`. One JSON envelope on stdout, progress and warnings on stderr. `--check` exits 1 unless `fresh`,
+  and its envelope then holds the state beside `diagnostics`. An option that the action would ignore is a usage error.
 - **MCP:** `lightmap_inspect` (read) and `lightmap_bake` (write, not exec: no project code runs), from a
   provider in `engine-tooling` like `ExecTools`. The server has no progress or cancel support (`engine-mcp/src/protocol.rs:167`),
-  so `lightmap_bake` takes `timeout_s` (1..=1800, default 600).
+  so `lightmap_bake` takes `timeout_s` (1..=1800, default 600). The limit is checked between the steps of `run` and before every
+  path; reading the scene is bounded by the limits below, and a publish that has begun ends. Both tools refuse a scene, and the bake
+  also an `indirect` descriptor, in `.git`, `.derived` or `target`, also when the path comes from the manifest. Their
+  reports list at most 40 warnings and cameras, so that a finished bake always fits in one message.
+- **Settings are not in the record**, only in the input hash. So `--check` needs the settings of the bake, and `project package`,
+  which compares with the default ones, says so in its `stale` warning. It checks only scenes with a `LightmapStatic` or a bake,
+  and never fails because of lightmaps.
 - **Editor:** optional node; a background job through the host trait.
 - **Cancel:** an atomic flag, as in the compiler (`compiler/cargo.rs:43`), polled per tile of 256 texels. Nothing is written before the bake ends, so cancel or Ctrl-C while baking leaves the project unchanged.
 - **Limits, checked before allocating:** 4096 receivers, 4 M static triangles, 1024 static lights, 1 GiB decoded textures, 16384 samples,
@@ -847,6 +855,9 @@ pub fn clear(lock: &BakeLock, manifest: &Path, scene: Option<&Path>, options: Pu
 // run.rs (lightmap-cli-mcp); also called by gpu-validation, the editor and later nodes
 pub fn run(manifest: &Path, request: &RunRequest, control: &engine_lightmap::BakeControl<'_>)
     -> Result<RunReport>;
+pub struct Inspection { pub state: BakeState, pub record: Option<BakeRecord>, pub warnings: Vec<ToolWarning> }
+/// `preflight`, then `collect` and `state` when the files do not decide. No lock, no write.
+pub fn inspect(manifest: &Path, request: &CollectRequest) -> Result<Inspection>;
 ```
 
 Codes of `LightmapToolError`, one per error:
