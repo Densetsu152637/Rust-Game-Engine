@@ -84,6 +84,9 @@ macro_rules! controller {
         }
         impl $component {
             /// The engine-physics description of this controller.
+            ///
+            /// # Errors
+            /// Returns `simulation.invalid` when a value is invalid.
             #[doc(hidden)]
             pub fn desc(&self) -> Result<$dim::CharacterDesc> {
                 if !self.desired_velocity.iter().all(|v| v.is_finite())

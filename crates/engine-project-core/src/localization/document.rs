@@ -52,6 +52,9 @@ pub struct StringTable {
 }
 
 /// Parse `.ftl` text for validation only (no locale is attached).
+///
+/// # Errors
+/// Returns the `locale.*` error of `engine-locale` for an invalid table.
 pub fn parse_string_table(bytes: &[u8]) -> Result<StringTable> {
     let mut scratch = Localizer::default();
     let entries = scratch.load_ftl_bytes("en", bytes).map_err(locale_error)?;
@@ -62,6 +65,9 @@ pub fn parse_string_table(bytes: &[u8]) -> Result<StringTable> {
 /// Load and validate a `string_table` (`.ftl`) file. Errors carry the stable
 /// `locale.*` codes of `engine-locale` (`locale.parse`, `locale.resource_too_large`,
 /// `locale.invalid_utf8`, `locale.duplicate_message`, ...) and the file path.
+///
+/// # Errors
+/// Returns the read error or a `locale.*` error, with the file path.
 pub fn load_string_table(path: &Path) -> Result<StringTable> {
     if path.extension().and_then(|e| e.to_str()) != Some("ftl") {
         return Err(Error::new(
@@ -110,6 +116,9 @@ fn check_keys(scope: &str, map: &Map<String, Value>, allowed: &[&str]) -> Result
 /// Parse a `locale_config` document. Unknown fields are rejected (the settings
 /// type itself ignores them), `schema` must be 1 when present, and
 /// `LocalizationSettings::validate` runs.
+///
+/// # Errors
+/// Returns a locale configuration error when the document does not parse or validate.
 pub fn parse_locale_config(bytes: &[u8]) -> Result<LocalizationSettings> {
     let invalid = |message: String| config_error("asset.locale_config.invalid", message);
     let mut value: Value =
@@ -181,6 +190,9 @@ pub fn parse_locale_config(bytes: &[u8]) -> Result<LocalizationSettings> {
 
 /// Load a `locale_config` document (settings checks only; see
 /// [`validate_project`] for the checks that need the project).
+///
+/// # Errors
+/// Returns the read error or the errors of [`parse_locale_config`].
 pub fn load_locale_config(path: &Path) -> Result<LocalizationSettings> {
     let bytes = read_bounded(path, MAX_LOCALE_CONFIG_BYTES)?;
     parse_locale_config(&bytes).map_err(|error| {
@@ -220,6 +232,9 @@ impl LocaleConfigInfo {
 
 /// The project's `locale_config`, if it declares one (`None` otherwise).
 /// More than one is `asset.locale_config.duplicate`.
+///
+/// # Errors
+/// Returns `asset.locale_config.duplicate` for more than one, and the load errors.
 pub fn locale_config(project: &Project) -> Result<Option<LocaleConfigInfo>> {
     let mut found = project
         .assets
@@ -343,6 +358,9 @@ fn check_against_project(project: &Project, info: &LocaleConfigInfo) -> Result<(
 
 /// Build the localizer a project describes, reading every table. File context
 /// is attached to load errors.
+///
+/// # Errors
+/// The configuration and string table load errors.
 pub fn build_localizer(project: &Project) -> Result<Option<(LocaleConfigInfo, Localizer)>> {
     let Some(info) = locale_config(project)? else {
         return Ok(None);
@@ -372,6 +390,9 @@ pub fn build_localizer(project: &Project) -> Result<Option<(LocaleConfigInfo, Lo
 /// Project-level validation of the localization assets (called by
 /// `Project::validate`): the single `locale_config`, its references and a full
 /// load of every table (duplicate message ids across a locale's tables).
+///
+/// # Errors
+/// Returns a localization error when the configuration or a string table is invalid.
 pub fn validate_project(project: &Project) -> Result<()> {
     let has_tables = project.assets.values().any(|a| a.kind == "string_table");
     if locale_config(project)?.is_none() {

@@ -81,6 +81,9 @@ impl Default for PostProcess {
 
 impl PostProcess {
     /// Checks that every setting is in range.
+    ///
+    /// # Errors
+    /// Returns `post.invalid` when a setting is out of range.
     pub fn validate(&self) -> Result<()> {
         let e = &self.exposure;
         let b = &self.bloom;

@@ -106,6 +106,9 @@ pub fn within(value: f32, min: f32, max: f32) -> bool {
 impl XrSettings {
     /// Range and cross-field checks; the component schema checks the same
     /// ranges, so authored data and native construction agree.
+    ///
+    /// # Errors
+    /// Returns `xr.settings.invalid` when a setting is out of range.
     pub fn validate(&self) -> Result<()> {
         let checks = [
             (

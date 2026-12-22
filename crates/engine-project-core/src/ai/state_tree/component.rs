@@ -66,6 +66,9 @@ impl StateTreeAgent {
     }
 
     /// Checks the fields that need no project context.
+    ///
+    /// # Errors
+    /// Returns an error when the agent's shape is invalid.
     #[doc(hidden)]
     pub fn check_shape(&self) -> Result<()> {
         if self.graph.is_empty() {
@@ -121,6 +124,9 @@ pub fn descriptor() -> crate::ComponentDescriptor {
 }
 
 /// Compiles the `state_tree` graph asset `id`.
+///
+/// # Errors
+/// The asset lookup, read and graph compilation errors.
 #[doc(hidden)]
 pub fn compile_graph(project: &Project, id: &str) -> Result<Arc<StateTree>> {
     let document = crate::graphs::load_graph(project, id)?;
@@ -141,6 +147,9 @@ pub fn compile_graph(project: &Project, id: &str) -> Result<Arc<StateTree>> {
 /// Scene-level checks: graph assets exist and compile as state trees, blackboard
 /// overrides fit the graph's variables, host inputs exist, and a `move_to` tree
 /// can reach a navigation agent.
+///
+/// # Errors
+/// Returns an error when an agent is invalid or its graph or blackboard does not match.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     for entity in &scene.entities {
         let Some(value) = entity.components.custom.get(STATE_TREE_AGENT) else {

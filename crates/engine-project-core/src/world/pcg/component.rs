@@ -63,6 +63,9 @@ impl Default for PcgVolume {
 
 impl PcgVolume {
     /// Checks the numeric fields the JSON schema cannot (positive finite extents).
+    ///
+    /// # Errors
+    /// Returns `pcg.volume.invalid` when a value is out of range.
     pub fn check(&self) -> Result<()> {
         let bad = |message: &str| Error::new("pcg.volume.invalid", message.to_owned());
         if self
@@ -117,6 +120,9 @@ fn descriptor() -> ComponentDescriptor {
 
 /// Loads and parses the `pcg` asset `id`. Node kinds are not checked here: games may register
 /// their own after loading, so full validation happens when a graph runs.
+///
+/// # Errors
+/// Returns the asset lookup and read errors, and `pcg.graph.parse` when the graph does not parse.
 pub fn load_graph(project: &Project, id: &str) -> Result<Graph> {
     let asset = project.require_asset(id, "pcg")?;
     let file = crate::confined_file(&project.root, &asset.path)?;
@@ -127,6 +133,9 @@ pub fn load_graph(project: &Project, id: &str) -> Result<Graph> {
 }
 
 /// Scene validation: volumes must be well formed and reference an existing `pcg` asset.
+///
+/// # Errors
+/// Returns `pcg.volume.invalid` for an invalid component, and the asset errors.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     for entity in &scene.entities {
         let Some(value) = entity.components.custom.get(COMPONENT_NAME) else {

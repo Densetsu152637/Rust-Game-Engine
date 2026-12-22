@@ -28,6 +28,9 @@ pub fn descriptors() -> Vec<ComponentDescriptor> {
 
 /// Typed validation of an authored component value of a UI component; other
 /// component names pass.
+///
+/// # Errors
+/// The parse error of the data, or the errors of the component's `validate`.
 pub fn validate_component(name: &str, data: &Value) -> Result<()> {
     match name {
         "engine.UiRoot" => serde_json::from_value::<UiRoot>(data.clone())?.validate(),

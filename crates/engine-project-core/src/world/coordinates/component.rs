@@ -56,6 +56,9 @@ impl Default for LargeWorld {
 
 impl LargeWorld {
     /// Checks what the JSON schema cannot: `snap <= threshold` and finiteness.
+    ///
+    /// # Errors
+    /// Returns `world.large_world.invalid` when a setting is out of range.
     pub fn check(&self) -> Result<()> {
         let bad = |m: &str| Error::new("world.large_world.invalid", m.to_owned());
         let (low, high) = THRESHOLD_RANGE;
@@ -234,6 +237,10 @@ pub fn component_descriptors() -> Vec<ComponentDescriptor> {
 
 /// Scene validation: well-formed values, one `engine.LargeWorld`, `engine.AbsolutePosition`
 /// only on root entities.
+///
+/// # Errors
+/// Returns `world.large_world.invalid` or `world.absolute_position.invalid` for an invalid or
+/// misplaced component.
 pub fn validate_scene(scene: &Scene) -> Result<()> {
     let mut settings = 0;
     for entity in &scene.entities {

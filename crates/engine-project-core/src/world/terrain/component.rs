@@ -110,6 +110,9 @@ impl Default for TerrainComponent {
 }
 impl TerrainComponent {
     /// Validates every field (asset existence is checked when the terrain loads).
+    ///
+    /// # Errors
+    /// Returns `terrain.component.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(Error::new("terrain.component.invalid", m.to_string()));
         if self.asset.is_empty() || self.asset.len() > 128 {
@@ -240,6 +243,9 @@ fn descriptor() -> ComponentDescriptor {
 }
 
 /// Scene validation: terrains must be well formed and reference an existing `terrain` asset.
+///
+/// # Errors
+/// Returns `terrain.component.invalid` for an invalid component, and the asset errors.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     for entity in &scene.entities {
         let Some(value) = entity.components.custom.get(COMPONENT_NAME) else {

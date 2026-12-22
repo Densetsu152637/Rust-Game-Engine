@@ -149,6 +149,9 @@ impl RayTracing {
     }
 
     /// The first out-of-range field, by its path.
+    ///
+    /// # Errors
+    /// Returns `raytracing.invalid` naming the first setting out of range.
     pub fn validate(&self) -> Result<()> {
         let s = &self.shadows;
         let a = &self.ambient_occlusion;

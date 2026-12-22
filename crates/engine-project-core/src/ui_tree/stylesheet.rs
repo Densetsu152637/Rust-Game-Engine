@@ -291,6 +291,10 @@ impl UiTheme {
     /// Structural checks. Token references and keyframe names are resolved
     /// here only for themes without `extends`; derived themes are fully
     /// checked when composed.
+    ///
+    /// # Errors
+    /// Returns a `ui.theme.*` or `ui.style.*` error when a name, token, rule, keyframe or limit is
+    /// invalid.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 {
             return Err(style_error("Unsupported UiTheme version"));
@@ -403,6 +407,9 @@ impl UiThemeSet {
     }
 
     /// Add or replace a theme after validating it.
+    ///
+    /// # Errors
+    /// The errors of [`UiTheme::validate`], and an error when the set is full.
     pub fn insert(&mut self, theme: UiTheme) -> Result<()> {
         theme.validate()?;
         self.themes.insert(theme.name.clone(), theme);
@@ -449,6 +456,9 @@ impl UiThemeSet {
     }
 
     /// Resolve `name` and its bases into one composed theme.
+    ///
+    /// # Errors
+    /// The errors of resolving the `extends` chain and of composing it.
     pub fn compose(&self, name: &str) -> Result<UiComposedTheme> {
         UiComposedTheme::from_chain(&self.chain(name)?)
     }
@@ -466,6 +476,9 @@ pub struct UiComposedTheme {
 
 impl UiComposedTheme {
     /// Compose a standalone theme (no `extends`).
+    ///
+    /// # Errors
+    /// Returns `ui.theme.unknown` for a theme that extends another, and the composition errors.
     pub fn new(theme: &UiTheme) -> Result<Self> {
         if theme.extends.is_some() {
             return Err(Error::new(
@@ -477,6 +490,9 @@ impl UiComposedTheme {
     }
 
     /// Composes a chain of themes, base first.
+    ///
+    /// # Errors
+    /// Returns a `ui.style.*` error when a rule cannot be compiled or a composed limit is exceeded.
     #[doc(hidden)]
     pub fn from_chain(chain: &[&UiTheme]) -> Result<Self> {
         let mut tokens = UiTokens::default();
@@ -517,6 +533,9 @@ impl UiComposedTheme {
     /// Effective style of every node of `root` (index-aligned with
     /// `root.tree.nodes`): defaults, then matching rules by specificity and
     /// order, then inline overrides, then inherited text properties.
+    ///
+    /// # Errors
+    /// Returns a `ui.style.*` error when a token cannot be resolved.
     #[doc(hidden)]
     pub fn cascade(
         &self,

@@ -266,6 +266,9 @@ fn offset(mut rect: Rect, by: [f32; 2]) -> Rect {
 }
 
 /// Lays out a text field and scrolls it to keep the caret visible.
+///
+/// # Errors
+/// The text backend's layout errors.
 #[doc(hidden)]
 pub fn input_view(
     node: &UiNode,

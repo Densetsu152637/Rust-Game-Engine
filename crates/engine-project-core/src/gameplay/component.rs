@@ -144,6 +144,10 @@ pub fn load_definitions(project: &Project, id: &str) -> Result<Arc<Library>> {
 
 /// Scene checks: every `engine.AbilitySystem` names the same existing `gameplay` asset,
 /// and its sets, attributes, abilities, effects and tags exist and are valid.
+///
+/// # Errors
+/// Returns an error when a component is invalid or a referenced gameplay asset is missing or
+/// invalid.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     progression::validate_scene(project, scene)?;
     let mut definitions: Option<(String, Arc<Library>)> = None;

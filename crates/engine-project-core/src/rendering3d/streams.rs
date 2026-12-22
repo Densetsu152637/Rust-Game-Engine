@@ -96,17 +96,27 @@ impl TextureStreams {
     }
 
     /// A CPU-upload stream starting as transparent black.
+    ///
+    /// # Errors
+    /// The errors of creating a stream with that name and size.
     pub fn create_cpu(&mut self, name: &str, width: u32, height: u32) -> Result<()> {
         self.create(name, TextureStreamMode::CpuUpload, [width, height])
     }
 
     /// A stream whose GPU texture the caller writes into.
+    ///
+    /// # Errors
+    /// The errors of creating a stream with that name and size.
     pub fn create_external(&mut self, name: &str, width: u32, height: u32) -> Result<()> {
         self.create(name, TextureStreamMode::External, [width, height])
     }
 
     /// Replace the frame of a CPU stream (tightly packed sRGB RGBA8 rows, top
     /// row first, of the stream size). Returns the new revision.
+    ///
+    /// # Errors
+    /// Returns a `texture_stream.*` error when the stream is unknown, has another mode or the data
+    /// has the wrong size.
     pub fn upload_rgba(&mut self, name: &str, pixels: Vec<u8>) -> Result<u64> {
         let stream = self
             .streams
@@ -134,6 +144,9 @@ impl TextureStreams {
     }
 
     /// Note that the caller wrote new content into an external stream.
+    ///
+    /// # Errors
+    /// Returns `texture_stream.unknown` when no stream has that name, and the mode errors.
     pub fn mark_written(&mut self, name: &str) -> Result<u64> {
         let stream = self
             .streams

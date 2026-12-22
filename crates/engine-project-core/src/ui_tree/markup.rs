@@ -28,6 +28,9 @@ pub fn parse(text: &str, markup: bool) -> Result<RichText> {
 }
 
 /// Validate rich-text markup without laying it out (authoring tools).
+///
+/// # Errors
+/// Returns the text engine's error for malformed markup.
 pub fn validate_markup(markup: &str) -> Result<()> {
     parse(markup, true).map(|_| ())
 }

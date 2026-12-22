@@ -50,6 +50,9 @@ impl UiRoot {
     /// Extract native render draws with only a focus highlight. Text requires a
     /// font asset; an empty font is valid only on widgets without text.
     /// Missing assets are explicit errors.
+    ///
+    /// # Errors
+    /// The errors of [`UiRoot::extract_draws_with`].
     pub fn extract_draws(
         &self,
         id: &str,
@@ -73,6 +76,9 @@ impl UiRoot {
 
     /// Extract draws using interaction `state`, laying text out with `text`.
     /// `textures` resolves image and nine-slice widgets.
+    ///
+    /// # Errors
+    /// Returns the document validation, layout and painting errors.
     pub fn extract_draws_with(
         &self,
         id: &str,

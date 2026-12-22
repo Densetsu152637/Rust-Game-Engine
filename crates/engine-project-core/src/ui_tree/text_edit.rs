@@ -90,6 +90,9 @@ impl UiTextEvent {
     }
 
     ///
+    ///
+    /// # Errors
+    /// Returns `ui.text_event.invalid` when the text is too long or the preedit cursor is invalid.
     #[doc(hidden)]
     pub fn validate(&self) -> Result<()> {
         let text_ok = |t: &str| t.len() <= MAX_TEXT_EVENT_BYTES;

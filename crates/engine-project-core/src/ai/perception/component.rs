@@ -421,6 +421,9 @@ fn in_entity(entity: &str, error: Error) -> Error {
 /// Scene-level checks: component values are within bounds, at most one settings
 /// entity exists, and sensor blackboard keys name variables of the right type in
 /// the graph of the entity's behavior tree or state tree agent.
+///
+/// # Errors
+/// Returns a perception error when a component or a limit is invalid.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     let mut settings = 0;
     for entity in &scene.entities {

@@ -6,6 +6,9 @@ use engine_core::EngineApp;
 use std::collections::BTreeMap;
 
 /// Explicit ownership for native systems outside a script callback. ECS storage is Bevy's.
+///
+/// # Errors
+/// Returns `script.owner.dead` when the owner no longer exists.
 pub fn spawn_owned<B: Bundle>(world: &mut World, owner: Entity, bundle: B) -> Result<Entity> {
     if world.get_entity(owner).is_err() {
         return Err(Error::new(
@@ -62,6 +65,9 @@ pub struct ScriptRegistry {
     pub factories: BTreeMap<String, ScriptFactory>,
 }
 /// Called by an external game's configure(&mut EngineApp), keyed by manifest asset ID.
+///
+/// # Errors
+/// Returns `script.asset.invalid` when the script cannot be registered under that name.
 pub fn register_script(
     app: &mut EngineApp,
     asset_id: impl Into<String>,

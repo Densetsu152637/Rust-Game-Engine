@@ -96,6 +96,9 @@ impl Default for ScriptGraph {
 
 impl ScriptGraph {
     /// Checks the fields that need no project context.
+    ///
+    /// # Errors
+    /// Returns `script.component.invalid` when a field is out of range.
     #[doc(hidden)]
     pub fn check_shape(&self) -> Result<()> {
         let invalid = |message: String| Error::new("script.component.invalid", message);

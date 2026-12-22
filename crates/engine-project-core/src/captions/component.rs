@@ -105,6 +105,10 @@ pub fn descriptor() -> ComponentDescriptor {
 }
 
 /// Typed validation of an authored component value.
+///
+/// # Errors
+/// Returns `captions.player.invalid` when the data does not parse, or the errors of the player
+/// validation.
 pub fn validate_component(name: &str, data: &serde_json::Value) -> Result<()> {
     if name == CAPTION_PLAYER_COMPONENT {
         serde_json::from_value::<CaptionPlayer>(data.clone())

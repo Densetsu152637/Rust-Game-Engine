@@ -145,6 +145,9 @@ fn finite_in(value: f32, min: f32, max: f32) -> bool {
 }
 impl Destructible3D {
     /// Bounds for every authored value.
+    ///
+    /// # Errors
+    /// Returns `simulation.invalid` when a value is out of range.
     pub fn check(&self) -> Result<()> {
         let bad = |message: &str| Err(invalid(format!("engine.Destructible3D: {message}")));
         if !(2..=MAX_FRAGMENTS).contains(&self.fragment_count) {

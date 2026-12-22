@@ -239,6 +239,9 @@ impl Resolved {
         })
     }
     /// Engine material for an authored body, applying `preset` and `layer_name`.
+    ///
+    /// # Errors
+    /// Returns `simulation.invalid` for an unknown material preset or layer name.
     #[doc(hidden)]
     pub fn material(&self, authored: &BodyMaterial) -> Result<engine_physics::Material> {
         let mut material = engine_physics::Material::from(authored);
@@ -264,6 +267,9 @@ impl Resolved {
     }
 }
 /// The single settings component in `world`, rejecting duplicates.
+///
+/// # Errors
+/// Returns `simulation.invalid` when more than one `engine.PhysicsSettings` exists.
 #[doc(hidden)]
 pub fn find(world: &World) -> Result<Option<&PhysicsSettings>> {
     let mut found = None;

@@ -12,6 +12,9 @@ pub fn mapped(error: engine_foliage::Error) -> Error {
 
 /// Loads and validates the `foliage` asset `id` (the bounded binary format of
 /// `engine_foliage::asset`).
+///
+/// # Errors
+/// The asset lookup, confinement, read and parse errors.
 pub fn load_foliage(project: &Project, id: &str) -> Result<FoliageAsset> {
     let asset = project.require_asset(id, "foliage")?;
     let path = crate::confined_file(&project.root, &asset.path)?;
@@ -36,6 +39,9 @@ pub(super) fn load_texture(project: &Project, id: &str) -> Result<Arc<Texture>> 
 
 /// Replaces every `DensityMap::Texture` by a `DensityMap::Grid` sampled from the texture's
 /// red channel (at most 1024 x 1024 cells; nearest-neighbour when the texture is larger).
+///
+/// # Errors
+/// Returns `foliage.density.texture` for an unusable density map, and the texture loading errors.
 #[doc(hidden)]
 pub fn resolve_density_maps(project: &Project, types: &mut [FoliageType]) -> Result<()> {
     for t in types {
@@ -100,6 +106,9 @@ pub struct Loaded {
 
 impl Loaded {
     /// Loads every mesh and texture the types reference.
+    ///
+    /// # Errors
+    /// The asset, mesh, texture and density map loading errors.
     pub fn load(project: &Project, types: &[FoliageType]) -> Result<Self> {
         let mut data = Vec::with_capacity(types.len());
         for t in types {

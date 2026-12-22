@@ -77,6 +77,9 @@ pub struct AccessibilityControl {
 
 impl AccessibilityControl {
     /// Replace the settings after validating them.
+    ///
+    /// # Errors
+    /// The error of the settings validation.
     pub fn set(&mut self, settings: AccessibilitySettings) -> Result<()> {
         settings.validate()?;
         self.settings = settings;
@@ -107,6 +110,9 @@ impl AccessibilityControl {
         self.settings.reduced_motion = reduced;
     }
     /// Set the colour-vision filter after validating the combination.
+    ///
+    /// # Errors
+    /// The error of the settings validation.
     pub fn set_color_filter(
         &mut self,
         kind: ColorFilterKind,

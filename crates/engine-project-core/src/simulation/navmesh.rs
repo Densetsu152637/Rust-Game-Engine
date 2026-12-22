@@ -31,6 +31,9 @@ impl NavMeshDocument {
     }
 }
 /// Mesh assets are explicit world-space floors; callers bake transforms into positions.
+///
+/// # Errors
+/// The asset, load and bake errors, and `simulation.invalid` when the source geometry is too large.
 pub fn navigation_from_meshes(
     project: &crate::Project,
     assets: &[String],

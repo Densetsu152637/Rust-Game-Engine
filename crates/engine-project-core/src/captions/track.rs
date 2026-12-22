@@ -124,6 +124,9 @@ pub struct CaptionTrack {
 
 impl CaptionTrack {
     /// Validate bounds, IDs, times, speaker references and markup.
+    ///
+    /// # Errors
+    /// Returns a caption error when a limit, speaker, cue or cue text is invalid.
     pub fn validate(&self) -> Result<()> {
         if self.version != 1 {
             return Err(invalid(
@@ -237,6 +240,9 @@ impl CaptionTrack {
 }
 
 /// Text rules shared by cues and ad-hoc cues.
+///
+/// # Errors
+/// Returns a caption error when the text or its markup is invalid.
 #[doc(hidden)]
 pub fn validate_cue_text(owner: &str, text: &str) -> Result<()> {
     if text.is_empty()
@@ -262,6 +268,9 @@ pub fn validate_cue_text(owner: &str, text: &str) -> Result<()> {
 }
 
 /// Parse and validate a caption track from JSON bytes.
+///
+/// # Errors
+/// Returns a caption error when the bytes exceed the limit, do not parse or fail validation.
 pub fn parse_caption_track(bytes: &[u8]) -> Result<CaptionTrack> {
     if bytes.len() as u64 > MAX_CAPTION_FILE_BYTES {
         return Err(invalid(
@@ -281,6 +290,9 @@ pub fn parse_caption_track(bytes: &[u8]) -> Result<CaptionTrack> {
 
 /// Load and validate a `caption_track` file. Errors carry `captions.*` codes
 /// and the file path.
+///
+/// # Errors
+/// Returns the read error or the errors of [`parse_caption_track`], with the file attached.
 pub fn load_caption_track(path: &Path) -> Result<CaptionTrack> {
     let bytes = read_bounded(path, MAX_CAPTION_FILE_BYTES).map_err(|error| {
         if error

@@ -9,6 +9,9 @@ pub fn mapped(error: engine_terrain::Error) -> Error {
 
 /// Loads and validates the `terrain` asset `id` (the bounded binary format of
 /// `engine_terrain::asset`).
+///
+/// # Errors
+/// The asset lookup, confinement, read and decode errors.
 pub fn load_terrain(project: &Project, id: &str) -> Result<Heightfield> {
     let asset = project.require_asset(id, "terrain")?;
     let path = crate::confined_file(&project.root, &asset.path)?;

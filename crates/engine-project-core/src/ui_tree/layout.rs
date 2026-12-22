@@ -83,11 +83,17 @@ enum Parent {
 impl UiTree {
     /// Layout without fonts: text measures as empty. Rectangles of nodes with
     /// explicit sizes are identical to [`UiTree::layout_with`].
+    ///
+    /// # Errors
+    /// The errors of [`UiTree::layout_with`].
     pub fn layout(&self, viewport: [u32; 2]) -> Result<Vec<UiBox>> {
         self.layout_with(viewport, &NullTextBackend)
     }
 
     /// Layout measuring content-sized text through `text`.
+    ///
+    /// # Errors
+    /// Returns `ui.tree.invalid` for an invalid viewport or tree, and the text backend's errors.
     pub fn layout_with(&self, viewport: [u32; 2], text: &dyn UiTextBackend) -> Result<Vec<UiBox>> {
         Ok(self.laid(viewport, text)?.boxes)
     }

@@ -132,6 +132,9 @@ impl Default for FoliageComponent {
 
 impl FoliageComponent {
     /// Validates every field (assets are checked when the foliage loads).
+    ///
+    /// # Errors
+    /// Returns `foliage.component.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &str| Err(Error::new("foliage.component.invalid", m.to_string()));
         validate_types(&self.types).map_err(|e| Error::new(e.code, e.message))?;
@@ -353,6 +356,9 @@ fn descriptor() -> ComponentDescriptor {
 }
 
 /// Scene validation: components must be well formed and reference existing assets.
+///
+/// # Errors
+/// Returns `foliage.component.invalid` for an invalid component, and the asset errors.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     for entity in &scene.entities {
         let Some(value) = entity.components.custom.get(COMPONENT_NAME) else {

@@ -111,6 +111,9 @@ impl SoftBody {
         }
     }
     /// Bounds of every authored value; no world access.
+    ///
+    /// # Errors
+    /// Returns `simulation.invalid` when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         const NAME: &str = "engine.SoftBody";
         match self.source {
@@ -212,6 +215,9 @@ impl SoftBody {
         }
     }
     /// World-space description at the entity pose `(scale, rotation, position)`.
+    ///
+    /// # Errors
+    /// Returns `simulation.invalid` when the description is rejected.
     #[doc(hidden)]
     pub fn describe(&self, pose: (Vec3, Quat, Vec3)) -> Result<SoftBodyDesc> {
         let to_world = |p: Vec3| pose.2 + pose.1 * (p * pose.0);

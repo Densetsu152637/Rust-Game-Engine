@@ -214,6 +214,10 @@ pub fn compile_dialogue(project: &Project, id: &str) -> Result<Dialogue> {
 
 /// Scene checks: assets exist and compile, initial items fit, quests start, dialogues
 /// reference known quests and items.
+///
+/// # Errors
+/// Returns an error when a component is invalid or an item, quest or dialogue reference does not
+/// resolve.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     for entity in &scene.entities {
         let custom = &entity.components.custom;

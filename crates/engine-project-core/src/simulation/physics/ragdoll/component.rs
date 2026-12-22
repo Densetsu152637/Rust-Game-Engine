@@ -236,6 +236,9 @@ impl RagdollBone {
 }
 impl Ragdoll {
     /// Bounds and finiteness of every authored value; no world access.
+    ///
+    /// # Errors
+    /// Returns `simulation.invalid` when the ragdoll or one of its bones is invalid.
     pub fn validate(&self) -> Result<()> {
         let checks = [
             (finite_in(self.blend, 0., 1.), "blend (0..=1)"),

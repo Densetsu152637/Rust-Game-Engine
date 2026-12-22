@@ -420,6 +420,9 @@ pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
 }
 
 /// Typed validation of one authored component (called by the catalog).
+///
+/// # Errors
+/// Returns `network.component.invalid` or the error of the component's `validate`.
 pub fn validate_component(name: &str, data: &Value) -> Result<()> {
     fn parse<T: serde::de::DeserializeOwned>(name: &str, data: &Value) -> Result<T> {
         serde_json::from_value(data.clone()).map_err(|e| invalid(name, e))
@@ -434,6 +437,9 @@ pub fn validate_component(name: &str, data: &Value) -> Result<()> {
 }
 
 /// Scene-level checks: at most one session component; replication rules need a replica.
+///
+/// # Errors
+/// Returns an error when a networking component is invalid or appears too often.
 pub fn validate_scene(scene: &Scene) -> Result<()> {
     let mut sessions = 0;
     for entity in &scene.entities {

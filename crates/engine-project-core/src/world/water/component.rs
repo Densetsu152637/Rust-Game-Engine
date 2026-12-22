@@ -197,6 +197,9 @@ fn mapped(error: engine_water::Error) -> Error {
 }
 impl WaterBodyComponent {
     /// Validates every field (the same checks the runtime applies before building it).
+    ///
+    /// # Errors
+    /// Returns a water error when a setting is out of range.
     pub fn validate(&self) -> Result<()> {
         if !self
             .half_extent
@@ -424,6 +427,9 @@ fn buoyancy_descriptor() -> ComponentDescriptor {
 }
 
 /// Scene validation of every `engine.WaterBody` and `engine.Buoyancy`.
+///
+/// # Errors
+/// Returns `water.component.invalid` for the first invalid water or buoyancy component.
 pub fn validate_scene(_project: &Project, scene: &Scene) -> Result<()> {
     for entity in &scene.entities {
         let custom = &entity.components.custom;

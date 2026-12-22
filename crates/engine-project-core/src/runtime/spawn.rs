@@ -8,6 +8,9 @@ use crate::{
 use bevy_ecs::prelude::{Entity, World};
 
 /// The collision set of a scene's colliders.
+///
+/// # Errors
+/// The errors of resolving an entity's world transform.
 #[doc(hidden)]
 pub fn collision_from_scene(scene: &Scene) -> Result<gameplay2d::World> {
     let mut world = gameplay2d::World::default();

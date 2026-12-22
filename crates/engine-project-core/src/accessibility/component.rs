@@ -257,6 +257,9 @@ impl AccessibilitySettings {
 }
 
 /// Typed validation of an authored component value.
+///
+/// # Errors
+/// The parse error of the data, or the errors of [`AccessibilitySettings::validate`].
 pub fn validate_component(name: &str, data: &serde_json::Value) -> Result<()> {
     if name == ACCESSIBILITY_COMPONENT {
         serde_json::from_value::<AccessibilitySettings>(data.clone())?.validate()?;

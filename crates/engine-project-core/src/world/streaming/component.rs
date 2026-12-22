@@ -94,6 +94,9 @@ impl Default for WorldPartition {
 
 impl WorldPartition {
     /// Checks what the JSON schema cannot: radii ordering, finiteness and unique layer names.
+    ///
+    /// # Errors
+    /// Returns `streaming.partition.invalid` when a value is out of range.
     pub fn check(&self) -> Result<()> {
         let bad = |m: &str| Error::new("streaming.partition.invalid", m.to_owned());
         let radius = |v: f64| v.is_finite() && v > 0.0 && v <= MAX_RADIUS;
@@ -280,6 +283,10 @@ pub fn component_descriptors() -> Vec<ComponentDescriptor> {
 }
 
 /// Loads and validates the `partition` asset `id`.
+///
+/// # Errors
+/// Returns the asset lookup and read errors, and `streaming.manifest.invalid` when the manifest
+/// does not parse.
 pub fn load_manifest(project: &Project, id: &str) -> Result<PartitionManifest> {
     let asset = project.require_asset(id, MANIFEST_KIND)?;
     let file = crate::confined_file(&project.root, &asset.path)?;
@@ -289,6 +296,10 @@ pub fn load_manifest(project: &Project, id: &str) -> Result<PartitionManifest> {
 }
 
 /// Scene validation: components are well formed and the manifest asset exists.
+///
+/// # Errors
+/// Returns `streaming.partition.invalid` or `streaming.source.invalid` for an invalid component,
+/// and the asset errors.
 pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
     for entity in &scene.entities {
         let custom = &entity.components.custom;

@@ -56,6 +56,9 @@ fn key_char(c: char) -> bool {
 
 /// Parse `a.b[2].c`: a key, then `.key` or `[index]` steps. Keys use
 /// `[A-Za-z0-9_-]`; at most 128 bytes and 16 segments.
+///
+/// # Errors
+/// Returns `ui.bind.invalid` for a malformed or too long path.
 pub fn parse_path(text: &str) -> Result<Vec<UiPathSegment>> {
     if text.is_empty() || text.len() > MAX_BIND_PATH {
         return Err(path_error(text, "empty or longer than 128 bytes"));
@@ -108,6 +111,9 @@ pub fn parse_path(text: &str) -> Result<Vec<UiPathSegment>> {
 }
 
 /// Estimated memory of `value`, checking depth and size bounds.
+///
+/// # Errors
+/// Returns `ui.bind.invalid` when a depth or size limit is exceeded.
 #[doc(hidden)]
 pub fn measure(value: &Value, depth: usize) -> Result<usize> {
     if depth > MAX_DATA_DEPTH {

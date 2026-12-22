@@ -111,6 +111,9 @@ fn color_ok(color: &[f32; 4]) -> bool {
 impl ParticleEmitter {
     /// Reject unsupported versions, non-finite values, zero or excess
     /// capacity and anything outside the documented ranges.
+    ///
+    /// # Errors
+    /// Returns `render.particles.invalid` when a setting is out of range.
     pub fn validate(&self) -> Result<()> {
         let length_squared: f32 = self.direction.iter().map(|v| v * v).sum();
         let ok = self.version == 1
