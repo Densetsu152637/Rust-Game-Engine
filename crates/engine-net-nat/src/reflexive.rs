@@ -25,6 +25,11 @@ impl Default for ReflexiveConfig {
     }
 }
 impl ReflexiveConfig {
+    /// Checks the bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] when the interval or attempt count is out of range.
     pub fn validate(&self) -> Result<()> {
         if self.retransmit_interval < Duration::from_millis(10)
             || self.retransmit_interval > Duration::from_secs(10)
@@ -37,11 +42,14 @@ impl ReflexiveConfig {
     }
 }
 
+/// Result of a binding transaction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReflexiveOutcome {
+    /// No accepted response yet.
     Pending,
     /// The address the server observed as this socket's source (the NAT mapping).
     Discovered(SocketAddr),
+    /// Every attempt went unanswered.
     TimedOut,
 }
 
@@ -59,6 +67,12 @@ pub struct ReflexiveClient {
     rejected: u64,
 }
 impl ReflexiveClient {
+    /// A client for one transaction with `server`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] for an invalid config or server address and [`Error::Random`]
+    /// when no transaction ID can be generated.
     pub fn new(now: Instant, server: SocketAddr, config: ReflexiveConfig) -> Result<Self> {
         config.validate()?;
         if !wire::valid_endpoint(&server) {
@@ -74,9 +88,11 @@ impl ReflexiveClient {
             rejected: 0,
         })
     }
+    /// The discovery server queried.
     pub fn server(&self) -> SocketAddr {
         self.server
     }
+    /// Current result.
     pub fn outcome(&self) -> ReflexiveOutcome {
         self.outcome
     }
