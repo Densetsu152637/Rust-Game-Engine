@@ -3,8 +3,7 @@ use super::{
     runtime::{Change, error, updates},
 };
 use crate::{
-    AudioControl, AudioError, PlayOptions, Result, StreamConfig, StreamGeneration, StreamState,
-    VoiceHandle,
+    AudioControl, AudioError, PlayOptions, Result, StreamConfig, StreamGeneration, VoiceHandle,
 };
 use std::{
     sync::{
@@ -12,22 +11,34 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread::{self, JoinHandle},
-    time::Duration,
 };
-const BLOCK: usize = 256;
+mod worker;
+use worker::Producer;
+/// State of a procedural voice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ProceduralState {
+    /// Rendering and queueing PCM.
     Running,
+    /// Waiting for queue space.
     Backpressure,
+    /// The requested duration was delivered.
     Finished,
+    /// Rendering or queueing failed.
     Failed,
+    /// Stopped.
     Stopped,
 }
+/// Snapshot of a procedural voice.
 #[derive(Clone, Debug)]
 pub struct ProceduralStatus {
+    /// Current stream generation.
     pub generation: StreamGeneration,
+    /// Current state.
     pub state: ProceduralState,
+    /// Frames rendered in this generation.
     pub generated_frames: u64,
+    /// Failure, when `state` is `Failed`.
     pub error: Option<AudioError>,
 }
 struct Commands {
@@ -36,6 +47,7 @@ struct Commands {
     finish: bool,
 }
 /// Owns a producer thread and normal streamed voice. Dropping it stops and joins both.
+#[must_use = "dropping the stream stops playback"]
 pub struct ProceduralStream {
     observer: crate::stream::StreamObserver,
     program: Arc<CompiledGraph>,
@@ -47,6 +59,11 @@ pub struct ProceduralStream {
     worker: Option<JoinHandle<()>>,
 }
 impl ProceduralStream {
+    /// Starts a procedural voice with the graph's default parameters.
+    ///
+    /// # Errors
+    ///
+    /// See [`spawn_with_parameters`](Self::spawn_with_parameters).
     pub fn spawn(
         program: Arc<CompiledGraph>,
         control: AudioControl,
@@ -64,6 +81,12 @@ impl ProceduralStream {
         )
     }
     /// Applies initial overrides atomically before the worker can generate PCM.
+    ///
+    /// # Errors
+    ///
+    /// Invalid duration or parameters, the errors of
+    /// [`AudioControl::play_stream`](crate::AudioControl::play_stream), and
+    /// `audio.graph.worker` when the thread cannot start.
     pub fn spawn_with_parameters(
         program: Arc<CompiledGraph>,
         control: AudioControl,
@@ -78,7 +101,7 @@ impl ProceduralStream {
         }
         let mut instance = GraphInstance::new(program.clone(), rate)?;
         instance.set_parameters(initial)?;
-        let (voice, mut writer) = control.play_stream(
+        let (voice, writer) = control.play_stream(
             StreamConfig {
                 sample_rate: rate,
                 channels: 2,
@@ -99,157 +122,17 @@ impl ProceduralStream {
             error: None,
         }));
         let stop = Arc::new(AtomicBool::new(false));
-        let command_copy = commands.clone();
-        let status_copy = status.clone();
-        let stop_copy = stop.clone();
+        let producer = Producer {
+            instance,
+            writer,
+            duration_frames,
+            commands: commands.clone(),
+            status: status.clone(),
+            stop: stop.clone(),
+        };
         let spawned = thread::Builder::new()
             .name("audio-procedural".into())
-            .spawn(move || {
-                let mut stereo = [[0.; 2]; BLOCK];
-                let mut pcm = [0.; BLOCK * 2];
-                let mut offset = 0;
-                let mut length = 0;
-                let mut generation = StreamGeneration(0);
-                let mut active = true;
-                let mut finish = false;
-                loop {
-                    if stop_copy.load(Ordering::Acquire) {
-                        publish(
-                            &status_copy,
-                            ProceduralState::Stopped,
-                            generation,
-                            instance.generated_frames(),
-                            None,
-                        );
-                        break;
-                    }
-                    let command = match command_copy.lock() {
-                        Ok(mut c) => {
-                            let reset = c.reset.take();
-                            let changes = std::mem::replace(&mut c.changes, [None; MAX_PARAMETERS]);
-                            (reset, changes, c.finish)
-                        }
-                        Err(_) => {
-                            let e = error("audio.graph.worker", "Control mailbox poisoned");
-                            let _ = writer.fail(generation, e.clone());
-                            publish(
-                                &status_copy,
-                                ProceduralState::Failed,
-                                generation,
-                                instance.generated_frames(),
-                                Some(e),
-                            );
-                            break;
-                        }
-                    };
-                    if let Some(reset) = command.0 {
-                        generation = reset;
-                        instance.reset();
-                        offset = 0;
-                        length = 0;
-                        active = true;
-                        finish = false;
-                    }
-                    instance.apply(&command.1);
-                    finish |= command.2;
-                    if writer
-                        .snapshot()
-                        .is_ok_and(|s| s.state == StreamState::Stopped)
-                    {
-                        publish(
-                            &status_copy,
-                            ProceduralState::Stopped,
-                            generation,
-                            instance.generated_frames(),
-                            None,
-                        );
-                        break;
-                    }
-                    if !active {
-                        thread::park_timeout(Duration::from_millis(50));
-                        continue;
-                    }
-                    let result = (|| -> Result<bool> {
-                        if offset < length {
-                            let frames = writer.write(generation, &pcm[offset..length])?;
-                            offset += frames * 2;
-                            if frames == 0 {
-                                publish(
-                                    &status_copy,
-                                    ProceduralState::Backpressure,
-                                    generation,
-                                    instance.generated_frames(),
-                                    None,
-                                );
-                                thread::park_timeout(Duration::from_millis(2));
-                            } else {
-                                publish(
-                                    &status_copy,
-                                    ProceduralState::Running,
-                                    generation,
-                                    instance.generated_frames(),
-                                    None,
-                                );
-                            }
-                            return Ok(true);
-                        }
-                        let remaining = duration_frames.map_or(BLOCK as u64, |n| {
-                            n.saturating_sub(instance.generated_frames())
-                        });
-                        if finish || remaining == 0 {
-                            writer.finish(generation)?;
-                            publish(
-                                &status_copy,
-                                ProceduralState::Finished,
-                                generation,
-                                instance.generated_frames(),
-                                None,
-                            );
-                            return Ok(false);
-                        }
-                        let count = remaining.min(BLOCK as u64) as usize;
-                        instance.render(&mut stereo[..count])?;
-                        for (pair, frame) in pcm[..count * 2]
-                            .as_chunks_mut::<2>()
-                            .0
-                            .iter_mut()
-                            .zip(&stereo[..count])
-                        {
-                            *pair = *frame;
-                        }
-                        offset = 0;
-                        length = count * 2;
-                        Ok(true)
-                    })();
-                    match result {
-                        Ok(value) => active = value,
-                        Err(e) if e.code == "audio.stream.stale" => {
-                            let resetting = command_copy.lock().is_ok_and(|c| c.reset.is_some());
-                            if !resetting {
-                                publish(
-                                    &status_copy,
-                                    ProceduralState::Failed,
-                                    generation,
-                                    instance.generated_frames(),
-                                    Some(e),
-                                );
-                                active = false;
-                            }
-                        }
-                        Err(e) => {
-                            let _ = writer.fail(generation, e.clone());
-                            publish(
-                                &status_copy,
-                                ProceduralState::Failed,
-                                generation,
-                                instance.generated_frames(),
-                                Some(e),
-                            );
-                            active = false;
-                        }
-                    }
-                }
-            });
+            .spawn(move || producer.run());
         let worker = match spawned {
             Ok(worker) => worker,
             Err(e) => {
@@ -276,9 +159,15 @@ impl ProceduralStream {
     pub(crate) fn cancellation(&self) -> Arc<std::sync::atomic::AtomicBool> {
         self.stop.clone()
     }
+    /// Voice that plays the generated stream.
     pub fn voice(&self) -> VoiceHandle {
         self.voice
     }
+    /// Returns the current producer status.
+    ///
+    /// # Errors
+    ///
+    /// `audio.graph.worker` when the status lock is poisoned.
     pub fn status(&self) -> Result<ProceduralStatus> {
         self.status
             .lock()
@@ -294,6 +183,11 @@ impl ProceduralStream {
         }
     }
     /// Latest update per variable replaces earlier pending values; storage never grows.
+    ///
+    /// # Errors
+    ///
+    /// `audio.graph.stopped`, `audio.graph.finished`, `audio.graph.worker`, or an invalid
+    /// parameter batch.
     pub fn set_parameters(&self, values: &[ParameterUpdate<'_>]) -> Result<()> {
         self.live()?;
         let changes = updates(&self.program, values)?;
@@ -323,11 +217,20 @@ impl ProceduralStream {
         Ok(())
     }
     /// Clears queued PCM with a fresh epoch, then restores defaults, phase/seeds and DSP state.
+    ///
+    /// # Errors
+    ///
+    /// See [`reset_with_parameters`](Self::reset_with_parameters).
     pub fn reset(&mut self) -> Result<StreamGeneration> {
         self.reset_with_parameters(&[])
     }
     /// Atomically resets state and applies overrides before the first new-generation sample.
     /// Invalid overrides leave the current epoch and queued PCM unchanged.
+    ///
+    /// # Errors
+    ///
+    /// `audio.graph.stopped`, `audio.graph.worker`, an invalid parameter batch, or the
+    /// errors of the stream seek.
     pub fn reset_with_parameters(
         &mut self,
         values: &[ParameterUpdate<'_>],
@@ -349,6 +252,10 @@ impl ProceduralStream {
         Ok(generation)
     }
     /// Stops generation after any already-rendered pending block, then drains normal stream EOF.
+    ///
+    /// # Errors
+    ///
+    /// `audio.graph.stopped` or `audio.graph.worker`.
     pub fn finish(&self) -> Result<()> {
         self.live()?;
         self.commands
@@ -360,6 +267,11 @@ impl ProceduralStream {
         }
         Ok(())
     }
+    /// Stops the voice and joins the producer. Later calls do nothing.
+    ///
+    /// # Errors
+    ///
+    /// `audio.graph.worker` when the producer thread panicked.
     pub fn stop(&mut self) -> Result<()> {
         self.stop.store(true, Ordering::Release);
         self.control.stop(self.voice);
@@ -382,6 +294,12 @@ impl ProceduralStream {
         Ok(())
     }
 }
+impl Drop for ProceduralStream {
+    fn drop(&mut self) {
+        let _ = self.stop();
+    }
+}
+
 fn publish(
     status: &Mutex<ProceduralStatus>,
     state: ProceduralState,
@@ -399,10 +317,5 @@ fn publish(
             generated_frames,
             error,
         };
-    }
-}
-impl Drop for ProceduralStream {
-    fn drop(&mut self) {
-        let _ = self.stop();
     }
 }

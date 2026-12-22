@@ -169,7 +169,7 @@ fn invalid_acoustic_options_are_rejected_before_playing() {
             },
         )
         .unwrap_err();
-    assert_eq!(error.code, "audio.play.invalid");
+    assert_eq!(error.code(), "audio.play.invalid");
     assert_eq!(engine.voice_count(), 0);
 }
 
@@ -179,13 +179,13 @@ fn second_publisher_is_refused_until_the_first_is_dropped() {
     let control = engine.control();
     let first = control.acoustic_publisher().unwrap();
     assert_eq!(
-        control.acoustic_publisher().unwrap_err().code,
+        control.acoustic_publisher().unwrap_err().code(),
         "audio.acoustic.publisher_taken"
     );
     drop(first);
     let _second = control.acoustic_publisher().unwrap();
     assert_eq!(
-        control.acoustic_publisher().unwrap_err().code,
+        control.acoustic_publisher().unwrap_err().code(),
         "audio.acoustic.publisher_taken"
     );
 }

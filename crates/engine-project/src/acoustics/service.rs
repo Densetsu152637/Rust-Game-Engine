@@ -127,7 +127,7 @@ pub(crate) struct RuntimeAcoustics {
 }
 
 fn audio_error(error: engine_audio::AudioError) -> (String, String) {
-    (error.code.to_owned(), error.message)
+    (error.code().to_owned(), error.message().to_owned())
 }
 fn backend_name(kind: BackendKind) -> &'static str {
     match kind {
@@ -773,5 +773,5 @@ pub fn set_bus_effect(
         .ok_or_else(|| Error::new("audio.unavailable", "Host did not configure audio"))?
         .control
         .set_bus_effect(bus, effect)
-        .map_err(|e| Error::new(e.code, e.message))
+        .map_err(|e| Error::new(e.code(), e.message().to_owned()))
 }

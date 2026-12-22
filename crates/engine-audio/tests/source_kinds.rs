@@ -137,7 +137,7 @@ fn decoded_sources_seek_pause_drop_and_reject_looping_before_opening_files() {
         },
         SourceStreamConfig::default(),
     );
-    assert_eq!(invalid.unwrap_err().code, "audio.source.loop");
+    assert_eq!(invalid.unwrap_err().code(), "audio.source.loop");
     let source = sources
         .create_stream(
             fixture(),
@@ -267,7 +267,7 @@ fn asynchronous_dsp_failure_survives_worker_refresh_as_a_coded_source_error() {
     sources.control(source, SourceAction::Play).unwrap();
     until(|| sources.failure(source).is_some());
     assert_eq!(
-        sources.failure(source).unwrap().code,
+        sources.failure(source).unwrap().code(),
         "audio.graph.frequency"
     );
     let mut out = [1.; 8];
@@ -276,7 +276,7 @@ fn asynchronous_dsp_failure_survives_worker_refresh_as_a_coded_source_error() {
     sources.refresh();
     assert!(sources.voice(source).is_none());
     assert_eq!(
-        sources.failure(source).unwrap().code,
+        sources.failure(source).unwrap().code(),
         "audio.graph.frequency"
     );
     assert!(sources.contains(source));

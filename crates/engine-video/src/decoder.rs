@@ -398,10 +398,7 @@ impl Workers {
                                 if let Some(message) = error.lock().ok().and_then(|e| e.clone()) {
                                     writer.fail(
                                         generation,
-                                        AudioError {
-                                            code: "video.decode",
-                                            message,
-                                        },
+                                        AudioError::new("video.decode", message),
                                     )?;
                                 } else {
                                     writer.finish(generation)?;
@@ -430,10 +427,7 @@ impl Workers {
                                 fail(&error, e.to_string());
                                 let _ = writer.fail(
                                     generation,
-                                    AudioError {
-                                        code: "video.decode",
-                                        message: e.to_string(),
-                                    },
+                                    AudioError::new("video.decode", e.to_string()),
                                 );
                             }
                         })?,

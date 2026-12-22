@@ -38,7 +38,10 @@ fn strict_wav_decode_bounds_formats_chunks_and_pcm() {
     }
     let mut bad = wav.clone();
     bad[20] = 3;
-    assert_eq!(decode_wav(&bad).unwrap_err().code, "audio.wav.unsupported");
+    assert_eq!(
+        decode_wav(&bad).unwrap_err().code(),
+        "audio.wav.unsupported"
+    );
     for offset in [22, 24, 28, 32, 34] {
         let mut bad = wav.clone();
         bad[offset] ^= 1;
@@ -53,7 +56,7 @@ fn strict_wav_decode_bounds_formats_chunks_and_pcm() {
     let size = (duplicate.len() - 8) as u32;
     duplicate[4..8].copy_from_slice(&size.to_le_bytes());
     assert_eq!(
-        decode_wav(&duplicate).unwrap_err().code,
+        decode_wav(&duplicate).unwrap_err().code(),
         "audio.wav.invalid"
     );
     let mut junk = wav.clone();
@@ -119,7 +122,7 @@ fn voice_lifecycle_limits_loop_bus_gains_and_shutdown() {
         )
         .unwrap();
     assert_eq!(
-        engine.play(clip(), looping()).unwrap_err().code,
+        engine.play(clip(), looping()).unwrap_err().code(),
         "audio.voice.limit"
     );
     engine.stop_owner("room:a");
@@ -131,7 +134,7 @@ fn voice_lifecycle_limits_loop_bus_gains_and_shutdown() {
     let control = engine.control();
     engine.shutdown();
     assert_eq!(
-        control.play(clip(), looping()).unwrap_err().code,
+        control.play(clip(), looping()).unwrap_err().code(),
         "audio.not_initialized"
     );
     assert!(engine.mix(&mut output).is_err());
@@ -380,7 +383,7 @@ fn notifications_preserve_earlier_effects_on_failure_and_drop_is_scoped() {
     sources.observe("event", a, SourceAction::Play).unwrap();
     sources.observe("event", b, SourceAction::Play).unwrap();
     assert_eq!(
-        sources.notify("event").unwrap_err().code,
+        sources.notify("event").unwrap_err().code(),
         "audio.voice.limit"
     );
     assert_eq!(sources.state(a), VoiceState::Playing);
@@ -437,7 +440,7 @@ fn controls_are_thread_safe_and_engine_drop_invalidates_clones() {
     assert_eq!(control.voice_count(), 0);
     drop(engine);
     assert_eq!(
-        control.play(clip(), looping()).unwrap_err().code,
+        control.play(clip(), looping()).unwrap_err().code(),
         "audio.not_initialized"
     );
 }
@@ -460,7 +463,7 @@ fn source_observer_bounds_and_configuration_boundaries() {
         sources
             .create(clip.clone(), PlayOptions::default())
             .unwrap_err()
-            .code,
+            .code(),
         "audio.source.limit"
     );
     let mut observer = None;
@@ -475,7 +478,7 @@ fn source_observer_bounds_and_configuration_boundaries() {
         sources
             .observe("bounded", first, SourceAction::Stop)
             .unwrap_err()
-            .code,
+            .code(),
         "audio.observer.limit"
     );
     sources.unobserve(observer.unwrap());
