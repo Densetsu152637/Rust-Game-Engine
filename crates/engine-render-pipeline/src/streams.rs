@@ -109,6 +109,10 @@ impl TextureStreams {
     ///
     /// Returns [`Error::Invalid`](crate::Error::Invalid) for an empty name, more than
     /// [`MAX_STREAMS`] streams or a zero or oversized `size`.
+    ///
+    /// # Panics
+    ///
+    /// Only if the stream inserted by this call is missing afterwards.
     pub fn external(
         &mut self,
         device: &wgpu::Device,

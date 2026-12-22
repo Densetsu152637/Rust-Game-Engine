@@ -136,6 +136,36 @@ pub(crate) struct Registered {
 /// of the before/after constraints, ties broken by registration order. A
 /// cycle or a constraint naming a feature of another stage is an error at
 /// registration, leaving the registry unchanged.
+///
+/// # Examples
+///
+/// ```
+/// use engine_render_pipeline::{
+///     BoxResult, FeatureContext, FeatureDescriptor, FeatureRegistry, PipelineFeature, Stage,
+/// };
+///
+/// struct Pass(FeatureDescriptor);
+///
+/// impl PipelineFeature for Pass {
+///     fn descriptor(&self) -> FeatureDescriptor {
+///         self.0.clone()
+///     }
+///
+///     fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
+///         Ok(())
+///     }
+/// }
+///
+/// # fn main() -> engine_render_pipeline::Result<()> {
+/// let mut registry = FeatureRegistry::default();
+/// let vignette = FeatureDescriptor::new("game.vignette", Stage::PostProcess);
+/// registry.register(Pass(vignette))?;
+/// let bloom = FeatureDescriptor::new("game.bloom", Stage::PostProcess).before("game.vignette");
+/// registry.register(Pass(bloom))?;
+/// assert_eq!(registry.names(), ["game.bloom", "game.vignette"]);
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Default)]
 pub struct FeatureRegistry {
     pub(crate) features: Vec<Registered>,

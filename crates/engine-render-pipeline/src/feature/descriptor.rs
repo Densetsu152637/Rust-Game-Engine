@@ -150,6 +150,15 @@ pub struct FeatureDescriptor {
 
 impl FeatureDescriptor {
     /// An enabled, optional feature with no constraints or needs.
+    ///
+    /// ```
+    /// use engine_render_pipeline::{FeatureDescriptor, Stage};
+    ///
+    /// let bloom = FeatureDescriptor::new("game.bloom", Stage::PostProcess)
+    ///     .before("game.vignette");
+    /// assert_eq!(bloom.stage, Stage::PostProcess);
+    /// assert_eq!(bloom.before, ["game.vignette"]);
+    /// ```
     #[must_use]
     pub fn new(name: impl Into<String>, stage: Stage) -> Self {
         Self {
@@ -212,6 +221,15 @@ impl FeatureDescriptor {
 ///
 /// Returns [`Error::Invalid`](crate::Error::Invalid) if `name` is empty, longer
 /// than 64 bytes or has a character outside `[a-z0-9._-]`.
+///
+/// # Examples
+///
+/// ```
+/// use engine_render_pipeline::validate_feature_name;
+///
+/// assert!(validate_feature_name("game.bloom").is_ok());
+/// assert!(validate_feature_name("Game Bloom").is_err());
+/// ```
 pub fn validate_feature_name(name: &str) -> Result<()> {
     ensure!(
         !name.is_empty() && name.len() <= MAX_FEATURE_NAME_BYTES,

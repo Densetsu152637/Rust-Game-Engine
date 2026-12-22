@@ -73,6 +73,20 @@ pub enum MaterialTarget {
 }
 
 /// Named WGSL modules and the `#import` resolver.
+///
+/// # Examples
+///
+/// ```
+/// use engine_render_pipeline::ShaderComposer;
+///
+/// # fn main() -> engine_render_pipeline::Result<()> {
+/// let mut composer = ShaderComposer::new();
+/// composer.register_module("game::tint", "const TINT: f32 = 0.5;")?;
+/// let source = composer.compose("#import game::tint\nfn half() -> f32 { return TINT; }")?;
+/// assert!(source.contains("const TINT"));
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone, Debug)]
 pub struct ShaderComposer {
     modules: BTreeMap<String, String>,

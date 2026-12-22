@@ -264,6 +264,10 @@ impl<'a> FeatureContext<'a> {
     /// # Errors
     ///
     /// Returns [`Error::Invalid`] in a frame without a 3D view.
+    ///
+    /// # Panics
+    ///
+    /// Only if the pipeline selected a scene scratch image it never allocated.
     pub fn scene_color(&self) -> Result<&Target> {
         let targets = self.targets()?;
         Ok(targets.scene_color(self.io.scene_index))
@@ -276,6 +280,10 @@ impl<'a> FeatureContext<'a> {
     ///
     /// Returns [`Error::Invalid`] outside the OpaqueEffects stage and
     /// [`Error::Missing`] without scene targets.
+    ///
+    /// # Panics
+    ///
+    /// Only if the pipeline selected a scene scratch image it never allocated.
     pub fn opaque_effect_io(&mut self) -> Result<(wgpu::TextureView, wgpu::TextureView)> {
         ensure!(
             self.stage == Stage::OpaqueEffects,
@@ -483,7 +491,7 @@ impl<'a> FeatureContext<'a> {
             .ok_or_else(|| Error::Missing(format!("{}: no HDR colour this frame", self.name)))
     }
 
-    /// The output target (Tonemap and Overlay stages).
+    /// The output target (Tonemap, Overlay and Composite stages).
     ///
     /// # Errors
     ///
