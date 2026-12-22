@@ -24,31 +24,41 @@ pub enum UiOp {
     /// `kind` plus fields laid over that kind's defaults. `node` may carry
     /// `style`, `visible`, `enabled`, `classes`, `tooltip`, `nav`, `accessibility`.
     AddNode {
+        /// ID of the new node.
         id: String,
+        /// Kind name, or an object with a `kind` and fields.
         #[serde(default)]
         widget: Value,
+        /// Parent node; absent puts the node at the top level.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         parent: Option<String>,
         /// Position among the siblings; absent appends.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         index: Option<usize>,
+        /// Further node fields.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         node: Option<Map<String, Value>>,
     },
     /// Remove a node and its subtree, with the bindings and navigation
     /// overrides that referred to it.
-    RemoveNode { id: String },
+    RemoveNode {
+        /// The node to remove.
+        id: String,
+    },
     /// Reparent and/or reorder a node with its subtree. `parent` absent keeps
     /// the parent, `null` makes the node top level. `index` is the final
     /// position among the new siblings.
     MoveNode {
+        /// The node to move.
         id: String,
+        /// New parent: absent keeps it, `null` makes the node top level.
         #[serde(
             default,
             deserialize_with = "present",
             skip_serializing_if = "Option::is_none"
         )]
         parent: Option<Option<String>>,
+        /// Final position among the new siblings.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         index: Option<usize>,
     },
@@ -56,55 +66,86 @@ pub enum UiOp {
     /// ...). References inside the copy (navigation, virtual-list template,
     /// bindings) point at the copy. The copy follows the original by default.
     DuplicateNode {
+        /// The node to copy.
         id: String,
+        /// ID of the copy; absent picks a free `<id>_copy` name.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         new_id: Option<String>,
+        /// Parent of the copy: absent keeps the original's, `null` is the top level.
         #[serde(
             default,
             deserialize_with = "present",
             skip_serializing_if = "Option::is_none"
         )]
         parent: Option<Option<String>>,
+        /// Position among the siblings.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         index: Option<usize>,
     },
     /// Change a node ID and every reference to it (children's `parent`,
     /// navigation overrides, virtual-list `template`, bindings).
-    RenameNode { id: String, new_id: String },
+    RenameNode {
+        /// The current ID.
+        id: String,
+        /// The new ID.
+        new_id: String,
+    },
     /// Patch the widget. A `kind` that differs from the current one switches
     /// the widget to that kind's defaults before the patch applies.
     SetWidget {
+        /// The node.
         id: String,
+        /// Merge patch of the widget.
         patch: Map<String, Value>,
     },
     /// Patch the node style (fields of [`UiStyle`], camelCase).
     SetStyle {
+        /// The node.
         id: String,
+        /// Merge patch of the style.
         patch: Map<String, Value>,
     },
     /// Patch `visible`, `enabled`, `tooltip` or `nav`.
     SetNode {
+        /// The node.
         id: String,
+        /// Merge patch of the node fields.
         patch: Map<String, Value>,
     },
     /// Replace the class list.
-    SetClasses { id: String, classes: Vec<String> },
+    SetClasses {
+        /// The node.
+        id: String,
+        /// The new class list.
+        classes: Vec<String>,
+    },
     /// Replace the accessibility overrides; `null` clears them.
     SetAccessibility {
+        /// The node.
         id: String,
+        /// The new overrides.
         accessibility: Option<Value>,
     },
     /// Replace all data bindings of the root.
-    SetBindings { bindings: Vec<UiBinding> },
+    SetBindings {
+        /// The new binding list.
+        bindings: Vec<UiBinding>,
+    },
     /// Upsert (object) or remove (`null`) the binding of one node property.
     /// The object holds the other [`UiBinding`] fields (`path`, `mode`, ...).
     SetBinding {
+        /// The node.
         node: String,
+        /// The bound property.
         property: UiBindProperty,
+        /// The binding fields; `null` removes the binding.
         binding: Option<Map<String, Value>>,
     },
     /// Patch `layer`, `visible`, `enabled`, `theme` or `reducedMotion`.
-    SetRoot { patch: Map<String, Value> },
+    SetRoot {
+        /// Merge patch of the root fields.
+        patch: Map<String, Value>,
+    },
 }
 
 impl UiOp {
@@ -128,6 +169,10 @@ impl UiOp {
     }
 
     /// Parse an array of operations (see [`MAX_UI_OPS`]).
+    ///
+    /// # Errors
+    ///
+    /// `ui.op.invalid` for a value that is not an array of operations, `ui.op.limit` past [`MAX_UI_OPS`].
     pub fn parse_all(value: &Value) -> Result<Vec<UiOp>> {
         let items = value
             .as_array()
@@ -152,6 +197,7 @@ impl UiOp {
 /// What one applied operation did.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct UiOpReport {
+    /// The `op` name of the applied operation.
     pub op: String,
     /// Node IDs the operation created or edited (the new IDs after a rename).
     pub ids: Vec<String>,

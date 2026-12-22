@@ -39,6 +39,11 @@ impl Default for AccessibilityRuntime {
     }
 }
 
+/// Register the accessibility settings component, its resources and the input-remapping screen with `app`.
+///
+/// # Errors
+///
+/// The error of registering a component or of [`crate::remap_ui::register`].
 pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
     crate::register_component::<AccessibilitySettings>(app, ACCESSIBILITY_COMPONENT, 1)?;
     let world = app.world_mut();

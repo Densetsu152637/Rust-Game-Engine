@@ -96,6 +96,11 @@ pub(in crate::ui_tree) fn apply_one(root: &UiRoot, op: &UiOp) -> Result<UiRoot> 
 /// Apply `ops` to a copy of `root`, validate the result and return it with one
 /// report per operation. `root` is never modified; any failure returns the
 /// error of the first failing operation (or of the final validation).
+///
+/// # Errors
+///
+/// `ui.op.limit` for more than [`MAX_UI_OPS`] operations, the error of the first operation that
+/// fails (the message names its index), or the validation error of the edited document.
 pub fn apply_ops(root: &UiRoot, ops: &[UiOp]) -> Result<(UiRoot, Vec<UiOpReport>)> {
     if ops.len() > MAX_UI_OPS {
         return Err(op_error(

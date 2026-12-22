@@ -29,9 +29,11 @@ pub enum UiSampling {
     /// What the engine's GPU path uses.
     #[default]
     Nearest,
+    /// Bilinear filtering.
     Bilinear,
 }
 
+/// How to rasterize draws.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RasterOptions {
     /// Image size in pixels.
@@ -40,12 +42,15 @@ pub struct RasterOptions {
     pub scale: f32,
     /// Straight RGBA the image starts as.
     pub clear: [f32; 4],
+    /// Texture filtering.
     pub sampling: UiSampling,
     /// Pixel visits allowed (capped at [`MAX_RASTER_FILL`]).
     pub max_fill: u64,
 }
 
 impl RasterOptions {
+    /// An image of `size` at scale 1, cleared to opaque black, with nearest sampling and the
+    /// maximum fill budget.
     pub fn new(size: [u32; 2]) -> Self {
         Self {
             size,
@@ -60,12 +65,22 @@ impl RasterOptions {
 /// RGBA8 image, rows top to bottom.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RasterImage {
+    /// Width in pixels.
     pub width: u32,
+    /// Height in pixels.
     pub height: u32,
+    /// RGBA bytes.
     pub pixels: Vec<u8>,
 }
 
 impl RasterImage {
+    /// The RGBA value at (`x`, `y`).
+    ///
+    /// # Panics
+    ///
+    /// When the computed offset `(y * width + x) * 4` leaves fewer than four bytes of
+    /// `pixels`, or overflows with overflow checks on. An `x` of `width` or more reads
+    /// from a later row rather than panicking.
     pub fn pixel(&self, x: u32, y: u32) -> [u8; 4] {
         let at = ((y * self.width + x) * 4) as usize;
         [
@@ -77,6 +92,14 @@ impl RasterImage {
     }
 
     /// PNG bytes (8-bit RGBA).
+    ///
+    /// # Errors
+    ///
+    /// `ui.preview.encode` when encoding fails.
+    ///
+    /// # Panics
+    ///
+    /// When `pixels` does not hold exactly `width * height * 4` bytes.
     pub fn to_png(&self) -> Result<Vec<u8>> {
         use image::ImageEncoder;
         let mut bytes = Vec::new();
@@ -106,6 +129,10 @@ fn invalid_mesh(message: impl Into<String>) -> Error {
 }
 
 /// Rasterize the screen-space ([`DrawSpace::Ui`]) draws of `draws`.
+///
+/// # Errors
+///
+/// The options are out of range, or the draws exceed the raster limits.
 pub fn rasterize(draws: &[Draw], options: &RasterOptions) -> Result<RasterImage> {
     let [width, height] = options.size;
     if width == 0
@@ -207,25 +234,7 @@ fn draw_mesh(
         )));
     }
     let scale = f64::from(options.scale);
-    // Pixel rectangle all writes of this draw stay inside.
-    let (mut x0, mut y0, mut x1, mut y1) = (
-        0.0_f64,
-        0.0_f64,
-        f64::from(frame.width),
-        f64::from(frame.height),
-    );
-    if let Some([cx, cy, cw, ch]) = draw.clip {
-        if ![cx, cy, cw, ch].iter().all(|v| v.is_finite()) {
-            return Err(invalid_mesh(format!(
-                "Draw `{}` has a non-finite clip",
-                draw.id
-            )));
-        }
-        x0 = x0.max(f64::from(cx) * scale);
-        y0 = y0.max(f64::from(cy) * scale);
-        x1 = x1.min(f64::from(cx + cw) * scale);
-        y1 = y1.min(f64::from(cy + ch) * scale);
-    }
+    let [x0, y0, x1, y1] = clip_rect(frame, draw, scale)?;
     if x1 <= x0 || y1 <= y0 {
         return Ok(());
     }
@@ -281,47 +290,90 @@ fn draw_mesh(
             return Err(too_complex("The draw list needs too many pixel fills"));
         }
         *budget -= visits;
-        let own = [
-            owns_boundary(&b, &c),
-            owns_boundary(&c, &a),
-            owns_boundary(&a, &b),
-        ];
-        for py in iy0..iy1 {
-            let y = f64::from(py) + 0.5;
-            for px in ix0..ix1 {
-                let x = f64::from(px) + 0.5;
-                let w = [edge(&b, &c, x, y), edge(&c, &a, x, y), edge(&a, &b, x, y)];
-                let inside = w
-                    .iter()
-                    .zip(own)
-                    .all(|(w, own)| *w > 0.0 || (*w == 0.0 && own));
-                if !inside {
-                    continue;
-                }
-                // Weights relative to `a`, so equal vertex values interpolate exactly.
-                let (lb, lc) = (w[1] / area, w[2] / area);
-                let mix = |f: &dyn Fn(&Corner) -> f32| -> f32 {
-                    let (va, vb, vc) = (f64::from(f(&a)), f64::from(f(&b)), f64::from(f(&c)));
-                    (va + (vb - va) * lb + (vc - va) * lc) as f32
-                };
-                let mut src = [
-                    mix(&|v| v.color[0]),
-                    mix(&|v| v.color[1]),
-                    mix(&|v| v.color[2]),
-                    mix(&|v| v.color[3]),
-                ];
-                if let Some(texture) = texture {
-                    let uv = [mix(&|v| v.uv[0]), mix(&|v| v.uv[1])];
-                    let texel = sample(texture, uv, options.sampling);
-                    for (channel, texel) in src.iter_mut().zip(texel) {
-                        *channel *= texel;
-                    }
-                }
-                blend(frame, px, py, src);
-            }
-        }
+        fill_triangle(
+            frame,
+            [a, b, c],
+            area,
+            [ix0, iy0, ix1, iy1],
+            texture,
+            options.sampling,
+        );
     }
     Ok(())
+}
+
+/// The pixel rectangle `[x0, y0, x1, y1]` all writes of this draw stay inside.
+fn clip_rect(frame: &Frame, draw: &Draw, scale: f64) -> Result<[f64; 4]> {
+    let (mut x0, mut y0, mut x1, mut y1) = (
+        0.0_f64,
+        0.0_f64,
+        f64::from(frame.width),
+        f64::from(frame.height),
+    );
+    if let Some([cx, cy, cw, ch]) = draw.clip {
+        if ![cx, cy, cw, ch].iter().all(|v| v.is_finite()) {
+            return Err(invalid_mesh(format!(
+                "Draw `{}` has a non-finite clip",
+                draw.id
+            )));
+        }
+        x0 = x0.max(f64::from(cx) * scale);
+        y0 = y0.max(f64::from(cy) * scale);
+        x1 = x1.min(f64::from(cx + cw) * scale);
+        y1 = y1.min(f64::from(cy + ch) * scale);
+    }
+    Ok([x0, y0, x1, y1])
+}
+
+/// Blend the covered pixels of `[ix0, iy0, ix1, iy1]` for one triangle with
+/// positive `area`.
+fn fill_triangle(
+    frame: &mut Frame,
+    [a, b, c]: [Corner; 3],
+    area: f64,
+    [ix0, iy0, ix1, iy1]: [u32; 4],
+    texture: Option<&Texture>,
+    sampling: UiSampling,
+) {
+    let own = [
+        owns_boundary(&b, &c),
+        owns_boundary(&c, &a),
+        owns_boundary(&a, &b),
+    ];
+    for py in iy0..iy1 {
+        let y = f64::from(py) + 0.5;
+        for px in ix0..ix1 {
+            let x = f64::from(px) + 0.5;
+            let w = [edge(&b, &c, x, y), edge(&c, &a, x, y), edge(&a, &b, x, y)];
+            let inside = w
+                .iter()
+                .zip(own)
+                .all(|(w, own)| *w > 0.0 || (*w == 0.0 && own));
+            if !inside {
+                continue;
+            }
+            // Weights relative to `a`, so equal vertex values interpolate exactly.
+            let (lb, lc) = (w[1] / area, w[2] / area);
+            let mix = |f: &dyn Fn(&Corner) -> f32| -> f32 {
+                let (va, vb, vc) = (f64::from(f(&a)), f64::from(f(&b)), f64::from(f(&c)));
+                (va + (vb - va) * lb + (vc - va) * lc) as f32
+            };
+            let mut src = [
+                mix(&|v| v.color[0]),
+                mix(&|v| v.color[1]),
+                mix(&|v| v.color[2]),
+                mix(&|v| v.color[3]),
+            ];
+            if let Some(texture) = texture {
+                let uv = [mix(&|v| v.uv[0]), mix(&|v| v.uv[1])];
+                let texel = sample(texture, uv, sampling);
+                for (channel, texel) in src.iter_mut().zip(texel) {
+                    *channel *= texel;
+                }
+            }
+            blend(frame, px, py, src);
+        }
+    }
 }
 
 fn texel(texture: &Texture, x: i64, y: i64) -> [f32; 4] {

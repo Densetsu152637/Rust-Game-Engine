@@ -20,6 +20,7 @@ use std::sync::{Arc, atomic::Ordering};
 /// Shaped text placed in layout pixels (y down), for callers that transform it
 /// themselves (world-space text).
 pub(crate) struct PlacedText {
+    /// Glyph quads in layout pixels.
     pub quads: Vec<GlyphQuad>,
     /// Current atlas page snapshots; `GlyphQuad::page` indexes them.
     pub pages: Vec<Arc<Texture>>,
@@ -58,10 +59,10 @@ impl EngineTextBackend {
                 ..
             } = &mut *inner;
             let pages = if sdf {
-                if sdf_pages.is_none() {
-                    *sdf_pages = Some(Pages::new(AtlasConfig::sdf())?);
+                match sdf_pages {
+                    Some(pages) => pages,
+                    None => sdf_pages.insert(Pages::new(AtlasConfig::sdf())?),
                 }
-                sdf_pages.as_mut().expect("created above")
             } else {
                 coverage
             };

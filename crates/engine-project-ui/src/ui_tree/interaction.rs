@@ -32,27 +32,38 @@ use widget_ops::{
     activate, close_dialog, event, link_event, link_regions, quantize, scroll_to, select,
 };
 
+/// A node of one UI root, as the target of focus, hover or press.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UiInteraction {
+    /// Root key.
     pub root: String,
+    /// Node ID.
     pub node: String,
 }
 
+/// An event a widget raised during a tick.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct UiWidgetEvent {
+    /// Root key.
     pub root: String,
+    /// Node ID.
     pub node: String,
+    /// Node name.
     pub name: String,
+    /// Action name.
     pub action: String,
+    /// Value carried by the event.
     pub value: Value,
 }
 
 /// Per-tick inputs other than actions.
 #[derive(Clone, Copy)]
 pub struct UiTickContext<'a> {
+    /// Viewport size in pixels.
     pub viewport: [u32; 2],
     /// Seconds since the previous tick (tooltip delays).
     pub dt: f32,
+    /// Text shaping and measurement.
     pub text: &'a dyn UiTextBackend,
 }
 
@@ -89,15 +100,21 @@ impl Capture {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct PopupState {
+    /// The open dropdown.
     pub key: UiInteraction,
+    /// The highlighted option.
     pub highlight: u32,
+    /// The first option visible.
     pub first: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct TooltipState {
+    /// The node the tooltip belongs to.
     pub key: UiInteraction,
+    /// Tooltip text.
     pub text: String,
+    /// Where the tooltip is anchored.
     pub at: [f32; 2],
 }
 
@@ -148,6 +165,10 @@ pub struct GameUi {
 impl GameUi {
     /// Headless tick without fonts or elapsed time (text measures as empty,
     /// tooltips never become visible).
+    ///
+    /// # Errors
+    ///
+    /// Any error of [`Self::tick_with`].
     pub fn tick(
         &mut self,
         roots: &mut [(String, UiRoot)],
@@ -170,6 +191,10 @@ impl GameUi {
     /// those. Actions: ui_click (pointer press/hold), ui_confirm, ui_cancel,
     /// ui_next/ui_previous (tab order), ui_up/ui_down/ui_left/ui_right
     /// (spatial navigation unless the focused widget consumes the direction).
+    ///
+    /// # Errors
+    ///
+    /// The roots cannot be laid out, for example because of a duplicate root ID or an invalid tree.
     pub fn tick_with(
         &mut self,
         roots: &mut [(String, UiRoot)],

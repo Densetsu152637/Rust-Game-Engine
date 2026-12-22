@@ -22,6 +22,7 @@ impl GameUi {
         }
     }
 
+    /// Whether the accessibility tree is built: a bridge asked for it or a screen reader is declared.
     pub fn accessibility_enabled(&self) -> bool {
         self.access.enabled || self.access.hint
     }
@@ -40,6 +41,11 @@ impl GameUi {
     }
 
     /// Queue an assistive-technology request for the next tick.
+    ///
+    /// # Errors
+    ///
+    /// `ui.access.invalid` for a target ID, text or numeric value out of bounds, or
+    /// `ui.access.overflow` when 64 requests are already queued.
     pub fn request_access(&mut self, request: UiAccessRequest) -> Result<()> {
         let bad = |why: &str| Err(Error::new("ui.access.invalid", why.to_owned()));
         if request.target.root.len() > MAX_ID || request.target.node.len() > MAX_ID {
