@@ -10,6 +10,11 @@ pub struct VoiceSender {
     scratch: Vec<u8>,
 }
 impl VoiceSender {
+    /// A sender starting at sequence and timestamp zero.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Invalid`] for invalid limits or a codec frame size outside them.
     pub fn new(codec: Box<dyn VoiceCodec>, limits: VoiceLimits, channel: u8) -> Result<Self> {
         limits.validate()?;
         if codec.frame_samples() == 0 || codec.frame_samples() > limits.max_frame_samples {
@@ -24,9 +29,11 @@ impl VoiceSender {
             scratch: Vec::new(),
         })
     }
+    /// Channel of the following packets.
     pub fn set_channel(&mut self, channel: u8) {
         self.channel = channel;
     }
+    /// Samples `encode_frame` expects.
     pub fn frame_samples(&self) -> usize {
         self.codec.frame_samples()
     }
@@ -37,6 +44,10 @@ impl VoiceSender {
     }
     /// Replaces codec state without restarting packet sequence or media time.
     /// The replacement must use the same negotiated PCM profile.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Invalid`] when the profile differs.
     pub fn replace_codec(&mut self, codec: Box<dyn VoiceCodec>) -> Result<()> {
         if codec.sample_rate() != self.codec.sample_rate()
             || codec.frame_samples() != self.codec.frame_samples()
@@ -52,6 +63,11 @@ impl VoiceSender {
     }
     /// Encodes one frame. `position` is an optional claim the server may ignore.
     /// Set `end_of_talkspurt` on the final frame before going silent.
+    ///
+    /// # Errors
+    ///
+    /// Returns the codec's error, or [`VoiceError::Invalid`] when the payload or position cannot
+    /// be packetized. The sequence and timestamp do not advance on error.
     pub fn encode_frame(
         &mut self,
         pcm: &[i16],

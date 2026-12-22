@@ -14,9 +14,11 @@ use std::{
 pub struct DemuxConfig {
     /// Control datagrams held for the [`NatChannel`] until it reads them.
     pub max_control_datagrams: usize,
+    /// Bytes held in the control queue.
     pub max_control_bytes: usize,
     /// QUIC datagrams read by the [`NatChannel`] and held for the QUIC side.
     pub max_quic_datagrams: usize,
+    /// Bytes held in the QUIC queue.
     pub max_quic_bytes: usize,
     /// Socket reads one `recv_from` call may perform while skipping the other side's traffic.
     pub max_reads_per_call: usize,
@@ -33,6 +35,11 @@ impl Default for DemuxConfig {
     }
 }
 impl DemuxConfig {
+    /// Checks the bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] for a zero count or a byte bound too small for one datagram.
     pub fn validate(&self) -> Result<()> {
         if self.max_control_datagrams == 0
             || self.max_control_bytes < 2048
@@ -49,7 +56,9 @@ impl DemuxConfig {
 /// Nonsecret counters of a [`DemuxSocket`] pair.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct DemuxStats {
+    /// Control datagrams read from the socket.
     pub control_received: u64,
+    /// Non-control datagrams read from the socket.
     pub quic_received: u64,
     /// Control datagrams dropped because the control queue was full.
     pub control_dropped: u64,
@@ -170,6 +179,10 @@ pub struct NatChannel<S> {
 
 impl<S: DatagramSocket> DemuxSocket<S> {
     /// Splits `inner` (nonblocking) into its QUIC and NAT halves.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] when `config` fails [`DemuxConfig::validate`].
     pub fn new(inner: S, config: DemuxConfig) -> Result<(Self, NatChannel<S>)> {
         config.validate()?;
         let shared = Arc::new(Mutex::new(Shared {
@@ -187,11 +200,13 @@ impl<S: DatagramSocket> DemuxSocket<S> {
             NatChannel { shared },
         ))
     }
+    /// Counters of the pair.
     pub fn stats(&self) -> DemuxStats {
         lock(&self.shared).stats
     }
 }
 impl<S: DatagramSocket> NatChannel<S> {
+    /// Counters of the pair.
     pub fn stats(&self) -> DemuxStats {
         lock(&self.shared).stats
     }

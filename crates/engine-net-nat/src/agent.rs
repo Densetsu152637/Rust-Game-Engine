@@ -6,7 +6,9 @@ use std::{io, net::SocketAddr, time::Instant};
 /// One datagram to send.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Transmit {
+    /// Where to send the datagram.
     pub destination: SocketAddr,
+    /// The complete datagram bytes.
     pub payload: Vec<u8>,
 }
 
@@ -28,6 +30,10 @@ const AGENT_BUFFER_BYTES: usize = 2048;
 /// (others are dropped), then sends every due datagram. Send failures are packet loss.
 /// Use a [`crate::NatChannel`] as `socket` when QUIC shares the underlying UDP socket.
 /// Returns the number of datagrams read that no agent consumed.
+///
+/// # Errors
+///
+/// Returns the socket's receive error unless it is `WouldBlock` or transient.
 pub fn drive_agents(
     socket: &mut dyn DatagramSocket,
     now: Instant,
