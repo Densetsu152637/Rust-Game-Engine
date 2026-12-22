@@ -237,7 +237,7 @@ fn admit_shadows(
     let (mut atlas_full, mut view_limit) = (0, 0);
     for slot in requests {
         let light = &lights[order.order[slot]];
-        #[allow(clippy::expect_used)] // Invariant: only lights with shadow settings become requests.
+        #[allow(clippy::expect_used)] // Invariant: requests have shadows.
         let settings = light.shadow.expect("filtered above");
         let count = shadow_view_count(light, &settings) as usize;
         let size = settings.resolution.min(frame.atlas.page_size);

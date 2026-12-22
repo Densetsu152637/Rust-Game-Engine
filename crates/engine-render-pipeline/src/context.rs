@@ -85,7 +85,7 @@ impl FrameIo {
         device: &wgpu::Device,
     ) -> Result<(wgpu::TextureView, wgpu::TextureView)> {
         let targets = self.targets.as_mut().context("no scene targets")?;
-        #[allow(clippy::expect_used)] // Invariant: scene index 1 is only selected once the scratch exists.
+        #[allow(clippy::expect_used)] // Invariant: index 1 implies the scratch exists.
         let source = if self.scene_index == 0 {
             targets.hdr.view.clone()
         } else {
@@ -363,7 +363,7 @@ impl<'a> FeatureContext<'a> {
             .targets
             .as_mut()
             .ok_or_else(|| Error::Missing(format!("{}: no 3D view this frame", self.name)))?;
-        #[allow(clippy::expect_used)] // Invariant: scene index 1 is only selected once the scratch exists.
+        #[allow(clippy::expect_used)] // Invariant: index 1 implies the scratch exists.
         let source = if self.io.scene_index == 0 {
             targets.hdr.view.clone()
         } else {

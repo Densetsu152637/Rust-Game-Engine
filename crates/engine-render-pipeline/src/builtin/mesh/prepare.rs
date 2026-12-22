@@ -440,7 +440,7 @@ fn build_batches(
                     if mesh.params.cast_shadows
                         && let Some(shadows) = &mut state.shadow_base
                     {
-                        #[allow(clippy::unwrap_used)] // Invariant: `shadow_base` exists only with visibility.
+                        #[allow(clippy::unwrap_used)] // Invariant: visibility is Some.
                         shadows.push((
                             visibility.unwrap()[source]
                                 .shadow_mesh
