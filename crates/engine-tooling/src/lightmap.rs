@@ -10,6 +10,7 @@
 //!
 //! The module needs the default feature `lightmap`. Generated games build this crate without it.
 
+mod atmosphere;
 mod clear;
 mod collect;
 mod error;

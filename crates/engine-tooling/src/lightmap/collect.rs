@@ -1,10 +1,11 @@
 //! Reads a scene into a bake input and its hash.
+use super::atmosphere::{SceneAir, Sun, authored_suns};
 use super::error::LightmapToolError;
 use super::types::{BakeTarget, CollectRequest, CollectedScene, Result, SourceFile, ToolWarning};
 use engine_lightmap::{
     BakeInput, BakeInstance, BakeLight, BakeReceiver, BakeSide, LightmapError, Sky, SkyMode,
 };
-use engine_project::lights::SceneLight;
+use engine_project::lights::{DirectionalLight, SceneLight};
 use engine_project::rendering3d::{
     LightmapSide, LightmapStatic, MeshMaterial, STREAM_TEXTURE_PREFIX,
 };
@@ -23,6 +24,7 @@ mod light;
 mod limits;
 mod material;
 
+pub(super) use camera::cube_direction;
 use camera::{SceneCameras, baked_sky};
 use limits::{IndirectSet, IndirectSets};
 use material::{Content, LodFit};
@@ -83,8 +85,16 @@ static DEFAULT_MATERIAL: LazyLock<MeshMaterial> = LazyLock::new(MeshMaterial::de
 /// names one it is the asset that an earlier bake of this scene added to the manifest, if there
 /// is such an asset, and otherwise a new one.
 ///
+/// With an active atmosphere on the primary camera the sky is that of the atmosphere on top of the
+/// ambient light, unless the target has a global environment or the camera turns
+/// `engine.atmosphere.lighting` off. The suns are the first four enabled directional lights of
+/// the scene, static or not. The static ones among them get the light that the air leaves of them
+/// at the altitude of the camera. A camera whose atmosphere would change the bake gives a
+/// [`ToolWarning::CameraAtmosphereDiffers`].
+///
 /// The input hash covers the authored values that the bake depends on, not names, unmarked
-/// entities, the maps that the bake replaces or settings that only change the rendering.
+/// entities, the maps that the bake replaces or settings that only change the rendering. Unmarked
+/// suns of a baked sky are the exception.
 ///
 /// A valid `engine.AbsolutePosition` places its entity as in the running game with the world origin
 /// at zero: it replaces the position of the `Transform`, in the matrices and in the hash. World
@@ -104,7 +114,8 @@ static DEFAULT_MATERIAL: LazyLock<MeshMaterial> = LazyLock::new(MeshMaterial::de
 /// - `lightmap.setting`: a setting is out of range, or `request.camera` is not a `Camera3D`.
 /// - `lightmap.camera.missing`, `lightmap.camera.conflict`: the scene has no `Camera3D`, or its
 ///   cameras name different assets.
-/// - `lightmap.atmosphere.unsupported`: a camera, active or not, has an atmosphere.
+/// - `lightmap.atmosphere.unsupported`: a camera, active or not, has an atmosphere out of range.
+///   The project loader refuses such a scene first.
 /// - `lightmap.sky.probes`: the sky stays in real time, but the target has local probes.
 /// - `lightmap.static.invalid`: an entity marked static is movable as above, can change shape, has a
 ///   streamed texture, or has no usable world transform.
@@ -142,10 +153,28 @@ pub fn collect(manifest: &Path, request: &CollectRequest) -> Result<CollectedSce
     let entities = Entities::new(scene);
     let statics = Statics::find(scene, &entities)?;
     material::check_texture_sizes(project, &statics.meshes)?;
-    let worlds = world_matrices(project, scene, &statics)?;
+    let suns = if cameras.with_atmosphere().next().is_some() {
+        authored_suns(scene)
+    } else {
+        Vec::new()
+    };
+    let others = cameras
+        .with_atmosphere()
+        .chain(suns.iter().map(|(entity, _)| *entity));
+    let worlds = world_matrices(project, scene, &statics, others)?;
     warnings.extend(far_from_origin(&statics, &worlds));
     let exposure = cameras.exposure();
-    let lights = bake_lights(&statics.lights, &worlds, exposure, &mut warnings)?;
+    let mut lights = bake_lights(&statics.lights, &worlds, exposure, &mut warnings)?;
+    let airs = cameras.airs(&worlds)?;
+    let suns = lit_suns(suns, &worlds, exposure)?;
+    let air = SceneAir::new(airs, cameras.primary, suns, &sky, &lights);
+    warnings.extend(
+        air.differing()
+            .map(|camera| ToolWarning::CameraAtmosphereDiffers {
+                camera: camera.to_owned(),
+            }),
+    );
+    air.attenuate(&mut lights);
     let mut content = Content::new(project);
     let instances = bake_instances(&statics.meshes, &worlds, &mut content, &mut warnings)?;
 
@@ -153,6 +182,7 @@ pub fn collect(manifest: &Path, request: &CollectRequest) -> Result<CollectedSce
         settings: &request.settings,
         exposure,
         sky: &sky,
+        air: &air,
         entities: &entities,
         meshes: &statics.meshes,
         instances: &instances,
@@ -169,7 +199,7 @@ pub fn collect(manifest: &Path, request: &CollectRequest) -> Result<CollectedSce
             textures,
             instances,
             lights,
-            sky,
+            sky: air.light_sky(sky),
         },
         settings: request.settings.clone(),
         input_hash,
@@ -506,8 +536,8 @@ fn moving_component(components: &Components) -> Option<&'static str> {
     })
 }
 
-/// The world matrices of the static entities, resolved by a headless runtime. It gets a copy of
-/// the scene without lightmap bindings and `indirect` assets, whose payloads may be missing.
+/// The world matrices of the static entities and of `others`, resolved by a headless runtime. It
+/// gets a copy of the scene without lightmap bindings and `indirect` assets, whose payloads may be missing.
 ///
 /// The runtime is never started, because that runs scripts and fails on the native components of
 /// the game. So it holds the built-in components only, and what a component in
@@ -517,6 +547,7 @@ fn world_matrices<'a>(
     project: &Project,
     scene: &Scene,
     statics: &Statics<'a>,
+    others: impl Iterator<Item = &'a str>,
 ) -> Result<BTreeMap<&'a str, Matrix>> {
     let mut project = project.clone();
     project.assets.retain(|_, asset| asset.kind != "indirect");
@@ -537,7 +568,8 @@ fn world_matrices<'a>(
     let world = runtime.app().world();
     let mut matrices = BTreeMap::new();
     let meshes = statics.meshes.iter().map(|mesh| mesh.entity.id.as_str());
-    for id in meshes.chain(statics.lights.iter().map(|light| light.entity)) {
+    let lights = statics.lights.iter().map(|light| light.entity);
+    for id in meshes.chain(lights).chain(others) {
         let entity = runtime
             .entity(id)
             .ok_or(LightmapError::Internal("a scene entity was not spawned"))?;
@@ -605,6 +637,23 @@ fn bake_lights(
         .map(|light| {
             let world = matrix_of(worlds, light.entity)?;
             light::bake_light(light.entity, &light.light, &world, exposure)
+        })
+        .collect()
+}
+
+/// The suns with their directions and their light above the air.
+fn lit_suns<'a>(
+    suns: Vec<(&'a str, &'a DirectionalLight)>,
+    worlds: &BTreeMap<&str, Matrix>,
+    exposure: f32,
+) -> Result<Vec<Sun<'a>>> {
+    suns.into_iter()
+        .map(|(entity, authored)| {
+            let world = matrix_of(worlds, entity)?;
+            let light = SceneLight::Directional(authored.clone());
+            let light = light::bake_light(entity, &light, &world, exposure)?;
+            Sun::new(entity, authored, &light)
+                .ok_or_else(|| LightmapError::Internal("a sun is no directional light").into())
         })
         .collect()
 }

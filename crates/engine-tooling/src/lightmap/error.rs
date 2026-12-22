@@ -12,8 +12,8 @@ pub enum LightmapToolError {
     /// The project could not be read or written.
     #[error(transparent)]
     Project(#[from] engine_project::Error),
-    /// Cameras of the scene have an atmosphere, which the baker cannot light with yet.
-    #[error("cameras with an atmosphere cannot be baked yet: {}", .cameras.join(", "))]
+    /// Cameras of the scene have an atmosphere with settings out of range.
+    #[error("cameras whose atmosphere is out of range: {}", .cameras.join(", "))]
     AtmosphereUnsupported {
         /// Entity IDs of the cameras.
         cameras: Vec<String>,
