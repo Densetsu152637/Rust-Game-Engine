@@ -9,6 +9,7 @@ use engine_acoustics::{
 pub const MAX_REASON_BYTES: usize = 512;
 
 /// Truncates `text` to at most [`MAX_REASON_BYTES`] on a char boundary.
+#[must_use]
 pub fn bounded_reason(text: &str) -> String {
     if text.len() <= MAX_REASON_BYTES {
         return text.to_owned();
@@ -22,6 +23,7 @@ pub fn bounded_reason(text: &str) -> String {
 
 /// The tiers tried for `preference`, best first. `Auto` and `GpuRayQuery` start
 /// at hardware ray query; every preference ends at the CPU.
+#[must_use]
 pub fn tier_order(preference: BackendPreference) -> &'static [BackendKind] {
     match preference {
         BackendPreference::Auto | BackendPreference::GpuRayQuery => &[
@@ -35,9 +37,13 @@ pub fn tier_order(preference: BackendPreference) -> &'static [BackendKind] {
 }
 
 /// The outcome of [`select_backend`]: an initialized backend and its status.
+#[must_use]
 pub struct TierSelection {
+    /// The initialized backend of the `active` tier.
     pub backend: Box<dyn PropagationBackend>,
+    /// The preference the selection was asked for.
     pub requested: BackendPreference,
+    /// The tier that initialized.
     pub active: BackendKind,
     /// `Active` when the first tier of [`tier_order`] passed its self-test,
     /// otherwise `Fallback`.
@@ -45,7 +51,9 @@ pub struct TierSelection {
     /// Why each better tier was skipped (`<tier>: <reason>; ...`), at most
     /// [`MAX_REASON_BYTES`].
     pub fallback_reason: Option<String>,
+    /// The backend's [`adapter`](engine_acoustics::BackendInfo::adapter).
     pub adapter: Option<String>,
+    /// The backend's [`hardware_rt`](engine_acoustics::BackendInfo::hardware_rt).
     pub hardware_rt: bool,
 }
 
@@ -65,8 +73,13 @@ impl std::fmt::Debug for TierSelection {
 /// Tries the tiers of [`tier_order`] in order and returns the first whose
 /// `initialize` (capability probe plus self-test) succeeds. `cpu` is the CPU
 /// tier from engine-acoustics; a `Cpu` preference never creates a wgpu
-/// instance. Fails with `acoustics.backend.unavailable` when no tier works,
-/// listing every reason.
+/// instance.
+///
+/// # Errors
+///
+/// `acoustics.backend.unavailable` (not fatal) when no tier initializes,
+/// including `cpu`. The message lists each tier's reason, truncated to
+/// [`MAX_REASON_BYTES`]; the tiers' own error codes are not kept.
 pub fn select_backend(
     preference: BackendPreference,
     options: &GpuOptions,
@@ -81,7 +94,11 @@ pub fn select_backend(
                 Box::new(GpuBackend::ray_query(options.clone()).with_api(api))
             }
             BackendKind::GpuCompute => Box::new(GpuBackend::compute(options.clone()).with_api(api)),
-            BackendKind::Cpu => cpu.take().expect("CPU is tried once, last"),
+            // `tier_order` names the CPU once, last, so it is always still here.
+            BackendKind::Cpu => match cpu.take() {
+                Some(cpu) => cpu,
+                None => continue,
+            },
         };
         match backend.initialize() {
             Ok(()) => {

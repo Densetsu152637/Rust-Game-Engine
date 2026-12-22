@@ -613,19 +613,32 @@ pub(crate) fn cast_rays(
     Ok(bytemuck::pod_collect_to_vec(&bytes))
 }
 
+/// One blocking trace: what to trace and its limits.
+pub(crate) struct TraceRequest<'a> {
+    pub scene: &'a GpuScene,
+    pub settings: &'a TraceSettings,
+    pub jobs: &'a [EnergyJob],
+    /// Readback wait per dispatch.
+    pub timeout: Duration,
+    /// See [`plan_dispatches`].
+    pub segment_budget: u64,
+}
+
 /// Traces `jobs` end to end (submit to decoded result), one dispatch per
 /// [`plan_dispatches`] entry, waiting for each before submitting the next.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn trace_blocking(
     gpu: &GpuDevice,
     kernel: &Kernel,
-    scene: &GpuScene,
-    settings: &TraceSettings,
-    jobs: &[EnergyJob],
-    timeout: Duration,
-    segment_budget: u64,
+    request: &TraceRequest<'_>,
     guard: &mut QueueGuard,
 ) -> Result<RawTrace, BackendError> {
+    let &TraceRequest {
+        scene,
+        settings,
+        jobs,
+        timeout,
+        segment_budget,
+    } = request;
     validate_request(settings, jobs)?;
     let start = Instant::now();
     let mut totals: Vec<JobTotals> = jobs
