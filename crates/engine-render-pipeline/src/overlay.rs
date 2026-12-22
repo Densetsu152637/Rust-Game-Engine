@@ -91,9 +91,9 @@ pub(crate) struct PresentationFrame<'a> {
 }
 
 pub(crate) fn run_presentation(stage: Stage, frame: &mut PresentationFrame<'_>) -> Result<()> {
-    let sources = overlay_sources(stage, frame)?;
+    let order: Vec<usize> = frame.registry.ordered().to_vec();
+    let sources = overlay_sources(stage, &order, frame)?;
     let painter = painter_order(&sources)?;
-    let order = frame.registry.ordered();
     let anchor = order
         .iter()
         .copied()
@@ -102,8 +102,7 @@ pub(crate) fn run_presentation(stage: Stage, frame: &mut PresentationFrame<'_>) 
                 && sources[i].is_some()
         })
         .or_else(|| order.iter().copied().find(|&i| sources[i].is_some()));
-    for position in 0..frame.registry.ordered().len() {
-        let index = frame.registry.ordered()[position];
+    for index in order {
         let descriptor = &frame.registry.features[index].descriptor;
         if descriptor.stage != stage || !frame.resolved.is_enabled(&descriptor.name) {
             continue;
@@ -115,14 +114,14 @@ pub(crate) fn run_presentation(stage: Stage, frame: &mut PresentationFrame<'_>) 
             continue;
         }
         let registered = &mut frame.registry.features[index];
-        let name = registered.descriptor.name.as_str();
+        let name = registered.descriptor.name.clone();
         match &mut registered.body {
             FeatureBody::Host => {
                 flush(frame.gpu, frame.encoder);
                 frame
                     .host
                     .overlay(
-                        name,
+                        &name,
                         frame.gpu,
                         frame.io.output.as_ref().context("no output target")?,
                     )
@@ -130,7 +129,7 @@ pub(crate) fn run_presentation(stage: Stage, frame: &mut PresentationFrame<'_>) 
             }
             FeatureBody::Owned(feature) => {
                 if stage == Stage::Composite && !feature.composite_active(frame.view) {
-                    frame.resolved.set_activity(name, Activity::Idle);
+                    frame.resolved.set_activity(&name, Activity::Idle);
                     continue;
                 }
                 let mut context = FeatureContext {
@@ -144,7 +143,7 @@ pub(crate) fn run_presentation(stage: Stage, frame: &mut PresentationFrame<'_>) 
                     shadows: None,
                     io: &mut *frame.io,
                     stats: &mut *frame.stats,
-                    name,
+                    name: &name,
                 };
                 feature
                     .encode(&mut context)
@@ -160,12 +159,12 @@ pub(crate) fn run_presentation(stage: Stage, frame: &mut PresentationFrame<'_>) 
 /// Only the overlay stage has producers.
 fn overlay_sources(
     stage: Stage,
+    order: &[usize],
     frame: &mut PresentationFrame<'_>,
 ) -> Result<Vec<Option<Vec<OverlayItem>>>> {
     let mut sources = vec![None; frame.registry.features.len()];
     if stage == Stage::Overlay {
-        for position in 0..frame.registry.ordered().len() {
-            let index = frame.registry.ordered()[position];
+        for &index in order {
             let registered = &mut frame.registry.features[index];
             let name = &registered.descriptor.name;
             if registered.descriptor.stage != stage || !frame.resolved.is_enabled(name) {
@@ -245,14 +244,14 @@ fn encode_source(
     frame: &mut PresentationFrame<'_>,
 ) -> Result<()> {
     let registered = &mut frame.registry.features[index];
-    let name = registered.descriptor.name.as_str();
+    let name = registered.descriptor.name.clone();
     match &mut registered.body {
         FeatureBody::Host => {
             flush(frame.gpu, frame.encoder);
             frame
                 .host
                 .overlay_batch(
-                    name,
+                    &name,
                     frame.gpu,
                     frame.io.output.as_ref().context("no output target")?,
                     batch,
@@ -271,7 +270,7 @@ fn encode_source(
                 shadows: None,
                 io: &mut *frame.io,
                 stats: &mut *frame.stats,
-                name,
+                name: &name,
             };
             feature
                 .encode_overlay(&mut context, batch)
