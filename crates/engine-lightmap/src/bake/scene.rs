@@ -11,7 +11,7 @@ use crate::atlas::geometry::{
 use crate::error::{LightmapError, Result};
 use crate::texels::Texel;
 use crate::types::{BakeInput, BakeMesh, BakeSide};
-use engine_bvh::math::{Aabb, Vec3, add, ray_aabb, ray_triangle, scale};
+use engine_bvh::math::{Aabb, Vec3, ray_aabb, scale};
 use engine_bvh::{BuildError, BvhNode, MAX_BVH_DEPTH, MESH_MAX_LEAF};
 use std::ops::ControlFlow;
 
@@ -20,6 +20,18 @@ const MAX_TRIANGLES: u64 = 4_000_000;
 /// Farthest coordinate from the centre of the scene, in metres. Within it, no product of the ray
 /// tests leaves the range of `f32`.
 const MAX_HALF_EXTENT: f64 = 1.0e9;
+/// How much larger the boxes of the tree are than their content, over the offset of the rays, which
+/// is `1e-5 m + 1e-6 h` for the half extent `h` of the scene.
+///
+/// The box test must not lose a ray that meets a triangle in the box. Let `u = 2^-24`, half the
+/// step of `f32` near 1. Along each axis the test computes `(side - origin) * (1 / direction)`,
+/// with a relative error of at most `u` from each of the three operations. The side and the origin
+/// lie within `h` of the centre, so the point where the ray crosses the side is off by at most
+/// `3 u * 2 h = 6 u h`. Moving the side out by the margin rounds it by another `u h`. A margin of
+/// `7 u h = 4.2e-7 h` is thus enough, and this one is `5e-7 h + 5e-6 m`. The rest is far more than
+/// what was left out: terms of `u^2`, the margin itself, and that a ray starts up to 5 offsets
+/// from a surface, `15 u` offsets.
+const BOX_MARGIN: f32 = 0.5;
 /// Open nodes of a depth-first walk that opens both children: one per level and one more. The
 /// fallback tree is far shallower than [`MAX_BVH_DEPTH`].
 const STACK: usize = MAX_BVH_DEPTH + 2;
@@ -124,7 +136,7 @@ impl Scene {
             });
         }
         let offset = (1.0e-5 + 1.0e-6 * half_extent) as f32;
-        let (nodes, order) = build_tree(&unordered, offset * 0.25)?;
+        let (nodes, order) = build_tree(&unordered, offset * BOX_MARGIN)?;
         let mut slots: Vec<Option<Triangle>> = unordered.into_iter().map(Some).collect();
         let triangles: Vec<Triangle> = order
             .iter()
@@ -167,13 +179,7 @@ impl Scene {
         });
         if let Some(triangle) = triangle {
             // Far from the origin, the `f32` position of the texel is not on the triangle.
-            point = onto_triangle(point, triangle);
-            let inwards = sub(blend(triangle, [1.0 / 3.0; 3]), point);
-            let distance = dot(inwards, inwards).sqrt();
-            let inset = 4.0 * f64::from(self.offset);
-            if distance > inset {
-                point = along(point, inwards, inset / distance);
-            }
+            point = self.off_the_rim(nearest_weights(point, triangle), triangle);
         }
         Start {
             origin: to_f32(along(point, face_normal, f64::from(self.offset))),
@@ -182,12 +188,36 @@ impl Scene {
         }
     }
 
+    /// The point of `triangle` with the given weights, moved a little inside its rim. A path that
+    /// went on from the rim could begin in the plane of the next wall or behind it, and miss it.
+    ///
+    /// The distance from an edge is the weight of the opposite corner times the height over that
+    /// edge. Every weight `w` becomes `m + w * (1 - sum of all m)`, which is at least `m` and keeps
+    /// the sum of the weights at 1. With `m = 4 offsets / height`, the point is at least 4 offsets
+    /// from each edge, however thin the triangle. In a triangle with a height below 12 offsets no
+    /// point may be that far from all edges; `m` stays at most 1/3, which leaves a third of
+    /// the height, and moves the point of a tiny triangle to its centroid.
+    fn off_the_rim(&self, weights: [f64; 3], triangle: [Vector; 3]) -> Vector {
+        let normal = area_normal(triangle);
+        let area2 = dot(normal, normal).sqrt();
+        let [a, b, c] = triangle;
+        let least = [(b, c), (c, a), (a, b)].map(|(from, to)| {
+            let edge = sub(to, from);
+            // `min` also turns the 0 / 0 of a triangle without area into 1/3.
+            (4.0 * f64::from(self.offset) * dot(edge, edge).sqrt() / area2).min(1.0 / 3.0)
+        });
+        let rest = 1.0 - least.iter().sum::<f64>();
+        blend(
+            triangle,
+            [0, 1, 2].map(|corner| least[corner] + weights[corner] * rest),
+        )
+    }
+
     /// The nearest surface along a ray with a unit `direction`.
     pub(super) fn closest(&self, origin: Vec3, direction: Vec3) -> Option<Hit> {
         let mut nearest = None;
         self.walk(origin, direction, f32::MAX, |index, limit| {
-            let [a, b, c] = self.triangles[index].corners;
-            match ray_triangle(origin, direction, a, b, c, 0.0, limit) {
+            match meet(origin, direction, self.triangles[index].corners, limit) {
                 Some(distance) => {
                     nearest = Some(index);
                     ControlFlow::Continue(distance)
@@ -205,9 +235,8 @@ impl Scene {
         let reach = distance - 2.0 * self.offset;
         self.walk(origin, direction, reach, |index, limit| {
             let triangle = &self.triangles[index];
-            let [a, b, c] = triangle.corners;
             blocked = self.instances[triangle.instance as usize].casts_shadows
-                && ray_triangle(origin, direction, a, b, c, 0.0, limit).is_some();
+                && meet(origin, direction, triangle.corners, limit).is_some();
             if blocked {
                 ControlFlow::Break(())
             } else {
@@ -266,8 +295,8 @@ impl Scene {
         }
     }
 
-    /// The hit of a ray on `triangle`. `ray_triangle` returns only the distance, so the weights
-    /// are computed here.
+    /// The hit of a ray on `triangle`. [`meet`] returns only the distance, so the weights are
+    /// computed here.
     fn hit(&self, origin: Vec3, direction: Vec3, triangle: &Triangle) -> Hit {
         let corners = triangle.corners.map(|corner| corner.map(f64::from));
         let direction = direction.map(f64::from);
@@ -282,16 +311,39 @@ impl Scene {
             direction.map(|value| -value)
         };
         let placed = &self.instances[triangle.instance as usize];
-        let normal = to_f32(normal);
+        let point = self.off_the_rim(weights, corners);
         Hit {
-            position: add(to_f32(blend(corners, weights)), scale(normal, self.offset)),
-            normal,
+            position: to_f32(along(point, normal, f64::from(self.offset))),
+            normal: to_f32(normal),
             instance: triangle.instance as usize,
             triangle: triangle.index,
             weights,
             inside_solid: placed.solid && towards * placed.handedness > 0.0,
         }
     }
+}
+
+/// The distance at which a ray meets either face of a triangle, above 0 and up to `limit`.
+///
+/// No ray passes between two triangles that share an edge, which the `f32` test of `engine_bvh`
+/// allows. The side of an edge on which the ray passes is the sign of `direction . (p x q)`, with
+/// both ends relative to the origin. For the neighbour, which runs along the edge the other way,
+/// the same operations give exactly the opposite number, and a ray through the edge itself counts
+/// for both.
+fn meet(origin: Vec3, direction: Vec3, corners: [Vec3; 3], limit: f32) -> Option<f32> {
+    let origin = origin.map(f64::from);
+    let direction = direction.map(f64::from);
+    let [a, b, c] = corners.map(|corner| sub(corner.map(f64::from), origin));
+    let shares = [(b, c), (c, a), (a, b)].map(|(from, to)| dot(direction, cross3(from, to)));
+    let outside =
+        shares.iter().any(|share| *share < 0.0) && shares.iter().any(|share| *share > 0.0);
+    let whole = shares[0] + shares[1] + shares[2];
+    if outside || whole == 0.0 {
+        return None;
+    }
+    let normal = cross3(sub(b, a), sub(c, a));
+    let distance = (dot(normal, a) / dot(normal, direction)) as f32;
+    (distance > 0.0 && distance <= limit).then_some(distance)
 }
 
 /// Barycentric coordinates of the point where a ray meets a triangle, within 0..=1.
@@ -308,8 +360,8 @@ fn weights(origin: Vector, direction: Vector, [a, b, c]: [Vector; 3]) -> [f64; 3
     [1.0 - u - v, u, v]
 }
 
-/// A point of the triangle near `point`: its projection if that lies within.
-fn onto_triangle(point: Vector, triangle: [Vector; 3]) -> Vector {
+/// The weights of a point of the triangle near `point`: its projection if that lies within.
+fn nearest_weights(point: Vector, triangle: [Vector; 3]) -> [f64; 3] {
     let normal = area_normal(triangle);
     let [a, b, c] = triangle;
     // Each weight is the share of the area between the point and the opposite edge.
@@ -317,9 +369,9 @@ fn onto_triangle(point: Vector, triangle: [Vector; 3]) -> Vector {
         .map(|(from, to)| dot(cross3(sub(to, from), sub(point, from)), normal).max(0.0));
     let whole: f64 = shares.into_iter().sum();
     if whole > 0.0 && whole.is_finite() {
-        blend(triangle, shares.map(|share| share / whole))
+        shares.map(|share| share / whole)
     } else {
-        a
+        [1.0, 0.0, 0.0]
     }
 }
 
@@ -475,3 +527,6 @@ fn check_mesh(mesh: &BakeMesh) -> std::result::Result<(), String> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
