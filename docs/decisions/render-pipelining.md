@@ -141,7 +141,7 @@ failure or the job's `RuntimeControl` has a stop request, and otherwise just bef
 `tick_extract`. No engine-core change is needed.
 
 **Scene or delta.** The roadmap names the retained records and `ExtractionDelta`
-(`crates/engine-project/src/runtime/retained.rs:114`) as the unit a render thread could
+(in `crates/engine-project/src/runtime/retained.rs`) as the unit a render thread could
 receive. Sending the whole frame is chosen first:
 
 - The delta names entities; it does not carry their records. A consumer needs a second copy of
