@@ -1,5 +1,6 @@
 //! The loaded content of a project and the 2D extraction: sprites, 2D meshes, UI and world text.
 use super::*;
+use crate::rendering3d::{STREAM_TEXTURE_PREFIX, StreamFrame, TextureStreams};
 
 #[derive(Default)]
 pub(super) struct Content {
@@ -143,6 +144,10 @@ impl Runtime {
     /// The 2D frame: sprites, meshes, UI panels and world text in draw order. Hands the content
     /// of the GPU UI features to their queue when one is registered.
     ///
+    /// A sprite of a texture stream carries the stream's current CPU texture and is absent while
+    /// the stream does not exist. The texels of an external stream are only in
+    /// [`Self::extract_scene_frame`], which also records the streams; here it is transparent.
+    ///
     /// # Errors
     ///
     /// A `render.*` diagnostic for a missing texture, mesh or font, or the failure to resolve a
@@ -152,14 +157,16 @@ impl Runtime {
     ///
     /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn extract_frame(&self) -> Result<RenderFrame> {
-        self.extract_frame_without(|_| false)
+        self.extract_frame_without(|_| false, &mut Vec::new())
     }
     /// [`Self::extract_frame`] without the mesh draw of every entity `skip_mesh` selects.
     /// The scene extraction passes the entities the 3D pass draws, so a mesh is never
     /// cloned, transformed and hashed for the 2D layer only to be dropped from it.
+    /// Records each texture stream a sprite samples once in `streams`.
     pub(super) fn extract_frame_without(
         &self,
         skip_mesh: impl Fn(&EntityRef) -> bool,
+        streams: &mut Vec<StreamFrame>,
     ) -> Result<RenderFrame> {
         let world = self.app.world();
         let camera = self.extract_camera();
@@ -179,8 +186,10 @@ impl Runtime {
                 .get::<AuthoredId>()
                 .map(|a| a.id.clone())
                 .unwrap_or_else(|| format!("entity:{}", entity.id().to_bits()));
-            if let Some(renderer) = entity.get::<SpriteRenderer>().filter(|s| s.visible) {
-                draws.push(self.sprite_draw(&entity, renderer, &transform, &id, &camera)?);
+            if let Some(renderer) = entity.get::<SpriteRenderer>().filter(|s| s.visible)
+                && let Some(texture) = self.sprite_texture(&renderer.texture, streams)?
+            {
+                draws.push(self.sprite_draw(&entity, renderer, texture, &transform, &id, &camera)?);
             }
             if let Some(renderer) = entity.get::<MeshRenderer>().filter(|_| {
                 !skipped_mesh
@@ -205,21 +214,35 @@ impl Runtime {
             .retain(|id, _| active.contains(id));
         Ok(RenderFrame { camera, draws })
     }
-    /// The draw of a visible `SpriteRenderer`.
+    /// The texture of a sprite; `None` while `id` names a texture stream that does not exist: a
+    /// video stream is created by the first tick, after hosts present the first frame, and is
+    /// removed with its player.
+    fn sprite_texture(
+        &self,
+        id: &str,
+        streams: &mut Vec<StreamFrame>,
+    ) -> Result<Option<Arc<Texture>>> {
+        if let Some(name) = id.strip_prefix(STREAM_TEXTURE_PREFIX)
+            && self
+                .app
+                .world()
+                .get_resource::<TextureStreams>()
+                .is_none_or(|streams| streams.get(name).is_none())
+        {
+            return Ok(None);
+        }
+        self.resolve_texture(id, streams).map(Some)
+    }
+    /// The draw of a visible `SpriteRenderer` showing `texture`.
     fn sprite_draw(
         &self,
         entity: &EntityRef,
         renderer: &SpriteRenderer,
+        texture: Arc<Texture>,
         transform: &crate::WorldTransform,
         id: &str,
         camera: &Camera2D,
     ) -> Result<Draw> {
-        let texture = self
-            .content
-            .textures
-            .get(&renderer.texture)
-            .ok_or_else(|| Error::new("render.texture.unknown", &renderer.texture))?
-            .clone();
         let frame = entity.get::<SpriteFrame>().map(|f| f.0).unwrap_or_else(|| {
             content::animation_frame(
                 self.elapsed,

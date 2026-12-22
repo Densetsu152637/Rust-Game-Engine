@@ -70,7 +70,8 @@ impl BuiltFrame {
 /// Renders sprite/text/UI frames on any backend.
 ///
 /// CPU assets are immutable `Arc` snapshots: retaining the same `Arc` means
-/// unchanged; publish a new `Arc` for edits. GPU resources retain the `Arc` to
+/// unchanged; publish a new `Arc` for edits. The next frame of a CPU-upload
+/// texture stream is a new `Arc` too, written into the stream's texture. GPU resources retain the `Arc` to
 /// prevent address reuse and are retired after their last frame reference.
 pub struct SpriteRenderer<B: RenderBackend = Box<dyn RenderBackend>> {
     device: RenderDevice<B>,
@@ -225,6 +226,7 @@ impl<B: RenderBackend> SpriteRenderer<B> {
             size,
             &frame.materials2d,
             frame.lighting2d.as_ref(),
+            &frame.streams,
         )?;
         self.materials
             .retire(&mut self.device, &frame.materials2d)?;

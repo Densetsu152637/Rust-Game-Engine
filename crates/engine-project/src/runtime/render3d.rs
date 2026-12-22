@@ -103,16 +103,19 @@ impl Runtime {
     /// never cloned, transformed or hashed for the 2D layer); meshes that stay 2D are.
     fn extract_scene_2d(&self) -> Result<SceneRenderFrame> {
         let world = self.app.world();
+        let mut streams = Vec::new();
         let mut frame = SceneRenderFrame::from(if active_camera3d(world).is_some() {
             let lit_2d = lighting2d_settings(world).is_some();
             let fragments_drawn =
                 world.contains_resource::<crate::simulation::physics::FragmentRenderer>();
-            self.extract_frame_without(|entity| {
-                is_drawn_mesh(world, entity, lit_2d, fragments_drawn)
-            })?
+            self.extract_frame_without(
+                |entity| is_drawn_mesh(world, entity, lit_2d, fragments_drawn),
+                &mut streams,
+            )?
         } else {
-            self.extract_frame()?
+            self.extract_frame_without(|_| false, &mut streams)?
         });
+        frame.streams = streams;
         let draws = draw_positions(&frame);
         for entity in crate::walk::with::<MeshMaterial>(world) {
             #[allow(clippy::expect_used)]
