@@ -27,8 +27,17 @@ trait PlayHost {
     fn cancel_reload(&mut self) -> engine_core::Result<()>;
     fn stop(&mut self) -> engine_core::Result<()>;
     fn poll(&mut self) -> engine_core::Result<engine_editor::PlayStatus>;
+    // Optional; the defaults say that the host has no lightmap baker.
+    fn offers_lightmaps(&self) -> bool;
+    fn start_lightmaps(&mut self, request: engine_editor::LightmapRequest) -> engine_core::Result<()>;
+    fn poll_lightmaps(&mut self) -> engine_core::Result<engine_editor::LightmapStatus>;
+    fn cancel_lightmaps(&mut self) -> engine_core::Result<()>;
 }
 ```
+
+The lightmap methods must return at once: the host works on its own thread. While a bake or clear runs,
+and until the project has been read again after it, the controller refuses edits, saves and play. See
+[Lightmaps](../../docs/portable-editor.md#lightmaps).
 
 `PlayStatus` is `Compiling`, `Running`, `Reloading`,
 `ReloadFailed { message: String }`, or `Stopped { success: bool, message: String }`.

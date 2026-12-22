@@ -17,7 +17,11 @@ use std::sync::{
 };
 use std::thread;
 
-/// Builds the edited project natively and runs it for the editor.
+#[cfg(feature = "lightmap")]
+mod lightmap;
+
+/// Builds the edited project natively and runs it for the editor. With the feature `lightmap` it
+/// also bakes the lightmaps of the project.
 ///
 /// ```
 /// use engine_editor::PlayHost;
@@ -35,6 +39,8 @@ pub struct NativePlayHost {
     target_dir: Option<PathBuf>,
     reloading: bool,
     terminal: Option<PlayStatus>,
+    #[cfg(feature = "lightmap")]
+    lightmaps: lightmap::LightmapTask,
 }
 /// Whether editor play opens a window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,6 +68,8 @@ impl NativePlayHost {
             target_dir: std::env::var_os("ENGINE_NATIVE_TARGET_DIR").map(PathBuf::from),
             reloading: false,
             terminal: None,
+            #[cfg(feature = "lightmap")]
+            lightmaps: lightmap::LightmapTask::default(),
         }
     }
     /// As [`Self::new`] with the given mode.
@@ -324,6 +332,23 @@ impl PlayHost for NativePlayHost {
             success: true,
             message: "Stopped".into(),
         }))
+    }
+    // Without the feature the defaults of the trait say that there is no baker.
+    #[cfg(feature = "lightmap")]
+    fn offers_lightmaps(&self) -> bool {
+        true
+    }
+    #[cfg(feature = "lightmap")]
+    fn start_lightmaps(&mut self, request: engine_editor::LightmapRequest) -> Result<()> {
+        self.lightmaps.start(request)
+    }
+    #[cfg(feature = "lightmap")]
+    fn poll_lightmaps(&mut self) -> Result<engine_editor::LightmapStatus> {
+        Ok(self.lightmaps.poll())
+    }
+    #[cfg(feature = "lightmap")]
+    fn cancel_lightmaps(&mut self) -> Result<()> {
+        self.lightmaps.cancel()
     }
 }
 impl Drop for NativePlayHost {

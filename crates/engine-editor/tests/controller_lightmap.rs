@@ -172,8 +172,8 @@ fn a_bake_gets_the_saved_scene_and_the_quality() {
     controller.set_lightmap_quality(LightmapQuality::Draft);
     controller.bake_lightmaps(true, false).unwrap();
     let request = baker.borrow().requests[0].clone();
-    let root = fs::canonicalize(project.path()).unwrap();
-    assert_eq!(request.manifest, root.join("project.json"));
+    let document = controller.document().unwrap();
+    assert_eq!(request.manifest, document.project().manifest);
     assert_eq!(request.scene, PathBuf::from("scene.json"));
     assert_eq!(request.quality, LightmapQuality::Draft);
     let expected = LightmapAction::Bake {

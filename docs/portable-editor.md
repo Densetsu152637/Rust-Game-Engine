@@ -77,3 +77,37 @@ to Scene and participate in the application close prompt. Graph view also export
 incomplete work to a separate unregistered draft file. Save a graph before
 Play/Reload game to use its latest authored graph data. See
 [Native graph editor](editor-graph.md) for controls and limits.
+
+## Lightmaps
+
+**Lightmaps** in the toolbar opens a window for the [baked light](rendering-lightmaps.md) of the open
+scene. It shows the state of the bake and offers **Bake**, **Cancel bake**, **Remove bake...** and
+**Check again**, with the qualities Draft and Final, which are the presets of the command line. All
+other settings and other scenes need `engine project lightmaps`; a bake with other settings is shown
+as out of date. An editor whose tool was built without the feature `lightmap` has no such button.
+
+The state is that of the saved scene. It is checked when the window is open and after each save, on
+another thread. A bake reads the scene from disk and writes it, so it is refused while the game
+runs and with unsaved changes.
+
+A bake runs in the background and leaves one hardware thread free. Until it has ended the scene can be
+viewed but not edited, saved or played. **Cancel bake** stops it at the next step; the project is then
+unchanged, unless the bake was already writing its files, which ends normally. Closing the window asks
+first, and then waits for the end without blocking.
+
+After a bake or a removal the project is read again on another thread:
+
+- the selection and the view stay;
+- the undo history is cleared if the scene or the list of assets changed, because an older scene would
+  bring the old lightmap bindings back. A new bake with the same layout of the maps keeps it;
+- until the project has been read, editing and saving stay blocked. If reading fails, for example because a file is
+  damaged, **Read project again** retries it.
+
+A bake by another program is not noticed. Choose **Read project again** if the window offers it, or close
+the editor and open the project again, before you save.
+
+The 3D view draws a scene with lightmaps with the exposure, ambient light and `indirect` asset of its own
+active camera, because the maps belong to them. It has no default light then. As after every edit, the
+preview is built on the UI thread, which reads the assets of the scene and can take a moment in a large one.
+
+Journey: [editor-02-bake-lightmaps](journeys/editor/editor-02-bake-lightmaps.md).
