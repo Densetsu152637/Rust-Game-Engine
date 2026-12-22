@@ -147,6 +147,69 @@ pub const MAX_CLOUD_LIGHT_STEPS: u32 = 12;
 /// Most cloud noise octaves.
 pub const MAX_CLOUD_OCTAVES: u32 = 4;
 
+/// Allowed sizes of a weather system, in base noise cells.
+pub const CLOUD_WEATHER_CELLS: [u32; 6] = [2, 4, 8, 16, 32, 64];
+/// Allowed edges in pixels of the block that shares a marched cloud ray.
+pub const CLOUD_DOWNSCALES: [u32; 3] = [1, 2, 4];
+
+/// Regional weather of a cloud layer: slow noise that makes some places fairer and others
+/// more overcast. It drifts with the wind of the clouds. See docs/rendering-clouds.md.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct CloudWeather3D {
+    /// Size of a weather system in base noise cells: one of [`CLOUD_WEATHER_CELLS`].
+    pub cells: u32,
+    /// Share by which the coverage falls in fair and rises in overcast places, `0..=1`.
+    pub coverage_variation: f32,
+    /// Share by which the density falls and rises, `0..=1`.
+    pub density_variation: f32,
+    /// Share of the layer's thickness that the cloud tops lose in the fairest places,
+    /// `0..=1`.
+    pub height_variation: f32,
+    /// Selects one of the weather patterns.
+    pub seed: u32,
+    /// Moves the pattern along world x and z, metres.
+    pub offset: [f32; 2],
+}
+
+impl Default for CloudWeather3D {
+    fn default() -> Self {
+        Self {
+            cells: 16,
+            coverage_variation: 0.6,
+            density_variation: 0.0,
+            height_variation: 0.4,
+            seed: 0,
+            offset: [0.0; 2],
+        }
+    }
+}
+
+impl CloudWeather3D {
+    /// Checks that every value is in range.
+    ///
+    /// # Errors
+    /// Returns `camera3d.clouds.weather.invalid` when a value is out of range.
+    pub fn validate(&self) -> Result<()> {
+        let share = |v: f32| (0.0..=1.0).contains(&v);
+        if !CLOUD_WEATHER_CELLS.contains(&self.cells)
+            || !share(self.coverage_variation)
+            || !share(self.density_variation)
+            || !share(self.height_variation)
+            || !self
+                .offset
+                .into_iter()
+                .all(|v| (-1.0e7..=1.0e7).contains(&v))
+        {
+            return Err(Error::new(
+                "camera3d.clouds.weather.invalid",
+                "Cloud weather needs cells of 2, 4, 8, 16, 32 or 64, coverage, density and height variation 0..1 and an offset within 1e7 m per axis, all finite",
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// Optional volumetric cloud layer for one camera. Absent means off. Altitudes
 /// are world heights in metres (the floating origin is included), rates 1/m.
 /// The sun is the scene's first directional light; the wind advects the noise
@@ -200,6 +263,17 @@ pub struct Clouds3D {
     pub shadow_strength: f32,
     /// Distance around the camera that the cloud shadows cover, metres.
     pub shadow_distance: f32,
+    /// How far a swirl shifts the noise, `0..=1`; zero turns it off.
+    pub curl: f32,
+    /// How deep fine noise eats into the edges of the clouds, `0..=1`; zero turns it off.
+    pub erosion: f32,
+    /// Regions of heavier and lighter cloud. Absent is the same weather everywhere.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weather: Option<CloudWeather3D>,
+    /// Edge in pixels of the block that shares one marched ray per frame: 1, 2 or 4.
+    pub downscale: u32,
+    /// Whether a `downscale` above one fills the other pixels from earlier frames.
+    pub temporal: bool,
 }
 
 impl Default for Clouds3D {
@@ -227,6 +301,11 @@ impl Default for Clouds3D {
             planet_radius: 0.0,
             shadow_strength: 0.0,
             shadow_distance: 10_000.0,
+            curl: 0.0,
+            erosion: 0.0,
+            weather: None,
+            downscale: 1,
+            temporal: true,
         }
     }
 }
@@ -235,7 +314,8 @@ impl Clouds3D {
     /// Checks that every value is in range.
     ///
     /// # Errors
-    /// Returns `camera3d.clouds.invalid` when a value is out of range.
+    /// Returns `camera3d.clouds.invalid` when a value is out of range and
+    /// `camera3d.clouds.weather.invalid` for one of the weather.
     pub fn validate(&self) -> Result<()> {
         let within = |v: f32, max: f32| v.is_finite() && (0.0..=max).contains(&v);
         let thickness = f64::from(self.top_altitude) - f64::from(self.base_altitude);
@@ -269,13 +349,16 @@ impl Clouds3D {
             || !(self.planet_radius == 0.0 || (1.0e3..=1.0e8).contains(&self.planet_radius))
             || !within(self.shadow_strength, 1.0)
             || !(100.0..=1.0e5).contains(&self.shadow_distance)
+            || !within(self.curl, 1.0)
+            || !within(self.erosion, 1.0)
+            || !CLOUD_DOWNSCALES.contains(&self.downscale)
         {
             return Err(Error::new(
                 "camera3d.clouds.invalid",
-                "Clouds need altitudes within 1e7 m with the top 1..1e5 m above the base, density 0..1 per metre, coverage 0..1, albedo 0..1, anisotropy within +-0.99, sun and ambient intensity 0..1000, noise amount 0..1, noise scale 1..1e6 m, noise octaves 1..4, wind within 200 m/s per axis, max distance 1..1e6 m, fade distance 0..1e7 m, primary steps 1..96, light steps 1..12, light distance 1..1e5 m, planet radius 0 or 1e3..1e8 m, shadow strength 0..1 and shadow distance 100..1e5 m, all finite",
+                "Clouds need altitudes within 1e7 m with the top 1..1e5 m above the base, density 0..1 per metre, coverage 0..1, albedo 0..1, anisotropy within +-0.99, sun and ambient intensity 0..1000, noise amount 0..1, noise scale 1..1e6 m, noise octaves 1..4, wind within 200 m/s per axis, max distance 1..1e6 m, fade distance 0..1e7 m, primary steps 1..96, light steps 1..12, light distance 1..1e5 m, planet radius 0 or 1e3..1e8 m, shadow strength 0..1, shadow distance 100..1e5 m, curl and erosion 0..1 and downscale 1, 2 or 4, all finite",
             ));
         }
-        Ok(())
+        self.weather.map_or(Ok(()), |weather| weather.validate())
     }
 }
 

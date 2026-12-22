@@ -6,12 +6,17 @@
 //! profile, a bounded light march toward the view's first directional light
 //! for self-shadowing, a dual-lobe Cornette-Shanks phase with a documented
 //! multiple-scattering approximation, and the view's ambient radiance. The
-//! noise drifts with a wind vector and the scene clock.
+//! noise drifts with a wind vector and the scene clock. [`CloudWeather`] varies the
+//! clouds from region to region, and curl and erosion noise shape their edges.
+//!
+//! With [`CloudSettings::downscale`] the pass marches one pixel of each block per frame
+//! and takes the others from the frame before or from the marched rays around them.
 //!
 //! The pass reads the scene colour (sky and aerial perspective already in it)
 //! and the scene depth: geometry nearer than the layer hides it, geometry
 //! inside it limits the march, and clouds in front of farther geometry cover
-//! it. It runs after `engine.ssr` and `engine.atmosphere.aerial` and before
+//! it. Blended surfaces drawn later get the clouds in front of them through the
+//! `engine::fog` module. It runs after `engine.ssr` and `engine.atmosphere.aerial` and before
 //! `engine.fog`. The feature is disabled by default and does nothing for a
 //! view without [`CloudControls`] settings. See docs/rendering-clouds.md for
 //! the model, placement and limits.
@@ -25,24 +30,29 @@
 //! optical depth of the layer toward the sun into a map that shadows the sun on
 //! surfaces and in the froxel fog.
 
+mod detail;
 mod gpu;
 mod model;
+mod settings;
 mod shadow;
+mod surface;
+mod temporal;
+mod weather;
 
 use crate::atmosphere::gpu::{create_bind_group, uniform_buffer};
-use crate::atmosphere::{
-    AtmosphereControls, AtmosphereFrame, AtmosphereLuts, AtmosphereUniform, PLANET_RADIUS_RANGE,
-};
+use crate::atmosphere::{AtmosphereControls, AtmosphereFrame, AtmosphereLuts, AtmosphereUniform};
 use crate::context::{FeatureContext, FeatureSetup};
 use crate::error::{BoxResult, Context, Error, Result, ensure};
 use crate::feature::{FeatureDescriptor, FeatureRegistry, PipelineFeature, Stage};
 use crate::view::ViewId;
 use bytemuck::Zeroable;
 use engine_render_wgpu::GpuContext;
-use gpu::{Gpu, create_gpu};
+use gpu::{Gpu, PassInputs, create_gpu, draw};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
+use temporal::Temporal;
 
+pub use detail::{EROSION_FREQUENCY, curl, erode};
 pub use gpu::CloudUniform;
 pub use model::{
     AMBIENT_BASE, BACK_ANISOTROPY, BACK_WEIGHT, CUTOFF_TRANSMITTANCE, CloudMarch, FLAT_DIRECTION,
@@ -50,7 +60,11 @@ pub use model::{
     Shell, composite, extinction, fade, fbm, layer_interval, light_depth, march, phase, profile,
     remap, slab_transmittance, source, sun_depth, sun_visibility,
 };
+pub use settings::CloudSettings;
 pub use shadow::{CloudShadowFeature, SHADOW_STEPS};
+pub(crate) use surface::{CloudSurfaceUniform, surface_source};
+pub use temporal::{MAX_HISTORY_MOVE, MAX_HISTORY_STEP};
+pub use weather::{CloudWeather, LocalWeather, MAX_WEATHER_OFFSET, WEATHER_CELLS};
 
 /// Volumetric clouds over sky and geometry (OpaqueEffects stage).
 pub const CLOUDS_FEATURE: &str = "engine.clouds";
@@ -82,199 +96,14 @@ pub const LIGHT_DISTANCE_RANGE: std::ops::RangeInclusive<f32> = 1.0..=1.0e5;
 pub const MAX_WIND: f32 = 200.0;
 /// Allowed distances covered by the shadow map, in metres.
 pub const SHADOW_DISTANCE_RANGE: std::ops::RangeInclusive<f32> = 100.0..=1.0e5;
+/// Allowed edges of the block of pixels that shares a marched ray.
+pub const DOWNSCALES: [u32; 3] = [1, 2, 4];
 /// Angular radius of the sun disk that a planet hides without an atmosphere, in
 /// radians.
 pub const SUN_RADIUS: f64 = 0.00465;
 /// Smallest radius of a curved layer, in metres. A layer whose base lies deeper
 /// inside the planet is flat.
 const MIN_SHELL_RADIUS: f64 = 1000.0;
-
-/// Physical and noise parameters of one cloud layer. Lengths are metres,
-/// rates 1/m, altitudes are world heights (floating origin included).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CloudSettings {
-    /// Altitude of the bottom of the layer.
-    pub base_altitude: f32,
-    /// Altitude of the top of the layer; must exceed `base_altitude`.
-    pub top_altitude: f32,
-    /// Extinction at full density, 1/m; zero disables the clouds.
-    pub density: f32,
-    /// Fraction of the layer that holds cloud, `0..=1`; zero disables them.
-    pub coverage: f32,
-    /// Scattering albedo per channel (clouds are close to one).
-    pub albedo: [f32; 3],
-    /// Forward Cornette-Shanks asymmetry in `-0.99..=0.99`.
-    pub anisotropy: f32,
-    /// Multiplies the sun in-scatter.
-    pub sun_intensity: f32,
-    /// Multiplies the ambient in-scatter.
-    pub ambient_intensity: f32,
-    /// Whether the cheap multiple-scattering approximation brightens the
-    /// cloud interior.
-    pub multiple_scattering: bool,
-    /// Strength of the noise `mix(1, fbm, amount)`; zero is a uniform layer.
-    pub noise_amount: f32,
-    /// Size of the base noise cell, metres.
-    pub noise_scale: f32,
-    /// Noise octaves, `1..=4`.
-    pub noise_octaves: u32,
-    /// Selects one of the noise patterns.
-    pub noise_seed: u32,
-    /// Wind that advects the noise, m/s.
-    pub wind: [f32; 3],
-    /// Distance the primary march covers at most, metres.
-    pub max_distance: f32,
-    /// Horizon fade: cloud opacity is scaled by `exp(-entry / fade_distance)`;
-    /// zero turns it off.
-    pub fade_distance: f32,
-    /// Midpoint samples per pixel, `1..=96`.
-    pub primary_steps: u32,
-    /// Midpoint samples toward the sun per primary sample, `1..=12`.
-    pub light_steps: u32,
-    /// Length of the light march, metres.
-    pub light_distance: f32,
-    /// Radius of the planet the layer curves around, metres; its surface is world
-    /// `y = 0`. Zero is a flat layer. A view with an atmosphere uses that planet
-    /// instead ([`CloudControls::with_atmosphere`]).
-    pub planet_radius: f32,
-    /// Share of the direct sunlight the shadow of an opaque cloud removes, `0..=1`;
-    /// zero turns the shadows off.
-    pub shadow_strength: f32,
-    /// Distance from the camera, across the sun's direction, that the shadow map
-    /// covers, metres.
-    pub shadow_distance: f32,
-}
-
-impl Default for CloudSettings {
-    fn default() -> Self {
-        Self {
-            base_altitude: 1500.0,
-            top_altitude: 3500.0,
-            density: 0.004,
-            coverage: 0.5,
-            albedo: [1.0; 3],
-            anisotropy: 0.6,
-            sun_intensity: 1.0,
-            ambient_intensity: 1.0,
-            multiple_scattering: true,
-            noise_amount: 1.0,
-            noise_scale: 1500.0,
-            noise_octaves: 3,
-            noise_seed: 0,
-            wind: [0.0; 3],
-            max_distance: 40_000.0,
-            fade_distance: 0.0,
-            primary_steps: 48,
-            light_steps: 6,
-            light_distance: 800.0,
-            planet_radius: 0.0,
-            shadow_strength: 0.0,
-            shadow_distance: 10_000.0,
-        }
-    }
-}
-
-impl CloudSettings {
-    /// Layer thickness in metres, computed in `f64`.
-    pub fn thickness(&self) -> f64 {
-        f64::from(self.top_altitude) - f64::from(self.base_altitude)
-    }
-
-    /// Check every setting against its documented range.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::Invalid`](crate::Error::Invalid) for a value that is not
-    /// finite or out of range.
-    pub fn validate(&self) -> Result<()> {
-        let within = |v: f32, max: f32| v.is_finite() && (0.0..=max).contains(&v);
-        ensure!(
-            self.base_altitude.is_finite()
-                && self.top_altitude.is_finite()
-                && self.base_altitude.abs() <= MAX_ALTITUDE
-                && self.top_altitude.abs() <= MAX_ALTITUDE,
-            "cloud altitudes must be within +-1e7 metres"
-        );
-        ensure!(
-            self.thickness() >= 1.0 && self.thickness() <= f64::from(MAX_THICKNESS),
-            "cloud top must exceed the base by 1 to 1e5 metres"
-        );
-        ensure!(
-            within(self.density, MAX_DENSITY),
-            "cloud density must be 0..=1 per metre"
-        );
-        ensure!(within(self.coverage, 1.0), "cloud coverage must be 0..=1");
-        ensure!(
-            self.albedo.into_iter().all(|v| within(v, 1.0)),
-            "cloud albedo must be 0..=1 per channel"
-        );
-        ensure!(
-            self.anisotropy.is_finite() && self.anisotropy.abs() <= 0.99,
-            "cloud anisotropy must be -0.99..=0.99"
-        );
-        ensure!(
-            within(self.sun_intensity, MAX_INTENSITY)
-                && within(self.ambient_intensity, MAX_INTENSITY),
-            "cloud sun and ambient intensity must be 0..=1000"
-        );
-        ensure!(
-            within(self.noise_amount, 1.0),
-            "cloud noise amount must be 0..=1"
-        );
-        ensure!(
-            self.noise_scale.is_finite() && NOISE_SCALE_RANGE.contains(&self.noise_scale),
-            "cloud noise scale must be 1..=1e6 metres"
-        );
-        ensure!(
-            (1..=MAX_OCTAVES).contains(&self.noise_octaves),
-            "cloud noise octaves must be 1..=4"
-        );
-        ensure!(
-            self.wind
-                .into_iter()
-                .all(|v| v.is_finite() && v.abs() <= MAX_WIND),
-            "cloud wind must be within +-200 m/s per axis"
-        );
-        ensure!(
-            self.max_distance.is_finite() && MAX_DISTANCE_RANGE.contains(&self.max_distance),
-            "cloud max distance must be 1..=1e6 metres"
-        );
-        ensure!(
-            within(self.fade_distance, MAX_FADE_DISTANCE),
-            "cloud fade distance must be 0..=1e7 metres"
-        );
-        ensure!(
-            (1..=MAX_PRIMARY_STEPS).contains(&self.primary_steps),
-            "cloud primary steps must be 1..=96"
-        );
-        ensure!(
-            (1..=MAX_LIGHT_STEPS).contains(&self.light_steps),
-            "cloud light steps must be 1..=12"
-        );
-        ensure!(
-            self.light_distance.is_finite() && LIGHT_DISTANCE_RANGE.contains(&self.light_distance),
-            "cloud light distance must be 1..=1e5 metres"
-        );
-        ensure!(
-            self.planet_radius == 0.0 || PLANET_RADIUS_RANGE.contains(&self.planet_radius),
-            "cloud planet radius must be zero or 1e3..=1e8 metres"
-        );
-        ensure!(
-            within(self.shadow_strength, 1.0),
-            "cloud shadow strength must be 0..=1"
-        );
-        ensure!(
-            SHADOW_DISTANCE_RANGE.contains(&self.shadow_distance),
-            "cloud shadow distance must be 100..=1e5 metres"
-        );
-        Ok(())
-    }
-
-    /// Whether these clouds change any pixel at all.
-    pub fn is_visible(&self) -> bool {
-        self.density > 0.0 && self.coverage > 0.0
-    }
-}
 
 /// A cloud layer and where one camera sits relative to it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -483,6 +312,7 @@ pub fn register_features(registry: &mut FeatureRegistry, controls: &CloudControl
 pub struct CloudFeature {
     controls: CloudControls,
     gpu: Option<Gpu>,
+    temporal: Option<Temporal>,
 }
 
 impl CloudFeature {
@@ -491,6 +321,14 @@ impl CloudFeature {
         Self {
             controls,
             gpu: None,
+            temporal: None,
+        }
+    }
+
+    /// Free the history of a view that does not use one now.
+    fn release(&mut self, view: ViewId) {
+        if let Some(temporal) = &mut self.temporal {
+            temporal.release(view);
         }
     }
 }
@@ -507,17 +345,30 @@ impl PipelineFeature for CloudFeature {
 
     fn prepare(&mut self, setup: &FeatureSetup<'_>) -> BoxResult<()> {
         self.gpu = Some(create_gpu(setup)?);
+        self.temporal = Some(Temporal::new(setup)?);
         Ok(())
+    }
+
+    fn reset_history(&mut self, view: ViewId) {
+        if let Some(temporal) = &mut self.temporal {
+            temporal.reset(view);
+        }
     }
 
     fn forget_view(&mut self, view: ViewId) {
         let _ = self.controls.set(view, None);
+        self.release(view);
     }
 
     fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let Some(mut frame) = self.controls.visible(ctx.view.id)? else {
+            self.release(ctx.view.id);
             return Ok(());
         };
+        let reduced = frame.settings.downscale > 1;
+        if !reduced {
+            self.release(ctx.view.id);
+        }
         let gpu = self.gpu.as_ref().context("clouds not prepared")?;
         let luts = self.controls.luts(ctx.gpu, ctx.view.id, &frame)?;
         if luts.is_none() {
@@ -533,40 +384,43 @@ impl PipelineFeature for CloudFeature {
             .map_or((&gpu.no_transmittance, &gpu.no_sampler), |(_, luts)| {
                 (&luts.transmittance, &luts.sampler)
             });
-        let uniform = uniform_buffer(ctx.gpu, CLOUDS_FEATURE, &CloudUniform::new(&frame));
-        let air = uniform_buffer(ctx.gpu, "engine.clouds atmosphere", &air);
+        let toward = ctx.shadows.and_then(|lighting| lighting.sun);
+        ctx.publish_clouds(CloudSurfaceUniform::new(&frame, toward));
         let depth = ctx.depth()?.view.clone();
-        let (source, destination) = ctx.opaque_effect_io()?;
+        let (scene, destination) = ctx.opaque_effect_io()?;
+        let inputs = PassInputs {
+            clouds: uniform_buffer(ctx.gpu, CLOUDS_FEATURE, &CloudUniform::new(&frame)),
+            scene,
+            depth,
+            air: uniform_buffer(ctx.gpu, "engine.clouds atmosphere", &air),
+            transmittance,
+            sampler,
+        };
+        if reduced {
+            let temporal = self.temporal.as_mut().context("clouds not prepared")?;
+            temporal.encode(
+                ctx.gpu,
+                ctx.encoder,
+                (ctx.view, ctx.view_bind_group),
+                &frame,
+                &inputs,
+                &destination,
+            );
+            return Ok(());
+        }
         let bind = create_bind_group(
             &ctx.gpu.device,
             CLOUDS_FEATURE,
             &gpu.layout,
-            &[
-                uniform.as_entire_binding(),
-                wgpu::BindingResource::TextureView(&source),
-                wgpu::BindingResource::TextureView(&depth),
-                air.as_entire_binding(),
-                wgpu::BindingResource::TextureView(transmittance),
-                wgpu::BindingResource::Sampler(sampler),
-            ],
+            &inputs.resources(),
         );
-        let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some(CLOUDS_FEATURE),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &destination,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            ..Default::default()
-        });
-        pass.set_pipeline(&gpu.pipeline);
-        pass.set_bind_group(0, ctx.view_bind_group, &[]);
-        pass.set_bind_group(1, &bind, &[]);
-        pass.draw(0..3, 0..1);
+        draw(
+            ctx.encoder,
+            CLOUDS_FEATURE,
+            &gpu.pipeline,
+            [ctx.view_bind_group, &bind],
+            &[&destination],
+        );
         Ok(())
     }
 }

@@ -260,7 +260,7 @@ mod tests {
         let entry = &module.entry_points[0];
         assert_eq!(entry.workgroup_size, [WORKGROUP_EDGE, WORKGROUP_EDGE, 1]);
         for (name, size) in [
-            ("Clouds", std::mem::size_of::<CloudUniform>()),
+            ("EngineClouds", std::mem::size_of::<CloudUniform>()),
             ("CloudShadow", std::mem::size_of::<ShadowUniform>()),
         ] {
             let span = module.types.iter().find_map(|(_, ty)| match ty.inner {

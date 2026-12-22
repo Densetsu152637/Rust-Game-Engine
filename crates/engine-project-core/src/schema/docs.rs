@@ -207,8 +207,25 @@ fn clouds_schema() -> Value {
         "light_distance":{"type":"number","minimum":1.0,"maximum":1.0e5,"default":800.0,"description":"Length in metres of the light march toward the sun."},
         "planet_radius":{"type":"number","minimum":0,"maximum":1.0e8,"default":0.0,"description":"Radius in metres of the planet the layer curves around, with its surface at world y = 0: zero for a flat layer, else at least 1000. A camera with an atmosphere uses that planet instead."},
         "shadow_strength":non_negative(1.0, 0.0, "Share of the direct light of the first directional light that an opaque cloud removes from surfaces and fog; zero turns the cloud shadows off."),
-        "shadow_distance":{"type":"number","minimum":100.0,"maximum":1.0e5,"default":10_000.0,"description":"Distance in metres around the camera that the cloud shadows cover; a smaller one is sharper."}
-    }), &[]), {"type":"null"}],"description":"Optional volumetric cloud layer (ray-marched, self-shadowed, wind-advected) over opaque geometry and sky; absent or null disables it. The sun is the first directional light. With an atmosphere the layer curves around its planet and its air reddens the sunlight on the clouds. Camera3D.render_features.engine.clouds=false takes precedence (docs/rendering-clouds.md)."})
+        "shadow_distance":{"type":"number","minimum":100.0,"maximum":1.0e5,"default":10_000.0,"description":"Distance in metres around the camera that the cloud shadows cover; a smaller one is sharper."},
+        "curl":non_negative(1.0, 0.0, "How far a swirl shifts the noise, up to about one noise cell; zero turns it off."),
+        "erosion":non_negative(1.0, 0.0, "How deep fine noise eats into the thin edges of the clouds; zero turns it off."),
+        "weather":cloud_weather_schema(),
+        "downscale":{"type":"integer","enum":[1, 2, 4],"default":1,"description":"Edge in pixels of the block that shares one marched ray per frame: 1 marches every pixel, 2 a quarter and 4 a sixteenth of them."},
+        "temporal":{"type":"boolean","default":true,"description":"With a downscale above 1, fills the pixels that are not marched from the frames before; false only interpolates."}
+    }), &[]), {"type":"null"}],"description":"Optional volumetric cloud layer (ray-marched, self-shadowed, wind-advected) over opaque geometry and sky and in front of blended meshes and water; absent or null disables it. The sun is the first directional light. With an atmosphere the layer curves around its planet and its air reddens the sunlight on the clouds. Camera3D.render_features.engine.clouds=false takes precedence (docs/rendering-clouds.md)."})
+}
+
+fn cloud_weather_schema() -> Value {
+    let share = |default: f64, description: &str| json!({"type":"number","minimum":0,"maximum":1,"default":default,"description":description});
+    json!({"oneOf":[closed(json!({
+        "cells":{"type":"integer","enum":[2, 4, 8, 16, 32, 64],"default":16,"description":"Size of a weather system in base noise cells: noise_scale * cells metres."},
+        "coverage_variation":share(0.6, "Share by which the coverage falls in fair and rises in overcast places."),
+        "density_variation":share(0.0, "Share by which the density falls in fair and rises in overcast places."),
+        "height_variation":share(0.4, "Share of the layer's thickness that the cloud tops lose in the fairest places."),
+        "seed":{"type":"integer","minimum":0,"maximum":4294967295u64,"default":0,"description":"Selects one of the weather patterns."},
+        "offset":{"type":"array","items":{"type":"number","minimum":-1.0e7,"maximum":1.0e7},"minItems":2,"maxItems":2,"default":[0.0, 0.0],"description":"Moves the pattern along world x and z in metres."}
+    }), &[]), {"type":"null"}],"default":null,"description":"Optional regions of fairer and more overcast sky, drifting with the wind; absent or null is the same weather everywhere."})
 }
 
 fn decals_schema() -> Value {

@@ -176,6 +176,12 @@ fn invalid_clouds_fail_before_the_gpu_and_unknown_fields_are_rejected() {
     assert!(bad(json!({"shadow_strength":1.5})));
     assert!(bad(json!({"shadow_distance":10.0})));
     assert!(bad(json!({"shadow_distance":2.0e5})));
+    assert!(bad(json!({"curl":-0.1})));
+    assert!(bad(json!({"curl":1.5})));
+    assert!(bad(json!({"erosion":1.5})));
+    for downscale in [0, 3, 8] {
+        assert!(bad(json!({ "downscale": downscale })));
+    }
     for nan in [
         Clouds3D {
             density: f32::NAN,
@@ -226,6 +232,66 @@ fn invalid_clouds_fail_before_the_gpu_and_unknown_fields_are_rejected() {
 }
 
 #[test]
+fn authored_weather_loads_round_trips_and_is_checked() {
+    let authored = json!({"clouds":{
+        "curl":0.3,"erosion":0.6,"downscale":4,"temporal":false,
+        "weather":{"cells":32,"coverage_variation":0.9,"density_variation":0.25,
+                   "height_variation":0.5,"seed":7,"offset":[12000.0,-3000.0]}
+    }});
+    let (_dir, project) = project_with_camera(authored);
+    let runtime = Runtime::new(project).unwrap();
+    let camera = runtime
+        .extract_scene_frame()
+        .unwrap()
+        .camera3d
+        .unwrap()
+        .camera;
+    let clouds = camera.clouds.unwrap();
+    assert_eq!((clouds.curl, clouds.erosion), (0.3, 0.6));
+    assert_eq!((clouds.downscale, clouds.temporal), (4, false));
+    let weather = clouds.weather.unwrap();
+    assert_eq!((weather.cells, weather.seed), (32, 7));
+    assert_eq!(weather.offset, [12000.0, -3000.0]);
+    let snapshot = runtime.try_snapshot().unwrap();
+    let saved = serde_json::to_value(&snapshot.scene.entities[0].components.camera3d).unwrap();
+    assert_eq!(
+        serde_json::from_value::<Camera3D>(saved).unwrap().clouds,
+        Some(clouds)
+    );
+    // `{}` is the default weather; no weather is not written.
+    let defaults: Clouds3D = serde_json::from_value(json!({"weather":{}})).unwrap();
+    assert_eq!(defaults.weather, Some(CloudWeather3D::default()));
+    let none = serde_json::to_value(Clouds3D::default()).unwrap();
+    assert!(none.get("weather").is_none());
+
+    for bad in [
+        json!({"cells":0}),
+        json!({"cells":12}),
+        json!({"cells":128}),
+        json!({"coverage_variation":1.5}),
+        json!({"density_variation":-0.1}),
+        json!({"height_variation":2.0}),
+        json!({"offset":[2.0e7,0.0]}),
+    ] {
+        let camera: Camera3D =
+            serde_json::from_value(json!({"clouds":{"weather":bad.clone()}})).unwrap();
+        let error = camera.validate().unwrap_err();
+        assert_eq!(error.diagnostics[0].code, "camera3d.clouds.weather.invalid", "{bad}");
+        let (_dir, project) = try_project_with_camera(json!({"clouds":{"weather":bad.clone()}}));
+        assert!(project.is_err(), "{bad} fails when the project loads");
+    }
+    for offset in [[f32::NAN, 0.0], [0.0, f32::INFINITY]] {
+        let weather = CloudWeather3D {
+            offset,
+            ..Default::default()
+        };
+        assert!(weather.validate().is_err(), "{offset:?}");
+    }
+    let unknown = json!({"clouds":{"weather":{"rain":1}}});
+    assert!(serde_json::from_value::<Camera3D>(unknown).is_err());
+}
+
+#[test]
 fn the_scene_clock_follows_the_runtime_ticks_for_the_wind() {
     let (_dir, project) = project_with_camera(json!({"clouds":{"wind":[1,0,0]}}));
     let mut runtime = Runtime::new(project).unwrap();
@@ -269,6 +335,10 @@ fn schema_documents_every_field_as_a_closed_object() {
         "planet_radius",
         "shadow_strength",
         "shadow_distance",
+        "curl",
+        "erosion",
+        "downscale",
+        "temporal",
     ];
     for field in fields {
         assert!(shape["properties"][field].is_object(), "{field} documented");
@@ -277,7 +347,33 @@ fn schema_documents_every_field_as_a_closed_object() {
             "{field} described"
         );
     }
-    assert_eq!(shape["properties"].as_object().unwrap().len(), fields.len());
+    // The weather is an object of its own, left out of saved files while it is absent.
+    assert_eq!(
+        shape["properties"].as_object().unwrap().len(),
+        fields.len() + 1
+    );
+    let weather = &shape["properties"]["weather"];
+    assert_eq!(weather["oneOf"][1]["type"], "null");
+    assert_eq!(weather["default"], json!(null));
+    let weather = &weather["oneOf"][0];
+    assert_eq!(weather["additionalProperties"], false);
+    let documented = weather["properties"].as_object().unwrap();
+    let defaults = serde_json::to_value(CloudWeather3D::default()).unwrap();
+    assert_eq!(documented.len(), defaults.as_object().unwrap().len());
+    let numbers = |value: &serde_json::Value| -> Vec<f64> {
+        match value.as_array() {
+            Some(values) => values.iter().map(|v| v.as_f64().unwrap()).collect(),
+            None => vec![value.as_f64().unwrap()],
+        }
+    };
+    for (field, actual) in defaults.as_object().unwrap() {
+        assert!(documented[field]["description"].is_string(), "{field}");
+        let (default, actual) = (numbers(&documented[field]["default"]), numbers(actual));
+        assert_eq!(default.len(), actual.len(), "{field}");
+        for (a, b) in default.iter().zip(&actual) {
+            assert!((a - b).abs() < 1e-6, "{field}: {a} vs {b}");
+        }
+    }
     // The documented fields are exactly the struct's serialized fields, and
     // each documented default is the struct's default.
     let serialized = serde_json::to_value(Clouds3D::default()).unwrap();

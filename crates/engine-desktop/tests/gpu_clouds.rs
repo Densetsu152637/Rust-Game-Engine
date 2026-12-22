@@ -9,7 +9,7 @@ use engine_project::rendering3d::{
     CLOUDS_FEATURE, Camera3D, Clouds3D, FOG_FEATURE, SceneRenderFrame,
 };
 use engine_project::{InputSnapshot, Project, Runtime};
-use engine_render_pipeline::clouds::{CloudFrame, CloudSettings, composite};
+use engine_render_pipeline::clouds::{CloudFrame, CloudSettings, CloudWeather, composite};
 use serde_json::{Value, json};
 use std::fs;
 
@@ -144,6 +144,18 @@ fn settings_of(c: &Clouds3D) -> CloudSettings {
         planet_radius: c.planet_radius,
         shadow_strength: c.shadow_strength,
         shadow_distance: c.shadow_distance,
+        curl: c.curl,
+        erosion: c.erosion,
+        weather: c.weather.map(|w| CloudWeather {
+            cells: w.cells,
+            coverage_variation: w.coverage_variation,
+            density_variation: w.density_variation,
+            height_variation: w.height_variation,
+            seed: w.seed,
+            offset: w.offset,
+        }),
+        downscale: c.downscale,
+        temporal: c.temporal,
     }
 }
 

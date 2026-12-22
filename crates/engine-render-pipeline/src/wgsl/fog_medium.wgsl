@@ -3,7 +3,7 @@
 //
 // Composed by fog::module_source after `#import engine::lighting` and
 // `#import engine::scatter`, with the constants ENGINE_FOG_NOISE_MASK and
-// ENGINE_FOG_MAX_VOLUMES.
+// ENGINE_FOG_MAX_VOLUMES and the clouds_*.wgsl files (clouds::surface_source).
 
 // A box or ellipsoid of extra fog; std140, 80 bytes.
 struct EngineFogVolume {
@@ -37,9 +37,11 @@ struct EngineFog {
     // camera is under water: the fog then exists only beyond the water surface.
     seed: vec4<u32>,
     volumes: array<EngineFogVolume, ENGINE_FOG_MAX_VOLUMES>,
+    // The clouds of engine.clouds, for blended surfaces (clouds_surface.wgsl).
+    clouds: EngineCloudSurface,
 }
 
-// All zero in a view without fog.
+// All zero in a view without fog and clouds.
 @group(0) @binding(16) var<uniform> engine_fog: EngineFog;
 // The froxel grid of fog_froxel.wgsl from the end of engine.fog on, else a
 // placeholder; only read when engine_fog.lighting.z > 0.

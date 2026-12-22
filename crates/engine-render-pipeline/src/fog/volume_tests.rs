@@ -210,7 +210,12 @@ fn controls_hold_volumes_count_them_and_tell_a_submerged_camera_apart() {
 #[test]
 fn the_view_uniform_carries_the_volumes_after_the_medium() {
     assert_eq!(std::mem::size_of::<FogVolumeUniform>(), 80);
-    assert_eq!(FOG_VIEW_UNIFORM_BYTES, 96 + 80 * MAX_FOG_VOLUMES as u64);
+    // The medium, the volumes and the clouds that blended surfaces see.
+    let clouds = std::mem::size_of::<crate::clouds::CloudSurfaceUniform>() as u64;
+    assert_eq!(
+        FOG_VIEW_UNIFORM_BYTES,
+        96 + 80 * MAX_FOG_VOLUMES as u64 + clouds
+    );
     let one = volume(FogVolumeShape::Ellipsoid, 0.25);
     let fog = ViewFog {
         frame: frame(0.02),
