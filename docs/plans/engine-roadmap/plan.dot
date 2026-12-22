@@ -37,7 +37,7 @@ digraph plan {
   "plan-node-per-pr" [label="plan-node-per-pr\ndone"];
   "plan-roadmap-sync-1" [label="plan-roadmap-sync-1\ndone"];
   "plan-roadmap-sync-2" [label="plan-roadmap-sync-2\ndone"];
-  "plan-roadmap-sync-3" [label="plan-roadmap-sync-3\npending"];
+  "plan-roadmap-sync-3" [label="plan-roadmap-sync-3\ndone"];
   "platform-closeout" [label="platform-closeout\ndone"];
   "platform-runtime" [label="platform-runtime\ndone"];
   "platform-services" [label="platform-services\ndone"];

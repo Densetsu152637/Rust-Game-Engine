@@ -9,11 +9,11 @@ Nodes: 155. Revision: 4.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 70 |
+| pending | 69 |
 | in progress | 0 |
 | in review | 0 |
 | blocked | 1 |
-| done | 82 |
+| done | 83 |
 | owner-deferred | 2 |
 
 Open gates: none.
@@ -212,7 +212,7 @@ Open gates: none.
 | plan-node-per-pr | roadmap as one node per PR (doctrine 0.12) | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#23 |
 | plan-roadmap-sync-1 | roadmap status sync and std-project-split refinement | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#34 |
 | plan-roadmap-sync-2 | roadmap bookkeeping sync (PR-to-node mapping) | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#53 |
-| plan-roadmap-sync-3 | roadmap statuses for the v0.2.0 train | pr | minor-set | pending | none |  |  |
+| plan-roadmap-sync-3 | roadmap statuses for the v0.2.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#81 |
 
 ## ci-hygiene
 
@@ -702,7 +702,7 @@ graph TD
   n92 --> n153
   n17 --> n154
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n16,n17,n29,n30,n31,n32,n33,n34,n35,n37,n38,n39,n42,n44,n45,n47,n48,n49,n50,n52,n53,n54,n60,n63,n64,n65,n66,n67,n69,n70,n71,n72,n74,n75,n82,n95,n96,n115,n116,n117,n118,n120,n121,n122,n123,n124,n125,n126,n127,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n154 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n16,n17,n29,n30,n31,n32,n33,n34,n35,n36,n37,n38,n39,n42,n44,n45,n47,n48,n49,n50,n52,n53,n54,n60,n63,n64,n65,n66,n67,n69,n70,n71,n72,n74,n75,n82,n95,n96,n115,n116,n117,n118,n120,n121,n122,n123,n124,n125,n126,n127,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n154 done
   classDef blocked fill:#f8d4d4
   class n10 blocked
 ```
@@ -1838,17 +1838,17 @@ Acceptance:
 - Group: plan-maintenance
 - Kind: pr
 - Size: minor-set
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: none
 - Aliases: none
 - Repos: none
 - Paths: `docs/plans/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#81`
 - Issues: none
 
 Acceptance:
-- [ ] plan.mjs check reports 0 errors and every PR on the train maps to one done node
+- [x] plan.mjs check reports 0 errors and every PR on the train maps to one done node
 
 ### platform-closeout: platform and Steam documentation close-out (P10)
 
