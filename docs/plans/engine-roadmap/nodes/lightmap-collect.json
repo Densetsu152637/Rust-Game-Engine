@@ -1,0 +1,60 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "lightmap-collect",
+      "text": "child transform; exposure applied once to each light kind and not to ambient, cube or unlit colour; both shadow flags"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-collect",
+      "text": "refusals with their codes: atmosphere on an **inactive** camera; `realtime` with a probe; two cameras with different assets; skinned, dynamic-body and missing-UV2 receivers. A custom-shader mesh becomes an occluder"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-collect",
+      "text": "a camera without an asset is listed in `cameras_to_set`; different exposure, lights without shadows and an environment mismatch warn"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-collect",
+      "text": "the hash changes for a texture byte, UV2, normal, parent transform, light, light shadow flag, `cast_shadows`, `side`, `denoise`, `seams`, exposure and environment; it does not for a dynamic entity, a name, or 0 against -0"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-collect",
+      "text": "a project whose baked payloads are missing, in this scene and in another, still collects, with the same hash as with them"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-collect",
+      "text": "primary camera without an asset, second camera naming one with an environment: the sky is that environment"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-collect",
+      "text": "the texel budget ignores the maps being replaced and keeps the LUT reserve; an input over each limit fails before the bake input is built"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "lightmap-authoring",
+    "lightmap-core"
+  ],
+  "group": "render-features",
+  "id": "lightmap-collect",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Objective: turn an authored scene into a bake input and its hash.\n- [ ] Hash manifest, scene and descriptor first; `load_for_graph_authoring`; headless `Runtime` as `acoustics/analysis.rs` does, on a copy without `indirect` assets, references to them and `MeshLightmap`\n- [ ] Read descriptors, mip 0 faces and map sizes directly, with the loader's limits; sky from the target as published\n- [ ] Every field of `BakeInput` with the units of the record; material texture before renderer texture\n- [ ] Target and camera rules, refusals and warnings of Decisions 4 and 5; limits of Decision 7\n- [ ] Input hash over authored values, with exhaustive destructuring of `BakeSettings`, `LightmapStatic`, `MeshMaterial` and the four light components\n\nPaths: `crates/engine-tooling/{src/lightmap/collect.rs,src/lightmap/collect/{material,light,camera,limits,digest}.rs,tests/lightmap_collect.rs}`\n**Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).\n**Aliases:** `render-lightmap-baker`",
+  "paths": [
+    "crates/engine-tooling/{src/lightmap/collect.rs,src/lightmap/collect/{material,light,camera,limits,digest}.rs,tests/lightmap_collect.rs}"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": true,
+  "securityReason": "reads untrusted project files and writes or deletes files at paths taken from them",
+  "size": "large",
+  "status": "in progress",
+  "title": "Project scene to bake input, input hash"
+}

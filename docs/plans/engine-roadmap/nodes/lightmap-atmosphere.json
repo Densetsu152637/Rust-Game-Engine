@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "lightmap-atmosphere",
+      "text": "`cargo test -p engine-tooling --test lightmap_atmosphere --locked` exits 0: an open-floor texel is within 3% of a hemisphere integral of the model; the hash changes with a setting and with altitude"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-atmosphere",
+      "text": "Local GPU: `cargo test -p engine-tooling --test gpu_lightmap_atmosphere -- --ignored --test-threads=1` exits 0: baked and unbaked open floor differ by at most 6%"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "lightmap-cli-mcp"
+  ],
+  "group": "render-features",
+  "id": "lightmap-atmosphere",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Objective: bake scenes with an atmosphere, directly after cli-mcp.\n- [ ] Cube sky without the sun disk from `SkyModel` and `sky_radiance` (`atmosphere.rs:55`); sun colour from `attenuate_sun`\n- [ ] Atmosphere settings and camera altitude in the hash; warn when two cameras differ in them\n- [ ] Remove the refusal; `AtmosphereUnsupported` stays only for a camera whose settings fail validation\n\nPaths: `crates/engine-tooling/{src/lightmap/{collect,atmosphere}.rs,src/lightmap/collect/{camera,light,digest}.rs,src/lightmap.rs,tests/{lightmap_atmosphere,gpu_lightmap_atmosphere,lightmap_collect,lightmap_cli}.rs}`\n**Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).\n**Aliases:** `render-lightmap-baker`",
+  "paths": [
+    "crates/engine-tooling/{src/lightmap/{collect,atmosphere}.rs,src/lightmap/collect/{camera,light,digest}.rs,src/lightmap.rs,tests/{lightmap_atmosphere,gpu_lightmap_atmosphere,lightmap_collect,lightmap_cli}.rs}"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "Atmosphere sky and attenuated sun"
+}

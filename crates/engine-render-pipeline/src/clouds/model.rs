@@ -442,8 +442,11 @@ fn shell_source(
             scale *= MS_FACTOR;
         }
         let k = sun_term * f64::from(settings.sun_intensity);
-        for i in 0..3 {
-            radiance[i] += sun.irradiance[i] * sun.share[i] * k;
+        for (sum, (irradiance, share)) in radiance
+            .iter_mut()
+            .zip(sun.irradiance.iter().zip(&sun.share))
+        {
+            *sum += irradiance * share * k;
         }
     }
     std::array::from_fn(|k| (f64::from(settings.albedo[k]) * radiance[k]).min(MAX_RADIANCE))

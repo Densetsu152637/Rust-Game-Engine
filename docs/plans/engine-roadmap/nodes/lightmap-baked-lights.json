@@ -1,0 +1,33 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "lightmap-baked-lights",
+      "text": "`cargo test -p engine-project -p engine-lightmap -p engine-tooling --locked` exits 0: light absent from the frame only when baked, back after `--clear`. Local GPU: baked and real-time direct light on a rough floor differ by <= 5%"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "lightmap-cli-mcp"
+  ],
+  "group": "render-features",
+  "id": "lightmap-baked-lights",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** Light setting `bake: indirect` (default) or `all`; `all` adds direct light to the map, and the runtime leaves the light out only while a scene-level \"baked\" flag written by publish is set; guide says dynamic objects do not receive it\n**Paths:** `crates/engine-project-core/src/{rendering3d/lightmap_static.rs,schema/docs.rs}`, `crates/engine-project/src/runtime/render3d.rs`, `crates/engine-lightmap/src/{types.rs,bake/path.rs}`, `crates/engine-tooling/src/lightmap/{types,publish,clear}.rs`, `crates/engine-tooling/src/lightmap/collect/{light,digest}.rs`, tests\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.",
+  "paths": [
+    "crates/engine-lightmap/src/{types.rs,bake/path.rs}",
+    "crates/engine-project-core/src/{rendering3d/lightmap_static.rs,schema/docs.rs}",
+    "crates/engine-project/src/runtime/render3d.rs",
+    "crates/engine-tooling/src/lightmap/collect/{light,digest}.rs",
+    "crates/engine-tooling/src/lightmap/{types,publish,clear}.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "Fully baked static lights"
+}
