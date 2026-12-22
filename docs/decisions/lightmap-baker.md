@@ -144,7 +144,7 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
 | --- | --- | --- |
 | Static light, direct | no | yes, with shadows and specular |
 | Static light, after 1..n diffuse bounces | yes | no |
-| Sky: the asset's global environment, else the camera's constant ambient | yes, with occlusion, direct and bounced | specular only |
+| Sky: the asset's global environment, else the camera's constant ambient plus the sky of its atmosphere | yes, with occlusion, direct and bounced | specular only |
 | Unlit static meshes | yes, direct and bounced | they show their own colour |
 | Lights without the component | no | direct only |
 | Local probes | no | specular on lightmapped meshes, both terms elsewhere |
@@ -197,9 +197,40 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
   without an asset gets the target, and with it the target's global environment instead of its ambient. Without a global environment
   the sky is the primary camera's ambient. The input hash uses the same choice, so a bake is `fresh` right after its publish. The cube is read at mip 0. The runtime's own diffuse uses separately supplied coefficients
   (`indirect.rs:53-58`). If the two differ by more than 5% on any of the six axes, the bake warns.
-- **Atmosphere.** The runtime attenuates the sun and supplies the sky
-  (`docs/rendering-atmosphere.md:55-93`). Until `lightmap-atmosphere`, a scene in which any camera has an
-  atmosphere is refused with `lightmap.atmosphere.unsupported`, naming the cameras.
+- **Atmosphere.** The primary camera's atmosphere supplies the sky and takes light from the suns, as at run time
+  (`docs/rendering-atmosphere.md`, "Sunlight on surfaces" and "Sky light on surfaces"). It counts under the conditions of the
+  desktop host (`engine-desktop/src/renderer/atmosphere.rs:56-59`): settings, the sky or the aerial pass on, `intensity` above zero.
+  - **Suns:** the first four enabled directional lights by entity ID, static or not. A static one among them enters the bake with
+    `colour * lux * exposure` times what `AtmosphereFrame::attenuate_sun` leaves of it, a fifth one unattenuated. `intensity` does not
+    change this light.
+  - **Sky:** a cube of 64 x 64 texels per face from `SkyModel` and `sky_radiance`, summed over the suns with `irradiance * intensity`,
+    without the disks, plus the ambient. It holds the planet below the horizon. This is the integral of
+    `atmosphere_environment.wgsl`, which lights unmapped surfaces. A separate model gives an error of the cube below 1%
+    for the diffuse light, also at an anisotropy of 0.98.
+  - **No sky** is baked when the target has a global environment, which replaces the sky at run time too
+    (`indirect/material.wgsl:26-29`), when `engine.atmosphere.lighting` is off in the camera, without a sun, or with `sky: realtime`.
+    The suns are attenuated all the same.
+  - **Altitude:** the world height of the primary camera as authored, at least 0, in steps of 1 mm. There is one per bake, as there
+    is one per view. A camera that moves far up or down at run time sees a live sky and sun that the maps do not follow.
+  - **Other cameras** that would give other values get a warning.
+  - `lightmap.atmosphere.unsupported` is left for settings out of range. The project loader refuses those first.
+- **Each source of light under an atmosphere, once.** For a mesh with a `Replace` binding:
+
+| Source | Map | Live | Why it counts once |
+| --- | --- | --- | --- |
+| Constant ambient | in the sky cube | no | `Replace` drops `probe_diffuse`, which holds it (`indirect/material.wgsl:59-71`) |
+| Atmosphere sky, diffuse | in the sky cube, with occlusion and bounces | no | added to the same `probe_diffuse` (`:62-66`) and dropped with it |
+| Atmosphere sky, highlights | no | yes | the specular term does not depend on the binding (`:73-80`), and bounces have none |
+| Global environment | instead of the sky | highlights only | the shader uses one or the other (`:28`), and so does the bake |
+| Direct sun | no | attenuated, with shadows | lights enter a path only after a reflection |
+| Bounced sun | static suns, attenuated once | no | the live light list is attenuated once per frame, the bake once by itself |
+| Sun disk | no | in the picture of the sky only | the sun is a light; a disk in the cube would be a second one |
+| Light from the planet | in the lower half of the cube | highlights only | as the sky |
+| Aerial perspective, fog | no | yes | full-screen passes after the surfaces are shaded; the bake lets light through between surfaces |
+| Clouds and their shadows | no | yes | the live sky light has no clouds either. A cloud shadow dims the direct sun, and the bounced sun in the map stays |
+
+  With an `Add` binding (`sky: realtime`) the map holds only bounced lights, and ambient and sky stay live. Meshes without a map keep all
+  live terms. The one gap is that of every light: a sun that is not static lights the baked sky but has no baked bounce.
 - Skinned, morphing, dynamic-body, stream-textured and runtime-generated meshes are refused as static.
   So are meshes and lights that an animation or animation graph player, a sequence timeline, a ragdoll (its bones), a
   vehicle (its wheel visuals) or a remote network replica moves, directly or through an ancestor. Motion by scripts or
@@ -226,10 +257,16 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
 - **Input hash.** BLAKE3 over **authored** values, not resolved matrices, so it does not depend on the platform's
   arithmetic. Floats enter as `to_bits` with -0 made 0. In entity ID order: baker version; all of `BakeSettings`, by exhaustive
   destructuring so a new field cannot be forgotten; exposure and ambient; environment, rotation and
-  intensity; the `Transform` of each static entity and its ancestors, with an `engine.AbsolutePosition` in place of its position; mesh positions, normals, UV, UV2,
+  intensity; the atmosphere as below; the `Transform` of each static entity and its ancestors, with an `engine.AbsolutePosition` in place of its position; mesh positions, normals, UV, UV2,
   colours and indices; `LightmapStatic`; material fields including `cast_shadows`; texture contents; light fields and shadow flag.
   Entity IDs enter because they seed the noise. Names and dynamic entities do not. The whole scene is
   rebaked: a per-receiver cache would be wrong, because any static object can light any other.
+- **Atmosphere in the hash.** The settings, not the sky that comes from them, and only those that the bake reads. With a static sun:
+  the altitude, the radii, the scattering, absorption and ozone values and the sun's diameter, which decides how it fades at the
+  horizon. With a baked atmosphere sky: the same without the diameter, plus anisotropy, ground albedo and `intensity`, and colour, lux and
+  rotation of each sun, static or not. Also which static lights are among the four suns. `aerial_perspective_scale` never enters.
+  The altitude is the only derived number in the hash; its rounding to 1 mm keeps it equal on all platforms. A
+  scene whose atmosphere changes nothing has the hash it has without one, so the version of the hash did not change with this.
 - **States.** `fresh` needs all of: equal input hash; payload files with the recorded hashes; and the descriptor's `lightmaps`, all
   bindings and all camera references equal to the record.
 
@@ -693,7 +730,7 @@ On an entity with a light and no mesh, the last three fields must keep their def
 pub enum LightmapToolError {
     #[error(transparent)] Bake(#[from] engine_lightmap::LightmapError),
     #[error(transparent)] Project(#[from] engine_project::Error),
-    #[error("cameras with an atmosphere cannot be baked yet: {}", .cameras.join(", "))]
+    #[error("cameras whose atmosphere is out of range: {}", .cameras.join(", "))]
     AtmosphereUnsupported { cameras: Vec<String> },
     #[error("sky realtime cannot be combined with the local probes of {asset}")]
     SkyRealtimeWithProbes { asset: String },
@@ -762,6 +799,7 @@ pub enum ToolWarning {
     LightsWithoutShadows { lights: Vec<String> },
     FarFromOrigin { entities: Vec<String> },
     CameraExposureDiffers { camera: String, exposure: f32 },
+    CameraAtmosphereDiffers { camera: String },
     EnvironmentMismatch { asset: String, relative: f32 },
     LodMismatch { entity: String, level: usize },
     ScreenGiReplacesLightmap { camera: String },

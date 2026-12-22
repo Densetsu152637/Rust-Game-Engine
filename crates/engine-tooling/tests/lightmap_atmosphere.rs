@@ -201,7 +201,7 @@ fn every_texel_of_an_open_floor_holds_the_integral_of_the_sky() {
         bounces: 1,
         ..BakeSettings::default()
     };
-    // Not 1.5 times brighter above the air: the setting only scales what the air scatters.
+    // `intensity` scales what the air scatters, `ambient` is added as it is.
     let irradiance = 8.0 * 0.25 * 1.5;
     let collected = fixture.collect();
     let plan = plan(

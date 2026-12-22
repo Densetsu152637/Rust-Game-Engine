@@ -94,7 +94,8 @@ environment:
   global environment is used instead of the sky, never together with it.
 
 Ambient occlusion darkens the diffuse part. Nothing else shadows the sky: it also
-lights closed rooms, unless a local probe covers them or `render_features`
+lights closed rooms, unless a local probe covers them, a [baked lightmap](rendering-lightmaps.md#scenes-with-an-atmosphere)
+holds the shaded sky light of the mesh, or `render_features`
 `"engine.atmosphere.lighting": false` turns it off. Screen-space or ray-traced global
 illumination and reflections replace it where they provide a value.
 
