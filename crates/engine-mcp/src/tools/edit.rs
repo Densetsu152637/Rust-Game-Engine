@@ -19,6 +19,10 @@ use crate::{
 use engine_project::{EditOperation, Scene, SceneDocument, SceneEntity};
 use serde_json::{Map, Value, json};
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "data table: one literal registry entry per tool"
+)]
 pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     let common = |extra: Vec<(&'static str, Value)>, required: &[&str]| {
         let mut properties = vec![
