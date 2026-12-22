@@ -235,8 +235,9 @@ struct FrameSample {
     present_cpu_ns: u64,
     /// Time `present_scene` blocked acquiring the swapchain image.
     acquire_wait_ns: u64,
-    /// GPU time of the frame's drawing; `None` when it was not measured.
-    gpu_ns: Option<u64>,
+    /// GPU time from the frame's start to the end of its drawing, with any idle time
+    /// in between: an upper bound of the GPU work. `None` when it was not measured.
+    gpu_span_ns: Option<u64>,
     /// Time since the previous frame's present returned; `None` after a gap.
     frame_ns: Option<u64>,
     /// Time from the first press this frame is the first to show until its present
@@ -328,7 +329,7 @@ impl Recorder {
             .and_then(|oldest| frame.checked_sub(oldest.frame))
             .and_then(|index| usize::try_from(index).ok());
         if let Some(sample) = index.and_then(|index| self.samples.get_mut(index)) {
-            sample.gpu_ns = Some(elapsed_ns);
+            sample.gpu_span_ns = Some(elapsed_ns);
         }
     }
 

@@ -1,0 +1,412 @@
+# Render pipelining decision
+
+Design record of roadmap node `render-pipelining-baseline`. It settles how the desktop
+runner overlaps the presentation of redraw K with the fixed ticks of redraw K+1, and it
+holds the "before" numbers. Nothing here is built yet except the engine-core half
+(`EngineApp::tick_update`, `tick_extract`, `RenderJob`, `finish_render`, PR #33) and the
+frame timing in [CPU profiling](../profiling.md#frame-timing-of-a-windowed-run). The desktop
+half is node `render-pipelining-thread`.
+
+File and line references are to the commit that added this record. Performance statements
+are expectations until the [baseline](#baseline) and its rerun are filled in.
+
+## Decision in short
+
+1. One render thread, `engine render`, owns the renderer and the surface. The main thread
+   keeps winit, input, the `Runtime` and the `Arc<Window>`.
+2. One packet is in flight. The main thread waits for the previous presentation at the
+   **sync point**, which sits between the update half and the extract half of the first tick
+   of a redraw.
+3. The whole `SceneRenderFrame` and the tick's `RenderJob` cross to the render thread. The
+   retained-record delta does not, until measured extraction time justifies it.
+4. A press reaches the screen at most one presented frame later than today, and only when
+   presentation is the bottleneck.
+5. `RunOptions::pipelined` selects it. `false` runs today's code path. Headless runs, tools
+   and editor play use `false`; macOS defaults to `false` until a hardware check passes.
+6. The render thread takes one CPU of the `auto` compute set, so the compute worker count of
+   the confined plans drops by one.
+
+## Today
+
+Everything runs on the winit main thread, in `DesktopRunner::redraw`
+(`crates/engine-desktop/src/runner/desktop.rs:176`):
+
+| Step | Where | Touches |
+| --- | --- | --- |
+| Bank real time, buy 0..n ticks | `runner/desktop.rs:190-198` | `FramePacer` |
+| Per tick: sample input, services, `Runtime::tick` | `runner/desktop.rs:285-345` | simulation world, render world (Extract, Render) |
+| Per tick: simulate GPU particles | `runner/desktop.rs:330-333` | **renderer** |
+| Last two ticks: extract sprites | `runner/desktop.rs:207-213`, `:276` | simulation world, UI GPU queue |
+| Interpolate, extract the scene | `runner/desktop.rs:226-243` | simulation world, UI GPU queue |
+| Acquire, encode, submit, present | `window.rs:403-496` | renderer, surface, **render world** |
+| Publish renderer status | `runner/desktop.rs:261`, `:113-135` | renderer, simulation world |
+
+`Runtime::tick` calls `EngineApp::tick_with_post_update` in the middle of its own work
+(`crates/engine-project/src/runtime/mod.rs:400`): scripts and UI run before it, collision,
+audio, triggers and scene transitions after it (`:413-450`). Extract and Render therefore run
+inside the tick, not at its end.
+
+Three facts in this table shape the design, because each one is a hidden use of render state
+by the simulation side:
+
+- `advance_particles` mutates the renderer once per **tick**, not per frame.
+- Every scene or sprite extraction replaces the frame in the shared `UiGpuQueue`
+  (`crates/engine-project/src/runtime/render.rs:347`), and the UI render features read that
+  queue while they encode (`crates/engine-ui-render/src/filter.rs:105`,
+  `src/sdf_text.rs:253`, `:268`, `:310`). An extraction during a presentation would give that
+  presentation the next frame's UI.
+- `engine_cpu::frame_tick` runs at the start of `Runtime::tick`
+  (`crates/engine-project/src/runtime/mod.rs:340`) and parks compute workers in a window in
+  which "no system runs" ([Threading](../threading.md#parking-and-hints)). With a render
+  thread, Render systems may be running then.
+
+## Where is the sync point?
+
+**Chosen:** on the main thread, after `tick_update` of the first tick of a redraw and before
+its `tick_extract`; in a redraw without a tick, before `extract_scene_frame`.
+
+Only extraction conflicts with a presentation in flight: `tick_update` never touches the
+render world (`crates/engine-core/src/app.rs:442`), while `tick_extract` refuses to run until
+the previous `RenderJob` is back (`app.rs:496-502`), and `extract_scene_sprites` and
+`extract_scene_frame` publish to the UI queue. So the order of a redraw with `n` ticks is:
+
+```text
+main    | input, tick 1 update | WAIT | extract 1 | tick 1 rest | ticks 2..n | scene | send |
+render  | present K ................. | idle                                         | present K+1
+```
+
+1. Tick 1: the part of `Runtime::tick` before the core tick, then `tick_update`. This
+   overlaps presentation K.
+2. **Wait** for the render thread to return its packet: the `RenderJob`, the outcome and the
+   status snapshots. Then `engine_cpu::frame_tick` (no system runs on either thread now),
+   `finish_render` for K, and the status publication.
+3. `tick_extract` of tick 1, the rest of tick 1, and the ticks after it. The `RenderJob` of
+   every tick but the last runs in place with `RenderJob::run` and `finish_render`, so each
+   tick still runs its Render stage once, in order.
+4. `extract_scene_sprites` and `extract_scene_frame`, as today, then send the packet.
+
+Details that follow from this order:
+
+- **More than one tick in a redraw:** only the first tick's update overlaps. The render world
+  is a change-driven snapshot, so each extraction needs the previous one's trackers cleared
+  (`app.rs:529`, `:597`) and cannot be skipped. Several ticks per redraw happen when frames
+  are slower than 1/60 s; if the measurements show that case to matter, a second render world
+  is the next step, not a later sync point.
+- **No tick in a redraw** (a display faster than 60 Hz): there is no work to overlap except
+  extraction, so the main thread waits first and extracts second. The blend factor `alpha` is
+  read from the clock after the wait; `step.alpha` from before it would be stale by the wait.
+- **The wait is bounded.** The main thread owns the message pump, and on Windows DXGI can
+  send messages to the window's thread from `Present` or `ResizeBuffers` (for full-screen swap
+  chains Microsoft's DXGI documentation warns against a message thread that waits for the render
+  thread; not reproduced here). A wait that
+  exceeds 30 s, the existing GPU wait limit (`crates/engine-render-wgpu/src/context.rs:368`),
+  ends the run with an error instead of hanging. The thread node must test resize and
+  minimise during load on DX12.
+
+Alternatives:
+
+| Alternative | Why not |
+| --- | --- |
+| Sync at the start of the redraw | Simplest, but nothing overlaps except event handling |
+| Sync after all ticks | Every tick but the last would extract while K renders; needs a second render world and render schedule |
+| No sync, triple-buffered snapshots | Most overlap, but two more render-world copies, dropped or repeated frames, and more latency |
+
+## What moves to the render thread?
+
+**Chosen:** the `GpuRenderer` and the `wgpu::Surface` live there. Each packet carries owned
+data only:
+
+| In the packet | Why |
+| --- | --- |
+| `SceneRenderFrame` | Already owned and `Arc`-based for meshes, textures and shaders (`crates/engine-project/src/rendering3d.rs:1565`) |
+| `RenderJob` | The render world and the Render stage; render features read the world (`window.rs:403`) |
+| `Vec<ParticleFrame>`, one per tick since the last packet | `advance_particles` must run once per tick, in order, before the draw |
+| History reset flag | Replaces the direct `reset_temporal_history` call (`runner/desktop.rs:251`) |
+| Resize or suspend, new surface | Replaces `host.resize` in the window events (`runner/desktop/events.rs:137`, `:194`, `:201`) |
+
+The render thread applies resizes, simulates the particle ticks, runs `RenderJob::run`, then
+`present_scene`, and returns the job with the result and clones of the statuses
+`publish_upscaler_status` copies today. Statuses therefore reach the simulation one presented
+frame later; they are diagnostics and never drive the engine's own simulation.
+
+A redraw that presents nothing (occluded, suspended) sends no draw: the main thread runs the
+job in place, and the particle ticks go in a packet without a scene, so they do not pile up.
+
+**The job over redraws without a tick.** `finish_render` puts the render world back into the
+app and only `tick_extract` can lend it again (`app.rs:695`), so the runner keeps the returned
+job and sends the same one with the next packet; `RenderJob::run` runs once
+(`app.rs:1014-1017`), so the Render stage does not repeat. The runner still has to notice a
+failure or stop at once, so it calls `finish_render` immediately when `job.run()` reports a
+failure or the job's `RuntimeControl` has a stop request, and otherwise just before the next
+`tick_extract`. No engine-core change is needed.
+
+**Scene or delta.** The roadmap names the retained records and `ExtractionDelta`
+(`crates/engine-project/src/runtime/retained.rs:114`) as the unit a render thread could
+receive. Sending the whole frame is chosen first:
+
+- The delta names entities; it does not carry their records. A consumer needs a second copy of
+  all records, the mesh bounds and the culler on the render thread, which is a second owner of
+  the culling rules.
+- It covers 3D meshes only. Sprites, UI, world text and lights are rebuilt each frame.
+- What it saves on the main thread is the clone of the drawn records and the culling, which
+  `extraction_ms` now measures.
+
+**Revisit** when `extraction_ms` p50 exceeds 10 % of `frame_ms` p50 in a scene that matters.
+This changes the thread node's checklist item "`ExtractionDelta` consumer"; see
+[Consequences](#consequences-for-render-pipelining-thread).
+
+**DLSS.** `GpuRenderer` is not `Send` with the `dlss` feature: `engine_dlss::Context` holds an
+`Rc` (`crates/engine-dlss/src/native/context.rs:47`) because NGX is not thread-safe
+([DLSS](../dlss.md)). The render thread therefore **builds** the `GpuRenderer` itself from the
+`Send` parts (`GpuContext`, `UpscalerDevice`, limits, features), uses it and drops it. The NGX
+context is created on first use (`crates/engine-desktop/src/renderer/super_resolution.rs:167`),
+so its whole life stays on that thread. Keeping the renderer on the main thread and moving only
+command encoding was rejected: `present_scene` interleaves uploads, submissions and presents.
+
+**Frame generation and pacing.** `present_scene` sleeps between generated frames
+(`window.rs:417`, `:422`). On the render thread those sleeps stop blocking the simulation. The
+`PresentPacer` moves with the surface and keeps measuring the interval between real presents.
+`FramePacer` and `FrameHistory` stay on the main thread.
+
+## Errors, stops and shutdown
+
+- **Render error:** the presentation's `Result` returns with the packet; the main thread ends
+  the run with it at the sync point, which is within one presented frame. The Render stage's
+  error comes from `finish_render`.
+- **Stop request in the Render stage:** taken at the same point, as above.
+- **Panic on the render thread:** the return channel disconnects. The main thread joins the
+  thread and reports the panic as an error. The lent job is lost, so the app can only shut
+  down, which `Runtime::stop` still does (`app.rs:909-914`).
+- **Shutdown order:** wait for the packet, `finish_render`, `Runtime::stop`, then tell the
+  render thread to wait for the GPU, drop the renderer and surface, and exit; join it; then
+  `after_gpu_idle` of the services. This keeps today's order (`runner/desktop.rs:78-92`).
+
+## What does it cost in latency?
+
+One presented frame at most. Today a press is read, simulated, extracted and presented in one
+redraw. Pipelined, the press is read while presentation K may still be running, and its frame
+cannot start before K ends. The added delay is `max(0, presentation K - tick 1 update)`:
+
+- **Simulation-bound:** the render thread is idle when the packet arrives. Nothing is added.
+- **Presentation-bound, vsync included:** up to one presented frame.
+
+One packet in flight, and no queue of frames, keeps it at that bound. The surface's
+`desired_maximum_frame_latency` (`window.rs:236`) stays unchanged, so the GPU queue does not
+grow. The comparison number is `input_to_present_ms` below, plus an external input-to-photon
+measurement.
+
+## The `pipelined` flag
+
+`RunOptions` (`crates/engine-desktop/src/runner.rs:35`) gains `pipelined: bool`. Its default is
+`true`, except on macOS. `ENGINE_PIPELINED=0` or `1` overrides it, so one binary can be measured
+both ways.
+
+`false` is not a render thread that the main thread waits for: it is today's code path, with
+`Runtime::tick` and `EngineApp::tick_with_post_update` unchanged. Who uses it:
+
+| Host | Why `false` |
+| --- | --- |
+| Headless runs | `run_headless` has no renderer (`runner/headless.rs:12`); the flag is ignored |
+| Screenshots | Drive `Runtime::tick` and `extract_scene_frame` directly (`crates/engine-tooling/src/runtime_entry/screenshot.rs:112-145`) |
+| Tests | Deterministic order; the thread node adds tests that turn it on |
+| Editor play | Its launcher must pass `false`, so that a crash or a reload has one thread to unwind |
+
+Both settings give the same simulation: ticks run in the same order with the same inputs, and
+only statuses and stop requests flow back. The thread node proves it with a state hash.
+
+## How is the separation enforced?
+
+By types, not by convention:
+
+- The packet is `'static` and owned. `RenderJob` borrows nothing from the app, and render
+  systems cannot capture a borrow of the simulation world; the compile-fail doctest and its
+  control are in `crates/engine-core/src/app.rs:877-903`.
+- `Runtime` holds `RefCell` and `Cell` caches (`runtime/mod.rs:67-82`), so it is not `Sync` and
+  no `&Runtime` can reach another thread.
+- The main thread has no `GpuRenderer` in pipelined mode. The runner's surface becomes an enum
+  of "in place" (a `WindowSurface`) and "pipelined" (the window, a sender and a receiver), so
+  code that needs the renderer does not compile against the second.
+- The render thread has no winit `Window` methods. See macOS.
+- The thread node adds a compile-time `Send` assertion for the packet type.
+
+What types cannot catch is state shared through `Arc<Mutex<..>>`. The one the simulation side
+writes during a frame is `UiGpuQueue`, and the sync rule covers it. A new one must be written
+only between the sync point and the send.
+
+## macOS
+
+`wgpu::Surface` and `SurfaceTexture` are `Send` (asserted in wgpu 30.0.1,
+`src/api/surface.rs:268`, `src/api/surface_texture.rs:17`), so the program compiles. Two
+runtime rules differ off the main thread:
+
+- winit 0.30.13 returns `HandleError::Unavailable` for the raw window handle
+  (`src/platform_impl/macos/window.rs:54-62`), so `create_surface` for a lost surface
+  (`window.rs:475`) fails there.
+- winit window methods such as `inner_size` run on the main thread and block the caller
+  (`maybe_wait_on_main`, same file `:45`). Called by a render thread the main thread is waiting
+  for, they deadlock.
+
+So on every platform the render thread reports a lost surface and the **main thread**
+recreates it and sends it over, sizes travel in the packet, and `pre_present_notify`
+(`window.rs:495`, which winit queues without waiting) is the only window call left on the
+render thread.
+
+macOS stays `pipelined: false` until this check passes on real hardware: a windowed release run
+with `ENGINE_PIPELINED=1` for 10 minutes, with live resize, full screen, minimise and moving
+between displays, and no error, hang or frozen image. If it fails, the default stays `false`
+and the thread node records the result. CI has no macOS display to run it on.
+
+## Thread placement
+
+The render thread is a frame thread like the main thread, so it belongs on the same cores as the
+compute pool and must not compete with a worker for its CPU.
+
+| Plan | Compute workers today | With a render thread |
+| --- | --- | --- |
+| `auto`, split or unequal L3 | set size - 1 (`crates/engine-cpu/src/auto.rs:182`) | set size - 2 |
+| `auto`, hybrid, paced | P logical - 1 (`auto.rs:124`) | P logical - 2 |
+| `auto`, hybrid, paced-deep | P physical - 1 (`auto.rs:125-128`) | P physical - 2 |
+| `auto`, hybrid throughput and uniform; `all` | bevy default, unpinned | unchanged |
+| `performance`, `efficiency`, `physical`, `count(n)` | as chosen | unchanged; an explicit choice wins |
+
+Every count stays at least 1. The controller gets a `Render` thread kind that follows the main
+thread's rule (`crates/engine-cpu/src/adaptive/controller.rs:155-165`): restricted to the
+compute set on Windows, unrestricted on Linux, where the GPU driver's threads would inherit the
+mask.
+
+The pools are built in `Runtime::start`, before the window exists
+([Threading](../threading.md#the-restart-rule)), so the runner has to say before it starts the
+runtime that a render thread will run. Both threads run schedules on the one compute pool, so
+one side's `scope` can execute the other's tasks; the timings will show whether that matters.
+
+## Consequences for `render-pipelining-thread`
+
+For root to put into the plan:
+
+- **More owned paths.** `crates/engine-project/src/runtime/mod.rs` (split `Runtime::tick` into
+  an update half and an extract half around `mod.rs:400`), `crates/engine-project/src/threading.rs`
+  (the render-thread request and the moved `frame_tick`) and
+  `crates/engine-desktop/src/window.rs` (surface ownership and recreation) are needed.
+- **`ExtractionDelta`:** replace the checklist item by the revisit rule above, or keep it as its
+  own node after the numbers exist.
+- **Two pull requests.** (1) `Runtime` split, `engine-cpu` placement and moved `frame_tick`, with
+  behaviour unchanged at `pipelined: false`. (2) The render thread, the flag, errors, DLSS and
+  the measurements. Together they would likely pass the 1,500 lines at which the node's own
+  notes ask for a split.
+- **Tests:** the state hash with the flag on and off; a stop, an error and a panic from the
+  render side, each ending the run within one presented frame; one Render stage and one particle
+  step per tick for 0, 1 and 3 ticks per redraw; the UI frame belonging to its scene frame.
+
+Rollback is the flag: `false` is the old path until a later release removes it.
+
+## Risks
+
+| Risk | Handling |
+| --- | --- |
+| Message-pump deadlock on Windows | Bounded wait; resize tests on DX12 and Vulkan |
+| Compute workers parked while Render systems run | `frame_tick` moves to the sync point |
+| No gain in small scenes: the hand-off costs more than it saves | Measured below; the flag stays |
+| Latency felt in vsync play | One packet in flight; before and after numbers |
+
+## Baseline
+
+**Status: to be measured by root.** No number below has been measured. The implementing agent
+could not run the engine.
+
+### Setup
+
+- Commit: the merge of this record. Machine: RTX 5080 desktop, driver recorded by the run.
+- Scene: `examples/programmable-world`, unmodified: one directional light, four lit cubes,
+  physics, animation, navigation and the HUD.
+- Window: 1280 x 720 **physical** pixels. The runner opens twice the scene's 640 x 360 logical
+  size, scaled by the display, so set Windows display scaling to 100 % and do not resize. Check
+  `context.window` in the file.
+- Release build (`debug_assertions` must be `false` in the file), default backend, no
+  `ENGINE_HDR*` variable, HDR off, exclusive GPU and CPU lease, other GPU programs closed.
+- Three runs per present mode. Report the median run by `frame_ms.p50`.
+
+### Commands
+
+From the repository root in Git Bash:
+
+```bash
+export CARGO_TARGET_DIR=F:/Build-Targets/render-pipelining-baseline
+OUT=F:/Build-Targets/render-pipelining-baseline/timing
+mkdir -p "$OUT"
+cargo build --release --manifest-path examples/programmable-world/Cargo.toml --features desktop
+EXE="$CARGO_TARGET_DIR/release/programmable-world.exe"
+
+# Throughput: no vsync. Let each run go for 30 s, hands off, then close the window.
+for run in 1 2 3; do
+  ENGINE_PRESENT_MODE=immediate ENGINE_FRAME_TIMING="$OUT/immediate-$run.json" "$EXE" --window
+done
+
+# Latency: vsync, as players run it. For 60 s press Tab about twice a second at an uneven
+# rhythm (at least 100 presses), then close the window.
+for run in 1 2 3; do
+  ENGINE_PRESENT_MODE=fifo ENGINE_FRAME_TIMING="$OUT/fifo-$run.json" "$EXE" --window
+done
+```
+
+Close the window with its close button: the file is written on a clean exit, and Ctrl+C leaves
+it empty.
+
+Print the table cells (mean / p50 / p99 in ms):
+
+```bash
+python - "$OUT"/*.json <<'PY'
+import json, sys
+KEYS = ["simulation_ms", "extraction_ms", "present_cpu_ms", "acquire_wait_ms",
+        "gpu_span_ms", "frame_ms", "input_to_present_ms"]
+for path in sys.argv[1:]:
+    report = json.load(open(path))
+    print(path, report["context"], "debug:", report["debug_assertions"])
+    for group in ("all_frames", "frames_with_ticks"):
+        summary = report[group]
+        print(" ", group, "frames", summary["frames"], "ticks", summary["ticks"])
+        for key in KEYS:
+            s = summary[key]
+            print("   ", key, "-" if s is None else
+                  f"{s['mean']:.3f} / {s['p50']:.3f} / {s['p99']:.3f} (n={s['count']})")
+PY
+```
+
+### Frame timings
+
+Mean / p50 / p99 in ms, from `frames_with_ticks` unless the row says otherwise.
+
+| Measurement | `immediate` | `fifo` |
+| --- | --- | --- |
+| Fixed ticks (`simulation_ms`) | to be measured | to be measured |
+| Scene extraction (`extraction_ms`) | to be measured | to be measured |
+| `present_scene` CPU time (`present_cpu_ms`) | to be measured | to be measured |
+| Swapchain wait (`acquire_wait_ms`) | to be measured | to be measured |
+| GPU span (`gpu_span_ms`, an upper bound) | to be measured | to be measured |
+| Frame time (`frame_ms`) | to be measured | to be measured |
+| Frame time, `all_frames` | to be measured | to be measured |
+| Window, driver, backend (`context`) | to be measured | to be measured |
+
+### Input to photon
+
+| Measurement | `fifo` |
+| --- | --- |
+| Press to present (`input_to_present_ms`, `all_frames`) | to be measured |
+| Input to photon, external | to be measured |
+
+`input_to_present_ms` starts when the event loop delivers the press and ends when `present`
+returns. It misses the time a press waits in the operating system's queue while the main thread
+is blocked, and everything after `present`: the GPU queue, the compositor and the display. It is
+the like-for-like number for the pipelined rerun, not the input-to-photon latency.
+
+The photon number needs an outside observer. Use one and name it in the table:
+
+- **PresentMon 2.x** (Intel, ETW-based): its click-to-photon column estimates the time from a
+  mouse click to the screen update of the frame that follows, without the panel's own response.
+  Capture `programmable-world.exe` for 60 s in `fifo` while clicking ADD SCORE at least 100
+  times, and check the option and column names of the installed version with `--help`. It also
+  reports GPU busy time; record it too, because `gpu_span_ms` is only an upper bound.
+- **A high-speed camera** (240 frames per second or more) filming the mouse button and the SCORE
+  text, which changes on the click: 20 clicks, count frames.
+
+When the numbers are in, copy both tables to the Outcome of `render-pipelining-baseline`.
+`render-pipelining-thread` repeats the same commands with `ENGINE_PIPELINED=1`.

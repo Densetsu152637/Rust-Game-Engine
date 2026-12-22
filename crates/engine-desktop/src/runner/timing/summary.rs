@@ -14,7 +14,7 @@ pub(super) struct Summary {
     extraction_ms: Option<Stats>,
     present_cpu_ms: Option<Stats>,
     acquire_wait_ms: Option<Stats>,
-    gpu_ms: Option<Stats>,
+    gpu_span_ms: Option<Stats>,
     frame_ms: Option<Stats>,
     input_to_present_ms: Option<Stats>,
 }
@@ -31,7 +31,7 @@ impl Summary {
             extraction_ms: stats(|sample| Some(sample.extraction_ns)),
             present_cpu_ms: stats(|sample| Some(sample.present_cpu_ns)),
             acquire_wait_ms: stats(|sample| Some(sample.acquire_wait_ns)),
-            gpu_ms: stats(|sample| sample.gpu_ns),
+            gpu_span_ms: stats(|sample| sample.gpu_span_ns),
             frame_ms: stats(|sample| sample.frame_ns),
             input_to_present_ms: stats(|sample| sample.input_to_present_ns),
         }

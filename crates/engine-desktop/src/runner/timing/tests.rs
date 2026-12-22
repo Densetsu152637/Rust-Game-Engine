@@ -26,7 +26,7 @@ fn a_frame_carries_every_phase_since_the_redraw_began() {
             extraction_ns: 2_000_000,
             present_cpu_ns: 2_000_000,
             acquire_wait_ns: 4_000_000,
-            gpu_ns: None,
+            gpu_span_ns: None,
             frame_ns: Some(16_000_000),
             input_to_present_ns: None,
         }
@@ -85,7 +85,7 @@ fn late_gpu_times_find_their_frame_after_older_frames_were_dropped() {
     let times: Vec<_> = recorder
         .samples
         .iter()
-        .map(|s| (s.frame, s.gpu_ns))
+        .map(|s| (s.frame, s.gpu_span_ns))
         .collect();
     assert_eq!(times, [(2, None), (3, Some(30))]);
     let report = recorder.report(None);
@@ -130,7 +130,7 @@ fn the_summaries_skip_warm_up_and_separate_frames_with_ticks() {
     assert_eq!(report["frames_with_ticks"]["frames"], 2);
     assert_eq!(report["frames_with_ticks"]["ticks"], 2);
     assert_eq!(report["frames_with_ticks"]["simulation_ms"]["p50"], 3.0);
-    assert!(report["all_frames"]["gpu_ms"].is_null());
+    assert!(report["all_frames"]["gpu_span_ms"].is_null());
 }
 
 #[test]

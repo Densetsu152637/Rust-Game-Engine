@@ -1,5 +1,5 @@
 //! Measurements only the window surface can take while it presents a frame: how
-//! long acquiring the swapchain image blocked, and the frame's GPU time from
+//! long acquiring the swapchain image blocked, and the frame's GPU span from
 //! timestamp queries. Nothing here exists unless frame timing is on
 //! (`runner/timing.rs`): [`crate::WindowSurface`] then holds a [`PresentTiming`].
 
@@ -81,9 +81,10 @@ struct Slot {
 }
 
 /// Timestamps written around a frame's submissions. Both are written once the work
-/// submitted before them has finished, so their difference is the time the GPU
-/// took to get from the previous work to the end of this frame's, including any
-/// time it sat idle in between.
+/// submitted before them has finished, so earlier frames are not counted. The begin
+/// timestamp is submitted before the CPU encodes the frame: a GPU with nothing left to
+/// do writes it at once and then waits for the encoder. The span is therefore an upper
+/// bound of the frame's GPU work, and close to it only when the GPU is the bottleneck.
 pub(crate) struct GpuTimer {
     queries: wgpu::QuerySet,
     resolve: wgpu::Buffer,
