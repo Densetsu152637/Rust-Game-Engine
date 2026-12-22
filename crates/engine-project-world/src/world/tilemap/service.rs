@@ -659,10 +659,7 @@ pub fn world_to_cell(world: &mut World, entity: Entity, position: [f32; 3]) -> R
 ///
 /// # Errors
 ///
-/// `tilemap.component.missing` without an `engine.Tilemap`, `tilemap.component.invalid` for bad
-/// settings, `tilemap.capacity` for more than 64 tilemaps, `runtime.project.unavailable` without
-/// a project, and the errors of loading the tileset and map or of parsing the inline document;
-/// and `scene.transform.invalid` for an unresolvable transform.
+/// As [`world_to_cell`], which alone reports `tilemap.transform`.
 ///
 /// # Panics
 ///
@@ -726,11 +723,9 @@ pub fn tile_at_world(
 ///
 /// # Errors
 ///
-/// `tilemap.component.missing` without an `engine.Tilemap`, `tilemap.component.invalid` for bad
-/// settings, `tilemap.capacity` for more than 64 tilemaps, `runtime.project.unavailable` without
-/// a project, and the errors of loading the tileset and map or of parsing the inline document;
-/// `tilemap.owner` without a registered authored id; `tilemap.collision.capacity` for too many
-/// collision boxes; and the errors of building the render chunks.
+/// As [`with_tilemap`]; `tilemap.owner` without a registered authored id;
+/// `tilemap.collision.capacity` for too many collision boxes; and the errors of building the
+/// render chunks.
 ///
 /// # Panics
 ///
