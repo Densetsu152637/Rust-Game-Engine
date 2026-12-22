@@ -256,7 +256,8 @@ fn world_parameters_and_velocity_reads_are_validated() {
 fn extra_solver_passes_change_only_the_connected_bodies() {
     // Two leaning stacks on one floor, too far apart to touch: bodies 10.. and 20...
     let run = |extra: usize| {
-        let mut world = World3D::new([0., -9.81, 0.], 1).unwrap();
+        let mut world = World3D::new([0., -9.81, 0.], 16).unwrap();
+        world.set_solver_iterations(1).unwrap();
         ground(&mut world, Material::default());
         for (first, x) in [(10, -20.), (20, 20.)] {
             for level in 0..6 {
