@@ -1110,8 +1110,10 @@ use engine_project::networking::is_prediction_payload as _;
 use engine_project::networking::is_remote_replica as _;
 use engine_project::networking::lag_compensated_overlap_sphere as _;
 use engine_project::networking::lag_compensated_raycast as _;
+use engine_project::networking::predict as _;
 use engine_project::networking::pull_voice as _;
 use engine_project::networking::register as _;
+use engine_project::networking::replication as _;
 use engine_project::networking::revoke_owner as _;
 use engine_project::networking::rpc_to_clients as _;
 use engine_project::networking::rpc_to_server as _;
@@ -1131,6 +1133,7 @@ use engine_project::networking::take_lane_payloads as _;
 use engine_project::networking::validate as _;
 use engine_project::networking::validate_replica as _;
 use engine_project::networking::view_tick as _;
+use engine_project::networking::voice_types as _;
 
 /// Never called: a `use` cannot name an associated function or method, so these calls keep
 /// `NetworkSettings::from_runtime` and `EventTrace::capture` accepting a `&Runtime`.
