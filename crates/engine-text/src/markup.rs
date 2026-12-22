@@ -30,9 +30,12 @@ pub enum UnknownTagPolicy {
     Literal,
 }
 
+/// How [`parse_markup`] treats unknown tags and bounds its input.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct MarkupOptions {
+    /// Treatment of unknown tag names.
     pub unknown_tags: UnknownTagPolicy,
+    /// Input bounds.
     pub limits: TextLimits,
 }
 
@@ -78,12 +81,22 @@ enum Tag {
 
 impl RichText {
     /// Parses markup with the given options.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`parse_markup`].
     pub fn from_markup(source: &str, options: &MarkupOptions) -> Result<RichText, TextError> {
         parse_markup(source, options)
     }
 }
 
 /// Parses markup into rich text. See the module docs for the grammar.
+///
+/// # Errors
+///
+/// [`TextError::Markup`] for invalid markup, or [`TextError::TextTooLong`],
+/// [`TextError::TooManySpans`], [`TextError::SizeOutOfRange`] or [`TextError::InvalidSpan`]
+/// when a limit is exceeded.
 pub fn parse_markup(source: &str, options: &MarkupOptions) -> Result<RichText, TextError> {
     let limits = &options.limits;
     if source.len() > limits.max_text_bytes {

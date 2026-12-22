@@ -194,7 +194,7 @@ fn seek_discards_pending_packet_and_rejects_stale_generation() {
     let next = e.seek_stream(v, 64).unwrap();
     d.seek(64).unwrap();
     assert_eq!(
-        d.pump(&mut w, StreamGeneration(0)).unwrap_err().code,
+        d.pump(&mut w, StreamGeneration(0)).unwrap_err().code(),
         "audio.stream.stale"
     );
     let samples = drain(&mut d, &mut e, &mut w, next);
@@ -306,14 +306,14 @@ fn stopped_playback_cancelled_decoder_and_wrong_queue_format_do_not_decode_more(
     let (v, mut w) = queue(&e, &d, 4);
     e.stop(v);
     assert_eq!(
-        d.pump(&mut w, StreamGeneration(0)).unwrap_err().code,
+        d.pump(&mut w, StreamGeneration(0)).unwrap_err().code(),
         "audio.stream.stopped"
     );
     let mut d = AudioDecoder::open(&file.0, DecodeLimits::default()).unwrap();
     let (_, mut w) = queue(&e, &d, 4);
     d.cancel();
     assert_eq!(
-        d.pump(&mut w, StreamGeneration(0)).unwrap_err().code,
+        d.pump(&mut w, StreamGeneration(0)).unwrap_err().code(),
         "audio.decode.cancelled"
     );
     assert!(d.seek(0).is_err());
@@ -329,7 +329,7 @@ fn stopped_playback_cancelled_decoder_and_wrong_queue_format_do_not_decode_more(
         )
         .unwrap();
     assert_eq!(
-        d.pump(&mut w, StreamGeneration(0)).unwrap_err().code,
+        d.pump(&mut w, StreamGeneration(0)).unwrap_err().code(),
         "audio.decode.format"
     );
 }
@@ -458,7 +458,7 @@ fn caller_driven_cancel_retires_queued_pcm_and_cannot_fail_a_new_epoch() {
     d.pump(&mut w, StreamGeneration(0)).unwrap();
     d.cancel();
     assert_eq!(
-        d.pump(&mut w, StreamGeneration(0)).unwrap_err().code,
+        d.pump(&mut w, StreamGeneration(0)).unwrap_err().code(),
         "audio.decode.cancelled"
     );
     assert_eq!(w.snapshot().unwrap().state, StreamState::Failed);
@@ -472,7 +472,7 @@ fn caller_driven_cancel_retires_queued_pcm_and_cannot_fail_a_new_epoch() {
     let next = e.seek_stream(v, 32).unwrap();
     d.cancel();
     assert_eq!(
-        d.pump(&mut w, StreamGeneration(0)).unwrap_err().code,
+        d.pump(&mut w, StreamGeneration(0)).unwrap_err().code(),
         "audio.decode.cancelled"
     );
     assert_ne!(w.snapshot().unwrap().state, StreamState::Failed);
@@ -491,7 +491,7 @@ fn resident_loading_preserves_samples_and_checks_declared_and_cumulative_pcm_cap
     assert_eq!(
         engine_audio::load_resident(&file.0, DecodeLimits::default(), 508)
             .unwrap_err()
-            .code,
+            .code(),
         "audio.resident.limit"
     );
     let unknown = Fixture::new("mp3", &variable_bitrate_mp3(true));
@@ -505,7 +505,7 @@ fn resident_loading_preserves_samples_and_checks_declared_and_cumulative_pcm_cap
     assert_eq!(
         engine_audio::load_resident(&unknown.0, DecodeLimits::default(), 10000)
             .unwrap_err()
-            .code,
+            .code(),
         "audio.resident.limit"
     );
     let tone = Fixture::new("mp3", include_bytes!("fixtures/tone.mp3"));

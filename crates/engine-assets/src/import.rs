@@ -9,19 +9,26 @@ use std::{
 mod animation;
 mod geometry;
 
+/// Importer revision, mixed into every [`ImportedScene::fingerprint`].
 pub const IMPORTER_VERSION: &str = "engine-gltf/3";
+/// Upper bounds [`import_gltf`] applies to untrusted input.
 #[derive(Clone, Debug)]
 pub struct ImportLimits {
+    /// Size of the `.gltf` or `.glb` source file.
     pub max_source_bytes: usize,
     /// Sum of source and all loaded buffer/image bytes (embedded data counts too).
     pub max_total_bytes: usize,
     /// Aggregate document objects, primitive attributes, hierarchy edges, and channels.
     pub max_entities: usize,
+    /// Aggregate vertices across primitives; also bounds morph delta elements.
     pub max_vertices: usize,
+    /// Aggregate triangle-list indices across primitives.
     pub max_indices: usize,
     /// Aggregate input keys across animation channels.
     pub max_animation_keys: usize,
+    /// Largest accepted image width or height in pixels.
     pub max_image_dimension: u32,
+    /// Aggregate RGBA8 bytes of all decoded images.
     pub max_decoded_image_bytes: usize,
 }
 impl Default for ImportLimits {
@@ -58,6 +65,27 @@ fn finite(values: impl IntoIterator<Item = f32>) -> Result<()> {
 
 /// Import a file under `project_root`. Relative source paths are project-relative;
 /// glTF URIs are source-relative. No working-directory URI resolution occurs.
+///
+/// ```no_run
+/// use engine_assets::{ImportLimits, import_gltf};
+/// use std::path::Path;
+///
+/// # fn main() -> engine_assets::Result<()> {
+/// let scene = import_gltf(
+///     Path::new("project"),
+///     Path::new("models/crate.glb"),
+///     &ImportLimits::default(),
+/// )?;
+/// println!("{} meshes", scene.meshes.len());
+/// # Ok(())
+/// # }
+/// ```
+///
+/// # Errors
+/// [`AssetError::Io`] when a file cannot be resolved or read, [`AssetError::OutsideProject`]
+/// when a path leaves `project_root`, [`AssetError::Limit`] when `limits` is exceeded,
+/// [`AssetError::Unsupported`] for features the importer rejects and [`AssetError::Invalid`]
+/// for malformed data.
 pub fn import_gltf(
     project_root: &Path,
     source: &Path,

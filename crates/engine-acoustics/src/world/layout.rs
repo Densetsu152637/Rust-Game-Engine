@@ -4,10 +4,15 @@
 /// `top_nodes` is the instance-level BVH; `nodes` holds all per-mesh BVHs.
 #[derive(Clone, Copy, Debug)]
 pub struct GpuWorldView<'a> {
+    /// Mesh-level BVH nodes of all meshes.
     pub nodes: &'a [gpu_layout::BvhNode],
+    /// Instance-level BVH nodes.
     pub top_nodes: &'a [gpu_layout::BvhNode],
+    /// Triangles in BVH leaf order.
     pub triangles: &'a [gpu_layout::GpuTriangle],
+    /// Instances, by `InstanceId`.
     pub instances: &'a [gpu_layout::GpuInstance],
+    /// Materials, by `MaterialId`.
     pub materials: &'a [gpu_layout::GpuMaterial],
 }
 
@@ -41,36 +46,54 @@ pub mod gpu_layout {
     #[repr(C)]
     #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
     pub struct BvhNode {
+        /// Lower corner of the box.
         pub min: [f32; 3],
+        /// First child (interior) or first entry (leaf).
         pub left_or_first: u32,
+        /// Upper corner of the box.
         pub max: [f32; 3],
+        /// Number of entries; 0 for an interior node.
         pub count: u32,
     }
     /// 48 bytes. `v0[3]` holds the material id as `f32` bits.
     #[repr(C)]
     #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
     pub struct GpuTriangle {
+        /// First vertex and material id.
         pub v0: [f32; 4],
+        /// Second vertex and original triangle index.
         pub v1: [f32; 4],
+        /// Third vertex.
         pub v2: [f32; 4],
     }
+    /// One placed mesh.
     #[repr(C)]
     #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
     pub struct GpuInstance {
+        /// Row-major 3x4 transform.
         pub world_from_object: [f32; 12],
+        /// Inverse transform.
         pub object_from_world: [f32; 12],
+        /// Root node of the mesh, `u32::MAX` if empty.
         pub node_offset: u32,
+        /// First triangle of the mesh.
         pub triangle_offset: u32,
+        /// 8-bit instance mask.
         pub mask: u32,
+        /// Padding.
         pub _pad: u32,
     }
     /// `reflect` is `1 - absorption`.
     #[repr(C)]
     #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
     pub struct GpuMaterial {
+        /// `1 - absorption` per band.
         pub reflect: [f32; BANDS],
+        /// Transmission per band.
         pub transmission: [f32; BANDS],
+        /// Scattering coefficient.
         pub scattering: f32,
+        /// Padding.
         pub _pad: [f32; 3],
     }
 

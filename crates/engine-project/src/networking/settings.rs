@@ -232,7 +232,7 @@ impl NetworkSettings {
         Ok(settings)
     }
     /// [`Self::from_scene`] for the runtime's active scene.
-    pub fn from_runtime(runtime: &crate::Runtime) -> Result<Self> {
+    pub fn from_runtime(runtime: &impl crate::runtime::RuntimeHost) -> Result<Self> {
         Self::from_scene(runtime.active_scene())
     }
 }

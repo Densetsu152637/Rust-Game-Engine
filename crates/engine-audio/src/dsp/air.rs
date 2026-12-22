@@ -36,6 +36,10 @@ pub(crate) fn alpha_db_per_m(
 /// unit of `MixerEnvironment::air_np_per_m`), from ISO 9613-1 at the exact
 /// midband frequencies. Valid for -20..=50 degrees C, 0..=100 % relative
 /// humidity and 50..=120 kPa.
+///
+/// # Errors
+///
+/// `audio.environment.invalid` when an input is outside its range.
 pub fn iso9613_air_np_per_m(
     temperature_c: f32,
     relative_humidity_percent: f32,

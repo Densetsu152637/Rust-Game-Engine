@@ -1,5 +1,5 @@
 //! Conversion and bounded device-local caching of authored indirect scenes.
-use anyhow::{Result, ensure};
+use crate::error::{Error, Result, ensure};
 use engine_project::{indirect::IndirectAsset, rendering3d::SceneRenderFrame};
 use engine_render_pipeline::{
     GpuContext, ViewId,
@@ -81,7 +81,7 @@ fn resident_bytes(source: &IndirectAsset) -> Result<u64> {
         bytes = texels
             .checked_mul(8)
             .and_then(|resident| bytes.checked_add(resident))
-            .ok_or_else(|| anyhow::anyhow!("authored lightmap resident size overflow"))?;
+            .ok_or_else(|| Error::Invalid("authored lightmap resident size overflow".into()))?;
     }
     for environment in &source.environments {
         for faces in &environment.mips {
@@ -93,10 +93,10 @@ fn resident_bytes(source: &IndirectAsset) -> Result<u64> {
                 );
                 let resident = expected
                     .checked_mul(8)
-                    .ok_or_else(|| anyhow::anyhow!("authored indirect face size overflow"))?;
-                bytes = bytes
-                    .checked_add(resident)
-                    .ok_or_else(|| anyhow::anyhow!("authored indirect resident size overflow"))?;
+                    .ok_or_else(|| Error::Invalid("authored indirect face size overflow".into()))?;
+                bytes = bytes.checked_add(resident).ok_or_else(|| {
+                    Error::Invalid("authored indirect resident size overflow".into())
+                })?;
             }
         }
     }
@@ -151,7 +151,7 @@ impl AuthoredIndirectCache {
                                 .map(|face| RadianceImage::new([face.size; 2], face.pixels.clone()))
                                 .collect::<Result<Vec<_>, engine_render_pipeline::Error>>()?
                                 .try_into()
-                                .map_err(|_| anyhow::anyhow!("six cube faces required"))
+                                .map_err(|_| Error::Invalid("six cube faces required".into()))
                         })
                         .collect::<Result<Vec<_>>>()?;
                     Ok(EnvironmentData::new(diffuse, mips)?)
@@ -287,7 +287,8 @@ mod tests {
     #[test]
     #[ignore = "requires a real GPU adapter"]
     fn failed_budget_admission_keeps_previous_view_and_ignores_forged_byte_count() -> Result<()> {
-        let gpu = GpuContext::headless_with_options(&engine_render_wgpu::WgpuOptions::default())?;
+        let gpu = GpuContext::headless_with_options(&engine_render_wgpu::WgpuOptions::default())
+            .map_err(Error::external)?;
         let face = RadianceFace {
             size: 1,
             pixels: vec![[0.0; 3]],
@@ -324,12 +325,7 @@ mod tests {
         cache.max_resident = cache.sources[&(Arc::as_ptr(&source) as usize)].resident_bytes + 1;
         frame.indirect = Some(Arc::new((*source).clone()));
         let error = cache.resolve(&gpu, ViewId::MAIN, &frame).err().unwrap();
-        assert!(
-            error
-                .downcast_ref::<ActiveIndirectBudgetExceeded>()
-                .is_some(),
-            "{error:#}"
-        );
+        assert!(matches!(error, Error::IndirectBudget(_)), "{error:#}");
         assert!(Arc::ptr_eq(&cache.views[&ViewId::MAIN].scene, &first));
         Ok(())
     }

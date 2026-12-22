@@ -5,12 +5,21 @@ use crate::{Result, VoiceError};
 ///
 /// Decoders are created per speaker, so implementations may keep inter-frame state.
 pub trait VoiceCodec: Send {
+    /// Samples per second (mono).
     fn sample_rate(&self) -> u32;
     /// Samples per frame (mono).
     fn frame_samples(&self) -> usize;
     /// Encodes exactly `frame_samples()` samples, appending to `out`.
+    ///
+    /// # Errors
+    ///
+    /// Implementations return a [`crate::VoiceError`] when the frame cannot be encoded.
     fn encode(&mut self, pcm: &[i16], out: &mut Vec<u8>) -> Result<()>;
     /// Decodes one untrusted payload, appending exactly `frame_samples()` samples to `out`.
+    ///
+    /// # Errors
+    ///
+    /// Implementations return a [`crate::VoiceError`] when the payload is rejected.
     fn decode(&mut self, payload: &[u8], out: &mut Vec<i16>) -> Result<()>;
     /// Codec-native packet-loss concealment for one missing frame. Append `frame_samples()`
     /// samples and return true, or return false to use the receiver's [`Concealment`] fallback.
@@ -28,6 +37,11 @@ pub struct RawPcmCodec {
 }
 impl RawPcmCodec {
     /// `frame_ms` must divide into whole samples (e.g. 48 kHz / 20 ms = 960 samples).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Invalid`] for a zero rate or duration, a fractional sample count
+    /// or a frame above 48000 samples.
     pub fn new(sample_rate: u32, frame_ms: u32) -> Result<Self> {
         let frame_samples = u64::from(sample_rate) * u64::from(frame_ms);
         if sample_rate == 0

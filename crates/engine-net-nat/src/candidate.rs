@@ -46,9 +46,12 @@ impl CandidateKind {
     }
 }
 
+/// One address a peer may be reached at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 pub struct Candidate {
+    /// How the address was learned.
     pub kind: CandidateKind,
+    /// The address itself.
     pub addr: SocketAddr,
 }
 
@@ -69,11 +72,18 @@ impl CandidateSet {
     /// Largest encoded size in bytes.
     pub const MAX_ENCODED_BYTES: usize = 2 + Self::MAX_CANDIDATES * ENTRY_LEN;
 
+    /// An empty set.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
     /// Host candidate from the socket address (skipped when unspecified, for example a
     /// `0.0.0.0` bind), server-reflexive candidates when they differ from it, and relays.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] for an address that is not a unicast endpoint, a duplicate
+    /// relay, or more than [`Self::MAX_CANDIDATES`] candidates.
     pub fn gather(
         local: SocketAddr,
         reflexive: impl IntoIterator<Item = SocketAddr>,
@@ -102,6 +112,12 @@ impl CandidateSet {
         }
         Ok(set)
     }
+    /// Adds one candidate.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] when the address is not a unicast endpoint, the set already
+    /// holds [`Self::MAX_CANDIDATES`], or the candidate is a duplicate.
     pub fn push(&mut self, candidate: Candidate) -> Result<()> {
         if !wire::valid_endpoint(&candidate.addr) {
             return Err(Error::Invalid(
@@ -120,6 +136,7 @@ impl CandidateSet {
         self.candidates.push(candidate);
         Ok(())
     }
+    /// The candidates in insertion order.
     pub fn candidates(&self) -> &[Candidate] {
         &self.candidates
     }
@@ -146,6 +163,10 @@ impl CandidateSet {
     }
     /// Strict decoder for untrusted peer input: exact length, known kinds, valid unicast
     /// addresses, no duplicates, at most [`Self::MAX_CANDIDATES`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] when any of those checks fails.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
         let invalid = Error::Invalid("malformed candidate set");
         let [version, count, entries @ ..] = bytes else {

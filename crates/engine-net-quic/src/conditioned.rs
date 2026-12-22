@@ -31,6 +31,7 @@ pub struct ConditionStats {
 /// `recv_from` calls, which endpoints make on every poll; timing resolution is therefore the
 /// caller's poll interval. The PRNG is seeded from the conditions, so runs are reproducible
 /// for identical send sequences.
+#[must_use]
 pub struct ConditionedSocket<S> {
     inner: S,
     conditioner: Conditioner,
@@ -42,6 +43,11 @@ pub struct ConditionedSocket<S> {
     stats: ConditionStats,
 }
 impl<S: DatagramSocket> ConditionedSocket<S> {
+    /// Wraps `inner` with the default delay-queue bounds.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `conditions` is invalid.
     pub fn new(inner: S, conditions: NetworkConditions) -> Result<Self> {
         Self::with_capacity(
             inner,
@@ -50,6 +56,11 @@ impl<S: DatagramSocket> ConditionedSocket<S> {
             DEFAULT_MAX_DELAYED_BYTES,
         )
     }
+    /// Wraps `inner` with explicit delay-queue bounds.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a bound is zero or `conditions` is invalid.
     pub fn with_capacity(
         inner: S,
         conditions: NetworkConditions,
@@ -72,15 +83,19 @@ impl<S: DatagramSocket> ConditionedSocket<S> {
             stats: ConditionStats::default(),
         })
     }
+    /// What has happened to the datagrams sent so far.
     pub fn stats(&self) -> ConditionStats {
         self.stats
     }
+    /// The impairment being simulated.
     pub fn conditions(&self) -> &NetworkConditions {
         self.conditioner.conditions()
     }
+    /// The wrapped socket.
     pub fn inner(&self) -> &S {
         &self.inner
     }
+    /// Mutable access to the wrapped socket.
     pub fn inner_mut(&mut self) -> &mut S {
         &mut self.inner
     }

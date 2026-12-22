@@ -429,7 +429,7 @@ fn paused_voice_still_occupies_a_voice_slot() {
     assert_eq!(
         e.play(mono(48_000, &[0.5]), PlayOptions::default())
             .unwrap_err()
-            .code,
+            .code(),
         "audio.voice.limit"
     );
 }

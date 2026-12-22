@@ -7,12 +7,15 @@ use fluent_bundle::{FluentArgs, FluentValue};
 /// One argument value.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ArgValue {
+    /// A string variable.
     Text(String),
+    /// A numeric variable; non-finite values are formatted as text.
     Number(f64),
 }
 
 /// Named variables passed to [`crate::Localizer::format`]. Dates are not a built-in type: pass a
 /// pre-formatted string (or a number when only plural selection matters).
+#[must_use]
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LocaleArgs {
     entries: Vec<(String, ArgValue)>,

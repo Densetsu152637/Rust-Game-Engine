@@ -1,15 +1,5 @@
 use super::*;
 
-/// Explicit ownership for native systems outside a script callback. ECS storage is Bevy's.
-pub fn spawn_owned<B: Bundle>(world: &mut World, owner: Entity, bundle: B) -> Result<Entity> {
-    if world.get_entity(owner).is_err() {
-        return Err(Error::new(
-            "script.owner.dead",
-            "Cannot spawn for a dead owner",
-        ));
-    }
-    Ok(world.spawn((OwnedBy(owner), bundle)).id())
-}
 pub(super) fn invoke_owned<T>(
     world: &mut World,
     owner: Entity,
@@ -50,54 +40,6 @@ pub(super) fn despawn_owned(world: &mut World, owner: Entity) {
     }
 }
 
-/// Native code has full World access; callbacks run serially at lifecycle boundaries.
-/// Use ordinary Bevy schedules for data-parallel custom component systems.
-pub trait NativeScript: Send + Sync + 'static {
-    fn on_event(
-        &mut self,
-        _world: &mut World,
-        _owner: Entity,
-        _event: &crate::EngineEvent,
-    ) -> Result<()> {
-        Ok(())
-    }
-    fn on_create(&mut self, _world: &mut World, _owner: Entity) -> Result<()> {
-        Ok(())
-    }
-    fn on_update(&mut self, _world: &mut World, _owner: Entity, _dt: f32) -> Result<()> {
-        Ok(())
-    }
-    fn on_destroy(&mut self, _world: &mut World, _owner: Entity) -> Result<()> {
-        Ok(())
-    }
-}
-pub type ScriptFactory = fn(&mut World, Entity) -> Result<Box<dyn NativeScript>>;
-#[derive(Resource, Default)]
-pub struct ScriptRegistry {
-    pub factories: BTreeMap<String, ScriptFactory>,
-}
-/// Called by an external game's configure(&mut EngineApp), keyed by manifest asset ID.
-pub fn register_script(
-    app: &mut EngineApp,
-    asset_id: impl Into<String>,
-    factory: ScriptFactory,
-) -> Result<()> {
-    let id = asset_id.into();
-    if id.is_empty() {
-        return Err(Error::new(
-            "script.asset.invalid",
-            "Script asset ID must not be empty",
-        ));
-    }
-    if !app.world().contains_resource::<ScriptRegistry>() {
-        app.world_mut().insert_resource(ScriptRegistry::default());
-    }
-    app.world_mut()
-        .resource_mut::<ScriptRegistry>()
-        .factories
-        .insert(id, factory);
-    Ok(())
-}
 pub(super) struct ActiveScript {
     pub(super) owner: Entity,
     pub(super) asset: String,

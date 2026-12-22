@@ -14,9 +14,11 @@ use std::sync::Arc;
 pub struct Rng(u64);
 
 impl Rng {
+    /// Creates a generator from a seed.
     pub fn new(seed: u64) -> Self {
         Self(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1)
     }
+    /// Next pseudo-random value.
     pub fn next_u64(&mut self) -> u64 {
         let mut x = self.0;
         x ^= x >> 12;
@@ -33,9 +35,11 @@ impl Rng {
     pub fn unit(&mut self) -> f32 {
         (self.next_u64() >> 40) as f32 / (1u64 << 24) as f32
     }
+    /// True with probability `p`.
     pub fn chance(&mut self, p: f32) -> bool {
         self.unit() < p
     }
+    /// Value in `lo..hi`.
     pub fn range(&mut self, lo: f32, hi: f32) -> f32 {
         lo + (hi - lo) * self.unit()
     }
@@ -44,7 +48,9 @@ impl Rng {
 /// Impairments applied to unreliable payloads; reliable payloads are delayed but never lost.
 #[derive(Clone, Debug)]
 pub struct LinkConfig {
+    /// Probability that an unreliable payload is dropped.
     pub loss: f32,
+    /// Probability that an unreliable payload arrives twice.
     pub duplicate: f32,
     /// Fixed delay in ticks.
     pub base_delay: u32,
@@ -53,6 +59,7 @@ pub struct LinkConfig {
 }
 
 impl LinkConfig {
+    /// A link that delivers everything on the next poll, in order.
     pub fn perfect() -> Self {
         Self {
             loss: 0.0,
@@ -72,10 +79,14 @@ impl LinkConfig {
     }
 }
 
+/// A payload that arrived at the far end of a link.
 #[derive(Clone, Debug)]
 pub struct Delivered {
+    /// Lane it was sent on.
     pub lane: Lane,
+    /// Delivery class it was sent with.
     pub delivery: Delivery,
+    /// Payload.
     pub bytes: Vec<u8>,
 }
 
@@ -93,13 +104,18 @@ pub struct LossyLink {
     last_ordered_due: [u32; 16],
     queue: Vec<InFlight>,
     order: u64,
+    /// Payloads offered to the link.
     pub sent: u64,
+    /// Payloads dropped.
     pub lost: u64,
+    /// Payloads duplicated.
     pub duplicated: u64,
+    /// Payloads delivered, copies included.
     pub delivered: u64,
 }
 
 impl LossyLink {
+    /// Creates an idle link.
     pub fn new(cfg: LinkConfig, seed: u64) -> Self {
         Self {
             cfg,
@@ -116,6 +132,7 @@ impl LossyLink {
         }
     }
 
+    /// Queues a payload sent at tick `now`.
     pub fn send(&mut self, now: u32, lane: Lane, delivery: Delivery, bytes: Vec<u8>) {
         self.sent += 1;
         let l = usize::from(lane.0.min(15));
@@ -164,15 +181,21 @@ impl LossyLink {
         due.into_iter().map(|f| f.item).collect()
     }
 
+    /// Payloads queued and not yet delivered.
     pub fn in_flight(&self) -> usize {
         self.queue.len()
     }
 }
 
+/// One simulated client and its two links.
 pub struct SimClient {
+    /// Server-side id of the client.
     pub peer: PeerId,
+    /// The client mirror.
     pub client: ReplicationClient,
+    /// Server-to-client link.
     pub down: LossyLink,
+    /// Client-to-server link.
     pub up: LossyLink,
     /// Packets the client rejected (should stay 0 unless a test injects garbage).
     pub rejected: u64,
@@ -181,19 +204,29 @@ pub struct SimClient {
 /// Bytes sent to one client during one `Simulation::step`.
 #[derive(Clone, Debug, Default)]
 pub struct StepStats {
+    /// Payload bytes per client, in client order.
     pub bytes: Vec<usize>,
+    /// Packets per client, in client order.
     pub packets: Vec<usize>,
 }
 
 /// A server and N clients connected by lossy links.
 pub struct Simulation {
+    /// The server under test.
     pub server: ReplicationServer,
+    /// The clients, in peer order.
     pub clients: Vec<SimClient>,
+    /// Ticks stepped so far.
     pub tick: u32,
 }
 
 impl Simulation {
     /// Peers are numbered `1..=clients`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError`] when the limits, the configuration or the peer count is
+    /// rejected.
     pub fn new(
         registry: Arc<ReplicationRegistry>,
         limits: ReplicationLimits,
@@ -223,6 +256,12 @@ impl Simulation {
     }
 
     /// Advances one tick: build and send per client, deliver, acknowledge.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a client's peer was removed from `server` or `max_payload` is below
+    /// `MIN_PAYLOAD`.
+    #[allow(clippy::expect_used)]
     pub fn step(&mut self, budget_bytes: usize, max_payload: usize) -> StepStats {
         self.tick += 1;
         let tick = self.tick;
@@ -231,7 +270,7 @@ impl Simulation {
             let packets = self
                 .server
                 .build(c.peer, tick, budget_bytes, max_payload)
-                .expect("build");
+                .expect("build"); // invariant: `new` added every peer; see # Panics
             stats.packets.push(packets.len());
             stats
                 .bytes
@@ -255,6 +294,10 @@ impl Simulation {
     }
 
     /// Queues a client-originated packet (for example an RPC) on the client's uplink.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `client` is not an index into `clients`.
     pub fn client_send(&mut self, client: usize, packet: OutPacket) {
         let tick = self.tick;
         let c = &mut self.clients[client];
@@ -262,6 +305,10 @@ impl Simulation {
     }
 
     /// Queues a server-originated packet (for example an RPC) on the client's downlink.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `client` is not an index into `clients`.
     pub fn server_send(&mut self, client: usize, packet: OutPacket) {
         let tick = self.tick;
         let c = &mut self.clients[client];

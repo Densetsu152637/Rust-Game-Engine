@@ -3,9 +3,11 @@ use std::{fmt, io};
 /// Errors from constructors and configuration. Malformed or unauthenticated datagrams are
 /// never errors: they are dropped and counted in the relevant statistics.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
     /// Invalid configuration or argument.
     Invalid(&'static str),
+    /// A socket operation failed.
     Io(io::Error),
     /// The system random number generator failed.
     Random,
@@ -33,4 +35,5 @@ impl From<io::Error> for Error {
     }
 }
 
+/// Result of a NAT traversal operation.
 pub type Result<T> = std::result::Result<T, Error>;

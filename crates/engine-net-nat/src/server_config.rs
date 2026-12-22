@@ -11,10 +11,13 @@ use std::{net::SocketAddr, time::Instant};
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RelayServerConfig {
+    /// UDP address to listen on.
     #[serde(default = "default_bind")]
     pub bind: SocketAddr,
+    /// Server limits.
     #[serde(default)]
     pub limits: RelayLimits,
+    /// Credential mode.
     #[serde(default)]
     pub auth: RelayAuthConfig,
     /// Seconds between nonsecret statistics lines on stderr; 0 disables them.
@@ -50,13 +53,16 @@ pub enum RelayAuthConfig {
     Disabled,
     /// A fixed token list (each token at least 16 bytes).
     Static {
+        /// The accepted tokens.
         credentials: Vec<StaticCredentialConfig>,
     },
     /// Stateless HMAC credentials ([`HmacCredentials`]); the secret is hex, read from the
     /// environment variable named by `secret_env` (preferred) or given inline as `secret_hex`.
     Hmac {
+        /// Environment variable holding the hex secret.
         #[serde(default)]
         secret_env: Option<String>,
+        /// Inline hex secret.
         #[serde(default)]
         secret_hex: Option<String>,
     },
@@ -82,12 +88,15 @@ impl std::fmt::Debug for RelayAuthConfig {
     }
 }
 
+/// One entry of the static token list.
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StaticCredentialConfig {
+    /// The opaque token clients present.
     pub token: String,
     /// 32 hex digits.
     pub channel: String,
+    /// Party slot the token grants.
     pub party: crate::Party,
 }
 impl std::fmt::Debug for StaticCredentialConfig {
@@ -113,6 +122,10 @@ pub(crate) fn decode_hex(text: &str) -> Option<Vec<u8>> {
 impl RelayServerConfig {
     /// Parses JSON. Error messages carry only the error class and position, never input
     /// text, so a malformed file cannot leak a secret into logs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] when the text does not match the schema.
     pub fn from_json(text: &str) -> Result<Self> {
         serde_json::from_str(text).map_err(|_| {
             Error::Invalid("relay server config is not valid JSON for the expected schema")
@@ -125,6 +138,11 @@ impl RelayServerConfig {
             .map(|e| (e.line(), e.column()))
     }
     /// The native authorizer for the configured mode. `env` resolves `secret_env`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] for a bad static entry, a missing or ambiguous HMAC secret,
+    /// or a secret that is not hex or is too short.
     pub fn authorizer(&self, env: impl Fn(&str) -> Option<String>) -> Result<Box<Authorizer>> {
         Ok(match &self.auth {
             RelayAuthConfig::Disabled => Box::new(|_: &[u8], _| None),
@@ -162,6 +180,11 @@ impl RelayServerConfig {
             }
         })
     }
+    /// A [`RelayServer`] with these limits and this credential mode.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::authorizer`] and [`RelayServer::new`].
     pub fn server(&self, env: impl Fn(&str) -> Option<String>) -> Result<RelayServer> {
         let authorize = self.authorizer(env)?;
         RelayServer::new(Instant::now(), self.limits.clone(), move |c, a| {

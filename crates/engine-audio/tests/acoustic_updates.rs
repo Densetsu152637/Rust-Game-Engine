@@ -254,7 +254,7 @@ fn voices_over_the_acoustic_cap_use_the_legacy_path() {
     let stats = control.acoustic_stats().unwrap();
     assert_eq!((stats.acoustic_voices, stats.over_cap_fallbacks), (1, 2));
     assert_eq!(
-        control.set_max_acoustic_voices(300).unwrap_err().code,
+        control.set_max_acoustic_voices(300).unwrap_err().code(),
         "audio.options.invalid"
     );
 }
@@ -267,7 +267,7 @@ fn dropped_publisher_goes_dry_and_can_be_obtained_again() {
         .play(clip(vec![0.5; 4800]), acoustic_options([0.0, 0.0, -1.0]))
         .unwrap();
     assert_eq!(
-        control.acoustic_publisher().unwrap_err().code,
+        control.acoustic_publisher().unwrap_err().code(),
         "audio.acoustic.publisher_taken"
     );
     publish_voices(

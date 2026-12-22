@@ -35,6 +35,16 @@ voice first; a failed restart leaves the source stopped. Notification order is
 registration order. Errors stop processing with earlier observer effects retained.
 Source removal also removes its observers. Handles are typed and never reused.
 
+## Errors
+
+Every fallible function returns `Result<T, AudioError>`. `AudioError` is a
+`#[non_exhaustive]` `thiserror` enum whose variants name the failure family
+(`Invalid`, `Limit`, `Decode`, `Stale` and so on). Each variant carries the stable
+`code` (for example `audio.play.invalid`) and a `message`; read them with `code()`
+and `message()`. The display form is `<code>: <message>`. Producers feeding a
+`StreamWriter` build failures with `AudioError::new(code, message)`, which picks the
+variant from the code.
+
 ## Preserved engine policy
 
 - WAV files are bounded to 64 MiB. Strict RIFF framing rejects truncation,

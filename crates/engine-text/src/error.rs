@@ -4,6 +4,7 @@ use std::fmt;
 
 /// Markup failure kinds; each maps to a stable `text.markup.*` code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum MarkupErrorKind {
     /// A `[tag]` name is not part of the markup vocabulary (`text.markup.unknown_tag`).
     UnknownTag,
@@ -35,50 +36,118 @@ impl MarkupErrorKind {
 
 /// Every failure reported by `engine-text`. Hostile input yields one of these, never a panic.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum TextError {
     /// Font file larger than the configured limit (`text.font.too_large`).
-    FontTooLarge { size: usize, max: usize },
+    FontTooLarge {
+        /// Size of the file in bytes.
+        size: usize,
+        /// The configured limit.
+        max: usize,
+    },
     /// Font bytes could not be parsed as TTF/OTF/TTC (`text.font.invalid`).
-    FontInvalid { reason: String },
+    FontInvalid {
+        /// The parser's reason.
+        reason: String,
+    },
     /// Registering more faces would exceed the library limit (`text.font.limit`).
-    FontLimit { max: usize },
+    FontLimit {
+        /// The limit that would be exceeded.
+        max: usize,
+    },
     /// The library has no face that can serve the request (`text.font.none`).
     NoFonts,
     /// Fallback configuration exceeds its bounds (`text.font.fallback_limit`).
-    FallbackLimit { max: usize },
+    FallbackLimit {
+        /// Most family entries allowed.
+        max: usize,
+    },
     /// Text longer than the configured byte limit (`text.input.too_long`).
-    TextTooLong { len: usize, max: usize },
+    TextTooLong {
+        /// Length of the text in bytes.
+        len: usize,
+        /// The configured limit.
+        max: usize,
+    },
     /// More spans than allowed (`text.input.too_many_spans`).
-    TooManySpans { count: usize, max: usize },
+    TooManySpans {
+        /// Number of spans or tags reached.
+        count: usize,
+        /// The configured limit.
+        max: usize,
+    },
     /// Shaping produced more glyphs than allowed (`text.input.too_many_glyphs`).
-    TooManyGlyphs { max: usize },
+    TooManyGlyphs {
+        /// The configured limit.
+        max: usize,
+    },
     /// Font size outside the allowed pixel range or not finite (`text.input.size_out_of_range`).
-    SizeOutOfRange { size: f32, min: f32, max: f32 },
+    SizeOutOfRange {
+        /// The rejected size in pixels.
+        size: f32,
+        /// Smallest accepted size.
+        min: f32,
+        /// Largest accepted size.
+        max: f32,
+    },
     /// A span range is out of bounds, unordered, overlapping or off a char boundary
     /// (`text.input.invalid_span`).
-    InvalidSpan { index: usize, reason: &'static str },
+    InvalidSpan {
+        /// Index into `RichText::spans`.
+        index: usize,
+        /// What is wrong with the span.
+        reason: &'static str,
+    },
     /// A layout option is not finite or out of range (`text.layout.invalid_option`).
     InvalidOption {
+        /// Name of the rejected option.
         name: &'static str,
+        /// The accepted range.
         reason: &'static str,
     },
     /// Markup could not be parsed; `offset` is the byte offset in the markup source.
     Markup {
+        /// Which rule the markup broke.
         kind: MarkupErrorKind,
+        /// Byte offset in the markup source.
         offset: usize,
+        /// Human-readable detail.
         message: String,
     },
     /// Atlas configuration is out of range (`text.atlas.config`).
-    AtlasConfig { reason: &'static str },
+    AtlasConfig {
+        /// Which setting is out of range.
+        reason: &'static str,
+    },
     /// Every atlas page is in use this frame and none can be evicted (`text.atlas.full`).
-    AtlasFull { pages: usize },
+    AtlasFull {
+        /// Number of pages, all in use.
+        pages: usize,
+    },
     /// A glyph bitmap cannot fit in an empty atlas page (`text.atlas.glyph_too_large`).
-    GlyphTooLarge { width: u32, height: u32, page: u32 },
+    GlyphTooLarge {
+        /// Bitmap width in pixels.
+        width: u32,
+        /// Bitmap height in pixels.
+        height: u32,
+        /// Largest edge that fits, in pixels.
+        page: u32,
+    },
     /// A glyph outline has more segments than the rasterizer accepts (`text.atlas.glyph_too_complex`).
-    GlyphTooComplex { segments: usize, max: usize },
+    GlyphTooComplex {
+        /// Segments the outline has, at least.
+        segments: usize,
+        /// The limit.
+        max: usize,
+    },
     /// Distance-field generation for a glyph would cost more than the work budget
     /// (`text.atlas.glyph_too_expensive`).
-    GlyphTooExpensive { work: u64, max: u64 },
+    GlyphTooExpensive {
+        /// Work counted before giving up.
+        work: u64,
+        /// The work budget.
+        max: u64,
+    },
 }
 
 impl TextError {

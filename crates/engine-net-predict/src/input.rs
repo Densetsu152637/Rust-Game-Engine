@@ -23,17 +23,25 @@ fn message_bound<I: NetCodec>(count: usize) -> usize {
 /// Decoded client input message.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InputMessage<I> {
+    /// Tick of the first (newest) input.
     pub newest_tick: u64,
     /// Newest first: `inputs[i]` is the input for `newest_tick - i`.
     pub inputs: Vec<I>,
 }
 impl<I: NetCodec> InputMessage<I> {
+    /// Pairs every input with the tick it belongs to, newest first.
     pub fn ticks(&self) -> impl Iterator<Item = (u64, &I)> {
         self.inputs
             .iter()
             .enumerate()
             .map(|(i, v)| (self.newest_tick - i as u64, v))
     }
+    /// Encodes the message into at most `max_bytes` bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when the message holds no or more than 64 inputs, its
+    /// ticks would precede tick 0, or it does not fit `max_bytes`.
     pub fn encode(&self, max_bytes: usize) -> Result<Vec<u8>> {
         let count = self.inputs.len();
         if count == 0 || count > usize::from(MAX_INPUTS_PER_MESSAGE) {
@@ -53,6 +61,11 @@ impl<I: NetCodec> InputMessage<I> {
         Ok(w.into_bytes())
     }
     /// Decodes untrusted bytes; `max_inputs` and `max_bytes` are the receiver's limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Malformed`] when the bytes break the wire format or exceed
+    /// `max_inputs` or `max_bytes`.
     pub fn decode(bytes: &[u8], max_inputs: u8, max_bytes: usize) -> Result<Self> {
         if bytes.len() > max_bytes {
             return Err(PredictError::Malformed("input message above byte limit"));
@@ -89,6 +102,7 @@ impl<I: NetCodec> InputMessage<I> {
     }
 }
 
+/// Settings of an [`InputSender`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InputSenderConfig {
@@ -110,6 +124,29 @@ impl Default for InputSenderConfig {
 }
 
 /// Client side: keeps the newest unacknowledged inputs and encodes redundant messages.
+///
+/// # Examples
+///
+/// ```
+/// use engine_net_predict::{
+///     InputReceiver, InputReceiverConfig, InputSender, InputSenderConfig, TakenInput,
+/// };
+///
+/// # fn main() -> engine_net_predict::Result<()> {
+/// let mut sender: InputSender<u8> = InputSender::new(InputSenderConfig::default())?;
+/// let mut receiver: InputReceiver<u8> = InputReceiver::new(InputReceiverConfig::default(), 1)?;
+/// sender.push(1, 42)?;
+/// if let Some(message) = sender.encode_message()? {
+///     receiver.receive(&message)?;
+/// }
+/// assert_eq!(receiver.take(1)?, TakenInput::Received(42));
+/// if let Some(tick) = receiver.ack().received_through {
+///     sender.acknowledge(tick);
+/// }
+/// assert_eq!(sender.pending(), 0);
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone, Debug)]
 pub struct InputSender<I> {
     config: InputSenderConfig,
@@ -118,6 +155,12 @@ pub struct InputSender<I> {
     acked: Option<u64>,
 }
 impl<I: NetCodec> InputSender<I> {
+    /// Creates a sender with no pending inputs.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when `redundancy` is outside 1..=64 or `max_message_bytes`
+    /// cannot hold one input.
     pub fn new(config: InputSenderConfig) -> Result<Self> {
         if config.redundancy == 0 || config.redundancy > MAX_INPUTS_PER_MESSAGE {
             return Err(PredictError::Invalid("redundancy must be 1..=64"));
@@ -136,6 +179,10 @@ impl<I: NetCodec> InputSender<I> {
     }
     /// Records the input for `tick`; ticks must strictly increase. A gap discards older
     /// pending inputs because a message carries contiguous ticks.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when `tick` does not increase.
     pub fn push(&mut self, tick: u64, input: I) -> Result<()> {
         if self.newest.is_some_and(|n| tick <= n) {
             return Err(PredictError::Invalid("input tick must increase"));
@@ -167,10 +214,16 @@ impl<I: NetCodec> InputSender<I> {
             self.pending.pop_front();
         }
     }
+    /// Number of inputs not yet acknowledged.
     pub fn pending(&self) -> usize {
         self.pending.len()
     }
     /// Encodes the pending inputs, newest first, or `None` when everything is acknowledged.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when an input does not fit the message byte limit or its
+    /// codec refuses it.
     pub fn encode_message(&self) -> Result<Option<Vec<u8>>> {
         let Some(&(newest_tick, _)) = self.pending.back() else {
             return Ok(None);
@@ -199,7 +252,14 @@ pub struct InputAck {
     pub last_processed: Option<u64>,
 }
 impl InputAck {
+    /// Largest encoded size of an acknowledgement.
     pub const MAX_BYTES: usize = 19;
+    /// Encodes the acknowledgement message.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when the writer refuses the bytes, which the fixed layout
+    /// does not cause.
     pub fn encode(&self) -> Result<Vec<u8>> {
         let mut w = Writer::with_limit(Self::MAX_BYTES);
         w.put_u8(WIRE_VERSION)?;
@@ -215,6 +275,11 @@ impl InputAck {
         }
         Ok(w.into_bytes())
     }
+    /// Decodes an untrusted acknowledgement message.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Malformed`] when the bytes are not an exact acknowledgement message.
     pub fn decode(bytes: &[u8]) -> Result<Self> {
         if bytes.len() > Self::MAX_BYTES {
             return Err(PredictError::Malformed("ack above byte limit"));
@@ -245,9 +310,13 @@ pub enum MissingInputPolicy {
     Skip,
     /// Repeat the last consumed input for up to `max_ticks` consecutive missing ticks, then
     /// report `Missing` (stops a lost "release" from firing forever).
-    RepeatLast { max_ticks: u32 },
+    RepeatLast {
+        /// Most consecutive missing ticks filled by repeating.
+        max_ticks: u32,
+    },
 }
 
+/// Limits and policy of an [`InputReceiver`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InputReceiverConfig {
@@ -256,7 +325,9 @@ pub struct InputReceiverConfig {
     pub max_lead_ticks: u64,
     /// Largest accepted input count per message.
     pub max_inputs_per_message: u8,
+    /// Largest accepted input message in bytes.
     pub max_message_bytes: usize,
+    /// What to report for a tick without input.
     pub missing: MissingInputPolicy,
 }
 impl Default for InputReceiverConfig {
@@ -273,18 +344,22 @@ impl Default for InputReceiverConfig {
 /// Result of consuming one server tick.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TakenInput<I> {
+    /// The input for this tick arrived.
     Received(I),
     /// Input was missing; the last consumed input is repeated by policy.
     Repeated(I),
+    /// No input is available for this tick.
     Missing,
 }
 impl<I> TakenInput<I> {
+    /// The input to apply, if any (received or repeated).
     pub fn input(&self) -> Option<&I> {
         match self {
             Self::Received(i) | Self::Repeated(i) => Some(i),
             Self::Missing => None,
         }
     }
+    /// True when the input actually arrived for this tick.
     pub fn is_received(&self) -> bool {
         matches!(self, Self::Received(_))
     }
@@ -293,6 +368,7 @@ impl<I> TakenInput<I> {
 /// Classification of one received input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoreOutcome {
+    /// Buffered for its tick.
     Stored,
     /// Already buffered (redundant copy).
     Duplicate,
@@ -302,24 +378,39 @@ pub enum StoreOutcome {
     TooEarly,
 }
 
+/// Counts of how the inputs of one message were classified.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ReceiveSummary {
+    /// Inputs buffered.
     pub stored: u32,
+    /// Inputs that were already buffered.
     pub duplicates: u32,
+    /// Inputs for ticks already consumed.
     pub late: u32,
+    /// Inputs beyond the lead window.
     pub too_early: u32,
 }
 
+/// Lifetime counters of one [`InputReceiver`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct InputReceiverStats {
+    /// Messages passed to `receive`.
     pub messages: u64,
+    /// Messages rejected as malformed.
     pub malformed: u64,
+    /// Inputs buffered.
     pub stored: u64,
+    /// Inputs that were already buffered.
     pub duplicates: u64,
+    /// Inputs for ticks already consumed.
     pub late: u64,
+    /// Inputs beyond the lead window.
     pub too_early: u64,
+    /// Ticks consumed with a received input.
     pub received_ticks: u64,
+    /// Ticks filled by repeating the last input.
     pub repeated_ticks: u64,
+    /// Ticks consumed without a received input.
     pub missing_ticks: u64,
     /// Ticks the server skipped over in `take` (counted as missing as well).
     pub skipped_ticks: u64,
@@ -338,6 +429,10 @@ pub struct InputReceiver<I> {
 }
 impl<I: NetCodec + Clone> InputReceiver<I> {
     /// `first_tick` is the first server tick this peer's input will be consumed for.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when a configured limit is outside its documented range.
     pub fn new(config: InputReceiverConfig, first_tick: u64) -> Result<Self> {
         if config.max_lead_ticks == 0 || config.max_lead_ticks >= crate::MAX_RING_CAPACITY as u64 {
             return Err(PredictError::Invalid("max_lead_ticks must be 1..65536"));
@@ -365,9 +460,11 @@ impl<I: NetCodec + Clone> InputReceiver<I> {
             stats: InputReceiverStats::default(),
         })
     }
+    /// The configuration in use.
     pub fn config(&self) -> &InputReceiverConfig {
         &self.config
     }
+    /// A copy of the lifetime counters.
     pub fn stats(&self) -> InputReceiverStats {
         self.stats
     }
@@ -375,6 +472,7 @@ impl<I: NetCodec + Clone> InputReceiver<I> {
     pub fn next_tick(&self) -> u64 {
         self.next_tick
     }
+    /// Newest tick whose received input was consumed.
     pub fn last_processed_input_tick(&self) -> Option<u64> {
         self.last_processed
     }
@@ -399,6 +497,7 @@ impl<I: NetCodec + Clone> InputReceiver<I> {
         }
         t.checked_sub(1)
     }
+    /// The acknowledgement to send back to the client.
     pub fn ack(&self) -> InputAck {
         InputAck {
             received_through: self.received_through(),
@@ -406,6 +505,10 @@ impl<I: NetCodec + Clone> InputReceiver<I> {
         }
     }
     /// Decodes one untrusted message and buffers its inputs. Malformed messages change nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Malformed`] when the message is invalid; no input is stored then.
     pub fn receive(&mut self, bytes: &[u8]) -> Result<ReceiveSummary> {
         self.stats.messages += 1;
         let message = match InputMessage::<I>::decode(
@@ -454,6 +557,10 @@ impl<I: NetCodec + Clone> InputReceiver<I> {
     }
     /// Consumes the input for server tick `tick` (>= `next_tick`); ticks in between are
     /// skipped and counted missing. Consumption is strictly increasing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when `tick` was already consumed.
     pub fn take(&mut self, tick: u64) -> Result<TakenInput<I>> {
         if tick < self.next_tick {
             return Err(PredictError::Invalid("input tick already consumed"));

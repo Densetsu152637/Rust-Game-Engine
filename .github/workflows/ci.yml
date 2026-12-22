@@ -1,7 +1,7 @@
 name: CI
 
-# Fast-feedback jobs run for every pull request; expensive jobs are skipped for pull
-# requests into train/* (see the release trains note below). The jobs are not path
+# Fast-feedback jobs run for every pull request; expensive jobs, and the slow steps of
+# the lint job, are skipped for pull requests into train/* (see below). The jobs are not path
 # filtered, so required checks cannot be left Pending.
 #
 # Release trains (docs/testing.md#release-trains): a pull request whose base branch
@@ -10,6 +10,14 @@ name: CI
 # `if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}`
 # is the expensive set; it is skipped for train-base pull requests and runs for pull
 # requests to main and for pushes to main.
+# The lint job runs for every pull request, but some of its steps carry the same
+# condition. For train-base pull requests:
+#   run:     cargo fmt (workspace and example crates), cargo clippy (workspace),
+#            x86-64-v3 baseline guard
+#   skipped: example-crate clippy, game template check, Steam clippy, build and facade
+#            check, default-features steamworks check
+# Its rust-cache is saved only from refs/heads/main, where every step runs, so a
+# shorter train-base run cannot replace the cache with a partial one.
 # A skipped required check counts as passed. test-count-gate also requires success()
 # of its needed jobs, so it is skipped rather than failed when they are skipped.
 on:
@@ -94,30 +102,39 @@ jobs:
           for crate in examples/desktop-2d examples/first-project examples/native-extension examples/programmable-world assets/scripts/moving_entity; do
             cargo fmt --check --manifest-path "$crate/Cargo.toml"
           done
+      # Module layering inside engine-project (docs/architecture.md); text only, no build.
+      - name: engine-project layers
+        run: bash scripts/ci/check-project-layers.sh
       - name: cargo clippy (workspace)
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # Fails when this job's build lost the x86-64-v3 flags (docs/platforms.md).
       - name: x86-64-v3 baseline guard
         run: cargo test -p engine-cpu --lib --locked baseline_is_x86_64_v3
       - name: cargo clippy (standalone example crates)
+        if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
         run: |
           for crate in examples/desktop-2d examples/first-project examples/native-extension examples/programmable-world assets/scripts/moving_entity; do
             cargo clippy --manifest-path "$crate/Cargo.toml" --all-targets -- -D warnings
           done
       # Compiles the whole template, including src/main.rs, against this checkout.
       - name: cargo check (game template)
+        if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
         run: bash scripts/ci/check-template.sh
       # The Steam variant is opt-in (docs/steam.md). The Linux and macOS test jobs run
       # the same four steps.
       - name: cargo clippy (Steam feature)
+        if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
         run: cargo clippy -p engine-steam --features steam,online --all-targets --locked -- -D warnings
       - name: cargo build (Steam feature)
+        if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
         run: cargo build -p engine-steam --features steam --all-targets --locked
       - name: cargo check (facade Steam feature)
+        if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
         run: cargo check -p engine --features steam --locked
       # A default build must not contain steamworks. The tree is captured first so a
       # cargo failure fails the step; only grep's exit 1 on zero matches is tolerated.
       - name: Default features exclude steamworks
+        if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}
         run: |
           tree=$(cargo tree -p engine -p engine-desktop -p engine-mcp -p engine-tooling -e normal --locked)
           count=$(printf '%s\n' "$tree" | grep -c steamworks || true)

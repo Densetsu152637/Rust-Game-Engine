@@ -1,7 +1,7 @@
 //! Offscreen rendering into an RGBA target, with readback.
 
+use crate::error::{Error, Result};
 use crate::{GpuRenderer, RenderLimits, RenderStats, SpriteRenderer};
-use anyhow::{Result, anyhow};
 use engine_project::runtime::RenderFrame;
 use engine_render::{RenderBackend, RenderTarget, TargetHandle, headless::RecordingBackend};
 use engine_render_wgpu::{GpuContext, OffscreenTarget, WgpuBackends, WgpuOptions};
@@ -61,8 +61,9 @@ impl OffscreenSprites {
             backends,
             frames_in_flight: limits.max_frames_in_flight as u32,
             ..Default::default()
-        })?;
-        let target = OffscreenTarget::new(&gpu, width, height)?;
+        })
+        .map_err(Error::external)?;
+        let target = OffscreenTarget::new(&gpu, width, height).map_err(Error::external)?;
         let renderer = GpuRenderer::new(gpu, target.info, limits)?;
         Ok(Self {
             engine: Engine::Gpu {
@@ -98,8 +99,9 @@ impl OffscreenSprites {
                     adapter: None,
                 }),
             };
-        let gpu = pollster::block_on(GpuContext::request_with_options(instance, None, &options))?;
-        let target = OffscreenTarget::new(&gpu, width, height)?;
+        let gpu = pollster::block_on(GpuContext::request_with_options(instance, None, &options))
+            .map_err(Error::external)?;
+        let target = OffscreenTarget::new(&gpu, width, height).map_err(Error::external)?;
         let mut renderer = GpuRenderer::new(gpu, target.info, limits)?;
         renderer.note_ray_tracing_request(Some(request));
         Ok(Self {
@@ -163,7 +165,7 @@ impl OffscreenSprites {
         match &mut self.engine {
             Engine::Neutral { renderer, target } => renderer
                 .render(frame, RenderTarget::Offscreen(*target))?
-                .ok_or_else(|| anyhow!("the backend skipped an offscreen frame")),
+                .ok_or_else(|| Error::Missing("the backend skipped an offscreen frame".into())),
             Engine::Gpu { renderer, target } => renderer.render(frame, &target.view, None),
         }
     }
@@ -175,7 +177,7 @@ impl OffscreenSprites {
         match &mut self.engine {
             Engine::Neutral { renderer, target } => renderer
                 .render_scene(frame, RenderTarget::Offscreen(*target))?
-                .ok_or_else(|| anyhow!("the backend skipped an offscreen frame")),
+                .ok_or_else(|| Error::Missing("the backend skipped an offscreen frame".into())),
             Engine::Gpu { renderer, target } => renderer.render_scene(frame, &target.view, None),
         }
     }
@@ -186,7 +188,9 @@ impl OffscreenSprites {
             Engine::Neutral { renderer, target } => {
                 Ok(renderer.device_mut().read_target(*target)?.rgba8)
             }
-            Engine::Gpu { renderer, target } => target.read_rgba(&renderer.gpu),
+            Engine::Gpu { renderer, target } => {
+                target.read_rgba(&renderer.gpu).map_err(Error::external)
+            }
         }
     }
 }
