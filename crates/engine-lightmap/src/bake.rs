@@ -91,7 +91,7 @@ mod sky;
 mod solid;
 
 use crate::atlas::geometry::MAX_EDGE;
-use crate::denoise::{TracedRegion, denoise};
+use crate::denoise::{self, TracedRegion, denoise, denoise_in_steps};
 use crate::dilate::dilate;
 use crate::error::{LightmapError, Result, Uv2Problem};
 use crate::output::{
@@ -459,7 +459,15 @@ fn filter(
     mut regions: Vec<TracedRegion>,
     control: &BakeControl<'_>,
 ) -> Result<BakeOutput> {
-    let steps = regions.len() as u64;
+    // The denoiser takes nearly all of the time of this phase, so its steps count by texels.
+    let mut done = 0;
+    let texels: usize = regions.iter().map(|traced| traced.texels.len()).sum();
+    let denoised = if settings.denoise {
+        texels as u64 * denoise::STEPS
+    } else {
+        0
+    };
+    let steps = denoised + regions.len() as u64;
     report(control, BakePhase::Filter, 0, steps)?;
     let mut stats = BakeStats {
         noise: noise(&regions),
@@ -475,8 +483,11 @@ fn filter(
         .collect();
     for traced in &mut regions {
         if settings.denoise {
-            report(control, BakePhase::Filter, 0, steps)?;
-            denoise(traced)?;
+            let texels = traced.texels.len() as u64;
+            denoise_in_steps(traced, || {
+                done += texels;
+                report(control, BakePhase::Filter, done, steps)
+            })?;
         }
         write_region(&mut maps[traced.region.lightmap], traced);
     }
@@ -484,12 +495,13 @@ fn filter(
         fit_seams(input, &regions, &mut maps)?;
     }
     let mut warnings = Vec::new();
-    for (index, traced) in regions.iter().enumerate() {
+    for traced in &regions {
         let entity = &input.instances[traced.region.instance].entity;
         let map = &mut maps[traced.region.lightmap];
         stats.covered_texels += traced.texels.len() as u64;
         stats.filled_texels += fill_region(map, traced, settings.padding, entity, &mut warnings);
-        report(control, BakePhase::Filter, index as u64 + 1, steps)?;
+        done += 1;
+        report(control, BakePhase::Filter, done, steps)?;
     }
     Ok(BakeOutput {
         maps,
