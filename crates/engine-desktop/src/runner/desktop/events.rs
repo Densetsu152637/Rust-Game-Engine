@@ -39,6 +39,7 @@ impl ApplicationHandler for DesktopRunner {
             }
             self.present_skipped = false;
             self.pacer.reset();
+            self.timing.skipped();
             self.last_frame = Instant::now();
             return;
         }
@@ -61,12 +62,13 @@ impl ApplicationHandler for DesktopRunner {
             );
             // The AccessKit adapter must exist before the window is first shown.
             self.access = Some(AccessBridge::new(event_loop, &window));
-            let requirements = self
+            let mut requirements = self
                 .runtime
                 .app_mut()
                 .world_mut()
                 .remove_resource::<GpuRequirements>()
                 .unwrap_or_default();
+            self.timing.request_features(&mut requirements)?;
             let dlss = self
                 .runtime
                 .app_mut()
@@ -112,6 +114,7 @@ impl ApplicationHandler for DesktopRunner {
             self.scene_revision = self.runtime.scene_revision();
             host.window.set_visible(true);
             host.window.request_redraw();
+            self.timing.attach(&mut host);
             self.surface = Some(host);
             // Tick zero is the first frame to blend from. Startup time (device
             // creation, shader compilation) is not simulated.
@@ -165,6 +168,9 @@ impl ApplicationHandler for DesktopRunner {
         );
         if let Some(before) = before {
             self.latch.note_presses(&before, &self.raw.down);
+            if self.timing.is_on() && !self.raw.down.is_subset(&before) {
+                self.timing.input_arrived();
+            }
         }
         if matches!(event, WindowEvent::Focused(false)) {
             // Preserve focus loss even if focus returns before a fixed tick.

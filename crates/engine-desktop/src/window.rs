@@ -1,5 +1,6 @@
 use crate::error::{Context, Error, Result, bail};
 use crate::hdr::{HdrChoice, HdrRequest, HdrSelection, HdrStatus};
+use crate::present_timing::PresentTiming;
 use crate::{
     DlssConfig, GpuContext, GpuRenderer, GpuRequirements, RenderLimits, RenderStats,
     RenderTargetInfo, WgpuOptions,
@@ -60,6 +61,8 @@ pub struct WindowSurface {
     suspended: bool,
     pacer: crate::PresentPacer,
     hdr_request: HdrRequest,
+    /// Present measurements; `None` unless frame timing is on.
+    timing: Option<PresentTiming>,
 }
 
 type HdrMode = Option<(HdrChoice, engine_render_pipeline::HdrOutputSettings)>;
@@ -272,7 +275,23 @@ impl WindowSurface {
             suspended: size.width == 0 || size.height == 0,
             pacer: crate::PresentPacer::default(),
             hdr_request,
+            timing: None,
         })
+    }
+
+    /// Measure every later present (see [`PresentTiming`]).
+    pub(crate) fn enable_timing(&mut self) {
+        self.timing = Some(PresentTiming::new(&self.renderer.gpu));
+    }
+
+    /// The present measurements, once [`Self::enable_timing`] ran.
+    pub(crate) fn timing_mut(&mut self) -> Option<&mut PresentTiming> {
+        self.timing.as_mut()
+    }
+
+    /// The swapchain present mode in use.
+    pub(crate) fn present_mode(&self) -> wgpu::PresentMode {
+        self.config.present_mode
     }
 
     /// Resize the surface and renderer. A zero side suspends presentation.
@@ -407,10 +426,26 @@ impl WindowSurface {
         }
         self.pacer.reset();
         let mut stats = None;
-        self.present_with(|renderer, view| {
+        // The timer leaves `self` while `present_with` borrows it. Generated frames
+        // are drawn before the first acquire, outside this span, and are not timed.
+        let mut gpu_timer = self
+            .timing
+            .as_mut()
+            .and_then(|timing| Some((timing.gpu.take()?, timing.frame())));
+        let result = self.present_with(|renderer, view| {
+            if let Some((timer, index)) = &mut gpu_timer {
+                timer.begin(&renderer.gpu, *index);
+            }
             stats = Some(renderer.render_scene_without_generation(frame, view, world)?);
+            if let Some((timer, _)) = &mut gpu_timer {
+                timer.end(&renderer.gpu);
+            }
             Ok(())
-        })?;
+        });
+        if let (Some(timing), Some((timer, _))) = (&mut self.timing, gpu_timer) {
+            timing.gpu = Some(timer);
+        }
+        result?;
         Ok(stats)
     }
 
@@ -420,7 +455,12 @@ impl WindowSurface {
         &mut self,
         draw: impl FnOnce(&mut GpuRenderer, &wgpu::TextureView) -> Result<()>,
     ) -> Result<bool> {
-        let (output, suboptimal) = match self.surface.get_current_texture() {
+        let acquiring = self.timing.is_some().then(Instant::now);
+        let acquired = self.surface.get_current_texture();
+        if let (Some(timing), Some(started)) = (&mut self.timing, acquiring) {
+            timing.add_acquire(started.elapsed());
+        }
+        let (output, suboptimal) = match acquired {
             wgpu::CurrentSurfaceTexture::Success(output) => (output, false),
             wgpu::CurrentSurfaceTexture::Suboptimal(output) => (output, true),
             wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
