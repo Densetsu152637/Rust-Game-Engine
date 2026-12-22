@@ -1,8 +1,9 @@
 // engine::lighting - direct lighting from the engine's light list: the
 // clustered light lookup, windowed inverse-square falloff, spot cones,
 // rectangular area lights, the metallic-roughness BRDF and shadow filtering
-// (cascades, cube faces, PCF and PCSS). engine::material imports it; a
-// material calls engine_direct_lighting (or the lower-level functions).
+// (cascades, cube faces, PCF and PCSS, the shadow of the clouds).
+// engine::material imports it; a material calls engine_direct_lighting (or the
+// lower-level functions).
 // Every function here is safe in non-uniform control flow (no derivatives).
 #import engine::view
 #import engine::brdf
@@ -269,8 +270,41 @@ fn engine_cube_face(direction: vec3<f32>) -> u32 {
     return select(5u, 4u, direction.z > 0.0);
 }
 
+// Fraction of `light` the clouds of the view let through to `world`
+// (docs/rendering-clouds.md): below 1 only for the sun, the first directional
+// light, while engine.clouds.shadows runs. The map holds, along the line toward
+// the sun through each texel, the depth where the clouds begin, their mean
+// extinction and their optical depth, so points inside the layer get the part of
+// it above them. Beyond the map the sun is unshadowed.
+fn engine_cloud_visibility(light: EngineLight, world: vec3<f32>) -> f32 {
+    let strength = engine_sky.cloud_sun.w;
+    if strength <= 0.0 || light.kind != ENGINE_LIGHT_DIRECTIONAL
+        || any(light.direction != engine_lights.lights[0].direction) {
+        return 1.0;
+    }
+    let offset = world - engine_camera_position();
+    let uv = vec2<f32>(
+        dot(offset, engine_sky.cloud_right.xyz) + engine_sky.cloud_right.w,
+        dot(offset, engine_sky.cloud_up.xyz) + engine_sky.cloud_up.w,
+    );
+    let edge = max(abs(uv.x - 0.5), abs(uv.y - 0.5));
+    if edge >= 0.5 {
+        return 1.0;
+    }
+    let map = textureSampleLevel(engine_cloud_shadow_map, engine_sky_sampler, uv, 0.0);
+    let below = max(map.x - dot(offset, engine_sky.cloud_sun.xyz), 0.0);
+    let blocked = 1.0 - exp(-min(map.z, map.y * below));
+    return 1.0 - strength * (1.0 - smoothstep(0.45, 0.5, edge)) * blocked;
+}
+
 // Fraction of `light` reaching `world` (normal `n`): 1 without a shadow.
 fn engine_light_visibility(light: EngineLight, world: vec3<f32>, n: vec3<f32>) -> f32 {
+    return engine_shadow_map_visibility(light, world, n) * engine_cloud_visibility(light, world);
+}
+
+// Fraction of `light` reaching `world` (normal `n`) past the shadow casters in
+// the shadow atlas.
+fn engine_shadow_map_visibility(light: EngineLight, world: vec3<f32>, n: vec3<f32>) -> f32 {
     if light.shadow_index < 0 {
         return 1.0;
     }
@@ -312,7 +346,8 @@ fn engine_light_contribution_screen(light: EngineLight, surface: EngineSurface, 
     var visibility = 1.0;
     if receive_shadows {
         if screen.y > 0.5 {
-            visibility = screen.x;
+            // Traced against the geometry of the scene, which has no clouds.
+            visibility = screen.x * engine_cloud_visibility(light, world);
         } else {
             visibility = engine_light_visibility(light, world, surface.normal) * screen.x;
         }
@@ -376,8 +411,8 @@ fn engine_direct_lighting(surface: EngineSurface, world: vec3<f32>, v: vec3<f32>
 
 // ------------------------------------------------------------------ sky
 
-// What the atmosphere gives lit and blended surfaces of the view
-// (docs/rendering-atmosphere.md); all zero without one.
+// What the atmosphere and the clouds give lit and blended surfaces of the view
+// (docs/rendering-atmosphere.md, docs/rendering-clouds.md); zero without them.
 struct EngineSky {
     // x 1 when the sky lights surfaces.
     environment: vec4<f32>,
@@ -386,6 +421,13 @@ struct EngineSky {
     aerial: vec4<f32>,
     // With aerial perspective: x planet radius, y camera altitude (metres).
     planet: vec4<f32>,
+    // The clouds' shadow map: dot(xyz, offset from the camera) + w is u.
+    cloud_right: vec4<f32>,
+    // The same for v.
+    cloud_up: vec4<f32>,
+    // xyz direction toward the sun over the depth unit of the map; w strength of
+    // the shadow, 0 without one.
+    cloud_sun: vec4<f32>,
 }
 
 @group(0) @binding(11) var<uniform> engine_sky: EngineSky;
@@ -397,6 +439,8 @@ struct EngineSky {
 @group(0) @binding(12) var engine_sky_volume: texture_3d<f32>;
 // Linear, clamped.
 @group(0) @binding(13) var engine_sky_sampler: sampler;
+// Written by clouds_shadow.wgsl, which describes its channels.
+@group(0) @binding(14) var engine_cloud_shadow_map: texture_2d<f32>;
 
 const ENGINE_SKY_EDGE: f32 = 64.0;
 // Texels along an octahedral map, from the first of its slice. Odd, so the folds of

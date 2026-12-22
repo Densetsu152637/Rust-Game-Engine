@@ -1,10 +1,10 @@
 //! Camera projection, the `Camera3D` component and its view-wide lighting.
 use super::{
-    ATMOSPHERE_AERIAL_FEATURE, ATMOSPHERE_FEATURE, Atmosphere3D, CLOUDS_FEATURE, Clouds3D,
-    DECALS_FEATURE, DEPTH_OF_FIELD_FEATURE, Decal3D, DepthOfField3D, FOG_FEATURE, Fog3D,
-    FrameGenerationSettings, MAX_DECALS_3D, MAX_RENDER_FEATURE_OVERRIDES, MOTION_BLUR_FEATURE,
-    MotionBlur3D, SPATIAL_AA_FEATURE, SSR_FEATURE, ScreenSpaceReflections3D, SpatialAa3D,
-    UpscalerSettings, valid_render_feature_name,
+    ATMOSPHERE_AERIAL_FEATURE, ATMOSPHERE_FEATURE, Atmosphere3D, CLOUD_SHADOWS_FEATURE,
+    CLOUDS_FEATURE, Clouds3D, DECALS_FEATURE, DEPTH_OF_FIELD_FEATURE, Decal3D, DepthOfField3D,
+    FOG_FEATURE, Fog3D, FrameGenerationSettings, MAX_DECALS_3D, MAX_RENDER_FEATURE_OVERRIDES,
+    MOTION_BLUR_FEATURE, MotionBlur3D, SPATIAL_AA_FEATURE, SSR_FEATURE, ScreenSpaceReflections3D,
+    SpatialAa3D, UpscalerSettings, valid_render_feature_name,
 };
 use crate::{Error, Result};
 use bevy_ecs::prelude::Component;
@@ -84,7 +84,8 @@ pub struct Camera3D {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fog: Option<Fog3D>,
     /// Absent means off. Present enables `engine.clouds` unless
-    /// `render_features["engine.clouds"] = false`. See docs/rendering-clouds.md.
+    /// `render_features["engine.clouds"] = false`, and `engine.clouds.shadows`
+    /// with a `shadow_strength` above zero. See docs/rendering-clouds.md.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clouds: Option<Clouds3D>,
     /// Projected decals in world space, at most 64, drawn in list order (later
@@ -152,8 +153,11 @@ impl Camera3D {
         if self.fog.is_some() {
             features.entry(FOG_FEATURE.into()).or_insert(true);
         }
-        if self.clouds.is_some() {
+        if let Some(clouds) = &self.clouds {
             features.entry(CLOUDS_FEATURE.into()).or_insert(true);
+            if clouds.shadow_strength > 0.0 {
+                features.entry(CLOUD_SHADOWS_FEATURE.into()).or_insert(true);
+            }
         }
         if !self.decals.is_empty() {
             features.entry(DECALS_FEATURE.into()).or_insert(true);

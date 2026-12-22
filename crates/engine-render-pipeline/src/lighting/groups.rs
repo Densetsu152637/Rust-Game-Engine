@@ -22,12 +22,18 @@ pub(super) struct Parts<'a> {
     pub(super) fog_light: &'a wgpu::TextureView,
 }
 
+/// The textures that differ between the view groups of one view.
+pub(super) struct Maps<'a> {
+    pub(super) atlas: &'a Atlas,
+    pub(super) sky: &'a wgpu::TextureView,
+    pub(super) cloud_shadows: &'a wgpu::TextureView,
+}
+
 pub(super) fn view_group(
     device: &wgpu::Device,
     layouts: &PipelineLayouts,
     parts: &Parts<'_>,
-    atlas: &Atlas,
-    sky: &wgpu::TextureView,
+    maps: &Maps<'_>,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("engine view"),
@@ -47,7 +53,7 @@ pub(super) fn view_group(
             },
             wgpu::BindGroupEntry {
                 binding: 3,
-                resource: wgpu::BindingResource::TextureView(&atlas.array_view),
+                resource: wgpu::BindingResource::TextureView(&maps.atlas.array_view),
             },
             wgpu::BindGroupEntry {
                 binding: 4,
@@ -83,11 +89,15 @@ pub(super) fn view_group(
             },
             wgpu::BindGroupEntry {
                 binding: 12,
-                resource: wgpu::BindingResource::TextureView(sky),
+                resource: wgpu::BindingResource::TextureView(maps.sky),
             },
             wgpu::BindGroupEntry {
                 binding: 13,
                 resource: wgpu::BindingResource::Sampler(parts.sky_sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: 14,
+                resource: wgpu::BindingResource::TextureView(maps.cloud_shadows),
             },
             wgpu::BindGroupEntry {
                 binding: 16,
@@ -142,13 +152,13 @@ pub(super) fn compute_groups(
     (view, lists)
 }
 
-/// The `engine::view` layout entries 4..=13 (cluster grid, cluster lists,
+/// The `engine::view` layout entries 4..=14 (cluster grid, cluster lists,
 /// shadow comparison sampler, the four screen-lighting textures, the sky
-/// uniform, volume and sampler) and 16..=17 (the fog uniform and its froxel grid)
-/// appended to the view layout.
+/// uniform, volume and sampler, the clouds' shadow map) and 16..=17 (the fog
+/// uniform and its froxel grid) appended to the view layout.
 pub(crate) fn view_layout_entries(
     visibility: wgpu::ShaderStages,
-) -> [wgpu::BindGroupLayoutEntry; 12] {
+) -> [wgpu::BindGroupLayoutEntry; 13] {
     let storage = |binding| wgpu::BindGroupLayoutEntry {
         binding,
         visibility,
@@ -210,6 +220,8 @@ pub(crate) fn view_layout_entries(
             ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
             count: None,
         },
+        // Filterable like the screen-lighting textures.
+        screen(14),
         uniform(16, FOG_VIEW_UNIFORM_BYTES),
         volume(17),
     ]

@@ -36,8 +36,9 @@ fn settings(authored: &Atmosphere3D) -> AtmosphereSettings {
 ///
 /// `lights` is the view's light list before anything reads it: an active
 /// atmosphere attenuates its suns (the first directional lights) by the air
-/// between space and the camera's altitude, so surfaces, fog and clouds receive
-/// reddened sunlight while the atmosphere keeps the authored irradiance.
+/// between space and the camera's altitude, so surfaces and fog receive reddened
+/// sunlight. The sky and the clouds use the authored irradiance, which the
+/// atmosphere keeps, and apply the air along their own paths.
 pub(super) fn prepare(
     controls: &AtmosphereControls,
     frame: &SceneRenderFrame,

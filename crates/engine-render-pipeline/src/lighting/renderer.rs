@@ -2,7 +2,7 @@
 
 use super::CLUSTER_COUNT;
 use super::resources::READBACK_IDLE;
-use super::sky::create_volume;
+use super::sky::{create_cloud_shadow_map, create_volume};
 use super::view::ViewLighting;
 use crate::error::{Context, Result};
 use crate::shader::{CLUSTERS_WGSL, ShaderComposer};
@@ -21,11 +21,13 @@ pub(crate) struct LightingRenderer {
     /// 1x1 screen-lighting placeholders holding
     /// [`crate::targets::SCREEN_LIGHTING_DEFAULTS`].
     pub(super) screen_defaults: [wgpu::TextureView; 4],
-    /// Linear, clamped sampler of the sky volume.
+    /// Linear, clamped sampler of the sky volume and the clouds' shadow map.
     pub(super) sky_sampler: wgpu::Sampler,
     /// 1x1x1 placeholder of the sky volume and the froxel grid of the fog, never
     /// sampled: `EngineSky` is zero with it, and the fog has no grid.
     pub(super) sky_default: wgpu::TextureView,
+    /// 1x1 shadow map of the clouds, never sampled for the same reason.
+    pub(super) cloud_shadow_default: wgpu::TextureView,
 }
 
 impl LightingRenderer {
@@ -112,6 +114,7 @@ impl LightingRenderer {
             screen_defaults,
             sky_sampler,
             sky_default: create_volume(device, "engine sky default", [1; 3]),
+            cloud_shadow_default: create_cloud_shadow_map(device, "engine cloud shadow default", 1),
         })
     }
 

@@ -141,6 +141,9 @@ fn settings_of(c: &Clouds3D) -> CloudSettings {
         primary_steps: c.primary_steps,
         light_steps: c.light_steps,
         light_distance: c.light_distance,
+        planet_radius: c.planet_radius,
+        shadow_strength: c.shadow_strength,
+        shadow_distance: c.shadow_distance,
     }
 }
 

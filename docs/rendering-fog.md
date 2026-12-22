@@ -377,7 +377,8 @@ change `Camera3D.fog.wind` between ticks.
   and no other light scatters.
 - **Shadow maps only.** Lights without shadows light the fog through walls, and the
   screen-space sun visibility of ray-traced shadows does not apply inside the fog.
-  There is no planet shadow, clouds do not shadow the fog, and the fog
+  There is no planet shadow, clouds shadow the sun only inside the froxel grid
+  ([rendering-clouds.md](rendering-clouds.md#shadows-and-light-shafts)), and the fog
   does not attenuate lights for the air or the fog between the light and the sample.
   In a view with an atmosphere the desktop host has already reddened the sun at the
   camera's altitude, see [rendering-atmosphere.md](rendering-atmosphere.md).
