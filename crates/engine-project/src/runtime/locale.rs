@@ -23,6 +23,12 @@ impl Runtime {
     /// string on the next tick, the text engine's per-language fonts change at
     /// once and a `locale.changed` event is queued. `locale.unavailable` when no
     /// catalog covers the locale; the previous locale then stays.
+    ///
+    /// # Errors
+    ///
+    /// `locale.unavailable`, or `locale` is not a valid identifier. Also when the switched locale
+    /// cannot be applied to the text engine's fonts or the `locale.changed` event cannot be
+    /// queued; the localization then keeps the new locale.
     pub fn set_locale(&mut self, locale: &str) -> Result<()> {
         self.localization().set_locale(locale)?;
         self.sync_localization()
@@ -30,6 +36,11 @@ impl Runtime {
 
     /// Turn pseudo-localization on or off at runtime (it keeps the other
     /// authored options).
+    ///
+    /// # Errors
+    ///
+    /// The localization rejects the pseudo options, or the change cannot be applied to the text
+    /// engine's fonts.
     pub fn set_pseudo_localization(&mut self, enabled: bool) -> Result<()> {
         self.localization().set_pseudo_enabled(enabled)?;
         self.sync_localization()

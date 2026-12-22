@@ -6,6 +6,12 @@ impl Runtime {
     /// Enqueue one complete scheduled tick before calling `tick`. Resolution and
     /// capacity checks are atomic with respect to enqueueing. This is deterministic
     /// input to this runtime, not a protocol for controlling a separate live process.
+    ///
+    /// # Errors
+    ///
+    /// `event.schedule.entity_missing` for a source or target that is not in the active scene,
+    /// `event.capacity` when the queue has no room for the tick's events, `event.invalid` for a
+    /// bad name or an oversized payload. Nothing is queued on failure.
     pub fn enqueue_scheduled_events(&mut self, schedule: &EventSchedule, tick: u64) -> Result<()> {
         let mut events = Vec::new();
         for entry in schedule.at_tick(tick) {

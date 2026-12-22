@@ -27,13 +27,44 @@
 //! What a record does not depend on is the camera, the lights and the other entities; what
 //! depends on state outside the entity is "volatile" and rebuilt on every extraction: a mesh
 //! with a streamed texture, a lightmap (checked against the camera's indirect asset) and a
-//! generated tile chunk (drawn by 2D or 3D depending on its owner).
+//! generated tile chunk (drawn by 2D or 3D depending on its owner). A volatile record is rebuilt
+//! even when the culling then rejects it.
+//!
+//! # Invariants
+//!
+//! After a successful extraction:
+//!
+//! * there is exactly one record for each entity with a `MeshRenderer`, including those the 3D
+//!   pass does not draw, and each record's `seen` equals the pass number;
+//! * a record without a draw has no options and no box;
+//! * a record with a draw holds everything the frame takes from the entity: the [`MeshDraw3D`]
+//!   (its ID is the authored ID, or `entity:<bits>` without one) and, under the same ID, the
+//!   options, present only for authored `MeshLods` levels or an enabled `HiZOccluder` on a mesh
+//!   without a `GeometryOverride`. The [`StreamFrame`] of a `stream:` texture is not part of the
+//!   record: building the record pushes it into the frame, which is why such records are
+//!   volatile, and a holder of record copies must carry it separately;
+//! * a box is in world space, under the draw's model matrix, and is absent when the mesh cannot
+//!   be bounded or has a custom shader, which the culling then never rejects;
+//! * [`ExtractionDelta`] lists what that extraction rebuilt and, unless `reset` is set, what it
+//!   dropped; on a reset `removed` is empty.
+//!
+//! A scene frame without an active `Camera3D` leaves the records and the delta as they were.
+//!
+//! An extraction that fails while collecting the meshes leaves the records partly updated and
+//! the delta as the previous success left it. The next one looks at every change again, but a
+//! removed component (which leaves no change tick) that the failed pass already took into a
+//! record is not listed again, and after a failed from-scratch extraction dropped entities are
+//! not either. A holder of copies of the records must therefore start over after a failure.
+//! The delta is also replaced by the next collection, including one whose extraction fails after
+//! collecting the meshes (post-processing or ray-tracing validation): read it after every
+//! extraction, not only after the successful ones.
 use super::cull::{Aabb, Culler, MeshBounds, Verdict};
 use super::render3d::{check_lightmap, is_drawn_mesh};
 use super::*;
 use crate::rendering3d::*;
 use bevy_ecs::change_detection::Tick;
 use bevy_ecs::entity::EntityHashMap;
+use bevy_ecs::query::QueryItem;
 use bevy_ecs::world::WorldId;
 use glam::Mat4;
 
@@ -120,6 +151,8 @@ pub struct ExtractionDelta {
     pub reset: bool,
 }
 
+/// The records and the state they were built under. A difference in any of `world`,
+/// `scene_revision`, `lit_2d`, `fragments_drawn` or `shader_epoch` rebuilds all of them.
 #[derive(Default)]
 pub(super) struct Retained {
     records: EntityHashMap<Record>,
@@ -134,6 +167,28 @@ pub(super) struct Retained {
     delta: ExtractionDelta,
 }
 
+impl Retained {
+    /// Whether the records cannot be carried into this pass and are all rebuilt.
+    fn is_stale(
+        &self,
+        pass: &Pass,
+        world: WorldId,
+        scene_revision: u64,
+        shader_epoch: u64,
+        this_run: Tick,
+    ) -> bool {
+        pass.scratch
+            || self.world != Some(world)
+            || self.scene_revision != scene_revision
+            || self.lit_2d != pass.lit_2d
+            || self.fragments_drawn != pass.fragments_drawn
+            || self.shader_epoch != shader_epoch
+            || self
+                .last_run
+                .is_none_or(|last| this_run.get().wrapping_sub(last.get()) > u32::MAX / 4)
+    }
+}
+
 /// What a pass needs besides the world.
 pub(super) struct Pass<'a> {
     pub culler: Option<&'a Culler>,
@@ -144,6 +199,97 @@ pub(super) struct Pass<'a> {
     pub scratch: bool,
 }
 
+/// A row of the walk over the mesh renderers.
+type Row<'w, 's> = QueryItem<'w, 's, RowData>;
+
+fn mask_of(row: &Row) -> Mask {
+    let (
+        _,
+        _,
+        geometry,
+        material,
+        lightmap,
+        lods,
+        occluder,
+        id,
+        transform,
+        parent,
+        fractured,
+        tile,
+    ) = row;
+    Mask::of([
+        transform.is_some(),
+        parent.is_some(),
+        material.is_some(),
+        geometry.is_some(),
+        lightmap.is_some(),
+        lods.is_some(),
+        occluder.is_some(),
+        id.is_some(),
+        *fractured,
+        *tile,
+    ])
+}
+
+/// Whether the record of the entity of `row` has to be rebuilt: there is none, it is volatile,
+/// or something it was built from changed (`newer` tells whether a tick is from after the
+/// previous successful extraction).
+fn record_changed(
+    world: &World,
+    record: Option<&Record>,
+    row: &Row,
+    mask: Mask,
+    lookup_changed: bool,
+    newer: &impl Fn(Tick) -> bool,
+) -> bool {
+    let (_, renderer, geometry, material, lightmap, lods, occluder, id, transform, parent, _, _) =
+        row;
+    let Some(record) = record else {
+        return true;
+    };
+    record.volatile
+        || record.mask != mask
+        || newer(renderer.last_changed())
+        || is_newer(geometry, newer)
+        || is_newer(material, newer)
+        || is_newer(lightmap, newer)
+        || is_newer(lods, newer)
+        || is_newer(occluder, newer)
+        || is_newer(id, newer)
+        || is_newer(transform, newer)
+        || is_newer(parent, newer)
+        || parent
+            .as_ref()
+            .is_some_and(|parent| lookup_changed || ancestors_changed(world, &parent.0, newer))
+}
+
+/// Add the draw of `record` to the frame unless it has none or the culling rejects it.
+fn add_to_frame(
+    record: &Record,
+    culler: Option<&Culler>,
+    frame: &mut SceneRenderFrame,
+    stats: &mut ExtractionStats,
+) {
+    let Some(draw) = &record.draw else {
+        stats.not_3d += 1;
+        return;
+    };
+    if let (Some(culler), Some(world_box)) = (culler, &record.bounds) {
+        match culler.decide(world_box, record.casts_shadows) {
+            Verdict::Visible => {}
+            Verdict::CastsIntoView => stats.kept_for_shadow += 1,
+            Verdict::Outside => {
+                stats.outside_frustum += 1;
+                return;
+            }
+        }
+    }
+    frame.meshes.push(draw.clone());
+    if let Some(options) = &record.options {
+        frame.mesh_options.insert(draw.id.clone(), options.clone());
+    }
+}
+
 impl Runtime {
     /// What the last scene extraction rebuilt and dropped in the retained mesh records.
     pub fn extraction_delta(&self) -> ExtractionDelta {
@@ -151,6 +297,10 @@ impl Runtime {
     }
     /// [`Self::extract_scene_frame`] with every retained record rebuilt first. The frame equals
     /// the one `extract_scene_frame` gives; this is the reference it is checked against.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::extract_scene_frame`].
     pub fn extract_scene_frame_from_scratch(&self) -> Result<SceneRenderFrame> {
         self.scratch.set(true);
         let frame = self.extract_scene_frame();
@@ -173,15 +323,13 @@ impl Runtime {
             .as_unsafe_world_cell_readonly()
             .increment_change_tick();
         let shader_epoch = self.shader_epoch.get();
-        let full = pass.scratch
-            || retained.world != Some(world.id())
-            || retained.scene_revision != self.scene_revision
-            || retained.lit_2d != pass.lit_2d
-            || retained.fragments_drawn != pass.fragments_drawn
-            || retained.shader_epoch != shader_epoch
-            || retained
-                .last_run
-                .is_none_or(|last| this_run.get().wrapping_sub(last.get()) > u32::MAX / 4);
+        let full = retained.is_stale(
+            pass,
+            world.id(),
+            self.scene_revision,
+            shader_epoch,
+            this_run,
+        );
         let last_run = retained.last_run.unwrap_or(Tick::new(0));
         let newer = |tick: Tick| tick.is_newer_than(last_run, this_run);
         let lookup_changed = world
@@ -203,51 +351,9 @@ impl Runtime {
         if let Some(mut query) = world.try_query_filtered::<RowData, ()>() {
             for row in query.iter(world) {
                 stats.meshes += 1;
-                let (
-                    entity,
-                    renderer,
-                    geometry,
-                    material,
-                    lightmap,
-                    lods,
-                    occluder,
-                    id,
-                    transform,
-                    parent,
-                    fractured,
-                    tile,
-                ) = row;
-                let mask = Mask::of([
-                    transform.is_some(),
-                    parent.is_some(),
-                    material.is_some(),
-                    geometry.is_some(),
-                    lightmap.is_some(),
-                    lods.is_some(),
-                    occluder.is_some(),
-                    id.is_some(),
-                    fractured,
-                    tile,
-                ]);
-                let changed = match retained.records.get(&entity) {
-                    None => true,
-                    Some(record) => {
-                        record.volatile
-                            || record.mask != mask
-                            || newer(renderer.last_changed())
-                            || is_newer(&geometry, &newer)
-                            || is_newer(&material, &newer)
-                            || is_newer(&lightmap, &newer)
-                            || is_newer(&lods, &newer)
-                            || is_newer(&occluder, &newer)
-                            || is_newer(&id, &newer)
-                            || is_newer(&transform, &newer)
-                            || is_newer(&parent, &newer)
-                            || parent.as_ref().is_some_and(|parent| {
-                                lookup_changed || ancestors_changed(world, &parent.0, &newer)
-                            })
-                    }
-                };
+                let (entity, mask) = (row.0, mask_of(&row));
+                let record = retained.records.get(&entity);
+                let changed = record_changed(world, record, &row, mask, lookup_changed, &newer);
                 if changed {
                     stats.changed += 1;
                 }
@@ -265,29 +371,13 @@ impl Runtime {
                     stats.copied += 1;
                     delta.upserted.push(entity);
                 }
+                #[allow(clippy::expect_used)] // Invariant: built above, or already there.
                 let record = retained
                     .records
                     .get_mut(&entity)
                     .expect("the record was just built or kept");
                 record.seen = epoch;
-                let Some(draw) = &record.draw else {
-                    stats.not_3d += 1;
-                    continue;
-                };
-                if let (Some(culler), Some(world_box)) = (pass.culler, &record.bounds) {
-                    match culler.decide(world_box, record.casts_shadows) {
-                        Verdict::Visible => {}
-                        Verdict::CastsIntoView => stats.kept_for_shadow += 1,
-                        Verdict::Outside => {
-                            stats.outside_frustum += 1;
-                            continue;
-                        }
-                    }
-                }
-                frame.meshes.push(draw.clone());
-                if let Some(options) = &record.options {
-                    frame.mesh_options.insert(draw.id.clone(), options.clone());
-                }
+                add_to_frame(record, pass.culler, frame, &mut stats);
             }
         }
         retained.records.retain(|entity, record| {
@@ -333,6 +423,7 @@ impl Runtime {
         if !is_drawn_mesh(world, &entity, pass.lit_2d, pass.fragments_drawn) {
             return Ok(record);
         }
+        #[allow(clippy::expect_used)] // Invariant: `is_drawn_mesh` checked it.
         let renderer = entity
             .get::<MeshRenderer>()
             .expect("drawn meshes have a MeshRenderer");
@@ -390,6 +481,16 @@ impl Runtime {
             shader,
             lightmap: lightmap.clone(),
         });
+        record.options = self.draw_options(&entity, &id, lightmap.is_some())?;
+        Ok(record)
+    }
+    /// The LOD levels and occluder marker of the draw `id`, when the entity authors any.
+    fn draw_options(
+        &self,
+        entity: &EntityRef,
+        id: &str,
+        lightmapped: bool,
+    ) -> Result<Option<MeshDrawOptions3D>> {
         // A runtime geometry override (skinning, World-generated meshes) replaces level zero,
         // so authored static levels and the occluder marker do not apply to it.
         let overridden = entity.get::<crate::GeometryOverride>().is_some();
@@ -414,8 +515,7 @@ impl Runtime {
                 })
                 .transpose()?
                 .unwrap_or_default();
-            if lightmap.is_some()
-                && let Some(level) = levels.iter().position(|level| level.uv2.is_empty())
+            if lightmapped && let Some(level) = levels.iter().position(|level| level.uv2.is_empty())
             {
                 return Err(Error::new(
                     "render.lightmap.uv2",
@@ -425,7 +525,7 @@ impl Runtime {
                     ),
                 ));
             }
-            record.options = Some(MeshDrawOptions3D {
+            return Ok(Some(MeshDrawOptions3D {
                 levels,
                 policy: authored_lods.map_or_else(
                     || engine_mesh_lod::ScreenSizeLods {
@@ -436,9 +536,9 @@ impl Runtime {
                     MeshLods::policy,
                 ),
                 occluder: marked,
-            });
+            }));
         }
-        Ok(record)
+        Ok(None)
     }
 }
 
