@@ -10,11 +10,19 @@ impl Runtime {
     /// The runtime localization (shared handle): load strings, switch locale,
     /// read statistics and diagnostics. Inactive when the project has no
     /// `locale_config` and nothing was loaded natively.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn localization(&self) -> Localization {
         self.app.world().resource::<Localization>().clone()
     }
 
     /// The current locale, for example `fr-CA`.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn locale(&self) -> String {
         self.localization().locale()
     }
@@ -29,6 +37,10 @@ impl Runtime {
     /// `locale.unavailable`, or `locale` is not a valid identifier. Also when the switched locale
     /// cannot be applied to the text engine's fonts or the `locale.changed` event cannot be
     /// queued; the localization then keeps the new locale.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn set_locale(&mut self, locale: &str) -> Result<()> {
         self.localization().set_locale(locale)?;
         self.sync_localization()
@@ -41,6 +53,10 @@ impl Runtime {
     ///
     /// The localization rejects the pseudo options, or the change cannot be applied to the text
     /// engine's fonts.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn set_pseudo_localization(&mut self, enabled: bool) -> Result<()> {
         self.localization().set_pseudo_enabled(enabled)?;
         self.sync_localization()

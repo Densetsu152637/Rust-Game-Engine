@@ -127,6 +127,10 @@ impl Runtime {
         self.scene_revision
     }
     /// The camera [`Self::extract_frame`] would use, without building draws.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn extract_camera(&self) -> Camera2D {
         let mut camera = crate::walk::with::<Camera2D>(self.app.world())
             .find_map(|e| e.get::<Camera2D>().cloned())
@@ -143,6 +147,10 @@ impl Runtime {
     ///
     /// A `render.*` diagnostic for a missing texture, mesh or font, or the failure to resolve a
     /// transform or to build the geometry of a draw.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn extract_frame(&self) -> Result<RenderFrame> {
         self.extract_frame_without(|_| false)
     }

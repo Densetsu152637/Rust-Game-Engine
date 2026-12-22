@@ -37,7 +37,7 @@ callbacks/components/events; no claims of unverified features.
 - `sources.rs`: `AudioSources` gives one reusable voice per `SourceHandle` (≤1024 sources and ≤1024 observers), with event-observer playback.
 - Tests: `tests/{audio,mix_math,spatial,voices,wav_decode}.rs` (2,790 lines), including exact gain checks.
 
-**`crates/engine-project/src/audio.rs`** (ECS adapter): the `RuntimeAudio` resource holds the control and the loaded clips. Per entity, the `EntityAudio` component owns `AudioSources` plus `attachments: SourceHandle → (Entity, PlayOptions)`. `audio::source/configure/listener` resolve `world_transform(entity).position()`. `synchronize(world)` runs every tick after `refresh_world_transforms` (`runtime/mod.rs` line 284 and `runtime/scene.rs` line 130). It re-`configure`s **every attached source every tick** with its new position, and removes sources whose attachment died. There is **no authored audio component**: playback is created by native scripts. The listener is native-only as well.
+**`crates/engine-project/src/audio.rs`** (ECS adapter): the `RuntimeAudio` resource holds the control and the loaded clips. Per entity, the `EntityAudio` component owns `AudioSources` plus `attachments: SourceHandle → (Entity, PlayOptions)`. `audio::source/configure/listener` resolve `world_transform(entity).position()`. `synchronize(world)` runs every tick after `refresh_world_transforms` (`Runtime::tick_inner` in `runtime/lifecycle.rs` and `Runtime::transition` in `runtime/scene.rs`). It re-`configure`s **every attached source every tick** with its new position, and removes sources whose attachment died. There is **no authored audio component**: playback is created by native scripts. The listener is native-only as well.
 
 **Scene geometry sources:**
 
