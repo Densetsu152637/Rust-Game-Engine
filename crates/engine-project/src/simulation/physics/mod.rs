@@ -13,7 +13,8 @@
 //! 4. `after_step` — after dynamic body poses were written back to `Transform`s.
 //!
 //! Authored components, their validation and descriptors go in the feature's document file
-//! in `engine-project-core` (`<feature>/component.rs` there); its descriptors are listed in
+//! in `engine-project-core` (`<feature>/component.rs` there, with both modules declared
+//! `#[doc(hidden)] pub mod` so this crate can reach them); its descriptors are listed in
 //! `physics/descriptors.rs` of that crate. The feature registers the adapters in `register_components`.
 //! Native API functions go in the feature module and are re-exported from here with one
 //! `pub use` line.
