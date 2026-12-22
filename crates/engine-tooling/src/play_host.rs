@@ -17,6 +17,7 @@ use std::sync::{
 };
 use std::thread;
 
+/// Builds the edited project natively and runs it for the editor.
 pub struct NativePlayHost {
     cancel: Arc<AtomicBool>,
     worker: Option<thread::JoinHandle<anyhow::Result<RunningGeneration>>>,
@@ -26,9 +27,12 @@ pub struct NativePlayHost {
     reloading: bool,
     terminal: Option<PlayStatus>,
 }
+/// Whether editor play opens a window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlayMode {
+    /// Run with a window.
     Visible,
+    /// Run without a window.
     Headless,
 }
 impl Default for NativePlayHost {
@@ -37,6 +41,9 @@ impl Default for NativePlayHost {
     }
 }
 impl NativePlayHost {
+    /// A visible host; `ENGINE_NATIVE_TARGET_DIR` selects a shared Cargo target
+    /// directory.
+    #[must_use]
     pub fn new() -> Self {
         Self {
             cancel: Arc::new(AtomicBool::new(false)),
@@ -48,12 +55,15 @@ impl NativePlayHost {
             terminal: None,
         }
     }
+    /// As [`Self::new`] with the given mode.
+    #[must_use]
     pub fn with_mode(mode: PlayMode) -> Self {
         let mut result = Self::new();
         result.mode = mode;
         result
     }
     /// Shares Cargo dependency output between projects (see `CompileRequest`).
+    #[must_use]
     pub fn with_target_dir(mut self, target_dir: impl Into<PathBuf>) -> Self {
         self.target_dir = Some(target_dir.into());
         self

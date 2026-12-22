@@ -15,6 +15,11 @@ use std::path::{Path, PathBuf};
 /// directory) from one compiled generation, for Windows and Linux. The Steam
 /// backend, the manifest and the library are resolved from the process
 /// ([`steam::check_depot`]); a macOS host uses [`package_steam_depot_app`].
+///
+/// # Errors
+///
+/// Returns the failures of [`steam::check_depot`], `package.platform.unsupported`, or
+/// the failures of [`package_steam_depot_with`].
 pub fn package_steam_depot(
     project: &Project,
     artifact: &BuildArtifact,
@@ -38,6 +43,12 @@ pub fn package_steam_depot(
 
 /// As [`package_steam_depot`] with the plan, host and library injected (tests run
 /// every platform's layout on any OS). `host` must be Windows or Linux.
+///
+/// # Errors
+///
+/// Returns `tooling.steam.platform_unsupported` for a host other than Windows or Linux,
+/// `package.runtime.missing`, `package.license.missing`, a `tooling.destination.*`
+/// diagnostic, or a staging or I/O failure.
 pub fn package_steam_depot_with(
     project: &Project,
     artifact: &BuildArtifact,
@@ -77,6 +88,10 @@ pub fn package_steam_depot_with(
 /// to `content/macos/<id>.app` (`<id>` is the sanitised project id), with Valve's
 /// library in `Contents/Frameworks`. Backend, manifest and library are resolved
 /// from the process.
+///
+/// # Errors
+///
+/// Returns the failures of [`steam::check_depot`] and [`package_steam_depot_app_with`].
 pub fn package_steam_depot_app(
     project: &Project,
     builds: &AppBuilds<'_>,
@@ -115,6 +130,12 @@ pub struct DepotApp<'a> {
 }
 
 /// As [`package_steam_depot_app`] with the plan and library injected.
+///
+/// # Errors
+///
+/// Returns `package.runtime.missing`, `package.license.missing`, a
+/// `tooling.destination.*` or `tooling.app.*` diagnostic (bundle identifier, Steam
+/// requirements, `lipo`, `xattr`, `codesign`), or a staging or I/O failure.
 pub fn package_steam_depot_app_with(
     app: &DepotApp<'_>,
     plan: steam::DepotPlan,

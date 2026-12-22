@@ -1,3 +1,4 @@
+//! `engine platform`: the host platform the tooling runs on.
 use super::{Outcome, errors::usage, options::options};
 use anyhow::Result;
 use engine_platform::HostPlatform;

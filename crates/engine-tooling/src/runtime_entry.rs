@@ -20,6 +20,10 @@ use std::time::Duration;
 
 mod screenshot;
 
+/// Runs a native game generation from the process arguments and returns its exit code.
+/// `configure` registers the gameplay on the loaded project's app. The result is
+/// printed to stdout as one JSON line; failures and panics are reported there and in
+/// the exit code.
 pub fn run(configure: fn(&mut EngineApp) -> engine_core::Result<()>) -> i32 {
     // Resolve-only mode (packaging checks) needs no logging, window, GPU or Steam.
     if game_location::resolve_only_requested() {
@@ -183,6 +187,11 @@ mod steam_tests {
 
 /// Editor play supplies a validated scene snapshot while retaining the original
 /// project's asset root. No authoring file is overwritten to run unsaved edits.
+///
+/// # Errors
+///
+/// Fails when the snapshot cannot be read, exceeds 16 MiB, is not a scene, or does not
+/// validate against `project`.
 pub fn apply_scene_override(project: &mut Project, file: &Path) -> Result<()> {
     let mut bytes = Vec::new();
     std::fs::File::open(file)?

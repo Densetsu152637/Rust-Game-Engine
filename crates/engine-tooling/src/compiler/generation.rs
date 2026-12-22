@@ -25,7 +25,9 @@ use std::time::Duration;
 pub const GRACEFUL_STOP_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Owns and reaps a child process. Dropping it cancels a still-running child.
+#[must_use]
 pub struct RunningGeneration {
+    /// The build this process runs.
     pub artifact: BuildArtifact,
     child: Box<dyn ChildWrapper>,
     stdin: Option<ChildStdin>,
@@ -35,15 +37,25 @@ pub struct RunningGeneration {
     started: bool,
 }
 
+/// How a generation process ended.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct GenerationExit {
+    /// The process reported success.
     pub success: bool,
+    /// The exit code, when it has one.
     pub code: Option<i32>,
+    /// The exit followed a stop request or a forced stop.
     pub cancelled: bool,
+    /// The process tree was killed.
     pub forced: bool,
 }
 
 impl RunningGeneration {
+    /// Prepares a generation and starts its gameplay.
+    ///
+    /// # Errors
+    ///
+    /// Returns the failures of [`Self::prepare`] and [`Self::start`].
     pub fn spawn(artifact: BuildArtifact, arguments: &[OsString]) -> Result<Self, BuildFailure> {
         let mut running = Self::prepare(artifact, arguments, &AtomicBool::new(false))?;
         running.start()?;
@@ -52,6 +64,10 @@ impl RunningGeneration {
 
     /// Start the executable behind its readiness barrier. No gameplay runs until
     /// `start` is called, so preparation cannot claim save/window ownership.
+    ///
+    /// # Errors
+    ///
+    /// Returns the failures of [`Self::prepare_with_output`].
     pub fn prepare(
         artifact: BuildArtifact,
         arguments: &[OsString],
@@ -62,6 +78,13 @@ impl RunningGeneration {
 
     /// As [`Self::prepare`]; `capture_stdout` pipes the generation's standard
     /// output for [`Self::take_stdout`] instead of inheriting the caller's.
+    ///
+    /// # Errors
+    ///
+    /// Returns a failure when the process cannot be spawned or observed, when `cancel`
+    /// is raised (`compiler.cancelled`), when it exits before readiness
+    /// (`process.ready`) or when it is not ready within 5 seconds
+    /// (`process.ready_timeout`).
     pub fn prepare_with_output(
         artifact: BuildArtifact,
         arguments: &[OsString],
@@ -118,6 +141,12 @@ impl RunningGeneration {
             thread::sleep(Duration::from_millis(10));
         }
     }
+    /// Releases a prepared generation from its readiness barrier.
+    ///
+    /// # Errors
+    ///
+    /// Returns `process.started` when already started, `process.start` when the control
+    /// pipe is closed, or `compiler.io` when writing to it fails.
     pub fn start(&mut self) -> Result<(), BuildFailure> {
         if self.started {
             return Err(failure("process.started", "Generation has already started"));
@@ -143,9 +172,15 @@ impl RunningGeneration {
     pub(crate) fn take_start_pipe_for_test(&mut self) -> Option<ChildStdin> {
         self.stdin.take()
     }
+    /// The operating system process ID.
     pub fn id(&self) -> u32 {
         self.child.id()
     }
+    /// The exit status, or `None` while the process runs.
+    ///
+    /// # Errors
+    ///
+    /// Returns `compiler.io` when the process status cannot be read.
     pub fn try_wait(&mut self) -> Result<Option<GenerationExit>, BuildFailure> {
         self.child.try_wait().map_err(io_error).map(|status| {
             status.map(|s| GenerationExit {
@@ -156,9 +191,22 @@ impl RunningGeneration {
             })
         })
     }
+    /// Stops the generation, waiting [`GRACEFUL_STOP_TIMEOUT`] before killing it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the failures of [`Self::stop_with_timeout`].
     pub fn stop(&mut self) -> Result<GenerationExit, BuildFailure> {
         self.stop_with_timeout(GRACEFUL_STOP_TIMEOUT)
     }
+    /// Requests a cooperative shutdown of a started generation and kills the process
+    /// tree when it does not exit within `timeout`; a generation that was never started
+    /// is killed at once.
+    ///
+    /// # Errors
+    ///
+    /// Returns a failure when the status cannot be read, the stop request cannot be
+    /// written, or the process tree cannot be terminated or reaped.
     pub fn stop_with_timeout(&mut self, timeout: Duration) -> Result<GenerationExit, BuildFailure> {
         if let Some(exit) = self.try_wait()? {
             // End descendants that outlived the leader; its status is known.
@@ -185,6 +233,11 @@ impl RunningGeneration {
             forced: true,
         })
     }
+    /// Waits for the process to exit, stopping it when `cancel` is raised.
+    ///
+    /// # Errors
+    ///
+    /// Returns the failures of [`Self::try_wait`] and [`Self::stop`].
     pub fn wait(&mut self, cancel: &AtomicBool) -> Result<GenerationExit, BuildFailure> {
         loop {
             if cancel.load(Ordering::Acquire) {
@@ -211,16 +264,27 @@ impl Drop for RunningGeneration {
 /// Candidate compilation/readiness happen before the previous process is stopped.
 /// The candidate's gameplay starts only after successful graceful old teardown.
 pub struct GenerationManager {
+    /// Builds the candidates and remembers the last good artifact.
     pub compiler: NativeCompiler,
+    /// The running generation, if any.
     pub active: Option<RunningGeneration>,
 }
 impl GenerationManager {
+    /// A manager with no active generation.
+    #[must_use]
     pub fn new(compiler: NativeCompiler) -> Self {
         Self {
             compiler,
             active: None,
         }
     }
+    /// Builds a candidate and replaces the active generation with it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the build, readiness, cancellation or activation failure.
+    /// `process.teardown` means the previous generation did not shut down cleanly and
+    /// the candidate was not activated.
     pub fn rebuild_and_replace(
         &mut self,
         request: &CompileRequest,
@@ -264,8 +328,7 @@ impl GenerationManager {
             self.compiler.last_good = previous_good;
             return Err(error);
         }
-        self.active = Some(running);
-        Ok(self.active.as_mut().expect("installed generation"))
+        Ok(self.active.insert(running))
     }
 }
 

@@ -43,16 +43,11 @@ fn run_compiler_until(
         .stderr(Stdio::piped())
         .stdin(Stdio::null());
     let mut child = spawn_owned(command)?;
-    let stdout = child.stdout().take().expect("piped stdout");
-    let stderr = child.stderr().take().expect("piped stderr");
-    let (send, receive) = mpsc::channel();
-    let stdout_send = send.clone();
-    let out_thread = thread::spawn(move || {
-        let _ = stdout_send.send((true, read_bounded(stdout)));
-    });
-    let err_thread = thread::spawn(move || {
-        let _ = send.send((false, read_bounded(stderr)));
-    });
+    let Readers {
+        receive,
+        out_thread,
+        err_thread,
+    } = Readers::spawn(&mut child);
     let mut was_cancelled = false;
     let mut timed_out = false;
     let mut status = None;
@@ -126,12 +121,44 @@ fn run_compiler_until(
             "Compiler descendant retained output pipes after Cargo exited",
         ));
     }
+    #[allow(clippy::expect_used)] // Invariant: the loop above ends only with a status.
+    let status = status.expect("compiler leader was reaped");
     Ok(CompilerOutput {
-        status: status.expect("compiler leader was reaped"),
+        status,
         stdout,
         stderr,
         cancelled: was_cancelled,
     })
+}
+
+/// The threads draining a child's pipes; each sends `(is_stdout, output)` once.
+struct Readers {
+    receive: mpsc::Receiver<(bool, std::io::Result<String>)>,
+    out_thread: thread::JoinHandle<()>,
+    err_thread: thread::JoinHandle<()>,
+}
+
+impl Readers {
+    /// Takes the piped stdout and stderr of `child`.
+    fn spawn(child: &mut Box<dyn ChildWrapper>) -> Self {
+        #[allow(clippy::expect_used)] // Invariant: the caller set stdout to piped.
+        let stdout = child.stdout().take().expect("piped stdout");
+        #[allow(clippy::expect_used)] // Invariant: the caller set stderr to piped.
+        let stderr = child.stderr().take().expect("piped stderr");
+        let (send, receive) = mpsc::channel();
+        let stdout_send = send.clone();
+        let out_thread = thread::spawn(move || {
+            let _ = stdout_send.send((true, read_bounded(stdout)));
+        });
+        let err_thread = thread::spawn(move || {
+            let _ = send.send((false, read_bounded(stderr)));
+        });
+        Self {
+            receive,
+            out_thread,
+            err_thread,
+        }
+    }
 }
 
 pub(super) fn read_bounded(mut reader: impl Read) -> std::io::Result<String> {

@@ -39,6 +39,7 @@ use std::path::{Path, PathBuf};
 
 /// Output format of `engine project package`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PackageFormat {
     /// A directory (default).
     #[default]
@@ -60,6 +61,7 @@ impl PackageFormat {
     /// Names accepted by `--format`, for usage messages.
     pub const NAMES: &'static str = "dir|zip|tar.gz|appimage|app|steam-depot";
 
+    /// The format named `name` on the command line, or `None` for an unknown name.
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "dir" => Some(Self::Dir),
@@ -72,6 +74,7 @@ impl PackageFormat {
         }
     }
 
+    /// The command line name of the format.
     pub fn name(self) -> &'static str {
         match self {
             Self::Dir => "dir",
@@ -99,6 +102,10 @@ impl PackageFormat {
 /// native execution uses the copied binary. For a Steam-variant package the
 /// `steam_api` library is located from the process environment first
 /// ([`steam::library_for_package`]).
+///
+/// # Errors
+///
+/// Returns the failures of [`steam::library_for_package`] and [`package_with_library`].
 pub fn package(
     project: &Project,
     artifact: &BuildArtifact,
@@ -121,6 +128,14 @@ pub fn package(
 /// [`PackageFormat::App`] and [`PackageFormat::SteamDepot`] are refused
 /// (`package.format.app`, `package.format.steam_depot`): they need
 /// [`package_app`] and [`package_steam_depot`].
+///
+/// # Errors
+///
+/// Returns `package.format.app` or `package.format.steam_depot` for the formats with
+/// their own functions, `tooling.appimage.*` for an AppImage on an unsupported host or
+/// a tool failure, `package.platform.unsupported`, a `tooling.destination.*` diagnostic
+/// for an unusable destination, `package.runtime.missing`, `package.license.missing`,
+/// or a staging, archive or I/O failure.
 pub fn package_with_library(
     project: &Project,
     artifact: &BuildArtifact,
@@ -186,6 +201,11 @@ pub fn package_with_library(
 /// Linux host and `appimagetool` (see [`appimage::AppImageTooling`]); an app bundle
 /// needs a macOS host with `lipo` and `codesign` (see [`macos::MacosTooling`]).
 /// Other formats need nothing.
+///
+/// # Errors
+///
+/// Returns the `tooling.appimage.*` or `tooling.app.*` diagnostic of the missing host
+/// or tool.
 pub fn check_format_available(format: PackageFormat) -> Result<()> {
     match format {
         PackageFormat::AppImage => {
@@ -207,6 +227,11 @@ pub fn check_format_available(format: PackageFormat) -> Result<()> {
 
 /// Refuse a destination name the format cannot use, before anything is compiled:
 /// an app bundle must end in `.app` (`tooling.destination.invalid`).
+///
+/// # Errors
+///
+/// Returns `tooling.destination.invalid` when an app bundle destination does not end in
+/// `.app`.
 pub fn check_destination_name(format: PackageFormat, destination: &Path) -> Result<()> {
     if format == PackageFormat::App {
         macos::bundle_file_stem(destination)?;
@@ -227,6 +252,11 @@ pub struct AppBuilds<'a> {
 /// two runtimes with `lipo`, sign it and publish it with a no-clobber rename. A
 /// Steam-variant project also gets Valve's library in `Contents/Frameworks`
 /// ([`steam::library_for_package`]).
+///
+/// # Errors
+///
+/// Returns the failures of [`steam::library_for_package`] and
+/// [`package_app_with_library`].
 pub fn package_app(
     project: &Project,
     builds: &AppBuilds<'_>,
@@ -248,6 +278,12 @@ pub fn package_app(
 }
 
 /// As [`package_app`] with the Steam library already resolved.
+///
+/// # Errors
+///
+/// Returns `package.runtime.missing`, `package.license.missing`, a
+/// `tooling.destination.*` or `tooling.app.*` diagnostic (bundle identifier, Steam
+/// requirements, `lipo`, `xattr`, `codesign`), or a staging or I/O failure.
 pub fn package_app_with_library(
     project: &Project,
     builds: &AppBuilds<'_>,
@@ -332,6 +368,10 @@ fn build_app(
 /// `PkgInfo`, the icon and `Frameworks/` into the empty directory `bundle`, with
 /// `artifact`'s executable as the runtime. Needs no macOS tool. Returns the bundle
 /// identifier.
+///
+/// # Errors
+///
+/// Returns the failures of [`stage_bundle_with_library`].
 pub fn stage_bundle(
     project: &Project,
     artifact: &BuildArtifact,
@@ -343,6 +383,11 @@ pub fn stage_bundle(
 }
 
 /// As [`stage_bundle`], also placing `library` in `Contents/Frameworks`.
+///
+/// # Errors
+///
+/// Returns `tooling.app.bundle_id_invalid`, `package.license.missing`, or a staging or
+/// I/O failure.
 pub fn stage_bundle_with_library(
     project: &Project,
     artifact: &BuildArtifact,
@@ -370,6 +415,11 @@ pub fn stage_bundle_with_library(
 /// Package as an AppImage with the host and tool already resolved (tests inject a
 /// fake tool; [`package`] resolves them from the process). `destination` is the
 /// `.AppImage` file to create.
+///
+/// # Errors
+///
+/// Returns the failures of [`steam::library_for_package`] and
+/// [`package_appimage_with_library`].
 pub fn package_appimage(
     project: &Project,
     artifact: &BuildArtifact,
@@ -389,6 +439,12 @@ pub fn package_appimage(
 }
 
 /// As [`package_appimage`] with the Steam library already resolved.
+///
+/// # Errors
+///
+/// Returns `package.runtime.missing`, `package.license.missing`, a
+/// `tooling.destination.*` diagnostic, `tooling.appimage.failed`, or a staging or I/O
+/// failure.
 pub fn package_appimage_with_library(
     project: &Project,
     artifact: &BuildArtifact,
@@ -469,6 +525,10 @@ fn engine_license(engine_root: &Path) -> Result<PathBuf> {
 /// (`AppRun`, `.desktop`, icons) into the empty directory `appdir`, as
 /// `package` does before it runs `appimagetool`. Needs neither the tool nor a
 /// Linux host. Returns the sanitised project id.
+///
+/// # Errors
+///
+/// Returns the failures of [`stage_appdir_with_library`].
 pub fn stage_appdir(
     project: &Project,
     artifact: &BuildArtifact,
@@ -479,6 +539,10 @@ pub fn stage_appdir(
 }
 
 /// As [`stage_appdir`], also placing `library` beside the runtime.
+///
+/// # Errors
+///
+/// Returns `package.license.missing`, or a staging or I/O failure.
 pub fn stage_appdir_with_library(
     project: &Project,
     artifact: &BuildArtifact,

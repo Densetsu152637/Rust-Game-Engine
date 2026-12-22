@@ -9,6 +9,8 @@ use anyhow::{Result, anyhow};
 use engine_project::Project;
 use std::path::{Path, PathBuf};
 
+/// The entry point of a CLI-built generation: it runs `gameplay::configure` through
+/// [`crate::runtime_entry::run`].
 pub const NATIVE_MAIN: &str =
     "fn main() { std::process::exit(engine_tooling::runtime_entry::run(gameplay::configure)); }";
 
@@ -40,6 +42,10 @@ pub(crate) fn prune(request: &CompileRequest, current: &Path) {
 
 /// Compiler configuration for a project. `ENGINE_CARGO`/`ENGINE_RUSTC` select
 /// the toolchain and `ENGINE_NATIVE_TARGET_DIR` shares dependency output.
+///
+/// # Errors
+///
+/// Returns the failures of [`compile_request_with`].
 pub fn compile_request(project: &Project) -> Result<(NativeCompiler, CompileRequest)> {
     compile_request_with(
         project,
@@ -48,6 +54,12 @@ pub fn compile_request(project: &Project) -> Result<(NativeCompiler, CompileRequ
 }
 
 /// As [`compile_request`] with an explicit shared Cargo target directory.
+///
+/// # Errors
+///
+/// Fails when the engine sources cannot be located (a [`UsageError`](super::UsageError)
+/// for a wrong `ENGINE_SOURCE_ROOT`), when the project has no Rust manifest, when the
+/// native cache directory is not confined to the project, or on I/O.
 pub fn compile_request_with(
     project: &Project,
     target_dir: Option<PathBuf>,

@@ -1,17 +1,27 @@
+//! The arguments of a native run, shared by the launcher and the compiled runtime.
 use engine_desktop::WgpuBackends;
 use engine_project::{Error, Project, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+/// A parsed native run command line.
 #[derive(Clone, Debug)]
 pub struct RunArguments {
+    /// The project manifest path.
     pub manifest: PathBuf,
+    /// Run without a window.
     pub headless: bool,
+    /// Fixed simulation ticks to run; [`parse_run`] accepts 1 to 1,000,000 and defaults
+    /// to 120.
     pub ticks: u64,
+    /// Scripted input actions held on each tick, from `--input action:tick`.
     pub inputs: BTreeMap<u64, BTreeSet<String>>,
+    /// Scheduled events loaded from the `--events` file.
     pub events: engine_project::EventSchedule,
+    /// Save and settings directory from `--user-data`.
     pub user_data: Option<PathBuf>,
+    /// Scene snapshot from `--scene-override` that replaces the startup scene.
     pub scene_override: Option<PathBuf>,
     /// Render the final frame offscreen to this PNG after the last tick.
     pub screenshot: Option<PathBuf>,
@@ -40,6 +50,13 @@ fn parse_size(text: &str) -> Option<[u32; 2]> {
 }
 
 /// The same parser is used by the compiler launcher and compiled runtime.
+///
+/// # Errors
+///
+/// Returns a `command.arguments` diagnostic for a missing manifest, a non-UTF-8,
+/// duplicate, unknown or incomplete option, a value outside its accepted form or range,
+/// an input tick outside the run, or `--screenshot-size` without `--screenshot`.
+/// Failures to load or validate the `--events` schedule are returned as they are.
 pub fn parse_run(arguments: &[OsString]) -> Result<RunArguments> {
     let Some(manifest) = arguments.first() else {
         return Err(Error::new("command.arguments", "Expected project manifest"));
@@ -180,6 +197,12 @@ fn apply_option(
     Ok(())
 }
 
+/// Checks that every scripted input action is declared by the project.
+///
+/// # Errors
+///
+/// Returns `command.input.unknown` for an action that is neither in the input actions
+/// nor in the input bindings.
 pub fn validate_actions(project: &Project, arguments: &RunArguments) -> Result<()> {
     for actions in arguments.inputs.values() {
         for action in actions {

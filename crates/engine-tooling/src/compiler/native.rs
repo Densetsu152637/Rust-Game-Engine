@@ -17,7 +17,9 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 /// Compiler paths are explicit so a selected toolchain cannot silently become
 /// another compiler via a changed PATH during a reload.
 pub struct NativeCompiler {
+    /// The Cargo executable.
     pub cargo: PathBuf,
+    /// The compiler Cargo is run with.
     pub rustc: PathBuf,
     pub(super) last_good: Option<BuildArtifact>,
 }
@@ -37,6 +39,8 @@ pub(super) struct PreparedGeneration {
 }
 
 impl NativeCompiler {
+    /// A compiler with no successful build yet.
+    #[must_use]
     pub fn new(cargo: impl Into<PathBuf>, rustc: impl Into<PathBuf>) -> Self {
         Self {
             cargo: cargo.into(),
@@ -45,12 +49,19 @@ impl NativeCompiler {
         }
     }
 
+    /// The most recent successful artifact.
     pub fn last_good(&self) -> Option<&BuildArtifact> {
         self.last_good.as_ref()
     }
 
     /// A failed or cancelled build never changes the last successful artifact.
     /// Callers may continue running the previous child while this blocks.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`BuildFailure`] when the generation cannot be prepared or resolved,
+    /// the build fails or yields no executable, the sources change during the build,
+    /// its files cannot be written, or `cancel` is raised.
     pub fn compile(
         &mut self,
         request: &CompileRequest,
@@ -150,6 +161,11 @@ impl NativeCompiler {
 
     /// Compile-only validation (`cargo check`) of the exact generation graph.
     /// It never produces or replaces a generation; its workspace is removed.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`BuildFailure`] when the generation cannot be prepared or resolved,
+    /// `cargo check` fails, the sources change during the check, or `cancel` is raised.
     pub fn check(
         &self,
         request: &CompileRequest,

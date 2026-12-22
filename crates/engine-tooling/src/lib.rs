@@ -1,5 +1,14 @@
 //! Native Rust game compilation and authoring tools. Game code executes with the
 //! host user's native privileges; compilation is not a sandbox.
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod arguments;
 pub mod artifacts;
