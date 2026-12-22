@@ -7,7 +7,9 @@ use crate::networking::{
     voice::ClientVoice,
 };
 use crate::{Result, Transform};
-use engine_net_replication::{ClientEvent, NetId, PropertyId, ReplicationClient, Value};
+use engine_net_replication::{
+    ClientEvent, NetId, PropertyChange, PropertyId, ReplicationClient, Value,
+};
 use engine_network::{Lane, LinkEvent, MessageEndpoint, SERVER_PEER};
 use glam::Quat;
 use std::collections::{BTreeMap, BTreeSet};
@@ -258,51 +260,69 @@ impl ClientSide {
                     );
                 }
             }
-            ClientEvent::PropertyChanged(change) => {
-                let Some(id) = self.by_net.get(&change.entity).cloned() else {
-                    return Ok(());
-                };
-                let name = if Some(change.component) == ids.state {
-                    cx.settings
-                        .state_properties
-                        .get(usize::from(change.property.0))
-                        .map(|p| p.name.clone())
-                } else if cx.settings.property_events && ids.pose.contains(&change.component) {
-                    POSE_PROPERTIES
-                        .get(usize::from(change.property.0))
-                        .map(|n| (*n).to_owned())
-                } else {
-                    None
-                };
-                if let Some(property) = name {
-                    emit_soft(
-                        cx.world,
-                        c,
-                        "network.property_changed",
-                        None,
-                        serde_json::json!({"entity_id":id,"property":property,"old":registry::value_json(&change.old),"new":registry::value_json(&change.new)}),
-                    );
-                }
-            }
+            ClientEvent::PropertyChanged(change) => self.property_changed(ids, c, cx, &change),
             ClientEvent::RpcReceived { entity, args, .. } => {
-                c.rpc_received += 1;
-                let Some((name, payload)) = registry::decode_rpc(&args) else {
-                    c.rpc_rejected += 1;
-                    return Ok(());
-                };
-                let entity_id = entity.and_then(|e| self.by_net.get(&e).cloned());
-                let target = entity_id
-                    .as_deref()
-                    .and_then(|id| crate::services::find_entity(cx.world, id));
-                emit_soft(
-                    cx.world,
-                    c,
-                    "network.rpc",
-                    target,
-                    serde_json::json!({"name":name,"entity_id":entity_id,"payload":payload}),
-                );
+                self.rpc_received(c, cx, entity, &args);
             }
         }
         Ok(())
+    }
+
+    fn property_changed(
+        &self,
+        ids: &Ids,
+        c: &mut DeltaCounters,
+        cx: &mut Cx<'_>,
+        change: &PropertyChange,
+    ) {
+        let Some(id) = self.by_net.get(&change.entity).cloned() else {
+            return;
+        };
+        let name = if Some(change.component) == ids.state {
+            cx.settings
+                .state_properties
+                .get(usize::from(change.property.0))
+                .map(|p| p.name.clone())
+        } else if cx.settings.property_events && ids.pose.contains(&change.component) {
+            POSE_PROPERTIES
+                .get(usize::from(change.property.0))
+                .map(|n| (*n).to_owned())
+        } else {
+            None
+        };
+        if let Some(property) = name {
+            emit_soft(
+                cx.world,
+                c,
+                "network.property_changed",
+                None,
+                serde_json::json!({"entity_id":id,"property":property,"old":registry::value_json(&change.old),"new":registry::value_json(&change.new)}),
+            );
+        }
+    }
+
+    fn rpc_received(
+        &self,
+        c: &mut DeltaCounters,
+        cx: &mut Cx<'_>,
+        entity: Option<NetId>,
+        args: &[Value],
+    ) {
+        c.rpc_received += 1;
+        let Some((name, payload)) = registry::decode_rpc(args) else {
+            c.rpc_rejected += 1;
+            return;
+        };
+        let entity_id = entity.and_then(|e| self.by_net.get(&e).cloned());
+        let target = entity_id
+            .as_deref()
+            .and_then(|id| crate::services::find_entity(cx.world, id));
+        emit_soft(
+            cx.world,
+            c,
+            "network.rpc",
+            target,
+            serde_json::json!({"name":name,"entity_id":entity_id,"payload":payload}),
+        );
     }
 }

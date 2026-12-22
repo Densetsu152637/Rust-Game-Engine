@@ -57,13 +57,19 @@ pub struct VoiceStatus {
     pub dropped: u64,
     /// Server: copies removed by a speaker's `proximity_distance` narrowing.
     pub filtered: u64,
+    /// Server: the router's own counters; `None` on a client.
     pub router: Option<RouterStats>,
-    /// Client: frames sent / received / played out and how many playout frames were concealed.
+    /// Client: frames sent.
     pub frames_sent: u64,
+    /// Client: received frames the playout buffer accepted.
     pub frames_received: u64,
+    /// Client: frames played out.
     pub frames_pulled: u64,
+    /// Client: played-out frames that were concealed.
     pub frames_concealed: u64,
+    /// Client: frames that failed to decode.
     pub decode_errors: u64,
+    /// Client: speakers the receiver currently tracks.
     pub speakers: usize,
 }
 
@@ -180,6 +186,11 @@ fn session_mut(world: &mut World) -> Result<Mut<'_, NetworkSession>> {
 
 /// Client: encodes and sends one PCM frame (`frame_samples` mono samples) on the voice lane.
 /// Set `end_of_talkspurt` on the last frame before going silent.
+///
+/// # Errors
+///
+/// `network.runtime.invalid` without a delta-mode client session with voice enabled.
+/// `network.voice` when the frame cannot be encoded. `network.transport` when the send fails.
 pub fn send_voice_frame(world: &mut World, pcm: &[i16], end_of_talkspurt: bool) -> Result<()> {
     let mut session = session_mut(world)?;
     let NetworkSession {
@@ -212,6 +223,10 @@ pub fn send_voice_frame(world: &mut World, pcm: &[i16], end_of_talkspurt: bool) 
 }
 
 /// Client: the voice channel carried by subsequent frames.
+///
+/// # Errors
+///
+/// `network.runtime.invalid` without a delta-mode client session with voice enabled.
 pub fn set_voice_channel(world: &mut World, channel: u8) -> Result<()> {
     let mut session = session_mut(world)?;
     let Some(delta) = session.delta.as_mut() else {
@@ -233,7 +248,9 @@ pub fn set_voice_channel(world: &mut World, channel: u8) -> Result<()> {
 }
 
 /// Client: at most one decoded (or concealed) frame per active speaker. Call once per frame
-/// interval; time is the session's simulation clock.
+/// interval; time is the session's simulation clock. Empty without a delta-mode client session
+/// with voice enabled.
+#[must_use]
 pub fn pull_voice(world: &mut World) -> Vec<VoiceOutput> {
     let Some(mut session) = world.get_resource_mut::<NetworkSession>() else {
         return Vec::new();
@@ -281,6 +298,11 @@ fn server_voice<R>(
 }
 
 /// Server: `listener` stops (or resumes) hearing `speaker`.
+///
+/// # Errors
+///
+/// `network.runtime.invalid` without a delta-mode server session with voice enabled.
+/// `network.voice` when the router refuses the change.
 pub fn set_voice_muted(
     world: &mut World,
     listener: PeerId,
@@ -291,6 +313,11 @@ pub fn set_voice_muted(
 }
 
 /// Server moderation: a disallowed speaker's frames are dropped.
+///
+/// # Errors
+///
+/// `network.runtime.invalid` without a delta-mode server session with voice enabled.
+/// `network.voice` when the router refuses the change.
 pub fn set_voice_speaking_allowed(world: &mut World, peer: PeerId, allowed: bool) -> Result<()> {
     server_voice(world, |v| v.router.set_speaking_allowed(peer, allowed))
 }
