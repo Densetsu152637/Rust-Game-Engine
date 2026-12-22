@@ -38,7 +38,9 @@ impl Server {
     /// # Errors
     ///
     /// [`Error::InvalidRoot`] when `project_root` cannot be canonicalised or is not
-    /// a directory, and [`Error::InvalidConfig`] when two tools share a name.
+    /// a directory, and [`Error::InvalidConfig`] when a tool has the same name as
+    /// an earlier tool that the configured access enables. A clash with an earlier
+    /// disabled tool is not reported.
     pub fn new(project_root: impl AsRef<Path>, config: ServerConfig) -> Result<Self> {
         let root = fs::canonicalize(project_root).map_err(|_| Error::InvalidRoot)?;
         if !root.is_dir() {

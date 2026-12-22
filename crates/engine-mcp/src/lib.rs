@@ -91,8 +91,9 @@ pub fn serve_with_limit(
 ///
 /// # Errors
 ///
-/// As [`serve`], and [`Error::InvalidConfig`] when two tools of `config` and the
-/// built-in set share a name.
+/// As [`serve`], and [`Error::InvalidConfig`] when a tool of `config` or the
+/// built-in set has the same name as an earlier tool that the configured access
+/// enables. A clash with an earlier disabled tool is not reported.
 pub fn serve_with_config(
     project_root: impl AsRef<Path>,
     reader: impl BufRead,
