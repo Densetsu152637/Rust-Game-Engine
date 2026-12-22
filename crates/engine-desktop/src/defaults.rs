@@ -8,7 +8,7 @@
 //! features win: a group of which the game registered any feature itself is left
 //! alone, so the merge never produces duplicate names.
 
-use anyhow::Result;
+use crate::error::{Error, Result};
 use engine_core::{EngineApp, IntoStdError};
 use engine_physics_render::{PhysicsRenderConfig, PhysicsRenderStatusHandle};
 use engine_render_pipeline::PipelineFeatures;
@@ -39,7 +39,7 @@ pub fn register_default_render_features(
     features: &mut PipelineFeatures,
     physics: &PhysicsRenderConfig,
 ) -> Result<DefaultRenderFeatures> {
-    // engine-world-render returns `engine_core::Result`; bridge it into this anyhow code
+    // engine-world-render returns `engine_core::Result`; bridge it into this crate's error
     // under either alias.
     let world = engine_world_render::register_missing(features).map_err(IntoStdError::into_std)?;
     let present = features.0.names();
@@ -49,9 +49,10 @@ pub fn register_default_render_features(
     {
         None
     } else {
-        Some(engine_physics_render::register_physics_features_with(
-            features, physics,
-        )?)
+        Some(
+            engine_physics_render::register_physics_features_with(features, physics)
+                .map_err(Error::external)?,
+        )
     };
     Ok(DefaultRenderFeatures { world, physics })
 }
@@ -70,7 +71,7 @@ pub fn install_default_render_features(app: &mut EngineApp) -> Result<DefaultRen
     let added = merge_into_world(app, &config)?;
     engine_world_render::install_missing(app);
     if installed.is_none() {
-        engine_physics_render::install_physics_extraction(app, config)?;
+        engine_physics_render::install_physics_extraction(app, config).map_err(Error::external)?;
     }
     Ok(added)
 }

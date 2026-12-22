@@ -4,7 +4,7 @@
 
 use super::scene3d::LIT_WGSL;
 use super::vertex::vertex_layout;
-use anyhow::{Result, bail};
+use crate::error::{Result, bail};
 use bytemuck::Zeroable;
 use engine_project::rendering3d::LitMaterialSnapshot2D;
 use engine_project::rendering3d::MaterialSnapshot;

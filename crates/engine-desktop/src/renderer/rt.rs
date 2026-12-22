@@ -19,7 +19,7 @@
 //! [`RtScene`] synced incrementally from the frame's meshes, the material
 //! table, per-view textures and denoisers, and the per-effect outcome that
 //! becomes the [`RayTracingReport`].
-use anyhow::{Context, Result};
+use crate::error::{Context, Result};
 use engine_project::content::Mesh;
 use engine_project::raytracing::{RayTracing, RayTracingReport, RtEffectReport};
 use engine_project::rendering3d::{RenderPipelineState, SceneRenderFrame};
