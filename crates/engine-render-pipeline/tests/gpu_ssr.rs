@@ -675,6 +675,96 @@ fn the_surface_normal_is_the_normal_mapped_shading_normal() -> Result<()> {
     Ok(())
 }
 
+/// The surface normals of the 16 x 16 m floor with the given UVs, under a normal map
+/// tilted by (0.48, 0.36, 0.8) in tangent space.
+fn tilted_floor_normals(h: &mut Harness, uv: impl Fn(f32, f32) -> [f32; 2]) -> Result<HdrImage> {
+    let map = GpuTexture::rgba8(
+        &h.gpu.device,
+        &h.gpu.queue,
+        "two-axis tilt",
+        [1, 1],
+        &[189, 173, 230, 255],
+    )?;
+    let mut floor = h.floor_mesh("floor", 1.0, 0.0);
+    floor.mesh = GpuMesh::from_engine_vertices(
+        &h.gpu.device,
+        "tilted floor",
+        &[(-8.0, -8.0), (8.0, -8.0), (8.0, 8.0), (-8.0, 8.0)]
+            .map(|(x, z)| vertex([x, 0.0, z], uv(x, z), [0.0, 1.0, 0.0])),
+        &[0, 2, 1, 0, 3, 2],
+    )?;
+    floor.normal_map = Some(map);
+    let mut view = h.view(ViewId::MAIN, SIZE);
+    view.ssr = Some(SsrSettings::default());
+    h.render(&view, &[floor], None)?;
+    let [normal, _, _] = h.pipeline.read_surface_material(ViewId::MAIN)?;
+    Ok(normal)
+}
+
+#[test]
+#[ignore = "requires a real GPU; the normal map at several magnifications and UV scales"]
+fn the_normal_map_does_not_depend_on_magnification_or_uv_scale() -> Result<()> {
+    let mut h = Harness::new()?;
+    let view = h.view(ViewId::MAIN, SIZE);
+    let point = Vec3::new(1.0, 0.0, 2.0);
+    let p = pixel_of(&view, point);
+    let ndc_x = |point: Vec3| {
+        let clip = view.clip_from_world() * point.extend(1.0);
+        clip.x / clip.w
+    };
+    let pixels_per_metre =
+        (ndc_x(point + Vec3::X * 0.1) - ndc_x(point)) / 0.1 * 0.5 * SIZE[0] as f32;
+    // UV units per metre. The last two overflow or underflow a plain product of derivatives.
+    let magnified = [1.0 / 16.0, 1.0 / 64.0, 1.0 / 256.0, 1.0 / 1024.0];
+    assert!(
+        pixels_per_metre / magnified[2] > 4096.0,
+        "the texture covers more than 4,096 pixels: {pixels_per_metre} pixels per metre"
+    );
+    for scale in magnified.into_iter().chain([4.0, 1e6, 1e25, 1e-25]) {
+        let plain = tilted_floor_normals(&mut h, |x, z| [x * scale, z * scale])?;
+        close(at(&plain, p), [0.48, 0.8, 0.36], 0.03, &format!("{scale}"));
+        let mirrored = tilted_floor_normals(&mut h, |x, z| [-x * scale, z * scale])?;
+        close(
+            at(&mirrored, p),
+            [-0.48, 0.8, 0.36],
+            0.03,
+            &format!("{scale} mirrored in u"),
+        );
+        let swapped = tilted_floor_normals(&mut h, |x, z| [z * scale, x * scale])?;
+        close(
+            at(&swapped, p),
+            [0.36, 0.8, 0.48],
+            0.03,
+            &format!("{scale} with u and v swapped"),
+        );
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a real GPU; UVs that collapse to a point or a line keep the vertex normal"]
+fn degenerate_uvs_give_the_unmapped_normal() -> Result<()> {
+    let mut h = Harness::new()?;
+    let p = pixel_of(&h.view(ViewId::MAIN, SIZE), Vec3::new(1.0, 0.0, 2.0));
+    let cases: [(&str, fn(f32, f32) -> [f32; 2]); 4] = [
+        ("point", |_, _| [0.5, 0.5]),
+        ("constant u", |_, z| [0.0, z / 16.0]),
+        ("constant v", |x, _| [x / 16.0, 0.0]),
+        ("diagonal line", |x, _| [x / 16.0, x / 32.0]),
+    ];
+    for (name, uv) in cases {
+        let normals = tilted_floor_normals(&mut h, uv)?;
+        close(at(&normals, p), [0.0, 1.0, 0.0], 0.01, name);
+        for y in 0..SIZE[1] {
+            for x in 0..SIZE[0] {
+                let n = normals.pixel(x, y);
+                assert!(n.iter().all(|v| v.is_finite()), "{name} at {x},{y}: {n:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires a real GPU; resize, independent views and forget"]
 fn resize_two_views_and_forget_keep_their_own_surface_targets() -> Result<()> {

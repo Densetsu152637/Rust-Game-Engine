@@ -23,22 +23,29 @@ struct Output {
 @fragment fn fs_main(input: Output, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let color = textureSample(image, image_sampler, input.uv) * input.color * material.tint;
     let derivative_normal = cross(dpdx(input.world), dpdy(input.world));
-    var n = derivative_normal / max(length(derivative_normal), 0.000001);
+    var n = derivative_normal / max(length(derivative_normal), 1e-18);
     let v = normalize(engine_camera_position() - input.world);
     // Derivative normals face the viewed side; authored normals follow triangle winding.
     n = select(-n, n, dot(n, v) >= 0.0);
     if length(input.normal) > 0.000001 { n = normalize(input.normal) * select(-1.0, 1.0, front); }
     let dx = dpdx(input.world);
     let dy = dpdy(input.world);
-    let tx = dpdx(input.uv);
-    let ty = dpdy(input.uv);
+    // Only the directions of the UV derivatives matter. Dividing both by their largest component
+    // keeps the products in range and the test below independent of magnification and UV scale.
+    let uv_dx = dpdx(input.uv);
+    let uv_dy = dpdy(input.uv);
+    let uv_scale = max(max(max(abs(uv_dx.x), abs(uv_dx.y)), max(abs(uv_dy.x), abs(uv_dy.y))), 1e-37);
+    let tx = uv_dx / uv_scale;
+    let ty = uv_dy / uv_scale;
     let determinant = tx.x * ty.y - tx.y * ty.x;
     let sampled_normal = textureSample(normal_map, image_sampler, input.uv).xyz * 2.0 - vec3<f32>(1.0);
-    if maps.x > 0.5 && abs(determinant) > 0.000001 {
-        let tangent = (dx * ty.y - dy * tx.y) / determinant;
-        let bitangent = (dy * tx.x - dx * ty.x) / determinant;
+    // The sine of the angle between the derivatives: zero where the UVs collapse to a line or point.
+    if maps.x > 0.5 && abs(determinant) > 0.0001 * length(tx) * length(ty) {
+        let handedness = select(-1.0, 1.0, determinant > 0.0);
+        let tangent = (dx * ty.y - dy * tx.y) * handedness;
+        let bitangent = (dy * tx.x - dx * ty.x) * handedness;
         let projected = tangent - n * dot(n, tangent);
-        if length(projected) > 0.000001 {
+        if length(projected) > 0.000001 * length(tangent) {
             let t = normalize(projected);
             let b = cross(n, t) * select(-1.0, 1.0, dot(cross(n, t), bitangent) >= 0.0);
             let mapped = mat3x3<f32>(t, b, n) * vec3<f32>(sampled_normal.xy * maps.y, sampled_normal.z);
