@@ -23,8 +23,11 @@ name: Release
 #   workflow_dispatch  package any project: inputs `project` and `profile`. GitHub
 #                      only offers the button once this file is on the default branch.
 #   push of v* tags    package examples/first-project, then draft a release.
-#   pull_request       only when the pipeline itself changes (paths below), so a change
-#                      to this file or scripts/package is exercised before it merges.
+#   pull_request       only when the pipeline or the packaging code changes (paths
+#                      below: this file, scripts/package, the tooling's packaging
+#                      modules and the Steam library lookup and build scripts they
+#                      rely on), so such a change is exercised before it merges. A
+#                      pull request into train/* starts the workflow but skips every job.
 on:
   workflow_dispatch:
     inputs:
@@ -44,6 +47,13 @@ on:
     paths:
       - ".github/workflows/release.yml"
       - "scripts/package/**"
+      - "crates/engine-tooling/src/packaging.rs"
+      - "crates/engine-tooling/src/packaging/**"
+      # Steam-variant rows: the library lookup the depot uses and the build scripts
+      # that let a Steam-feature binary find the library.
+      - "crates/engine-steam/src/redistributable.rs"
+      - "crates/engine-steam/build.rs"
+      - "crates/engine-tooling/build.rs"
 
 permissions:
   contents: read
