@@ -104,7 +104,8 @@ settings entity while simulation services are disabled, fail scene start.
 ```
 
 - `gravity_2d`, `gravity_3d`: optional overrides of `SimulationConfig` gravity.
-- `solver_iterations`: Rapier solver iterations, 1..=64 (default 4).
+- `solver_iterations`: Rapier solver iterations, 1..=64 (default 4). Dynamic ragdolls add
+  solver passes of their own ([joint limits at rest](physics-ragdoll.md#joint-limits-at-rest)).
 - `layers`, `disabled_pairs`: named layers (unique, 1..=64 chars of `[A-Za-z0-9_.-]`) and
   the matrix described above (at most 528 pairs, names must exist).
 - `materials`: up to 64 named materials (`name`, `density`, `friction`, `restitution`,

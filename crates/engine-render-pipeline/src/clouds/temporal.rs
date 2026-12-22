@@ -224,6 +224,8 @@ impl Temporal {
             types.extend(std::iter::repeat_n(texture_binding(false), textures));
             create_layout(device, label, wgpu::ShaderStages::FRAGMENT, &types)
         };
+        // With the nine textures of the view group the resolve reads sixteen, the most
+        // that wgpu's default limits allow.
         let (low_layout, resolve_layout) = (layout(0), layout(4));
         let pipeline = |entry, layout, formats: &[wgpu::TextureFormat]| {
             create_pipeline(

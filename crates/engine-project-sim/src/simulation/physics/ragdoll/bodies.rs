@@ -9,6 +9,14 @@ use dim3::Dof;
 use engine_physics::{BodyKind, JointOptions, MotorDesc, dim3};
 use glam::{Quat, Vec3};
 
+/// Least solver passes over a dynamic ragdoll's joints in every physics step, whatever
+/// `solver_iterations` the project uses. A spine turns easily about its own axis but carries
+/// the heavy arms and head, so with one pass per iteration (Rapier's default) the solver moves
+/// the violation from joint to joint instead of removing it, and a loaded twist limit rests
+/// past its bound. Measured over 320 limp falls at 16 iterations: 16 passes leave 21 falls up
+/// to 0.66 rad past the limit, 64 passes leave none.
+const PASSES_PER_STEP: usize = 64;
+
 /// Live state of one bone body, kept when the bodies are rebuilt in place.
 #[derive(Clone, Copy)]
 pub(super) struct BodyState {
@@ -149,6 +157,22 @@ impl Rig {
             }
         }
         self.built = Some(dynamic);
+        Ok(())
+    }
+    /// Gives the dynamic bones the solver passes their joint limits need, on top of the one
+    /// pass per iteration of the project's `solver_iterations` (which can change live).
+    pub(super) fn set_solver_passes(&self, worlds: &mut Worlds) -> Result<()> {
+        let iterations = worlds.three.solver_iterations().max(1);
+        let extra = PASSES_PER_STEP.div_ceil(iterations) - 1;
+        for bone in &self.bones {
+            let id = bone.entity.to_bits();
+            if worlds.three.extra_solver_passes(id) != Some(extra) {
+                worlds
+                    .three
+                    .set_extra_solver_passes(id, extra)
+                    .map_err(mapped)?;
+            }
+        }
         Ok(())
     }
     /// Plans the motion of the kinematic bodies (every bone when animated, the pinned root

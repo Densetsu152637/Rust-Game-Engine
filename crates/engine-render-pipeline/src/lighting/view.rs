@@ -43,6 +43,8 @@ pub(crate) struct ViewLighting {
     screen_texture: Option<wgpu::Texture>,
     /// Bound at `engine::view` 11..=14.
     sky: ViewSky,
+    /// Bound at `engine::view` 15 (`None` for the placeholder).
+    decals: Option<wgpu::TextureView>,
     /// Bound at `engine::view` 16..=17.
     fog: ViewFog,
     /// Unit direction toward the first directional light of this frame.
@@ -119,6 +121,7 @@ impl ViewLighting {
             sky_sampler: &renderer.sky_sampler,
             fog_uniform: &fog.uniform,
             fog_light: &renderer.sky_default,
+            decals: &renderer.decal_default,
         };
         let group = |atlas| {
             let maps = Maps {
@@ -148,6 +151,7 @@ impl ViewLighting {
             screen: renderer.screen_defaults.clone(),
             screen_texture: None,
             sky,
+            decals: None,
             fog,
             sun: None,
             draws: Vec::new(),
@@ -181,6 +185,23 @@ impl ViewLighting {
             None => renderer.screen_defaults.clone(),
         };
         self.screen_texture = texture;
+        self.rebind(device, layouts, renderer);
+    }
+
+    /// Bind the decal material of this frame (or the placeholder) at
+    /// `engine::view` 15, rebuilding the view groups when it changed. The decal
+    /// pass that writes it must not bind a view group.
+    pub fn set_decals(
+        &mut self,
+        device: &wgpu::Device,
+        layouts: &PipelineLayouts,
+        renderer: &LightingRenderer,
+        material: Option<&wgpu::TextureView>,
+    ) {
+        if self.decals.as_ref() == material {
+            return;
+        }
+        self.decals = material.cloned();
         self.rebind(device, layouts, renderer);
     }
 
@@ -266,6 +287,7 @@ impl ViewLighting {
             sky_sampler: &renderer.sky_sampler,
             fog_uniform: &self.fog.uniform,
             fog_light: self.fog.light.as_ref().unwrap_or(&renderer.sky_default),
+            decals: self.decals.as_ref().unwrap_or(&renderer.decal_default),
         }
     }
 
