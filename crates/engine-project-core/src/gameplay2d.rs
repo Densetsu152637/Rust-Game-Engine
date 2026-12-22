@@ -284,7 +284,7 @@ impl World {
     ///
     /// `collision.body.unknown`, `collision.move.invalid`, `collision.penetration` or
     /// `collision.move.bounds`; the body is then unchanged.
-    pub fn move_body(&mut self, id: &str, mut delta: Vec2) -> Result<MoveResult> {
+    pub fn move_body(&mut self, id: &str, delta: Vec2) -> Result<MoveResult> {
         let mut candidate = self
             .body(id)
             .ok_or_else(|| Error::new("collision.body.unknown", "Unknown body"))?;
@@ -297,111 +297,8 @@ impl World {
                 candidate.position[axis] += d;
             }
         } else {
-            let mut resolved = false;
-            for _ in 0..32 {
-                let mut smallest = f64::INFINITY;
-                let mut correction = [0.0; 2];
-                let mut obstacle = None;
-                for (other_id, other) in &self.bodies {
-                    if other_id == id
-                        || other.trigger
-                        || !matches(&candidate, other)
-                        || !intersects(&candidate, other)
-                    {
-                        continue;
-                    }
-                    let (a0, a1) = bounds(&candidate);
-                    let (b0, b1) = bounds(other);
-                    for (index, shift) in
-                        [b0[0] - a1[0], b1[0] - a0[0], b0[1] - a1[1], b1[1] - a0[1]]
-                            .into_iter()
-                            .enumerate()
-                    {
-                        if shift.abs() < smallest {
-                            smallest = shift.abs();
-                            correction = [0.0; 2];
-                            correction[index / 2] = shift as f32;
-                            obstacle = Some(other_id.clone());
-                        }
-                    }
-                }
-                let Some(obstacle) = obstacle else {
-                    resolved = true;
-                    break;
-                };
-                for (axis, c) in correction.iter().enumerate() {
-                    candidate.position[axis] += c;
-                }
-                contacts.insert(obstacle.clone());
-                if intersects(&candidate, &self.bodies[&obstacle]) {
-                    for (axis, c) in correction.iter().enumerate() {
-                        if *c != 0.0 {
-                            candidate.position[axis] = if *c < 0.0 {
-                                candidate.position[axis].next_down()
-                            } else {
-                                candidate.position[axis].next_up()
-                            };
-                        }
-                    }
-                }
-            }
-            if !resolved {
-                return Err(Error::new(
-                    "collision.penetration",
-                    "Initial overlap could not be resolved",
-                ));
-            }
-            for _ in 0..3 {
-                if delta == [0.0; 2] {
-                    break;
-                }
-                let mut earliest = Hit::default();
-                let mut hit_ids = Vec::new();
-                for (other_id, other) in &self.bodies {
-                    if other_id == id || other.trigger || !matches(&candidate, other) {
-                        continue;
-                    }
-                    let hit = sweep(&candidate, other, delta);
-                    if hit.time < earliest.time {
-                        earliest = hit;
-                        hit_ids = vec![other_id.clone()];
-                    } else if hit.time <= 1.0 && hit.time == earliest.time {
-                        for axis in 0..2 {
-                            earliest.axes[axis] |= hit.axes[axis];
-                        }
-                        hit_ids.push(other_id.clone());
-                    }
-                }
-                let fraction = earliest.time.min(1.0);
-                for (axis, d) in delta.iter().enumerate() {
-                    candidate.position[axis] =
-                        (candidate.position[axis] as f64 + *d as f64 * fraction) as f32;
-                }
-                if earliest.time > 1.0 {
-                    break;
-                }
-                contacts.extend(hit_ids.iter().cloned());
-                for other_id in &hit_ids {
-                    if intersects(&candidate, &self.bodies[other_id]) {
-                        for (axis, d) in delta.iter().enumerate() {
-                            if earliest.axes[axis] && *d != 0.0 {
-                                candidate.position[axis] = if *d > 0.0 {
-                                    candidate.position[axis].next_down()
-                                } else {
-                                    candidate.position[axis].next_up()
-                                };
-                            }
-                        }
-                    }
-                }
-                for (axis, d) in delta.iter_mut().enumerate() {
-                    *d = if earliest.axes[axis] {
-                        0.0
-                    } else {
-                        (*d as f64 * (1.0 - fraction)) as f32
-                    };
-                }
-            }
+            self.resolve_overlap(id, &mut candidate, &mut contacts)?;
+            self.slide(id, &mut candidate, delta, &mut contacts);
         }
         if !valid_body(&candidate) || (!candidate.trigger && !self.is_safe(candidate, id)?) {
             return Err(Error::new(
@@ -414,6 +311,128 @@ impl World {
             position: candidate.position,
             contacts: contacts.into_iter().collect(),
         })
+    }
+    /// Pushes `candidate` out of the solids it overlaps.
+    fn resolve_overlap(
+        &self,
+        id: &str,
+        candidate: &mut Body,
+        contacts: &mut BTreeSet<String>,
+    ) -> Result<()> {
+        let mut resolved = false;
+        for _ in 0..32 {
+            let mut smallest = f64::INFINITY;
+            let mut correction = [0.0; 2];
+            let mut obstacle = None;
+            for (other_id, other) in &self.bodies {
+                if other_id == id
+                    || other.trigger
+                    || !matches(candidate, other)
+                    || !intersects(candidate, other)
+                {
+                    continue;
+                }
+                let (a0, a1) = bounds(candidate);
+                let (b0, b1) = bounds(other);
+                for (index, shift) in [b0[0] - a1[0], b1[0] - a0[0], b0[1] - a1[1], b1[1] - a0[1]]
+                    .into_iter()
+                    .enumerate()
+                {
+                    if shift.abs() < smallest {
+                        smallest = shift.abs();
+                        correction = [0.0; 2];
+                        correction[index / 2] = shift as f32;
+                        obstacle = Some(other_id.clone());
+                    }
+                }
+            }
+            let Some(obstacle) = obstacle else {
+                resolved = true;
+                break;
+            };
+            for (axis, c) in correction.iter().enumerate() {
+                candidate.position[axis] += c;
+            }
+            contacts.insert(obstacle.clone());
+            if intersects(candidate, &self.bodies[&obstacle]) {
+                for (axis, c) in correction.iter().enumerate() {
+                    if *c != 0.0 {
+                        candidate.position[axis] = if *c < 0.0 {
+                            candidate.position[axis].next_down()
+                        } else {
+                            candidate.position[axis].next_up()
+                        };
+                    }
+                }
+            }
+        }
+        if !resolved {
+            return Err(Error::new(
+                "collision.penetration",
+                "Initial overlap could not be resolved",
+            ));
+        }
+        Ok(())
+    }
+    /// Sweeps `candidate` by `delta`, sliding along solids.
+    fn slide(
+        &self,
+        id: &str,
+        candidate: &mut Body,
+        mut delta: Vec2,
+        contacts: &mut BTreeSet<String>,
+    ) {
+        for _ in 0..3 {
+            if delta == [0.0; 2] {
+                break;
+            }
+            let mut earliest = Hit::default();
+            let mut hit_ids = Vec::new();
+            for (other_id, other) in &self.bodies {
+                if other_id == id || other.trigger || !matches(candidate, other) {
+                    continue;
+                }
+                let hit = sweep(candidate, other, delta);
+                if hit.time < earliest.time {
+                    earliest = hit;
+                    hit_ids = vec![other_id.clone()];
+                } else if hit.time <= 1.0 && hit.time == earliest.time {
+                    for axis in 0..2 {
+                        earliest.axes[axis] |= hit.axes[axis];
+                    }
+                    hit_ids.push(other_id.clone());
+                }
+            }
+            let fraction = earliest.time.min(1.0);
+            for (axis, d) in delta.iter().enumerate() {
+                candidate.position[axis] =
+                    (candidate.position[axis] as f64 + *d as f64 * fraction) as f32;
+            }
+            if earliest.time > 1.0 {
+                break;
+            }
+            contacts.extend(hit_ids.iter().cloned());
+            for other_id in &hit_ids {
+                if intersects(candidate, &self.bodies[other_id]) {
+                    for (axis, d) in delta.iter().enumerate() {
+                        if earliest.axes[axis] && *d != 0.0 {
+                            candidate.position[axis] = if *d > 0.0 {
+                                candidate.position[axis].next_down()
+                            } else {
+                                candidate.position[axis].next_up()
+                            };
+                        }
+                    }
+                }
+            }
+            for (axis, d) in delta.iter_mut().enumerate() {
+                *d = if earliest.axes[axis] {
+                    0.0
+                } else {
+                    (*d as f64 * (1.0 - fraction)) as f32
+                };
+            }
+        }
     }
     /// Updates the trigger overlap set and returns enter, stay and exit events.
     pub fn advance_triggers(&mut self) -> Vec<TriggerEvent> {
