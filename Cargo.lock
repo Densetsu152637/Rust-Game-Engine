@@ -1999,14 +1999,13 @@ dependencies = [
  "engine-mesh-lod",
  "engine-ml",
  "engine-navigation",
- "engine-net-predict",
  "engine-net-quic",
- "engine-net-replication",
- "engine-net-voice",
  "engine-network",
  "engine-pcg",
  "engine-physics",
  "engine-project-core",
+ "engine-project-net",
+ "engine-project-ui",
  "engine-script",
  "engine-sequencer",
  "engine-streaming",
@@ -2024,7 +2023,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "unicode-linebreak",
 ]
 
 [[package]]
@@ -2070,6 +2068,39 @@ dependencies = [
  "taffy",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "engine-project-net"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "engine-core",
+ "engine-net-predict",
+ "engine-net-replication",
+ "engine-net-voice",
+ "engine-network",
+ "engine-project-core",
+ "glam 0.34.1",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-project-ui"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "blake3",
+ "engine-core",
+ "engine-locale",
+ "engine-project-core",
+ "engine-text",
+ "glam 0.34.1",
+ "image",
+ "serde",
+ "serde_json",
+ "unicode-linebreak",
 ]
 
 [[package]]

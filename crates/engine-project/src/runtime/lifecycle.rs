@@ -13,6 +13,10 @@ impl Runtime {
     /// of the scene's catalog components and network settings: these leave the runtime
     /// unstarted and not stopped. A failure to prepare the services or acoustics,
     /// `runtime.startup`, or a script that fails to be created stops the runtime.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn start(&mut self) -> Result<()> {
         if self.stopped {
             return Err(Error::new(
@@ -80,6 +84,10 @@ impl Runtime {
     /// `runtime.delta.invalid` when `dt` is not finite and positive; the runtime is untouched.
     /// Any other failure, of [`Self::start`], a script, event callback or service, an app system
     /// (`runtime.update`) or a scene transition, stops the runtime.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn tick(&mut self, dt: f32, input: InputSnapshot) -> Result<()> {
         if !dt.is_finite() || dt <= 0.0 {
             return Err(Error::new(
@@ -238,6 +246,10 @@ impl Runtime {
     ///
     /// The first failing [`Self::tick`], otherwise the failure of [`Self::stop`]. The runtime is
     /// stopped either way.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn run_headless(&mut self, ticks: u64, dt: f32) -> Result<()> {
         let result = (|| {
             for _ in 0..ticks {
@@ -255,6 +267,10 @@ impl Runtime {
     ///
     /// The first failure of a script's `on_destroy`, the audio shutdown or the app shutdown
     /// (`runtime.shutdown`). Every step still runs and the runtime is stopped.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn stop(&mut self) -> Result<()> {
         if self.stopped {
             return Ok(());

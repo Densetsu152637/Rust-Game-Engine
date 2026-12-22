@@ -301,6 +301,10 @@ impl Runtime {
     /// # Errors
     ///
     /// The errors of [`Self::extract_scene_frame`].
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn extract_scene_frame_from_scratch(&self) -> Result<SceneRenderFrame> {
         self.scratch.set(true);
         let frame = self.extract_scene_frame();

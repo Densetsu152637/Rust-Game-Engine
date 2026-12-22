@@ -1,29 +1,23 @@
 //! Authored projects, deterministic desktop gameplay, and CPU render extraction.
 //! Native game systems register directly on [`engine_core::EngineApp`].
 //!
-//! The schema, catalog, authored components and runtime kernel are in `engine-project-core`
-//! and are re-exported here at their module paths.
-pub mod accessibility;
+//! The schema, catalog, authored components and runtime kernel are in `engine-project-core`,
+//! the game UI in `engine-project-ui` and networking in `engine-project-net`; all three are
+//! re-exported here at their module paths.
 pub mod acoustics;
 pub mod ai;
 pub mod audio;
-pub mod captions;
 pub mod document;
 pub mod gameplay;
 pub mod host_service;
-pub mod localization;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ml;
-pub mod networking;
-pub mod remap_ui;
 pub mod runtime;
 pub mod scripting;
 pub mod sequencer;
 pub mod simulation;
-pub mod ui_tree;
 pub mod video;
 pub mod world;
-pub mod world_text;
 pub mod xr;
 
 use engine_project_core::walk;
@@ -32,6 +26,8 @@ pub use engine_project_core::{
     lights, model_import, particles, persistence, post, raytracing, rendering3d, scheduled_events,
     schema, services, threading, transforms, ui,
 };
+pub use engine_project_net::networking;
+pub use engine_project_ui::{accessibility, captions, localization, remap_ui, ui_tree, world_text};
 
 pub use document::{EditOperation, SceneDocument};
 pub use engine_project_core::schema::{
