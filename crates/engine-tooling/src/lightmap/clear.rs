@@ -145,19 +145,9 @@ impl Plan {
 
     /// Takes the asset out of the project, if it holds nothing but the maps of the bake.
     fn remove_created(&mut self, snapshot: &Snapshot, asset: &str) -> Result<()> {
-        let site = &snapshot.site;
-        let mut declared = snapshot
-            .assets
-            .iter()
-            .enumerate()
-            .filter(|(_, declared)| declared.id == asset);
-        if let Some((index, found)) = declared.next() {
-            let own =
-                found.kind == "indirect" && found.path.to_str() == Some(site.descriptor().as_str());
-            if !own || declared.next().is_some() {
-                let message = format!("the asset {asset} is not the one that the bake created");
-                return Err(record_error(site, RECORD_FILE, message));
-            }
+        let mut assets = snapshot.assets.iter().enumerate();
+        if let Some((index, found)) = assets.find(|(_, declared)| declared.id == asset) {
+            usage::check_created_place(snapshot, found)?;
             refuse_other_users(snapshot, asset)?;
             let manifest = &snapshot.manifest;
             let text = json::remove_asset(&manifest.document, index)?;

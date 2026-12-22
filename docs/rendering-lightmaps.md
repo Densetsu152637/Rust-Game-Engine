@@ -82,7 +82,7 @@ engine project lightmaps <manifest> [--scene S] [--camera C] [--preset draft|fin
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--scene S` | the startup scene | Project-relative path of the scene. Each scene is baked on its own. |
-| `--camera C` | the first active camera by ID | Entity ID of the `Camera3D` whose exposure and ambient light the maps use. |
+| `--camera C` | the first active camera by ID | Entity ID of the `Camera3D` whose exposure, ambient light and atmosphere the maps use. |
 | `--preset` | `final` | `draft`: 2 texels per metre, 64 samples, 2 bounces. `final`: 8, 256, 4. Both remove noise ([below](#noise)). |
 | `--density N` | from the preset | Texels per metre, 0.01 to 256. |
 | `--samples N` | from the preset | Paths per texel, an even number from 2 to 16384. More samples give less noise. |
@@ -142,7 +142,7 @@ exits with 0 only if the state is `fresh`, so it fits in a build script. It writ
 | --- | --- | --- |
 | `missing` | The scene was never baked. | Bake. |
 | `fresh` | The maps belong to the scene as it is. | Nothing. |
-| `stale` | A static object, a static light, the sky, the exposure or a setting changed. | Bake again. The game still runs, with the old light. |
+| `stale` | A static object, a static light, the sky or atmosphere, the exposure or a setting changed. | Bake again. The game still runs, with the old light. |
 | `incomplete` | Files are missing or were changed, or a bake was interrupted. | Bake again. |
 | `supplied` | The maps come from another tool. | Nothing, or bake with `--replace-supplied`. |
 
@@ -159,7 +159,7 @@ use `--check` with your settings. The warning does not stop the package.
 | --- | --- | --- |
 | Static light, direct | no | yes, with shadows and highlights |
 | Static light, after one or more bounces | yes | no |
-| Sky: the global environment of the `indirect` asset, or the camera's `ambient` without one | yes, unless `--sky realtime` | highlights only |
+| Sky: the global environment of the `indirect` asset, or without one the camera's `ambient` and the sky of its `atmosphere` | yes, unless `--sky realtime` | highlights only |
 | Unlit static meshes, as light sources | yes | they show their own colour |
 | Lights without `LightmapStatic` | no | direct light only |
 
@@ -190,10 +190,10 @@ The table holds only measured values, from the lines of the test output that sta
 
 | Scene | Mean error | Pixels within 10% | Adapter | Date |
 | --- | --- | --- | --- | --- |
-| Emitter room | not measured yet | not measured yet | | |
-| Sky room | not measured yet | not measured yet | | |
-| Neighbours, bright panel | not measured yet | not measured yet | | |
-| Neighbours, dark panel | not measured yet | not measured yet | | |
+| Emitter room | 1.68% | 99.97% | NVIDIA GeForce RTX 5080 (Vulkan) | 2026-12-23 |
+| Sky room | 2.25% | 99.91% | NVIDIA GeForce RTX 5080 (Vulkan) | 2026-12-23 |
+| Neighbours, bright panel | 1.66% | 100.00% | NVIDIA GeForce RTX 5080 (Vulkan) | 2026-12-23 |
+| Neighbours, dark panel | 1.66% | 100.00% | NVIDIA GeForce RTX 5080 (Vulkan) | 2026-12-23 |
 
 The path tracer has no point, spot, area or directional lights. The tests in
 `crates/engine-lightmap/tests/`, which need no graphics card, cover their bounced light.
@@ -202,10 +202,37 @@ A surface also reflects a small part of the light as highlights instead of diffu
 non-metal at roughness 1. The renderer takes that part off when it draws the map, but the bounces
 inside the map leave it out, as the path tracer does.
 
+## Scenes with an atmosphere
+
+A camera with an [`atmosphere`](rendering-atmosphere.md) bakes like any other. The maps hold the light of its sky with
+the shadowing of the static meshes, so a room gets sky light only through its windows. They also hold the bounced
+light of the static suns, reddened by the air as in the game. Nothing needs to be set for this.
+
+- **The suns** are the first four enabled `DirectionalLight`s by entity ID, as in the game. All of them light the
+  baked sky, also one without `LightmapStatic`; the mark only decides whether its bounced light is baked.
+- **A sun that moves in the game** (a day and night cycle) leaves the maps with the sky of the scene file. Bake with
+  `--sky realtime`, and do not mark the sun. Then the sky stays live, but nothing in the scene shades it.
+- **The altitude** is that of the camera in the scene file. It matters over hundreds of metres, not over a few. A
+  change of the camera's height makes the bake stale; other moves of the camera do not.
+- **Several cameras** should have the same atmosphere. The bake uses that of one camera and warns about each
+  camera with other settings or another height (`lightmap.warning.atmosphere`).
+- **Clouds** are not in the maps. Their shadows stay live and dim only the direct sun; the baked bounce and
+  the baked sky do not darken under a cloud. Fog and aerial perspective are live too.
+- With a global environment in the `indirect` asset, or with `"engine.atmosphere.lighting": false` in
+  `render_features`, the sky of the atmosphere does not light surfaces in the game, so it is not baked either. The suns
+  are still reddened.
+
+`crates/engine-tooling/tests/gpu_lightmap_atmosphere.rs` draws an open floor and two walls with the live sky and
+with their maps, and allows a difference of 6%. It needs a graphics card. On an NVIDIA GeForce RTX 5080 (Vulkan,
+2026-12-23) the maps differed by at most 1.3% on the floor, 3.9% on the wall toward the sun and 3.1% on the wall away
+from it:
+
+```text
+cargo test -p engine-tooling --test gpu_lightmap_atmosphere -- --ignored --test-threads=1 --nocapture
+```
+
 ## Known limits
 
-- **Atmosphere.** A scene in which any camera has an `atmosphere` is refused for now
-  (`lightmap.atmosphere.unsupported`).
 - **Missing maps after a clone.** The maps are large, 12 MiB for 1024 x 1024 texels, so some teams keep
   them out of version control. Then the project does not load until every scene is baked again: the
   state is `incomplete`, and a plain bake restores the maps. Keep `bake.json` under version control.

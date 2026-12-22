@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "fix-sun-seam-lines",
+      "text": "the cause is shown by a reproduction, and a GPU test of a closed room with planes for walls shows no lit pixel along the seams"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "render-features",
+  "id": "fix-sun-seam-lines",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Seen while checking train v0.8.0: in a room of planes with a window, thin lines of sun show along wall seams in the live image but not in the baked map. The shadow map at planes without thickness is suspected, not proven.",
+  "paths": [
+    "crates/engine-render-pipeline/src/shadows.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "pending",
+  "title": "thin lines of direct sun along wall seams"
+}

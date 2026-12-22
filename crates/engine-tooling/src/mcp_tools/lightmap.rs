@@ -194,7 +194,7 @@ fn bake_inputs() -> Vec<(&'static str, Value)> {
         (
             "camera",
             schema::string(
-                "Entity ID of the Camera3D whose exposure and ambient light the maps use. \
+                "Entity ID of the Camera3D whose exposure, ambient light and atmosphere the maps use. \
                  Defaults to the first active one by ID.",
             ),
         ),

@@ -3,9 +3,9 @@
 //!
 //! `engine-mcp` cannot depend on the native compiler or the baker, so these tools live here
 //! and are registered through [`engine_mcp::ToolProvider`]. The execution tools reuse the real
-//! pipeline: [`NativeCompiler`] builds a unique generation (a failed build never
+//! pipeline: [`NativeCompiler`](crate::compiler::NativeCompiler) builds a unique generation (a failed build never
 //! touches earlier generations), and runs execute the generation as a child
-//! process through [`RunningGeneration`], exactly like `engine run`.
+//! process through [`RunningGeneration`](crate::compiler::RunningGeneration), exactly like `engine run`.
 //!
 //! Project code runs with the host user's privileges. Every call is bounded by a
 //! timeout, output is size-capped, runs use a throw-away user-data directory and

@@ -31,7 +31,7 @@
       "text": "the crate root carries the step-6 deny marker"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-logic-lints",
       "text": "PR CI green"
     }

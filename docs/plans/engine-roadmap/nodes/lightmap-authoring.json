@@ -1,17 +1,17 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-authoring",
       "text": "`cargo test -p engine-project --test lightmap_static --test public_paths --locked` exits 0: JSON round trip; spawn then `snapshot_entity` returns the same component; unknown field, bad density, no mesh or light, and `side` on a pure light rejected"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-authoring",
       "text": "`cargo test -p engine-mcp --locked` exits 0"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-authoring",
       "text": "`bash scripts/ci/check-project-layers.sh` exits 0"
     }

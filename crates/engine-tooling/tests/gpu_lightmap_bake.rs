@@ -192,7 +192,8 @@ impl Quad {
         let vertices = self.corners().map(
             |corner| json!({"position": corner.to_array(), "uv": [0, 0], "color": [1, 1, 1, 1]}),
         );
-        json!({"vertices": vertices, "normals": [normal; 4], "indices": QUAD_INDICES,
+        let normals = [normal; 4];
+        json!({"vertices": vertices, "normals": normals, "indices": QUAD_INDICES,
             "uv2": [[0, 1], [1, 1], [1, 0], [0, 0]]})
     }
 
@@ -901,7 +902,8 @@ fn check(
     for (what, factor) in [("times pi", PI), ("over pi", 1.0 / PI)] {
         faults.push((what, selection.compare(&scaled(factor), &reference)?));
     }
-    let changes: [(&str, fn([f32; 2]) -> [f32; 2]); 3] = [
+    type ChangeUv = fn([f32; 2]) -> [f32; 2];
+    let changes: [(&str, ChangeUv); 3] = [
         ("u flipped", |[u, v]| [1.0 - u, v]),
         ("v flipped", |[u, v]| [u, 1.0 - v]),
         ("u and v swapped", |[u, v]| [v, u]),
