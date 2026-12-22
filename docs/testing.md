@@ -112,6 +112,29 @@ frame; `complete_*` and `cull_*` cases include the wait for the GPU. A case name
 `--` filters, for example `-- record_meshes`. To claim a gain, compare both revisions on
 the same machine and report the median and the allocation count.
 
+### Extraction benchmark
+
+`Runtime::extract_scene_frame` has a benchmark in the same style. It needs no GPU, gates
+nothing, and CI only compiles it.
+
+```text
+cargo bench -p engine-project --bench extraction --locked
+```
+
+Every case runs at 256, 4096 and 16384 entities, one sample is one extraction, and the
+allocation figures are those of the extracting thread. Half of the meshes in the `extract_*`
+mesh scenes are outside the camera's view.
+
+- `extract_static`: nothing changed since the previous frame.
+- `extract_moving`: one mesh in 16 moved, before the timer starts.
+- `extract_from_scratch`: every retained mesh record is rebuilt.
+- `extract_sprites`: a 2D scene of sprites, which retains no records.
+
+The `bench` profile inherits `release`, so `CARGO_PROFILE_RELEASE_LTO` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS` try another release profile without an edit to
+`Cargo.toml`. Cargo ignores `panic` for benchmarks: `CARGO_PROFILE_RELEASE_PANIC` changes
+the built binaries only.
+
 ## What the tests establish
 
 Ordinary tests are headless: they use temporary directories, injected input and the
