@@ -50,6 +50,7 @@ pub mod hdr;
 mod input;
 mod interpolation;
 mod pacing;
+mod present_timing;
 mod renderer;
 mod runner;
 mod shader;
