@@ -1,10 +1,6 @@
 //! The DLSS Super Resolution path of [`GpuRenderer`]: the scene renders at the
 //! NGX render size and the evaluated result finishes the frame.
 
-// Without NGX_SDK_DIR at build time the engine-dlss session types are
-// uninhabited, so code after them is unreachable in that configuration.
-#![cfg_attr(feature = "dlss", allow(unreachable_code, unused_variables))]
-
 #[cfg(feature = "dlss")]
 use super::upscale::{self, dlss_stage::DlssStage};
 use super::{GpuRenderer, RenderStats};
@@ -73,6 +69,7 @@ impl SrEvaluation<'_> {
     /// Copy colour, depth and motion into the NGX inputs (and the frame
     /// generation inputs when requested), then evaluate. A failed evaluation
     /// is recorded in `failure` and aborts the frame.
+    #[allow(unreachable_code, unused_variables)] // uninhabited without the SDK
     fn encode(&mut self, gpu: &GpuContext, scene: &SceneTextures<'_>) -> Result<HostUpscale> {
         self.effective_reset = scene.reset_history;
         let motion = scene
@@ -194,6 +191,7 @@ impl GpuRenderer {
     /// failed evaluation, which drops the poisoned session); the caller then
     /// renders natively.
     #[cfg(feature = "dlss")]
+    #[allow(unreachable_code, unused_variables)] // uninhabited without the SDK
     pub(super) fn super_resolve(
         &mut self,
         stage: &mut DlssStage,
@@ -299,6 +297,7 @@ impl GpuRenderer {
     /// Take the stage's SR session for `request`, creating it when needed.
     /// `None`: session setup failed and the fallback reason is recorded.
     #[cfg(feature = "dlss")]
+    #[allow(unreachable_code, unused_variables)] // uninhabited without the SDK
     fn take_sr_session(
         &mut self,
         stage: &mut DlssStage,

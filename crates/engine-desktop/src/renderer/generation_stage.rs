@@ -2,10 +2,6 @@
 //! features, render the UI-free scene, evaluate the generated frames and
 //! composite the UI over every presentable image.
 
-// Without NGX_SDK_DIR at build time the engine-dlss session types are
-// uninhabited, so code after them is unreachable in that configuration.
-#![allow(unreachable_code, unused_variables)]
-
 use super::super_resolution::SuperResolveOptions;
 use super::upscale::dlss_stage::DlssStage;
 use super::{
@@ -38,6 +34,7 @@ impl GpuRenderer {
     /// Render `frame` and generate the frames before it with the shared NGX
     /// `stage`. `Ok(None)`: Frame Generation could not run; the fallback reason
     /// is recorded and the caller renders without it.
+    #[allow(unreachable_code, unused_variables)] // uninhabited without the SDK
     pub(super) fn generate_with_stage(
         &mut self,
         stage: &mut DlssStage,
@@ -160,6 +157,7 @@ impl GpuRenderer {
     /// Keep or (re)create the generator for `sizes` (output, render).
     /// `Some(true)`: a new generator; `None`: creation failed and the fallback
     /// reason is recorded.
+    #[allow(unreachable_code, unused_variables)] // uninhabited without the SDK
     fn ensure_generator(
         &mut self,
         context: engine_dlss::Context,
@@ -442,6 +440,7 @@ fn generation_frame(
 /// Evaluate every generated frame of `template.interpolation.count`, resetting
 /// NGX history at most on the first. Returns the presentable slots and the
 /// failure, if any; a failure poisons the generator and drops every slot.
+#[allow(unreachable_code, unused_variables)] // uninhabited without the SDK
 fn evaluate_generation(
     fg: &mut framegen::stage::FgStage,
     template: engine_dlss::GenerationFrame,
