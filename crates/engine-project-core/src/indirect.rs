@@ -154,7 +154,8 @@ fn lighting_ok(value: &EnvironmentLightingAsset, count: usize) -> bool {
 ///
 /// # Errors
 /// Returns `asset.indirect.invalid` when a descriptor is malformed or exceeds a limit or a payload
-/// has the wrong size or values, and the project's I/O, path-confinement and JSON errors.
+/// has the wrong size or values, `project.file.too_large` for a descriptor over 1 MiB, and the
+/// project's I/O, path-confinement and JSON errors.
 pub fn load_indirect_assets(project: &Project) -> Result<BTreeMap<String, Arc<IndirectAsset>>> {
     let mut prepared = Vec::new();
     let mut descriptor_total = 0u64;

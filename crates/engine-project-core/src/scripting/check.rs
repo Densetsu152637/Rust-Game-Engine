@@ -193,6 +193,9 @@ pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
 ///
 /// # Errors
 /// The errors of looking up, reading and checking the script.
+///
+/// # Panics
+/// Only if a built-in script signature were invalid, a programming error.
 pub fn check_text_asset(project: &Project, id: &str) -> Result<()> {
     compile_text_program(project, id).map(|_| ())
 }

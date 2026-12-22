@@ -37,7 +37,7 @@ pub enum XrMirrorMode {
 pub struct XrHapticDefaults {
     /// When false, haptic requests are discarded.
     pub enabled: bool,
-    /// Vibration amplitude in [0,1].
+    /// Vibration amplitude in `[0,1]`.
     pub amplitude: f32,
     /// Pulse length in milliseconds; 0 asks the runtime for its shortest pulse.
     pub duration_ms: f32,

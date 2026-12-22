@@ -6,6 +6,10 @@ impl Project {
     /// # Errors
     ///
     /// The errors of [`Self::load_for_graph_authoring`] and of [`Self::validate`].
+    ///
+    /// # Panics
+    ///
+    /// The panics of [`Self::load_for_graph_authoring`] and of [`Self::validate`].
     pub fn load(manifest: impl AsRef<Path>) -> Result<Self> {
         let project = Self::load_for_graph_authoring(manifest)?;
         project.validate()?;
@@ -23,6 +27,10 @@ impl Project {
     /// `project.script.language`, `project.input.invalid` or `project.steam.invalid` when the
     /// manifest breaks a rule; `project.path.outside_root` for a bad path; and the errors of the startup scene, component schema and script
     /// function loaders.
+    ///
+    /// # Panics
+    ///
+    /// The panics of [`ComponentCatalog::new`](crate::ComponentCatalog::new).
     pub fn load_for_graph_authoring(manifest: impl AsRef<Path>) -> Result<Self> {
         let manifest = fs::canonicalize(manifest)?;
         let root = manifest
@@ -187,6 +195,10 @@ impl Project {
     /// `component.schema.invalid` for a custom component, `project.asset.unknown`,
     /// `project.asset.kind` or `project.asset.stream` for a bad reference, and the errors of a
     /// referenced material graph.
+    ///
+    /// # Panics
+    ///
+    /// The panics of [`Self::validate_feature_components`].
     pub fn validate_scene(&self, scene: &Scene) -> Result<()> {
         scene.validate()?;
         for entity in &scene.entities {
@@ -276,6 +288,10 @@ impl Project {
     /// # Errors
     ///
     /// The diagnostic of the first feature validator that rejects the scene.
+    ///
+    /// # Panics
+    ///
+    /// Only if a built-in script signature were invalid, a programming error.
     pub fn validate_feature_components(&self, scene: &Scene) -> Result<()> {
         crate::acoustics::document::validate_scene(self, scene)?;
         crate::networking::components::validate_scene(scene)?;
@@ -296,6 +312,10 @@ impl Project {
     ///
     /// The diagnostic of the first scene, asset or localization check that fails, including a file
     /// that cannot be read, is over its size limit or does not parse.
+    ///
+    /// # Panics
+    ///
+    /// The panics of [`Self::validate_scene`].
     pub fn validate(&self) -> Result<()> {
         self.validate_scene(&self.scene)?;
         crate::indirect::load_indirect_assets(self)?;
