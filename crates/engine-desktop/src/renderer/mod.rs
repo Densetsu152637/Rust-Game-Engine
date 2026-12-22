@@ -226,6 +226,7 @@ enum UpscaleOwner<'h> {
     Unowned,
     /// The host upscale hook (Super Resolution, or native-size frame
     /// generation copying its inputs).
+    #[cfg_attr(not(feature = "dlss"), allow(dead_code))]
     Hook(&'h mut UpscaleHook<'h>),
     /// The native temporal resolve.
     Temporal(TemporalResolveSettings),
@@ -1572,7 +1573,8 @@ mod tests {
                         height: 64,
                     },
                 );
-                let result = renderer.draw_3d(&frame, view, &output, None, false, None, None);
+                let result =
+                    renderer.draw_3d(&frame, view, &output, None, false, UpscaleOwner::Unowned);
                 renderer.pipeline()?.end_presentation_sequence();
                 result?;
                 assert_eq!(
