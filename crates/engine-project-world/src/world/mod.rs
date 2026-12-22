@@ -60,7 +60,7 @@ pub fn install(world: &mut World) -> Result<()> {
 /// When [`install`] did not run on `world` (level streaming and PCG need its resources), or
 /// content to stream or generate exists without the project, entity lookup and runtime log
 /// resources of a runtime. Also the panics of the `pre_simulation` of [`coordinates`],
-/// [`terrain`], [`water`], [`foliage`] and [`tilemap`].
+/// [`terrain`], [`water`] and [`tilemap`].
 pub fn pre_simulation(world: &mut World, dt: f32) -> Result<()> {
     coordinates::pre_simulation(world, dt)?;
     streaming::pre_simulation(world, dt)?;
