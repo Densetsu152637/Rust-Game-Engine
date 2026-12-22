@@ -37,7 +37,8 @@ pub struct EnergyHistogram {
     pub bins: Vec<BandGains>,
     /// Rays traced.
     pub rays: u32,
-    /// Fraction of rays that left the world.
+    /// Energy that left the world, as a fraction of the emitted energy: each escaping ray
+    /// adds its mean remaining band energy divided by the ray count.
     pub escaped: f32,
     /// Rays aborted by the tracer.
     pub aborted: u32,

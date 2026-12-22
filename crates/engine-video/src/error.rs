@@ -15,7 +15,8 @@ pub enum VideoError {
     /// audio output or a network path.
     #[error("{0}")]
     InvalidRequest(&'static str),
-    /// The file is missing, not a regular file, or is not supported media.
+    /// The path is not a regular file (or stopped being one before a seek), or is not
+    /// supported media.
     #[error("{0}")]
     InvalidMedia(String),
     /// The media exceeds a size or duration bound, or probing it exceeded its time

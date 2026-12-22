@@ -58,7 +58,7 @@ pub const fn job_seed(seed: u64, job: u32) -> u64 {
 /// returns it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pcg {
-    /// Current state; the last value drawn.
+    /// Current state: the initial state until the first draw, then the last value drawn.
     pub state: u32,
 }
 impl Pcg {
