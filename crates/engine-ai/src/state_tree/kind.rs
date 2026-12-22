@@ -25,18 +25,31 @@ pub const MAX_EVALUATORS: usize = 32;
 
 /// Node type names.
 pub mod node {
+    /// The `root` node type.
     pub const ROOT: &str = "root";
+    /// The `state` node type.
     pub const STATE: &str = "state";
+    /// The `transition` node type.
     pub const TRANSITION: &str = "transition";
+    /// The `blackboard_condition` node type.
     pub const BLACKBOARD_CONDITION: &str = "blackboard_condition";
+    /// The `wait` node type.
     pub const WAIT: &str = "wait";
+    /// The `set_blackboard` node type.
     pub const SET_BLACKBOARD: &str = "set_blackboard";
+    /// The `clear_blackboard` node type.
     pub const CLEAR_BLACKBOARD: &str = "clear_blackboard";
+    /// The `emit_event` node type.
     pub const EMIT_EVENT: &str = "emit_event";
+    /// The `move_to` node type.
     pub const MOVE_TO: &str = "move_to";
+    /// The `native_task` node type.
     pub const NATIVE_TASK: &str = "native_task";
+    /// The `copy_evaluator` node type.
     pub const COPY_EVALUATOR: &str = "copy_evaluator";
+    /// The `compute_evaluator` node type.
     pub const COMPUTE_EVALUATOR: &str = "compute_evaluator";
+    /// The `native_evaluator` node type.
     pub const NATIVE_EVALUATOR: &str = "native_evaluator";
 }
 
@@ -107,7 +120,13 @@ fn event_params(def: NodeTypeDef) -> NodeTypeDef {
 }
 
 fn registry() -> NodeTypeRegistry {
-    NodeTypeRegistry::new()
+    let types = with_states(NodeTypeRegistry::new());
+    with_evaluators(with_tasks(with_transitions(types)))
+}
+
+/// Adds the root and the state.
+fn with_states(types: NodeTypeRegistry) -> NodeTypeRegistry {
+    types
         .with(
             NodeTypeDef::new(node::ROOT, "root", "Entry of the tree; owns the top-level states (tried in order at start) and the evaluators.")
                 .root()
@@ -158,6 +177,11 @@ fn registry() -> NodeTypeRegistry {
                         .describe("any completes the state when the first considered task completes; all when every considered task succeeded, or at the first failure."),
                 ),
         )
+}
+
+/// Adds the transition and the condition.
+fn with_transitions(types: NodeTypeRegistry) -> NodeTypeRegistry {
+    types
         .with(
             NodeTypeDef::new(node::TRANSITION, "transition", "Moves the tree to another state or completes it when its trigger fires and its conditions hold.")
                 .port(PortDef::input(port::OWNER, transition_type()).required())
@@ -217,6 +241,10 @@ fn registry() -> NodeTypeRegistry {
                 )
                 .param(ParamDef::new("value", ParamType::Json).describe("Comparison operand of the key's type; unused by is_set and is_not_set.")),
         )
+}
+
+fn with_tasks(types: NodeTypeRegistry) -> NodeTypeRegistry {
+    types
         .with(
             task(node::WAIT, "Running for seconds, then success.", true)
                 .param(ParamDef::new("seconds", ParamType::Float).range(0.0, 3600.0).default_value(json!(1.0))),
@@ -251,6 +279,10 @@ fn registry() -> NodeTypeRegistry {
                 .param(ParamDef::new("name", ParamType::String).required().max_len(128).describe("Registered native task name."))
                 .param(ParamDef::new("params", ParamType::Json).describe("Opaque JSON handed to the task.")),
         )
+}
+
+fn with_evaluators(types: NodeTypeRegistry) -> NodeTypeRegistry {
+    types
         .with(
             evaluator(node::COPY_EVALUATOR, "Copies a host input or another key into a key every tick; an absent source clears the key.")
                 .param(ParamDef::new("input", ParamType::String).max_len(128).describe("Host input name; exactly one of input and from."))

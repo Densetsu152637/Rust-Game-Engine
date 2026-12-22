@@ -20,6 +20,10 @@ use engine_project::graphs;
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "data table: one literal registry entry per tool"
+)]
 pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     vec![
         tool(
@@ -497,13 +501,15 @@ fn edit_failure(failure: EditFailure, file: &str) -> ToolFailure {
         )
 }
 
-fn graph_edit(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
-    cx.require(AccessLevel::Write)?;
-    let a = Args(args);
-    let edits = parse_edits(a.raw("edits"))?;
-    let expected = a.optional_string("expected_revision")?;
-    let kind_name = a.optional_string("kind")?;
-    let (asset, path) = (a.optional_string("asset")?, a.optional_string("path")?);
+/// The file, its project-relative path and, when it exists, its current content.
+type EditTarget = (PathBuf, String, Option<Loaded>);
+
+/// Resolves the target: an existing file, or a new one inside the project.
+fn edit_target(
+    cx: &ToolContext<'_>,
+    asset: Option<&str>,
+    path: Option<&str>,
+) -> Result<EditTarget, ToolFailure> {
     if asset.is_some() == path.is_some() {
         return Err(schema::invalid(
             "asset",
@@ -511,8 +517,7 @@ fn graph_edit(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
         ));
     }
 
-    // Resolve the target: an existing file, or a new one inside the project.
-    let (file, relative, existing) = match (asset, path) {
+    Ok(match (asset, path) {
         (Some(id), _) => {
             let file = asset_file(cx, id)?;
             let loaded = read_graph_file(cx, &file)?;
@@ -537,9 +542,17 @@ fn graph_edit(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
             (target.path, relative, existing)
         }
         (None, None) => unreachable!("one of asset and path is present"),
-    };
+    })
+}
 
-    let (mut document, previous) = match existing {
+/// Opens the existing document after the revision check, or starts a new one.
+fn open_document(
+    existing: Option<Loaded>,
+    expected: Option<&str>,
+    kind_name: Option<&str>,
+    relative: &str,
+) -> Result<(GraphDocument, Option<String>), ToolFailure> {
+    Ok(match existing {
         Some(loaded) => {
             match expected {
                 None => {
@@ -564,7 +577,7 @@ fn graph_edit(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
                 Some(_) => {}
             }
             let document = GraphDocument::from_json(&loaded.bytes)
-                .map_err(|d| edit_failure(failure_of(d), &relative))?;
+                .map_err(|d| edit_failure(failure_of(d), relative))?;
             if kind_name.is_some_and(|k| k != document.kind) {
                 return Err(schema::invalid(
                     "kind",
@@ -589,7 +602,18 @@ fn graph_edit(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
             })?;
             (GraphDocument::new(kind), None)
         }
-    };
+    })
+}
+
+fn graph_edit(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
+    cx.require(AccessLevel::Write)?;
+    let a = Args(args);
+    let edits = parse_edits(a.raw("edits"))?;
+    let expected = a.optional_string("expected_revision")?;
+    let kind_name = a.optional_string("kind")?;
+    let (asset, path) = (a.optional_string("asset")?, a.optional_string("path")?);
+    let (file, relative, existing) = edit_target(cx, asset, path)?;
+    let (mut document, previous) = open_document(existing, expected, kind_name, &relative)?;
     let kind: &GraphKind = graphs::kinds()
         .get(&document.kind)
         .ok_or_else(|| unknown_kind(&document.kind))?;

@@ -116,6 +116,9 @@ impl AbilitySystem {
     }
 
     /// Shorthand for [`Self::make_spec`] + [`Self::apply_spec`].
+    ///
+    /// # Errors
+    /// See [`ApplyFailure`]; a failure changes nothing.
     pub fn apply_effect(
         &mut self,
         source: ActorId,

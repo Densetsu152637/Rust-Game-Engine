@@ -36,9 +36,11 @@ impl TickBudget {
         self.used_bytes = self.used_bytes.saturating_add(bytes);
         true
     }
+    /// Items admitted so far.
     pub fn used_cells(&self) -> usize {
         self.used_cells
     }
+    /// Bytes admitted so far.
     pub fn used_bytes(&self) -> u64 {
         self.used_bytes
     }

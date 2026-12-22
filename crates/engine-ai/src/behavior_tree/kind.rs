@@ -16,27 +16,49 @@ pub const MAX_CHILDREN: usize = 64;
 
 /// Node type names.
 pub mod node {
+    /// The `root` node type.
     pub const ROOT: &str = "root";
+    /// The `sequence` node type.
     pub const SEQUENCE: &str = "sequence";
+    /// The `selector` node type.
     pub const SELECTOR: &str = "selector";
+    /// The `parallel` node type.
     pub const PARALLEL: &str = "parallel";
+    /// The `random_selector` node type.
     pub const RANDOM_SELECTOR: &str = "random_selector";
+    /// The `inverter` node type.
     pub const INVERTER: &str = "inverter";
+    /// The `repeat` node type.
     pub const REPEAT: &str = "repeat";
+    /// The `retry` node type.
     pub const RETRY: &str = "retry";
+    /// The `cooldown` node type.
     pub const COOLDOWN: &str = "cooldown";
+    /// The `time_limit` node type.
     pub const TIME_LIMIT: &str = "time_limit";
+    /// The `force_success` node type.
     pub const FORCE_SUCCESS: &str = "force_success";
+    /// The `force_failure` node type.
     pub const FORCE_FAILURE: &str = "force_failure";
+    /// The `blackboard_condition` node type.
     pub const BLACKBOARD_CONDITION: &str = "blackboard_condition";
+    /// The `wait` node type.
     pub const WAIT: &str = "wait";
+    /// The `set_blackboard` node type.
     pub const SET_BLACKBOARD: &str = "set_blackboard";
+    /// The `clear_blackboard` node type.
     pub const CLEAR_BLACKBOARD: &str = "clear_blackboard";
+    /// The `emit_event` node type.
     pub const EMIT_EVENT: &str = "emit_event";
+    /// The `move_to` node type.
     pub const MOVE_TO: &str = "move_to";
+    /// The `native_task` node type.
     pub const NATIVE_TASK: &str = "native_task";
+    /// The `native_service` node type.
     pub const NATIVE_SERVICE: &str = "native_service";
+    /// The `set_blackboard_service` node type.
     pub const SET_BLACKBOARD_SERVICE: &str = "set_blackboard_service";
+    /// The `emit_event_service` node type.
     pub const EMIT_EVENT_SERVICE: &str = "emit_event_service";
 }
 
@@ -128,38 +150,63 @@ fn event_params(def: NodeTypeDef) -> NodeTypeDef {
 }
 
 fn registry() -> NodeTypeRegistry {
-    NodeTypeRegistry::new()
+    with_tasks_and_services(with_decorators(with_composites(NodeTypeRegistry::new())))
+}
+
+/// Adds the root and the composites.
+fn with_composites(types: NodeTypeRegistry) -> NodeTypeRegistry {
+    types
         .with(
-            NodeTypeDef::new(node::ROOT, "root", "Entry of the tree; runs its single child every tick.")
-                .root()
-                .port(PortDef::output(port::CHILD, PortType::Flow).required()),
+            NodeTypeDef::new(
+                node::ROOT,
+                "root",
+                "Entry of the tree; runs its single child every tick.",
+            )
+            .root()
+            .port(PortDef::output(port::CHILD, PortType::Flow).required()),
         )
-        .with(composite(node::SEQUENCE, "Runs children in order; fails at the first failure, succeeds when all succeed."))
-        .with(composite(node::SELECTOR, "Runs children in priority order; succeeds at the first success, fails when all fail."))
+        .with(composite(
+            node::SEQUENCE,
+            "Runs children in order; fails at the first failure, succeeds when all succeed.",
+        ))
+        .with(composite(
+            node::SELECTOR,
+            "Runs children in priority order; succeeds at the first success, fails when all fail.",
+        ))
         .with(
-            composite(node::PARALLEL, "Runs all children concurrently and decides by policy.")
-                .param(
-                    ParamDef::new("success_policy", ParamType::Enum)
-                        .choices(&["require_all", "require_one"])
-                        .default_value(json!("require_all"))
-                        .describe("Succeed when every child succeeds, or when one does."),
-                )
-                .param(
-                    ParamDef::new("failure_policy", ParamType::Enum)
-                        .choices(&["require_one", "require_all"])
-                        .default_value(json!("require_one"))
-                        .describe("Fail when one child fails (checked first), or only when all do."),
-                ),
+            composite(
+                node::PARALLEL,
+                "Runs all children concurrently and decides by policy.",
+            )
+            .param(
+                ParamDef::new("success_policy", ParamType::Enum)
+                    .choices(&["require_all", "require_one"])
+                    .default_value(json!("require_all"))
+                    .describe("Succeed when every child succeeds, or when one does."),
+            )
+            .param(
+                ParamDef::new("failure_policy", ParamType::Enum)
+                    .choices(&["require_one", "require_all"])
+                    .default_value(json!("require_one"))
+                    .describe("Fail when one child fails (checked first), or only when all do."),
+            ),
         )
         .with(
-            composite(node::RANDOM_SELECTOR, "Selector over a seeded random order drawn at every activation.")
-                .param(
-                    ParamDef::new("seed", ParamType::Int)
-                        .range(0.0, 9.0e18)
-                        .default_value(json!(0))
-                        .describe("Authored seed; combined with the agent seed and the node."),
-                ),
+            composite(
+                node::RANDOM_SELECTOR,
+                "Selector over a seeded random order drawn at every activation.",
+            )
+            .param(
+                ParamDef::new("seed", ParamType::Int)
+                    .range(0.0, 9.0e18)
+                    .default_value(json!(0))
+                    .describe("Authored seed; combined with the agent seed and the node."),
+            ),
         )
+}
+
+fn with_decorators(types: NodeTypeRegistry) -> NodeTypeRegistry {
+    types
         .with(decorator(node::INVERTER, "Swaps success and failure of its child."))
         .with(
             decorator(node::REPEAT, "Runs its child count times, restarting on the next tick after each completion.")
@@ -206,6 +253,10 @@ fn registry() -> NodeTypeRegistry {
                         .describe("self aborts the child when the condition turns false; lower_priority preempts a lower-priority running sibling when it turns true."),
                 ),
         )
+}
+
+fn with_tasks_and_services(types: NodeTypeRegistry) -> NodeTypeRegistry {
+    types
         .with(
             task(node::WAIT, "Running for seconds, then success.")
                 .param(ParamDef::new("seconds", ParamType::Float).range(0.0, 3600.0).default_value(json!(1.0))),

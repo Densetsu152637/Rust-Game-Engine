@@ -1,6 +1,10 @@
 //! Built-in tools, one module per family. Read-only tools are always listed;
 //! the write family is listed only when the server allows write access.
 
+// The `tools()` registries are data tables (one literal definition per tool), so each
+// carries a documented `expect` instead of being split; all logic stays under 100 lines.
+#![deny(clippy::too_many_lines)]
+
 mod acoustics;
 mod assets;
 mod components;

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// What a feature did in its last `encode`.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FeatureActivity {
     /// Not run yet (no view rendered, or disabled in every view).
@@ -19,8 +20,10 @@ pub enum FeatureActivity {
 }
 
 /// How surfaces were shaded.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ShadingReport {
+    /// No surface shading applies, or nothing ran yet.
     #[default]
     Unknown,
     /// The engine light list through the view bind group.
@@ -32,6 +35,7 @@ pub enum ShadingReport {
 /// One feature's last-frame report.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FeatureStatus {
+    /// What the last `encode` did.
     pub activity: FeatureActivity,
     /// Lines, vertices or particles uploaded.
     pub primitives: usize,
@@ -41,15 +45,18 @@ pub struct FeatureStatus {
     pub truncated: bool,
     /// Why the feature skipped or drew less than it was given.
     pub reason: Option<String>,
+    /// How surfaces were shaded.
     pub shading: ShadingReport,
 }
 
 /// Status of all physics render features by feature name.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PhysicsRenderStatus {
+    /// Reports keyed by feature name.
     pub features: BTreeMap<&'static str, FeatureStatus>,
 }
 impl PhysicsRenderStatus {
+    /// The report of the feature called `name`, once it has encoded.
     pub fn get(&self, name: &str) -> Option<&FeatureStatus> {
         self.features.get(name)
     }
@@ -60,6 +67,7 @@ impl PhysicsRenderStatus {
 #[derive(Clone, Debug, Default)]
 pub struct PhysicsRenderStatusHandle(Arc<Mutex<PhysicsRenderStatus>>);
 impl PhysicsRenderStatusHandle {
+    /// A copy of the latest reports.
     pub fn snapshot(&self) -> PhysicsRenderStatus {
         self.0
             .lock()

@@ -13,6 +13,7 @@ use crate::status::{RayTracingStatus, adapter_label, adapter_unavailable_reason}
 /// `EXPERIMENTAL_RAY_QUERY` and an enabled token, and only for a Vulkan adapter
 /// that exposes the feature.
 #[derive(Clone, Copy, Debug)]
+#[must_use]
 pub struct RtFeatureRequest {
     /// `EXPERIMENTAL_RAY_QUERY`, plus `TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES`
     /// when the adapter has it (for `R8Unorm`/`R16Float` shadow-mask storage).
@@ -30,11 +31,17 @@ pub struct RtFeatureRequest {
 
 /// The acceleration-structure limits of an [`RtFeatureRequest`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use]
 pub struct RtLimitsRequest {
+    /// Raises `max_blas_primitive_count`.
     pub max_blas_primitive_count: u32,
+    /// Raises `max_blas_geometry_count`.
     pub max_blas_geometry_count: u32,
+    /// Raises `max_tlas_instance_count`.
     pub max_tlas_instance_count: u32,
+    /// Raises `max_acceleration_structures_per_shader_stage`.
     pub max_acceleration_structures_per_shader_stage: u32,
+    /// Raises `max_buffers_and_acceleration_structures_per_shader_stage`.
     pub max_buffers_and_acceleration_structures_per_shader_stage: u32,
 }
 
@@ -75,6 +82,11 @@ impl RtFeatureRequest {
     /// hardware tier cannot run on it (non-Vulkan backend, missing feature,
     /// software adapter). A returned request still needs the device self-test of
     /// [`crate::RtDevice::new`] before anything is traced.
+    ///
+    /// # Errors
+    ///
+    /// The `Unavailable` status, with its cause and reason, when the adapter cannot
+    /// run the hardware tier.
     pub fn for_adapter(adapter: &wgpu::Adapter) -> Result<Self, RayTracingStatus> {
         let info = adapter.get_info();
         let adapter_features = adapter.features();
@@ -156,8 +168,11 @@ impl RtFeatureRequest {
 /// One adapter and whether it can run the hardware tier.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdapterRayTracing {
+    /// Adapter name.
     pub name: String,
+    /// Adapter backend.
     pub backend: wgpu::Backend,
+    /// Adapter device type.
     pub device_type: wgpu::DeviceType,
     /// The adapter is eligible (a device self-test is still required).
     pub ray_query: bool,

@@ -11,13 +11,16 @@ use crate::{DatagramSocket, QuicLimits, socket::send_lossy};
 use bytes::Bytes;
 use engine_network::{Delivery, Error, Lane, LinkStats, PeerId, Result};
 use quinn_proto::{
-    Connection, ConnectionError, ConnectionHandle, Dir, Endpoint, ReadError, SendDatagramError,
-    StreamId, TransportErrorCode, VarInt, WriteError,
+    Connection, ConnectionError, ConnectionHandle, Dir, Endpoint, SendDatagramError, StreamId,
+    TransportErrorCode, VarInt, WriteError,
 };
 use std::{
     collections::{BTreeMap, VecDeque},
     time::Instant,
 };
+
+mod receive;
+use receive::Inbound;
 
 /// Version announced by the server's control stream; clients accept only this version.
 pub const QUIC_PROTOCOL_VERSION: u8 = 1;
@@ -84,27 +87,6 @@ struct UnorderedOut {
     data: Vec<u8>,
     offset: usize,
 }
-enum Inbound {
-    Header {
-        bytes: [u8; 2],
-        have: usize,
-    },
-    Ordered(OrderedIn),
-    Unordered {
-        lane: Lane,
-        body: Vec<u8>,
-    },
-    /// Control stream after its header: no further bytes are allowed before FIN.
-    Control,
-}
-struct OrderedIn {
-    lane: Lane,
-    length: [u8; 4],
-    have: usize,
-    body: Option<Vec<u8>>,
-    expected: usize,
-}
-
 pub(crate) struct Link {
     pub(crate) conn: Connection,
     pub(crate) handle: ConnectionHandle,
@@ -239,22 +221,6 @@ impl Link {
         self.phase = Phase::Admitted;
         Ok(())
     }
-    /// Client: reads only the first server stream until the welcome arrives.
-    pub(crate) fn receive_welcome(
-        &mut self,
-        limits: &QuicLimits,
-    ) -> std::result::Result<bool, Fault> {
-        let mut budget = Budget {
-            messages: 1,
-            bytes: 2,
-        };
-        self.receive_streams(&mut budget, true, limits, &mut Vec::new())?;
-        if self.welcomed {
-            self.phase = Phase::Admitted;
-        }
-        Ok(self.welcomed)
-    }
-
     pub(crate) fn refresh_datagram_limit(&mut self) {
         self.datagram_limit = self.conn.datagrams().max_size();
     }
@@ -410,282 +376,6 @@ impl Link {
                     offset: written,
                 });
             }
-        }
-        Ok(())
-    }
-
-    /// Reads admitted-peer streams and datagrams within `budget`.
-    pub(crate) fn receive(
-        &mut self,
-        budget: &mut Budget,
-        client: bool,
-        limits: &QuicLimits,
-        now: Instant,
-    ) -> std::result::Result<Vec<Received>, Fault> {
-        if now.duration_since(self.rate_started).as_secs() >= 1 {
-            self.rate_started = now;
-            self.rate_bytes = 0;
-            self.rate_messages = 0;
-        }
-        let mut received = Vec::new();
-        self.receive_streams(budget, client, limits, &mut received)?;
-        self.receive_datagrams(budget, &mut received)?;
-        for message in &received {
-            self.rate_messages += 1;
-            self.rate_bytes = self.rate_bytes.saturating_add(message.payload.len());
-        }
-        if self.rate_messages > limits.max_messages_per_second
-            || self.rate_bytes > limits.max_received_bytes_per_second
-        {
-            return Err(Fault {
-                code: close::RATE,
-                reason: "receive rate exceeded",
-            });
-        }
-        Ok(received)
-    }
-
-    fn receive_streams(
-        &mut self,
-        budget: &mut Budget,
-        client: bool,
-        limits: &QuicLimits,
-        received: &mut Vec<Received>,
-    ) -> std::result::Result<(), Fault> {
-        while let Some(stream) = self.conn.streams().accept(Dir::Uni) {
-            if client && self.control_stream.is_none() {
-                self.control_stream = Some(stream);
-            }
-            self.inbound.insert(
-                stream,
-                Inbound::Header {
-                    bytes: [0; 2],
-                    have: 0,
-                },
-            );
-        }
-        let streams: Vec<StreamId> = self.inbound.keys().copied().collect();
-        for stream in streams {
-            if budget.messages == 0 || budget.bytes == 0 {
-                break;
-            }
-            // Before the welcome a client reads nothing but the control stream.
-            if client && !self.welcomed && Some(stream) != self.control_stream {
-                continue;
-            }
-            self.read_stream(stream, budget, client, limits, received)?;
-        }
-        Ok(())
-    }
-
-    fn read_stream(
-        &mut self,
-        stream: StreamId,
-        budget: &mut Budget,
-        client: bool,
-        limits: &QuicLimits,
-        received: &mut Vec<Received>,
-    ) -> std::result::Result<(), Fault> {
-        let Self {
-            conn,
-            inbound,
-            ordered_lanes,
-            welcomed,
-            control_stream,
-            ..
-        } = self;
-        let mut recv = conn.recv_stream(stream);
-        let Ok(mut chunks) = recv.read(true) else {
-            inbound.remove(&stream);
-            return Ok(());
-        };
-        let Some(state) = inbound.get_mut(&stream) else {
-            return Ok(());
-        };
-        let mut finished = false;
-        let mut outcome = Ok(());
-        while budget.messages > 0 && budget.bytes > 0 {
-            let want = match state {
-                Inbound::Header { have, .. } => 2 - *have,
-                Inbound::Ordered(ordered) if ordered.body.is_none() => 4 - ordered.have,
-                Inbound::Ordered(ordered) => {
-                    ordered.expected - ordered.body.as_ref().map_or(0, Vec::len)
-                }
-                Inbound::Unordered { body, .. } => limits.max_message_bytes + 1 - body.len(),
-                Inbound::Control => 1,
-            };
-            let chunk = match chunks.next(want.min(budget.bytes)) {
-                Ok(Some(chunk)) => chunk.bytes,
-                Ok(None) => {
-                    finished = true;
-                    break;
-                }
-                Err(ReadError::Blocked) => break,
-                Err(ReadError::Reset(_)) => {
-                    // Engine peers never reset streams. A reset message stream would deliver a
-                    // truncated reliable message, so it is a protocol fault; a reset before the
-                    // header completes fails below as a stream that ended before its header.
-                    outcome = match state {
-                        Inbound::Ordered(_) | Inbound::Control => {
-                            Err(Fault::protocol("peer reset a reliable-ordered stream"))
-                        }
-                        Inbound::Unordered { .. } => {
-                            Err(Fault::protocol("peer reset a reliable-unordered stream"))
-                        }
-                        Inbound::Header { .. } => Ok(()),
-                    };
-                    finished = true;
-                    break;
-                }
-            };
-            budget.bytes = budget.bytes.saturating_sub(chunk.len());
-            match state {
-                Inbound::Header { bytes, have } => {
-                    bytes[*have..*have + chunk.len()].copy_from_slice(&chunk);
-                    *have += chunk.len();
-                    if *have < 2 {
-                        continue;
-                    }
-                    let [kind, arg] = *bytes;
-                    let lane = Lane(arg);
-                    *state = match kind {
-                        KIND_CONTROL
-                            if client
-                                && !*welcomed
-                                && Some(stream) == *control_stream
-                                && arg == QUIC_PROTOCOL_VERSION =>
-                        {
-                            *welcomed = true;
-                            Inbound::Control
-                        }
-                        KIND_ORDERED
-                            if lane.is_valid()
-                                && (!client || *welcomed)
-                                && *ordered_lanes & (1 << arg) == 0 =>
-                        {
-                            *ordered_lanes |= 1 << arg;
-                            Inbound::Ordered(OrderedIn {
-                                lane,
-                                length: [0; 4],
-                                have: 0,
-                                body: None,
-                                expected: 0,
-                            })
-                        }
-                        KIND_UNORDERED if lane.is_valid() && (!client || *welcomed) => {
-                            Inbound::Unordered {
-                                lane,
-                                body: Vec::new(),
-                            }
-                        }
-                        _ => {
-                            outcome = Err(Fault::protocol("invalid stream header"));
-                            break;
-                        }
-                    };
-                }
-                Inbound::Ordered(ordered) => {
-                    if let Some(body) = &mut ordered.body {
-                        append_bounded(body, &chunk, ordered.expected);
-                    } else {
-                        ordered.length[ordered.have..ordered.have + chunk.len()]
-                            .copy_from_slice(&chunk);
-                        ordered.have += chunk.len();
-                        if ordered.have < 4 {
-                            continue;
-                        }
-                        ordered.expected = u32::from_be_bytes(ordered.length) as usize;
-                        if ordered.expected > limits.max_message_bytes {
-                            outcome = Err(Fault::protocol("message exceeds max_message_bytes"));
-                            break;
-                        }
-                        ordered.body = Some(Vec::with_capacity(ordered.expected.min(64 * 1024)));
-                    }
-                    if ordered
-                        .body
-                        .as_ref()
-                        .is_some_and(|b| b.len() == ordered.expected)
-                    {
-                        received.push(Received {
-                            lane: ordered.lane,
-                            delivery: Delivery::ReliableOrdered,
-                            payload: ordered.body.take().unwrap_or_default(),
-                        });
-                        ordered.have = 0;
-                        budget.messages -= 1;
-                    }
-                }
-                Inbound::Unordered { body, .. } => {
-                    append_bounded(body, &chunk, limits.max_message_bytes + 1);
-                    if body.len() > limits.max_message_bytes {
-                        outcome = Err(Fault::protocol("message exceeds max_message_bytes"));
-                        break;
-                    }
-                }
-                Inbound::Control => {
-                    outcome = Err(Fault::protocol("unexpected control stream data"));
-                    break;
-                }
-            }
-        }
-        let _ = chunks.finalize();
-        outcome?;
-        if finished {
-            match inbound.remove(&stream) {
-                Some(Inbound::Unordered { lane, body }) => {
-                    budget.messages = budget.messages.saturating_sub(1);
-                    received.push(Received {
-                        lane,
-                        delivery: Delivery::ReliableUnordered,
-                        payload: body,
-                    });
-                }
-                Some(Inbound::Ordered(ordered)) if ordered.have != 0 || ordered.body.is_some() => {
-                    return Err(Fault::protocol("truncated reliable-ordered stream"));
-                }
-                Some(Inbound::Header { .. }) => {
-                    return Err(Fault::protocol("stream ended before its header"));
-                }
-                _ => {}
-            }
-        }
-        Ok(())
-    }
-
-    fn receive_datagrams(
-        &mut self,
-        budget: &mut Budget,
-        received: &mut Vec<Received>,
-    ) -> std::result::Result<(), Fault> {
-        while budget.messages > 0 && budget.bytes > 0 {
-            let Some(datagram) = self.conn.datagrams().recv() else {
-                break;
-            };
-            budget.bytes = budget.bytes.saturating_sub(datagram.len());
-            let (delivery, lane, payload) = match datagram.as_ref() {
-                [byte, payload @ ..] if *byte <= Lane::MAX => {
-                    (Delivery::Unreliable, Lane(*byte), payload)
-                }
-                [byte, high, low, payload @ ..] if byte & 0xF0 == DATAGRAM_SEQUENCED => {
-                    let lane = Lane(byte & 0x0F);
-                    let sequence = u16::from_be_bytes([*high, *low]);
-                    let last = &mut self.receive_sequence[usize::from(lane.0)];
-                    // Serial-number arithmetic (RFC 1982) tolerates u16 wrap-around.
-                    if last.is_some_and(|last| (sequence.wrapping_sub(last) as i16) <= 0) {
-                        self.dropped_unreliable += 1;
-                        continue;
-                    }
-                    *last = Some(sequence);
-                    (Delivery::UnreliableSequenced, lane, payload)
-                }
-                _ => return Err(Fault::protocol("malformed datagram header")),
-            };
-            budget.messages -= 1;
-            received.push(Received {
-                lane,
-                delivery,
-                payload: payload.to_vec(),
-            });
         }
         Ok(())
     }

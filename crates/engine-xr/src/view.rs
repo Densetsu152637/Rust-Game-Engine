@@ -8,9 +8,13 @@ use glam::{Mat4, Quat, Vec3, Vec4};
 /// `left` and `down` are normally negative.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fov {
+    /// Left half-angle.
     pub angle_left: f32,
+    /// Right half-angle.
     pub angle_right: f32,
+    /// Upper half-angle.
     pub angle_up: f32,
+    /// Lower half-angle.
     pub angle_down: f32,
 }
 impl Fov {
@@ -38,6 +42,11 @@ impl From<openxr::Fovf> for Fov {
 }
 
 /// Right-handed, depth [0,1] projection for an asymmetric fov.
+///
+/// # Errors
+///
+/// A description when an input is not finite, the fov angles are not ordered
+/// or `0 < near < far` does not hold.
 pub fn projection_from_fov(fov: Fov, near: f32, far: f32) -> Result<Mat4, String> {
     let left = fov.angle_left.tan();
     let right = fov.angle_right.tan();
@@ -69,10 +78,13 @@ pub fn projection_from_fov(fov: Fov, near: f32, far: f32) -> Result<Mat4, String
 /// A rigid transform in the tracking space.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pose {
+    /// Rotation as a unit quaternion.
     pub orientation: Quat,
+    /// Position in metres.
     pub position: Vec3,
 }
 impl Pose {
+    /// No rotation, at the origin.
     pub const IDENTITY: Self = Self {
         orientation: Quat::IDENTITY,
         position: Vec3::ZERO,
@@ -123,9 +135,11 @@ impl Pose {
 /// Everything a renderer needs for one eye this frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct XrView {
+    /// Which eye this view belongs to.
     pub eye: crate::Eye,
     /// Eye pose in the tracking space.
     pub pose: Pose,
+    /// Field of view of the eye.
     pub fov: Fov,
     /// View-to-clip projection (depth [0,1], right-handed).
     pub projection: Mat4,
@@ -135,6 +149,11 @@ pub struct XrView {
     pub extent: [u32; 2],
 }
 impl XrView {
+    /// A view with its projection and view matrices derived from `pose` and `fov`.
+    ///
+    /// # Errors
+    ///
+    /// As [`projection_from_fov`].
     pub fn new(
         eye: crate::Eye,
         pose: Pose,

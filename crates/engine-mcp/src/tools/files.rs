@@ -18,6 +18,10 @@ const LINE_CLIP: usize = 300;
 const SEARCH_FILE_CAP: usize = 2 * 1024 * 1024;
 const SEARCH_TOTAL_BUDGET: usize = 64 * 1024 * 1024;
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "data table: one literal registry entry per tool"
+)]
 pub(super) fn read_tools() -> Vec<Box<dyn Tool>> {
     let path_arg = |description: &str| schema::string(description);
     vec![
@@ -541,6 +545,44 @@ enum Validation {
     Manifest,
 }
 
+/// Overwriting needs the current content hash and creating needs none; returns the
+/// bytes and hash being replaced.
+fn check_overwrite(
+    cx: &ToolContext<'_>,
+    target: &paths::WriteTarget,
+    expected: Option<&str>,
+) -> Result<Option<(Vec<u8>, String)>, ToolFailure> {
+    if target.exists {
+        let (bytes, hash) = load_text(cx, &target.path, "file_write")?;
+        paths::as_text(&bytes).ok_or_else(not_text)?;
+        match expected {
+            None => {
+                return Err(ToolFailure::new(
+                    "hash_required",
+                    "the file already exists; overwriting needs expected_hash",
+                )
+                .with_hint("Call file_read and pass its `hash` as expected_hash."));
+            }
+            Some(expected) if expected != hash => {
+                return Err(ToolFailure::new(
+                    "revision_conflict",
+                    "the file changed since the supplied expected_hash",
+                )
+                .with_hint("Re-read the file with file_read, merge your change and retry."));
+            }
+            Some(_) => {}
+        }
+        return Ok(Some((bytes, hash)));
+    } else if expected.is_some() {
+        return Err(ToolFailure::new(
+            "file_not_found",
+            "expected_hash was supplied but the file does not exist",
+        )
+        .with_hint("Omit expected_hash to create a new file."));
+    }
+    Ok(None)
+}
+
 fn file_write(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
     cx.require(AccessLevel::Write)?;
     let a = Args(args);
@@ -565,35 +607,7 @@ fn file_write(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
     // and every decision below are immune to case variants and 8.3 aliases.
     let relative = paths::display_relative(cx.root, &target.path);
 
-    let mut previous: Option<(Vec<u8>, String)> = None;
-    if target.exists {
-        let (bytes, hash) = load_text(cx, &target.path, "file_write")?;
-        paths::as_text(&bytes).ok_or_else(not_text)?;
-        match expected {
-            None => {
-                return Err(ToolFailure::new(
-                    "hash_required",
-                    "the file already exists; overwriting needs expected_hash",
-                )
-                .with_hint("Call file_read and pass its `hash` as expected_hash."));
-            }
-            Some(expected) if expected != hash => {
-                return Err(ToolFailure::new(
-                    "revision_conflict",
-                    "the file changed since the supplied expected_hash",
-                )
-                .with_hint("Re-read the file with file_read, merge your change and retry."));
-            }
-            Some(_) => {}
-        }
-        previous = Some((bytes, hash));
-    } else if expected.is_some() {
-        return Err(ToolFailure::new(
-            "file_not_found",
-            "expected_hash was supplied but the file does not exist",
-        )
-        .with_hint("Omit expected_hash to create a new file."));
-    }
+    let previous = check_overwrite(cx, &target, expected)?;
 
     // Validate before committing wherever the content can be checked in memory.
     let project = cx.project().ok();

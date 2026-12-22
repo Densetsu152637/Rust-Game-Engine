@@ -297,7 +297,7 @@ mod tests {
             right: vec![],
         };
         assert_eq!(
-            prepare(&bad, 48_000).unwrap_err().code,
+            prepare(&bad, 48_000).unwrap_err().code(),
             "audio.kernel.invalid"
         );
         let ok = StereoImpulseResponse {

@@ -23,6 +23,7 @@ const RECEIVE_BUFFER_BYTES: usize = 64 * 1024;
 /// `Connected` follow the server's welcome, which the server sends only after its own
 /// verification and policy passed; a failure at any stage yields `Disconnected` (also before
 /// `Connected`). All work happens inside [`MessageEndpoint::poll`].
+#[must_use]
 pub struct QuicClient {
     socket: Box<dyn DatagramSocket>,
     endpoint: Endpoint,
@@ -35,6 +36,10 @@ pub struct QuicClient {
 impl QuicClient {
     /// Binds an ephemeral nonblocking UDP socket (loopback when the server is loopback,
     /// otherwise the unspecified address of the server's family) and starts the handshake.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] when the socket cannot be bound; otherwise as [`QuicClient::with_socket`].
     pub fn connect(
         server_addr: SocketAddr,
         config: QuicClientConfig,
@@ -49,6 +54,10 @@ impl QuicClient {
         Self::with_socket(bind_nonblocking(bind)?, server_addr, config, security)
     }
     /// Uses a caller-supplied nonblocking socket (for example a NAT-traversed or relayed path).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for invalid limits or a connection that cannot be set up.
     pub fn with_socket(
         socket: impl DatagramSocket + 'static,
         server_addr: SocketAddr,
@@ -73,9 +82,15 @@ impl QuicClient {
             send_buffer: Vec::new(),
         })
     }
+    /// The socket's local address.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] when the socket cannot report it.
     pub fn local_addr(&self) -> Result<SocketAddr> {
         Ok(self.socket.local_addr()?)
     }
+    /// Whether the server's welcome arrived and the connection is open.
     pub fn is_connected(&self) -> bool {
         self.admitted().is_some()
     }

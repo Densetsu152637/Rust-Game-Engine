@@ -7,16 +7,32 @@
 //! extraction hide the intact mesh of a fractured entity. Without them the intact mesh stays
 //! visible and nothing draws the fragments.
 //!
-//! ```ignore
-//! // Game setup, before the runner starts:
-//! install_physics_extraction(runtime.app_mut(), PhysicsRenderConfig::default())?;
-//! let mut features = PipelineFeatures::default();
-//! let status = register_physics_features(&mut features)?;
-//! runtime.app_mut().world_mut().insert_resource(features);
 //! ```
+//! # use engine_physics_render::*;
+//! # fn main() -> engine_core::Result<()> {
+//! // Game setup, before the runner starts:
+//! let mut app = engine_core::EngineApp::new();
+//! install_physics_extraction(&mut app, PhysicsRenderConfig::default())?;
+//! let mut features = engine_render_pipeline::PipelineFeatures::default();
+//! let status = register_physics_features(&mut features)?;
+//! app.world_mut().insert_resource(features);
+//! # Ok(())
+//! # }
+//! ```
+
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod buffers;
 mod config;
+mod error;
 mod extract;
 mod fluid;
 mod gpu;
@@ -29,6 +45,7 @@ pub use config::{
     FluidColorMode, FluidStyle, MAX_DEBUG_SEGMENTS, MAX_FLUID_PARTICLES, MAX_FRAGMENTS,
     MAX_SURFACE_VERTICES, PhysicsRenderConfig, PhysicsRenderToggles, SurfaceShading,
 };
+pub use error::{Error, Result};
 pub use extract::{
     DebugState, ExtractRevisions, FragmentDraw, PhysicsRenderExtract, build_extract,
     extract_physics_render, install_physics_extraction, transform_matrix,
@@ -42,7 +59,6 @@ pub use surface::{
     IndexedObject, SurfaceBatch, SurfaceFeature, SurfaceKind, build_fragments, build_indexed,
 };
 
-use anyhow::Result;
 use engine_render_pipeline::PipelineFeatures;
 
 /// Feature names registered by [`register_physics_features`].
@@ -55,6 +71,10 @@ pub mod names {
 }
 
 /// Registers the five physics features with the default [`PhysicsRenderConfig`].
+///
+/// # Errors
+///
+/// [`Error::Pipeline`] when `features` already holds one of the names.
 pub fn register_physics_features(
     features: &mut PipelineFeatures,
 ) -> Result<PhysicsRenderStatusHandle> {
@@ -66,6 +86,11 @@ pub fn register_physics_features(
 /// by default (cameras can still enable it with `Camera3D.render_features`). Use the same
 /// `config` for [`install_physics_extraction`]. The returned handle reports what each feature
 /// drew and why it did not.
+///
+/// # Errors
+///
+/// [`Error::InvalidConfig`] when `config` is out of range (nothing is registered), and
+/// [`Error::Pipeline`] when `features` already holds one of the names.
 pub fn register_physics_features_with(
     features: &mut PipelineFeatures,
     config: &PhysicsRenderConfig,

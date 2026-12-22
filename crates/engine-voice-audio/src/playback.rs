@@ -3,7 +3,9 @@ use engine_audio::{
     AudioControl, Bus, PlayOptions, StreamConfig, StreamGeneration, StreamSnapshot, StreamState,
     StreamWriter, VoiceHandle,
 };
-use engine_net_voice::{DownlinkPacket, JitterConfig, VoiceCodec, VoiceLimits, VoiceReceiver};
+use engine_net_voice::{
+    DownlinkPacket, JitterConfig, VoiceCodec, VoiceLimits, VoiceOutput, VoiceReceiver,
+};
 use engine_network::PeerId;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,10 +23,14 @@ struct SpeakerStream {
     closing: bool,
     last_seen_ms: f64,
 }
+/// Counters of one playback bridge.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PlaybackStats {
+    /// Frames handed to a speaker stream.
     pub frames_written: u64,
+    /// Frames dropped because the stream had not taken the previous one.
     pub frames_dropped: u64,
+    /// Ticks skipped beyond the per-call limit.
     pub ticks_skipped: u64,
 }
 
@@ -41,6 +47,12 @@ pub struct VoicePlayback {
     stats: PlaybackStats,
 }
 impl VoicePlayback {
+    /// Creates a bridge for at most `max_speakers` speakers (1 to 64).
+    ///
+    /// # Errors
+    ///
+    /// Rejects a speaker cap or payload budget out of range and reports receiver setup
+    /// failures.
     pub fn new(
         audio: AudioControl,
         endpoint_unreliable_payload: usize,
@@ -72,12 +84,19 @@ impl VoicePlayback {
             stats: PlaybackStats::default(),
         })
     }
+    /// Current counters.
     pub fn stats(&self) -> PlaybackStats {
         self.stats
     }
+    /// Number of speaker streams currently open.
     pub fn active_streams(&self) -> usize {
         self.streams.len()
     }
+    /// State of the speaker's stream, or `None` without one.
+    ///
+    /// # Errors
+    ///
+    /// Reports a failed audio stream.
     pub fn stream_snapshot(&self, speaker: PeerId) -> Result<Option<StreamSnapshot>> {
         match self.streams.get(&speaker) {
             Some(stream) => Ok(Some(stream.writer.snapshot()?)),
@@ -86,6 +105,11 @@ impl VoicePlayback {
     }
     /// Supply only packets whose transport peer is the authenticated SERVER_PEER.
     /// This method does not authenticate packet origin itself.
+    ///
+    /// # Errors
+    ///
+    /// Rejects a negative or non-finite time and malformed, out-of-limit or
+    /// rate-limited packets.
     pub fn receive_server_downlink(&mut self, bytes: &[u8], now_ms: f64) -> Result<()> {
         if !now_ms.is_finite() || now_ms < 0. {
             return Err(BridgeError::Invalid("invalid monotonic time"));
@@ -103,6 +127,12 @@ impl VoicePlayback {
         }
         Ok(())
     }
+    /// Advances playback to `now_ms`, running at most eight 20 ms ticks.
+    ///
+    /// # Errors
+    ///
+    /// Rejects a negative, non-finite or backwards time and reports audio stream
+    /// failures.
     pub fn tick(&mut self, now_ms: f64) -> Result<()> {
         if !now_ms.is_finite() || now_ms < 0. {
             return Err(BridgeError::Invalid("invalid monotonic time"));
@@ -125,98 +155,106 @@ impl VoicePlayback {
                 if self.all_muted || self.muted.contains(&frame.speaker) {
                     continue;
                 }
-                if !self.streams.contains_key(&frame.speaker) {
-                    let mut options = PlayOptions {
-                        bus: Bus::Dialogue,
-                        owner: format!("voice:{}", frame.speaker),
-                        ..PlayOptions::default()
-                    };
-                    if let Some(position) = frame.position {
-                        options.spatial.enabled = true;
-                        options.spatial.position = position;
-                    }
-                    let (handle, writer) = self.audio.play_stream(
-                        StreamConfig {
-                            sample_rate: SAMPLE_RATE,
-                            channels: 1,
-                            capacity_frames: STREAM_FRAMES,
-                        },
-                        options.clone(),
-                    )?;
-                    self.streams.insert(
-                        frame.speaker,
-                        SpeakerStream {
-                            handle,
-                            writer,
-                            options,
-                            pending: [0.; FRAME_SAMPLES],
-                            offset: 0,
-                            len: 0,
-                            closing: false,
-                            last_seen_ms: tick_ms,
-                        },
-                    );
-                }
-                let Some(stream) = self.streams.get_mut(&frame.speaker) else {
-                    continue;
-                };
-                if let Some(position) = frame.position
-                    && (!stream.options.spatial.enabled
-                        || stream.options.spatial.position != position)
-                {
-                    stream.options.spatial.enabled = true;
-                    stream.options.spatial.position = position;
-                    self.audio
-                        .configure(stream.handle, stream.options.clone())?;
-                }
-                if stream.len > stream.offset {
-                    self.stats.frames_dropped += 1;
-                } else {
-                    for (dst, src) in stream.pending.iter_mut().zip(frame.pcm) {
-                        *dst = f32::from(src) / 32768.;
-                    }
-                    stream.offset = 0;
-                    stream.len = FRAME_SAMPLES;
-                    self.stats.frames_written += 1;
-                }
-                if frame.end_of_talkspurt {
-                    stream.closing = true;
-                }
+                self.queue_frame(frame, tick_ms)?;
             }
             self.flush_pending()?;
-            let expired: Vec<_> = self
-                .streams
-                .iter()
-                .filter(|(id, stream)| {
-                    (now_ms - stream.last_seen_ms > TIMEOUT_MS
-                        || self.receiver.speaker_idle(**id) && stream.len == 0)
-                        && !stream.closing
-                })
-                .map(|(&id, _)| id)
-                .collect();
-            for id in expired {
-                self.remove_speaker(id);
-            }
-            let drained: Vec<_> = self
-                .streams
-                .iter()
-                .filter_map(|(&id, stream)| {
-                    (stream.closing
-                        && stream.len == 0
-                        && stream.writer.snapshot().map_or(true, |s| {
-                            matches!(
-                                s.state,
-                                StreamState::Drained | StreamState::Stopped | StreamState::Failed
-                            )
-                        }))
-                    .then_some(id)
-                })
-                .collect();
-            for id in drained {
-                self.remove_speaker(id);
-            }
+            self.reap_speakers(now_ms);
         }
         Ok(())
+    }
+    /// Queues one decoded frame on its speaker's stream, opening the stream first.
+    fn queue_frame(&mut self, frame: VoiceOutput, tick_ms: f64) -> Result<()> {
+        if !self.streams.contains_key(&frame.speaker) {
+            let mut options = PlayOptions {
+                bus: Bus::Dialogue,
+                owner: format!("voice:{}", frame.speaker),
+                ..PlayOptions::default()
+            };
+            if let Some(position) = frame.position {
+                options.spatial.enabled = true;
+                options.spatial.position = position;
+            }
+            let (handle, writer) = self.audio.play_stream(
+                StreamConfig {
+                    sample_rate: SAMPLE_RATE,
+                    channels: 1,
+                    capacity_frames: STREAM_FRAMES,
+                },
+                options.clone(),
+            )?;
+            self.streams.insert(
+                frame.speaker,
+                SpeakerStream {
+                    handle,
+                    writer,
+                    options,
+                    pending: [0.; FRAME_SAMPLES],
+                    offset: 0,
+                    len: 0,
+                    closing: false,
+                    last_seen_ms: tick_ms,
+                },
+            );
+        }
+        let Some(stream) = self.streams.get_mut(&frame.speaker) else {
+            return Ok(());
+        };
+        if let Some(position) = frame.position
+            && (!stream.options.spatial.enabled || stream.options.spatial.position != position)
+        {
+            stream.options.spatial.enabled = true;
+            stream.options.spatial.position = position;
+            self.audio
+                .configure(stream.handle, stream.options.clone())?;
+        }
+        if stream.len > stream.offset {
+            self.stats.frames_dropped += 1;
+        } else {
+            for (dst, src) in stream.pending.iter_mut().zip(frame.pcm) {
+                *dst = f32::from(src) / 32768.;
+            }
+            stream.offset = 0;
+            stream.len = FRAME_SAMPLES;
+            self.stats.frames_written += 1;
+        }
+        if frame.end_of_talkspurt {
+            stream.closing = true;
+        }
+        Ok(())
+    }
+    /// Removes speakers that timed out, went idle or finished draining.
+    fn reap_speakers(&mut self, now_ms: f64) {
+        let expired: Vec<_> = self
+            .streams
+            .iter()
+            .filter(|(id, stream)| {
+                (now_ms - stream.last_seen_ms > TIMEOUT_MS
+                    || self.receiver.speaker_idle(**id) && stream.len == 0)
+                    && !stream.closing
+            })
+            .map(|(&id, _)| id)
+            .collect();
+        for id in expired {
+            self.remove_speaker(id);
+        }
+        let drained: Vec<_> = self
+            .streams
+            .iter()
+            .filter_map(|(&id, stream)| {
+                (stream.closing
+                    && stream.len == 0
+                    && stream.writer.snapshot().map_or(true, |s| {
+                        matches!(
+                            s.state,
+                            StreamState::Drained | StreamState::Stopped | StreamState::Failed
+                        )
+                    }))
+                .then_some(id)
+            })
+            .collect();
+        for id in drained {
+            self.remove_speaker(id);
+        }
     }
     fn flush_pending(&mut self) -> Result<()> {
         for stream in self.streams.values_mut() {
@@ -239,6 +277,10 @@ impl VoicePlayback {
         Ok(())
     }
     /// The mute list is session-scoped and bounded by the negotiated speaker cap.
+    ///
+    /// # Errors
+    ///
+    /// [`BridgeError::Invalid`] when the mute list is full.
     pub fn mute_speaker(&mut self, speaker: PeerId, muted: bool) -> Result<()> {
         if muted {
             if !self.muted.contains(&speaker) && self.muted.len() >= self.limits.max_speakers {
@@ -251,18 +293,21 @@ impl VoicePlayback {
         }
         Ok(())
     }
+    /// Mutes or unmutes all incoming voice; muting stops every stream.
     pub fn set_local_muted(&mut self, muted: bool) {
         self.all_muted = muted;
         if muted {
             self.stop_all();
         }
     }
+    /// Forgets a speaker and stops their stream.
     pub fn remove_speaker(&mut self, speaker: PeerId) {
         self.receiver.remove_speaker(speaker);
         if let Some(stream) = self.streams.remove(&speaker) {
             self.audio.stop(stream.handle);
         }
     }
+    /// Stops every stream and clears the mute state.
     pub fn disconnect(&mut self) {
         self.stop_all();
         self.muted.clear();

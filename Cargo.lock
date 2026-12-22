@@ -1597,6 +1597,7 @@ dependencies = [
  "engine-graph",
  "hound",
  "symphonia",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1663,6 +1664,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "wgpu",
  "winit",
 ]
@@ -1682,6 +1684,7 @@ dependencies = [
  "ash",
  "cc",
  "pollster 0.4.0",
+ "thiserror 2.0.21",
  "wgpu",
 ]
 
@@ -1755,6 +1758,7 @@ dependencies = [
  "engine-net-predict",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1950,7 +1954,6 @@ dependencies = [
 name = "engine-physics-render"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bevy_ecs",
  "bytemuck",
  "engine-core",
@@ -1960,6 +1963,7 @@ dependencies = [
  "glam 0.34.1",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "wgpu",
 ]
 
@@ -2086,7 +2090,6 @@ dependencies = [
 name = "engine-render-wgpu"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bevy_ecs",
  "bytemuck",
  "engine-render",
@@ -2205,7 +2208,6 @@ dependencies = [
 name = "engine-ui-render"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bytemuck",
  "engine-core",
  "engine-desktop",
@@ -2219,6 +2221,7 @@ dependencies = [
  "naga",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "wgpu",
 ]
 
@@ -2229,6 +2232,7 @@ dependencies = [
  "engine-audio",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2240,6 +2244,7 @@ dependencies = [
  "engine-net-voice",
  "engine-network",
  "opusic-c",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2292,6 +2297,7 @@ dependencies = [
  "pollster 0.4.0",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "wgpu",
  "windows-sys 0.61.2",
 ]

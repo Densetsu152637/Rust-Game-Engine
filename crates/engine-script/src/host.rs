@@ -22,6 +22,7 @@ pub const MAX_FN_NAME: usize = 64;
 pub struct Effects(u8);
 
 impl Effects {
+    /// No effects.
     pub const NONE: Effects = Effects(0);
     /// Reads world state (components, positions).
     pub const READ_WORLD: Effects = Effects(1);
@@ -39,12 +40,16 @@ impl Effects {
         ("spawn", Self::SPAWN),
     ];
 
+    /// The effects in either `self` or `other`.
+    #[must_use]
     pub const fn union(self, other: Effects) -> Effects {
         Effects(self.0 | other.0)
     }
+    /// Whether every effect of `other` is also in `self`.
     pub const fn contains(self, other: Effects) -> bool {
         self.0 & other.0 == other.0
     }
+    /// Whether there are no effects.
     pub const fn is_empty(self) -> bool {
         self.0 == 0
     }
@@ -56,6 +61,10 @@ impl Effects {
             .map(|(n, _)| *n)
             .collect()
     }
+    /// Parses effect names, as [`names`](Self::names) writes them.
+    ///
+    /// # Errors
+    /// A human-readable reason naming the first unknown effect.
     pub fn parse(names: &[String]) -> Result<Effects, String> {
         let mut out = Effects::NONE;
         for name in names {
@@ -86,12 +95,15 @@ impl<'de> Deserialize<'de> for Effects {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FnParam {
+    /// Parameter name, unique within its signature.
     pub name: String,
+    /// Parameter type.
     #[serde(rename = "type")]
     pub ty: ValueType,
 }
 
 impl FnParam {
+    /// A parameter called `name` of type `ty`.
     pub fn new(name: &str, ty: ValueType) -> Self {
         Self {
             name: name.to_owned(),
@@ -103,13 +115,16 @@ impl FnParam {
 /// The declared signature of a host function.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct FnSig {
+    /// Parameters, in call order.
     pub params: Vec<FnParam>,
+    /// Result type; `None` returns nothing.
     pub returns: Option<ValueType>,
     /// A pure function has no effects, is deterministic in its arguments and returns
     /// a value; graphs call it as a data node with no flow ports.
     pub pure: bool,
     /// Fuel one call costs; at least 1.
     pub cost: u32,
+    /// What the function may touch.
     pub effects: Effects,
 }
 
@@ -124,14 +139,20 @@ impl FnSig {
             effects: Effects::NONE,
         }
     }
+    /// Marks the function as pure.
+    #[must_use]
     pub fn pure(mut self) -> Self {
         self.pure = true;
         self
     }
+    /// Sets the fuel one call costs.
+    #[must_use]
     pub fn cost(mut self, cost: u32) -> Self {
         self.cost = cost;
         self
     }
+    /// Sets what the function may touch.
+    #[must_use]
     pub fn effects(mut self, effects: Effects) -> Self {
         self.effects = effects;
         self
@@ -187,6 +208,7 @@ pub struct FnId(pub u32);
 /// Whom a script may emit events to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum EmitScope {
     /// Only events targeted at the script's own entity.
     #[default]
@@ -204,14 +226,17 @@ pub struct Capabilities {
     pub write: BTreeSet<String>,
     /// Entities the script may spawn (reserved; must stay 0).
     pub spawn: u16,
+    /// Whom the script may emit events to.
     pub emit: EmitScope,
 }
 
 /// Context handed to a native function.
 pub struct NativeCx<'a, W: ?Sized> {
+    /// The host state the function acts on.
     pub world: &'a mut W,
     /// The entity whose script is calling.
     pub subject: EntityRef,
+    /// What the calling script has been granted.
     pub caps: &'a Capabilities,
 }
 
@@ -227,10 +252,28 @@ struct Entry<W: ?Sized> {
 
 /// Resolves host function names to ids and signatures at compile time.
 pub trait Signatures {
+    /// The id and signature registered under `name`.
     fn lookup(&self, name: &str) -> Option<(FnId, &FnSig)>;
 }
 
 /// Registered native functions, by dotted name. Ids follow registration order.
+///
+/// ```
+/// use engine_script::{FnSig, HostRegistry, NativeCx, ScriptError, Value, ValueType};
+///
+/// fn double(_: &mut NativeCx<'_, ()>, args: &[Value]) -> Result<Value, ScriptError> {
+///     match args {
+///         [Value::Int(n)] => Ok(Value::Int(n.saturating_mul(2))),
+///         _ => Ok(Value::Int(0)),
+///     }
+/// }
+///
+/// let mut registry = HostRegistry::<()>::new();
+/// let sig = FnSig::new(&[("n", ValueType::Int)], Some(ValueType::Int));
+/// let id = registry.register("game.double", sig, double)?;
+/// assert_eq!(registry.name(id), Some("game.double"));
+/// # Ok::<(), ScriptError>(())
+/// ```
 pub struct HostRegistry<W: ?Sized> {
     entries: Vec<Entry<W>>,
     by_name: BTreeMap<String, FnId>,
@@ -246,6 +289,7 @@ impl<W: ?Sized> Default for HostRegistry<W> {
 }
 
 impl<W: ?Sized> HostRegistry<W> {
+    /// An empty registry.
     pub fn new() -> Self {
         Self::default()
     }
@@ -320,13 +364,16 @@ impl<W: ?Sized> HostRegistry<W> {
         Ok(id)
     }
 
+    /// The id and signature registered under `name`.
     pub fn resolve(&self, name: &str) -> Option<(FnId, &FnSig)> {
         let id = *self.by_name.get(name)?;
         Some((id, &self.entries[id.0 as usize].sig))
     }
+    /// The signature of `id`.
     pub fn sig(&self, id: FnId) -> Option<&FnSig> {
         self.entries.get(id.0 as usize).map(|e| &e.sig)
     }
+    /// The dotted name of `id`.
     pub fn name(&self, id: FnId) -> Option<&str> {
         self.entries.get(id.0 as usize).map(|e| e.name.as_str())
     }
@@ -334,9 +381,11 @@ impl<W: ?Sized> HostRegistry<W> {
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.by_name.keys().map(String::as_str)
     }
+    /// Number of registered functions.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
+    /// Whether no function is registered.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -418,6 +467,7 @@ pub struct SigTable {
 }
 
 impl SigTable {
+    /// An empty table.
     pub fn new() -> Self {
         Self::default()
     }
@@ -446,14 +496,17 @@ impl SigTable {
         self.by_name.insert(name.to_owned(), id);
         Ok(id)
     }
+    /// The declared names and signatures, sorted by name.
     pub fn iter(&self) -> impl Iterator<Item = (&str, &FnSig)> {
         self.by_name
             .iter()
             .map(|(n, id)| (n.as_str(), &self.sigs[id.0 as usize].1))
     }
+    /// Number of declared functions.
     pub fn len(&self) -> usize {
         self.sigs.len()
     }
+    /// Whether no function is declared.
     pub fn is_empty(&self) -> bool {
         self.sigs.is_empty()
     }
@@ -488,18 +541,29 @@ pub trait ScriptHost {
 
 /// Why an instance runs.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub enum Trigger<'a> {
+    /// The instance has just started.
     Start,
+    /// One tick elapsed.
     Update {
+        /// Seconds since the previous tick.
         dt: f32,
     },
+    /// A game event was delivered.
     Event {
+        /// Event name.
         name: &'a str,
+        /// Event payload.
         payload: &'a serde_json::Value,
+        /// The emitting entity, if any.
         source: Option<EntityRef>,
     },
+    /// A timer elapsed.
     Timer {
+        /// Id of the timer.
         id: u32,
     },
+    /// The instance is stopping.
     Stop,
 }

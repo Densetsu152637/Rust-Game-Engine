@@ -281,11 +281,45 @@ pub(crate) struct ShapeInput<'t> {
 }
 
 pub(crate) fn shape(library: &FontLibrary, input: &ShapeInput<'_>) -> Result<Shaped, TextError> {
-    let text = input.text;
-    let base_style = input.styles.len() - 1;
     let mut cache = CoverageCache::new(library);
+    let mut graphemes = segment(input);
+    resolve_common_scripts(&mut graphemes);
+    assign_faces(library, &mut cache, input, &mut graphemes)?;
+
+    let mut shaped = Shaped {
+        clusters: Vec::new(),
+        glyphs: Vec::new(),
+    };
+    let mut i = 0;
+    while i < graphemes.len() {
+        let g = &graphemes[i];
+        if !is_shaped(g.kind) {
+            let at = shaped.glyphs.len();
+            let style = &input.styles[g.style];
+            let cluster = unshaped_cluster(library, &mut cache, style, g, at);
+            shaped.clusters.push(cluster);
+            i += 1;
+            continue;
+        }
+        let j = run_end(&graphemes, i, input.styles);
+        let run = graphemes[i].range.start..graphemes[j - 1].range.end;
+        shape_run(library, input, &graphemes[i..j], run, &mut shaped)?;
+        if shaped.glyphs.len() > input.max_glyphs {
+            return Err(TextError::TooManyGlyphs {
+                max: input.max_glyphs,
+            });
+        }
+        i = j;
+    }
+    Ok(shaped)
+}
+
+/// Splits the text into graphemes with their style, level, script and kind; faces are assigned
+/// later.
+fn segment(input: &ShapeInput<'_>) -> Vec<Grapheme> {
+    let base_style = input.styles.len() - 1;
     let mut graphemes: Vec<Grapheme> = Vec::new();
-    for (start, g) in text.grapheme_indices(true) {
+    for (start, g) in input.text.grapheme_indices(true) {
         let style = input.rich.span_at(start).unwrap_or(base_style);
         let first = g.chars().next().unwrap_or(' ');
         let kind = if input.styles[style].image.is_some() && first == crate::OBJECT_REPLACEMENT {
@@ -311,88 +345,96 @@ pub(crate) fn shape(library: &FontLibrary, input: &ShapeInput<'_>) -> Result<Sha
             },
         });
     }
-    resolve_common_scripts(&mut graphemes);
-    for g in &mut graphemes {
+    graphemes
+}
+
+fn assign_faces(
+    library: &FontLibrary,
+    cache: &mut CoverageCache<'_>,
+    input: &ShapeInput<'_>,
+    graphemes: &mut [Grapheme],
+) -> Result<(), TextError> {
+    for g in graphemes {
         let style = &input.styles[g.style];
         g.face = match g.kind {
             ClusterKind::Text | ClusterKind::Whitespace => choose_face(
                 library,
-                &mut cache,
+                cache,
                 style,
                 input.language,
                 g.script,
-                &text[g.range.clone()],
+                &input.text[g.range.clone()],
             )?,
             _ => primary_face(library, style)?,
         };
     }
+    Ok(())
+}
 
-    let mut shaped = Shaped {
-        clusters: Vec::new(),
-        glyphs: Vec::new(),
+/// Whether a grapheme of this kind goes through the shaper.
+fn is_shaped(kind: ClusterKind) -> bool {
+    matches!(kind, ClusterKind::Text | ClusterKind::Whitespace)
+}
+
+/// The cluster of a newline, tab or inline image; it has no glyphs.
+fn unshaped_cluster(
+    library: &FontLibrary,
+    cache: &mut CoverageCache<'_>,
+    style: &ResolvedStyle,
+    g: &Grapheme,
+    glyph_at: usize,
+) -> Cluster {
+    let metrics = scaled_metrics(library, g.face.face, style.size);
+    let (advance, ascent, descent) = match g.kind {
+        ClusterKind::Tab => {
+            let space = space_advance(library, cache, g.face.face, style.size);
+            (space * 4.0, metrics.ascent, metrics.descent)
+        }
+        ClusterKind::Image => {
+            let (w, h) = style.image.unwrap_or((0.0, 0.0));
+            (w, h, 0.0)
+        }
+        _ => (0.0, metrics.ascent, metrics.descent),
     };
-    let mut i = 0;
-    while i < graphemes.len() {
-        let g = &graphemes[i];
-        let style = &input.styles[g.style];
-        if !matches!(g.kind, ClusterKind::Text | ClusterKind::Whitespace) {
-            let metrics = scaled_metrics(library, g.face.face, style.size);
-            let (advance, ascent, descent) = match g.kind {
-                ClusterKind::Tab => {
-                    let space = space_advance(library, &mut cache, g.face.face, style.size);
-                    (space * 4.0, metrics.ascent, metrics.descent)
-                }
-                ClusterKind::Image => {
-                    let (w, h) = style.image.unwrap_or((0.0, 0.0));
-                    (w, h, 0.0)
-                }
-                _ => (0.0, metrics.ascent, metrics.descent),
-            };
-            shaped.clusters.push(Cluster {
-                range: g.range.clone(),
-                glyphs: shaped.glyphs.len()..shaped.glyphs.len(),
-                advance,
-                level: g.level,
-                style: g.style,
-                face: g.face,
-                size: style.size,
-                kind: g.kind,
-                ascent,
-                descent,
-                gap: if g.kind == ClusterKind::Image {
-                    0.0
-                } else {
-                    metrics.line_gap
-                },
-                underline_offset: metrics.underline_offset,
-                underline_thickness: metrics.underline_thickness,
-            });
-            i += 1;
-            continue;
-        }
-        let mut j = i + 1;
-        while j < graphemes.len() {
-            let n = &graphemes[j];
-            let same = matches!(n.kind, ClusterKind::Text | ClusterKind::Whitespace)
-                && n.face == g.face
-                && input.styles[n.style].size.to_bits() == style.size.to_bits()
-                && n.level == g.level
-                && n.script == g.script;
-            if !same {
-                break;
-            }
-            j += 1;
-        }
-        let run = graphemes[i].range.start..graphemes[j - 1].range.end;
-        shape_run(library, input, &graphemes[i..j], run, &mut shaped)?;
-        if shaped.glyphs.len() > input.max_glyphs {
-            return Err(TextError::TooManyGlyphs {
-                max: input.max_glyphs,
-            });
-        }
-        i = j;
+    Cluster {
+        range: g.range.clone(),
+        glyphs: glyph_at..glyph_at,
+        advance,
+        level: g.level,
+        style: g.style,
+        face: g.face,
+        size: style.size,
+        kind: g.kind,
+        ascent,
+        descent,
+        gap: if g.kind == ClusterKind::Image {
+            0.0
+        } else {
+            metrics.line_gap
+        },
+        underline_offset: metrics.underline_offset,
+        underline_thickness: metrics.underline_thickness,
     }
-    Ok(shaped)
+}
+
+/// End of the run starting at `start`: graphemes that share face, size, level and script.
+fn run_end(graphemes: &[Grapheme], start: usize, styles: &[ResolvedStyle]) -> usize {
+    let g = &graphemes[start];
+    let size = styles[g.style].size.to_bits();
+    let mut j = start + 1;
+    while j < graphemes.len() {
+        let n = &graphemes[j];
+        let same = is_shaped(n.kind)
+            && n.face == g.face
+            && styles[n.style].size.to_bits() == size
+            && n.level == g.level
+            && n.script == g.script;
+        if !same {
+            break;
+        }
+        j += 1;
+    }
+    j
 }
 
 /// Common/Inherited graphemes take the script of the preceding run (or the following one at
@@ -443,45 +485,7 @@ fn shape_run(
     let shaper = face.shaper_data.shaper(&font).build();
     let rtl = first.level % 2 == 1;
 
-    let mut buffer = harfrust::UnicodeBuffer::new();
-    for (offset, ch) in text[run.clone()].char_indices() {
-        buffer.add(ch, (run.start + offset) as u32);
-    }
-    let context_start = floor_char_boundary(text, run.start.saturating_sub(32));
-    let context_end = ceil_char_boundary(text, (run.end + 32).min(text.len()));
-    let pre = &text[context_start..run.start];
-    let post = &text[run.end..context_end];
-    let pre = pre.rsplit(is_newline).next().unwrap_or("");
-    let post = post.split(is_newline).next().unwrap_or("");
-    buffer.set_pre_context(pre);
-    buffer.set_post_context(post);
-    let mut flags = harfrust::BufferFlags::empty();
-    if text[..run.start].chars().next_back().is_none_or(is_newline) {
-        flags |= harfrust::BufferFlags::BEGINNING_OF_TEXT;
-    }
-    if text[run.end..].chars().next().is_none_or(is_newline) {
-        flags |= harfrust::BufferFlags::END_OF_TEXT;
-    }
-    buffer.set_flags(flags);
-    buffer.set_direction(if rtl {
-        harfrust::Direction::RightToLeft
-    } else {
-        harfrust::Direction::LeftToRight
-    });
-    if let Some(script) = first.script.and_then(|s| {
-        let tag = s.short_name().as_bytes();
-        let tag: [u8; 4] = tag.try_into().ok()?;
-        harfrust::Script::from_iso15924_tag(harfrust::Tag::new(&tag))
-    }) {
-        buffer.set_script(script);
-    }
-    if let Some(language) = input
-        .language
-        .and_then(|l| l.parse::<harfrust::Language>().ok())
-    {
-        buffer.set_language(language);
-    }
-    buffer.guess_segment_properties();
+    let buffer = run_buffer(input, first, &run);
     let output = shaper.shape(buffer, harfrust::ShapeOptions::new());
 
     let scale = style.size / face.metrics.units_per_em;
@@ -490,46 +494,13 @@ fn shape_run(
     } else {
         0.0
     };
-    // Group glyphs by cluster value; harfrust emits RTL runs in visual (reversed) order.
-    let mut groups: Vec<(usize, Vec<ShapedGlyph>)> = Vec::new();
-    for (info, pos) in output.glyph_infos().iter().zip(output.glyph_positions()) {
-        let glyph = ShapedGlyph {
-            glyph_id: info.glyph_id,
-            x_advance: pos.x_advance as f32 * scale
-                + if pos.x_advance != 0 { bold_extra } else { 0.0 },
-            x_offset: pos.x_offset as f32 * scale,
-            y_offset: -(pos.y_offset as f32) * scale,
-        };
-        let cluster = info.cluster as usize;
-        match groups.last_mut() {
-            Some((start, glyphs)) if *start == cluster => glyphs.push(glyph),
-            _ => groups.push((cluster, vec![glyph])),
-        }
-    }
-    if rtl {
-        groups.reverse();
-    }
-    // Defensive normalisation: clusters must be strictly increasing and inside the run.
-    groups.sort_by_key(|(start, _)| *start);
-    let mut merged: Vec<(usize, Vec<ShapedGlyph>)> = Vec::with_capacity(groups.len());
-    for (start, glyphs) in groups {
-        let start = start.clamp(run.start, run.end);
-        match merged.last_mut() {
-            Some((s, g)) if *s == start => {
-                if rtl {
-                    let mut glyphs = glyphs;
-                    glyphs.append(g);
-                    *g = glyphs;
-                } else {
-                    g.extend(glyphs);
-                }
-            }
-            _ => merged.push((start, glyphs)),
-        }
-    }
-    if let Some(first_group) = merged.first_mut() {
-        first_group.0 = run.start;
-    }
+    let groups = cluster_groups(
+        output.glyph_infos(),
+        output.glyph_positions(),
+        scale,
+        bold_extra,
+    );
+    let merged = normalize_groups(groups, rtl, &run);
     let metrics = face.metrics.scaled(style.size);
     for (k, (start, glyphs)) in merged.iter().enumerate() {
         let end = merged.get(k + 1).map(|(s, _)| *s).unwrap_or(run.end);
@@ -562,6 +533,111 @@ fn shape_run(
         });
     }
     Ok(())
+}
+
+/// The shaper input for one run, with up to 32 bytes of same-line context on each side.
+fn run_buffer(
+    input: &ShapeInput<'_>,
+    first: &Grapheme,
+    run: &Range<usize>,
+) -> harfrust::UnicodeBuffer {
+    let text = input.text;
+    let mut buffer = harfrust::UnicodeBuffer::new();
+    for (offset, ch) in text[run.clone()].char_indices() {
+        buffer.add(ch, (run.start + offset) as u32);
+    }
+    let context_start = floor_char_boundary(text, run.start.saturating_sub(32));
+    let context_end = ceil_char_boundary(text, (run.end + 32).min(text.len()));
+    let pre = &text[context_start..run.start];
+    let post = &text[run.end..context_end];
+    let pre = pre.rsplit(is_newline).next().unwrap_or("");
+    let post = post.split(is_newline).next().unwrap_or("");
+    buffer.set_pre_context(pre);
+    buffer.set_post_context(post);
+    let mut flags = harfrust::BufferFlags::empty();
+    if text[..run.start].chars().next_back().is_none_or(is_newline) {
+        flags |= harfrust::BufferFlags::BEGINNING_OF_TEXT;
+    }
+    if text[run.end..].chars().next().is_none_or(is_newline) {
+        flags |= harfrust::BufferFlags::END_OF_TEXT;
+    }
+    buffer.set_flags(flags);
+    buffer.set_direction(if first.level % 2 == 1 {
+        harfrust::Direction::RightToLeft
+    } else {
+        harfrust::Direction::LeftToRight
+    });
+    if let Some(script) = first.script.and_then(|s| {
+        let tag = s.short_name().as_bytes();
+        let tag: [u8; 4] = tag.try_into().ok()?;
+        harfrust::Script::from_iso15924_tag(harfrust::Tag::new(&tag))
+    }) {
+        buffer.set_script(script);
+    }
+    if let Some(language) = input
+        .language
+        .and_then(|l| l.parse::<harfrust::Language>().ok())
+    {
+        buffer.set_language(language);
+    }
+    buffer.guess_segment_properties();
+    buffer
+}
+
+/// Glyphs grouped by the source byte their cluster starts at.
+type Groups = Vec<(usize, Vec<ShapedGlyph>)>;
+
+/// Group glyphs by cluster value; harfrust emits RTL runs in visual (reversed) order.
+fn cluster_groups(
+    infos: &[harfrust::GlyphInfo],
+    positions: &[harfrust::GlyphPosition],
+    scale: f32,
+    bold_extra: f32,
+) -> Groups {
+    let mut groups: Groups = Vec::new();
+    for (info, pos) in infos.iter().zip(positions) {
+        let glyph = ShapedGlyph {
+            glyph_id: info.glyph_id,
+            x_advance: pos.x_advance as f32 * scale
+                + if pos.x_advance != 0 { bold_extra } else { 0.0 },
+            x_offset: pos.x_offset as f32 * scale,
+            y_offset: -(pos.y_offset as f32) * scale,
+        };
+        let cluster = info.cluster as usize;
+        match groups.last_mut() {
+            Some((start, glyphs)) if *start == cluster => glyphs.push(glyph),
+            _ => groups.push((cluster, vec![glyph])),
+        }
+    }
+    groups
+}
+
+/// Defensive normalisation: clusters must be strictly increasing and inside the run.
+fn normalize_groups(mut groups: Groups, rtl: bool, run: &Range<usize>) -> Groups {
+    if rtl {
+        groups.reverse();
+    }
+    groups.sort_by_key(|(start, _)| *start);
+    let mut merged: Groups = Vec::with_capacity(groups.len());
+    for (start, glyphs) in groups {
+        let start = start.clamp(run.start, run.end);
+        match merged.last_mut() {
+            Some((s, g)) if *s == start => {
+                if rtl {
+                    let mut glyphs = glyphs;
+                    glyphs.append(g);
+                    *g = glyphs;
+                } else {
+                    g.extend(glyphs);
+                }
+            }
+            _ => merged.push((start, glyphs)),
+        }
+    }
+    if let Some(first_group) = merged.first_mut() {
+        first_group.0 = run.start;
+    }
+    merged
 }
 
 /// Shapes a standalone string (used for the ellipsis) with one face, LTR or RTL.

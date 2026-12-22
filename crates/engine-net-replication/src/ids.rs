@@ -12,12 +12,15 @@ pub struct NetId {
 }
 
 impl NetId {
+    /// Builds an id from its index and generation.
     pub const fn new(index: u32, generation: u16) -> Self {
         Self { index, generation }
     }
+    /// Index part; reused after a despawn.
     pub const fn index(self) -> u32 {
         self.index
     }
+    /// Generation part; distinguishes reuses of an index.
     pub const fn generation(self) -> u16 {
         self.generation
     }
@@ -25,6 +28,7 @@ impl NetId {
     pub const fn to_raw(self) -> u64 {
         ((self.generation as u64) << 32) | self.index as u64
     }
+    /// Parses a raw id; `None` when bits above the low 48 are set.
     pub fn from_raw(raw: u64) -> Option<Self> {
         (raw >> 48 == 0).then(|| Self::new(raw as u32, (raw >> 32) as u16))
     }

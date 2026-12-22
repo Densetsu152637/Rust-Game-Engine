@@ -19,24 +19,43 @@ mod states;
 mod transitions;
 /// Diagnostic codes added by the state tree compiler.
 pub mod st_codes {
+    /// The root has no states.
     pub const ROOT_EMPTY: &str = "st.root.empty";
+    /// Too many evaluators.
     pub const EVALUATORS_LIMIT: &str = "st.root.evaluators";
+    /// A state or the root has too many child states.
     pub const CHILDREN_LIMIT: &str = "st.state.children";
+    /// A state has too many tasks.
     pub const TASKS_LIMIT: &str = "st.state.tasks";
+    /// A state has too many transitions.
     pub const TRANSITIONS_LIMIT: &str = "st.state.transitions";
+    /// A state or transition has too many conditions.
     pub const CONDITIONS_LIMIT: &str = "st.conditions.limit";
+    /// States nest too deeply.
     pub const DEPTH: &str = "st.tree.depth";
+    /// A state can never be entered.
     pub const UNREACHABLE: &str = "st.state.unreachable";
+    /// A transition targets a state that does not exist.
     pub const TARGET_UNKNOWN: &str = "st.transition.target_unknown";
+    /// A transition's target settings are invalid.
     pub const TARGET_INVALID: &str = "st.transition.target";
+    /// A transition's event name does not match its trigger.
     pub const TRIGGER_EVENT: &str = "st.transition.event";
+    /// A condition's comparison value is missing or does not fit the key.
     pub const CONDITION_VALUE: &str = "st.condition.value";
+    /// A condition's operator does not apply to the key's type.
     pub const CONDITION_OPERATOR: &str = "st.condition.operator";
+    /// A blackboard value does not match the key's declared type.
     pub const VALUE_TYPE: &str = "st.value.type";
+    /// A `move_to` task's target is invalid.
     pub const MOVE_TARGET: &str = "st.move_to.target";
+    /// An event name is invalid.
     pub const EVENT_NAME: &str = "st.event.name";
+    /// An event payload is invalid.
     pub const EVENT_PAYLOAD: &str = "st.event.payload";
+    /// A native task name is invalid.
     pub const NATIVE_NAME: &str = "st.native.name";
+    /// An evaluator is configured incorrectly.
     pub const EVALUATOR: &str = "st.evaluator.invalid";
     /// Every code above.
     pub const ALL: &[&str] = &[
@@ -77,7 +96,9 @@ pub enum Selection {
 /// When a state's own tasks complete the state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Completion {
+    /// The first task to finish completes the state.
     Any,
+    /// Every task must finish.
     All,
 }
 
@@ -86,7 +107,9 @@ pub enum Completion {
 pub enum Trigger {
     /// The state (or a state below it) completed, either way.
     Completed,
+    /// The state completed with success.
     Succeeded,
+    /// The state completed with failure.
     Failed,
     /// Every tick.
     Tick,
@@ -95,6 +118,7 @@ pub enum Trigger {
 }
 
 impl Trigger {
+    /// The authored name of the trigger.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Completed => "on_completed",
@@ -244,6 +268,7 @@ impl StateTree {
     pub fn state_index(&self, id: &str) -> Option<usize> {
         self.states.iter().position(|s| s.id == id)
     }
+    /// Number of transitions in the tree.
     pub fn transition_count(&self) -> usize {
         self.transitions.len()
     }

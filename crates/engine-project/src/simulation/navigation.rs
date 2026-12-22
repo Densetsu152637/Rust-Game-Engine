@@ -1,5 +1,5 @@
 use super::*;
-use crate::world::coordinates::WorldOrigin;
+use crate::runtime::WorldOrigin;
 /// Navigation meshes, `target` and `waypoints` are absolute world coordinates (equal to local
 /// ones while `WorldOrigin.offset` is zero). A follower walks its path in the local frame of
 /// the origin that was current when the path was planned (`frame`) and converts to the

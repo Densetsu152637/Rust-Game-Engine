@@ -22,11 +22,15 @@ pub(crate) struct RoomSeed {
 /// Analytic description of a box room volume, for Sabine/Eyring estimates.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RoomInfo {
+    /// Instance of the room shell.
     pub instance: InstanceId,
+    /// Half size of the box.
     pub half_extents: [f32; 3],
+    /// Volume, in m^3.
     pub volume_m3: f32,
     /// `(area, absorption)` per face; open faces absorb fully (`[1; BANDS]`).
     pub surfaces: Vec<(f32, BandGains)>,
+    /// Total area of the open faces, in m^2.
     pub open_area_m2: f32,
 }
 impl RoomInfo {
@@ -69,12 +73,21 @@ impl RoomInfo {
         let local = math::transform_point(&inv, p);
         (0..3).all(|k| local[k].abs() <= self.half_extents[k])
     }
+    /// Total area of all faces, in m^2.
     pub fn surface_m2(&self) -> f32 {
         self.surfaces.iter().map(|s| s.0).sum()
     }
+    /// Sabine reverberation time per band (see [`crate::sabine_rt60`]).
+    ///
+    /// # Errors
+    /// The errors of [`crate::sabine_rt60`].
     pub fn sabine_rt60(&self, air_np_per_m: BandGains) -> Result<BandGains> {
         crate::sabine_rt60(self.volume_m3, &self.surfaces, air_np_per_m)
     }
+    /// Eyring reverberation time per band (see [`crate::eyring_rt60`]).
+    ///
+    /// # Errors
+    /// The errors of [`crate::eyring_rt60`].
     pub fn eyring_rt60(&self, air_np_per_m: BandGains) -> Result<BandGains> {
         crate::eyring_rt60(self.volume_m3, &self.surfaces, air_np_per_m)
     }
@@ -128,6 +141,11 @@ impl AcousticWorldBuilder {
     /// Adds an explicit volume as one instance placed by `transform`. `Room` boxes
     /// are inward shells (meshes are double-sided) and are recorded for analytic
     /// estimates; `Mesh` volumes take a copy of the mesh with the volume material.
+    ///
+    /// # Errors
+    /// `acoustics.world.limit` when a limit is exceeded, `acoustics.world.invalid` for bad
+    /// geometry or a bad transform and `acoustics.material.invalid` for a material that was
+    /// not added. The builder is unchanged on error.
     pub fn add_volume(&mut self, v: AcousticVolume, transform: Affine3) -> Result<InstanceId> {
         if self.volumes >= self.limits().max_volumes {
             return Err(limit(format!(

@@ -21,6 +21,7 @@ pub enum RtScalarFormat {
 }
 
 impl RtScalarFormat {
+    /// The wgpu format of the output texture.
     pub fn texture_format(self) -> wgpu::TextureFormat {
         match self {
             Self::R8Unorm => wgpu::TextureFormat::R8Unorm,
@@ -49,9 +50,13 @@ impl RtScalarFormat {
 /// and read with `textureLoad`.
 #[derive(Clone, Copy, Debug)]
 pub struct RtGBuffer<'a> {
+    /// World positions; see the type's layout.
     pub world_position: &'a wgpu::TextureView,
+    /// World normals; see the type's layout.
     pub world_normal: &'a wgpu::TextureView,
+    /// Width of both textures in pixels.
     pub width: u32,
+    /// Height of both textures in pixels.
     pub height: u32,
 }
 
@@ -268,6 +273,7 @@ pub struct RtLighting {
     pub sun_illuminance: [f32; 3],
     /// Sky radiance is `horizon + (zenith - horizon) * max(dir.y, 0)`.
     pub sky_zenith: [f32; 3],
+    /// Sky radiance at and below the horizon (linear RGB, >= 0).
     pub sky_horizon: [f32; 3],
 }
 

@@ -9,11 +9,14 @@ pub const MAX_CUSTOM_INDEX: u32 = (1 << 24) - 1;
 /// in the shared index buffer.
 #[derive(Clone, Copy, Debug)]
 pub enum RtIndices<'a> {
+    /// 16-bit indices.
     U16(&'a [u16]),
+    /// 32-bit indices.
     U32(&'a [u32]),
 }
 
 impl RtIndices<'_> {
+    /// Number of indices.
     pub fn len(&self) -> usize {
         match self {
             Self::U16(i) => i.len(),
@@ -21,6 +24,7 @@ impl RtIndices<'_> {
         }
     }
 
+    /// `true` when there are no indices.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
@@ -45,7 +49,9 @@ impl RtIndices<'_> {
 /// `primitive_index`.
 #[derive(Clone, Copy, Debug)]
 pub struct RtMeshData<'a> {
+    /// Object-space vertex positions.
     pub positions: &'a [[f32; 3]],
+    /// Triangle list into `positions`.
     pub indices: RtIndices<'a>,
     /// Optional per-vertex normals for `RtSurface::shading_normal`.
     pub normals: Option<&'a [[f32; 3]]>,
@@ -54,6 +60,7 @@ pub struct RtMeshData<'a> {
 /// One TLAS instance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RtInstanceDesc {
+    /// The mesh this instance places.
     pub mesh: crate::MeshId,
     /// Row-major 3x4 object-to-world transform (`[r0c0, r0c1, r0c2, tx, r1c0, ...]`),
     /// as `wgpu::TlasInstance` takes it. Must be finite and invertible.
@@ -76,9 +83,13 @@ pub const IDENTITY_TRANSFORM: [f32; 12] = [
 /// Resource limits of one [`crate::RtScene`], checked on every edit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RtSceneLimits {
+    /// Most live meshes.
     pub max_meshes: u32,
+    /// Most live instances.
     pub max_instances: u32,
+    /// Most triangles of one mesh.
     pub max_triangles_per_mesh: u32,
+    /// Most vertices of one mesh.
     pub max_vertices_per_mesh: u32,
     /// Sum over meshes; bounds the shared index buffer (4 bytes x 3 per triangle).
     pub max_total_triangles: u32,
@@ -102,6 +113,11 @@ impl Default for RtSceneLimits {
 impl RtSceneLimits {
     /// Checks the limits against the device: TLAS instance count (and the
     /// 24-bit custom index), BLAS primitive count and storage-binding sizes.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) naming the field that is zero
+    /// or exceeds what `device` allows.
     pub fn check_device(&self, device: &wgpu::Limits) -> Result<(), RtError> {
         let fail = |what: &str, value: u64, cap: u64| {
             Err(invalid(format!(

@@ -247,7 +247,7 @@ fn rejects_cycles_unused_nodes_math_and_storage_limits() {
     let mut i = instance(&bad);
     let mut out = [[1.; 2]; 8];
     assert_eq!(
-        i.render(&mut out).unwrap_err().code,
+        i.render(&mut out).unwrap_err().code(),
         "audio.graph.frequency"
     );
     assert_eq!(out, [[0.; 2]; 8]);
@@ -466,7 +466,7 @@ fn update_storm_and_intermediate_math_are_bounded() {
     assert!(i.set_parameters(&[one; 2]).is_err());
     let mut oversized = vec![[1.; 2]; graph::MAX_RENDER_FRAMES + 1];
     assert_eq!(
-        i.render(&mut oversized).unwrap_err().code,
+        i.render(&mut oversized).unwrap_err().code(),
         "audio.graph.block_limit"
     );
     let mut d = base(node("sum", "mix", &[]));
@@ -475,7 +475,7 @@ fn update_storm_and_intermediate_math_are_bounded() {
     edge(&mut d, "one", "sum", "b");
     let mut i = instance(&d);
     let mut out = [[1.; 2]; 3];
-    assert_eq!(i.render(&mut out).unwrap_err().code, "audio.graph.math");
+    assert_eq!(i.render(&mut out).unwrap_err().code(), "audio.graph.math");
     assert_eq!(out, [[0.; 2]; 3]);
 }
 

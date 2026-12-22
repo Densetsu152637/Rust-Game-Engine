@@ -153,7 +153,7 @@ fn silent_file_pause_invalid_input_and_bounded_drop() {
         )
         .err()
         .unwrap()
-        .0
+        .to_string()
         .contains("ffprobe")
     );
 }
@@ -164,7 +164,7 @@ fn missing_tool_and_non_file_inputs_report_failures() {
         VideoPlayer::open(dir.path(), DecoderTools::default(), None)
             .err()
             .unwrap()
-            .0
+            .to_string()
             .contains("regular local")
     );
     let path = dir.path().join("not-a-video");
@@ -180,7 +180,7 @@ fn missing_tool_and_non_file_inputs_report_failures() {
         )
         .err()
         .unwrap()
-        .0
+        .to_string()
         .contains("Cannot start configured ffprobe")
     );
 }
@@ -299,7 +299,7 @@ fn missing_decoder_releases_new_audio_voice() {
     let error = VideoPlayer::open(&path, tools, Some(audio.control()))
         .err()
         .unwrap();
-    assert!(error.0.contains("Cannot start configured ffmpeg"));
+    assert!(error.to_string().contains("Cannot start configured ffmpeg"));
     assert_eq!(audio.voice_count(), 0);
 }
 #[cfg(windows)]
@@ -312,7 +312,7 @@ fn unc_inputs_are_rejected_before_network_filesystem_access() {
     )
     .err()
     .unwrap();
-    assert_eq!(error.0, "Network file paths are unsupported");
+    assert_eq!(error.to_string(), "Network file paths are unsupported");
 }
 #[test]
 #[ignore = "requires explicitly configured real FFmpeg and ffprobe"]
@@ -546,7 +546,7 @@ fn real_probe_rejects_malformed_local_media() {
     let path = dir.path().join("malformed.mkv");
     std::fs::write(&path, b"this is not a media container").unwrap();
     let error = VideoPlayer::open(&path, tools, None).err().unwrap();
-    assert!(error.0.contains("probe failed"), "{error}");
+    assert!(error.to_string().contains("probe failed"), "{error}");
 }
 #[test]
 #[ignore = "requires explicitly configured real FFmpeg and ffprobe"]

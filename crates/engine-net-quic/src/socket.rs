@@ -20,8 +20,23 @@ use std::{
 /// Source addresses are untrusted input: QUIC authenticates packets, not addresses, and the
 /// server validates new addresses with Retry by default.
 pub trait DatagramSocket: Send + Sync {
+    /// Sends one whole datagram without blocking.
+    ///
+    /// # Errors
+    ///
+    /// Any I/O error, which QUIC treats as packet loss.
     fn send_to(&mut self, datagram: &[u8], destination: SocketAddr) -> io::Result<usize>;
+    /// Takes one queued datagram and its source without blocking.
+    ///
+    /// # Errors
+    ///
+    /// `WouldBlock` when none is queued, or the socket's failure.
     fn recv_from(&mut self, buffer: &mut [u8]) -> io::Result<(usize, SocketAddr)>;
+    /// The bound address.
+    ///
+    /// # Errors
+    ///
+    /// When the socket cannot report it.
     fn local_addr(&self) -> io::Result<SocketAddr>;
 }
 

@@ -1,6 +1,6 @@
 //! Map the authored camera atmosphere into the native per-view controls.
 
-use anyhow::{Context, Result};
+use crate::error::{Context, Result};
 use engine_project::rendering3d::{
     ATMOSPHERE_AERIAL_FEATURE, ATMOSPHERE_FEATURE, Atmosphere3D, SceneRenderFrame,
 };

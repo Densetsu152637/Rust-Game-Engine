@@ -41,7 +41,7 @@ macro_rules! rejects_with {
         fn $name() {
             let bytes: Vec<u8> = $build;
             let error = decode_wav(&bytes).unwrap_err();
-            assert_eq!(error.code, $code, "{error}");
+            assert_eq!(error.code(), $code, "{error}");
         }
     )*};
 }
@@ -148,7 +148,7 @@ rejects_with! {
 #[test]
 fn rejects_input_larger_than_the_wav_limit_without_parsing_it() {
     let huge = vec![0u8; 64 * 1024 * 1024 + 1];
-    assert_eq!(decode_wav(&huge).unwrap_err().code, INVALID);
+    assert_eq!(decode_wav(&huge).unwrap_err().code(), INVALID);
 }
 
 #[test]
@@ -262,7 +262,7 @@ macro_rules! clip_new_rejects {
         fn $name() {
             let samples: Vec<f32> = $samples;
             let error = Clip::new($rate, $channels, samples).unwrap_err();
-            assert_eq!(error.code, "audio.clip.invalid");
+            assert_eq!(error.code(), "audio.clip.invalid");
         }
     )*};
 }
@@ -324,27 +324,30 @@ fn load_wav_reads_and_decodes_a_file() {
 #[test]
 fn load_wav_reports_missing_files_as_unreadable() {
     let file = TempFile::new("never-created.wav");
-    assert_eq!(load_wav(&file.0).unwrap_err().code, "audio.file.unreadable");
+    assert_eq!(
+        load_wav(&file.0).unwrap_err().code(),
+        "audio.file.unreadable"
+    );
 }
 
 #[test]
 fn load_wav_reports_directories_as_unreadable() {
     let error = load_wav(std::env::temp_dir()).unwrap_err();
-    assert_eq!(error.code, "audio.file.unreadable");
+    assert_eq!(error.code(), "audio.file.unreadable");
 }
 
 #[test]
 fn load_wav_surfaces_decode_errors_for_garbage_files() {
     let file = TempFile::new("garbage.wav");
     std::fs::write(&file.0, b"definitely not a wave file").unwrap();
-    assert_eq!(load_wav(&file.0).unwrap_err().code, INVALID);
+    assert_eq!(load_wav(&file.0).unwrap_err().code(), INVALID);
 }
 
 #[test]
 fn load_wav_rejects_empty_files() {
     let file = TempFile::new("empty.wav");
     std::fs::write(&file.0, b"").unwrap();
-    assert_eq!(load_wav(&file.0).unwrap_err().code, INVALID);
+    assert_eq!(load_wav(&file.0).unwrap_err().code(), INVALID);
 }
 
 #[test]
@@ -353,5 +356,5 @@ fn load_wav_refuses_files_over_64_mib_by_size() {
     let handle = std::fs::File::create(&file.0).unwrap();
     handle.set_len(64 * 1024 * 1024 + 1).unwrap();
     drop(handle);
-    assert_eq!(load_wav(&file.0).unwrap_err().code, "audio.file.size");
+    assert_eq!(load_wav(&file.0).unwrap_err().code(), "audio.file.size");
 }

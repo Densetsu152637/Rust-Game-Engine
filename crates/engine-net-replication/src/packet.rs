@@ -34,8 +34,11 @@ pub const MIN_PAYLOAD: usize = 64;
 /// One packet ready for the transport.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutPacket {
+    /// Lane to send on.
     pub lane: Lane,
+    /// Delivery class to send with.
     pub delivery: Delivery,
+    /// Payload.
     pub bytes: Vec<u8>,
     /// Replication sequence number of a server state packet. Pass it to
     /// `ReplicationServer::mark_unsent` when the transport refused the payload.

@@ -281,13 +281,17 @@ fn push_ordered(
     }
 }
 
+/// The nearest surface a ray hit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hit {
+    /// Distance along the ray, in units of its direction length.
     pub t: f32,
+    /// Instance hit.
     pub instance: InstanceId,
     /// Index of the triangle in the mesh as it was added (before degenerate
     /// triangles were dropped and the BVH reordered them).
     pub triangle: u32,
+    /// Material of the triangle.
     pub material: MaterialId,
     /// Unit world-space normal facing the incoming ray.
     pub normal: [f32; 3],

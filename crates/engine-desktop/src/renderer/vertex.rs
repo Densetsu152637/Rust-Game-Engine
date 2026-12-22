@@ -1,6 +1,6 @@
 //! The 48-byte sprite vertex record and its backend-neutral layout.
 
-use anyhow::{Result, ensure};
+use crate::error::{Result, ensure};
 use bytemuck::{Pod, Zeroable};
 use engine_project::content::Mesh;
 use engine_render::{MeshResource, VertexAttribute, VertexFormat, VertexLayout};

@@ -46,7 +46,10 @@ every moved module at its old path, so `engine_project::<module>::<item>` and
 `engine::project` paths do not change. A module split between the core and an area
 crate keeps one path: the area crate's module re-exports its core half by name, and
 `scripts/ci/check-project-layers.sh` rejects glob re-exports from another project
-crate, so no local item can shadow a re-exported one. The compile-only test
+crate, so no local item can shadow a re-exported one. The same script, a step of the
+Format and Clippy job, already enforces the table's dependencies between the modules of
+the single crate: a new module must be added to one of its layers, and the edges still to
+be removed are its named known violations. The compile-only test
 `crates/engine-project/tests/public_paths.rs` names every item path used outside the
 crate, so a dropped path fails the test run. Area and core crates never name `Runtime`: code
 that needs live runtime state takes the kernel's `RuntimeHost` trait, and the functions

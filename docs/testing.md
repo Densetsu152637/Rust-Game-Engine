@@ -162,7 +162,7 @@ runs, pinned action SHAs and the toolchain installed from `rust-toolchain.toml` 
 
 | Job | Runner | What it runs | Runs on `train/*` pull requests |
 | --- | --- | --- | --- |
-| Format and Clippy | `windows-latest` | `cargo fmt --check` for the workspace and each example crate, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and clippy for each example crate | Yes (fast feedback) |
+| Format and Clippy | `windows-latest` | `cargo fmt --check` for the workspace and each example crate, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and clippy for each example crate, the game template check and the Steam-feature steps | Partly: fmt, workspace clippy and the x86-64-v3 baseline guard only |
 | Typed engine_core::Result check (Linux) | `ubuntu-latest` | `scripts/ci/check-typed-result.sh` type-checks engine-core and the migrated crates under the typed `engine_core::Result` cfg, and `scripts/ci/check-anyhow-reexport.sh --self-test` guards against the anyhow re-export | Yes (fast feedback) |
 | Workspace tests | `windows-latest` | `cargo test --workspace --locked`, `engine project validate` of the data-only `examples/pbr-shadows` project (its renderer example is built by the workspace tests) and a passed-test count | No (skipped) |
 | Example tests | `windows-latest`, one job per example | `cargo test --manifest-path` for `desktop-2d`, `first-project`, `native-extension`, `programmable-world` (default features) and `assets/scripts/moving_entity` (plus the desktop-2d fixture validator) and a passed-test count | No (skipped) |
@@ -185,9 +185,14 @@ set runs for those changes.
 
 - A pull request whose base starts with `train/` runs only the fast-feedback jobs: Format and
   Clippy, the typed-result check, the portable WebAssembly compile and supply-chain.
-  These are not free: Format and Clippy still compiles the workspace, a Steam-feature build
-  and each example crate's own dependency graph, so node pull requests still pay a
-  compile cost on every push. The saving is the test runs and packaging, not the compiles.
+  These are not free: node pull requests still compile the workspace on every push.
+- Format and Clippy is split by step for those pull requests:
+  - Run: `cargo fmt --check` for the workspace and each example crate,
+    `cargo clippy --workspace --all-targets` and the x86-64-v3 baseline guard.
+  - Skipped: clippy for the standalone example crates, the game template check, the
+    Steam-feature clippy, build and facade check, and the check that default features
+    exclude steamworks. A compile error or lint that only these reach appears first on
+    the train pull request.
   The expensive jobs (both Windows and Linux/macOS workspace tests, example tests, the
   test-count gate, the AppImage job and the macOS app bundle) are skipped for it. A
   skipped job counts as passed for required checks, so the skipped jobs do not block
@@ -202,7 +207,9 @@ set runs for those changes.
 
 The workflow decides this per job with the condition
 `github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/')`.
-Adding a new expensive job means adding the same condition; a new fast-feedback job needs none.
+Adding a new expensive job or slow lint step means adding the same condition; a fast one
+needs none. The lint job's Cargo cache is saved only on `refs/heads/main`, where every step
+runs, so a shorter node run restores that cache and never overwrites it.
 
 The package smoke steps of the Linux, AppImage and macOS bundle jobs call
 `scripts/package/smoke-archive.sh`, `smoke-appimage.sh` and `smoke-app.sh`, which

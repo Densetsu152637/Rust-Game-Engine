@@ -11,8 +11,11 @@ pub trait DialogueHost {
     fn quest_state(&mut self, quest: &str) -> QuestState;
     /// Whether the owner holds `count` of `item`.
     fn has_item(&mut self, item: &str, count: u32) -> bool;
+    /// Raises an engine event for an `emit_event` node.
     fn emit_event(&mut self, name: &str, payload: &Value);
+    /// Starts a quest for a `start_quest` node.
     fn start_quest(&mut self, quest: &str);
+    /// Gives items for a `give_item` node.
     fn give_item(&mut self, item: &str, count: u32);
 }
 
@@ -28,31 +31,45 @@ pub struct OfferedOption {
 /// What a conversation presents next.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Output {
+    /// A line to show; continue with [`Conversation::advance`].
     Line {
+        /// Speaker id.
         speaker: String,
+        /// Localisation key.
         text: String,
+        /// Id of the graph node.
         node: String,
     },
+    /// Choices to offer; continue with [`Conversation::select`].
     Choices {
+        /// Localisation key shown with the choices.
         prompt: Option<String>,
+        /// Options whose conditions hold, in edge order.
         options: Vec<OfferedOption>,
+        /// Id of the graph node.
         node: String,
     },
+    /// The conversation is over.
     Ended {
+        /// The `end` node's reason, or `end`, `no_choices` or `loop`.
         reason: String,
     },
 }
 
 /// Why a call was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DialogueError {
     /// The conversation waits for something else (or is over).
     WrongState,
+    /// The index was not offered.
     BadChoice,
 }
 
 impl DialogueError {
+    /// Stable code for events and diagnostics.
     pub fn code(self) -> &'static str {
         match self {
             Self::WrongState => "dialogue.wrong_state",
@@ -60,6 +77,13 @@ impl DialogueError {
         }
     }
 }
+
+impl std::fmt::Display for DialogueError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.code())
+    }
+}
+impl std::error::Error for DialogueError {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Wait {
@@ -73,6 +97,43 @@ enum Wait {
 }
 
 /// One running conversation.
+///
+/// ```
+/// use engine_gameplay::dialogue::{self, Conversation, DialogueHost, Output};
+/// use engine_gameplay::quest::QuestState;
+/// use engine_graph::GraphDocument;
+/// use std::sync::Arc;
+///
+/// struct Host;
+/// impl DialogueHost for Host {
+///     fn quest_state(&mut self, _: &str) -> QuestState {
+///         QuestState::Inactive
+///     }
+///     fn has_item(&mut self, _: &str, _: u32) -> bool {
+///         false
+///     }
+///     fn emit_event(&mut self, _: &str, _: &serde_json::Value) {}
+///     fn start_quest(&mut self, _: &str) {}
+///     fn give_item(&mut self, _: &str, _: u32) {}
+/// }
+///
+/// let document = GraphDocument::from_value(serde_json::json!({
+///     "version": 1,
+///     "kind": "dialogue",
+///     "nodes": [
+///         {"id": "start", "node_type": "start"},
+///         {"id": "bye", "node_type": "end", "params": {"reason": "goodbye"}}
+///     ],
+///     "edges": [{"from": {"node": "start", "port": "next"}, "to": {"node": "bye", "port": "parent"}}]
+/// }))
+/// .map_err(|d| format!("{d:?}"))?;
+/// let dialogue = dialogue::compile(&document).map_err(|d| format!("{d:?}"))?;
+/// let mut talk = Conversation::new(Arc::new(dialogue));
+/// let output = talk.begin(&mut Host)?;
+/// assert!(matches!(output, Output::Ended { reason } if reason == "goodbye"));
+/// assert!(talk.is_over());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug)]
 pub struct Conversation {
     dialogue: Arc<Dialogue>,
@@ -81,6 +142,8 @@ pub struct Conversation {
 }
 
 impl Conversation {
+    /// A conversation not yet begun, with the variables' default values.
+    #[must_use]
     pub fn new(dialogue: Arc<Dialogue>) -> Self {
         let variables = dialogue
             .variables
@@ -93,9 +156,11 @@ impl Conversation {
             wait: Wait::Idle,
         }
     }
+    /// Whether the conversation has ended.
     pub fn is_over(&self) -> bool {
         self.wait == Wait::Over
     }
+    /// Current variable values.
     pub fn variables(&self) -> &BTreeMap<String, Value> {
         &self.variables
     }

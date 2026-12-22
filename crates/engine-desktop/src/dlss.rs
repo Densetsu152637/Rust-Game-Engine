@@ -3,8 +3,8 @@
 //! types here compile in every build; only the `dlss` feature (forwarding to
 //! `engine-dlss/ngx-vulkan`) can make a device ready.
 
+use crate::error::{Error, Result};
 use crate::{GpuContext, WgpuOptions};
-use anyhow::Result;
 use engine_core::bevy_ecs::prelude::Resource;
 use std::path::PathBuf;
 
@@ -213,14 +213,18 @@ pub async fn request_upscaler_gpu(
     request: DlssRequest,
 ) -> Result<(GpuContext, UpscalerDevice)> {
     if !request.any() {
-        let gpu = GpuContext::request_with_options(instance, surface, options).await?;
+        let gpu = GpuContext::request_with_options(instance, surface, options)
+            .await
+            .map_err(Error::external)?;
         return Ok((gpu, UpscalerDevice::default()));
     }
     let reason = match try_dlss_device(&instance, surface, options, config, request).await {
         Ok(ready) => return ready_gpu(instance, ready, options),
         Err(reason) => reason,
     };
-    let gpu = GpuContext::request_with_options(instance, surface, options).await?;
+    let gpu = GpuContext::request_with_options(instance, surface, options)
+        .await
+        .map_err(Error::external)?;
     Ok((gpu, UpscalerDevice(DeviceSupport::Unavailable(reason))))
 }
 
@@ -246,7 +250,8 @@ fn ready_gpu(
     let (adapter, device, queue, paths) = ready;
     // The NGX device carries the composed engine request plus NGX's Vulkan
     // extensions; adopting it reports which requested features it enabled.
-    let gpu = GpuContext::adopt(instance, adapter, device, queue, &options.requirements)?;
+    let gpu = GpuContext::adopt(instance, adapter, device, queue, &options.requirements)
+        .map_err(Error::external)?;
     Ok((gpu, UpscalerDevice(DeviceSupport::Ready(paths))))
 }
 

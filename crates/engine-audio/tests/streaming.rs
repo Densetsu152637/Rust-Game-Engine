@@ -103,7 +103,7 @@ fn rate_pitch_seek_generation_and_stop_invalidate_old_work() {
     assert_eq!(w.snapshot().unwrap().source_frame, 4.);
     let next = e.seek_stream(v, 160).unwrap();
     assert_eq!(next, StreamGeneration(1));
-    assert_eq!(w.write(g, &[0.8]).unwrap_err().code, "audio.stream.stale");
+    assert_eq!(w.write(g, &[0.8]).unwrap_err().code(), "audio.stream.stale");
     assert!(w.finish(g).is_err());
     let s = w.snapshot().unwrap();
     assert_eq!(s.source_seconds, 0.01);
@@ -118,7 +118,10 @@ fn rate_pitch_seek_generation_and_stop_invalidate_old_work() {
         .unwrap();
     assert!(e.stop(v));
     assert_eq!(w.snapshot().unwrap().state, StreamState::Stopped);
-    assert_eq!(w.write(g, &[0.1]).unwrap_err().code, "audio.stream.stopped");
+    assert_eq!(
+        w.write(g, &[0.1]).unwrap_err().code(),
+        "audio.stream.stopped"
+    );
 }
 #[test]
 fn producer_drop_eof_failure_shutdown_and_validation() {
@@ -136,10 +139,7 @@ fn producer_drop_eof_failure_shutdown_and_validation() {
     assert!(w.write(StreamGeneration(0), &[f32::NAN]).is_err());
     w.fail(
         StreamGeneration(0),
-        engine_audio::AudioError {
-            code: "decode.bad",
-            message: "bad data".into(),
-        },
+        engine_audio::AudioError::new("decode.bad", "bad data"),
     )
     .unwrap();
     assert_eq!(render(&mut e, 1), vec![0.; 2]);

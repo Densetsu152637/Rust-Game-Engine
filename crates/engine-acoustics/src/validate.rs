@@ -9,6 +9,9 @@ use crate::{PropagationRequest, PropagationSettings, Result, math};
 use engine_audio::acoustic::MAX_REFLECTION_TAPS;
 
 /// Checks propagation settings against section 5.3.
+///
+/// # Errors
+/// `acoustics.request.invalid` naming the first setting out of range.
 pub fn validate_settings(s: &PropagationSettings) -> Result<()> {
     let finite_pos = |v: f32| v.is_finite() && v > 0.0;
     if s.occlusion_rays > 4096 {
@@ -76,6 +79,9 @@ pub fn validate_settings(s: &PropagationSettings) -> Result<()> {
 
 /// Checks a request: settings, listener pose and at most 256 unique sources with
 /// finite positions, radius `0..=100` m and priority `>= 0`.
+///
+/// # Errors
+/// `acoustics.request.invalid` for bad sources, a bad listener pose or bad settings.
 pub fn validate_request(r: &PropagationRequest) -> Result<()> {
     validate_settings(&r.settings)?;
     ListenerFrame::new(&r.listener)?;

@@ -25,6 +25,7 @@ pub const MAX_OVERRIDES_PER_LOCALE: usize = 1024;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LocaleResources {
+    /// The locale these files belong to.
     pub locale: String,
     /// Project-relative paths, loaded in order.
     pub paths: Vec<String>,
@@ -34,8 +35,11 @@ pub struct LocaleResources {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LocaleAssetEntry {
+    /// The locale the entry applies to.
     pub locale: String,
+    /// Font family names in priority order.
     pub fonts: Vec<String>,
+    /// Asset key -> replacement asset key.
     pub asset_overrides: BTreeMap<String, String>,
 }
 
@@ -53,10 +57,15 @@ pub struct LocaleAssetEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LocalizationSettings {
+    /// Last stop of every fallback chain.
     pub default_locale: String,
+    /// Every locale the project ships, including the default.
     pub available_locales: Vec<String>,
+    /// String table files per locale.
     pub resources: Vec<LocaleResources>,
+    /// Pseudo-localization options.
     pub pseudo: PseudoOptions,
+    /// Fonts and asset overrides per locale.
     pub assets: Vec<LocaleAssetEntry>,
 }
 
@@ -82,6 +91,10 @@ impl LocalizationSettings {
     /// (`locale.empty_path`), absolute / `..` / duplicate paths (`locale.bad_path`), bad pseudo
     /// options (`locale.invalid_pseudo`), malformed font or asset entries
     /// (`locale.invalid_asset`) and oversized lists (`locale.settings_too_large`).
+    ///
+    /// # Errors
+    ///
+    /// The codes listed above.
     pub fn validate(&self) -> Result<(), LocaleError> {
         let default = LocaleId::parse(&self.default_locale)?;
         if self.available_locales.len() > MAX_SETTINGS_LOCALES {
@@ -186,6 +199,10 @@ impl LocalizationSettings {
     }
 
     /// The asset table described by `assets`. Call [`Self::validate`] first.
+    ///
+    /// # Errors
+    ///
+    /// [`LocaleError::InvalidLocale`] when an entry's locale does not parse.
     pub fn asset_map(&self) -> Result<LocaleAssetMap, LocaleError> {
         let mut map = LocaleAssetMap::new();
         for entry in &self.assets {
@@ -203,6 +220,11 @@ impl LocalizationSettings {
     /// Validates, then builds a [`Localizer`]: every path is read through `load` (the crate does
     /// no file I/O), pseudo options and the asset map are applied, and the current locale is the
     /// default locale. `load` errors become `locale.load_failed`.
+    ///
+    /// # Errors
+    ///
+    /// Any error of [`Self::validate`], [`LocaleError::LoadFailed`] when `load` fails, or any
+    /// error of [`Localizer::load_ftl_bytes`].
     pub fn build_localizer(
         &self,
         mut load: impl FnMut(&str) -> Result<Vec<u8>, String>,

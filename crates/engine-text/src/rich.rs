@@ -14,21 +14,28 @@ pub const MAX_KEY_BYTES: usize = 256;
 /// Inline image placeholder; layout reserves `width` x `height` pixels sitting on the baseline.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InlineImage {
+    /// Asset key of the image.
     pub key: String,
+    /// Width in pixels.
     pub width: f32,
+    /// Height in pixels.
     pub height: f32,
 }
 
 /// Style overrides for one span. `None`/`false` inherit from the layout's [`crate::TextStyle`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SpanStyle {
+    /// Family name.
     pub family: Option<String>,
+    /// Size in pixels.
     pub size: Option<f32>,
+    /// Text colour.
     pub color: Option<Color>,
     /// Selects weight 700 (synthesised when the family has no bold face).
     pub bold: bool,
     /// Selects an italic face (synthetic oblique when the family has none).
     pub italic: bool,
+    /// Draws an underline.
     pub underline: bool,
     /// Link id reported in [`crate::LinkRegion`]s.
     pub link: Option<String>,
@@ -39,19 +46,24 @@ pub struct SpanStyle {
 /// Styled byte range of [`RichText::text`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Span {
+    /// Byte range in the text.
     pub range: Range<usize>,
+    /// Overrides for that range.
     pub style: SpanStyle,
 }
 
 /// Text plus sorted, non-overlapping spans. Bytes outside every span use the base style.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RichText {
+    /// The source text.
     pub text: String,
+    /// Styled ranges, sorted and non-overlapping.
     pub spans: Vec<Span>,
 }
 
 impl RichText {
     /// Unstyled text.
+    #[must_use]
     pub fn plain(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
@@ -59,11 +71,18 @@ impl RichText {
         }
     }
 
+    /// An empty [`RichTextBuilder`].
+    #[must_use]
     pub fn builder() -> RichTextBuilder {
         RichTextBuilder::default()
     }
 
     /// Checks byte, span, size and range bounds; layout calls this before any work.
+    ///
+    /// # Errors
+    ///
+    /// [`TextError::TextTooLong`], [`TextError::TooManySpans`], [`TextError::SizeOutOfRange`] or
+    /// [`TextError::InvalidSpan`].
     pub fn validate(&self, limits: &TextLimits) -> Result<(), TextError> {
         if self.text.len() > limits.max_text_bytes {
             return Err(TextError::TextTooLong {
@@ -142,13 +161,21 @@ pub(crate) fn valid_image_edge(value: f32) -> bool {
 
 /// One push onto the builder's style stack.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum StyleChange {
+    /// Turns bold on.
     Bold,
+    /// Turns italic on.
     Italic,
+    /// Turns underline on.
     Underline,
+    /// Sets the colour.
     Color(Color),
+    /// Sets the size in pixels.
     Size(f32),
+    /// Sets the family.
     Family(String),
+    /// Sets the link id.
     Link(String),
 }
 
@@ -162,6 +189,8 @@ pub struct RichTextBuilder {
 }
 
 impl RichTextBuilder {
+    /// An empty builder.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }

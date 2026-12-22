@@ -28,7 +28,7 @@ use super::{
     normalize,
     ramp::{BandRamp, DirRamp, Ramp},
     sanitize,
-    taps::{Ear, TapBank, TapBlock, set_ears, set_pan},
+    taps::{Ear, TapBank, TapBlock, TapTargets, set_ears, set_pan},
 };
 use crate::acoustic::{
     BANDS, MAX_REFLECTION_TAPS, MixerEnvironment, PARAM_RAMP_FRAMES, SpatialRenderer,
@@ -117,6 +117,34 @@ pub(crate) struct VoiceDsp {
     tail: Option<u64>,
     /// Convolution slot owned by this voice, if any.
     pub(crate) hero: Option<usize>,
+}
+
+/// How one block reads the voice's delay lines.
+struct BlockRead<'a> {
+    /// The delay and every voice ramp are constant across the block.
+    steady: bool,
+    /// The delay moves linearly across the block.
+    linear: bool,
+    /// Delay at block start.
+    d0: f64,
+    /// Delay at each sample.
+    dly: &'a [f64],
+    /// Duck gain at each sample.
+    duck: &'a [f32],
+}
+
+impl BlockRead<'_> {
+    fn first(&self) -> f64 {
+        self.dly[0]
+    }
+    fn last(&self) -> f64 {
+        self.dly[self.dly.len() - 1]
+    }
+}
+
+/// Delay-line age of sample `i` in a block of `n` samples.
+fn age(n: usize, i: usize) -> f64 {
+    BASE + (n - 1 - i) as f64
 }
 
 /// Mixer distance law (identical to the legacy equal-power path).
@@ -240,20 +268,7 @@ impl VoiceDsp {
         self.renderer = ctx.env.renderer;
         // Source motion.
         let pos = spatial.position.map(f64::from);
-        let mut moved = ctx.listener.moved;
-        if !self.started {
-            self.last_pos = pos;
-        } else if pos != self.last_pos {
-            let dt = self.since_move.max(1);
-            self.velocity = std::array::from_fn(|i| (pos[i] - self.last_pos[i]) / dt as f64);
-            self.last_pos = pos;
-            self.interval = dt;
-            self.since_move = 0;
-            moved = Some(moved.map_or(dt, |m| m.max(dt)));
-        } else if self.since_move > 2 * self.interval + 4096 {
-            self.velocity = [0.0; 3];
-        }
-        self.since_move += frames as u64;
+        let moved = self.track_motion(pos, ctx.listener.moved, frames);
 
         // Geometry.
         let delta: [f64; 3] = std::array::from_fn(|i| pos[i] - ctx.listener.position[i]);
@@ -316,27 +331,56 @@ impl VoiceDsp {
 
         // Spatializer targets, ramped across this call.
         let spread = if fresh { 0 } else { frames };
+        self.set_spatializer(ctx.head, dir, spread);
+        let targets = TapTargets {
+            renderer: self.renderer,
+            gain: gain * audible,
+            frames,
+            ramp,
+            fresh,
+        };
+        self.taps.prepare(ctx.design, ctx.head, &targets);
+        self.started = true;
+    }
+
+    /// Updates the source velocity; returns the frames between the latest
+    /// source or listener positions, if either moved.
+    fn track_motion(
+        &mut self,
+        pos: [f64; 3],
+        listener_moved: Option<u64>,
+        frames: usize,
+    ) -> Option<u64> {
+        let mut moved = listener_moved;
+        if !self.started {
+            self.last_pos = pos;
+        } else if pos != self.last_pos {
+            let dt = self.since_move.max(1);
+            self.velocity = std::array::from_fn(|i| (pos[i] - self.last_pos[i]) / dt as f64);
+            self.last_pos = pos;
+            self.interval = dt;
+            self.since_move = 0;
+            moved = Some(moved.map_or(dt, |m| m.max(dt)));
+        } else if self.since_move > 2 * self.interval + 4096 {
+            self.velocity = [0.0; 3];
+        }
+        self.since_move += frames as u64;
+        moved
+    }
+
+    /// Sets the pan or binaural targets toward `dir`, ramped over `spread` frames.
+    fn set_spatializer(&mut self, head: &HeadModel, dir: [f64; 3], spread: usize) {
         match self.renderer {
             SpatialRenderer::StereoPan => set_pan(&mut self.pan, dir, spread),
             SpatialRenderer::Binaural => {
-                set_ears(&mut self.ears, ctx.head, dir, spread);
+                set_ears(&mut self.ears, head, dir, spread);
                 let (az, el) = hrtf::azimuth_elevation(dir);
-                let pd = ctx.head.pinna_delays(az, el);
+                let pd = head.pinna_delays(az, el);
                 for k in 0..PINNA_ECHOES {
                     self.pinna_delays[k].set(pd[k], spread);
                 }
             }
         }
-        self.taps.prepare(
-            ctx.design,
-            ctx.head,
-            self.renderer,
-            gain * audible,
-            frames,
-            ramp,
-            fresh,
-        );
-        self.started = true;
     }
 
     fn set_delay(&mut self, target: f64, ramp_len: u64) {
@@ -428,109 +472,23 @@ impl VoiceDsp {
         let mut duck = [1.0f32; BLOCK];
         self.advance_delay(&mut dly[..n], &mut duck[..n]);
         let (first, last) = (dly[0], dly[n - 1]);
-        let age = |i: usize| BASE + (n - 1 - i) as f64;
+        let read = BlockRead {
+            steady,
+            linear,
+            d0,
+            dly: &dly[..n],
+            duck: &duck[..n],
+        };
         let mut vout = [[0.0f32; 2]; BLOCK];
         let mut tmp = [0.0f32; BLOCK];
 
-        match send {
-            Send::Shared(bus) => {
-                if steady && self.send.settled() {
-                    let g = self.send.value() * duck[0];
-                    if g != 0.0 {
-                        self.raw.read_hermite_block(d0 + BASE, &mut tmp[..n]);
-                        for (b, s) in bus.iter_mut().zip(&tmp[..n]) {
-                            *b += s * g;
-                        }
-                    }
-                } else if linear {
-                    self.raw
-                        .read_sweep(first + BASE, last + BASE, true, &mut tmp[..n]);
-                    for (b, s) in bus.iter_mut().zip(&tmp[..n]) {
-                        *b += s * self.send.next();
-                    }
-                } else {
-                    for i in 0..n {
-                        let g = self.send.next() * duck[i];
-                        if g != 0.0 {
-                            bus[i] += self.raw.read_hermite(dly[i] + age(i)) * g;
-                        }
-                    }
-                }
-            }
-            Send::Hero(bus) => {
-                for i in 0..n {
-                    bus[i] += mono[i] * self.send.next();
-                }
-            }
-        }
+        self.render_send(&read, mono, send, &mut tmp);
 
         let a1 = head.a1();
         match self.renderer {
-            SpatialRenderer::StereoPan => {
-                if steady && self.pan[0].settled() && self.pan[1].settled() {
-                    let (l, r) = (self.pan[0].value(), self.pan[1].value());
-                    self.direct.read_hermite_block(d0 + BASE, &mut tmp[..n]);
-                    for (o, s) in vout[..n].iter_mut().zip(&tmp[..n]) {
-                        o[0] += s * l;
-                        o[1] += s * r;
-                    }
-                } else {
-                    if linear {
-                        self.direct
-                            .read_sweep(first + BASE, last + BASE, true, &mut tmp[..n]);
-                    } else {
-                        for (i, t) in tmp[..n].iter_mut().enumerate() {
-                            *t = self.direct.read_hermite(dly[i] + age(i));
-                        }
-                    }
-                    for (o, s) in vout[..n].iter_mut().zip(&tmp[..n]) {
-                        o[0] += s * self.pan[0].next();
-                        o[1] += s * self.pan[1].next();
-                    }
-                }
-            }
+            SpatialRenderer::StereoPan => self.render_pan(&read, &mut vout, &mut tmp),
             SpatialRenderer::Binaural => {
-                // Pinna echo delays move by a small fraction of a sample per
-                // block, so each block uses the value reached at its middle.
-                let half = n / 2;
-                let delays: [f32; PINNA_ECHOES] = std::array::from_fn(|k| {
-                    let mid = self.pinna_delays[k].advance(half);
-                    self.pinna_delays[k].advance(n - half);
-                    mid
-                });
-                for e in 0..2 {
-                    let ear = &mut self.ears[e];
-                    let pinna = &mut self.pinna[e];
-                    if steady && ear.itd.settled() && ear.shadow.settled() {
-                        let d = d0 + f64::from(ear.itd.value()) + BASE;
-                        self.direct.read_hermite_block(d, &mut tmp[..n]);
-                        ear.shadow.run(a1, &mut tmp[..n], 1.0);
-                    } else {
-                        let itd_linear = ear.itd.linear_over(n);
-                        let mut itd = [0.0f32; BLOCK];
-                        ear.itd.fill(&mut itd[..n]);
-                        if linear && itd_linear {
-                            let a = first + f64::from(itd[0]) + BASE;
-                            let b = last + f64::from(itd[n - 1]) + BASE;
-                            self.direct.read_sweep(a, b, true, &mut tmp[..n]);
-                        } else {
-                            for (i, t) in tmp[..n].iter_mut().enumerate() {
-                                *t = self
-                                    .direct
-                                    .read_hermite(dly[i] + f64::from(itd[i]) + age(i));
-                            }
-                        }
-                        ear.shadow.run_ramped(a1, &mut tmp[..n]);
-                    }
-                    if pinna_on {
-                        pinna.run(&mut tmp[..n], &delays);
-                    }
-                    for (o, s) in vout[..n].iter_mut().zip(&tmp[..n]) {
-                        o[e] += s * EAR_GAIN;
-                    }
-                    ear.shadow.flush();
-                    pinna.flush();
-                }
+                self.render_binaural(&read, a1, pinna_on, &mut vout, &mut tmp);
             }
         }
 
@@ -539,7 +497,7 @@ impl VoiceDsp {
         // delay `t` arrives exactly `t` after the direct sound.
         let mut base = [0.0f64; BLOCK];
         for (i, b) in base[..n].iter_mut().enumerate() {
-            *b = dly[i] + age(i);
+            *b = dly[i] + age(n, i);
         }
         self.taps.render(
             &TapBlock {
@@ -561,6 +519,141 @@ impl VoiceDsp {
         }
         if let Some(t) = &mut self.tail {
             *t = t.saturating_sub(n as u64);
+        }
+    }
+
+    /// Adds the voice's reverb send to its bus.
+    fn render_send(
+        &mut self,
+        read: &BlockRead<'_>,
+        mono: &[f32],
+        send: Send<'_>,
+        tmp: &mut [f32; BLOCK],
+    ) {
+        let n = mono.len();
+        match send {
+            Send::Shared(bus) => {
+                if read.steady && self.send.settled() {
+                    let g = self.send.value() * read.duck[0];
+                    if g != 0.0 {
+                        self.raw.read_hermite_block(read.d0 + BASE, &mut tmp[..n]);
+                        for (b, s) in bus.iter_mut().zip(&tmp[..n]) {
+                            *b += s * g;
+                        }
+                    }
+                } else if read.linear {
+                    self.raw.read_sweep(
+                        read.first() + BASE,
+                        read.last() + BASE,
+                        true,
+                        &mut tmp[..n],
+                    );
+                    for (b, s) in bus.iter_mut().zip(&tmp[..n]) {
+                        *b += s * self.send.next();
+                    }
+                } else {
+                    for i in 0..n {
+                        let g = self.send.next() * read.duck[i];
+                        if g != 0.0 {
+                            bus[i] += self.raw.read_hermite(read.dly[i] + age(n, i)) * g;
+                        }
+                    }
+                }
+            }
+            Send::Hero(bus) => {
+                for i in 0..n {
+                    bus[i] += mono[i] * self.send.next();
+                }
+            }
+        }
+    }
+
+    /// Renders the direct path with equal-power panning.
+    fn render_pan(
+        &mut self,
+        read: &BlockRead<'_>,
+        vout: &mut [[f32; 2]; BLOCK],
+        tmp: &mut [f32; BLOCK],
+    ) {
+        let n = read.dly.len();
+        if read.steady && self.pan[0].settled() && self.pan[1].settled() {
+            let (l, r) = (self.pan[0].value(), self.pan[1].value());
+            self.direct
+                .read_hermite_block(read.d0 + BASE, &mut tmp[..n]);
+            for (o, s) in vout[..n].iter_mut().zip(&tmp[..n]) {
+                o[0] += s * l;
+                o[1] += s * r;
+            }
+        } else {
+            if read.linear {
+                self.direct.read_sweep(
+                    read.first() + BASE,
+                    read.last() + BASE,
+                    true,
+                    &mut tmp[..n],
+                );
+            } else {
+                for (i, t) in tmp[..n].iter_mut().enumerate() {
+                    *t = self.direct.read_hermite(read.dly[i] + age(n, i));
+                }
+            }
+            for (o, s) in vout[..n].iter_mut().zip(&tmp[..n]) {
+                o[0] += s * self.pan[0].next();
+                o[1] += s * self.pan[1].next();
+            }
+        }
+    }
+
+    /// Renders the direct path through both ears.
+    fn render_binaural(
+        &mut self,
+        read: &BlockRead<'_>,
+        a1: f32,
+        pinna_on: bool,
+        vout: &mut [[f32; 2]; BLOCK],
+        tmp: &mut [f32; BLOCK],
+    ) {
+        let n = read.dly.len();
+        // Pinna echo delays move by a small fraction of a sample per
+        // block, so each block uses the value reached at its middle.
+        let half = n / 2;
+        let delays: [f32; PINNA_ECHOES] = std::array::from_fn(|k| {
+            let mid = self.pinna_delays[k].advance(half);
+            self.pinna_delays[k].advance(n - half);
+            mid
+        });
+        for e in 0..2 {
+            let ear = &mut self.ears[e];
+            let pinna = &mut self.pinna[e];
+            if read.steady && ear.itd.settled() && ear.shadow.settled() {
+                let d = read.d0 + f64::from(ear.itd.value()) + BASE;
+                self.direct.read_hermite_block(d, &mut tmp[..n]);
+                ear.shadow.run(a1, &mut tmp[..n], 1.0);
+            } else {
+                let itd_linear = ear.itd.linear_over(n);
+                let mut itd = [0.0f32; BLOCK];
+                ear.itd.fill(&mut itd[..n]);
+                if read.linear && itd_linear {
+                    let a = read.first() + f64::from(itd[0]) + BASE;
+                    let b = read.last() + f64::from(itd[n - 1]) + BASE;
+                    self.direct.read_sweep(a, b, true, &mut tmp[..n]);
+                } else {
+                    for (i, t) in tmp[..n].iter_mut().enumerate() {
+                        *t = self
+                            .direct
+                            .read_hermite(read.dly[i] + f64::from(itd[i]) + age(n, i));
+                    }
+                }
+                ear.shadow.run_ramped(a1, &mut tmp[..n]);
+            }
+            if pinna_on {
+                pinna.run(&mut tmp[..n], &delays);
+            }
+            for (o, s) in vout[..n].iter_mut().zip(&tmp[..n]) {
+                o[e] += s * EAR_GAIN;
+            }
+            ear.shadow.flush();
+            pinna.flush();
         }
     }
 }

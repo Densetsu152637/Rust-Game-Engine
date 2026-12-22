@@ -11,13 +11,18 @@ use super::system::{
     InstanceId, JournalOp, MAX_INSTANCES_PER_ACTOR, MAX_OUTCOMES, Outcome, TIME_EPSILON,
 };
 use super::tags::tag_matches;
+use crate::error::ActorError;
 use engine_net_predict::PredictionKey;
 
 /// A request to activate a granted ability.
 #[derive(Clone, Debug, PartialEq)]
+#[must_use]
 pub struct ActivationRequest {
+    /// Actor that activates the ability.
     pub actor: ActorId,
+    /// Ability name.
     pub ability: String,
+    /// Target of the ability.
     pub target: Option<ActorId>,
     /// Instigator whose tags `source` requirements check; the owner when absent.
     pub source: Option<ActorId>,
@@ -26,6 +31,7 @@ pub struct ActivationRequest {
 }
 
 impl ActivationRequest {
+    /// A request with no target, source or prediction key.
     pub fn new(actor: ActorId, ability: &str) -> Self {
         Self {
             actor,
@@ -35,14 +41,17 @@ impl ActivationRequest {
             key: None,
         }
     }
+    /// Sets the target.
     pub fn with_target(mut self, target: ActorId) -> Self {
         self.target = Some(target);
         self
     }
+    /// Sets the instigator.
     pub fn with_source(mut self, source: ActorId) -> Self {
         self.source = Some(source);
         self
     }
+    /// Tags the activation with a prediction key.
     pub fn with_key(mut self, key: PredictionKey) -> Self {
         self.key = Some(key);
         self
@@ -52,14 +61,21 @@ impl ActivationRequest {
 /// Read-only view of an active ability instance.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InstanceInfo {
+    /// The instance.
     pub id: InstanceId,
+    /// Actor running it.
     pub actor: ActorId,
+    /// Ability name.
     pub ability: String,
+    /// Level the ability was granted at when activated.
     pub level: u32,
     /// Instigator of the activation (the owner unless a source was given).
     pub source: ActorId,
+    /// Target of the activation.
     pub target: Option<ActorId>,
+    /// Whether cost and cooldown were committed.
     pub committed: bool,
+    /// Whether it awaits confirmation of a prediction.
     pub predicted: bool,
 }
 
@@ -75,14 +91,16 @@ impl AbilitySystem {
         actor: ActorId,
         ability: &str,
         level: u32,
-    ) -> Result<(), String> {
+    ) -> Result<(), ActorError> {
         if self.library.ability(ability).is_none() || level == 0 {
-            return Err(format!("unknown ability {ability:?} or level 0"));
+            return Err(ActorError::UnknownAbility {
+                name: ability.to_owned(),
+            });
         }
         let a = self
             .actors
             .get_mut(&actor)
-            .ok_or_else(|| format!("unknown actor {actor}"))?;
+            .ok_or(ActorError::UnknownActor { actor })?;
         a.granted.insert(ability.to_owned(), level);
         Ok(())
     }
@@ -408,6 +426,7 @@ impl AbilitySystem {
 
     // ---------------------------------------------------------------- queries
 
+    /// The running instance `id`.
     pub fn instance(&self, id: InstanceId) -> Option<InstanceInfo> {
         let i = self.instances.get(&id)?;
         Some(InstanceInfo {
@@ -431,10 +450,12 @@ impl AbilitySystem {
             .collect()
     }
 
+    /// Every running instance, oldest first.
     pub fn instance_ids(&self) -> Vec<InstanceId> {
         self.instances.keys().copied().collect()
     }
 
+    /// Whether the actor runs an instance of `ability`.
     pub fn is_active(&self, actor: ActorId, ability: &str) -> bool {
         self.instances
             .values()

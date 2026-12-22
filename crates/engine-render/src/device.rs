@@ -35,9 +35,13 @@ impl Default for DeviceConfig {
 /// Counts of tracked resources.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ResourceCounts {
+    /// Live shaders.
     pub shaders: usize,
+    /// Live meshes.
     pub meshes: usize,
+    /// Live textures.
     pub textures: usize,
+    /// Live offscreen targets.
     pub targets: usize,
     /// Destroyed by the caller but still owned by the backend until in-flight
     /// frames complete.
@@ -70,6 +74,7 @@ struct Retiring {
 ///   other error (including [`RenderError::Backend`] from a rejected resource
 ///   and [`RenderError::LimitExceeded`] from pre-validation against
 ///   [`crate::DeviceLimits`]) fails only its own call.
+#[must_use]
 pub struct RenderDevice<B: RenderBackend = Box<dyn RenderBackend>> {
     backend: B,
     caps: RenderCapabilities,
@@ -85,6 +90,10 @@ pub struct RenderDevice<B: RenderBackend = Box<dyn RenderBackend>> {
 impl<B: RenderBackend> RenderDevice<B> {
     /// Initialize the backend and wrap it. Fails with the backend's own
     /// diagnostic if it cannot become ready.
+    ///
+    /// # Errors
+    /// Whatever `initialize` returns, or [`RenderError::Unavailable`] when the backend
+    /// still reports not ready.
     pub fn new(mut backend: B, config: DeviceConfig) -> Result<Self> {
         if !(1..=8).contains(&config.frames_in_flight) {
             return Err(RenderError::InvalidDraw(
@@ -115,10 +124,12 @@ impl<B: RenderBackend> RenderDevice<B> {
         })
     }
 
+    /// Capabilities captured when the device was created.
     pub fn capabilities(&self) -> &RenderCapabilities {
         &self.caps
     }
 
+    /// Frames in flight after clamping to the backend limit.
     pub fn frames_in_flight(&self) -> u32 {
         self.frames_in_flight
     }
@@ -128,6 +139,7 @@ impl<B: RenderBackend> RenderDevice<B> {
         &self.backend
     }
 
+    /// Mutable backend access for backend-specific inherent APIs.
     pub fn backend_mut(&mut self) -> &mut B {
         &mut self.backend
     }
@@ -142,6 +154,7 @@ impl<B: RenderBackend> RenderDevice<B> {
         self.live.contains_key(&id.into())
     }
 
+    /// Current resource counts by kind.
     pub fn counts(&self) -> ResourceCounts {
         let mut counts = ResourceCounts {
             pending_destruction: self.retiring.len(),
@@ -183,6 +196,12 @@ impl<B: RenderBackend> RenderDevice<B> {
 
     // ------------------------------------------------------------ creation
 
+    /// Reflect and create a shader program.
+    ///
+    /// # Errors
+    /// [`RenderError::Shader`] or [`RenderError::Unsupported`] for a source that fails
+    /// validation or uses unsupported bindings, [`RenderError::LimitExceeded`], a lost or
+    /// shut down device, or the backend's own error.
     pub fn create_shader(&mut self, resource: ShaderResource) -> Result<ShaderHandle> {
         self.guard()?;
         let interface = ShaderInterface::reflect(&resource)?;
@@ -195,6 +214,11 @@ impl<B: RenderBackend> RenderDevice<B> {
         Ok(handle)
     }
 
+    /// Upload a mesh.
+    ///
+    /// # Errors
+    /// [`RenderError::InvalidResource`] or [`RenderError::LimitExceeded`] for bad data, a
+    /// lost or shut down device, or the backend's own error.
     pub fn create_mesh(&mut self, resource: &MeshResource) -> Result<MeshHandle> {
         self.guard()?;
         resource.validate()?;
@@ -211,6 +235,12 @@ impl<B: RenderBackend> RenderDevice<B> {
         Ok(handle)
     }
 
+    /// Upload a sampled texture.
+    ///
+    /// # Errors
+    /// [`RenderError::InvalidResource`] for bad data or a size beyond the device limit,
+    /// [`RenderError::Unsupported`] without sampled textures, a lost or shut down device,
+    /// or the backend's own error.
     pub fn create_texture(&mut self, texture: &Texture2D) -> Result<TextureHandle> {
         self.guard()?;
         texture.validate()?;
@@ -223,6 +253,10 @@ impl<B: RenderBackend> RenderDevice<B> {
     }
 
     /// Create an offscreen RGBA8 sRGB target with an owned depth attachment.
+    ///
+    /// # Errors
+    /// [`RenderError::Unsupported`], [`RenderError::InvalidResource`] for a size outside
+    /// the device limit, a lost or shut down device, or the backend's own error.
     pub fn create_target(&mut self, width: u32, height: u32) -> Result<TargetHandle> {
         self.guard()?;
         if !self.caps.offscreen_targets {
@@ -265,6 +299,10 @@ impl<B: RenderBackend> RenderDevice<B> {
 
     // ------------------------------------------------------------- updates
 
+    /// Replace the contents of a live mesh.
+    ///
+    /// # Errors
+    /// [`RenderError::StaleHandle`], or any error of [`Self::create_mesh`].
     pub fn update_mesh(&mut self, handle: MeshHandle, resource: &MeshResource) -> Result<()> {
         self.guard()?;
         self.require(handle.into())?;
@@ -281,6 +319,10 @@ impl<B: RenderBackend> RenderDevice<B> {
         Ok(())
     }
 
+    /// Replace the contents of a live texture.
+    ///
+    /// # Errors
+    /// [`RenderError::StaleHandle`], or any error of [`Self::create_texture`].
     pub fn update_texture(&mut self, handle: TextureHandle, texture: &Texture2D) -> Result<()> {
         self.guard()?;
         self.require(handle.into())?;
@@ -298,6 +340,9 @@ impl<B: RenderBackend> RenderDevice<B> {
 
     /// Retire a resource. It is unusable immediately; the backend releases it
     /// once every frame submitted before this call has finished.
+    ///
+    /// # Errors
+    /// [`RenderError::StaleHandle`], or a lost or shut down device.
     pub fn destroy(&mut self, id: impl Into<ResourceId>) -> Result<()> {
         self.guard()?;
         let id = id.into();
@@ -313,15 +358,14 @@ impl<B: RenderBackend> RenderDevice<B> {
 
     /// Release every retired resource whose frames have completed. Called after
     /// each submitted frame; exposed for hosts that skip frames.
+    ///
+    /// # Errors
+    /// A lost or shut down device, or the backend failing to release a resource.
     pub fn collect_garbage(&mut self) -> Result<usize> {
         self.guard()?;
         let mut released = 0;
-        while self
-            .retiring
-            .front()
-            .is_some_and(|r| r.release_at <= self.frames_submitted)
-        {
-            let retiring = self.retiring.pop_front().expect("front checked");
+        let submitted = self.frames_submitted;
+        while let Some(retiring) = self.retiring.pop_front_if(|r| r.release_at <= submitted) {
             let result = self.backend.destroy_resource(retiring.id);
             self.note(result)?;
             released += 1;
@@ -331,11 +375,17 @@ impl<B: RenderBackend> RenderDevice<B> {
 
     // ---------------------------------------------------------- submission
 
+    /// An empty command buffer for one frame.
     pub fn make_frame(&self) -> RenderCommandBuffer {
         RenderCommandBuffer::new()
     }
 
     /// Resize the presentation surface. Zero is a suspended surface, not a size.
+    ///
+    /// # Errors
+    /// [`RenderError::InvalidResource`] for a zero or oversized surface,
+    /// [`RenderError::Unsupported`] without a surface, a lost or shut down device, or the
+    /// backend's own error.
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
         self.guard()?;
         if width == 0 || height == 0 {
@@ -360,6 +410,10 @@ impl<B: RenderBackend> RenderDevice<B> {
     /// Validate every draw, then hand the ordered frame to the backend. On
     /// validation failure nothing is submitted and no state changes. After a
     /// rendered frame, retired resources whose frames completed are released.
+    ///
+    /// # Errors
+    /// [`RenderError::InvalidDraw`], [`RenderError::StaleHandle`],
+    /// [`RenderError::Unsupported`], a lost or shut down device, or the backend's own error.
     pub fn submit(
         &mut self,
         mut desc: FrameDesc,
@@ -468,6 +522,9 @@ impl<B: RenderBackend> RenderDevice<B> {
     }
 
     /// Wait for the GPU, then copy an offscreen target to tightly packed RGBA8.
+    ///
+    /// # Errors
+    /// [`RenderError::StaleHandle`], a lost or shut down device, or the backend's own error.
     pub fn read_target(&mut self, target: TargetHandle) -> Result<ReadbackImage> {
         self.guard()?;
         self.require(target.into())?;
@@ -484,6 +541,9 @@ impl<B: RenderBackend> RenderDevice<B> {
     }
 
     /// Wait for all submitted work and release every retired resource.
+    ///
+    /// # Errors
+    /// A lost or shut down device, or the backend's own error.
     pub fn wait_idle(&mut self) -> Result<()> {
         self.guard()?;
         let result = self.backend.wait_idle();
@@ -497,6 +557,9 @@ impl<B: RenderBackend> RenderDevice<B> {
 
     /// Wait for the GPU, destroy every remaining resource (retired first, then
     /// live in handle order) and shut the backend down. Safe to call twice.
+    ///
+    /// # Errors
+    /// The first failure met; every release is still attempted.
     pub fn shutdown(&mut self) -> Result<()> {
         if self.shut_down {
             return Ok(());

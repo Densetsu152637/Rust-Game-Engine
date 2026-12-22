@@ -5,23 +5,26 @@
 //! paint IDs. The SDF-only `sNN` atlas marker is normalized back to the text
 //! marker `2NN`, so same-node foreground/caret geometry remains above text.
 use crate::{
+    error::{Error, Result},
     gpu::{
         Geometry, GrowBuffer, MeshRange, TextureUploads, UI_VERTEX_LAYOUT, linear_sampler,
         texture_key,
     },
     layout::{UiFit, ui_clip_from_pixels},
 };
-use anyhow::{Context, Result};
 use engine_project::{
     content::Texture,
     ui_tree::{FEATURE_SDF_TEXT, UiFeatureReport, UiGpuFeature, UiGpuFrame, UiGpuQueue},
 };
 use engine_render_pipeline::{
-    FeatureContext, FeatureDescriptor, FeatureSetup, OverlayBatch, OverlayItem, OverlayOrderKey,
-    PipelineFeature, Stage, ViewData, ViewKind, names,
+    FeatureContext, FeatureDescriptor, FeatureSetup, GpuContext, OverlayBatch, OverlayItem,
+    OverlayOrderKey, PipelineFeature, Stage, ViewData, ViewKind, names,
 };
 use engine_text::{GLYPH_SHADER_WGSL, SHADER_MODE_SDF};
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet, hash_map::Entry},
+    sync::Arc,
+};
 
 /// The glyph shader's uniform: `view_proj` and `params` (mode, edge bias,
 /// anti-aliasing width scale).
@@ -36,6 +39,15 @@ struct Run {
     texture: Arc<Texture>,
     range: MeshRange,
     clip: Option<[f32; 4]>,
+}
+
+/// The buffers of one published frame.
+struct Uploaded {
+    frame: Arc<UiGpuFrame>,
+    runs: Vec<Run>,
+    vertices: wgpu::Buffer,
+    indices: wgpu::Buffer,
+    uniform: wgpu::Buffer,
 }
 
 struct Device {
@@ -54,13 +66,15 @@ pub struct SdfTextFeature {
     indices: GrowBuffer,
     uniform: Option<wgpu::Buffer>,
     /// The published frame the buffers hold (the queue replaces it each frame).
-    uploaded: Option<(Arc<UiGpuFrame>, Vec<Run>)>,
+    uploaded: Option<Arc<Uploaded>>,
     snapshot: Option<Arc<UiGpuFrame>>,
     sequence: Option<Arc<UiGpuFrame>>,
     pending: UiFeatureReport,
 }
 
 impl SdfTextFeature {
+    /// A `ui.sdf_text` feature reading `queue`; marks it registered until dropped.
+    #[must_use]
     pub fn new(queue: UiGpuQueue) -> Self {
         queue.mark_registered(UiGpuFeature::SdfText);
         Self {
@@ -77,13 +91,11 @@ impl SdfTextFeature {
         }
     }
 
-    fn upload(&mut self, ctx: &FeatureContext<'_>, frame: &Arc<UiGpuFrame>) -> Result<()> {
-        if self
-            .uploaded
-            .as_ref()
-            .is_some_and(|(held, _)| Arc::ptr_eq(held, frame))
+    fn upload(&mut self, gpu: &GpuContext, frame: &Arc<UiGpuFrame>) -> Result<Arc<Uploaded>> {
+        if let Some(held) = &self.uploaded
+            && Arc::ptr_eq(&held.frame, frame)
         {
-            return Ok(());
+            return Ok(held.clone());
         }
         let mut geometry = Geometry::default();
         let mut runs = Vec::with_capacity(frame.sdf_text.len());
@@ -99,31 +111,44 @@ impl SdfTextFeature {
                 });
             }
         }
-        self.vertices
-            .write(ctx.gpu, bytemuck::cast_slice(&geometry.vertices));
-        self.indices
-            .write(ctx.gpu, bytemuck::cast_slice(&geometry.indices));
+        let vertices = self
+            .vertices
+            .write(gpu, bytemuck::cast_slice(&geometry.vertices))
+            .clone();
+        let indices = self
+            .indices
+            .write(gpu, bytemuck::cast_slice(&geometry.indices))
+            .clone();
         let uniform = TextUniform {
             view_proj: ui_clip_from_pixels(frame.ui_size),
             params: [SHADER_MODE_SDF, 0.0, 1.0, 0.0],
         };
-        match &self.uniform {
-            Some(buffer) => ctx
-                .gpu
-                .queue
-                .write_buffer(buffer, 0, bytemuck::bytes_of(&uniform)),
-            None => {
-                self.uniform = Some(crate::gpu::uniform_buffer(
-                    &ctx.gpu.device,
+        let uniform = match &self.uniform {
+            Some(buffer) => {
+                gpu.queue
+                    .write_buffer(buffer, 0, bytemuck::bytes_of(&uniform));
+                buffer.clone()
+            }
+            None => self
+                .uniform
+                .insert(crate::gpu::uniform_buffer(
+                    &gpu.device,
                     "ui sdf uniform",
                     &uniform,
                 ))
-            }
-        }
+                .clone(),
+        };
         let live: HashSet<usize> = runs.iter().map(|r| texture_key(&r.texture)).collect();
         self.uploads.retain(&live);
-        self.uploaded = Some((frame.clone(), runs));
-        Ok(())
+        let uploaded = Arc::new(Uploaded {
+            frame: frame.clone(),
+            runs,
+            vertices,
+            indices,
+            uniform,
+        });
+        self.uploaded = Some(uploaded.clone());
+        Ok(uploaded)
     }
 }
 
@@ -267,10 +292,7 @@ impl PipelineFeature for SdfTextFeature {
         if batch.first {
             self.pending = UiFeatureReport::default();
         }
-        let frame = self
-            .snapshot
-            .clone()
-            .context("SDF painter snapshot was not retained")?;
+        let frame = self.snapshot.clone().ok_or(Error::SnapshotNotRetained)?;
         let report = self.draw_frame(ctx, &frame, Some(batch.tokens))?;
         self.pending.draws += report.draws;
         self.pending.items += report.items;
@@ -306,55 +328,26 @@ impl SdfTextFeature {
         if frame.sdf_text.is_empty() {
             return Ok(UiFeatureReport::default());
         }
-        self.upload(ctx, frame)?;
+        let uploaded = self.upload(ctx.gpu, frame)?;
         let device = self
             .device
             .as_mut()
-            .context("ui.sdf_text was not prepared")?;
-        if !device.pipelines.iter().any(|(f, _)| *f == target.format) {
-            let built = pipeline(&ctx.gpu.device, device, target.format);
-            device.pipelines.push((target.format, built));
-        }
-        let render_pipeline = &device
+            .ok_or(Error::NotPrepared(FEATURE_SDF_TEXT))?;
+        let index = match device
             .pipelines
             .iter()
-            .find(|(f, _)| *f == target.format)
-            .expect("built above")
-            .1;
-        let (_, runs) = self.uploaded.as_ref().expect("uploaded above");
-        let uniform = self.uniform.as_ref().expect("uploaded above");
-        // One bind group per distinct page.
-        let mut binds: Vec<(usize, wgpu::BindGroup)> = Vec::new();
-        for run in runs {
-            let key = texture_key(&run.texture);
-            if binds.iter().any(|(k, _)| *k == key) {
-                continue;
+            .position(|(f, _)| *f == target.format)
+        {
+            Some(index) => index,
+            None => {
+                let built = pipeline(&ctx.gpu.device, device, target.format);
+                device.pipelines.push((target.format, built));
+                device.pipelines.len() - 1
             }
-            let texture = self.uploads.get(ctx.gpu, &run.texture)?;
-            binds.push((
-                key,
-                ctx.gpu
-                    .device
-                    .create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("ui sdf page"),
-                        layout: &device.layout,
-                        entries: &[
-                            wgpu::BindGroupEntry {
-                                binding: 0,
-                                resource: uniform.as_entire_binding(),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 1,
-                                resource: wgpu::BindingResource::TextureView(&texture.linear_view),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 2,
-                                resource: wgpu::BindingResource::Sampler(&device.sampler),
-                            },
-                        ],
-                    }),
-            ));
-        }
+        };
+        let render_pipeline = &device.pipelines[index].1;
+        let runs = &uploaded.runs;
+        let binds = page_binds(&mut self.uploads, ctx.gpu, device, &uploaded)?;
         let mut pass = ctx
             .encoder
             .begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -380,11 +373,8 @@ impl SdfTextFeature {
             1.0,
         );
         pass.set_pipeline(render_pipeline);
-        pass.set_vertex_buffer(0, self.vertices.get().expect("uploaded").slice(..));
-        pass.set_index_buffer(
-            self.indices.get().expect("uploaded").slice(..),
-            wgpu::IndexFormat::Uint32,
-        );
+        pass.set_vertex_buffer(0, uploaded.vertices.slice(..));
+        pass.set_index_buffer(uploaded.indices.slice(..), wgpu::IndexFormat::Uint32);
         let mut drawn = 0;
         let all: Vec<u64> = if tokens.is_none() {
             (0..runs.len() as u64).collect()
@@ -394,18 +384,12 @@ impl SdfTextFeature {
         for token in tokens.unwrap_or(&all) {
             let run = runs
                 .get(*token as usize)
-                .context("SDF overlay token is not in the retained snapshot")?;
+                .ok_or(Error::UnknownOverlayToken)?;
             let Some((x, y, w, h)) = fit.scissor(run.clip) else {
                 continue;
             };
-            let key = texture_key(&run.texture);
-            let bind = &binds
-                .iter()
-                .find(|(k, _)| *k == key)
-                .expect("bound above")
-                .1;
             pass.set_scissor_rect(x, y, w, h);
-            pass.set_bind_group(0, bind, &[]);
+            pass.set_bind_group(0, &binds[&texture_key(&run.texture)], &[]);
             let first = run.range.first_index;
             pass.draw_indexed(
                 first..first + run.range.index_count,
@@ -420,6 +404,41 @@ impl SdfTextFeature {
             items: tokens.map_or(runs.len(), <[u64]>::len) as u32,
         })
     }
+}
+
+/// One bind group per distinct page of the uploaded runs, keyed by texture.
+fn page_binds(
+    uploads: &mut TextureUploads,
+    gpu: &GpuContext,
+    device: &Device,
+    uploaded: &Uploaded,
+) -> Result<HashMap<usize, wgpu::BindGroup>> {
+    let mut binds = HashMap::new();
+    for run in &uploaded.runs {
+        let Entry::Vacant(slot) = binds.entry(texture_key(&run.texture)) else {
+            continue;
+        };
+        let texture = uploads.get(gpu, &run.texture)?;
+        slot.insert(gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ui sdf page"),
+            layout: &device.layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uploaded.uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&texture.linear_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&device.sampler),
+                },
+            ],
+        }));
+    }
+    Ok(binds)
 }
 
 fn renderable(draw: &engine_project::runtime::Draw) -> bool {

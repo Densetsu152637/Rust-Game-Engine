@@ -2,8 +2,8 @@
 //! adapter. Every test renders a known primitive into a 64x64 offscreen target and asserts
 //! pixels.
 
-use anyhow::Result;
 use bevy_ecs::prelude::*;
+use engine_core::Result;
 use engine_physics_render::{
     FeatureActivity, FluidColorMode, FragmentDraw, PhysicsRenderConfig, PhysicsRenderExtract,
     PhysicsRenderStatusHandle, SurfaceShading, names, register_physics_features_with,
@@ -152,7 +152,12 @@ impl Scene {
             &mut NoHost,
         )?;
         self.gpu.check_errors()?;
-        engine_render_wgpu::read_texture_rgba(&self.gpu, &target.texture, SIZE[0], SIZE[1])
+        Ok(engine_render_wgpu::read_texture_rgba(
+            &self.gpu,
+            &target.texture,
+            SIZE[0],
+            SIZE[1],
+        )?)
     }
 
     fn set_extract(&mut self, extract: PhysicsRenderExtract) {

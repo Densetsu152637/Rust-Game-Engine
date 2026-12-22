@@ -74,6 +74,7 @@ pub(crate) fn upload_materials(
 
 /// Validated hit materials on the GPU, shared by [`crate::ReflectionKernel`]
 /// and [`crate::DiffuseGiKernel`] (binding: `array<RtMaterial>` storage).
+#[must_use]
 pub struct RtMaterialTable {
     core: Arc<Core>,
     buffer: wgpu::Buffer,
@@ -81,6 +82,14 @@ pub struct RtMaterialTable {
 }
 
 impl RtMaterialTable {
+    /// Validates and uploads `materials`.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU
+    /// failure; [`RtError::Invalid`](crate::RtError::Invalid) when the count is
+    /// outside `1..=MAX_RT_MATERIALS`, an albedo is outside `[0, 1]` or an emission
+    /// is negative or not finite.
     pub fn new(rt: &RtDevice, materials: &[RtMaterial]) -> Result<Self, RtError> {
         let core = rt.core().clone();
         core.ensure_usable()?;

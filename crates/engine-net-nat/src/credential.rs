@@ -24,9 +24,14 @@ impl fmt::Debug for HmacCredentials {
     }
 }
 impl HmacCredentials {
+    /// Exact length of a minted credential in bytes.
     pub const CREDENTIAL_LEN: usize = SIGNED_LEN + 32;
 
     /// `secret` must be at least 32 bytes of key material.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] when `secret` is shorter than 32 bytes.
     pub fn new(secret: &[u8]) -> Result<Self> {
         if secret.len() < 32 {
             return Err(Error::Invalid(
@@ -43,6 +48,8 @@ impl HmacCredentials {
         context.update(signed);
         context.sign()
     }
+    /// A credential for `party` of `channel`, valid until `expires_unix_secs`.
+    #[must_use]
     pub fn mint(&self, channel: ChannelId, party: Party, expires_unix_secs: u64) -> Vec<u8> {
         let mut out = Vec::with_capacity(Self::CREDENTIAL_LEN);
         out.push(VERSION);
@@ -97,10 +104,19 @@ impl fmt::Debug for StaticCredentials {
     }
 }
 impl StaticCredentials {
+    /// Most tokens one list holds.
     pub const MAX_ENTRIES: usize = 4096;
+    /// An empty list.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
+    /// Grants `party` of `channel` to `token`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] when the token is not 16..=1024 bytes, is already listed, or
+    /// the list holds [`Self::MAX_ENTRIES`].
     pub fn add(&mut self, token: &[u8], channel: ChannelId, party: Party) -> Result<()> {
         if token.len() < 16 || token.len() > wire::MAX_CREDENTIAL_BYTES {
             return Err(Error::Invalid(
@@ -123,6 +139,7 @@ impl StaticCredentials {
         ));
         Ok(())
     }
+    /// The grant of the token equal to `credential`, if any.
     pub fn verify(&self, credential: &[u8]) -> Option<Grant> {
         let mut found = None;
         for (token, grant) in &self.entries {
@@ -132,6 +149,7 @@ impl StaticCredentials {
         }
         found
     }
+    /// An authorizer over this list.
     pub fn into_authorizer(self) -> impl Fn(&[u8], SocketAddr) -> Option<Grant> + Send + Sync {
         move |credential, _| self.verify(credential)
     }

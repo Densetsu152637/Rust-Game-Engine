@@ -3,13 +3,18 @@
 /// Pixel rectangle with a top-left origin, in target pixels.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct PixelRect {
+    /// Left edge.
     pub x: u32,
+    /// Top edge.
     pub y: u32,
+    /// Width.
     pub width: u32,
+    /// Height.
     pub height: u32,
 }
 
 impl PixelRect {
+    /// Rectangle at `(x, y)` of the given size.
     pub const fn new(x: u32, y: u32, width: u32, height: u32) -> Self {
         Self {
             x,
@@ -19,6 +24,7 @@ impl PixelRect {
         }
     }
 
+    /// Whether the rectangle covers no pixel.
     pub const fn is_empty(&self) -> bool {
         self.width == 0 || self.height == 0
     }
@@ -36,6 +42,7 @@ impl PixelRect {
     }
 }
 
+/// How a draw's color combines with the target.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum BlendMode {
@@ -46,12 +53,15 @@ pub enum BlendMode {
     StraightAlpha,
 }
 
+/// Which faces are discarded.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum CullMode {
     /// Draw both faces. Front faces wind counter-clockwise when culling is on.
     #[default]
     None,
+    /// Discard front faces.
     Front,
+    /// Discard back faces.
     Back,
 }
 
@@ -59,10 +69,15 @@ pub enum CullMode {
 /// is dynamic and never forces a new pipeline.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DrawState {
+    /// Color blending.
     pub blend: BlendMode,
+    /// Discard fragments behind the stored depth.
     pub depth_test: bool,
+    /// Store fragment depth.
     pub depth_write: bool,
+    /// Face culling.
     pub cull: CullMode,
+    /// Pixels the draw may touch; `None` for the whole target.
     pub scissor: Option<PixelRect>,
 }
 
@@ -82,13 +97,18 @@ impl Default for DrawState {
 /// caches by `(shader, vertex layout, PipelineState, target format)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct PipelineState {
+    /// Color blending.
     pub blend: BlendMode,
+    /// Depth testing.
     pub depth_test: bool,
+    /// Depth writing.
     pub depth_write: bool,
+    /// Face culling.
     pub cull: CullMode,
 }
 
 impl DrawState {
+    /// The state without the scissor rectangle.
     pub fn pipeline_state(&self) -> PipelineState {
         PipelineState {
             blend: self.blend,
