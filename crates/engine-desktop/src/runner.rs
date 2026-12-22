@@ -32,7 +32,9 @@ pub const FIXED_DELTA: f64 = 1.0 / 60.0;
 
 /// Options of one [`run`].
 pub struct RunOptions {
-    /// Run without a window, GPU, gamepad or audio device.
+    /// Run without a window, renderer, gamepad or audio device. Acoustic GPU tiers may
+    /// still open a GPU device (see [`configure_acoustics`]); force
+    /// [`BackendPreference::Cpu`] with `acoustics_backend` to avoid that.
     pub headless: bool,
     /// Number of fixed simulation updates, in 1..=1,000,000.
     pub ticks: u64,
