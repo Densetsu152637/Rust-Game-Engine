@@ -44,6 +44,7 @@ pub(super) struct Animations {
     players: BTreeMap<Entity, Player>,
 }
 impl Animations {
+    #[allow(clippy::expect_used)] // Invariant: `bindings` checked each `Transform`.
     pub fn sync(&mut self, world: &World) -> Result<()> {
         self.players
             .retain(|e, _| world.get::<AnimationPlayer>(*e).is_some());

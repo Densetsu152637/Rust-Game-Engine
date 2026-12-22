@@ -490,7 +490,7 @@ fn debris_goes_to_sleep_and_expires_after_its_lifetime() {
     );
     assert!(events(&runtime, EXPIRED).is_empty());
     ticks(&mut runtime, 350 - elapsed);
-    // Lifetime 6 s: gone by 7 s, one event each, entities despawned.
+    // Lifetime 6 s: by the 550th tick after the fracture (11 s) all are gone, one event each.
     ticks(&mut runtime, 200);
     let expired = events(&runtime, EXPIRED);
     assert_eq!(expired.len(), 10);

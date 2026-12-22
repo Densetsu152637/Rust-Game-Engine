@@ -46,48 +46,68 @@ pub struct FragmentRenderer;
 /// [`FragmentRenderer`] is installed.
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct Fractured {
+    /// Fragments spawned by the fracture.
     pub fragments: u32,
+    /// Impulse of the fracturing hit in N*s.
     pub impulse: f32,
+    /// World impact point.
     pub point: Vec3,
 }
 /// Runtime marker on a spawned fragment entity.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DebrisFragment {
+    /// The fractured entity.
     pub owner: Entity,
+    /// Index within the fracture.
     pub index: u32,
 }
 /// Render mesh of a fragment, relative to the fragment entity's origin (its centroid).
 /// Triangles flagged in `interior` are fracture surface.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FragmentRender {
+    /// Vertex positions.
     pub positions: Vec<Vec3>,
+    /// Triangles indexing `positions`.
     pub triangles: Vec<[u32; 3]>,
+    /// Per triangle: a fracture surface.
     pub interior: Vec<bool>,
 }
 /// One live fragment of a fractured entity.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FragmentInfo {
+    /// The fragment entity.
     pub entity: Entity,
+    /// Index within the fracture.
     pub index: u32,
+    /// Volume in m^3.
     pub volume: f32,
+    /// Seconds since it spawned.
     pub age: f32,
 }
 /// What a fracture did.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FractureReport {
+    /// The spawned fragment entities still alive after pool recycling.
     pub fragments: Vec<Entity>,
+    /// Impulse applied in N*s.
     pub impulse: f32,
+    /// World impact point.
     pub point: Vec3,
 }
 /// Damage and fracture state of one destructible.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DestructibleStatus {
+    /// The entity has fractured.
     pub fractured: bool,
+    /// Accumulated damage.
     pub damage: f32,
+    /// The authored `health`, if any.
     pub health: Option<f32>,
+    /// The authored `threshold`.
     pub threshold: f32,
     /// Fragments are cached from a pre-fracture.
     pub prefractured: bool,
+    /// Fragments of this entity still alive.
     pub live_fragments: usize,
     /// Why the last attempt to fracture was refused (for example a fragment density outside
     /// the accepted range). Impact triggers stay off until the component or body changes.

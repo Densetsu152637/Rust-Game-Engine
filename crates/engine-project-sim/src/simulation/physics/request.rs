@@ -4,8 +4,8 @@
 use super::super::invalid;
 use super::{
     BodyKinds, DebugViewOptions, Dimension, Hits, QueryFilter, QueryPose, QueryShape, SensorFilter,
-    contains_point, debug_view_with, layer_mask, overlap, project_point, ray_cast, ray_cast_all,
-    shape_cast_all,
+    ShapeSweep, contains_point, debug_view_with, layer_mask, overlap, project_point, ray_cast,
+    ray_cast_all, shape_cast_all,
 };
 use crate::{AuthoredId, Result};
 use bevy_ecs::prelude::*;
@@ -16,10 +16,13 @@ use serde_json::{Value, json};
 /// Largest `limit` a request may ask for.
 pub const MAX_QUERY_LIMIT: usize = 1024;
 
+/// The `dimension` of a request.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 pub enum Dim {
+    /// `"2d"`.
     #[serde(rename = "2d")]
     Two,
+    /// `"3d"`, the default.
     #[default]
     #[serde(rename = "3d")]
     Three,
@@ -36,31 +39,46 @@ impl From<Dim> for Dimension {
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(untagged)]
 pub enum RotationSpec {
+    /// Rotation about Z in radians.
     Angle(f32),
+    /// A quaternion `[x, y, z, w]`.
     Quat([f32; 4]),
 }
+/// The query shape of a request, tagged by `shape`.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(tag = "shape", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ShapeSpec {
+    /// `ball`: a sphere (a circle in 2D).
     Ball {
+        /// Radius.
         radius: f32,
     },
     /// Two numbers in 2D, three in 3D.
     Box {
+        /// Half size per axis.
         half_extents: Vec<f32>,
     },
+    /// `capsule`: a Y-axis capsule.
     Capsule {
+        /// Half the length of the segment between the end caps.
         half_height: f32,
+        /// Radius.
         radius: f32,
     },
+    /// `cylinder`: a Y-axis cylinder (3D only).
     Cylinder {
+        /// Half the height.
         half_height: f32,
+        /// Radius.
         radius: f32,
     },
+    /// `convex_hull`: the hull of `points`.
     ConvexHull {
+        /// Points of two (2D) or three (3D) numbers.
         points: Vec<Vec<f32>>,
     },
 }
+/// Which colliders a request may report.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct FilterSpec {
@@ -70,40 +88,58 @@ pub struct FilterSpec {
     pub mask: Option<u32>,
     /// Authored entity ids never reported.
     pub exclude: Vec<String>,
+    /// `include` (the default), `exclude` or `only`.
     pub sensors: Option<String>,
     /// Subset of `fixed`, `dynamic`, `kinematic`.
     pub kinds: Option<Vec<String>>,
 }
+/// What a request asks, tagged by `kind`.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum QueryKind {
+    /// `ray`: a ray cast.
     Ray {
+        /// Ray origin.
         origin: Vec<f32>,
+        /// Ray direction.
         direction: Vec<f32>,
+        /// Longest distance, 1000 by default.
         #[serde(default = "default_distance")]
         max_distance: f32,
         /// Every hit instead of the closest.
         #[serde(default)]
         all: bool,
     },
+    /// `shape_cast`: every collider a swept shape touches.
     ShapeCast {
+        /// The swept shape.
         #[serde(flatten)]
         shape: ShapeSpec,
+        /// Start position.
         position: Vec<f32>,
+        /// Shape rotation, none by default.
         rotation: Option<RotationSpec>,
+        /// Travel direction.
         direction: Vec<f32>,
+        /// Longest travel, 1000 by default.
         #[serde(default = "default_distance")]
         max_distance: f32,
     },
+    /// `overlap`: the colliders intersecting a shape.
     Overlap {
+        /// The tested shape.
         #[serde(flatten)]
         shape: ShapeSpec,
+        /// Shape position.
         position: Vec<f32>,
+        /// Shape rotation, none by default.
         rotation: Option<RotationSpec>,
     },
     /// Nearest collider, or with `contains` every collider containing the point.
     Point {
+        /// The query point.
         point: Vec<f32>,
+        /// Report every containing collider instead of the nearest one.
         #[serde(default)]
         contains: bool,
     },
@@ -117,13 +153,16 @@ fn default_limit() -> usize {
 /// One query against a headless scene.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct QueryRequest {
+    /// The world queried.
     #[serde(default)]
     pub dimension: Dim,
+    /// Which colliders may be reported.
     #[serde(default)]
     pub filter: FilterSpec,
     /// Most hits returned by multi-hit queries (1..=1024).
     #[serde(default = "default_limit")]
     pub limit: usize,
+    /// The query itself.
     #[serde(flatten)]
     pub query: QueryKind,
 }
@@ -277,126 +316,172 @@ fn hits_json<T>(
 }
 
 /// Runs `request` against `world`'s synced physics bodies.
+///
+/// # Errors
+/// Returns an error when physics services are disabled, `limit`, a vector, rotation, shape or filter is
+/// invalid, or engine-physics rejects the query.
 pub fn run_query(world: &World, request: &QueryRequest) -> Result<Value> {
     let dimension = Dimension::from(request.dimension);
     if !(1..=MAX_QUERY_LIMIT).contains(&request.limit) {
         return Err(invalid("limit must be 1..=1024"));
     }
-    let filter = filter(world, &request.filter)?;
-    let limit = request.limit;
+    let search = Search {
+        world,
+        dimension,
+        filter: filter(world, &request.filter)?,
+        limit: request.limit,
+    };
     match &request.query {
         QueryKind::Ray {
             origin,
             direction,
             max_distance,
             all,
-        } => {
-            let origin = point(origin, "origin", dimension)?;
-            let direction = point(direction, "direction", dimension)?;
-            let hits = if *all {
-                ray_cast_all(
-                    world,
-                    dimension,
-                    origin,
-                    direction,
-                    *max_distance,
-                    &filter,
-                    limit,
-                )?
-            } else {
-                let hit = ray_cast(world, dimension, origin, direction, *max_distance, &filter)?;
-                Hits {
-                    hits: hit.into_iter().collect(),
-                    truncated: false,
-                }
-            };
-            Ok(hits_json(world, dimension, &hits, |h| {
-                (
-                    h.entity,
-                    json!({"distance":num(h.distance),"point":vec3(h.point,dimension),
-                        "normal":vec3(h.normal,dimension)}),
-                )
-            }))
-        }
+        } => search.ray(origin, direction, *max_distance, *all),
         QueryKind::ShapeCast {
-            shape: spec,
+            shape,
             position,
-            rotation: spin,
+            rotation,
             direction,
             max_distance,
-        } => {
-            let pose = QueryPose {
-                position: point(position, "position", dimension)?,
-                rotation: rotation(*spin, dimension)?,
-            };
-            let hits = shape_cast_all(
-                world,
-                dimension,
-                &shape(spec, dimension)?,
-                pose,
-                point(direction, "direction", dimension)?,
-                *max_distance,
-                &filter,
-                limit,
-            )?;
-            Ok(hits_json(world, dimension, &hits, |h| {
-                (
-                    h.entity,
-                    json!({"distance":num(h.distance),"point":vec3(h.point,dimension),
-                        "normal":vec3(h.normal,dimension),
-                        "shape_point":vec3(h.shape_point,dimension),"penetrating":h.penetrating}),
-                )
-            }))
-        }
+        } => search.sweep(shape, position, *rotation, direction, *max_distance),
         QueryKind::Overlap {
-            shape: spec,
+            shape,
             position,
-            rotation: spin,
-        } => {
-            let pose = QueryPose {
-                position: point(position, "position", dimension)?,
-                rotation: rotation(*spin, dimension)?,
-            };
-            let hits = overlap(
+            rotation,
+        } => search.overlap(shape, position, *rotation),
+        QueryKind::Point { point, contains } => search.point(point, *contains),
+    }
+}
+
+/// What every kind of query searches with.
+struct Search<'a> {
+    world: &'a World,
+    dimension: Dimension,
+    filter: QueryFilter,
+    limit: usize,
+}
+impl Search<'_> {
+    fn ray(
+        &self,
+        origin: &[f32],
+        direction: &[f32],
+        max_distance: f32,
+        all: bool,
+    ) -> Result<Value> {
+        let (world, dimension, filter) = (self.world, self.dimension, &self.filter);
+        let origin = point(origin, "origin", dimension)?;
+        let direction = point(direction, "direction", dimension)?;
+        let hits = if all {
+            ray_cast_all(
                 world,
                 dimension,
-                &shape(spec, dimension)?,
+                origin,
+                direction,
+                max_distance,
+                filter,
+                self.limit,
+            )?
+        } else {
+            let hit = ray_cast(world, dimension, origin, direction, max_distance, filter)?;
+            Hits {
+                hits: hit.into_iter().collect(),
+                truncated: false,
+            }
+        };
+        Ok(hits_json(world, dimension, &hits, |h| {
+            (
+                h.entity,
+                json!({"distance":num(h.distance),"point":vec3(h.point,dimension),
+                    "normal":vec3(h.normal,dimension)}),
+            )
+        }))
+    }
+    fn sweep(
+        &self,
+        spec: &ShapeSpec,
+        position: &[f32],
+        spin: Option<RotationSpec>,
+        direction: &[f32],
+        max_distance: f32,
+    ) -> Result<Value> {
+        let dimension = self.dimension;
+        let pose = QueryPose {
+            position: point(position, "position", dimension)?,
+            rotation: rotation(spin, dimension)?,
+        };
+        let hits = shape_cast_all(
+            self.world,
+            dimension,
+            &ShapeSweep {
+                shape: &shape(spec, dimension)?,
                 pose,
-                &filter,
-                limit,
-            )?;
-            Ok(hits_json(world, dimension, &hits, |h| {
-                (h.entity, json!({"distance":num(h.distance)}))
-            }))
-        }
-        QueryKind::Point {
-            point: target,
-            contains,
-        } => {
-            let target = point(target, "point", dimension)?;
-            let hits = if *contains {
-                contains_point(world, dimension, target, &filter, limit)?
-            } else {
-                Hits {
-                    hits: project_point(world, dimension, target, &filter)?
-                        .into_iter()
-                        .collect(),
-                    truncated: false,
-                }
-            };
-            Ok(hits_json(world, dimension, &hits, |h| {
-                (
-                    h.entity,
-                    json!({"distance":num(h.distance),"point":vec3(h.point,dimension),
-                        "inside":h.inside}),
-                )
-            }))
-        }
+                direction: point(direction, "direction", dimension)?,
+                max_distance,
+            },
+            &self.filter,
+            self.limit,
+        )?;
+        Ok(hits_json(self.world, dimension, &hits, |h| {
+            (
+                h.entity,
+                json!({"distance":num(h.distance),"point":vec3(h.point,dimension),
+                    "normal":vec3(h.normal,dimension),
+                    "shape_point":vec3(h.shape_point,dimension),"penetrating":h.penetrating}),
+            )
+        }))
+    }
+    fn overlap(
+        &self,
+        spec: &ShapeSpec,
+        position: &[f32],
+        spin: Option<RotationSpec>,
+    ) -> Result<Value> {
+        let dimension = self.dimension;
+        let pose = QueryPose {
+            position: point(position, "position", dimension)?,
+            rotation: rotation(spin, dimension)?,
+        };
+        let hits = overlap(
+            self.world,
+            dimension,
+            &shape(spec, dimension)?,
+            pose,
+            &self.filter,
+            self.limit,
+        )?;
+        Ok(hits_json(self.world, dimension, &hits, |h| {
+            (h.entity, json!({"distance":num(h.distance)}))
+        }))
+    }
+    fn point(&self, target: &[f32], contains: bool) -> Result<Value> {
+        let (world, dimension) = (self.world, self.dimension);
+        let target = point(target, "point", dimension)?;
+        let hits = if contains {
+            contains_point(world, dimension, target, &self.filter, self.limit)?
+        } else {
+            Hits {
+                hits: project_point(world, dimension, target, &self.filter)?
+                    .into_iter()
+                    .collect(),
+                truncated: false,
+            }
+        };
+        Ok(hits_json(world, dimension, &hits, |h| {
+            (
+                h.entity,
+                json!({"distance":num(h.distance),"point":vec3(h.point,dimension),
+                    "inside":h.inside}),
+            )
+        }))
     }
 }
 
 /// Summarises the physics debug view of `world`: totals, state counts, up to
 /// `options.max_items` colliders, contacts and anchors, and the size of the full line list.
+///
+/// # Errors
+/// Returns an error when physics services are disabled or engine-physics rejects the options.
 #[doc(hidden)]
 pub fn summarize(world: &World, options: &DebugViewOptions) -> Result<Value> {
     // Count over the whole world, then cut the listed items to the caller's cap.

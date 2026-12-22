@@ -21,17 +21,23 @@ pub enum SensorFilter {
     /// Solid and sensor colliders (the default).
     #[default]
     Include,
+    /// Solid colliders only.
     Exclude,
+    /// Sensor colliders only.
     Only,
 }
 /// Which body kinds a query reports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BodyKinds {
+    /// Report fixed bodies.
     pub fixed: bool,
+    /// Report dynamic bodies.
     pub dynamic: bool,
+    /// Report kinematic bodies.
     pub kinematic: bool,
 }
 impl BodyKinds {
+    /// Every body kind.
     pub const ALL: Self = Self {
         fixed: true,
         dynamic: true,
@@ -50,7 +56,9 @@ pub struct QueryFilter {
     pub mask: u32,
     /// Entities that are never reported (at most 1024).
     pub exclude: Vec<Entity>,
+    /// Whether sensor colliders are reported.
     pub sensors: SensorFilter,
+    /// Body kinds reported.
     pub kinds: BodyKinds,
 }
 impl Default for QueryFilter {
@@ -64,6 +72,8 @@ impl Default for QueryFilter {
     }
 }
 impl QueryFilter {
+    /// A default filter restricted to the layers in `mask`.
+    #[must_use]
     pub fn with_mask(mask: u32) -> Self {
         Self {
             mask,
@@ -110,33 +120,47 @@ impl QueryFilter {
 /// Geometry swept or tested by shape queries, in its own local frame.
 #[derive(Clone, Debug, PartialEq)]
 pub enum QueryShape {
+    /// A sphere (a circle in 2D).
     Ball {
+        /// Radius.
         radius: f32,
     },
+    /// A box (a rectangle in 2D).
     Box {
+        /// Half size per axis.
         half_extents: Vec3,
     },
     /// Y-axis capsule.
     Capsule {
+        /// Half the length of the segment between the end caps.
         half_height: f32,
+        /// Radius.
         radius: f32,
     },
     /// Y-axis cylinder (3D only).
     Cylinder {
+        /// Half the height.
         half_height: f32,
+        /// Radius.
         radius: f32,
     },
+    /// The convex hull of `points`.
     ConvexHull {
+        /// Points in the shape's local frame.
         points: Vec<Vec3>,
     },
 }
 /// World pose of a query shape. 2D queries use `position.xy` and the rotation about Z.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct QueryPose {
+    /// Position of the shape's origin.
     pub position: Vec3,
+    /// Rotation of the shape.
     pub rotation: Quat,
 }
 impl QueryPose {
+    /// An unrotated pose at `position`.
+    #[must_use]
     pub fn at(position: Vec3) -> Self {
         Self {
             position,
@@ -149,9 +173,13 @@ impl QueryPose {
 /// collider reports distance 0.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RayHit {
+    /// The entity hit.
     pub entity: Entity,
+    /// Distance along the ray.
     pub distance: f32,
+    /// World hit point.
     pub point: Vec3,
+    /// Surface normal at the hit.
     pub normal: Vec3,
 }
 /// A swept-shape impact: `distance` is the travel until first touch, `point` and `normal`
@@ -160,32 +188,46 @@ pub struct RayHit {
 /// distance 0 (point and normal are then approximate).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShapeHit {
+    /// The entity hit.
     pub entity: Entity,
+    /// Travel until first touch.
     pub distance: f32,
+    /// Touching point on the hit collider.
     pub point: Vec3,
+    /// Outward surface normal of the hit collider.
     pub normal: Vec3,
+    /// Touching point on the swept shape.
     pub shape_point: Vec3,
+    /// The shapes already overlapped at distance 0.
     pub penetrating: bool,
 }
 /// A collider intersecting a query shape; `distance` runs from the query position to the
 /// body origin.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OverlapHit {
+    /// The intersecting entity.
     pub entity: Entity,
+    /// Distance from the query position to the body origin.
     pub distance: f32,
 }
 /// Nearest point on a collider; `distance` is 0 and `point` the query point when inside.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointHit {
+    /// The entity of the collider.
     pub entity: Entity,
+    /// Nearest point on the collider.
     pub point: Vec3,
+    /// Distance from the query point.
     pub distance: f32,
+    /// The query point is inside the collider.
     pub inside: bool,
 }
 /// Sorted multi-hit result; `truncated` marks that more than `limit` hits existed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hits<T> {
+    /// The hits, in the order of the query.
     pub hits: Vec<T>,
+    /// More hits existed than the limit.
     pub truncated: bool,
 }
 impl<T> Hits<T> {
@@ -252,6 +294,9 @@ fn shape3(shape: &QueryShape) -> dim3::Shape {
 }
 
 /// Closest ray hit. `direction` is normalized, so distances are world units.
+///
+/// # Errors
+/// Returns an error when physics services are disabled or engine-physics rejects the ray or filter.
 pub fn ray_cast(
     world: &World,
     dimension: Dimension,
@@ -287,6 +332,9 @@ pub fn ray_cast(
     })
 }
 /// Every ray hit sorted by `(distance, entity)`; the nearest `limit` (1..=65536) are kept.
+///
+/// # Errors
+/// Returns an error when physics services are disabled or engine-physics rejects the ray, filter or `limit`.
 pub fn ray_cast_all(
     world: &World,
     dimension: Dimension,
@@ -348,8 +396,26 @@ fn ray3(hit: dim3::RayCastHit) -> Option<RayHit> {
     })
 }
 
+/// A sweep for [`shape_cast_all`]: `shape` moves from `pose` along `direction` (normalized)
+/// for up to `max_distance`, keeping its orientation.
+#[derive(Clone, Copy, Debug)]
+pub struct ShapeSweep<'a> {
+    /// The swept geometry.
+    pub shape: &'a QueryShape,
+    /// Where the sweep starts.
+    pub pose: QueryPose,
+    /// Travel direction.
+    pub direction: Vec3,
+    /// Longest travel, in world units.
+    pub max_distance: f32,
+}
+
 /// Sweeps `shape` from `pose` along `direction` (normalized) for up to `max_distance`; the
 /// orientation stays fixed. Returns the first impact.
+///
+/// # Errors
+/// Returns an error when physics services are disabled, the shape or rotation is invalid for `dimension` or engine-physics
+/// rejects the sweep or filter.
 pub fn shape_cast(
     world: &World,
     dimension: Dimension,
@@ -359,32 +425,35 @@ pub fn shape_cast(
     max_distance: f32,
     filter: &QueryFilter,
 ) -> Result<Option<ShapeHit>> {
-    Ok(shape_cast_all(
-        world,
-        dimension,
+    let sweep = ShapeSweep {
         shape,
         pose,
         direction,
         max_distance,
-        filter,
-        1,
-    )?
-    .hits
-    .into_iter()
-    .next())
+    };
+    Ok(shape_cast_all(world, dimension, &sweep, filter, 1)?
+        .hits
+        .into_iter()
+        .next())
 }
 /// Every collider the sweep touches, sorted by `(distance, entity)`, nearest `limit` kept.
-#[allow(clippy::too_many_arguments)]
+///
+/// # Errors
+/// Returns an error when physics services are disabled, the shape or rotation is invalid for `dimension` or engine-physics
+/// rejects the sweep, filter or `limit`.
 pub fn shape_cast_all(
     world: &World,
     dimension: Dimension,
-    shape: &QueryShape,
-    pose: QueryPose,
-    direction: Vec3,
-    max_distance: f32,
+    sweep: &ShapeSweep<'_>,
     filter: &QueryFilter,
     limit: usize,
 ) -> Result<Hits<ShapeHit>> {
+    let ShapeSweep {
+        shape,
+        pose,
+        direction,
+        max_distance,
+    } = *sweep;
     let physics = service(world)?;
     Ok(match dimension {
         Dimension::Two => {
@@ -452,6 +521,10 @@ pub fn shape_cast_all(
 }
 /// Colliders intersecting `shape` at `pose`, sorted by the distance from the query position
 /// to each body origin then entity; the nearest `limit` are kept.
+///
+/// # Errors
+/// Returns an error when physics services are disabled, the shape or rotation is invalid for `dimension` or engine-physics
+/// rejects the query.
 pub fn overlap(
     world: &World,
     dimension: Dimension,
@@ -510,6 +583,9 @@ pub fn overlap(
     })
 }
 /// Nearest collider to `point`; distance 0 and `inside` when the point is within a collider.
+///
+/// # Errors
+/// Returns an error when physics services are disabled or engine-physics rejects the point or filter.
 pub fn project_point(
     world: &World,
     dimension: Dimension,
@@ -548,6 +624,9 @@ fn point3(h: dim3::PointHit) -> Option<PointHit> {
     })
 }
 /// Colliders containing `point`, ordered by entity; the first `limit` are kept.
+///
+/// # Errors
+/// Returns an error when physics services are disabled or engine-physics rejects the point, filter or `limit`.
 pub fn contains_point(
     world: &World,
     dimension: Dimension,

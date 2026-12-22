@@ -16,6 +16,11 @@ use std::sync::Arc;
 /// Fractures `entity` immediately, as if `impulse` (N*s) had hit it at world-space
 /// `impact_point`. The body must be synced (it exists after the first simulation tick).
 /// The intact body is removed on the next tick; fragments become bodies on the next tick too.
+///
+/// # Errors
+/// Returns an error for a non-finite point or a negative or non-finite impulse, when
+/// physics services are disabled, the entity has no `engine.Destructible3D` or synced body or has already
+/// fractured, the fracture is refused or an event cannot be queued.
 pub fn fracture_now(
     world: &mut World,
     entity: Entity,
@@ -89,6 +94,9 @@ pub fn fragment_mesh(world: &World, fragment: Entity) -> Option<Arc<FragmentRend
         .cloned()
 }
 /// Fracture threshold and damage state of `entity`.
+///
+/// # Errors
+/// Returns an error when the entity has no `engine.Destructible3D`.
 pub fn destructible_status(world: &World, entity: Entity) -> Result<DestructibleStatus> {
     let config = world
         .get::<Destructible3D>(entity)
@@ -109,6 +117,9 @@ pub fn destructible_status(world: &World, entity: Entity) -> Result<Destructible
     })
 }
 /// Sets `engine.Destructible3D.threshold` (in the unit of its `threshold_mode`).
+///
+/// # Errors
+/// Returns an error when the entity has no `engine.Destructible3D` or the value is invalid.
 pub fn set_fracture_threshold(world: &mut World, entity: Entity, threshold: f32) -> Result<()> {
     let mut config = world
         .get_mut::<Destructible3D>(entity)
@@ -131,6 +142,9 @@ pub fn debris_count(world: &World, pool: Option<&str>) -> usize {
 }
 /// What a fracture of `config` on `body` would produce, without touching the world.
 /// `scale` is the body's world scale.
+///
+/// # Errors
+/// Returns an error when `config` is invalid or the body cannot be fractured.
 pub fn preview_fracture(
     config: &Destructible3D,
     body: &PhysicsBody3D,

@@ -10,29 +10,43 @@ use glam::{Quat, Vec3};
 /// One wheel after the last physics step, from [`vehicle_wheels`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WheelReadout {
+    /// The wheel touched the ground.
     pub in_contact: bool,
+    /// Suspension length in m.
     pub suspension_length: f32,
+    /// Rate of change of the suspension length in m/s (negative while compressing).
     pub suspension_velocity: f32,
     /// Spring plus damper force, which is also the tyre normal load (N).
     pub suspension_force: f32,
+    /// Tyre slip ratio.
     pub slip_ratio: f32,
+    /// Tyre slip angle in radians.
     pub slip_angle: f32,
+    /// Force along the wheel heading in N.
     pub longitudinal_force: f32,
+    /// Force along the axle in N.
     pub lateral_force: f32,
     /// Rotation speed about the axle in rad/s (positive rolls forward).
     pub angular_velocity: f32,
+    /// Accumulated spin angle in radians.
     pub spin: f32,
+    /// Steer angle in radians.
     pub steer_angle: f32,
+    /// World point of the last contact.
     pub contact_point: Vec3,
+    /// World ground normal of the last contact.
     pub contact_normal: Vec3,
     /// The physics body entity under the wheel.
     pub ground_entity: Option<Entity>,
+    /// Friction of the surface under the wheel.
     pub ground_friction: f32,
-    /// Wheel centre and orientation in world space.
+    /// Wheel centre in world space.
     pub position: Vec3,
+    /// Wheel orientation in world space.
     pub rotation: Quat,
-    /// Wheel centre and orientation relative to the chassis (steer and spin included).
+    /// Wheel centre relative to the chassis.
     pub local_position: Vec3,
+    /// Wheel orientation relative to the chassis (steer and spin included).
     pub local_rotation: Quat,
 }
 impl From<&dim3::WheelState> for WheelReadout {
@@ -65,15 +79,23 @@ impl From<&dim3::WheelState> for WheelReadout {
 pub struct VehicleReadout {
     /// Speed along the vehicle forward direction in m/s (negative when reversing).
     pub speed: f32,
+    /// Speed along the chassis side axis in m/s.
     pub lateral_speed: f32,
+    /// Engine speed in rpm.
     pub engine_rpm: f32,
+    /// Engine torque at the crank in N*m.
     pub engine_torque: f32,
     /// `-1` reverse, `0` neutral, `1..` forward.
     pub gear: i32,
+    /// Torque is cut for a gear change.
     pub shifting: bool,
+    /// Steer angle of the steering wheels in radians.
     pub steer_angle: f32,
+    /// Wheels touching the ground.
     pub wheels_in_contact: usize,
+    /// No wheel has touched the ground for a short while.
     pub airborne: bool,
+    /// Per-wheel state, in wheel order.
     pub wheels: Vec<WheelReadout>,
 }
 
@@ -82,6 +104,9 @@ fn missing() -> crate::Error {
 }
 /// Sets the direct controls (`throttle`, `brake`, `handbrake` in 0..1, `steer` in -1..1) of
 /// the entity's vehicle; they apply at the next physics sync.
+///
+/// # Errors
+/// Returns an error when a control is out of range or the entity has no `engine.Vehicle3D`.
 pub fn set_vehicle_controls(
     world: &mut World,
     entity: Entity,
@@ -108,6 +133,9 @@ pub fn set_vehicle_controls(
     Ok(())
 }
 /// Requests one gear up on the next sync (manual gearbox).
+///
+/// # Errors
+/// Returns an error when the entity has no `engine.Vehicle3D`.
 pub fn vehicle_shift_up(world: &mut World, entity: Entity) -> Result<()> {
     world
         .get_mut::<Vehicle3D>(entity)
@@ -116,6 +144,9 @@ pub fn vehicle_shift_up(world: &mut World, entity: Entity) -> Result<()> {
     Ok(())
 }
 /// Requests one gear down on the next sync (manual gearbox).
+///
+/// # Errors
+/// Returns an error when the entity has no `engine.Vehicle3D`.
 pub fn vehicle_shift_down(world: &mut World, entity: Entity) -> Result<()> {
     world
         .get_mut::<Vehicle3D>(entity)
@@ -125,6 +156,9 @@ pub fn vehicle_shift_down(world: &mut World, entity: Entity) -> Result<()> {
 }
 /// Selects `gear` (`-1` reverse, `0` neutral, `1..`) on the next physics step. The vehicle
 /// must be synced.
+///
+/// # Errors
+/// Returns an error when physics services are disabled or engine-physics rejects the vehicle or gear.
 pub fn vehicle_set_gear(world: &mut World, entity: Entity, gear: i32) -> Result<()> {
     service_mut(world)?
         .worlds
@@ -133,6 +167,9 @@ pub fn vehicle_set_gear(world: &mut World, entity: Entity, gear: i32) -> Result<
         .map_err(mapped)
 }
 /// Per-wheel state after the last physics step, in wheel order.
+///
+/// # Errors
+/// Returns an error when physics services are disabled or the entity has no synced vehicle.
 pub fn vehicle_wheels(world: &World, entity: Entity) -> Result<Vec<WheelReadout>> {
     let states = service(world)?
         .worlds
@@ -142,6 +179,10 @@ pub fn vehicle_wheels(world: &World, entity: Entity) -> Result<Vec<WheelReadout>
     Ok(states.iter().map(Into::into).collect())
 }
 /// World pose of wheel `index` for a visual, if the vehicle has such a wheel.
+///
+/// # Errors
+/// Returns an error when physics services are disabled, the entity has no synced vehicle or there is no wheel
+/// `index`.
 pub fn vehicle_wheel_pose(world: &World, entity: Entity, index: usize) -> Result<(Vec3, Quat)> {
     let wheel = vehicle_wheels(world, entity)?
         .get(index)
@@ -150,6 +191,9 @@ pub fn vehicle_wheel_pose(world: &World, entity: Entity, index: usize) -> Result
     Ok((wheel.position, wheel.rotation))
 }
 /// Vehicle and wheel state after the last physics step.
+///
+/// # Errors
+/// Returns an error when physics services are disabled or the entity has no synced vehicle.
 pub fn vehicle_state(world: &World, entity: Entity) -> Result<VehicleReadout> {
     let physics = service(world)?;
     let id = entity.to_bits();

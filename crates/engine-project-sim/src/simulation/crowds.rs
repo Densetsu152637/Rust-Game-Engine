@@ -74,7 +74,51 @@ fn check_agent(c: &CrowdAgent) -> Result<()> {
     Ok(())
 }
 
+fn check_authored(
+    agents: &BTreeMap<Entity, CrowdAgent>,
+    obstacles: &BTreeMap<Entity, NavigationObstacle>,
+    links: &BTreeMap<Entity, OffMeshLink>,
+    formations: &BTreeMap<Entity, Formation>,
+) -> Result<()> {
+    if agents.len() > MAX_AGENTS
+        || obstacles.len() > MAX_OBSTACLES
+        || links.len() > MAX_LINKS
+        || formations.len() > MAX_FORMATIONS
+    {
+        return Err(invalid("Crowd capacity exceeded"));
+    }
+    for c in agents.values() {
+        check_agent(c)?;
+    }
+    for c in obstacles.values() {
+        let ok = c.half_extents.iter().all(|v| finite_in(*v, 0., 10_000.))
+            && finite_in(c.radius, 0., 10_000.)
+            && finite_in(c.half_height, 0., 10_000.);
+        if !ok {
+            return Err(invalid("Invalid navigation obstacle configuration"));
+        }
+    }
+    for c in links.values() {
+        if c.end.iter().any(|v| !v.is_finite())
+            || !finite_in(c.cost, 0., 1e6)
+            || !finite_in(c.snap_distance, 0., 100.)
+        {
+            return Err(invalid("Invalid off-mesh link configuration"));
+        }
+    }
+    for c in formations.values() {
+        if c.slots.len() > 256
+            || !c.yaw.is_finite()
+            || c.slots.iter().flatten().any(|v| !v.is_finite())
+        {
+            return Err(invalid("Invalid formation configuration"));
+        }
+    }
+    Ok(())
+}
+
 impl Crowds {
+    #[allow(clippy::expect_used)] // Invariant: a missing group is inserted before the lookup.
     fn group(&mut self, world: &World, id: &str) -> Result<&mut Group> {
         if !self.groups.contains_key(id) {
             if self.groups.len() >= MAX_GROUPS {
@@ -120,42 +164,48 @@ impl Crowds {
         let obstacles = crate::walk::cloned::<NavigationObstacle>(world);
         let links = crate::walk::cloned::<OffMeshLink>(world);
         let formations = crate::walk::cloned::<Formation>(world);
-        if agents.len() > MAX_AGENTS
-            || obstacles.len() > MAX_OBSTACLES
-            || links.len() > MAX_LINKS
-            || formations.len() > MAX_FORMATIONS
-        {
-            return Err(invalid("Crowd capacity exceeded"));
-        }
-        for c in agents.values() {
-            check_agent(c)?;
-        }
-        for c in obstacles.values() {
-            let ok = c.half_extents.iter().all(|v| finite_in(*v, 0., 10_000.))
-                && finite_in(c.radius, 0., 10_000.)
-                && finite_in(c.half_height, 0., 10_000.);
-            if !ok {
-                return Err(invalid("Invalid navigation obstacle configuration"));
+        check_authored(&agents, &obstacles, &links, &formations)?;
+
+        self.remove_gone(&agents, &obstacles, &links, &formations);
+
+        // Obstacles and links first so agent routes see them.
+        self.sync_obstacles(world, &obstacles)?;
+        self.sync_links(world, &links)?;
+
+        // Agents.
+        for (e, c) in &agents {
+            let Some(mesh) = &c.navmesh else { continue };
+            let position = world_pose(world, *e)?.2;
+            if !self.agents.contains_key(e) {
+                self.add_agent(world, *e, c, mesh, position)?;
             }
-        }
-        for c in links.values() {
-            if c.end.iter().any(|v| !v.is_finite())
-                || !finite_in(c.cost, 0., 1e6)
-                || !finite_in(c.snap_distance, 0., 100.)
-            {
-                return Err(invalid("Invalid off-mesh link configuration"));
-            }
-        }
-        for c in formations.values() {
-            if c.slots.len() > 256
-                || !c.yaw.is_finite()
-                || c.slots.iter().flatten().any(|v| !v.is_finite())
-            {
-                return Err(invalid("Invalid formation configuration"));
-            }
+            self.update_agent(world, *e, c, mesh, position)?;
         }
 
-        // Removals (component gone, disabled, or moved to another mesh).
+        self.sync_formations(world, &agents, &formations)?;
+
+        // Drop groups that nothing references any more.
+        let used: BTreeSet<&str> = self
+            .agents
+            .values()
+            .map(|s| s.mesh.as_str())
+            .chain(self.obstacles.values().map(|s| s.mesh.as_str()))
+            .chain(self.links.values().map(|s| s.mesh.as_str()))
+            .chain(self.formations.values().map(|s| s.mesh.as_str()))
+            .collect();
+        self.groups.retain(|id, _| used.contains(id.as_str()));
+        Ok(())
+    }
+
+    /// Removals (component gone, disabled, or moved to another mesh).
+    #[allow(clippy::expect_used)] // Invariant: each `gone` key was just read from its map.
+    fn remove_gone(
+        &mut self,
+        agents: &BTreeMap<Entity, CrowdAgent>,
+        obstacles: &BTreeMap<Entity, NavigationObstacle>,
+        links: &BTreeMap<Entity, OffMeshLink>,
+        formations: &BTreeMap<Entity, Formation>,
+    ) {
         let gone: Vec<Entity> = self
             .agents
             .iter()
@@ -220,9 +270,14 @@ impl Crowds {
                 g.crowd.remove_formation(s.id);
             }
         }
+    }
 
-        // Obstacles and links first so agent routes see them.
-        for (e, c) in &obstacles {
+    fn sync_obstacles(
+        &mut self,
+        world: &World,
+        obstacles: &BTreeMap<Entity, NavigationObstacle>,
+    ) -> Result<()> {
+        for (e, c) in obstacles {
             let (Some(mesh), true) = (&c.navmesh, c.enabled) else {
                 continue;
             };
@@ -264,7 +319,11 @@ impl Crowds {
                 },
             );
         }
-        for (e, c) in &links {
+        Ok(())
+    }
+
+    fn sync_links(&mut self, world: &World, links: &BTreeMap<Entity, OffMeshLink>) -> Result<()> {
+        for (e, c) in links {
             let Some(mesh) = &c.navmesh else { continue };
             let position = world_pose(world, *e)?.2;
             if self
@@ -301,101 +360,126 @@ impl Crowds {
                 },
             );
         }
+        Ok(())
+    }
 
-        // Agents.
-        for (e, c) in &agents {
-            let Some(mesh) = &c.navmesh else { continue };
-            let position = world_pose(world, *e)?.2;
-            if !self.agents.contains_key(e) {
-                let group = self.group(world, mesh)?;
-                let id = group
-                    .crowd
-                    .add_agent(AgentDesc {
-                        position,
-                        radius: c.radius,
-                        max_speed: c.max_speed,
-                        arrival_radius: c.arrival_radius,
-                    })
-                    .map_err(mapped)?;
-                self.agents.insert(
-                    *e,
-                    AgentState {
-                        id,
-                        mesh: mesh.clone(),
-                        config: CrowdAgent {
-                            target: None,
-                            formation: None,
-                            ..c.clone()
-                        },
-                    },
-                );
-            }
-            let state = self.agents.get_mut(e).expect("agent exists");
-            let id = state.id;
-            let group = self.groups.get_mut(mesh).expect("group exists");
-            // External pose writes (teleports) win.
-            let current = group.crowd.agent(id).expect("crowd agent").position;
-            if current.distance(position) > 1e-3 {
-                group.crowd.teleport(id, position).map_err(mapped)?;
-            }
-            if state.config.radius != c.radius || state.config.max_speed != c.max_speed {
-                group
-                    .crowd
-                    .set_agent_params(id, c.radius, c.max_speed)
-                    .map_err(mapped)?;
-                state.config.radius = c.radius;
-                state.config.max_speed = c.max_speed;
-            }
-            let goal_changed = state.config.target != c.target || state.config.repath != c.repath;
-            let formation_changed = state.config.formation != c.formation;
-            state.config.formation = c.formation.clone();
-            state.config.arrival_radius = c.arrival_radius;
-            if formation_changed && c.formation.is_none() {
-                group.crowd.clear_goal(id).map_err(mapped)?;
-            }
-            if goal_changed && c.formation.is_none() {
-                state.config.target = c.target;
-                state.config.repath = c.repath;
-                match c.target {
-                    Some(t) => {
-                        let outcome = {
-                            let Group {
-                                mesh: m,
-                                overlay: o,
-                                crowd,
-                            } = group;
-                            let ctx = NavContext {
-                                mesh: m,
-                                overlay: Some(o),
-                                query: QuerySettings::default(),
-                            };
-                            crowd.set_goal(id, Vec3::from(t), &ctx).map_err(mapped)?
-                        };
-                        let (name, payload) = match outcome {
-                            GoalOutcome::Reached => {
-                                ("navigation.repathed", serde_json::json!({"target":t}))
-                            }
-                            GoalOutcome::Unreachable => (
-                                "navigation.failed",
-                                serde_json::json!({"target":t,"reason":"unreachable"}),
-                            ),
-                            GoalOutcome::BudgetExceeded => (
-                                "navigation.failed",
-                                serde_json::json!({"target":t,"reason":"budget_exceeded"}),
-                            ),
-                        };
-                        emit(world, *e, None, name, payload)?;
-                    }
-                    None => group.crowd.clear_goal(id).map_err(mapped)?,
-                }
-            } else if c.formation.is_some() {
-                state.config.target = c.target;
-                state.config.repath = c.repath;
-            }
+    fn add_agent(
+        &mut self,
+        world: &World,
+        e: Entity,
+        c: &CrowdAgent,
+        mesh: &str,
+        position: Vec3,
+    ) -> Result<()> {
+        let group = self.group(world, mesh)?;
+        let id = group
+            .crowd
+            .add_agent(AgentDesc {
+                position,
+                radius: c.radius,
+                max_speed: c.max_speed,
+                arrival_radius: c.arrival_radius,
+            })
+            .map_err(mapped)?;
+        self.agents.insert(
+            e,
+            AgentState {
+                id,
+                mesh: mesh.to_string(),
+                config: CrowdAgent {
+                    target: None,
+                    formation: None,
+                    ..c.clone()
+                },
+            },
+        );
+        Ok(())
+    }
+
+    /// Applies the authored changes of one synced agent and reports the outcome of a new goal.
+    #[allow(clippy::expect_used)] // Invariant: `sync` added the agent and its group on `mesh`.
+    fn update_agent(
+        &mut self,
+        world: &mut World,
+        e: Entity,
+        c: &CrowdAgent,
+        mesh: &str,
+        position: Vec3,
+    ) -> Result<()> {
+        let state = self.agents.get_mut(&e).expect("agent exists");
+        let id = state.id;
+        let group = self.groups.get_mut(mesh).expect("group exists");
+        // External pose writes (teleports) win.
+        let current = group.crowd.agent(id).expect("crowd agent").position;
+        if current.distance(position) > 1e-3 {
+            group.crowd.teleport(id, position).map_err(mapped)?;
         }
+        if state.config.radius != c.radius || state.config.max_speed != c.max_speed {
+            group
+                .crowd
+                .set_agent_params(id, c.radius, c.max_speed)
+                .map_err(mapped)?;
+            state.config.radius = c.radius;
+            state.config.max_speed = c.max_speed;
+        }
+        let goal_changed = state.config.target != c.target || state.config.repath != c.repath;
+        let formation_changed = state.config.formation != c.formation;
+        state.config.formation = c.formation.clone();
+        state.config.arrival_radius = c.arrival_radius;
+        if formation_changed && c.formation.is_none() {
+            group.crowd.clear_goal(id).map_err(mapped)?;
+        }
+        if goal_changed && c.formation.is_none() {
+            state.config.target = c.target;
+            state.config.repath = c.repath;
+            match c.target {
+                Some(t) => {
+                    let outcome = {
+                        let Group {
+                            mesh: m,
+                            overlay: o,
+                            crowd,
+                        } = group;
+                        let ctx = NavContext {
+                            mesh: m,
+                            overlay: Some(o),
+                            query: QuerySettings::default(),
+                        };
+                        crowd.set_goal(id, Vec3::from(t), &ctx).map_err(mapped)?
+                    };
+                    let (name, payload) = match outcome {
+                        GoalOutcome::Reached => {
+                            ("navigation.repathed", serde_json::json!({"target":t}))
+                        }
+                        GoalOutcome::Unreachable => (
+                            "navigation.failed",
+                            serde_json::json!({"target":t,"reason":"unreachable"}),
+                        ),
+                        GoalOutcome::BudgetExceeded => (
+                            "navigation.failed",
+                            serde_json::json!({"target":t,"reason":"budget_exceeded"}),
+                        ),
+                    };
+                    emit(world, e, None, name, payload)?;
+                }
+                None => group.crowd.clear_goal(id).map_err(mapped)?,
+            }
+        } else if c.formation.is_some() {
+            state.config.target = c.target;
+            state.config.repath = c.repath;
+        }
+        Ok(())
+    }
 
-        // Formations: membership follows `CrowdAgent.formation` naming the formation entity.
-        for (e, c) in &formations {
+    /// Membership follows `CrowdAgent.formation` naming the formation entity.
+    #[allow(clippy::expect_used)] // Invariant: the state was inserted above when it was missing.
+    fn sync_formations(
+        &mut self,
+        world: &World,
+        agents: &BTreeMap<Entity, CrowdAgent>,
+        formations: &BTreeMap<Entity, Formation>,
+    ) -> Result<()> {
+        for (e, c) in formations {
             let Some(mesh) = &c.navmesh else { continue };
             let Some(own_id) = authored(world, *e) else {
                 continue;
@@ -462,20 +546,10 @@ impl Crowds {
                     .applied = Some((desc, ids));
             }
         }
-
-        // Drop groups that nothing references any more.
-        let used: BTreeSet<&str> = self
-            .agents
-            .values()
-            .map(|s| s.mesh.as_str())
-            .chain(self.obstacles.values().map(|s| s.mesh.as_str()))
-            .chain(self.links.values().map(|s| s.mesh.as_str()))
-            .chain(self.formations.values().map(|s| s.mesh.as_str()))
-            .collect();
-        self.groups.retain(|id, _| used.contains(id.as_str()));
         Ok(())
     }
 
+    #[allow(clippy::expect_used)] // Invariant: `mesh` is a key of `groups`, which the loop keeps.
     pub fn step(&mut self, world: &mut World, dt: f32) -> Result<()> {
         let dt = dt.clamp(1e-4, 1.);
         let ids: Vec<String> = self.groups.keys().cloned().collect();

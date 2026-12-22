@@ -80,6 +80,7 @@ impl Rig {
             h.scale + (1. - h.scale) * (h.elapsed / h.recover).clamp(0., 1.)
         })
     }
+    #[allow(clippy::expect_used)] // Invariant: `order` is parents first and covers every bone.
     pub(super) fn create(
         world: &World,
         group: u64,

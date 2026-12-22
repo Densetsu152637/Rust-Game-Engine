@@ -17,8 +17,11 @@ use glam::Vec3;
 pub struct DebugViewOptions {
     /// Cap on colliders, contacts and anchors listed, each (1..=65536).
     pub max_items: usize,
+    /// Include each collider's world-space AABB.
     pub aabbs: bool,
+    /// Include contact points.
     pub contacts: bool,
+    /// Include joint anchors.
     pub joints: bool,
 }
 impl Default for DebugViewOptions {
@@ -34,20 +37,27 @@ impl Default for DebugViewOptions {
 /// A world-space line segment with an RGBA colour. 2D geometry lies on the Z = 0 plane.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DebugSegment {
+    /// Start point.
     pub from: Vec3,
+    /// End point.
     pub to: Vec3,
+    /// RGBA colour.
     pub color: [f32; 4],
 }
 /// Segments from [`PhysicsDebugView::lines`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct DebugSegments {
+    /// The line segments.
     pub segments: Vec<DebugSegment>,
+    /// More segments existed than the cap allowed.
     pub truncated: bool,
 }
 /// Both dimensions' debug views.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PhysicsDebugView {
+    /// The 2D world's view.
     pub two: dim2::DebugView,
+    /// The 3D world's view.
     pub three: dim3::DebugView,
 }
 impl PhysicsDebugView {
@@ -88,6 +98,9 @@ impl PhysicsDebugView {
 }
 /// The debug view configured by `engine.PhysicsSettings` (`debug`, `debug_aabbs`,
 /// `debug_max_items`). Fails when `debug` is off.
+///
+/// # Errors
+/// Returns an error when physics services are disabled, `debug` is off or engine-physics rejects the options.
 pub fn debug_view(world: &World) -> Result<PhysicsDebugView> {
     let settings = &service(world)?.settings;
     if !settings.debug {
@@ -105,6 +118,9 @@ pub fn debug_view(world: &World) -> Result<PhysicsDebugView> {
     )
 }
 /// A debug view with explicit options, whatever `engine.PhysicsSettings.debug` says.
+///
+/// # Errors
+/// Returns an error when physics services are disabled or engine-physics rejects the options.
 pub fn debug_view_with(world: &World, options: &DebugViewOptions) -> Result<PhysicsDebugView> {
     let physics = service(world)?;
     let cap = options.max_items;
@@ -136,6 +152,9 @@ pub fn debug_view_with(world: &World, options: &DebugViewOptions) -> Result<Phys
     })
 }
 /// Registers a debug contributor (anchors and lines) with the 3D physics world.
+///
+/// # Errors
+/// Returns an error when physics services are disabled.
 pub fn add_debug_contributor_3d(
     world: &mut World,
     name: &'static str,
@@ -148,6 +167,9 @@ pub fn add_debug_contributor_3d(
     Ok(())
 }
 /// Registers a debug contributor (anchors and lines) with the 2D physics world.
+///
+/// # Errors
+/// Returns an error when physics services are disabled.
 pub fn add_debug_contributor_2d(
     world: &mut World,
     name: &'static str,

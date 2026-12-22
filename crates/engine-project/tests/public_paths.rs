@@ -1225,6 +1225,7 @@ use engine_project::simulation::physics::RegionShape as _;
 use engine_project::simulation::physics::SensorFilter as _;
 use engine_project::simulation::physics::Shape as _;
 use engine_project::simulation::physics::ShapeHit as _;
+use engine_project::simulation::physics::ShapeSweep as _;
 use engine_project::simulation::physics::SoftBody as _;
 use engine_project::simulation::physics::SoftBodyRender as _;
 use engine_project::simulation::physics::SoftBodySource as _;

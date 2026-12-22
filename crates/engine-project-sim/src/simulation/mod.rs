@@ -25,6 +25,11 @@ pub use physics::{
     PhysicsBody2D, PhysicsBody3D, PhysicsSettings, Shape,
 };
 
+/// Registers the native adapters of every simulation and physics component.
+///
+/// # Errors
+/// Returns `component.schema.invalid` when the app has no project, a component is undeclared
+/// or declared differently, or an adapter is already registered.
 pub fn register_components(app: &mut engine_core::EngineApp) -> Result<()> {
     crate::register_component::<SkinBinding>(app, "engine.SkinBinding", 1)?;
     crate::register_component::<MorphWeights>(app, "engine.MorphWeights", 1)?;
@@ -49,6 +54,12 @@ struct Services {
 }
 #[derive(Resource, Clone)]
 struct Settings(Option<SimulationConfig>);
+/// Installs the simulation services for `config`, replacing the previous ones; `None`
+/// disables them.
+///
+/// # Errors
+/// Returns an error when `config` is rejected by the physics worlds; the installed services
+/// then stay as they were.
 pub fn install(world: &mut World, config: Option<SimulationConfig>) -> Result<()> {
     let services = if let Some(config) = config.clone() {
         Some(Services {
@@ -73,6 +84,12 @@ pub fn install(world: &mut World, config: Option<SimulationConfig>) -> Result<()
 }
 /// Rebuild scene-local state, including retained entities whose spawn pose changed.
 /// Hosts call this after scene hydration and before new scene startup callbacks.
+///
+/// # Errors
+/// Returns the errors of [`install`] and [`prepare`].
+///
+/// # Panics
+/// Panics if an asset has to be loaded and the world has no `ProjectResource`.
 pub fn reset(world: &mut World) -> Result<()> {
     let config = world.get_resource::<Settings>().and_then(|s| s.0.clone());
     install(world, config)?;
@@ -96,110 +113,135 @@ fn validate(world: &World) -> Result<()> {
         MorphWeights,
         MorphPlayer
     ) {
-        let body2 = e.get::<PhysicsBody2D>();
-        let body3 = e.get::<PhysicsBody3D>();
-        let nav = e.get::<NavigationAgent>();
-        let animation = e.get::<AnimationPlayer>();
-        let graph = e.get::<AnimationGraphPlayer>();
-        let crowd = e.contains::<CrowdAgent>();
-        if crowd
-            || e.contains::<NavigationObstacle>()
-            || e.contains::<OffMeshLink>()
-            || e.contains::<Formation>()
-        {
-            if !enabled {
-                return Err(invalid(
-                    "Simulation services disabled for an active component",
-                ));
-            }
-            if !e.contains::<Transform>() {
-                return Err(invalid("Simulation components require Transform"));
-            }
-        }
-        if crowd
-            && (nav.is_some()
-                || e.contains::<physics::CharacterController2D>()
-                || e.contains::<physics::CharacterController3D>())
-        {
-            return Err(invalid(
-                "A crowd agent cannot share an entity with a navigation agent or character controller",
-            ));
-        }
-        if crowd
-            && body2
-                .map(|b| b.motion)
-                .or(body3.map(|b| b.motion))
-                .is_some_and(|m| m != Motion::Kinematic)
-        {
-            return Err(invalid(
-                "Crowd agents can drive only kinematic physics bodies",
-            ));
-        }
-        if body2.is_some()
-            || body3.is_some()
-            || nav.is_some()
-            || animation.is_some()
-            || graph.is_some()
-            || e.contains::<SkinBinding>()
-            || e.contains::<MorphWeights>()
-            || e.contains::<MorphPlayer>()
-        {
-            if !enabled {
-                return Err(invalid(
-                    "Simulation services disabled for an active component",
-                ));
-            }
-            if !e.contains::<Transform>() {
-                return Err(invalid("Simulation components require Transform"));
-            }
-        }
-        if e.contains::<MorphPlayer>() && !e.contains::<MorphWeights>() {
-            return Err(invalid("MorphPlayer requires MorphWeights"));
-        }
-        if body2.is_some() && body3.is_some()
-            || (body2.is_some() || body3.is_some()) && e.contains::<crate::Collider2D>()
-        {
-            return Err(invalid(
-                "One physics body per entity; legacy Collider2D cannot share it",
-            ));
-        }
-        if nav.is_some()
-            && body2
-                .map(|b| b.motion)
-                .or(body3.map(|b| b.motion))
-                .is_some_and(|m| m != Motion::Kinematic)
-        {
-            return Err(invalid(
-                "Navigation can drive only kinematic physics bodies",
-            ));
-        }
-        let mut animation_targets = Vec::new();
-        if let Some(player) = animation {
-            animation_targets.extend(animation::bindings(world, e.id(), player)?);
-        }
-        if let Some(player) = graph {
-            animation_targets.extend(animation_graph::bindings(world, e.id(), player)?);
-        }
-        for target in animation_targets {
-            if !animated.insert(target) {
-                return Err(invalid("Multiple animations write the same entity"));
-            }
-            if animated.len() > 65536 {
-                return Err(invalid("Animation world binding budget exceeded"));
-            }
-            if world.get::<PhysicsBody2D>(target).is_some()
-                || world.get::<PhysicsBody3D>(target).is_some()
-                || world.get::<NavigationAgent>(target).is_some()
-                || world.get::<CrowdAgent>(target).is_some()
-            {
-                return Err(invalid(
-                    "Animation target already has a physics or navigation pose authority",
-                ));
-            }
-        }
+        validate_components(e, enabled)?;
+        claim_animation_targets(world, e, &mut animated)?;
     }
     physics::validate(world)
 }
+/// Which simulation components one entity may carry together.
+fn validate_components(e: EntityRef<'_>, enabled: bool) -> Result<()> {
+    let body2 = e.get::<PhysicsBody2D>();
+    let body3 = e.get::<PhysicsBody3D>();
+    let nav = e.get::<NavigationAgent>();
+    let animation = e.get::<AnimationPlayer>();
+    let graph = e.get::<AnimationGraphPlayer>();
+    let crowd = e.contains::<CrowdAgent>();
+    if crowd
+        || e.contains::<NavigationObstacle>()
+        || e.contains::<OffMeshLink>()
+        || e.contains::<Formation>()
+    {
+        if !enabled {
+            return Err(invalid(
+                "Simulation services disabled for an active component",
+            ));
+        }
+        if !e.contains::<Transform>() {
+            return Err(invalid("Simulation components require Transform"));
+        }
+    }
+    if crowd
+        && (nav.is_some()
+            || e.contains::<physics::CharacterController2D>()
+            || e.contains::<physics::CharacterController3D>())
+    {
+        return Err(invalid(
+            "A crowd agent cannot share an entity with a navigation agent or character controller",
+        ));
+    }
+    if crowd
+        && body2
+            .map(|b| b.motion)
+            .or(body3.map(|b| b.motion))
+            .is_some_and(|m| m != Motion::Kinematic)
+    {
+        return Err(invalid(
+            "Crowd agents can drive only kinematic physics bodies",
+        ));
+    }
+    if body2.is_some()
+        || body3.is_some()
+        || nav.is_some()
+        || animation.is_some()
+        || graph.is_some()
+        || e.contains::<SkinBinding>()
+        || e.contains::<MorphWeights>()
+        || e.contains::<MorphPlayer>()
+    {
+        if !enabled {
+            return Err(invalid(
+                "Simulation services disabled for an active component",
+            ));
+        }
+        if !e.contains::<Transform>() {
+            return Err(invalid("Simulation components require Transform"));
+        }
+    }
+    if e.contains::<MorphPlayer>() && !e.contains::<MorphWeights>() {
+        return Err(invalid("MorphPlayer requires MorphWeights"));
+    }
+    if body2.is_some() && body3.is_some()
+        || (body2.is_some() || body3.is_some()) && e.contains::<crate::Collider2D>()
+    {
+        return Err(invalid(
+            "One physics body per entity; legacy Collider2D cannot share it",
+        ));
+    }
+    if nav.is_some()
+        && body2
+            .map(|b| b.motion)
+            .or(body3.map(|b| b.motion))
+            .is_some_and(|m| m != Motion::Kinematic)
+    {
+        return Err(invalid(
+            "Navigation can drive only kinematic physics bodies",
+        ));
+    }
+    Ok(())
+}
+/// Records the entities the animations of `e` write; each has one pose writer.
+fn claim_animation_targets(
+    world: &World,
+    e: EntityRef<'_>,
+    animated: &mut BTreeSet<Entity>,
+) -> Result<()> {
+    let animation = e.get::<AnimationPlayer>();
+    let graph = e.get::<AnimationGraphPlayer>();
+    let mut animation_targets = Vec::new();
+    if let Some(player) = animation {
+        animation_targets.extend(animation::bindings(world, e.id(), player)?);
+    }
+    if let Some(player) = graph {
+        animation_targets.extend(animation_graph::bindings(world, e.id(), player)?);
+    }
+    for target in animation_targets {
+        if !animated.insert(target) {
+            return Err(invalid("Multiple animations write the same entity"));
+        }
+        if animated.len() > 65536 {
+            return Err(invalid("Animation world binding budget exceeded"));
+        }
+        if world.get::<PhysicsBody2D>(target).is_some()
+            || world.get::<PhysicsBody3D>(target).is_some()
+            || world.get::<NavigationAgent>(target).is_some()
+            || world.get::<CrowdAgent>(target).is_some()
+        {
+            return Err(invalid(
+                "Animation target already has a physics or navigation pose authority",
+            ));
+        }
+    }
+    Ok(())
+}
+/// Validates the scene and mirrors it into the services without advancing any clock. Does
+/// nothing after validation when the services are disabled.
+///
+/// # Errors
+/// Returns an error when the authored simulation data is invalid, a budget is exceeded, an
+/// asset cannot be loaded or an event cannot be queued.
+///
+/// # Panics
+/// Panics if an asset has to be loaded and the world has no `ProjectResource`.
 pub fn prepare(world: &mut World) -> Result<()> {
     validate(world)?;
     let Some(mut services) = world.remove_resource::<Services>() else {
@@ -221,6 +263,13 @@ pub fn prepare(world: &mut World) -> Result<()> {
 /// Refresh retained mesh deformation from current transforms and morph state without
 /// advancing animation, morph, navigation or physics clocks. Native timeline scrubs
 /// use this after writing local poses so immediate render extraction sees the result.
+///
+/// # Errors
+/// Returns an error when a skin or morph binding is invalid, a model cannot be loaded or a
+/// deformation budget is exceeded.
+///
+/// # Panics
+/// Panics if an asset has to be loaded and the world has no `ProjectResource`.
 pub fn refresh_deformation(world: &mut World) -> Result<()> {
     let Some(mut services) = world.remove_resource::<Services>() else {
         return Ok(());
@@ -232,6 +281,15 @@ pub fn refresh_deformation(world: &mut World) -> Result<()> {
     world.insert_resource(services);
     result
 }
+/// Advances every simulation service by `dt` seconds. Does nothing after validation when
+/// the services are disabled.
+///
+/// # Errors
+/// Returns an error for invalid authored data or an invalid `dt`, when a budget is exceeded,
+/// an asset cannot be loaded or an event cannot be queued.
+///
+/// # Panics
+/// Panics if an asset has to be loaded and the world has no `ProjectResource`.
 pub fn step(world: &mut World, dt: f32) -> Result<()> {
     validate(world)?;
     let Some(mut services) = world.remove_resource::<Services>() else {

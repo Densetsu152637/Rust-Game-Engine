@@ -28,6 +28,142 @@ struct BoundSkin {
     defaults: Vec<f32>,
     output: Option<Arc<Mesh>>,
 }
+type Request = (Entity, Option<SkinBinding>, Option<MorphWeights>);
+/// The binding one request asks for.
+#[allow(clippy::expect_used)] // Invariant: a request without a skin has a morph.
+fn deformation_config(skin: Option<&SkinBinding>, morph: Option<&MorphWeights>) -> Result<Config> {
+    let (model, node, primitive) = if let Some(skin) = skin {
+        (&skin.model, skin.mesh_node, skin.primitive)
+    } else {
+        let morph = morph.expect("requested morph or skin");
+        (&morph.model, morph.mesh_node, morph.primitive)
+    };
+    if morph.is_some_and(|m| &m.model != model || m.mesh_node != node || m.primitive != primitive) {
+        return Err(invalid("Morph and skin model bindings must match"));
+    }
+    let config = Config {
+        model: model.clone(),
+        node,
+        primitive,
+        bindings: skin.map_or_else(Vec::new, |s| s.bindings.clone()),
+        skinned: skin.is_some(),
+        morphed: morph.is_some(),
+    };
+    if config.model.is_empty() || config.model.len() > 128 {
+        return Err(invalid("Invalid deformation model ID"));
+    }
+    Ok(config)
+}
+/// The joint entities of a skin, in model node order.
+fn skin_targets(world: &World, owner: Entity, skin: &SkinBinding) -> Result<Vec<Entity>> {
+    if skin.bindings.is_empty() || skin.bindings.len() > 4096 {
+        return Err(invalid("Skin binding requires 1..4096 node references"));
+    }
+    animation::bindings(
+        world,
+        owner,
+        &AnimationPlayer {
+            bindings: skin.bindings.clone(),
+            ..Default::default()
+        },
+    )
+}
+/// Copies what `config` deforms out of `model`, checking the skin palette and morph targets.
+/// The binding has no output yet.
+fn bind_primitive(
+    model: &ModelDocument,
+    config: Config,
+    targets: Vec<Entity>,
+) -> Result<BoundSkin> {
+    if config.skinned && model.scene.nodes.len() != targets.len() {
+        return Err(invalid("Skin bindings differ from model node count"));
+    }
+    let node = model
+        .scene
+        .nodes
+        .get(config.node)
+        .ok_or_else(|| invalid("Mesh node outside model"))?;
+    let mesh_index = node.mesh.ok_or_else(|| invalid("Node has no mesh"))?;
+    let source = model
+        .scene
+        .meshes
+        .get(mesh_index)
+        .and_then(|m| m.primitives.get(config.primitive))
+        .ok_or_else(|| invalid("Primitive outside mesh"))?
+        .clone();
+    let skin = if config.skinned {
+        Some(
+            node.skin
+                .and_then(|s| model.scene.skins.get(s))
+                .ok_or_else(|| invalid("Mesh node has no skin"))?
+                .clone(),
+        )
+    } else {
+        None
+    };
+    if let Some(skin) = &skin {
+        for vertex in &source.vertices {
+            if vertex.weights.is_none()
+                || vertex
+                    .joints
+                    .is_none_or(|j| j.iter().any(|&i| usize::from(i) >= skin.joints.len()))
+            {
+                return Err(invalid("Invalid skin vertex palette"));
+            }
+        }
+    }
+    let morph = model
+        .scene
+        .morphs
+        .primitives
+        .iter()
+        .find(|m| m.mesh == mesh_index && m.primitive == config.primitive)
+        .cloned();
+    if config.morphed && morph.is_none() {
+        return Err(invalid("Morph binding primitive has no targets"));
+    }
+    let defaults = model
+        .scene
+        .morphs
+        .node_weights
+        .get(&config.node)
+        .cloned()
+        .unwrap_or_else(|| morph.as_ref().map_or_else(Vec::new, |m| m.weights.clone()));
+    Ok(BoundSkin {
+        config,
+        targets,
+        source,
+        skin,
+        morph,
+        defaults,
+        output: None,
+    })
+}
+/// Adds one binding to the per-sync vertex and morph delta totals and checks their budgets.
+fn charge(binding: &BoundSkin, vertex_count: &mut usize, delta_count: &mut usize) -> Result<()> {
+    *vertex_count = vertex_count
+        .checked_add(binding.source.vertices.len())
+        .ok_or_else(|| invalid("Vertex count overflow"))?;
+    *delta_count = delta_count
+        .checked_add(binding.morph.as_ref().map_or(0, |m| {
+            m.targets
+                .iter()
+                .map(|t| {
+                    t.positions.as_ref().map_or(0, Vec::len)
+                        + t.normals.as_ref().map_or(0, Vec::len)
+                        + t.tangents.as_ref().map_or(0, Vec::len)
+                })
+                .sum::<usize>()
+        }))
+        .ok_or_else(|| invalid("Morph delta budget overflow"))?;
+    if *delta_count > MAX_VERTICES {
+        return Err(invalid("Runtime morph delta budget exceeded"));
+    }
+    if *vertex_count > MAX_VERTICES {
+        return Err(invalid("Runtime deformed vertex budget exceeded"));
+    }
+    Ok(())
+}
 #[derive(Default)]
 pub(super) struct Skins {
     bindings: BTreeMap<Entity, BoundSkin>,
@@ -52,7 +188,7 @@ impl Skins {
         }
     }
     pub fn sync(&mut self, world: &mut World) -> Result<()> {
-        let requested: Vec<_> = crate::walk::with_any!(world, SkinBinding, MorphWeights)
+        let requested: Vec<Request> = crate::walk::with_any!(world, SkinBinding, MorphWeights)
             .filter_map(|e| {
                 let skin = e.get::<SkinBinding>();
                 let morph = e.get::<MorphWeights>();
@@ -62,6 +198,18 @@ impl Skins {
                 Some((e.id(), skin.cloned(), morph.cloned()))
             })
             .collect();
+        self.prune(world, &requested);
+        let mut vertex_count = 0usize;
+        let mut delta_count = 0usize;
+        for (owner, skin, morph) in requested {
+            self.rebind(world, owner, skin.as_ref(), morph.as_ref())?;
+            charge(&self.bindings[&owner], &mut vertex_count, &mut delta_count)?;
+        }
+        Ok(())
+    }
+    /// Drops the bindings and cached models that nothing requests any more.
+    #[allow(clippy::expect_used)] // Invariant: a request without a skin has a morph.
+    fn prune(&mut self, world: &mut World, requested: &[Request]) {
         let active: BTreeSet<_> = requested.iter().map(|(e, _, _)| *e).collect();
         let removed: Vec<_> = self
             .bindings
@@ -90,170 +238,60 @@ impl Skins {
             })
             .collect();
         self.models.retain(|id, _| used.contains(id));
-        let mut vertex_count = 0usize;
-        let mut delta_count = 0usize;
-        for (owner, skin, morph) in requested {
-            if world.get::<physics::Cloth>(owner).is_some()
-                || world.get::<physics::SoftBody>(owner).is_some()
-            {
-                return Err(invalid(
-                    "Morph/skin deformation cannot share cloth or soft-body geometry authority",
-                ));
-            }
-            let (model, node, primitive) = if let Some(skin) = &skin {
-                (&skin.model, skin.mesh_node, skin.primitive)
-            } else {
-                let morph = morph.as_ref().expect("requested morph or skin");
-                (&morph.model, morph.mesh_node, morph.primitive)
-            };
-            if morph.as_ref().is_some_and(|m| {
-                &m.model != model || m.mesh_node != node || m.primitive != primitive
-            }) {
-                return Err(invalid("Morph and skin model bindings must match"));
-            }
-            let config = Config {
-                model: model.clone(),
-                node,
-                primitive,
-                bindings: skin.as_ref().map_or_else(Vec::new, |s| s.bindings.clone()),
-                skinned: skin.is_some(),
-                morphed: morph.is_some(),
-            };
-            if config.model.is_empty() || config.model.len() > 128 {
-                return Err(invalid("Invalid deformation model ID"));
-            }
-            let targets = if let Some(skin) = &skin {
-                if skin.bindings.is_empty() || skin.bindings.len() > 4096 {
-                    return Err(invalid("Skin binding requires 1..4096 node references"));
-                }
-                animation::bindings(
-                    world,
-                    owner,
-                    &AnimationPlayer {
-                        bindings: skin.bindings.clone(),
-                        ..Default::default()
-                    },
-                )?
-            } else {
-                vec![]
-            };
-            if self
-                .bindings
-                .get(&owner)
-                .is_none_or(|old| old.config != config || old.targets != targets)
-            {
-                if !self.models.contains_key(&config.model) {
-                    let project = &world.resource::<crate::runtime::ProjectResource>().0;
-                    project.require_asset(&config.model, "model")?;
-                    let source = crate::schema::read_bounded(
-                        &project.resolve_asset(&config.model)?,
-                        64 * 1024 * 1024,
-                    )?;
-                    let bytes = source.len() as u64;
-                    if self.models.len() >= 64
-                        || self.models.values().map(|v| v.0).sum::<u64>() + bytes
-                            > 256 * 1024 * 1024
-                    {
-                        return Err(invalid("Runtime deformation model cache budget exceeded"));
-                    }
-                    let model: ModelDocument = serde_json::from_slice(&source)?;
-                    model.validate()?;
-                    self.models
-                        .insert(config.model.clone(), (bytes, Arc::new(model)));
-                }
-                let model = &self.models[&config.model].1;
-                if config.skinned && model.scene.nodes.len() != targets.len() {
-                    return Err(invalid("Skin bindings differ from model node count"));
-                }
-                let node = model
-                    .scene
-                    .nodes
-                    .get(config.node)
-                    .ok_or_else(|| invalid("Mesh node outside model"))?;
-                let mesh_index = node.mesh.ok_or_else(|| invalid("Node has no mesh"))?;
-                let source = model
-                    .scene
-                    .meshes
-                    .get(mesh_index)
-                    .and_then(|m| m.primitives.get(config.primitive))
-                    .ok_or_else(|| invalid("Primitive outside mesh"))?
-                    .clone();
-                let skin = if config.skinned {
-                    Some(
-                        node.skin
-                            .and_then(|s| model.scene.skins.get(s))
-                            .ok_or_else(|| invalid("Mesh node has no skin"))?
-                            .clone(),
-                    )
-                } else {
-                    None
-                };
-                if let Some(skin) = &skin {
-                    for vertex in &source.vertices {
-                        if vertex.weights.is_none()
-                            || vertex.joints.is_none_or(|j| {
-                                j.iter().any(|&i| usize::from(i) >= skin.joints.len())
-                            })
-                        {
-                            return Err(invalid("Invalid skin vertex palette"));
-                        }
-                    }
-                }
-                let morph = model
-                    .scene
-                    .morphs
-                    .primitives
-                    .iter()
-                    .find(|m| m.mesh == mesh_index && m.primitive == config.primitive)
-                    .cloned();
-                if config.morphed && morph.is_none() {
-                    return Err(invalid("Morph binding primitive has no targets"));
-                }
-                let defaults = model
-                    .scene
-                    .morphs
-                    .node_weights
-                    .get(&config.node)
-                    .cloned()
-                    .unwrap_or_else(|| morph.as_ref().map_or_else(Vec::new, |m| m.weights.clone()));
-                let output = self.bindings.remove(&owner).and_then(|old| old.output);
-                self.bindings.insert(
-                    owner,
-                    BoundSkin {
-                        config,
-                        targets,
-                        source,
-                        skin,
-                        morph,
-                        defaults,
-                        output,
-                    },
-                );
-            }
-            vertex_count = vertex_count
-                .checked_add(self.bindings[&owner].source.vertices.len())
-                .ok_or_else(|| invalid("Vertex count overflow"))?;
-            delta_count = delta_count
-                .checked_add(self.bindings[&owner].morph.as_ref().map_or(0, |m| {
-                    m.targets
-                        .iter()
-                        .map(|t| {
-                            t.positions.as_ref().map_or(0, Vec::len)
-                                + t.normals.as_ref().map_or(0, Vec::len)
-                                + t.tangents.as_ref().map_or(0, Vec::len)
-                        })
-                        .sum::<usize>()
-                }))
-                .ok_or_else(|| invalid("Morph delta budget overflow"))?;
-            if delta_count > MAX_VERTICES {
-                return Err(invalid("Runtime morph delta budget exceeded"));
-            }
-            if vertex_count > MAX_VERTICES {
-                return Err(invalid("Runtime deformed vertex budget exceeded"));
-            }
+    }
+    /// Validates one request and rebuilds its binding when the configuration or targets changed.
+    fn rebind(
+        &mut self,
+        world: &World,
+        owner: Entity,
+        skin: Option<&SkinBinding>,
+        morph: Option<&MorphWeights>,
+    ) -> Result<()> {
+        if world.get::<physics::Cloth>(owner).is_some()
+            || world.get::<physics::SoftBody>(owner).is_some()
+        {
+            return Err(invalid(
+                "Morph/skin deformation cannot share cloth or soft-body geometry authority",
+            ));
+        }
+        let config = deformation_config(skin, morph)?;
+        let targets = if let Some(skin) = skin {
+            skin_targets(world, owner, skin)?
+        } else {
+            vec![]
+        };
+        if self
+            .bindings
+            .get(&owner)
+            .is_none_or(|old| old.config != config || old.targets != targets)
+        {
+            self.load_model(world, &config.model)?;
+            let mut binding = bind_primitive(&self.models[&config.model].1, config, targets)?;
+            binding.output = self.bindings.remove(&owner).and_then(|old| old.output);
+            self.bindings.insert(owner, binding);
         }
         Ok(())
     }
+    /// Reads and caches the model `id`, within the cache budget.
+    fn load_model(&mut self, world: &World, id: &str) -> Result<()> {
+        if !self.models.contains_key(id) {
+            let project = &world.resource::<crate::runtime::ProjectResource>().0;
+            project.require_asset(id, "model")?;
+            let source =
+                crate::schema::read_bounded(&project.resolve_asset(id)?, 64 * 1024 * 1024)?;
+            let bytes = source.len() as u64;
+            if self.models.len() >= 64
+                || self.models.values().map(|v| v.0).sum::<u64>() + bytes > 256 * 1024 * 1024
+            {
+                return Err(invalid("Runtime deformation model cache budget exceeded"));
+            }
+            let model: ModelDocument = serde_json::from_slice(&source)?;
+            model.validate()?;
+            self.models.insert(id.to_string(), (bytes, Arc::new(model)));
+        }
+        Ok(())
+    }
+    #[allow(clippy::expect_used)] // Invariant: `bind_primitive` checked joints and weights.
     pub fn evaluate(&mut self, world: &mut World) -> Result<()> {
         for (&owner, binding) in &mut self.bindings {
             if world.get::<GeometryOverride>(owner).is_some_and(|current| {
