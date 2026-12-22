@@ -1,6 +1,5 @@
 //! Baseline draw extraction through the native `runtime::Draw` path. Visual
 //! styling beyond these defaults belongs to the styling layer.
-#![deny(clippy::too_many_lines)]
 use super::{text_edit::UiPreedit, *};
 use crate::{
     content::{FontAtlas, Mesh, Texture},

@@ -95,7 +95,6 @@ impl Default for SimulationConfig {
 /// Crowd-steered agent: ORCA avoidance over a baked NavMesh. Agents sharing a `navmesh` avoid
 /// each other. Mutually exclusive with `engine.NavigationAgent`.
 ///
-///
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CrowdAgent {
@@ -143,7 +142,6 @@ pub enum ObstacleShape {
 /// Runtime navmesh carving obstacle centred on the entity's world position (axis aligned; entity
 /// rotation and scale are ignored).
 ///
-///
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct NavigationObstacle {
@@ -174,7 +172,6 @@ impl Default for NavigationObstacle {
     }
 }
 /// Off-mesh connection from the entity's world position to `end` (world space).
-///
 ///
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -207,7 +204,6 @@ impl Default for OffMeshLink {
 }
 /// Slot layout for `engine.CrowdAgent`s whose `formation` names this entity. Anchored to the
 /// entity's position, or to the crowd agent entity named by `leader`.
-///
 ///
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]

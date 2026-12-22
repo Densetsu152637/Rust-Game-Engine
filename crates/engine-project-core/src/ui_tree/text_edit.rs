@@ -43,7 +43,7 @@ pub enum UiEditKey {
     Escape,
 }
 
-///
+/// Modifiers of an editing key.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct UiEditModifiers {
     /// Extend the selection instead of collapsing it.
@@ -61,7 +61,7 @@ pub struct UiPreedit {
     pub cursor: Option<[usize; 2]>,
 }
 
-///
+/// One text input event.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UiTextEvent {
     /// Committed typed characters (keyboard text). Control characters other
@@ -89,6 +89,7 @@ impl UiTextEvent {
         }
     }
 
+    /// Checks the text length and preedit cursor.
     ///
     ///
     /// # Errors

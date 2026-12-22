@@ -26,7 +26,6 @@ impl From<Motion> for engine_physics::BodyKind {
 /// Collider geometry. `cylinder` is 3D only; `trimesh` and `heightfield` need fixed or
 /// kinematic motion; `compound` parts may be box, ball, capsule, cylinder or convex hull.
 ///
-///
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Shape {
@@ -52,7 +51,6 @@ pub enum Shape {
 }
 /// How touching colliders combine friction or restitution. When both sides disagree the
 /// higher-priority rule wins: `max > multiply > min > average`.
-///
 ///
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

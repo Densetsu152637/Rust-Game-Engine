@@ -231,7 +231,6 @@ impl FluidRegion {
     }
     /// The world region for an entity at `position` with `scale`.
     ///
-    ///
     #[doc(hidden)]
     pub fn world(&self, position: Vec3, scale: Vec3) -> Region {
         let center = position + Vec3::from(self.center) * scale;

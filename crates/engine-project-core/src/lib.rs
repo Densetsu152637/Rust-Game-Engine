@@ -5,6 +5,15 @@
 //! area service. `engine-project` builds on it and re-exports everything public here at the
 //! same paths; depend on that crate, not on this one. Items marked `#[doc(hidden)]` are shared
 //! with the other project crates only. See `docs/decisions/engine-project-split.md`.
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 pub mod accessibility;
 pub mod acoustics;
 pub mod ai;

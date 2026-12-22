@@ -45,7 +45,6 @@ pub struct StateProperty {
 
 /// Who hears a speaker (see `docs/networking-voice.md`).
 ///
-///
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VoiceRoutingKind {

@@ -44,7 +44,6 @@ fn within(value: f32, min: f32, max: f32) -> bool {
 /// With no `PostProcess` (and no active volume) the camera renders with the
 /// default linear-clamp output, exactly as before.
 ///
-///
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct PostProcess {

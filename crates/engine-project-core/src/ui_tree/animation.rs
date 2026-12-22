@@ -28,7 +28,6 @@ pub enum Easing {
     Linear,
     /// Quadratic.
     ///
-    ///
     EaseIn,
     /// Quadratic, decelerating.
     EaseOut,

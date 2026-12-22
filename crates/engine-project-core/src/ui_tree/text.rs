@@ -101,7 +101,6 @@ pub struct UiInlineImage {
 /// that can place carets inside bidirectional or wrapped text provide it;
 /// otherwise text input falls back to [`UiTextLayout::carets`].
 ///
-///
 pub trait UiTextGeometry: std::fmt::Debug + Send + Sync {
     /// Caret rectangle (width 0, full line height) before byte `index`.
     fn caret_rect(&self, index: usize) -> Rect;
