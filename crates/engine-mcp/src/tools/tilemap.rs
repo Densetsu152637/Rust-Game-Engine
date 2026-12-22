@@ -1,21 +1,26 @@
 //! Tilemap authoring and queries over `tileset` and `tilemap` JSON assets; never executes game
 //! code. Files are validated by the shared `engine-tilemap` model before they are written.
+mod create;
+mod paint;
+mod read;
+
+use self::{
+    create::{create_tilemap, create_tileset, define_rules},
+    paint::paint,
+    read::{info, query},
+};
 use super::{Spec, tool};
 use crate::{
     config::AccessLevel,
     paths,
-    registry::{Annotations, Tool, ToolContext, ToolFailure, ToolOutcome, ToolResult},
+    registry::{Annotations, Tool, ToolContext, ToolFailure},
     schema::{self, Args},
 };
 use engine_project::{Project, world::tilemap as host};
-use engine_tilemap::{
-    CellRect, CollisionKind, Rule, RuleTile, TileDef, TileId, Tilemap, Tileset, TilesetDocument,
-    collision,
-};
+use engine_tilemap::{CellRect, Tilemap, Tileset};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::{
-    collections::BTreeMap,
     io::Write,
     path::{Path, PathBuf},
 };
@@ -24,6 +29,10 @@ const MAX_FILE: u64 = 16 * 1024 * 1024;
 const MAX_OPS: usize = 256;
 const MAX_QUERY_CELLS: usize = 4096;
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "data table: one literal registry entry per tool"
+)]
 pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     vec![
         tool(
@@ -451,81 +460,6 @@ fn rewrite(path: &Path, bytes: &[u8]) -> Result<(), ToolFailure> {
     paths::atomic_write(path, bytes).map_err(|e| host_failure(e.into()))
 }
 
-// ---- tilemap_create_tileset ---------------------------------------------------------------
-
-fn create_tileset(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
-    cx.require(AccessLevel::Write)?;
-    let a = Args(args);
-    let output = a.string("output")?;
-    let texture = a.string("texture")?;
-    let tile_size: [u32; 2] = decode(args.get("tile_size").unwrap_or(&Value::Null), "tile_size")?;
-    let project = cx.project()?;
-    let size = host::texture_size(&project, texture).map_err(host_failure)?;
-    let mut doc =
-        TilesetDocument::new(a.optional_string("name")?.unwrap_or(""), texture, tile_size);
-    if let Some(tiles) = args.get("tiles").filter(|v| !v.is_null()) {
-        doc.tiles = decode::<Vec<TileDef>>(tiles, "tiles")?;
-    }
-    if let Some(grid) = a.optional_object("grid")? {
-        let grid_args = Args(grid);
-        let first = grid_args.integer("first_id", 1, 16_777_215, 1)? as u32;
-        let columns = grid_args.integer("columns", 1, 256, 0)? as u32;
-        let rows = grid_args.integer("rows", 1, 256, 0)? as u32;
-        if columns == 0 || rows == 0 {
-            return Err(schema::invalid("grid", "columns and rows of at least 1"));
-        }
-        let pair = |name: &str| -> Result<[u32; 2], ToolFailure> {
-            grid.get(name)
-                .map_or(Ok([0, 0]), |v| decode(v, &format!("grid.{name}")))
-        };
-        let (offset, spacing) = (pair("offset")?, pair("spacing")?);
-        let kind = match grid_args.one_of("collision", &["none", "full"])? {
-            Some("full") => CollisionKind::Full,
-            _ => CollisionKind::None,
-        };
-        for index in 0..columns * rows {
-            let (column, row) = (index % columns, index / columns);
-            doc.tiles.push(TileDef {
-                id: first + index,
-                name: String::new(),
-                source: [
-                    offset[0] + column * (tile_size[0] + spacing[0]),
-                    offset[1] + row * (tile_size[1] + spacing[1]),
-                    tile_size[0],
-                    tile_size[1],
-                ],
-                collision: kind.clone(),
-                properties: BTreeMap::new(),
-            });
-        }
-    }
-    if doc.tiles.is_empty() {
-        return Err(schema::invalid("tiles", "tiles or a grid"));
-    }
-    let tileset = Tileset::from_document(doc).map_err(failure)?;
-    tileset
-        .validate_texture(size[0], size[1])
-        .map_err(failure)?;
-    let bytes = tileset.to_json().into_bytes();
-    publish_new(cx, output, &bytes)?;
-    Ok(ToolResult::new(json!({
-        "path": output,
-        "tiles": tileset.document().tiles.len(),
-        "hash": paths::content_hash(&bytes),
-        "asset": {"id":"choose-a-unique-tileset-id","kind":"tileset","path":output},
-    })))
-}
-
-// ---- tilemap_create -----------------------------------------------------------------------
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LayerArg {
-    name: String,
-    z_order: Option<i32>,
-    visible: Option<bool>,
-    opacity: Option<f32>,
-}
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RectArg {
@@ -538,40 +472,6 @@ impl From<RectArg> for CellRect {
     }
 }
 
-fn create_tilemap(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
-    cx.require(AccessLevel::Write)?;
-    let a = Args(args);
-    let output = a.string("output")?;
-    let tileset_ref = a.string("tileset")?;
-    let project = cx.project()?;
-    let _ = load_tileset_arg(cx, &project, "tileset", tileset_ref)?;
-    let bounds = match args.get("bounds").filter(|v| !v.is_null()) {
-        Some(value) => CellRect::from(decode::<RectArg>(value, "bounds")?),
-        None => CellRect::default(),
-    };
-    let mut map = Tilemap::new(bounds).map_err(failure)?;
-    if let Some(layers) = args.get("layers").filter(|v| !v.is_null()) {
-        let layers: Vec<LayerArg> = decode(layers, "layers")?;
-        if layers.is_empty() {
-            return Err(schema::invalid("layers", "at least one layer"));
-        }
-        map.remove_layer("ground");
-        for layer in layers {
-            let target = map.add_layer(&layer.name).map_err(failure)?;
-            apply_layer(target, layer.z_order, layer.visible, layer.opacity)?;
-        }
-    }
-    let bytes = map.to_json().into_bytes();
-    publish_new(cx, output, &bytes)?;
-    let names: Vec<_> = map.layers().iter().map(|l| l.name.clone()).collect();
-    Ok(ToolResult::new(json!({
-        "path": output,
-        "layers": names,
-        "hash": paths::content_hash(&bytes),
-        "asset": {"id":"choose-a-unique-tilemap-id","kind":"tilemap","path":output},
-        "component": {"engine.Tilemap":{"version":1,"data":{"tileset":tileset_ref,"map":"choose-a-unique-tilemap-id"}}},
-    })))
-}
 fn apply_layer(
     layer: &mut engine_tilemap::TileLayer,
     z_order: Option<i32>,
@@ -591,324 +491,4 @@ fn apply_layer(
         layer.opacity = o;
     }
     Ok(())
-}
-
-// ---- tilemap_define_rules -----------------------------------------------------------------
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RuleArg {
-    id: TileId,
-    name: Option<String>,
-    preset: Option<String>,
-    first_tile: Option<TileId>,
-    default_tile: Option<TileId>,
-    #[serde(default)]
-    connects: Vec<TileId>,
-    #[serde(default)]
-    rules: Vec<Rule>,
-}
-
-fn define_rules(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
-    cx.require(AccessLevel::Write)?;
-    let a = Args(args);
-    let reference = a.string("path")?;
-    let project = cx.project()?;
-    let file = target(cx, &project, "path", reference)?;
-    let current = read_target(&file)?;
-    check_expected_hash(args, &current)?;
-    let tileset = Tileset::from_json(&current).map_err(failure)?;
-    let arg: RuleArg = decode(args.get("rule_tile").unwrap_or(&Value::Null), "rule_tile")?;
-    let name = arg.name.as_deref().unwrap_or("");
-    let mut rule = match (arg.preset.as_deref(), arg.first_tile) {
-        (Some("blob47"), Some(first)) => RuleTile::blob47(arg.id, name, first),
-        (Some("four_neighbour16"), Some(first)) => RuleTile::four_neighbour16(arg.id, name, first),
-        (Some(_), None) => return Err(schema::invalid("rule_tile", "first_tile with a preset")),
-        (Some(_), Some(_)) => {
-            return Err(schema::invalid(
-                "rule_tile",
-                "preset blob47 or four_neighbour16",
-            ));
-        }
-        (None, _) => {
-            let default = arg
-                .default_tile
-                .ok_or_else(|| schema::invalid("rule_tile", "default_tile or a preset"))?;
-            RuleTile::new(arg.id, name, default)
-        }
-    };
-    if let Some(default) = arg.default_tile {
-        rule.default_tile = default;
-    }
-    rule.connects = arg.connects;
-    if !arg.rules.is_empty() {
-        let mut combined = arg.rules;
-        combined.append(&mut rule.rules);
-        rule.rules = combined;
-    }
-    let (id, rules) = (rule.id, rule.rules.len());
-    if rules == 0 {
-        return Err(schema::invalid(
-            "rule_tile",
-            "a preset or at least one rule",
-        ));
-    }
-    let mut updated = tileset;
-    updated.set_rule_tile(rule).map_err(failure)?;
-    let bytes = updated.to_json().into_bytes();
-    rewrite(&file, &bytes)?;
-    Ok(ToolResult::new(json!({
-        "path": cx.relative(&file),
-        "rule_tile": id,
-        "rules": rules,
-        "hash": paths::content_hash(&bytes),
-    })))
-}
-
-// ---- tilemap_paint ------------------------------------------------------------------------
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PaintOp {
-    op: String,
-    cell: Option<[i32; 2]>,
-    rect: Option<RectArg>,
-    tile: Option<TileId>,
-    flags: Option<u8>,
-    limit: Option<RectArg>,
-    name: Option<String>,
-    z_order: Option<i32>,
-    visible: Option<bool>,
-    opacity: Option<f32>,
-}
-
-fn paint(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
-    cx.require(AccessLevel::Write)?;
-    let a = Args(args);
-    let project = cx.project()?;
-    let file = target(cx, &project, "path", a.string("path")?)?;
-    let tileset = load_tileset_arg(cx, &project, "tileset", a.string("tileset")?)?;
-    let current = read_target(&file)?;
-    check_expected_hash(args, &current)?;
-    let mut map = Tilemap::from_json(&current, Some(&tileset)).map_err(failure)?;
-    let ops: Vec<PaintOp> = decode(args.get("ops").unwrap_or(&Value::Null), "ops")?;
-    if ops.is_empty() || ops.len() > MAX_OPS {
-        return Err(schema::invalid("ops", "1 to 256 edits"));
-    }
-    let default_layer = a.optional_string("layer")?;
-    let (mut changed, mut refreshed) = (0usize, 0usize);
-    let mut dirty = std::collections::BTreeSet::new();
-    let mut touched = std::collections::BTreeSet::new();
-    for (index, op) in ops.into_iter().enumerate() {
-        let wrap = |e: engine_tilemap::Error| {
-            ToolFailure::new(
-                e.code(),
-                format!("ops[{index}] ({}): {}", op.op, e.message()),
-            )
-        };
-        if op.op == "layer" {
-            let name = op
-                .name
-                .as_deref()
-                .ok_or_else(|| schema::invalid("ops", "a layer op with name"))?;
-            if map.layer(name).is_none() {
-                map.add_layer(name).map_err(wrap)?;
-            }
-            let layer = map.layer_mut(name).expect("exists");
-            apply_layer(layer, op.z_order, op.visible, op.opacity)?;
-            continue;
-        }
-        let layer_name = default_layer.ok_or_else(|| schema::invalid("layer", "a layer name"))?;
-        let layer = map.layer_mut(layer_name).ok_or_else(|| {
-            ToolFailure::new(
-                "unknown_layer",
-                format!("layer {layer_name} does not exist"),
-            )
-            .with_hint("Create it with a `layer` op or tilemap_create.")
-        })?;
-        let flags = op.flags.unwrap_or(0);
-        let need_cell = || {
-            op.cell
-                .ok_or_else(|| schema::invalid("ops", "a cell [x, y] for this op"))
-        };
-        let report = match op.op.as_str() {
-            "set" => {
-                let tile = op
-                    .tile
-                    .ok_or_else(|| schema::invalid("ops", "a tile for set"))?;
-                layer
-                    .set(need_cell()?, tile, flags, Some(&tileset))
-                    .map_err(wrap)?
-            }
-            "erase" => layer.erase(need_cell()?, Some(&tileset)).map_err(wrap)?,
-            "rect" => {
-                let rect = op
-                    .rect
-                    .ok_or_else(|| schema::invalid("ops", "a rect for rect"))?;
-                let tile = op.tile.unwrap_or(0);
-                layer
-                    .fill_rect(rect.into(), tile, flags, Some(&tileset))
-                    .map_err(wrap)?
-            }
-            "flood" => {
-                let tile = op
-                    .tile
-                    .ok_or_else(|| schema::invalid("ops", "a tile for flood"))?;
-                layer
-                    .flood_fill(
-                        need_cell()?,
-                        tile,
-                        flags,
-                        op.limit.map(CellRect::from),
-                        Some(&tileset),
-                    )
-                    .map_err(wrap)?
-            }
-            _ => {
-                return Err(schema::invalid(
-                    "ops",
-                    "op one of set, erase, rect, flood, layer",
-                ));
-            }
-        };
-        changed += report.changed;
-        refreshed += report.refreshed;
-        dirty.extend(
-            report
-                .dirty_chunks
-                .iter()
-                .map(|c| (layer_name.to_owned(), *c)),
-        );
-        touched.insert(layer_name.to_owned());
-    }
-    let bytes = map.to_json().into_bytes();
-    if bytes.len() as u64 > MAX_FILE {
-        return Err(ToolFailure::new(
-            "file_too_large",
-            "document exceeds 16 MiB",
-        ));
-    }
-    rewrite(&file, &bytes)?;
-    let filled = default_layer
-        .and_then(|name| map.layer(name))
-        .map_or(0, |l| l.filled_cells());
-    Ok(ToolResult::new(json!({
-        "path": cx.relative(&file),
-        "changed": changed,
-        "refreshed": refreshed,
-        "dirty_chunks": dirty.len(),
-        "filled_cells": filled,
-        "hash": paths::content_hash(&bytes),
-    })))
-}
-
-// ---- tilemap_info -------------------------------------------------------------------------
-
-fn info(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
-    let project = cx.project()?;
-    let file = target(cx, &project, "path", Args(args).string("path")?)?;
-    let bytes = read_target(&file)?;
-    let value: Value = serde_json::from_slice(&bytes)
-        .map_err(|e| ToolFailure::new("tilemap.malformed", e.to_string()))?;
-    if value.get("tiles").is_some() {
-        let tileset = Tileset::from_json(&bytes).map_err(failure)?;
-        let doc = tileset.document();
-        let mut kinds = BTreeMap::<&str, usize>::new();
-        for tile in &doc.tiles {
-            let kind = match tile.collision {
-                CollisionKind::None => "none",
-                CollisionKind::Full => "full",
-                CollisionKind::Rect { .. } => "rect",
-                CollisionKind::Polygon { .. } => "polygon",
-                _ => "other",
-            };
-            *kinds.entry(kind).or_default() += 1;
-        }
-        let rule_tiles: Vec<_> = doc
-            .rule_tiles
-            .iter()
-            .map(|r| {
-                json!({"id":r.id,"name":r.name,"default_tile":r.default_tile,
-                    "rules":r.rules.len(),"connects":r.connects})
-            })
-            .collect();
-        return Ok(ToolResult::new(json!({"kind":"tileset","details":{
-            "name":doc.name,"texture":doc.texture,"tile_size":doc.tile_size,
-            "tiles":doc.tiles.len(),"collision":kinds,"rule_tiles":rule_tiles,
-            "hash":paths::content_hash(&bytes)}})));
-    }
-    let map = Tilemap::from_json(&bytes, None).map_err(failure)?;
-    let layers: Vec<_> = map
-        .layers()
-        .iter()
-        .map(|l| {
-            json!({"name":l.name,"z_order":l.z_order,"visible":l.visible,"opacity":l.opacity,
-                "chunks":l.chunk_keys().len(),"cells":l.filled_cells()})
-        })
-        .collect();
-    Ok(ToolResult::new(json!({"kind":"tilemap","details":{
-        "bounds":{"min":map.bounds().min,"max":map.bounds().max},
-        "layers":layers,"hash":paths::content_hash(&bytes)}})))
-}
-
-// ---- tilemap_query ------------------------------------------------------------------------
-
-fn query(cx: &ToolContext<'_>, args: &Map<String, Value>) -> ToolOutcome {
-    let a = Args(args);
-    let project = cx.project()?;
-    let file = target(cx, &project, "path", a.string("path")?)?;
-    let tileset = load_tileset_arg(cx, &project, "tileset", a.string("tileset")?)?;
-    let map = load_map_arg(&file, &tileset)?;
-    let layer_name = a.string("layer")?;
-    let layer = map.layer(layer_name).ok_or_else(|| {
-        ToolFailure::new(
-            "unknown_layer",
-            format!("layer {layer_name} does not exist"),
-        )
-    })?;
-    let describe = |cell: engine_tilemap::Cell| {
-        let concrete = tileset.concrete(cell.shown);
-        json!({"tile":cell.tile,"flags":cell.flags,"shown":cell.shown,"shown_flags":cell.shown_flags,
-            "name":concrete.map(|t| t.name.clone()),
-            "collision":concrete.map(|t| &t.collision),
-            "properties":concrete.map(|t| &t.properties)})
-    };
-    match a.one_of("mode", &["cell", "rect", "collision"])? {
-        Some("cell") => {
-            let cell: [i32; 2] = decode(args.get("cell").unwrap_or(&Value::Null), "cell")?;
-            let mut result = describe(layer.get(cell));
-            result["cell"] = json!(cell);
-            Ok(ToolResult::new(json!({"mode":"cell","cell":result})))
-        }
-        Some("rect") => {
-            let rect: RectArg = decode(args.get("rect").unwrap_or(&Value::Null), "rect")?;
-            let rect = CellRect::from(rect);
-            let mut cells = Vec::new();
-            'outer: for key in layer.chunk_keys() {
-                for (pos, cell) in layer.chunk_cells(key) {
-                    if rect.contains(pos) {
-                        if cells.len() >= MAX_QUERY_CELLS {
-                            break 'outer;
-                        }
-                        let mut entry = describe(cell);
-                        entry["cell"] = json!(pos);
-                        cells.push(entry);
-                    }
-                }
-            }
-            cells.sort_by_key(|c| (c["cell"][1].as_i64(), c["cell"][0].as_i64()));
-            Ok(ToolResult::new(json!({"mode":"rect","cells":cells})))
-        }
-        Some("collision") => {
-            let boxes: Vec<_> = collision::collision_boxes(layer, &tileset)
-                .into_iter()
-                .map(|b| json!({"min":b.min,"max":b.max}))
-                .collect();
-            let outlines = collision::collision_outlines(layer, &tileset);
-            Ok(ToolResult::new(
-                json!({"mode":"collision","boxes":boxes,"outlines":outlines}),
-            ))
-        }
-        _ => Err(schema::invalid("mode", "one of cell, rect, collision")),
-    }
 }

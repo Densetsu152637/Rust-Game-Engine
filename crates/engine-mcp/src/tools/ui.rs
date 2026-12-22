@@ -103,6 +103,10 @@ fn view_properties() -> Vec<(&'static str, Value)> {
     ]
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "data table: one literal registry entry per tool"
+)]
 pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     let mut inspect = view_properties();
     inspect.extend([
