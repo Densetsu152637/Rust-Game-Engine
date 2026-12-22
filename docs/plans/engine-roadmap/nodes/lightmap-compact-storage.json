@@ -1,7 +1,7 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-compact-storage",
       "text": "`cargo test -p engine-project --test indirect_asset --locked` and `cargo test -p engine-render-pipeline --test indirect --locked` exit 0: old files load unchanged, error <= 1/256 of the largest channel, budget counts 4 bytes. Local GPU: `gpu_lightmap` exits 0 with both formats"
     }
@@ -16,7 +16,7 @@
   "id": "lightmap-compact-storage",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** Optional descriptor `format: \"rgb9e5\"`, default `rgb32f`; CPU and GPU keep and count 4 bytes per texel; baker writes it; payload name pattern extended\n**Paths:** `crates/engine-project-core/src/indirect.rs`, `crates/engine-render-pipeline/src/indirect/{data,gpu,mod}.rs`, `crates/engine-desktop/src/renderer/scene3d/indirect.rs`, `crates/engine-tooling/src/lightmap/publish/files.rs`, `crates/engine-tooling/src/lightmap/collect/limits.rs`, tests, docs\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.\n**Outcome:** squashed into `train/v0.10.0` as #188 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
+  "notes": "**Objective:** Optional descriptor `format: \"rgb9e5\"`, default `rgb32f`; CPU and GPU keep and count 4 bytes per texel; baker writes it; payload name pattern extended\n**Paths:** `crates/engine-project-core/src/indirect.rs`, `crates/engine-render-pipeline/src/indirect/{data,gpu,mod}.rs`, `crates/engine-desktop/src/renderer/scene3d/indirect.rs`, `crates/engine-tooling/src/lightmap/publish/files.rs`, `crates/engine-tooling/src/lightmap/collect/limits.rs`, tests, docs\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.\n**Outcome:** squashed into `train/v0.10.0` as #188 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\nChecked on the combined train on Windows: tests and the GPU suite passed with both formats; rendered images differ from rgb32f by at most 1 of 255.",
   "paths": [
     "crates/engine-desktop/src/renderer/scene3d/indirect.rs",
     "crates/engine-project-core/src/indirect.rs",

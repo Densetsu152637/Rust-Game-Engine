@@ -22,8 +22,9 @@ digraph plan {
   "editor-open-project" [label="editor-open-project\ndone"];
   "engine-facade" [label="engine-facade\ndone"];
   "expansion-baseline" [label="expansion-baseline\ndone"];
+  "fix-doc-links" [label="fix-doc-links\nin progress"];
   "fix-normal-map-close-up" [label="fix-normal-map-close-up\ndone"];
-  "fix-sun-seam-lines" [label="fix-sun-seam-lines\npending"];
+  "fix-sun-seam-lines" [label="fix-sun-seam-lines\nin progress"];
   "fx-atmosphere-integration" [label="fx-atmosphere-integration\ndone"];
   "fx-atmosphere-luts" [label="fx-atmosphere-luts\ndone"];
   "fx-clouds-lighting" [label="fx-clouds-lighting\ndone"];
@@ -65,7 +66,8 @@ digraph plan {
   "plan-roadmap-sync-7" [label="plan-roadmap-sync-7\ndone"];
   "plan-roadmap-sync-8" [label="plan-roadmap-sync-8\ndone"];
   "plan-roadmap-sync-9" [label="plan-roadmap-sync-9\ndone"];
-  "plan-roadmap-sync-10" [label="plan-roadmap-sync-10\nin progress"];
+  "plan-roadmap-sync-10" [label="plan-roadmap-sync-10\ndone"];
+  "plan-roadmap-sync-11" [label="plan-roadmap-sync-11\nin progress"];
   "platform-closeout" [label="platform-closeout\ndone"];
   "platform-runtime" [label="platform-runtime\ndone"];
   "platform-services" [label="platform-services\ndone"];
@@ -189,6 +191,7 @@ digraph plan {
   "train-v0.7.0-fixes" [label="train-v0.7.0-fixes\ndone"];
   "train-v0.8.0-fixes" [label="train-v0.8.0-fixes\ndone"];
   "train-v0.9.0-fixes" [label="train-v0.9.0-fixes\ndone"];
+  "train-v0.10.0-fixes" [label="train-v0.10.0-fixes\ndone"];
   "video-sprite-streams" [label="video-sprite-streams\ndone"];
   "world-suite" [label="world-suite\ndone"];
   "advanced-engine" -> "acoustics-cathedral";

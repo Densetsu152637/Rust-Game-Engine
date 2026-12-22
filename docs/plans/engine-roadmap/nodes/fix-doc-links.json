@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "fix-doc-links",
+      "text": "`cargo doc --workspace --no-deps --locked` with RUSTDOCFLAGS=\"-D warnings\" exits 0"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "fix-doc-links",
+  "issues": [],
+  "kind": "pr",
+  "notes": "",
+  "paths": [
+    "crates/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "in progress",
+  "title": "broken rustdoc links across the workspace"
+}
