@@ -82,8 +82,11 @@ pub struct VertexInput {
 /// What a reflected binding holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BindingKind {
-    /// `var<uniform>`; `size` is the byte size the draw must supply.
-    UniformBuffer { size: u32 },
+    /// `var<uniform>`.
+    UniformBuffer {
+        /// Byte size the draw must supply.
+        size: u32,
+    },
     /// `texture_2d<f32>`.
     SampledTexture2d,
     /// Frame directional shadow map, at group 3 binding 0.
