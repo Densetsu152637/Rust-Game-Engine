@@ -410,7 +410,7 @@ impl EngineApp {
             )));
         }
         if !self.begin_tick(dt)? {
-            return Ok(());
+            return self.shutdown();
         }
         let started = Instant::now();
         self.profiler.begin_frame(self.time().tick);
@@ -425,7 +425,8 @@ impl EngineApp {
     /// it may run while the previous tick's [`RenderJob`] renders on another thread.
     /// Returns `true` when the tick reached its extraction sync point; call
     /// [`EngineApp::tick_extract`] next. Returns `false` when a stop request ended the
-    /// tick (shutdown already ran).
+    /// tick. [`Stage::Shutdown`] has not run then, because the previous frame may still be
+    /// rendering: `tick_extract` runs it, after that frame came back.
     ///
     /// With pipelining off, call [`EngineApp::tick_with_post_update`] instead: it runs
     /// the same stages in one call and renders in place.
@@ -469,8 +470,8 @@ impl EngineApp {
     /// then lends the render half out as a [`RenderJob`] that owns the render world
     /// and the [`Stage::Render`] schedule. Run it anywhere with [`RenderJob::run`] and
     /// return it with [`EngineApp::finish_render`] before the next `tick_extract`.
-    /// Returns `None` when a stop request ended the tick (shutdown ran) or the app
-    /// stopped or failed since [`EngineApp::tick_update`].
+    /// Returns `None` when a stop request ended the tick, in either half (shutdown runs
+    /// here), or the app stopped or failed since [`EngineApp::tick_update`].
     ///
     /// If the previous frame is dropped instead of returned (for example with a render
     /// thread that panicked), this refuses for the rest of the app's life: the host must
@@ -501,6 +502,10 @@ impl EngineApp {
             )));
         }
         let Some(update_elapsed) = self.pending_extract.take() else {
+            if self.state == AppState::Running && self.stop_requested() {
+                // The stop that ended the update half waited for the previous frame.
+                self.shutdown()?;
+            }
             if self.state == AppState::Stopped {
                 return Ok(None);
             }
@@ -608,11 +613,10 @@ impl EngineApp {
     }
 
     /// Starts the app if needed and advances [`Time`] for a new tick. Returns `false`
-    /// when a pending stop request shut the app down instead.
+    /// when a stop request is pending instead; the caller then shuts the app down.
     fn begin_tick(&mut self, dt: f32) -> Result<bool> {
         self.startup()?;
         if self.stop_requested() {
-            self.shutdown()?;
             return Ok(false);
         }
         let mut time = self.world.resource_mut::<Time>();
@@ -648,7 +652,7 @@ impl EngineApp {
     /// and Render on the caller's thread.
     fn tick_stages(&mut self, post_update: impl FnOnce(&mut World) -> Result<()>) -> Result<()> {
         if !self.update_stages(post_update)? {
-            return Ok(());
+            return self.shutdown();
         }
         for stage in [Stage::Extract, Stage::Render] {
             self.run_stage(stage)?;
@@ -664,14 +668,13 @@ impl EngineApp {
     }
 
     /// Update, PostUpdate and the host boundary. Returns `false` when a stop request
-    /// ended the tick (shutdown ran).
+    /// ended the tick; the caller then shuts the app down.
     fn update_stages(
         &mut self,
         post_update: impl FnOnce(&mut World) -> Result<()>,
     ) -> Result<bool> {
         self.run_stage(Stage::Update)?;
         if self.stop_requested() {
-            self.shutdown()?;
             return Ok(false);
         }
         let started = Instant::now();
@@ -684,11 +687,7 @@ impl EngineApp {
             self.state = AppState::Failed;
         }
         result?;
-        if self.stop_requested() {
-            self.shutdown()?;
-            return Ok(false);
-        }
-        Ok(true)
+        Ok(!self.stop_requested())
     }
 
     /// Moves the render world and the [`Stage::Render`] schedule into a frame.

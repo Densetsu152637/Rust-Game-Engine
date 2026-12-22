@@ -236,11 +236,14 @@ pub struct AdaptivePlan {
     pub efficiency: CoreSet,
     /// Every allowed CPU: what "unrestricted" restores.
     pub allowed: CoreSet,
-    /// Active compute workers in the paced profile (P logical CPUs - 1, at least 1).
+    /// Active compute workers in the paced profile (P logical CPUs - 1, or - 2 with a
+    /// render thread, at least 1).
     pub paced_compute: usize,
-    /// Fewest active compute workers parking may leave (P physical cores - 1, at least 1).
+    /// Fewest active compute workers parking may leave (P physical cores - 1, or - 2 with a
+    /// render thread, at least 1).
     pub floor_compute: usize,
-    /// Main-thread restriction in the paced profile (P set on Windows, free elsewhere).
+    /// Restriction of the main thread and the render thread in the paced profile (P set on
+    /// Windows, free elsewhere).
     pub paced_main_thread: Pin,
 }
 
@@ -273,6 +276,9 @@ pub struct ThreadPlan {
     pub io: Option<PoolPlan>,
     /// Restriction for the thread doing runtime start-up.
     pub main_thread: Pin,
+    /// Restriction for the host's render thread, which follows the main thread's rule;
+    /// `None` unless [`Self::with_render_thread`] made room for one.
+    pub render_thread: Option<Pin>,
     /// Seed of the random core choice (`count(n)` only).
     pub seed: Option<u64>,
     /// Fallbacks and adjustments, in the order they were made.
@@ -296,6 +302,7 @@ impl ThreadPlan {
             async_compute: None,
             io: None,
             main_thread: Pin::Free,
+            render_thread: None,
             seed: None,
             notes: Vec::new(),
             platform,
@@ -310,6 +317,28 @@ impl ThreadPlan {
         let mut plan = Self::new(requested, Architecture::Uniform, platform);
         plan.notes.push(Note::DetectionFailed(reason));
         plan
+    }
+
+    /// The plan for a host that renders on a second frame thread: that thread runs on the
+    /// compute set, so the compute workers of the confined `auto` plans (static L3 sets, and
+    /// the paced profiles of hybrid `auto`) drop by one, and never below one. Pools at bevy's
+    /// default size and the counts of explicit modes stay as they are.
+    #[must_use]
+    pub fn with_render_thread(mut self) -> Self {
+        if self.render_thread.is_some() {
+            return self;
+        }
+        if self.requested == AffinityMode::Auto {
+            let one_less = |workers: usize| workers.saturating_sub(1).max(1);
+            if let Some(adaptive) = &mut self.adaptive {
+                adaptive.paced_compute = one_less(adaptive.paced_compute);
+                adaptive.floor_compute = one_less(adaptive.floor_compute);
+            } else if let Some(compute) = &mut self.compute {
+                compute.pins.truncate(one_less(compute.pins.len()));
+            }
+        }
+        self.render_thread = Some(self.main_thread.clone());
+        self
     }
 
     /// Compute pool thread count (`None`: bevy's default).
@@ -336,6 +365,9 @@ impl fmt::Display for ThreadPlan {
             pool(&self.io),
             self.main_thread
         )?;
+        if let Some(render) = &self.render_thread {
+            write!(f, "; render thread {render}")?;
+        }
         if let Some(seed) = self.seed {
             write!(f, "; seed {seed}")?;
         }

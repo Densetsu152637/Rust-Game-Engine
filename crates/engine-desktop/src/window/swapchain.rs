@@ -1,0 +1,276 @@
+//! The swapchain of one window and how a frame reaches it. The main thread owns it inside
+//! a [`WindowSurface`](super::WindowSurface); a pipelined run moves it to the render thread.
+//! What the two owners do differently is their [`SurfaceOwner`].
+use crate::error::{Context, Error, Result, bail};
+use crate::present_timing::PresentTiming;
+use crate::{GpuContext, GpuRenderer, RenderStats};
+use engine_core::bevy_ecs::world::World;
+use std::{sync::Arc, time::Instant};
+use winit::window::Window;
+
+/// The window calls a presentation makes, which not every thread may make
+/// (`docs/decisions/render-pipelining.md`, macOS).
+pub(crate) trait SurfaceOwner {
+    /// Called right before an image is presented.
+    fn pre_present(&self);
+    /// A new surface for a lost one, or `None` when this thread may not create it: nothing
+    /// is presented then until [`Swapchain::replace_surface`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the surface cannot be created.
+    fn recreate(&self, gpu: &GpuContext) -> Result<Option<wgpu::Surface<'static>>>;
+}
+
+/// The main thread, where every window call is allowed.
+impl SurfaceOwner for Arc<Window> {
+    fn pre_present(&self) {
+        self.pre_present_notify();
+    }
+
+    fn recreate(&self, gpu: &GpuContext) -> Result<Option<wgpu::Surface<'static>>> {
+        gpu.instance
+            .create_surface(self.clone())
+            .context("recreating lost surface")
+            .map(Some)
+    }
+}
+
+/// A configured surface with the state of its presentation. It holds its window through the
+/// surface, so the window outlives every GPU reference to it.
+pub(crate) struct Swapchain {
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    suspended: bool,
+    /// The surface was lost and its owner could not recreate it.
+    lost: bool,
+    pacer: crate::PresentPacer,
+    /// Present measurements; `None` unless frame timing is on.
+    timing: Option<PresentTiming>,
+}
+
+impl Swapchain {
+    /// Present to `surface`, which was configured with `config`.
+    pub(super) fn new(
+        surface: wgpu::Surface<'static>,
+        config: wgpu::SurfaceConfiguration,
+        suspended: bool,
+    ) -> Self {
+        Self {
+            surface,
+            config,
+            suspended,
+            lost: false,
+            pacer: crate::PresentPacer::default(),
+            timing: None,
+        }
+    }
+
+    pub(super) fn surface(&self) -> &wgpu::Surface<'static> {
+        &self.surface
+    }
+
+    pub(super) fn config(&self) -> &wgpu::SurfaceConfiguration {
+        &self.config
+    }
+
+    /// Record the configuration the surface was just configured with.
+    pub(super) fn set_config(&mut self, config: wgpu::SurfaceConfiguration) {
+        self.config = config;
+    }
+
+    /// Whether a side is zero, so nothing is presented.
+    pub(super) fn is_suspended(&self) -> bool {
+        self.suspended
+    }
+
+    /// Whether presentation waits for [`Self::replace_surface`].
+    pub(crate) fn is_lost(&self) -> bool {
+        self.lost
+    }
+
+    /// Measure every later present (see [`PresentTiming`]).
+    pub(crate) fn enable_timing(&mut self, gpu: &GpuContext) {
+        self.timing = Some(PresentTiming::new(gpu));
+    }
+
+    /// The present measurements, once [`Self::enable_timing`] ran.
+    pub(crate) fn timing_mut(&mut self) -> Option<&mut PresentTiming> {
+        self.timing.as_mut()
+    }
+
+    /// The present mode in use.
+    pub(crate) fn present_mode(&self) -> wgpu::PresentMode {
+        self.config.present_mode
+    }
+
+    /// Resize the surface and `renderer`. A zero side suspends presentation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the renderer rejects the size or the GPU reports a failure.
+    pub(crate) fn resize(
+        &mut self,
+        renderer: &mut GpuRenderer,
+        width: u32,
+        height: u32,
+    ) -> Result<()> {
+        self.suspended = width == 0 || height == 0;
+        if self.suspended {
+            return Ok(());
+        }
+        renderer.resize(width, height)?;
+        self.config.width = width;
+        self.config.height = height;
+        if self.lost {
+            // The replacement surface is configured with this size.
+            return Ok(());
+        }
+        self.surface.configure(&renderer.gpu.device, &self.config);
+        renderer.gpu.check_errors().map_err(Error::external)
+    }
+
+    /// Present to `surface` from now on, in place of a lost one.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the GPU reports a failure.
+    pub(crate) fn replace_surface(
+        &mut self,
+        gpu: &GpuContext,
+        surface: wgpu::Surface<'static>,
+    ) -> Result<()> {
+        self.surface = surface;
+        self.lost = false;
+        self.surface.configure(&gpu.device, &self.config);
+        gpu.check_errors().map_err(Error::external)
+    }
+
+    /// Present one real frame. With DLSS Frame Generation active, the
+    /// generated frames are presented first, in order, each on its own
+    /// swapchain image, then the real frame, paced evenly over the recent
+    /// real-frame interval ([`crate::presentation_offsets`]). Returns `None`
+    /// when the real frame was not presented (suspended, occluded, lost).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if rendering fails or the surface or device reports a failure.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`GpuRenderer::render_generated_with_world`]
+    /// and [`GpuRenderer::render_scene_without_generation`].
+    pub(crate) fn present_scene(
+        &mut self,
+        renderer: &mut GpuRenderer,
+        owner: &impl SurfaceOwner,
+        frame: &engine_project::rendering3d::SceneRenderFrame,
+        world: Option<&World>,
+    ) -> Result<Option<RenderStats>> {
+        if self.suspended {
+            return Ok(None);
+        }
+        if let Some(stats) = renderer.render_generated_with_world(frame, world)? {
+            let generated = renderer.generated_frame_count();
+            let start = Instant::now();
+            let offsets = crate::presentation_offsets(self.pacer.begin(start), generated);
+            let mut shown = 0;
+            for (index, offset) in offsets.iter().take(generated).enumerate() {
+                sleep_until(start + *offset);
+                if self.present_with(renderer, owner, |renderer, view| {
+                    renderer.present_generated(index, view)
+                })? {
+                    shown += 1;
+                }
+            }
+            sleep_until(start + offsets[generated]);
+            let real = self.present_with(renderer, owner, |renderer, view| {
+                renderer.present_real(view)
+            })?;
+            renderer.note_generated_presented(shown);
+            return Ok(real.then_some(stats));
+        }
+        self.pacer.reset();
+        let mut stats = None;
+        // The timer leaves `self` while `present_with` borrows it. Generated frames
+        // are drawn before the first acquire, outside this span, and are not timed.
+        let mut gpu_timer = self
+            .timing
+            .as_mut()
+            .and_then(|timing| Some((timing.gpu.take()?, timing.frame())));
+        let result = self.present_with(renderer, owner, |renderer, view| {
+            if let Some((timer, index)) = &mut gpu_timer {
+                timer.begin(&renderer.gpu, *index);
+            }
+            stats = Some(renderer.render_scene_without_generation(frame, view, world)?);
+            if let Some((timer, _)) = &mut gpu_timer {
+                timer.end(&renderer.gpu);
+            }
+            Ok(())
+        });
+        if let (Some(timing), Some((timer, _))) = (&mut self.timing, gpu_timer) {
+            timing.gpu = Some(timer);
+        }
+        result?;
+        Ok(stats)
+    }
+
+    /// Acquire a swapchain image, draw into it and present it. `false` when no
+    /// image could be acquired (timeout, occlusion, lost/outdated surface).
+    fn present_with(
+        &mut self,
+        renderer: &mut GpuRenderer,
+        owner: &impl SurfaceOwner,
+        draw: impl FnOnce(&mut GpuRenderer, &wgpu::TextureView) -> Result<()>,
+    ) -> Result<bool> {
+        if self.lost {
+            return Ok(false);
+        }
+        let acquiring = self.timing.is_some().then(Instant::now);
+        let acquired = self.surface.get_current_texture();
+        if let (Some(timing), Some(started)) = (&mut self.timing, acquiring) {
+            timing.add_acquire(started.elapsed());
+        }
+        let (output, suboptimal) = match acquired {
+            wgpu::CurrentSurfaceTexture::Success(output) => (output, false),
+            wgpu::CurrentSurfaceTexture::Suboptimal(output) => (output, true),
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                return Ok(false);
+            }
+            wgpu::CurrentSurfaceTexture::Lost => {
+                renderer.gpu.check_errors().map_err(Error::external)?;
+                match owner.recreate(&renderer.gpu)? {
+                    Some(surface) => self.replace_surface(&renderer.gpu, surface)?,
+                    None => self.lost = true,
+                }
+                return Ok(false);
+            }
+            wgpu::CurrentSurfaceTexture::Outdated => {
+                self.surface.configure(&renderer.gpu.device, &self.config);
+                renderer.gpu.check_errors().map_err(Error::external)?;
+                return Ok(false);
+            }
+            wgpu::CurrentSurfaceTexture::Validation => {
+                renderer.gpu.check_errors().map_err(Error::external)?;
+                bail!("validation failure acquiring swapchain image");
+            }
+        };
+        let view = output.texture.create_view(&Default::default());
+        draw(renderer, &view)?;
+        owner.pre_present();
+        renderer.gpu.queue.present(output);
+        if suboptimal {
+            self.surface.configure(&renderer.gpu.device, &self.config);
+        }
+        renderer.gpu.check_errors().map_err(Error::external)?;
+        Ok(true)
+    }
+}
+
+/// Sleep until `deadline` (no-op when it passed): the simple pacing baseline.
+fn sleep_until(deadline: Instant) {
+    let now = Instant::now();
+    if deadline > now {
+        std::thread::sleep(deadline - now);
+    }
+}

@@ -442,3 +442,58 @@ fn modes_deserialize_from_project_json() {
     assert_eq!(serde_json::to_string(&count(4)).unwrap(), "{\"count\":4}");
     assert_eq!(AffinityMode::default(), AffinityMode::Auto);
 }
+
+#[test]
+fn a_render_thread_takes_one_worker_of_the_paced_profiles_and_of_no_pool() {
+    for platform in [Platform::Windows, Platform::Linux] {
+        let plan = plan(AffinityMode::Auto, &hybrid_8p16e(platform)).with_render_thread();
+        assert_eq!(threads(&plan.compute), 32, "the pool keeps bevy's size");
+        let adaptive = plan.adaptive.as_ref().unwrap();
+        assert_eq!((adaptive.paced_compute, adaptive.floor_compute), (14, 6));
+        assert_eq!(plan.render_thread, Some(Pin::Free));
+        assert_eq!(plan.clone().with_render_thread(), plan, "counted once");
+    }
+}
+
+#[test]
+fn a_render_thread_takes_one_worker_of_a_confined_compute_set() {
+    // Two equal L3 domains of 8 cores with SMT.
+    let topology = |platform| {
+        topology(
+            platform,
+            &[cores(8, 2, P, Some(0)), cores(8, 2, P, Some(1))],
+            &[32 * MIB, 32 * MIB],
+        )
+    };
+    let without = plan(AffinityMode::Auto, &topology(Platform::Windows));
+    assert_eq!(threads(&without.compute), 15);
+    assert_eq!(without.render_thread, None);
+    let with = without.with_render_thread();
+    assert_eq!(threads(&with.compute), 14);
+    assert!(all_set(&with.compute, &set(0..16)));
+    assert_eq!(with.render_thread, Some(Pin::Set(set(0..16))));
+    assert_eq!(with.main_thread, Pin::Set(set(0..16)));
+    let linux = plan(AffinityMode::Auto, &topology(Platform::Linux)).with_render_thread();
+    assert_eq!(threads(&linux.compute), 14);
+    assert_eq!(linux.render_thread, Some(Pin::Free));
+}
+
+#[test]
+fn a_render_thread_leaves_explicit_modes_and_the_last_worker_alone() {
+    let topology = hybrid_8p16e(Platform::Windows);
+    for mode in [
+        AffinityMode::All,
+        AffinityMode::Performance,
+        AffinityMode::Physical,
+        count(4),
+    ] {
+        let before = plan(mode, &topology);
+        let after = before.clone().with_render_thread();
+        assert_eq!(after.compute, before.compute, "{mode}");
+    }
+    let mut small = plan(AffinityMode::Auto, &topology);
+    let adaptive = small.adaptive.as_mut().unwrap();
+    (adaptive.paced_compute, adaptive.floor_compute) = (1, 1);
+    let adaptive = small.with_render_thread().adaptive.unwrap();
+    assert_eq!((adaptive.paced_compute, adaptive.floor_compute), (1, 1));
+}
