@@ -139,10 +139,7 @@ fn producer_drop_eof_failure_shutdown_and_validation() {
     assert!(w.write(StreamGeneration(0), &[f32::NAN]).is_err());
     w.fail(
         StreamGeneration(0),
-        engine_audio::AudioError {
-            code: "decode.bad",
-            message: "bad data".into(),
-        },
+        engine_audio::AudioError::new("decode.bad", "bad data"),
     )
     .unwrap();
     assert_eq!(render(&mut e, 1), vec![0.; 2]);
