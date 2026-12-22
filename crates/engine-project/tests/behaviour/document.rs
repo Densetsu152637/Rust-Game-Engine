@@ -551,6 +551,11 @@ fn saving_fails_cleanly_when_the_scene_file_vanished() {
     let mut d = doc(&p);
     let r = move_to(&mut d, 1.0);
     fs::remove_file(p.root().join("scene.json")).unwrap();
+    let error = d.save(&r).unwrap_err();
+    assert!(
+        error.to_string().contains("scene.json is missing"),
+        "{error}"
+    );
     expect_code(d.save(&r), "project.asset.missing");
     assert!(d.is_dirty());
 }

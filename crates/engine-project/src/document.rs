@@ -551,10 +551,27 @@ impl SceneDocument {
         }
         Ok(revision)
     }
+    /// The scene file on disk. It must exist, because only then is its place in the project certain.
+    fn scene_file(&self) -> Result<PathBuf> {
+        let source = &self.scene.source;
+        confined_file(&self.project.root, source).map_err(|error| {
+            const MISSING: &str = "project.asset.missing";
+            let first = error.diagnostics.first();
+            let Some(found) = first.filter(|found| found.code == MISSING) else {
+                return error;
+            };
+            let message = format!(
+                "The scene file {} is missing. Put it back before you save. ({})",
+                source.display(),
+                found.message
+            );
+            Error::new(MISSING, message).at(source, "")
+        })
+    }
     fn write(&mut self, expected: &str, over_changes: bool) -> Result<String> {
         self.check(expected)?;
         self.project.validate_scene(&self.scene)?;
-        let destination = confined_file(&self.project.root, &self.scene.source)?;
+        let destination = self.scene_file()?;
         let bytes = serde_json::to_vec_pretty(&self.scene)?;
         // The replacement goes through a temporary file, which Unix creates with
         // mode 0600; remember the scene's own mode and put it back afterwards.
