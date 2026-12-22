@@ -6,8 +6,6 @@ use engine_core::RenderJob;
 /// A tick whose first half ran.
 pub(super) struct SplitTick {
     dt: f32,
-    /// The app reached its extraction; `false` when a stop request ended its tick.
-    extract: bool,
 }
 
 impl Runtime {
@@ -32,7 +30,8 @@ impl Runtime {
     /// The first half of [`Self::tick`]: input, events, UI, scripts and the app's update, up to
     /// but without its extraction. It does not touch the render world or the frame published
     /// to the GPU UI features, so the [`RenderJob`] of the previous tick may still run on
-    /// another thread. Call [`Self::frame_boundary`] and [`Self::tick_extract`] next.
+    /// another thread. Call [`Self::frame_boundary`] and [`Self::tick_extract`] next, also after
+    /// a stop request in this half: the app's Shutdown stage waits for `tick_extract`.
     ///
     /// # Errors
     ///
@@ -63,13 +62,12 @@ impl Runtime {
         }
         self.before_app_tick(dt, input)?;
         let tick = self.ticks + 1;
-        let extract = self
-            .app
+        self.app
             .tick_update(dt, |world| {
                 step_services(world, dt, tick).map_err(Into::into)
             })
             .map_err(|e| Error::new("runtime.update", e.to_string()))?;
-        self.split = Some(SplitTick { dt, extract });
+        self.split = Some(SplitTick { dt });
         Ok(())
     }
 
@@ -83,7 +81,7 @@ impl Runtime {
     /// The second half of [`Self::tick`]: the app's extraction, then collision, audio, triggers
     /// and the requested scene transition. Returns the tick's Render stage as a job to run
     /// anywhere and give back to [`Self::finish_render`] before the next `tick_extract`;
-    /// `None` when a stop request ended the app's tick.
+    /// `None` when a stop request ended the app's tick, in either half; the app stops here.
     ///
     /// # Errors
     ///
@@ -109,13 +107,10 @@ impl Runtime {
     }
 
     fn extract_split(&mut self, split: &SplitTick) -> Result<Option<RenderJob>> {
-        let job = if split.extract {
-            self.app
-                .tick_extract()
-                .map_err(|e| Error::new("runtime.update", e.to_string()))?
-        } else {
-            None
-        };
+        let job = self
+            .app
+            .tick_extract()
+            .map_err(|e| Error::new("runtime.update", e.to_string()))?;
         self.after_app_tick(split.dt)?;
         Ok(job)
     }
