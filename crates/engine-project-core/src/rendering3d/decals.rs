@@ -8,6 +8,19 @@ pub const DECALS_FEATURE: &str = "engine.decals";
 /// Most authored decals per camera (the renderer draws at most this many).
 pub const MAX_DECALS_3D: usize = 64;
 
+/// Roughness of an authored decal that names none.
+const DEFAULT_ROUGHNESS: f32 = 0.5;
+
+// Serde passes the field by reference. Responses that are off stay out of saved
+// files, so projects without them keep their text.
+fn is_zero(value: &f32) -> bool {
+    *value == 0.0
+}
+
+fn is_default_roughness(value: &f32) -> bool {
+    value.to_bits() == DEFAULT_ROUGHNESS.to_bits()
+}
+
 /// How an authored decal's albedo combines with the lit scene colour.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -41,6 +54,17 @@ pub struct Decal3D {
     /// Added radiance (HDR scene units), each channel `0..=1000`; not scaled
     /// by `opacity`, so an `opacity` of zero is an emissive-only decal.
     pub emissive: [f32; 3],
+    /// How far the decal flattens the normal map of the surface to its
+    /// geometric normal, `0..=1`; not scaled by `opacity`.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub normal_opacity: f32,
+    /// Perceptual roughness of the decal, `0..=1`.
+    #[serde(skip_serializing_if = "is_default_roughness")]
+    pub roughness: f32,
+    /// How far `roughness` replaces the roughness of the surface, `0..=1`; not
+    /// scaled by `opacity`.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub roughness_opacity: f32,
     /// Largest angle in radians between the surface normal and the decal
     /// axis that still receives the decal, `(0, pi/2]`.
     pub max_angle: f32,
@@ -60,6 +84,9 @@ impl Default for Decal3D {
             opacity: 1.0,
             blend: DecalBlend3D::Multiply,
             emissive: [0.0; 3],
+            normal_opacity: 0.0,
+            roughness: DEFAULT_ROUGHNESS,
+            roughness_opacity: 0.0,
             max_angle: 70f32.to_radians(),
             angle_fade: 15f32.to_radians(),
             edge_fade: 0.1,
@@ -89,6 +116,9 @@ impl Decal3D {
             || self.albedo.iter().any(|v| !in_range(*v, 0.0, 1.0))
             || !in_range(self.opacity, 0.0, 1.0)
             || self.emissive.iter().any(|v| !in_range(*v, 0.0, 1000.0))
+            || !in_range(self.normal_opacity, 0.0, 1.0)
+            || !in_range(self.roughness, 0.0, 1.0)
+            || !in_range(self.roughness_opacity, 0.0, 1.0)
             || !self.max_angle.is_finite()
             || self.max_angle <= 0.0
             || self.max_angle > std::f32::consts::FRAC_PI_2
@@ -97,7 +127,7 @@ impl Decal3D {
         {
             return Err(Error::new(
                 "camera3d.decals.invalid",
-                "A decal needs a finite position within 100000 of the origin, a finite nonzero rotation quaternion, half_extents in (0, 100000], albedo and opacity in 0..=1, emissive in 0..=1000, max_angle in (0, pi/2], angle_fade in 0..=max_angle and edge_fade in 0..=1",
+                "A decal needs a finite position within 100000 of the origin, a finite nonzero rotation quaternion, half_extents in (0, 100000], albedo and opacity in 0..=1, emissive in 0..=1000, normal_opacity, roughness and roughness_opacity in 0..=1, max_angle in (0, pi/2], angle_fade in 0..=max_angle and edge_fade in 0..=1",
             ));
         }
         Ok(())

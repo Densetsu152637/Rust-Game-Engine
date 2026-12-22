@@ -98,6 +98,61 @@ impl SurfaceMaterial {
     }
 }
 
+/// Format of the two decal-material layers ([`DecalMaterial`]).
+pub(crate) const DECAL_MATERIAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+
+/// What the decals of a view do to the surface below them, one texel per render
+/// pixel: written by `engine.decals.material` before the opaque pass and read by
+/// `engine_decal_surface` through `engine::lighting` binding 15. Allocated while
+/// that feature runs in the view; the feature clears it every frame.
+///
+/// | layer | contents |
+/// | --- | --- |
+/// | 0 | rgb: world-space decal normal times its weight; a: weight left for the normal of the surface |
+/// | 1 | r: decal roughness times its weight; a: weight left for the roughness of the surface |
+///
+/// Cleared to `(0, 0, 0, 1)`, which leaves the surface unchanged. Two layers of
+/// one texture cost the material one sampled texture binding.
+#[derive(Clone, Debug)]
+pub(crate) struct DecalMaterial {
+    /// Both layers, as the material samples them.
+    pub view: wgpu::TextureView,
+    /// Each layer, as the decal pass renders them.
+    pub layers: [wgpu::TextureView; 2],
+}
+
+impl DecalMaterial {
+    fn new(device: &wgpu::Device, size: [u32; 2]) -> Self {
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("engine decal material"),
+            size: wgpu::Extent3d {
+                width: size[0],
+                height: size[1],
+                depth_or_array_layers: 2,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: DECAL_MATERIAL_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
+        let layers = [0, 1].map(|layer| {
+            texture.create_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(wgpu::TextureViewDimension::D2),
+                base_array_layer: layer,
+                array_layer_count: Some(1),
+                ..Default::default()
+            })
+        });
+        Self { view, layers }
+    }
+}
+
 /// A texture and its default view.
 #[derive(Clone, Debug)]
 pub struct Target {
@@ -156,6 +211,7 @@ const COLOR_USAGE: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMENT
 /// | `normals` | `Rgba16Float` | attachment, sampled, copy src | after the Prepass stage when a running feature needs normals |
 /// | `motion` | `Rg16Float` | attachment, sampled, copy src | after the Prepass stage when a feature or the host needs motion |
 /// | `screen_lighting` | `Rgba16Float` x 4 | attachment, sampled, storage, copy | when a running feature needs screen lighting ([`ScreenLighting`]) |
+/// | decal material (internal) | `Rgba16Float`, 2 layers | attachment, sampled | written before the opaque pass while `engine.decals.material` runs |
 /// | `surface_material` | `Rgba16Float` x 3 | attachment, sampled, copy src | written in the OpaqueEffects stage (after Opaque and Sky, before `engine.ssr`) while `engine.ssr` runs ([`SurfaceMaterial`]) |
 pub struct FrameTargets {
     /// Size of the scene targets in pixels.
@@ -179,6 +235,8 @@ pub struct FrameTargets {
     /// Shaded surface description for screen-space effects, when a running
     /// feature needs it.
     pub surface_material: Option<SurfaceMaterial>,
+    /// Normal and roughness response of the decals, while a view has one.
+    pub(crate) decal_material: Option<DecalMaterial>,
     /// Depth of the motion prepass (kept apart from scene depth).
     pub(crate) motion_depth: Option<Target>,
     pub(crate) upscaled: Option<Target>,
@@ -220,6 +278,7 @@ impl FrameTargets {
             motion: None,
             screen_lighting: None,
             surface_material: None,
+            decal_material: None,
             motion_depth: None,
             upscaled: None,
             post: [None, None],
@@ -287,6 +346,12 @@ impl FrameTargets {
                 fallback_specular: target("engine surface fallback specular"),
             });
         }
+    }
+
+    pub(crate) fn ensure_decal_material(&mut self, device: &wgpu::Device) {
+        let size = self.render_size;
+        self.decal_material
+            .get_or_insert_with(|| DecalMaterial::new(device, size));
     }
 
     pub(crate) fn ensure_motion(&mut self, device: &wgpu::Device) {

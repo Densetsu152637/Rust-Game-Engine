@@ -67,6 +67,11 @@ fn engine_material_indirect_lighting(surface: EngineSurface, v: vec3<f32>, frag:
     return engine_indirect_lighting(surface, v, frag);
 }
 
+// Decals do not reach sprites.
+fn engine_decal_surface(surface: EngineSurface, frag: vec2<f32>) -> EngineSurface {
+    return surface;
+}
+
 // Sprites have no air and no fog in front of them.
 fn engine_aerial_perspective(color: vec3<f32>, world: vec3<f32>, frag: vec2<f32>) -> vec3<f32> {
     return color;
