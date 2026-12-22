@@ -170,7 +170,10 @@ mod tests {
         let topology = hybrid();
         let settings = settings.map(|value| value.as_object().unwrap().clone());
         plan_for(
-            &ThreadingManifest { affinity: project },
+            &ThreadingManifest {
+                affinity: project,
+                ..Default::default()
+            },
             settings.as_ref(),
             &topology,
             &topology.all(),
