@@ -16,6 +16,8 @@ mod boundary;
 pub mod cli;
 pub mod compiler;
 pub mod game_location;
+#[cfg(feature = "lightmap")]
+pub mod lightmap;
 pub mod mcp_tools;
 pub mod packaging;
 pub mod play_host;

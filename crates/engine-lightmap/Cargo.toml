@@ -1,0 +1,16 @@
+[package]
+name = "engine-lightmap"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Offline CPU lightmap baker: atlas packing and path-traced indirect light for static meshes."
+
+[dependencies]
+engine-bvh = { path = "../engine-bvh" }
+glam.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

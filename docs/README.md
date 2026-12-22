@@ -16,6 +16,9 @@
   normals and roughness without a G-buffer.
 - [DX12 shader compiler decision](decisions/dx12-shader-compiler.md): why Windows packages
   carry Microsoft's `dxcompiler.dll`, how it is chosen and its licences.
+- [Lightmap baker decision](decisions/lightmap-baker.md): the design of the CPU baker for
+  the lightmaps that the renderer reads, and the interfaces between its roadmap nodes. The
+  [crate README](../crates/engine-lightmap/README.md) states what works.
 - [Scripting](scripting.md): native Rust game crates (trusted), the shared script
   core (typed host functions, capabilities, budgets, staged commits), Rhai text
   scripts (`engine.TextScript`, limits, traps, what is not isolated) and how

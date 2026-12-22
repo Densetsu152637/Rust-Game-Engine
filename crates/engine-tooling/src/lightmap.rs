@@ -1,0 +1,30 @@
+//! Lightmap baking for projects: reads a scene into the input of `engine-lightmap`, and
+//! publishes the result as the lightmaps of an `indirect` asset.
+//!
+//! [`run()`] does the whole job. Its steps are public for tools that need one of them: [`lock`],
+//! [`preflight`], [`collect()`], [`state()`], [`publish()`] and [`clear()`].
+//!
+//! A step whose roadmap node has not landed returns [`LightmapToolError::Unsupported`] and says
+//! so in its own documentation. Design: `docs/decisions/lightmap-baker.md`.
+//!
+//! The module needs the default feature `lightmap`. Generated games build this crate without it.
+
+mod clear;
+mod collect;
+mod error;
+mod publish;
+mod run;
+mod state;
+mod types;
+
+pub use clear::clear;
+pub use collect::collect;
+pub use error::LightmapToolError;
+pub use publish::{BakeLock, lock, publish};
+pub use run::run;
+pub use state::{preflight, state};
+pub use types::{
+    BakeRecord, BakeState, BakeTarget, CollectRequest, CollectedScene, FaultKind, PayloadRecord,
+    PendingRecord, PriorState, PublishOptions, PublishReport, PublishStep, Result, RunReport,
+    RunRequest, SourceFile, ToolWarning,
+};

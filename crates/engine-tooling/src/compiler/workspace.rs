@@ -103,12 +103,17 @@ pub(super) fn generated_manifest(
         if path.join("Cargo.toml").is_file() {
             let mut dependency = toml::map::Map::new();
             dependency.insert("path".into(), path.to_string_lossy().as_ref().into());
-            if name == "engine-tooling" && cfg!(feature = "steam") {
-                // A tooling binary built with `steam` produces Steam-variant generations.
-                dependency.insert(
-                    "features".into(),
-                    toml::Value::Array(vec![toml::Value::String("steam".into())]),
-                );
+            if name == "engine-tooling" {
+                // The default features are authoring tools (the lightmap baker) that a
+                // game never runs.
+                dependency.insert("default-features".into(), false.into());
+                if cfg!(feature = "steam") {
+                    // A tooling binary built with `steam` produces Steam-variant generations.
+                    dependency.insert(
+                        "features".into(),
+                        toml::Value::Array(vec![toml::Value::String("steam".into())]),
+                    );
+                }
             }
             dependencies.insert(name.into(), toml::Value::Table(dependency));
         }
@@ -256,6 +261,39 @@ name='engine-cpu'
                 .unwrap()
                 .ends_with("engine-cpu"),
             "{manifest}"
+        );
+    }
+
+    /// Games link engine-tooling for `runtime_entry`, so the baker must stay behind a
+    /// default feature that the generated manifest turns off.
+    #[test]
+    fn generated_games_do_not_compile_the_lightmap_baker() {
+        let engine = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let manifest =
+            generated_manifest("game", Path::new("game"), &engine, &[], "runtime", &[]).unwrap();
+        let value: toml::Value = manifest.parse().unwrap();
+        let dependency = &value["dependencies"]["engine-tooling"];
+        assert_eq!(
+            dependency["default-features"].as_bool(),
+            Some(false),
+            "{manifest}"
+        );
+        let features: Vec<&str> = dependency
+            .get("features")
+            .and_then(toml::Value::as_array)
+            .map(|features| features.iter().filter_map(toml::Value::as_str).collect())
+            .unwrap_or_default();
+        let expected: Vec<&str> = if cfg!(feature = "steam") {
+            vec!["steam"]
+        } else {
+            vec![]
+        };
+        assert_eq!(expected, features, "{manifest}");
+
+        let tooling: toml::Value = include_str!("../../Cargo.toml").parse().unwrap();
+        assert_eq!(
+            tooling["dependencies"]["engine-lightmap"]["optional"].as_bool(),
+            Some(true)
         );
     }
 }

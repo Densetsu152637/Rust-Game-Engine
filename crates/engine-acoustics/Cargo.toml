@@ -9,6 +9,7 @@ description = "Acoustic world, CPU geometric propagation, fitting and the propag
 
 [dependencies]
 engine-audio = { path = "../engine-audio" }
+engine-bvh = { path = "../engine-bvh" }
 bytemuck = { workspace = true }
 serde = { version = "1", features = ["derive"] }
 
