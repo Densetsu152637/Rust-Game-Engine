@@ -8,7 +8,7 @@ schema, editable through MCP `component_set`) and has a native Rust API.
 
 Source: `crates/engine-project-core/src/ui_tree/{selector,stylesheet,animation,style_schema}.rs`
 (authored data and cascade) and `crates/engine-project-ui/src/ui_tree/{resolve,binding,world_panel}.rs`.
-Tests: `crates/engine-project/tests/ui_style.rs`.
+Tests: `crates/engine-project/tests/ui/ui_style.rs`.
 
 ## Components and fields
 
@@ -406,7 +406,7 @@ references; themes with `extends` get the full check when composed.
 ## Serialized size
 
 A tree is limited to 64 KiB as an authored component. Measured in
-`tests/ui_style.rs` (JSON bytes):
+`tests/ui/ui_style.rs` (JSON bytes):
 
 | Tree | Bytes |
 | --- | --- |

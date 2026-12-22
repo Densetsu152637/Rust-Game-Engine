@@ -34,7 +34,7 @@ sync and gone after the sync that noticed its removal.
 | --- | --- | --- | --- |
 | Closest ray | `raycast_hit(origin, dir, max, &filter)` | `ray_cast` | id/entity, `distance`, `point`, `normal` |
 | All rays | `raycast_all(.., limit)` | `ray_cast_all` | sorted hits + `truncated` |
-| Shape sweep | `cast_shape` / `cast_shape_all(&ShapeSweep { shape, position, orientation, direction, max_distance }, &filter[, limit])` | `shape_cast` / `shape_cast_all` | `distance` (time of impact), `point`, `normal`, `shape_point`, `penetrating` |
+| Shape sweep | `cast_shape` / `cast_shape_all(&ShapeSweep { shape, position, orientation, direction, max_distance }, &filter[, limit])` | `shape_cast` / `shape_cast_all(world, dimension, &physics::ShapeSweep { shape, pose, direction, max_distance }, &filter, limit)` | `distance` (time of impact), `point`, `normal`, `shape_point`, `penetrating` |
 | Overlap | `overlap_shape(shape, pos, rot, &filter, limit)` | `overlap` | id/entity, `distance` |
 | Nearest point | `project_point(point, &filter)` | `project_point` | `point`, `distance`, `inside` |
 | Containment | `contains_point(point, &filter, limit)` | `contains_point` | colliders with `inside` |
@@ -97,7 +97,7 @@ With `fixed_timestep` unset the service keeps the original behaviour (the frame 
   carries over. The tolerance makes `30 x 1/30 s` and `60 x 1/60 s` agree on the step count.
   The sequence of physics states is therefore bitwise identical for any split of the same
   total time into frames, **as long as nothing else feeds the simulation per frame**, and two
-  identical runs are bitwise identical (tested in `tests/physics_queries.rs`: splits of 1 s into
+  identical runs are bitwise identical (tested in `tests/physics/physics_queries.rs`: splits of 1 s into
   60, 30, 20, 120, 3 and 6 uneven frames all give the same bits for dynamic bodies that start at
   rest or with an initial velocity). What is exactly the same: the number of steps, the step
   length, the order of every step, and the Rapier state after each step. What is sampled **once
@@ -107,7 +107,7 @@ With `fixed_timestep` unset the service keeps the original behaviour (the frame 
   derived from it (`engine.Ragdoll` inherited velocity). A scene driven by those inputs is
   deterministic for a given frame sequence, not for any split of the time; a scene whose
   per-frame inputs are constant (a constant `desired_velocity`) stays independent of the split,
-  which `tests/physics_character.rs` checks.
+  which `tests/physics/physics_character.rs` checks.
 - A kinematic body driven through its `Transform` moves in equal parts over the steps of a frame:
   after step k of n it has covered k/n of the way from where it stood at the start of the frame
   to the `Transform` target (lerp for positions, slerp for rotations; 2D angles take the short

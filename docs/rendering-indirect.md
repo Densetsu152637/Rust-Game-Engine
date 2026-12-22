@@ -305,8 +305,9 @@ The native variant adds these bindings:
 | 1/8 | the draw's lightmap (a neutral 1x1 black image when it has none) |
 | 2/1 | 448-byte dynamic uniform: two diffuse coefficient sets, inverse rotations, weights, mip bounds and intensity flags |
 
-Material limits are 13 sampled textures, 4 samplers and 5 uniform bindings per
-fragment stage (the view group included), plus 3 dynamic uniform bindings. A restricted device keeps the
+Material limits are 16 sampled textures (all of wgpu's default limit: 9 of the view
+group, 7 of the material), 4 samplers and 6 uniform bindings per fragment stage, plus 3
+dynamic uniform bindings. A restricted device keeps the
 legacy pipeline; `set_indirect` returns a named error before changing the previous
 configuration. Cross-device resource sets are rejected. No fifth group, instance
 ABI change or mandatory new optional GPU feature is introduced.
@@ -355,7 +356,7 @@ The authored path was verified in the isolated worktree on 2026-10-29 with
 `CARGO_BUILD_JOBS=1` and that checkout's own `CARGO_TARGET_DIR`:
 
 ```text
-cargo test -p engine-project --test indirect_asset # 6 passed
+cargo test -p engine-project --test rendering -- indirect_asset:: # 6 passed
 cargo test -p engine-mcp --test tools # 56 passed
 cargo test -p engine-desktop --test gpu_authored_indirect -- --ignored --test-threads=1 # 2 passed on a real adapter
 cargo test -p engine-desktop --lib failed_budget_admission_keeps_previous_view_and_ignores_forged_byte_count -- --ignored --test-threads=1 # 1 passed

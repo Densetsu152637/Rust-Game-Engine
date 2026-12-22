@@ -1,6 +1,9 @@
+use super::gpu::pass_source;
 use super::*;
 use crate::atmosphere::{ATMOSPHERE_AERIAL_FEATURE, AtmosphereControls};
 use crate::fog::{FOG_FEATURE, FogControls};
+
+mod planet;
 
 fn bad(change: impl FnOnce(&mut CloudSettings)) -> bool {
     let mut settings = CloudSettings::default();
@@ -67,6 +70,20 @@ fn defaults_validate_and_every_range_is_enforced() {
     assert!(bad(|s| s.light_steps = MAX_LIGHT_STEPS + 1));
     assert!(bad(|s| s.light_distance = 0.0));
     assert!(bad(|s| s.light_distance = f32::INFINITY));
+    assert!(bad(|s| s.planet_radius = 999.0));
+    assert!(bad(|s| s.planet_radius = 2.0e8));
+    assert!(bad(|s| s.planet_radius = f32::NAN));
+    assert!(bad(|s| s.shadow_strength = 1.1));
+    assert!(bad(|s| s.shadow_strength = f32::NAN));
+    assert!(bad(|s| s.shadow_distance = 99.0));
+    assert!(bad(|s| s.shadow_distance = f32::INFINITY));
+    assert!(bad(|s| s.curl = 1.1));
+    assert!(bad(|s| s.curl = f32::NAN));
+    assert!(bad(|s| s.erosion = -0.1));
+    assert!(bad(|s| s.erosion = f32::INFINITY));
+    for downscale in [0, 3, 5, 8] {
+        assert!(bad(|s| s.downscale = downscale));
+    }
     // The extremes of every range are valid.
     CloudSettings {
         base_altitude: -MAX_ALTITUDE,
@@ -86,6 +103,13 @@ fn defaults_validate_and_every_range_is_enforced() {
         primary_steps: MAX_PRIMARY_STEPS,
         light_steps: MAX_LIGHT_STEPS,
         light_distance: 1.0e5,
+        planet_radius: 1.0e8,
+        shadow_strength: 1.0,
+        shadow_distance: 1.0e5,
+        curl: 1.0,
+        erosion: 1.0,
+        weather: Some(CloudWeather::default()),
+        downscale: 4,
         ..Default::default()
     }
     .validate()
@@ -502,8 +526,8 @@ fn the_horizon_fade_reduces_the_cloud_contribution_with_distance() {
 }
 
 #[test]
-fn uniform_layout_is_seven_vec4s_and_carries_the_frame() {
-    assert_eq!(std::mem::size_of::<CloudUniform>(), 112);
+fn uniform_layout_is_ten_vec4s_and_carries_the_frame() {
+    assert_eq!(std::mem::size_of::<CloudUniform>(), 160);
     let settings = CloudSettings {
         base_altitude: 1000.0,
         top_altitude: 3000.0,
@@ -534,6 +558,13 @@ fn uniform_layout_is_seven_vec4s_and_carries_the_frame() {
     assert_eq!(u.origin, [8.0, 128.125, 1022.0, 0.0]);
     assert_eq!(u.lighting[..2], [2.0, 3.0]);
     assert_eq!(u.seed, [77, 0, 0, 0]);
+    // Flat, without air.
+    assert_eq!(u.planet, [0.0, 0.0, 1000.0, SUN_RADIUS as f32]);
+    assert_eq!(u.lighting[2], 0.0);
+    let air = AtmosphereFrame::new(Default::default(), 1025.0).unwrap();
+    let u = CloudUniform::new(&frame.in_atmosphere(air));
+    assert_eq!(u.planet, [6_361_000.0, 6_360_000.0, 1000.0, 0.00465]);
+    assert_eq!(u.lighting[2], 1.0);
     let on = CloudUniform::new(&CloudFrame {
         settings: CloudSettings {
             multiple_scattering: true,
@@ -542,6 +573,28 @@ fn uniform_layout_is_seven_vec4s_and_carries_the_frame() {
         ..frame
     });
     assert_eq!(on.origin[3], 1.0);
+    // Neither detail noise nor weather, then both.
+    assert_eq!((u.detail, u.weather), ([0.0; 4], [0.0; 4]));
+    let shaped = CloudUniform::new(&CloudFrame {
+        settings: CloudSettings {
+            curl: 0.25,
+            erosion: 0.5,
+            weather: Some(CloudWeather {
+                cells: 4,
+                coverage_variation: 0.75,
+                density_variation: 0.5,
+                height_variation: 0.125,
+                seed: 3,
+                // One cell and a half of 8 * 4 metres, and three quarters backwards.
+                offset: [48.0, -24.0],
+            }),
+            ..settings
+        },
+        ..frame
+    });
+    assert_eq!(shaped.detail, [0.25, 0.5, 1.5, 255.25]);
+    assert_eq!(shaped.weather, [0.75, 0.5, 0.125, 0.25]);
+    assert_eq!(shaped.seed, [77, 3 + 0x5EED, 256, 0]);
 }
 
 #[test]
@@ -560,6 +613,10 @@ fn descriptor_is_disabled_after_aerial_perspective_and_before_fog() {
     assert!(at(ATMOSPHERE_AERIAL_FEATURE) < at(CLOUDS_FEATURE));
     assert!(at(CLOUDS_FEATURE) < at(FOG_FEATURE));
     assert!(at(FOG_FEATURE) < at("engine.transparent"));
+    // The shadow map is ready before anything is lit.
+    let shadows = registry.descriptor(CLOUD_SHADOWS_FEATURE).unwrap();
+    assert_eq!(shadows.stage, Stage::Prepare);
+    assert!(!shadows.enabled_by_default);
     // Registration order does not matter.
     let mut reversed = crate::builtin_registry().unwrap();
     register_features(&mut reversed, &CloudControls::default()).unwrap();

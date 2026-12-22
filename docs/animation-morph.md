@@ -65,7 +65,7 @@ Reproduce with `CARGO_BUILD_JOBS=1` and these commands:
 
 ```text
 cargo test --offline --locked -j1 -p engine-assets --test import
-cargo test --offline --locked -j1 -p engine-project --test skinning --test imported_animation --test model_import --test animation_graph --test animation_ik
+cargo test --offline --locked -j1 -p engine-project --test animation --test rendering -- skinning:: imported_animation:: model_import:: animation_graph:: animation_ik::
 cargo test --offline --locked -j1 -p engine-project --lib simulation::morph::tests
 cargo test --offline --locked -j1 -p engine-mcp --test model_import
 cargo test --offline --locked -j1 -p engine-mcp --test tools component_schema_lists_all_components_and_rules

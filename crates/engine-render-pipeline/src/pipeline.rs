@@ -83,6 +83,11 @@ pub mod names {
     /// the lit scene colour (docs/rendering-decals.md). Off by default; a
     /// non-empty [`crate::ViewData::decals`] turns it on.
     pub const DECALS: &str = "engine.decals";
+    /// Opaque stage, before `engine.opaque`: the normal and roughness response
+    /// of the decals, which the built-in lit material applies before it is lit
+    /// (docs/rendering-decals.md). Off by default; a decal with such a response
+    /// turns it on while [`DECALS`] is on.
+    pub const DECALS_MATERIAL: &str = "engine.decals.material";
     /// Overlay stage: the host's 2D sprites/UI (a host-executed node).
     pub const SPRITES: &str = "engine.sprites";
 }
@@ -202,7 +207,8 @@ impl ScenePipeline {
         let output = OutputPass::new(device)?;
         let composite_copy = OutputPass::new(device)?;
         let upscale = UpscalePass::new(device)?;
-        let ssr = SsrPass::new(device).context("creating the screen-space reflection pass")?;
+        let ssr = SsrPass::new(device, &layouts.view)
+            .context("creating the screen-space reflection pass")?;
         let mut registry = builtin_registry()?;
         let composer = ShaderComposer::new();
         let post = std::sync::Arc::new(crate::post::PostShared::default());
@@ -226,7 +232,7 @@ impl ScenePipeline {
             },
             decals.clone(),
         )
-        .context("creating the decal pass")?;
+        .context("creating the decal passes")?;
         let particles = std::sync::Arc::new(
             crate::scoped(&gpu.device, || {
                 crate::particles::ParticleShared::new(&FeatureSetup {

@@ -51,7 +51,7 @@ Run focused integration checks with explicit trusted binaries:
 $env:ENGINE_VIDEO_FFMPEG = 'C:/tools/ffmpeg.exe'
 $env:ENGINE_VIDEO_FFPROBE = 'C:/tools/ffprobe.exe'
 cargo test -p engine-video -j1 -- --include-ignored --test-threads=1
-cargo test -p engine-project --test video --test sprite_streams -j1 -- --include-ignored --test-threads=1
+cargo test -p engine-project --test media -j1 -- video:: sprite_streams:: --include-ignored --test-threads=1
 cargo test -p engine-desktop --test gpu_video_sprite -j1 -- --include-ignored --test-threads=1
 ```
 

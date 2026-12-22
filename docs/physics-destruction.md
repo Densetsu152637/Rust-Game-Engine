@@ -205,7 +205,7 @@ threshold, `max_active` 1..=4096 and at least `fragment_count`, debris ranges, m
 Scene validation additionally requires the body and a box or convex-hull shape unless a `mesh`
 is authored. Failures are `simulation.invalid` errors naming the component.
 
-## Measured behaviour (`cargo test -p engine-project --test physics_destruction`)
+## Measured behaviour (`cargo test -p engine-project --test physics -- physics_destruction::`)
 
 | Check | Result |
 | --- | --- |

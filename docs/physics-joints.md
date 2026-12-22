@@ -149,7 +149,7 @@ Changes made through the API are applied at the next simulation sync (the next t
 ## Measured behaviour
 
 From `crates/engine-physics/tests/joints_extended.rs` and
-`crates/engine-project/tests/physics_joints.rs` (all pass):
+`crates/engine-project/tests/physics/physics_joints.rs` (all pass):
 
 - Prismatic: off-axis drift below 1e-3 under gravity and sideways kicks; stops within 0.02 m of
   its limits in 2D and 3D; limits edited at runtime.

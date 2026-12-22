@@ -4,6 +4,9 @@
 use bevy_ecs::prelude::*;
 use engine_core::Result;
 use engine_project::world::water::{WaterKind, WaterRenderItem, WaterRenderSet};
+use engine_render_pipeline::fog::{
+    FOG_FEATURE, FogControls, FogFrame, FogRay, FogSettings, fogged_with_volumes,
+};
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;
 use engine_water::{
@@ -13,6 +16,9 @@ use engine_water::{
 use engine_world_render::{names, water};
 use glam::{Mat4, Vec2, Vec3};
 use std::sync::Arc;
+
+#[path = "gpu_water/cloudy.rs"]
+mod cloudy;
 
 const SIZE: [u32; 2] = [160, 120];
 
@@ -734,6 +740,210 @@ fn water_follows_the_scene_colour_after_aerial_perspective() -> Result<()> {
     assert!(
         (0..3).any(|c| (tinted[c] as i32 - plain[c] as i32).abs() >= 8),
         "aerial perspective is visible through the underwater fog: {plain:?} {tinted:?}"
+    );
+    Ok(())
+}
+
+/// A renderer that also has `engine.fog` registered, and its controls.
+fn renderer_with_fog() -> Result<(Renderer, FogControls)> {
+    let mut renderer = Renderer::new()?;
+    let controls = FogControls::default();
+    let mut registry = FeatureRegistry::default();
+    fog::register_features(&mut registry, &controls)?;
+    renderer.pipeline.add_features(registry)?;
+    Ok((renderer, controls))
+}
+
+/// Thick coloured air of one density.
+fn thick_air() -> FogSettings {
+    FogSettings {
+        density: 0.08,
+        height_falloff: 0.0,
+        albedo: [0.9, 0.5, 0.2],
+        sky_distance: 400.0,
+        ..Default::default()
+    }
+}
+
+/// The scene colour of a frame, with `engine.fog` on or off.
+fn scene_hdr(
+    r: &mut Renderer,
+    view: &ViewData,
+    meshes: &[SceneMesh<'_>],
+    world: &World,
+    fog: bool,
+) -> Result<HdrImage> {
+    let mut view = view.clone();
+    view.features.set(FOG_FEATURE, fog);
+    r.render(&view, meshes, Some(world))?;
+    Ok(r.pipeline.read_scene_hdr(view.id)?)
+}
+
+/// World direction of the centre of pixel (x, y).
+fn pixel_dir(view: &ViewData, x: u32, y: u32) -> Vec3 {
+    let ndc = Vec3::new(
+        (x as f32 + 0.5) / SIZE[0] as f32 * 2.0 - 1.0,
+        1.0 - (y as f32 + 0.5) / SIZE[1] as f32 * 2.0,
+        1.0,
+    );
+    let far = view.clip_from_world().inverse().project_point3(ndc);
+    (far - view.camera_position()).normalize()
+}
+
+/// `scene` seen from `start` through `distance` metres of `settings`, lit by [`sun`].
+fn through_air(
+    settings: FogSettings,
+    start: Vec3,
+    dir: Vec3,
+    distance: f32,
+    scene: [f32; 4],
+) -> Result<[f64; 3]> {
+    let origin = start.as_dvec3().to_array();
+    let ray = FogRay {
+        origin,
+        dir: dir.as_dvec3().normalize().to_array(),
+        air: f64::from(distance),
+        reach: f64::from(distance),
+    };
+    let toward_sun = -sun().lights[0].direction.as_dvec3().normalize();
+    Ok(fogged_with_volumes(
+        &FogFrame::new(settings, origin, 0.0)?,
+        &[],
+        &ray,
+        [scene[0], scene[1], scene[2]].map(f64::from),
+        Some((toward_sun.to_array(), [1.0; 3])),
+        [f64::from(0.1f32); 3],
+    ))
+}
+
+#[track_caller]
+fn close_hdr(actual: [f32; 4], expected: [f64; 3], relative: f64, what: &str) {
+    for c in 0..3 {
+        assert!(
+            (f64::from(actual[c]) - expected[c]).abs() <= relative * expected[c] + 2.0e-3,
+            "{what}, channel {c}: {actual:?} vs {expected:?}"
+        );
+    }
+}
+
+/// From above, the finished water surface is fogged by the distance to it. The floor under
+/// the water keeps no fog of its own, although `engine.fog` had fogged it as opaque geometry.
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn the_water_surface_is_fogged_by_the_air_in_front_of_it() -> Result<()> {
+    let (mut r, controls) = renderer_with_fog()?;
+    let floor = quad(
+        &r.gpu,
+        [
+            Vec3::new(-60.0, -2.0, -60.0),
+            Vec3::new(60.0, -2.0, -60.0),
+            Vec3::new(60.0, -2.0, 60.0),
+            Vec3::new(-60.0, -2.0, 60.0),
+        ],
+    )?;
+    let meshes = [unlit("floor", &floor, [1.0, 1.0, 1.0, 1.0])];
+    let world = world_with(surface(lake(50.0), Waves::Flat, 0.0), 50.0, 16);
+    let eye = Vec3::new(0.0, 5.0, 10.0);
+    let v = view(eye, Vec3::new(0.0, 0.0, -2.0))?;
+    let clear = scene_hdr(&mut r, &v, &meshes, &world, false)?;
+    let frame = FogFrame::new(thick_air(), eye.as_dvec3().to_array(), 0.0)?;
+    controls.set(v.id, Some(frame))?;
+    let fogged = scene_hdr(&mut r, &v, &meshes, &world, true)?;
+    for (x, y) in [(80, 60), (30, 80), (130, 100), (80, 40)] {
+        let dir = pixel_dir(&v, x, y);
+        let to_surface = eye.y / -dir.y;
+        let expected = through_air(thick_air(), eye, dir, to_surface, clear.pixel(x, y))?;
+        eprintln!(
+            "({x},{y}) {to_surface:.1} m: {:?} -> {:?}, expected {expected:?}",
+            clear.pixel(x, y),
+            fogged.pixel(x, y)
+        );
+        close_hdr(
+            fogged.pixel(x, y),
+            expected,
+            0.03,
+            &format!("water at ({x},{y})"),
+        );
+        // In green: the water swallows the red of the floor, which leaves about the red of the
+        // fog.
+        let change = (f64::from(clear.pixel(x, y)[1]) - expected[1]).abs();
+        assert!(change > 0.05, "the fog change ({x},{y}) by {change}");
+    }
+    // The fog off again is the first image.
+    assert_eq!(
+        scene_hdr(&mut r, &v, &meshes, &world, false)?.pixels,
+        clear.pixels
+    );
+    Ok(())
+}
+
+/// With the camera under water, a ceiling seen through the surface is fogged by the air
+/// between the surface and the ceiling, and a wall in the water is not.
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn underwater_the_air_beyond_the_surface_is_fogged() -> Result<()> {
+    let (mut r, controls) = renderer_with_fog()?;
+    let ceiling = quad(
+        &r.gpu,
+        [
+            Vec3::new(-80.0, 9.0, -80.0),
+            Vec3::new(80.0, 9.0, -80.0),
+            Vec3::new(80.0, 9.0, 80.0),
+            Vec3::new(-80.0, 9.0, 80.0),
+        ],
+    )?;
+    let wall = quad(
+        &r.gpu,
+        [
+            Vec3::new(-20.0, -12.0, -4.0),
+            Vec3::new(20.0, -12.0, -4.0),
+            Vec3::new(20.0, -1.0, -4.0),
+            Vec3::new(-20.0, -1.0, -4.0),
+        ],
+    )?;
+    let meshes = [
+        unlit("ceiling", &ceiling, [1.0, 1.0, 1.0, 1.0]),
+        unlit("wall", &wall, [0.5, 0.5, 0.5, 1.0]),
+    ];
+    // Water that neither tints nor foams, so that the air is all that changes the light.
+    let mut lake_surface = surface(lake(50.0), Waves::Flat, 0.0);
+    lake_surface.optics = WaterOptics {
+        absorption: [0.0; 3],
+        fog_density: 0.0,
+        foam_intensity: 0.0,
+        ..WaterOptics::default()
+    };
+    let world = world_with(lake_surface, 50.0, 16);
+    let eye = Vec3::new(0.0, -2.0, 0.0);
+    let v = view(eye, Vec3::new(0.0, -0.5, -4.0))?;
+    let frame = FogFrame::new(thick_air(), eye.as_dvec3().to_array(), 0.0)?;
+    let clear = scene_hdr(&mut r, &v, &meshes, &world, false)?;
+    controls.set_submerged(v.id, frame, Vec::new())?;
+    let fogged = scene_hdr(&mut r, &v, &meshes, &world, true)?;
+    assert_eq!(r.status.get().underwater.as_deref(), Some("lake"));
+    for (x, y) in [(80, 5), (40, 10), (120, 20)] {
+        let dir = pixel_dir(&v, x, y);
+        assert!(dir.y > 0.1, "({x},{y}) looks at the surface");
+        let through_surface = eye + dir * (-eye.y / dir.y);
+        let beyond = (9.0 - through_surface.y) / dir.y;
+        let expected = through_air(thick_air(), through_surface, dir, beyond, clear.pixel(x, y))?;
+        eprintln!("({x},{y}) {beyond:.1} m of air: {:?}", fogged.pixel(x, y));
+        close_hdr(clear.pixel(x, y), [1.0; 3], 0.01, "the bare ceiling");
+        close_hdr(
+            fogged.pixel(x, y),
+            expected,
+            0.03,
+            &format!("ceiling at ({x},{y})"),
+        );
+        assert!(expected[2] < 0.8);
+    }
+    // The wall in the water keeps its colour: no air lies in front of it.
+    let wall_pixel = pixel_of(&v, Vec3::new(0.0, -2.2, -4.0));
+    close_hdr(
+        fogged.pixel(wall_pixel.0, wall_pixel.1),
+        [0.5; 3],
+        0.01,
+        "the wall in the water",
     );
     Ok(())
 }

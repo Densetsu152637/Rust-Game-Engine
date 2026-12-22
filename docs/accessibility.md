@@ -22,7 +22,7 @@ The colour-vision filter is a render feature: see
 
 | Feature | State | Evidence |
 | --- | --- | --- |
-| Neutral tree: roles, names, values, states, bounds, actions, ordered children, live regions | implemented | `cargo test -p engine-project --test accessibility` |
+| Neutral tree: roles, names, values, states, bounds, actions, ordered children, live regions | implemented | `cargo test -p engine-project --test ui -- accessibility::` |
 | Modal dialogs hide the content beneath; hidden tabs and hidden subtrees are excluded | implemented | same |
 | Incremental diff (only changed nodes) | implemented | same, and `engine-desktop` conversion tests |
 | Action requests: focus, click, increment, decrement, set value (numeric and text), expand, collapse, scroll into view | implemented | same |
@@ -31,9 +31,9 @@ The colour-vision filter is a render feature: see
 | NVDA, Narrator, JAWS | **not verified** (no screen reader was run) | none |
 | macOS (NSAccessibility), Linux (AT-SPI) | **not built and not run** in this work (only Windows was available) | none |
 | Settings: UI scale, text scale, minimum text size, reduced motion, high-contrast theme, focus ring | implemented | `accessibility` tests |
-| Colour-vision filter (protanopia, deuteranopia, tritanopia, achromatopsia; simulate or daltonize; strength) | source implementation for final 2D/3D composition, including UI; revised execution pending | `cargo test -p engine-project --test ui_gpu`, `-p engine-ui-render` and the ignored GPU test `the_colour_filter_turns_red_and_green_patches_into_the_simulated_colours` |
+| Colour-vision filter (protanopia, deuteranopia, tritanopia, achromatopsia; simulate or daltonize; strength) | source implementation for final 2D/3D composition, including UI; revised execution pending | `cargo test -p engine-project --test ui -- ui_gpu::`, `-p engine-ui-render` and the ignored GPU test `the_colour_filter_turns_red_and_green_patches_into_the_simulated_colours` |
 | Remapping screen with capture, conflicts, reset, events | implemented | `accessibility` tests |
-| Captions: `caption_track` asset, runtime controller, `engine.CaptionPlayer`, presentation, caption settings, live region, WebVTT/SRT import | implemented | `cargo test -p engine-project --test captions`, `-p engine-mcp --test accessibility` |
+| Captions: `caption_track` asset, runtime controller, `engine.CaptionPlayer`, presentation, caption settings, live region, WebVTT/SRT import | implemented | `cargo test -p engine-project --test ui -- captions::`, `-p engine-mcp --test accessibility` |
 | Captions driven by an audio source's playback position | hook only (`CaptionClock`); `engine-audio` exposes no position clock yet | see [Time source](#time-source) |
 | Text selection and caret exposed to AT | not implemented | see [Limits](#limits) |
 

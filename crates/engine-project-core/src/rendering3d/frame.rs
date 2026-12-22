@@ -1,5 +1,5 @@
 //! The extracted 3D render frame handed to the renderer.
-use super::{Camera3D, MeshLightmap, MeshMaterial, StreamFrame};
+use super::{Camera3D, FogVolumeInstance3D, MeshLightmap, MeshMaterial, StreamFrame};
 use crate::{
     content::{Mesh, Texture},
     runtime::RenderFrame,
@@ -69,6 +69,8 @@ pub struct SceneRenderFrame {
     pub mesh_options: BTreeMap<String, MeshDrawOptions3D>,
     /// Enabled light components in stable entity ID order.
     pub lights: Vec<crate::lights::LightInstance3D>,
+    /// Enabled `FogVolume` components in stable entity ID order.
+    pub fog_volumes: Vec<FogVolumeInstance3D>,
     /// The active camera's `PostProcess`, enabled `PostProcessVolume`s and
     /// referenced LUT files; see [`crate::post::resolve_post`].
     pub post: crate::post::PostFrame,
@@ -120,6 +122,7 @@ impl From<RenderFrame> for SceneRenderFrame {
             meshes: vec![],
             mesh_options: BTreeMap::new(),
             lights: vec![],
+            fog_volumes: vec![],
             post: Default::default(),
             ray_tracing: None,
             materials2d: BTreeMap::new(),

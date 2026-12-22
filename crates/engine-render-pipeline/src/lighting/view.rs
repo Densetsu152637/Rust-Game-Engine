@@ -1,17 +1,19 @@
 //! Lighting state of one view.
 
-use super::groups::{Parts, compute_groups, view_group};
+use super::fog::ViewFog;
+use super::groups::{Maps, Parts, compute_groups, view_group};
 use super::renderer::LightingRenderer;
 use super::resources::{
     Atlas, GrowBuffer, READBACK_FAILED, READBACK_IDLE, READBACK_PENDING, READBACK_READY, Readback,
 };
-use super::sky::ViewSky;
+use super::sky::{CloudShadowLookup, SkyInputs, ViewSky};
 use super::{
     CLUSTER_COUNT, CLUSTER_DIMS, CLUSTER_HEADER_BYTES, ClusterStats, LightingFrame, LightingReport,
     MAX_LIGHTS_PER_CLUSTER, READBACK_BYTES, plan_lights,
 };
 use crate::context::PipelineLayouts;
 use crate::error::Result;
+use crate::fog::FogInputs;
 use crate::lights::{GpuLight, GpuShadow};
 use crate::shadows::ShadowRenderView;
 use bytemuck::Zeroable;
@@ -39,8 +41,14 @@ pub(crate) struct ViewLighting {
     /// (`None` for the placeholders).
     screen: [wgpu::TextureView; 4],
     screen_texture: Option<wgpu::Texture>,
-    /// Bound at `engine::view` 11..=13.
+    /// Bound at `engine::view` 11..=14.
     sky: ViewSky,
+    /// Bound at `engine::view` 15 (`None` for the placeholder).
+    decals: Option<wgpu::TextureView>,
+    /// Bound at `engine::view` 16..=17.
+    fog: ViewFog,
+    /// Unit direction toward the first directional light of this frame.
+    pub sun: Option<[f32; 3]>,
     /// Shadow views of this frame.
     pub draws: Vec<ShadowRenderView>,
     /// Whether the cluster pass runs this frame.
@@ -100,6 +108,7 @@ impl ViewLighting {
         let atlas = Atlas::new(device, 64, 1);
         let no_atlas = Atlas::new(device, 1, 1);
         let sky = ViewSky::new(device);
+        let fog = ViewFog::new(device);
         let parts = Parts {
             uniform,
             lights: &lights.buffer,
@@ -110,9 +119,19 @@ impl ViewLighting {
             screen: &renderer.screen_defaults,
             sky_uniform: &sky.uniform,
             sky_sampler: &renderer.sky_sampler,
+            fog_uniform: &fog.uniform,
+            fog_light: &renderer.sky_default,
+            decals: &renderer.decal_default,
         };
-        let bind_group = view_group(device, layouts, &parts, &atlas, &renderer.sky_default);
-        let shadow_group = view_group(device, layouts, &parts, &no_atlas, &renderer.sky_default);
+        let group = |atlas| {
+            let maps = Maps {
+                atlas,
+                sky: &renderer.sky_default,
+                cloud_shadows: &renderer.cloud_shadow_default,
+            };
+            view_group(device, layouts, &parts, &maps)
+        };
+        let (bind_group, shadow_group) = (group(&atlas), group(&no_atlas));
         let (compute_view, compute_lists) = compute_groups(device, renderer, &parts, &stats);
         Self {
             lights,
@@ -132,6 +151,9 @@ impl ViewLighting {
             screen: renderer.screen_defaults.clone(),
             screen_texture: None,
             sky,
+            decals: None,
+            fog,
+            sun: None,
             draws: Vec::new(),
             dispatch: false,
             stats_seen: None,
@@ -139,7 +161,8 @@ impl ViewLighting {
         }
     }
 
-    /// `engine::view` group with the shadow atlas and the sky volume.
+    /// `engine::view` group with the shadow atlas, the sky volume and the clouds'
+    /// shadow map.
     pub fn bind_group(&self) -> &wgpu::BindGroup {
         &self.bind_group
     }
@@ -165,14 +188,31 @@ impl ViewLighting {
         self.rebind(device, layouts, renderer);
     }
 
-    /// Start a frame without sky light and aerial perspective; `used` when an
-    /// atmosphere feature that fills them runs, which allocates the volume.
+    /// Bind the decal material of this frame (or the placeholder) at
+    /// `engine::view` 15, rebuilding the view groups when it changed. The decal
+    /// pass that writes it must not bind a view group.
+    pub fn set_decals(
+        &mut self,
+        device: &wgpu::Device,
+        layouts: &PipelineLayouts,
+        renderer: &LightingRenderer,
+        material: Option<&wgpu::TextureView>,
+    ) {
+        if self.decals.as_ref() == material {
+            return;
+        }
+        self.decals = material.cloned();
+        self.rebind(device, layouts, renderer);
+    }
+
+    /// Start a frame without sky light, aerial perspective and cloud shadows;
+    /// `used` are the ones whose features run, which allocates their textures.
     pub fn set_sky(
         &mut self,
         gpu: &GpuContext,
         layouts: &PipelineLayouts,
         renderer: &LightingRenderer,
-        used: bool,
+        used: SkyInputs,
     ) {
         if self.sky.begin_frame(&gpu.device, &gpu.queue, used) {
             self.rebind(&gpu.device, layouts, renderer);
@@ -197,6 +237,43 @@ impl ViewLighting {
         self.sky.enable_aerial(queue, [scale, reach], planet);
     }
 
+    /// The shadow map the cloud shadow feature of this frame fills. Bind
+    /// [`Self::shadow_group`] while writing it, as for [`Self::sky_volume`].
+    pub fn cloud_shadow_map(&self) -> Option<&wgpu::TextureView> {
+        self.sky.cloud_shadows.as_ref()
+    }
+
+    /// Shadow the sun of this frame with the filled map of the clouds.
+    pub fn enable_cloud_shadows(&self, queue: &wgpu::Queue, lookup: &CloudShadowLookup) {
+        self.sky.enable_cloud_shadows(queue, lookup);
+    }
+
+    /// Start a frame without fog, with the froxel grid of the last one unbound.
+    pub fn begin_fog(
+        &mut self,
+        gpu: &GpuContext,
+        layouts: &PipelineLayouts,
+        renderer: &LightingRenderer,
+    ) {
+        if self.fog.begin_frame(&gpu.queue) {
+            self.rebind(&gpu.device, layouts, renderer);
+        }
+    }
+
+    /// Give the fog of this frame to `engine::fog`. Passes encoded from now on also
+    /// see its froxel grid.
+    pub fn publish_fog(
+        &mut self,
+        gpu: &GpuContext,
+        layouts: &PipelineLayouts,
+        renderer: &LightingRenderer,
+        inputs: FogInputs,
+    ) {
+        if self.fog.publish(&gpu.queue, inputs) {
+            self.rebind(&gpu.device, layouts, renderer);
+        }
+    }
+
     fn parts<'a>(&'a self, renderer: &'a LightingRenderer) -> Parts<'a> {
         Parts {
             uniform: &self.uniform,
@@ -208,6 +285,9 @@ impl ViewLighting {
             screen: &self.screen,
             sky_uniform: &self.sky.uniform,
             sky_sampler: &renderer.sky_sampler,
+            fog_uniform: &self.fog.uniform,
+            fog_light: self.fog.light.as_ref().unwrap_or(&renderer.sky_default),
+            decals: self.decals.as_ref().unwrap_or(&renderer.decal_default),
         }
     }
 
@@ -219,16 +299,28 @@ impl ViewLighting {
         renderer: &LightingRenderer,
     ) {
         let parts = self.parts(renderer);
-        let none = &renderer.sky_default;
-        let sky = self.sky.volume.as_ref().unwrap_or(none);
-        let bind_group = view_group(device, layouts, &parts, &self.atlas, sky);
-        let shadow_group = view_group(device, layouts, &parts, &self.no_atlas, none);
+        let none = Maps {
+            atlas: &self.no_atlas,
+            sky: &renderer.sky_default,
+            cloud_shadows: &renderer.cloud_shadow_default,
+        };
+        let maps = Maps {
+            atlas: &self.atlas,
+            sky: self.sky.volume.as_ref().unwrap_or(none.sky),
+            cloud_shadows: self
+                .sky
+                .cloud_shadows
+                .as_ref()
+                .unwrap_or(none.cloud_shadows),
+        };
+        let bind_group = view_group(device, layouts, &parts, &maps);
+        let shadow_group = view_group(device, layouts, &parts, &none);
         self.bind_group = bind_group;
         self.shadow_group = shadow_group;
     }
 
     /// `engine::view` group with a placeholder atlas (Shadow stage) and without
-    /// the sky volume.
+    /// the sky volume and the clouds' shadow map.
     pub fn shadow_group(&self) -> &wgpu::BindGroup {
         &self.shadow_group
     }
@@ -295,6 +387,11 @@ impl ViewLighting {
         if self.dispatch {
             queue.write_buffer(&self.stats, 0, &[0; 16]);
         }
+        self.sun = plan
+            .lights
+            .first()
+            .filter(|_| plan.directional > 0)
+            .map(|light| light.direction);
         self.draws = plan.draws;
         self.report = plan.report;
         self.report.cluster_stats = self.stats_seen;

@@ -108,7 +108,7 @@ No dedicated tool is needed: `component_set` and `component_schema` accept the f
 like any `engine.*` component, and `asset_info` usage scans count their `navmesh` references.
 
 Focused validation: `cargo test -p engine-navigation --test crowd --test overlay` and
-`cargo test -p engine-project --test crowds`.
+`cargo test -p engine-project --test ai -- crowds::`.
 
 ## Algorithm references
 

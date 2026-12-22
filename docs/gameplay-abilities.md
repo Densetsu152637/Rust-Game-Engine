@@ -312,4 +312,4 @@ abilities each.
 per effect per tick.
 
 Focused validation: `cargo test -p engine-gameplay`,
-`cargo test -p engine-project --test gameplay_abilities`.
+`cargo test -p engine-project --test gameplay -- gameplay_abilities::`.

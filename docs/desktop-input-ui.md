@@ -103,7 +103,7 @@ resolution.
 
 ## Tests
 
-Behavior is exercised by `crates/engine-project/tests/parity.rs`
+Behavior is exercised by `crates/engine-project/tests/gameplay/parity.rs`
 (`actions_focus_and_rebind_quarantine_held_keys`,
 `gamepad_deadzone_disconnect_reconnect_suppresses_stuck_controls`,
 `modal_capture_consumes_release_after_closing`,

@@ -85,6 +85,10 @@ pub(crate) struct FrameIo {
     pub composite: Option<crate::targets::CompositeTargets>,
     pub composite_index: usize,
     pub final_output: Option<OutputTarget>,
+    /// The fog `engine.fog` published, until the pipeline binds it.
+    pub fog: Option<crate::fog::FogInputs>,
+    /// The clouds `engine.clouds` published in this frame; part of every later fog.
+    pub clouds: Option<crate::clouds::CloudSurfaceUniform>,
 }
 
 impl FrameIo {
@@ -557,6 +561,25 @@ impl<'a> FeatureContext<'a> {
             1.0,
         );
         Ok(pass)
+    }
+
+    /// Hand the fog of this view to `engine::fog` once the running feature returns.
+    /// Clouds published before stay part of it.
+    pub(crate) fn publish_fog(&mut self, mut inputs: crate::fog::FogInputs) {
+        if let Some(clouds) = self.io.clouds {
+            inputs.uniform.clouds = clouds;
+        }
+        self.io.fog = Some(inputs);
+    }
+
+    /// Hand the clouds of this view to the blended surfaces, through `engine::fog`, once
+    /// the running feature returns. `engine.fog` runs later and adds its fog.
+    pub(crate) fn publish_clouds(&mut self, clouds: crate::clouds::CloudSurfaceUniform) {
+        self.io.clouds = Some(clouds);
+        self.publish_fog(crate::fog::FogInputs {
+            uniform: Box::new(crate::fog::FogViewUniform::none()),
+            light: None,
+        });
     }
 
     /// Add instanced draw statistics to this view's report.

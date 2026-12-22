@@ -4,6 +4,7 @@ use engine_assets::{
     ChannelValues, ImportedChannel, ImportedMorphPrimitive, ImportedPrimitive, Interpolation,
 };
 
+/// The morph weights last applied to an entity's deformed mesh, one per target.
 #[derive(Component, Clone, Debug, PartialEq)]
 pub struct EvaluatedMorphWeights(pub Vec<f32>);
 

@@ -2,6 +2,7 @@
 // write `vs_main`/`fs_main`; never declare bindings yourself.
 #import engine::mesh
 #import engine::lighting
+#import engine::fog
 
 struct EngineMaterial {
     tint: vec4<f32>,

@@ -1,12 +1,16 @@
 //! Projected decals: oriented-box volumes projected onto scene depth.
 //!
-//! This module is the CPU side of `engine.decals` (see
-//! `docs/rendering-decals.md`): the [`Decal`] description, input validation,
-//! the bounded per-frame plan with its explicit overflow rule, the screen
-//! rectangle each decal can touch, and the GPU uniform layout. The pass lives
-//! in the private `gpu` module and runs in [`crate::Stage::OpaqueEffects`].
+//! This module is the CPU side of `engine.decals` and
+//! `engine.decals.material` (see `docs/rendering-decals.md`): the [`Decal`]
+//! description, input validation, the bounded per-frame plan with its explicit
+//! overflow rule, the screen rectangle each decal can touch, and the GPU uniform
+//! layout. The private `gpu` module holds the colour pass, which runs in
+//! [`crate::Stage::OpaqueEffects`], and `material` the normal and roughness
+//! pass, which runs in [`crate::Stage::Opaque`] before the meshes.
 
 mod gpu;
+mod material;
+mod pass;
 
 use crate::error::{Error, Result, bail, ensure};
 use crate::resources::GpuTexture;
@@ -14,6 +18,7 @@ use glam::{Mat4, Quat, Vec3, Vec4};
 use std::sync::Arc;
 
 pub(crate) use gpu::{DecalShared, descriptor, install};
+pub(crate) use material::descriptor as material_descriptor;
 
 /// Most decals drawn per view and frame. Decals past this many (in list
 /// order) are dropped and counted in [`DecalReport::dropped_overflow`].
@@ -28,7 +33,7 @@ pub const MAX_DECAL_EMISSIVE: f32 = 1000.0;
 
 /// How a decal's albedo combines with the lit scene colour underneath.
 ///
-/// The pass runs after lighting, so these are approximations of changing the
+/// The colour pass runs after lighting, so these are approximations of changing the
 /// surface albedo; they cannot reconstruct the original albedo or re-light
 /// the surface.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,17 +56,18 @@ impl DecalBlend {
     }
 }
 
-/// The texture of a decal.
+/// A texture of a decal: its colour or its normal map.
 #[derive(Clone, Debug, Default)]
 pub enum DecalTexture {
-    /// A flat decal: albedo and opacity only.
+    /// No texture: flat colour, or the plain normal of the surface.
     #[default]
     None,
-    /// RGBA8 colour (sRGB), mapped over the local XY face of the box:
-    /// u along +X, v along -Y. RGB multiplies the albedo, alpha the opacity.
+    /// Mapped over the local XY face of the box: u along +X, v along -Y. As
+    /// colour, sRGB: RGB multiplies the albedo, and alpha scales every response
+    /// of the decal. As a normal map, linear (see [`Decal::normal_texture`]).
     Texture(Arc<GpuTexture>),
     /// A texture was requested but could not be resolved. The decal renders
-    /// as flat albedo and opacity, and [`DecalReport::missing_textures`]
+    /// as with [`DecalTexture::None`], and [`DecalReport::missing_textures`]
     /// counts it. It is never silently dropped and never an error.
     Missing,
 }
@@ -99,6 +105,21 @@ pub struct Decal {
     pub emissive: Vec3,
     /// The optional colour texture.
     pub texture: DecalTexture,
+    /// How far the decal replaces the shading normal of the surface,
+    /// `0..=1`. Scaled, like `emissive`, by the texture alpha, edge fade and
+    /// angle fade, but not by `opacity`. 0 leaves the normal alone.
+    pub normal_opacity: f32,
+    /// The optional tangent-space normal map of the replacement, in the
+    /// convention of the mesh normal map: red along +u (local +X), green along +v
+    /// (local -Y), blue along the geometric normal of the surface. Without one the
+    /// replacement is that geometric normal, which flattens the surface's own
+    /// normal map.
+    pub normal_texture: DecalTexture,
+    /// Perceptual roughness of the decal, `0..=1`.
+    pub roughness: f32,
+    /// How far `roughness` replaces the roughness of the surface, `0..=1`,
+    /// scaled like `normal_opacity`. 0 leaves the roughness alone.
+    pub roughness_opacity: f32,
     /// Largest angle in radians between the surface normal and the decal
     /// axis (+Z) that still receives the decal, `(0, pi/2]`.
     pub max_angle: f32,
@@ -121,6 +142,10 @@ impl Default for Decal {
             blend: DecalBlend::Multiply,
             emissive: Vec3::ZERO,
             texture: DecalTexture::None,
+            normal_opacity: 0.0,
+            normal_texture: DecalTexture::None,
+            roughness: 0.5,
+            roughness_opacity: 0.0,
             max_angle: 70f32.to_radians(),
             angle_fade: 15f32.to_radians(),
             edge_fade: 0.1,
@@ -171,6 +196,18 @@ impl Decal {
             "decal emissive channels must be finite in 0..={MAX_DECAL_EMISSIVE}"
         );
         ensure!(
+            in_range(self.normal_opacity, 0.0, 1.0),
+            "decal normal_opacity must be finite in 0..=1"
+        );
+        ensure!(
+            in_range(self.roughness, 0.0, 1.0),
+            "decal roughness must be finite in 0..=1"
+        );
+        ensure!(
+            in_range(self.roughness_opacity, 0.0, 1.0),
+            "decal roughness_opacity must be finite in 0..=1"
+        );
+        ensure!(
             self.max_angle.is_finite()
                 && self.max_angle > 0.0
                 && self.max_angle <= std::f32::consts::FRAC_PI_2,
@@ -185,6 +222,17 @@ impl Decal {
             "decal edge_fade must be finite in 0..=1"
         );
         Ok(())
+    }
+
+    /// Whether the decal changes the normal or the roughness of the surface
+    /// below it, which `engine.decals.material` applies.
+    pub fn changes_material(&self) -> bool {
+        self.normal_opacity > 0.0 || self.roughness_opacity > 0.0
+    }
+
+    /// Whether the decal can change the lit colour, which `engine.decals` applies.
+    fn changes_color(&self) -> bool {
+        self.opacity > 0.0 || self.emissive.max_element() > 0.0
     }
 
     /// World-from-unit-box: maps the cube `[-1, 1]^3` onto the decal volume.
@@ -203,19 +251,20 @@ impl Decal {
     }
 }
 
-/// What the decal pass did for one view in its last frame.
+/// What the decals of one view did in its last frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DecalReport {
     /// Decals the view submitted.
     pub submitted: usize,
-    /// Decals encoded (inside the budget and on screen).
+    /// Decals inside the budget and on screen that have a colour, normal or
+    /// roughness response.
     pub drawn: usize,
     /// Decals whose volume lies entirely outside the view, or that change
-    /// nothing (zero opacity and zero emissive).
+    /// nothing (zero opacity, emissive, normal opacity and roughness opacity).
     pub culled: usize,
     /// Decals past [`MAX_DECALS`] that were dropped.
     pub dropped_overflow: usize,
-    /// Decals (within the budget) whose requested texture was missing.
+    /// Decals (within the budget) with a missing colour texture or normal map.
     pub missing_textures: usize,
 }
 
@@ -302,7 +351,7 @@ pub fn screen_rect(
     })
 }
 
-/// The per-decal GPU uniform (`DecalParams` in `decals.wgsl`, 208 bytes).
+/// The per-decal GPU uniform (`DecalParams` in `decals.wgsl`, 224 bytes).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct DecalUniform {
@@ -321,6 +370,9 @@ pub struct DecalUniform {
     pub params: [f32; 4],
     /// xy render size, zw reciprocals.
     pub size: [f32; 4],
+    /// x normal opacity, y 1 when a normal map is bound, z roughness,
+    /// w roughness opacity.
+    pub material: [f32; 4],
 }
 
 /// Byte size of [`DecalUniform`].
@@ -330,7 +382,10 @@ impl DecalUniform {
     /// The uniform of `decal` seen through `world_from_clip` at `render_size`.
     pub fn new(decal: &Decal, world_from_clip: Mat4, render_size: [u32; 2]) -> Self {
         let size = [render_size[0] as f32, render_size[1] as f32];
-        let textured = matches!(decal.texture, DecalTexture::Texture(_));
+        let bound = |texture: &DecalTexture| match texture {
+            DecalTexture::Texture(_) => 1.0,
+            DecalTexture::None | DecalTexture::Missing => 0.0,
+        };
         Self {
             world_from_clip: world_from_clip.to_cols_array_2d(),
             box_from_world: decal.world_from_box().inverse().to_cols_array_2d(),
@@ -341,9 +396,15 @@ impl DecalUniform {
                 decal.edge_fade,
                 decal.max_angle.cos().max(0.0),
                 (decal.max_angle - decal.angle_fade).cos().max(0.0),
-                if textured { 1.0 } else { 0.0 },
+                bound(&decal.texture),
             ],
             size: [size[0], size[1], 1.0 / size[0], 1.0 / size[1]],
+            material: [
+                decal.normal_opacity,
+                bound(&decal.normal_texture),
+                decal.roughness,
+                decal.roughness_opacity,
+            ],
         }
     }
 }
@@ -355,6 +416,10 @@ pub(crate) struct PlannedDecal {
     pub index: usize,
     /// The pixels the decal can touch.
     pub rect: PixelRect,
+    /// The decal has an albedo or emissive response (`engine.decals`).
+    pub color: bool,
+    /// The decal has a normal or roughness response (`engine.decals.material`).
+    pub material: bool,
     /// Its GPU uniform.
     pub uniform: DecalUniform,
 }
@@ -397,12 +462,12 @@ pub(crate) fn plan(
     };
     let mut items = Vec::with_capacity(kept);
     for (index, decal) in decals.iter().take(kept).enumerate() {
-        if decal.texture == DecalTexture::Missing {
+        if [&decal.texture, &decal.normal_texture].contains(&&DecalTexture::Missing) {
             report.missing_textures += 1;
         }
-        // A fully transparent decal changes nothing.
-        let visible = decal.opacity > 0.0 || decal.emissive.max_element() > 0.0;
-        let rect = visible
+        let (color, material) = (decal.changes_color(), decal.changes_material());
+        // A decal without a response changes nothing.
+        let rect = (color || material)
             .then(|| screen_rect(decal.world_from_box(), clip_from_world, render_size))
             .flatten();
         let Some(rect) = rect else {
@@ -412,6 +477,8 @@ pub(crate) fn plan(
         items.push(PlannedDecal {
             index,
             rect,
+            color,
+            material,
             uniform: DecalUniform::new(decal, world_from_clip, render_size),
         });
     }
@@ -511,7 +578,7 @@ mod tests {
         ]
     }
 
-    /// Decals with invalid colour, opacity, emissive or fade values.
+    /// Decals with an invalid colour, opacity or emission.
     fn bad_appearance() -> Vec<(&'static str, Decal)> {
         let base = Decal::default;
         vec![
@@ -564,6 +631,48 @@ mod tests {
                     ..base()
                 },
             ),
+        ]
+    }
+
+    /// Decals with an invalid normal or roughness response.
+    fn bad_response() -> Vec<(&'static str, Decal)> {
+        let base = Decal::default;
+        vec![
+            (
+                "normal opacity above one",
+                Decal {
+                    normal_opacity: 1.5,
+                    ..base()
+                },
+            ),
+            (
+                "roughness above one",
+                Decal {
+                    roughness: 1.5,
+                    ..base()
+                },
+            ),
+            (
+                "roughness nan",
+                Decal {
+                    roughness: f32::NAN,
+                    ..base()
+                },
+            ),
+            (
+                "roughness opacity negative",
+                Decal {
+                    roughness_opacity: -0.5,
+                    ..base()
+                },
+            ),
+        ]
+    }
+
+    /// Decals with invalid angle or fade values.
+    fn bad_fade() -> Vec<(&'static str, Decal)> {
+        let base = Decal::default;
+        vec![
             (
                 "zero max angle",
                 Decal {
@@ -605,7 +714,13 @@ mod tests {
 
     #[test]
     fn invalid_inputs_are_rejected() {
-        for (name, decal) in bad_placement().into_iter().chain(bad_appearance()) {
+        let invalid = [
+            bad_placement(),
+            bad_appearance(),
+            bad_response(),
+            bad_fade(),
+        ];
+        for (name, decal) in invalid.into_iter().flatten() {
             assert!(decal.validate().is_err(), "{name} must be rejected");
         }
     }
@@ -619,6 +734,9 @@ mod tests {
             max_angle: std::f32::consts::FRAC_PI_2,
             albedo: Vec3::ONE,
             emissive: Vec3::splat(MAX_DECAL_EMISSIVE),
+            normal_opacity: 1.0,
+            roughness: 0.0,
+            roughness_opacity: 1.0,
             ..Default::default()
         }
         .validate()
@@ -741,6 +859,33 @@ mod tests {
     }
 
     #[test]
+    fn a_decal_joins_only_the_passes_of_its_responses() {
+        let (clip_from_world, world_from_clip) = camera();
+        let paint = at(-5.0);
+        let mut wet = at(-5.0);
+        wet.opacity = 0.0;
+        wet.roughness = 0.1;
+        wet.roughness_opacity = 0.75;
+        let mut dent = at(-5.0);
+        dent.normal_opacity = 0.5;
+        dent.normal_texture = DecalTexture::Missing;
+        let decals = [paint, wet, dent];
+        assert_eq!(
+            decals.each_ref().map(Decal::changes_material),
+            [false, true, true]
+        );
+        let plan = plan(&decals, clip_from_world, world_from_clip, [8, 8]).unwrap();
+        let passes: Vec<_> = plan.items.iter().map(|i| (i.color, i.material)).collect();
+        assert_eq!(passes, [(true, false), (false, true), (true, true)]);
+        assert_eq!((plan.report.drawn, plan.report.culled), (3, 0));
+        assert_eq!(plan.items[0].uniform.material, [0.0, 0.0, 0.5, 0.0]);
+        assert_eq!(plan.items[1].uniform.material, [0.0, 0.0, 0.1, 0.75]);
+        // A missing normal map leaves the plain normal and is counted.
+        assert_eq!(plan.items[2].uniform.material, [0.5, 0.0, 0.5, 0.0]);
+        assert_eq!(plan.report.missing_textures, 1);
+    }
+
+    #[test]
     fn uniform_encodes_the_fade_cosines() {
         let (_, world_from_clip) = camera();
         let decal = Decal {
@@ -754,6 +899,6 @@ mod tests {
         assert!((uniform.params[1] - 0.5).abs() < 1e-5);
         assert!((uniform.params[2] - 40f32.to_radians().cos()).abs() < 1e-5);
         assert_eq!(uniform.size, [200.0, 100.0, 0.005, 0.01]);
-        assert_eq!(std::mem::size_of::<DecalUniform>(), 208);
+        assert_eq!(std::mem::size_of::<DecalUniform>(), 224);
     }
 }

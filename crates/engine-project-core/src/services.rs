@@ -180,6 +180,7 @@ pub fn snapshot_entity(world: &World, entity: Entity) -> Result<SceneEntity> {
             post_process_volume: e.get::<crate::post::PostProcessVolume>().cloned(),
             ray_tracing: e.get::<crate::raytracing::RayTracing>().cloned(),
             particle_emitter: e.get::<crate::particles::ParticleEmitter>().cloned(),
+            fog_volume: e.get::<crate::rendering3d::FogVolume>().cloned(),
         },
     })
 }

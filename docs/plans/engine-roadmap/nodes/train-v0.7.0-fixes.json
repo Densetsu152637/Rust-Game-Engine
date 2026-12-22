@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "train-v0.7.0-fixes",
+      "text": "workspace clippy with -D warnings (default and all features), the workspace check and the workspace tests pass on Windows on the combined train"
+    },
+    {
+      "done": true,
+      "origin": "train-v0.7.0-fixes",
+      "text": "no test is weakened or deleted and no limit is loosened"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "train-v0.7.0-fixes",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Outcome:** one compile error, clippy findings and faulty test scenes fixed; no engine behaviour changed. 6,641 workspace tests, 801 GPU tests in the render and acoustics crates and 82 in engine-desktop pass on Windows.",
+  "paths": [
+    "crates/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#170"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "done",
+  "title": "fixes from the first combined build of train v0.7.0"
+}

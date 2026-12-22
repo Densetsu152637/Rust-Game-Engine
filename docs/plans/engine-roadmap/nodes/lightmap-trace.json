@@ -1,0 +1,55 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "lightmap-trace",
+      "text": "`cargo test -p engine-lightmap --test analytic --locked` exits 0: open plane, form factor, and the sphere **with the `/ pi`**"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-trace",
+      "text": "`cargo test -p engine-lightmap --test reference --locked` exits 0: the room and every single-feature scene; the `f64` integrator imports nothing from the crate but the input types"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-trace",
+      "text": "`cargo test -p engine-lightmap --test winding --locked` exits 0: plane rooms, crate, enclosed floor, mirrored transform, inverted box; a floor 40% under a solid building warns `LargeFill`"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-trace",
+      "text": "`cargo test -p engine-lightmap --test orientation --locked` exits 0"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-trace",
+      "text": "`cargo test -p engine-lightmap --test determinism --locked` exits 0: 1 and 8 threads identical; cancel returns `Cancelled`; a mesh deeper than 48 levels bakes; `denoise: true` returns `Unsupported` until its node"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-trace",
+      "text": "Each test binary finishes in under 60 s on the train's CI run"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "lightmap-atlas",
+    "lightmap-bvh-extract"
+  ],
+  "group": "render-features",
+  "id": "lightmap-trace",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Objective: compute the texels.\n- [ ] Flat world-space BVH, recentred on the static bounds; closest hit with its own barycentrics; occlusion; median-split fallback at `BuildError::Depth`\n- [ ] Lights, sky, emission and materials of Decision 4, including light and mesh shadow flags\n- [ ] Path loop, `side`, solid test, half-sample buffers, noise; then `denoise`, `fit_seams` and `dilate` when enabled\n- [ ] Scoped threads over fixed tiles, progress, cancel; record release rays/s in the README\n\nPaths: `crates/engine-lightmap/{README.md,src/bake.rs,src/bake/{scene,fallback,lights,sky,material,path,solid}.rs,tests/{analytic,reference,winding,orientation,determinism}.rs,tests/common/}`\n**Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).\n**Aliases:** `render-lightmap-baker`",
+  "paths": [
+    "crates/engine-lightmap/{README.md,src/bake.rs,src/bake/{scene,fallback,lights,sky,material,path,solid}.rs,tests/{analytic,reference,winding,orientation,determinism}.rs,tests/common/}"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "in progress",
+  "title": "CPU path-traced bake"
+}

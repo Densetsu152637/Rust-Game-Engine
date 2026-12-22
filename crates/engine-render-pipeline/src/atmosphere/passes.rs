@@ -23,7 +23,7 @@ const SKY_VIEW_TARGETS: usize = 3;
 /// multiple scattering.
 pub(super) fn table_bindings() -> [wgpu::BindingType; 4] {
     [
-        gpu::uniform_binding(),
+        gpu::uniform_binding::<AtmosphereUniform>(),
         gpu::texture_binding(true),
         gpu::sampler_binding(),
         gpu::texture_binding(true),

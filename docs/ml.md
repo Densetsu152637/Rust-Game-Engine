@@ -65,7 +65,7 @@ The service uses the authoritative ECS world and does not block a frame waiting 
 inference. Loading/compiling a model is synchronous and should happen during loading.
 
 Focused validation: `cargo test -p engine-ml` and
-`cargo test -p engine-project --test ml`. Fixtures are generated ONNX protobuf bytes
+`cargo test -p engine-project --test gameplay -- ml::`. Fixtures are generated ONNX protobuf bytes
 with a genuine Add graph, not mocked outputs or downloaded model assets.
 
 The implementation retains the WIP's pure Rust tract dependency instead of adding

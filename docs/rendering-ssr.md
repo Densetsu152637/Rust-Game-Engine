@@ -34,7 +34,7 @@ material logic cannot drift from the shaded image. It writes three
 
 | Target | Contents |
 | --- | --- |
-| `normal_roughness` | xyz: world-space unit **shaded** normal (vertex normal, normal map, facing the viewer); w: perceptual roughness (`MeshMaterial.roughness` times the metallic-roughness map's green) |
+| `normal_roughness` | xyz: world-space unit **shaded** normal (vertex normal, normal map, [decal normal](rendering-decals.md#normal-and-roughness-response), facing the viewer); w: perceptual roughness (`MeshMaterial.roughness` times the metallic-roughness map's green, then the roughness of decals) |
 | `f0_coverage` | rgb: specular F0 = `mix(0.04, albedo, metallic)`; a: 1 where a reflective built-in lit surface drew, otherwise 0 |
 | `fallback_specular` | rgb: the specular term `engine_material_indirect_lighting` added to the opaque colour (probe / environment specular or the reflected sky of an atmosphere; zero without either) |
 
@@ -151,9 +151,10 @@ the view, so SSR stays `superseded` there.
   `engine.atmosphere.aerial` (decals are `.before("engine.ssr")`, aerial is
   `.after("engine.ssr")`), followed by `engine.fog` (`.after` both). SSR
   therefore reflects decorated surfaces, and aerial perspective and fog then
-  tint the SSR result, so a reflection is fogged by the view distance of the
-  reflecting pixel (not by the reflected ray's own length); see
-  [rendering-fog.md](rendering-fog.md).
+  tint the SSR result by the view distance of the reflecting pixel. The pass itself
+  applies the fog (not aerial perspective) between the surface and the hit, so the
+  fog covers the whole path of the reflection
+  ([rendering-fog.md](rendering-fog.md#other-surfaces)).
   `gpu_ssr.rs::aerial_perspective_fogs_the_reflection_after_ssr` reads this back.
 * **Upscalers, post, DLSS.** SSR runs at render size before `Upscale`;
   `scene_color()` is the SSR destination for everything later.
@@ -194,7 +195,7 @@ the view, so SSR stays `superseded` there.
 * CPU: `ssr` settings bounds, registration and stage order, the RT exclusion,
   the surface-material shader derivation (`engine-render-pipeline` unit tests);
   authored JSON to runtime, closed schema and bounds
-  (`engine-project/tests/render_ssr.rs`).
+  (`engine-project/tests/rendering/render_ssr.rs`).
 * Real GPU (`#[ignore]`, `--ignored --test-threads=1`):
   `engine-render-pipeline/tests/gpu_ssr.rs` reads back a metallic mirror floor
   under a red unlit wall (the wall appears at the mirrored pixel with SSR on, the

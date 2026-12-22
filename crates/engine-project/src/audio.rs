@@ -1,9 +1,6 @@
 //! ECS adapters for the independent mixer. Entity removal drops scoped source voices.
-use crate::acoustics::{AcousticSource, AcousticUnits, AudioEmitter, AudioListener};
-use crate::{
-    Error, Project, Result,
-    runtime::{ProjectResource, TriggerEvents},
-};
+use crate::acoustics::{AcousticSource, AudioEmitter, AudioListener};
+use crate::{Error, Project, Result, runtime::TriggerEvents};
 use bevy_ecs::prelude::*;
 use engine_audio::{
     AudioControl, AudioSources, Clip, Listener, ObserverHandle, PlayOptions, SourceAction,
@@ -13,12 +10,21 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
+
+mod create;
+
+use create::{AuthoredSource, attach, merge_acoustics, source_prepared};
+pub use create::{load_clip, procedural_source, source, stream_source};
+
 fn audio_error(error: engine_audio::AudioError) -> Error {
     Error::new(error.code(), error.message().to_owned())
 }
+/// The host's mixer, for the audio functions of this module (`Runtime::set_audio`).
 #[derive(Resource)]
 pub struct RuntimeAudio {
+    /// Control of the host's mixer.
     pub control: AudioControl,
+    /// Decoded resident clips by asset ID, filled when a source first uses one.
     pub clips: BTreeMap<String, Arc<Clip>>,
     listener: Option<AttachedListener>,
 }
@@ -30,6 +36,11 @@ struct AttachedListener {
     oriented: bool,
 }
 impl RuntimeAudio {
+    /// Audio for `project` through `control`, with no clip decoded yet.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Project::resolve_asset`] for an `audio` asset of the project.
     pub fn new(control: AudioControl, project: &Project) -> Result<Self> {
         // Resolve catalog paths now, but never fully decode an unused/streamed asset.
         for asset in project.assets.values().filter(|a| a.kind == "audio") {
@@ -43,8 +54,10 @@ impl RuntimeAudio {
         })
     }
 }
+/// The sources an entity owns; removing it, or the entity, stops their voices.
 #[derive(Component)]
 pub struct EntityAudio {
+    /// The owned sources.
     pub sources: AudioSources,
     attachments: BTreeMap<SourceHandle, (Entity, PlayOptions)>,
     /// Every source created through this module, attached or not.
@@ -53,169 +66,18 @@ pub struct EntityAudio {
 /// Marks an entity whose `engine.AudioEmitter` already created its source.
 #[derive(Component, Clone, Copy, Debug)]
 pub struct AuthoredEmitter {
+    /// The created source.
     pub source: SourceHandle,
 }
 
-/// While an enabled `engine.AcousticEnvironment` exists, an `engine.AcousticSource`
-/// on the owner dictates the voice's acoustic options; otherwise the native
-/// options are used as given.
-fn merge_acoustics(world: &World, owner: Entity, options: &mut PlayOptions) {
-    if let (Some(units), Some(source)) = (
-        world.get_resource::<AcousticUnits>(),
-        world.get::<AcousticSource>(owner),
-    ) {
-        options.acoustics = source.voice_acoustics(units.0);
-    }
-}
-pub fn source(
-    world: &mut World,
-    owner: Entity,
-    asset: &str,
-    options: PlayOptions,
-    attachment: Option<Entity>,
-) -> Result<SourceHandle> {
-    source_prepared(
-        world,
-        owner,
-        AuthoredSource::Resident(asset),
-        options,
-        attachment,
-    )
-}
-enum AuthoredSource<'a> {
-    Resident(&'a str),
-    Stream(&'a str, usize),
-    Graph(&'a str, engine_audio::ProceduralSourceConfig),
-}
-fn source_prepared(
-    world: &mut World,
-    owner: Entity,
-    kind: AuthoredSource<'_>,
-    mut options: PlayOptions,
-    attachment: Option<Entity>,
-) -> Result<SourceHandle> {
-    if world.get_entity(owner).is_err() {
-        return Err(Error::new(
-            "audio.owner.dead",
-            "Audio owner no longer exists",
-        ));
-    }
-    if let Some(entity) = attachment {
-        options.spatial.position = crate::world_transform(world, entity)
-            .map_err(|_| {
-                Error::new(
-                    "audio.attachment.invalid",
-                    "Attachment requires a live transformed entity",
-                )
-            })?
-            .position();
-        options.spatial.enabled = true;
-    }
-    merge_acoustics(world, owner, &mut options);
-    options.validate().map_err(audio_error)?;
-    let control = world
-        .get_resource::<RuntimeAudio>()
-        .ok_or_else(|| Error::new("audio.unavailable", "Host did not configure audio"))?
-        .control
-        .clone();
-    enum Ready {
-        Resident(Arc<Clip>),
-        Stream(std::path::PathBuf, usize),
-        Graph(
-            Arc<engine_audio::graph::CompiledGraph>,
-            engine_audio::ProceduralSourceConfig,
-        ),
-    }
-    let prepared = match kind {
-        AuthoredSource::Resident(asset) => {
-            let cached = world.resource::<RuntimeAudio>().clips.get(asset).cloned();
-            let clip = match cached {
-                Some(clip) => clip,
-                None => load_clip(world, asset).map_err(|e| {
-                    if e.diagnostics.first().is_some_and(|d| {
-                        matches!(
-                            d.code.as_str(),
-                            "project.asset.unknown" | "project.asset.kind"
-                        )
-                    }) {
-                        Error::new("audio.asset.unknown", asset)
-                    } else {
-                        e
-                    }
-                })?,
-            };
-            let retained: usize = world
-                .resource::<RuntimeAudio>()
-                .clips
-                .iter()
-                .filter(|(id, _)| id.as_str() != asset)
-                .fold(0usize, |bytes, (_, clip)| {
-                    bytes.saturating_add(std::mem::size_of_val(clip.samples()))
-                });
-            if retained.saturating_add(std::mem::size_of_val(clip.samples())) > 128 * 1024 * 1024 {
-                return Err(Error::new(
-                    "audio.resident.cache_limit",
-                    "Resident cache exceeds 128 MiB",
-                ));
-            }
-            world
-                .resource_mut::<RuntimeAudio>()
-                .clips
-                .insert(asset.into(), clip.clone());
-            Ready::Resident(clip)
-        }
-        AuthoredSource::Stream(asset, capacity) => {
-            let project = &world.resource::<ProjectResource>().0;
-            project.require_asset(asset, "audio")?;
-            Ready::Stream(project.resolve_asset(asset)?, capacity)
-        }
-        AuthoredSource::Graph(asset, config) => {
-            let project = &world.resource::<ProjectResource>().0;
-            project.require_asset(asset, "graph")?;
-            let path = project.resolve_asset(asset)?;
-            let bytes =
-                crate::schema::read_bounded(&path, engine_graph::MAX_DOCUMENT_BYTES as u64)?;
-            let document = engine_graph::GraphDocument::from_json(&bytes)
-                .map_err(|e| Error::new(&e.code, e.message))?;
-            let program = engine_audio::graph::compile(&document)
-                .map_err(|e| crate::graphs::into_error(e, &path))?;
-            Ready::Graph(program, config)
-        }
-    };
-    if world.get::<EntityAudio>(owner).is_none() {
-        world.entity_mut(owner).insert(EntityAudio {
-            sources: AudioSources::new(control, format!("entity:{}", owner.to_bits()))
-                .map_err(audio_error)?,
-            attachments: BTreeMap::new(),
-            handles: BTreeSet::new(),
-        });
-    }
-    let mut audio = world
-        .get_mut::<EntityAudio>(owner)
-        .expect("inserted entity audio");
-    let handle = match prepared {
-        Ready::Resident(clip) => audio.sources.create(clip, options.clone()),
-        Ready::Stream(path, capacity) => audio.sources.create_stream(
-            path,
-            options.clone(),
-            engine_audio::SourceStreamConfig {
-                queue_frames: capacity,
-                ..Default::default()
-            },
-        ),
-        Ready::Graph(program, config) => {
-            audio
-                .sources
-                .create_procedural(program, options.clone(), config)
-        }
-    }
-    .map_err(audio_error)?;
-    audio.handles.insert(handle);
-    if let Some(entity) = attachment {
-        audio.attachments.insert(handle, (entity, options));
-    }
-    Ok(handle)
-}
+/// Replace the options of `source`. With an `attachment` it is spatial and follows that entity;
+/// without one it stops following.
+///
+/// # Errors
+///
+/// `audio.attachment.invalid` for an attachment without a live transform, `audio.play.invalid` for
+/// bad options, `audio.source.missing` for an owner without audio or an unknown source, and the
+/// mixer's errors.
 pub fn configure(
     world: &mut World,
     owner: Entity,
@@ -224,15 +86,7 @@ pub fn configure(
     attachment: Option<Entity>,
 ) -> Result<()> {
     if let Some(entity) = attachment {
-        options.spatial.position = crate::world_transform(world, entity)
-            .map_err(|_| {
-                Error::new(
-                    "audio.attachment.invalid",
-                    "Attachment requires a live transformed entity",
-                )
-            })?
-            .position();
-        options.spatial.enabled = true;
+        attach(world, entity, &mut options)?;
     }
     merge_acoustics(world, owner, &mut options);
     options.validate().map_err(audio_error)?;
@@ -250,6 +104,12 @@ pub fn configure(
     }
     Ok(())
 }
+/// Apply a lifecycle action to `source`.
+///
+/// # Errors
+///
+/// `audio.owner.missing` when `owner` has no audio, `audio.source.missing` for an
+/// unknown source, and the mixer's errors.
 pub fn control(
     world: &mut World,
     owner: Entity,
@@ -263,6 +123,12 @@ pub fn control(
         .control(source, action)
         .map_err(audio_error)
 }
+/// Apply `action` to `source` whenever `event` is notified to `owner`.
+///
+/// # Errors
+///
+/// `audio.owner.missing` when `owner` has no audio, `audio.source.missing` for an
+/// unknown source, `audio.observer.invalid` for a bad event name, and `audio.observer.limit`.
 pub fn observe(
     world: &mut World,
     owner: Entity,
@@ -277,6 +143,12 @@ pub fn observe(
         .observe(event, source, action)
         .map_err(audio_error)
 }
+/// Notify `event` to the observers of `owner` and return how many actions ran.
+///
+/// # Errors
+///
+/// `audio.owner.missing` when `owner` has no audio, `audio.observer.invalid` for
+/// a bad event name, and the errors of the actions; earlier actions keep their effect.
 pub fn notify(world: &mut World, owner: Entity, event: &str) -> Result<usize> {
     world
         .get_mut::<EntityAudio>(owner)
@@ -285,6 +157,14 @@ pub fn notify(world: &mut World, owner: Entity, event: &str) -> Result<usize> {
         .notify(event)
         .map_err(audio_error)
 }
+/// Make `value` the mixer's listener on behalf of `owner`; the listener is reset once `owner` is
+/// gone. With an `attachment` its position follows that entity.
+///
+/// # Errors
+///
+/// `audio.owner.dead`; `audio.attachment.invalid` for an attachment without a live transform;
+/// `audio.listener.invalid` for a bad pose; `audio.unavailable` without host audio; and the
+/// mixer's errors.
 pub fn listener(
     world: &mut World,
     owner: Entity,
@@ -341,6 +221,12 @@ fn entity_listener(world: &World, entity: Entity) -> Result<Listener> {
     })
 }
 /// Make `entity`'s world pose the listener; it follows position and rotation each tick.
+///
+/// # Errors
+///
+/// `audio.attachment.invalid` when `entity` has no live transform, `audio.listener.invalid` when
+/// its pose has no usable direction, `audio.unavailable` without host audio, and the mixer's
+/// errors.
 pub fn listener_from_entity(world: &mut World, entity: Entity) -> Result<()> {
     let value = entity_listener(world, entity)?;
     value.validate().map_err(audio_error)?;
@@ -359,6 +245,17 @@ pub fn listener_from_entity(world: &mut World, entity: Entity) -> Result<()> {
 /// Create the sources and listener that `engine.AudioEmitter` and
 /// `engine.AudioListener` components author. Idempotent: emitters that already
 /// have a source and an existing listener are left alone. A no-op without audio.
+///
+/// # Errors
+///
+/// `audio.emitter.source` for an emitter without clip and graph, an emitter that fails
+/// validation, and the errors of [`source()`], [`stream_source`], [`procedural_source`],
+/// [`observe`], [`control`] and [`listener_from_entity`].
+///
+/// # Panics
+///
+/// When there is an emitter and host audio, but `world` is not a runtime's world: it has no
+/// project resource.
 pub fn instantiate_authored(world: &mut World) -> Result<()> {
     if !world.contains_resource::<RuntimeAudio>() {
         return Ok(());
@@ -374,10 +271,9 @@ pub fn instantiate_authored(world: &mut World) -> Result<()> {
         .collect();
     emitters.sort_by_key(|e| key(world, *e));
     for entity in emitters {
-        let emitter = world
-            .get::<AudioEmitter>(entity)
-            .expect("filtered emitter")
-            .clone();
+        let Some(emitter) = world.get::<AudioEmitter>(entity).cloned() else {
+            continue;
+        };
         let owner = format!("emitter:{}", key(world, entity));
         let attachment = emitter.spatial.is_some().then_some(entity);
         emitter.validate()?;
@@ -483,6 +379,13 @@ pub(crate) fn current_listener(world: &World) -> Option<Listener> {
         .listener()
         .ok()
 }
+/// Bring sources and listener in line with the world: reclaim finished decoders, move attached
+/// sources and the listener with their entities, and drop what is attached to an entity that lost
+/// its transform. The runtime calls it every tick. A no-op without audio.
+///
+/// # Errors
+///
+/// The recorded failure of a source (for example of its decoder), and the mixer's errors.
 pub fn synchronize(world: &mut World) -> Result<()> {
     if !world.contains_resource::<RuntimeAudio>() {
         return Ok(());
@@ -517,7 +420,9 @@ pub fn synchronize(world: &mut World) -> Result<()> {
             if position.is_some() {
                 merge_acoustics(world, owner, &mut options);
             }
-            let mut audio = world.get_mut::<EntityAudio>(owner).expect("queried owner");
+            let Some(mut audio) = world.get_mut::<EntityAudio>(owner) else {
+                continue;
+            };
             if let Some(position) = position {
                 options.spatial.position = position;
                 audio
@@ -560,6 +465,16 @@ pub fn synchronize(world: &mut World) -> Result<()> {
         Ok(())
     })
 }
+/// Notify every owner of this tick's trigger events as `trigger:<entity>:<enter|stay|exit>`, for
+/// both entities of each event.
+///
+/// # Errors
+///
+/// The errors of [`notify`].
+///
+/// # Panics
+///
+/// When `world` is not a runtime's world: it has no trigger events resource.
 pub fn notify_triggers(world: &mut World) -> Result<()> {
     let events = world.resource::<TriggerEvents>().0.clone();
     if events.is_empty() {
@@ -595,6 +510,11 @@ pub(crate) fn notify_physics_contacts(world: &mut World) -> Result<()> {
     }
     Ok(())
 }
+/// Remove the sources of every entity and reset the listener.
+///
+/// # Errors
+///
+/// The mixer's error when the listener cannot be reset; the sources are gone all the same.
 pub fn shutdown(world: &mut World) -> Result<()> {
     let owners: Vec<_> = crate::walk::with::<EntityAudio>(world)
         .filter(|e| e.contains::<EntityAudio>())
@@ -609,56 +529,12 @@ pub fn shutdown(world: &mut World) -> Result<()> {
     }
     Ok(())
 }
-/// Load a declared audio asset through the confined project catalog.
-pub fn load_clip(world: &World, id: &str) -> Result<Arc<Clip>> {
-    let project = &world.resource::<ProjectResource>().0;
-    project.require_asset(id, "audio")?;
-    let audio = world
-        .get_resource::<RuntimeAudio>()
-        .ok_or_else(|| Error::new("audio.asset.unknown", id))?;
-    if let Some(clip) = audio.clips.get(id) {
-        return Ok(clip.clone());
-    }
-    engine_audio::load_resident(
-        project.resolve_asset(id)?,
-        engine_audio::DecodeLimits::default(),
-        64 * 1024 * 1024,
-    )
-    .map_err(audio_error)
-}
-/// Native streamed file source, sharing regular handles, events, attachments and acoustics.
-pub fn stream_source(
-    world: &mut World,
-    owner: Entity,
-    asset: &str,
-    options: PlayOptions,
-    attachment: Option<Entity>,
-    queue_frames: usize,
-) -> Result<SourceHandle> {
-    source_prepared(
-        world,
-        owner,
-        AuthoredSource::Stream(asset, queue_frames),
-        options,
-        attachment,
-    )
-}
-pub fn procedural_source(
-    world: &mut World,
-    owner: Entity,
-    asset: &str,
-    options: PlayOptions,
-    attachment: Option<Entity>,
-    config: engine_audio::ProceduralSourceConfig,
-) -> Result<SourceHandle> {
-    source_prepared(
-        world,
-        owner,
-        AuthoredSource::Graph(asset, config),
-        options,
-        attachment,
-    )
-}
+/// Seek an active streamed source to `frame`, or restart a procedural one at frame zero.
+///
+/// # Errors
+///
+/// `audio.owner.missing` when `owner` has no audio, `audio.source.missing` for an
+/// unknown source, `audio.source.seek` when it cannot seek, and the errors of its worker.
 pub fn seek_source(
     world: &mut World,
     owner: Entity,
@@ -672,6 +548,12 @@ pub fn seek_source(
         .seek(source, frame)
         .map_err(audio_error)
 }
+/// Set graph parameters of a procedural source; later plays keep them.
+///
+/// # Errors
+///
+/// `audio.owner.missing` when `owner` has no audio, `audio.source.missing` for an
+/// unknown source, `audio.source.parameters` for another source kind, and the errors of the batch.
 pub fn set_parameters(
     world: &mut World,
     owner: Entity,

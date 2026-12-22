@@ -126,6 +126,6 @@ It requires callback progress, consumed voice PCM, no device diagnostic and clea
 shutdown. Audibility, loop seams and physical disconnect behavior need manual
 checks. Persistence behavior (envelope and path identity, newer-version protection,
 migration, backup recovery, failed replacement, slot locking) is covered by
-`crates/engine-project/tests/parity.rs`; audio attachment by
+`crates/engine-project/tests/gameplay/parity.rs`; audio attachment by
 `native_audio_tracks_entity_attachment_and_resets_listener_on_teardown` in the same
 file and by the `examples/desktop-2d` tests. See [Testing and CI](testing.md).

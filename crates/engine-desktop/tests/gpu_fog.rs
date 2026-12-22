@@ -7,7 +7,9 @@ use anyhow::Result;
 use engine_desktop::*;
 use engine_project::rendering3d::{Camera3D, FOG_FEATURE, Fog3D, SceneRenderFrame};
 use engine_project::{InputSnapshot, Project, Runtime};
-use engine_render_pipeline::fog::{FogFrame, FogSettings, fogged};
+use engine_render_pipeline::fog::{
+    FogFrame, FogRay, FogSettings, FogVolume, FogVolumeShape, fogged, fogged_with_volumes,
+};
 use serde_json::{Value, json};
 use std::fs;
 
@@ -19,6 +21,11 @@ const WALL_DISTANCE: f32 = 120.0;
 const WALL_TINT: f64 = 0.5;
 
 fn project(fog: Value) -> tempfile::TempDir {
+    project_with(fog, Vec::new())
+}
+
+/// The scene of [`project`] with more entities.
+fn project_with(fog: Value, extra: Vec<Value>) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     // Travel direction of the sun is its entity's -Z; it shines down toward -Z.
@@ -41,24 +48,21 @@ fn project(fog: Value) -> tempfile::TempDir {
     if !fog.is_null() {
         camera["fog"] = fog;
     }
-    fs::write(
-        root.join("scene.json"),
-        serde_json::to_vec(&json!({"schema":1,"scene_id":"fog","entities":[
-            {"id":"camera","name":"Camera","components":{
-                "Transform":{"position":[0,2,0]},
-                "Camera2D":{"logicalSize":[SIZE, SIZE]},
-                "Camera3D":camera}},
-            {"id":"sun","name":"Sun","components":{
-                "Transform":{"position":[0,0,0],"rotation":sun},
-                "DirectionalLight":{"lux":LUX}}},
-            {"id":"wall","name":"Wall","components":{
-                "Transform":{"position":[0,0,-WALL_DISTANCE]},
-                "MeshRenderer":{"mesh":"wall"},
-                "MeshMaterial":{"unlit":true,"tint":[WALL_TINT,WALL_TINT,WALL_TINT,1.0]}}}
-        ]}))
-        .unwrap(),
-    )
-    .unwrap();
+    let mut scene = json!({"schema":1,"scene_id":"fog","entities":[
+        {"id":"camera","name":"Camera","components":{
+            "Transform":{"position":[0,2,0]},
+            "Camera2D":{"logicalSize":[SIZE, SIZE]},
+            "Camera3D":camera}},
+        {"id":"sun","name":"Sun","components":{
+            "Transform":{"position":[0,0,0],"rotation":sun},
+            "DirectionalLight":{"lux":LUX}}},
+        {"id":"wall","name":"Wall","components":{
+            "Transform":{"position":[0,0,-WALL_DISTANCE]},
+            "MeshRenderer":{"mesh":"wall"},
+            "MeshMaterial":{"unlit":true,"tint":[WALL_TINT,WALL_TINT,WALL_TINT,1.0]}}}
+    ]});
+    scene["entities"].as_array_mut().unwrap().extend(extra);
+    fs::write(root.join("scene.json"), serde_json::to_vec(&scene).unwrap()).unwrap();
     fs::write(
         root.join("project.json"),
         serde_json::to_vec(&json!({"schema":1,"name":"authored-fog",
@@ -71,7 +75,10 @@ fn project(fog: Value) -> tempfile::TempDir {
 }
 
 fn runtime(fog: Value) -> (tempfile::TempDir, Runtime) {
-    let dir = project(fog);
+    start(project(fog))
+}
+
+fn start(dir: tempfile::TempDir) -> (tempfile::TempDir, Runtime) {
     let mut runtime =
         Runtime::new(Project::load(dir.path().join("project.json")).unwrap()).unwrap();
     runtime.start().unwrap();
@@ -438,5 +445,71 @@ fn a_submerged_camera_is_not_fogged_twice() -> Result<()> {
         render(&mut renderer, &below, None)?.pixels,
         render(&mut renderer, &below_plain, None)?.pixels
     );
+    Ok(())
+}
+
+/// A `FogVolume` in a scene without `Camera3D.fog` is the only fog; it is placed, scaled
+/// and lit like the reference, and the camera can turn it off.
+#[test]
+#[ignore = "requires a real GPU adapter and HDR readback"]
+fn an_authored_fog_volume_renders_without_a_camera_fog() -> Result<()> {
+    let volume = json!({"id":"mist","name":"Mist","components":{
+        "Transform":{"position":[0,2,-30],"scale":[4,1,2]},
+        "FogVolume":{"shape":{"type":"sphere","radius":5.0},"density":0.05,
+            "albedo":[0.9,0.4,0.1],"softness":0.0}}});
+    let (_dir, runtime) = start(project_with(Value::Null, vec![volume]));
+    let (_plain_dir, plain_runtime) = self::runtime(Value::Null);
+    let frame = runtime.extract_scene_frame()?;
+    assert_eq!(frame.fog_volumes.len(), 1);
+    let gpu = render_pipeline::GpuContext::headless_with_options(&WgpuOptions::default())?;
+    let target = OffscreenTarget::new(&gpu, SIZE, SIZE)?;
+    let mut renderer = GpuRenderer::new(gpu, target.info, RenderLimits::default())?;
+    let plain = hdr(
+        &mut renderer,
+        &target,
+        &plain_runtime.extract_scene_frame()?,
+    )?;
+    let misty = hdr(&mut renderer, &target, &frame)?;
+
+    let clear_air = Fog3D {
+        density: 0.0,
+        ..Default::default()
+    };
+    let reference = fogged_with_volumes(
+        &FogFrame::new(settings_of(&clear_air), [0.0, 2.0, 0.0], 0.0)?,
+        &[FogVolume {
+            shape: FogVolumeShape::Ellipsoid,
+            world_from_unit: glam::Mat4::from_scale_rotation_translation(
+                glam::Vec3::new(20.0, 5.0, 10.0),
+                glam::Quat::IDENTITY,
+                glam::Vec3::new(0.0, 2.0, -30.0),
+            ),
+            density: 0.05,
+            albedo: [0.9, 0.4, 0.1],
+            softness: 0.0,
+        }],
+        &FogRay {
+            origin: [0.0, 2.0, 0.0],
+            dir: [0.0, 0.0, -1.0],
+            air: f64::from(WALL_DISTANCE),
+            reach: f64::from(WALL_DISTANCE),
+        },
+        [WALL_TINT; 3],
+        Some((sun(), [LUX; 3])),
+        [f64::from(AMBIENT); 3],
+    );
+    close(centre(&misty), reference, 0.02, "the authored volume");
+    assert!((centre(&misty)[2] - WALL_TINT).abs() > 0.1, "it is visible");
+    // Outside the volume the image is the plain one: the air is clear.
+    assert_eq!(misty.pixel(SIZE / 2, 1), plain.pixel(SIZE / 2, 1));
+
+    let mut off = frame.clone();
+    off.camera3d
+        .as_mut()
+        .unwrap()
+        .camera
+        .render_features
+        .insert(FOG_FEATURE.into(), false);
+    assert_eq!(hdr(&mut renderer, &target, &off)?.pixels, plain.pixels);
     Ok(())
 }

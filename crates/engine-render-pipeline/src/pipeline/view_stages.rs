@@ -37,6 +37,8 @@ pub(super) struct StageRun<'a, 'f> {
     pub(super) needs: FeatureNeeds,
     /// Screen-space reflection settings while `engine.ssr` is active in the view.
     pub(super) ssr: Option<SsrSettings>,
+    /// Whether `engine.decals.material` runs in the view.
+    pub(super) decal_material: bool,
 }
 
 /// What one view's frame records across its stages: targets and outputs,
@@ -108,6 +110,11 @@ pub(super) fn run_stage(
                 feature
                     .encode(&mut context)
                     .with_context(|| format!("render feature {name}"))?;
+                if let Some(fog) = io.fog.take() {
+                    run.state
+                        .lighting
+                        .publish_fog(run.gpu, run.layouts, run.lighting, fog);
+                }
             }
         }
     }
@@ -272,6 +279,7 @@ fn run_ssr(
         encoder,
         SsrJob {
             view: run.view,
+            view_group: run.state.lighting.bind_group(),
             settings: &settings,
             source: &source,
             depth: &targets.depth.view,

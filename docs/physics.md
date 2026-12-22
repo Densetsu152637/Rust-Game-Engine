@@ -104,7 +104,8 @@ settings entity while simulation services are disabled, fail scene start.
 ```
 
 - `gravity_2d`, `gravity_3d`: optional overrides of `SimulationConfig` gravity.
-- `solver_iterations`: Rapier solver iterations, 1..=64 (default 4).
+- `solver_iterations`: Rapier solver iterations, 1..=64 (default 4). Dynamic ragdolls add
+  solver passes of their own ([joint limits at rest](physics-ragdoll.md#joint-limits-at-rest)).
 - `layers`, `disabled_pairs`: named layers (unique, 1..=64 chars of `[A-Za-z0-9_.-]`) and
   the matrix described above (at most 528 pairs, names must exist).
 - `materials`: up to 64 named materials (`name`, `density`, `friction`, `restitution`,
@@ -278,5 +279,6 @@ Fallible calls return `engine_physics::Result<T>` with the `#[non_exhaustive]`
 6. Native API functions live in the feature module and are re-exported from
    `physics/mod.rs` with one `pub use foo::{...};` line; use the crate-internal
    `service`/`service_mut` helpers to reach the worlds.
-7. Feature tests go in a new `crates/engine-project/tests/physics_foo.rs`; update the
+7. Feature tests go in a new `crates/engine-project/tests/physics/physics_foo.rs`, declared
+   in `tests/physics/main.rs`; update the
    `engine-mcp` component list test when a component is added.

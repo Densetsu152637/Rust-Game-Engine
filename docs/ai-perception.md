@@ -234,4 +234,4 @@ let best = world.resource::<Perceptions>().best(guard, AffiliationFilter::HOSTIL
 ```
 
 Focused validation: `cargo test -p engine-ai --test perception`,
-`cargo test -p engine-project --test perception`, `cargo test -p engine-mcp --test perception`.
+`cargo test -p engine-project --test ai -- perception::`, `cargo test -p engine-mcp --test perception`.

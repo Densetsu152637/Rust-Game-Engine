@@ -8,10 +8,9 @@
 //! size, and every frame computes the whole grid from that frame's inputs, so
 //! there is neither a resize path nor a history to reset.
 
-use super::{FOG_MEDIUM_WGSL, MAX_INTENSITY, noise_mask};
+use super::MAX_INTENSITY;
 use crate::context::{FeatureContext, FeatureSetup};
 use crate::error::{Context, Result, ensure};
-use crate::shader::SCATTER_WGSL;
 use crate::view::ViewId;
 use std::collections::HashMap;
 use std::ops::RangeInclusive;
@@ -99,15 +98,7 @@ pub fn slice_end(slice: u32, slices: u32, distance: f64) -> f64 {
 
 /// The uncomposed WGSL of the froxel pass.
 pub(super) fn pass_source() -> String {
-    let mask = noise_mask();
-    format!(
-        "#import engine::view
-#import engine::lighting
-{mask}
-{SCATTER_WGSL}
-{FOG_MEDIUM_WGSL}
-{FROXEL_WGSL}"
-    )
+    format!("#import engine::fog\n{FROXEL_WGSL}")
 }
 
 /// The grid of one view.
@@ -149,19 +140,16 @@ fn create_grid(device: &wgpu::Device, label: &str, size: [u32; 3]) -> wgpu::Text
 fn create_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(LABEL),
-        entries: &[
-            super::uniform_entry(wgpu::ShaderStages::COMPUTE),
-            wgpu::BindGroupLayoutEntry {
-                binding: 1,
-                visibility: wgpu::ShaderStages::COMPUTE,
-                ty: wgpu::BindingType::StorageTexture {
-                    access: wgpu::StorageTextureAccess::WriteOnly,
-                    format: FROXEL_FORMAT,
-                    view_dimension: wgpu::TextureViewDimension::D3,
-                },
-                count: None,
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::COMPUTE,
+            ty: wgpu::BindingType::StorageTexture {
+                access: wgpu::StorageTextureAccess::WriteOnly,
+                format: FROXEL_FORMAT,
+                view_dimension: wgpu::TextureViewDimension::D3,
             },
-        ],
+            count: None,
+        }],
     })
 }
 
@@ -210,13 +198,13 @@ impl Froxels {
         self.grids.remove(&view);
     }
 
-    /// Fill the grid of the context's view and return it. `uniform` holds the
-    /// [`super::FogUniform`] of the frame `settings` belongs to.
+    /// Fill the grid of the context's view and return it. The pass reads the
+    /// [`super::FogViewUniform`] the caller publishes for the frame, and the view
+    /// group must not bind the grid: `ViewLighting::begin_fog` unbinds it.
     pub fn encode(
         &mut self,
         ctx: &mut FeatureContext<'_>,
         settings: &FroxelSettings,
-        uniform: &wgpu::Buffer,
     ) -> wgpu::TextureView {
         let device = &ctx.gpu.device;
         let grid = self
@@ -238,16 +226,10 @@ impl Froxels {
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some(LABEL),
             layout: &self.layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniform.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&grid),
-                },
-            ],
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&grid),
+            }],
         });
         let [x, y] = settings.workgroups();
         let mut pass = ctx

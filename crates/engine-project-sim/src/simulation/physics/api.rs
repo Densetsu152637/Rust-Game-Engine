@@ -10,24 +10,35 @@ use bevy_ecs::prelude::*;
 use engine_physics::{World2D, World3D};
 use glam::{Quat, Vec2, Vec3};
 
+/// Which engine-physics world a body or query belongs to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Dimension {
+    /// The 2D world (XY plane).
     Two,
+    /// The 3D world.
     Three,
 }
 /// Simulated state of one body in world space. 2D bodies report their synced Z, rotation
 /// about Z, and angular velocity as `(0, 0, w)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BodyState {
+    /// The world the body is in.
     pub dimension: Dimension,
+    /// World position.
     pub position: Vec3,
+    /// World rotation.
     pub rotation: Quat,
+    /// Linear velocity in m/s.
     pub linear_velocity: Vec3,
+    /// Angular velocity in rad/s.
     pub angular_velocity: Vec3,
 }
+/// The closest body a ray hit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RaycastHit {
+    /// The entity of the body hit.
     pub entity: Entity,
+    /// Distance from the ray origin.
     pub distance: f32,
 }
 /// engine-physics body ID of an entity.
@@ -39,6 +50,9 @@ pub fn body_entity(id: u64) -> Option<Entity> {
     Entity::try_from_bits(id)
 }
 /// Read-only engine-physics worlds for queries this module does not wrap yet.
+///
+/// # Errors
+/// Returns an error when physics services are disabled.
 pub fn physics_worlds(world: &World) -> Result<(&World2D, &World3D)> {
     let physics = service(world)?;
     Ok((&physics.worlds.two, &physics.worlds.three))
@@ -53,6 +67,10 @@ fn dimension_of(world: &World, entity: Entity) -> Result<Dimension> {
         Err(invalid("Entity has no synced physics body"))
     }
 }
+/// Simulated state of the body of `entity`.
+///
+/// # Errors
+/// Returns an error when physics services are disabled or the entity has no synced body.
 pub fn body_state(world: &World, entity: Entity) -> Result<BodyState> {
     let physics = service(world)?;
     let id = body_id(entity);
@@ -90,6 +108,11 @@ pub fn body_state(world: &World, entity: Entity) -> Result<BodyState> {
 /// pose. 2D bodies need a rotation about Z, `position.z` (only stored for the `Transform`)
 /// and zero linear Z / angular X, Y. Joints and contacts are not touched: a jointed partner is
 /// pulled along by the next step. Fixed bodies move by editing their `Transform`.
+///
+/// # Errors
+/// Returns an error for a non-finite or non-unit pose or velocity, out-of-plane values on a
+/// 2D body, when physics services are disabled, the entity has no synced body, engine-physics rejects the change or
+/// the `Transform` cannot be written.
 pub fn set_body_pose(
     world: &mut World,
     entity: Entity,
@@ -159,6 +182,10 @@ pub fn set_body_pose(
     write_world_pose(world, entity, scale, rotation, position)
 }
 /// Linear impulse in N*s on a dynamic body. 2D bodies require `impulse.z == 0`.
+///
+/// # Errors
+/// Returns an error when physics services are disabled, the entity has no synced body, a 2D impulse has a Z
+/// component or engine-physics rejects the impulse.
 pub fn apply_impulse(world: &mut World, entity: Entity, impulse: Vec3) -> Result<()> {
     let dimension = dimension_of(world, entity)?;
     let mut physics = service_mut(world)?;
@@ -171,6 +198,10 @@ pub fn apply_impulse(world: &mut World, entity: Entity, impulse: Vec3) -> Result
     result.map_err(mapped)
 }
 /// Angular impulse in N*m*s on a dynamic body. 2D bodies accept only the Z component.
+///
+/// # Errors
+/// Returns an error when physics services are disabled, the entity has no synced body, a 2D impulse has an X or Y
+/// component or engine-physics rejects the impulse.
 pub fn apply_angular_impulse(world: &mut World, entity: Entity, impulse: Vec3) -> Result<()> {
     let dimension = dimension_of(world, entity)?;
     let mut physics = service_mut(world)?;
@@ -195,6 +226,9 @@ fn hit(hit: Option<engine_physics::RayHit>) -> Option<RaycastHit> {
     })
 }
 /// Closest 2D body hit; `mask` selects collider layer bits (see [`layer_mask`]).
+///
+/// # Errors
+/// Returns an error when physics services are disabled or engine-physics rejects the ray.
 pub fn raycast_2d(
     world: &World,
     origin: Vec2,
@@ -211,6 +245,9 @@ pub fn raycast_2d(
     Ok(hit(result.map_err(mapped)?))
 }
 /// Closest 3D body hit; `mask` selects collider layer bits (see [`layer_mask`]).
+///
+/// # Errors
+/// Returns an error when physics services are disabled or engine-physics rejects the ray.
 pub fn raycast_3d(
     world: &World,
     origin: Vec3,
@@ -227,6 +264,9 @@ pub fn raycast_3d(
     Ok(hit(result.map_err(mapped)?))
 }
 /// Query mask of named `engine.PhysicsSettings` layers, as last synced.
+///
+/// # Errors
+/// Returns an error when physics services are disabled or a name is not a configured layer.
 pub fn layer_mask(world: &World, names: &[&str]) -> Result<u32> {
     service(world)?
         .settings

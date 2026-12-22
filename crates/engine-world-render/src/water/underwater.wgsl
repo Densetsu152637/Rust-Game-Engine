@@ -1,6 +1,8 @@
 // world.water.underwater: when the view's camera is below a water surface, every pixel is
 // fogged by the distance to what it shows: mix(fog, scene * exp(-absorption d), exp(-density d)),
-// matching engine_water::Underwater::fog_factor.
+// matching engine_water::Underwater::fog_factor. The water surface writes depth, so what is
+// seen through it is fogged by the water up to the surface only; water.wgsl has already
+// applied the fog of the air beyond it.
 #import engine::view
 #import engine::fullscreen
 

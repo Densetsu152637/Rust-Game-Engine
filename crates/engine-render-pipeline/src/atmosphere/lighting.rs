@@ -366,6 +366,8 @@ mod tests {
         let source = LIGHTING_WGSL.replace("\r\n", "\n");
         for (name, value) in [
             ("ENGINE_SKY_EDGE", SKY_EDGE),
+            // The octahedral maps use an odd number of texels.
+            ("ENGINE_SKY_MAP_EDGE", SKY_EDGE - 1),
             ("ENGINE_SKY_AERIAL_SLICES", SKY_AERIAL_SLICES),
             ("ENGINE_SKY_ROUGHNESS_SLICES", SKY_ROUGHNESS_SLICES),
             ("ENGINE_SKY_SLICES", SKY_VOLUME_SIZE[2]),

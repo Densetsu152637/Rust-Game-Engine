@@ -105,6 +105,7 @@ impl ScenePipeline {
             frame,
             needs,
             ssr,
+            decal_material: resolved.is_enabled(names::DECALS_MATERIAL),
         };
         let indirect = indirect.get(&view.id).map(|scene| scene.as_ref());
         prepare_meshes(&mut run, indirect, visibility, &resolved)?;
@@ -159,9 +160,17 @@ impl ScenePipeline {
         if view.ssr.is_some() {
             overrides.0.entry(names::SSR.to_owned()).or_insert(true);
         }
-        // Decals turn their pass on unless the view says otherwise.
+        // Decals turn their passes on unless the view says otherwise. Without
+        // `engine.decals` their normals and roughness are off too.
         if !view.decals.is_empty() {
-            overrides.0.entry(names::DECALS.to_owned()).or_insert(true);
+            let decals = *overrides.0.entry(names::DECALS.to_owned()).or_insert(true);
+            if view.decals.iter().any(crate::Decal::changes_material) {
+                let material = overrides
+                    .0
+                    .entry(names::DECALS_MATERIAL.to_owned())
+                    .or_insert(true);
+                *material &= decals;
+            }
         }
         // Particles draw while any emitter has spawned, unless the view says otherwise.
         if self.particles.has_particles() {
@@ -343,7 +352,7 @@ fn plan_hiz(
     state.hiz_active = state.hiz_view.is_some() && state.hiz_report.fallback.is_none();
 }
 
-/// Bind the screen-lighting targets and prepare lights, shadows and clusters;
+/// Bind the screen-lighting and decal-material targets and prepare lights, shadows and clusters;
 /// returns the uploaded light count.
 fn prepare_lighting(
     run: &mut StageRun<'_, '_>,
@@ -365,10 +374,20 @@ fn prepare_lighting(
         run.gpu,
         run.layouts,
         run.lighting,
-        crate::atmosphere::SURFACE_INPUTS
-            .iter()
-            .any(|(_, input)| resolved.is_enabled(input)),
+        crate::lighting::SkyInputs {
+            atmosphere: crate::atmosphere::SURFACE_INPUTS
+                .iter()
+                .any(|(_, input)| resolved.is_enabled(input)),
+            cloud_shadows: resolved.is_enabled(crate::clouds::CLOUD_SHADOWS_FEATURE),
+        },
     );
+    state.lighting.set_decals(
+        &run.gpu.device,
+        run.layouts,
+        run.lighting,
+        targets.decal_material.as_ref().map(|decals| &decals.view),
+    );
+    state.lighting.begin_fog(run.gpu, run.layouts, run.lighting);
     state
         .lighting
         .prepare(

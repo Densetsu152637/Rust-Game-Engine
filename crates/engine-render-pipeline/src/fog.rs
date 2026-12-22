@@ -1,4 +1,5 @@
-//! Height fog with wind-advected noise and a froxel grid of shadowed light.
+//! Height fog with wind-advected noise, fog volumes and a froxel grid of shadowed
+//! light.
 //!
 //! [`FOG_FEATURE`] (`engine.fog`, OpaqueEffects stage) is a participating
 //! medium in front of opaque geometry and sky pixels: exponential height
@@ -12,24 +13,30 @@
 //! view's other directional, point, spot and area lights. Without a grid the sun
 //! is unshadowed and is the only light in the fog.
 //!
+//! [`FogVolume`]s add boxes and ellipsoids of extra fog. The same medium is
+//! published to the `engine::fog` WGSL module, so blended surfaces, water and the
+//! reflected rays of `engine.ssr` see it too.
+//!
 //! The feature is disabled by default and does nothing for a view without
 //! [`FogControls`] settings, so absent settings leave output unchanged. It runs
 //! after `engine.ssr` and `engine.atmosphere.aerial`. See docs/rendering-fog.md
 //! for the model, placement and limits.
 
+mod controls;
 mod froxel;
 mod model;
+mod volume;
 
+use crate::clouds::CloudSurfaceUniform;
 use crate::context::{FeatureContext, FeatureSetup};
-use crate::error::{BoxResult, Context, Error, Result, ensure};
+use crate::error::{BoxResult, Context, Result, ensure};
 use crate::feature::{FeatureDescriptor, FeatureRegistry, PipelineFeature, Stage};
-use crate::shader::SCATTER_WGSL;
 use crate::targets::HDR_FORMAT;
 use crate::view::ViewId;
 use bytemuck::{Pod, Zeroable};
-use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
 
+pub use controls::FogControls;
+use controls::{FogPlacement, ViewFog};
 use froxel::Froxels;
 pub use froxel::{
     FROXEL_DISTANCE_RANGE, FROXEL_SLICES_RANGE, FROXEL_TILES_RANGE, FroxelSettings, slice_end,
@@ -37,6 +44,10 @@ pub use froxel::{
 pub use model::{
     EXPONENT_LIMIT, NOISE_PERIOD, cell_value, fogged, fractal_noise, height_optical_depth,
     height_transmittance, modulation, noise_origin, optical_depth, source_radiance, value_noise,
+};
+use volume::FogVolumeUniform;
+pub use volume::{
+    FogRay, FogVolume, FogVolumeShape, MAX_FOG_VOLUMES, fogged_with_volumes, mean_albedo,
 };
 
 /// Fog on opaque geometry and sky pixels (OpaqueEffects stage).
@@ -195,7 +206,7 @@ impl FogSettings {
         self.froxels.map_or(Ok(()), |froxels| froxels.validate())
     }
 
-    /// Whether this fog changes any pixel at all.
+    /// Whether the fog of the air changes any pixel at all.
     pub fn is_visible(&self) -> bool {
         self.density > 0.0
     }
@@ -258,58 +269,6 @@ pub fn absolute_position(applied_origin: [f64; 3], camera_local: [f32; 3]) -> [f
     std::array::from_fn(|k| applied_origin[k] + f64::from(camera_local[k]))
 }
 
-/// Cloneable host handle holding per-view fog settings. A view without an
-/// entry draws nothing even when the feature is enabled.
-#[derive(Clone, Default)]
-pub struct FogControls(Arc<RwLock<HashMap<ViewId, FogFrame>>>);
-
-impl FogControls {
-    /// Replace (`Some`) or clear (`None`) the fog of `view`. Invalid settings
-    /// leave the previous state untouched.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::Invalid`](crate::Error::Invalid) for an invalid frame and
-    /// [`Error::Poisoned`](crate::Error::Poisoned) if the lock is poisoned.
-    pub fn set(&self, view: ViewId, frame: Option<FogFrame>) -> Result<()> {
-        if let Some(frame) = frame {
-            FogFrame::new(frame.settings, frame.camera_position, frame.time)?;
-        }
-        let mut views = self
-            .0
-            .write()
-            .map_err(|_| Error::Poisoned("fog controls"))?;
-        match frame {
-            Some(frame) => {
-                views.insert(view, frame);
-            }
-            None => {
-                views.remove(&view);
-            }
-        }
-        Ok(())
-    }
-
-    /// The settings of `view`, if any.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`Error::Poisoned`](crate::Error::Poisoned) if the lock is poisoned.
-    pub fn get(&self, view: ViewId) -> Result<Option<FogFrame>> {
-        Ok(self
-            .0
-            .read()
-            .map_err(|_| Error::Poisoned("fog controls"))?
-            .get(&view)
-            .copied())
-    }
-
-    /// Number of views with settings.
-    pub fn view_count(&self) -> usize {
-        self.0.read().map_or(0, |views| views.len())
-    }
-}
-
 /// Register [`FogFeature`] (disabled by default) under its reserved `engine.`
 /// name. Register it in the same registry as the atmosphere so the
 /// after-aerial-perspective ordering applies.
@@ -322,7 +281,7 @@ pub fn register_features(registry: &mut FeatureRegistry, controls: &FogControls)
     registry.register_engine(FogFeature::new(controls.clone()))
 }
 
-/// `Fog` in `fog_medium.wgsl` (std140: six `vec4`s).
+/// `EngineFog` in `fog_medium.wgsl` before its volumes (std140: six `vec4`s).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub struct FogUniform {
@@ -366,46 +325,78 @@ impl FogUniform {
     }
 }
 
-const FOG_WGSL: &str = include_str!("wgsl/fog.wgsl");
-/// The uniform, height integral and noise both fog passes include.
-const FOG_MEDIUM_WGSL: &str = include_str!("wgsl/fog_medium.wgsl");
-
-/// The WGSL constant `fog_medium.wgsl` needs.
-fn noise_mask() -> String {
-    format!("const FOG_NOISE_MASK: u32 = {}u;", NOISE_PERIOD - 1)
+/// `EngineFog` in `fog_medium.wgsl`: the medium of one view, its volumes and the clouds
+/// in front of blended surfaces.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+pub(crate) struct FogViewUniform {
+    medium: FogUniform,
+    volumes: [FogVolumeUniform; MAX_FOG_VOLUMES],
+    /// Zero without clouds; [`FeatureContext::publish_fog`] fills it in.
+    pub(crate) clouds: CloudSurfaceUniform,
 }
 
-/// The uncomposed WGSL of the pass: view import, noise period, shared
-/// scattering and medium helpers, pass.
-fn pass_source() -> String {
-    let mask = noise_mask();
+/// Byte size of [`FogViewUniform`].
+pub(crate) const FOG_VIEW_UNIFORM_BYTES: u64 = std::mem::size_of::<FogViewUniform>() as u64;
+
+impl FogViewUniform {
+    /// Neither fog nor clouds.
+    pub(crate) fn none() -> Self {
+        Self::zeroed()
+    }
+
+    fn new(fog: &ViewFog) -> Self {
+        let mut uniform = Self::none();
+        uniform.medium = FogUniform::new(&fog.frame);
+        uniform.medium.seed[2] = fog.volumes.len() as u32;
+        uniform.medium.seed[3] = u32::from(fog.placement == FogPlacement::BeyondWater);
+        for (slot, volume) in uniform.volumes.iter_mut().zip(fog.volumes.iter()) {
+            *slot = FogVolumeUniform::new(volume);
+        }
+        uniform
+    }
+}
+
+/// What `engine.fog` publishes to `engine::fog` for one view and frame, or
+/// `engine.clouds` in a view without fog.
+pub(crate) struct FogInputs {
+    /// The medium and its volumes.
+    pub(crate) uniform: Box<FogViewUniform>,
+    /// The froxel grid, already filled, or `None` without one.
+    pub(crate) light: Option<wgpu::TextureView>,
+}
+
+const FOG_WGSL: &str = include_str!("wgsl/fog.wgsl");
+
+/// Source of the `engine::fog` module: the clouds in front of surfaces, the medium, its
+/// volumes and the functions surfaces call.
+pub(crate) fn module_source() -> String {
     format!(
-        "#import engine::view
-{mask}
-{SCATTER_WGSL}
-{FOG_MEDIUM_WGSL}
-{FOG_WGSL}"
+        "#import engine::lighting
+#import engine::scatter
+const ENGINE_FOG_NOISE_MASK: u32 = {}u;
+const ENGINE_FOG_MAX_VOLUMES: u32 = {MAX_FOG_VOLUMES}u;
+{}
+{}
+{}
+{}",
+        NOISE_PERIOD - 1,
+        crate::clouds::surface_source(),
+        include_str!("wgsl/fog_medium.wgsl"),
+        include_str!("wgsl/fog_volumes.wgsl"),
+        include_str!("wgsl/fog_surface.wgsl"),
     )
+}
+
+/// The uncomposed WGSL of the fog pass.
+fn pass_source() -> String {
+    format!("#import engine::fog\n{FOG_WGSL}")
 }
 
 struct Gpu {
     layout: wgpu::BindGroupLayout,
     pipeline: wgpu::RenderPipeline,
     froxels: Froxels,
-}
-
-/// Binding 0 of both fog passes: the [`FogUniform`].
-fn uniform_entry(visibility: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding: 0,
-        visibility,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Uniform,
-            has_dynamic_offset: false,
-            min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<FogUniform>() as u64),
-        },
-        count: None,
-    }
 }
 
 fn texture_entry(binding: u32, depth: bool) -> wgpu::BindGroupLayoutEntry {
@@ -425,17 +416,15 @@ fn texture_entry(binding: u32, depth: bool) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
-/// Group 1 of the fog pass: uniform, scene colour, scene depth, froxel grid and
-/// its sampler.
+/// Group 1 of the fog pass: scene colour, scene depth, froxel grid and its sampler.
 fn create_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(FOG_FEATURE),
         entries: &[
-            uniform_entry(wgpu::ShaderStages::FRAGMENT),
-            texture_entry(1, false),
-            texture_entry(2, true),
+            texture_entry(0, false),
+            texture_entry(1, true),
             wgpu::BindGroupLayoutEntry {
-                binding: 3,
+                binding: 2,
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Texture {
                     sample_type: wgpu::TextureSampleType::Float { filterable: true },
@@ -445,7 +434,7 @@ fn create_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
                 count: None,
             },
             wgpu::BindGroupLayoutEntry {
-                binding: 4,
+                binding: 3,
                 visibility: wgpu::ShaderStages::FRAGMENT,
                 ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                 count: None,
@@ -503,8 +492,9 @@ fn create_gpu(setup: &FeatureSetup<'_>) -> Result<Gpu> {
     })
 }
 
-/// Height fog with wind-advected noise and an optional froxel grid of shadowed
-/// light, on opaque geometry and sky pixels.
+/// Height fog with wind-advected noise, fog volumes and an optional froxel grid of
+/// shadowed light, on opaque geometry and sky pixels. It also publishes the fog of the
+/// view to the `engine::fog` WGSL module.
 pub struct FogFeature {
     controls: FogControls,
     gpu: Option<Gpu>,
@@ -551,31 +541,44 @@ impl PipelineFeature for FogFeature {
     }
 
     fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
-        let Some(frame) = self.controls.get(ctx.view.id)? else {
+        let Some(fog) = self.controls.view(ctx.view.id)? else {
             self.release_froxels(ctx.view.id);
             return Ok(());
         };
-        frame.settings.validate()?;
-        if frame.settings.froxels.is_none() || !frame.settings.is_visible() {
+        let around_camera = fog.placement == FogPlacement::AroundCamera;
+        let froxels = fog
+            .frame
+            .settings
+            .froxels
+            .filter(|_| around_camera && fog.is_visible());
+        if froxels.is_none() {
             self.release_froxels(ctx.view.id);
         }
-        if !frame.settings.is_visible() {
+        if !fog.is_visible() {
             return Ok(());
         }
         let gpu = self.gpu.as_mut().context("fog not prepared")?;
-        let uniform = ctx.gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some(FOG_FEATURE),
-            size: std::mem::size_of::<FogUniform>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
+        let grid = froxels.map(|settings| gpu.froxels.encode(ctx, &settings));
+        // Every pass of the frame reads the uniform: it is written before they are
+        // submitted.
+        ctx.publish_fog(FogInputs {
+            uniform: Box::new(FogViewUniform::new(&fog)),
+            light: grid.clone(),
         });
-        ctx.gpu
-            .queue
-            .write_buffer(&uniform, 0, bytemuck::bytes_of(&FogUniform::new(&frame)));
-        let froxels = match &frame.settings.froxels {
-            Some(settings) => gpu.froxels.encode(ctx, settings, &uniform),
-            None => gpu.froxels.unused.clone(),
-        };
+        if around_camera {
+            gpu.fog_scene(ctx, grid.as_ref())?;
+        }
+        Ok(())
+    }
+}
+
+impl Gpu {
+    /// Fog the opaque geometry and the sky of the scene colour.
+    fn fog_scene(
+        &self,
+        ctx: &mut FeatureContext<'_>,
+        grid: Option<&wgpu::TextureView>,
+    ) -> Result<()> {
         let depth = ctx.depth()?.view.clone();
         let (source, destination) = ctx.opaque_effect_io()?;
         let bind = ctx
@@ -583,27 +586,25 @@ impl PipelineFeature for FogFeature {
             .device
             .create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some(FOG_FEATURE),
-                layout: &gpu.layout,
+                layout: &self.layout,
                 entries: &[
                     wgpu::BindGroupEntry {
                         binding: 0,
-                        resource: uniform.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
                         resource: wgpu::BindingResource::TextureView(&source),
                     },
                     wgpu::BindGroupEntry {
-                        binding: 2,
+                        binding: 1,
                         resource: wgpu::BindingResource::TextureView(&depth),
                     },
                     wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::TextureView(&froxels),
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(
+                            grid.unwrap_or(&self.froxels.unused),
+                        ),
                     },
                     wgpu::BindGroupEntry {
-                        binding: 4,
-                        resource: wgpu::BindingResource::Sampler(&gpu.froxels.sampler),
+                        binding: 3,
+                        resource: wgpu::BindingResource::Sampler(&self.froxels.sampler),
                     },
                 ],
             });
@@ -620,7 +621,7 @@ impl PipelineFeature for FogFeature {
             })],
             ..Default::default()
         });
-        pass.set_pipeline(&gpu.pipeline);
+        pass.set_pipeline(&self.pipeline);
         pass.set_bind_group(0, ctx.view_bind_group, &[]);
         pass.set_bind_group(1, &bind, &[]);
         pass.draw(0..3, 0..1);
@@ -630,3 +631,5 @@ impl PipelineFeature for FogFeature {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod volume_tests;

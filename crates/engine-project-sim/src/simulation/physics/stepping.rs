@@ -26,9 +26,11 @@ pub(super) const MAX_FIXED_FRAME: f32 = 10.0;
 /// counts the variable substeps.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct StepStatus {
+    /// The configured fixed step in seconds.
     pub fixed_timestep: Option<f32>,
     /// Steps run in the last frame.
     pub steps: u32,
+    /// Steps run since the services were installed.
     pub total_steps: u64,
     /// Fraction of a step the accumulator holds, in 0..=1; the interpolation blend factor.
     pub alpha: f32,
@@ -188,11 +190,17 @@ impl Stepper {
 }
 
 /// What the last physics frame did (steps run, interpolation alpha, clamping).
+///
+/// # Errors
+/// Returns an error when physics services are disabled.
 pub fn step_status(world: &World) -> Result<StepStatus> {
     Ok(super::service(world)?.stepper.status)
 }
 /// Fraction of a fixed step the accumulator holds (1 without `fixed_timestep`): the blend
 /// factor between the last two fixed steps for renderers that interpolate themselves.
+///
+/// # Errors
+/// Returns an error when physics services are disabled.
 pub fn interpolation_alpha(world: &World) -> Result<f32> {
     Ok(step_status(world)?.alpha)
 }

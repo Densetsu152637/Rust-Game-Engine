@@ -11,6 +11,9 @@ use glam::Vec3;
 
 /// Adds (or replaces) an `engine.PhysicsJoint2D` on `entity` after validating it. The
 /// constraint is created on the next simulation sync.
+///
+/// # Errors
+/// Returns an error when the joint is invalid or the entity does not exist.
 pub fn add_joint_2d(world: &mut World, entity: Entity, joint: PhysicsJoint2D) -> Result<()> {
     joint.check()?;
     world
@@ -20,6 +23,9 @@ pub fn add_joint_2d(world: &mut World, entity: Entity, joint: PhysicsJoint2D) ->
     Ok(())
 }
 /// Adds (or replaces) an `engine.PhysicsJoint3D` on `entity` after validating it.
+///
+/// # Errors
+/// Returns an error when the joint is invalid or the entity does not exist.
 pub fn add_joint_3d(world: &mut World, entity: Entity, joint: PhysicsJoint3D) -> Result<()> {
     joint.check()?;
     world
@@ -55,6 +61,10 @@ fn edit_motors<C: Config>(
 }
 /// Adds or replaces the motor on `motor.axis` of an authored joint. The change is applied
 /// in place (no rebuild) on the next simulation sync.
+///
+/// # Errors
+/// Returns an error when the entity has no joint of that dimension or the edited joint is
+/// invalid.
 pub fn set_joint_motor(
     world: &mut World,
     entity: Entity,
@@ -72,6 +82,10 @@ pub fn set_joint_motor(
     }
 }
 /// Removes the motor on `axis`, if any.
+///
+/// # Errors
+/// Returns an error when the entity has no joint of that dimension or the edited joint is
+/// invalid.
 pub fn clear_joint_motor(
     world: &mut World,
     entity: Entity,
@@ -85,6 +99,9 @@ pub fn clear_joint_motor(
     }
 }
 /// Whether the authored joint is live, broken or not simulated.
+///
+/// # Errors
+/// Returns an error when physics services are disabled.
 pub fn joint_status(world: &World, entity: Entity, dimension: Dimension) -> Result<JointStatus> {
     let physics = service(world)?;
     let id = joint_id(entity);
@@ -110,6 +127,9 @@ pub fn joint_status(world: &World, entity: Entity, dimension: Dimension) -> Resu
     })
 }
 /// Relative pose and load of a live joint (see [`JointReadout`]).
+///
+/// # Errors
+/// Returns an error when physics services are disabled or the joint is not live.
 pub fn joint_state(world: &World, entity: Entity, dimension: Dimension) -> Result<JointReadout> {
     let physics = service(world)?;
     let id = joint_id(entity);
@@ -138,6 +158,9 @@ pub fn joint_state(world: &World, entity: Entity, dimension: Dimension) -> Resul
     })
 }
 /// Every joint that broke and has not been re-created, by entity (2D before 3D, ascending).
+///
+/// # Errors
+/// Returns an error when physics services are disabled.
 pub fn broken_joints(world: &World) -> Result<Vec<BrokenJoint>> {
     let physics = service(world)?;
     let convert = |dimension, events: Vec<JointBroken>| {
@@ -161,6 +184,10 @@ pub fn broken_joints(world: &World) -> Result<Vec<BrokenJoint>> {
     Ok(result)
 }
 /// Replaces the break thresholds of an authored joint (`None` disables a threshold).
+///
+/// # Errors
+/// Returns an error when the entity has no joint of that dimension or a threshold is
+/// invalid.
 pub fn set_joint_break_limits(
     world: &mut World,
     entity: Entity,

@@ -35,6 +35,11 @@ pub(super) fn scene_targets(run: &mut StageRun<'_, '_>) -> FrameTargets {
         // Release the three render-size targets once the view stops using them.
         targets.surface_material = None;
     }
+    if run.decal_material {
+        targets.ensure_decal_material(device);
+    } else {
+        targets.decal_material = None;
+    }
     targets
 }
 

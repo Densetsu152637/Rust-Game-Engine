@@ -3,7 +3,7 @@
 Status: implemented. The single-scattering version was GPU-tested on Windows / RTX
 5080 (Vulkan); the lookup tables, multiple scattering and sun reddening of node
 `fx-atmosphere-luts`, and the sky light, blended surfaces and several suns of node
-`fx-atmosphere-integration`, have GPU tests that the release train runs. First of the
+`fx-atmosphere-integration`, were tested on it with their release trains. First of the
 stage 9 "atmosphere, fog, clouds" slices (node `render-round2` of the [engine roadmap](plans/engine-roadmap.md), dependency
 item 5). It covers the **sky, the planet below the horizon, the sun disks, aerial
 perspective on opaque and blended meshes, the light of the sky on surfaces** and the
@@ -69,7 +69,8 @@ The desktop host calls it for every view with an active atmosphere (settings pre
 and at least one of the two features enabled, `intensity` above zero). There is one
 value per view: a mountain top and a valley seen by one camera get the same sun
 colour. Everything that reads the light list sees the attenuated suns: opaque and
-blended meshes, ray traced effects, `engine.fog` and `engine.clouds`.
+blended meshes, ray traced effects and `engine.fog`. `engine.clouds` uses the
+unattenuated sun and applies the air at the altitude of each part of the cloud.
 
 ### Sky light on surfaces
 
@@ -183,8 +184,8 @@ linear, clamped sampler. Texel centres sit on both ends of every axis.
   sun, `intensity` or the aerial scale. A bake is its own queue submission, so a
   frame that fails later cannot leave half-made tables behind. Clearing the
   settings or forgetting the view releases them.
-- The tables and the two passes that draw are render passes, with at most 11 sampled
-  textures in one fragment stage (six of them the `engine::view` group) and 24 bytes
+- The tables and the two passes that draw are render passes, with at most 13 sampled
+  textures in one fragment stage (eight of them the `engine::view` group) and 24 bytes
   of colour attachments per sample. The two Prepare features are compute passes that
   write one `Rgba16Float` storage texture each. All stay inside wgpu's default limits.
 - The sky maps and the aerial volume are slices of one 64 x 64 x 70 `Rgba16Float` 3D
@@ -288,8 +289,8 @@ before any GPU work, in `Camera3D::validate`, again in the desktop adapter and i
   aerial perspective from the full-screen pass, blended meshes with the built-in
   material from the volume ([Blended surfaces](#blended-surfaces)). **Particles, water,
   fluids and blended meshes with a custom shader** that does not call
-  `engine_aerial_perspective` get none, and the height fog leaves every blended surface
-  alone.
+  `engine_aerial_perspective` get none. The [height fog](rendering-fog.md#other-surfaces)
+  also covers the water surface.
 - Direct sunlight on surfaces is reddened on the CPU, once per view
   ([Sunlight on surfaces](#sunlight-on-surfaces)).
 - Pixels showing the sky receive no aerial perspective; opaque geometry that is
@@ -314,8 +315,9 @@ before any GPU work, in `Camera3D::validate`, again in the desktop adapter and i
 - Surfaces get one colour per sun and view, evaluated at the camera's altitude; seen from
   above the atmosphere, ground lit by a low sun is not reddened.
 - At most four suns, all with the same disk size; local lights are not scattered. The
-  fog's beam and the clouds use the first one only. No cloud shadows, fog, volumetric light shafts or planet
-  shadow penumbra.
+  fog's beam and the clouds use the first one only. The clouds shadow surfaces and the
+  froxel fog ([rendering-clouds.md](rendering-clouds.md#shadows-and-light-shafts)) but not
+  the air of this model, and the planet's shadow in it has no penumbra.
 - Planet curvature is assumed (a flat game world is dressed with a spherical sky);
   geometry beyond the planet horizon is clamped to the horizon path length.
 - The camera altitude is per view; a camera moving far horizontally does not move
@@ -333,16 +335,15 @@ before any GPU work, in `Camera3D::validate`, again in the desktop adapter and i
   planetary. The fog is a separate medium composed after aerial perspective.
 - Wind and cloud layers: the fog slice added the world-space, wind-advected noise
   and a scene-clock input (`SceneRenderFrame::scene_time`); the cloud layer reuses
-  them. The clouds are a flat layer and do not read this model's planet radius or
-  its tables. `AtmosphereControls::luts` and `atm_sun_transmittance`
-  (`wgsl/atmosphere.wgsl`) give a later slice the sun transmittance at any altitude.
-  Cloud shadows and light shafts remain open.
+  them. In a view with an atmosphere the clouds curve around this planet and read the
+  transmittance table for the sun at their altitude (`AtmosphereControls::luts`,
+  `atm_transmittance` in `wgsl/atmosphere.wgsl`).
 - `aerial_perspective_scale` is the stylisation knob; the fog has its own density.
 
 ## Tests
 
 CPU (`cargo test -p engine-render-pipeline --lib atmosphere`, `-p engine-project
---test render_atmosphere`, `-p engine-desktop --lib renderer::atmosphere`):
+--test rendering -- render_atmosphere::`, `-p engine-desktop --lib renderer::atmosphere`):
 
 - settings ranges and non-finite rejection, controls independence and
   rejected-set safety, uniform layout, feature stage/order/defaults, shader
