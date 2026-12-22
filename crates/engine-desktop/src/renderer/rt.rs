@@ -178,7 +178,7 @@ pub fn request_ray_tracing(
                 .with_limits(limits)
                 .with_experimental(request.experimental),
         )
-        .map_err(|reason| unavailable(RtUnavailableCause::DeviceRequestFailed, reason))
+        .map_err(|reason| unavailable(RtUnavailableCause::DeviceRequestFailed, reason.to_string()))
 }
 
 /// When `frame`'s camera enables a `RayTracing` effect, add the RT request

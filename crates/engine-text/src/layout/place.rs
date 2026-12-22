@@ -263,7 +263,7 @@ fn emit_runs(
     out: &mut TextLayout,
     members: &[usize],
     clusters: &[Cluster],
-    styles: &[shape::ResolvedStyle],
+    styles: &[ResolvedStyle],
     geometry: &RunGeometry<'_>,
 ) {
     let mut k = 0;

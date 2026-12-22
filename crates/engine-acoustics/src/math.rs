@@ -47,6 +47,7 @@ pub fn max_abs(a: Vec3) -> f32 {
     a[0].abs().max(a[1].abs()).max(a[2].abs())
 }
 
+/// The transform that changes nothing.
 pub const IDENTITY: Affine3 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 
 #[inline]

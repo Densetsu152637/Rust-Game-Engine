@@ -281,7 +281,6 @@ pub(crate) struct ShapeInput<'t> {
 }
 
 pub(crate) fn shape(library: &FontLibrary, input: &ShapeInput<'_>) -> Result<Shaped, TextError> {
-    let text = input.text;
     let mut cache = CoverageCache::new(library);
     let mut graphemes = segment(input);
     resolve_common_scripts(&mut graphemes);
