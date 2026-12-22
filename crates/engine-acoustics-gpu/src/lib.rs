@@ -73,8 +73,8 @@ pub use selftest::SelfTestReport;
 pub struct GpuOptions {
     /// Case-insensitive substring of the adapter name.
     pub adapter_name_contains: Option<String>,
-    /// Readback wait per trace; a timeout is `acoustics.backend.timeout`
-    /// (non-fatal).
+    /// Readback wait per dispatch (a large trace is split into several); a
+    /// timeout is `acoustics.backend.timeout` (non-fatal).
     pub readback_timeout_ms: u32,
     /// Test hook: behave as if no adapter exposed `EXPERIMENTAL_RAY_QUERY`.
     pub deny_ray_query: bool,
