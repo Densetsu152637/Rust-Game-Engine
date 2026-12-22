@@ -145,6 +145,15 @@ fn warning_text(warning: &ToolWarning, most: usize) -> (&'static str, String) {
                  with the `camera` option."
             ),
         ),
+        ToolWarning::CameraAtmosphereDiffers { camera } => (
+            "lightmap.warning.atmosphere",
+            format!(
+                "Camera {camera} has another atmosphere or altitude than the baked camera, so the \
+                 baked light of the sky and the suns does not fit its picture exactly. A few metres \
+                 of height do not matter. Otherwise give all cameras of the scene the same \
+                 atmosphere, or name the camera that matters most with the `camera` option."
+            ),
+        ),
         ToolWarning::EnvironmentMismatch { asset, relative } => (
             "lightmap.warning.environment",
             format!(
@@ -243,8 +252,8 @@ pub(crate) fn advice(error: &LightmapToolError) -> Option<&'static str> {
     Some(match error {
         LightmapToolError::Bake(error) => return bake_advice(error),
         LightmapToolError::AtmosphereUnsupported { .. } => {
-            "Light this scene with probes or ambient light, or remove `atmosphere` from these \
-             cameras."
+            "Correct the `atmosphere` of these cameras. The table in docs/rendering-atmosphere.md has \
+             the ranges."
         }
         LightmapToolError::SkyRealtimeWithProbes { .. } => {
             "Bake the sky too, or remove the local probes."

@@ -160,7 +160,7 @@ fn messages_name_the_entities() {
     };
     assert_eq!(
         error.to_string(),
-        "cameras with an atmosphere cannot be baked yet: a, b"
+        "cameras whose atmosphere is out of range: a, b"
     );
     let error = LightmapToolError::CameraConflict {
         camera: text("b"),

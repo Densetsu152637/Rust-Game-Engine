@@ -8,8 +8,14 @@
 //! `collect` does the same, by the same rule ([`absolute_position`]), before it resolves the world
 //! matrices. Every other `Transform` position enters. Asset IDs, mesh indices and texture indices
 //! do not enter, only the content they lead to.
+//!
+//! An atmosphere enters with its settings, the altitude of the camera and the authored suns, not with
+//! the sky that they give. The altitude is the one derived value: the height of the camera's world
+//! matrix, rounded to 1 mm (`atmosphere.rs`). Suns of the sky need not be static; of those, only what
+//! turns them enters.
 use super::material::Content;
 use super::{Entities, StaticLight, StaticMesh};
+use crate::lightmap::atmosphere::SceneAir;
 use engine_lightmap::{BakeInstance, BakeMesh, BakeSettings, BakeTexture, Sky, SkyMode};
 use engine_project::lights::{AreaLight, DirectionalLight, PointLight, SceneLight, SpotLight};
 use engine_project::rendering3d::{LightmapSide, LightmapStatic, MeshMaterial};
@@ -137,8 +143,9 @@ pub(super) fn seed(entity: &str) -> u64 {
 pub(super) struct Hashed<'a> {
     pub(super) settings: &'a BakeSettings,
     pub(super) exposure: f32,
-    /// The sky that the bake uses; its values are authored ones.
+    /// The sky without an atmosphere; its values are authored ones.
     pub(super) sky: &'a Sky,
+    pub(super) air: &'a SceneAir<'a>,
     pub(super) entities: &'a Entities<'a>,
     pub(super) meshes: &'a [StaticMesh<'a>],
     /// The bake instances of `meshes`, in the same order.
@@ -165,7 +172,53 @@ impl Hashed<'_> {
             self.placement(&mut digest, light.entity);
             scene_light(&mut digest, &light.light);
         }
+        self.air(&mut digest);
         digest.finish().to_hex().to_string()
+    }
+
+    /// The settings of the atmosphere, and the suns that it applies to. Nothing at all when it does
+    /// not change the bake, so such a scene has the hash that it has without one.
+    fn air(&self, digest: &mut Digest) {
+        let inputs = self.air.inputs();
+        if inputs.is_empty() {
+            return;
+        }
+        digest.text("atmosphere");
+        digest.length(inputs.len());
+        digest.floats(&inputs);
+        let suns = self.air.sky_suns();
+        digest.length(suns.len());
+        for sun in suns {
+            let DirectionalLight {
+                version: _,
+                enabled: _,
+                color,
+                lux,
+                shadows: _,
+            } = sun.authored;
+            digest.floats(color);
+            digest.floats(&[*lux]);
+            self.orientation(digest, sun.entity);
+        }
+        // Which of the static lights are suns depends on the other directional lights.
+        for light in self.lights {
+            digest.flag(
+                matches!(light.light, SceneLight::Directional(_))
+                    && self.air.attenuates(light.entity),
+            );
+        }
+    }
+
+    /// The authored transforms that turn an entity. Rotations and scales of its ancestors count,
+    /// positions do not. An entity without a `Transform` is not turned at all.
+    fn orientation(&self, digest: &mut Digest, entity: &str) {
+        let lineage = self.entities.lineage(entity);
+        for transform in lineage.map_while(|entity| entity.components.transform.as_ref()) {
+            digest.flag(true);
+            digest.floats(&transform.rotation);
+            digest.floats(&transform.scale);
+        }
+        digest.flag(false);
     }
 
     fn mesh(&self, digest: &mut Digest, mesh: &StaticMesh<'_>, instance: &BakeInstance) {

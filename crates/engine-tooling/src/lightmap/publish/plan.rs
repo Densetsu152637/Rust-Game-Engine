@@ -221,10 +221,9 @@ fn destination(snapshot: &Snapshot, collected: &CollectedScene) -> Result<Destin
                 return Err(LightmapToolError::Conflict { path: found.path });
             }
             // A clear would not remove the asset from any other place.
-            let own = usage::locate(&site.root, Path::new(&site.descriptor()));
-            if created && own.as_ref() != Some(&found.path) {
-                let message = format!("the asset {asset} is not the one that the bake created");
-                return Err(record_error(site, RECORD_FILE, message));
+            let mut assets = snapshot.assets.iter();
+            if let Some(declared) = assets.find(|a| created && a.id == *asset) {
+                usage::check_created_place(snapshot, declared)?;
             }
             Ok(Destination {
                 asset: asset.clone(),
