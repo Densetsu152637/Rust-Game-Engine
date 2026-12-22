@@ -479,6 +479,10 @@ impl GpuRenderer {
     /// # Errors
     ///
     /// Returns an error if the pipeline cannot be created or the particle step fails.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`Self::pipeline`].
     pub fn advance_particles(&mut self, frame: &ParticleFrame) -> Result<ParticleTickReport> {
         if frame.emitters.is_empty() && self.scene.is_none() {
             return Ok(ParticleTickReport {
@@ -512,6 +516,10 @@ impl GpuRenderer {
     ///
     /// Returns an error if the pipeline cannot be created, a feature cannot be prepared or
     /// added, or the GPU reports a failure.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`Self::pipeline`].
     pub fn set_features(&mut self, features: PipelineFeatures) -> Result<()> {
         if features.0.is_empty() {
             return Ok(());

@@ -355,6 +355,10 @@ impl WindowSurface {
     /// # Errors
     ///
     /// Returns the errors of [`Self::present_scene`].
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`Self::present_scene`].
     pub fn present(
         &mut self,
         frame: &RenderFrame,
@@ -372,6 +376,11 @@ impl WindowSurface {
     /// # Errors
     ///
     /// Returns an error if rendering fails or the surface or device reports a failure.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`GpuRenderer::render_generated_with_world`]
+    /// and [`GpuRenderer::render_scene_without_generation`].
     pub fn present_scene(
         &mut self,
         frame: &engine_project::rendering3d::SceneRenderFrame,

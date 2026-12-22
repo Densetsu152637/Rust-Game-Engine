@@ -26,6 +26,10 @@ impl GpuRenderer {
     /// # Errors
     ///
     /// Returns an error if the frame data is invalid or the GPU fails.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`Self::render_scene`].
     pub fn render(
         &mut self,
         frame: &RenderFrame,
@@ -43,6 +47,11 @@ impl GpuRenderer {
     /// # Errors
     ///
     /// Returns an error if the frame data is invalid or rendering on the GPU fails.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`Self::render_generated_with_world`]
+    /// and [`Self::render_scene_without_generation`].
     pub fn render_scene(
         &mut self,
         frame: &SceneRenderFrame,

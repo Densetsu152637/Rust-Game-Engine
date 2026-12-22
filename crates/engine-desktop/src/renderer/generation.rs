@@ -25,6 +25,10 @@ impl GpuRenderer {
     /// # Errors
     ///
     /// Returns an error if the frame is invalid or rendering or frame generation fails.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`Self::render_generated_with_world`].
     pub fn render_generated(&mut self, frame: &SceneRenderFrame) -> Result<Option<RenderStats>> {
         self.render_generated_with_world(frame, None)
     }

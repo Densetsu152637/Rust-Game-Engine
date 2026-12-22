@@ -133,6 +133,16 @@ impl OffscreenSprites {
     /// # Errors
     ///
     /// Returns the errors of [`Self::new`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use engine_desktop::{OffscreenSprites, RenderLimits};
+    ///
+    /// let sprites = OffscreenSprites::headless(8, 8, RenderLimits::default())?;
+    /// assert_eq!(sprites.size(), (8, 8));
+    /// # Ok::<(), engine_desktop::Error>(())
+    /// ```
     pub fn headless(width: u32, height: u32, limits: RenderLimits) -> Result<Self> {
         Self::new(Box::new(RecordingBackend::new()), width, height, limits)
     }
@@ -186,6 +196,10 @@ impl OffscreenSprites {
     ///
     /// Returns an error if the frame data is invalid, the GPU reports a failure, or the
     /// backend skips the offscreen frame.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`Self::render_scene`].
     pub fn render(&mut self, frame: &RenderFrame) -> Result<RenderStats> {
         match &mut self.engine {
             Engine::Neutral { renderer, target } => renderer
@@ -202,6 +216,10 @@ impl OffscreenSprites {
     ///
     /// Returns an error if the frame data is invalid, the GPU reports a failure, or the
     /// backend skips the offscreen frame.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`GpuRenderer::render_scene`].
     pub fn render_scene(
         &mut self,
         frame: &engine_project::rendering3d::SceneRenderFrame,
