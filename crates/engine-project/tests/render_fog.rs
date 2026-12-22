@@ -322,6 +322,21 @@ fn a_scene_without_fog_volumes_is_unchanged() {
 }
 
 #[test]
+fn the_pipeline_status_reports_the_fog_that_volumes_turn_on() {
+    let reported = |camera: serde_json::Value, volume: serde_json::Value| {
+        let mut entity = camera_entity();
+        entity["components"]["Camera3D"] = camera;
+        let (_dir, runtime) = load_entities(json!([entity, volume_entity("v", volume)])).unwrap();
+        let status = runtime.render_pipeline_status().unwrap();
+        status.overrides.get(FOG_FEATURE).copied()
+    };
+    assert_eq!(reported(json!({}), json!({})), Some(true));
+    assert_eq!(reported(json!({}), json!({"enabled":false})), None);
+    let off = json!({"render_features":{"engine.fog":false}});
+    assert_eq!(reported(off, json!({})), Some(false), "the camera wins");
+}
+
+#[test]
 fn invalid_fog_volumes_are_rejected_with_a_code() {
     let error = |entities: serde_json::Value| match load_entities(entities) {
         Ok(_) => panic!("the scene must not load"),

@@ -214,8 +214,13 @@ f(p) = 1 - x^2 - y^2 - z^2           ellipsoid
   within 1000 km counts.
 - **Without air fog.** A zero `density` in the settings leaves the volumes as the only
   fog.
-- **Cost.** Every fogged pixel, and every slice of every froxel column, tests every
-  volume of the view; there is no tiling. The cost has not been measured.
+- **Cost.** There is no tiling: every ray tests every volume of the view, hit or not.
+  The colour of the media needs that once per piece the ray is cut into, up to two pieces
+  more per volume crossed. So the cost of a ray grows with the volumes in the view times
+  the volumes it crosses, quadratically when they all overlap. Each fogged pixel, blended
+  fragment and reflection hit evaluates one such ray, and a water fragment can evaluate
+  more than one. The froxel grid tests every volume once per slice of a column. The cost
+  has not been measured.
 
 The CPU reference is `fog::fogged_with_volumes` (`fog/volume.rs`).
 
@@ -234,7 +239,8 @@ The `FogVolume` component sits on an entity with a `Transform`:
 
 `Runtime::extract_scene_frame` puts the enabled ones into
 `SceneRenderFrame::fog_volumes` in entity ID order. The desktop host turns `engine.fog`
-on for a frame with volumes; `render_features["engine.fog"] = false` wins. A camera
+on for a frame with volumes; `render_features["engine.fog"] = false` wins.
+`Runtime::render_pipeline_status`, and so a headless run, reports the same. A camera
 without `Camera3D.fog` then gets clear air with the default lighting of `Fog3D`.
 
 Input is checked before any GPU work: `fog_volume.invalid` (a value out of range or
@@ -427,7 +433,7 @@ render_fog`, `-p engine-desktop --lib renderer::fog`):
 - project: authored JSON to runtime to snapshot round trip, feature enabling and
   precedence, scene clock follows ticks, closed schema whose defaults equal the
   struct's, every range rejected; `FogVolume` loading, ID order, scaling, limit, error
-  codes and schema, and a scene without one unchanged; desktop adapter: position and
+  codes and schema, the reported pipeline status, and a scene without one unchanged; desktop adapter: position and
   clock mapping, disabled feature, invalid settings, volumes with and without a camera
   fog, submerged camera.
 

@@ -4,6 +4,13 @@ use crate::rendering3d::{FogVolume, FogVolumeInstance3D, MAX_FOG_VOLUMES};
 use crate::{Error, Result, Transform};
 use bevy_ecs::prelude::World;
 
+/// Whether the world has an enabled fog volume: the frames that make the renderer turn
+/// `engine.fog` on.
+pub(super) fn any_enabled(world: &World) -> bool {
+    crate::walk::with::<FogVolume>(world)
+        .any(|entity| entity.get::<FogVolume>().is_some_and(|v| v.enabled))
+}
+
 /// The enabled fog volumes in stable entity ID order, with validated values and world
 /// transforms.
 ///
