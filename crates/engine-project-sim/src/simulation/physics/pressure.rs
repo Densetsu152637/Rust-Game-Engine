@@ -58,8 +58,9 @@ fn contact_budget(world: &World) -> usize {
 pub struct PressureStatus {
     /// `SimulationConfig::body_capacity`, per dimension.
     pub body_capacity: usize,
-    /// Bodies in the 2D and 3D engine-physics worlds (ragdoll bones included).
+    /// Bodies in the 2D engine-physics world.
     pub bodies_2d: usize,
+    /// Bodies in the 3D engine-physics world (ragdoll bones included).
     pub bodies_3d: usize,
     /// Entities that have no engine-physics body (or ragdoll) because the table was full.
     pub starved_bodies: usize,
@@ -196,6 +197,9 @@ fn warn(world: &mut World, name: &str, payload: serde_json::Value) -> Result<boo
 }
 
 /// Capacity and event-queue pressure of the physics service.
+///
+/// # Errors
+/// Returns an error when physics services are disabled.
 pub fn pressure_status(world: &World) -> Result<PressureStatus> {
     let physics = service(world)?;
     Ok(PressureStatus {

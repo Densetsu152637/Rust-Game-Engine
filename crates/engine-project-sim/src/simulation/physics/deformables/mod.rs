@@ -34,9 +34,11 @@ pub use render::{
 use colliders::Collider;
 use engine_project_core::simulation::physics::deformables::{coupling::Coupling, fluid};
 
-/// Most objects of each kind in one scene.
+/// Most cloths in one scene.
 pub const MAX_CLOTHS: usize = 256;
+/// Most soft bodies in one scene.
 pub const MAX_SOFT_BODIES: usize = 256;
+/// Most fluid volumes in one scene.
 pub const MAX_FLUID_VOLUMES: usize = 32;
 /// Id of the only object in each private solver world.
 const OBJECT: u64 = 1;

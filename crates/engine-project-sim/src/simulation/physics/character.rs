@@ -383,17 +383,25 @@ fn pose_three(
 /// X/Y vectors with Z 0.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CharacterReadout {
+    /// The world of the controller.
     pub dimension: Dimension,
+    /// Standing on walkable ground.
     pub grounded: bool,
+    /// Grounded on a tilted surface.
     pub on_slope: bool,
+    /// Sliding down a slope too steep to stand on.
     pub sliding: bool,
+    /// Normal of the ground (`up` when not grounded).
     pub ground_normal: Vec3,
     /// The entity the character stands on, if it is a physics body.
     pub ground_entity: Option<Entity>,
+    /// Pushed against a wall in the last step.
     pub wall_contact: bool,
+    /// Normal of the last wall touched (zero until one was touched).
     pub wall_normal: Vec3,
     /// Displacement of the last step including platform motion, and its velocity.
     pub translation: Vec3,
+    /// Velocity of the last step, `translation` per second.
     pub velocity: Vec3,
     /// Part of `velocity` inherited from the platform.
     pub ground_velocity: Vec3,
@@ -405,6 +413,9 @@ fn vec3(v: [f32; 2]) -> Vec3 {
 }
 /// Sets `desired_velocity` (world space, m/s) on the entity's character controller; the
 /// controller applies it every physics step. 2D controllers use X and Y.
+///
+/// # Errors
+/// Returns an error when `velocity` is not finite or the entity has no character controller.
 pub fn set_character_velocity(world: &mut World, entity: Entity, velocity: Vec3) -> Result<()> {
     if !velocity.is_finite() {
         return Err(invalid("Character velocity must be finite"));
@@ -421,6 +432,9 @@ pub fn set_character_velocity(world: &mut World, entity: Entity, velocity: Vec3)
 }
 /// Requests a jump of the controller's `jump_speed`; applied if the character is grounded
 /// on the next simulation sync.
+///
+/// # Errors
+/// Returns an error when the entity has no character controller.
 pub fn character_jump(world: &mut World, entity: Entity) -> Result<()> {
     if let Some(mut c) = world.get_mut::<CharacterController3D>(entity) {
         c.jump += 1;
@@ -434,6 +448,10 @@ pub fn character_jump(world: &mut World, entity: Entity) -> Result<()> {
 }
 /// Sets the character's speed along `up` to `speed` (m/s) on the next physics step,
 /// whether or not it is grounded (air jumps, bounce pads). The character must be synced.
+///
+/// # Errors
+/// Returns an error when the entity has no character controller, physics services are disabled or engine-physics
+/// rejects the jump (the character is not synced or `speed` is invalid).
 pub fn character_impulse(world: &mut World, entity: Entity, speed: f32) -> Result<()> {
     let dimension = if world.get::<CharacterController3D>(entity).is_some() {
         Dimension::Three
@@ -451,6 +469,9 @@ pub fn character_impulse(world: &mut World, entity: Entity, speed: f32) -> Resul
     .map_err(mapped)
 }
 /// Contact and motion state of the entity's character after the last physics step.
+///
+/// # Errors
+/// Returns an error when physics services are disabled or the entity has no synced character controller.
 pub fn character_state(world: &World, entity: Entity) -> Result<CharacterReadout> {
     let physics = service(world)?;
     let id = entity.to_bits();

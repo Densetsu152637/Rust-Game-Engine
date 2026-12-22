@@ -34,26 +34,40 @@ pub enum JointStatus {
     /// The constraint is live in engine-physics.
     Active,
     /// The joint exceeded a break threshold; edit the component to re-create it.
-    Broken { force: f32, torque: f32 },
+    Broken {
+        /// Force measured when it broke.
+        force: f32,
+        /// Torque measured when it broke.
+        torque: f32,
+    },
     /// Not simulated: no synced bodies yet, a body was despawned, or the data is unsynced.
     Inactive,
 }
 /// A broken joint, from [`broken_joints`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BrokenJoint {
+    /// The entity carrying the joint.
     pub entity: Entity,
+    /// The joint's world.
     pub dimension: Dimension,
+    /// Force measured when it broke.
     pub force: f32,
+    /// Torque measured when it broke.
     pub torque: f32,
 }
 /// Relative pose and load of a live joint in the joint frame of body one. 2D joints report
 /// X/Y in `position`/`force` and the rotation/torque about Z in `angles.z`/`torque.z`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct JointReadout {
+    /// The joint's world.
     pub dimension: Dimension,
+    /// Relative position.
     pub position: Vec3,
+    /// Relative angles in radians.
     pub angles: Vec3,
+    /// Force on the joint.
     pub force: Vec3,
+    /// Torque on the joint.
     pub torque: Vec3,
 }
 

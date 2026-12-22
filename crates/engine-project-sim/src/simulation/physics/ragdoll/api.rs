@@ -16,12 +16,15 @@ use std::sync::{Mutex, MutexGuard};
 /// Simulated state of one bone in world space.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BoneReadout {
+    /// The bone entity.
     pub entity: Entity,
     /// World position of the bone (its joint).
     pub position: Vec3,
     /// World rotation of the bone entity.
     pub rotation: Quat,
+    /// Linear velocity of the bone's body.
     pub linear_velocity: Vec3,
+    /// Angular velocity of the bone's body.
     pub angular_velocity: Vec3,
     /// `false` for kinematic bones (animated mode, pinned root).
     pub dynamic: bool,
@@ -33,11 +36,13 @@ pub struct BoneReadout {
 pub struct RagdollStatus {
     /// `false` when the ragdoll has no bodies, with the reason in `inactive_reason`.
     pub active: bool,
+    /// Why the ragdoll has no bodies.
     pub inactive_reason: Option<String>,
     /// The mode being simulated (differs from the authored mode during a blend-out).
     pub mode: RagdollMode,
     /// Weight of the physics pose written last step (authored blend times the fade).
     pub blend: f32,
+    /// A blend-out is running.
     pub fading: bool,
     /// All dynamic bones stayed below `settle_speed` for `settle_seconds`.
     pub settled: bool,
@@ -45,6 +50,7 @@ pub struct RagdollStatus {
     pub pose_error: f32,
     /// Motor strength multiplier of a running hit reaction (1 when none).
     pub hit_scale: f32,
+    /// State of each bone.
     pub bones: Vec<BoneReadout>,
 }
 impl Default for RagdollStatus {
@@ -113,6 +119,9 @@ fn component(world: &mut World, entity: Entity) -> Result<Mut<'_, Ragdoll>> {
         .ok_or_else(|| invalid("Entity has no engine.Ragdoll"))
 }
 /// Validates and attaches a ragdoll component (the entity needs `Transform`).
+///
+/// # Errors
+/// Returns an error when the definition is invalid or the entity has no `Transform`.
 pub fn add_ragdoll(world: &mut World, entity: Entity, ragdoll: Ragdoll) -> Result<()> {
     ragdoll.validate()?;
     if world.get::<crate::Transform>(entity).is_none() {
@@ -123,6 +132,10 @@ pub fn add_ragdoll(world: &mut World, entity: Entity, ragdoll: Ragdoll) -> Resul
 }
 /// Switches the authored mode. Bodies change at the next sync; leaving `ragdoll`/`powered` for
 /// `animated` fades out over `blend_out_seconds`.
+///
+/// # Errors
+/// Returns an error when the entity has no `engine.Ragdoll`, or when switching to `ragdoll`
+/// or `powered` without the ragdoll services (the mode is already written then).
 pub fn ragdoll_set_mode(world: &mut World, entity: Entity, mode: RagdollMode) -> Result<()> {
     component(world, entity)?.mode = mode;
     if mode != RagdollMode::Animated {
@@ -134,6 +147,9 @@ pub fn ragdoll_set_mode(world: &mut World, entity: Entity, mode: RagdollMode) ->
     Ok(())
 }
 /// Sets the weight (0..=1) of the physics pose written to the joint transforms.
+///
+/// # Errors
+/// Returns an error when `blend` is outside 0..=1 or the entity has no `engine.Ragdoll`.
 pub fn ragdoll_set_blend(world: &mut World, entity: Entity, blend: f32) -> Result<()> {
     if !(0.0..=1.0).contains(&blend) {
         return Err(invalid("Ragdoll blend must be in 0..=1"));
@@ -142,6 +158,9 @@ pub fn ragdoll_set_blend(world: &mut World, entity: Entity, blend: f32) -> Resul
     Ok(())
 }
 /// Sets the overall powered-mode strength multiplier (0..=10).
+///
+/// # Errors
+/// Returns an error when `strength` is outside 0..=10 or the entity has no `engine.Ragdoll`.
 pub fn ragdoll_set_strength(world: &mut World, entity: Entity, strength: f32) -> Result<()> {
     if !(0.0..=10.0).contains(&strength) {
         return Err(invalid("Ragdoll strength must be in 0..=10"));
@@ -151,6 +170,10 @@ pub fn ragdoll_set_strength(world: &mut World, entity: Entity, strength: f32) ->
 }
 /// Starts a get-up: the physics pose fades out over `seconds` while the simulation keeps
 /// running, then the ragdoll returns to `animated` (the component mode is updated).
+///
+/// # Errors
+/// Returns an error when `seconds` is outside (0, 60], the entity has no `engine.Ragdoll`
+/// or the ragdoll services are unavailable.
 pub fn ragdoll_blend_out(world: &mut World, entity: Entity, seconds: f32) -> Result<()> {
     if !(seconds.is_finite() && seconds > 0. && seconds <= 60.) {
         return Err(invalid("Blend-out seconds must be in (0, 60]"));
@@ -177,6 +200,10 @@ fn bone_checked(world: &World, entity: Entity, bone: Entity, impulse: Vec3) -> R
 }
 /// Applies a world-space impulse (N*s) to a dynamic bone at the next sync, at `point` (world
 /// space) or the bone's center of mass.
+///
+/// # Errors
+/// Returns an error when `impulse` is not finite, the entity has no ragdoll, `bone` is not a
+/// simulated dynamic bone of it or the ragdoll services are unavailable.
 pub fn ragdoll_bone_impulse(
     world: &World,
     entity: Entity,
@@ -196,6 +223,9 @@ pub fn ragdoll_bone_impulse(
 }
 /// A hit reaction: [`ragdoll_bone_impulse`] plus a temporary drop of the motor strength that
 /// recovers over `reaction.recover_seconds` (powered mode).
+///
+/// # Errors
+/// Returns an error when `reaction` is out of range, or as [`ragdoll_bone_impulse`] does.
 pub fn ragdoll_hit(
     world: &World,
     entity: Entity,
@@ -224,6 +254,10 @@ pub fn ragdoll_hit(
     Ok(())
 }
 /// State of the ragdoll as of the last step.
+///
+/// # Errors
+/// Returns an error when the entity has no `engine.Ragdoll` or the ragdoll services are
+/// unavailable.
 pub fn ragdoll_status(world: &World, entity: Entity) -> Result<RagdollStatus> {
     if world.get::<Ragdoll>(entity).is_none() {
         return Err(invalid("Entity has no engine.Ragdoll"));
@@ -236,6 +270,10 @@ pub fn ragdoll_status(world: &World, entity: Entity) -> Result<RagdollStatus> {
         .unwrap_or_default())
 }
 /// World pose, velocity and pose error of one bone as of the last step.
+///
+/// # Errors
+/// Returns the errors of [`ragdoll_status`], or an error when `bone` is not a simulated
+/// bone of the ragdoll.
 pub fn ragdoll_bone_state(world: &World, entity: Entity, bone: Entity) -> Result<BoneReadout> {
     ragdoll_status(world, entity)?
         .bones
@@ -244,6 +282,10 @@ pub fn ragdoll_bone_state(world: &World, entity: Entity, bone: Entity) -> Result
         .ok_or_else(|| invalid("Entity is not a simulated bone of this ragdoll"))
 }
 /// Relative pose and loads of the joint between `bone` and its parent bone.
+///
+/// # Errors
+/// Returns the errors of [`ragdoll_bone_state`], or an error when physics services are disabled or the bone has no
+/// joint.
 pub fn ragdoll_joint_state(
     world: &World,
     entity: Entity,
@@ -296,6 +338,10 @@ fn local_direction(world: &World, bone: Entity, candidates: &[Entity]) -> Option
 /// capsules between joints, hinges (about an axis perpendicular to the bone) for knees and
 /// elbows, cone-limited ball joints elsewhere. At most 64 bones; the entities need authored
 /// ids and no physics bodies.
+///
+/// # Errors
+/// Returns an error when `root` has no descendants with an authored id and `Transform`,
+/// there are more than [`MAX_BONES`] of them or one already has a physics body.
 pub fn ragdoll_from_hierarchy(world: &World, root: Entity) -> Result<Ragdoll> {
     let mut found: Vec<(usize, String, Entity)> = vec![];
     for entity in crate::walk::with_both::<crate::AuthoredId, crate::Transform>(world) {

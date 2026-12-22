@@ -16,10 +16,13 @@ use serde_json::{Value, json};
 /// Largest `limit` a request may ask for.
 pub const MAX_QUERY_LIMIT: usize = 1024;
 
+/// The `dimension` of a request.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 pub enum Dim {
+    /// `"2d"`.
     #[serde(rename = "2d")]
     Two,
+    /// `"3d"`, the default.
     #[default]
     #[serde(rename = "3d")]
     Three,
@@ -36,31 +39,46 @@ impl From<Dim> for Dimension {
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(untagged)]
 pub enum RotationSpec {
+    /// Rotation about Z in radians.
     Angle(f32),
+    /// A quaternion `[x, y, z, w]`.
     Quat([f32; 4]),
 }
+/// The query shape of a request, tagged by `shape`.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(tag = "shape", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ShapeSpec {
+    /// `ball`: a sphere (a circle in 2D).
     Ball {
+        /// Radius.
         radius: f32,
     },
     /// Two numbers in 2D, three in 3D.
     Box {
+        /// Half size per axis.
         half_extents: Vec<f32>,
     },
+    /// `capsule`: a Y-axis capsule.
     Capsule {
+        /// Half the length of the segment between the end caps.
         half_height: f32,
+        /// Radius.
         radius: f32,
     },
+    /// `cylinder`: a Y-axis cylinder (3D only).
     Cylinder {
+        /// Half the height.
         half_height: f32,
+        /// Radius.
         radius: f32,
     },
+    /// `convex_hull`: the hull of `points`.
     ConvexHull {
+        /// Points of two (2D) or three (3D) numbers.
         points: Vec<Vec<f32>>,
     },
 }
+/// Which colliders a request may report.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct FilterSpec {
@@ -70,40 +88,58 @@ pub struct FilterSpec {
     pub mask: Option<u32>,
     /// Authored entity ids never reported.
     pub exclude: Vec<String>,
+    /// `include` (the default), `exclude` or `only`.
     pub sensors: Option<String>,
     /// Subset of `fixed`, `dynamic`, `kinematic`.
     pub kinds: Option<Vec<String>>,
 }
+/// What a request asks, tagged by `kind`.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum QueryKind {
+    /// `ray`: a ray cast.
     Ray {
+        /// Ray origin.
         origin: Vec<f32>,
+        /// Ray direction.
         direction: Vec<f32>,
+        /// Longest distance, 1000 by default.
         #[serde(default = "default_distance")]
         max_distance: f32,
         /// Every hit instead of the closest.
         #[serde(default)]
         all: bool,
     },
+    /// `shape_cast`: every collider a swept shape touches.
     ShapeCast {
+        /// The swept shape.
         #[serde(flatten)]
         shape: ShapeSpec,
+        /// Start position.
         position: Vec<f32>,
+        /// Shape rotation, none by default.
         rotation: Option<RotationSpec>,
+        /// Travel direction.
         direction: Vec<f32>,
+        /// Longest travel, 1000 by default.
         #[serde(default = "default_distance")]
         max_distance: f32,
     },
+    /// `overlap`: the colliders intersecting a shape.
     Overlap {
+        /// The tested shape.
         #[serde(flatten)]
         shape: ShapeSpec,
+        /// Shape position.
         position: Vec<f32>,
+        /// Shape rotation, none by default.
         rotation: Option<RotationSpec>,
     },
     /// Nearest collider, or with `contains` every collider containing the point.
     Point {
+        /// The query point.
         point: Vec<f32>,
+        /// Report every containing collider instead of the nearest one.
         #[serde(default)]
         contains: bool,
     },
@@ -117,13 +153,16 @@ fn default_limit() -> usize {
 /// One query against a headless scene.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub struct QueryRequest {
+    /// The world queried.
     #[serde(default)]
     pub dimension: Dim,
+    /// Which colliders may be reported.
     #[serde(default)]
     pub filter: FilterSpec,
     /// Most hits returned by multi-hit queries (1..=1024).
     #[serde(default = "default_limit")]
     pub limit: usize,
+    /// The query itself.
     #[serde(flatten)]
     pub query: QueryKind,
 }
@@ -277,6 +316,10 @@ fn hits_json<T>(
 }
 
 /// Runs `request` against `world`'s synced physics bodies.
+///
+/// # Errors
+/// Returns an error when physics services are disabled, `limit`, a vector, rotation, shape or filter is
+/// invalid, or engine-physics rejects the query.
 pub fn run_query(world: &World, request: &QueryRequest) -> Result<Value> {
     let dimension = Dimension::from(request.dimension);
     if !(1..=MAX_QUERY_LIMIT).contains(&request.limit) {
@@ -436,6 +479,9 @@ impl Search<'_> {
 
 /// Summarises the physics debug view of `world`: totals, state counts, up to
 /// `options.max_items` colliders, contacts and anchors, and the size of the full line list.
+///
+/// # Errors
+/// Returns an error when physics services are disabled or engine-physics rejects the options.
 #[doc(hidden)]
 pub fn summarize(world: &World, options: &DebugViewOptions) -> Result<Value> {
     // Count over the whole world, then cut the listed items to the caller's cap.

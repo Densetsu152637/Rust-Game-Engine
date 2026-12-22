@@ -14,6 +14,7 @@ use std::sync::Arc;
 /// Cloth surface for drawing.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClothRender {
+    /// Particle positions.
     pub positions: Vec<Vec3>,
     /// Area-weighted per-vertex normals.
     pub normals: Vec<Vec3>,
@@ -30,23 +31,32 @@ pub struct SoftBodyRender {
     pub normals: Vec<Vec3>,
     /// Outward-facing boundary triangles indexing `positions`.
     pub triangles: Arc<[[u32; 3]]>,
+    /// Current volume.
     pub volume: f32,
+    /// Volume at rest.
     pub rest_volume: f32,
 }
 
 /// Fluid particles for drawing as spheres, points or a screen-space/marching-cubes surface.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FluidRender {
+    /// Particle positions.
     pub positions: Vec<Vec3>,
+    /// Particle velocities.
     pub velocities: Vec<Vec3>,
+    /// Particle densities.
     pub densities: Vec<f32>,
     /// Particles on the fluid surface (colour-field normal above the threshold).
     pub surface: Vec<bool>,
+    /// Particle radius.
     pub particle_radius: f32,
+    /// Rest density of the fluid.
     pub rest_density: f32,
+    /// Most particles the volume holds.
     pub capacity: usize,
-    /// World-space domain box.
+    /// Lower corner of the world-space domain box.
     pub domain_min: Vec3,
+    /// Upper corner of the world-space domain box.
     pub domain_max: Vec3,
 }
 
@@ -56,8 +66,11 @@ pub struct FluidRender {
 pub struct PhysicsRenderData {
     /// Incremented every time the data was refreshed.
     pub frame: u64,
+    /// Cloth surfaces.
     pub cloths: BTreeMap<Entity, ClothRender>,
+    /// Soft-body surfaces.
     pub soft_bodies: BTreeMap<Entity, SoftBodyRender>,
+    /// Fluid particles.
     pub fluids: BTreeMap<Entity, FluidRender>,
 }
 impl PhysicsRenderData {
@@ -111,6 +124,13 @@ const FLUID_SURFACE_COLOR: [f32; 4] = [0.8, 0.9, 1., 1.];
 /// Fluid particles are short segments along their velocity (a tiny vertical tick at rest),
 /// brighter on the surface. The engine-physics debug contributor hook takes a stateless
 /// function, so the deformables expose their segments here instead of through `debug_view`.
+///
+/// # Errors
+/// Returns an error when physics services are disabled or `debug` is off.
+///
+/// # Panics
+/// Panics if a caller edited the [`PhysicsRenderData`] resource so that a triangle indexes
+/// past `positions`, or a fluid's per-particle arrays are shorter than its `positions`.
 pub fn deformable_debug_segments(world: &World, max_segments: usize) -> Result<DebugSegments> {
     if !service(world)?.settings.debug {
         return Err(crate::simulation::invalid(
