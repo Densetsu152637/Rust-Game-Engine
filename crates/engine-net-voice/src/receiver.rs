@@ -11,7 +11,9 @@ pub type CodecFactory = Box<dyn Fn() -> Result<Box<dyn VoiceCodec>> + Send>;
 /// One decoded (or concealed) frame for the audio mixer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VoiceOutput {
+    /// Who spoke.
     pub speaker: PeerId,
+    /// Mono samples of one frame.
     pub pcm: Vec<i16>,
     /// Server-provided speaker position for spatial voice (audio domain spatializes).
     pub position: Option<[f32; 3]>,
@@ -41,6 +43,12 @@ pub struct VoiceReceiver {
     frame_samples: usize,
 }
 impl VoiceReceiver {
+    /// A receiver creating decoders with `factory`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Invalid`] for invalid limits or jitter configuration or a decoder
+    /// profile outside the limits, and the factory's error.
     pub fn new(limits: VoiceLimits, jitter: JitterConfig, factory: CodecFactory) -> Result<Self> {
         limits.validate()?;
         jitter.validate()?;
@@ -68,15 +76,19 @@ impl VoiceReceiver {
     pub fn set_concealment(&mut self, concealment: Box<dyn Concealment>) {
         self.concealment = concealment;
     }
+    /// Frames whose payload did not decode.
     pub fn decode_errors(&self) -> u64 {
         self.decode_errors
     }
+    /// Speakers currently tracked.
     pub fn speakers(&self) -> impl Iterator<Item = PeerId> + '_ {
         self.speakers.keys().copied()
     }
+    /// Jitter statistics of a tracked speaker.
     pub fn stats(&self, speaker: PeerId) -> Option<JitterStats> {
         self.speakers.get(&speaker).map(|s| s.buffer.stats())
     }
+    /// Forgets a speaker and its buffered audio.
     pub fn remove_speaker(&mut self, speaker: PeerId) {
         self.speakers.remove(&speaker);
     }
@@ -90,6 +102,12 @@ impl VoiceReceiver {
     /// Accepts one downlink payload that arrived at `now_ms`. Pass only payloads received from
     /// `SERVER_PEER`: the speaker ID inside is trusted because the router stamps it. New
     /// speakers beyond `max_speakers` are refused (`Invalid`) until one is removed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Malformed`] for bad packet bytes, [`VoiceError::Invalid`] when the
+    /// speaker cap is reached or a new decoder differs from the receiver's profile, and the
+    /// factory's or jitter buffer's error.
     pub fn receive(&mut self, bytes: &[u8], now_ms: f64) -> Result<()> {
         let packet = DownlinkPacket::decode(bytes, &self.limits)?;
         if !self.speakers.contains_key(&packet.speaker) {

@@ -31,6 +31,7 @@ pub(crate) mod kind {
 
 /// True when `datagram` belongs to the NAT/relay layer rather than QUIC: a first byte in
 /// `0x01..=0x3F` (QUIC long-header and fixed bits clear) followed by [`MAGIC`].
+#[must_use]
 pub fn is_control_datagram(datagram: &[u8]) -> bool {
     datagram.len() >= HEADER_LEN
         && datagram[0] & 0xC0 == 0

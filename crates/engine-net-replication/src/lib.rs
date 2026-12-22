@@ -15,6 +15,15 @@
 //!   property callbacks and produces acknowledgements.
 //!
 //! See `docs/networking-replication.md` for the algorithm, wire format and threat model.
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 mod client;
 mod error;
 mod grid;

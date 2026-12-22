@@ -3,8 +3,8 @@
 //! white, UI included, unclamped) and a final pass encodes it into the HDR
 //! surface. See docs/rendering-hdr-output.md.
 
+use crate::error::{Error, Result, ensure};
 use crate::hdr::{HdrStatus, PQ_CHOICE, SCRGB_CHOICE};
-use anyhow::{Result, ensure};
 use engine_render_pipeline::{
     HDR_FORMAT, HdrEncoding, HdrOutputJob, HdrOutputPass, HdrOutputSettings,
 };
@@ -108,7 +108,7 @@ impl HdrOutput {
         let image = self
             .image
             .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("no HDR frame was rendered"))?;
+            .ok_or_else(|| Error::Missing("no HDR frame was rendered".into()))?;
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("engine hdr output"),
         });

@@ -8,8 +8,11 @@ use engine_audio::acoustic::ReverbParams;
 /// Which evaluation range produced a band's RT60.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DecayFit {
+    /// Fitted from -5 dB to -35 dB.
     T30,
+    /// Fitted from -5 dB to -25 dB.
     T20,
+    /// Early decay time, fitted from 0 dB to -10 dB.
     Edt,
     /// The decay never fell 10 dB inside the histogram (or there was no energy).
     None,
@@ -18,7 +21,9 @@ pub enum DecayFit {
 /// Per-band detail behind [`fit_reverb`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BandFit {
+    /// Reverberation time, in seconds.
     pub rt60_s: f32,
+    /// Evaluation range that produced `rt60_s`.
     pub method: DecayFit,
     /// Total deposited energy relative to the direct sound at 1 m.
     pub energy: f32,
@@ -28,6 +33,9 @@ pub struct BandFit {
 
 /// Checks the shape and values of a histogram from any backend. A non-finite or
 /// negative value is a backend failure (`acoustics.backend.failed`).
+///
+/// # Errors
+/// `acoustics.backend.failed` for a histogram that is malformed or not finite.
 pub fn validate_histogram(h: &EnergyHistogram) -> Result<()> {
     let fail = |m: &str| {
         Err(AcousticsError::new(
@@ -51,6 +59,10 @@ pub fn validate_histogram(h: &EnergyHistogram) -> Result<()> {
 }
 
 /// Fits every band; see [`fit_reverb`].
+///
+/// # Errors
+/// The errors of [`validate_histogram`], and `acoustics.request.invalid` for a negative
+/// or non-finite `late_start_s`.
 pub fn fit_bands(h: &EnergyHistogram, late_start_s: f32) -> Result<[BandFit; BANDS]> {
     validate_histogram(h)?;
     if !(late_start_s.is_finite() && late_start_s >= 0.0) {
@@ -145,6 +157,9 @@ fn regress(level: &[f64], bin_s: f32, hi: f64, lo: f64) -> Option<f64> {
 ///
 /// Keeps the `Result` return of the Stream 0 skeleton: a malformed histogram is an
 /// error, an empty one gives disabled parameters.
+///
+/// # Errors
+/// The errors of [`fit_bands`].
 pub fn fit_reverb(h: &EnergyHistogram, late_start_s: f32) -> Result<ReverbParams> {
     let bands = fit_bands(h, late_start_s)?;
     let predelay = h

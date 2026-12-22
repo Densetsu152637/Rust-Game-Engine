@@ -1,7 +1,7 @@
 //! Map the authored `Camera3D.decals` into the view's native `engine.decals`
 //! list.
 
-use anyhow::{Context, Result};
+use crate::error::{Context, Result, ensure};
 use engine_project::rendering3d::{
     DECALS_FEATURE, Decal3D, DecalBlend3D, MAX_DECALS_3D, SceneRenderFrame,
 };
@@ -47,7 +47,7 @@ pub(super) fn prepare(frame: &SceneRenderFrame, view: &mut ViewData) -> Result<(
     if camera.decals.is_empty() {
         return Ok(());
     }
-    anyhow::ensure!(
+    ensure!(
         camera.decals.len() <= MAX_DECALS_3D,
         "a camera accepts at most {MAX_DECALS_3D} decals"
     );

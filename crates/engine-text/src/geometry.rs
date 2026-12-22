@@ -5,13 +5,18 @@ use glam::Vec2;
 /// Axis-aligned rectangle in layout pixels (y grows downward).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
+    /// Left edge.
     pub x: f32,
+    /// Top edge.
     pub y: f32,
+    /// Width.
     pub width: f32,
+    /// Height.
     pub height: f32,
 }
 
 impl Rect {
+    /// A rectangle from its top-left corner and size.
     pub const fn new(x: f32, y: f32, width: f32, height: f32) -> Self {
         Self {
             x,
@@ -21,14 +26,17 @@ impl Rect {
         }
     }
 
+    /// Right edge.
     pub fn right(&self) -> f32 {
         self.x + self.width
     }
 
+    /// Bottom edge.
     pub fn bottom(&self) -> f32 {
         self.y + self.height
     }
 
+    /// Centre point.
     pub fn center(&self) -> Vec2 {
         Vec2::new(self.x + self.width * 0.5, self.y + self.height * 0.5)
     }
@@ -62,26 +70,36 @@ impl Rect {
 /// Normalised texture coordinates (`0..=1`), `u0,v0` top-left.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct UvRect {
+    /// Left.
     pub u0: f32,
+    /// Top.
     pub v0: f32,
+    /// Right.
     pub u1: f32,
+    /// Bottom.
     pub v1: f32,
 }
 
 /// Integer pixel rectangle inside an atlas page.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct PixelRect {
+    /// Left edge.
     pub x: u32,
+    /// Top edge.
     pub y: u32,
+    /// Width.
     pub width: u32,
+    /// Height.
     pub height: u32,
 }
 
 impl PixelRect {
+    /// Right edge (exclusive).
     pub fn right(&self) -> u32 {
         self.x + self.width
     }
 
+    /// Bottom edge (exclusive).
     pub fn bottom(&self) -> u32 {
         self.y + self.height
     }
@@ -109,16 +127,23 @@ impl PixelRect {
 /// Straight-alpha sRGB colour, 8 bits per channel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Color {
+    /// Red.
     pub r: u8,
+    /// Green.
     pub g: u8,
+    /// Blue.
     pub b: u8,
+    /// Alpha; 255 is opaque.
     pub a: u8,
 }
 
 impl Color {
+    /// Opaque white.
     pub const WHITE: Color = Color::rgba(255, 255, 255, 255);
+    /// Opaque black.
     pub const BLACK: Color = Color::rgba(0, 0, 0, 255);
 
+    /// A colour from its four channels.
     pub const fn rgba(r: u8, g: u8, b: u8, a: u8) -> Self {
         Self { r, g, b, a }
     }

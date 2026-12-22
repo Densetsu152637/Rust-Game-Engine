@@ -25,6 +25,7 @@ pub enum Delivery {
     Unreliable,
 }
 impl Delivery {
+    /// Whether the transport retransmits this payload until it is acknowledged.
     pub fn is_reliable(self) -> bool {
         matches!(self, Self::ReliableOrdered | Self::ReliableUnordered)
     }
@@ -53,6 +54,7 @@ impl Lane {
     /// First lane reserved for applications; lanes `8..=MAX` are never used by the engine.
     pub const FIRST_APPLICATION: u8 = 8;
 
+    /// Whether the lane is at most [`Lane::MAX`].
     pub fn is_valid(self) -> bool {
         self.0 <= Self::MAX
     }
@@ -63,7 +65,9 @@ impl Lane {
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum TransportKind {
+    /// Framed TCP, plaintext or mutual TLS 1.3 (this crate).
     Tcp,
+    /// Mutual-TLS QUIC (`engine-net-quic`).
     Quic,
     /// Steam Networking Sockets (`engine-steam`).
     Steam,
@@ -77,15 +81,22 @@ pub enum LinkEvent {
     Authenticated(PeerId),
     /// The peer is admitted; payloads may now be sent to and received from it.
     Connected(PeerId),
+    /// An admitted (or, on a client, attempted) connection ended.
     Disconnected {
+        /// The peer that went away.
         peer: PeerId,
+        /// Human-readable cause without secrets.
         reason: String,
     },
     /// A complete payload. Bounded by the endpoint's limits but otherwise untrusted.
     Message {
+        /// Sender.
         peer: PeerId,
+        /// Lane the payload was sent on.
         lane: Lane,
+        /// Guarantee it was sent with.
         delivery: Delivery,
+        /// Untrusted payload bytes.
         payload: Vec<u8>,
     },
 }
@@ -95,9 +106,13 @@ pub enum LinkEvent {
 pub struct LinkStats {
     /// Smoothed round-trip time; 0 when not yet measured.
     pub rtt_ms: f32,
+    /// Bytes written.
     pub sent_bytes: u64,
+    /// Bytes read.
     pub received_bytes: u64,
+    /// Packets (QUIC) or frames (TCP) sent.
     pub sent_packets: u64,
+    /// Datagrams (QUIC) or frames (TCP) received.
     pub received_packets: u64,
     /// Packets the transport declared lost (QUIC loss detection; 0 on TCP).
     pub lost_packets: u64,
@@ -112,7 +127,9 @@ pub struct LinkStats {
 /// Uniform nonblocking endpoint API. Implementations never sleep or block in any method,
 /// bound every queue, and report backpressure explicitly.
 pub trait MessageEndpoint {
+    /// Wire transport of this endpoint.
     fn transport(&self) -> TransportKind;
+    /// Protection the link provides.
     fn security(&self) -> TransportSecurity;
     /// Admitted peers only: a server's admitted clients, or `[SERVER_PEER]` on a connected client.
     fn connected_peers(&self) -> Vec<PeerId>;
@@ -123,9 +140,20 @@ pub trait MessageEndpoint {
     /// return `Error::Invalid`; a full reliable queue returns `Error::QueueFull` and queues
     /// nothing. Unreliable payloads may be discarded under congestion and are then counted in
     /// `LinkStats::dropped_unreliable`; reliable payloads are never silently dropped.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`](crate::Error::Invalid) for an invalid lane, oversized payload or
+    /// unknown peer; [`Error::QueueFull`](crate::Error::QueueFull) when a reliable queue is full.
     fn send(&mut self, peer: PeerId, lane: Lane, delivery: Delivery, payload: &[u8]) -> Result<()>;
     /// Performs bounded socket/timer work and returns the resulting events.
+    ///
+    /// # Errors
+    ///
+    /// Endpoint-wide failures, such as a broken socket or polling an API the endpoint is not
+    /// latched to. A failing peer is reported as an event instead.
     fn poll(&mut self, budget: PollBudget) -> Result<Vec<LinkEvent>>;
+    /// Telemetry for an admitted peer; `None` otherwise.
     fn stats(&self, peer: PeerId) -> Option<LinkStats>;
     /// Closes the peer (a client's only peer is `SERVER_PEER`). Returns whether it existed.
     fn disconnect(&mut self, peer: PeerId) -> bool;

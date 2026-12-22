@@ -1,9 +1,9 @@
+use crate::error::{Context, Error, Result, bail};
 use crate::hdr::{HdrChoice, HdrRequest, HdrSelection, HdrStatus};
 use crate::{
     DlssConfig, GpuContext, GpuRenderer, GpuRequirements, RenderLimits, RenderStats,
     RenderTargetInfo, WgpuOptions,
 };
-use anyhow::{Context, Result, bail};
 use engine_core::bevy_ecs::world::World;
 use engine_project::runtime::RenderFrame;
 use std::{sync::Arc, time::Instant};
@@ -255,7 +255,7 @@ impl WindowSurface {
         self.config.height = height;
         self.surface
             .configure(&self.renderer.gpu.device, &self.config);
-        Ok(self.renderer.gpu.check_errors()?)
+        self.renderer.gpu.check_errors().map_err(Error::external)
     }
 
     /// Requested versus active HDR output of this window.
@@ -270,7 +270,7 @@ impl WindowSurface {
     pub fn set_hdr_request(&mut self, request: HdrRequest) -> Result<()> {
         let caps = self.surface.get_capabilities(&self.renderer.gpu.adapter);
         let display = self.surface.display_hdr_info(&self.renderer.gpu.adapter);
-        self.renderer.gpu.wait_idle()?;
+        self.renderer.gpu.wait_idle().map_err(Error::external)?;
         let mut config = self.config.clone();
         let (mut hdr, mut status) = choose_surface_mode(&request, &caps, &display, &mut config);
         if hdr.is_some()
@@ -296,7 +296,7 @@ impl WindowSurface {
         }
         self.config = config;
         self.hdr_request = request;
-        Ok(self.renderer.gpu.check_errors()?)
+        self.renderer.gpu.check_errors().map_err(Error::external)
     }
 
     /// The request the window was created with (from the environment) or last
@@ -370,7 +370,7 @@ impl WindowSurface {
                 return Ok(false);
             }
             wgpu::CurrentSurfaceTexture::Lost => {
-                self.renderer.gpu.check_errors()?;
+                self.renderer.gpu.check_errors().map_err(Error::external)?;
                 self.surface = self
                     .renderer
                     .gpu
@@ -379,17 +379,17 @@ impl WindowSurface {
                     .context("recreating lost surface")?;
                 self.surface
                     .configure(&self.renderer.gpu.device, &self.config);
-                self.renderer.gpu.check_errors()?;
+                self.renderer.gpu.check_errors().map_err(Error::external)?;
                 return Ok(false);
             }
             wgpu::CurrentSurfaceTexture::Outdated => {
                 self.surface
                     .configure(&self.renderer.gpu.device, &self.config);
-                self.renderer.gpu.check_errors()?;
+                self.renderer.gpu.check_errors().map_err(Error::external)?;
                 return Ok(false);
             }
             wgpu::CurrentSurfaceTexture::Validation => {
-                self.renderer.gpu.check_errors()?;
+                self.renderer.gpu.check_errors().map_err(Error::external)?;
                 bail!("validation failure acquiring swapchain image");
             }
         };
@@ -401,7 +401,7 @@ impl WindowSurface {
             self.surface
                 .configure(&self.renderer.gpu.device, &self.config);
         }
-        self.renderer.gpu.check_errors()?;
+        self.renderer.gpu.check_errors().map_err(Error::external)?;
         Ok(true)
     }
 }

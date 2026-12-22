@@ -72,120 +72,9 @@ pub(super) fn import_clips(
             if !targets.insert((target_node, property_key)) {
                 return Err(invalid("duplicate animation target channel"));
             }
-            let input = channel.sampler().input();
-            let output = channel.sampler().output();
-            if input.data_type() != DataType::F32
-                || input.dimensions() != Dimensions::Scalar
-                || input.normalized()
-            {
-                return Err(invalid("invalid animation time format"));
-            }
-            let width = if property == Property::MorphTargetWeights {
-                channel
-                    .target()
-                    .node()
-                    .mesh()
-                    .and_then(|m| m.primitives().next())
-                    .map_or(0, |p| p.morph_targets().len())
-            } else {
-                1
-            };
-            if width == 0 || width > 256 {
-                return Err(invalid("invalid morph animation target"));
-            }
-            let expected = if property == Property::MorphTargetWeights {
-                Dimensions::Scalar
-            } else if property == Property::Rotation {
-                Dimensions::Vec4
-            } else {
-                Dimensions::Vec3
-            };
-            if output.data_type() != DataType::F32
-                || output.dimensions() != expected
-                || output.normalized()
-            {
-                return Err(invalid("invalid animation output format"));
-            }
-            add_budget(
-                &mut key_count,
-                input.count(),
-                limits.max_animation_keys,
-                "animation keys",
-            )?;
-            let interpolation = match channel.sampler().interpolation() {
-                gltf::animation::Interpolation::Step => Interpolation::Step,
-                gltf::animation::Interpolation::Linear => Interpolation::Linear,
-                gltf::animation::Interpolation::CubicSpline => Interpolation::CubicSpline,
-            };
-            let multiplier = if interpolation == Interpolation::CubicSpline {
-                3
-            } else {
-                1
-            };
-            if input
-                .count()
-                .checked_mul(multiplier)
-                .and_then(|n| n.checked_mul(width))
-                != Some(output.count())
-            {
-                return Err(invalid("animation key/value count mismatch"));
-            }
-            if property == Property::MorphTargetWeights {
-                add_budget(
-                    &mut key_count,
-                    output.count(),
-                    limits.max_animation_keys,
-                    "morph animation values",
-                )?;
-            }
-            let reader = channel.reader(|buffer| Some(buffers[buffer.index()].as_slice()));
-            let times: Vec<f32> = reader
-                .read_inputs()
-                .ok_or_else(|| invalid("cannot read animation times"))?
-                .collect();
-            if times.is_empty()
-                || times.iter().any(|v| !v.is_finite() || *v < 0.0)
-                || times.windows(2).any(|v| v[0] >= v[1])
-            {
-                return Err(invalid(
-                    "animation times must be finite, nonnegative and strictly increasing",
-                ));
-            }
-            duration = duration.max(times.last().copied().unwrap_or(0.0));
-            let values = match reader
-                .read_outputs()
-                .ok_or_else(|| invalid("cannot read animation outputs"))?
-            {
-                ReadOutputs::Translations(values) => ChannelValues::Translation(values.collect()),
-                ReadOutputs::Rotations(values) => {
-                    ChannelValues::Rotation(values.into_f32().collect())
-                }
-                ReadOutputs::Scales(values) => ChannelValues::Scale(values.collect()),
-                ReadOutputs::MorphTargetWeights(values) => {
-                    ChannelValues::Weights(values.into_f32().collect())
-                }
-            };
-            match &values {
-                ChannelValues::Weights(values) => finite(values.iter().copied())?,
-                ChannelValues::Translation(values) | ChannelValues::Scale(values) => {
-                    finite(values.iter().flatten().copied())?
-                }
-                ChannelValues::Rotation(values) => {
-                    finite(values.iter().flatten().copied())?;
-                    let offset = usize::from(interpolation == Interpolation::CubicSpline);
-                    for value in values.iter().skip(offset).step_by(multiplier) {
-                        if value.iter().map(|v| v * v).sum::<f32>() < 1e-12 {
-                            return Err(invalid("zero animation quaternion"));
-                        }
-                    }
-                }
-            }
-            channels.push(ImportedChannel {
-                target_node,
-                interpolation,
-                times,
-                values,
-            });
+            let channel = import_channel(&channel, buffers, limits, &mut key_count)?;
+            duration = duration.max(channel.times.last().copied().unwrap_or(0.0));
+            channels.push(channel);
         }
         clips.push(ImportedClip {
             name: clip.name().map(str::to_owned),
@@ -194,4 +83,142 @@ pub(super) fn import_clips(
         });
     }
     Ok(clips)
+}
+/// Elements stored per key: cubic splines keep incoming tangent, value and outgoing tangent.
+fn key_multiplier(interpolation: Interpolation) -> usize {
+    if interpolation == Interpolation::CubicSpline {
+        3
+    } else {
+        1
+    }
+}
+/// Checks one channel's accessor formats and charges its keys to `key_count` before any data
+/// is read.
+fn budget_channel(
+    channel: &gltf::animation::Channel<'_>,
+    limits: &ImportLimits,
+    key_count: &mut usize,
+) -> Result<Interpolation> {
+    let property = channel.target().property();
+    let input = channel.sampler().input();
+    let output = channel.sampler().output();
+    if input.data_type() != DataType::F32
+        || input.dimensions() != Dimensions::Scalar
+        || input.normalized()
+    {
+        return Err(invalid("invalid animation time format"));
+    }
+    let width = if property == Property::MorphTargetWeights {
+        channel
+            .target()
+            .node()
+            .mesh()
+            .and_then(|m| m.primitives().next())
+            .map_or(0, |p| p.morph_targets().len())
+    } else {
+        1
+    };
+    if width == 0 || width > 256 {
+        return Err(invalid("invalid morph animation target"));
+    }
+    let expected = if property == Property::MorphTargetWeights {
+        Dimensions::Scalar
+    } else if property == Property::Rotation {
+        Dimensions::Vec4
+    } else {
+        Dimensions::Vec3
+    };
+    if output.data_type() != DataType::F32 || output.dimensions() != expected || output.normalized()
+    {
+        return Err(invalid("invalid animation output format"));
+    }
+    add_budget(
+        key_count,
+        input.count(),
+        limits.max_animation_keys,
+        "animation keys",
+    )?;
+    let interpolation = match channel.sampler().interpolation() {
+        gltf::animation::Interpolation::Step => Interpolation::Step,
+        gltf::animation::Interpolation::Linear => Interpolation::Linear,
+        gltf::animation::Interpolation::CubicSpline => Interpolation::CubicSpline,
+    };
+    let multiplier = key_multiplier(interpolation);
+    if input
+        .count()
+        .checked_mul(multiplier)
+        .and_then(|n| n.checked_mul(width))
+        != Some(output.count())
+    {
+        return Err(invalid("animation key/value count mismatch"));
+    }
+    if property == Property::MorphTargetWeights {
+        add_budget(
+            key_count,
+            output.count(),
+            limits.max_animation_keys,
+            "morph animation values",
+        )?;
+    }
+    Ok(interpolation)
+}
+fn import_channel(
+    channel: &gltf::animation::Channel<'_>,
+    buffers: &[Vec<u8>],
+    limits: &ImportLimits,
+    key_count: &mut usize,
+) -> Result<ImportedChannel> {
+    let interpolation = budget_channel(channel, limits, key_count)?;
+    let reader = channel.reader(|buffer| Some(buffers[buffer.index()].as_slice()));
+    let times: Vec<f32> = reader
+        .read_inputs()
+        .ok_or_else(|| invalid("cannot read animation times"))?
+        .collect();
+    if times.is_empty()
+        || times.iter().any(|v| !v.is_finite() || *v < 0.0)
+        || times.windows(2).any(|v| v[0] >= v[1])
+    {
+        return Err(invalid(
+            "animation times must be finite, nonnegative and strictly increasing",
+        ));
+    }
+    let outputs = reader
+        .read_outputs()
+        .ok_or_else(|| invalid("cannot read animation outputs"))?;
+    Ok(ImportedChannel {
+        target_node: channel.target().node().index(),
+        interpolation,
+        times,
+        values: collect_values(outputs, interpolation)?,
+    })
+}
+fn collect_values(outputs: ReadOutputs<'_>, interpolation: Interpolation) -> Result<ChannelValues> {
+    let values = match outputs {
+        ReadOutputs::Translations(values) => ChannelValues::Translation(values.collect()),
+        ReadOutputs::Rotations(values) => ChannelValues::Rotation(values.into_f32().collect()),
+        ReadOutputs::Scales(values) => ChannelValues::Scale(values.collect()),
+        ReadOutputs::MorphTargetWeights(values) => {
+            ChannelValues::Weights(values.into_f32().collect())
+        }
+    };
+    match &values {
+        ChannelValues::Weights(values) => finite(values.iter().copied())?,
+        ChannelValues::Translation(values) | ChannelValues::Scale(values) => {
+            finite(values.iter().flatten().copied())?
+        }
+        ChannelValues::Rotation(values) => {
+            finite(values.iter().flatten().copied())?;
+            let offset = usize::from(interpolation == Interpolation::CubicSpline);
+            for value in values
+                .iter()
+                .skip(offset)
+                .step_by(key_multiplier(interpolation))
+            {
+                if value.iter().map(|v| v * v).sum::<f32>() < 1e-12 {
+                    return Err(invalid("zero animation quaternion"));
+                }
+            }
+        }
+    }
+    Ok(values)
 }

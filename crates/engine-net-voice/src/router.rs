@@ -11,17 +11,29 @@ pub enum VoiceRouting {
     /// Peers that joined the packet's channel (the speaker must be a member too).
     Channel,
     /// Peers within `max_distance` of the speaker; both positions must be known.
-    Proximity { max_distance: f32 },
+    Proximity {
+        /// Largest audible distance.
+        max_distance: f32,
+    },
     /// Channel membership AND proximity.
-    ChannelProximity { max_distance: f32 },
+    ChannelProximity {
+        /// Largest audible distance.
+        max_distance: f32,
+    },
 }
 
+/// Nonsecret routing counters.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 pub struct RouterStats {
+    /// Uplink payloads offered.
     pub received: u64,
+    /// Downlink copies produced.
     pub forwarded_copies: u64,
+    /// Frames dropped by the rate limit or a speaking ban.
     pub rate_limited: u64,
+    /// Payloads that did not decode.
     pub malformed: u64,
+    /// Listeners skipped by mute or routing.
     pub muted_or_out_of_range: u64,
 }
 
@@ -51,6 +63,12 @@ pub struct VoiceRouter {
     stats: RouterStats,
 }
 impl VoiceRouter {
+    /// A router with no peers.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Invalid`] for invalid limits or a proximity distance that is not
+    /// finite and positive.
     pub fn new(limits: VoiceLimits, routing: VoiceRouting) -> Result<Self> {
         limits.validate()?;
         if let VoiceRouting::Proximity { max_distance }
@@ -84,15 +102,18 @@ impl VoiceRouter {
     pub fn set_send_positions(&mut self, send: bool) {
         self.send_positions = send;
     }
+    /// Counters so far.
     pub fn stats(&self) -> RouterStats {
         self.stats
     }
+    /// Registers a peer; a known peer keeps its state.
     pub fn add_peer(&mut self, peer: PeerId) {
         self.peers.entry(peer).or_insert_with(|| PeerVoice {
             speaking_allowed: true,
             ..PeerVoice::default()
         });
     }
+    /// Forgets a peer and every mute of it.
     pub fn remove_peer(&mut self, peer: PeerId) {
         self.peers.remove(&peer);
         for other in self.peers.values_mut() {
@@ -100,6 +121,10 @@ impl VoiceRouter {
         }
     }
     /// Authoritative position from the game simulation (used for proximity and output).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Invalid`] for a non-finite position or an unknown peer.
     pub fn set_position(&mut self, peer: PeerId, position: Option<[f32; 3]>) -> Result<()> {
         if position.is_some_and(|p| !crate::finite_position(p)) {
             return Err(VoiceError::Invalid("non-finite voice position"));
@@ -107,6 +132,11 @@ impl VoiceRouter {
         self.peer(peer)?.position = position;
         Ok(())
     }
+    /// Adds the peer to a channel.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Invalid`] for an unknown peer or when the membership cap is reached.
     pub fn join_channel(&mut self, peer: PeerId, channel: u8) -> Result<()> {
         let max = self.limits.max_channels_per_peer;
         let state = self.peer(peer)?;
@@ -116,11 +146,20 @@ impl VoiceRouter {
         state.channels.insert(channel);
         Ok(())
     }
+    /// Removes the peer from a channel.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Invalid`] for an unknown peer.
     pub fn leave_channel(&mut self, peer: PeerId, channel: u8) -> Result<()> {
         self.peer(peer)?.channels.remove(&channel);
         Ok(())
     }
     /// Listener-side mute of one speaker.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Invalid`] for an unknown listener.
     pub fn set_muted(&mut self, listener: PeerId, speaker: PeerId, muted: bool) -> Result<()> {
         let state = self.peer(listener)?;
         if muted {
@@ -131,6 +170,10 @@ impl VoiceRouter {
         Ok(())
     }
     /// Server-side moderation: a disallowed speaker's frames are dropped.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Invalid`] for an unknown peer.
     pub fn set_speaking_allowed(&mut self, peer: PeerId, allowed: bool) -> Result<()> {
         self.peer(peer)?.speaking_allowed = allowed;
         Ok(())
@@ -144,6 +187,12 @@ impl VoiceRouter {
     /// Routes one uplink payload received from `speaker` at `now_ms`. Returns the downlink bytes
     /// for each listener. Errors mean the packet was dropped; they are soft (do not disconnect
     /// for a single malformed voice packet unless the application chooses to).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Malformed`] for bad packet bytes, [`VoiceError::Invalid`] for an
+    /// unknown speaker and [`VoiceError::RateLimited`] when the speaker is over the rate limit or
+    /// barred from speaking.
     pub fn route(
         &mut self,
         speaker: PeerId,

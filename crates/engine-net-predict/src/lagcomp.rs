@@ -14,36 +14,52 @@ pub type HitEntity = u64;
 /// Hit volume in entity space.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum HitShape {
+    /// A ball.
     Sphere {
+        /// Center in entity space.
         center: Vec3,
+        /// Radius; must be positive.
         radius: f32,
     },
     /// Segment `a`-`b` swept by `radius`.
     Capsule {
+        /// First end of the segment, in entity space.
         a: Vec3,
+        /// Second end of the segment, in entity space.
         b: Vec3,
+        /// Radius; must be positive.
         radius: f32,
     },
+    /// A box with its own orientation.
     OrientedBox {
+        /// Center in entity space.
         center: Vec3,
+        /// Half size along each box axis; all positive.
         half_extents: Vec3,
+        /// Box orientation in entity space; a unit quaternion.
         rotation: Quat,
     },
 }
 
+/// One hit volume of an entity.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hitbox {
+    /// The volume in entity space.
     pub shape: HitShape,
     /// Application part tag (head, torso, ...), reported with hits.
     pub part: u16,
 }
 
+/// World transform of an entity at one tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pose {
+    /// World position.
     pub translation: Vec3,
+    /// World orientation; a unit quaternion.
     pub rotation: Quat,
 }
 impl Pose {
+    /// Creates a pose.
     pub fn new(translation: Vec3, rotation: Quat) -> Self {
         Self {
             translation,
@@ -61,12 +77,15 @@ impl Pose {
     }
 }
 
+/// Capacity limits of a [`ColliderHistory`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ColliderHistoryConfig {
     /// Recorded ticks retained (the rewind window), 2..=4096.
     pub max_ticks: usize,
+    /// Entities that may have hitboxes or be posed per tick.
     pub max_entities: usize,
+    /// Hitboxes per entity.
     pub max_hitboxes_per_entity: usize,
 }
 impl Default for ColliderHistoryConfig {
@@ -83,7 +102,9 @@ impl Default for ColliderHistoryConfig {
 /// (typically the shooter).
 #[derive(Clone, Copy, Debug)]
 pub struct QueryFilter<'a> {
+    /// Layer bits to match.
     pub layer_mask: u32,
+    /// Entities never reported.
     pub exclude: &'a [HitEntity],
 }
 impl Default for QueryFilter<'_> {
@@ -95,25 +116,36 @@ impl Default for QueryFilter<'_> {
     }
 }
 
+/// A ray to cast against recorded hitboxes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ray {
+    /// Start point in world space.
     pub origin: Vec3,
     /// Need not be normalised; must be finite and nonzero.
     pub direction: Vec3,
+    /// Longest distance to report a hit at.
     pub max_distance: f32,
 }
 
+/// Nearest hit of a ray cast.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RayHit {
+    /// Entity that was hit.
     pub entity: HitEntity,
+    /// Application part tag of the hitbox.
     pub part: u16,
+    /// Distance from the ray origin.
     pub distance: f32,
+    /// World position of the hit.
     pub point: Vec3,
 }
 
+/// One entity part overlapping a query volume.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OverlapHit {
+    /// Entity that overlaps.
     pub entity: HitEntity,
+    /// Application part tag of the hitbox.
     pub part: u16,
 }
 
@@ -157,6 +189,11 @@ fn valid_shape(shape: &HitShape) -> bool {
 }
 
 impl ColliderHistory {
+    /// Creates an empty history.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when a configured limit is outside its range.
     pub fn new(config: ColliderHistoryConfig) -> Result<Self> {
         if config.max_ticks < 2 || config.max_ticks > 4096 {
             return Err(PredictError::Invalid("max_ticks must be 2..=4096"));
@@ -175,11 +212,17 @@ impl ColliderHistory {
             shapes: BTreeMap::new(),
         })
     }
+    /// The configuration in use.
     pub fn config(&self) -> &ColliderHistoryConfig {
         &self.config
     }
     /// Sets (or replaces) an entity's hitboxes and layer bits. Shapes apply to every retained
     /// tick, so record animated parts as separate entities.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] for a bad hitbox count or shape, and
+    /// [`PredictError::Full`] when the entity limit is reached.
     pub fn set_hitboxes(
         &mut self,
         entity: HitEntity,
@@ -200,9 +243,11 @@ impl ColliderHistory {
         self.shapes.insert(entity, HitboxSet { layers, hitboxes });
         Ok(())
     }
+    /// Removes an entity's hitboxes; returns whether it had any.
     pub fn remove_entity(&mut self, entity: HitEntity) -> bool {
         self.shapes.remove(&entity).is_some()
     }
+    /// Number of entities with hitboxes.
     pub fn entity_count(&self) -> usize {
         self.shapes.len()
     }
@@ -210,17 +255,25 @@ impl ColliderHistory {
     pub fn len(&self) -> usize {
         self.frames.len()
     }
+    /// True when no tick is recorded.
     pub fn is_empty(&self) -> bool {
         self.frames.is_empty()
     }
+    /// Oldest recorded tick.
     pub fn oldest_tick(&self) -> Option<u64> {
         self.frames.front().map(|f| f.tick)
     }
+    /// Newest recorded tick.
     pub fn newest_tick(&self) -> Option<u64> {
         self.frames.back().map(|f| f.tick)
     }
     /// Records every entity pose for a tick (strictly increasing ticks). Entities without
     /// hitboxes are ignored by queries but still recorded. Invalid input records nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when the tick does not increase, a pose is invalid or an
+    /// entity repeats, and [`PredictError::Full`] when too many entities are posed.
     pub fn record(
         &mut self,
         tick: u64,
@@ -494,6 +547,7 @@ fn sphere_overlaps(c: Vec3, r: f32, shape: &HitShape, pose: Pose) -> bool {
 /// Why a client-claimed view tick was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RewindError {
+    /// The claimed tick is NaN or infinite.
     NonFinite,
     /// The client claims to see a tick the server has not simulated.
     FutureTick,
@@ -504,6 +558,7 @@ pub enum RewindError {
 /// Accepted rewind tick.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rewind {
+    /// Tick to rewind to; may be fractional.
     pub tick: f64,
     /// The claim was older than allowed (or than retained history) and was clamped.
     pub clamped: bool,
@@ -520,6 +575,11 @@ pub struct LagCompensator {
     max_rewind_ticks: f64,
 }
 impl LagCompensator {
+    /// Creates a compensator that rewinds at most `max_rewind_ticks` ticks.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when `max_rewind_ticks` is 0.
     pub fn new(max_rewind_ticks: u32) -> Result<Self> {
         if max_rewind_ticks == 0 {
             return Err(PredictError::Invalid("max_rewind_ticks must be positive"));
@@ -529,6 +589,10 @@ impl LagCompensator {
         })
     }
     /// Max rewind as wall time (rounded down to whole ticks, at least one).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when `tick` is zero.
     pub fn from_duration(max_rewind: Duration, tick: Duration) -> Result<Self> {
         if tick.is_zero() {
             return Err(PredictError::Invalid("tick duration must be positive"));
@@ -536,10 +600,15 @@ impl LagCompensator {
         let ticks = (max_rewind.as_nanos() / tick.as_nanos()).clamp(1, u128::from(u32::MAX));
         Self::new(ticks as u32)
     }
+    /// Longest rewind, in ticks.
     pub fn max_rewind_ticks(&self) -> f64 {
         self.max_rewind_ticks
     }
     /// Clamps a claimed view tick against the current server tick.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RewindError::NonFinite`] or [`RewindError::FutureTick`] for such a claim.
     pub fn rewind_tick(
         &self,
         claimed_view_tick: f64,
@@ -566,6 +635,11 @@ impl LagCompensator {
         })
     }
     /// [`LagCompensator::rewind_tick`] additionally clamped to the retained history.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RewindError`] when the claim is not finite or in the future, or no history is
+    /// recorded.
     pub fn rewind_in(
         &self,
         history: &ColliderHistory,
@@ -588,6 +662,11 @@ impl LagCompensator {
         Ok(rewind)
     }
     /// Rewound ray cast for a client-claimed view tick.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RewindError`] when the claim is not finite or in the future, or no history is
+    /// recorded.
     pub fn raycast(
         &self,
         history: &ColliderHistory,
@@ -600,6 +679,11 @@ impl LagCompensator {
         Ok((rewind, history.raycast(rewind.tick, ray, filter)))
     }
     /// Rewound sphere overlap for a client-claimed view tick.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RewindError`] when the claim is not finite or in the future, or no history is
+    /// recorded.
     pub fn overlap_sphere(
         &self,
         history: &ColliderHistory,

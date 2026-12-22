@@ -56,9 +56,10 @@ and the import scan below:
     `World`.
 - Core-to-area edge: `services::prepare_scene` (`services.rs:140`), which goes to the
   core, calls `networking::is_attached` to refuse a scene change while a session is
-  attached. Its only caller is `Runtime::prepare_transition` (`runtime/scene.rs:123`)
-  in the top crate; `ep/tests/networking.rs:366` checks the
-  `runtime.scene.network_attached` error. The same function also reads the
+  attached. Its callers are `Runtime::prepare_transition` (`runtime/scene.rs:123`)
+  in the top crate and the public `services::request_scene` (`services.rs:218`), which
+  scripts call; `ep/tests/networking.rs` checks that both refuse with an attached
+  session (`runtime.scene.network_attached`). The same function also reads the
   `ScriptRegistry` resource (next bullet).
 - Core-to-top edges (a `crate::runtime`, `crate::<top module>` and type-and-path
   `Runtime` scan of every core file; the kernel items are the core row of the
@@ -320,9 +321,13 @@ counted lines (appendix):
    - `simulation` -> `world::coordinates::WorldOrigin`: seams-kernel moves the resource
      to the kernel.
    - `services` -> `networking::is_attached`: seams-kernel moves the attached check out
-     of `services::prepare_scene` into its one caller, `Runtime::prepare_transition`
-     (`runtime/scene.rs`), as the first step, so the error code and the order of checks
-     do not change and `ep/tests/networking.rs` keeps passing unchanged.
+     of `services::prepare_scene` into `Runtime::prepare_transition`
+     (`runtime/scene.rs`), as the first step. The other caller,
+     `services::request_scene`, stays in the core, so the runtime installs the same check
+     as the kernel resource `SceneChangeGuard` and `request_scene` runs it first. The
+     error code and the order of checks do not change and `ep/tests/networking.rs` keeps
+     passing unchanged. (Corrected by seams-kernel: this record first said that
+     `prepare_transition` was the only caller.)
    - `networking` -> `Runtime`: seams-kernel adds a kernel trait, `RuntimeHost`
      (`active_scene`, `running`, `world`, `world_mut`), to `runtime/resources.rs` and
      implements it for `Runtime` in the top crate (`runtime/host.rs`); the four

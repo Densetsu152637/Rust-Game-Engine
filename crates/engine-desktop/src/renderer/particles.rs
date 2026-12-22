@@ -6,7 +6,7 @@
 //! right after each scene tick, so drawing a tick for several views, eyes or
 //! generated frames never advances the simulation.
 
-use anyhow::{Context, Result};
+use crate::error::{Context, Result};
 use engine_project::particles::{
     MAX_PARTICLE_DT, ParticleBlend3D, ParticleEmitterInstance, ParticleFrame,
 };

@@ -17,15 +17,22 @@ pub enum AtlasMode {
     Coverage,
     /// Signed distance field rasterised once at `base_px` and scaled by the shader; `spread_px`
     /// is the distance (in base-size pixels) mapped across the full alpha range.
-    Sdf { base_px: f32, spread_px: f32 },
+    Sdf {
+        /// Pixel size every glyph is rasterised at.
+        base_px: f32,
+        /// Distance in base-size pixels mapped across the alpha range.
+        spread_px: f32,
+    },
 }
 
+/// Page size, page count, mode and padding of a [`GlyphAtlas`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AtlasConfig {
     /// Page edge in pixels (64..=8192).
     pub page_size: u32,
     /// Most pages (1..=64); beyond this the least recently used page is evicted.
     pub max_pages: usize,
+    /// What the pages store.
     pub mode: AtlasMode,
     /// Empty pixels around every glyph inside its bitmap (0..=8).
     pub padding: u32,
@@ -197,6 +204,7 @@ impl AtlasPage {
         });
     }
 
+    /// Page edge in pixels.
     pub fn size(&self) -> u32 {
         self.size
     }
@@ -220,19 +228,26 @@ impl AtlasPage {
 /// Region of a page that changed since the last [`GlyphAtlas::take_dirty`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DirtyRegion {
+    /// Page index.
     pub page: u32,
+    /// Changed texels.
     pub rect: PixelRect,
+    /// Generation of the page; see [`AtlasPage::generation`].
     pub generation: u64,
 }
 
 /// A glyph's location in the atlas and its placement relative to the pen.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AtlasGlyph {
+    /// Page holding the bitmap.
     pub page: u32,
+    /// Bitmap rectangle in texels.
     pub rect: PixelRect,
+    /// The same rectangle in normalised coordinates.
     pub uv: UvRect,
     /// Bitmap left/top relative to the pen, in raster pixels (y-down).
     pub left: f32,
+    /// Top of the bitmap relative to the pen.
     pub top: f32,
     /// Pixel size the bitmap was rasterised at (the request size, or the SDF base size).
     pub raster_px: f32,
@@ -267,6 +282,11 @@ pub struct GlyphAtlas {
 }
 
 impl GlyphAtlas {
+    /// An empty atlas.
+    ///
+    /// # Errors
+    ///
+    /// [`TextError::AtlasConfig`] when a setting is out of range.
     pub fn new(config: AtlasConfig) -> Result<Self, TextError> {
         config.validate()?;
         Ok(Self {
@@ -278,6 +298,7 @@ impl GlyphAtlas {
         })
     }
 
+    /// The configuration.
     pub fn config(&self) -> &AtlasConfig {
         &self.config
     }
@@ -287,10 +308,12 @@ impl GlyphAtlas {
         self.frame += 1;
     }
 
+    /// The current frame number.
     pub fn frame(&self) -> u64 {
         self.frame
     }
 
+    /// Pages allocated so far.
     pub fn pages(&self) -> &[AtlasPage] {
         &self.pages
     }
@@ -341,6 +364,13 @@ impl GlyphAtlas {
 
     /// Returns the atlas entry for a glyph, rasterising and packing it on first use.
     /// `Ok(None)` means the glyph has no outline (for example a space).
+    ///
+    /// # Errors
+    ///
+    /// [`TextError::SizeOutOfRange`], [`TextError::NoFonts`] for an unknown face,
+    /// [`TextError::FontInvalid`], [`TextError::GlyphTooComplex`],
+    /// [`TextError::GlyphTooExpensive`], [`TextError::GlyphTooLarge`] or
+    /// [`TextError::AtlasFull`].
     pub fn glyph(
         &mut self,
         library: &FontLibrary,

@@ -37,8 +37,8 @@ pub use scene3d::{LIT_WGSL, camera_matrix};
 pub use sprite::{SpriteRenderer, TEXTURED_WGSL};
 pub use temporal::{halton, jitter_matrix, jitter_offset, jitter_phase_count, pixel_motion};
 
+use crate::error::{Context, Error, Result, bail, ensure};
 use crate::{GpuContext, HdrStatus, RenderTargetInfo, UpscalerDevice};
-use anyhow::{Context, Result, ensure};
 use engine_core::bevy_ecs::world::World;
 use engine_project::lights::LightingStatus;
 use engine_project::particles::ParticleFrame;
@@ -399,7 +399,7 @@ impl GpuRenderer {
         let mut sprites = SpriteRenderer::new(backend, limits)?;
         sprites.set_lighting_limits(gpu.device.limits().clone());
         sprites.set_surface_size((info.width, info.height));
-        gpu.check_errors()?;
+        gpu.check_errors().map_err(Error::external)?;
         Ok(Self {
             gpu,
             info,
@@ -553,7 +553,7 @@ impl GpuRenderer {
         self.info.format = hdr::LINEAR_FORMAT;
         self.framegen
             .set_output_gate(Some(HDR_FRAME_GENERATION_REASON.to_owned()));
-        Ok(self.gpu.check_errors()?)
+        self.gpu.check_errors().map_err(Error::external)
     }
 
     /// Return to the SDR path (the surface format is the render format again).
@@ -649,7 +649,7 @@ impl GpuRenderer {
             return Ok(());
         }
         self.pipeline()?.add_features(features.0)?;
-        Ok(self.gpu.check_errors()?)
+        self.gpu.check_errors().map_err(Error::external)
     }
 
     /// Whether registered (non-built-in) overlay features exist.
@@ -731,7 +731,7 @@ impl GpuRenderer {
                 )?);
                 sprite::add_stats(&mut stats, host.stats);
             }
-            Ok::<_, anyhow::Error>(stats)
+            Ok::<_, Error>(stats)
         })?;
         if let Some(report) = last_report {
             let late = status_of(&report, RenderPipelineState::Rendered, &overrides.0);
@@ -756,7 +756,7 @@ impl GpuRenderer {
                 self.status = late;
             }
         }
-        self.gpu.check_errors()?;
+        self.gpu.check_errors().map_err(Error::external)?;
         Ok(stats)
     }
 
@@ -781,11 +781,11 @@ impl GpuRenderer {
             width <= max && height <= max,
             "render target exceeds device limit"
         );
-        self.gpu.wait_idle()?;
+        self.gpu.wait_idle().map_err(Error::external)?;
         self.info.width = width;
         self.info.height = height;
         self.sprites.set_surface_size((width, height));
-        Ok(self.gpu.check_errors()?)
+        self.gpu.check_errors().map_err(Error::external)
     }
 
     /// Encode and submit one frame. At most `max_frames_in_flight` submissions
@@ -843,7 +843,7 @@ impl GpuRenderer {
             &self.gpu.queue,
             target,
         )?;
-        self.gpu.check_errors()?;
+        self.gpu.check_errors().map_err(Error::external)?;
         Ok(stats)
     }
 
@@ -855,7 +855,7 @@ impl GpuRenderer {
         target: &wgpu::TextureView,
         world: Option<&World>,
     ) -> Result<RenderStats> {
-        self.gpu.check_errors()?;
+        self.gpu.check_errors().map_err(Error::external)?;
         let request = frame.camera3d.as_ref().map(|c| c.camera.upscaler);
         let stats = match request {
             None => {
@@ -884,7 +884,7 @@ impl GpuRenderer {
                 stats
             }
         };
-        self.gpu.check_errors()?;
+        self.gpu.check_errors().map_err(Error::external)?;
         Ok(stats)
     }
 
@@ -1127,7 +1127,7 @@ impl GpuRenderer {
         eyes: &[EyeTarget<'_>],
         world: Option<&World>,
     ) -> Result<Vec<RenderStats>> {
-        self.gpu.check_errors()?;
+        self.gpu.check_errors().map_err(Error::external)?;
         let mut stats = Vec::with_capacity(eyes.len());
         for eye in eyes {
             ensure!(
@@ -1155,7 +1155,7 @@ impl GpuRenderer {
             let (_, eye_stats) = self.draw_3d(frame, view, &output, world, false, None, None)?;
             stats.push(eye_stats);
         }
-        self.gpu.check_errors()?;
+        self.gpu.check_errors().map_err(Error::external)?;
         Ok(stats)
     }
 
@@ -1546,7 +1546,7 @@ impl GpuRenderer {
         frame: &SceneRenderFrame,
         world: Option<&World>,
     ) -> Result<Option<RenderStats>> {
-        self.gpu.check_errors()?;
+        self.gpu.check_errors().map_err(Error::external)?;
         let request = frame
             .camera3d
             .as_ref()
@@ -1599,7 +1599,7 @@ impl GpuRenderer {
             self.framegen.viewport = [viewport.x, viewport.y, viewport.width, viewport.height];
             self.framegen.real_ready = true;
         }
-        self.gpu.check_errors()?;
+        self.gpu.check_errors().map_err(Error::external)?;
         Ok(stats)
     }
 
@@ -2000,7 +2000,7 @@ impl GpuRenderer {
 
     #[cfg(not(feature = "dlss"))]
     fn blit_generation(&mut self, _: Option<usize>, _: &wgpu::TextureView) -> Result<()> {
-        anyhow::bail!("frame generation is not built")
+        bail!("frame generation is not built")
     }
 
     #[cfg(not(feature = "dlss"))]
@@ -2035,7 +2035,7 @@ impl GpuRenderer {
             self.framegen.viewport,
         );
         self.gpu.queue.submit([encoder.finish()]);
-        Ok(self.gpu.check_errors()?)
+        self.gpu.check_errors().map_err(Error::external)
     }
 
     #[cfg(feature = "dlss")]
@@ -2054,7 +2054,8 @@ impl GpuRenderer {
                 generated,
                 width,
                 height,
-                rgba8: engine_render_wgpu::read_texture_rgba(&self.gpu, texture, width, height)?,
+                rgba8: engine_render_wgpu::read_texture_rgba(&self.gpu, texture, width, height)
+                    .map_err(Error::external)?,
             })
         };
         let mut frames = self
@@ -2369,8 +2370,8 @@ mod tests {
     #[ignore = "requires a native GPU adapter"]
     fn unavailable_fg_prechecks_before_hooks_and_disabled_hook_allows_native_fallback() -> Result<()>
     {
-        let gpu = pollster::block_on(GpuContext::headless())?;
-        let target = crate::OffscreenTarget::new(&gpu, 64, 64)?;
+        let gpu = pollster::block_on(GpuContext::headless()).map_err(Error::external)?;
+        let target = crate::OffscreenTarget::new(&gpu, 64, 64).map_err(Error::external)?;
         let mut renderer = GpuRenderer::new(gpu, target.info, RenderLimits::default())?;
         let calls = Arc::new(std::sync::Mutex::new(Vec::new()));
         renderer.pipeline()?.register(HostProbe {
@@ -2406,14 +2407,14 @@ mod tests {
             renderer.frame_generation_status().state,
             engine_project::rendering3d::FrameGenerationState::Fallback
         );
-        Ok(renderer.gpu.check_errors()?)
+        renderer.gpu.check_errors().map_err(Error::external)
     }
 
     #[test]
     #[ignore = "requires a native GPU adapter"]
     fn first_rt_frame_and_rt_enabled_later_register_inside_pinned_presentation() -> Result<()> {
-        let gpu = pollster::block_on(GpuContext::headless())?;
-        let target = crate::OffscreenTarget::new(&gpu, 64, 64)?;
+        let gpu = pollster::block_on(GpuContext::headless()).map_err(Error::external)?;
+        let target = crate::OffscreenTarget::new(&gpu, 64, 64).map_err(Error::external)?;
         for first_frame_rt in [true, false] {
             let mut renderer = GpuRenderer::new(gpu.clone(), target.info, RenderLimits::default())?;
             // Exercise the real RtHost lazy preparation, with a deterministic
@@ -2482,7 +2483,7 @@ mod tests {
             };
             assert_eq!(*calls.lock().unwrap(), expected);
         }
-        Ok(gpu.check_errors()?)
+        gpu.check_errors().map_err(Error::external)
     }
 
     #[test]
@@ -2493,8 +2494,8 @@ mod tests {
             content::{Mesh, Vertex},
             rendering3d::{MeshDraw3D, MeshMaterial},
         };
-        let gpu = pollster::block_on(GpuContext::headless())?;
-        let target = crate::OffscreenTarget::new(&gpu, 64, 64)?;
+        let gpu = pollster::block_on(GpuContext::headless()).map_err(Error::external)?;
+        let target = crate::OffscreenTarget::new(&gpu, 64, 64).map_err(Error::external)?;
         let mut renderer = GpuRenderer::new(gpu.clone(), target.info, RenderLimits::default())?;
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("retained source regression"),
@@ -2602,7 +2603,8 @@ mod tests {
             renderer.pipeline()?.end_presentation_sequence();
             return Err(error);
         }
-        let before = engine_render_wgpu::read_texture_rgba(&gpu, &texture, 64, 64)?;
+        let before = engine_render_wgpu::read_texture_rgba(&gpu, &texture, 64, 64)
+            .map_err(Error::external)?;
         let output = OutputTarget {
             view: target.view.clone(),
             format: target.info.format,
@@ -2637,7 +2639,7 @@ mod tests {
                 .previous_clip_from_world(ViewId::MAIN, Mat4::IDENTITY, false),
             current
         );
-        let after = target.read_rgba(&gpu)?;
+        let after = target.read_rgba(&gpu).map_err(Error::external)?;
         let at = (32 * 64 + 32) * 4;
         assert!(before[at] > 100, "source contains the real red mesh");
         let decode = |n: u8| {
@@ -2668,6 +2670,6 @@ mod tests {
             renderer.frame_generation_status().state,
             engine_project::rendering3d::FrameGenerationState::Fallback
         );
-        Ok(gpu.check_errors()?)
+        gpu.check_errors().map_err(Error::external)
     }
 }

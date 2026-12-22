@@ -636,6 +636,19 @@ use engine_project::networking::attach_endpoint_server as _;
 use engine_project::networking::attach_server as _;
 use engine_project::scheduled_events::EventTrace as _;
 
+// Items that moved into the runtime kernel files, at their `runtime` paths (the list above
+// has the others), and the host trait the functions above take.
+use engine_project::runtime::AuthoredId as _;
+use engine_project::runtime::EntityLookup as _;
+use engine_project::runtime::NativeScript as _;
+use engine_project::runtime::PendingScene as _;
+use engine_project::runtime::RuntimeHost as _;
+use engine_project::runtime::ScriptFactory as _;
+use engine_project::runtime::ScriptRegistry as _;
+use engine_project::runtime::WorldOrigin as _;
+use engine_project::runtime::register_script as _;
+use engine_project::services::request_scene as _;
+
 use engine_project::scheduled_events::EventTrace;
 use engine_project::{Result, Runtime, networking::NetworkSettings};
 

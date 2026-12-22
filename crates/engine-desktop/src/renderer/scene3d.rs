@@ -3,7 +3,7 @@
 
 use super::RenderStats;
 use super::cache::address;
-use anyhow::{Context, Result, ensure};
+use crate::error::{Context, Result, ensure};
 use engine_project::content::{Mesh, Texture};
 use engine_project::lights::{
     DirectionalShadows, LightInstance3D, LightShadows, SceneLight, ShadowFilterMode,

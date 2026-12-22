@@ -13,10 +13,14 @@ pub const MAX_MESSAGE_BYTES_LIMIT: usize = 16 * 1024 * 1024;
 /// Congestion controller from quinn-proto. Cubic is the default.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum CongestionControl {
+    /// CUBIC (RFC 9438).
     #[default]
     Cubic,
+    /// NewReno (RFC 9002).
     NewReno,
+    /// BBR.
     Bbr,
 }
 
@@ -68,6 +72,11 @@ impl Default for QuicLimits {
     }
 }
 impl QuicLimits {
+    /// Checks every field against its supported range.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when any field is out of range.
     pub fn validate(&self) -> Result<()> {
         let keep_alive_ok = self
             .keep_alive_interval
@@ -125,8 +134,11 @@ impl QuicLimits {
 
 /// Server endpoint configuration.
 #[derive(Clone, Debug, PartialEq)]
+#[must_use]
 pub struct QuicServerConfig {
+    /// Resource limits.
     pub limits: QuicLimits,
+    /// Congestion controller.
     pub congestion: CongestionControl,
     /// Answer unvalidated client addresses with a stateless Retry before allocating connection
     /// state (anti-spoofing/amplification). Enabled by default; disabling saves one round trip
@@ -145,8 +157,11 @@ impl Default for QuicServerConfig {
 
 /// Client endpoint configuration.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[must_use]
 pub struct QuicClientConfig {
+    /// Resource limits.
     pub limits: QuicLimits,
+    /// Congestion controller.
     pub congestion: CongestionControl,
 }
 
