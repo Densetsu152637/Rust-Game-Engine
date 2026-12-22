@@ -1,62 +1,62 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-logic",
       "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-logic",
       "text": "no public `engine_project::` path changes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-logic",
       "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-logic",
       "text": "`bash scripts/ci/check-project-layers.sh` passes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-logic",
       "text": "phase-2 re-export rule: every module split between the core and this crate re-exports the core half by name at the old path, and the layer script's glob ban passes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-logic",
       "text": "PR CI green"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-world",
       "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-world",
       "text": "no public `engine_project::` path changes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-world",
       "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-world",
       "text": "`bash scripts/ci/check-project-layers.sh` passes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-world",
       "text": "phase-2 re-export rule: every module split between the core and this crate re-exports the core half by name at the old path, and the layer script's glob ban passes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-world",
       "text": "PR CI green"
     }
@@ -72,7 +72,7 @@
   "id": "std-project-split-logic",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-project-logic/` (new), `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml`, `Cargo.toml` `[workspace] members`\n**Objective:** phase 2 (extraction by `git mv` of whole files) of the [project split\n  decision](../../decisions/engine-project-split.md): create `engine-project-logic`;\n  `engine-project` re-exports every moved module at its old path. Estimated about 500\n  counted lines (decision appendix).\n**Checklist:** \n  - [ ] `git mv` the layer's whole files into `crates/engine-project-logic/`;\n    `engine-project` re-exports each moved module by name at its old path (no glob\n    re-export);\n**Aliases:** `std-project-split`\n**Edge notes:** the extraction chain is serial: all six extraction nodes write\n  `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml` and `[workspace]\n  members`, and each keeps the layer order of the crate chain, so no area imports one\n  extracted after it. After this extraction the crate's size nodes run in parallel with\n  the rest of the chain.\n**Outcome:** pending.\n**Handoff notes:** none.\n[from std-project-split-world] Owned paths: `crates/engine-project-world/` (new), `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml`, `Cargo.toml` `[workspace] members`; `crates/engine-project/src/world/` (new local module: by-name re-exports, `water.rs` with the `Runtime` run of `sample_scene` over the area crate's new `sample_world`), `scripts/ci/check-project-layers.sh` (deletes its known violation)\n**Objective:** phase 2 (extraction by `git mv` of whole files) of the [project split\n  decision](../../decisions/engine-project-split.md): create `engine-project-world`;\n  `engine-project` re-exports every moved module at its old path. Estimated about 700\n  counted lines (decision appendix).\n**Checklist:** \n  - [ ] `git mv` the layer's whole files into `crates/engine-project-world/`;\n    `engine-project` re-exports each moved module by name at its old path (no glob\n    re-export);\n  - [ ] split `sample_scene` into a `World`-only `sample_world` in the area crate and the\n    `Runtime` run in the top crate's `world/water.rs`; delete the layer-script entry;\n**Aliases:** `std-project-split`\n**Edge notes:** the extraction chain is serial: all six extraction nodes write\n  `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml` and `[workspace]\n  members`, and each keeps the layer order of the crate chain, so no area imports one\n  extracted after it. After this extraction the crate's size nodes run in parallel with\n  the rest of the chain.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "notes": "Owned paths: `crates/engine-project-logic/` (new), `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml`, `Cargo.toml` `[workspace] members`\n**Objective:** phase 2 (extraction by `git mv` of whole files) of the [project split\n  decision](../../decisions/engine-project-split.md): create `engine-project-logic`;\n  `engine-project` re-exports every moved module at its old path. Estimated about 500\n  counted lines (decision appendix).\n**Checklist:** \n  - [ ] `git mv` the layer's whole files into `crates/engine-project-logic/`;\n    `engine-project` re-exports each moved module by name at its old path (no glob\n    re-export);\n**Aliases:** `std-project-split`\n**Edge notes:** the extraction chain is serial: all six extraction nodes write\n  `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml` and `[workspace]\n  members`, and each keeps the layer order of the crate chain, so no area imports one\n  extracted after it. After this extraction the crate's size nodes run in parallel with\n  the rest of the chain.\n**Outcome:** pending.\n**Handoff notes:** none.\n[from std-project-split-world] Owned paths: `crates/engine-project-world/` (new), `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml`, `Cargo.toml` `[workspace] members`; `crates/engine-project/src/world/` (new local module: by-name re-exports, `water.rs` with the `Runtime` run of `sample_scene` over the area crate's new `sample_world`), `scripts/ci/check-project-layers.sh` (deletes its known violation)\n**Objective:** phase 2 (extraction by `git mv` of whole files) of the [project split\n  decision](../../decisions/engine-project-split.md): create `engine-project-world`;\n  `engine-project` re-exports every moved module at its old path. Estimated about 700\n  counted lines (decision appendix).\n**Checklist:** \n  - [ ] `git mv` the layer's whole files into `crates/engine-project-world/`;\n    `engine-project` re-exports each moved module by name at its old path (no glob\n    re-export);\n  - [ ] split `sample_scene` into a `World`-only `sample_world` in the area crate and the\n    `Runtime` run in the top crate's `world/water.rs`; delete the layer-script entry;\n**Aliases:** `std-project-split`\n**Edge notes:** the extraction chain is serial: all six extraction nodes write\n  `crates/engine-project/src/lib.rs`, `crates/engine-project/Cargo.toml` and `[workspace]\n  members`, and each keeps the layer order of the crate chain, so no area imports one\n  extracted after it. After this extraction the crate's size nodes run in parallel with\n  the rest of the chain.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Outcome:** squashed into `train/v0.5.0` as #133 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed the full local check at 8e805296 with no fix (6,525 workspace tests, clippy default and all features, typed-result, layers, docs, examples, template, Steam, WebAssembly, cargo-deny), and 737 GPU tests on the RTX 5080. A \"PR CI green\" item refers to the full CI of the train PR.",
   "paths": [
     "Cargo.toml",
     "crates/engine-project-logic/",
@@ -82,11 +82,13 @@
     "crates/engine-project/src/world/",
     "scripts/ci/check-project-layers.sh"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#133"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "extract engine-project-world, then engine-project-logic"
 }
