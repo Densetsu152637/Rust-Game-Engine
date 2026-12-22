@@ -428,6 +428,13 @@ fn a_plan_or_control_that_does_not_fit_is_an_error() {
     let mut no_map = good.clone();
     no_map.regions[0].lightmap = 7;
     assert!(is_input(run(&input, &no_map, 1)));
+    // Each region lies in the map, but together they hold more texels than it.
+    let mut overlapping = good.clone();
+    let shared = overlapping.regions[0].lightmap;
+    assert_eq!(overlapping.regions[1].lightmap, shared);
+    overlapping.regions[0].origin = [0, 0];
+    overlapping.regions[0].size = overlapping.map_sizes[shared];
+    assert!(is_input(run(&input, &overlapping, 1)));
     let mut missing = good.clone();
     missing.regions.pop();
     assert!(is_input(run(&input, &missing, 1)));

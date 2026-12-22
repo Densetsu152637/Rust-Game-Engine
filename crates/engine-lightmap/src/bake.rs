@@ -235,7 +235,8 @@ fn check_filters(input: &BakeInput, settings: &BakeSettings) -> Result<()> {
     Ok(())
 }
 
-/// Checks that the plan has one region for each receiver, and that every region lies in its map.
+/// Checks that the plan has one region for each receiver, that every region lies in its map, and
+/// that the regions of a map fit in it together.
 fn check_plan(input: &BakeInput, plan: &AtlasPlan) -> Result<()> {
     let limit = |what, value: usize, max: usize| {
         if value <= max {
@@ -296,6 +297,20 @@ fn check_plan(input: &BakeInput, plan: &AtlasPlan) -> Result<()> {
                 problem: Uv2Problem::OutOfRange,
             });
         }
+    }
+    check_areas(plan)
+}
+
+/// Checks that the regions of each map hold no more texels than the map, so that the maps bound
+/// the memory of a bake. Every region must lie in its map.
+fn check_areas(plan: &AtlasPlan) -> Result<()> {
+    let area = |size: [u32; 2]| u64::from(size[0]) * u64::from(size[1]);
+    let mut free: Vec<u64> = plan.map_sizes.iter().map(|&size| area(size)).collect();
+    for region in &plan.regions {
+        let free = &mut free[region.lightmap];
+        *free = free.checked_sub(area(region.size)).ok_or_else(|| {
+            input_error("plan", "the regions of a map hold more texels than the map")
+        })?;
     }
     Ok(())
 }
