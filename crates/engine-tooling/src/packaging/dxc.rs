@@ -85,7 +85,7 @@ impl DxcLibrary {
     ///
     /// - `tooling.dxc.platform_unsupported`: the release has no library for `arch`.
     /// - `tooling.dxc.archive_invalid`: `archive` is not a readable file of a possible
-    ///   size, or it lacks the library or its licence.
+    ///   size, or it lacks the library or its licence, or two entries share a name.
     /// - `tooling.dxc.checksum_mismatch`: `archive` is not the pinned release.
     /// - `tooling.dxc.notice_invalid`: a licence or notice is empty, too large or there
     ///   twice.
@@ -124,14 +124,25 @@ impl DxcLibrary {
 
     fn extract(archive: &[u8], library_entry: &str) -> Result<Self> {
         let mut archive = zip::ZipArchive::new(Cursor::new(archive)).map_err(unreadable)?;
-        let library = archive
-            .by_name(library_entry)
-            .map_err(|error| invalid(format!("No {library_entry} in the DXC archive: {error}")))
-            .and_then(|entry| read_bounded(entry, MAX_LIBRARY_BYTES, library_entry))?;
+        // `by_index` below gives only one of several entries with the same name.
+        if archive.has_duplicate_names() {
+            return Err(invalid("Two entries of the DXC archive have the same name"));
+        }
+        let mut library = None;
         let mut notices = Vec::new();
         for index in 0..archive.len() {
             let entry = archive.by_index(index).map_err(unreadable)?;
             let name = entry.name().map_err(unreadable)?.into_owned();
+            // Microsoft's archive has backslashes between folders, most others have slashes.
+            if name.replace('\\', "/") == library_entry {
+                if library.is_some() {
+                    return Err(invalid(format!(
+                        "{library_entry} is in the DXC archive twice"
+                    )));
+                }
+                library = Some(read_bounded(entry, MAX_LIBRARY_BYTES, library_entry)?);
+                continue;
+            }
             if !notice_name(&name) {
                 continue;
             }
@@ -143,6 +154,8 @@ impl DxcLibrary {
             let text = read_bounded(entry.take(limit), limit, &name)?;
             notices.push((name, text));
         }
+        let library =
+            library.ok_or_else(|| invalid(format!("No {library_entry} in the DXC archive")))?;
         let dxc = Self { library, notices };
         dxc.checked_texts(THIRD_PARTY)?;
         Ok(dxc)
@@ -216,7 +229,7 @@ impl DxcLibrary {
     }
 }
 
-/// The library's path in the archive for a Rust architecture name.
+/// The library's path in the archive for a Rust architecture name, with `/` between folders.
 fn library_entry(arch: &str) -> Option<&'static str> {
     match arch {
         "x86_64" => Some("bin/x64/dxcompiler.dll"),
@@ -291,6 +304,10 @@ mod tests {
 
     /// Stores `entries` in a zip file and returns its path and SHA-256.
     fn archive(folder: &Path, entries: &[(&str, &[u8])]) -> (PathBuf, String) {
+        store(folder, &zip_bytes(entries))
+    }
+
+    fn zip_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
         for (name, content) in entries {
             writer
@@ -298,22 +315,25 @@ mod tests {
                 .unwrap();
             writer.write_all(content).unwrap();
         }
-        let bytes = writer.finish().unwrap().into_inner();
-        let path = folder.join("dxc.zip");
-        fs::write(&path, &bytes).unwrap();
-        (path, format!("{:x}", Sha256::digest(&bytes)))
+        writer.finish().unwrap().into_inner()
     }
 
+    fn store(folder: &Path, bytes: &[u8]) -> (PathBuf, String) {
+        let path = folder.join("dxc.zip");
+        fs::write(&path, bytes).unwrap();
+        (path, format!("{:x}", Sha256::digest(bytes)))
+    }
+
+    /// Entry names as in Microsoft's archive, which has backslashes in them.
     const RELEASE: &[(&str, &[u8])] = &[
-        ("bin/x64/dxcompiler.dll", b"x64 library"),
-        ("bin/x64/dxil.dll", b"validator"),
-        ("bin/arm64/dxcompiler.dll", b"arm64 library"),
+        (r"bin\arm64\dxcompiler.dll", b"arm64 library"),
+        (r"bin\x64\dxcompiler.dll", b"x64 library"),
+        (r"bin\x64\dxil.dll", b"validator"),
+        (r"inc\hlsl\LICENCE.txt", b"not at the top"),
+        (r"inc\hlsl\README.txt", b"readme"),
+        ("LICENCE-MIT.txt", b"mit terms"),
         ("LICENSE-LLVM.txt", b"llvm terms"),
-        ("LICENSE-MIT.txt", b"mit terms"),
-        ("LICENCE-MIT.txt", b"mit terms, as the release spells it"),
         ("LICENSE-MS.txt", b"terms that name no file"),
-        ("docs/LICENSE.txt", b"not at the top"),
-        ("README.md", b"readme"),
     ];
 
     fn code<T>(result: Result<T>) -> String {
@@ -326,23 +346,58 @@ mod tests {
     #[test]
     fn the_library_of_the_target_architecture_and_the_top_level_notices_are_taken() {
         let temp = tempfile::tempdir().unwrap();
-        let (path, sha256) = archive(temp.path(), RELEASE);
-        for (arch, library) in [
-            ("x86_64", b"x64 library".as_slice()),
-            ("aarch64", b"arm64 library".as_slice()),
-        ] {
-            let dxc = DxcLibrary::load(&path, arch, &sha256).unwrap();
-            assert_eq!(dxc.library, library);
-            let names: Vec<&str> = dxc.notices.iter().map(|(name, _)| name.as_str()).collect();
+        let names: Vec<String> = RELEASE
+            .iter()
+            .map(|(name, _)| name.replace('\\', "/"))
+            .collect();
+        let with_slashes: Vec<(&str, &[u8])> = names
+            .iter()
+            .zip(RELEASE)
+            .map(|(name, (_, content))| (name.as_str(), *content))
+            .collect();
+        for entries in [RELEASE, &with_slashes] {
+            let (path, sha256) = archive(temp.path(), entries);
+            for (arch, library) in [
+                ("x86_64", b"x64 library".as_slice()),
+                ("aarch64", b"arm64 library".as_slice()),
+            ] {
+                let dxc = DxcLibrary::load(&path, arch, &sha256).unwrap();
+                assert_eq!(dxc.library, library);
+                let names: Vec<&str> = dxc.notices.iter().map(|(name, _)| name.as_str()).collect();
+                assert_eq!(names, ["LICENCE-MIT.txt", "LICENSE-LLVM.txt"]);
+            }
             assert_eq!(
-                names,
-                ["LICENSE-LLVM.txt", "LICENSE-MIT.txt", "LICENCE-MIT.txt"]
+                code(DxcLibrary::load(&path, "x86", &sha256)),
+                "tooling.dxc.platform_unsupported"
             );
         }
-        assert_eq!(
-            code(DxcLibrary::load(&path, "x86", &sha256)),
-            "tooling.dxc.platform_unsupported"
-        );
+    }
+
+    #[test]
+    fn an_archive_with_the_library_twice_is_refused() {
+        let temp = tempfile::tempdir().unwrap();
+        let refusal = |bytes: &[u8]| {
+            let (path, sha256) = store(temp.path(), bytes);
+            let error = DxcLibrary::load(&path, "x86_64", &sha256).unwrap_err();
+            assert_eq!(error.diagnostics[0].code, "tooling.dxc.archive_invalid");
+            error.diagnostics[0].message.clone()
+        };
+        let mut entries = RELEASE.to_vec();
+        entries.push(("bin/x64/dxcompiler.dll", b"another library"));
+        let message = refusal(&zip_bytes(&entries));
+        assert!(message.contains("twice"), "{message}");
+
+        // The zip writer refuses equal names, so the second name is made equal in the bytes.
+        entries.pop();
+        entries.push((r"bin\x64\dxcompiler.xyz", b"another library"));
+        let mut bytes = zip_bytes(&entries);
+        for at in 0..bytes.len() {
+            if bytes[at..].starts_with(b".xyz") {
+                bytes[at..at + 4].copy_from_slice(b".dll");
+            }
+        }
+        let message = refusal(&bytes);
+        assert!(message.contains("same name"), "{message}");
     }
 
     #[test]

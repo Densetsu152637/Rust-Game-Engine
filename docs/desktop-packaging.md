@@ -138,8 +138,9 @@ engine project package game/project.json dist/mygame.zip --format zip
   be release v1.10.2611, `dxc_2026_11_26.zip`, with SHA-256
   `c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113`; any other content is
   `tooling.dxc.checksum_mismatch`. `tooling.dxc.archive_invalid` is a file that cannot be
-  read or lacks the library or its licence, `tooling.dxc.notice_invalid` a licence or
-  notice that is empty, larger than 1 MiB or there twice, and
+  read, lacks the library or its licence, or has two entries with one name,
+  `tooling.dxc.notice_invalid` a licence or notice that is empty, larger than 1 MiB or
+  there twice, and
   `tooling.dxc.platform_unsupported` an architecture without a library.
 - **Unset:** the package is complete but has no DXC. `engine` logs a warning.
 
@@ -149,8 +150,8 @@ Windows jobs. The licence obligation applies to whoever distributes the package:
 
 ### Licences of the DX12 shader compiler
 
-The archive of v1.10.2611 has three licence files and no notices for the third-party code
-inside `dxcompiler.dll`. The missing texts are in
+The archive of v1.10.2611 has three licence files at the top level and no notices for the
+third-party code inside `dxcompiler.dll`. The missing texts are in
 `crates/engine-tooling/src/packaging/dxc/notices/`: exact copies from the DXC repository at
 the release tag (commit `b6a4228f970e6900a4caaf54e8ba95bf0d22f939`) and from its submodules
 at the commits that the tag uses. They are embedded in `engine`. `SOURCE.txt` in the package
