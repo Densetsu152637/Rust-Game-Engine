@@ -623,6 +623,185 @@ fn reload_is_refused_while_playing() {
     d.reload(true).unwrap();
 }
 
+// ---- files changed by another program ---------------------------------------------------------
+
+fn loaded(p: &Proj) -> SceneDocument {
+    SceneDocument::load(p.manifest_path()).unwrap()
+}
+
+/// Moves the player in the scene file, as another program does.
+fn move_elsewhere(p: &mut Proj) {
+    p.entity("player")["components"]["Transform"]["position"] = serde_json::json!([9, 0, 0]);
+    p.flush();
+}
+
+/// A save must be refused, name `file` and leave both files alone.
+fn assert_save_is_refused(p: &Proj, d: &mut SceneDocument, file: &str) {
+    let before = (p.read("scene.json"), p.read("project.json"));
+    let r = d.revision().to_owned();
+    let error = d.save(&r).unwrap_err();
+    assert_eq!(error.diagnostics[0].code, SceneDocument::CHANGED_ON_DISK);
+    assert_eq!(error.diagnostics[0].file, std::path::Path::new(file));
+    assert_eq!((p.read("scene.json"), p.read("project.json")), before);
+}
+
+#[test]
+fn a_save_never_replaces_a_scene_that_another_program_wrote() {
+    for edited in [false, true] {
+        let mut p = Proj::new();
+        let mut d = loaded(&p);
+        if edited {
+            move_to(&mut d, 1.0);
+        }
+        move_elsewhere(&mut p);
+        assert_eq!(d.changed_file(), Some(std::path::Path::new("scene.json")));
+        // A refusal does not make the change known.
+        assert_save_is_refused(&p, &mut d, "scene.json");
+        assert_save_is_refused(&p, &mut d, "scene.json");
+        assert_eq!(d.is_dirty(), edited);
+    }
+}
+
+#[test]
+fn a_save_is_refused_after_another_program_wrote_or_removed_the_manifest() {
+    let mut p = Proj::new();
+    let mut d = loaded(&p);
+    move_to(&mut d, 1.0);
+    p.manifest["name"] = "Renamed".into();
+    p.write("project.json", p.manifest.to_string());
+    assert_save_is_refused(&p, &mut d, "project.json");
+
+    let before = p.read("scene.json");
+    fs::remove_file(p.manifest_path()).unwrap();
+    let r = d.revision().to_owned();
+    expect_code(d.save(&r), SceneDocument::CHANGED_ON_DISK);
+    assert_eq!(p.read("scene.json"), before);
+}
+
+#[test]
+fn saves_of_files_that_only_the_document_changed_are_not_refused() {
+    let p = Proj::new();
+    let mut d = loaded(&p);
+    assert_eq!(d.changed_file(), None);
+    for x in [1.0, 2.0] {
+        let r = move_to(&mut d, x);
+        d.save(&r).unwrap();
+        d.save(&r).unwrap();
+        assert_eq!(d.changed_file(), None);
+    }
+    let r = d.revision().to_owned();
+    let back = d.undo(&r).unwrap();
+    d.save(&back).unwrap();
+    assert_eq!(player_x(&loaded(&p)), 1.0);
+}
+
+#[test]
+fn a_save_over_the_changes_keeps_the_open_scene_and_takes_the_new_manifest() {
+    let mut p = Proj::new();
+    let mut d = loaded(&p);
+    move_to(&mut d, 1.0);
+    p.manifest["name"] = "Renamed".into();
+    move_elsewhere(&mut p);
+    let manifest = p.read("project.json");
+    assert_save_is_refused(&p, &mut d, "scene.json");
+    let r = d.revision().to_owned();
+    d.save_over_changes(&r).unwrap();
+    assert_eq!(player_x(&loaded(&p)), 1.0);
+    assert_eq!(p.read("project.json"), manifest);
+    assert_eq!(d.project().name, "Renamed");
+    assert!(!d.is_dirty());
+
+    // Both files are known again, and the history is still there.
+    let back = d.undo(&r).unwrap();
+    d.save(&back).unwrap();
+    assert_eq!(player_x(&loaded(&p)), 0.0);
+}
+
+#[test]
+fn a_save_over_the_changes_replaces_only_what_the_refused_save_found() {
+    for first in ["scene.json", "project.json"] {
+        let mut p = Proj::new();
+        let mut d = loaded(&p);
+        let r = move_to(&mut d, 1.0);
+        if first == "scene.json" {
+            move_elsewhere(&mut p);
+        } else {
+            p.manifest["name"] = "Renamed".into();
+            p.write("project.json", p.manifest.to_string());
+        }
+        assert_save_is_refused(&p, &mut d, first);
+
+        p.entity("player")["components"]["Transform"]["position"] = serde_json::json!([8, 0, 0]);
+        p.write("scene.json", p.scene.to_string());
+        let error = d.save_over_changes(&r).unwrap_err();
+        assert_eq!(error.diagnostics[0].code, SceneDocument::CHANGED_ON_DISK);
+        assert_eq!(
+            error.diagnostics[0].file,
+            std::path::Path::new("scene.json")
+        );
+        assert_eq!(player_x(&loaded(&p)), 8.0);
+
+        // The second refusal can be answered in turn.
+        d.save_over_changes(&r).unwrap();
+        assert_eq!(player_x(&loaded(&p)), 1.0);
+    }
+}
+
+#[test]
+fn a_save_over_changes_that_no_save_found_is_refused() {
+    let mut p = Proj::new();
+    let mut d = loaded(&p);
+    let r = move_to(&mut d, 1.0);
+    move_elsewhere(&mut p);
+    expect_code(d.save_over_changes(&r), SceneDocument::CHANGED_ON_DISK);
+    assert_eq!(player_x(&loaded(&p)), 9.0);
+}
+
+#[test]
+fn a_damaged_manifest_is_reported_again_after_a_save_over_it() {
+    let p = Proj::new();
+    let mut d = loaded(&p);
+    let r = move_to(&mut d, 1.0);
+    p.write("project.json", "{");
+    assert_save_is_refused(&p, &mut d, "project.json");
+    d.save_over_changes(&r).unwrap();
+    assert_save_is_refused(&p, &mut d, "project.json");
+}
+
+#[test]
+fn a_reload_makes_the_changes_of_another_program_known() {
+    let mut p = Proj::new();
+    let mut d = loaded(&p);
+    move_elsewhere(&mut p);
+    d.reload(false).unwrap();
+    let r = move_to(&mut d, 10.0);
+    d.save(&r).unwrap();
+}
+
+#[test]
+fn adopting_the_same_scene_keeps_the_history_and_knows_the_files() {
+    let mut p = Proj::new();
+    let mut d = loaded(&p);
+    let r = move_to(&mut d, 1.0);
+    d.save(&r).unwrap();
+    // The same content in another format, and a manifest with the same assets.
+    let scene: serde_json::Value = serde_json::from_slice(&p.read("scene.json")).unwrap();
+    p.write("scene.json", scene.to_string());
+    p.manifest["name"] = "Renamed".into();
+    p.write("project.json", p.manifest.to_string());
+    assert!(d.changed_file().is_some());
+    assert!(d.adopt(loaded(&p)));
+    assert_eq!(d.project().name, "Renamed");
+    let back = d.undo(&r).unwrap();
+    d.save(&back).unwrap();
+
+    move_elsewhere(&mut p);
+    assert!(!d.adopt(loaded(&p)));
+    assert_eq!(player_x(&d), 9.0);
+    let r = d.revision().to_owned();
+    expect_code(d.undo(&r), "scene.undo.empty");
+}
+
 // ---- play isolation ----------------------------------------------------------------------------------------------
 
 #[test]

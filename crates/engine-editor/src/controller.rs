@@ -8,6 +8,12 @@ use engine_project::{EditOperation, Project, SceneDocument};
 
 use crate::EditorError;
 
+mod lightmap;
+pub use lightmap::{
+    LightmapAction, LightmapActivity, LightmapFailure, LightmapPhase, LightmapProgress,
+    LightmapQuality, LightmapReport, LightmapRequest, LightmapState, LightmapStatus,
+};
+
 /// Native runtime state reported by the compiler/launcher owned by tooling.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -72,6 +78,39 @@ pub trait PlayHost {
     ///
     /// Returns the host's failure to determine that state.
     fn poll(&mut self) -> Result<PlayStatus>;
+    /// Whether this host can bake lightmaps. A host that says no gets none of the calls below, and
+    /// the editor does not show the action.
+    fn offers_lightmaps(&self) -> bool {
+        false
+    }
+    /// Starts a lightmap task on another thread and returns at once. The editor starts one task at a
+    /// time.
+    ///
+    /// # Errors
+    ///
+    /// Returns the host's failure to start the task; the default refuses every request.
+    fn start_lightmaps(&mut self, request: LightmapRequest) -> Result<()> {
+        let _ = request;
+        Err(EditorError::Lightmap("this host has no lightmap baker").into())
+    }
+    /// Reports the lightmap task without waiting for it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the host's failure to determine the status; the controller then treats the task as
+    /// failed.
+    fn poll_lightmaps(&mut self) -> Result<LightmapStatus> {
+        Ok(LightmapStatus::Idle)
+    }
+    /// Tells the running bake to stop and returns at once. [`poll_lightmaps`](Self::poll_lightmaps)
+    /// reports when it has stopped.
+    ///
+    /// # Errors
+    ///
+    /// Returns the host's failure to cancel; the default has nothing to cancel.
+    fn cancel_lightmaps(&mut self) -> Result<()> {
+        Err(EditorError::Lightmap("no lightmap bake is running").into())
+    }
 }
 
 /// Safe editor state independent of native controls. Failed open/reload retains
@@ -126,6 +165,7 @@ pub struct EditorController {
     status: String,
     diagnostics: Vec<String>,
     log: VecDeque<String>,
+    lightmaps: lightmap::Lightmaps,
 }
 
 impl EditorController {
@@ -142,6 +182,7 @@ impl EditorController {
             status: "No project open".into(),
             diagnostics: Vec::new(),
             log: VecDeque::new(),
+            lightmaps: lightmap::Lightmaps::default(),
         }
     }
 
@@ -290,10 +331,13 @@ impl EditorController {
     /// # Errors
     ///
     /// Returns [`EditorError::Unsaved`] when there are unsaved edits and
-    /// `discard_unsaved` is false, the failure to load the project, or the
-    /// host's failure to stop the game. The current document is kept.
+    /// `discard_unsaved` is false, [`EditorError::Lightmap`] while a lightmap
+    /// task writes the project or it is read again, the failure to load the
+    /// project, or the host's failure to stop the game. The current document is
+    /// kept.
     pub fn open(&mut self, manifest: impl AsRef<Path>, discard_unsaved: bool) -> Result<()> {
         let result = (|| -> Result<()> {
+            self.lightmaps.refuse_busy()?;
             if self.is_dirty() && !discard_unsaved {
                 return Err(EditorError::Unsaved(
                     "unsaved edits: save or explicitly discard before opening another project",
@@ -306,6 +350,7 @@ impl EditorController {
             }
             self.document = Some(candidate);
             self.manifest = Some(manifest.as_ref().to_path_buf());
+            self.lightmaps.forget();
             self.selection = self
                 .document
                 .as_ref()
@@ -333,7 +378,9 @@ impl EditorController {
     ///
     /// # Errors
     ///
-    /// Returns [`EditorError::NoProject`] when nothing is open, or the document's
+    /// Returns [`EditorError::NoProject`] when nothing is open,
+    /// [`EditorError::Lightmap`] while a lightmap task writes the project and
+    /// until it has been read again, or the document's
     /// rejection of a stale revision or invalid edit.
     pub fn apply(&mut self, operation: EditOperation, expected_revision: &str) -> Result<()> {
         let result = self.document_mut().and_then(|document| {
@@ -345,25 +392,56 @@ impl EditorController {
         self.finish("Scene edit applied", result)
     }
 
-    /// Writes the scene to disk.
+    /// Writes the scene to disk, unless another program changed the project after it was read here.
     ///
     /// # Errors
     ///
-    /// Returns [`EditorError::NoProject`] when nothing is open, or the document's
+    /// Returns [`EditorError::ChangedOnDisk`] when another program changed the scene
+    /// or the manifest, [`EditorError::NoProject`] when nothing is open,
+    /// [`EditorError::Lightmap`] while a lightmap task writes the project and
+    /// until it has been read again, or the document's
     /// failure to save.
     pub fn save(&mut self) -> Result<()> {
+        self.write_scene("Scene saved", SceneDocument::save)
+    }
+
+    /// Writes the scene to disk and replaces the change that the last refused save found. For the
+    /// answer to [`EditorError::ChangedOnDisk`], after the user has confirmed it;
+    /// [`reload`](Self::reload) is the other answer.
+    ///
+    /// # Errors
+    ///
+    /// As [`save`](Self::save), with [`EditorError::ChangedOnDisk`] when another program changed a
+    /// file again after the refused save: the user must then be asked again.
+    pub fn save_over_changes(&mut self) -> Result<()> {
+        self.write_scene(
+            "Scene saved over the change of another program",
+            SceneDocument::save_over_changes,
+        )
+    }
+
+    fn write_scene(
+        &mut self,
+        success: &str,
+        write: fn(&mut SceneDocument, &str) -> engine_project::Result<String>,
+    ) -> Result<()> {
         let result = self.document_mut().and_then(|document| {
             let revision = document.revision().to_owned();
-            document.save(&revision).map(|_| ()).map_err(Into::into)
+            write(document, &revision).map(|_| ()).map_err(save_error)
         });
-        self.finish("Scene saved", result)
+        if result.is_ok() {
+            self.lightmaps.scene_saved();
+        }
+        self.finish(success, result)
     }
 
     /// Reverts the latest edit.
     ///
     /// # Errors
     ///
-    /// Returns [`EditorError::NoProject`] when nothing is open, or the document's
+    /// Returns [`EditorError::NoProject`] when nothing is open,
+    /// [`EditorError::Lightmap`] while a lightmap task writes the project and
+    /// until it has been read again, or the document's
     /// failure to undo, such as an empty history.
     pub fn undo(&mut self) -> Result<()> {
         let result = self.document_mut().and_then(|document| {
@@ -377,7 +455,9 @@ impl EditorController {
     ///
     /// # Errors
     ///
-    /// Returns [`EditorError::NoProject`] when nothing is open, or the document's
+    /// Returns [`EditorError::NoProject`] when nothing is open,
+    /// [`EditorError::Lightmap`] while a lightmap task writes the project and
+    /// until it has been read again, or the document's
     /// failure to redo, such as an empty history.
     pub fn redo(&mut self) -> Result<()> {
         let result = self.document_mut().and_then(|document| {
@@ -393,8 +473,9 @@ impl EditorController {
     /// # Errors
     ///
     /// Returns [`EditorError::PlayState`] when a session is already active,
-    /// [`EditorError::NoProject`] when nothing is open, the document's failure to
-    /// begin play, or the host's failure to start.
+    /// [`EditorError::NoProject`] when nothing is open, [`EditorError::Lightmap`]
+    /// while a lightmap task writes the project and until it has been read again,
+    /// the document's failure to begin play, or the host's failure to start.
     pub fn play(&mut self) -> Result<()> {
         let result = (|| -> Result<()> {
             if self.playing {
@@ -549,9 +630,12 @@ impl EditorController {
     /// # Errors
     ///
     /// Returns [`EditorError::Unsaved`] when there are unsaved edits and
-    /// `discard_unsaved` is false, or the host's failure to stop the game.
+    /// `discard_unsaved` is false, [`EditorError::Lightmap`] while a lightmap
+    /// task writes the project or it is read again, or the host's failure to stop
+    /// the game.
     pub fn close(&mut self, discard_unsaved: bool) -> Result<()> {
         let result = (|| -> Result<()> {
+            self.lightmaps.refuse_busy()?;
             if self.is_dirty() && !discard_unsaved {
                 return Err(EditorError::Unsaved(
                     "unsaved edits: save or explicitly discard before closing",
@@ -570,21 +654,26 @@ impl EditorController {
         self.append_log(message);
     }
 
+    /// The document for an edit, a save or play. Refused while a lightmap task writes the scene file,
+    /// and until the project has been read again after that.
     fn document_mut(&mut self) -> Result<&mut SceneDocument> {
+        self.lightmaps.refuse_changes()?;
         Ok(self.document.as_mut().ok_or(EditorError::NoProject)?)
     }
 
     fn finish(&mut self, success: &str, result: Result<()>) -> Result<()> {
         match &result {
-            Ok(()) => {
-                self.prune_selection();
-                self.status = success.into();
-                self.diagnostics.clear();
-                self.append_log(success.into());
-            }
+            Ok(()) => self.succeed(success),
             Err(error) => self.record_error(format!("{error:#}")),
         }
         result
+    }
+
+    fn succeed(&mut self, message: &str) {
+        self.prune_selection();
+        self.status = message.into();
+        self.diagnostics.clear();
+        self.append_log(message.into());
     }
 
     fn append_log(&mut self, message: String) {
@@ -592,6 +681,18 @@ impl EditorController {
             self.log.pop_front();
         }
         self.log.push_back(message);
+    }
+}
+
+/// The failure of a save, with the type of the editor when the user can choose how to go on.
+fn save_error(error: engine_project::Error) -> engine_core::Error {
+    let first = error.diagnostics.first();
+    match first.filter(|found| found.code == SceneDocument::CHANGED_ON_DISK) {
+        Some(found) => EditorError::ChangedOnDisk {
+            file: found.file.clone(),
+        }
+        .into(),
+        None => error.into(),
     }
 }
 

@@ -110,7 +110,10 @@ was, apart from the empty file `.lightmap-bake.lock`, which keeps two bakes apar
 of version control. If the process is killed in the short time in which it writes, run the bake
 again to repair the project.
 
-**An open editor does not notice a bake.** Reload the scene in it. If you save the old scene
+The editor can bake too: see [Lightmaps in the editor](portable-editor.md#lightmaps). It reads the
+scene again by itself.
+
+**An open editor does not notice a bake from the command line.** Reload the scene in it. If you save the old scene
 instead, the bake is undone in part, and the state becomes `incomplete`.
 
 Agents can do the same over [MCP](mcp.md): `lightmap_inspect` reads the state, and `lightmap_bake`, which needs

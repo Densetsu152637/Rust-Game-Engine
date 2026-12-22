@@ -137,6 +137,7 @@ impl PortableEditor {
             self.history_buttons(ui);
             self.play_buttons(ui);
             self.view_buttons(ui);
+            self.lightmap_button(ui);
             if self.controller.is_dirty() || self.graph_is_dirty() {
                 ui.label("Unsaved");
             }
