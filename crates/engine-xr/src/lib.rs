@@ -17,6 +17,15 @@
 //! negotiation call), `registry` (Windows registry read) and `vulkan`
 //! (XR_KHR_vulkan_enable2 and wgpu-hal interop).
 #![deny(unsafe_code)]
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod bridge;
 pub mod input;

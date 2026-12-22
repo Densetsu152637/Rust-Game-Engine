@@ -12,6 +12,7 @@ use std::path::PathBuf;
 pub struct XrAppInfo {
     /// At most 127 bytes; longer names are truncated at a char boundary.
     pub application_name: String,
+    /// Application version reported to the runtime.
     pub application_version: u32,
 }
 impl Default for XrAppInfo {
@@ -32,6 +33,7 @@ fn bounded(name: &str, max: usize) -> &str {
 
 /// How the OpenXR entry points are obtained.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LoaderMode {
     /// Resolve the active runtime manifest and negotiate with the runtime
     /// directly (no loader DLL, no API layers).
@@ -44,6 +46,7 @@ pub enum LoaderMode {
 }
 
 /// A loaded runtime (or loader) before instance creation.
+#[must_use]
 pub struct XrRuntime {
     loaded: LoadedEntry,
     manifest: Option<RuntimeManifest>,
@@ -51,6 +54,11 @@ pub struct XrRuntime {
 }
 impl XrRuntime {
     /// Discover the runtime with `mode`.
+    ///
+    /// # Errors
+    ///
+    /// [`XrStatus::RuntimeLoadFailed`] when the library cannot be loaded, and for
+    /// [`LoaderMode::BuiltIn`] every error of [`Self::discover`].
     pub fn load(inputs: &DiscoveryInputs, mode: &LoaderMode) -> Result<Self, XrStatus> {
         match mode {
             LoaderMode::BuiltIn => Self::discover(inputs),
@@ -71,6 +79,11 @@ impl XrRuntime {
         }
     }
     /// Resolve the active runtime manifest and negotiate with its library.
+    ///
+    /// # Errors
+    ///
+    /// The [`manifest::resolve`] status when there is no usable manifest, else
+    /// [`XrStatus::RuntimeLoadFailed`].
     pub fn discover(inputs: &DiscoveryInputs) -> Result<Self, XrStatus> {
         let manifest = manifest::resolve(inputs)?;
         let loaded = negotiate::negotiate_runtime(&manifest.library, &manifest.negotiate_symbol)
@@ -88,6 +101,7 @@ impl XrRuntime {
     pub fn label(&self) -> &str {
         &self.label
     }
+    /// The resolved manifest; `None` through the Khronos loader.
     pub fn manifest(&self) -> Option<&RuntimeManifest> {
         self.manifest.as_ref()
     }
@@ -96,6 +110,11 @@ impl XrRuntime {
         self.loaded.interface_version
     }
     /// Create an instance, enabling `XR_KHR_vulkan_enable2` when offered.
+    ///
+    /// # Errors
+    ///
+    /// [`XrStatus::InstanceCreationFailed`] when the runtime cannot list its
+    /// extensions or create the instance.
     pub fn create_instance(self, app: &XrAppInfo) -> Result<XrInstance, XrStatus> {
         let failed = |result| XrStatus::InstanceCreationFailed {
             runtime: self.label.clone(),
@@ -138,20 +157,30 @@ impl XrRuntime {
 /// View configuration of one eye (`XrViewConfigurationView`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EyeConfig {
+    /// Recommended render size in pixels.
     pub recommended: [u32; 2],
+    /// Largest supported render size in pixels.
     pub max: [u32; 2],
+    /// Recommended swapchain sample count.
     pub recommended_samples: u32,
 }
 
 /// The head-mounted display system.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct XrSystem {
+    /// OpenXR system identifier.
     pub id: openxr::SystemId,
+    /// Headset system name.
     pub name: String,
+    /// Vendor identifier.
     pub vendor_id: u32,
+    /// Per-eye view configuration, left then right.
     pub eyes: Vec<EyeConfig>,
+    /// The runtime's preferred environment blend mode.
     pub blend_mode: openxr::EnvironmentBlendMode,
+    /// Whether the system tracks orientation.
     pub orientation_tracking: bool,
+    /// Whether the system tracks position.
     pub position_tracking: bool,
 }
 
@@ -164,6 +193,7 @@ pub struct XrSystem {
 ///     let _unowned_instance = instance.raw().clone();
 /// }
 /// ```
+#[must_use]
 pub struct XrInstance {
     pub(crate) instance: openxr::Instance,
     runtime: String,
@@ -181,6 +211,12 @@ impl XrInstance {
         self.vulkan_enable2
     }
     /// The head-mounted display system with stereo views.
+    ///
+    /// # Errors
+    ///
+    /// [`XrStatus::NoHeadset`] when no head-mounted display system is available,
+    /// else [`XrStatus::GraphicsBindingUnavailable`] when its stereo
+    /// configuration cannot be read.
     pub fn hmd_system(&self) -> Result<XrSystem, XrStatus> {
         let instance = &self.instance;
         let id = instance
@@ -232,6 +268,10 @@ impl XrInstance {
         })
     }
     /// Check the Vulkan binding prerequisites without creating devices.
+    ///
+    /// # Errors
+    ///
+    /// [`XrStatus::GraphicsBindingUnavailable`] naming the missing prerequisite.
     pub fn check_graphics(&self, system: &XrSystem) -> Result<(), XrStatus> {
         let unavailable = |reason: String| XrStatus::GraphicsBindingUnavailable {
             runtime: self.runtime.clone(),
@@ -269,6 +309,18 @@ impl XrInstance {
 /// Discover, create an instance and look up the headset, stopping at the
 /// first unavailable step. Ends at [`XrStatus::SystemReady`] when a session
 /// could be created. Never creates GPU devices or sessions.
+///
+/// ```
+/// use engine_xr::manifest::{DiscoveryInputs, Platform};
+/// use engine_xr::{LoaderMode, XrAppInfo, probe};
+///
+/// // Injected inputs: no active runtime is registered.
+/// let mut inputs = DiscoveryInputs::empty(Platform::Windows);
+/// inputs.windows_active_runtime = Some(Err("key or value not present".into()));
+/// let status = probe(&inputs, &LoaderMode::BuiltIn, &XrAppInfo::default());
+/// assert_eq!(status.state(), "runtime_not_found");
+/// assert!(!status.headset_available());
+/// ```
 pub fn probe(inputs: &DiscoveryInputs, mode: &LoaderMode, app: &XrAppInfo) -> XrStatus {
     let instance =
         match XrRuntime::load(inputs, mode).and_then(|runtime| runtime.create_instance(app)) {
