@@ -35,12 +35,21 @@ pub const MAX_QUEUED_HAPTICS: usize = 64;
 pub const MAX_STATUS_REASON: usize = 4096;
 
 /// Register the typed component adapter and the `engine.xr.haptic` handler.
+///
+/// # Errors
+///
+/// The errors of [`crate::register_component`] and [`crate::register_event_handler`], for
+/// example when either is already registered.
 pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
     crate::register_component::<XrSettings>(app, XR_SETTINGS_COMPONENT, 1)?;
     crate::register_event_handler(app, XR_HAPTIC_HANDLER, haptic_event)
 }
 
 /// The single enabled `XrSettings` and its rig entity, if any.
+///
+/// # Errors
+///
+/// `xr.settings.invalid` when an enabled component is out of range or a second one is enabled.
 pub fn active_settings(world: &World) -> Result<Option<(Entity, XrSettings)>> {
     let mut found = None;
     for entity in crate::walk::with::<XrSettings>(world) {
@@ -71,6 +80,8 @@ pub struct XrStatusReport {
     pub runtime: Option<String>,
 }
 impl XrStatusReport {
+    /// A report, with `reason` cut to [`MAX_STATUS_REASON`] characters.
+    #[must_use]
     pub fn new(
         state: impl Into<String>,
         reason: impl Into<String>,
@@ -115,7 +126,9 @@ pub fn status(world: &World) -> Option<XrStatusReport> {
 /// Pose in the tracking space: metres and a unit quaternion `[x, y, z, w]`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct XrPose {
+    /// Position in metres.
     pub position: [f32; 3],
+    /// Rotation, `[x, y, z, w]`.
     pub orientation: [f32; 4],
     /// False when the runtime could not locate the pose this frame.
     pub tracked: bool,
@@ -140,8 +153,11 @@ pub struct XrHandPose {
 /// Latest XR frame data, updated by the host before gameplay callbacks.
 #[derive(Resource, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct XrTracking {
+    /// The headset.
     pub head: XrPose,
+    /// The left controller.
     pub left: XrHandPose,
+    /// The right controller.
     pub right: XrHandPose,
     /// Runtime-predicted display time of the frame (OpenXR `XrTime`, ns).
     pub predicted_display_time_ns: i64,
@@ -154,12 +170,19 @@ pub struct XrTracking {
 /// (thumbstick); unbound controls stay neutral.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct XrHandControls {
+    /// Index trigger.
     pub trigger: f32,
+    /// Grip squeeze.
     pub grip: f32,
+    /// Thumbstick x and y.
     pub thumbstick: [f32; 2],
+    /// The thumbstick is pressed in.
     pub thumbstick_click: bool,
+    /// Primary face button.
     pub primary: bool,
+    /// Secondary face button.
     pub secondary: bool,
+    /// Menu button.
     pub menu: bool,
 }
 /// Both hands' controls plus whether the XR session is delivering input.
@@ -167,11 +190,17 @@ pub struct XrHandControls {
 pub struct XrControllerState {
     /// False before the session is focused or after it ends.
     pub connected: bool,
+    /// The left controller.
     pub left: XrHandControls,
+    /// The right controller.
     pub right: XrHandControls,
 }
 impl XrControllerState {
     /// The input-device sample of this state (controls named `<Hand><Control>`).
+    ///
+    /// # Errors
+    ///
+    /// `input.sample.invalid` for a non-finite analog value of a connected controller.
     pub fn to_sample(&self) -> Result<DeviceSample> {
         if !self.connected {
             return Ok(DeviceSample::disconnected());
@@ -198,9 +227,11 @@ impl XrControllerState {
 #[derive(Clone, Default)]
 pub struct XrInputFeed(Arc<Mutex<XrControllerState>>);
 impl XrInputFeed {
+    /// Replace the state the next poll reads.
     pub fn set(&self, state: XrControllerState) {
         *self.0.lock().unwrap_or_else(|poison| poison.into_inner()) = state;
     }
+    /// The latest state.
     pub fn get(&self) -> XrControllerState {
         *self.0.lock().unwrap_or_else(|poison| poison.into_inner())
     }
@@ -212,6 +243,8 @@ pub struct XrInputSource {
     descriptor: DeviceDescriptor,
 }
 impl XrInputSource {
+    /// A source that reads `feed`, with the deadzones of `settings`.
+    #[must_use]
     pub fn new(feed: XrInputFeed, settings: &XrSettings) -> Self {
         Self {
             feed,
@@ -235,8 +268,11 @@ impl InputSource for XrInputSource {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum XrHapticTarget {
+    /// The left controller.
     Left,
+    /// The right controller.
     Right,
+    /// Both controllers.
     #[default]
     Both,
 }
@@ -244,9 +280,13 @@ pub enum XrHapticTarget {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct XrHapticRequest {
+    /// The controllers to vibrate; both when absent.
     pub target: XrHapticTarget,
+    /// Strength in `[0, 1]`.
     pub amplitude: Option<f32>,
+    /// Duration in milliseconds, at most 10,000.
     pub duration_ms: Option<f32>,
+    /// Frequency in Hz, at most 1000.
     pub frequency_hz: Option<f32>,
 }
 impl XrHapticRequest {
@@ -270,14 +310,22 @@ impl XrHapticRequest {
 pub struct XrHapticPulse {
     /// `XrHapticTarget::Left` or `XrHapticTarget::Right`.
     pub hand: XrHapticTarget,
+    /// Strength in `[0, 1]`.
     pub amplitude: f32,
+    /// Duration in milliseconds.
     pub duration_ms: f32,
+    /// Frequency in Hz.
     pub frequency_hz: f32,
 }
 #[derive(Resource, Default)]
 struct XrHapticQueue(VecDeque<XrHapticRequest>);
 
 /// Queue a vibration for the XR host (command API for native gameplay code).
+///
+/// # Errors
+///
+/// `xr.haptic.invalid` for a value out of range and `xr.haptic.limit` when
+/// [`MAX_QUEUED_HAPTICS`] requests are already queued.
 pub fn request_haptic(world: &mut World, request: XrHapticRequest) -> Result<()> {
     request.validate()?;
     let mut queue = world.get_resource_or_insert_with(XrHapticQueue::default);
