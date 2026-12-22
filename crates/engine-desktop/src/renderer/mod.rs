@@ -7,6 +7,9 @@
 //! * [`SpriteRenderer`] (`sprite.rs`): backend-neutral conversion of a
 //!   [`RenderFrame`] into `engine-render` draw commands.
 //! * `scene3d.rs`: engine scene data to pipeline inputs and CPU validation.
+//! * `temporal_path.rs`, `super_resolution.rs`: the upscaled render paths of
+//!   [`GpuRenderer`].
+//! * `generation.rs`, `generation_stage.rs`: its Frame Generation path.
 //! * `material2d.rs`: material shaders on sprites.
 //! * `cache.rs`: Arc-keyed mesh/texture handle caches with eviction.
 //! * `vertex.rs`: the 48-byte vertex record and its neutral layout.
@@ -17,6 +20,9 @@ mod clouds;
 mod decals;
 mod fog;
 mod framegen;
+mod generation;
+#[cfg(feature = "dlss")]
+mod generation_stage;
 mod hdr;
 mod material2d;
 mod particles;
@@ -26,7 +32,9 @@ mod rt;
 mod scene3d;
 mod sprite;
 mod ssr;
+mod super_resolution;
 mod temporal;
+mod temporal_path;
 mod upscale;
 mod vertex;
 
@@ -43,23 +51,24 @@ use engine_core::bevy_ecs::world::World;
 use engine_project::lights::LightingStatus;
 use engine_project::particles::ParticleFrame;
 use engine_project::post::PostStatus;
+#[cfg(test)]
+use engine_project::rendering3d::{FrameGenerationMode, FrameGenerationSettings};
 use engine_project::rendering3d::{
-    FrameGenerationMode, FrameGenerationSettings, FrameGenerationStatus, RenderFeatureView,
-    RenderPipelineState, RenderPipelineStatus, SceneRenderFrame, TextureStreamMode,
-    UpscalerBackend, UpscalerMode, UpscalerSettings, UpscalerStatus,
+    FrameGenerationStatus, RenderFeatureView, RenderPipelineState, RenderPipelineStatus,
+    SceneRenderFrame, TextureStreamMode, UpscalerMode, UpscalerSettings, UpscalerStatus,
 };
 use engine_project::runtime::RenderFrame;
 use engine_render::{DrawCommand, RenderCommandBuffer, RenderTarget};
-#[cfg(any(feature = "dlss", test))]
+#[cfg(test)]
 use engine_render_pipeline::Presentation;
 use engine_render_pipeline::atmosphere::AtmosphereControls;
 use engine_render_pipeline::clouds::CloudControls;
 use engine_render_pipeline::fog::FogControls;
 use engine_render_pipeline::{
-    Activity, FeatureOverrides, GpuTexture, HdrOutputSettings, HostStages, HostUpscale,
-    LightingReport, OutputTarget, OverlayBatch, OverlayItem, ParticleReport, ParticleTickReport,
-    PipelineFeatures, PresentationInput, SceneFrame, ScenePipeline, SceneTextures, Stage, ViewData,
-    ViewId, ViewKind, ViewReport, Viewport, names,
+    FeatureOverrides, GpuTexture, HdrOutputSettings, HostStages, HostUpscale, LightingReport,
+    OutputTarget, OverlayBatch, OverlayItem, ParticleReport, ParticleTickReport, PipelineFeatures,
+    PresentationInput, SceneFrame, ScenePipeline, SceneTextures, Stage, ViewData, ViewId, ViewKind,
+    ViewReport, Viewport, names,
 };
 use engine_render_post_effects::{
     DepthOfFieldFeature, MotionBlurFeature, PostEffects, SpatialAaFeature,
@@ -210,6 +219,18 @@ impl From<sprite::BuiltFrame> for OrderedSprites {
 }
 
 type UpscaleHook<'a> = dyn FnMut(&GpuContext, &SceneTextures<'_>) -> Result<HostUpscale> + 'a;
+
+/// Who owns a 3D draw's Upscale stage.
+enum UpscaleOwner<'h> {
+    /// Nobody: the scene renders at output size.
+    Unowned,
+    /// The host upscale hook (Super Resolution, or native-size frame
+    /// generation copying its inputs).
+    #[cfg_attr(not(feature = "dlss"), allow(dead_code))]
+    Hook(&'h mut UpscaleHook<'h>),
+    /// The native temporal resolve.
+    Temporal(TemporalResolveSettings),
+}
 
 /// The desktop side of the pipeline's host hooks.
 struct DesktopHost<'a, 'h> {
@@ -987,16 +1008,15 @@ impl GpuRenderer {
         // (motion, RT denoisers).
         view.reset_history = std::mem::take(&mut self.native_reset);
         let output = self.output_target(target, viewport);
-        let (_, stats) = self.draw_3d(frame, view, &output, world, true, None, None)?;
+        let (_, stats) = self.draw_3d(frame, view, &output, world, true, UpscaleOwner::Unowned)?;
         Ok(stats)
     }
 
     /// Validate, upload and render one 3D view into `output`; the sprites
-    /// overlay too when `sprites`. `upscale` is the host upscale hook;
-    /// `temporal` is `Some` when the native temporal resolve owns this view's
-    /// Upscale stage (the caller then supplies the jitter). Every other draw
-    /// clears the view's temporal controls, which releases its history.
-    #[allow(clippy::too_many_arguments)]
+    /// overlay too when `sprites`. `owner` says who owns this view's Upscale
+    /// stage; with the native temporal resolve the caller supplies the jitter.
+    /// Every other draw clears the view's temporal controls, which releases
+    /// its history.
     fn draw_3d<'h>(
         &mut self,
         frame: &SceneRenderFrame,
@@ -1004,9 +1024,13 @@ impl GpuRenderer {
         output: &OutputTarget,
         world: Option<&World>,
         sprites: bool,
-        upscale: Option<&'h mut UpscaleHook<'h>>,
-        temporal: Option<TemporalResolveSettings>,
+        owner: UpscaleOwner<'h>,
     ) -> Result<(ViewReport, RenderStats)> {
+        let (upscale, temporal) = match owner {
+            UpscaleOwner::Unowned => (None, None),
+            UpscaleOwner::Hook(hook) => (Some(hook), None),
+            UpscaleOwner::Temporal(settings) => (None, Some(settings)),
+        };
         let size = (output.size[0], output.size[1]);
         // Every check runs before any upload or submission.
         self.sprites.validate_scene(frame, size)?;
@@ -1152,920 +1176,12 @@ impl GpuRenderer {
                 size: eye.size,
                 viewport: Viewport::full(eye.size),
             };
-            let (_, eye_stats) = self.draw_3d(frame, view, &output, world, false, None, None)?;
+            let (_, eye_stats) =
+                self.draw_3d(frame, view, &output, world, false, UpscaleOwner::Unowned)?;
             stats.push(eye_stats);
         }
         self.gpu.check_errors().map_err(Error::external)?;
         Ok(stats)
-    }
-
-    /// The native temporal resolve: the scene renders at the preset's render
-    /// size with the host's Halton jitter, and `effects.temporal_resolve` owns
-    /// the Upscale stage (consuming colour, depth and motion, reprojecting its
-    /// per-view history) before post-processing, the output operator and the
-    /// 2D overlay. `dlss_reason` is why DLSS did not run for `auto_temporal`.
-    fn render_temporal(
-        &mut self,
-        frame: &SceneRenderFrame,
-        target: &wgpu::TextureView,
-        world: Option<&World>,
-        request: UpscalerSettings,
-        dlss_reason: Option<String>,
-    ) -> Result<RenderStats> {
-        let camera = frame
-            .camera3d
-            .as_ref()
-            .context("a temporal frame needs a Camera3D")?;
-        let viewport = self
-            .sprites
-            .scene_viewport(frame, (self.info.width, self.info.height))?;
-        let output = [viewport.width, viewport.height];
-        let render = request.quality.native_render_size(output);
-        let sizes = Some((render, output));
-        // Cuts, projection changes and any size or render-scale change break
-        // the history; the pipeline and the resolve also guard sizes themselves.
-        let reset = self.upscaler.history.needs_reset(camera)
-            | std::mem::take(&mut self.native_reset)
-            | (self.upscaler.native_sizes != sizes);
-        if reset {
-            self.upscaler.history.restart_sequence();
-        }
-        let mut view = scene3d::camera_view(camera, ViewId::MAIN, render, output)?;
-        view.jitter = jitter_offset(
-            self.upscaler.history.frame(),
-            jitter_phase_count(render, output),
-        );
-        view.reset_history = reset;
-        view.host_needs.motion = true;
-        let output_target = self.output_target(target, viewport);
-        let prior_scene_id = self
-            .scene
-            .as_ref()
-            .and_then(|scene| scene.committed_scene_id(ViewId::MAIN));
-        let drawn = self.draw_3d(
-            frame,
-            view,
-            &output_target,
-            world,
-            true,
-            None,
-            Some(TemporalResolveSettings::for_sizes(render, output)),
-        );
-        let committed = self
-            .scene
-            .as_ref()
-            .and_then(|scene| scene.committed_scene_id(ViewId::MAIN))
-            != prior_scene_id;
-        let (report, stats) = match drawn {
-            Ok(drawn) => drawn,
-            Err(error) => {
-                if committed {
-                    self.finish_temporal(camera, sizes, reset);
-                } else {
-                    // The pipeline discarded the attempt and resets the next one.
-                    self.upscaler.history.request_reset();
-                    self.upscaler.native_sizes = None;
-                }
-                return Err(error);
-            }
-        };
-        let ran = report
-            .features
-            .states
-            .iter()
-            .any(|f| f.name == TEMPORAL_RESOLVE_FEATURE && f.activity == Activity::Ran);
-        if !ran || report.aborted {
-            self.upscaler.history.request_reset();
-            self.upscaler.fallback(
-                request,
-                "the native temporal resolve did not run for this frame",
-            );
-            // The draw still switched spatial AA off for the resolve.
-            self.upscaler
-                .set_spatial_aa_skipped(post_effects::spatial_aa_requested(&camera.camera));
-            return Ok(stats);
-        }
-        self.finish_temporal(camera, sizes, reset);
-        self.upscaler.active(
-            request,
-            upscale::ActiveFrame {
-                backend: UpscalerBackend::NativeTemporal,
-                render_size: render,
-                output_size: output,
-                adapter: self.gpu.adapter.get_info().name,
-                spatial_aa_skipped: post_effects::spatial_aa_requested(&camera.camera),
-                note: dlss_reason,
-            },
-        );
-        Ok(stats)
-    }
-
-    /// Record a committed native temporal frame in the host bookkeeping.
-    fn finish_temporal(
-        &mut self,
-        camera: &engine_project::rendering3d::CameraInstance3D,
-        sizes: Option<([u32; 2], [u32; 2])>,
-        reset: bool,
-    ) {
-        self.upscaler.evaluated += 1;
-        if reset {
-            self.upscaler.resets += 1;
-        }
-        self.upscaler.history.commit(camera);
-        self.upscaler.native_sizes = sizes;
-    }
-
-    /// `Ok(None)`: the request could not run; the status holds the fallback
-    /// reason and the caller renders natively. Invalid frame data is an error,
-    /// exactly as on the native path.
-    #[cfg(not(feature = "dlss"))]
-    fn render_upscaled(
-        &mut self,
-        _: &SceneRenderFrame,
-        _: &wgpu::TextureView,
-        _: Option<&World>,
-        request: UpscalerSettings,
-    ) -> Result<Option<RenderStats>> {
-        let reason = self.upscaler.precheck(request, [0, 0]).unwrap_or_default();
-        self.upscaler.fallback(request, &reason);
-        Ok(None)
-    }
-
-    #[cfg(feature = "dlss")]
-    fn render_upscaled(
-        &mut self,
-        frame: &SceneRenderFrame,
-        target: &wgpu::TextureView,
-        world: Option<&World>,
-        request: UpscalerSettings,
-    ) -> Result<Option<RenderStats>> {
-        let viewport = self
-            .sprites
-            .scene_viewport(frame, (self.info.width, self.info.height))?;
-        let output = [viewport.width, viewport.height];
-        if let Some(reason) = self.upscaler.precheck(request, output) {
-            self.upscaler.fallback(request, &reason);
-            return Ok(None);
-        }
-        let mut stage = self.take_stage();
-        let output_target = self.output_target(target, viewport);
-        let result = self.super_resolve(
-            &mut stage,
-            frame,
-            request,
-            &output_target,
-            world,
-            true,
-            None,
-        );
-        self.upscaler.dlss = Some(stage);
-        result.map(|scene| scene.map(|scene| scene.stats))
-    }
-
-    /// The shared NGX stage, created on first use (callers checked the device).
-    #[cfg(feature = "dlss")]
-    fn take_stage(&mut self) -> upscale::dlss_stage::DlssStage {
-        use crate::dlss::DeviceSupport;
-        match (self.upscaler.dlss.take(), &self.upscaler.device.0) {
-            (Some(stage), _) => stage,
-            (None, DeviceSupport::Ready(paths)) => {
-                upscale::dlss_stage::DlssStage::new(&self.gpu.device, paths.clone())
-            }
-            (None, _) => unreachable!("prechecks accept only a ready device"),
-        }
-    }
-
-    /// The depth exporter, created on first use.
-    #[cfg(feature = "dlss")]
-    fn depth_export(&mut self) -> Result<Arc<engine_render_pipeline::DepthExport>> {
-        if self.depth_export.is_none() {
-            self.depth_export = Some(Arc::new(engine_render_pipeline::DepthExport::new(
-                &self.gpu.device,
-            )?));
-        }
-        Ok(self.depth_export.clone().expect("created above"))
-    }
-
-    /// Render the 3D scene at the NGX render size with jitter, evaluate
-    /// Super Resolution on the HDR colour, depth and motion, and finish the
-    /// frame (post, output, overlays) from the upscaled HDR into `output`.
-    /// `Ok(None)` records the SR fallback reason (session setup or a failed
-    /// evaluation, which drops the poisoned session); the caller then renders
-    /// natively. `fg_inputs` also receives this frame's render-size depth
-    /// (`R32Float` view) and motion (`Rg16Float` texture) for frame generation.
-    #[cfg(feature = "dlss")]
-    // Without NGX_SDK_DIR at build time engine-dlss session types are
-    // uninhabited, so code after them is unreachable in that configuration.
-    #[allow(unreachable_code, unused_variables, clippy::too_many_arguments)]
-    fn super_resolve(
-        &mut self,
-        stage: &mut upscale::dlss_stage::DlssStage,
-        frame: &SceneRenderFrame,
-        request: UpscalerSettings,
-        output_target: &OutputTarget,
-        world: Option<&World>,
-        sprites: bool,
-        fg_inputs: Option<(wgpu::TextureView, wgpu::Texture)>,
-    ) -> Result<Option<SrScene>> {
-        let camera = frame
-            .camera3d
-            .as_ref()
-            .context("an upscaled frame requires a Camera3D")?;
-        let output = output_target.viewport.size();
-        let camera_spatial_aa = post_effects::spatial_aa_requested(&camera.camera);
-        let new_session = match stage.ensure_session(
-            &self.gpu.device,
-            &self.gpu.queue,
-            request.quality,
-            output,
-        ) {
-            Ok(new) => new,
-            Err(reason) => {
-                self.upscaler.remember_failure(request, output, &reason);
-                self.upscaler.fallback(request, &reason);
-                return Ok(None);
-            }
-        };
-        if new_session {
-            self.upscaler.history.request_reset();
-        }
-        self.upscaler.begin_dlss_frame();
-        let (key, mut session) = stage.session.take().expect("session ensured above");
-        let render = session.status().render_size;
-        let reset = self.upscaler.history.needs_reset(camera);
-        let jitter = jitter_offset(
-            self.upscaler.history.frame(),
-            jitter_phase_count(render, output),
-        );
-        let mut view = scene3d::camera_view(camera, ViewId::MAIN, render, output)?;
-        view.jitter = jitter;
-        view.reset_history = reset;
-        view.host_needs.motion = true;
-        if fg_inputs.is_some() {
-            view.presentation = Presentation::SceneOnly;
-        }
-        let depth_export = self.depth_export()?;
-        let now = std::time::Instant::now();
-        let delta_ms = stage.last_evaluation.map_or(1000.0 / 60.0, |last| {
-            (now.duration_since(last).as_secs_f32() * 1000.0).clamp(0.1, 1000.0)
-        });
-        let mut failure = None;
-        let mut effective_reset = reset;
-        let mut hook = |gpu: &GpuContext, scene: &SceneTextures<'_>| -> Result<HostUpscale> {
-            effective_reset = scene.reset_history;
-            let motion = scene
-                .motion
-                .context("the SR view requests motion vectors")?;
-            let [color, depth, motion_input] = session.inputs().map(Clone::clone);
-            let mut encoder = gpu.device.create_command_encoder(&Default::default());
-            encoder.copy_texture_to_texture(
-                scene.hdr.texture.as_image_copy(),
-                color.texture().as_image_copy(),
-                scene.hdr.texture.size(),
-            );
-            depth_export.encode(&gpu.device, &mut encoder, &scene.depth.view, &depth);
-            encoder.copy_texture_to_texture(
-                motion.texture.as_image_copy(),
-                motion_input.texture().as_image_copy(),
-                motion.texture.size(),
-            );
-            if let Some((fg_depth, fg_motion)) = &fg_inputs {
-                depth_export.encode(&gpu.device, &mut encoder, &scene.depth.view, fg_depth);
-                encoder.copy_texture_to_texture(
-                    motion.texture.as_image_copy(),
-                    fg_motion.as_image_copy(),
-                    motion.texture.size(),
-                );
-            }
-            gpu.queue.submit([encoder.finish()]);
-            if let Err(error) = session.evaluate(engine_dlss::Frame {
-                jitter,
-                motion_scale: [1.0, 1.0],
-                reset: scene.reset_history,
-                delta_ms,
-            }) {
-                failure = Some(format!("DLSS evaluation failed: {error}"));
-                return Ok(HostUpscale::Abort);
-            }
-            Ok(HostUpscale::Upscaled(session.output().clone()))
-        };
-        let prior_scene_id = self
-            .scene
-            .as_ref()
-            .and_then(|scene| scene.committed_scene_id(ViewId::MAIN));
-        let drawn = self.draw_3d(
-            frame,
-            view,
-            output_target,
-            world,
-            sprites,
-            Some(&mut hook),
-            None,
-        );
-        let (report, stats) = match drawn {
-            Ok(drawn) => drawn,
-            Err(error) => {
-                let committed = self
-                    .scene
-                    .as_ref()
-                    .and_then(|scene| scene.committed_scene_id(ViewId::MAIN))
-                    != prior_scene_id;
-                if committed && failure.is_none() {
-                    stage.last_evaluation = Some(now);
-                    self.upscaler.evaluated += 1;
-                    if effective_reset {
-                        self.upscaler.resets += 1;
-                    }
-                    self.upscaler.history.commit(camera);
-                    self.upscaler.active(
-                        request,
-                        upscale::ActiveFrame {
-                            backend: UpscalerBackend::DlssSr,
-                            render_size: render,
-                            output_size: output,
-                            adapter: session.status().device_name.clone(),
-                            spatial_aa_skipped: camera_spatial_aa,
-                            note: None,
-                        },
-                    );
-                } else {
-                    self.upscaler.history.request_reset();
-                }
-                stage.session = Some((key, session));
-                return Err(error);
-            }
-        };
-        if let Some(reason) = failure {
-            // A failed evaluation poisons the session (dropped here); retry only
-            // after the request changes, and present this frame natively.
-            self.upscaler.remember_failure(request, output, &reason);
-            self.upscaler.fallback(request, &reason);
-            return Ok(None);
-        }
-        ensure!(
-            !report.aborted,
-            "the frame was aborted without an SR failure"
-        );
-        let adapter = session.status().device_name.clone();
-        stage.last_evaluation = Some(now);
-        stage.session = Some((key, session));
-        self.upscaler.evaluated += 1;
-        if effective_reset {
-            self.upscaler.resets += 1;
-        }
-        self.upscaler.history.commit(camera);
-        self.upscaler.active(
-            request,
-            upscale::ActiveFrame {
-                backend: UpscalerBackend::DlssSr,
-                render_size: render,
-                output_size: output,
-                adapter,
-                spatial_aa_skipped: camera_spatial_aa,
-                note: None,
-            },
-        );
-        Ok(Some(SrScene { stats, jitter }))
-    }
-
-    /// Render the real frame through DLSS Frame Generation when requested and
-    /// supported: the scene (optionally super-resolved) into the engine's
-    /// HUD-less color, plus 2D/UI into its backbuffer, then NGX generates the
-    /// frames between the previous and this real frame. Hosts then present
-    /// [`Self::present_generated`] for `0..generated_frame_count()` followed by
-    /// [`Self::present_real`]. `Ok(None)`: not requested or unsupported (see
-    /// [`Self::frame_generation_status`]); render with [`Self::render_scene`].
-    pub fn render_generated(&mut self, frame: &SceneRenderFrame) -> Result<Option<RenderStats>> {
-        self.render_generated_with_world(frame, None)
-    }
-
-    /// World-aware Frame Generation entry point; late replayable extensions
-    /// retain the same extracted-world access as ordinary presentation.
-    pub fn render_generated_with_world(
-        &mut self,
-        frame: &SceneRenderFrame,
-        world: Option<&World>,
-    ) -> Result<Option<RenderStats>> {
-        self.gpu.check_errors().map_err(Error::external)?;
-        let request = frame
-            .camera3d
-            .as_ref()
-            .map(|c| c.camera.frame_generation)
-            .unwrap_or_default();
-        if request.mode == FrameGenerationMode::Off {
-            self.framegen.off(request);
-            return Ok(None);
-        }
-        let viewport = self
-            .sprites
-            .scene_viewport(frame, (self.info.width, self.info.height))?;
-        self.framegen.discard_frames();
-        let output = [viewport.width, viewport.height];
-        #[cfg(feature = "dlss")]
-        let prior = self
-            .framegen
-            .stage
-            .as_ref()
-            .map_or((output, output), |s| (s.output, s.render));
-        #[cfg(not(feature = "dlss"))]
-        let prior = (output, output);
-        // Known capability/blocker failures must fall back before acquiring any
-        // presentation snapshots. In particular, a disabled extension's hook
-        // cannot prevent native rendering on a device without FG support.
-        if let Some(reason) = self.framegen.precheck(
-            request,
-            &self.upscaler.device,
-            self.presentation_blocker(frame).as_deref(),
-            prior,
-        ) {
-            self.framegen.fallback(request, &reason);
-            return Ok(None);
-        }
-        let overrides = FeatureOverrides(
-            frame
-                .camera3d
-                .as_ref()
-                .map(|c| c.camera.effective_render_features())
-                .unwrap_or_default(),
-        );
-        self.pipeline()?.begin_presentation_sequence(&overrides)?;
-        let result = self.render_generated_frame(frame, request, viewport, world);
-        self.scene
-            .as_mut()
-            .expect("created above")
-            .end_presentation_sequence();
-        let stats = result?;
-        if stats.is_some() {
-            self.framegen.viewport = [viewport.x, viewport.y, viewport.width, viewport.height];
-            self.framegen.real_ready = true;
-        }
-        self.gpu.check_errors().map_err(Error::external)?;
-        Ok(stats)
-    }
-
-    #[cfg(not(feature = "dlss"))]
-    fn render_generated_frame(
-        &mut self,
-        frame: &SceneRenderFrame,
-        request: FrameGenerationSettings,
-        viewport: crate::PixelRect,
-        _world: Option<&World>,
-    ) -> Result<Option<RenderStats>> {
-        let output = [viewport.width, viewport.height];
-        let reason = self
-            .framegen
-            .precheck(
-                request,
-                &self.upscaler.device,
-                self.presentation_blocker(frame).as_deref(),
-                (output, output),
-            )
-            .unwrap_or_default();
-        self.framegen.fallback(request, &reason);
-        Ok(None)
-    }
-
-    #[cfg(feature = "dlss")]
-    fn render_generated_frame(
-        &mut self,
-        frame: &SceneRenderFrame,
-        request: FrameGenerationSettings,
-        viewport: crate::PixelRect,
-        world: Option<&World>,
-    ) -> Result<Option<RenderStats>> {
-        let mut stage = self.take_stage();
-        let result = self.generate_with_stage(&mut stage, frame, request, viewport, world);
-        self.upscaler.dlss = Some(stage);
-        result
-    }
-
-    #[cfg(feature = "dlss")]
-    #[allow(unreachable_code, unused_variables)] // uninhabited without the SDK
-    fn generate_with_stage(
-        &mut self,
-        stage: &mut upscale::dlss_stage::DlssStage,
-        frame: &SceneRenderFrame,
-        request: FrameGenerationSettings,
-        viewport: crate::PixelRect,
-        world: Option<&World>,
-    ) -> Result<Option<RenderStats>> {
-        let camera = frame
-            .camera3d
-            .as_ref()
-            .context("frame generation requires a Camera3D")?;
-        let output = [viewport.width, viewport.height];
-        let (context, session_options) =
-            match stage.ensure_context(&self.gpu.device, &self.gpu.queue, output) {
-                Ok(context) => context,
-                Err(reason) => {
-                    self.framegen
-                        .remember_failure(request, (output, output), &reason);
-                    self.framegen.fallback(request, &reason);
-                    return Ok(None);
-                }
-            };
-        // Super Resolution first: it decides the render size of depth/motion.
-        let upscale = camera.camera.upscaler;
-        let sr_ready = upscale.mode.requests_dlss()
-            && match self.upscaler.precheck(upscale, output) {
-                Some(reason) => {
-                    self.upscaler.fallback(upscale, &reason);
-                    false
-                }
-                None => match stage.ensure_session(
-                    &self.gpu.device,
-                    &self.gpu.queue,
-                    upscale.quality,
-                    output,
-                ) {
-                    Ok(new) => {
-                        if new {
-                            self.upscaler.history.request_reset();
-                        }
-                        self.upscaler.begin_dlss_frame();
-                        true
-                    }
-                    Err(reason) => {
-                        self.upscaler.remember_failure(upscale, output, &reason);
-                        self.upscaler.fallback(upscale, &reason);
-                        false
-                    }
-                },
-            };
-        let render = match (&stage.session, sr_ready) {
-            (Some((_, session)), true) => session.status().render_size,
-            _ => output,
-        };
-        let sizes = (output, render);
-        let mut new_generator = false;
-        if self
-            .framegen
-            .stage
-            .as_ref()
-            .is_none_or(|s| s.poisoned || (s.output, s.render) != sizes)
-        {
-            self.framegen.stage = None;
-            match framegen::stage::FgStage::new(context, &session_options, output, render) {
-                Ok(fg) => {
-                    self.framegen.stage = Some(fg);
-                    new_generator = true;
-                }
-                Err(reason) => {
-                    self.framegen.remember_failure(request, sizes, &reason);
-                    self.framegen.fallback(request, &reason);
-                    return Ok(None);
-                }
-            }
-        }
-        let maximum = self
-            .framegen
-            .stage
-            .as_ref()
-            .expect("generator ensured above")
-            .generator
-            .status()
-            .multi_frame_max;
-        let count = request.multiplier - 1;
-        if count > maximum {
-            let reason = format!(
-                "{}x frame generation needs {count} generated frames per real frame; NGX reports \
-                 at most {maximum} on this GPU",
-                request.multiplier
-            );
-            self.framegen.fallback(request, &reason);
-            return Ok(None);
-        }
-        let now = std::time::Instant::now();
-        let reset = new_generator || self.framegen.needs_reset(camera, now);
-        let aspect = output[0] as f32 / output[1] as f32;
-        let current_vp = camera_matrix(camera, aspect)?;
-        let projection = scene3d::camera_projection(camera, aspect)?;
-        let previous_vp =
-            self.pipeline()?
-                .previous_clip_from_world(ViewId::MAIN, current_vp, reset);
-
-        // The real frame's scene (super-resolved, or at output size) into
-        // the HUD-less colour, with render-size depth/motion for NGX.
-        let fg = self.framegen.stage.as_ref().expect("generator");
-        let hudless = OutputTarget {
-            view: fg.hudless.view.clone(),
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            size: output,
-            viewport: Viewport::full(output),
-        };
-        let fg_inputs = (fg.depth.1.clone(), fg.motion.0.clone());
-        let (stats, jitter) = if sr_ready {
-            let resolved = self.super_resolve(
-                stage,
-                frame,
-                upscale,
-                &hudless,
-                world,
-                false,
-                Some(fg_inputs),
-            );
-            let Some(scene) = (match resolved {
-                Ok(scene) => scene,
-                Err(error) => {
-                    self.framegen.request_reset();
-                    return Err(error);
-                }
-            }) else {
-                // SR failed this frame: generate from a native-resolution scene
-                // next frame (SR's failure is sticky); present natively now.
-                self.framegen.fallback(
-                    request,
-                    "this frame was rendered natively after a Super Resolution failure",
-                );
-                return Ok(None);
-            };
-            (scene.stats, scene.jitter)
-        } else {
-            if !upscale.mode.requests_dlss() {
-                if upscale.mode == UpscalerMode::NativeTemporal {
-                    self.upscaler.fallback(
-                        upscale,
-                        "the native temporal resolve does not run under DLSS Frame Generation; \
-                         the scene rendered natively",
-                    );
-                } else {
-                    self.upscaler.native(upscale);
-                }
-            } else if upscale.mode == UpscalerMode::AutoTemporal {
-                // Keep the specific reason Super Resolution could not run.
-                let reason = auto_temporal_framegen_reason(
-                    self.upscaler.status().fallback_reason.as_deref(),
-                );
-                self.upscaler.fallback(upscale, &reason);
-            }
-            let mut view = scene3d::camera_view(camera, ViewId::MAIN, output, output)?;
-            view.reset_history = reset;
-            view.host_needs.motion = true;
-            view.presentation = Presentation::SceneOnly;
-            let depth_export = self.depth_export()?;
-            let (fg_depth, fg_motion) = fg_inputs;
-            let mut hook = |gpu: &GpuContext, scene: &SceneTextures<'_>| -> Result<HostUpscale> {
-                let motion = scene
-                    .motion
-                    .context("frame generation requests motion vectors")?;
-                let mut encoder = gpu.device.create_command_encoder(&Default::default());
-                depth_export.encode(&gpu.device, &mut encoder, &scene.depth.view, &fg_depth);
-                encoder.copy_texture_to_texture(
-                    motion.texture.as_image_copy(),
-                    fg_motion.as_image_copy(),
-                    motion.texture.size(),
-                );
-                gpu.queue.submit([encoder.finish()]);
-                Ok(HostUpscale::NotHandled)
-            };
-            let (_, stats) =
-                match self.draw_3d(frame, view, &hudless, world, false, Some(&mut hook), None) {
-                    Ok(rendered) => rendered,
-                    Err(error) => {
-                        self.framegen.request_reset();
-                        return Err(error);
-                    }
-                };
-            (stats, [0.0; 2])
-        };
-
-        let reset = self
-            .pipeline()?
-            .committed_scene_reset(ViewId::MAIN)
-            .unwrap_or(reset);
-        let previous_vp = if reset { current_vp } else { previous_vp };
-
-        // NGX sees only the UI-free scene. Every presentable output receives
-        // the same late painter/filter pass after all evaluations finish.
-        let mut stats = stats;
-        // Generated frames between the previous and this real frame.
-        let camera_constants =
-            framegen::generation_camera(camera, aspect, projection, current_vp, previous_vp);
-        let orthographic = matches!(
-            camera.camera.projection,
-            engine_project::rendering3d::Projection3D::Orthographic { .. }
-        );
-        let fg = self.framegen.stage.as_mut().expect("generator");
-        let mut presentable = Vec::new();
-        let mut failure = None;
-        for index in 1..=count {
-            let inputs = engine_dlss::GenerationInputs {
-                backbuffer: &fg.hudless.texture,
-                hudless: None,
-                depth: &fg.depth.0,
-                motion: &fg.motion.0,
-            };
-            let generation = engine_dlss::GenerationFrame {
-                camera: camera_constants,
-                jitter: framegen::generation_jitter(jitter, render),
-                motion_scale: [1.0, 1.0],
-                reset: reset && index == 1,
-                depth_inverted: false,
-                camera_motion_included: true,
-                hdr: false,
-                orthographic,
-                interpolation: engine_dlss::Interpolation { index, count },
-            };
-            match fg.generator.evaluate(
-                &inputs,
-                &generation,
-                &fg.generated[index as usize - 1].texture,
-            ) {
-                Ok(engine_dlss::Generated::Presentable) => presentable.push(index as usize - 1),
-                Ok(_) => {}
-                Err(error) => {
-                    failure = Some(format!("DLSS Frame Generation evaluation failed: {error}"));
-                    break;
-                }
-            }
-        }
-        if failure.is_some() {
-            fg.poisoned = true;
-            presentable.clear();
-        }
-        let sources: Vec<wgpu::TextureView> = std::iter::once(fg.hudless.view.clone())
-            .chain(presentable.iter().map(|&i| fg.generated[i].view.clone()))
-            .collect();
-        let destinations: Vec<OutputTarget> = std::iter::once(fg.backbuffer.view.clone())
-            .chain(presentable.iter().map(|&i| fg.generated[i].view.clone()))
-            .map(|view| OutputTarget {
-                view,
-                format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                size: output,
-                viewport: Viewport::full(output),
-            })
-            .collect();
-        let outputs: Vec<PresentationOutput<'_>> = sources
-            .iter()
-            .zip(&destinations)
-            .map(|(source, target)| PresentationOutput {
-                source: PresentationInput {
-                    view: source,
-                    size: output,
-                },
-                target,
-            })
-            .collect();
-        let (success, ui_stats) = self.complete_generated_source(
-            frame,
-            &outputs,
-            world,
-            request,
-            sizes,
-            failure.as_deref(),
-        )?;
-        sprite::add_stats(&mut stats, ui_stats);
-        // Interpolation failure still presents the already-rendered real frame;
-        // keeping the stage's textures avoids a second scene/history advance.
-        if !success {
-            return Ok(Some(stats));
-        }
-        if reset {
-            self.framegen.resets += 1;
-        }
-        self.framegen.generated += presentable.len() as u64;
-        self.framegen.presentable = presentable;
-        self.framegen.active(request, maximum);
-        Ok(Some(stats))
-    }
-
-    /// Complete an already rendered source, then present it even if NGX failed.
-    /// Kept outside the SDK wrapper so tests can exercise the actual host's
-    /// retained-colour/history path without claiming a successful NGX evaluation.
-    #[cfg(any(feature = "dlss", test))]
-    fn complete_generated_source(
-        &mut self,
-        frame: &SceneRenderFrame,
-        outputs: &[PresentationOutput<'_>],
-        world: Option<&World>,
-        request: FrameGenerationSettings,
-        sizes: ([u32; 2], [u32; 2]),
-        failure: Option<&str>,
-    ) -> Result<(bool, RenderStats)> {
-        let camera = frame
-            .camera3d
-            .as_ref()
-            .context("frame generation requires a Camera3D")?;
-        let success = self.framegen.complete_evaluation(
-            self.scene
-                .as_ref()
-                .and_then(|scene| scene.committed_scene_id(ViewId::MAIN))
-                .context("no committed source for frame generation")?,
-            camera,
-            std::time::Instant::now(),
-            request,
-            sizes,
-            failure,
-        );
-        let stats = self.composite_presentations(frame, outputs, world)?;
-        Ok((success, stats))
-    }
-
-    /// Presentable generated frames of the last [`Self::render_generated`].
-    pub fn generated_frame_count(&self) -> usize {
-        self.framegen.presentable.len()
-    }
-
-    /// Draw generated frame `index` (presentation order) into `target`, a
-    /// view of this renderer's target size and format.
-    pub fn present_generated(&mut self, index: usize, target: &wgpu::TextureView) -> Result<()> {
-        let slot = *self
-            .framegen
-            .presentable
-            .get(index)
-            .context("no such generated frame")?;
-        self.blit_generation(Some(slot), target)
-    }
-
-    /// Draw the last real frame of [`Self::render_generated`] into `target`.
-    pub fn present_real(&mut self, target: &wgpu::TextureView) -> Result<()> {
-        ensure!(
-            self.framegen.real_ready,
-            "no generated-path real frame to present"
-        );
-        self.blit_generation(None, target)
-    }
-
-    /// Record generated frames a host actually presented to a surface.
-    pub fn note_generated_presented(&mut self, count: usize) {
-        self.framegen.note_presented(count);
-    }
-
-    /// Read back the last real frame's generated frames (presentation order)
-    /// followed by the real frame, as tightly packed sRGB RGBA8 rows of the 3D
-    /// viewport size. For tests and tools without a window.
-    pub fn capture_generated(&self) -> Result<Vec<CapturedFrame>> {
-        self.capture_generated_frames()
-    }
-
-    #[cfg(not(feature = "dlss"))]
-    fn blit_generation(&mut self, _: Option<usize>, _: &wgpu::TextureView) -> Result<()> {
-        crate::error::bail!("frame generation is not built")
-    }
-
-    #[cfg(not(feature = "dlss"))]
-    fn capture_generated_frames(&self) -> Result<Vec<CapturedFrame>> {
-        Ok(Vec::new())
-    }
-
-    #[cfg(feature = "dlss")]
-    fn blit_generation(&mut self, slot: Option<usize>, target: &wgpu::TextureView) -> Result<()> {
-        let fg = self
-            .framegen
-            .stage
-            .as_ref()
-            .context("no frame generation stage")?;
-        let source = match slot {
-            Some(slot) => &fg.generated[slot].view,
-            None => &fg.backbuffer.view,
-        };
-        let stage = self
-            .upscaler
-            .dlss
-            .as_mut()
-            .context("no frame generation stage")?;
-        let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
-        stage.encode_composite(
-            &self.gpu.device,
-            &self.gpu.queue,
-            &mut encoder,
-            source,
-            target,
-            self.info.format,
-            self.framegen.viewport,
-        );
-        self.gpu.queue.submit([encoder.finish()]);
-        self.gpu.check_errors().map_err(Error::external)
-    }
-
-    #[cfg(feature = "dlss")]
-    fn capture_generated_frames(&self) -> Result<Vec<CapturedFrame>> {
-        let Some(fg) = self
-            .framegen
-            .stage
-            .as_ref()
-            .filter(|_| self.framegen.real_ready)
-        else {
-            return Ok(Vec::new());
-        };
-        let [width, height] = fg.output;
-        let read = |texture: &wgpu::Texture, generated| -> Result<CapturedFrame> {
-            Ok(CapturedFrame {
-                generated,
-                width,
-                height,
-                rgba8: engine_render_wgpu::read_texture_rgba(&self.gpu, texture, width, height)
-                    .map_err(Error::external)?,
-            })
-        };
-        let mut frames = self
-            .framegen
-            .presentable
-            .iter()
-            .map(|&slot| read(&fg.generated[slot].texture, true))
-            .collect::<Result<Vec<_>>>()?;
-        frames.push(read(&fg.backbuffer.texture, false)?);
-        Ok(frames)
     }
 
     /// Sprite-device resource counters (tests and tools).
@@ -2082,13 +1198,6 @@ pub struct CapturedFrame {
     pub width: u32,
     pub height: u32,
     pub rgba8: Vec<u8>,
-}
-
-/// A super-resolved frame: its stats and SR jitter (render pixels).
-#[cfg(feature = "dlss")]
-struct SrScene {
-    stats: RenderStats,
-    jitter: [f32; 2],
 }
 
 /// External stream textures with the placeholder `Arc`s sprites reference.
@@ -2464,7 +1573,8 @@ mod tests {
                         height: 64,
                     },
                 );
-                let result = renderer.draw_3d(&frame, view, &output, None, false, None, None);
+                let result =
+                    renderer.draw_3d(&frame, view, &output, None, false, UpscaleOwner::Unowned);
                 renderer.pipeline()?.end_presentation_sequence();
                 result?;
                 assert_eq!(
@@ -2598,7 +1708,7 @@ mod tests {
         renderer
             .pipeline()?
             .begin_presentation_sequence(&view.features)?;
-        let drawn = renderer.draw_3d(&frame, view, &source, None, false, None, None);
+        let drawn = renderer.draw_3d(&frame, view, &source, None, false, UpscaleOwner::Unowned);
         if let Err(error) = drawn {
             renderer.pipeline()?.end_presentation_sequence();
             return Err(error);
