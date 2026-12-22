@@ -36,9 +36,14 @@ its units and densities, and names the shader lines that it agrees with.
   faces reflect. Bounces use the normal of the face, and the texel its interpolated normal.
 - A light without shadows shines through walls, as it does in the renderer. A mesh with
   `cast_shadows: false` blocks no light source, but it blocks the rays between surfaces and to the sky.
+- No ray leaves a closed room between two triangles that share an edge, or at the corner of two walls.
 - Texels inside a closed mesh that is wound outwards, like the floor under a crate, take the light
   of their neighbours. A closed mesh that receives light on its back (`BakeSide::Back`) is a room
   and does not count.
+- Closed means that the triangles at each edge have exactly the same corner positions, compared in the
+  mesh's own coordinates. Moving, turning or scaling an instance never matters. The risk is a generated
+  mesh that computes one corner in two ways, such as at angle 0 and at 2 pi: if the last bit differs, the
+  mesh is a set of open planes to the baker, and the floor under it stays black.
 - Warnings name regions that stay black, that lie in a solid, or of which over a quarter was filled.
 - Unlit meshes and bright spots of the sky are found by chance. Small, bright ones need many samples;
   `BakeStats::noise` shows it.
@@ -46,8 +51,14 @@ its units and densities, and names the shader lines that it agrees with.
 A bake accepts at most 4,000,000 triangles over all instances, 1024 lights, 1 GiB of textures and 256
 threads. It holds about 110 bytes per texel of the plan while it runs.
 
-The speed of a release build has not been measured yet. To get it, divide `BakeStats::rays` by the
-time that `bake` takes.
+Speed of a release build on a Core i7-13700KF, as `BakeStats::rays` over the time that `bake` takes,
+with 256 samples and 4 bounces. The bake ran on 10 of the 24 hardware threads (5 performance cores),
+and other builds kept the PC busy, so treat these as rough lower values:
+
+| Scene | 1 thread | 10 threads |
+| --- | --- | --- |
+| Room with a window, sun and sky, 30 triangles | 5.8 M rays/s | 36 M rays/s |
+| The same with a bumpy ground, 199,742 triangles | 2.2 M rays/s | 17 M rays/s |
 
 ## Tests
 
