@@ -1,32 +1,32 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-logic-lints",
       "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-logic-lints",
       "text": "no public `engine_project::` path changes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-logic-lints",
       "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-logic-lints",
       "text": "`bash scripts/ci/check-project-layers.sh` passes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-logic-lints",
       "text": "procedure steps for `engine-project-logic` pass for the owned files"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-logic-lints",
       "text": "the crate root carries the step-6 deny marker"
     },
@@ -46,15 +46,17 @@
   "id": "std-project-split-logic-lints",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: `crates/engine-project-logic/src/`, step-6 marker\n**Objective:** phase 3, procedure steps 2-4 and 6 for `engine-project-logic` (docs, panics,\n  types, lints): engine-project-logic docs, panics and marker. Estimated about 650 counted\n  lines (decision appendix).\n**Checklist:** \n  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned\n    files;\n  - [ ] step-6 crate-root deny marker in `crates/engine-project-logic/src/lib.rs`;\n**Aliases:** `std-project-split`\n**Edge notes:** comes after the crate's size nodes because it adds the step-6 marker.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.",
+  "notes": "Owned paths: `crates/engine-project-logic/src/`, step-6 marker\n**Objective:** phase 3, procedure steps 2-4 and 6 for `engine-project-logic` (docs, panics,\n  types, lints): engine-project-logic docs, panics and marker. Estimated about 650 counted\n  lines (decision appendix).\n**Checklist:** \n  - [ ] docs, `# Errors`/`# Panics`, panics and types (procedure steps 2-4) for the owned\n    files;\n  - [ ] step-6 crate-root deny marker in `crates/engine-project-logic/src/lib.rs`;\n**Aliases:** `std-project-split`\n**Edge notes:** comes after the crate's size nodes because it adds the step-6 marker.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.\n**Outcome:** squashed into `train/v0.6.0` as #144 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
   "paths": [
     "crates/engine-project-logic/src/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#144"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "done",
   "title": "engine-project-logic docs, panics and marker"
 }

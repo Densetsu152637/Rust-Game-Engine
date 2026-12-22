@@ -5,15 +5,15 @@
 
 ## Overview
 
-Nodes: 163. Revision: 4.
+Nodes: 167. Revision: 4.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 20 |
-| in progress | 1 |
+| pending | 12 |
+| in progress | 2 |
 | in review | 0 |
 | blocked | 1 |
-| done | 139 |
+| done | 150 |
 | owner-deferred | 2 |
 
 Open gates: none.
@@ -112,7 +112,7 @@ Open gates: none.
 | std-project-split-core-size-2 | engine-project-core rendering3d split and post | pr | large | done | std-project-split-core |  | Densetsu152637/Rust-Game-Engine#106 |
 | std-project-split-decision | engine-project decomposition decision | pr |  | done | std-errors-core, thread-affinity |  | Densetsu152637/Rust-Game-Engine#30 |
 | std-project-split-logic | extract engine-project-world, then engine-project-logic | pr | large | done | std-project-split-sim |  | Densetsu152637/Rust-Game-Engine#133 |
-| std-project-split-logic-lints | engine-project-logic docs, panics and marker | pr | few-medium | pending | std-project-split-logic-size-1, std-project-split-logic-size-2 |  |  |
+| std-project-split-logic-lints | engine-project-logic docs, panics and marker | pr | few-medium | done | std-project-split-logic-size-1, std-project-split-logic-size-2 |  | Densetsu152637/Rust-Game-Engine#144 |
 | std-project-split-logic-size-1 | engine-project-logic progression split | pr | large | done | std-project-split-logic |  | Densetsu152637/Rust-Game-Engine#135 |
 | std-project-split-logic-size-2 | engine-project-logic gameplay and scripting runtime split | pr | large | done | std-project-split-logic |  | Densetsu152637/Rust-Game-Engine#138 |
 | std-project-split-net | extract engine-project-ui and engine-project-net, then run the phase-2 gate | pr | few-medium | done | std-project-split-core |  | Densetsu152637/Rust-Game-Engine#109 |
@@ -139,7 +139,7 @@ Open gates: none.
 | std-project-split-ui-size-5 | engine-project-ui accessibility split | pr | large | done | std-project-split-net |  | Densetsu152637/Rust-Game-Engine#113 |
 | std-project-split-ui-size-6 | engine-project-ui shaped text and render split | pr | large | done | std-project-split-net |  | Densetsu152637/Rust-Game-Engine#114 |
 | std-project-split-ui-size-7 | engine-project-ui layout split | pr | few-medium | done | std-project-split-core |  | Densetsu152637/Rust-Game-Engine#105 |
-| std-project-split-world-lints | engine-project-world docs, panics and marker | pr | few-medium | pending | std-project-split-world-size-1, std-project-split-world-size-2, std-project-split-world-size-3 |  |  |
+| std-project-split-world-lints | engine-project-world docs, panics and marker | pr | few-medium | done | std-project-split-world-size-1, std-project-split-world-size-2, std-project-split-world-size-3 |  | Densetsu152637/Rust-Game-Engine#146 |
 | std-project-split-world-size-1 | engine-project-world terrain and foliage service split | pr | large | done | std-project-split-logic |  | Densetsu152637/Rust-Game-Engine#137 |
 | std-project-split-world-size-2 | engine-project-world water service split | pr | few-medium | done | std-project-split-logic |  | Densetsu152637/Rust-Game-Engine#136 |
 | std-project-split-world-size-3 | engine-project-world streaming partition split | pr | few-medium | done | std-project-split-logic |  | Densetsu152637/Rust-Game-Engine#134 |
@@ -155,6 +155,8 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
+| desktop-dx12-startup | DX12 opens its window after 37 s (Vulkan 0.7 s) | pr | few-medium | done | none |  | Densetsu152637/Rust-Game-Engine#145 |
+| dxc-third-party-notices | complete the licence notices shipped with dxcompiler.dll | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#149 |
 | project-render-thread-option | project setting that turns the render thread on | pr | few-medium | done | render-pipelining-thread |  | Densetsu152637/Rust-Game-Engine#140 |
 | render-pipelining-baseline | design record and baseline timings | pr | few-medium | done | std-desktop-lints |  | Densetsu152637/Rust-Game-Engine#101 |
 | render-pipelining-core-split | engine-core tick split for a render thread | pr |  | done | std-foundations-core, std-foundations-leaves |  | Densetsu152637/Rust-Game-Engine#33 |
@@ -174,15 +176,15 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| fx-atmosphere-integration | atmosphere in lighting, IBL and transparency | pr | few-medium | pending | fx-atmosphere-luts |  |  |
-| fx-atmosphere-luts | atmosphere LUTs and sunlight reddening | pr | large | pending | render-pipelining-thread, render-round2, std-perf-render |  |  |
+| fx-atmosphere-integration | atmosphere in lighting, IBL and transparency | pr | few-medium | done | fx-atmosphere-luts |  | Densetsu152637/Rust-Game-Engine#150 |
+| fx-atmosphere-luts | atmosphere LUTs and sunlight reddening | pr | large | done | render-pipelining-thread, render-round2, std-perf-render |  | Densetsu152637/Rust-Game-Engine#147 |
 | fx-clouds-lighting | cloud curvature, shadows and sun transmittance | pr | large | pending | fx-atmosphere-integration |  |  |
 | fx-clouds-temporal-weather | reprojected clouds, weather and noise | pr | large | pending | fx-clouds-lighting, fx-fog-volumes-transparency, std-project-split-core-lints-b |  |  |
 | fx-decals-material-response | decal normal and roughness response | pr | large | pending | fx-fog-volumes-transparency, render-round2 |  |  |
-| fx-fog-froxel | froxel fog with shadowed in-scatter | pr | large | pending | render-pipelining-thread, render-round2, std-perf-render |  |  |
+| fx-fog-froxel | froxel fog with shadowed in-scatter | pr | large | done | render-pipelining-thread, render-round2, std-perf-render |  | Densetsu152637/Rust-Game-Engine#143 |
 | fx-fog-volumes-transparency | fog volumes and fogged transparency | pr | few-medium | pending | fx-atmosphere-integration, fx-fog-froxel, fx-particles-gpu-pools, std-render-world |  |  |
-| fx-particles-gpu-pools | particle indirect draw, sorting and origin shift | pr | few-medium | pending | render-pipelining-thread, render-round2, video-sprite-streams |  |  |
-| fx-particles-shading | particle collisions, soft particles, textures, lighting | pr | large | pending | fx-particles-gpu-pools |  |  |
+| fx-particles-gpu-pools | particle indirect draw, sorting and origin shift | pr | few-medium | done | render-pipelining-thread, render-round2, video-sprite-streams |  | Densetsu152637/Rust-Game-Engine#142 |
+| fx-particles-shading | particle collisions, soft particles, textures, lighting | pr | large | done | fx-particles-gpu-pools |  | Densetsu152637/Rust-Game-Engine#148 |
 
 ## platform-shipping
 
@@ -217,6 +219,7 @@ Open gates: none.
 | plan-roadmap-sync-4 | roadmap statuses for the v0.3.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#99 |
 | plan-roadmap-sync-5 | roadmap statuses for the v0.4.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#125 |
 | plan-roadmap-sync-6 | roadmap statuses for the v0.5.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#151 |
+| plan-roadmap-sync-7 | roadmap statuses for the v0.6.0 train | pr | minor-set | in progress | none |  |  |
 
 ## ci-hygiene
 
@@ -234,6 +237,7 @@ Open gates: none.
 | train-v0.3.0-fixes | make the v0.3.0 train build and pass locally | pr | large | done | none |  | Densetsu152637/Rust-Game-Engine#98 |
 | train-v0.4.0-fixes | make the v0.4.0 train build and pass locally | pr | large | done | none |  | Densetsu152637/Rust-Game-Engine#103, Densetsu152637/Rust-Game-Engine#116, Densetsu152637/Rust-Game-Engine#124 |
 | train-v0.5.0-fixes | make the v0.5.0 train build and pass locally | pr | large | done | none |  |  |
+| train-v0.6.0-fixes | make the v0.6.0 train build and pass locally | pr | large | done | none |  | Densetsu152637/Rust-Game-Engine#154 |
 
 ## simulation-correctness
 
@@ -273,7 +277,7 @@ No nodes.
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | standards-batch-0 | lint inheritance, cargo-deny, advisories, CI | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#15 |
-| std-errors-contract | remove the anyhow re-export (v0.2.0 contract step) | pr | few-medium | pending | platform-closeout, render-pipelining-thread, std-assets-streaming, std-audio-acoustics-gpu, std-audio-core, std-audio-voice-video, std-dlss, std-foundations-core, std-foundations-graph, std-foundations-leaves, std-locale-text, std-mcp-lints, std-net-nat-voice, std-net-replication, std-online, std-render-base, std-render-post-hiz, std-render-rt, std-render-ui-physics, std-render-world, std-sim-ai, std-sim-animation-sequencer, std-sim-fluids-destruction, std-sim-gameplay, std-sim-lod-ml, std-sim-navigation, std-sim-physics, std-sim-procedural, std-sim-script, std-sim-terrain, std-steam, std-tooling, std-xr |  |  |
+| std-errors-contract | remove the anyhow re-export (v0.2.0 contract step) | pr | few-medium | done | platform-closeout, render-pipelining-thread, std-assets-streaming, std-audio-acoustics-gpu, std-audio-core, std-audio-voice-video, std-dlss, std-foundations-core, std-foundations-graph, std-foundations-leaves, std-locale-text, std-mcp-lints, std-net-nat-voice, std-net-replication, std-online, std-render-base, std-render-post-hiz, std-render-rt, std-render-ui-physics, std-render-world, std-sim-ai, std-sim-animation-sequencer, std-sim-fluids-destruction, std-sim-gameplay, std-sim-lod-ml, std-sim-navigation, std-sim-physics, std-sim-procedural, std-sim-script, std-sim-terrain, std-steam, std-tooling, std-xr |  | Densetsu152637/Rust-Game-Engine#141 |
 | std-errors-core | error strategy decision and engine-core expand step (audit batch 1, F1) | pr |  | done | standards-batch-0 |  | Densetsu152637/Rust-Game-Engine#19 |
 
 ## editor-features
@@ -310,420 +314,424 @@ graph TD
   n8["ci-timing-flakes"]
   n9["ci-train-cheap-lint"]
   n10["deps-rustix-advisory"]
-  n11["dlss5-neural"]
-  n12["dlss-fg-context-params"]
-  n13["dlss-fg-presentation"]
-  n14["dlss-linux-iq-validation"]
-  n15["dlss-ray-reconstruction"]
-  n16["editor-open-project"]
-  n17["engine-facade"]
-  n18["expansion-baseline"]
-  n19["fx-atmosphere-integration"]
-  n20["fx-atmosphere-luts"]
-  n21["fx-clouds-lighting"]
-  n22["fx-clouds-temporal-weather"]
-  n23["fx-decals-material-response"]
-  n24["fx-fog-froxel"]
-  n25["fx-fog-volumes-transparency"]
-  n26["fx-particles-gpu-pools"]
-  n27["fx-particles-shading"]
-  n28["hw-verification"]
-  n29["macos-signing"]
-  n30["packaging-release"]
-  n31["parity-wave"]
-  n32["pending-gate"]
-  n33["plan-data-migration"]
-  n34["plan-node-per-pr"]
-  n35["plan-roadmap-sync-1"]
-  n36["plan-roadmap-sync-2"]
-  n37["plan-roadmap-sync-3"]
-  n38["plan-roadmap-sync-4"]
-  n39["plan-roadmap-sync-5"]
-  n40["plan-roadmap-sync-6"]
-  n41["platform-closeout"]
-  n42["platform-runtime"]
-  n43["platform-services"]
-  n44["project-render-thread-option"]
-  n45["render-lightmap-baker"]
-  n46["render-pipelining-baseline"]
-  n47["render-pipelining-core-split"]
-  n48["render-pipelining-thread"]
-  n49["render-round2"]
-  n50["runtime-perf"]
-  n51["sim-ragdoll-joint-limits"]
-  n52["simd-baseline"]
-  n53["standards-batch-0"]
-  n54["std-assets-streaming"]
-  n55["std-audio-acoustics"]
-  n56["std-audio-acoustics-gpu"]
-  n57["std-audio-core"]
-  n58["std-audio-voice-video"]
-  n59["std-desktop-errors"]
-  n60["std-desktop-lints"]
-  n61["std-desktop-renderer-split"]
-  n62["std-desktop-renderer-split-moves"]
-  n63["std-desktop-rt-runner-split"]
-  n64["std-desktop-runner-split"]
-  n65["std-dlss"]
-  n66["std-editor"]
-  n67["std-errors-contract"]
-  n68["std-errors-core"]
-  n69["std-foundations-core"]
-  n70["std-foundations-graph"]
-  n71["std-foundations-leaves"]
-  n72["std-locale-text"]
-  n73["std-mcp-lints"]
-  n74["std-mcp-split"]
-  n75["std-net-core"]
-  n76["std-net-nat-voice"]
-  n77["std-net-replication"]
-  n78["std-online"]
-  n79["std-online-size-lobby"]
-  n80["std-online-size-token"]
-  n81["std-perf-extraction-profile"]
-  n82["std-perf-render"]
-  n83["std-project-split-core"]
-  n84["std-project-split-core-lints-a"]
-  n85["std-project-split-core-lints-b"]
-  n86["std-project-split-core-size-2"]
-  n87["std-project-split-decision"]
-  n88["std-project-split-logic"]
-  n89["std-project-split-logic-lints"]
-  n90["std-project-split-logic-size-1"]
-  n91["std-project-split-logic-size-2"]
-  n92["std-project-split-net"]
-  n93["std-project-split-net-size"]
-  n94["std-project-split-net-std"]
-  n95["std-project-split-project-lints"]
-  n96["std-project-split-project-size"]
-  n97["std-project-split-runtime-lints"]
-  n98["std-project-split-seams-docs-ui"]
-  n99["std-project-split-seams-docs-world"]
-  n100["std-project-split-seams-kernel"]
-  n101["std-project-split-seams-paths"]
-  n102["std-project-split-sim"]
-  n103["std-project-split-sim-lints"]
-  n104["std-project-split-sim-size-1"]
-  n105["std-project-split-sim-size-2"]
-  n106["std-project-split-sim-size-3"]
-  n107["std-project-split-sim-size-4"]
-  n108["std-project-split-ui-lints"]
-  n109["std-project-split-ui-size-1"]
-  n110["std-project-split-ui-size-2"]
-  n111["std-project-split-ui-size-3"]
-  n112["std-project-split-ui-size-4"]
-  n113["std-project-split-ui-size-5"]
-  n114["std-project-split-ui-size-6"]
-  n115["std-project-split-ui-size-7"]
-  n116["std-project-split-world-lints"]
-  n117["std-project-split-world-size-1"]
-  n118["std-project-split-world-size-2"]
-  n119["std-project-split-world-size-3"]
-  n120["std-render-base"]
-  n121["std-render-pipeline-errors"]
-  n122["std-render-pipeline-frame"]
-  n123["std-render-pipeline-frame-moves"]
-  n124["std-render-pipeline-lints"]
-  n125["std-render-pipeline-passes"]
-  n126["std-render-pipeline-passes-lighting"]
-  n127["std-render-post-hiz"]
-  n128["std-render-rt"]
-  n129["std-render-shaders"]
-  n130["std-render-ui-physics"]
-  n131["std-render-world"]
-  n132["std-sim-ai"]
-  n133["std-sim-ai-compile-size"]
-  n134["std-sim-ai-size"]
-  n135["std-sim-animation-sequencer"]
-  n136["std-sim-fluids-destruction"]
-  n137["std-sim-gameplay"]
-  n138["std-sim-gameplay-size"]
-  n139["std-sim-lod-ml"]
-  n140["std-sim-navigation"]
-  n141["std-sim-physics"]
-  n142["std-sim-procedural"]
-  n143["std-sim-script"]
-  n144["std-sim-script-size"]
-  n145["std-sim-terrain"]
-  n146["std-steam"]
-  n147["std-tooling"]
-  n148["std-xr"]
-  n149["steam-core"]
-  n150["steam-input-workshop"]
-  n151["steam-net-lobbies"]
-  n152["steam-packaging"]
-  n153["test-ragdoll-limit-measure"]
-  n154["test-replication-queue-flake"]
-  n155["test-tooling-etxtbsy"]
-  n156["thread-affinity"]
-  n157["train-v0.2.0-fixes"]
-  n158["train-v0.3.0-fixes"]
-  n159["train-v0.4.0-fixes"]
-  n160["train-v0.5.0-fixes"]
-  n161["video-sprite-streams"]
-  n162["world-suite"]
+  n11["desktop-dx12-startup"]
+  n12["dlss5-neural"]
+  n13["dlss-fg-context-params"]
+  n14["dlss-fg-presentation"]
+  n15["dlss-linux-iq-validation"]
+  n16["dlss-ray-reconstruction"]
+  n17["dxc-third-party-notices"]
+  n18["editor-open-project"]
+  n19["engine-facade"]
+  n20["expansion-baseline"]
+  n21["fx-atmosphere-integration"]
+  n22["fx-atmosphere-luts"]
+  n23["fx-clouds-lighting"]
+  n24["fx-clouds-temporal-weather"]
+  n25["fx-decals-material-response"]
+  n26["fx-fog-froxel"]
+  n27["fx-fog-volumes-transparency"]
+  n28["fx-particles-gpu-pools"]
+  n29["fx-particles-shading"]
+  n30["hw-verification"]
+  n31["macos-signing"]
+  n32["packaging-release"]
+  n33["parity-wave"]
+  n34["pending-gate"]
+  n35["plan-data-migration"]
+  n36["plan-node-per-pr"]
+  n37["plan-roadmap-sync-1"]
+  n38["plan-roadmap-sync-2"]
+  n39["plan-roadmap-sync-3"]
+  n40["plan-roadmap-sync-4"]
+  n41["plan-roadmap-sync-5"]
+  n42["plan-roadmap-sync-6"]
+  n43["plan-roadmap-sync-7"]
+  n44["platform-closeout"]
+  n45["platform-runtime"]
+  n46["platform-services"]
+  n47["project-render-thread-option"]
+  n48["render-lightmap-baker"]
+  n49["render-pipelining-baseline"]
+  n50["render-pipelining-core-split"]
+  n51["render-pipelining-thread"]
+  n52["render-round2"]
+  n53["runtime-perf"]
+  n54["sim-ragdoll-joint-limits"]
+  n55["simd-baseline"]
+  n56["standards-batch-0"]
+  n57["std-assets-streaming"]
+  n58["std-audio-acoustics"]
+  n59["std-audio-acoustics-gpu"]
+  n60["std-audio-core"]
+  n61["std-audio-voice-video"]
+  n62["std-desktop-errors"]
+  n63["std-desktop-lints"]
+  n64["std-desktop-renderer-split"]
+  n65["std-desktop-renderer-split-moves"]
+  n66["std-desktop-rt-runner-split"]
+  n67["std-desktop-runner-split"]
+  n68["std-dlss"]
+  n69["std-editor"]
+  n70["std-errors-contract"]
+  n71["std-errors-core"]
+  n72["std-foundations-core"]
+  n73["std-foundations-graph"]
+  n74["std-foundations-leaves"]
+  n75["std-locale-text"]
+  n76["std-mcp-lints"]
+  n77["std-mcp-split"]
+  n78["std-net-core"]
+  n79["std-net-nat-voice"]
+  n80["std-net-replication"]
+  n81["std-online"]
+  n82["std-online-size-lobby"]
+  n83["std-online-size-token"]
+  n84["std-perf-extraction-profile"]
+  n85["std-perf-render"]
+  n86["std-project-split-core"]
+  n87["std-project-split-core-lints-a"]
+  n88["std-project-split-core-lints-b"]
+  n89["std-project-split-core-size-2"]
+  n90["std-project-split-decision"]
+  n91["std-project-split-logic"]
+  n92["std-project-split-logic-lints"]
+  n93["std-project-split-logic-size-1"]
+  n94["std-project-split-logic-size-2"]
+  n95["std-project-split-net"]
+  n96["std-project-split-net-size"]
+  n97["std-project-split-net-std"]
+  n98["std-project-split-project-lints"]
+  n99["std-project-split-project-size"]
+  n100["std-project-split-runtime-lints"]
+  n101["std-project-split-seams-docs-ui"]
+  n102["std-project-split-seams-docs-world"]
+  n103["std-project-split-seams-kernel"]
+  n104["std-project-split-seams-paths"]
+  n105["std-project-split-sim"]
+  n106["std-project-split-sim-lints"]
+  n107["std-project-split-sim-size-1"]
+  n108["std-project-split-sim-size-2"]
+  n109["std-project-split-sim-size-3"]
+  n110["std-project-split-sim-size-4"]
+  n111["std-project-split-ui-lints"]
+  n112["std-project-split-ui-size-1"]
+  n113["std-project-split-ui-size-2"]
+  n114["std-project-split-ui-size-3"]
+  n115["std-project-split-ui-size-4"]
+  n116["std-project-split-ui-size-5"]
+  n117["std-project-split-ui-size-6"]
+  n118["std-project-split-ui-size-7"]
+  n119["std-project-split-world-lints"]
+  n120["std-project-split-world-size-1"]
+  n121["std-project-split-world-size-2"]
+  n122["std-project-split-world-size-3"]
+  n123["std-render-base"]
+  n124["std-render-pipeline-errors"]
+  n125["std-render-pipeline-frame"]
+  n126["std-render-pipeline-frame-moves"]
+  n127["std-render-pipeline-lints"]
+  n128["std-render-pipeline-passes"]
+  n129["std-render-pipeline-passes-lighting"]
+  n130["std-render-post-hiz"]
+  n131["std-render-rt"]
+  n132["std-render-shaders"]
+  n133["std-render-ui-physics"]
+  n134["std-render-world"]
+  n135["std-sim-ai"]
+  n136["std-sim-ai-compile-size"]
+  n137["std-sim-ai-size"]
+  n138["std-sim-animation-sequencer"]
+  n139["std-sim-fluids-destruction"]
+  n140["std-sim-gameplay"]
+  n141["std-sim-gameplay-size"]
+  n142["std-sim-lod-ml"]
+  n143["std-sim-navigation"]
+  n144["std-sim-physics"]
+  n145["std-sim-procedural"]
+  n146["std-sim-script"]
+  n147["std-sim-script-size"]
+  n148["std-sim-terrain"]
+  n149["std-steam"]
+  n150["std-tooling"]
+  n151["std-xr"]
+  n152["steam-core"]
+  n153["steam-input-workshop"]
+  n154["steam-net-lobbies"]
+  n155["steam-packaging"]
+  n156["test-ragdoll-limit-measure"]
+  n157["test-replication-queue-flake"]
+  n158["test-tooling-etxtbsy"]
+  n159["thread-affinity"]
+  n160["train-v0.2.0-fixes"]
+  n161["train-v0.3.0-fixes"]
+  n162["train-v0.4.0-fixes"]
+  n163["train-v0.5.0-fixes"]
+  n164["train-v0.6.0-fixes"]
+  n165["video-sprite-streams"]
+  n166["world-suite"]
   n2 --> n0
-  n53 --> n0
+  n56 --> n0
   n0 --> n1
-  n18 --> n2
-  n31 --> n3
-  n31 --> n4
-  n17 --> n5
+  n20 --> n2
+  n33 --> n3
+  n33 --> n4
+  n19 --> n5
   n7 --> n9
-  n14 --> n11
-  n13 --> n12
-  n48 --> n13
-  n49 --> n13
-  n65 --> n13
-  n12 --> n14
-  n147 --> n14
-  n85 --> n16
-  n147 --> n16
-  n32 --> n17
-  n20 --> n19
-  n48 --> n20
-  n49 --> n20
-  n82 --> n20
-  n19 --> n21
-  n21 --> n22
-  n25 --> n22
+  n15 --> n12
+  n14 --> n13
+  n51 --> n14
+  n52 --> n14
+  n68 --> n14
+  n13 --> n15
+  n150 --> n15
+  n88 --> n18
+  n150 --> n18
+  n34 --> n19
+  n22 --> n21
+  n51 --> n22
+  n52 --> n22
   n85 --> n22
-  n25 --> n23
-  n49 --> n23
-  n48 --> n24
-  n49 --> n24
-  n82 --> n24
-  n19 --> n25
-  n24 --> n25
-  n26 --> n25
-  n131 --> n25
-  n48 --> n26
-  n49 --> n26
-  n161 --> n26
+  n21 --> n23
+  n23 --> n24
+  n27 --> n24
+  n88 --> n24
+  n27 --> n25
+  n52 --> n25
+  n51 --> n26
+  n52 --> n26
+  n85 --> n26
+  n21 --> n27
   n26 --> n27
-  n32 --> n28
-  n150 --> n28
-  n41 --> n29
-  n147 --> n29
-  n42 --> n30
-  n2 --> n31
-  n3 --> n32
-  n4 --> n32
-  n43 --> n32
-  n49 --> n32
-  n162 --> n32
-  n30 --> n41
-  n152 --> n41
-  n5 --> n42
-  n4 --> n43
-  n48 --> n44
-  n60 --> n46
-  n69 --> n47
-  n71 --> n47
-  n46 --> n48
-  n47 --> n48
-  n97 --> n48
-  n124 --> n48
-  n156 --> n48
-  n31 --> n49
-  n162 --> n49
-  n32 --> n50
-  n106 --> n51
-  n141 --> n51
-  n68 --> n52
-  n156 --> n52
-  n69 --> n54
-  n1 --> n55
-  n69 --> n55
-  n55 --> n56
-  n69 --> n57
-  n69 --> n58
-  n52 --> n59
-  n69 --> n59
-  n156 --> n59
-  n62 --> n60
-  n63 --> n60
-  n64 --> n60
-  n59 --> n61
-  n61 --> n62
-  n59 --> n63
-  n59 --> n64
-  n69 --> n65
-  n59 --> n66
-  n70 --> n66
-  n71 --> n66
-  n41 --> n67
-  n48 --> n67
-  n54 --> n67
-  n56 --> n67
-  n57 --> n67
-  n58 --> n67
-  n65 --> n67
-  n69 --> n67
-  n70 --> n67
-  n71 --> n67
-  n72 --> n67
-  n73 --> n67
-  n76 --> n67
-  n77 --> n67
-  n78 --> n67
-  n120 --> n67
-  n127 --> n67
-  n128 --> n67
-  n130 --> n67
-  n131 --> n67
-  n132 --> n67
-  n135 --> n67
-  n136 --> n67
-  n137 --> n67
-  n139 --> n67
-  n140 --> n67
-  n141 --> n67
-  n142 --> n67
-  n143 --> n67
-  n145 --> n67
-  n146 --> n67
-  n147 --> n67
-  n148 --> n67
-  n53 --> n68
-  n68 --> n69
+  n28 --> n27
+  n134 --> n27
+  n51 --> n28
+  n52 --> n28
+  n165 --> n28
+  n28 --> n29
+  n34 --> n30
+  n153 --> n30
+  n44 --> n31
+  n150 --> n31
+  n45 --> n32
+  n2 --> n33
+  n3 --> n34
+  n4 --> n34
+  n46 --> n34
+  n52 --> n34
+  n166 --> n34
+  n32 --> n44
+  n155 --> n44
+  n5 --> n45
+  n4 --> n46
+  n51 --> n47
+  n63 --> n49
+  n72 --> n50
+  n74 --> n50
+  n49 --> n51
+  n50 --> n51
+  n100 --> n51
+  n127 --> n51
+  n159 --> n51
+  n33 --> n52
+  n166 --> n52
+  n34 --> n53
+  n109 --> n54
+  n144 --> n54
+  n71 --> n55
+  n159 --> n55
+  n72 --> n57
+  n1 --> n58
+  n72 --> n58
+  n58 --> n59
+  n72 --> n60
+  n72 --> n61
+  n55 --> n62
+  n72 --> n62
+  n159 --> n62
+  n65 --> n63
+  n66 --> n63
+  n67 --> n63
+  n62 --> n64
+  n64 --> n65
+  n62 --> n66
+  n62 --> n67
+  n72 --> n68
+  n62 --> n69
+  n73 --> n69
+  n74 --> n69
+  n44 --> n70
+  n51 --> n70
+  n57 --> n70
+  n59 --> n70
+  n60 --> n70
+  n61 --> n70
   n68 --> n70
-  n68 --> n71
-  n69 --> n72
-  n74 --> n73
-  n0 --> n74
-  n69 --> n74
-  n70 --> n74
+  n72 --> n70
+  n73 --> n70
+  n74 --> n70
+  n75 --> n70
+  n76 --> n70
+  n79 --> n70
+  n80 --> n70
+  n81 --> n70
+  n123 --> n70
+  n130 --> n70
+  n131 --> n70
+  n133 --> n70
+  n134 --> n70
+  n135 --> n70
+  n138 --> n70
+  n139 --> n70
+  n140 --> n70
+  n142 --> n70
+  n143 --> n70
+  n144 --> n70
+  n145 --> n70
+  n146 --> n70
+  n148 --> n70
+  n149 --> n70
+  n150 --> n70
+  n151 --> n70
+  n56 --> n71
+  n71 --> n72
+  n71 --> n73
   n71 --> n74
-  n69 --> n75
-  n69 --> n76
-  n69 --> n77
-  n79 --> n78
-  n80 --> n78
-  n69 --> n79
-  n69 --> n80
+  n72 --> n75
+  n77 --> n76
+  n0 --> n77
+  n72 --> n77
+  n73 --> n77
+  n74 --> n77
+  n72 --> n78
+  n72 --> n79
+  n72 --> n80
   n82 --> n81
-  n88 --> n81
-  n124 --> n82
-  n127 --> n82
-  n98 --> n83
-  n83 --> n84
-  n84 --> n85
-  n86 --> n85
-  n114 --> n85
-  n115 --> n85
-  n83 --> n86
-  n68 --> n87
-  n156 --> n87
-  n102 --> n88
-  n90 --> n89
-  n91 --> n89
-  n88 --> n90
-  n88 --> n91
-  n83 --> n92
-  n92 --> n93
-  n93 --> n94
-  n85 --> n95
-  n89 --> n95
-  n94 --> n95
-  n97 --> n95
-  n103 --> n95
-  n108 --> n95
-  n116 --> n95
-  n98 --> n96
-  n83 --> n97
+  n83 --> n81
+  n72 --> n82
+  n72 --> n83
+  n85 --> n84
+  n91 --> n84
+  n127 --> n85
+  n130 --> n85
+  n101 --> n86
+  n86 --> n87
+  n87 --> n88
+  n89 --> n88
+  n117 --> n88
+  n118 --> n88
+  n86 --> n89
+  n71 --> n90
+  n159 --> n90
+  n105 --> n91
+  n93 --> n92
+  n94 --> n92
+  n91 --> n93
+  n91 --> n94
+  n86 --> n95
+  n95 --> n96
   n96 --> n97
-  n99 --> n98
-  n100 --> n99
-  n101 --> n100
-  n0 --> n101
-  n69 --> n101
-  n70 --> n101
-  n87 --> n101
-  n156 --> n101
-  n92 --> n102
-  n51 --> n103
+  n88 --> n98
+  n92 --> n98
+  n97 --> n98
+  n100 --> n98
+  n106 --> n98
+  n111 --> n98
+  n119 --> n98
+  n101 --> n99
+  n86 --> n100
+  n99 --> n100
+  n102 --> n101
+  n103 --> n102
   n104 --> n103
-  n105 --> n103
-  n107 --> n103
-  n102 --> n104
-  n102 --> n105
-  n102 --> n106
-  n102 --> n107
-  n110 --> n108
-  n111 --> n108
-  n112 --> n108
-  n113 --> n108
-  n114 --> n108
-  n115 --> n108
-  n92 --> n109
-  n109 --> n110
-  n92 --> n111
-  n92 --> n112
-  n92 --> n113
-  n92 --> n114
-  n83 --> n115
-  n117 --> n116
-  n118 --> n116
-  n119 --> n116
-  n88 --> n117
-  n88 --> n118
-  n88 --> n119
-  n69 --> n120
-  n69 --> n121
-  n121 --> n122
-  n122 --> n123
-  n123 --> n124
-  n125 --> n124
-  n126 --> n124
-  n129 --> n124
-  n121 --> n125
-  n121 --> n126
-  n69 --> n127
-  n69 --> n128
-  n126 --> n129
-  n69 --> n130
-  n69 --> n131
-  n134 --> n132
-  n132 --> n133
-  n69 --> n134
-  n70 --> n134
-  n69 --> n135
-  n70 --> n135
-  n69 --> n136
-  n138 --> n137
-  n69 --> n138
-  n70 --> n138
-  n69 --> n139
-  n69 --> n140
-  n69 --> n141
-  n69 --> n142
-  n144 --> n143
-  n69 --> n144
-  n70 --> n144
-  n69 --> n145
-  n75 --> n146
-  n66 --> n147
-  n71 --> n147
-  n156 --> n147
-  n69 --> n148
-  n17 --> n149
-  n149 --> n150
-  n149 --> n151
-  n30 --> n152
-  n150 --> n152
-  n151 --> n152
-  n32 --> n156
-  n43 --> n161
-  n58 --> n161
-  n82 --> n161
-  n85 --> n161
-  n97 --> n161
-  n18 --> n162
+  n0 --> n104
+  n72 --> n104
+  n73 --> n104
+  n90 --> n104
+  n159 --> n104
+  n95 --> n105
+  n54 --> n106
+  n107 --> n106
+  n108 --> n106
+  n110 --> n106
+  n105 --> n107
+  n105 --> n108
+  n105 --> n109
+  n105 --> n110
+  n113 --> n111
+  n114 --> n111
+  n115 --> n111
+  n116 --> n111
+  n117 --> n111
+  n118 --> n111
+  n95 --> n112
+  n112 --> n113
+  n95 --> n114
+  n95 --> n115
+  n95 --> n116
+  n95 --> n117
+  n86 --> n118
+  n120 --> n119
+  n121 --> n119
+  n122 --> n119
+  n91 --> n120
+  n91 --> n121
+  n91 --> n122
+  n72 --> n123
+  n72 --> n124
+  n124 --> n125
+  n125 --> n126
+  n126 --> n127
+  n128 --> n127
+  n129 --> n127
+  n132 --> n127
+  n124 --> n128
+  n124 --> n129
+  n72 --> n130
+  n72 --> n131
+  n129 --> n132
+  n72 --> n133
+  n72 --> n134
+  n137 --> n135
+  n135 --> n136
+  n72 --> n137
+  n73 --> n137
+  n72 --> n138
+  n73 --> n138
+  n72 --> n139
+  n141 --> n140
+  n72 --> n141
+  n73 --> n141
+  n72 --> n142
+  n72 --> n143
+  n72 --> n144
+  n72 --> n145
+  n147 --> n146
+  n72 --> n147
+  n73 --> n147
+  n72 --> n148
+  n78 --> n149
+  n69 --> n150
+  n74 --> n150
+  n159 --> n150
+  n72 --> n151
+  n19 --> n152
+  n152 --> n153
+  n152 --> n154
+  n32 --> n155
+  n153 --> n155
+  n154 --> n155
+  n34 --> n159
+  n46 --> n165
+  n61 --> n165
+  n85 --> n165
+  n88 --> n165
+  n100 --> n165
+  n20 --> n166
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n16,n17,n18,n30,n31,n32,n33,n34,n35,n36,n37,n38,n39,n40,n41,n42,n43,n44,n46,n47,n48,n49,n50,n52,n53,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n82,n83,n84,n85,n86,n87,n88,n90,n91,n92,n93,n94,n96,n97,n98,n99,n100,n101,n102,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n17,n18,n19,n20,n21,n22,n26,n28,n29,n32,n33,n34,n35,n36,n37,n38,n39,n40,n41,n42,n44,n45,n46,n47,n49,n50,n51,n52,n53,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n99,n100,n101,n102,n103,n104,n105,n107,n108,n109,n110,n111,n112,n113,n114,n115,n116,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166 done
   classDef blocked fill:#f8d4d4
-  class n11 blocked
+  class n12 blocked
 ```
 
 ## Nodes
@@ -1060,6 +1068,33 @@ Acceptance:
 >   1.1.6; no other crate version moved.
 > **Handoff notes:** none.
 
+### desktop-dx12-startup: DX12 opens its window after 37 s (Vulkan 0.7 s)
+
+- Group: render-pipelining
+- Kind: pr
+- Size: few-medium
+- Status: done
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-desktop/src/`, `crates/engine-render-wgpu/`
+- PRs: `Densetsu152637/Rust-Game-Engine#145`
+- Issues: none
+
+> **Cause 2026-12-22 (proven by a D3DCompile trace, build cba1f613):** without dxcompiler.dll wgpu uses FXC, which compiles 74 shader stages one after another on one thread before the first frame; terrain, foliage, surface, fluid and mesh take about 10 s each (traced). With DXC 1.8.2502 on PATH the window opened after 7.9 s, then 4.2 s. A pipeline cache does not help (wgpu-hal has none for DX12); six parallel FXC threads cut the heavy shaders from 53 to 22 s.
+> **Recommended:** ship dxcompiler.dll and dxil.dll (about 16 MB) beside Windows builds, loaded by explicit path (Dx12Compiler::DynamicDxc), falling back to the current behaviour. To check: licences, and that DX12 ray query stays off unless validated (docs/spatial-audio-design.md:211, engine-acoustics-gpu device.rs, engine-render-rt device.rs and status.rs). Alternative without DLLs: loading screen plus parallel compile. **Waits for the owner's choice.** Players normally get Vulkan; DX12 is used without a usable Vulkan driver (inferred from wgpu-core).
+> **Owner decision 2026-12-22:** ship Microsoft DXC with Windows builds (an exception to the Cargo-only rule), after the licence check. Load it by explicit path beside the executable, fall back to the current behaviour when it is absent.
+> **Licence and source 2026-12-22 (research, inbox dxc-redist.r1.md):** ship only dxcompiler.dll (x64 22.5 MB; NCSA/LLVM licence, medium-high confidence), not dxil.dll and nothing from the Windows SDK. Source: GitHub release v1.10.2611, dxc_2026_11_26.zip, SHA-256 c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113. With DynamicDxc and a missing or failing DLL wgpu drops the DX12 backend, and DXC hides adapters limited to shader model 5.1, so the engine must check the file, choose FXC itself and retry. DXC also unlocks DX12 ray query and other features.
+> **Outcome:** squashed into `train/v0.6.0` as #145 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Early test 2026-12-22 (old build cba1f613 with the pinned DLL beside it, PC busy with a build):** DX12 window after 11.4, 6.3 and 6.8 s; without the DLL no window within 60 s under the same load (37 s when idle); Vulkan 1.3 s. The merged code still has to be tested on an idle PC against the 5 s goal.
+> **Open:** the DX12 start time on an idle PC. On a busy PC the first frame took 3 to 9 s with DXC and 29 to 38 s with FXC.
+
+Acceptance:
+- [x] the cause is shown with evidence, not assumed
+- [ ] programmable-world opens its window on DX12 in under 5 s on the RTX host, or the decision record says why not and players see a loading state
+- [ ] the Vulkan start time does not get worse
+
 ### dlss5-neural: DLSS 5 neural rendering
 
 - Group: dlss-completion
@@ -1223,6 +1258,27 @@ Acceptance:
 > `dlss-fg-context-params` (same `engine-dlss` paths); `dlss5-neural` then also depends on
 > its last node.
 
+### dxc-third-party-notices: complete the licence notices shipped with dxcompiler.dll
+
+- Group: render-pipelining
+- Kind: pr
+- Size: minor-set
+- Status: done
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-tooling/src/packaging/`, `docs/desktop-packaging.md`
+- PRs: `Densetsu152637/Rust-Game-Engine#149`
+- Issues: none
+
+> **Outcome:** squashed into `train/v0.6.0` as #149 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+
+Acceptance:
+- [x] every package with dxcompiler.dll contains the LLVM licence and the notices of the third-party code inside the library (SPIRV-Tools, SPIRV-Headers, DirectX-Headers), taken from the DXC repository at tag v1.10.2611
+- [x] a missing notice stops the packaging
+- [x] cargo test -p engine-tooling --locked
+
 ### editor-open-project: editor "Open Project" launcher (optional)
 
 - Group: editor-features
@@ -1326,13 +1382,13 @@ Acceptance:
 - Group: render-effects-followups
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `fx-atmosphere-luts`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/atmosphere.rs`, `crates/engine-render-pipeline/src/atmosphere/`, `crates/engine-render-pipeline/src/builtin/mesh/`, `crates/engine-render-pipeline/src/lighting/`, `crates/engine-render-pipeline/src/lights.rs`, `crates/engine-render-pipeline/src/wgsl/lighting.wgsl`, `docs/rendering-atmosphere.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#150`
 - Issues: none
 
 > Owned paths: `crates/engine-render-pipeline/src/atmosphere/`, `src/lighting.rs`, `src/lights.rs`, `src/wgsl/lighting.wgsl` (ambient, IBL and reflection terms), `src/builtin/mesh.rs` (transparent pass), `crates/engine-desktop/src/renderer/atmosphere.rs`, `docs/rendering-atmosphere.md`
@@ -1349,23 +1405,24 @@ Acceptance:
 > **Handoff notes:** `fx-fog-volumes-transparency` and then `fx-decals-material-response`
 >   follow because they also write the transparent pass (`src/builtin/mesh.rs`);
 >   `fx-clouds-lighting` follows because it also writes `src/wgsl/lighting.wgsl`.
+> **Outcome:** squashed into `train/v0.6.0` as #150 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] a GPU readback test for each item
-- [ ] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_atmosphere.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_atmosphere --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
+- [x] a GPU readback test for each item
+- [x] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_atmosphere.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_atmosphere --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
 
 ### fx-atmosphere-luts: atmosphere LUTs and sunlight reddening
 
 - Group: render-effects-followups
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `render-pipelining-thread`, `render-round2`, `std-perf-render`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/atmosphere.rs`, `crates/engine-render-pipeline/src/atmosphere/`, `crates/engine-render-pipeline/src/wgsl/atmosphere.wgsl`, `crates/engine-render-pipeline/src/wgsl/atmosphere_aerial.wgsl`, `crates/engine-render-pipeline/src/wgsl/atmosphere_sky.wgsl`, `docs/rendering-atmosphere.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#147`
 - Issues: none
 
 > Owned paths: `crates/engine-render-pipeline/src/atmosphere/`, atmosphere WGSL in `src/wgsl/`, `crates/engine-desktop/src/renderer/atmosphere.rs`, `docs/rendering-atmosphere.md`
@@ -1385,10 +1442,11 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** `fx-clouds-lighting` consumes the transmittance LUT.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: owned paths are render-pipeline, desktop renderer and docs only; no project-crate file Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of render-pipelining-thread Dropped edge `std-render-shaders`: transitively redundant: std-render-shaders is an ancestor of render-pipelining-thread Added edge `std-perf-render`: consumes its benchmark harness (acceptance: no performance claim without it) and both write render-pipeline paths; was unordered
+> **Outcome:** squashed into `train/v0.6.0` as #147 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] per-effect GPU readback tests in the style of the existing `gpu_*` suites (LUT readback, sky radiance against reference values)
-- [ ] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_atmosphere.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_atmosphere --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
+- [x] per-effect GPU readback tests in the style of the existing `gpu_*` suites (LUT readback, sky radiance against reference values)
+- [x] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_atmosphere.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_atmosphere --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
 
 ### fx-clouds-lighting: cloud curvature, shadows and sun transmittance
 
@@ -1499,13 +1557,13 @@ Acceptance:
 - Group: render-effects-followups
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `render-pipelining-thread`, `render-round2`, `std-perf-render`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/fog.rs`, `crates/engine-render-pipeline/src/fog/`, `crates/engine-render-pipeline/src/wgsl/fog.wgsl`, `docs/rendering-fog.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#143`
 - Issues: none
 
 > Owned paths: `crates/engine-render-pipeline/src/fog/`, fog WGSL in `src/wgsl/`, `crates/engine-desktop/src/renderer/fog.rs`, `docs/rendering-fog.md`
@@ -1523,10 +1581,11 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** none.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: owned paths are render-pipeline, desktop renderer and docs only; no project-crate file Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of render-pipelining-thread Dropped edge `std-render-shaders`: transitively redundant: std-render-shaders is an ancestor of render-pipelining-thread Added edge `std-perf-render`: consumes its benchmark harness (acceptance: no performance claim without it) and both write render-pipeline paths; was unordered
+> **Outcome:** squashed into `train/v0.6.0` as #143 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] GPU readback tests (a shadowed in-scatter shaft visible behind an occluder, multi-light contribution)
-- [ ] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_fog.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_fog --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
+- [x] GPU readback tests (a shadowed in-scatter shaft visible behind an occluder, multi-light contribution)
+- [x] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_fog.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_fog --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
 
 ### fx-fog-volumes-transparency: fog volumes and fogged transparency
 
@@ -1569,13 +1628,13 @@ Acceptance:
 - Group: render-effects-followups
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `render-pipelining-thread`, `render-round2`, `video-sprite-streams`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/particles.rs`, `crates/engine-project-core/src/particles.rs`, `crates/engine-project/src/runtime/render3d.rs`, `crates/engine-render-pipeline/src/particles/`, `docs/rendering-particles.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#142`
 - Issues: none
 
 > Owned paths: `crates/engine-render-pipeline/src/particles/`, the project crate's `particles.rs` and `runtime/render3d.rs`, `crates/engine-desktop/src/renderer/particles.rs`, `docs/rendering-particles.md`
@@ -1592,23 +1651,24 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** none.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: needs only its own project files refactored: particles.rs (core, CB) and runtime/render3d.rs (runtime lints) Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of render-pipelining-thread Dropped edge `std-render-shaders`: transitively redundant: std-render-shaders is an ancestor of render-pipelining-thread Added edge `video-sprite-streams`: both edit project extraction in runtime/render3d.rs (extract_scene_sprites, render3d.rs:71)
+> **Outcome:** squashed into `train/v0.6.0` as #142 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] GPU readback tests (indirect draw count matches the live count, sorted order, pool positions after an origin shift)
-- [ ] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_particles.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_particles --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
+- [x] GPU readback tests (indirect draw count matches the live count, sorted order, pool positions after an origin shift)
+- [x] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_particles.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_particles --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
 
 ### fx-particles-shading: particle collisions, soft particles, textures, lighting
 
 - Group: render-effects-followups
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `fx-particles-gpu-pools`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/particles.rs`, `crates/engine-project-core/src/particles.rs`, `crates/engine-render-pipeline/src/particles/`, `docs/rendering-particles.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#148`
 - Issues: none
 
 > Owned paths: `crates/engine-render-pipeline/src/particles/`, the project crate's `particles.rs` (texture and lighting authoring), `crates/engine-desktop/src/renderer/particles.rs`, `docs/rendering-particles.md`
@@ -1623,10 +1683,11 @@ Acceptance:
 >   `fx-particles-gpu-pools`.
 > **Outcome:** pending.
 > **Handoff notes:** none.
+> **Outcome:** squashed into `train/v0.6.0` as #148 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] a GPU readback test for each item
-- [ ] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_particles.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_particles --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
+- [x] a GPU readback test for each item
+- [x] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_particles.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_particles --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
 
 ### hw-verification: hardware-only and account checks
 
@@ -1943,6 +2004,23 @@ Acceptance:
 
 Acceptance:
 - [x] plan.mjs check reports 0 errors and every PR on the train maps to one done node
+
+### plan-roadmap-sync-7: roadmap statuses for the v0.6.0 train
+
+- Group: plan-maintenance
+- Kind: pr
+- Size: minor-set
+- Status: in progress
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `docs/plans/`
+- PRs: none
+- Issues: none
+
+Acceptance:
+- [ ] plan.mjs check reports 0 errors and every PR on the train maps to one done node
 
 ### platform-closeout: platform and Steam documentation close-out (P10)
 
@@ -2897,13 +2975,13 @@ Acceptance:
 - Group: coding-standards
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `platform-closeout`, `render-pipelining-thread`, `std-assets-streaming`, `std-audio-acoustics-gpu`, `std-audio-core`, `std-audio-voice-video`, `std-dlss`, `std-foundations-core`, `std-foundations-graph`, `std-foundations-leaves`, `std-locale-text`, `std-mcp-lints`, `std-net-nat-voice`, `std-net-replication`, `std-online`, `std-render-base`, `std-render-post-hiz`, `std-render-rt`, `std-render-ui-physics`, `std-render-world`, `std-sim-ai`, `std-sim-animation-sequencer`, `std-sim-fluids-destruction`, `std-sim-gameplay`, `std-sim-lod-ml`, `std-sim-navigation`, `std-sim-physics`, `std-sim-procedural`, `std-sim-script`, `std-sim-terrain`, `std-steam`, `std-tooling`, `std-xr`
 - Aliases: none
 - Repos: none
 - Paths: `.github/workflows/ci.yml`, `Cargo.toml`, `README.md`, `crates/engine-core/`, `crates/engine/src/lib.rs`, `docs/architecture.md`, `docs/profiling.md`, `docs/using-the-engine.md`, `examples/`, `scripts/ci/check-typed-result.sh`, `templates/game/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#141`
 - Issues: none
 
 > Owned paths: `crates/engine-core/` (alias, re-export, `engine_typed_result` cfg, expand bridge), `Cargo.toml` `[workspace.lints.rust]` (removes the check-cfg), `crates/engine/src/lib.rs` (re-export), `scripts/ci/check-typed-result.sh`, the typed-result job in `.github/workflows/ci.yml`, `templates/game/`, `examples/`, `docs/using-the-engine.md`, `docs/architecture.md`, `docs/profiling.md`, `README.md` (game-code sample)
@@ -2938,18 +3016,19 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** root tags v0.2.0 after merge.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: engine-project has no anyhow use or dependency (git grep on origin/train/v0.2.0 is empty), so the split migrates no errors Dropped edge `simd-baseline`: transitively redundant: simd-baseline is an ancestor of render-pipelining-thread Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of render-pipelining-thread Dropped edge `std-render-shaders`: transitively redundant: std-render-shaders is an ancestor of render-pipelining-thread Dropped edge `std-desktop-lints`: transitively redundant: std-desktop-lints is an ancestor of render-pipelining-thread Dropped edge `std-editor`: transitively redundant: std-editor is an ancestor of std-tooling Dropped edge `std-audio-acoustics`: transitively redundant: std-audio-acoustics is an ancestor of std-audio-acoustics-gpu Dropped edge `std-net-core`: transitively redundant: std-net-core is an ancestor of std-steam
+> **Outcome:** squashed into `train/v0.6.0` as #141 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] `rg -n "anyhow" crates/engine-core/src crates/engine/src` prints nothing
-- [ ] `rg -n "typed-result|engine_typed_result" crates scripts .github Cargo.toml` prints nothing (the check-cfg declarations and the script go too)
-- [ ] `rg -n "anyhow" templates/game examples --glob '*.rs'` prints nothing
-- [ ] as a final guard over every file kind, `bash scripts/ci/check-anyhow-reexport.sh crates templates examples README.md` passes (today it also fails on `crates/engine-core/README.md`, `crates/engine/src/lib.rs` and `examples/{desktop-2d,first-project,native-extension,programmable-world}`; `templates/` has no match), and `bash scripts/ci/check-anyhow-reexport.sh docs --glob '!**/plans/**'` passes (today `docs/architecture.md` and `docs/profiling.md` fail it)
-- [ ] the CI job runs both instead of its per-crate list
-- [ ] goal 4's `cargo tree` filter prints nothing
-- [ ] `cargo test --workspace --locked`
-- [ ] `bash scripts/ci/check-template.sh`
-- [ ] `bash scripts/ci/check-desktop-examples.sh`
-- [ ] `docs/using-the-engine.md` describes the v0.2.0 change for game code
+- [x] `rg -n "anyhow" crates/engine-core/src crates/engine/src` prints nothing
+- [x] `rg -n "typed-result|engine_typed_result" crates scripts .github Cargo.toml` prints nothing (the check-cfg declarations and the script go too)
+- [x] `rg -n "anyhow" templates/game examples --glob '*.rs'` prints nothing
+- [x] as a final guard over every file kind, `bash scripts/ci/check-anyhow-reexport.sh crates templates examples README.md` passes (today it also fails on `crates/engine-core/README.md`, `crates/engine/src/lib.rs` and `examples/{desktop-2d,first-project,native-extension,programmable-world}`; `templates/` has no match), and `bash scripts/ci/check-anyhow-reexport.sh docs --glob '!**/plans/**'` passes (today `docs/architecture.md` and `docs/profiling.md` fail it)
+- [x] the CI job runs both instead of its per-crate list
+- [x] goal 4's `cargo tree` filter prints nothing
+- [x] `cargo test --workspace --locked`
+- [x] `bash scripts/ci/check-template.sh`
+- [x] `bash scripts/ci/check-desktop-examples.sh`
+- [x] `docs/using-the-engine.md` describes the v0.2.0 change for game code
 
 ### std-errors-core: error strategy decision and engine-core expand step (audit batch 1, F1)
 
@@ -3910,13 +3989,13 @@ Acceptance:
 - Group: std-project-split
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-logic-size-1`, `std-project-split-logic-size-2`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-logic/src/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#144`
 - Issues: none
 
 > Owned paths: `crates/engine-project-logic/src/`, step-6 marker
@@ -3932,14 +4011,15 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
+> **Outcome:** squashed into `train/v0.6.0` as #144 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] procedure steps for `engine-project-logic` pass for the owned files
-- [ ] the crate root carries the step-6 deny marker
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] procedure steps for `engine-project-logic` pass for the owned files
+- [x] the crate root carries the step-6 deny marker
 - [ ] PR CI green
 
 ### std-project-split-logic-size-1: engine-project-logic progression split
@@ -4976,13 +5056,13 @@ Acceptance:
 - Group: std-project-split
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-world-size-1`, `std-project-split-world-size-2`, `std-project-split-world-size-3`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-world/src/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#146`
 - Issues: none
 
 > Owned paths: `crates/engine-project-world/src/`, step-6 marker
@@ -4998,14 +5078,15 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
+> **Outcome:** squashed into `train/v0.6.0` as #146 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] procedure steps for `engine-project-world` pass for the owned files
-- [ ] the crate root carries the step-6 deny marker
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] procedure steps for `engine-project-world` pass for the owned files
+- [x] the crate root carries the step-6 deny marker
 - [ ] PR CI green
 
 ### std-project-split-world-size-1: engine-project-world terrain and foliage service split
@@ -6427,6 +6508,26 @@ Acceptance:
 
 Acceptance:
 - [x] workspace clippy with -D warnings (default and all features), the typed-result check and the workspace tests pass on Windows on the combined train
+- [x] no test is weakened or deleted and no limit is loosened
+
+### train-v0.6.0-fixes: make the v0.6.0 train build and pass locally
+
+- Group: ci-hygiene
+- Kind: pr
+- Size: large
+- Status: done
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `crates/`
+- PRs: `Densetsu152637/Rust-Game-Engine#154`
+- Issues: none
+
+> **Outcome:** two compile and lint errors, one shader defect (sky map folds) and the open documentation findings fixed; 6,586 workspace tests and 727 GPU tests pass on Windows.
+
+Acceptance:
+- [x] workspace clippy with -D warnings (default and all features), the workspace check and the workspace tests pass on Windows on the combined train
 - [x] no test is weakened or deleted and no limit is loosened
 
 ### video-sprite-streams: video on 2D sprites
