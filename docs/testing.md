@@ -214,9 +214,13 @@ runs, so a shorter node run restores that cache and never overwrites it.
 The package smoke steps of the Linux, AppImage and macOS bundle jobs call
 `scripts/package/smoke-archive.sh`, `smoke-appimage.sh` and `smoke-app.sh`, which
 `.github/workflows/release.yml` also runs on its release artifacts (see
-[desktop packaging](desktop-packaging.md#release-workflow)). Its path-triggered
-pull-request run is skipped for pull requests into `train/*`: its prepare job carries the
-same condition, and every packaging job needs prepare, so none of them run there.
+[desktop packaging](desktop-packaging.md#release-workflow)). That workflow also runs on
+pull requests that change it, `scripts/package/**`, the packaging code
+(`crates/engine-tooling/src/packaging.rs` and `packaging/**`) or the Steam packaging
+inputs (`crates/engine-steam/src/redistributable.rs`, `crates/engine-steam/build.rs` and
+`crates/engine-tooling/build.rs`). Its path-triggered pull-request run is skipped for
+pull requests into `train/*`: its prepare job carries the same condition, and every
+packaging job needs prepare, so none of them run there.
 
 `scripts/ci/test-count.sh` parses libtest `test result:` lines (ANSI colour is
 stripped); tests that are ignored or filtered out never count as passed. The overall

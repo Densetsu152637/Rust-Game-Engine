@@ -335,9 +335,13 @@ formats with the dev profile and uploads nothing.
   also runs it from another branch.
 - A push of a tag matching `v*` packages `examples/first-project` with the release
   profile and then drafts a GitHub release (below).
-- `pull_request`, only when `.github/workflows/release.yml` or `scripts/package/**`
-  changes, so a change to the pipeline runs end to end before it merges (with the
-  default project and profile). It is not a required check.
+- `pull_request`, only when `.github/workflows/release.yml`, `scripts/package/**`,
+  the packaging code (`crates/engine-tooling/src/packaging.rs` and `packaging/**`) or a
+  Steam packaging input (`crates/engine-steam/src/redistributable.rs`,
+  `crates/engine-steam/build.rs`, `crates/engine-tooling/build.rs`) changes, so a
+  change to the pipeline or the packaging code runs end to end before it merges (with
+  the default project and profile). A pull request into `train/*` skips every job
+  ([release trains](testing.md#release-trains)). It is not a required check.
 
 **Inputs are validated** by `scripts/package/release-meta.sh` before any build: the
 project must be a relative path of letters, digits, `.`, `_`, `-` and `/` with no
