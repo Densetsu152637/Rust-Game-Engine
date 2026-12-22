@@ -531,7 +531,8 @@ fn degenerate_uvs_give_the_unmapped_sprite_normal() -> Result<()> {
         let u = (x - 0.5) + 0.6 * (y - 0.5);
         [u, u / 3.0]
     };
-    let cases: [(&str, f32, fn(f32, f32) -> [f32; 2]); 5] = [
+    type Uv = fn(f32, f32) -> [f32; 2];
+    let cases: [(&str, f32, Uv); 5] = [
         ("point", 1.0, |_, _| [0.3, 0.7]),
         ("constant u", 1.0, |_, y| [0.3, y / 256.0 + 0.7]),
         ("sloped line", 1.0, |x, y| {
