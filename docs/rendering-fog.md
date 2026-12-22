@@ -72,7 +72,8 @@ L      = L_scene * T + source * (1 - T)
   written as `density * D * e^{-falloff h0} * (1 - x/2 + x^2/6 - x^3/24 + x^4/120)`
   for `|x| < 0.01` (the exponential difference would cancel there; zero falloff
   is Beer-Lambert). Exponents are clamped to 80 so `exp` stays finite in `f32`;
-  beyond that the optical depth is astronomically large and `T` is exactly 0.
+  beyond that the density stops growing, the optical depth is astronomically
+  large and `T` is exactly 0 in every direction, downward rays included.
   `fog::height_optical_depth` is the same function in `f64` and is the oracle of the
   GPU density test.
 - **Noise.** The first `noise_distance` metres of the ray are cut into
@@ -247,7 +248,7 @@ the automatic enable. It lives on the camera like the other per-view effects.
 | `base_height` | 0 | +-1e7 m | world height where the density equals `density` (below it the density grows) |
 | `albedo` | `[0.8, 0.85, 0.9]` | 0..=1 per channel | fog colour under white light |
 | `anisotropy` | 0.3 | -0.99..=0.99 | Cornette-Shanks asymmetry; positive: bright toward the sun |
-| `sun_intensity` | 1 | 0..=1000 | multiplies the sun in-scatter |
+| `sun_intensity` | 1 | 0..=1000 | multiplies the in-scatter of the directional lights |
 | `ambient_intensity` | 1 | 0..=1000 | multiplies the ambient in-scatter |
 | `sky_distance` | 10 000 | 0..=1e6 m | distance integrated for sky pixels; 0 leaves the sky |
 | `noise_amount` | 0 | 0..=1 | noise strength `1 -+ amount`; 0 = no noise |
@@ -346,6 +347,7 @@ gpu_fog -- --include-ignored --test-threads=1`:
 | `local_lights_scatter_with_colour_cone_and_shadow` | a point light matches a numeric integral along the ray (5 %), with and without clustering; intensity scales it, two lights add, a spot lights only its cone, a blocker removes the light |
 | `noise_octaves_match_the_cpu_march` | four octaves equal the CPU march (3 %) and differ from one |
 | `the_grid_keeps_no_state_between_frames_sizes_and_views` | the same frame gives the same bits after turning, resizing, another grid size, another view and `forget_view` |
+| `fog_is_opaque_in_every_direction_far_below_the_base` | a camera 10 km below the base sees `T = 0` upward and downward, with and without noise |
 | `extreme_fog_and_lights_stay_finite` | dense, thin and vanishing fog with lights at the camera gives finite, non-negative pixels |
 
 `cargo test -p engine-desktop --test gpu_fog -- --include-ignored --test-threads=1`:

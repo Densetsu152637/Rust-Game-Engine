@@ -549,6 +549,34 @@ fn density_matches_the_analytic_height_transmittance() -> Result<()> {
 
 #[test]
 #[ignore = "requires a GPU adapter"]
+fn fog_is_opaque_in_every_direction_far_below_the_base() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut shot = Shot::new(1);
+    for (pitch, noise_amount) in [(-0.3f32, 0.0), (-0.3, 0.5), (0.3, 0.0)] {
+        shot.pitch = pitch;
+        shot.settings = Some(FogSettings {
+            density: 0.02,
+            height_falloff: 1.0,
+            base_height: 1.0e4,
+            noise_amount,
+            ..clear_fog()
+        });
+        rig.wall_at(&shot, [0.5; 3], 100.0);
+        let image = rig.render(&shot)?;
+        for (x, y) in SAMPLES {
+            assert_close(
+                rgb(image.pixel(x, y)),
+                [0.0; 3],
+                0.0,
+                &format!("pitch {pitch} noise {noise_amount} pixel ({x},{y})"),
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
 fn base_height_and_camera_altitude_move_the_fog_layer() -> Result<()> {
     let mut rig = Rig::new(true)?;
     let wall = [0.5f32; 3];

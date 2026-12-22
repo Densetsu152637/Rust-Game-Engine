@@ -227,6 +227,16 @@ fn height_depth_stays_finite_and_nonnegative_in_extreme_geometry() {
             }
         }
     }
+    // Far below the base every direction is opaque, also with the exponent
+    // clamped at both ends of a descending ray.
+    for h0 in [-1.0e7, -1.0e4, -300.0] {
+        for dy in [-1.0, -0.3, -1e-6, 0.0, 1e-6, 0.3, 1.0] {
+            for len in [1.0, 1.0e3, 1.0e6] {
+                let t = height_optical_depth(1.0, 1.0, h0, dy, len);
+                assert!(t > 1.0e30, "h0={h0} dy={dy} len={len}: {t}");
+            }
+        }
+    }
     // Looking up out of the layer: depth converges to d e^{-k h0} / (k dy).
     let t = height_optical_depth(0.02, 0.1, 5.0, 0.5, 1.0e9);
     let limit = 0.02 * (-0.5f64).exp() / (0.1 * 0.5);

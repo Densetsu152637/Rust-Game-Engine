@@ -33,13 +33,19 @@ const SERIES_LIMIT: f64 = 0.01;
 
 /// Optical depth of `density * exp(-falloff * h)` along a segment of `length`
 /// metres that starts at height `h0` above the base with vertical cosine `dy`.
-/// Exact for the exponential profile.
+/// Exact for the exponential profile up to [`EXPONENT_LIMIT`], where the density
+/// stops growing.
 pub fn height_optical_depth(density: f64, falloff: f64, h0: f64, dy: f64, length: f64) -> f64 {
     let e0 = (-falloff * h0).min(EXPONENT_LIMIT);
     let x = falloff * dy * length;
     if x.abs() < SERIES_LIMIT {
         let f = 1.0 - x * (0.5 - x * (1.0 / 6.0 - x * (1.0 / 24.0 - x / 120.0)));
         return density * length * e0.exp() * f;
+    }
+    if e0 >= EXPONENT_LIMIT && x < 0.0 {
+        // Descending from the clamped density: both ends sit at the limit, so
+        // their difference would be zero. The density is constant instead.
+        return density * length * EXPONENT_LIMIT.exp();
     }
     let e1 = (e0 - x).min(EXPONENT_LIMIT);
     (density * (e0.exp() - e1.exp()) / (falloff * dy)).max(0.0)

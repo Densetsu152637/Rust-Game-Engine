@@ -40,6 +40,11 @@ fn fog_height_depth(h0: f32, dy: f32, len: f32) -> f32 {
         let f = 1.0 - x * (0.5 - x * (1.0 / 6.0 - x * (1.0 / 24.0 - x / 120.0)));
         return min(d * len * exp(e0) * f, FOG_MAX_DEPTH);
     }
+    if e0 >= FOG_EXPONENT_LIMIT && x < 0.0 {
+        // Descending from the clamped density: both ends sit at the limit, so
+        // their difference would be zero. The density is constant instead.
+        return min(d * len * exp(FOG_EXPONENT_LIMIT), FOG_MAX_DEPTH);
+    }
     let e1 = min(e0 - x, FOG_EXPONENT_LIMIT);
     return clamp(d * (exp(e0) - exp(e1)) / (k * dy), 0.0, FOG_MAX_DEPTH);
 }
