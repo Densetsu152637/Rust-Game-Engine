@@ -249,7 +249,7 @@ only between the sync point and the send.
 ## macOS
 
 `wgpu::Surface` and `SurfaceTexture` are `Send` (asserted in wgpu 30.0.1,
-`src/api/surface.rs:268`, `src/api/surface_texture.rs:17`), so the program compiles. Two
+`src/api/surface.rs:268`, `src/api/surface_texture.rs:17`), so the program compiles. Three
 runtime rules differ off the main thread:
 
 - winit 0.30.13 returns `HandleError::Unavailable` for the raw window handle
