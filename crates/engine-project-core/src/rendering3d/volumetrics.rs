@@ -137,6 +137,8 @@ impl Default for Fog3D {
 /// Volumetric clouds over opaque geometry and sky pixels (OpaqueEffects
 /// stage, after aerial perspective and before fog).
 pub const CLOUDS_FEATURE: &str = "engine.clouds";
+/// Shadow of the clouds on surfaces and in the fog (Prepare stage).
+pub const CLOUD_SHADOWS_FEATURE: &str = "engine.clouds.shadows";
 
 /// Most primary march steps per pixel.
 pub const MAX_CLOUD_PRIMARY_STEPS: u32 = 96;
@@ -190,6 +192,14 @@ pub struct Clouds3D {
     pub light_steps: u32,
     /// Length of the light march, metres.
     pub light_distance: f32,
+    /// Radius of the planet the layer curves around, metres; zero is a flat layer.
+    /// A camera with an atmosphere uses that planet instead.
+    pub planet_radius: f32,
+    /// Share of the direct sunlight an opaque cloud removes from surfaces and fog,
+    /// `0..=1`; zero turns the cloud shadows off.
+    pub shadow_strength: f32,
+    /// Distance around the camera that the cloud shadows cover, metres.
+    pub shadow_distance: f32,
 }
 
 impl Default for Clouds3D {
@@ -214,6 +224,9 @@ impl Default for Clouds3D {
             primary_steps: 48,
             light_steps: 6,
             light_distance: 800.0,
+            planet_radius: 0.0,
+            shadow_strength: 0.0,
+            shadow_distance: 10_000.0,
         }
     }
 }
@@ -253,10 +266,13 @@ impl Clouds3D {
             || !(1..=MAX_CLOUD_LIGHT_STEPS).contains(&self.light_steps)
             || !self.light_distance.is_finite()
             || !(1.0..=1.0e5).contains(&self.light_distance)
+            || !(self.planet_radius == 0.0 || (1.0e3..=1.0e8).contains(&self.planet_radius))
+            || !within(self.shadow_strength, 1.0)
+            || !(100.0..=1.0e5).contains(&self.shadow_distance)
         {
             return Err(Error::new(
                 "camera3d.clouds.invalid",
-                "Clouds need altitudes within 1e7 m with the top 1..1e5 m above the base, density 0..1 per metre, coverage 0..1, albedo 0..1, anisotropy within +-0.99, sun and ambient intensity 0..1000, noise amount 0..1, noise scale 1..1e6 m, noise octaves 1..4, wind within 200 m/s per axis, max distance 1..1e6 m, fade distance 0..1e7 m, primary steps 1..96, light steps 1..12 and light distance 1..1e5 m, all finite",
+                "Clouds need altitudes within 1e7 m with the top 1..1e5 m above the base, density 0..1 per metre, coverage 0..1, albedo 0..1, anisotropy within +-0.99, sun and ambient intensity 0..1000, noise amount 0..1, noise scale 1..1e6 m, noise octaves 1..4, wind within 200 m/s per axis, max distance 1..1e6 m, fade distance 0..1e7 m, primary steps 1..96, light steps 1..12, light distance 1..1e5 m, planet radius 0 or 1e3..1e8 m, shadow strength 0..1 and shadow distance 100..1e5 m, all finite",
             ));
         }
         Ok(())

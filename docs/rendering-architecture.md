@@ -56,7 +56,7 @@ Per view, in order (render size until Upscale, output size after):
 
 | Stage | Built-in features | Notes |
 | --- | --- | --- |
-| `Prepare` | `engine.lights.clusters`; optional `engine.atmosphere.lighting` and `engine.atmosphere.aerial.volume` (host-registered, on with the atmosphere pass they belong to) | uploads, compute (no target bound); the atmosphere features fill the sky volume that `engine::lighting` reads ([rendering-atmosphere.md](rendering-atmosphere.md#sky-light-on-surfaces)) |
+| `Prepare` | `engine.lights.clusters`; optional `engine.atmosphere.lighting` and `engine.atmosphere.aerial.volume` (host-registered, on with the atmosphere pass they belong to) | uploads, compute (no target bound); the atmosphere features fill the sky volume that `engine::lighting` reads ([rendering-atmosphere.md](rendering-atmosphere.md#sky-light-on-surfaces)); `engine.clouds.shadows` fills the shadow map of the clouds ([rendering-clouds.md](rendering-clouds.md#shadows-and-light-shafts)) |
 | `Shadow` | `engine.shadows` | shadow casters into the view's shadow atlas layers |
 | `Prepass` | `engine.prepass.normals`, `engine.prepass.motion`; `engine.rt.shadows`, `engine.rt.ao`, `engine.rt.reflections`, `engine.rt.gi` (desktop host, disabled by default) | prepasses run only when a running feature (or the host) needs them; the RT features write the screen-lighting inputs ([rendering-raytracing.md](rendering-raytracing.md#frame-integration)) |
 | `OccluderDepth` | `engine.hiz.depth` | certified current-frame occluders into a separate depth texture; idle unless the camera enables `engine.hiz.visibility` ([rendering-hiz.md](rendering-hiz.md#camera-visibility-consumer)) |
@@ -278,13 +278,15 @@ XR eyes use `LEFT_EYE`/`RIGHT_EYE`.
 | 5 | `var<storage, read> engine_cluster_lights: array<u32>` |
 | 6 | `var engine_shadow_sampler: sampler_comparison` |
 | 7-10 | `engine_screen_shadow`, `engine_screen_ao`, `engine_screen_indirect`, `engine_screen_reflection: texture_2d<f32>` ([screen-lighting inputs](#screen-lighting-inputs)) |
-| 11 | `var<uniform> engine_sky: EngineSky` (48 bytes; zero without an atmosphere) |
+| 11 | `var<uniform> engine_sky: EngineSky` (96 bytes; zero without an atmosphere and cloud shadows) |
 | 12 | `var engine_sky_volume: texture_3d<f32>` (sky maps and aerial perspective, 1x1x1 placeholder without an atmosphere) |
 | 13 | `var engine_sky_sampler: sampler` |
+| 14 | `var engine_cloud_shadow_map: texture_2d<f32>` (1x1 placeholder without cloud shadows) |
 
-Bindings 11-13 are declared by `engine::lighting`, which reads them through
-`engine_indirect_lighting` and `engine_aerial_perspective`
-([rendering-atmosphere.md](rendering-atmosphere.md#sky-light-on-surfaces)).
+Bindings 11-14 are declared by `engine::lighting`, which reads them through
+`engine_indirect_lighting`, `engine_aerial_perspective`
+([rendering-atmosphere.md](rendering-atmosphere.md#sky-light-on-surfaces)) and
+`engine_light_visibility` ([rendering-clouds.md](rendering-clouds.md#shadows-and-light-shafts)).
 
 `EngineView` fields in order (all `mat4x4<f32>` then `vec4`):
 `clip_from_world` (jittered: rasterize with it), `unjittered_clip_from_world`,
@@ -336,7 +338,7 @@ directional (`engine_light_contribution_screen`), and `engine_indirect_lighting(
 v, frag)` returns the ambient / indirect term (constant ambient, sky light, AO, GI, reflections
 blended by Fresnel and roughness); `lit.wgsl` uses both. With no feature needing them the
 bindings hold 1x1 placeholders with the cleared values and the lit result is unchanged.
-The material contract allows these bindings (group 0, 7..=10) and the sky's (11..=13).
+The material contract allows these bindings (group 0, 7..=10) and the sky's (11..=14).
 
 ### Light list and clusters
 

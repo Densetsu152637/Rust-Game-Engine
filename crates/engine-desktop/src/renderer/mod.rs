@@ -242,6 +242,7 @@ impl GpuRenderer {
         sprites.set_lighting_limits(gpu.device.limits().clone());
         sprites.set_surface_size((info.width, info.height));
         gpu.check_errors().map_err(Error::external)?;
+        let atmosphere = AtmosphereControls::default();
         Ok(Self {
             gpu,
             info,
@@ -256,9 +257,9 @@ impl GpuRenderer {
             post_host: post::PostHost::default(),
             post_effects: PostEffects::default(),
             temporal: TemporalControls::default(),
-            atmosphere: AtmosphereControls::default(),
+            clouds: CloudControls::with_atmosphere(atmosphere.clone()),
+            atmosphere,
             fog: FogControls::default(),
-            clouds: CloudControls::default(),
             rt: rt::RtHost::default(),
             native_reset: false,
             skipped_particle_emitters: Vec::new(),

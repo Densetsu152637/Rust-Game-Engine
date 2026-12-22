@@ -4,18 +4,24 @@
 //! sun (forward scattering, self-shadowing, sun changes), depth occlusion
 //! with an opaque wall at a chosen view depth, the order against the
 //! atmosphere and the fog, and the wind against an exact symmetry (advecting
-//! the noise equals moving the camera against the wind). Run:
+//! the noise equals moving the camera against the wind). The lighting tests
+//! compare the shadow of the clouds on a lit floor and in the froxel fog, the
+//! curved layer at the horizon, and the sun behind the planet and the air of an
+//! atmosphere with the same reference. Run:
 //! `cargo test -p engine-render-pipeline --test gpu_clouds -- --include-ignored --test-threads=1 --nocapture`.
 
 use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::atmosphere::{
     ATMOSPHERE_AERIAL_FEATURE, ATMOSPHERE_FEATURE, AtmosphereControls, AtmosphereFrame,
+    AtmosphereSettings,
 };
 use engine_render_pipeline::clouds::{
-    CLOUDS_FEATURE, CloudControls, CloudFrame, CloudSettings, composite, register_features,
-    slab_transmittance,
+    CLOUD_SHADOWS_FEATURE, CLOUDS_FEATURE, CloudControls, CloudFrame, CloudSettings, composite,
+    register_features, slab_transmittance, sun_visibility,
 };
-use engine_render_pipeline::fog::{FOG_FEATURE, FogControls, FogFrame, FogSettings, fogged};
+use engine_render_pipeline::fog::{
+    FOG_FEATURE, FogControls, FogFrame, FogSettings, FroxelSettings, fogged,
+};
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;
 use glam::{DQuat, DVec3, EulerRot, Mat4, Quat, Vec3};
@@ -168,6 +174,11 @@ struct Shot {
     jitter: [f32; 2],
     fog: Option<FogSettings>,
     atmosphere: bool,
+    /// The atmosphere when it is on.
+    air: AtmosphereSettings,
+    /// The clouds follow the atmosphere ([`Rig::linked`]) and the sun on surfaces
+    /// is attenuated, as the desktop host does.
+    linked: bool,
 }
 
 /// A layer 100..300 m above sea level, uniform, no light: the pixel is the
@@ -225,6 +236,8 @@ impl Shot {
             jitter: [0.0; 2],
             fog: None,
             atmosphere: false,
+            air: AtmosphereSettings::default(),
+            linked: false,
         }
     }
 
@@ -255,6 +268,19 @@ impl Shot {
             self.time,
         )
         .unwrap()
+    }
+
+    fn atmosphere_frame(&self) -> AtmosphereFrame {
+        AtmosphereFrame::new(self.air, self.absolute()[1]).unwrap()
+    }
+
+    /// The clouds as they are drawn: in the atmosphere when they follow it.
+    fn drawn(&self) -> CloudFrame {
+        if self.linked {
+            self.frame().in_atmosphere(self.atmosphere_frame())
+        } else {
+            self.frame()
+        }
     }
 
     fn fog_frame(&self) -> FogFrame {
@@ -317,7 +343,7 @@ impl Shot {
     /// `z` is `None`) with the clouds over it.
     fn expected(&self, x: u32, y: u32, scene: [f64; 3], z: Option<f32>) -> [f64; 3] {
         composite(
-            &self.frame(),
+            &self.drawn(),
             self.dir(x, y),
             z.map(|z| self.wall_distance(x, y, z)),
             scene,
@@ -334,6 +360,8 @@ struct Rig {
     fog: FogControls,
     atmosphere: AtmosphereControls,
     wall: Wall,
+    /// Lit meshes, drawn after the wall.
+    meshes: Vec<SceneMesh<'static>>,
     with_clouds: bool,
     with_scattering: bool,
 }
@@ -342,12 +370,32 @@ impl Rig {
     /// A pipeline with the clouds (and, for `scattering`, the atmosphere and
     /// the fog registered ahead of them in the same registry).
     fn new(with_clouds: bool, with_scattering: bool) -> Result<Self> {
+        let atmosphere = AtmosphereControls::default();
+        Self::with_controls(
+            with_clouds,
+            with_scattering,
+            CloudControls::default(),
+            atmosphere,
+        )
+    }
+
+    /// Clouds that follow the atmosphere of their view, with every other pass.
+    fn linked() -> Result<Self> {
+        let atmosphere = AtmosphereControls::default();
+        let clouds = CloudControls::with_atmosphere(atmosphere.clone());
+        Self::with_controls(true, true, clouds, atmosphere)
+    }
+
+    fn with_controls(
+        with_clouds: bool,
+        with_scattering: bool,
+        clouds: CloudControls,
+        atmosphere: AtmosphereControls,
+    ) -> Result<Self> {
         let gpu = GpuContext::headless_with_options(&WgpuOptions::default())?;
         eprintln!("adapter: {}", gpu.adapter.get_info().name);
         let mut scene = ScenePipeline::new(gpu.clone())?;
-        let clouds = CloudControls::default();
         let fog = FogControls::default();
-        let atmosphere = AtmosphereControls::default();
         let wall: Wall = Arc::new(Mutex::new(None));
         let mut registry = FeatureRegistry::default();
         registry.register(WallProducer {
@@ -370,6 +418,7 @@ impl Rig {
             fog,
             atmosphere,
             wall,
+            meshes: Vec::new(),
             with_clouds,
             with_scattering,
         })
@@ -389,16 +438,25 @@ impl Rig {
             self.clouds
                 .set(shot.id, shot.settings.map(|_| shot.frame()))?;
             view.features.set(CLOUDS_FEATURE, shot.clouds);
+            let shadowed = shot.settings.is_some_and(|s| s.shadow_strength > 0.0);
+            view.features.set(CLOUD_SHADOWS_FEATURE, shadowed);
         }
+        let [x, y, z] = shot.sun_dir().map(|v| -v as f32);
+        let mut lights = LightList {
+            lights: if shot.sun {
+                vec![Light::directional(Vec3::new(x, y, z), Vec3::ONE, shot.lux)]
+            } else {
+                vec![]
+            },
+        };
         if self.with_scattering {
             self.fog.set(shot.id, shot.fog.map(|_| shot.fog_frame()))?;
             view.features.set(FOG_FEATURE, shot.fog.is_some());
-            self.atmosphere.set(
-                shot.id,
-                shot.atmosphere
-                    .then(|| AtmosphereFrame::new(Default::default(), shot.absolute()[1]))
-                    .transpose()?,
-            )?;
+            let mut atmosphere = shot.atmosphere.then(|| shot.atmosphere_frame());
+            if let Some(frame) = atmosphere.as_mut().filter(|_| shot.linked) {
+                frame.attenuate_sun(&mut lights);
+            }
+            self.atmosphere.set(shot.id, atmosphere)?;
             view.features.set(ATMOSPHERE_FEATURE, shot.atmosphere);
             view.features
                 .set(ATMOSPHERE_AERIAL_FEATURE, shot.atmosphere);
@@ -423,18 +481,10 @@ impl Rig {
             size: shot.size,
             viewport: Viewport::full(shot.size),
         };
-        let [x, y, z] = shot.sun_dir().map(|v| -v as f32);
-        let lights = LightList {
-            lights: if shot.sun {
-                vec![Light::directional(Vec3::new(x, y, z), Vec3::ONE, shot.lux)]
-            } else {
-                vec![]
-            },
-        };
         self.scene.render_view(
             &SceneFrame {
                 view: &view,
-                meshes: &[],
+                meshes: &self.meshes,
                 lights: &lights,
                 world: None,
             },
@@ -1334,5 +1384,464 @@ fn jittered_views_march_the_shifted_ray() -> Result<()> {
         }
     }
     assert!(sensitive >= 20, "only {sensitive} jitter-sensitive pixels");
+    Ok(())
+}
+
+// -- shadows of the clouds ---------------------------------------------------
+
+/// Steps of the CPU depth toward the sun, finer than the map's.
+const SHADOW_REFERENCE_STEPS: u32 = 400;
+
+/// A lit, level floor 20 km wide at world height `y` relative to the origin.
+fn floor(gpu: &GpuContext, y: f32) -> Result<SceneMesh<'static>> {
+    let vertex = |x, z| EngineVertex {
+        position: [x, y, z],
+        uv: [0.0; 2],
+        color: [1.0; 4],
+        normal: [0.0, 1.0, 0.0],
+    };
+    let mesh = GpuMesh::from_engine_vertices(
+        &gpu.device,
+        "clouds test floor",
+        &[
+            vertex(-1.0e4, 1.0e4),
+            vertex(1.0e4, 1.0e4),
+            vertex(1.0e4, -1.0e4),
+            vertex(-1.0e4, -1.0e4),
+        ],
+        &[0, 1, 2, 0, 2, 3],
+    )?;
+    Ok(SceneMesh {
+        id: "floor",
+        mesh,
+        world_from_local: Mat4::IDENTITY,
+        shader: None,
+        params: MaterialParams::default(),
+        base_color: None,
+        metallic_roughness: None,
+        normal_map: None,
+        lightmap: None,
+    })
+}
+
+/// Looking down at the ground from 50 m, below broken clouds that cast shadows.
+/// The cloud pass itself is off, so only the shadows change pixels.
+fn ground_shot(id: u64) -> Shot {
+    let mut shot = Shot::new(id);
+    shot.camera[1] = 50.0;
+    shot.pitch = -0.9;
+    shot.sun = true;
+    shot.sun_elevation = 50.0;
+    shot.sun_azimuth = 120.0;
+    shot.clouds = false;
+    shot.settings = Some(CloudSettings {
+        shadow_strength: 1.0,
+        shadow_distance: 400.0,
+        ..lumpy()
+    });
+    shot
+}
+
+/// `shot` without cloud shadows.
+fn unshadowed(shot: &Shot) -> Shot {
+    Shot {
+        settings: shot.settings.map(|settings| CloudSettings {
+            shadow_strength: 0.0,
+            ..settings
+        }),
+        ..shot.clone()
+    }
+}
+
+/// Offset from the camera of the point of pixel (x, y) at height `y0` of the scene.
+fn floor_offset(shot: &Shot, x: u32, y: u32, y0: f32) -> [f64; 3] {
+    let dir = shot.dir(x, y);
+    let t = f64::from(y0 - shot.camera[1]) / dir[1];
+    assert!(t > 0.0, "the pixel sees the floor");
+    dir.map(|d| d * t)
+}
+
+/// Largest error of the sun's visibility below the layer, where the map holds the
+/// whole optical depth.
+const BELOW: f64 = 0.04;
+
+/// Assert that the shadows of `shot` on a floor at `y0` scale each sample by the
+/// reference's visibility within `tolerance`, and return the visibilities.
+fn check_shadows(
+    rig: &mut Rig,
+    shot: &Shot,
+    y0: f32,
+    tolerance: f64,
+    what: &str,
+) -> Result<Vec<f64>> {
+    let lit = rig.render(&unshadowed(shot))?;
+    let shadowed = rig.render(shot)?;
+    let mut visibilities = Vec::new();
+    for (x, y) in SAMPLES {
+        let offset = floor_offset(shot, x, y, y0);
+        let want = sun_visibility(
+            &shot.drawn(),
+            offset,
+            shot.sun_dir(),
+            SHADOW_REFERENCE_STEPS,
+        );
+        let sun = rgb(lit.pixel(x, y))[1];
+        assert!(sun > 0.05, "{what}: the floor is lit");
+        let got = rgb(shadowed.pixel(x, y))[1] / sun;
+        assert!(
+            (got - want).abs() < tolerance,
+            "{what} pixel ({x},{y}): visibility {got} vs reference {want}"
+        );
+        visibilities.push(want);
+    }
+    Ok(visibilities)
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn clouds_shadow_the_ground_like_the_reference() -> Result<()> {
+    let mut rig = Rig::new(true, false)?;
+    rig.meshes = vec![floor(&rig.gpu, 0.0)?];
+    let shot = ground_shot(50);
+    let visibilities = check_shadows(&mut rig, &shot, 0.0, BELOW, "broken clouds")?;
+    let range = visibilities
+        .iter()
+        .fold((1.0f64, 0.0f64), |(lo, hi), v| (lo.min(*v), hi.max(*v)));
+    eprintln!("ground visibility {visibilities:.3?}");
+    assert!(range.1 - range.0 > 0.15, "light and shadow: {range:?}");
+
+    // Wind, a far origin and a low sun move the shadows with the clouds.
+    let mut windy = shot.clone();
+    windy.settings = windy.settings.map(|settings| CloudSettings {
+        wind: [30.0, 0.0, -20.0],
+        ..settings
+    });
+    windy.time = 3.0;
+    windy.origin = [2.0e6, 0.0, -5.0e6];
+    windy.sun_elevation = 25.0;
+    check_shadows(&mut rig, &windy, 0.0, BELOW, "wind")?;
+
+    // A uniform layer dims the ground by its slant transmittance.
+    let mut uniform = shot.clone();
+    uniform.settings = Some(CloudSettings {
+        shadow_strength: 0.5,
+        ..slab()
+    });
+    let slab = slab_transmittance(0.005, 200.0, uniform.sun_dir()[1]);
+    for visibility in check_shadows(&mut rig, &uniform, 0.0, BELOW, "uniform")? {
+        assert!((visibility - (0.5 + 0.5 * slab)).abs() < 1e-3);
+    }
+
+    // Around a small planet the same layer curves away from the flat ground.
+    let mut round = shot.clone();
+    round.settings = round.settings.map(|settings| CloudSettings {
+        planet_radius: 2.0e3,
+        ..settings
+    });
+    check_shadows(&mut rig, &round, 0.0, BELOW, "curved layer")?;
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn points_inside_the_layer_see_only_the_clouds_above_them() -> Result<()> {
+    let mut rig = Rig::new(true, false)?;
+    let mut shot = ground_shot(51);
+    shot.settings = Some(CloudSettings {
+        shadow_strength: 1.0,
+        shadow_distance: 400.0,
+        ..slab()
+    });
+    let mut previous = 0.0;
+    for height in [0.0, 150.0, 220.0, 320.0] {
+        rig.meshes = vec![floor(&rig.gpu, height)?];
+        shot.camera[1] = height + 50.0;
+        // Inside, the map spreads the optical depth evenly between the first and the
+        // last cloud, which the height profile of the layer does not.
+        let tolerance = if height < 100.0 { BELOW } else { 0.12 };
+        let what = format!("floor at {height} m");
+        let seen = check_shadows(&mut rig, &shot, height, tolerance, &what)?;
+        assert!(seen[0] > previous, "less cloud above: {seen:?}");
+        previous = seen[0];
+    }
+    assert_eq!(previous, 1.0, "nothing above the layer");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn cloud_shadows_leave_everything_else_alone() -> Result<()> {
+    let mut plain_rig = Rig::new(false, false)?;
+    plain_rig.meshes = vec![floor(&plain_rig.gpu, 0.0)?];
+    let mut rig = Rig::new(true, false)?;
+    rig.meshes = vec![floor(&rig.gpu, 0.0)?];
+    let mut shot = ground_shot(52);
+    shot.ambient = 0.2;
+    let baseline = plain_rig.render(&shot)?;
+    let shadowed = rig.render(&shot)?;
+    assert!(max_difference(&shadowed, &baseline) > 0.01);
+    // No strength, no clouds and no settings are the image without the feature.
+    let without = |change: fn(&mut CloudSettings)| {
+        let mut shot = shot.clone();
+        if let Some(settings) = &mut shot.settings {
+            change(settings);
+        }
+        shot
+    };
+    let mut unset = shot.clone();
+    unset.settings = None;
+    for (what, shot) in [
+        ("strength", without(|s| s.shadow_strength = 0.0)),
+        ("coverage", without(|s| s.coverage = 0.0)),
+        ("settings", unset),
+    ] {
+        assert_eq!(rig.render(&shot)?.pixels, baseline.pixels, "no {what}");
+    }
+    assert_eq!(rig.render(&shot)?.pixels, shadowed.pixels, "back on");
+    // Only the sun is shadowed: in the shade of an opaque layer the ambient light
+    // stays.
+    let opaque = without(|s| {
+        s.density = 1.0;
+        s.coverage = 1.0;
+        s.noise_amount = 0.0;
+    });
+    let dark = Shot {
+        sun: false,
+        ..unshadowed(&shot)
+    };
+    let (shade, ambient) = (rig.render(&opaque)?, rig.render(&dark)?);
+    assert!(max_difference(&shade, &ambient) < 1e-3);
+    // The ground beyond the map is lit.
+    let near = without(|s| s.shadow_distance = 100.0);
+    let image = rig.render(&near)?;
+    let (x, y) = (32, 0);
+    let offset = floor_offset(&near, x, y, 0.0);
+    assert!(offset[2].abs() > 95.0, "far ahead: {offset:?}");
+    let edge = Shot {
+        sun_azimuth: 90.0,
+        ..near.clone()
+    };
+    // With the sun to the side the view direction lies in the plane of the map.
+    assert_close(
+        rgb(rig.render(&edge)?.pixel(x, y)),
+        rgb(rig.render(&unshadowed(&edge))?.pixel(x, y)),
+        0.002,
+        "outside the map",
+    );
+    assert!(max_difference(&image, &baseline) > 0.01, "inside it");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn light_shafts_between_the_clouds_reach_the_froxel_fog() -> Result<()> {
+    const SIGMA: f64 = 0.02;
+    const WALL: f32 = 80.0;
+    let mut rig = Rig::new(true, true)?;
+    let mut shot = ground_shot(53);
+    shot.pitch = 0.0;
+    shot.fog = Some(FogSettings {
+        density: SIGMA as f32,
+        height_falloff: 0.0,
+        albedo: [0.9; 3],
+        anisotropy: 0.0,
+        froxels: Some(FroxelSettings::default()),
+        ..Default::default()
+    });
+    rig.wall_at(&shot, [0.0; 3], WALL);
+    let clear = rig.render(&unshadowed(&shot))?;
+    let shafts = rig.render(&shot)?;
+    let mut range = (1.0f64, 0.0f64);
+    for (x, y) in SAMPLES {
+        // The opacity-weighted visibility of the sun along the ray, on a black wall.
+        let (dir, distance) = (shot.dir(x, y), shot.wall_distance(x, y, WALL));
+        let steps = 200;
+        let ds = distance / f64::from(steps);
+        let (mut sum, mut weights) = (0.0, 0.0);
+        for i in 0..steps {
+            let s = (f64::from(i) + 0.5) * ds;
+            let weight = (-SIGMA * s).exp();
+            let offset = dir.map(|d| d * s);
+            sum += weight * sun_visibility(&shot.drawn(), offset, shot.sun_dir(), 100);
+            weights += weight;
+        }
+        let want = sum / weights;
+        let sun = rgb(clear.pixel(x, y))[1];
+        assert!(sun > 0.01, "the fog is lit");
+        let got = rgb(shafts.pixel(x, y))[1] / sun;
+        assert!(
+            (got - want).abs() < 0.05,
+            "shaft pixel ({x},{y}): {got} vs reference {want}"
+        );
+        range = (range.0.min(want), range.1.max(want));
+    }
+    eprintln!("fog visibility {range:.3?}");
+    assert!(range.0 < 0.95, "the clouds darken the fog: {range:?}");
+    assert!(
+        range.1 - range.0 > 0.02,
+        "shafts differ across the image: {range:?}"
+    );
+    Ok(())
+}
+
+// -- planet and air ----------------------------------------------------------
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn a_curved_layer_reaches_down_to_the_horizon() -> Result<()> {
+    let mut rig = Rig::new(true, false)?;
+    rig.set_wall(None);
+    // Level view of a thin layer: the centre row looks along the horizon.
+    let mut shot = Shot::new(60);
+    shot.pitch = 0.0;
+    shot.ambient = 0.5;
+    shot.settings = Some(CloudSettings {
+        density: 0.0005,
+        planet_radius: 1.0e5,
+        ..slab()
+    });
+    let mut flat = shot.clone();
+    flat.settings = Some(CloudSettings {
+        density: 0.0005,
+        ..slab()
+    });
+    let (round, level) = (rig.render(&shot)?, rig.render(&flat)?);
+    let centre = |image: &HdrImage| rgb(image.pixel(32, 18))[0];
+    assert_eq!(centre(&level), 0.0, "a flat layer never meets a level ray");
+    assert!(centre(&round) > 0.05, "a curved one does");
+    for y in 0..37 {
+        for x in [0, 20, 32, 64] {
+            assert_close(
+                rgb(round.pixel(x, y)),
+                shot.expected(x, y, [0.0; 3], None),
+                0.04,
+                &format!("curved pixel ({x},{y})"),
+            );
+        }
+        if y > 18 {
+            assert_eq!(rgb(round.pixel(32, y)), [0.0; 3], "behind the planet");
+        }
+    }
+    // The Earth's horizon hides the default layer until 138 km away.
+    let mut earth = shot.clone();
+    earth.settings = Some(CloudSettings {
+        planet_radius: 6.36e6,
+        max_distance: 1.0e6,
+        noise_amount: 0.0,
+        density: 5.0e-6,
+        ..Default::default()
+    });
+    let image = rig.render(&earth)?;
+    for (x, y) in [(32, 18), (3, 18), (32, 17), (32, 10), (60, 2)] {
+        let want = earth.expected(x, y, [0.0; 3], None);
+        assert!(want[0] > 0.0, "the layer covers ({x},{y})");
+        assert_close(
+            rgb(image.pixel(x, y)),
+            want,
+            0.04,
+            &format!("Earth pixel ({x},{y})"),
+        );
+    }
+    // From above, rays that miss the planet see the layer beyond its horizon.
+    let mut above = shot.clone();
+    above.camera[1] = 2000.0;
+    above.pitch = -0.2;
+    let image = rig.render(&above)?;
+    for (x, y) in SAMPLES {
+        assert_close(
+            rgb(image.pixel(x, y)),
+            above.expected(x, y, [0.0; 3], None),
+            0.04,
+            &format!("above pixel ({x},{y})"),
+        );
+    }
+    Ok(())
+}
+
+/// A sunlit view up at clouds that follow the atmosphere.
+fn sunlit_shot(id: u64) -> Shot {
+    let mut shot = Shot::new(id);
+    shot.linked = true;
+    shot.atmosphere = true;
+    shot.sun = true;
+    shot
+}
+
+/// The light that a layer from `base` to 200 m above it adds at the centre of `shot`
+/// with the sun at `elevation` degrees. Checks the image against the reference.
+fn added_light(rig: &mut Rig, shot: &mut Shot, base: f32, elevation: f32) -> Result<[f64; 3]> {
+    shot.settings = Some(CloudSettings {
+        base_altitude: base,
+        top_altitude: base + 200.0,
+        density: 0.01,
+        ..slab()
+    });
+    shot.sun_elevation = elevation;
+    let backdrop = rig.render(&Shot {
+        clouds: false,
+        ..shot.clone()
+    })?;
+    let image = rig.render(shot)?;
+    for (x, y) in [(32, 18), (10, 10), (55, 4)] {
+        assert_close(
+            rgb(image.pixel(x, y)),
+            shot.expected(x, y, rgb(backdrop.pixel(x, y)), None),
+            0.06,
+            &format!("layer at {base} m, sun at {elevation} degrees, pixel ({x},{y})"),
+        );
+    }
+    let (x, y) = (32, 18);
+    let mut dark = shot.clone();
+    dark.sun = false;
+    let covered = dark.expected(x, y, rgb(backdrop.pixel(x, y)), None);
+    let seen = rgb(image.pixel(x, y));
+    Ok(std::array::from_fn(|k| seen[k] - covered[k]))
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn the_air_and_the_planet_attenuate_the_sun_at_the_altitude_of_the_clouds() -> Result<()> {
+    let mut rig = Rig::linked()?;
+    rig.set_wall(None);
+    let mut shot = sunlit_shot(61);
+    let mut added = |base: f32, elevation: f32| added_light(&mut rig, &mut shot, base, elevation);
+    let noon = added(100.0, 60.0)?;
+    let low = added(100.0, 4.0)?;
+    assert!(low[0] > 0.0);
+    assert!(
+        low[2] / low[0] < 0.5 * noon[2] / noon[0],
+        "a low sun reddens the clouds: {low:?} vs {noon:?}"
+    );
+    // The same low sun is less red at 8 km, above most of the air.
+    let high = added(8000.0, 4.0)?;
+    assert!(
+        high[2] / high[0] > 1.2 * low[2] / low[0],
+        "{high:?} vs {low:?}"
+    );
+    // Two degrees below the horizon the planet hides the sun from the low layer
+    // (its horizon dips 0.3 degrees) but not from the high one (2.9 degrees).
+    let (low, high) = (added(100.0, -2.0)?, added(8000.0, -2.0)?);
+    assert!(high[0] > 5.0e-4, "the high layer glows: {high:?}");
+    assert!(low[0].abs() < 1.0e-3, "the low one is dark: {low:?}");
+    Ok(())
+}
+
+/// Clouds far above a thin atmosphere: a sun below the horizontal shines on them past
+/// the air until its rays cross it.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn above_a_thin_atmosphere_only_rays_that_cross_it_lose_light() -> Result<()> {
+    let mut rig = Rig::linked()?;
+    rig.set_wall(None);
+    let mut shot = sunlit_shot(62);
+    shot.air.atmosphere_radius = shot.air.planet_radius + 1000.0;
+    // At 8 km these rays pass 7 km above the ground, outside the air.
+    let past = added_light(&mut rig, &mut shot, 8000.0, -1.0)?;
+    assert!(past[0] > 0.01, "the layer is lit: {past:?}");
+    assert!(past[2] / past[0] > 0.9, "and white: {past:?}");
+    // These pass a few hundred metres above the ground.
+    let through = added_light(&mut rig, &mut shot, 8000.0, -2.9)?;
+    assert!(through[0] > 0.001, "{through:?}");
+    assert!(through[2] / through[0] < 0.4, "reddened: {through:?}");
     Ok(())
 }

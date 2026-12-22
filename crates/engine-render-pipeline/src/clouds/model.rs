@@ -1,6 +1,6 @@
 //! CPU reference of the cloud model.
 //!
-//! The same medium as `wgsl/clouds.wgsl`, in `f64`, with the same noise
+//! The same medium as `wgsl/clouds_medium.wgsl` and `wgsl/clouds.wgsl`, in `f64`, with the same noise
 //! lattice, height profile, coverage remap, step layout, light march and
 //! source term. It is the oracle of the unit tests and the GPU readback
 //! comparisons; nothing in the renderer calls it per frame.
@@ -26,9 +26,15 @@
 //! `k < 3` with `a = b = c = 1/2` is the Wrenninge multiple-scattering
 //! approximation (only `k = 0` is single scattering). The source is constant
 //! over a step, so the step contributes `T * source * (1 - exp(-sigma dt))`.
+//!
+//! Shape. [`Shell`] is the layer around the planet, or a flat slab without one.
+//! It decides the height of a point above the base, where a ray crosses the layer
+//! and how high the sun stands there; [`CloudFrame::sun_share`] is the part of the
+//! sunlight that gets there past the planet and through the air. [`sun_depth`]
+//! integrates the clouds between a point and the sun, the oracle of the shadow map.
 
-use super::{CloudFrame, CloudSettings};
-use crate::atmosphere::{MAX_RADIANCE, mie_phase};
+use super::{CloudFrame, CloudSettings, SUN_RADIUS};
+use crate::atmosphere::{MAX_RADIANCE, dot, mie_phase, sunlight};
 pub use crate::fog::{NOISE_PERIOD, noise_origin, value_noise};
 
 /// Most noise octaves.
@@ -54,11 +60,12 @@ pub const FLAT_DIRECTION: f64 = 1.0e-5;
 pub const PROFILE_RISE: f64 = 0.1;
 /// Height fraction where the profile starts to fall toward the top.
 pub const PROFILE_FALL: f64 = 0.6;
-/// Sun elevation (direction `y`) over which the sun fades in above the
-/// horizon plane.
+/// Sun elevation (direction `y`) over which the sun fades in above the horizon
+/// plane of a flat layer without an atmosphere, and over which every layer's
+/// shadow fades in.
 pub const SUN_HORIZON: f64 = 0.05;
 
-fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
+pub(super) fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
     let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -131,6 +138,125 @@ pub fn layer_interval(h0: f64, dy: f64, thickness: f64, limit: f64) -> Option<(f
     (t1 > t0).then_some((t0, t1))
 }
 
+/// The space of a cloud layer: between two spheres around the planet's centre,
+/// which lies straight below the camera, or a flat slab when `radius` is zero.
+/// Heights are metres above the base of the layer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shell {
+    /// Radius of the base of the layer; zero is flat.
+    pub radius: f64,
+    /// Radius of the planet. Only used while `radius` is above zero.
+    pub planet: f64,
+    /// Altitude of the base of the layer above the planet.
+    pub base: f64,
+    /// Thickness of the layer.
+    pub thickness: f64,
+}
+
+/// Larger root of `t^2 + 2 b t + c = 0`: where a ray leaves a sphere.
+fn far_root(b: f64, c: f64) -> f64 {
+    (b * b - c).max(0.0).sqrt() - b
+}
+
+/// Smaller root for a ray that enters a sphere from outside (`b < 0 < c`).
+fn near_root(b: f64, c: f64) -> f64 {
+    c / ((b * b - c).max(0.0).sqrt() - b)
+}
+
+impl Shell {
+    /// Height `t` metres along a ray that starts at height `y0` with vertical
+    /// cosine `mu`.
+    pub fn height(&self, y0: f64, mu: f64, t: f64) -> f64 {
+        let r = self.radius;
+        if r <= 0.0 {
+            return y0 + mu * t;
+        }
+        self.above(y0 * (2.0 * r + y0) + t * (2.0 * (r + y0) * mu + t))
+    }
+
+    /// `|P| - radius` from `u = |P|^2 - radius^2`.
+    fn above(&self, u: f64) -> f64 {
+        let r = self.radius;
+        u / ((r * r + u).max(0.0).sqrt() + r)
+    }
+
+    /// Entry and exit distance through the layer of a ray from height `h0` with
+    /// vertical cosine `mu`, bounded by `limit` and by the planet; `None` when the
+    /// ray misses it. A ray that leaves through the base and comes back without
+    /// meeting the planet keeps the hollow in between.
+    pub fn interval(&self, h0: f64, mu: f64, limit: f64) -> Option<(f64, f64)> {
+        let (r, thickness) = (self.radius, self.thickness);
+        if r <= 0.0 {
+            return layer_interval(h0, mu, thickness, limit);
+        }
+        let b = (r + h0) * mu;
+        let altitude = h0 + self.base;
+        // |P|^2 - radius^2 of the start, for the top, the base and the planet.
+        let top = (h0 - thickness) * (2.0 * r + h0 + thickness);
+        let base = h0 * (2.0 * r + h0);
+        let ground = altitude * (2.0 * self.planet + altitude);
+        if b * b <= top || (top > 0.0 && b >= 0.0) {
+            return None;
+        }
+        // From below the surface every downward ray is blocked.
+        let mut blocked = altitude <= 0.0 && b < 0.0;
+        if blocked && h0 < 0.0 {
+            return None;
+        }
+        let mut reach = limit;
+        if altitude > 0.0 && b < 0.0 && b * b > ground {
+            blocked = true;
+            reach = reach.min(near_root(b, ground));
+        }
+        let start = if top > 0.0 {
+            near_root(b, top)
+        } else if h0 < 0.0 {
+            far_root(b, base)
+        } else {
+            0.0
+        };
+        let end = if blocked && h0 >= 0.0 && b * b > base {
+            near_root(b, base)
+        } else {
+            far_root(b, top)
+        }
+        .min(reach);
+        (end > start).then_some((start, end))
+    }
+
+    /// Vertical cosine of `toward` at the point `t` metres along the ray `dir`
+    /// from height `h0`, where the height is `y`.
+    fn cosine(&self, h0: f64, dir: [f64; 3], toward: [f64; 3], t: f64, y: f64) -> f64 {
+        if self.radius <= 0.0 {
+            return toward[1];
+        }
+        let up = (self.radius + h0) * toward[1] + t * dot(dir, toward);
+        (up / (self.radius + y)).clamp(-1.0, 1.0)
+    }
+}
+
+impl CloudFrame {
+    /// Share of the sun's light that reaches height `y` above the base, where the
+    /// direction toward it has vertical cosine `mu`: the part of its disk above
+    /// the planet, times the transmittance of the air with an atmosphere. A flat
+    /// layer without an atmosphere fades the sun out over [`SUN_HORIZON`].
+    pub fn sun_share(&self, y: f64, mu: f64) -> [f64; 3] {
+        let shell = self.shell();
+        let altitude = (y + shell.base).max(0.0);
+        if let Some(atmosphere) = &self.atmosphere {
+            let radius = 0.5 * f64::from(atmosphere.settings.sun_angular_diameter);
+            // Only the vertical cosine of the direction matters.
+            return sunlight(&atmosphere.medium(), altitude, [0.0, mu, 0.0], radius);
+        }
+        if shell.radius <= 0.0 {
+            return [smoothstep(0.0, SUN_HORIZON, mu); 3];
+        }
+        let horizon = (altitude * (2.0 * shell.planet + altitude)).sqrt();
+        let elevation = mu.clamp(-1.0, 1.0).asin() + horizon.atan2(shell.planet);
+        [smoothstep(-SUN_RADIUS, SUN_RADIUS, elevation); 3]
+    }
+}
+
 /// Result of one view-ray march.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CloudMarch {
@@ -150,8 +276,30 @@ impl CloudMarch {
     };
 }
 
-/// Optical depth from noise-space point `c` at height `y` toward the sun.
+/// Optical depth of a flat layer from noise-space point `c` at height `y` over
+/// `light_distance` toward the sun.
 pub fn light_depth(settings: &CloudSettings, c: [f64; 3], y: f64, toward: [f64; 3]) -> f64 {
+    shell_light_depth(settings, &flat(settings), c, y, (toward, toward[1]))
+}
+
+/// The slab of `settings`, for the functions that take no frame.
+fn flat(settings: &CloudSettings) -> Shell {
+    Shell {
+        radius: 0.0,
+        planet: 0.0,
+        base: 0.0,
+        thickness: settings.thickness(),
+    }
+}
+
+/// [`light_depth`] in `shell`, where `toward` has vertical cosine `mu`.
+fn shell_light_depth(
+    settings: &CloudSettings,
+    shell: &Shell,
+    c: [f64; 3],
+    y: f64,
+    (toward, mu): ([f64; 3], f64),
+) -> f64 {
     let frequency = 1.0 / f64::from(settings.noise_scale);
     let steps = settings.light_steps;
     let dl = f64::from(settings.light_distance) / f64::from(steps);
@@ -159,13 +307,68 @@ pub fn light_depth(settings: &CloudSettings, c: [f64; 3], y: f64, toward: [f64; 
         .map(|j| {
             let d = (f64::from(j) + 0.5) * dl;
             let p = std::array::from_fn(|k| c[k] + toward[k] * d * frequency);
-            extinction(settings, p, y + toward[1] * d) * dl
+            extinction(settings, p, shell.height(y, mu, d)) * dl
         })
         .sum()
 }
 
-/// Light scattered at a sample per unit extinction: the sun (phase, light
-/// march, multiple scattering) plus the ambient term, times the albedo.
+/// Optical depth of the clouds between the sun and the point `offset` metres from
+/// the camera, in `steps` equal steps. `toward` is the unit direction to the sun.
+pub fn sun_depth(frame: &CloudFrame, offset: [f64; 3], toward: [f64; 3], steps: u32) -> f64 {
+    let s = &frame.settings;
+    let shell = frame.shell();
+    let h0 = frame.camera_height();
+    let (y0, mu) = if shell.radius > 0.0 {
+        let r = shell.radius + h0;
+        let u = h0 * (2.0 * shell.radius + h0) + 2.0 * r * offset[1] + dot(offset, offset);
+        let y0 = shell.above(u);
+        let up = r * toward[1] + dot(offset, toward);
+        (y0, up / (shell.radius + y0))
+    } else {
+        (h0 + offset[1], toward[1])
+    };
+    // Farther than any layer the sun reaches; only bounds a level ray.
+    let Some((start, end)) = shell.interval(y0, mu, 1.0e7) else {
+        return 0.0;
+    };
+    let origin = frame.noise_origin();
+    let frequency = 1.0 / f64::from(s.noise_scale);
+    let dt = (end - start) / f64::from(steps);
+    (0..steps)
+        .map(|i| {
+            let t = start + (f64::from(i) + 0.5) * dt;
+            let c = std::array::from_fn(|k| origin[k] + (offset[k] + toward[k] * t) * frequency);
+            extinction(s, c, shell.height(y0, mu, t)) * dt
+        })
+        .sum()
+}
+
+/// Share of the direct sunlight that the clouds let through to the point `offset`
+/// metres from the camera, as surfaces and fog see it inside the shadow map:
+/// `1 - strength * (1 - exp(-depth))`, with the strength fading out over
+/// [`SUN_HORIZON`] above the horizon plane.
+pub fn sun_visibility(frame: &CloudFrame, offset: [f64; 3], toward: [f64; 3], steps: u32) -> f64 {
+    let strength =
+        f64::from(frame.settings.shadow_strength) * smoothstep(0.0, SUN_HORIZON, toward[1]);
+    if strength <= 0.0 {
+        return 1.0;
+    }
+    1.0 - strength * (1.0 - (-sun_depth(frame, offset, toward, steps)).exp())
+}
+
+/// The sun at a sample.
+struct SampleSun {
+    /// Direction toward it and its vertical cosine there.
+    toward: ([f64; 3], f64),
+    /// Irradiance before `share`.
+    irradiance: [f64; 3],
+    /// Share of it that reaches the sample.
+    share: [f64; 3],
+}
+
+/// Light scattered at a sample of a flat layer per unit extinction: the sun
+/// (phase, light march, multiple scattering) plus the ambient term, times the
+/// albedo.
 pub fn source(
     settings: &CloudSettings,
     c: [f64; 3],
@@ -174,40 +377,56 @@ pub fn source(
     sun: Option<([f64; 3], [f64; 3])>,
     ambient: [f64; 3],
 ) -> [f64; 3] {
+    let sun = sun.map(|(toward, irradiance)| SampleSun {
+        toward: (toward, toward[1]),
+        irradiance,
+        share: [smoothstep(0.0, SUN_HORIZON, toward[1]); 3],
+    });
+    shell_source(settings, &flat(settings), (c, y), dir, sun, ambient)
+}
+
+/// [`source`] in `shell`.
+fn shell_source(
+    settings: &CloudSettings,
+    shell: &Shell,
+    (c, y): ([f64; 3], f64),
+    dir: [f64; 3],
+    sun: Option<SampleSun>,
+    ambient: [f64; 3],
+) -> [f64; 3] {
     let h = y / settings.thickness();
     let mut radiance: [f64; 3] = ambient.map(|a| {
         a * f64::from(settings.ambient_intensity) * (AMBIENT_BASE + (1.0 - AMBIENT_BASE) * h)
     });
-    if let Some((toward, irradiance)) = sun {
-        let visibility = smoothstep(0.0, SUN_HORIZON, toward[1]);
-        if visibility > 0.0 {
-            let tau = light_depth(settings, c, y, toward);
-            let mu = dir[0] * toward[0] + dir[1] * toward[1] + dir[2] * toward[2];
-            let octaves = if settings.multiple_scattering {
-                MS_OCTAVES
-            } else {
-                1
-            };
-            let g = f64::from(settings.anisotropy);
-            let (mut amplitude, mut attenuation, mut scale) = (1.0, 1.0, 1.0);
-            let mut sun_term = 0.0;
-            for _ in 0..octaves {
-                sun_term += amplitude * phase(mu, g, scale) * (-tau * attenuation).exp();
-                amplitude *= MS_FACTOR;
-                attenuation *= MS_FACTOR;
-                scale *= MS_FACTOR;
-            }
-            let k = visibility * sun_term * f64::from(settings.sun_intensity);
-            for i in 0..3 {
-                radiance[i] += irradiance[i] * k;
-            }
+    if let Some(sun) = sun.filter(|sun| sun.share.iter().any(|share| *share > 0.0)) {
+        let tau = shell_light_depth(settings, shell, c, y, sun.toward);
+        let mu = dot(dir, sun.toward.0);
+        let octaves = if settings.multiple_scattering {
+            MS_OCTAVES
+        } else {
+            1
+        };
+        let g = f64::from(settings.anisotropy);
+        let (mut amplitude, mut attenuation, mut scale) = (1.0, 1.0, 1.0);
+        let mut sun_term = 0.0;
+        for _ in 0..octaves {
+            sun_term += amplitude * phase(mu, g, scale) * (-tau * attenuation).exp();
+            amplitude *= MS_FACTOR;
+            attenuation *= MS_FACTOR;
+            scale *= MS_FACTOR;
+        }
+        let k = sun_term * f64::from(settings.sun_intensity);
+        for i in 0..3 {
+            radiance[i] += sun.irradiance[i] * sun.share[i] * k;
         }
     }
     std::array::from_fn(|k| (f64::from(settings.albedo[k]) * radiance[k]).min(MAX_RADIANCE))
 }
 
 /// March the view ray `dir` through the layer, limited by the geometry at
-/// `scene_distance` (`None`: sky) and the maximum distance.
+/// `scene_distance` (`None`: sky), the maximum distance and the planet. `sun` is
+/// the direction toward the sun and its irradiance: above the air for a frame with
+/// an atmosphere ([`CloudFrame::sun_share`]).
 pub fn march(
     frame: &CloudFrame,
     dir: [f64; 3],
@@ -219,7 +438,8 @@ pub fn march(
     let maximum = f64::from(s.max_distance);
     let limit = scene_distance.map_or(maximum, |d| d.min(maximum));
     let h0 = frame.camera_height();
-    let Some((t0, t1)) = layer_interval(h0, dir[1], s.thickness(), limit) else {
+    let shell = frame.shell();
+    let Some((t0, t1)) = shell.interval(h0, dir[1], limit) else {
         return CloudMarch::NONE;
     };
     let origin = frame.noise_origin();
@@ -231,12 +451,20 @@ pub fn march(
     for i in 0..steps {
         let t = t0 + (f64::from(i) + 0.5) * dt;
         let c: [f64; 3] = std::array::from_fn(|k| origin[k] + dir[k] * t * frequency);
-        let y = h0 + dir[1] * t;
+        let y = shell.height(h0, dir[1], t);
         let sigma = extinction(s, c, y);
         if sigma <= 0.0 {
             continue;
         }
-        let light = source(s, c, y, dir, sun, ambient);
+        let sun = sun.map(|(toward, irradiance)| {
+            let cosine = shell.cosine(h0, dir, toward, t, y);
+            SampleSun {
+                toward: (toward, cosine),
+                irradiance,
+                share: frame.sun_share(y, cosine),
+            }
+        });
+        let light = shell_source(s, &shell, (c, y), dir, sun, ambient);
         let step = (-sigma * dt).exp();
         for k in 0..3 {
             inscatter[k] += transmittance * light[k] * (1.0 - step);
