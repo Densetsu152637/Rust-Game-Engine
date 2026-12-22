@@ -166,6 +166,10 @@ impl TestProject {
         fn visit(root: &Path, directory: &Path, files: &mut BTreeMap<String, Vec<u8>>) {
             for entry in fs::read_dir(directory).unwrap() {
                 let path = entry.unwrap().path();
+                // Windows does not let anyone read a locked file.
+                if path.ends_with(".lightmap-bake.lock") {
+                    continue;
+                }
                 if path.is_dir() {
                     visit(root, &path, files);
                     continue;
@@ -176,7 +180,6 @@ impl TestProject {
         }
         let mut files = BTreeMap::new();
         visit(&self.root, &self.root, &mut files);
-        files.remove(".lightmap-bake.lock");
         files
     }
 
