@@ -87,6 +87,11 @@ impl GameUi {
 
     /// Queue a text-input event for the next tick. Events reach the focused
     /// `TextInput`; they are discarded when none is focused.
+    ///
+    /// # Errors
+    ///
+    /// `ui.text_event.invalid` for oversized text or an invalid preedit cursor, or
+    /// `ui.text_event.overflow` when 256 events are already queued.
     pub fn push_text_event(&mut self, event: UiTextEvent) -> Result<()> {
         event.validate()?;
         if self.queue.len() >= text_edit::MAX_TEXT_EVENTS {

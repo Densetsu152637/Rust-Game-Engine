@@ -218,6 +218,11 @@ impl Captions {
     }
 
     /// Register a track under `id` (replacing one of that name).
+    ///
+    /// # Errors
+    ///
+    /// The error of [`CaptionTrack::validate`] when `track` is invalid, or `captions.track.id`
+    /// when the ID is empty or longer than 64 bytes.
     pub fn insert_track(&mut self, id: impl Into<String>, track: CaptionTrack) -> Result<()> {
         track.validate()?;
         let id = id.into();
@@ -283,6 +288,11 @@ impl Captions {
 
     /// Move a playback to `position` seconds. `captions.playback.unknown` if
     /// it is not running. Takes effect on the next [`Self::advance`].
+    ///
+    /// # Errors
+    ///
+    /// `captions.playback.offset` for a negative or non-finite position, or
+    /// `captions.playback.unknown` when the playback is not running.
     pub fn seek(&mut self, id: PlaybackId, position: f64) -> Result<()> {
         if !position.is_finite() || position < 0.0 {
             return Err(invalid(

@@ -234,6 +234,10 @@ impl Localization {
     }
 
     /// Toggle pseudo-localization, keeping the other options.
+    ///
+    /// # Errors
+    ///
+    /// The locale library's error when it rejects the pseudo-localization options.
     pub fn set_pseudo_enabled(&self, enabled: bool) -> Result<()> {
         let mut options = self.pseudo();
         if options.enabled == enabled {

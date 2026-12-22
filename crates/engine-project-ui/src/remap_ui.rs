@@ -854,6 +854,10 @@ impl RemapController {
 }
 
 /// Install the resource a host publishes raw tokens into.
+///
+/// # Errors
+///
+/// Never fails; the `Result` matches the other `register` functions.
 pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
     app.world_mut().insert_resource(RawInputTokens::default());
     Ok(())

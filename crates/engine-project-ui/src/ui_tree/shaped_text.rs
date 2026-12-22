@@ -166,6 +166,11 @@ impl EngineTextBackend {
     /// Register a TTF/OTF/TTC file under the logical `family`. Several files may
     /// share a family (regular, bold, italic); the first registration fixes the
     /// family's settings.
+    ///
+    /// # Errors
+    ///
+    /// `text.input.size_out_of_range` for a family size outside 1..=512, or a `text.font.*`
+    /// code when the font data is rejected.
     pub fn register_font(
         &mut self,
         bytes: impl Into<Arc<[u8]>>,
@@ -204,6 +209,10 @@ impl EngineTextBackend {
 
     /// Replace the fallback chains (the localization hook: per-language and
     /// per-script lists). Cached layouts are discarded.
+    ///
+    /// # Errors
+    ///
+    /// `text.font.fallback_limit` when the configuration has too many entries.
     pub fn set_fallback(&self, fallback: FallbackConfig) -> Result<()> {
         let mut inner = self.lock();
         inner.library.set_fallback(fallback).map_err(text_error)?;

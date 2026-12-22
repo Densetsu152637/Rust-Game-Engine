@@ -143,6 +143,12 @@ impl TickParts {
 /// tick, motion) that interaction and layout run on; widget changes made by
 /// interaction are copied back; two-way bindings write them into the data;
 /// finally transitions and animations advance by `ctx.dt`.
+///
+/// # Errors
+///
+/// The first error of the tick: merging `engine.UiData`, resolving themes and styles,
+/// interaction, two-way binding write-back, widget events or world panels. The UI resources are
+/// put back into the world either way.
 pub fn tick_world(
     world: &mut World,
     ctx: &UiTickContext<'_>,

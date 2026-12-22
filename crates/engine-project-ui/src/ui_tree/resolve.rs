@@ -24,6 +24,10 @@ pub struct UiStyleSettings {
 impl UiStyleSettings {
     /// Register a native theme; an `engine.UiTheme` entity of the same name
     /// takes precedence.
+    ///
+    /// # Errors
+    ///
+    /// `ui.style.invalid`, `ui.style.selector` or `ui.theme.cycle` when the theme is invalid.
     pub fn register_theme(&mut self, theme: UiTheme) -> Result<()> {
         self.themes.insert(theme)
     }

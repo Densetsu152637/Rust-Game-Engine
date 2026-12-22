@@ -125,6 +125,11 @@ impl UiDocument {
 
     /// Attach (or clear) the theme previews of this document use. Themes are
     /// not part of the undo history.
+    ///
+    /// # Errors
+    ///
+    /// `ui.style.invalid`, `ui.style.selector` or `ui.theme.cycle` when the theme is invalid;
+    /// the current theme is kept.
     pub fn set_theme(&mut self, theme: Option<UiTheme>) -> Result<()> {
         if let Some(theme) = &theme {
             theme.validate()?;
@@ -210,6 +215,10 @@ impl UiDocument {
     }
 
     /// Validate `ops` against the current state without changing anything.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`apply_ops`].
     pub fn preview_ops(&self, ops: &[UiOp]) -> Result<(UiRoot, Vec<UiOpReport>)> {
         apply_ops(&self.root, ops)
     }
@@ -320,6 +329,10 @@ impl UiDocument {
     }
 
     /// Replace the selection; every ID must name a node. Duplicates collapse.
+    ///
+    /// # Errors
+    ///
+    /// An error naming the first ID that is not a node; the selection is unchanged.
     pub fn select(&mut self, ids: &[String]) -> Result<()> {
         let mut next: Vec<String> = Vec::with_capacity(ids.len());
         for id in ids {
