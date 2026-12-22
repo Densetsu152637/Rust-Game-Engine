@@ -48,6 +48,18 @@ fn joint_id(bone: Entity) -> u64 {
     bone.to_bits() ^ (1 << 63)
 }
 
+/// What one sync shares between all ragdolls.
+struct SyncPass<'a> {
+    settings: &'a Resolved,
+    world: &'a World,
+    hub: &'a Hub,
+    /// Seconds the animation advanced since the previous sample.
+    dt: f32,
+    commands: &'a [Command],
+    /// Collision layers or materials changed, so the bodies need the new groups.
+    regroup: bool,
+}
+
 /// The ragdoll feature: rigs by owning entity, plus events waiting for `after_step`.
 pub(super) struct Ragdolls {
     rigs: BTreeMap<Entity, Rig>,
@@ -108,19 +120,22 @@ impl Ragdolls {
             }
         }
     }
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::expect_used)] // Invariant: the rig was found or inserted just above.
     fn sync_one(
         &mut self,
         worlds: &mut Worlds,
-        settings: &Resolved,
-        world: &World,
-        hub: &Hub,
+        pass: &SyncPass<'_>,
         entity: Entity,
         config: &Ragdoll,
-        dt: f32,
-        commands: &[Command],
-        regroup: bool,
     ) -> Result<()> {
+        let &SyncPass {
+            settings,
+            world,
+            hub,
+            dt,
+            commands,
+            regroup,
+        } = pass;
         let bones = match resolve(world, config)? {
             Resolution::Inactive(reason) => {
                 self.destroy(worlds, entity);
@@ -271,10 +286,16 @@ impl Feature for Ragdolls {
         hub.lock()
             .status
             .retain(|e, _| present.iter().any(|(p, _)| p == e));
+        let pass = SyncPass {
+            settings,
+            world,
+            hub,
+            dt,
+            commands: &commands,
+            regroup,
+        };
         for (entity, config) in &present {
-            self.sync_one(
-                worlds, settings, world, hub, *entity, config, dt, &commands, regroup,
-            )?;
+            self.sync_one(worlds, &pass, *entity, config)?;
         }
         Ok(())
     }
@@ -290,6 +311,7 @@ impl Feature for Ragdolls {
         }
         Ok(())
     }
+    #[allow(clippy::expect_used)] // Invariant: the component was read at the top of the iteration.
     fn after_step(&mut self, cx: Context<'_>, world: &mut World) -> Result<()> {
         let tick = std::mem::take(&mut self.tick);
         let worlds = &*cx.worlds;

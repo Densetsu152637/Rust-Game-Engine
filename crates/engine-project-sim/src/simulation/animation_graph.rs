@@ -43,6 +43,82 @@ struct Player {
     player: GraphPlayer,
     rig: Option<RigBinding>,
 }
+/// Compiles the graph, loads its clips and rig and starts a player over the bound `targets`.
+#[allow(clippy::expect_used)] // Invariant: `bindings` checked each `Transform`; rig is `Some`.
+fn load_player(
+    world: &World,
+    config: &AnimationGraphPlayer,
+    targets: Vec<Entity>,
+) -> Result<Player> {
+    let project = &world.resource::<crate::runtime::ProjectResource>().0;
+    let document = crate::graphs::load_graph(project, &config.graph)?;
+    let graph = Arc::new(
+        Graph::compile(&document)
+            .map_err(|d| crate::graphs::into_error(d, std::path::Path::new(&config.graph)))?,
+    );
+    let clips = graph
+        .clip_ids()
+        .map(|id| Ok((id.to_owned(), load_clip(project, id)?)))
+        .collect::<Result<_>>()?;
+    let rest = targets
+        .iter()
+        .map(|target| {
+            let transform = world
+                .get::<Transform>(*target)
+                .expect("validated graph binding");
+            LocalPose {
+                translation: Vec3::from(transform.position),
+                rotation: Quat::from_array(transform.rotation).normalize(),
+                scale: Vec3::from(transform.scale),
+            }
+        })
+        .collect();
+    let rig = config
+        .rig
+        .as_deref()
+        .map(|id| RigBinding::load(project, id, world, &targets))
+        .transpose()?;
+    let mut player = if let Some(rig) = &rig {
+        let skeleton = Skeleton::new(
+            rig.parents.clone(),
+            vec![Mat4::IDENTITY; targets.len()],
+            rest,
+        )
+        .map_err(mapped)?;
+        let skeleton = Arc::new(skeleton);
+        if graph.retargets().next().is_some() {
+            let sources = graph
+                .source_rig_ids()
+                .map(|id| {
+                    Ok((
+                        id.to_owned(),
+                        crate::graphs::load_animation_rig(project, id)?,
+                    ))
+                })
+                .collect::<Result<BTreeMap<_, _>>>()?;
+            let bindings = GraphRigs::new(
+                config.rig.clone().expect("present rig binding"),
+                skeleton,
+                sources,
+            )
+            .map_err(mapped)?;
+            GraphPlayer::with_rigs(graph, bindings, clips, &config.parameters).map_err(mapped)?
+        } else {
+            GraphPlayer::with_skeleton(graph, skeleton, clips, &config.parameters)
+                .map_err(mapped)?
+        }
+    } else {
+        GraphPlayer::with_parameters(graph, rest, clips, &config.parameters).map_err(mapped)?
+    };
+    // Apply startup transitions at time zero without advancing any clip clock.
+    player.update(0.).map_err(mapped)?;
+    Ok(Player {
+        config: config.clone(),
+        targets,
+        player,
+        rig,
+    })
+}
 #[derive(Default)]
 pub(super) struct GraphAnimations {
     players: BTreeMap<Entity, Player>,
@@ -63,78 +139,8 @@ impl GraphAnimations {
                     || p.targets != targets
             });
             if rebuild {
-                let project = &world.resource::<crate::runtime::ProjectResource>().0;
-                let document = crate::graphs::load_graph(project, &config.graph)?;
-                let graph = Arc::new(Graph::compile(&document).map_err(|d| {
-                    crate::graphs::into_error(d, std::path::Path::new(&config.graph))
-                })?);
-                let clips = graph
-                    .clip_ids()
-                    .map(|id| Ok((id.to_owned(), load_clip(project, id)?)))
-                    .collect::<Result<_>>()?;
-                let rest = targets
-                    .iter()
-                    .map(|target| {
-                        let transform = world
-                            .get::<Transform>(*target)
-                            .expect("validated graph binding");
-                        LocalPose {
-                            translation: Vec3::from(transform.position),
-                            rotation: Quat::from_array(transform.rotation).normalize(),
-                            scale: Vec3::from(transform.scale),
-                        }
-                    })
-                    .collect();
-                let rig = config
-                    .rig
-                    .as_deref()
-                    .map(|id| RigBinding::load(project, id, world, &targets))
-                    .transpose()?;
-                let mut player = if let Some(rig) = &rig {
-                    let skeleton = Skeleton::new(
-                        rig.parents.clone(),
-                        vec![Mat4::IDENTITY; targets.len()],
-                        rest,
-                    )
-                    .map_err(mapped)?;
-                    let skeleton = Arc::new(skeleton);
-                    if graph.retargets().next().is_some() {
-                        let sources = graph
-                            .source_rig_ids()
-                            .map(|id| {
-                                Ok((
-                                    id.to_owned(),
-                                    crate::graphs::load_animation_rig(project, id)?,
-                                ))
-                            })
-                            .collect::<Result<BTreeMap<_, _>>>()?;
-                        let bindings = GraphRigs::new(
-                            config.rig.clone().expect("present rig binding"),
-                            skeleton,
-                            sources,
-                        )
-                        .map_err(mapped)?;
-                        GraphPlayer::with_rigs(graph, bindings, clips, &config.parameters)
-                            .map_err(mapped)?
-                    } else {
-                        GraphPlayer::with_skeleton(graph, skeleton, clips, &config.parameters)
-                            .map_err(mapped)?
-                    }
-                } else {
-                    GraphPlayer::with_parameters(graph, rest, clips, &config.parameters)
-                        .map_err(mapped)?
-                };
-                // Apply startup transitions at time zero without advancing any clip clock.
-                player.update(0.).map_err(mapped)?;
-                self.players.insert(
-                    entity.id(),
-                    Player {
-                        config: config.clone(),
-                        targets,
-                        player,
-                        rig,
-                    },
-                );
+                let player = load_player(world, config, targets)?;
+                self.players.insert(entity.id(), player);
             } else if let Some(player) = self.players.get_mut(&entity.id()) {
                 if let Some(rig) = &player.rig {
                     rig.validate(world, &targets)?;

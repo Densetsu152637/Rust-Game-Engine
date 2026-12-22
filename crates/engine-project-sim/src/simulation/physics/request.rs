@@ -4,8 +4,8 @@
 use super::super::invalid;
 use super::{
     BodyKinds, DebugViewOptions, Dimension, Hits, QueryFilter, QueryPose, QueryShape, SensorFilter,
-    contains_point, debug_view_with, layer_mask, overlap, project_point, ray_cast, ray_cast_all,
-    shape_cast_all,
+    ShapeSweep, contains_point, debug_view_with, layer_mask, overlap, project_point, ray_cast,
+    ray_cast_all, shape_cast_all,
 };
 use crate::{AuthoredId, Result};
 use bevy_ecs::prelude::*;
@@ -282,116 +282,155 @@ pub fn run_query(world: &World, request: &QueryRequest) -> Result<Value> {
     if !(1..=MAX_QUERY_LIMIT).contains(&request.limit) {
         return Err(invalid("limit must be 1..=1024"));
     }
-    let filter = filter(world, &request.filter)?;
-    let limit = request.limit;
+    let search = Search {
+        world,
+        dimension,
+        filter: filter(world, &request.filter)?,
+        limit: request.limit,
+    };
     match &request.query {
         QueryKind::Ray {
             origin,
             direction,
             max_distance,
             all,
-        } => {
-            let origin = point(origin, "origin", dimension)?;
-            let direction = point(direction, "direction", dimension)?;
-            let hits = if *all {
-                ray_cast_all(
-                    world,
-                    dimension,
-                    origin,
-                    direction,
-                    *max_distance,
-                    &filter,
-                    limit,
-                )?
-            } else {
-                let hit = ray_cast(world, dimension, origin, direction, *max_distance, &filter)?;
-                Hits {
-                    hits: hit.into_iter().collect(),
-                    truncated: false,
-                }
-            };
-            Ok(hits_json(world, dimension, &hits, |h| {
-                (
-                    h.entity,
-                    json!({"distance":num(h.distance),"point":vec3(h.point,dimension),
-                        "normal":vec3(h.normal,dimension)}),
-                )
-            }))
-        }
+        } => search.ray(origin, direction, *max_distance, *all),
         QueryKind::ShapeCast {
-            shape: spec,
+            shape,
             position,
-            rotation: spin,
+            rotation,
             direction,
             max_distance,
-        } => {
-            let pose = QueryPose {
-                position: point(position, "position", dimension)?,
-                rotation: rotation(*spin, dimension)?,
-            };
-            let hits = shape_cast_all(
-                world,
-                dimension,
-                &shape(spec, dimension)?,
-                pose,
-                point(direction, "direction", dimension)?,
-                *max_distance,
-                &filter,
-                limit,
-            )?;
-            Ok(hits_json(world, dimension, &hits, |h| {
-                (
-                    h.entity,
-                    json!({"distance":num(h.distance),"point":vec3(h.point,dimension),
-                        "normal":vec3(h.normal,dimension),
-                        "shape_point":vec3(h.shape_point,dimension),"penetrating":h.penetrating}),
-                )
-            }))
-        }
+        } => search.sweep(shape, position, *rotation, direction, *max_distance),
         QueryKind::Overlap {
-            shape: spec,
+            shape,
             position,
-            rotation: spin,
-        } => {
-            let pose = QueryPose {
-                position: point(position, "position", dimension)?,
-                rotation: rotation(*spin, dimension)?,
-            };
-            let hits = overlap(
+            rotation,
+        } => search.overlap(shape, position, *rotation),
+        QueryKind::Point { point, contains } => search.point(point, *contains),
+    }
+}
+
+/// What every kind of query searches with.
+struct Search<'a> {
+    world: &'a World,
+    dimension: Dimension,
+    filter: QueryFilter,
+    limit: usize,
+}
+impl Search<'_> {
+    fn ray(
+        &self,
+        origin: &[f32],
+        direction: &[f32],
+        max_distance: f32,
+        all: bool,
+    ) -> Result<Value> {
+        let (world, dimension, filter) = (self.world, self.dimension, &self.filter);
+        let origin = point(origin, "origin", dimension)?;
+        let direction = point(direction, "direction", dimension)?;
+        let hits = if all {
+            ray_cast_all(
                 world,
                 dimension,
-                &shape(spec, dimension)?,
+                origin,
+                direction,
+                max_distance,
+                filter,
+                self.limit,
+            )?
+        } else {
+            let hit = ray_cast(world, dimension, origin, direction, max_distance, filter)?;
+            Hits {
+                hits: hit.into_iter().collect(),
+                truncated: false,
+            }
+        };
+        Ok(hits_json(world, dimension, &hits, |h| {
+            (
+                h.entity,
+                json!({"distance":num(h.distance),"point":vec3(h.point,dimension),
+                    "normal":vec3(h.normal,dimension)}),
+            )
+        }))
+    }
+    fn sweep(
+        &self,
+        spec: &ShapeSpec,
+        position: &[f32],
+        spin: Option<RotationSpec>,
+        direction: &[f32],
+        max_distance: f32,
+    ) -> Result<Value> {
+        let dimension = self.dimension;
+        let pose = QueryPose {
+            position: point(position, "position", dimension)?,
+            rotation: rotation(spin, dimension)?,
+        };
+        let hits = shape_cast_all(
+            self.world,
+            dimension,
+            &ShapeSweep {
+                shape: &shape(spec, dimension)?,
                 pose,
-                &filter,
-                limit,
-            )?;
-            Ok(hits_json(world, dimension, &hits, |h| {
-                (h.entity, json!({"distance":num(h.distance)}))
-            }))
-        }
-        QueryKind::Point {
-            point: target,
-            contains,
-        } => {
-            let target = point(target, "point", dimension)?;
-            let hits = if *contains {
-                contains_point(world, dimension, target, &filter, limit)?
-            } else {
-                Hits {
-                    hits: project_point(world, dimension, target, &filter)?
-                        .into_iter()
-                        .collect(),
-                    truncated: false,
-                }
-            };
-            Ok(hits_json(world, dimension, &hits, |h| {
-                (
-                    h.entity,
-                    json!({"distance":num(h.distance),"point":vec3(h.point,dimension),
-                        "inside":h.inside}),
-                )
-            }))
-        }
+                direction: point(direction, "direction", dimension)?,
+                max_distance,
+            },
+            &self.filter,
+            self.limit,
+        )?;
+        Ok(hits_json(self.world, dimension, &hits, |h| {
+            (
+                h.entity,
+                json!({"distance":num(h.distance),"point":vec3(h.point,dimension),
+                    "normal":vec3(h.normal,dimension),
+                    "shape_point":vec3(h.shape_point,dimension),"penetrating":h.penetrating}),
+            )
+        }))
+    }
+    fn overlap(
+        &self,
+        spec: &ShapeSpec,
+        position: &[f32],
+        spin: Option<RotationSpec>,
+    ) -> Result<Value> {
+        let dimension = self.dimension;
+        let pose = QueryPose {
+            position: point(position, "position", dimension)?,
+            rotation: rotation(spin, dimension)?,
+        };
+        let hits = overlap(
+            self.world,
+            dimension,
+            &shape(spec, dimension)?,
+            pose,
+            &self.filter,
+            self.limit,
+        )?;
+        Ok(hits_json(self.world, dimension, &hits, |h| {
+            (h.entity, json!({"distance":num(h.distance)}))
+        }))
+    }
+    fn point(&self, target: &[f32], contains: bool) -> Result<Value> {
+        let (world, dimension) = (self.world, self.dimension);
+        let target = point(target, "point", dimension)?;
+        let hits = if contains {
+            contains_point(world, dimension, target, &self.filter, self.limit)?
+        } else {
+            Hits {
+                hits: project_point(world, dimension, target, &self.filter)?
+                    .into_iter()
+                    .collect(),
+                truncated: false,
+            }
+        };
+        Ok(hits_json(world, dimension, &hits, |h| {
+            (
+                h.entity,
+                json!({"distance":num(h.distance),"point":vec3(h.point,dimension),
+                    "inside":h.inside}),
+            )
+        }))
     }
 }
 

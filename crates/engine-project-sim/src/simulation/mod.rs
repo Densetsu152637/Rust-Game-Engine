@@ -96,109 +96,125 @@ fn validate(world: &World) -> Result<()> {
         MorphWeights,
         MorphPlayer
     ) {
-        let body2 = e.get::<PhysicsBody2D>();
-        let body3 = e.get::<PhysicsBody3D>();
-        let nav = e.get::<NavigationAgent>();
-        let animation = e.get::<AnimationPlayer>();
-        let graph = e.get::<AnimationGraphPlayer>();
-        let crowd = e.contains::<CrowdAgent>();
-        if crowd
-            || e.contains::<NavigationObstacle>()
-            || e.contains::<OffMeshLink>()
-            || e.contains::<Formation>()
-        {
-            if !enabled {
-                return Err(invalid(
-                    "Simulation services disabled for an active component",
-                ));
-            }
-            if !e.contains::<Transform>() {
-                return Err(invalid("Simulation components require Transform"));
-            }
-        }
-        if crowd
-            && (nav.is_some()
-                || e.contains::<physics::CharacterController2D>()
-                || e.contains::<physics::CharacterController3D>())
-        {
-            return Err(invalid(
-                "A crowd agent cannot share an entity with a navigation agent or character controller",
-            ));
-        }
-        if crowd
-            && body2
-                .map(|b| b.motion)
-                .or(body3.map(|b| b.motion))
-                .is_some_and(|m| m != Motion::Kinematic)
-        {
-            return Err(invalid(
-                "Crowd agents can drive only kinematic physics bodies",
-            ));
-        }
-        if body2.is_some()
-            || body3.is_some()
-            || nav.is_some()
-            || animation.is_some()
-            || graph.is_some()
-            || e.contains::<SkinBinding>()
-            || e.contains::<MorphWeights>()
-            || e.contains::<MorphPlayer>()
-        {
-            if !enabled {
-                return Err(invalid(
-                    "Simulation services disabled for an active component",
-                ));
-            }
-            if !e.contains::<Transform>() {
-                return Err(invalid("Simulation components require Transform"));
-            }
-        }
-        if e.contains::<MorphPlayer>() && !e.contains::<MorphWeights>() {
-            return Err(invalid("MorphPlayer requires MorphWeights"));
-        }
-        if body2.is_some() && body3.is_some()
-            || (body2.is_some() || body3.is_some()) && e.contains::<crate::Collider2D>()
-        {
-            return Err(invalid(
-                "One physics body per entity; legacy Collider2D cannot share it",
-            ));
-        }
-        if nav.is_some()
-            && body2
-                .map(|b| b.motion)
-                .or(body3.map(|b| b.motion))
-                .is_some_and(|m| m != Motion::Kinematic)
-        {
-            return Err(invalid(
-                "Navigation can drive only kinematic physics bodies",
-            ));
-        }
-        let mut animation_targets = Vec::new();
-        if let Some(player) = animation {
-            animation_targets.extend(animation::bindings(world, e.id(), player)?);
-        }
-        if let Some(player) = graph {
-            animation_targets.extend(animation_graph::bindings(world, e.id(), player)?);
-        }
-        for target in animation_targets {
-            if !animated.insert(target) {
-                return Err(invalid("Multiple animations write the same entity"));
-            }
-            if animated.len() > 65536 {
-                return Err(invalid("Animation world binding budget exceeded"));
-            }
-            if world.get::<PhysicsBody2D>(target).is_some()
-                || world.get::<PhysicsBody3D>(target).is_some()
-                || world.get::<NavigationAgent>(target).is_some()
-                || world.get::<CrowdAgent>(target).is_some()
-            {
-                return Err(invalid(
-                    "Animation target already has a physics or navigation pose authority",
-                ));
-            }
-        }
+        validate_components(e, enabled)?;
+        claim_animation_targets(world, e, &mut animated)?;
     }
     physics::validate(world)
+}
+/// Which simulation components one entity may carry together.
+fn validate_components(e: EntityRef<'_>, enabled: bool) -> Result<()> {
+    let body2 = e.get::<PhysicsBody2D>();
+    let body3 = e.get::<PhysicsBody3D>();
+    let nav = e.get::<NavigationAgent>();
+    let animation = e.get::<AnimationPlayer>();
+    let graph = e.get::<AnimationGraphPlayer>();
+    let crowd = e.contains::<CrowdAgent>();
+    if crowd
+        || e.contains::<NavigationObstacle>()
+        || e.contains::<OffMeshLink>()
+        || e.contains::<Formation>()
+    {
+        if !enabled {
+            return Err(invalid(
+                "Simulation services disabled for an active component",
+            ));
+        }
+        if !e.contains::<Transform>() {
+            return Err(invalid("Simulation components require Transform"));
+        }
+    }
+    if crowd
+        && (nav.is_some()
+            || e.contains::<physics::CharacterController2D>()
+            || e.contains::<physics::CharacterController3D>())
+    {
+        return Err(invalid(
+            "A crowd agent cannot share an entity with a navigation agent or character controller",
+        ));
+    }
+    if crowd
+        && body2
+            .map(|b| b.motion)
+            .or(body3.map(|b| b.motion))
+            .is_some_and(|m| m != Motion::Kinematic)
+    {
+        return Err(invalid(
+            "Crowd agents can drive only kinematic physics bodies",
+        ));
+    }
+    if body2.is_some()
+        || body3.is_some()
+        || nav.is_some()
+        || animation.is_some()
+        || graph.is_some()
+        || e.contains::<SkinBinding>()
+        || e.contains::<MorphWeights>()
+        || e.contains::<MorphPlayer>()
+    {
+        if !enabled {
+            return Err(invalid(
+                "Simulation services disabled for an active component",
+            ));
+        }
+        if !e.contains::<Transform>() {
+            return Err(invalid("Simulation components require Transform"));
+        }
+    }
+    if e.contains::<MorphPlayer>() && !e.contains::<MorphWeights>() {
+        return Err(invalid("MorphPlayer requires MorphWeights"));
+    }
+    if body2.is_some() && body3.is_some()
+        || (body2.is_some() || body3.is_some()) && e.contains::<crate::Collider2D>()
+    {
+        return Err(invalid(
+            "One physics body per entity; legacy Collider2D cannot share it",
+        ));
+    }
+    if nav.is_some()
+        && body2
+            .map(|b| b.motion)
+            .or(body3.map(|b| b.motion))
+            .is_some_and(|m| m != Motion::Kinematic)
+    {
+        return Err(invalid(
+            "Navigation can drive only kinematic physics bodies",
+        ));
+    }
+    Ok(())
+}
+/// Records the entities the animations of `e` write; each has one pose writer.
+fn claim_animation_targets(
+    world: &World,
+    e: EntityRef<'_>,
+    animated: &mut BTreeSet<Entity>,
+) -> Result<()> {
+    let animation = e.get::<AnimationPlayer>();
+    let graph = e.get::<AnimationGraphPlayer>();
+    let mut animation_targets = Vec::new();
+    if let Some(player) = animation {
+        animation_targets.extend(animation::bindings(world, e.id(), player)?);
+    }
+    if let Some(player) = graph {
+        animation_targets.extend(animation_graph::bindings(world, e.id(), player)?);
+    }
+    for target in animation_targets {
+        if !animated.insert(target) {
+            return Err(invalid("Multiple animations write the same entity"));
+        }
+        if animated.len() > 65536 {
+            return Err(invalid("Animation world binding budget exceeded"));
+        }
+        if world.get::<PhysicsBody2D>(target).is_some()
+            || world.get::<PhysicsBody3D>(target).is_some()
+            || world.get::<NavigationAgent>(target).is_some()
+            || world.get::<CrowdAgent>(target).is_some()
+        {
+            return Err(invalid(
+                "Animation target already has a physics or navigation pose authority",
+            ));
+        }
+    }
+    Ok(())
 }
 pub fn prepare(world: &mut World) -> Result<()> {
     validate(world)?;

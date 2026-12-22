@@ -348,6 +348,20 @@ fn ray3(hit: dim3::RayCastHit) -> Option<RayHit> {
     })
 }
 
+/// A sweep for [`shape_cast_all`]: `shape` moves from `pose` along `direction` (normalized)
+/// for up to `max_distance`, keeping its orientation.
+#[derive(Clone, Copy, Debug)]
+pub struct ShapeSweep<'a> {
+    /// The swept geometry.
+    pub shape: &'a QueryShape,
+    /// Where the sweep starts.
+    pub pose: QueryPose,
+    /// Travel direction.
+    pub direction: Vec3,
+    /// Longest travel, in world units.
+    pub max_distance: f32,
+}
+
 /// Sweeps `shape` from `pose` along `direction` (normalized) for up to `max_distance`; the
 /// orientation stays fixed. Returns the first impact.
 pub fn shape_cast(
@@ -359,32 +373,31 @@ pub fn shape_cast(
     max_distance: f32,
     filter: &QueryFilter,
 ) -> Result<Option<ShapeHit>> {
-    Ok(shape_cast_all(
-        world,
-        dimension,
+    let sweep = ShapeSweep {
         shape,
         pose,
         direction,
         max_distance,
-        filter,
-        1,
-    )?
-    .hits
-    .into_iter()
-    .next())
+    };
+    Ok(shape_cast_all(world, dimension, &sweep, filter, 1)?
+        .hits
+        .into_iter()
+        .next())
 }
 /// Every collider the sweep touches, sorted by `(distance, entity)`, nearest `limit` kept.
-#[allow(clippy::too_many_arguments)]
 pub fn shape_cast_all(
     world: &World,
     dimension: Dimension,
-    shape: &QueryShape,
-    pose: QueryPose,
-    direction: Vec3,
-    max_distance: f32,
+    sweep: &ShapeSweep<'_>,
     filter: &QueryFilter,
     limit: usize,
 ) -> Result<Hits<ShapeHit>> {
+    let ShapeSweep {
+        shape,
+        pose,
+        direction,
+        max_distance,
+    } = *sweep;
     let physics = service(world)?;
     Ok(match dimension {
         Dimension::Two => {
