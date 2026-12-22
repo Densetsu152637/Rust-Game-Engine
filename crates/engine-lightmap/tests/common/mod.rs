@@ -170,11 +170,13 @@ pub fn light(shape: BakeLightShape, intensity: [f32; 3]) -> BakeLight {
     }
 }
 
+/// Without the denoiser, so that the tests see what the tracer computes.
 pub fn settings(samples: u32, bounces: u32) -> BakeSettings {
     BakeSettings {
         texels_per_metre: 1.0,
         samples,
         bounces,
+        denoise: false,
         ..BakeSettings::default()
     }
 }

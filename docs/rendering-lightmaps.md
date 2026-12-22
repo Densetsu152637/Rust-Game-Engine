@@ -83,7 +83,7 @@ engine project lightmaps <manifest> [--scene S] [--camera C] [--preset draft|fin
 | --- | --- | --- |
 | `--scene S` | the startup scene | Project-relative path of the scene. Each scene is baked on its own. |
 | `--camera C` | the first active camera by ID | Entity ID of the `Camera3D` whose exposure and ambient light the maps use. |
-| `--preset` | `final` | `draft`: 2 texels per metre, 64 samples, 2 bounces. `final`: 8, 256, 4. |
+| `--preset` | `final` | `draft`: 2 texels per metre, 64 samples, 2 bounces. `final`: 8, 256, 4. Both remove noise ([below](#noise)). |
 | `--density N` | from the preset | Texels per metre, 0.01 to 256. |
 | `--samples N` | from the preset | Paths per texel, an even number from 2 to 16384. More samples give less noise. |
 | `--bounces N` | from the preset | Diffuse reflections, 1 to 16. |
@@ -115,6 +115,14 @@ instead, the bake is undone in part, and the state becomes `incomplete`.
 
 Agents can do the same over [MCP](mcp.md): `lightmap_inspect` reads the state, and `lightmap_bake`, which needs
 `--allow-write`, bakes.
+
+### Noise
+
+Each texel is computed from random paths, so its light is slightly wrong, and neighbours are wrong by
+different amounts. A bake therefore ends with a denoiser that smooths these differences within each
+surface. It stops at walls, creases and the borders of charts. It cannot tell a very faint shadow from noise, so
+if a soft contact shadow looks washed out or some mottling is left, use more `--samples`. The noise estimate in
+the output is the one before the denoiser.
 
 ## Read the state
 
