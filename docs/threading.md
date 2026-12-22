@@ -102,9 +102,9 @@ are not inherited, so the exception does not apply.
 
 ### Render thread
 
-A windowed run of the desktop runner presents on a second frame thread, `engine render`, unless
-pipelining is off (see
-[Render architecture](rendering-architecture.md#render-thread)). It uses the same cores as the
+A windowed run of the desktop runner with pipelining on presents on a second frame thread,
+`engine render`; it is off by default (see
+[Render architecture](rendering-architecture.md#render-thread)). That thread uses the same cores as the
 main thread and the compute pool, so `auto` gives up one compute worker for it, never the last:
 
 | Plan | Compute workers | With a render thread |

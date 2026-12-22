@@ -99,9 +99,10 @@ MCP `project_run_headless` and `render_screenshot` tools) are unchanged: exactly
 `RunOptions::ticks` fixed 1/60-second ticks with the injected input of each tick,
 the same `RunReport`, and screenshots render the current tick with no blending.
 
-Presentation runs on a [render thread](rendering-architecture.md#render-thread) beside the next
-redraw's first tick, except on macOS and in editor play; `ENGINE_PIPELINED=0` turns that off. It
-changes neither the ticks nor their input.
+Presentation can run on a [render thread](rendering-architecture.md#render-thread) beside the
+next redraw's first tick. It is off by default; a game
+[opts in](decisions/render-pipelining.md#how-a-game-opts-in). It changes neither the ticks nor
+their input.
 
 **Fixed-step simulation.** `Runtime::tick` always receives `FIXED_DELTA` (1/60 s).
 Each redraw `FramePacer::advance` banks the real time since the previous redraw

@@ -504,9 +504,10 @@ sprites draw). At most 64 streams, 8192 px edges.
 
 ## Render thread
 
-The windowed runner presents on a thread of its own, `engine render`, while the main thread
-already simulates the next redraw (`RunOptions::pipelined`, on by default except on macOS;
-`ENGINE_PIPELINED=0` or `1` overrides it). The reasons and the alternatives are in the
+When a game [opts in](decisions/render-pipelining.md#how-a-game-opts-in), the windowed runner
+presents on a thread of its own, `engine render`, while the main thread already simulates the
+next redraw (`RunOptions::pipelined`, off by default on every platform; `ENGINE_PIPELINED=0` or
+`1` overrides it). The reasons and the alternatives are in the
 [decision record](decisions/render-pipelining.md).
 
 ```text

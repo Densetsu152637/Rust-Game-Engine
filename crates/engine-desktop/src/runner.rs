@@ -60,8 +60,9 @@ pub struct RunOptions {
     pub shutdown: Option<Arc<AtomicBool>>,
     /// Present on a render thread that overlaps the next redraw's simulation. The simulation
     /// is the same either way; a press reaches the screen at most one presented frame later.
-    /// `false` presents on the calling thread between the ticks. On by default except on
-    /// macOS; headless runs ignore it. [`PIPELINED_ENV_VAR`] overrides it.
+    /// `false` presents on the calling thread between the ticks. Off by default on every
+    /// platform; a game opts in with `true`. Headless runs ignore it. [`PIPELINED_ENV_VAR`]
+    /// overrides it.
     pub pipelined: bool,
 }
 impl Default for RunOptions {
@@ -74,7 +75,7 @@ impl Default for RunOptions {
             user_data: None,
             acoustics_backend: None,
             shutdown: None,
-            pipelined: cfg!(not(target_os = "macos")),
+            pipelined: false,
         }
     }
 }

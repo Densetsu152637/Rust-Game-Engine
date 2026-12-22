@@ -44,7 +44,7 @@ fn default_options_describe_a_native_open_ended_run() {
     assert!(options.inputs.is_empty());
     assert!(options.user_data.is_none());
     assert!(options.shutdown.is_none());
-    assert_eq!(options.pipelined, cfg!(not(target_os = "macos")));
+    assert!(!options.pipelined);
 }
 
 #[test]

@@ -24,8 +24,9 @@ performance statements beyond those numbers are expectations.
 4. By design expectation, a press reaches the screen at most one presented frame later than
    today, and only when presentation is the bottleneck. The
    [measured mean](#what-the-numbers-say) is consistent with this; it does not prove the bound.
-5. `RunOptions::pipelined` selects it. `false` runs today's code path. Headless runs, tools
-   and editor play use `false`; macOS defaults to `false` until a hardware check passes.
+5. `RunOptions::pipelined` selects it, and is **off by default on every platform**
+   ([decision](#default-off)); a game [opts in](#how-a-game-opts-in). `false` runs today's code
+   path.
 6. The render thread takes one CPU of the `auto` compute set, so the compute worker count of
    the confined plans drops by one.
 
@@ -221,8 +222,17 @@ measurement.
 ## The `pipelined` flag
 
 `RunOptions` (`crates/engine-desktop/src/runner.rs:35`) gains `pipelined: bool`. Its default is
-`true`, except on macOS. `ENGINE_PIPELINED=0` or `1` overrides it, so one binary can be measured
-both ways.
+`false` on every platform. `ENGINE_PIPELINED=0` or `1` overrides it, so one binary can be
+measured both ways.
+
+### How a game opts in
+
+- A game that calls `engine::desktop::run` itself sets the option:
+  `RunOptions { pipelined: true, ..RunOptions::default() }`.
+- Any built game, including one that runs through the engine tooling, takes
+  `ENGINE_PIPELINED=1` in its environment when it is started directly.
+- `engine run` and editor play set `ENGINE_PIPELINED=0` for the game they start, so neither way
+  turns the thread on under them.
 
 `false` is not a render thread that the main thread waits for: it is today's code path, with
 `Runtime::tick` and `EngineApp::tick_with_post_update` unchanged. Who uses it:
@@ -286,10 +296,10 @@ rejected: winit holds back redraws until that callback arrives
 (`linux/wayland/event_loop/mod.rs:486`), and it arrives only after a commit, so a packet whose
 present is skipped (surface lost, outdated or timed out) could stop the redraws.
 
-macOS stays `pipelined: false` until this check passes on real hardware: a windowed release run
-with `ENGINE_PIPELINED=1` for 10 minutes, with live resize, full screen, minimise and moving
-between displays, and no error, hang or frozen image. If it fails, the default stays `false`
-and the thread node records the result. CI has no macOS display to run it on.
+Turning `pipelined` on is unverified on macOS until this check passes on real hardware: a
+windowed release run with `ENGINE_PIPELINED=1` for 10 minutes, with live resize, full screen,
+minimise and moving between displays, and no error, hang or frozen image. CI has no macOS
+display to run it on.
 
 ## Thread placement
 
@@ -522,8 +532,8 @@ Copy both tables to the Outcome of `render-pipelining-baseline`.
 ### Pipelined rerun
 
 `render-pipelining-thread` repeats the same commands with `ENGINE_PIPELINED=1` and other file
-names; the option is on by default, so the baseline runs need the `0`. The results are in the
-tables above.
+names; the baseline runs keep `ENGINE_PIPELINED=0` explicit, although the option is now off by
+default. The results are in the tables above.
 
 ```bash
 for run in 1 2 3; do
@@ -563,8 +573,13 @@ plus 10 %. Measure input to photon in `fifo` with the same tool, once per settin
 - The scene simulates only about 0.35 ms per tick, so it cannot show the gain for a heavy
   simulation. That gain is not measured.
 
-**Default of `pipelined` on Windows and Linux: open.** The project owner decides on or off; the
-code currently defaults to on. macOS stays off until its check below passes.
+### Default: off
+
+**Decided by the project owner on 2026-12-22: the render thread is off by default on Windows,
+Linux and macOS.** In the measured scene the gain is 11 % of the frame time on frames with ticks
+and 2 % over all frames, for about one refresh (3.96 ms at 239 Hz) more press-to-present delay.
+A game with a heavy simulation can [opt in](#how-a-game-opts-in); that gain is not measured
+yet.
 
 ### Manual checks
 
@@ -576,7 +591,7 @@ Two manual checks belong to the rerun:
 
   **Passed on 2026-12-22**: 64 scripted resize, maximise, minimise and restore actions on each
   backend, clean exit, no errors in the log.
-- **macOS** (Apple silicon, release build), the check that decides its default. **Not measured.**
+- **macOS** (Apple silicon, release build), needed before a game opts in there. **Not measured.**
 
   ```bash
   cargo build --release --manifest-path examples/programmable-world/Cargo.toml --features desktop
@@ -585,7 +600,7 @@ Two manual checks belong to the rerun:
   ```
 
   Run it for 10 minutes with live resize, full screen, minimise and moving between displays. Until
-  that passes the fallback holds: macOS stays `pipelined: false`.
+  that passes, opting in on macOS is unverified.
 
 ### Separate finding: DX12 start-up
 

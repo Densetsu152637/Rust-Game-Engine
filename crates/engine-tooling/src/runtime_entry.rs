@@ -157,7 +157,7 @@ fn editor_generation() -> bool {
 }
 
 /// Editor play presents on the main thread, so a crash or a reload has one thread to
-/// unwind; other generations use the platform default. `ENGINE_PIPELINED` overrides this
+/// unwind; other generations use the option's default, off. `ENGINE_PIPELINED` overrides this
 /// option, so the launcher (`RunningGeneration`) sets it to `0` as well.
 fn pipelined(editor_generation: bool) -> bool {
     !editor_generation && RunOptions::default().pipelined
@@ -313,6 +313,7 @@ mod tests {
     #[test]
     fn editor_play_does_not_ask_for_a_render_thread() {
         assert!(!pipelined(true));
+        assert!(!pipelined(false));
         assert_eq!(pipelined(false), RunOptions::default().pipelined);
     }
 

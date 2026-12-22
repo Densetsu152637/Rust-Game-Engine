@@ -248,6 +248,8 @@ fn attach(
         })
     })
     .unwrap();
+    // The option is off by default; a run with a render thread has it on.
+    runner.options.pipelined = true;
     runner.surface = Some(Host::Pipelined(Box::new(PipelinedHost::new(thread))));
 }
 

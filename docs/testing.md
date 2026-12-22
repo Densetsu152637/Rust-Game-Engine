@@ -151,7 +151,7 @@ are never run by ordinary `cargo test`, so they must be run and reported separat
 | `cargo test -p engine-audio native_device_opens_submits_pcm_and_closes -- --ignored --nocapture` | Audio output device | Native device open, callback progress, PCM consumption and shutdown (not audibility) |
 | `cargo test -p engine-editor real_native_controls_smoke_closes_without_saving -- --ignored --nocapture` | Interactive Windows desktop | Retained legacy Win32 controls; does not validate the portable editor shell |
 | `cargo run -p engine-tooling -- editor <manifest>` | Window and GPU | Portable editor hierarchy, viewport, selection/drag, save/undo, dirty-close and isolated play checked interactively |
-| `cargo run -p engine-desktop --example desktop_smoke` | Window, GPU | A visible desktop run |
+| `cargo run -p engine-desktop --example desktop_smoke` | Window, GPU | A visible desktop run; set `ENGINE_PIPELINED=1` to run it with the render thread |
 
 A missing adapter or device makes these fail rather than substitute a mock. Subjective
 audio, visual quality, physical gamepad and window interaction remain manual checks.
