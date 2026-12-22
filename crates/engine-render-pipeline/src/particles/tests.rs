@@ -1,4 +1,9 @@
+use super::order::{
+    DRAW_ARGS_BYTES, ENTRY_BYTES, ORDER_UNIFORM_BYTES, SORT_STEP_BYTES, SortStep, VIEW_Z_OFFSET,
+    origin_shift, sort_count, sort_steps,
+};
 use super::*;
+use glam::Mat4;
 
 fn emitter() -> ParticleEmitter {
     ParticleEmitter {
@@ -12,11 +17,19 @@ fn emitter() -> ParticleEmitter {
     }
 }
 
+fn tick(id: u64, dt: f32) -> ParticleTick {
+    ParticleTick {
+        id,
+        dt,
+        ..Default::default()
+    }
+}
+
 #[test]
 fn default_emitter_and_tick_are_valid() {
     ParticleEmitter::default().validate().unwrap();
-    ParticleTick { id: 1, dt: 0.016 }.validate().unwrap();
-    validate_tick(&ParticleTick { id: 0, dt: 0.1 }, &[]).unwrap();
+    tick(1, 0.016).validate().unwrap();
+    validate_tick(&tick(0, 0.1), &[]).unwrap();
 }
 
 #[test]
@@ -66,14 +79,18 @@ fn tick_and_set_validation_cover_dt_ids_and_budgets() {
     let ok = ParticleEmitter::default();
     for dt in [0.0, -0.1, f32::NAN, f32::INFINITY, MAX_TICK_DT * 2.0] {
         assert!(
-            validate_tick(&ParticleTick { id: 1, dt }, std::slice::from_ref(&ok)).is_err(),
+            validate_tick(&tick(1, dt), std::slice::from_ref(&ok)).is_err(),
             "dt {dt}"
         );
     }
-    let tick = ParticleTick {
-        id: 1,
-        dt: MAX_TICK_DT,
-    };
+    for bad in [f64::NAN, f64::INFINITY, -MAX_PARTICLE_ORIGIN * 2.0] {
+        let moved = ParticleTick {
+            origin: [0.0, bad, 0.0],
+            ..tick(1, 0.1)
+        };
+        assert!(moved.validate().is_err(), "origin {bad}");
+    }
+    let tick = tick(1, MAX_TICK_DT);
     validate_tick(&tick, std::slice::from_ref(&ok)).unwrap();
 
     let twin = ParticleEmitter {
@@ -284,4 +301,240 @@ fn gpu_particle_matching_uses_the_documented_tolerance() {
     assert!(b.matches(&a));
     b.position[0] += 10.0 * REFERENCE_TOLERANCE;
     assert!(!b.matches(&a));
+}
+
+#[test]
+fn translation_moves_live_particles_only() {
+    let mut e = emitter();
+    e.spawn_rate = 40.0;
+    let mut reference = ParticleReference::new(e.capacity);
+    reference.step(&e, 0.05);
+    let before = reference.clone();
+    reference.translate(Vec3::new(-512.0, 0.0, 256.0));
+    for (moved, original) in reference.particles.iter().zip(&before.particles) {
+        if original.is_alive() {
+            assert_eq!(moved.position[0], original.position[0] - 512.0);
+            assert_eq!(moved.position[2], original.position[2] + 256.0);
+            assert_eq!(moved.velocity, original.velocity);
+            assert_eq!(
+                (moved.age, moved.lifetime),
+                (original.age, original.lifetime)
+            );
+        } else {
+            assert_eq!(moved, original, "a dead slot stays zero");
+        }
+    }
+    assert_eq!(reference.counters, before.counters);
+}
+
+#[test]
+fn an_origin_shift_is_the_exact_f64_difference_and_none_without_a_move() {
+    let near = [999_999_995_904.0, 0.5, -512.0];
+    assert_eq!(origin_shift(near, near), None);
+    let far = [999_999_997_952.0, 0.5, 512.0];
+    assert_eq!(
+        origin_shift(near, far),
+        Some(Vec3::new(-2048.0, 0.0, -1024.0))
+    );
+    let limit = [MAX_PARTICLE_ORIGIN; 3];
+    let shift = origin_shift(limit, limit.map(|v| -v)).unwrap();
+    assert!(shift.is_finite(), "{shift:?}");
+}
+
+#[test]
+fn depth_keys_order_far_to_near_below_the_dead_entry() {
+    let far_to_near = [
+        f32::NEG_INFINITY,
+        -1e30,
+        -10.0,
+        -9.999,
+        -1e-30,
+        0.0,
+        1e-30,
+        3.0,
+        f32::INFINITY,
+    ];
+    for pair in far_to_near.windows(2) {
+        assert!(depth_key(pair[0]) < depth_key(pair[1]), "{pair:?}");
+    }
+    assert!(depth_key(f32::NAN) < u32::MAX);
+}
+
+#[test]
+fn the_reference_order_is_back_to_front_with_ties_in_slot_order() {
+    let at = |z: f32, lifetime: f32| GpuParticle {
+        position: [0.0, 0.0, z],
+        lifetime,
+        ..Default::default()
+    };
+    let pool = [
+        at(-1.0, 1.0),
+        at(-5.0, 0.0),
+        at(-3.0, 1.0),
+        at(-1.0, 1.0),
+        at(-9.0, 1.0),
+    ];
+    assert_eq!(reference_order(&pool, Mat4::IDENTITY), [4, 2, 0, 3]);
+    // From the other side the order of the depths reverses, not that of ties.
+    let behind = Mat4::from_rotation_y(std::f32::consts::PI);
+    assert_eq!(reference_order(&pool, behind), [0, 3, 2, 4]);
+    assert!(reference_order(&[], Mat4::IDENTITY).is_empty());
+}
+
+/// Run the sorting network on the CPU as `particles_order.wgsl` does: one
+/// invocation per pair, `workgroups` groups of [`WORKGROUP_SIZE`].
+fn run_network(entries: &mut [(u32, u32)]) {
+    fn exchange(entries: &mut [(u32, u32)], low: usize, high: usize) {
+        if entries[high] < entries[low] {
+            entries.swap(low, high);
+        }
+    }
+    fn flip(entries: &mut [(u32, u32)], pairs: usize, height: usize) {
+        let reach = height / 2;
+        for t in 0..pairs {
+            let (base, offset) = (t / reach * height, t % reach);
+            exchange(entries, base + offset, base + height - 1 - offset);
+        }
+    }
+    fn disperse(entries: &mut [(u32, u32)], pairs: usize, height: usize) {
+        let reach = height / 2;
+        for t in 0..pairs {
+            let first = t / reach * height + t % reach;
+            exchange(entries, first, first + reach);
+        }
+    }
+    let window = WORKGROUP_SIZE as usize;
+    let count = entries.len() as u32;
+    let windows = |entries: &mut [(u32, u32)], groups: usize, sort: bool| {
+        assert_eq!(groups * window, entries.len());
+        for part in entries.chunks_mut(window) {
+            let heights = |top: usize| std::iter::successors(Some(top), |h| Some(h / 2));
+            if sort {
+                for level in 1..=window.trailing_zeros() {
+                    flip(part, window / 2, 1 << level);
+                    for height in heights(1 << (level - 1)).take_while(|h| *h >= 2) {
+                        disperse(part, window / 2, height);
+                    }
+                }
+            } else {
+                for height in heights(window).take_while(|h| *h >= 2) {
+                    disperse(part, window / 2, height);
+                }
+            }
+        }
+    };
+    for step in sort_steps(count) {
+        let groups = step.workgroups(count) as usize;
+        assert!((1..=1024).contains(&groups), "{step:?}");
+        match step {
+            SortStep::SortWindows => windows(entries, groups, true),
+            SortStep::DisperseWindows => windows(entries, groups, false),
+            SortStep::Flip(height) => {
+                assert!(height > WORKGROUP_SIZE && height <= count);
+                assert_eq!(groups * window * 2, entries.len());
+                flip(entries, groups * window, height as usize);
+            }
+            SortStep::Disperse(height) => {
+                assert!(height > WORKGROUP_SIZE && height <= count);
+                assert_eq!(groups * window * 2, entries.len());
+                disperse(entries, groups * window, height as usize);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_sorting_network_sorts_every_pool_size_with_dead_entries_last() {
+    assert_eq!(sort_count(0), 64);
+    assert_eq!(sort_count(1), 64);
+    assert_eq!(sort_count(64), 64);
+    assert_eq!(sort_count(65), 128);
+    assert_eq!(sort_count(MAX_PARTICLES_PER_EMITTER), 65_536);
+    for live in [1, 2, 63, 64, 65, 128, 200, 1000, 4096, 65_535, 65_536u32] {
+        let count = sort_count(live) as usize;
+        // Few distinct keys, so many entries tie and fall back to the slot.
+        let mut entries: Vec<_> = (0..live).map(|i| (pcg_hash(i) % 97, i)).collect();
+        entries.reverse();
+        entries.resize(count, (u32::MAX, u32::MAX));
+        let mut expected = entries.clone();
+        expected.sort_unstable();
+        run_network(&mut entries);
+        assert_eq!(entries, expected, "{live} live entries");
+    }
+}
+
+/// `(size, array stride)` of the type of the global bound at `(group, binding)`:
+/// the span of a struct, or the stride of a runtime array.
+fn bound_layout(module: &naga::Module, group: u32, binding: u32) -> (u32, u32) {
+    let (_, global) = module
+        .global_variables
+        .iter()
+        .find(|(_, global)| {
+            global
+                .binding
+                .as_ref()
+                .is_some_and(|b| (b.group, b.binding) == (group, binding))
+        })
+        .unwrap();
+    match &module.types[global.ty].inner {
+        naga::TypeInner::Struct { span, .. } => (*span, 0),
+        naga::TypeInner::Array { stride, .. } => (0, *stride),
+        other => panic!("({group}, {binding}) is {other:?}"),
+    }
+}
+
+#[test]
+fn the_shaders_match_the_rust_layouts_and_workgroups() {
+    let composer = crate::shader::ShaderComposer::new();
+    let module = |source| crate::shader::validate_wgsl(&composer.compose(source).unwrap()).unwrap();
+    let emitter = (EMITTER_UNIFORM_BYTES as u32, 0);
+    let pool = (0, PARTICLE_BYTES as u32);
+    let list = (0, ENTRY_BYTES as u32);
+
+    let sim = module(crate::shader::PARTICLES_SIM_WGSL);
+    assert_eq!(bound_layout(&sim, 0, 0), emitter);
+    assert_eq!(bound_layout(&sim, 0, 1), pool);
+    assert_eq!(bound_layout(&sim, 0, 2), (COUNTERS_BYTES as u32, 0));
+
+    let draw = module(crate::shader::PARTICLES_DRAW_WGSL);
+    assert_eq!(bound_layout(&draw, 1, 0), emitter);
+    assert_eq!(bound_layout(&draw, 1, 1), pool);
+    assert_eq!(bound_layout(&draw, 1, 2), list);
+
+    let order = module(crate::shader::PARTICLES_ORDER_WGSL);
+    assert_eq!(bound_layout(&order, 0, 0), (ORDER_UNIFORM_BYTES as u32, 0));
+    assert_eq!(bound_layout(&order, 0, 1), pool);
+    assert_eq!(bound_layout(&order, 0, 2), list);
+    assert_eq!(bound_layout(&order, 0, 3), (DRAW_ARGS_BYTES as u32, 0));
+    assert_eq!(bound_layout(&order, 0, 4), (0, 4));
+    assert_eq!(bound_layout(&order, 1, 0), (SORT_STEP_BYTES as u32, 0));
+    assert_eq!((ORDER_UNIFORM_BYTES, VIEW_Z_OFFSET), (48, 16));
+    assert_eq!(
+        DRAW_ARGS_BYTES as usize,
+        std::mem::size_of::<wgpu::util::DrawIndirectArgs>()
+    );
+
+    let names: Vec<_> = order.entry_points.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "translate",
+            "count_live",
+            "sum_blocks",
+            "compact_live",
+            "set_keys",
+            "sort_windows",
+            "disperse_windows",
+            "flip",
+            "disperse"
+        ]
+    );
+    for entry in sim.entry_points.iter().chain(&order.entry_points) {
+        let lanes = if entry.name == "sum_blocks" {
+            1
+        } else {
+            WORKGROUP_SIZE
+        };
+        assert_eq!(entry.workgroup_size, [lanes, 1, 1], "{}", entry.name);
+    }
 }

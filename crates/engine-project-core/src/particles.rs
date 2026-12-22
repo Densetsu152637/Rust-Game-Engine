@@ -31,7 +31,7 @@ fn one() -> u32 {
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ParticleBlend3D {
-    /// Premultiplied alpha "over", in slot (spawn) order without a depth sort.
+    /// Premultiplied alpha "over", back to front within the emitter.
     #[default]
     Alpha,
     /// Add `rgb * alpha`: order independent.
@@ -168,6 +168,9 @@ pub struct ParticleFrame {
     pub tick: u64,
     /// Seconds simulated by the last scene tick.
     pub dt: f32,
+    /// Absolute position of the local origin the emitter transforms are relative
+    /// to. The renderer moves live particles once when it changes.
+    pub origin: [f64; 3],
     /// Enabled emitters in stable ID order.
     pub emitters: Vec<ParticleEmitterInstance>,
 }

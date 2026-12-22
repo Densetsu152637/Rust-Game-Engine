@@ -1,12 +1,15 @@
 //! The `engine.particles` GPU side: per-emitter pools, the tick entry point
-//! that records the compute passes, the blocking readback, and the Transparent
+//! that records the compute passes, the blocking readbacks, and the Transparent
 //! stage billboard pass.
 //!
-//! Simulation and drawing share only the pools. [`ParticleShared::advance`]
-//! encodes and submits its own commands and is driven by the host's scene
-//! tick; the render feature never touches the simulation, so any number of
-//! views or presentations draw the same state.
+//! Simulation and drawing share only the pools and their draw lists.
+//! [`ParticleShared::advance`] encodes and submits its own commands and is
+//! driven by the host's scene tick; the render feature reorders draw lists for
+//! its view but never touches the simulation, so any number of views or
+//! presentations draw the same state.
 
+use super::order::{DRAW_ARGS_BYTES, ENTRY_BYTES, origin_shift};
+use super::upkeep::{DrawList, Upkeep};
 use super::{
     COUNTERS_BYTES, EMITTER_UNIFORM_BYTES, EmitterCursor, GpuParticle, PARTICLE_BYTES,
     ParticleBlend, ParticleCounters, ParticleEmitter, ParticleEmitterReport, ParticleReadback,
@@ -33,8 +36,16 @@ struct EmitterGpu {
     params: wgpu::Buffer,
     particles: wgpu::Buffer,
     counters: wgpu::Buffer,
+    list: DrawList,
     sim_bind: wgpu::BindGroup,
     draw_bind: wgpu::BindGroup,
+}
+
+impl EmitterGpu {
+    /// Slots that can hold a live particle.
+    fn high_water(&self) -> u32 {
+        self.cursor.high_water(self.emitter.capacity)
+    }
 }
 
 #[derive(Default)]
@@ -43,6 +54,9 @@ struct State {
     last_tick: Option<u64>,
     simulated_ticks: u64,
     repeated_ticks: u64,
+    /// Absolute position of the local origin the pools are stored relative to.
+    origin: Option<[f64; 3]>,
+    origin_shifts: u64,
 }
 
 /// Pipelines, layouts and state shared by [`crate::ScenePipeline`] and the
@@ -55,6 +69,7 @@ pub(crate) struct ParticleShared {
     emit: wgpu::ComputePipeline,
     alpha: wgpu::RenderPipeline,
     additive: wgpu::RenderPipeline,
+    upkeep: Upkeep,
     state: Mutex<State>,
     views: Mutex<HashMap<ViewId, ParticleViewReport>>,
 }
@@ -65,7 +80,7 @@ pub(crate) fn descriptor() -> FeatureDescriptor {
         .disabled_by_default()
 }
 
-fn storage_entry(
+pub(super) fn storage_entry(
     binding: u32,
     visibility: wgpu::ShaderStages,
     read_only: bool,
@@ -82,14 +97,19 @@ fn storage_entry(
     }
 }
 
-fn uniform_entry(binding: u32, visibility: wgpu::ShaderStages) -> wgpu::BindGroupLayoutEntry {
+pub(super) fn uniform_entry(
+    binding: u32,
+    visibility: wgpu::ShaderStages,
+    size: u64,
+    has_dynamic_offset: bool,
+) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
         visibility,
         ty: wgpu::BindingType::Buffer {
             ty: wgpu::BufferBindingType::Uniform,
-            has_dynamic_offset: false,
-            min_binding_size: wgpu::BufferSize::new(EMITTER_UNIFORM_BYTES),
+            has_dynamic_offset,
+            min_binding_size: wgpu::BufferSize::new(size),
         },
         count: None,
     }
@@ -124,6 +144,45 @@ fn blend_state(blend: ParticleBlend) -> wgpu::BlendState {
     }
 }
 
+fn render_pipeline(
+    device: &wgpu::Device,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+    blend: ParticleBlend,
+) -> wgpu::RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("engine particles draw"),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some("vs"),
+            compilation_options: Default::default(),
+            buffers: &[],
+        },
+        primitive: Default::default(),
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: DEPTH_FORMAT,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::LessEqual),
+            stencil: Default::default(),
+            bias: Default::default(),
+        }),
+        multisample: Default::default(),
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some("fs"),
+            compilation_options: Default::default(),
+            targets: &[Some(wgpu::ColorTargetState {
+                format: HDR_FORMAT,
+                blend: Some(blend_state(blend)),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
 impl ParticleShared {
     pub fn new(setup: &FeatureSetup<'_>) -> Result<Self> {
         let gpu = setup.gpu.clone();
@@ -141,10 +200,11 @@ impl ParticleShared {
             source: wgpu::ShaderSource::Wgsl(draw_source.into()),
         });
         let compute = wgpu::ShaderStages::COMPUTE;
+        let vertex = wgpu::ShaderStages::VERTEX;
         let sim_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("engine particles simulation"),
             entries: &[
-                uniform_entry(0, compute),
+                uniform_entry(0, compute, EMITTER_UNIFORM_BYTES, false),
                 storage_entry(1, compute, false),
                 storage_entry(2, compute, false),
             ],
@@ -152,8 +212,9 @@ impl ParticleShared {
         let draw_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("engine particles draw"),
             entries: &[
-                uniform_entry(0, wgpu::ShaderStages::VERTEX),
-                storage_entry(1, wgpu::ShaderStages::VERTEX, true),
+                uniform_entry(0, vertex, EMITTER_UNIFORM_BYTES, false),
+                storage_entry(1, vertex, true),
+                storage_entry(2, vertex, true),
             ],
         });
         let sim_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -178,41 +239,11 @@ impl ParticleShared {
             bind_group_layouts: &[Some(&setup.layouts.view), Some(&draw_layout)],
             immediate_size: 0,
         });
-        let render_pipeline = |blend: ParticleBlend| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("engine particles draw"),
-                layout: Some(&draw_pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &draw_module,
-                    entry_point: Some("vs"),
-                    compilation_options: Default::default(),
-                    buffers: &[],
-                },
-                primitive: Default::default(),
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: DEPTH_FORMAT,
-                    depth_write_enabled: Some(false),
-                    depth_compare: Some(wgpu::CompareFunction::LessEqual),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: Default::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &draw_module,
-                    entry_point: Some("fs"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: HDR_FORMAT,
-                        blend: Some(blend_state(blend)),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
+        let render_pipeline =
+            |blend| render_pipeline(device, &draw_pipeline_layout, &draw_module, blend);
         let alpha = render_pipeline(ParticleBlend::Alpha);
         let additive = render_pipeline(ParticleBlend::Additive);
+        let upkeep = Upkeep::new(setup)?;
         Ok(Self {
             gpu,
             sim_layout,
@@ -221,6 +252,7 @@ impl ParticleShared {
             emit,
             alpha,
             additive,
+            upkeep,
             state: Mutex::new(State::default()),
             views: Mutex::new(HashMap::new()),
         })
@@ -234,12 +266,9 @@ impl ParticleShared {
 
     /// Whether any emitter has spawned (or may have spawned) a particle.
     pub fn has_particles(&self) -> bool {
-        self.state.lock().is_ok_and(|state| {
-            state
-                .emitters
-                .values()
-                .any(|e| e.cursor.high_water(e.emitter.capacity) > 0)
-        })
+        self.state
+            .lock()
+            .is_ok_and(|state| state.emitters.values().any(|e| e.high_water() > 0))
     }
 
     pub fn view_report(&self, view: ViewId) -> Option<ParticleViewReport> {
@@ -260,6 +289,7 @@ impl ParticleShared {
             simulated_ticks: state.simulated_ticks,
             repeated_ticks: state.repeated_ticks,
             last_tick: state.last_tick,
+            origin_shifts: state.origin_shifts,
             emitters: state
                 .emitters
                 .iter()
@@ -269,7 +299,7 @@ impl ParticleShared {
                     ticks: e.ticks,
                     spawn_attempts: e.cursor.attempts(),
                     rate_limited: e.cursor.rate_limited(),
-                    high_water: e.cursor.high_water(e.emitter.capacity),
+                    high_water: e.high_water(),
                 })
                 .collect(),
         }
@@ -302,6 +332,9 @@ impl ParticleShared {
                 | wgpu::BufferUsages::COPY_SRC
                 | wgpu::BufferUsages::COPY_DST,
         );
+        let list = self
+            .upkeep
+            .draw_list(&self.gpu, &particles, emitter.capacity);
         let sim_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("engine particles simulation"),
             layout: &self.sim_layout,
@@ -332,6 +365,10 @@ impl ParticleShared {
                     binding: 1,
                     resource: particles.as_entire_binding(),
                 },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: list.entries.as_entire_binding(),
+                },
             ],
         });
         EmitterGpu {
@@ -341,9 +378,39 @@ impl ParticleShared {
             params,
             particles,
             counters,
+            list,
             sim_bind,
             draw_bind,
         }
+    }
+
+    /// Re-express every pool relative to the local origin at `origin` when it
+    /// moved since the last call, in its own submission. The first call only
+    /// records the origin.
+    fn follow_origin(&self, state: &mut State, origin: [f64; 3]) {
+        let shift = state
+            .origin
+            .replace(origin)
+            .and_then(|previous| origin_shift(previous, origin));
+        let Some(shift) = shift.filter(|_| !state.emitters.is_empty()) else {
+            return;
+        };
+        let mut encoder = self.command_encoder("engine particles origin shift");
+        {
+            let mut pass = compute_pass(&mut encoder, "engine particles origin shift");
+            for live in state.emitters.values() {
+                self.upkeep
+                    .translate(&self.gpu.queue, &mut pass, &live.list, shift);
+            }
+        }
+        self.gpu.queue.submit([encoder.finish()]);
+        state.origin_shifts += 1;
+    }
+
+    fn command_encoder(&self, label: &str) -> wgpu::CommandEncoder {
+        self.gpu
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some(label) })
     }
 
     /// Advance the simulation by one scene tick; see
@@ -358,6 +425,7 @@ impl ParticleShared {
         let mut state = self.lock()?;
         if state.last_tick == Some(tick.id) {
             state.repeated_ticks += 1;
+            self.follow_origin(&mut state, tick.origin);
             return Ok(ParticleTickReport {
                 tick: tick.id,
                 advanced: false,
@@ -370,6 +438,8 @@ impl ParticleShared {
         state
             .emitters
             .retain(|id, _| emitters.iter().any(|e| &e.id == id));
+        // Before new pools exist and before anything spawns at the new origin.
+        self.follow_origin(&mut state, tick.origin);
         for emitter in emitters {
             let stale = state
                 .emitters
@@ -387,12 +457,7 @@ impl ParticleShared {
             ..Default::default()
         };
         if !emitters.is_empty() {
-            let mut encoder =
-                self.gpu
-                    .device
-                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                        label: Some("engine particles tick"),
-                    });
+            let mut encoder = self.command_encoder("engine particles tick");
             for emitter in emitters {
                 let live = state
                     .emitters
@@ -408,10 +473,7 @@ impl ParticleShared {
                 // `alive` is recounted every tick; the other counters accumulate.
                 encoder.clear_buffer(&live.counters, 0, Some(4));
                 {
-                    let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                        label: Some("engine particles"),
-                        timestamp_writes: None,
-                    });
+                    let mut pass = compute_pass(&mut encoder, "engine particles");
                     pass.set_bind_group(0, &live.sim_bind, &[]);
                     pass.set_pipeline(&self.integrate);
                     pass.dispatch_workgroups(emitter.capacity.div_ceil(WORKGROUP_SIZE), 1, 1);
@@ -419,6 +481,7 @@ impl ParticleShared {
                         pass.set_pipeline(&self.emit);
                         pass.dispatch_workgroups(plan.count.div_ceil(WORKGROUP_SIZE), 1, 1);
                     }
+                    self.upkeep.compact(&mut pass, &live.list);
                 }
                 live.emitter = emitter.clone();
                 live.ticks += 1;
@@ -430,27 +493,71 @@ impl ParticleShared {
         Ok(report)
     }
 
-    /// Wait for the GPU and read one emitter's pool and counters.
+    /// Wait for the GPU and read one emitter's pool, counters and draw arguments.
     pub fn read_back(&self, id: &str) -> Result<Option<ParticleReadback>> {
         let state = self.lock()?;
         let Some(live) = state.emitters.get(id) else {
             return Ok(None);
         };
         let pool_bytes = PARTICLE_BYTES * u64::from(live.emitter.capacity);
+        let bytes = self.read_buffers(&[
+            (&live.particles, pool_bytes),
+            (&live.counters, COUNTERS_BYTES),
+            (&live.list.args, DRAW_ARGS_BYTES),
+        ])?;
+        let (particles, rest) = bytes.split_at(pool_bytes as usize);
+        let (counters, args) = rest.split_at(COUNTERS_BYTES as usize);
+        let counters = bytemuck::pod_collect_to_vec::<u8, ParticleCounters>(counters);
+        let args = bytemuck::pod_collect_to_vec::<u8, [u32; 4]>(args);
+        Ok(Some(ParticleReadback {
+            particles: bytemuck::pod_collect_to_vec::<u8, GpuParticle>(particles),
+            counters: counters.first().copied().unwrap_or_default(),
+            draw_args: args.first().copied().unwrap_or_default(),
+            spawn_attempts: live.cursor.attempts(),
+            rate_limited: live.cursor.rate_limited(),
+        }))
+    }
+
+    /// Wait for the GPU and read the pool slots one emitter draws, in draw order.
+    pub fn read_order(&self, id: &str) -> Result<Option<Vec<u32>>> {
+        let state = self.lock()?;
+        let Some(live) = state.emitters.get(id) else {
+            return Ok(None);
+        };
+        let bytes = self.read_buffers(&[
+            (&live.list.args, DRAW_ARGS_BYTES),
+            (
+                &live.list.entries,
+                ENTRY_BYTES * u64::from(live.list.entry_count()),
+            ),
+        ])?;
+        let (args, entries) = bytes.split_at(DRAW_ARGS_BYTES as usize);
+        let args = bytemuck::pod_collect_to_vec::<u8, [u32; 4]>(args);
+        let [_, instances, ..] = args.first().copied().unwrap_or_default();
+        let entries = bytemuck::pod_collect_to_vec::<u8, [u32; 2]>(entries);
+        Ok(Some(
+            entries
+                .into_iter()
+                .take(instances as usize)
+                .map(|[_, slot]| slot)
+                .collect(),
+        ))
+    }
+
+    /// The first bytes of each buffer, one after the other.
+    fn read_buffers(&self, parts: &[(&wgpu::Buffer, u64)]) -> Result<Vec<u8>> {
         let staging = self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("engine particles readback"),
-            size: pool_bytes + COUNTERS_BYTES,
+            size: parts.iter().map(|(_, size)| size).sum(),
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        let mut encoder = self
-            .gpu
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("engine particles readback"),
-            });
-        encoder.copy_buffer_to_buffer(&live.particles, 0, &staging, 0, pool_bytes);
-        encoder.copy_buffer_to_buffer(&live.counters, 0, &staging, pool_bytes, COUNTERS_BYTES);
+        let mut encoder = self.command_encoder("engine particles readback");
+        let mut offset = 0;
+        for (buffer, size) in parts {
+            encoder.copy_buffer_to_buffer(buffer, 0, &staging, offset, *size);
+            offset += size;
+        }
         self.gpu.queue.submit([encoder.finish()]);
         let slice = staging.slice(..);
         let (sender, receiver) = std::sync::mpsc::channel();
@@ -466,18 +573,18 @@ impl ParticleShared {
             what: "the particle readback",
             error,
         })?;
-        let split = pool_bytes as usize;
-        let particles = bytemuck::pod_collect_to_vec::<u8, GpuParticle>(&mapped[..split]);
-        let counters = bytemuck::pod_collect_to_vec::<u8, ParticleCounters>(&mapped[split..]);
+        let bytes = mapped.to_vec();
         drop(mapped);
         staging.unmap();
-        Ok(Some(ParticleReadback {
-            particles,
-            counters: counters.first().copied().unwrap_or_default(),
-            spawn_attempts: live.cursor.attempts(),
-            rate_limited: live.cursor.rate_limited(),
-        }))
+        Ok(bytes)
     }
+}
+
+fn compute_pass<'e>(encoder: &'e mut wgpu::CommandEncoder, label: &str) -> wgpu::ComputePass<'e> {
+    encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+        label: Some(label),
+        timestamp_writes: None,
+    })
 }
 
 struct ParticleFeature {
@@ -500,7 +607,7 @@ impl PipelineFeature for ParticleFeature {
             .emitters
             .values()
             .filter_map(|live| {
-                let instances = live.cursor.high_water(live.emitter.capacity);
+                let instances = live.high_water();
                 (instances > 0).then_some((live, instances))
             })
             .collect();
@@ -508,6 +615,21 @@ impl PipelineFeature for ParticleFeature {
             emitters_drawn: draws.len(),
             instances: draws.iter().map(|(_, n)| *n).sum(),
         };
+        // Additive blending does not depend on the order, and one particle has none.
+        let sorted: Vec<_> = draws
+            .iter()
+            .filter(|(live, slots)| live.emitter.blend == ParticleBlend::Alpha && *slots > 1)
+            .collect();
+        if !sorted.is_empty() {
+            let view_from_world = ctx.view.view_from_world();
+            let mut pass = compute_pass(ctx.encoder, "engine particles sort");
+            for (live, slots) in sorted {
+                let queue = &shared.gpu.queue;
+                shared
+                    .upkeep
+                    .sort(queue, &mut pass, &live.list, *slots, view_from_world);
+            }
+        }
         if !draws.is_empty() {
             let mut pass = ctx.scene_pass("engine particles")?;
             pass.set_bind_group(0, ctx.view_bind_group, &[]);
@@ -517,7 +639,12 @@ impl PipelineFeature for ParticleFeature {
                     ParticleBlend::Additive => &shared.additive,
                 });
                 pass.set_bind_group(1, &live.draw_bind, &[]);
-                pass.draw(0..6, 0..*instances);
+                if shared.upkeep.indirect {
+                    pass.draw_indirect(&live.list.args, 0);
+                } else {
+                    // Entries past the live ones collapse in the vertex shader.
+                    pass.draw(0..6, 0..*instances);
+                }
             }
             drop(pass);
             ctx.record_draws(DrawStats {

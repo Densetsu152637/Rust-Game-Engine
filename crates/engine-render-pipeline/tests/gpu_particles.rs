@@ -124,21 +124,25 @@ impl Rig {
         size: u32,
         extra: &[SceneMesh<'_>],
     ) -> Result<(HdrImage, ViewReport)> {
-        let view = top_view(id, size);
         let mut meshes = vec![unlit("floor", &self.floor, Mat4::IDENTITY, [GREY; 3])];
         meshes.extend(extra.iter().cloned());
-        let output = target(&self.gpu, size);
-        let report = self.pipeline.render_view(
+        let report = self.render_as(&top_view(id, size), &meshes)?;
+        Ok((self.pipeline.read_scene_hdr(id)?, report))
+    }
+
+    /// Render `meshes` as `view` sees them.
+    fn render_as(&mut self, view: &ViewData, meshes: &[SceneMesh<'_>]) -> Result<ViewReport> {
+        let output = target(&self.gpu, view.output_size[0]);
+        Ok(self.pipeline.render_view(
             &SceneFrame {
-                view: &view,
-                meshes: &meshes,
+                view,
+                meshes,
                 lights: &LightList::default(),
                 world: None,
             },
             &output,
             &mut NoHost,
-        )?;
-        Ok((self.pipeline.read_scene_hdr(id)?, report))
+        )?)
     }
 
     fn tick(
@@ -147,9 +151,38 @@ impl Rig {
         dt: f32,
         emitters: &[ParticleEmitter],
     ) -> Result<ParticleTickReport> {
+        self.tick_at(id, dt, [0.0; 3], emitters)
+    }
+
+    /// [`Self::tick`] with emitters relative to the local origin at `origin`.
+    fn tick_at(
+        &mut self,
+        id: u64,
+        dt: f32,
+        origin: [f64; 3],
+        emitters: &[ParticleEmitter],
+    ) -> Result<ParticleTickReport> {
         Ok(self
             .pipeline
-            .advance_particles(ParticleTick { id, dt }, emitters)?)
+            .advance_particles(ParticleTick { id, dt, origin }, emitters)?)
+    }
+
+    /// The live slots of emitter `id`, ascending, after checking that the
+    /// indirect draw covers exactly them.
+    #[track_caller]
+    fn checked_live_slots(&self, id: &str) -> Vec<u32> {
+        let readback = self.pipeline.read_particles(id).unwrap().unwrap();
+        let live: Vec<u32> = (0u32..)
+            .zip(&readback.particles)
+            .filter(|(_, particle)| particle.is_alive())
+            .map(|(slot, _)| slot)
+            .collect();
+        assert_eq!(readback.counters.alive as usize, live.len());
+        assert_eq!(readback.draw_args, [6, live.len() as u32, 0, 0]);
+        let mut drawn = self.pipeline.read_particle_order(id).unwrap().unwrap();
+        drawn.sort_unstable();
+        assert_eq!(drawn, live, "every live slot is drawn once");
+        live
     }
 }
 
@@ -457,6 +490,10 @@ fn invalid_input_is_rejected_before_anything_changes() -> Result<()> {
             "dt {dt}"
         );
     }
+    for origin in [f64::NAN, f64::INFINITY] {
+        let moved = rig.tick_at(2, 0.05, [origin, 0.0, 0.0], std::slice::from_ref(&good));
+        assert!(moved.is_err(), "origin {origin}");
+    }
     // Nothing was simulated, freed or created by the rejected calls.
     let report = rig.pipeline.particle_report();
     assert_eq!((report.simulated_ticks, report.last_tick), (1, Some(1)));
@@ -672,5 +709,218 @@ fn targets_resize_and_the_emitter_lifetime_frees_and_restarts_pools() -> Result<
         Activity::Disabled
     );
     assert_eq!(rig.pipeline.particle_view_report(ViewId::MAIN), None);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn the_indirect_draw_count_is_the_live_count() -> Result<()> {
+    let mut rig = Rig::new()?;
+    // Capacities on both sides of a 64-slot block; the short lifetimes leave holes.
+    let mut emitters: Vec<_> = [1, 63, 64, 65, 200]
+        .into_iter()
+        .map(|capacity| ParticleEmitter {
+            capacity,
+            spawn_rate: capacity as f32 * 3.0,
+            ..fountain(&format!("e{capacity}"), capacity)
+        })
+        .collect();
+    emitters[4].blend = ParticleBlend::Additive;
+    let mut holes = false;
+    for tick in 1..=20u64 {
+        rig.tick(tick, 0.05, &emitters)?;
+        for emitter in &emitters {
+            let live = rig.checked_live_slots(&emitter.id);
+            assert_eq!(
+                rig.pipeline.read_particle_order(&emitter.id)?.unwrap(),
+                live,
+                "a tick lists live slots in slot order"
+            );
+            holes |= live.last().is_some_and(|last| *last as usize >= live.len());
+        }
+    }
+    assert!(holes, "the run left dead slots between live ones");
+
+    // Drawing sorts alpha emitters and leaves additive ones in slot order.
+    rig.render(ViewId::MAIN, 64, &[])?;
+    for emitter in &emitters {
+        let live = rig.checked_live_slots(&emitter.id);
+        if emitter.blend == ParticleBlend::Additive {
+            let drawn = rig.pipeline.read_particle_order(&emitter.id)?.unwrap();
+            assert_eq!(drawn, live);
+        }
+    }
+    let view = rig.pipeline.particle_view_report(ViewId::MAIN).unwrap();
+    let live: usize = emitters
+        .iter()
+        .map(|emitter| rig.checked_live_slots(&emitter.id).len())
+        .sum();
+    assert!(view.instances as usize >= live, "the CPU count is a bound");
+    assert_eq!(rig.pipeline.read_particle_order("absent")?, None);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn a_full_pool_draws_every_slot_and_a_dead_one_draws_nothing() -> Result<()> {
+    let mut rig = Rig::new()?;
+    let (baseline, _) = rig.render(ViewId::MAIN, 64, &[])?;
+    let mut emitter = ParticleEmitter {
+        capacity: MAX_PARTICLES_PER_EMITTER,
+        spawn_rate: 1_000_000.0,
+        lifetime: [0.3, 0.3],
+        ..fountain("full", 11)
+    };
+    rig.tick(1, 0.25, std::slice::from_ref(&emitter))?;
+    let live = rig.checked_live_slots("full");
+    assert_eq!(live.len() as u32, MAX_PARTICLES_PER_EMITTER);
+    let (full, _) = rig.render(ViewId::MAIN, 64, &[])?;
+    assert_ne!(full.pixels, baseline.pixels);
+    assert_eq!(
+        rig.checked_live_slots("full"),
+        live,
+        "sorting keeps them all"
+    );
+
+    // Everything dies; the slots were used, so the pass still runs.
+    emitter.spawn_rate = 0.0;
+    for tick in 2..=3u64 {
+        rig.tick(tick, 0.25, std::slice::from_ref(&emitter))?;
+    }
+    assert!(rig.checked_live_slots("full").is_empty());
+    let (dead, report) = rig.render(ViewId::MAIN, 64, &[])?;
+    assert_eq!(
+        report.features.get(names::PARTICLES).unwrap().activity,
+        Activity::Ran
+    );
+    assert_eq!(dead.pixels, baseline.pixels, "zero live particles");
+    assert!(rig.checked_live_slots("full").is_empty());
+    Ok(())
+}
+
+/// Asserts that `order` runs back to front along the axis of `view`.
+#[track_caller]
+fn assert_back_to_front(particles: &[GpuParticle], order: &[u32], view: &ViewData) {
+    let view_from_world = view.view_from_world();
+    let depth = |slot: u32| {
+        let position = Vec3::from_array(particles[slot as usize].position);
+        view_from_world.transform_point3(position).z
+    };
+    for pair in order.windows(2) {
+        let (first, second) = (depth(pair[0]), depth(pair[1]));
+        // The GPU may round a depth differently.
+        assert!(first <= second + 1e-4, "{first} is drawn before {second}");
+    }
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn alpha_particles_are_drawn_back_to_front_for_each_view() -> Result<()> {
+    let mut rig = Rig::new()?;
+    // More than one sort window, and not a power of two.
+    let cloud = ParticleEmitter {
+        capacity: 3000,
+        spawn_rate: 12_000.0,
+        lifetime: [5.0, 5.0],
+        spawn_extent: 3.0,
+        ..fountain("cloud", 8)
+    };
+    rig.tick(1, 0.25, std::slice::from_ref(&cloud))?;
+    let pool = rig.pipeline.read_particles("cloud")?.unwrap();
+    assert_eq!(pool.counters.alive, 3000);
+
+    let top = top_view(ViewId::MAIN, 64);
+    let mut side = top_view(ViewId(2), 64);
+    side.world_from_view = Mat4::from_rotation_y(0.7) * Mat4::from_translation(Vec3::Z * 10.0);
+    let mut orders = Vec::new();
+    // The first view again at the end: an order never depends on the last one.
+    for view in [&top, &side, &top] {
+        rig.render_as(view, &[])?;
+        let order = rig.pipeline.read_particle_order("cloud")?.unwrap();
+        assert_eq!(rig.checked_live_slots("cloud").len(), 3000);
+        assert_back_to_front(&pool.particles, &order, view);
+        orders.push(order);
+    }
+    assert_eq!(orders[0], orders[2]);
+    assert_ne!(orders[0], orders[1], "each view has its own order");
+    assert_eq!(
+        rig.pipeline.read_particles("cloud")?.unwrap(),
+        pool,
+        "sorting never touches the pool"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn a_nearer_particle_covers_a_farther_one_spawned_after_it() -> Result<()> {
+    let mut rig = Rig::new()?;
+    // Red at birth, blue at death; one opaque particle per tick, each below the
+    // last, so slot order would draw the newest and farthest one on top.
+    let mut falling = dot(3.0);
+    falling.lifetime = [1.0, 1.0];
+    falling.end_color = Vec4::new(0.0, 0.0, 1.0, 1.0);
+    for tick in 1..=3u64 {
+        falling.position.y = 4.0 - tick as f32;
+        rig.tick(tick, 0.25, std::slice::from_ref(&falling))?;
+    }
+    let (image, _) = rig.render(ViewId::MAIN, 64, &[])?;
+    assert_eq!(
+        rig.pipeline.read_particle_order("dot")?.unwrap(),
+        [2, 1, 0],
+        "farthest first"
+    );
+    // Slot 0 is the nearest and half way through its life.
+    let centre = image.pixel(32, 32);
+    assert!(
+        close(centre, [0.5, 0.0, 0.5, centre[3]], 0.01),
+        "{centre:?}"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn an_origin_shift_moves_live_particles_exactly_once() -> Result<()> {
+    let mut rig = Rig::new()?;
+    let mut emitter = fountain("fountain", 42);
+    let mut reference = ParticleReference::new(emitter.capacity);
+    let start = [1.0e9, 0.0, -4096.0];
+    for tick in 1..=6u64 {
+        rig.tick_at(tick, 0.05, start, std::slice::from_ref(&emitter))?;
+        reference.step(&emitter, 0.05);
+    }
+    // The first origin only names the frame the pools start in.
+    assert_matches_reference(&rig.pipeline, "fountain", &reference, "before the shift");
+    assert_eq!(rig.pipeline.particle_report().origin_shifts, 0);
+
+    // The origin moves by (512, 0, -256): everything local moves the other way.
+    let moved = [start[0] + 512.0, 0.0, start[2] - 256.0];
+    let shift = Vec3::new(-512.0, 0.0, 256.0);
+    emitter.position += shift;
+    reference.translate(shift);
+    for tick in 7..=9u64 {
+        rig.tick_at(tick, 0.05, moved, std::slice::from_ref(&emitter))?;
+        reference.step(&emitter, 0.05);
+        assert_matches_reference(
+            &rig.pipeline,
+            "fountain",
+            &reference,
+            &format!("shifted, tick {tick}"),
+        );
+        assert_eq!(rig.pipeline.particle_report().origin_shifts, 1);
+    }
+
+    // A shift between ticks: feeding the last tick again moves the pools
+    // without simulating, and only the first time.
+    reference.translate(-shift);
+    for _ in 0..2 {
+        let repeat = rig.tick_at(9, 0.05, start, std::slice::from_ref(&emitter))?;
+        assert!(!repeat.advanced);
+        assert_matches_reference(&rig.pipeline, "fountain", &reference, "repeated tick");
+    }
+    let report = rig.pipeline.particle_report();
+    assert_eq!((report.simulated_ticks, report.origin_shifts), (9, 2));
+    rig.checked_live_slots("fountain");
     Ok(())
 }
