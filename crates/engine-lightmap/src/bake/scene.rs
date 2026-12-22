@@ -167,8 +167,7 @@ impl Scene {
         });
         if let Some(triangle) = triangle {
             // Far from the origin, the `f32` position of the texel is not on the triangle.
-            point = onto_triangle(point, triangle);
-            point = self.off_the_rim(point, triangle);
+            point = self.off_the_rim(nearest_weights(point, triangle), triangle);
         }
         Start {
             origin: to_f32(along(point, face_normal, f64::from(self.offset))),
@@ -177,17 +176,29 @@ impl Scene {
         }
     }
 
-    /// A point of `triangle`, a little inside its rim. A path that went on from the rim could begin
-    /// in the plane of the next wall or behind it, and miss it.
-    fn off_the_rim(&self, point: Vector, triangle: [Vector; 3]) -> Vector {
-        let inwards = sub(blend(triangle, [1.0 / 3.0; 3]), point);
-        let distance = dot(inwards, inwards).sqrt();
-        let inset = 4.0 * f64::from(self.offset);
-        if distance > inset {
-            along(point, inwards, inset / distance)
-        } else {
-            point
-        }
+    /// The point of `triangle` with the given weights, moved a little inside its rim. A path that
+    /// went on from the rim could begin in the plane of the next wall or behind it, and miss it.
+    ///
+    /// The distance from an edge is the weight of the opposite corner times the height over that
+    /// edge. Every weight `w` becomes `m + w * (1 - sum of all m)`, which is at least `m` and keeps
+    /// the sum of the weights at 1. With `m = 4 offsets / height`, the point is at least 4 offsets
+    /// from each edge, however thin the triangle. In a triangle with a height below 12 offsets no
+    /// point may be that far from all edges; `m` stays at most 1/3, which leaves a third of
+    /// the height, and moves the point of a tiny triangle to its centroid.
+    fn off_the_rim(&self, weights: [f64; 3], triangle: [Vector; 3]) -> Vector {
+        let normal = area_normal(triangle);
+        let area2 = dot(normal, normal).sqrt();
+        let [a, b, c] = triangle;
+        let least = [(b, c), (c, a), (a, b)].map(|(from, to)| {
+            let edge = sub(to, from);
+            // `min` also turns the 0 / 0 of a triangle without area into 1/3.
+            (4.0 * f64::from(self.offset) * dot(edge, edge).sqrt() / area2).min(1.0 / 3.0)
+        });
+        let rest = 1.0 - least.iter().sum::<f64>();
+        blend(
+            triangle,
+            [0, 1, 2].map(|corner| least[corner] + weights[corner] * rest),
+        )
     }
 
     /// The nearest surface along a ray with a unit `direction`.
@@ -288,7 +299,7 @@ impl Scene {
             direction.map(|value| -value)
         };
         let placed = &self.instances[triangle.instance as usize];
-        let point = self.off_the_rim(blend(corners, weights), corners);
+        let point = self.off_the_rim(weights, corners);
         Hit {
             position: to_f32(along(point, normal, f64::from(self.offset))),
             normal: to_f32(normal),
@@ -337,8 +348,8 @@ fn weights(origin: Vector, direction: Vector, [a, b, c]: [Vector; 3]) -> [f64; 3
     [1.0 - u - v, u, v]
 }
 
-/// A point of the triangle near `point`: its projection if that lies within.
-fn onto_triangle(point: Vector, triangle: [Vector; 3]) -> Vector {
+/// The weights of a point of the triangle near `point`: its projection if that lies within.
+fn nearest_weights(point: Vector, triangle: [Vector; 3]) -> [f64; 3] {
     let normal = area_normal(triangle);
     let [a, b, c] = triangle;
     // Each weight is the share of the area between the point and the opposite edge.
@@ -346,9 +357,9 @@ fn onto_triangle(point: Vector, triangle: [Vector; 3]) -> Vector {
         .map(|(from, to)| dot(cross3(sub(to, from), sub(point, from)), normal).max(0.0));
     let whole: f64 = shares.into_iter().sum();
     if whole > 0.0 && whole.is_finite() {
-        blend(triangle, shares.map(|share| share / whole))
+        shares.map(|share| share / whole)
     } else {
-        a
+        [1.0, 0.0, 0.0]
     }
 }
 
