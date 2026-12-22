@@ -2,6 +2,7 @@
 //! draws, the shadow, motion and normal passes of engine meshes.
 
 mod draw;
+mod history;
 mod pipelines;
 mod prepare;
 mod upload;
@@ -12,6 +13,7 @@ use crate::resources::{GpuMesh, GpuTexture};
 use crate::visibility::{IndirectOutput, MeshVisibility, VisibilityBatch};
 use engine_render_hiz::VisibilityQuery;
 use glam::Mat4;
+use history::ModelHistory;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -179,8 +181,7 @@ pub(crate) struct MeshViewState {
     instances: Option<(wgpu::Buffer, u64, wgpu::BindGroup)>,
     params: Option<(wgpu::Buffer, u64, wgpu::BindGroup)>,
     texture_groups: HashMap<TextureKey, wgpu::BindGroup>,
-    previous_models: HashMap<String, Mat4>,
-    pending_models: Option<HashMap<String, Mat4>>,
+    models: ModelHistory,
     opaque: Vec<Batch>,
     opaque_instances: Vec<GpuInstance>,
     queries: Vec<VisibilityQuery>,
@@ -210,13 +211,11 @@ impl MeshViewState {
         self.visibility_batches.len()
     }
     pub(crate) fn commit_scene(&mut self) {
-        if let Some(models) = self.pending_models.take() {
-            self.previous_models = models;
-        }
+        self.models.commit();
     }
 
     pub(crate) fn abort_scene(&mut self) {
-        self.pending_models = None;
+        self.models.abort();
     }
     pub(crate) fn invalidate_material_bindings(&mut self) {
         self.texture_groups.clear();
