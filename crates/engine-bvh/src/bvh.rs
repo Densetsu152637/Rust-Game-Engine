@@ -1,6 +1,7 @@
 //! Deterministic binned-SAH BVH builder over flat [`BvhNode`] arrays.
 //!
-//! Layout rules shared with the GPU traversal (`intersect_bvh.wgsl`):
+//! Layout rules shared with the GPU traversal (`intersect_bvh.wgsl` in
+//! `engine-acoustics-gpu`; the array names below are those of `engine-acoustics`):
 //!
 //! - Nodes of one tree are contiguous; the root is the first node of the tree.
 //! - Interior nodes have `count == 0`; their children are `left_or_first` and
@@ -17,8 +18,22 @@
 //! first strictly cheapest split wins, and partitioning is stable (ties keep the
 //! input order, which is triangle or instance index order).
 
-use crate::gpu_layout::BvhNode;
 use crate::math::Aabb;
+use bytemuck::{Pod, Zeroable};
+
+/// 32 bytes. `count == 0` is interior (children `left_or_first` and `+1`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
+pub struct BvhNode {
+    /// Lower corner of the box.
+    pub min: [f32; 3],
+    /// First child (interior) or first entry (leaf).
+    pub left_or_first: u32,
+    /// Upper corner of the box.
+    pub max: [f32; 3],
+    /// Number of entries; 0 for an interior node.
+    pub count: u32,
+}
 
 /// SAH bins per axis.
 pub const SAH_BINS: usize = 16;
@@ -34,7 +49,9 @@ pub const MAX_BVH_DEPTH: usize = 48;
 /// Why a build stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuildError {
+    /// The build would spend more work than its budget.
     Budget,
+    /// A node would be deeper than [`MAX_BVH_DEPTH`].
     Depth,
 }
 
@@ -44,6 +61,11 @@ pub enum BuildError {
 /// `work` is charged per primitive per visited node; the build stops with
 /// `BuildError::Budget` once `work` would exceed `budget`, and with
 /// `BuildError::Depth` when a leaf would be deeper than [`MAX_BVH_DEPTH`].
+///
+/// # Errors
+///
+/// [`BuildError::Budget`] or [`BuildError::Depth`] as above. `nodes`, `order` and
+/// `work` are then left partly updated.
 pub fn build(
     bounds: &[Aabb],
     max_leaf: usize,

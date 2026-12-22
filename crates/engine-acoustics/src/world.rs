@@ -36,8 +36,7 @@ pub enum Mobility {
     /// Movable with [`AcousticWorld::set_instance_transform`].
     Dynamic,
 }
-/// Row-major 3x4 affine transform, the layout of `wgpu::TlasInstance::transform`.
-pub type Affine3 = [f32; 12];
+pub use engine_bvh::math::Affine3;
 
 /// `materials` has length 1 (uniform) or `triangles.len()`.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]

@@ -21,7 +21,6 @@
 #![allow(clippy::needless_range_loop)]
 
 pub mod bands;
-mod bvh;
 pub mod diffraction;
 pub mod direct;
 mod document;
@@ -34,11 +33,9 @@ mod geometry;
 pub mod image_source;
 mod ir;
 mod material;
-mod math;
 mod planes;
 mod proxy2d;
 pub mod reference;
-pub mod rng;
 mod service;
 mod trace;
 pub mod trace_cpu;
@@ -46,7 +43,6 @@ mod validate;
 mod volume;
 mod world;
 
-pub use bvh::{MAX_BVH_DEPTH, MESH_MAX_LEAF, SAH_BINS};
 pub use document::{
     AcousticWorldDocument, DOCUMENT_VERSION, DocumentInstance, DocumentProxy, DocumentVolume,
     LEGACY_DOCUMENT_VERSION, MAX_DOCUMENT_BYTES,
@@ -56,6 +52,11 @@ pub use engine::{
     validate_request, validate_settings,
 };
 pub use engine_audio::acoustic::{BANDS, BandGains};
+// The BVH, math and random streams live in `engine-bvh`; the `bvh`, `math` and `rng`
+// re-exports keep the old paths.
+pub use engine_bvh::math::IDENTITY as IDENTITY_AFFINE;
+use engine_bvh::{self as bvh, math};
+pub use engine_bvh::{MAX_BVH_DEPTH, MESH_MAX_LEAF, SAH_BINS, rng};
 pub use error::{AcousticsError, Result, unimplemented};
 pub use estimate::{SABINE_CONSTANT, eyring_rt60, sabine_rt60};
 pub use fit::{BandFit, DecayFit, fit_bands, fit_reverb, validate_histogram};
@@ -65,7 +66,6 @@ pub use geometry::{
 };
 pub use ir::synthesize_ir;
 pub use material::{AcousticMaterial, MaterialId, MaterialPreset, mass_law_transmission};
-pub use math::IDENTITY as IDENTITY_AFFINE;
 pub use planes::PlaneCluster;
 pub use proxy2d::{ProxyAir, ProxyMapping};
 pub use service::{

@@ -6,7 +6,8 @@
 //! both sides; the floating-point samples agree to rounding (WGSL does not promise
 //! correctly rounded `sqrt`, `cos` or `sin`).
 //!
-//! Stream protocol for one energy ray (section 5.4.4 of the design record):
+//! Stream protocol for one energy ray of `engine-acoustics` (section 5.4.4 of its
+//! design record):
 //!
 //! 1. `state = ray_state(job.seed, ray_index)`.
 //! 2. Emission: `u1 = next_f32()`, `u2 = next_f32()`, `dir = uniform_sphere(u1, u2)`.
@@ -38,7 +39,7 @@ pub const fn pcg_hash(value: u32) -> u32 {
 }
 
 /// Initial stream state of one ray. `seed` is the job seed
-/// ([`crate::EnergyJob::seed`]), split into its low and high 32-bit words:
+/// (`EnergyJob::seed` in `engine-acoustics`), split into its low and high 32-bit words:
 /// `pcg_hash(pcg_hash(lo ^ pcg_hash(hi)) ^ ray)`.
 #[inline]
 pub const fn ray_state(seed: u64, ray: u32) -> u32 {
