@@ -91,6 +91,12 @@ impl InputDevices {
         self.physical_bindings = Some(bindings.clone());
         self.xr_bindings = super::xr::xr_device_bindings(bindings);
     }
+    /// Registers a custom input source.
+    ///
+    /// # Errors
+    ///
+    /// `input.device.invalid` or `input.control.invalid` for a bad descriptor, and
+    /// `input.device.limit` for more than 32 sources or a duplicate ID.
     pub fn register(&mut self, source: impl InputSource) -> Result<()> {
         let descriptor = source.descriptor();
         descriptor.validate()?;
@@ -133,6 +139,12 @@ impl InputDevices {
         self.bindings.retain(|_, bindings| !bindings.is_empty());
         true
     }
+    /// Replaces all device bindings.
+    ///
+    /// # Errors
+    ///
+    /// `input.bindings.limit`, `input.bindings.invalid`, `input.binding.unknown` or
+    /// `input.binding.direction`; the current bindings are then unchanged.
     pub fn set_bindings(&mut self, bindings: DeviceBindings) -> Result<()> {
         if bindings.len() > 256 {
             return Err(Error::new(
@@ -175,6 +187,11 @@ impl InputDevices {
         }
         Ok(())
     }
+    /// Sets how `action` responds to its controls.
+    ///
+    /// # Errors
+    ///
+    /// `input.behavior.invalid` for a bad name or more than 256 actions.
     pub fn set_behavior(&mut self, action: &str, behavior: ActionBehavior) -> Result<()> {
         if !sources::valid_name(action)
             || (!self.behaviors.contains_key(action) && self.behaviors.len() >= 256)
@@ -191,6 +208,7 @@ impl InputDevices {
         }
         Ok(())
     }
+    /// The current devices, bindings and behaviours.
     pub fn snapshot(&self) -> InputDevicesSnapshot {
         InputDevicesSnapshot {
             devices: self
@@ -337,6 +355,11 @@ impl InputDevices {
     }
 }
 
+/// Registers `source` with the world's [`InputDevices`], creating the resource.
+///
+/// # Errors
+///
+/// The errors of [`InputDevices::register`].
 pub fn register_input_source(world: &mut World, source: impl InputSource) -> Result<()> {
     world.init_resource::<InputDevices>();
     world.resource_mut::<InputDevices>().register(source)

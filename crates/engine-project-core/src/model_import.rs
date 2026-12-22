@@ -10,20 +10,33 @@ pub use model::{ModelDocument, load_model};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
+/// What an import added to the project.
 #[derive(Debug, Serialize)]
 pub struct ModelImportResult {
+    /// Asset ID of the model document.
     pub model: String,
+    /// Asset ID of the prefab.
     pub prefab: String,
+    /// Output directory, relative to the project root.
     pub directory: PathBuf,
+    /// The manifest entries added.
     pub assets: Vec<Asset>,
+    /// Hex fingerprint of the imported source.
     pub fingerprint: String,
+    /// BLAKE3 hex digest of the new manifest.
     pub manifest_revision: String,
+    /// Non-fatal import warnings.
     pub warnings: Vec<String>,
 }
 
 /// Imports source-relative glTF/GLB into newly named project assets.
 /// `source` is project-relative. `prefix` is a portable filename/ID segment.
 /// Existing output directories and manifest IDs are never overwritten.
+///
+/// # Errors
+///
+/// `asset.import.*` for a bad prefix, a changed catalog, an invalid source or manifest or an
+/// oversized result, and the errors of resolving the source, loading the project, generating and publishing.
 pub fn import_model(project: &Project, source: &Path, prefix: &str) -> Result<ModelImportResult> {
     if prefix.is_empty()
         || prefix.len() > 64

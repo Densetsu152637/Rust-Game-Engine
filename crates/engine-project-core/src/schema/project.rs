@@ -1,6 +1,11 @@
 use super::*;
 
 impl Project {
+    /// Loads a project from its manifest and validates all of its declared content.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::load_for_graph_authoring`] and of [`Self::validate`].
     pub fn load(manifest: impl AsRef<Path>) -> Result<Self> {
         let project = Self::load_for_graph_authoring(manifest)?;
         project.validate()?;
@@ -10,6 +15,14 @@ impl Project {
     /// Loads bounded project context for graph inspection and repair. Asset validation
     /// is deferred so an invalid graph does not hide its own diagnostics. This
     /// context is for authoring tools only, never runtime or script execution.
+    ///
+    /// # Errors
+    ///
+    /// `project.file.io`, `project.file.too_large` or `project.document.malformed` when a file
+    /// cannot be read or parsed; `project.schema.unsupported`, `project.invalid`, `project.asset.*`,
+    /// `project.script.language`, `project.input.invalid` or `project.steam.invalid` when the
+    /// manifest breaks a rule; `project.path.outside_root` for a bad path; and the errors of the startup scene, component schema and script
+    /// function loaders.
     pub fn load_for_graph_authoring(manifest: impl AsRef<Path>) -> Result<Self> {
         let manifest = fs::canonicalize(manifest)?;
         let root = manifest
@@ -164,9 +177,20 @@ impl Project {
         };
         Ok(project)
     }
+    /// The canonical path of the game's Cargo manifest.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`confined_file`], for example when the file does not exist.
     pub fn rust_manifest(&self) -> Result<PathBuf> {
         confined_file(&self.root, &self.rust_manifest)
     }
+    /// The canonical path of the asset `id`, which may name a mounted root's asset as `@mount/id`.
+    ///
+    /// # Errors
+    ///
+    /// `project.asset.unknown` for an undeclared ID, the errors of [`confined_file`] for its path,
+    /// or, for an `@` ID, the errors of the content roots.
     pub fn resolve_asset(&self, id: &str) -> Result<PathBuf> {
         // `@mount/id` names an asset of a mounted content root; project ids never start
         // with '@', so the project root cannot be shadowed.
@@ -183,6 +207,11 @@ impl Project {
     /// one of `kinds` (`project.asset.kind` for project ids, `content_root.kind` for mounted
     /// ones). Use it before handing a data-supplied id, which may be a mod's `@mount/id`, to a
     /// loader that does not check the kind.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::resolve_asset`], and `project.asset.kind` or `content_root.kind`
+    /// when the asset's kind is not in `kinds`.
     pub fn resolve_asset_kind(&self, id: &str, kinds: &[&str]) -> Result<PathBuf> {
         if id.starts_with('@') {
             return self.content_roots.resolve_kind(id, kinds);
@@ -203,6 +232,11 @@ impl Project {
         }
         confined_file(&self.root, &asset.path)
     }
+    /// The declaration of the project asset `id`, requiring the kind `kind`.
+    ///
+    /// # Errors
+    ///
+    /// `project.asset.unknown` for an undeclared ID and `project.asset.kind` for another kind.
     pub fn require_asset(&self, id: &str, kind: &str) -> Result<&Asset> {
         let asset = self
             .assets
@@ -216,6 +250,15 @@ impl Project {
         }
         Ok(asset)
     }
+    /// Validates `scene` against this project: its structure, custom components, asset references
+    /// and feature components.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Scene::validate`] and [`Self::validate_feature_components`],
+    /// `component.schema.invalid` for a custom component, `project.asset.unknown`,
+    /// `project.asset.kind` or `project.asset.stream` for a bad reference, and the errors of a
+    /// referenced material graph.
     pub fn validate_scene(&self, scene: &Scene) -> Result<()> {
         scene.validate()?;
         for entity in &scene.entities {
@@ -301,6 +344,10 @@ impl Project {
     /// constraints beyond the JSON schema (acoustics and every world feature). Unlike
     /// [`Self::validate_scene`] it does not require parents to live in `scene`, so it also
     /// serves streamed cells, whose roots may parent to entities of the running world.
+    ///
+    /// # Errors
+    ///
+    /// The diagnostic of the first feature validator that rejects the scene.
     pub fn validate_feature_components(&self, scene: &Scene) -> Result<()> {
         crate::acoustics::document::validate_scene(self, scene)?;
         crate::networking::components::validate_scene(scene)?;
@@ -316,6 +363,11 @@ impl Project {
         Ok(())
     }
     /// Validate all declared scenes/content, not only the startup scene.
+    ///
+    /// # Errors
+    ///
+    /// The diagnostic of the first scene, asset or localization check that fails, including a file
+    /// that cannot be read, is over its size limit or does not parse.
     pub fn validate(&self) -> Result<()> {
         self.validate_scene(&self.scene)?;
         crate::indirect::load_indirect_assets(self)?;

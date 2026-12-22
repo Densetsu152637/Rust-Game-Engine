@@ -29,11 +29,13 @@ struct RegisteredKind {
     project_check: Option<ProjectCheck>,
 }
 
+/// The registry of graph kinds by name.
 pub struct GraphKinds {
     kinds: BTreeMap<String, RegisteredKind>,
 }
 
 impl GraphKinds {
+    /// The kind named `name`.
     pub fn get(&self, name: &str) -> Option<&GraphKind> {
         self.kinds.get(name).map(|entry| &entry.kind)
     }
@@ -41,6 +43,7 @@ impl GraphKinds {
     pub fn iter(&self) -> impl Iterator<Item = &GraphKind> {
         self.kinds.values().map(|entry| &entry.kind)
     }
+    /// Registered kind names, in order.
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.kinds.keys().map(String::as_str)
     }
@@ -121,6 +124,10 @@ pub fn kinds() -> &'static GraphKinds {
 }
 
 /// Parses a graph document (bounded, unknown fields rejected).
+///
+/// # Errors
+///
+/// A diagnostic when the bytes are not a graph document within its bounds.
 pub fn parse_document(bytes: &[u8]) -> std::result::Result<GraphDocument, GraphDiagnostic> {
     GraphDocument::from_json(bytes)
 }
@@ -156,6 +163,10 @@ pub fn into_error(diagnostics: Vec<GraphDiagnostic>, file: &Path) -> Error {
 }
 
 /// Parses and fully validates graph document bytes read from `file`.
+///
+/// # Errors
+///
+/// The diagnostics of parsing or of complete validation.
 pub fn load_document(bytes: &[u8], file: &Path) -> Result<GraphDocument> {
     let document = parse_document(bytes).map_err(|d| into_error(vec![d], file))?;
     let diagnostics = validate_document(&document, Strictness::Complete);
@@ -167,6 +178,11 @@ pub fn load_document(bytes: &[u8], file: &Path) -> Result<GraphDocument> {
 }
 
 /// Loads the validated document of a `graph` asset.
+///
+/// # Errors
+///
+/// `project.asset.unknown` or `project.asset.kind`, a path or file read error, or the
+/// diagnostics of parsing and validation.
 pub fn load_graph(project: &Project, id: &str) -> Result<GraphDocument> {
     let asset = project.require_asset(id, "graph")?;
     let file = project.resolve_asset(id)?;

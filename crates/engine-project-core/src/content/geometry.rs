@@ -1,6 +1,11 @@
 use super::*;
 
 /// Quad corners are left/bottom world units. Atlas rectangles use top-left pixels.
+///
+/// # Errors
+///
+/// `asset.sprite.rectangle` when the texture or `source` is empty or `source` leaves the
+/// texture.
 pub fn sprite_quad(
     position: [f32; 3],
     size: [f32; 2],
@@ -60,6 +65,8 @@ pub fn sprite_quad(
         indices: vec![0, 1, 2, 0, 2, 3],
     })
 }
+/// The frame index shown `elapsed` seconds into an animation of `count` frames at `fps`;
+/// zero for invalid input. A looping animation wraps, another holds its last frame.
 pub fn animation_frame(elapsed: f64, fps: f32, count: usize, looping: bool) -> usize {
     if !elapsed.is_finite() || elapsed < 0.0 || !fps.is_finite() || fps <= 0.0 || count == 0 {
         return 0;
@@ -72,6 +79,11 @@ pub fn animation_frame(elapsed: f64, fps: f32, count: usize, looping: bool) -> u
     }
 }
 /// Logical-pixel text uses top-left origins. Word wrapping precedes glyph breaks.
+///
+/// # Errors
+///
+/// `ui.text.invalid` for over 64 KiB of text, a scale that is not positive or a negative or
+/// non-finite wrap width; `asset.sprite.rectangle` for a glyph outside the texture.
 pub fn text_mesh(
     font: &FontAtlas,
     texture: &Texture,

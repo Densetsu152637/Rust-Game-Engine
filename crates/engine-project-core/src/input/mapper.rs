@@ -1,5 +1,6 @@
 use super::*;
 
+/// Turns raw input into action state using a binding map.
 #[derive(Clone, Debug)]
 pub struct ActionMapper {
     bindings: BindingMap,
@@ -15,6 +16,11 @@ pub struct ActionMapper {
     sampled: bool,
 }
 impl ActionMapper {
+    /// A mapper over `bindings` with a gamepad deadzone of 0.2.
+    ///
+    /// # Errors
+    ///
+    /// `input.bindings.invalid` when [`validate_bindings`] reports errors.
     pub fn new(bindings: BindingMap) -> Result<Self> {
         let validation = validate_bindings(&bindings, false);
         if !validation.errors.is_empty() {
@@ -37,12 +43,19 @@ impl ActionMapper {
             sampled: false,
         })
     }
+    /// The active bindings.
     pub fn bindings(&self) -> &BindingMap {
         &self.bindings
     }
+    /// The gamepad axis deadzone.
     pub fn deadzone(&self) -> f32 {
         self.deadzone
     }
+    /// Sets the gamepad axis deadzone.
+    ///
+    /// # Errors
+    ///
+    /// `input.deadzone.invalid` outside `[0, 1)`.
     pub fn set_deadzone(&mut self, value: f32) -> Result<()> {
         if !value.is_finite() || !(0.0..1.0).contains(&value) {
             return Err(Error::new(
@@ -53,6 +66,8 @@ impl ActionMapper {
         self.deadzone = value;
         Ok(())
     }
+    /// Replaces the bindings unless validation finds errors, and returns the validation result.
+    /// Controls held during the change are ignored until released.
     pub fn rebind(&mut self, bindings: BindingMap, strict: bool) -> BindingValidation {
         let result = validate_bindings(&bindings, strict);
         if result.errors.is_empty() {
@@ -69,6 +84,7 @@ impl ActionMapper {
         }
         result
     }
+    /// Forgets all held and blocked state.
     pub fn clear(&mut self) {
         self.frame = ActionFrame::default();
         self.blocked.clear();
@@ -80,6 +96,7 @@ impl ActionMapper {
         self.was_connected = false;
         self.sampled = false;
     }
+    /// Produces the action state for one tick from `input`.
     pub fn sample(&mut self, input: &RawInput) -> ActionFrame {
         let clean = |v: f32| if v.is_finite() { v } else { 0.0 };
         let mut next = ActionFrame {

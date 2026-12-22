@@ -1,11 +1,16 @@
 use super::*;
 
+/// A mesh vertex.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Vertex {
+    /// Position.
     pub position: [f32; 3],
+    /// Texture coordinate.
     pub uv: [f32; 2],
+    /// RGBA color.
     pub color: [f32; 4],
 }
+/// An indexed triangle mesh.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Mesh {
     /// Empty selects flat geometric normals; otherwise one normal per vertex.
@@ -15,15 +20,28 @@ pub struct Mesh {
     /// (glTF `TEXCOORD_1`, v down). Only lightmap bindings read it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uv2: Vec<[f32; 2]>,
+    /// The vertices.
     pub vertices: Vec<Vertex>,
+    /// Indices into `vertices`, three per triangle.
     pub indices: Vec<u32>,
 }
+/// A decoded texture.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Texture {
+    /// Width in pixels.
     pub width: u32,
+    /// Height in pixels.
     pub height: u32,
+    /// RGBA8 pixels, rows from the top.
     pub pixels: Vec<u8>,
 }
+/// Loads a mesh from a JSON mesh or a `CGMESH 1` text file of at most 64 MiB.
+///
+/// # Errors
+///
+/// `asset.mesh.invalid` when the data breaks the format or its limits;
+/// `project.document.malformed` for bad JSON; `project.file.too_large` or `project.file.io`
+/// when the file cannot be read.
 pub fn load_mesh(path: &Path) -> Result<Mesh> {
     let bytes = read_bounded(path, 64 * 1024 * 1024)?;
     if bytes.iter().copied().find(|b| !b.is_ascii_whitespace()) == Some(b'{') {
@@ -98,6 +116,12 @@ pub fn load_mesh(path: &Path) -> Result<Mesh> {
     mesh.indices = (0..mesh.vertices.len() as u32).collect();
     Ok(mesh)
 }
+/// Loads a PNG or PPM P3 texture of at most 128 MiB and 8192 pixels per side.
+///
+/// # Errors
+///
+/// `asset.texture.invalid` when the data is not a valid image within the limits;
+/// `project.file.too_large` or `project.file.io` when the file cannot be read.
 pub fn load_texture(path: &Path) -> Result<Texture> {
     let bytes = read_bounded(path, 128 * 1024 * 1024)?;
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {

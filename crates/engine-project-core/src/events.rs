@@ -9,18 +9,28 @@ use std::{
     sync::Arc,
 };
 
+/// An event addressed between runtime entities.
 #[derive(Clone, Debug)]
 pub struct EngineEvent {
+    /// Event name, at most 128 bytes without control characters.
     pub name: String,
+    /// Entity that raised it, if any.
     pub source: Option<Entity>,
+    /// Entity it is delivered to, if any.
     pub target: Option<Entity>,
+    /// JSON payload, bounded by [`EventLimits::payload_bytes`].
     pub payload: Value,
 }
+/// A delivered event with entities named by their IDs, for observation by hosts.
 #[derive(Clone, Debug, Serialize)]
 pub struct EventRecord {
+    /// Event name.
     pub name: String,
+    /// Authored ID of the source, or `entity:<bits>` when it has none.
     pub source: Option<String>,
+    /// Authored ID of the target, or `entity:<bits>` when it has none.
     pub target: Option<String>,
+    /// JSON payload.
     pub payload: Value,
 }
 #[doc(hidden)]
@@ -58,21 +68,30 @@ fn capture_records(world: &World, events: &[EngineEvent]) -> Vec<EventRecord> {
         })
         .collect()
 }
+/// Binds an event name to a registered handler.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct EventBinding {
+    /// Event name.
     pub event: String,
+    /// Name of the handler to call.
     pub handler: String,
 }
+/// The `EventBindings` component: at most 64 bindings.
 #[derive(Component, Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct EventBindings {
+    /// The bindings.
     pub bindings: Vec<EventBinding>,
 }
+/// Capacity limits of event delivery.
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct EventLimits {
+    /// Most events waiting in the queue.
     pub queued: usize,
+    /// Largest serialized payload in bytes.
     pub payload_bytes: usize,
+    /// Delivery limit per tick.
     pub deliveries_per_tick: usize,
 }
 impl Default for EventLimits {
@@ -108,6 +127,7 @@ pub fn pending_audio_contacts(world: &World) -> Vec<(Entity, String)> {
 /// Events dispatched this tick, available to ordinary ECS systems.
 #[derive(Resource, Default)]
 pub struct DeliveredEvents(pub Vec<EngineEvent>);
+/// A native event handler: the world, the entity and the event.
 pub type EventHandler = fn(&mut World, Entity, &EngineEvent) -> Result<()>;
 #[derive(Resource, Default)]
 #[doc(hidden)]
@@ -129,11 +149,21 @@ pub(crate) fn validate_bindings(bindings: &EventBindings) -> Result<()> {
     }
     Ok(())
 }
+/// Queues one event for the next tick.
+///
+/// # Errors
+///
+/// As [`emit_events`].
 pub fn emit_event(world: &mut World, event: EngineEvent) -> Result<()> {
     emit_events(world, vec![event])
 }
 /// Validate and enqueue a complete batch, preserving FIFO order. A rejected batch
 /// leaves the existing queue unchanged; callbacks cannot run during insertion.
+///
+/// # Errors
+///
+/// `event.capacity` when the batch does not fit the queue, `event.invalid` for a bad name or
+/// oversized payload, and `project.document.malformed` when a payload does not serialize.
 pub fn emit_events(world: &mut World, events: Vec<EngineEvent>) -> Result<()> {
     let limits = world
         .get_resource::<EventLimits>()
@@ -166,6 +196,11 @@ pub fn emit_events(world: &mut World, events: Vec<EngineEvent>) -> Result<()> {
     }
     Ok(())
 }
+/// Registers `handler` under `name`.
+///
+/// # Errors
+///
+/// `event.handler.invalid` for a bad name and `event.handler.duplicate` when the name is taken.
 pub fn register_event_handler(
     app: &mut EngineApp,
     name: &str,

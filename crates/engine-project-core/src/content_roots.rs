@@ -36,17 +36,26 @@ pub const ALLOWED_KINDS: [&str; 6] = ["mesh", "texture", "audio", "lut", "string
 pub struct RootRevision(pub u64);
 
 /// What changed in the mounted roots; drained with [`ContentRoots::drain_events`].
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ContentRootEvent {
+    /// A new mount was registered.
     Registered {
+        /// Mount name.
         mount: String,
+        /// Revision of the registration.
         revision: RootRevision,
     },
+    /// An existing mount was registered again.
     Replaced {
+        /// Mount name.
         mount: String,
+        /// Revision of the new registration.
         revision: RootRevision,
     },
+    /// A mount was removed.
     Unregistered {
+        /// Mount name.
         mount: String,
     },
 }
@@ -54,9 +63,13 @@ pub enum ContentRootEvent {
 /// A mounted root, as listed by [`ContentRoots::mounts`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MountInfo {
+    /// Mount name.
     pub mount: String,
+    /// Canonical root directory.
     pub root: PathBuf,
+    /// Revision of the current registration.
     pub revision: RootRevision,
+    /// Number of assets the root declares.
     pub assets: usize,
 }
 
@@ -267,6 +280,12 @@ impl ContentRoots {
     /// Mounts `root` as `mount`, or replaces that mount. The root must lie strictly below
     /// `declared_parent` with no link between them. Everything is validated before the
     /// mount changes; on failure the previous registration (if any) stays.
+    ///
+    /// # Errors
+    ///
+    /// `content_root.*` when the mount name, root path, manifest, an asset or a font breaks a
+    /// rule or limit, and the file read errors of the manifest, assets and fonts, and the
+    /// errors of [`confined_file`] for each path.
     pub fn register(
         &self,
         mount: &str,
@@ -401,6 +420,12 @@ impl ContentRoots {
     /// The check and the caller's later open are separate steps, so a hostile replacement
     /// racing between them is not prevented (see the design note); mounted folders are
     /// written by Steam, not by untrusted code running on the machine.
+    ///
+    /// # Errors
+    ///
+    /// `project.asset.unknown` for an unmounted or undeclared id; `content_root.path`,
+    /// `content_root.link` or `content_root.escape` when the root or file no longer checks out,
+    /// and the errors of [`confined_file`].
     pub fn resolve(&self, full_id: &str) -> Result<PathBuf> {
         Self::check(&self.snapshot(full_id)?)
     }
@@ -413,6 +438,10 @@ impl ContentRoots {
     /// would parse a texture declared by a mod as a model, so game code that accepts a mod id
     /// from data should resolve it here, or through [`Project::resolve_asset_kind`], with the
     /// kinds it can use.
+    ///
+    /// # Errors
+    ///
+    /// `content_root.kind`, or the errors of [`Self::resolve`].
     pub fn resolve_kind(&self, full_id: &str, kinds: &[&str]) -> Result<PathBuf> {
         let snapshot = self.snapshot(full_id)?;
         if !kinds.contains(&snapshot.kind.as_str()) {
@@ -435,6 +464,11 @@ impl ContentRoots {
     /// asset of the same id would be drawn instead. This re-reads the font (through the
     /// same link and confinement checks), requires the texture to be a texture asset of the
     /// same root, and returns the namespaced id to resolve.
+    ///
+    /// # Errors
+    ///
+    /// `content_root.font` when the id is not a font or its texture is not a texture asset of the
+    /// same root, the errors of [`Self::resolve`], and the errors of loading the font.
     pub fn font_texture_id(&self, full_font_id: &str) -> Result<String> {
         let snapshot = self.snapshot(full_font_id)?;
         if snapshot.kind != "font" {

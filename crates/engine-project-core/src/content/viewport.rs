@@ -1,11 +1,19 @@
+/// Where the logical canvas lands in the framebuffer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Viewport {
+    /// Left edge in framebuffer pixels.
     pub x: f32,
+    /// Top edge in framebuffer pixels.
     pub y: f32,
+    /// Width in framebuffer pixels.
     pub width: f32,
+    /// Height in framebuffer pixels.
     pub height: f32,
+    /// Framebuffer pixels per logical pixel.
     pub scale: f32,
 }
+/// Centres the `logical` canvas in `framebuffer` at an integer scale when it fits at least
+/// once, else scaled down. All fields are zero when either size has a zero axis.
 pub fn camera_viewport(logical: [u32; 2], framebuffer: [u32; 2]) -> Viewport {
     if logical.contains(&0) || framebuffer.contains(&0) {
         return Viewport {
@@ -29,6 +37,8 @@ pub fn camera_viewport(logical: [u32; 2], framebuffer: [u32; 2]) -> Viewport {
         scale,
     }
 }
+/// Converts a pointer position in window coordinates to logical canvas coordinates;
+/// `[-1, -1]` when it cannot be converted.
 pub fn logical_pointer(
     pointer: [f32; 2],
     window: [u32; 2],

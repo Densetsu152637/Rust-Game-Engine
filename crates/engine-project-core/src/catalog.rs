@@ -6,32 +6,51 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+/// A custom component value as authored: a version and free-form JSON data.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct CustomValue {
+    /// Must equal the declared component version.
     pub version: u32,
+    /// The component's data, checked against the declared schema.
     pub data: Value,
 }
+/// The declaration of a custom component type.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct ComponentDescriptor {
+    /// Namespaced name, such as `game.Health`.
     pub name: String,
+    /// Version values must carry; positive.
     pub version: u32,
+    /// JSON Schema subset the data must satisfy.
     pub schema: Value,
+    /// A value that satisfies the schema.
     pub defaults: Value,
+    /// Names of components that must also be present on the entity.
     #[serde(default)]
     pub requires: Vec<String>,
+    /// JSON pointers to string fields that hold entity IDs.
     #[serde(default)]
     pub entity_references: Vec<String>,
+    /// Whether the component is stored as JSON only, without a native Rust adapter.
     #[serde(default)]
     pub data_only: bool,
 }
+/// Every known custom component, by name: the engine's feature components and the project's.
 #[derive(Clone, Debug, Default)]
 pub struct ComponentCatalog(pub BTreeMap<String, ComponentDescriptor>);
 fn invalid(message: impl Into<String>) -> Error {
     Error::new("component.schema.invalid", message)
 }
 impl ComponentCatalog {
+    /// Builds the catalog from the engine's built-in descriptors plus the project's `descriptors`.
+    ///
+    /// # Errors
+    ///
+    /// `component.schema.invalid` for more than 256 project types, a project name in the
+    /// `engine.` namespace, a bad or duplicate name, a zero version, an unsupported schema,
+    /// defaults that do not satisfy it, or bad entity references.
     pub fn new(descriptors: Vec<ComponentDescriptor>) -> Result<Self> {
         if descriptors.len() > 256 {
             return Err(invalid("At most 256 custom component types"));
@@ -85,6 +104,13 @@ impl ComponentCatalog {
         }
         Ok(result)
     }
+    /// Checks `value` against the schema and feature rules of the component `name`.
+    ///
+    /// # Errors
+    ///
+    /// `component.schema.invalid` for an unknown component, a wrong version, data over 64 KiB or
+    /// data that breaks the schema; `project.document.malformed` when the data does not
+    /// deserialize; or the diagnostic of the component's feature validator.
     pub fn validate(&self, name: &str, value: &CustomValue) -> Result<()> {
         let descriptor = self
             .0
@@ -120,6 +146,14 @@ impl ComponentCatalog {
         crate::lighting2d::validate_component(name, &value.data)?;
         Ok(())
     }
+    /// Checks every custom component of `entity`, its required components and its entity
+    /// references within `scene`.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::validate`], `component.schema.invalid` for a missing required
+    /// component or a bad entity reference, and `project.document.malformed` when the built-in
+    /// components do not serialize.
     pub fn validate_entity(&self, scene: &crate::Scene, entity: &crate::SceneEntity) -> Result<()> {
         let serialized = serde_json::to_value(&entity.components)?;
         for (name, value) in &entity.components.custom {
@@ -306,6 +340,7 @@ fn bound(schema: &Value, min: &str, max: &str, value: f64) -> Result<()> {
     Ok(())
 }
 
+/// The custom component values of one runtime entity, by name.
 #[derive(Component, Clone, Debug, Default)]
 pub struct DynamicComponents(pub BTreeMap<String, CustomValue>);
 /// A validated native component write, applied later to one entity.
@@ -321,6 +356,12 @@ pub(crate) struct ComponentAdapter {
 }
 #[derive(Resource, Default)]
 pub(crate) struct ComponentRegistry(pub BTreeMap<String, ComponentAdapter>);
+/// Registers `T` as the native adapter of the declared component `name`.
+///
+/// # Errors
+///
+/// `component.schema.invalid` when the app has no project, the component is undeclared,
+/// `version` differs, it is data-only, or the name or type already has an adapter.
 pub fn register_component<T>(app: &mut EngineApp, name: &str, version: u32) -> Result<()>
 where
     T: Component + Serialize + DeserializeOwned,
@@ -407,13 +448,20 @@ pub fn hydrate(world: &mut World, scene: &crate::Scene, catalog: &ComponentCatal
 /// storage of a data-only component. The value is validated against the catalog.
 #[doc(hidden)]
 pub enum PreparedComponentWrite {
+    /// A data-only component, stored in the entity's [`DynamicComponents`].
     DataOnly {
+        /// The entity written to.
         entity: Entity,
+        /// Component name.
         name: String,
+        /// The validated value.
         value: CustomValue,
     },
+    /// A component with a native adapter.
     Native {
+        /// The entity written to.
         entity: Entity,
+        /// Inserts the decoded component.
         apply: PreparedApply,
     },
 }

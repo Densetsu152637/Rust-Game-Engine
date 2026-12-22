@@ -31,6 +31,7 @@ pub fn refresh_gameplay_input(world: &mut World) {
     let input = gameplay_input(world);
     world.insert_resource(input);
 }
+/// The live entity with authored ID `id`.
 pub fn find_entity(world: &World, id: &str) -> Option<Entity> {
     world
         .get_resource::<EntityLookup>()?
@@ -39,6 +40,11 @@ pub fn find_entity(world: &World, id: &str) -> Option<Entity> {
 }
 /// Resolves a project asset or a mounted `@mount/id` to a canonical file. It does not check
 /// the asset's kind; use `Project::resolve_asset_kind` first when the id comes from data.
+///
+/// # Errors
+///
+/// `runtime.project.unavailable` without a project, and the errors of
+/// [`Project::resolve_asset`](crate::Project::resolve_asset).
 pub fn resolve_asset(world: &World, id: &str) -> Result<PathBuf> {
     world
         .get_resource::<ProjectResource>()
@@ -46,6 +52,12 @@ pub fn resolve_asset(world: &World, id: &str) -> Result<PathBuf> {
         .0
         .resolve_asset(id)
 }
+/// Rebuilds the 2D collision world from the current transforms and colliders.
+///
+/// # Errors
+///
+/// The errors of [`refresh_world_transforms`](crate::refresh_world_transforms) and of adding a
+/// collision body.
 pub fn sync_collision(world: &mut World) -> Result<()> {
     crate::refresh_world_transforms(world)?;
     let bodies: Vec<_> = crate::walk::with::<Collider2D>(world)
@@ -72,6 +84,12 @@ pub fn sync_collision(world: &mut World) -> Result<()> {
     }
     Ok(())
 }
+/// Moves the collider of entity `id` by `delta`, stopping at solids.
+///
+/// # Errors
+///
+/// The errors of [`sync_collision`] and of the collision move, `runtime.entity.unknown`, or a
+/// transform error.
 pub fn move_entity(world: &mut World, id: &str, delta: [f32; 2]) -> Result<MoveResult> {
     sync_collision(world)?;
     let result = world
@@ -84,6 +102,12 @@ pub fn move_entity(world: &mut World, id: &str, delta: [f32; 2]) -> Result<MoveR
     crate::transforms::set_world_position(world, entity, position)?;
     Ok(result)
 }
+/// A position near the body `id` that overlaps no solid, or `None`; see
+/// [`gameplay2d::World::find_safe`].
+///
+/// # Errors
+///
+/// The errors of [`sync_collision`], `collision.body.unknown`, and those of the search.
 pub fn safe_position(
     world: &mut World,
     id: &str,
@@ -97,6 +121,12 @@ pub fn safe_position(
         .ok_or_else(|| Error::new("collision.body.unknown", "Unknown body"))?;
     collision.find_safe(body, radius, step, id)
 }
+/// The authored form of a live entity's components.
+///
+/// # Errors
+///
+/// `runtime.entity.dead`, `runtime.entity.unauthored`, or an error from reading its custom
+/// components.
 pub fn snapshot_entity(world: &World, entity: Entity) -> Result<SceneEntity> {
     let e = world
         .get_entity(entity)
@@ -211,6 +241,11 @@ pub fn prepare_scene(
     Ok((scene, collision))
 }
 /// Queue one validated transition. No authored scene mutation occurs until tick completion.
+///
+/// # Errors
+///
+/// The scene change guard's error, the errors of loading and validating the destination
+/// (`runtime.scene.*`, `script.asset.unregistered` and others), or `runtime.scene.pending`.
 pub fn request_scene(world: &mut World, request: SceneRequest) -> Result<()> {
     let project = world.resource::<ProjectResource>().0.clone();
     if let Some(guard) = world.get_resource::<SceneChangeGuard>() {

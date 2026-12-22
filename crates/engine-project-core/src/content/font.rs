@@ -1,17 +1,26 @@
 use super::*;
 
+/// One glyph of a bitmap font atlas.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FontGlyph {
+    /// Rectangle `[x, y, width, height]` of the glyph in the atlas, in pixels.
     pub source: [u32; 4],
+    /// Horizontal advance after the glyph.
     pub advance: f32,
+    /// Offset of the glyph quad from the pen position.
     pub bearing: [f32; 2],
 }
+/// A bitmap font: glyph rectangles in one texture.
 #[derive(Clone, Debug)]
 pub struct FontAtlas {
+    /// ID of the `texture` asset holding the atlas.
     pub texture: String,
+    /// Vertical distance between lines.
     pub line_height: f32,
+    /// Codepoint of the glyph drawn for characters the font lacks.
     pub fallback: u32,
+    /// Glyphs by Unicode codepoint.
     pub glyphs: BTreeMap<u32, FontGlyph>,
 }
 #[derive(Deserialize)]
@@ -31,6 +40,14 @@ struct GlyphFile {
     advance: f32,
     bearing: [f32; 2],
 }
+/// Loads a bitmap font document of at most 4 MiB. Glyph rectangles and metrics are checked
+/// by [`FontAtlas::validate`].
+///
+/// # Errors
+///
+/// `asset.font.invalid` for a wrong schema, an empty or oversized glyph list, an empty texture
+/// ID, a bad line height, a duplicate or invalid codepoint or a missing fallback glyph; or a
+/// file read or parse error.
 pub fn load_font(path: &Path) -> Result<FontAtlas> {
     let raw: FontFile = serde_json::from_slice(&read_bounded(path, 4 * 1024 * 1024)?)?;
     if raw.schema != 1
@@ -80,6 +97,12 @@ pub fn load_font(path: &Path) -> Result<FontAtlas> {
     Ok(font)
 }
 impl FontAtlas {
+    /// Checks every glyph against an atlas of `width` by `height` pixels.
+    ///
+    /// # Errors
+    ///
+    /// `asset.font.invalid` when a glyph leaves the atlas, has a negative or non-finite advance or
+    /// a non-finite bearing.
     pub fn validate(&self, width: u32, height: u32) -> Result<()> {
         for glyph in self.glyphs.values() {
             let r = glyph.source;
@@ -97,6 +120,11 @@ impl FontAtlas {
         }
         Ok(())
     }
+    /// The glyph of `c`, or the fallback glyph.
+    ///
+    /// # Panics
+    ///
+    /// When the fallback glyph is missing, which [`load_font`] never returns.
     pub fn glyph(&self, c: char) -> &FontGlyph {
         self.glyphs
             .get(&(c as u32))

@@ -1,6 +1,12 @@
 use super::*;
 
 /// Canonicalize an existing file and reject traversal, absolute paths, and symlink escapes.
+///
+/// # Errors
+///
+/// `project.path.outside_root` when `relative` is empty, absolute or has a parent, root or
+/// prefix component, or when the resolved path is not a file inside `root`;
+/// `project.asset.missing` when it cannot be resolved; `project.file.io` when `root` cannot be.
 pub fn confined_file(root: &Path, relative: &Path) -> Result<PathBuf> {
     if relative.as_os_str().is_empty()
         || relative.is_absolute()
@@ -44,6 +50,13 @@ pub fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
+/// Loads and validates the scene document at `relative` under `root`, at most 16 MiB.
+///
+/// # Errors
+///
+/// The errors of [`confined_file`]; `project.file.too_large`, `project.file.io` or
+/// `project.document.malformed` when the file cannot be read or parsed; and the errors of
+/// [`Scene::validate`].
 pub fn load_scene(root: &Path, relative: &Path) -> Result<Scene> {
     let file = confined_file(root, relative)?;
     let mut scene: Scene = serde_json::from_slice(&read_bounded(&file, 16 * 1024 * 1024)?)?;
