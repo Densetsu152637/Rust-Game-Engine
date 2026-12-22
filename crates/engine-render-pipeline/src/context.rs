@@ -26,7 +26,9 @@ pub struct PipelineLayouts {
 
 /// Passed to [`crate::PipelineFeature::prepare`] once per device.
 pub struct FeatureSetup<'a> {
+    /// The device and queue the feature creates its objects on.
     pub gpu: &'a GpuContext,
+    /// The shared bind group layouts.
     pub layouts: &'a PipelineLayouts,
     /// Engine modules (and the 3D `engine::material`); compose feature
     /// shaders that `#import engine::view` with it.
@@ -36,7 +38,9 @@ pub struct FeatureSetup<'a> {
 /// The target the output and overlay stages draw into.
 #[derive(Clone, Debug)]
 pub struct OutputTarget {
+    /// The view to draw into.
     pub view: wgpu::TextureView,
+    /// Format of the target.
     pub format: wgpu::TextureFormat,
     /// Full target size in pixels.
     pub size: [u32; 2],
@@ -48,15 +52,21 @@ pub struct OutputTarget {
 /// sRGB texture views decode on sampling/encode on write; other formats keep
 /// the output producer's existing numerical colour contract.
 pub struct CompositeIo {
+    /// The fully composed image to read.
     pub source: wgpu::TextureView,
+    /// The image to write; a different texture from `source`.
     pub destination: wgpu::TextureView,
+    /// Format of both images.
     pub format: wgpu::TextureFormat,
+    /// Size of both images in pixels.
     pub size: [u32; 2],
 }
 
 /// An externally produced, UI-free display image for late presentation.
 pub struct PresentationInput<'a> {
+    /// The image to present.
     pub view: &'a wgpu::TextureView,
+    /// Size of the image in pixels.
     pub size: [u32; 2],
 }
 
@@ -119,15 +129,19 @@ pub(crate) enum HdrSource {
 
 /// Per-frame, per-view context of [`crate::PipelineFeature::encode`].
 pub struct FeatureContext<'a> {
+    /// The device and queue of the pipeline.
     pub gpu: &'a GpuContext,
     /// Encoder of the current stage segment; submitted in stage order.
     pub encoder: &'a mut wgpu::CommandEncoder,
+    /// The stage being encoded.
     pub stage: Stage,
+    /// The data of the view being rendered.
     pub view: &'a ViewData,
     /// `engine::view` bind group of this view (group 0). In the Shadow stage
     /// its `engine_shadow_atlas` is a 1x1 placeholder, because the atlas is
     /// being rendered.
     pub view_bind_group: &'a wgpu::BindGroup,
+    /// The shared bind group layouts.
     pub layouts: &'a PipelineLayouts,
     /// The extracted ECS world, when the host supplies one. Read only.
     pub world: Option<&'a World>,
@@ -174,6 +188,10 @@ impl<'a> FeatureContext<'a> {
     /// Shadow stage only. `engine.shadows` is the master switch: disabling it
     /// yields an empty slice, including for custom writers. For replacement
     /// casters keep it enabled and disable individual meshes' `cast_shadows`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] outside the Shadow stage.
     pub fn shadow_views(&self) -> Result<&[crate::ShadowRenderView]> {
         ensure!(
             self.stage == Stage::Shadow,
@@ -193,6 +211,11 @@ impl<'a> FeatureContext<'a> {
     ///
     /// Shadow stage only; rejects unallocated indices. Keep the supplied
     /// viewport/scissor and Load/Store semantics when adding custom casters.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] outside the Shadow stage or for an unallocated
+    /// `index`, and [`Error::Missing`] if the view has no shadow atlas.
     pub fn shadow_pass(&mut self, label: &str, index: usize) -> Result<wgpu::RenderPass<'static>> {
         let view = *self.shadow_views()?.get(index).ok_or_else(|| {
             Error::Invalid(format!(
@@ -228,11 +251,19 @@ impl<'a> FeatureContext<'a> {
     }
 
     /// HDR scene colour (`Rgba16Float`, render size).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] in a frame without a 3D view.
     pub fn hdr(&self) -> Result<&Target> {
         Ok(&self.targets()?.hdr)
     }
 
     /// The current render-size HDR scene colour after any opaque effects.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] in a frame without a 3D view.
     pub fn scene_color(&self) -> Result<&Target> {
         let targets = self.targets()?;
         Ok(targets.scene_color(self.io.scene_index))
@@ -240,6 +271,11 @@ impl<'a> FeatureContext<'a> {
 
     /// Full-image source and distinct destination for an opaque HDR effect.
     /// Call once per effect; the returned destination becomes scene colour.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] outside the OpaqueEffects stage and
+    /// [`Error::Missing`] without scene targets.
     pub fn opaque_effect_io(&mut self) -> Result<(wgpu::TextureView, wgpu::TextureView)> {
         ensure!(
             self.stage == Stage::OpaqueEffects,
@@ -261,6 +297,10 @@ impl<'a> FeatureContext<'a> {
 
     /// Scene depth (`Depth32Float`, render size). Complete after the
     /// Transparent stage; sampled reads are valid outside passes writing it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] in a frame without a 3D view.
     pub fn depth(&self) -> Result<&Target> {
         Ok(&self.targets()?.depth)
     }
@@ -286,12 +326,18 @@ impl<'a> FeatureContext<'a> {
         self.io.targets.as_ref()?.motion.as_ref()
     }
 
+    /// The size in pixels the scene is rendered at.
     pub fn render_size(&self) -> [u32; 2] {
         self.view.render_size
     }
 
     /// A render pass over HDR colour and scene depth (both loaded and
     /// stored) with the viewport set to the render size. Scene stages only.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] outside the scene stages (Prepare to Transparent,
+    /// except OpaqueEffects) or in a frame without a 3D view.
     pub fn scene_pass(&mut self, label: &str) -> Result<wgpu::RenderPass<'static>> {
         self.scene_stage()?;
         let targets = self.targets()?;
@@ -323,6 +369,11 @@ impl<'a> FeatureContext<'a> {
     /// `(source, destination)` for an HDR post-processing feature: read the
     /// current HDR colour, write the full output-size destination (which
     /// becomes current). PostProcess stage only.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] outside the PostProcess stage and
+    /// [`Error::Missing`] without an HDR colour or a 3D view.
     pub fn post_process_io(&mut self) -> Result<(wgpu::TextureView, wgpu::TextureView)> {
         ensure!(
             self.stage == Stage::PostProcess,
@@ -351,6 +402,15 @@ impl<'a> FeatureContext<'a> {
 
     /// `(render-size HDR, output-size destination)` for an upscale feature;
     /// the destination becomes the current HDR colour. Upscale stage only.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] outside the Upscale stage and
+    /// [`Error::Missing`] without a 3D view.
+    ///
+    /// # Panics
+    ///
+    /// Only if the pipeline selected a scene scratch image it never allocated.
     pub fn upscale_io(&mut self) -> Result<(wgpu::TextureView, wgpu::TextureView)> {
         ensure!(
             self.stage == Stage::Upscale,
@@ -382,6 +442,11 @@ impl<'a> FeatureContext<'a> {
 
     /// Read the fully composed image and write a distinct destination, which
     /// becomes current. Composite stage only; valid in both 2D and 3D frames.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] outside the Composite stage and
+    /// [`Error::Missing`] without an active composite or an output target.
     pub fn composite_io(&mut self) -> Result<CompositeIo> {
         ensure!(
             self.stage == Stage::Composite,
@@ -407,6 +472,10 @@ impl<'a> FeatureContext<'a> {
 
     /// The current HDR colour at the output size (Tonemap: the output
     /// operator's input).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Missing`] if there is no HDR colour this frame.
     pub fn hdr_input(&self) -> Result<wgpu::TextureView> {
         self.io
             .current_hdr
@@ -415,6 +484,11 @@ impl<'a> FeatureContext<'a> {
     }
 
     /// The output target (Tonemap and Overlay stages).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] outside the Tonemap, Overlay and Composite stages
+    /// and [`Error::Missing`] without an output target.
     pub fn output(&self) -> Result<&OutputTarget> {
         ensure!(
             matches!(
@@ -433,6 +507,11 @@ impl<'a> FeatureContext<'a> {
     /// A pass that clears the whole output target to opaque black and sets
     /// the viewport to the view's rectangle: what an output operator draws
     /// its fullscreen triangle in. Tonemap stage only.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] outside the Tonemap stage and
+    /// [`Error::Missing`] without an output target.
     pub fn output_pass(&mut self, label: &str) -> Result<wgpu::RenderPass<'static>> {
         ensure!(
             self.stage == Stage::Tonemap,

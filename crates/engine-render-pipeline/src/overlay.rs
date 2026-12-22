@@ -13,13 +13,18 @@ use std::collections::BTreeSet;
 /// and a stable authored paint ID (which may differ from a cache identity).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct OverlayOrderKey {
+    /// Whether the item is UI, which draws after world items.
     pub ui: bool,
+    /// Painter layer; lower draws first.
     pub layer: i32,
+    /// Stable authored paint id breaking ties within a layer.
     pub id: String,
 }
 
+/// One paintable item a producer contributes to the shared stream.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OverlayItem {
+    /// Where the item sorts in the painter stream.
     pub order: OverlayOrderKey,
     /// Opaque producer-local token, valid for this output's retained snapshot.
     pub token: u64,
@@ -29,8 +34,11 @@ pub struct OverlayItem {
 /// is initialized/finished once even if it supplied no visible items.
 #[derive(Clone, Copy, Debug)]
 pub struct OverlayBatch<'a> {
+    /// The producer's tokens to paint, in order.
     pub tokens: &'a [u64],
+    /// This is the producer's first batch of the frame.
     pub first: bool,
+    /// This is the producer's last batch of the frame.
     pub last: bool,
 }
 

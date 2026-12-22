@@ -21,7 +21,9 @@ pub const MAX_STREAMS: usize = 64;
 /// How a stream's texels arrive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StreamMode {
+    /// The host passes RGBA8 frames that are uploaded on change.
     CpuUpload,
+    /// The caller writes into the texture itself.
     External,
 }
 
@@ -72,6 +74,16 @@ impl TextureStreams {
     /// The CPU-upload stream `name` showing `pixels` (tightly packed sRGB
     /// RGBA8 of `size`) at `revision`. Uploads only when the revision (or
     /// size) changed since the last call.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for an empty name, more than
+    /// [`MAX_STREAMS`] streams, a zero or oversized `size`, or `pixels` of the wrong
+    /// length.
+    ///
+    /// # Panics
+    ///
+    /// Only if the stream inserted by this call is missing afterwards.
     pub fn sync_cpu(
         &mut self,
         device: &wgpu::Device,
@@ -92,6 +104,11 @@ impl TextureStreams {
     /// The external stream `name` of `size`: the returned texture is the
     /// handle the caller writes into (it persists until the size changes or
     /// the stream is dropped).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for an empty name, more than
+    /// [`MAX_STREAMS`] streams or a zero or oversized `size`.
     pub fn external(
         &mut self,
         device: &wgpu::Device,
@@ -104,10 +121,12 @@ impl TextureStreams {
             .clone())
     }
 
+    /// The texture of the stream called `name`.
     pub fn get(&self, name: &str) -> Option<Arc<GpuTexture>> {
         self.streams.get(name).map(|s| s.texture.clone())
     }
 
+    /// The mode of the stream called `name`.
     pub fn mode(&self, name: &str) -> Option<StreamMode> {
         self.streams.get(name).map(|s| s.mode)
     }
@@ -117,10 +136,12 @@ impl TextureStreams {
         self.streams.retain(|name, _| live.contains(name.as_str()));
     }
 
+    /// Number of streams.
     pub fn len(&self) -> usize {
         self.streams.len()
     }
 
+    /// Whether there is no stream.
     pub fn is_empty(&self) -> bool {
         self.streams.is_empty()
     }

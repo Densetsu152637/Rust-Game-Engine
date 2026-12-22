@@ -35,8 +35,14 @@ pub const MAX_CONSTRAINTS: usize = 16;
 /// view that has the feature enabled, in stage order. Implementations own
 /// their GPU objects. Errors stop the frame and name the feature.
 pub trait PipelineFeature: Send + Sync + 'static {
+    /// The feature's registration data: name, stage, ordering and needs.
     fn descriptor(&self) -> FeatureDescriptor;
 
+    /// Create device objects, once per device before the first frame.
+    ///
+    /// # Errors
+    ///
+    /// The implementation's own failure. The default never fails.
     fn prepare(&mut self, _setup: &FeatureSetup<'_>) -> BoxResult<()> {
         Ok(())
     }
@@ -52,9 +58,14 @@ pub trait PipelineFeature: Send + Sync + 'static {
 
     /// Pin presentation-only data while a host composites a generated/real
     /// output sequence. End runs even when a begin/encode operation fails.
+    ///
+    /// # Errors
+    ///
+    /// The implementation's own failure. The default never fails.
     fn begin_presentation_sequence(&mut self) -> BoxResult<()> {
         Ok(())
     }
+    /// Release what [`Self::begin_presentation_sequence`] pinned.
     fn end_presentation_sequence(&mut self) {}
 
     /// Whether this Composite-stage feature needs a readable final image for
@@ -68,6 +79,10 @@ pub trait PipelineFeature: Send + Sync + 'static {
     /// must retain a snapshot until every batch is encoded. None keeps the
     /// existing whole-feature Overlay behaviour; Some(empty) still finishes a
     /// producer once, so it can publish an empty report.
+    ///
+    /// # Errors
+    ///
+    /// The implementation's own failure. The default never fails.
     fn overlay_items(
         &mut self,
         _view: &crate::ViewData,
@@ -75,6 +90,12 @@ pub trait PipelineFeature: Send + Sync + 'static {
         Ok(None)
     }
 
+    /// Encode one batch of this producer's items from the shared painter stream.
+    ///
+    /// # Errors
+    ///
+    /// The implementation's own failure. The default always fails, because a
+    /// producer that returns items must implement this.
     fn encode_overlay(
         &mut self,
         _ctx: &mut FeatureContext<'_>,
@@ -83,6 +104,11 @@ pub trait PipelineFeature: Send + Sync + 'static {
         bail!("ordered overlay producer did not implement encode_overlay")
     }
 
+    /// Encode this frame's work for the view in `ctx`.
+    ///
+    /// # Errors
+    ///
+    /// The implementation's own failure, which stops the frame.
     fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()>;
 }
 
@@ -118,6 +144,10 @@ pub struct FeatureRegistry {
 
 impl FeatureRegistry {
     /// Register an owned feature.
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::register_boxed`].
     pub fn register(&mut self, feature: impl PipelineFeature) -> Result<()> {
         self.register_boxed(Box::new(feature))
     }
@@ -125,6 +155,12 @@ impl FeatureRegistry {
     /// Register an engine-provided feature under the reserved `engine.`
     /// namespace (for example the desktop host's `engine.rt.*` lighting
     /// features). Game code uses [`Self::register`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if the name does not start
+    /// with `engine.`, and for the name, limit, duplicate and ordering failures
+    /// listed at [`Self::register_boxed`].
     pub fn register_engine(&mut self, feature: impl PipelineFeature) -> Result<()> {
         let descriptor = feature.descriptor();
         ensure!(
@@ -135,6 +171,15 @@ impl FeatureRegistry {
         self.insert(descriptor, FeatureBody::Owned(Box::new(feature)))
     }
 
+    /// [`Self::register`] for an already boxed feature.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid), leaving the registry
+    /// unchanged, if the name is reserved (`engine.`) or malformed, is already
+    /// registered, the registry holds [`MAX_FEATURES`] features, there are more than
+    /// [`MAX_CONSTRAINTS`] constraints, a constraint name is malformed or names the
+    /// feature itself or a feature of another stage, or the constraints form a cycle.
     pub fn register_boxed(&mut self, feature: Box<dyn PipelineFeature>) -> Result<()> {
         let descriptor = feature.descriptor();
         ensure!(
@@ -204,14 +249,17 @@ impl FeatureRegistry {
         self.descriptors().map(|d| d.name.as_str()).collect()
     }
 
+    /// Number of registered features.
     pub fn len(&self) -> usize {
         self.features.len()
     }
 
+    /// Whether no feature is registered.
     pub fn is_empty(&self) -> bool {
         self.features.is_empty()
     }
 
+    /// The descriptor of the feature called `name`.
     pub fn descriptor(&self, name: &str) -> Option<&FeatureDescriptor> {
         self.features
             .iter()
@@ -221,6 +269,12 @@ impl FeatureRegistry {
 
     /// Move every owned feature of `other` into this registry (in `other`'s
     /// registration order). Fails without changes on the first conflict.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for a duplicate name, more
+    /// than [`MAX_FEATURES`] features, or constraints that cross stages or form a
+    /// cycle once both sets are combined.
     pub fn absorb(&mut self, other: FeatureRegistry) -> Result<()> {
         let mut candidate: Vec<&FeatureDescriptor> =
             self.features.iter().map(|f| &f.descriptor).collect();
@@ -258,6 +312,11 @@ impl FeatureRegistry {
 
     /// The same descriptors without implementations, for status previews
     /// (resolving per-view state without a device).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if a descriptor is rejected
+    /// when registered again.
     pub fn descriptor_copy(&self) -> Result<FeatureRegistry> {
         let mut copy = FeatureRegistry::default();
         for &index in &self.order {
@@ -341,6 +400,11 @@ impl FeatureRegistry {
 pub struct PipelineFeatures(pub FeatureRegistry);
 
 impl PipelineFeatures {
+    /// Register an owned game feature.
+    ///
+    /// # Errors
+    ///
+    /// See [`FeatureRegistry::register_boxed`].
     pub fn register(&mut self, feature: impl PipelineFeature) -> Result<()> {
         self.0.register(feature)
     }
@@ -352,14 +416,17 @@ impl PipelineFeatures {
 pub struct FeatureOverrides(pub BTreeMap<String, bool>);
 
 impl FeatureOverrides {
+    /// The override for `name`, if the view sets one.
     pub fn get(&self, name: &str) -> Option<bool> {
         self.0.get(name).copied()
     }
 
+    /// Enable or disable the feature called `name` in this view.
     pub fn set(&mut self, name: impl Into<String>, enabled: bool) {
         self.0.insert(name.into(), enabled);
     }
 
+    /// The overrides as `(name, enabled)`, sorted by name.
     pub fn iter(&self) -> impl Iterator<Item = (&str, bool)> {
         self.0.iter().map(|(k, v)| (k.as_str(), *v))
     }
@@ -368,14 +435,18 @@ impl FeatureOverrides {
 /// Why a feature is enabled or disabled in a view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EnableSource {
+    /// The descriptor's default applies.
     Default,
+    /// The view set it.
     ViewOverride,
+    /// The feature is required.
     Required,
     /// The view tried to disable a required feature; it stays enabled.
     RequiredOverrideIgnored,
 }
 
 impl EnableSource {
+    /// Stable lowercase name used in status reports.
     pub const fn name(self) -> &'static str {
         match self {
             Self::Default => "default",
@@ -396,6 +467,7 @@ pub enum Activity {
     /// Enabled, but nothing to do this frame (for example a prepass nobody
     /// needed, or an upscaler with equal render and output sizes).
     Idle,
+    /// Not enabled in this view.
     Disabled,
     /// Enabled, but the named feature ran instead: the winner of a
     /// single-winner stage, or the feature the named one excludes (hardware
@@ -406,6 +478,7 @@ pub enum Activity {
 }
 
 impl Activity {
+    /// Stable lowercase name used in status reports.
     pub fn name(&self) -> &'static str {
         match self {
             Self::Pending => "pending",
@@ -422,10 +495,15 @@ impl Activity {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FeatureState {
     pub(crate) index: usize,
+    /// The feature's name.
     pub name: String,
+    /// The stage it runs in.
     pub stage: Stage,
+    /// Whether the view enables it.
     pub enabled: bool,
+    /// Why it is enabled or disabled.
     pub source: EnableSource,
+    /// What it did in the last frame.
     pub activity: Activity,
 }
 
@@ -446,10 +524,12 @@ pub struct ResolvedFeatures {
 }
 
 impl ResolvedFeatures {
+    /// The state of the feature called `name`.
     pub fn get(&self, name: &str) -> Option<&FeatureState> {
         self.states.iter().find(|s| s.name == name)
     }
 
+    /// Whether the feature runs in this view: enabled and not superseded.
     pub fn is_enabled(&self, name: &str) -> bool {
         self.get(name).is_some_and(FeatureState::runs)
     }

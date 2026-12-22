@@ -41,6 +41,7 @@ pub enum Stage {
 }
 
 impl Stage {
+    /// Every stage, in execution order.
     pub const ALL: [Stage; 14] = [
         Self::Prepare,
         Self::Shadow,
@@ -111,6 +112,7 @@ pub struct FeatureNeeds {
 }
 
 impl FeatureNeeds {
+    /// The inputs needed by either of the two.
     pub fn union(self, other: Self) -> Self {
         Self {
             normals: self.normals || other.normals,
@@ -126,6 +128,7 @@ pub struct FeatureDescriptor {
     /// Stable unique name: 1..=64 bytes of `[a-z0-9._-]`, conventionally
     /// `<crate-or-domain>.<feature>` (`engine.` is reserved for built-ins).
     pub name: String,
+    /// The stage the feature runs in.
     pub stage: Stage,
     /// Features (same stage) this one must run before. Names that are not
     /// registered are ignored, so optional neighbours can be named.
@@ -137,6 +140,7 @@ pub struct FeatureDescriptor {
     /// Built-ins the host cannot run without (`engine.output`); per-view
     /// overrides cannot disable them.
     pub required: bool,
+    /// Optional frame inputs the feature needs.
     pub needs: FeatureNeeds,
     /// May run again on UI-free generated frames, without scene targets or
     /// advancing scene history. Opt in only for presentation-only features.
@@ -144,6 +148,7 @@ pub struct FeatureDescriptor {
 }
 
 impl FeatureDescriptor {
+    /// An enabled, optional feature with no constraints or needs.
     pub fn new(name: impl Into<String>, stage: Stage) -> Self {
         Self {
             name: name.into(),
@@ -157,21 +162,25 @@ impl FeatureDescriptor {
         }
     }
 
+    /// Require this feature to run before `name` (same stage).
     pub fn before(mut self, name: impl Into<String>) -> Self {
         self.before.push(name.into());
         self
     }
 
+    /// Require this feature to run after `name` (same stage).
     pub fn after(mut self, name: impl Into<String>) -> Self {
         self.after.push(name.into());
         self
     }
 
+    /// Run only in views that enable the feature.
     pub fn disabled_by_default(mut self) -> Self {
         self.enabled_by_default = false;
         self
     }
 
+    /// Replace the inputs the feature needs.
     pub fn needs(mut self, needs: FeatureNeeds) -> Self {
         self.needs = needs;
         self
@@ -191,6 +200,11 @@ impl FeatureDescriptor {
 }
 
 /// Whether `name` is a valid feature name.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`](crate::Error::Invalid) if `name` is empty, longer
+/// than 64 bytes or has a character outside `[a-z0-9._-]`.
 pub fn validate_feature_name(name: &str) -> Result<()> {
     ensure!(
         !name.is_empty() && name.len() <= MAX_FEATURE_NAME_BYTES,

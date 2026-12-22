@@ -38,9 +38,13 @@ pub const SCREEN_LIGHTING_DEFAULTS: [[f32; 4]; 4] = [
 /// | `reflection` | 10 | rgb: specular radiance along the mirror direction where a >= 0; a: the roughness cutoff (surfaces rougher than it ignore the texel) |
 #[derive(Clone, Debug)]
 pub struct ScreenLighting {
+    /// Visibility of the first directional light (binding 7).
     pub shadow: Target,
+    /// Ambient and indirect multiplier (binding 8).
     pub ambient_occlusion: Target,
+    /// Incident diffuse radiance (binding 9).
     pub indirect: Target,
+    /// Specular radiance along the mirror direction (binding 10).
     pub reflection: Target,
 }
 
@@ -75,8 +79,11 @@ pub const SURFACE_MATERIAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg
 /// | `fallback_specular` | rgb: the specular term the opaque pass already added (probe / environment specular; zero without native indirect lighting) |
 #[derive(Clone, Debug)]
 pub struct SurfaceMaterial {
+    /// World normal and perceptual roughness.
     pub normal_roughness: Target,
+    /// Specular F0 and lit coverage.
     pub f0_coverage: Target,
+    /// Specular term the opaque pass already added.
     pub fallback_specular: Target,
 }
 
@@ -94,7 +101,9 @@ impl SurfaceMaterial {
 /// A texture and its default view.
 #[derive(Clone, Debug)]
 pub struct Target {
+    /// The texture.
     pub texture: wgpu::Texture,
+    /// Its default view.
     pub view: wgpu::TextureView,
 }
 
@@ -124,6 +133,7 @@ impl Target {
         Self { texture, view }
     }
 
+    /// Width and height in pixels.
     pub fn size(&self) -> [u32; 2] {
         [self.texture.width(), self.texture.height()]
     }
@@ -148,15 +158,21 @@ const COLOR_USAGE: wgpu::TextureUsages = wgpu::TextureUsages::RENDER_ATTACHMENT
 /// | `screen_lighting` | `Rgba16Float` x 4 | attachment, sampled, storage, copy | when a running feature needs screen lighting ([`ScreenLighting`]) |
 /// | `surface_material` | `Rgba16Float` x 3 | attachment, sampled, copy src | written in the OpaqueEffects stage (after Opaque and Sky, before `engine.ssr`) while `engine.ssr` runs ([`SurfaceMaterial`]) |
 pub struct FrameTargets {
+    /// Size of the scene targets in pixels.
     pub render_size: [u32; 2],
+    /// Size of the post-processing targets in pixels.
     pub output_size: [u32; 2],
+    /// HDR scene colour ([`HDR_FORMAT`]).
     pub hdr: Target,
     /// Allocated only when an opaque effect needs a distinct full-image destination.
     pub(crate) scene_scratch: Option<Target>,
+    /// Scene depth ([`DEPTH_FORMAT`]).
     pub depth: Target,
     /// Isolated certified current-frame occluder depth for optional Hi-Z.
     pub(crate) occluder_depth: Option<Target>,
+    /// World normals, when a running feature needs them.
     pub normals: Option<Target>,
+    /// Motion vectors, when a feature or the host needs them.
     pub motion: Option<Target>,
     /// Screen-lighting inputs, when a running feature needs them.
     pub screen_lighting: Option<ScreenLighting>,

@@ -26,6 +26,12 @@ struct OverlayPresentation<'a> {
 impl ScenePipeline {
     /// Retry only the late presentation of the last committed scene.
     /// Scene features, camera/model history, and host upscale are untouched.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Missing`] without a committed scene, [`Error::Invalid`] if the
+    /// scene has no late presentation or the target size or format differs, and the
+    /// failures of the presentation features and host hooks.
     pub fn retry_view_presentation(
         &mut self,
         view_id: ViewId,
@@ -122,6 +128,11 @@ impl ScenePipeline {
     }
 
     /// Run overlays and final display filters without a 3D scene.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] for a zero-sized target, and the failures of the
+    /// presentation features and host hooks.
     pub fn render_overlay_only(
         &mut self,
         target: &OutputTarget,
@@ -144,6 +155,10 @@ impl ScenePipeline {
     /// [`Self::render_overlay_only`] into a display-linear HDR image: the
     /// presentation copies keep values above 1.0 (see
     /// `ViewData::linear_output`).
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::render_overlay_only`].
     pub fn render_overlay_only_linear(
         &mut self,
         target: &OutputTarget,
@@ -167,6 +182,11 @@ impl ScenePipeline {
     /// UI-free image. Source and target have equal size. The source may alias
     /// the target: it is sampled into an owned scratch image before any writes
     /// to the caller's target. Scene temporal histories are not advanced.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] if the source and target sizes differ or are zero,
+    /// and the failures of the presentation features and host hooks.
     pub fn render_overlay_over(
         &mut self,
         source: PresentationInput<'_>,
@@ -290,6 +310,11 @@ impl ScenePipeline {
     /// Pin presentation data before producing a UI-free scene or generated
     /// frames. Only effective enabled participants acquire snapshots, in their
     /// execution order. The host must end the sequence on every Result path.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] if a sequence is already active, or the failure of a
+    /// feature pinning its data, after releasing what was pinned.
     pub fn begin_presentation_sequence(
         &mut self,
         overrides: &crate::FeatureOverrides,
@@ -322,6 +347,7 @@ impl ScenePipeline {
         result
     }
 
+    /// Release every participant of the active sequence; no-op without one.
     pub fn end_presentation_sequence(&mut self) {
         if !self.presentation_sequence {
             return;
@@ -340,6 +366,11 @@ impl ScenePipeline {
     /// Share a snapshot across all outputs, or join the host's existing
     /// sequence. Releases a locally created sequence on success and error.
     /// `body` may fail with any error type that a pipeline [`Error`] converts into.
+    ///
+    /// # Errors
+    ///
+    /// Returns the failure to begin the sequence (see
+    /// [`Self::begin_presentation_sequence`]) or the error of `body`.
     pub fn with_presentation_sequence<T, E: From<Error>>(
         &mut self,
         overrides: &crate::FeatureOverrides,
