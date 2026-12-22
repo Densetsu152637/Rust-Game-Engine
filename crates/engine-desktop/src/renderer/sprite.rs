@@ -123,6 +123,7 @@ impl<B: RenderBackend> SpriteRenderer<B> {
         &mut self.device
     }
 
+    /// The limits this renderer enforces.
     pub fn limits(&self) -> RenderLimits {
         self.limits
     }

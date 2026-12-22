@@ -67,7 +67,7 @@ impl Default for RunOptions {
 /// What a finished run did.
 #[derive(Serialize)]
 pub struct RunReport {
-    /// Trace of the events of the run; empty for headless runs.
+    /// Trace of the events of the run, captured after every fixed tick.
     pub event_trace: EventTrace,
     /// Profiler snapshot at the end of the run.
     pub profile: engine_core::ProfileSnapshot,
