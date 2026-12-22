@@ -287,8 +287,8 @@ fn light_goes_through_a_door_but_not_over_the_wall_beside_it() {
     let straight = |at: [u32; 2]| (MIDDLE..MIDDLE + 2).contains(&at[0]) && at[1] < DOOR;
     // One texel in each row, which touch only at their corners.
     let jagged = |at: [u32; 2]| at[0] + at[1] % 2 == MIDDLE && at[1] < DOOR;
-    let walls: [(Place, fn([u32; 2]) -> bool); 3] =
-        [(gap, |_| false), (level, straight), (level, jagged)];
+    type OnWall = fn([u32; 2]) -> bool;
+    let walls: [(Place, OnWall); 3] = [(gap, |_| false), (level, straight), (level, jagged)];
     for (number, (place, is_solid)) in walls.into_iter().enumerate() {
         assert!(light_reaches(place, is_solid, HEIGHT), "wall {number}");
         assert!(!light_reaches(place, is_solid, FAR_ROWS), "wall {number}");

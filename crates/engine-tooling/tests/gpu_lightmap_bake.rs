@@ -902,7 +902,8 @@ fn check(
     for (what, factor) in [("times pi", PI), ("over pi", 1.0 / PI)] {
         faults.push((what, selection.compare(&scaled(factor), &reference)?));
     }
-    let changes: [(&str, fn([f32; 2]) -> [f32; 2]); 3] = [
+    type ChangeUv = fn([f32; 2]) -> [f32; 2];
+    let changes: [(&str, ChangeUv); 3] = [
         ("u flipped", |[u, v]| [1.0 - u, v]),
         ("v flipped", |[u, v]| [u, 1.0 - v]),
         ("u and v swapped", |[u, v]| [v, u]),
