@@ -332,7 +332,6 @@ pub(super) fn shift(
         .query_filtered::<Entity, (With<Transform>, Without<Parent>)>()
         .iter(world)
         .collect();
-    let target = WorldOrigin { offset: to };
     let mut exact = BTreeMap::new();
     let mut rebased = crate::sequencer::RootRebases::new();
     for &entity in &roots {
@@ -382,7 +381,26 @@ pub(super) fn shift(
             Err(error) => note(world, format!("body {}: {error}", entity.to_bits())),
         }
     }
-    for &entity in &roots {
+    settle_absolute(world, &roots, &exact, &mut rebased, to);
+    world.resource_mut::<WorldOrigin>().offset = to;
+    world.resource_mut::<Coordinates>().applied = Some(to);
+    crate::sequencer::origin_shifted(world, from, to, &rebased);
+    crate::transforms::refresh_world_transforms(world)?;
+    publish_shift(world, from, to, delta, cause);
+    Ok(report)
+}
+
+/// Rewrites the `engine.AbsolutePosition` of each shifted root for the frame at `to`: a root
+/// that was not exact takes `to + local`, an exact one keeps its value and residual.
+fn settle_absolute(
+    world: &mut World,
+    roots: &[Entity],
+    exact: &BTreeMap<Entity, [f32; 3]>,
+    rebased: &mut crate::sequencer::RootRebases,
+    to: [f64; 3],
+) {
+    let target = WorldOrigin { offset: to };
+    for &entity in roots {
         let Some(local) = world.get::<Transform>(entity).map(|t| t.position) else {
             continue;
         };
@@ -408,10 +426,16 @@ pub(super) fn shift(
             rebase.absolute_after = world.get::<AbsolutePosition>(entity).cloned();
         }
     }
-    world.resource_mut::<WorldOrigin>().offset = to;
-    world.resource_mut::<Coordinates>().applied = Some(to);
-    crate::sequencer::origin_shifted(world, from, to, &rebased);
-    crate::transforms::refresh_world_transforms(world)?;
+}
+
+/// Records a finished shift in [`WorldOriginStatus`] and emits [`EVENT_ORIGIN_SHIFTED`].
+fn publish_shift(
+    world: &mut World,
+    from: [f64; 3],
+    to: [f64; 3],
+    delta: [f64; 3],
+    cause: ShiftCause,
+) {
     let tick = world.resource::<Coordinates>().ticks;
     let shifts = {
         let mut status = world.resource_mut::<WorldOriginStatus>();
@@ -438,7 +462,6 @@ pub(super) fn shift(
     if let Err(error) = crate::emit_events(world, vec![event]) {
         note(world, format!("origin shift event dropped: {error}"));
     }
-    Ok(report)
 }
 
 /// `post_transforms`: an entity that moved since its f64 value was derived gets the value

@@ -185,34 +185,13 @@ struct Wanted {
     cell_revision: u64,
 }
 
-/// Brings the cluster entities in line with the camera. Returns whether anything changed.
-pub(super) fn update(world: &mut World, cpu: &mut Cpu, input: &Inputs<'_>) {
-    let stamp = Stamp {
-        types: input.types.to_vec(),
-        culling: [input.default_cull, input.lod_scale, input.hysteresis],
-        budget: input.budget,
-    };
-    if cpu.stamp.as_ref() != Some(&stamp) {
-        cpu.clear(world);
-        cpu.stamp = Some(stamp);
-    }
-    let Some(camera) = input.camera else {
-        cpu.clear(world);
-        return;
-    };
-    let threshold = (input.field.cell_size() * 0.05).max(0.25);
-    if cpu
-        .last_camera
-        .is_some_and(|last| last.distance(camera) < threshold)
-        && cpu.facts.len() == input.field.cell_count()
-        && input
-            .field
-            .cells()
-            .all(|(k, c)| cpu.facts.get(&k).is_some_and(|f| f.revision == c.revision))
-    {
-        return;
-    }
-    cpu.last_camera = Some(camera);
+/// The clusters to keep: level, cell revision, instance count and vertex count by cell and
+/// type.
+type Keep = BTreeMap<(CellKey, u16), (LodLevel, u64, usize, usize)>;
+
+/// The level of every cell and type seen from `camera`, nearest first; culled ones are left
+/// out. Refreshes the cell facts and the level tracker.
+fn select_levels(cpu: &mut Cpu, input: &Inputs<'_>, camera: Vec3) -> Vec<Wanted> {
     let type_count = input.types.len();
     let bands: Vec<LodBands> = input
         .types
@@ -272,10 +251,15 @@ pub(super) fn update(world: &mut World, cpu: &mut Cpu, input: &Inputs<'_>) {
             .then(a.cell.cmp(&b.cell))
             .then(a.type_index.cmp(&b.type_index))
     });
+    wanted
+}
+
+/// Fits `wanted`, in order, into the vertex budget and records whether anything was cut.
+fn fit_budget(cpu: &mut Cpu, input: &Inputs<'_>, wanted: &[Wanted]) -> Keep {
     let mut remaining = input.budget as usize;
     cpu.budget_limited = false;
-    let mut keep: BTreeMap<(CellKey, u16), (LodLevel, u64, usize, usize)> = BTreeMap::new();
-    for w in &wanted {
+    let mut keep = Keep::new();
+    for w in wanted {
         let t = usize::from(w.type_index);
         let per_instance = match w.level {
             LodLevel::Mesh(n) => input.loaded.data[t].meshes[usize::from(n)].vertices.len(),
@@ -301,6 +285,141 @@ pub(super) fn update(world: &mut World, cpu: &mut Cpu, input: &Inputs<'_>) {
             (w.level, w.cell_revision, fit, fit * per_instance),
         );
     }
+    keep
+}
+
+/// Merges the geometry of one kept cluster and puts it on its entity, spawning it if needed.
+fn build_cluster(
+    world: &mut World,
+    cpu: &mut Cpu,
+    input: &Inputs<'_>,
+    (cell, type_index): (CellKey, u16),
+    (level, cell_revision, count, vertices): (LodLevel, u64, usize, usize),
+) {
+    let t = usize::from(type_index);
+    let ty = &input.types[t];
+    let members: Vec<Instance> = input
+        .field
+        .cell(cell)
+        .map(|c| {
+            c.instances
+                .iter()
+                .filter(|i| i.type_index == type_index)
+                .take(count)
+                .copied()
+                .collect()
+        })
+        .unwrap_or_default();
+    let (mesh, texture, transparent) = match level {
+        LodLevel::Mesh(n) => (
+            merge_instances(&input.loaded.data[t].meshes[usize::from(n)], &members),
+            ty.texture.clone(),
+            false,
+        ),
+        _ => {
+            let size = ty.impostor.as_ref().map_or([1.0, 1.0], |i| i.size);
+            (
+                merge_instances(&impostor_mesh(size), &members),
+                ty.impostor.as_ref().map(|i| i.texture.clone()),
+                true,
+            )
+        }
+    };
+    let geometry = GeometryOverride(Arc::new(mesh));
+    let renderer = MeshRenderer {
+        version: 1,
+        mesh: String::new(),
+        texture,
+    };
+    let tint = ty.tint.map(|v| v.clamp(0.0, 1.0));
+    let material = (transparent || tint != [1.0; 4]).then(|| MeshMaterial {
+        tint,
+        transparent,
+        ..MeshMaterial::default()
+    });
+    let entity = match cpu.clusters.get(&(cell, type_index)) {
+        Some(existing) => {
+            let entity = existing.entity;
+            let mut e = world.entity_mut(entity);
+            e.insert((geometry, renderer));
+            match material {
+                Some(m) => {
+                    e.insert(m);
+                }
+                None => {
+                    e.remove::<MeshMaterial>();
+                }
+            }
+            entity
+        }
+        None => {
+            let name = format!(
+                "foliage:{}/cell/{},{}/{}",
+                input.owner_id, cell.x, cell.z, ty.name
+            );
+            let mut spawned = world.spawn((
+                AuthoredId {
+                    id: name.clone(),
+                    name,
+                },
+                Transform::default(),
+                renderer,
+                geometry,
+                FoliageCluster {
+                    owner: input.owner,
+                    cell,
+                    type_index,
+                },
+                FoliageGenerated { owner: input.owner },
+            ));
+            if let Some(m) = material {
+                spawned.insert(m);
+            }
+            spawned.id()
+        }
+    };
+    cpu.clusters.insert(
+        (cell, type_index),
+        Cluster {
+            entity,
+            level,
+            cell_revision,
+            instances: count,
+            vertices,
+        },
+    );
+}
+
+/// Brings the cluster entities in line with the camera.
+pub(super) fn update(world: &mut World, cpu: &mut Cpu, input: &Inputs<'_>) {
+    let stamp = Stamp {
+        types: input.types.to_vec(),
+        culling: [input.default_cull, input.lod_scale, input.hysteresis],
+        budget: input.budget,
+    };
+    if cpu.stamp.as_ref() != Some(&stamp) {
+        cpu.clear(world);
+        cpu.stamp = Some(stamp);
+    }
+    let Some(camera) = input.camera else {
+        cpu.clear(world);
+        return;
+    };
+    let threshold = (input.field.cell_size() * 0.05).max(0.25);
+    if cpu
+        .last_camera
+        .is_some_and(|last| last.distance(camera) < threshold)
+        && cpu.facts.len() == input.field.cell_count()
+        && input
+            .field
+            .cells()
+            .all(|(k, c)| cpu.facts.get(&k).is_some_and(|f| f.revision == c.revision))
+    {
+        return;
+    }
+    cpu.last_camera = Some(camera);
+    let wanted = select_levels(cpu, input, camera);
+    let keep = fit_budget(cpu, input, &wanted);
     // Remove clusters that are gone or stale.
     let stale: Vec<(CellKey, u16)> = cpu
         .clusters
@@ -336,97 +455,12 @@ pub(super) fn update(world: &mut World, cpu: &mut Cpu, input: &Inputs<'_>) {
         {
             continue;
         }
-        let t = usize::from(type_index);
-        let ty = &input.types[t];
-        let members: Vec<Instance> = input
-            .field
-            .cell(cell)
-            .map(|c| {
-                c.instances
-                    .iter()
-                    .filter(|i| i.type_index == type_index)
-                    .take(count)
-                    .copied()
-                    .collect()
-            })
-            .unwrap_or_default();
-        let (mesh, texture, transparent) = match level {
-            LodLevel::Mesh(n) => (
-                merge_instances(&input.loaded.data[t].meshes[usize::from(n)], &members),
-                ty.texture.clone(),
-                false,
-            ),
-            _ => {
-                let size = ty.impostor.as_ref().map_or([1.0, 1.0], |i| i.size);
-                (
-                    merge_instances(&impostor_mesh(size), &members),
-                    ty.impostor.as_ref().map(|i| i.texture.clone()),
-                    true,
-                )
-            }
-        };
-        let geometry = GeometryOverride(Arc::new(mesh));
-        let renderer = MeshRenderer {
-            version: 1,
-            mesh: String::new(),
-            texture,
-        };
-        let tint = ty.tint.map(|v| v.clamp(0.0, 1.0));
-        let material = (transparent || tint != [1.0; 4]).then(|| MeshMaterial {
-            tint,
-            transparent,
-            ..MeshMaterial::default()
-        });
-        let entity = match cpu.clusters.get(&(cell, type_index)) {
-            Some(existing) => {
-                let entity = existing.entity;
-                let mut e = world.entity_mut(entity);
-                e.insert((geometry, renderer));
-                match material {
-                    Some(m) => {
-                        e.insert(m);
-                    }
-                    None => {
-                        e.remove::<MeshMaterial>();
-                    }
-                }
-                entity
-            }
-            None => {
-                let name = format!(
-                    "foliage:{}/cell/{},{}/{}",
-                    input.owner_id, cell.x, cell.z, ty.name
-                );
-                let mut spawned = world.spawn((
-                    AuthoredId {
-                        id: name.clone(),
-                        name,
-                    },
-                    Transform::default(),
-                    renderer,
-                    geometry,
-                    FoliageCluster {
-                        owner: input.owner,
-                        cell,
-                        type_index,
-                    },
-                    FoliageGenerated { owner: input.owner },
-                ));
-                if let Some(m) = material {
-                    spawned.insert(m);
-                }
-                spawned.id()
-            }
-        };
-        cpu.clusters.insert(
+        build_cluster(
+            world,
+            cpu,
+            input,
             (cell, type_index),
-            Cluster {
-                entity,
-                level,
-                cell_revision,
-                instances: count,
-                vertices,
-            },
+            (level, cell_revision, count, vertices),
         );
     }
     cpu.vertices = cpu.clusters.values().map(|c| c.vertices).sum();

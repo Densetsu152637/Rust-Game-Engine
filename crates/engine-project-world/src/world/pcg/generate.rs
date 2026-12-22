@@ -129,28 +129,7 @@ fn apply(world: &mut World, volume_entity: Entity, volume: PcgVolume, id: &str) 
     } else {
         build(world, volume_entity, &volume, id)
     };
-    // Generated ids must not shadow entities the volume does not own: spawning would silently
-    // overwrite their `EntityLookup` entry.
-    let outcome = outcome.and_then(|built| {
-        let lookup = &world.resource::<EntityLookup>().0;
-        let owned: BTreeSet<&String> = previous.iter().collect();
-        let clashes: Vec<String> = built
-            .entities
-            .iter()
-            .filter(|e| lookup.contains_key(&e.id) && !owned.contains(&e.id))
-            .map(|e| {
-                format!(
-                    "pcg.entity.id_collision: generated entity id `{}` already exists",
-                    e.id
-                )
-            })
-            .collect();
-        if clashes.is_empty() {
-            Ok(built)
-        } else {
-            Err(clashes)
-        }
-    });
+    let outcome = outcome.and_then(|built| reject_id_collisions(world, &previous, built));
     match outcome {
         Ok(built) => {
             for old in &previous {
@@ -221,6 +200,33 @@ fn apply(world: &mut World, volume_entity: Entity, volume: PcgVolume, id: &str) 
                 entities: previous,
             });
         }
+    }
+}
+
+/// Generated ids must not shadow entities the volume does not own: spawning would silently
+/// overwrite their `EntityLookup` entry. `previous` are the ids the volume owns now.
+fn reject_id_collisions(
+    world: &World,
+    previous: &[String],
+    built: Built,
+) -> Result<Built, Vec<String>> {
+    let lookup = &world.resource::<EntityLookup>().0;
+    let owned: BTreeSet<&String> = previous.iter().collect();
+    let clashes: Vec<String> = built
+        .entities
+        .iter()
+        .filter(|e| lookup.contains_key(&e.id) && !owned.contains(&e.id))
+        .map(|e| {
+            format!(
+                "pcg.entity.id_collision: generated entity id `{}` already exists",
+                e.id
+            )
+        })
+        .collect();
+    if clashes.is_empty() {
+        Ok(built)
+    } else {
+        Err(clashes)
     }
 }
 
