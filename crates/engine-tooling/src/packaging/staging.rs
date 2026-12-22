@@ -3,7 +3,7 @@
 use super::{PackageFormat, steam};
 use crate::artifacts::copy_tree;
 use crate::compiler::BuildArtifact;
-use engine_project::{Project, Result};
+use engine_project::{Error, Project, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
 

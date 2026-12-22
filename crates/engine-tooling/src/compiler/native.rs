@@ -249,7 +249,7 @@ impl NativeCompiler {
             engine_root: &engine_root,
             package_name: &package_name,
         };
-        let prepared = (|| {
+        let prepared = (|| -> Result<_, BuildFailure> {
             let (binary_name, warnings) =
                 write_workspace(request, &directory, &generation, &sources)?;
             let roots =
