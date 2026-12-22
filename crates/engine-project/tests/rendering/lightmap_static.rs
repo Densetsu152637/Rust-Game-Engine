@@ -200,7 +200,11 @@ fn a_spawned_mark_reaches_the_scene_snapshot_unchanged() {
 fn the_mark_does_not_change_the_frame_and_is_not_saved_when_absent() {
     let load = |components: &Value| {
         runtime(&json!([
-            entity("camera", &json!({"Camera3D":{}})),
+            // Away from the wall: a mesh in the plane of the camera is culled.
+            entity(
+                "camera",
+                &json!({"Transform":{"position":[0,0,4]},"Camera3D":{}})
+            ),
             entity("wall", components)
         ]))
     };
