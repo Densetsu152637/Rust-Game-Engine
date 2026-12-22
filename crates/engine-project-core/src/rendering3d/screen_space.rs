@@ -3,8 +3,11 @@
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 
+/// Render feature name of depth of field.
 pub const DEPTH_OF_FIELD_FEATURE: &str = "effects.dof";
+/// Render feature name of motion blur.
 pub const MOTION_BLUR_FEATURE: &str = "effects.motion_blur";
+/// Render feature name of spatial anti-aliasing.
 pub const SPATIAL_AA_FEATURE: &str = "effects.spatial_aa";
 /// The built-in screen-space reflection feature of the render pipeline.
 pub const SSR_FEATURE: &str = "engine.ssr";
@@ -76,7 +79,9 @@ impl ScreenSpaceReflections3D {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct SpatialAa3D {
+    /// Contrast above which a pixel is treated as an edge.
     pub edge_threshold: f32,
+    /// Blend strength.
     pub strength: f32,
 }
 
@@ -109,9 +114,13 @@ impl SpatialAa3D {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct DepthOfField3D {
+    /// Distance in focus.
     pub focus_distance: f32,
+    /// Depth range around the focus distance that stays sharp.
     pub focus_range: f32,
+    /// Largest blur radius in pixels.
     pub max_radius_pixels: f32,
+    /// Depth tolerance at edges.
     pub edge_tolerance: f32,
 }
 
@@ -150,8 +159,11 @@ impl DepthOfField3D {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct MotionBlur3D {
+    /// Shutter length scale.
     pub shutter_scale: f32,
+    /// Largest blur radius in pixels.
     pub max_radius_pixels: f32,
+    /// Depth tolerance at edges.
     pub edge_tolerance: f32,
 }
 

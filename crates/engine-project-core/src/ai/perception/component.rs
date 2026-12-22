@@ -7,9 +7,13 @@ use engine_ai::perception::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+/// Component name of [`PerceptionSensor`].
 pub const PERCEPTION_SENSOR: &str = "engine.PerceptionSensor";
+/// Component name of [`PerceptionStimulus`].
 pub const PERCEPTION_STIMULUS: &str = "engine.PerceptionStimulus";
+/// Component name of [`PerceptionNoise`].
 pub const PERCEPTION_NOISE: &str = "engine.PerceptionNoise";
+/// Component name of [`PerceptionSettings`].
 pub const PERCEPTION_SETTINGS: &str = "engine.PerceptionSettings";
 
 /// Most team relations the settings may list.
@@ -65,18 +69,22 @@ impl Default for SensorBlackboard {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PerceptionSensor {
+    /// Whether the sensor senses.
     pub enabled: bool,
     /// Team id; 0 is "no team".
     pub team: u32,
     /// Present to enable the sense (`{}` for the defaults).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sight: Option<SightConfig>,
+    /// Hearing sense settings.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hearing: Option<HearingConfig>,
+    /// Damage sense settings.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub damage: Option<DamageConfig>,
     /// Local forward axis of the entity (default -Z).
     pub forward: [f32; 3],
+    /// Blackboard keys the sensor writes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blackboard: Option<SensorBlackboard>,
 }
@@ -135,6 +143,7 @@ impl PerceptionSensor {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PerceptionStimulus {
+    /// Whether the stimulus can be sensed.
     pub enabled: bool,
     /// Team id; 0 is "no team".
     pub team: u32,
@@ -165,6 +174,7 @@ impl PerceptionStimulus {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PerceptionNoise {
+    /// Whether noise is emitted.
     pub enabled: bool,
     /// 0 to 1.
     pub loudness: f32,
@@ -202,8 +212,11 @@ impl PerceptionNoise {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TeamRelation {
+    /// First team.
     pub a: u32,
+    /// Second team.
     pub b: u32,
+    /// How the two teams regard each other.
     pub affiliation: Affiliation,
 }
 
@@ -226,9 +239,11 @@ pub struct PerceptionSettings {
     pub default_affiliation: Affiliation,
     /// Relation of any pair involving team 0 without an entry.
     pub unaffiliated: Affiliation,
+    /// Team relations.
     pub relations: Vec<TeamRelation>,
     /// Sight rays per tick, shared by all perceivers (round-robin beyond that).
     pub max_rays_per_tick: u32,
+    /// What blocks sight.
     pub occlusion: Occlusion,
     /// Names of the physics layers that occlude; empty means every layer.
     pub occlusion_layers: Vec<String>,
@@ -248,6 +263,8 @@ impl Default for PerceptionSettings {
 }
 
 impl PerceptionSettings {
+    /// # Errors
+    /// Returns `perception.value.invalid` when a setting is out of range.
     #[doc(hidden)]
     pub fn check(&self) -> Result<()> {
         if self.relations.len() > MAX_RELATIONS {
@@ -271,6 +288,7 @@ impl PerceptionSettings {
         Ok(())
     }
 
+    /// The team affiliation table of the relations.
     pub fn team_table(&self) -> TeamTable {
         let mut table = TeamTable::with_defaults(self.default_affiliation, self.unaffiliated);
         for relation in &self.relations {

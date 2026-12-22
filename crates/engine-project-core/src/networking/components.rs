@@ -13,9 +13,13 @@ use glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+/// Component name of [`NetworkReplication`].
 pub const REPLICATION_COMPONENT: &str = "engine.NetworkReplication";
+/// Component name of [`NetworkHitboxes`].
 pub const HITBOXES_COMPONENT: &str = "engine.NetworkHitboxes";
+/// Component name of [`NetworkVoice`].
 pub const VOICE_COMPONENT: &str = "engine.NetworkVoice";
+/// Component name of the authored network session.
 pub const SESSION_COMPONENT: &str = "engine.NetworkSession";
 /// Every component name added by the delta stack (`engine.NetworkReplica` is separate).
 pub const NAMES: [&str; 4] = [
@@ -61,6 +65,7 @@ impl From<RelevanceRule> for EntityRelevance {
 pub struct NetworkReplication {
     /// Bandwidth weight, snapped to the nearest of 0.25, 0.5, 1, 2, 4 or 8.
     pub priority: f32,
+    /// Which peers receive the entity.
     pub relevance: RelevanceRule,
     /// Cap on pose updates per second per peer; 0 means every tick.
     pub max_update_hz: f32,
@@ -95,9 +100,12 @@ impl NetworkReplication {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HitboxShape {
+    /// A sphere.
     #[default]
     Sphere,
+    /// A capsule.
     Capsule,
+    /// An oriented box.
     Box,
 }
 
@@ -106,13 +114,19 @@ pub enum HitboxShape {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct HitboxSpec {
+    /// Shape of the volume.
     pub shape: HitboxShape,
     /// Part tag reported with hits (head, torso, ...).
     pub part: u16,
+    /// Centre of a sphere or box.
     pub center: [f32; 3],
+    /// Sphere or capsule radius.
     pub radius: f32,
+    /// First capsule end.
     pub a: [f32; 3],
+    /// Second capsule end.
     pub b: [f32; 3],
+    /// Box half sizes.
     pub half_extents: [f32; 3],
     /// Box rotation quaternion `[x, y, z, w]`.
     pub rotation: [f32; 4],
@@ -158,6 +172,7 @@ impl HitboxSpec {
             ))
         }
     }
+    /// The `engine-net-predict` hitbox.
     pub fn hitbox(&self) -> Hitbox {
         let shape = match self.shape {
             HitboxShape::Sphere => HitShape::Sphere {
@@ -189,6 +204,7 @@ impl HitboxSpec {
 pub struct NetworkHitboxes {
     /// Layer bits matched by query masks; must be non-zero.
     pub layers: u32,
+    /// The hit volumes.
     pub hitboxes: Vec<HitboxSpec>,
 }
 impl Default for NetworkHitboxes {
@@ -209,6 +225,7 @@ impl NetworkHitboxes {
         }
         self.hitboxes.iter().try_for_each(HitboxSpec::validate)
     }
+    /// All volumes as `engine-net-predict` hitboxes.
     pub fn to_hitboxes(&self) -> Vec<Hitbox> {
         self.hitboxes.iter().map(HitboxSpec::hitbox).collect()
     }
@@ -378,6 +395,10 @@ pub fn descriptors() -> Vec<ComponentDescriptor> {
     ]
 }
 
+/// Registers the networking components.
+///
+/// # Errors
+/// Returns the error of a failed component registration.
 pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
     crate::register_component::<NetworkHitboxes>(app, HITBOXES_COMPONENT, 1)?;
     crate::register_component::<NetworkReplication>(app, REPLICATION_COMPONENT, 1)?;

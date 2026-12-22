@@ -11,17 +11,26 @@ use bevy_ecs::prelude::Component;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Projection of a 3D camera.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Projection3D {
+    /// Perspective projection.
     Perspective {
+        /// Vertical field of view, in radians.
         fov_y_radians: f32,
+        /// Near plane distance.
         near: f32,
+        /// Far plane distance.
         far: f32,
     },
+    /// Orthographic projection.
     Orthographic {
+        /// Height of the view volume.
         height: f32,
+        /// Near plane distance.
         near: f32,
+        /// Far plane distance.
         far: f32,
     },
 }
@@ -35,12 +44,17 @@ impl Default for Projection3D {
     }
 }
 
+/// `engine.Camera3D`: a 3D camera.
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct Camera3D {
+    /// Format version.
     pub version: u32,
+    /// Projection.
     pub projection: Projection3D,
+    /// Whether this is the camera in use.
     pub active: bool,
+    /// Exposure and ambient lighting.
     pub lighting: SceneLighting,
     /// Temporal upscaling request for this camera's 3D scene. A request is not a
     /// claim: [`UpscalerStatus`](crate::rendering3d::UpscalerStatus) reports what the renderer actually did.

@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 /// Largest volume extent and blend distance (metres).
 pub const MAX_VOLUME_EXTENT: f32 = 1_000_000.0;
+/// Largest blend distance of a volume (metres).
 pub const MAX_BLEND_DISTANCE: f32 = 100_000.0;
 /// Largest `.cube` file the runtime reads for a grading LUT.
 pub const MAX_LUT_BYTES: u64 = 16 * 1024 * 1024;
@@ -42,16 +43,25 @@ fn within(value: f32, min: f32, max: f32) -> bool {
 /// Per-camera post-processing, on the camera entity next to `Camera3D`.
 /// With no `PostProcess` (and no active volume) the camera renders with the
 /// default linear-clamp output, exactly as before.
+///
+///
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
 pub struct PostProcess {
+    /// Format version.
     #[serde(default = "one")]
     pub version: u32,
+    /// Tone mapping.
     pub tonemap: TonemapMode,
+    /// Exposure.
     pub exposure: Exposure,
+    /// Bloom.
     pub bloom: Bloom,
+    /// Color grading.
     pub grading: Grading,
+    /// Vignette.
     pub vignette: Vignette,
+    /// Film grain.
     pub grain: Grain,
 }
 
@@ -140,6 +150,7 @@ pub struct PostFrame {
 /// Renderer-reported post-processing state of the active camera view.
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct PostStatus {
+    /// State of the render pipeline.
     pub state: crate::rendering3d::RenderPipelineState,
     /// Whether the view runs the post stack (a camera `PostProcess` or an
     /// influencing volume).
@@ -150,14 +161,20 @@ pub struct PostStatus {
     pub active_volumes: Vec<ActiveVolume>,
     /// Effective settings summary.
     pub tonemap: Option<TonemapMode>,
+    /// Exposure mode in effect.
     pub exposure_mode: Option<ExposureMode>,
+    /// Whether bloom is applied.
     pub bloom: bool,
+    /// Whether grading is applied.
     pub grading: bool,
+    /// Whether the vignette is applied.
     pub vignette: bool,
+    /// Whether film grain is applied.
     pub grain: bool,
     /// The LUT asset in effect, and why it is not applied when it fails.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lut: Option<String>,
+    /// Why the LUT is not applied.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lut_error: Option<String>,
 }
@@ -188,6 +205,7 @@ impl PostStatus {
 /// Host-written post status (sibling of `LightingControl`).
 #[derive(bevy_ecs::prelude::Resource, Clone, Debug, Default)]
 pub struct PostControl {
+    /// The latest status.
     pub status: PostStatus,
 }
 
