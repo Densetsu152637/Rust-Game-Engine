@@ -205,11 +205,18 @@ fn the_mark_does_not_change_the_frame_and_is_not_saved_when_absent() {
         ]))
     };
     let (_plain_dir, plain) = load(&json!({"MeshRenderer":{"mesh":"quad"}}));
-    let (_marked_dir, marked) = load(&marked_mesh(&json!({"density":4.0,"side":"back"})));
+    let (_marked_dir, marked) = load(&marked_mesh(
+        &json!({"density":4.0,"receive":false,"side":"back"}),
+    ));
     let plain_frame = plain.extract_scene_frame().unwrap();
     let marked_frame = marked.extract_scene_frame().unwrap();
     assert_eq!(plain_frame.meshes.len(), 1);
     assert_eq!(marked_frame.meshes.len(), 1);
+    // `MeshDraw3D` has no `PartialEq`; its `Debug` text covers every field, including the mesh.
+    assert_eq!(
+        format!("{:?}", plain_frame.meshes[0]),
+        format!("{:?}", marked_frame.meshes[0])
+    );
     assert!(marked_frame.mesh_options.is_empty() && plain_frame.mesh_options.is_empty());
     let saved = serde_json::to_string(&plain.try_snapshot().unwrap().scene).unwrap();
     assert!(!saved.contains("LightmapStatic"), "{saved}");
