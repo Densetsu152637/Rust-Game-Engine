@@ -251,3 +251,44 @@ fn world_parameters_and_velocity_reads_are_validated() {
     assert!(world.velocity(9).is_none());
     assert!(world.contains(1) && !world.contains(9));
 }
+
+#[test]
+fn extra_solver_passes_change_only_the_connected_bodies() {
+    // Two leaning stacks on one floor, too far apart to touch: bodies 10.. and 20...
+    let run = |extra: usize| {
+        let mut world = World3D::new([0., -9.81, 0.], 1).unwrap();
+        ground(&mut world, Material::default());
+        for (first, x) in [(10, -20.), (20, 20.)] {
+            for level in 0..6 {
+                let height = level as f32;
+                world
+                    .insert(
+                        first + level,
+                        dim3::BodyDesc {
+                            position: [x + 0.12 * height, 0.5 + height, 0.],
+                            ..Default::default()
+                        },
+                        dim3::Shape::Box {
+                            half_extents: [0.5; 3],
+                        },
+                        Material::default(),
+                    )
+                    .unwrap();
+            }
+        }
+        world.set_extra_solver_passes(10, extra).unwrap();
+        for _ in 0..120 {
+            world.step(DT).unwrap();
+        }
+        let poses = |first: u64| -> Vec<_> {
+            (first..first + 6)
+                .map(|id| world.pose(id).unwrap())
+                .collect()
+        };
+        (poses(10), poses(20))
+    };
+    let (plain, plain_other) = run(0);
+    let (raised, raised_other) = run(20);
+    assert_ne!(plain, raised, "the passes reach the stack of body 10");
+    assert_eq!(plain_other, raised_other, "the other stack is untouched");
+}
