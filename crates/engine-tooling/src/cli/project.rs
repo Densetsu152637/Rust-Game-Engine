@@ -232,15 +232,13 @@ fn package_generation(
             let host = engine_platform::PackageHost::current().map_err(|error| {
                 engine_project::Error::new("package.platform.unsupported", error.to_string())
             })?;
-            packaging::package_steam_depot_with(
+            let inputs = packaging::DepotInputs {
                 project,
-                &generation,
+                artifact: &generation,
                 destination,
-                &request.engine_root,
-                *plan,
-                &host,
-                library,
-            )?
+                engine_root: &request.engine_root,
+            };
+            packaging::package_steam_depot_with(&inputs, *plan, &host, library)?
         }
         AppTarget::Bundle(library) => packaging::package_with_library(
             project,
@@ -346,35 +344,24 @@ fn package_app(
         arm64: &arm64,
         x86_64: &x86_64,
     };
+    let app = packaging::AppInputs {
+        project,
+        builds: &builds,
+        destination,
+        engine_root: &request.engine_root,
+        bundle_id: Some(&bundle_id),
+        tooling: &tooling,
+    };
     let (format, key, path) = match &target {
         AppTarget::Bundle(library) => (
             PackageFormat::App,
             "app",
-            packaging::package_app_with_library(
-                project,
-                &builds,
-                destination,
-                &request.engine_root,
-                Some(&bundle_id),
-                &tooling,
-                library.as_ref(),
-            )?,
+            packaging::package_app_with_library(&app, library.as_ref())?,
         ),
         AppTarget::Depot(plan, library) => (
             PackageFormat::SteamDepot,
             "depot",
-            packaging::package_steam_depot_app_with(
-                &packaging::DepotApp {
-                    project,
-                    builds: &builds,
-                    destination,
-                    engine_root: &request.engine_root,
-                    bundle_id: Some(&bundle_id),
-                    tooling: &tooling,
-                },
-                *plan,
-                library,
-            )?,
+            packaging::package_steam_depot_app_with(&app, *plan, library)?,
         ),
     };
     tracing::info!(path = %path.display(), "app bundle written");

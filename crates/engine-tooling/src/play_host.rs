@@ -18,6 +18,15 @@ use std::sync::{
 use std::thread;
 
 /// Builds the edited project natively and runs it for the editor.
+///
+/// ```
+/// use engine_editor::PlayHost;
+/// use engine_tooling::play_host::{NativePlayHost, PlayMode};
+///
+/// let mut host = NativePlayHost::with_mode(PlayMode::Headless);
+/// // Nothing has been started, so there is no replacement to cancel.
+/// assert!(host.cancel_reload().is_err());
+/// ```
 pub struct NativePlayHost {
     cancel: Arc<AtomicBool>,
     worker: Option<thread::JoinHandle<anyhow::Result<RunningGeneration>>>,

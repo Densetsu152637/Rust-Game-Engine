@@ -16,6 +16,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 /// Compiler paths are explicit so a selected toolchain cannot silently become
 /// another compiler via a changed PATH during a reload.
+///
+/// ```
+/// let compiler = engine_tooling::compiler::NativeCompiler::new("cargo", "rustc");
+/// assert!(compiler.last_good().is_none());
+/// ```
 pub struct NativeCompiler {
     /// The Cargo executable.
     pub cargo: PathBuf,

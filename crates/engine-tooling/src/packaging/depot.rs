@@ -2,7 +2,7 @@
 //! signed app bundle on macOS.
 
 use super::{
-    AppBuilds, Inputs, PackageFormat, appimage, build_app, check_app_builds, macos, stage, steam,
+    AppInputs, Inputs, PackageFormat, appimage, build_app, check_app_builds, macos, stage, steam,
     validate_inputs,
 };
 use crate::artifacts::export_new_directory;
@@ -30,15 +30,25 @@ pub fn package_steam_depot(
     let (plan, library) = steam::check_depot(project, depot_id)?;
     let host = engine_platform::PackageHost::current()
         .map_err(|error| Error::new("package.platform.unsupported", error.to_string()))?;
-    package_steam_depot_with(
+    let inputs = DepotInputs {
         project,
         artifact,
         destination,
         engine_root,
-        plan,
-        &host,
-        &library,
-    )
+    };
+    package_steam_depot_with(&inputs, plan, &host, &library)
+}
+
+/// The host-side inputs of a flat (Windows or Linux) depot.
+pub struct DepotInputs<'a> {
+    /// The project being packaged.
+    pub project: &'a Project,
+    /// The compiled generation to ship.
+    pub artifact: &'a BuildArtifact,
+    /// The depot directory to create; it must not exist.
+    pub destination: &'a Path,
+    /// The engine checkout that supplies the licence file.
+    pub engine_root: &'a Path,
 }
 
 /// As [`package_steam_depot`] with the plan, host and library injected (tests run
@@ -50,10 +60,7 @@ pub fn package_steam_depot(
 /// `package.runtime.missing`, `package.license.missing`, a `tooling.destination.*`
 /// diagnostic, or a staging or I/O failure.
 pub fn package_steam_depot_with(
-    project: &Project,
-    artifact: &BuildArtifact,
-    destination: &Path,
-    engine_root: &Path,
+    depot: &DepotInputs<'_>,
     plan: steam::DepotPlan,
     host: &engine_platform::PackageHost,
     library: &steam::SteamLibrary,
@@ -66,6 +73,12 @@ pub fn package_steam_depot_with(
                 "A flat steam-depot is built on Windows or Linux; macOS uses the app bundle",
             )
         })?;
+    let DepotInputs {
+        project,
+        artifact,
+        destination,
+        engine_root,
+    } = *depot;
     let engine_license = validate_inputs(project, artifact, destination, engine_root)?;
     let inputs = Inputs {
         project,
@@ -92,41 +105,9 @@ pub fn package_steam_depot_with(
 /// # Errors
 ///
 /// Returns the failures of [`steam::check_depot`] and [`package_steam_depot_app_with`].
-pub fn package_steam_depot_app(
-    project: &Project,
-    builds: &AppBuilds<'_>,
-    destination: &Path,
-    engine_root: &Path,
-    bundle_id: Option<&str>,
-    tooling: &macos::MacosTooling,
-    depot_id: Option<u32>,
-) -> Result<PathBuf> {
-    let (plan, library) = steam::check_depot(project, depot_id)?;
-    let app = DepotApp {
-        project,
-        builds,
-        destination,
-        engine_root,
-        bundle_id,
-        tooling,
-    };
-    package_steam_depot_app_with(&app, plan, &library)
-}
-
-/// The host-side inputs of a macOS app-bundle depot.
-pub struct DepotApp<'a> {
-    /// The project being packaged.
-    pub project: &'a Project,
-    /// One compiled generation per Apple architecture.
-    pub builds: &'a AppBuilds<'a>,
-    /// The depot directory to create; it must not exist.
-    pub destination: &'a Path,
-    /// The engine checkout that supplies the licence file.
-    pub engine_root: &'a Path,
-    /// The bundle identifier; `None` derives one from the project name.
-    pub bundle_id: Option<&'a str>,
-    /// The resolved macOS tools and signing identity.
-    pub tooling: &'a macos::MacosTooling,
+pub fn package_steam_depot_app(app: &AppInputs<'_>, depot_id: Option<u32>) -> Result<PathBuf> {
+    let (plan, library) = steam::check_depot(app.project, depot_id)?;
+    package_steam_depot_app_with(app, plan, &library)
 }
 
 /// As [`package_steam_depot_app`] with the plan and library injected.
@@ -137,11 +118,11 @@ pub struct DepotApp<'a> {
 /// `tooling.destination.*` or `tooling.app.*` diagnostic (bundle identifier, Steam
 /// requirements, `lipo`, `xattr`, `codesign`), or a staging or I/O failure.
 pub fn package_steam_depot_app_with(
-    app: &DepotApp<'_>,
+    app: &AppInputs<'_>,
     plan: steam::DepotPlan,
     library: &steam::SteamLibrary,
 ) -> Result<PathBuf> {
-    let DepotApp {
+    let AppInputs {
         project,
         builds,
         destination,
@@ -158,15 +139,7 @@ pub fn package_steam_depot_app_with(
         fs::create_dir_all(&content)?;
         let bundle = content.join(&app_name);
         fs::create_dir(&bundle)?;
-        build_app(
-            project,
-            builds,
-            &bundle,
-            engine_root,
-            bundle_id,
-            tooling,
-            Some(library),
-        )?;
+        build_app(app, &bundle, Some(library))?;
         steam::write_depot_files(staging, plan, steam::DepotPlatform::Macos, &app_name)
     })
     .map(|()| destination.to_path_buf())

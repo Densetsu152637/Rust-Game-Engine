@@ -27,7 +27,7 @@ mod staging;
 pub mod steam;
 
 pub use depot::{
-    DepotApp, package_steam_depot, package_steam_depot_app, package_steam_depot_app_with,
+    DepotInputs, package_steam_depot, package_steam_depot_app, package_steam_depot_app_with,
     package_steam_depot_with,
 };
 use staging::{Inputs, stage};
@@ -266,15 +266,31 @@ pub fn package_app(
     tooling: &macos::MacosTooling,
 ) -> Result<PathBuf> {
     let library = steam::library_for_package(project)?;
-    package_app_with_library(
+    let app = AppInputs {
         project,
         builds,
         destination,
         engine_root,
         bundle_id,
         tooling,
-        library.as_ref(),
-    )
+    };
+    package_app_with_library(&app, library.as_ref())
+}
+
+/// The host-side inputs of a macOS app bundle, plain or inside a depot.
+pub struct AppInputs<'a> {
+    /// The project being packaged.
+    pub project: &'a Project,
+    /// One compiled generation per Apple architecture.
+    pub builds: &'a AppBuilds<'a>,
+    /// The bundle or depot directory to create; it must not exist.
+    pub destination: &'a Path,
+    /// The engine checkout that supplies the licence file.
+    pub engine_root: &'a Path,
+    /// The bundle identifier; `None` derives one from the project name.
+    pub bundle_id: Option<&'a str>,
+    /// The resolved macOS tools and signing identity.
+    pub tooling: &'a macos::MacosTooling,
 }
 
 /// As [`package_app`] with the Steam library already resolved.
@@ -285,30 +301,15 @@ pub fn package_app(
 /// `tooling.destination.*` or `tooling.app.*` diagnostic (bundle identifier, Steam
 /// requirements, `lipo`, `xattr`, `codesign`), or a staging or I/O failure.
 pub fn package_app_with_library(
-    project: &Project,
-    builds: &AppBuilds<'_>,
-    destination: &Path,
-    engine_root: &Path,
-    bundle_id: Option<&str>,
-    tooling: &macos::MacosTooling,
+    app: &AppInputs<'_>,
     library: Option<&steam::SteamLibrary>,
 ) -> Result<PathBuf> {
     macos::bundle_file_stem(destination)?;
     macos::bundle_identifier(&project.name, bundle_id)?;
     macos::check_steam_bundle(tooling, library.is_some())?;
     check_app_builds(project, builds, destination, engine_root)?;
-    macos::export_new_app(destination, |bundle| {
-        build_app(
-            project,
-            builds,
-            bundle,
-            engine_root,
-            bundle_id,
-            tooling,
-            library,
-        )
-    })
-    .map(|()| destination.to_path_buf())
+    macos::export_new_app(destination, |bundle| build_app(app, bundle, library))
+        .map(|()| destination.to_path_buf())
 }
 
 fn check_app_builds(
@@ -331,14 +332,18 @@ fn check_app_builds(
 /// then the signature. The Steam library is signed by Valve and is never signed
 /// again (see [`macos::sign_bundle`]).
 fn build_app(
-    project: &Project,
-    builds: &AppBuilds<'_>,
+    app: &AppInputs<'_>,
     bundle: &Path,
-    engine_root: &Path,
-    bundle_id: Option<&str>,
-    tooling: &macos::MacosTooling,
     library: Option<&steam::SteamLibrary>,
 ) -> Result<()> {
+    let AppInputs {
+        project,
+        builds,
+        engine_root,
+        bundle_id,
+        tooling,
+        ..
+    } = *app;
     stage_bundle_with_library(
         project,
         builds.arm64,

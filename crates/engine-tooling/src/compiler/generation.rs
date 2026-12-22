@@ -263,6 +263,13 @@ impl Drop for RunningGeneration {
 
 /// Candidate compilation/readiness happen before the previous process is stopped.
 /// The candidate's gameplay starts only after successful graceful old teardown.
+///
+/// ```
+/// use engine_tooling::compiler::{GenerationManager, NativeCompiler};
+///
+/// let manager = GenerationManager::new(NativeCompiler::new("cargo", "rustc"));
+/// assert!(manager.active.is_none());
+/// ```
 pub struct GenerationManager {
     /// Builds the candidates and remembers the last good artifact.
     pub compiler: NativeCompiler,
