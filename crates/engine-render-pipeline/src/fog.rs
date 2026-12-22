@@ -27,6 +27,7 @@ mod froxel;
 mod model;
 mod volume;
 
+use crate::clouds::CloudSurfaceUniform;
 use crate::context::{FeatureContext, FeatureSetup};
 use crate::error::{BoxResult, Context, Result, ensure};
 use crate::feature::{FeatureDescriptor, FeatureRegistry, PipelineFeature, Stage};
@@ -324,19 +325,22 @@ impl FogUniform {
     }
 }
 
-/// `EngineFog` in `fog_medium.wgsl`: the medium of one view and its volumes.
+/// `EngineFog` in `fog_medium.wgsl`: the medium of one view, its volumes and the clouds
+/// in front of blended surfaces.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub(crate) struct FogViewUniform {
     medium: FogUniform,
     volumes: [FogVolumeUniform; MAX_FOG_VOLUMES],
+    /// Zero without clouds; [`FeatureContext::publish_fog`] fills it in.
+    pub(crate) clouds: CloudSurfaceUniform,
 }
 
 /// Byte size of [`FogViewUniform`].
 pub(crate) const FOG_VIEW_UNIFORM_BYTES: u64 = std::mem::size_of::<FogViewUniform>() as u64;
 
 impl FogViewUniform {
-    /// No fog at all.
+    /// Neither fog nor clouds.
     pub(crate) fn none() -> Self {
         Self::zeroed()
     }
@@ -353,7 +357,8 @@ impl FogViewUniform {
     }
 }
 
-/// What `engine.fog` publishes to `engine::fog` for one view and frame.
+/// What `engine.fog` publishes to `engine::fog` for one view and frame, or
+/// `engine.clouds` in a view without fog.
 pub(crate) struct FogInputs {
     /// The medium and its volumes.
     pub(crate) uniform: Box<FogViewUniform>,
@@ -363,8 +368,8 @@ pub(crate) struct FogInputs {
 
 const FOG_WGSL: &str = include_str!("wgsl/fog.wgsl");
 
-/// Source of the `engine::fog` module: the medium, its volumes and the functions
-/// surfaces call.
+/// Source of the `engine::fog` module: the clouds in front of surfaces, the medium, its
+/// volumes and the functions surfaces call.
 pub(crate) fn module_source() -> String {
     format!(
         "#import engine::lighting
@@ -373,8 +378,10 @@ const ENGINE_FOG_NOISE_MASK: u32 = {}u;
 const ENGINE_FOG_MAX_VOLUMES: u32 = {MAX_FOG_VOLUMES}u;
 {}
 {}
+{}
 {}",
         NOISE_PERIOD - 1,
+        crate::clouds::surface_source(),
         include_str!("wgsl/fog_medium.wgsl"),
         include_str!("wgsl/fog_volumes.wgsl"),
         include_str!("wgsl/fog_surface.wgsl"),
