@@ -274,10 +274,10 @@ cargo test -p engine-tooling --test gpu_lightmap_atmosphere -- --ignored --test-
 
 ## Known limits
 
-- **Missing maps after a clone.** The maps are large, 12 MiB for 1024 x 1024 texels, so some teams keep
+- **Missing maps after a clone.** The maps are large, 4 MiB for 1024 x 1024 texels, so some teams keep
   them out of version control. Then the project does not load until every scene is baked again: the
   state is `incomplete`, and a plain bake restores the maps. Keep `bake.json` under version control.
-- **Budget.** All `indirect` assets of a project together can hold 128 MiB, which is about ten maps
+- **Budget.** All `indirect` assets of a project together can hold 128 MiB, which is about 31 maps
   of 1024 x 1024. If a scene does not fit in 8 maps or in this budget, the bake stops with `lightmap.atlas.full` and names the largest
   density that fits.
 - **Far from the origin.** Over 10 km from the world origin positions are rounded to 1 mm or more,
