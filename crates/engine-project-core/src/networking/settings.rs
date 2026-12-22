@@ -23,8 +23,11 @@ pub enum NetworkMode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StateKind {
+    /// A boolean.
     Bool,
+    /// A 32-bit signed integer.
     I32,
+    /// A 32-bit float.
     F32,
     /// UTF-8 text of at most 64 bytes.
     String,
@@ -34,18 +37,26 @@ pub enum StateKind {
 /// configure the same list in the same order.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StateProperty {
+    /// Property name.
     pub name: String,
+    /// Storage type.
     pub kind: StateKind,
 }
 
 /// Who hears a speaker (see `docs/networking-voice.md`).
+///
+///
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VoiceRoutingKind {
+    /// Everyone hears the speaker.
     Global,
+    /// Peers on the speaker's channel.
     Channel,
+    /// Peers within hearing distance.
     #[default]
     Proximity,
+    /// Peers on the channel and within hearing distance.
     ChannelProximity,
 }
 
@@ -60,18 +71,24 @@ impl fmt::Debug for VoiceCodecFactory {
     }
 }
 
+/// Voice chat settings.
 #[derive(Clone, Debug)]
 pub struct VoiceSettings {
     /// Raw 16-bit PCM parameters used when `codec` is `None`. 16 kHz and 20 ms (640 byte
     /// payloads) fit a QUIC datagram.
     pub sample_rate: u32,
+    /// Length of one voice frame, in milliseconds.
     pub frame_ms: u32,
+    /// Who hears a speaker.
     pub routing: VoiceRoutingKind,
     /// Hearing distance for the proximity routings; per-speaker `engine.NetworkVoice`
     /// distances can only narrow it.
     pub max_distance: f32,
+    /// Voice traffic limits.
     pub limits: VoiceLimits,
+    /// Jitter buffer settings.
     pub jitter: JitterConfig,
+    /// Codec factory; `None` sends raw PCM.
     pub codec: Option<VoiceCodecFactory>,
 }
 impl Default for VoiceSettings {
@@ -88,6 +105,7 @@ impl Default for VoiceSettings {
     }
 }
 impl VoiceSettings {
+    /// The `engine-net-voice` routing for these settings.
     #[doc(hidden)]
     pub fn routing(&self) -> VoiceRouting {
         let max_distance = self.max_distance;
@@ -100,8 +118,10 @@ impl VoiceSettings {
     }
 }
 
+/// Settings of a network session.
 #[derive(Clone, Debug)]
 pub struct NetworkSettings {
+    /// Limits of one transport poll.
     pub poll_budget: PollBudget,
     /// Simulation tick duration; also the replication tick rate (rounded to whole Hz).
     pub tick_seconds: f64,
@@ -122,6 +142,7 @@ pub struct NetworkSettings {
     pub rpc_calls_per_second: u32,
     /// When set, only these RPC names become `network.rpc` events; others count as rejected.
     pub rpc_allowlist: Option<BTreeSet<String>>,
+    /// Custom replicated state properties.
     pub state_properties: Vec<StateProperty>,
     /// Emit `network.property_changed` for pose properties too (state properties always emit).
     pub property_events: bool,
@@ -131,6 +152,7 @@ pub struct NetworkSettings {
     pub lag_rewind_ticks: u32,
     /// Ticks of hitbox history retained (at least `lag_rewind_ticks`).
     pub history_ticks: usize,
+    /// Voice chat; `None` disables it.
     pub voice: Option<VoiceSettings>,
     /// Peers listed in a status report (links and replication); extras set `*_truncated`.
     pub max_reported_peers: usize,
@@ -159,6 +181,11 @@ impl Default for NetworkSettings {
     }
 }
 impl NetworkSettings {
+    /// Checks the settings, link conditions and voice settings.
+    ///
+    /// # Errors
+    /// Returns a network error when a setting is out of range, state property names are not unique
+    /// identifiers, or the conditions or voice settings are rejected.
     #[doc(hidden)]
     pub fn validate(&self) -> Result<()> {
         if !self.tick_seconds.is_finite()
@@ -208,6 +235,7 @@ impl NetworkSettings {
         }
         Ok(())
     }
+    /// The tick rate in whole Hz, clamped to 1..=1000.
     #[doc(hidden)]
     pub fn tick_rate_hz(&self) -> u32 {
         ((1.0 / self.tick_seconds).round() as u32).clamp(1, 1000)
@@ -217,6 +245,11 @@ impl NetworkSettings {
     /// conditions, bandwidth, view radius and other fields written there (for example through
     /// the MCP `network_settings_set` tool) replace the built-in defaults; native code can
     /// then adjust the returned value before attaching.
+    ///
+    ///
+    /// # Errors
+    /// Returns a network error when the `engine.NetworkSession` data does not parse or validate,
+    /// the scene has more than one, or the resulting settings are invalid.
     pub fn from_scene(scene: &Scene) -> Result<Self> {
         let mut settings = Self::default();
         let mut found = scene
@@ -236,6 +269,10 @@ impl NetworkSettings {
         Ok(settings)
     }
     /// [`Self::from_scene`] for the runtime's active scene.
+    ///
+    ///
+    /// # Errors
+    /// The errors of [`Self::from_scene`].
     pub fn from_runtime(runtime: &impl crate::runtime::RuntimeHost) -> Result<Self> {
         Self::from_scene(runtime.active_scene())
     }
@@ -245,10 +282,15 @@ impl NetworkSettings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct VoiceConfig {
+    /// Whether voice chat is on.
     pub enabled: bool,
+    /// PCM sample rate in Hz.
     pub sample_rate: u32,
+    /// Length of one voice frame, in milliseconds.
     pub frame_ms: u32,
+    /// Who hears a speaker.
     pub routing: VoiceRoutingKind,
+    /// Hearing distance for the proximity routings.
     pub max_distance: f32,
 }
 impl Default for VoiceConfig {
@@ -268,16 +310,24 @@ impl Default for VoiceConfig {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ConditionsConfig {
+    /// Packet loss probability.
     pub loss: f64,
+    /// Added latency, in milliseconds.
     pub latency_ms: u32,
+    /// Latency jitter, in milliseconds.
     pub jitter_ms: u32,
+    /// Packet duplication probability.
     pub duplicate: f64,
+    /// Packet reordering probability.
     pub reorder: f64,
+    /// Bandwidth cap, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bandwidth_bytes_per_second: Option<u64>,
+    /// Seed of the simulation.
     pub seed: u64,
 }
 impl ConditionsConfig {
+    /// The same values as [`NetworkConditions`].
     pub fn conditions(&self) -> NetworkConditions {
         NetworkConditions {
             loss: self.loss,
@@ -309,17 +359,27 @@ impl From<&NetworkConditions> for ConditionsConfig {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct NetworkSessionConfig {
+    /// How authoritative state travels.
     pub mode: NetworkMode,
     /// All-zero conditions mean "no simulation".
     pub conditions: ConditionsConfig,
+    /// Per-peer replication bandwidth budget.
     pub bytes_per_second: u64,
+    /// Default interest radius of a peer's view.
     pub view_radius: f32,
+    /// Most replicated entities.
     pub max_entities: u32,
+    /// Per-peer rate cap of client-to-server RPCs.
     pub rpc_calls_per_second: u32,
+    /// Emit property change events for pose properties too.
     pub property_events: bool,
+    /// Client pose smoothing rate in 1/s; 0 snaps.
     pub remote_smoothing_hz: f32,
+    /// Oldest tick a client may claim to see.
     pub lag_rewind_ticks: u32,
+    /// Ticks of hitbox history retained.
     pub history_ticks: u32,
+    /// Voice chat settings.
     pub voice: VoiceConfig,
 }
 impl Default for NetworkSessionConfig {
@@ -341,6 +401,9 @@ impl Default for NetworkSessionConfig {
     }
 }
 impl NetworkSessionConfig {
+    /// # Errors
+    /// Returns a network error naming the invalid group: conditions, bandwidth, view radius,
+    /// replication fields or voice.
     pub fn validate(&self) -> Result<()> {
         let bad = |what: &str| error(format!("engine.NetworkSession: invalid {what}"));
         self.conditions

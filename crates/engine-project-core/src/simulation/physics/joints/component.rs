@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 #[doc(hidden)]
 pub const MAX_AXES: usize = 6;
 
+/// Kind of a physics joint.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum JointKind {
@@ -32,9 +33,12 @@ pub enum JointKind {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AxisKind {
+    /// Unrestricted.
     Free,
+    /// Not allowed to move.
     #[default]
     Locked,
+    /// Moves between `min` and `max`.
     Limited,
 }
 /// One non-default degree of freedom of a `generic` joint. Axes not listed are locked.
@@ -43,8 +47,11 @@ pub enum AxisKind {
 pub struct AxisSetting {
     /// 3D: `lin_x`, `lin_y`, `lin_z`, `ang_x`, `ang_y`, `ang_z`; 2D: `lin_x`, `lin_y`, `ang`.
     pub axis: String,
+    /// Free, locked or limited.
     pub mode: AxisKind,
+    /// Lower limit of a limited axis.
     pub min: f32,
+    /// Upper limit of a limited axis.
     pub max: f32,
 }
 impl Default for AxisSetting {
@@ -62,13 +69,20 @@ impl Default for AxisSetting {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct JointMotor {
+    /// Driven axis.
     pub axis: String,
+    /// Position the motor drives toward.
     pub target_position: f32,
+    /// Velocity the motor drives toward.
     pub target_velocity: f32,
+    /// Position gain.
     pub stiffness: f32,
+    /// Velocity gain.
     pub damping: f32,
+    /// Largest force or torque.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_force: Option<f32>,
+    /// Use a force-based rather than acceleration-based motor.
     pub force_based: bool,
 }
 impl Default for JointMotor {
@@ -85,6 +99,7 @@ impl Default for JointMotor {
     }
 }
 impl JointMotor {
+    /// The engine-physics description of this motor.
     #[doc(hidden)]
     pub fn desc(&self) -> MotorDesc {
         MotorDesc {
@@ -102,6 +117,7 @@ impl JointMotor {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PhysicsJoint3D {
+    /// Kind of joint.
     pub kind: JointKind,
     /// Entity id of the first body; omitted means the entity carrying this component.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -109,25 +125,38 @@ pub struct PhysicsJoint3D {
     /// Entity id of the second body (required).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body_b: Option<String>,
+    /// Anchor on the first body.
     pub anchor_a: [f32; 3],
+    /// Anchor on the second body.
     pub anchor_b: [f32; 3],
     /// Joint frame orientations (XYZW) for `generic` joints.
     pub rotation_a: [f32; 4],
+    /// Joint frame orientation on the second body.
     pub rotation_b: [f32; 4],
     /// Hinge, slider or twist axis in both bodies' local frames.
     pub axis: [f32; 3],
+    /// Hinge or slider limits.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limits: Option<[f32; 2]>,
+    /// Spherical cone half-angle in radians.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub swing_limit: Option<f32>,
+    /// Spherical twist limits in radians.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub twist_limits: Option<[f32; 2]>,
+    /// Spring rest length in meters.
     pub rest_length: f32,
+    /// Spring stiffness in N/m.
     pub stiffness: f32,
+    /// Spring damping in N*s/m.
     pub damping: f32,
+    /// Distance joint minimum in meters.
     pub min_distance: f32,
+    /// Distance or rope joint maximum in meters.
     pub max_distance: f32,
+    /// Non-default degrees of freedom of a `generic` joint.
     pub axes: Vec<AxisSetting>,
+    /// Motors on the joint axes.
     pub motors: Vec<JointMotor>,
     /// Constraint force magnitude (N) above which the joint breaks.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -169,30 +198,48 @@ impl Default for PhysicsJoint3D {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PhysicsJoint2D {
+    /// Kind of joint.
     pub kind: JointKind,
+    /// Entity id of the first body; omitted means the entity carrying this component.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body_a: Option<String>,
+    /// Entity id of the second body (required).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body_b: Option<String>,
+    /// Anchor on the first body.
     pub anchor_a: [f32; 2],
+    /// Anchor on the second body.
     pub anchor_b: [f32; 2],
     /// Joint frame angles (radians) for `generic` joints.
     pub rotation_a: f32,
+    /// Joint frame angle on the second body.
     pub rotation_b: f32,
+    /// Hinge or slider axis in both bodies' local frames.
     pub axis: [f32; 2],
+    /// Hinge or slider limits.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limits: Option<[f32; 2]>,
+    /// Spring rest length in meters.
     pub rest_length: f32,
+    /// Spring stiffness in N/m.
     pub stiffness: f32,
+    /// Spring damping in N*s/m.
     pub damping: f32,
+    /// Distance joint minimum in meters.
     pub min_distance: f32,
+    /// Distance or rope joint maximum in meters.
     pub max_distance: f32,
+    /// Non-default degrees of freedom of a `generic` joint.
     pub axes: Vec<AxisSetting>,
+    /// Motors on the joint axes.
     pub motors: Vec<JointMotor>,
+    /// Constraint force magnitude (N) above which the joint breaks.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub break_force: Option<f32>,
+    /// Constraint torque magnitude (N*m) above which the joint breaks.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub break_torque: Option<f32>,
+    /// Whether the two connected bodies still collide.
     pub collide_connected: bool,
 }
 impl Default for PhysicsJoint2D {

@@ -13,8 +13,11 @@ pub const MAX_WHEELS: usize = dim3::MAX_WHEELS;
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CurveSettings {
+    /// Stiffness factor `B`.
     pub b: f32,
+    /// Shape factor `C`.
     pub c: f32,
+    /// Curvature factor `E`.
     pub e: f32,
 }
 impl From<dim3::PacejkaAxis> for CurveSettings {
@@ -45,13 +48,21 @@ impl From<CurveSettings> for dim3::PacejkaAxis {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TyreSettings {
+    /// Force curve over the slip ratio.
     pub longitudinal: CurveSettings,
+    /// Force curve over the slip angle.
     pub lateral: CurveSettings,
+    /// Peak friction coefficient at the nominal load on a reference surface.
     pub friction: f32,
+    /// Lateral peak as a fraction of the longitudinal peak.
     pub lateral_scale: f32,
+    /// Normal load in newtons at which `friction` applies.
     pub nominal_load: f32,
+    /// Fractional loss of friction per unit of extra relative load.
     pub load_sensitivity: f32,
+    /// Collider friction treated as the reference surface.
     pub reference_surface_friction: f32,
+    /// Speed in m/s below which slip is computed against this speed instead of the true one.
     pub low_speed: f32,
 }
 impl Default for TyreSettings {
@@ -90,8 +101,11 @@ impl From<TyreSettings> for dim3::TyreDesc {
 pub struct EngineSettings {
     /// `[rpm, torque in N m]` samples at full throttle, ascending in rpm.
     pub torque_curve: Vec<[f32; 2]>,
+    /// Lowest engine speed in rpm.
     pub idle_rpm: f32,
+    /// Rev limiter speed in rpm.
     pub max_rpm: f32,
+    /// Closed-throttle drag torque in N m at `max_rpm`.
     pub engine_brake: f32,
 }
 impl Default for EngineSettings {
@@ -110,8 +124,10 @@ impl Default for EngineSettings {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GearMode {
+    /// Shift by the rpm thresholds.
     #[default]
     Automatic,
+    /// Shift only on request.
     Manual,
 }
 
@@ -119,13 +135,21 @@ pub enum GearMode {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GearboxSettings {
+    /// Automatic or manual shifting.
     pub mode: GearMode,
+    /// Forward gear ratios.
     pub forward: Vec<f32>,
+    /// Reverse ratio as a positive magnitude.
     pub reverse: f32,
+    /// Final drive ratio.
     pub final_drive: f32,
+    /// Mechanical efficiency of the driveline.
     pub efficiency: f32,
+    /// Automatic: shift up at or above this rpm.
     pub up_shift_rpm: f32,
+    /// Automatic: shift down at or below this rpm.
     pub down_shift_rpm: f32,
+    /// Seconds of torque cut per shift.
     pub shift_time: f32,
 }
 impl Default for GearboxSettings {
@@ -148,9 +172,12 @@ impl Default for GearboxSettings {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DifferentialKind {
+    /// Equal torque to every driven wheel.
     #[default]
     Open,
+    /// All driven wheels turn at one speed.
     Locked,
+    /// Open differential plus a clutch pack that moves torque to the slower wheel.
     LimitedSlip,
 }
 /// How drive torque is split between driven wheels. `preload`, `viscous` and `max_torque`
@@ -158,9 +185,13 @@ pub enum DifferentialKind {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct DifferentialSettings {
+    /// Differential type.
     pub kind: DifferentialKind,
+    /// Torque in N m transferred once the wheels differ in speed.
     pub preload: f32,
+    /// Extra N m per rad/s of speed difference.
     pub viscous: f32,
+    /// Largest transferred torque in N m.
     pub max_torque: f32,
 }
 impl Default for DifferentialSettings {
@@ -178,9 +209,13 @@ impl Default for DifferentialSettings {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SteeringSettings {
+    /// Steer angle in radians at full input and low speed.
     pub max_angle: f32,
+    /// Speed in m/s at which the angle has dropped to `min_factor`; 0 disables the reduction.
     pub reduction_speed: f32,
+    /// Fraction of `max_angle` left at `reduction_speed` and above.
     pub min_factor: f32,
+    /// Largest steer angle change in rad/s.
     pub rate: f32,
 }
 impl Default for SteeringSettings {
@@ -199,8 +234,11 @@ impl Default for SteeringSettings {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AntiRollSettings {
+    /// Index of the first wheel.
     pub wheel_a: u32,
+    /// Index of the second wheel.
     pub wheel_b: u32,
+    /// Bar stiffness in N/m.
     pub stiffness: f32,
 }
 impl Default for AntiRollSettings {
@@ -217,8 +255,10 @@ impl Default for AntiRollSettings {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CastKind {
+    /// A ray from the mount along the suspension direction.
     #[default]
     Ray,
+    /// A sphere of the wheel radius swept along the suspension direction.
     Sphere,
 }
 
@@ -226,22 +266,39 @@ pub enum CastKind {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WheelSettings {
+    /// Top of the suspension.
     pub mount: [f32; 3],
+    /// Direction the wheel extends from the mount toward the ground.
     pub suspension_dir: [f32; 3],
+    /// Spin axis of the wheel.
     pub axle: [f32; 3],
+    /// Wheel radius.
     pub radius: f32,
+    /// Spring length with no load.
     pub rest_length: f32,
+    /// Compression the suspension can travel.
     pub max_travel: f32,
+    /// Spring rate in N/m.
     pub stiffness: f32,
+    /// Damper rate in N s/m while compressing.
     pub damping_compression: f32,
+    /// Damper rate in N s/m while extending.
     pub damping_relaxation: f32,
+    /// Largest suspension force in newtons.
     pub max_force: f32,
+    /// Rotational inertia of wheel and tyre about the axle, in kg m^2.
     pub inertia: f32,
+    /// The wheel turns with the steering input.
     pub steer: bool,
+    /// The drivetrain drives the wheel.
     pub drive: bool,
+    /// The brake pedal acts on the wheel.
     pub brake: bool,
+    /// The handbrake acts on the wheel.
     pub handbrake: bool,
+    /// Brake torque at full pedal, in N m.
     pub brake_torque: f32,
+    /// Torque at full handbrake, in N m.
     pub handbrake_torque: f32,
     /// Entity id of a visual that receives this wheel's pose (position, steer and spin)
     /// after every physics step. Usually a child of the chassis.
@@ -303,12 +360,19 @@ impl From<&WheelSettings> for dim3::WheelDesc {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct InputMapping {
+    /// Throttle action.
     pub throttle: String,
+    /// Brake action.
     pub brake: String,
+    /// Steer-left action.
     pub steer_left: String,
+    /// Steer-right action.
     pub steer_right: String,
+    /// Handbrake action.
     pub handbrake: String,
+    /// Shift-up action.
     pub shift_up: String,
+    /// Shift-down action.
     pub shift_down: String,
 }
 impl Default for InputMapping {
@@ -345,31 +409,46 @@ fn default_wheels() -> Vec<WheelSettings> {
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Vehicle3D {
+    /// The wheels, at most [`MAX_WHEELS`].
     pub wheels: Vec<WheelSettings>,
+    /// Tyre model shared by every wheel.
     pub tyre: TyreSettings,
+    /// Engine torque curve and limits.
     pub engine: EngineSettings,
+    /// Gear ratios and shifting.
     pub gearbox: GearboxSettings,
+    /// Torque split between driven wheels.
     pub differential: DifferentialSettings,
+    /// Steering limits.
     pub steering: SteeringSettings,
+    /// Anti-roll bars.
     pub anti_roll: Vec<AntiRollSettings>,
+    /// How wheels probe for the ground.
     pub suspension_cast: CastKind,
     /// Vehicle forward direction in the chassis frame.
     pub forward: [f32; 3],
+    /// Aerodynamic drag in N per (m/s)^2.
     pub drag: f32,
+    /// Downforce in N per (m/s)^2.
     pub downforce: f32,
+    /// Rolling resistance coefficient.
     pub rolling_resistance: f32,
     /// Set the wheels spinning at the chassis speed when the vehicle is created, so a vehicle
     /// spawned with a velocity does not start with locked tyres.
     pub spawn_rolling: bool,
+    /// Gameplay actions that drive the vehicle.
     pub input: InputMapping,
     /// Direct controls (`0..=1`), combined with the mapped actions by taking the larger.
     pub throttle: f32,
+    /// Direct brake control, `0..=1`.
     pub brake: f32,
+    /// Direct handbrake control, `0..=1`.
     pub handbrake: f32,
     /// Direct steering (`-1..=1`, positive turns right), added to the mapped steering.
     pub steer: f32,
     /// Increment to request one gear up / down (manual gearbox).
     pub shift_up: u64,
+    /// Increment to request one gear down (manual gearbox).
     pub shift_down: u64,
 }
 impl Default for Vehicle3D {
@@ -399,6 +478,11 @@ impl Default for Vehicle3D {
     }
 }
 impl Vehicle3D {
+    /// The engine-physics description of this vehicle.
+    ///
+    /// # Errors
+    /// Returns `simulation.invalid` when there are more than [`MAX_WHEELS`] wheels or
+    /// `engine-physics` rejects the description.
     #[doc(hidden)]
     pub fn desc(&self) -> Result<dim3::VehicleDesc> {
         if self.wheels.len() > MAX_WHEELS {
@@ -463,6 +547,9 @@ impl Vehicle3D {
         desc.validate().map_err(mapped)
     }
     /// The direct controls as engine-physics controls.
+    ///
+    /// # Errors
+    /// Returns `simulation.invalid` when a direct control is outside its range.
     #[doc(hidden)]
     pub fn direct(&self) -> Result<dim3::VehicleControls> {
         dim3::VehicleControls {

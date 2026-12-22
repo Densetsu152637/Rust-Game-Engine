@@ -5,27 +5,38 @@ use engine_core::EngineApp;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+/// Component name of [`Light2D`].
 pub const LIGHT: &str = "engine.Light2D";
+/// Component name of [`SpriteLighting2D`].
 pub const SPRITE: &str = "engine.SpriteLighting2D";
+/// Component name of [`Lighting2D`].
 pub const CAMERA: &str = "engine.Lighting2D";
 
+/// Kind of a 2D light.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Light2DKind {
+    /// A point light.
     Point,
+    /// A directional light.
     Directional,
 }
 
+/// `engine.Light2D`: one 2D light.
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Light2D {
+    /// Point or directional.
     pub kind: Light2DKind,
+    /// Linear RGB in 0..=1.
     pub color: [f32; 3],
     /// Lux for directional light, candela for point light.
     pub intensity: f32,
+    /// Reach of a point light.
     pub range: f32,
     /// World-space direction in which directional rays travel.
     pub direction: [f32; 3],
+    /// Whether the light is lit.
     pub enabled: bool,
 }
 impl Default for Light2D {
@@ -41,6 +52,8 @@ impl Default for Light2D {
     }
 }
 impl Light2D {
+    /// # Errors
+    /// Returns `render.light2d.invalid` when colour, intensity, range or direction is out of range.
     pub fn validate(&self) -> Result<()> {
         if !self
             .color
@@ -67,9 +80,11 @@ impl Light2D {
     }
 }
 
+/// `engine.SpriteLighting2D`: opts a sprite into 2D lighting.
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SpriteLighting2D {
+    /// Whether the sprite is lit.
     pub enabled: bool,
 }
 impl Default for SpriteLighting2D {
@@ -78,11 +93,15 @@ impl Default for SpriteLighting2D {
     }
 }
 
+/// `engine.Lighting2D`: 2D lighting settings of a camera.
 #[derive(Component, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Lighting2D {
+    /// Whether 2D lighting is on.
     pub enabled: bool,
+    /// Ambient light color.
     pub ambient: [f32; 3],
+    /// Exposure multiplier.
     pub exposure: f32,
 }
 impl Default for Lighting2D {
@@ -95,6 +114,8 @@ impl Default for Lighting2D {
     }
 }
 impl Lighting2D {
+    /// # Errors
+    /// Returns `render.lighting2d.invalid` when ambient or exposure is not finite or out of range.
     pub fn validate(&self) -> Result<()> {
         if !self
             .ambient
@@ -112,19 +133,28 @@ impl Lighting2D {
     }
 }
 
+/// One 2D light of a frame.
 #[derive(Clone, Debug)]
 pub struct LightSnapshot2D {
+    /// Entity ID.
     pub id: String,
+    /// The light component.
     pub light: Light2D,
+    /// World position.
     pub position: [f32; 3],
 }
+/// The 2D lighting extracted for a frame.
 #[derive(Clone, Debug)]
 pub struct LightingSnapshot2D {
+    /// Ambient light color.
     pub ambient: [f32; 3],
+    /// Exposure multiplier.
     pub exposure: f32,
+    /// The lights.
     pub lights: Vec<LightSnapshot2D>,
 }
 
+/// Component descriptors of the 2D lighting components.
 pub fn descriptors() -> Vec<ComponentDescriptor> {
     let vector = |n, max| json!({"type":"array","items":{"type":"number","minimum":0,"maximum":max},"minItems":n,"maxItems":n});
     vec![
@@ -165,12 +195,20 @@ pub fn descriptors() -> Vec<ComponentDescriptor> {
     ]
 }
 
+/// Registers the 2D lighting components with `app`.
+///
+/// # Errors
+/// Returns the error of a failed component registration.
 pub fn register(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<Light2D>(app, LIGHT, 1)?;
     crate::register_component::<SpriteLighting2D>(app, SPRITE, 1)?;
     crate::register_component::<Lighting2D>(app, CAMERA, 1)
 }
 
+/// Typed validation for the components of this module; other names pass.
+///
+/// # Errors
+/// Returns the parse error of the data, or the error of the component's `validate`.
 pub fn validate_component(name: &str, value: &serde_json::Value) -> Result<()> {
     match name {
         LIGHT => serde_json::from_value::<Light2D>(value.clone())?.validate(),
