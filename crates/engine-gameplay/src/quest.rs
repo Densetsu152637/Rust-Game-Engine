@@ -349,6 +349,7 @@ impl std::error::Error for QuestError {}
 
 /// Something that happened to a quest.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum QuestEvent {
     /// A quest became active.
     Started {
@@ -455,6 +456,22 @@ struct Progress {
 }
 
 /// Progress of one owner's quests.
+///
+/// ```
+/// use engine_gameplay::quest::{NoContext, QuestDef, QuestLog, QuestState, QuestTable};
+///
+/// let quests: Vec<QuestDef> = serde_json::from_str(
+///     r#"[{"id":"wolves","stages":[{"id":"hunt","objectives":[
+///         {"type":"counter","id":"kills","event":"enemy.killed","target":1}]}]}]"#,
+/// )?;
+/// let table = QuestTable::new(&quests);
+/// let mut log = QuestLog::default();
+/// log.start(&table, "wolves", &NoContext)?;
+/// assert_eq!(log.state("wolves"), QuestState::Active);
+/// log.on_event(&table, "enemy.killed", &serde_json::json!({}), &NoContext);
+/// assert_eq!(log.state("wolves"), QuestState::Completed);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug, Default)]
 pub struct QuestLog {
     progress: BTreeMap<String, Progress>,

@@ -31,6 +31,7 @@ pub struct OfferedOption {
 /// What a conversation presents next.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum Output {
     /// A line to show; continue with [`Conversation::advance`].
     Line {
@@ -96,6 +97,42 @@ enum Wait {
 }
 
 /// One running conversation.
+///
+/// ```
+/// use engine_gameplay::dialogue::{self, Conversation, DialogueHost, Output};
+/// use engine_gameplay::quest::QuestState;
+/// use engine_graph::GraphDocument;
+/// use std::sync::Arc;
+///
+/// struct Host;
+/// impl DialogueHost for Host {
+///     fn quest_state(&mut self, _: &str) -> QuestState {
+///         QuestState::Inactive
+///     }
+///     fn has_item(&mut self, _: &str, _: u32) -> bool {
+///         false
+///     }
+///     fn emit_event(&mut self, _: &str, _: &serde_json::Value) {}
+///     fn start_quest(&mut self, _: &str) {}
+///     fn give_item(&mut self, _: &str, _: u32) {}
+/// }
+///
+/// let document = GraphDocument::from_value(serde_json::json!({
+///     "version": 1,
+///     "kind": "dialogue",
+///     "nodes": [
+///         {"id": "start", "node_type": "start"},
+///         {"id": "bye", "node_type": "end", "params": {"reason": "goodbye"}}
+///     ],
+///     "edges": [{"from": {"node": "start", "port": "next"}, "to": {"node": "bye", "port": "parent"}}]
+/// }))?;
+/// let dialogue = dialogue::compile(&document).map_err(|d| format!("{d:?}"))?;
+/// let mut talk = Conversation::new(Arc::new(dialogue));
+/// let output = talk.begin(&mut Host)?;
+/// assert!(matches!(output, Output::Ended { reason } if reason == "goodbye"));
+/// assert!(talk.is_over());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug)]
 pub struct Conversation {
     dialogue: Arc<Dialogue>,
