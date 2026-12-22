@@ -755,10 +755,14 @@ fn editor_without_a_manifest_opens_the_launcher() {
         .env("XDG_DATA_HOME", temp.path())
         .output()
         .unwrap();
-    assert_eq!(output.status.code(), Some(1));
+    // No project is loaded or built here: the window that cannot be created is a
+    // runtime failure (3), not a project, validation or build failure (1).
+    assert_eq!(output.status.code(), Some(3));
     let json: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(json["command"], "editor");
     assert_eq!(json["ok"], false);
+    let output = Output { code: 3, json };
+    assert_eq!(failure_code(&output), "command.failure");
 }
 
 #[test]
