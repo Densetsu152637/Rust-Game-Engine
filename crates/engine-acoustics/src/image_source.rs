@@ -32,20 +32,27 @@ pub const MAX_ORDER: u8 = 3;
 /// sequences traversed by discovery rays.
 pub const EXHAUSTIVE_ORDER: u8 = 2;
 
+/// Image-source settings of one propagation update.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ImageSourceSettings {
     /// `1..=MAX_ORDER`.
     pub order: u8,
+    /// Rays used to discover reflecting planes.
     pub er_rays: u16,
+    /// Most paths returned.
     pub max_paths: usize,
+    /// Speed of sound, in m/s.
     pub speed_of_sound: f32,
+    /// Air attenuation per band, in Np/m.
     pub air_np_per_m: BandGains,
 }
 
 /// One validated path with its plane sequence (for deterministic ordering).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ImagePath {
+    /// Plane cluster indices, in reflection order.
     pub planes: Vec<u32>,
+    /// The reflection path.
     pub path: ReflectionPath,
 }
 

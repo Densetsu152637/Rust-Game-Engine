@@ -1,10 +1,13 @@
 /// Failures carry a stable `acoustics.*` code and a human message.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AcousticsError {
+    /// Stable `acoustics.*` code.
     pub code: &'static str,
+    /// Human-readable detail.
     pub message: String,
 }
 impl AcousticsError {
+    /// An error with the given code and message.
     pub fn new(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             code,
@@ -18,6 +21,7 @@ impl std::fmt::Display for AcousticsError {
     }
 }
 impl std::error::Error for AcousticsError {}
+/// `Result` with [`AcousticsError`] as the error.
 pub type Result<T> = std::result::Result<T, AcousticsError>;
 
 /// The structured error returned by every not-yet-implemented operation.

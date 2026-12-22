@@ -41,28 +41,45 @@ use engine_audio::acoustic::BAND_CENTERS_HZ;
 /// Serialised band lists may use the former four-band layout; they are mapped
 /// by the [`crate::bands`] rule.
 pub struct AcousticMaterial {
+    /// Energy absorption per band.
     #[serde(with = "crate::bands::serde_bands")]
     pub absorption: BandGains,
+    /// Fraction of reflected energy that is scattered diffusely.
     pub scattering: f32,
+    /// Energy transmission per band.
     #[serde(with = "crate::bands::serde_bands")]
     pub transmission: BandGains,
 }
 /// Preset table entries; each shipped row cites its published source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum MaterialPreset {
+    /// Gypsum board, a typical interior wall.
     Default,
+    /// Concrete or terrazzo slab.
     Concrete,
+    /// Unglazed brick.
     Brick,
+    /// Smooth plaster on brick.
     Plaster,
+    /// Wood floor boards.
     Wood,
+    /// Heavy plate glass.
     Glass,
+    /// Thin steel decking.
     Metal,
+    /// Heavy carpet on concrete.
     Carpet,
+    /// Draped velour curtain.
     Curtain,
+    /// No verified source yet; [`AcousticMaterial::preset`] rejects it.
     Grass,
+    /// Water surface.
     Water,
+    /// Test material that absorbs everything.
     Absorber,
+    /// Test material that reflects everything.
     Reflector,
 }
 
@@ -158,6 +175,10 @@ pub fn mass_law_transmission(frequency_hz: f32, surface_kg_m2: f32) -> f32 {
 impl AcousticMaterial {
     /// Every value finite and in `[0, 1]`, and `transmission[b] <= absorption[b]`
     /// (transmitted energy is part of the energy that is not reflected).
+    ///
+    /// # Errors
+    /// `acoustics.material.invalid` when a coefficient is out of range or transmission
+    /// exceeds absorption.
     pub fn validate(&self) -> Result<()> {
         let bad = |what: &str| {
             Err(AcousticsError::new(
@@ -184,6 +205,9 @@ impl AcousticMaterial {
     /// The cited preset (see the module documentation for sources). Keeps the
     /// `Result` return of the Stream 0 skeleton: `Grass` has no verified source yet
     /// and returns `acoustics.unimplemented`.
+    ///
+    /// # Errors
+    /// `acoustics.unimplemented` for [`MaterialPreset::Grass`].
     pub fn preset(preset: MaterialPreset) -> Result<Self> {
         match preset {
             MaterialPreset::Absorber => {
@@ -231,6 +255,7 @@ impl AcousticMaterial {
     }
 }
 
+/// Index of a material in a world.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]

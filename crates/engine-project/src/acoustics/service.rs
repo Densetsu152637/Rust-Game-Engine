@@ -733,6 +733,8 @@ impl RuntimeAcoustics {
                 ServiceEvent::Warning { code, message } => {
                     self.warnings.push(format!("{code}: {message}"))
                 }
+                // `ServiceEvent` is non-exhaustive; every current variant is handled above.
+                _ => {}
             }
         }
         self.warnings.truncate(MAX_WARNINGS);

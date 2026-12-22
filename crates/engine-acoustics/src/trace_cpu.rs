@@ -62,6 +62,9 @@ pub(crate) fn request_error(message: impl Into<String>) -> BackendError {
 }
 
 /// Checks trace settings against section 5.3.
+///
+/// # Errors
+/// `acoustics.request.invalid` for a setting out of range.
 pub fn validate_trace_settings(s: &TraceSettings) -> Result<(), BackendError> {
     if !(s.bin_s.is_finite()
         && s.bin_s >= BIN_RANGE_S.0 * 0.999
@@ -82,6 +85,9 @@ pub fn validate_trace_settings(s: &TraceSettings) -> Result<(), BackendError> {
 }
 
 /// Checks one job; `max_rays` is the backend's per-job ray limit.
+///
+/// # Errors
+/// `acoustics.request.invalid` for a job value out of range.
 pub fn validate_job(job: &EnergyJob, max_rays: u32) -> Result<(), BackendError> {
     if !math::finite3(job.emitter) || !math::finite3(job.receiver) {
         return Err(request_error("job positions must be finite"));
@@ -109,6 +115,9 @@ struct Chunk {
 
 /// Traces `jobs` with `threads` worker threads (1 runs inline). Fills `out[i]` for
 /// `jobs[i]`.
+///
+/// # Errors
+/// The errors of [`validate_trace_settings`] and [`validate_job`].
 pub fn trace_jobs(
     world: &AcousticWorld,
     settings: &TraceSettings,

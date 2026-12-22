@@ -16,10 +16,13 @@ const DISTANCE_QUANTUM_M: f64 = 1e-3;
 pub struct PlaneCluster {
     /// Unit normal, sign-canonicalised (largest-magnitude component positive).
     pub normal: [f32; 3],
+    /// Signed distance of the plane from the origin along `normal`.
     pub distance: f32,
+    /// Material of the surfaces.
     pub material: MaterialId,
     /// Total triangle area in the cluster, m^2.
     pub area_m2: f32,
+    /// Number of triangles in the cluster.
     pub triangles: u32,
 }
 impl PlaneCluster {

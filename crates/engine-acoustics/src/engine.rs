@@ -384,6 +384,7 @@ impl Engine {
                 job.rays = job.rays.min(max);
             }
             let outcome = self.sync_active().and_then(|()| {
+                #[allow(clippy::expect_used)] // Invariant: `update` checks the world first.
                 let world = self.world.as_ref().expect("checked by the caller");
                 let mut out = Vec::with_capacity(jobs.len());
                 let stats = self.slots[i]
@@ -483,6 +484,7 @@ impl Engine {
             if let Some((hists, trace_stats)) = self.trace_jobs(&trace_settings, &mut jobs)? {
                 stats = trace_stats;
                 let mut hists = hists.into_iter();
+                #[allow(clippy::expect_used)] // Invariant: `trace_jobs` checks the count.
                 let field = hists.next().expect("one histogram per job");
                 self.reverb = fit_reverb(&field, s.late_start_s)?;
                 for (&k, h) in heroes.iter().zip(hists) {
