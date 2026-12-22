@@ -864,7 +864,10 @@ fn the_water_surface_is_fogged_by_the_air_in_front_of_it() -> Result<()> {
             0.03,
             &format!("water at ({x},{y})"),
         );
-        assert!((f64::from(clear.pixel(x, y)[0]) - expected[0]).abs() > 0.05);
+        // In green: the water swallows the red of the floor, which leaves about the red of the
+        // fog.
+        let change = (f64::from(clear.pixel(x, y)[1]) - expected[1]).abs();
+        assert!(change > 0.05, "the fog change ({x},{y}) by {change}");
     }
     // The fog off again is the first image.
     assert_eq!(

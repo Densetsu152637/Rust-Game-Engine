@@ -5,15 +5,15 @@
 
 ## Overview
 
-Nodes: 167. Revision: 4.
+Nodes: 185. Revision: 4.
 
 | Status | Nodes |
 | ------ | ----- |
 | pending | 12 |
-| in progress | 2 |
+| in progress | 6 |
 | in review | 0 |
-| blocked | 1 |
-| done | 150 |
+| blocked | 2 |
+| done | 163 |
 | owner-deferred | 2 |
 
 Open gates: none.
@@ -118,7 +118,7 @@ Open gates: none.
 | std-project-split-net | extract engine-project-ui and engine-project-net, then run the phase-2 gate | pr | few-medium | done | std-project-split-core |  | Densetsu152637/Rust-Game-Engine#109 |
 | std-project-split-net-size | engine-project-net delta split | pr | large | done | std-project-split-net | yes | Densetsu152637/Rust-Game-Engine#110 |
 | std-project-split-net-std | engine-project-net module split, docs and marker | pr | large | done | std-project-split-net-size | yes | Densetsu152637/Rust-Game-Engine#118 |
-| std-project-split-project-lints | engine-project top crate docs, panics, marker and test binaries | pr | few-medium | pending | std-project-split-core-lints-b, std-project-split-logic-lints, std-project-split-net-std, std-project-split-runtime-lints, std-project-split-sim-lints, std-project-split-ui-lints, std-project-split-world-lints |  |  |
+| std-project-split-project-lints | engine-project top crate docs, panics, marker and test binaries | pr | few-medium | done | std-project-split-core-lints-b, std-project-split-logic-lints, std-project-split-net-std, std-project-split-runtime-lints, std-project-split-sim-lints, std-project-split-ui-lints, std-project-split-world-lints |  | Densetsu152637/Rust-Game-Engine#164 |
 | std-project-split-project-size | engine-project render3d and acoustics collect split | pr | large | done | std-project-split-seams-docs-ui |  | Densetsu152637/Rust-Game-Engine#97 |
 | std-project-split-runtime-lints | engine-project runtime and video docs and panics | pr | few-medium | done | std-project-split-core, std-project-split-project-size |  | Densetsu152637/Rust-Game-Engine#108 |
 | std-project-split-seams-docs-ui | UI, logic and media document halves | pr | large | done | std-project-split-seams-docs-world |  | Densetsu152637/Rust-Game-Engine#96 |
@@ -126,7 +126,7 @@ Open gates: none.
 | std-project-split-seams-kernel | runtime kernel, RuntimeHost and layer script | pr | large | done | std-project-split-seams-paths |  | Densetsu152637/Rust-Game-Engine#57 |
 | std-project-split-seams-paths | public-path compile test | pr |  | done | acoustics-cathedral, std-foundations-core, std-foundations-graph, std-project-split-decision, thread-affinity |  | Densetsu152637/Rust-Game-Engine#36 |
 | std-project-split-sim | extract engine-project-sim | pr | few-medium | done | std-project-split-net |  | Densetsu152637/Rust-Game-Engine#127 |
-| std-project-split-sim-lints | engine-project-sim docs, panics and marker | pr | large | pending | sim-ragdoll-joint-limits, std-project-split-sim-size-1, std-project-split-sim-size-2, std-project-split-sim-size-4 |  |  |
+| std-project-split-sim-lints | engine-project-sim docs, panics and marker | pr | large | done | sim-ragdoll-joint-limits, std-project-split-sim-size-1, std-project-split-sim-size-2, std-project-split-sim-size-4 |  | Densetsu152637/Rust-Game-Engine#163 |
 | std-project-split-sim-size-1 | engine-project-sim joints split | pr | large | done | std-project-split-sim |  | Densetsu152637/Rust-Game-Engine#130 |
 | std-project-split-sim-size-2 | engine-project-sim destruction split | pr | large | done | std-project-split-sim |  | Densetsu152637/Rust-Game-Engine#132 |
 | std-project-split-sim-size-3 | engine-project-sim ragdoll split | pr | large | done | std-project-split-sim |  | Densetsu152637/Rust-Game-Engine#131 |
@@ -178,11 +178,11 @@ Open gates: none.
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | fx-atmosphere-integration | atmosphere in lighting, IBL and transparency | pr | few-medium | done | fx-atmosphere-luts |  | Densetsu152637/Rust-Game-Engine#150 |
 | fx-atmosphere-luts | atmosphere LUTs and sunlight reddening | pr | large | done | render-pipelining-thread, render-round2, std-perf-render |  | Densetsu152637/Rust-Game-Engine#147 |
-| fx-clouds-lighting | cloud curvature, shadows and sun transmittance | pr | large | pending | fx-atmosphere-integration |  |  |
-| fx-clouds-temporal-weather | reprojected clouds, weather and noise | pr | large | pending | fx-clouds-lighting, fx-fog-volumes-transparency, std-project-split-core-lints-b |  |  |
-| fx-decals-material-response | decal normal and roughness response | pr | large | pending | fx-fog-volumes-transparency, render-round2 |  |  |
+| fx-clouds-lighting | cloud curvature, shadows and sun transmittance | pr | large | done | fx-atmosphere-integration |  | Densetsu152637/Rust-Game-Engine#157 |
+| fx-clouds-temporal-weather | reprojected clouds, weather and noise | pr | large | done | fx-clouds-lighting, fx-fog-volumes-transparency, std-project-split-core-lints-b |  | Densetsu152637/Rust-Game-Engine#162 |
+| fx-decals-material-response | decal normal and roughness response | pr | large | done | fx-fog-volumes-transparency, render-round2 |  | Densetsu152637/Rust-Game-Engine#161 |
 | fx-fog-froxel | froxel fog with shadowed in-scatter | pr | large | done | render-pipelining-thread, render-round2, std-perf-render |  | Densetsu152637/Rust-Game-Engine#143 |
-| fx-fog-volumes-transparency | fog volumes and fogged transparency | pr | few-medium | pending | fx-atmosphere-integration, fx-fog-froxel, fx-particles-gpu-pools, std-render-world |  |  |
+| fx-fog-volumes-transparency | fog volumes and fogged transparency | pr | few-medium | done | fx-atmosphere-integration, fx-fog-froxel, fx-particles-gpu-pools, std-render-world |  | Densetsu152637/Rust-Game-Engine#158 |
 | fx-particles-gpu-pools | particle indirect draw, sorting and origin shift | pr | few-medium | done | render-pipelining-thread, render-round2, video-sprite-streams |  | Densetsu152637/Rust-Game-Engine#142 |
 | fx-particles-shading | particle collisions, soft particles, textures, lighting | pr | large | done | fx-particles-gpu-pools |  | Densetsu152637/Rust-Game-Engine#148 |
 
@@ -219,7 +219,8 @@ Open gates: none.
 | plan-roadmap-sync-4 | roadmap statuses for the v0.3.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#99 |
 | plan-roadmap-sync-5 | roadmap statuses for the v0.4.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#125 |
 | plan-roadmap-sync-6 | roadmap statuses for the v0.5.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#151 |
-| plan-roadmap-sync-7 | roadmap statuses for the v0.6.0 train | pr | minor-set | in progress | none |  |  |
+| plan-roadmap-sync-7 | roadmap statuses for the v0.6.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#155 |
+| plan-roadmap-sync-8 | roadmap statuses for the v0.7.0 train and the lightmap nodes | pr | minor-set | in progress | none |  |  |
 
 ## ci-hygiene
 
@@ -238,12 +239,13 @@ Open gates: none.
 | train-v0.4.0-fixes | make the v0.4.0 train build and pass locally | pr | large | done | none |  | Densetsu152637/Rust-Game-Engine#103, Densetsu152637/Rust-Game-Engine#116, Densetsu152637/Rust-Game-Engine#124 |
 | train-v0.5.0-fixes | make the v0.5.0 train build and pass locally | pr | large | done | none |  |  |
 | train-v0.6.0-fixes | make the v0.6.0 train build and pass locally | pr | large | done | none |  | Densetsu152637/Rust-Game-Engine#154 |
+| train-v0.7.0-fixes | fixes from the first combined build of train v0.7.0 | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#170 |
 
 ## simulation-correctness
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| sim-ragdoll-joint-limits | ragdoll spine twist limit holds at rest | pr | minor-set | pending | std-project-split-sim-size-3, std-sim-physics |  |  |
+| sim-ragdoll-joint-limits | ragdoll spine twist limit holds at rest | pr | minor-set | done | std-project-split-sim-size-3, std-sim-physics |  | Densetsu152637/Rust-Game-Engine#160 |
 
 ## pre-rule-history
 
@@ -290,7 +292,23 @@ No nodes.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| render-lightmap-baker | lightmap baker (needs an architect split) | unrefined |  | pending | none |  |  |
+| fix-normal-map-close-up | normal maps keep working on magnified surfaces | pr | minor-set | in progress | none |  |  |
+| lightmap-atlas | UV2 checks, atlas, texels, dilation | pr | large | done | lightmap-core |  | Densetsu152637/Rust-Game-Engine#168 |
+| lightmap-atmosphere | Atmosphere sky and attenuated sun | pr | few-medium | pending | lightmap-cli-mcp |  |  |
+| lightmap-authoring | LightmapStatic component | pr | few-medium | done | none |  | Densetsu152637/Rust-Game-Engine#165 |
+| lightmap-baked-lights | Fully baked static lights | pr | few-medium | pending | lightmap-cli-mcp |  |  |
+| lightmap-bvh-extract | Shared BVH, math and sampling crate | pr | few-medium | done | lightmap-core |  | Densetsu152637/Rust-Game-Engine#167 |
+| lightmap-cli-mcp | CLI, MCP, package warning, guide | pr | large | pending | lightmap-collect, lightmap-publish, lightmap-trace | yes |  |
+| lightmap-collect | Project scene to bake input, input hash | pr | large | in progress | lightmap-authoring, lightmap-core | yes |  |
+| lightmap-compact-storage | RGB9E5 payloads | pr | few-medium | pending | lightmap-collect, lightmap-publish |  |  |
+| lightmap-core | Crates, all shared declarations, settings, decision record | pr | large | done | none |  | Densetsu152637/Rust-Game-Engine#166 |
+| lightmap-denoise | A-trous denoiser | pr | few-medium | pending | lightmap-trace |  |  |
+| lightmap-editor | Bake action with progress and cancel | pr | few-medium | pending | lightmap-cli-mcp |  |  |
+| lightmap-gpu-validation | Rendered bake against the path tracer | pr | few-medium | pending | lightmap-cli-mcp |  |  |
+| lightmap-publish | States, transactional publish, clear | pr | large | in progress | lightmap-core | yes |  |
+| lightmap-seams | Least-squares seam fit | pr | few-medium | pending | lightmap-trace |  |  |
+| lightmap-trace | CPU path-traced bake | pr | large | in progress | lightmap-atlas, lightmap-bvh-extract |  |  |
+| lightmap-unwrap | Generated UV2 as a new mesh asset | pr | few-medium | blocked | lightmap-cli-mcp |  |  |
 | video-sprite-streams | video on 2D sprites | pr | few-medium | done | platform-services, std-audio-voice-video, std-perf-render, std-project-split-core-lints-b, std-project-split-runtime-lints |  | Densetsu152637/Rust-Game-Engine#128 |
 
 ## runtime-threading
@@ -298,6 +316,10 @@ No nodes.
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | thread-affinity | CPU core binding for the engine's thread pools | pr |  | done | pending-gate |  | Densetsu152637/Rust-Game-Engine#20 |
+
+## release-trains
+
+No nodes.
 
 ## Dependency graph
 
@@ -324,414 +346,451 @@ graph TD
   n18["editor-open-project"]
   n19["engine-facade"]
   n20["expansion-baseline"]
-  n21["fx-atmosphere-integration"]
-  n22["fx-atmosphere-luts"]
-  n23["fx-clouds-lighting"]
-  n24["fx-clouds-temporal-weather"]
-  n25["fx-decals-material-response"]
-  n26["fx-fog-froxel"]
-  n27["fx-fog-volumes-transparency"]
-  n28["fx-particles-gpu-pools"]
-  n29["fx-particles-shading"]
-  n30["hw-verification"]
-  n31["macos-signing"]
-  n32["packaging-release"]
-  n33["parity-wave"]
-  n34["pending-gate"]
-  n35["plan-data-migration"]
-  n36["plan-node-per-pr"]
-  n37["plan-roadmap-sync-1"]
-  n38["plan-roadmap-sync-2"]
-  n39["plan-roadmap-sync-3"]
-  n40["plan-roadmap-sync-4"]
-  n41["plan-roadmap-sync-5"]
-  n42["plan-roadmap-sync-6"]
-  n43["plan-roadmap-sync-7"]
-  n44["platform-closeout"]
-  n45["platform-runtime"]
-  n46["platform-services"]
-  n47["project-render-thread-option"]
-  n48["render-lightmap-baker"]
-  n49["render-pipelining-baseline"]
-  n50["render-pipelining-core-split"]
-  n51["render-pipelining-thread"]
-  n52["render-round2"]
-  n53["runtime-perf"]
-  n54["sim-ragdoll-joint-limits"]
-  n55["simd-baseline"]
-  n56["standards-batch-0"]
-  n57["std-assets-streaming"]
-  n58["std-audio-acoustics"]
-  n59["std-audio-acoustics-gpu"]
-  n60["std-audio-core"]
-  n61["std-audio-voice-video"]
-  n62["std-desktop-errors"]
-  n63["std-desktop-lints"]
-  n64["std-desktop-renderer-split"]
-  n65["std-desktop-renderer-split-moves"]
-  n66["std-desktop-rt-runner-split"]
-  n67["std-desktop-runner-split"]
-  n68["std-dlss"]
-  n69["std-editor"]
-  n70["std-errors-contract"]
-  n71["std-errors-core"]
-  n72["std-foundations-core"]
-  n73["std-foundations-graph"]
-  n74["std-foundations-leaves"]
-  n75["std-locale-text"]
-  n76["std-mcp-lints"]
-  n77["std-mcp-split"]
-  n78["std-net-core"]
-  n79["std-net-nat-voice"]
-  n80["std-net-replication"]
-  n81["std-online"]
-  n82["std-online-size-lobby"]
-  n83["std-online-size-token"]
-  n84["std-perf-extraction-profile"]
-  n85["std-perf-render"]
-  n86["std-project-split-core"]
-  n87["std-project-split-core-lints-a"]
-  n88["std-project-split-core-lints-b"]
-  n89["std-project-split-core-size-2"]
-  n90["std-project-split-decision"]
-  n91["std-project-split-logic"]
-  n92["std-project-split-logic-lints"]
-  n93["std-project-split-logic-size-1"]
-  n94["std-project-split-logic-size-2"]
-  n95["std-project-split-net"]
-  n96["std-project-split-net-size"]
-  n97["std-project-split-net-std"]
-  n98["std-project-split-project-lints"]
-  n99["std-project-split-project-size"]
-  n100["std-project-split-runtime-lints"]
-  n101["std-project-split-seams-docs-ui"]
-  n102["std-project-split-seams-docs-world"]
-  n103["std-project-split-seams-kernel"]
-  n104["std-project-split-seams-paths"]
-  n105["std-project-split-sim"]
-  n106["std-project-split-sim-lints"]
-  n107["std-project-split-sim-size-1"]
-  n108["std-project-split-sim-size-2"]
-  n109["std-project-split-sim-size-3"]
-  n110["std-project-split-sim-size-4"]
-  n111["std-project-split-ui-lints"]
-  n112["std-project-split-ui-size-1"]
-  n113["std-project-split-ui-size-2"]
-  n114["std-project-split-ui-size-3"]
-  n115["std-project-split-ui-size-4"]
-  n116["std-project-split-ui-size-5"]
-  n117["std-project-split-ui-size-6"]
-  n118["std-project-split-ui-size-7"]
-  n119["std-project-split-world-lints"]
-  n120["std-project-split-world-size-1"]
-  n121["std-project-split-world-size-2"]
-  n122["std-project-split-world-size-3"]
-  n123["std-render-base"]
-  n124["std-render-pipeline-errors"]
-  n125["std-render-pipeline-frame"]
-  n126["std-render-pipeline-frame-moves"]
-  n127["std-render-pipeline-lints"]
-  n128["std-render-pipeline-passes"]
-  n129["std-render-pipeline-passes-lighting"]
-  n130["std-render-post-hiz"]
-  n131["std-render-rt"]
-  n132["std-render-shaders"]
-  n133["std-render-ui-physics"]
-  n134["std-render-world"]
-  n135["std-sim-ai"]
-  n136["std-sim-ai-compile-size"]
-  n137["std-sim-ai-size"]
-  n138["std-sim-animation-sequencer"]
-  n139["std-sim-fluids-destruction"]
-  n140["std-sim-gameplay"]
-  n141["std-sim-gameplay-size"]
-  n142["std-sim-lod-ml"]
-  n143["std-sim-navigation"]
-  n144["std-sim-physics"]
-  n145["std-sim-procedural"]
-  n146["std-sim-script"]
-  n147["std-sim-script-size"]
-  n148["std-sim-terrain"]
-  n149["std-steam"]
-  n150["std-tooling"]
-  n151["std-xr"]
-  n152["steam-core"]
-  n153["steam-input-workshop"]
-  n154["steam-net-lobbies"]
-  n155["steam-packaging"]
-  n156["test-ragdoll-limit-measure"]
-  n157["test-replication-queue-flake"]
-  n158["test-tooling-etxtbsy"]
-  n159["thread-affinity"]
-  n160["train-v0.2.0-fixes"]
-  n161["train-v0.3.0-fixes"]
-  n162["train-v0.4.0-fixes"]
-  n163["train-v0.5.0-fixes"]
-  n164["train-v0.6.0-fixes"]
-  n165["video-sprite-streams"]
-  n166["world-suite"]
+  n21["fix-normal-map-close-up"]
+  n22["fx-atmosphere-integration"]
+  n23["fx-atmosphere-luts"]
+  n24["fx-clouds-lighting"]
+  n25["fx-clouds-temporal-weather"]
+  n26["fx-decals-material-response"]
+  n27["fx-fog-froxel"]
+  n28["fx-fog-volumes-transparency"]
+  n29["fx-particles-gpu-pools"]
+  n30["fx-particles-shading"]
+  n31["hw-verification"]
+  n32["lightmap-atlas"]
+  n33["lightmap-atmosphere"]
+  n34["lightmap-authoring"]
+  n35["lightmap-baked-lights"]
+  n36["lightmap-bvh-extract"]
+  n37["lightmap-cli-mcp"]
+  n38["lightmap-collect"]
+  n39["lightmap-compact-storage"]
+  n40["lightmap-core"]
+  n41["lightmap-denoise"]
+  n42["lightmap-editor"]
+  n43["lightmap-gpu-validation"]
+  n44["lightmap-publish"]
+  n45["lightmap-seams"]
+  n46["lightmap-trace"]
+  n47["lightmap-unwrap"]
+  n48["macos-signing"]
+  n49["packaging-release"]
+  n50["parity-wave"]
+  n51["pending-gate"]
+  n52["plan-data-migration"]
+  n53["plan-node-per-pr"]
+  n54["plan-roadmap-sync-1"]
+  n55["plan-roadmap-sync-2"]
+  n56["plan-roadmap-sync-3"]
+  n57["plan-roadmap-sync-4"]
+  n58["plan-roadmap-sync-5"]
+  n59["plan-roadmap-sync-6"]
+  n60["plan-roadmap-sync-7"]
+  n61["plan-roadmap-sync-8"]
+  n62["platform-closeout"]
+  n63["platform-runtime"]
+  n64["platform-services"]
+  n65["project-render-thread-option"]
+  n66["render-pipelining-baseline"]
+  n67["render-pipelining-core-split"]
+  n68["render-pipelining-thread"]
+  n69["render-round2"]
+  n70["runtime-perf"]
+  n71["sim-ragdoll-joint-limits"]
+  n72["simd-baseline"]
+  n73["standards-batch-0"]
+  n74["std-assets-streaming"]
+  n75["std-audio-acoustics"]
+  n76["std-audio-acoustics-gpu"]
+  n77["std-audio-core"]
+  n78["std-audio-voice-video"]
+  n79["std-desktop-errors"]
+  n80["std-desktop-lints"]
+  n81["std-desktop-renderer-split"]
+  n82["std-desktop-renderer-split-moves"]
+  n83["std-desktop-rt-runner-split"]
+  n84["std-desktop-runner-split"]
+  n85["std-dlss"]
+  n86["std-editor"]
+  n87["std-errors-contract"]
+  n88["std-errors-core"]
+  n89["std-foundations-core"]
+  n90["std-foundations-graph"]
+  n91["std-foundations-leaves"]
+  n92["std-locale-text"]
+  n93["std-mcp-lints"]
+  n94["std-mcp-split"]
+  n95["std-net-core"]
+  n96["std-net-nat-voice"]
+  n97["std-net-replication"]
+  n98["std-online"]
+  n99["std-online-size-lobby"]
+  n100["std-online-size-token"]
+  n101["std-perf-extraction-profile"]
+  n102["std-perf-render"]
+  n103["std-project-split-core"]
+  n104["std-project-split-core-lints-a"]
+  n105["std-project-split-core-lints-b"]
+  n106["std-project-split-core-size-2"]
+  n107["std-project-split-decision"]
+  n108["std-project-split-logic"]
+  n109["std-project-split-logic-lints"]
+  n110["std-project-split-logic-size-1"]
+  n111["std-project-split-logic-size-2"]
+  n112["std-project-split-net"]
+  n113["std-project-split-net-size"]
+  n114["std-project-split-net-std"]
+  n115["std-project-split-project-lints"]
+  n116["std-project-split-project-size"]
+  n117["std-project-split-runtime-lints"]
+  n118["std-project-split-seams-docs-ui"]
+  n119["std-project-split-seams-docs-world"]
+  n120["std-project-split-seams-kernel"]
+  n121["std-project-split-seams-paths"]
+  n122["std-project-split-sim"]
+  n123["std-project-split-sim-lints"]
+  n124["std-project-split-sim-size-1"]
+  n125["std-project-split-sim-size-2"]
+  n126["std-project-split-sim-size-3"]
+  n127["std-project-split-sim-size-4"]
+  n128["std-project-split-ui-lints"]
+  n129["std-project-split-ui-size-1"]
+  n130["std-project-split-ui-size-2"]
+  n131["std-project-split-ui-size-3"]
+  n132["std-project-split-ui-size-4"]
+  n133["std-project-split-ui-size-5"]
+  n134["std-project-split-ui-size-6"]
+  n135["std-project-split-ui-size-7"]
+  n136["std-project-split-world-lints"]
+  n137["std-project-split-world-size-1"]
+  n138["std-project-split-world-size-2"]
+  n139["std-project-split-world-size-3"]
+  n140["std-render-base"]
+  n141["std-render-pipeline-errors"]
+  n142["std-render-pipeline-frame"]
+  n143["std-render-pipeline-frame-moves"]
+  n144["std-render-pipeline-lints"]
+  n145["std-render-pipeline-passes"]
+  n146["std-render-pipeline-passes-lighting"]
+  n147["std-render-post-hiz"]
+  n148["std-render-rt"]
+  n149["std-render-shaders"]
+  n150["std-render-ui-physics"]
+  n151["std-render-world"]
+  n152["std-sim-ai"]
+  n153["std-sim-ai-compile-size"]
+  n154["std-sim-ai-size"]
+  n155["std-sim-animation-sequencer"]
+  n156["std-sim-fluids-destruction"]
+  n157["std-sim-gameplay"]
+  n158["std-sim-gameplay-size"]
+  n159["std-sim-lod-ml"]
+  n160["std-sim-navigation"]
+  n161["std-sim-physics"]
+  n162["std-sim-procedural"]
+  n163["std-sim-script"]
+  n164["std-sim-script-size"]
+  n165["std-sim-terrain"]
+  n166["std-steam"]
+  n167["std-tooling"]
+  n168["std-xr"]
+  n169["steam-core"]
+  n170["steam-input-workshop"]
+  n171["steam-net-lobbies"]
+  n172["steam-packaging"]
+  n173["test-ragdoll-limit-measure"]
+  n174["test-replication-queue-flake"]
+  n175["test-tooling-etxtbsy"]
+  n176["thread-affinity"]
+  n177["train-v0.2.0-fixes"]
+  n178["train-v0.3.0-fixes"]
+  n179["train-v0.4.0-fixes"]
+  n180["train-v0.5.0-fixes"]
+  n181["train-v0.6.0-fixes"]
+  n182["train-v0.7.0-fixes"]
+  n183["video-sprite-streams"]
+  n184["world-suite"]
   n2 --> n0
-  n56 --> n0
+  n73 --> n0
   n0 --> n1
   n20 --> n2
-  n33 --> n3
-  n33 --> n4
+  n50 --> n3
+  n50 --> n4
   n19 --> n5
   n7 --> n9
   n15 --> n12
   n14 --> n13
-  n51 --> n14
-  n52 --> n14
   n68 --> n14
+  n69 --> n14
+  n85 --> n14
   n13 --> n15
-  n150 --> n15
-  n88 --> n18
-  n150 --> n18
-  n34 --> n19
-  n22 --> n21
-  n51 --> n22
-  n52 --> n22
-  n85 --> n22
-  n21 --> n23
-  n23 --> n24
-  n27 --> n24
-  n88 --> n24
-  n27 --> n25
-  n52 --> n25
-  n51 --> n26
-  n52 --> n26
-  n85 --> n26
-  n21 --> n27
-  n26 --> n27
-  n28 --> n27
-  n134 --> n27
-  n51 --> n28
-  n52 --> n28
-  n165 --> n28
-  n28 --> n29
-  n34 --> n30
-  n153 --> n30
-  n44 --> n31
-  n150 --> n31
-  n45 --> n32
-  n2 --> n33
-  n3 --> n34
-  n4 --> n34
-  n46 --> n34
-  n52 --> n34
-  n166 --> n34
-  n32 --> n44
-  n155 --> n44
-  n5 --> n45
-  n4 --> n46
-  n51 --> n47
+  n167 --> n15
+  n105 --> n18
+  n167 --> n18
+  n51 --> n19
+  n23 --> n22
+  n68 --> n23
+  n69 --> n23
+  n102 --> n23
+  n22 --> n24
+  n24 --> n25
+  n28 --> n25
+  n105 --> n25
+  n28 --> n26
+  n69 --> n26
+  n68 --> n27
+  n69 --> n27
+  n102 --> n27
+  n22 --> n28
+  n27 --> n28
+  n29 --> n28
+  n151 --> n28
+  n68 --> n29
+  n69 --> n29
+  n183 --> n29
+  n29 --> n30
+  n51 --> n31
+  n170 --> n31
+  n40 --> n32
+  n37 --> n33
+  n37 --> n35
+  n40 --> n36
+  n38 --> n37
+  n44 --> n37
+  n46 --> n37
+  n34 --> n38
+  n40 --> n38
+  n38 --> n39
+  n44 --> n39
+  n46 --> n41
+  n37 --> n42
+  n37 --> n43
+  n40 --> n44
+  n46 --> n45
+  n32 --> n46
+  n36 --> n46
+  n37 --> n47
+  n62 --> n48
+  n167 --> n48
   n63 --> n49
-  n72 --> n50
-  n74 --> n50
-  n49 --> n51
-  n50 --> n51
-  n100 --> n51
-  n127 --> n51
-  n159 --> n51
-  n33 --> n52
-  n166 --> n52
-  n34 --> n53
-  n109 --> n54
-  n144 --> n54
-  n71 --> n55
-  n159 --> n55
-  n72 --> n57
-  n1 --> n58
-  n72 --> n58
-  n58 --> n59
-  n72 --> n60
-  n72 --> n61
-  n55 --> n62
-  n72 --> n62
-  n159 --> n62
-  n65 --> n63
-  n66 --> n63
-  n67 --> n63
-  n62 --> n64
-  n64 --> n65
-  n62 --> n66
-  n62 --> n67
-  n72 --> n68
-  n62 --> n69
-  n73 --> n69
-  n74 --> n69
-  n44 --> n70
+  n2 --> n50
+  n3 --> n51
+  n4 --> n51
+  n64 --> n51
+  n69 --> n51
+  n184 --> n51
+  n49 --> n62
+  n172 --> n62
+  n5 --> n63
+  n4 --> n64
+  n68 --> n65
+  n80 --> n66
+  n89 --> n67
+  n91 --> n67
+  n66 --> n68
+  n67 --> n68
+  n117 --> n68
+  n144 --> n68
+  n176 --> n68
+  n50 --> n69
+  n184 --> n69
   n51 --> n70
-  n57 --> n70
-  n59 --> n70
-  n60 --> n70
-  n61 --> n70
-  n68 --> n70
-  n72 --> n70
-  n73 --> n70
-  n74 --> n70
-  n75 --> n70
-  n76 --> n70
-  n79 --> n70
-  n80 --> n70
-  n81 --> n70
-  n123 --> n70
-  n130 --> n70
-  n131 --> n70
-  n133 --> n70
-  n134 --> n70
-  n135 --> n70
-  n138 --> n70
-  n139 --> n70
-  n140 --> n70
-  n142 --> n70
-  n143 --> n70
-  n144 --> n70
-  n145 --> n70
-  n146 --> n70
-  n148 --> n70
-  n149 --> n70
-  n150 --> n70
-  n151 --> n70
-  n56 --> n71
-  n71 --> n72
-  n71 --> n73
-  n71 --> n74
-  n72 --> n75
-  n77 --> n76
-  n0 --> n77
-  n72 --> n77
-  n73 --> n77
-  n74 --> n77
-  n72 --> n78
+  n126 --> n71
+  n161 --> n71
+  n88 --> n72
+  n176 --> n72
+  n89 --> n74
+  n1 --> n75
+  n89 --> n75
+  n75 --> n76
+  n89 --> n77
+  n89 --> n78
   n72 --> n79
-  n72 --> n80
-  n82 --> n81
-  n83 --> n81
-  n72 --> n82
-  n72 --> n83
-  n85 --> n84
-  n91 --> n84
-  n127 --> n85
-  n130 --> n85
-  n101 --> n86
-  n86 --> n87
-  n87 --> n88
-  n89 --> n88
-  n117 --> n88
-  n118 --> n88
-  n86 --> n89
-  n71 --> n90
-  n159 --> n90
-  n105 --> n91
-  n93 --> n92
-  n94 --> n92
-  n91 --> n93
+  n89 --> n79
+  n176 --> n79
+  n82 --> n80
+  n83 --> n80
+  n84 --> n80
+  n79 --> n81
+  n81 --> n82
+  n79 --> n83
+  n79 --> n84
+  n89 --> n85
+  n79 --> n86
+  n90 --> n86
+  n91 --> n86
+  n62 --> n87
+  n68 --> n87
+  n74 --> n87
+  n76 --> n87
+  n77 --> n87
+  n78 --> n87
+  n85 --> n87
+  n89 --> n87
+  n90 --> n87
+  n91 --> n87
+  n92 --> n87
+  n93 --> n87
+  n96 --> n87
+  n97 --> n87
+  n98 --> n87
+  n140 --> n87
+  n147 --> n87
+  n148 --> n87
+  n150 --> n87
+  n151 --> n87
+  n152 --> n87
+  n155 --> n87
+  n156 --> n87
+  n157 --> n87
+  n159 --> n87
+  n160 --> n87
+  n161 --> n87
+  n162 --> n87
+  n163 --> n87
+  n165 --> n87
+  n166 --> n87
+  n167 --> n87
+  n168 --> n87
+  n73 --> n88
+  n88 --> n89
+  n88 --> n90
+  n88 --> n91
+  n89 --> n92
+  n94 --> n93
+  n0 --> n94
+  n89 --> n94
+  n90 --> n94
   n91 --> n94
-  n86 --> n95
-  n95 --> n96
-  n96 --> n97
-  n88 --> n98
-  n92 --> n98
-  n97 --> n98
+  n89 --> n95
+  n89 --> n96
+  n89 --> n97
+  n99 --> n98
   n100 --> n98
-  n106 --> n98
-  n111 --> n98
-  n119 --> n98
-  n101 --> n99
-  n86 --> n100
-  n99 --> n100
+  n89 --> n99
+  n89 --> n100
   n102 --> n101
-  n103 --> n102
-  n104 --> n103
-  n0 --> n104
-  n72 --> n104
-  n73 --> n104
-  n90 --> n104
-  n159 --> n104
-  n95 --> n105
-  n54 --> n106
-  n107 --> n106
-  n108 --> n106
-  n110 --> n106
-  n105 --> n107
-  n105 --> n108
-  n105 --> n109
-  n105 --> n110
-  n113 --> n111
-  n114 --> n111
-  n115 --> n111
-  n116 --> n111
-  n117 --> n111
-  n118 --> n111
-  n95 --> n112
+  n108 --> n101
+  n144 --> n102
+  n147 --> n102
+  n118 --> n103
+  n103 --> n104
+  n104 --> n105
+  n106 --> n105
+  n134 --> n105
+  n135 --> n105
+  n103 --> n106
+  n88 --> n107
+  n176 --> n107
+  n122 --> n108
+  n110 --> n109
+  n111 --> n109
+  n108 --> n110
+  n108 --> n111
+  n103 --> n112
   n112 --> n113
-  n95 --> n114
-  n95 --> n115
-  n95 --> n116
-  n95 --> n117
-  n86 --> n118
+  n113 --> n114
+  n105 --> n115
+  n109 --> n115
+  n114 --> n115
+  n117 --> n115
+  n123 --> n115
+  n128 --> n115
+  n136 --> n115
+  n118 --> n116
+  n103 --> n117
+  n116 --> n117
+  n119 --> n118
   n120 --> n119
-  n121 --> n119
-  n122 --> n119
-  n91 --> n120
-  n91 --> n121
-  n91 --> n122
-  n72 --> n123
-  n72 --> n124
-  n124 --> n125
-  n125 --> n126
-  n126 --> n127
-  n128 --> n127
-  n129 --> n127
-  n132 --> n127
-  n124 --> n128
-  n124 --> n129
-  n72 --> n130
-  n72 --> n131
-  n129 --> n132
-  n72 --> n133
-  n72 --> n134
-  n137 --> n135
-  n135 --> n136
-  n72 --> n137
-  n73 --> n137
-  n72 --> n138
-  n73 --> n138
-  n72 --> n139
-  n141 --> n140
-  n72 --> n141
-  n73 --> n141
-  n72 --> n142
-  n72 --> n143
-  n72 --> n144
-  n72 --> n145
-  n147 --> n146
-  n72 --> n147
-  n73 --> n147
-  n72 --> n148
-  n78 --> n149
-  n69 --> n150
-  n74 --> n150
-  n159 --> n150
-  n72 --> n151
-  n19 --> n152
+  n121 --> n120
+  n0 --> n121
+  n89 --> n121
+  n90 --> n121
+  n107 --> n121
+  n176 --> n121
+  n112 --> n122
+  n71 --> n123
+  n124 --> n123
+  n125 --> n123
+  n127 --> n123
+  n122 --> n124
+  n122 --> n125
+  n122 --> n126
+  n122 --> n127
+  n130 --> n128
+  n131 --> n128
+  n132 --> n128
+  n133 --> n128
+  n134 --> n128
+  n135 --> n128
+  n112 --> n129
+  n129 --> n130
+  n112 --> n131
+  n112 --> n132
+  n112 --> n133
+  n112 --> n134
+  n103 --> n135
+  n137 --> n136
+  n138 --> n136
+  n139 --> n136
+  n108 --> n137
+  n108 --> n138
+  n108 --> n139
+  n89 --> n140
+  n89 --> n141
+  n141 --> n142
+  n142 --> n143
+  n143 --> n144
+  n145 --> n144
+  n146 --> n144
+  n149 --> n144
+  n141 --> n145
+  n141 --> n146
+  n89 --> n147
+  n89 --> n148
+  n146 --> n149
+  n89 --> n150
+  n89 --> n151
+  n154 --> n152
   n152 --> n153
-  n152 --> n154
-  n32 --> n155
-  n153 --> n155
-  n154 --> n155
-  n34 --> n159
-  n46 --> n165
-  n61 --> n165
-  n85 --> n165
-  n88 --> n165
-  n100 --> n165
-  n20 --> n166
+  n89 --> n154
+  n90 --> n154
+  n89 --> n155
+  n90 --> n155
+  n89 --> n156
+  n158 --> n157
+  n89 --> n158
+  n90 --> n158
+  n89 --> n159
+  n89 --> n160
+  n89 --> n161
+  n89 --> n162
+  n164 --> n163
+  n89 --> n164
+  n90 --> n164
+  n89 --> n165
+  n95 --> n166
+  n86 --> n167
+  n91 --> n167
+  n176 --> n167
+  n89 --> n168
+  n19 --> n169
+  n169 --> n170
+  n169 --> n171
+  n49 --> n172
+  n170 --> n172
+  n171 --> n172
+  n51 --> n176
+  n64 --> n183
+  n78 --> n183
+  n102 --> n183
+  n105 --> n183
+  n117 --> n183
+  n20 --> n184
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n17,n18,n19,n20,n21,n22,n26,n28,n29,n32,n33,n34,n35,n36,n37,n38,n39,n40,n41,n42,n44,n45,n46,n47,n49,n50,n51,n52,n53,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n99,n100,n101,n102,n103,n104,n105,n107,n108,n109,n110,n111,n112,n113,n114,n115,n116,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n17,n18,n19,n20,n22,n23,n24,n25,n26,n27,n28,n29,n30,n32,n34,n36,n40,n49,n50,n51,n52,n53,n54,n55,n56,n57,n58,n59,n60,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n102,n103,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n116,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184 done
   classDef blocked fill:#f8d4d4
-  class n12 blocked
+  class n12,n47 blocked
 ```
 
 ## Nodes
@@ -1377,6 +1436,27 @@ Acceptance:
 >   cascades, crowd avoidance, prediction/rollback, NAT traversal and matchmaking were
 >   delivered later (nodes `parity-wave`, `render-round2`).
 
+### fix-normal-map-close-up: normal maps keep working on magnified surfaces
+
+- Group: render-features
+- Kind: pr
+- Size: minor-set
+- Status: in progress
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-render-pipeline/src/wgsl/lit.wgsl`, `docs/`
+- PRs: none
+- Issues: none
+
+> **Objective:** `lit.wgsl` drops the normal map where the texture covers more than about 1,000 pixels, because the UV derivative determinant is compared with a fixed 1e-6. Use a test that does not depend on scale, so only truly degenerate UVs skip the map. Found while checking train v0.7.0; the line dates from the first PBR shader.
+
+Acceptance:
+- [ ] a GPU readback test shows the same normal response of one surface at several magnifications, including a texture over 4,000 pixels wide, and fails with the old threshold
+- [ ] degenerate UVs (constant along a line or a point) still give the unmapped normal, with no NaN or infinity
+- [ ] every other shader with the same threshold is fixed or shown not to need it
+
 ### fx-atmosphere-integration: atmosphere in lighting, IBL and transparency
 
 - Group: render-effects-followups
@@ -1453,13 +1533,13 @@ Acceptance:
 - Group: render-effects-followups
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `fx-atmosphere-integration`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/clouds.rs`, `crates/engine-render-pipeline/src/clouds/`, `crates/engine-render-pipeline/src/shadows.rs`, `crates/engine-render-pipeline/src/wgsl/clouds.wgsl`, `crates/engine-render-pipeline/src/wgsl/lighting.wgsl`, `crates/engine-render-pipeline/src/wgsl/shadow.wgsl`, `docs/rendering-clouds.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#157`
 - Issues: none
 
 > Owned paths: `crates/engine-render-pipeline/src/clouds/`, `src/wgsl/clouds.wgsl`, `src/shadows.rs` and `src/wgsl/shadow.wgsl` (ground cloud shadows), `src/wgsl/lighting.wgsl` (cloud-shadow term), `crates/engine-desktop/src/renderer/clouds.rs`, `docs/rendering-clouds.md`
@@ -1478,23 +1558,24 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** none.
 > **Edge changes 2026-12-22:** Dropped edge `fx-atmosphere-luts`: transitively redundant: fx-atmosphere-luts is an ancestor of fx-atmosphere-integration
+> **Outcome:** squashed into `train/v0.7.0` as #157 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] GPU readback tests (ground shadow under a cloud, curvature at the horizon)
-- [ ] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_clouds.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_clouds --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
+- [x] GPU readback tests (ground shadow under a cloud, curvature at the horizon)
+- [x] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_clouds.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_clouds --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
 
 ### fx-clouds-temporal-weather: reprojected clouds, weather and noise
 
 - Group: render-effects-followups
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `fx-clouds-lighting`, `fx-fog-volumes-transparency`, `std-project-split-core-lints-b`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/clouds.rs`, `crates/engine-project-core/src/rendering3d.rs`, `crates/engine-render-pipeline/src/clouds/`, `docs/rendering-clouds.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#162`
 - Issues: none
 
 > Owned paths: `crates/engine-render-pipeline/src/clouds/`, the project crate's weather authoring, `crates/engine-desktop/src/renderer/clouds.rs`, `docs/rendering-clouds.md`
@@ -1512,23 +1593,24 @@ Acceptance:
 > **Handoff notes:** if the transparency fix must edit the transparent pass itself, add an
 >   edge to `fx-fog-volumes-transparency` (same path) before starting.
 > **Edge changes 2026-12-22:** Added edge `std-project-split-core-lints-b`: adds an authored component/authoring in the project core crate; was ordered only through the dropped chain-root edge
+> **Outcome:** squashed into `train/v0.7.0` as #162 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] GPU readback tests (reprojected result within tolerance of a full-resolution reference, transparency ordering)
-- [ ] no performance claim without a `std-perf` benchmark (the reduced-resolution march is a performance feature, so any speedup claim needs one). The new tests live in `crates/engine-render-pipeline/tests/gpu_clouds.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_clouds --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
+- [x] GPU readback tests (reprojected result within tolerance of a full-resolution reference, transparency ordering)
+- [x] no performance claim without a `std-perf` benchmark (the reduced-resolution march is a performance feature, so any speedup claim needs one). The new tests live in `crates/engine-render-pipeline/tests/gpu_clouds.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_clouds --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
 
 ### fx-decals-material-response: decal normal and roughness response
 
 - Group: render-effects-followups
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `fx-fog-volumes-transparency`, `render-round2`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/decals.rs`, `crates/engine-render-pipeline/src/builtin/mesh/`, `crates/engine-render-pipeline/src/decals/`, `crates/engine-render-pipeline/src/targets.rs`, `crates/engine-render-pipeline/src/wgsl/decals.wgsl`, `crates/engine-render-pipeline/src/wgsl/mesh.wgsl`, `docs/rendering-decals.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#161`
 - Issues: none
 
 > Owned paths: `crates/engine-render-pipeline/src/decals/`, `src/wgsl/decals.wgsl`, `src/targets.rs` (normal/roughness attachment for the pre-pass option), `src/builtin/mesh.rs` and `src/wgsl/mesh.wgsl` (forward-shading option), `crates/engine-desktop/src/renderer/decals.rs`, `docs/rendering-decals.md`
@@ -1547,10 +1629,11 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** none.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: owned paths are render-pipeline, desktop renderer and docs only; no project-crate file Dropped edge `render-pipelining-thread`: transitively redundant: render-pipelining-thread is an ancestor of fx-fog-volumes-transparency Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of render-pipelining-thread Dropped edge `std-render-shaders`: transitively redundant: std-render-shaders is an ancestor of render-pipelining-thread
+> **Outcome:** squashed into `train/v0.7.0` as #161 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] a GPU readback test showing changed normal and roughness response under a decal
-- [ ] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_decals.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_decals --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
+- [x] a GPU readback test showing changed normal and roughness response under a decal
+- [x] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_decals.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_decals --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
 
 ### fx-fog-froxel: froxel fog with shadowed in-scatter
 
@@ -1592,13 +1675,13 @@ Acceptance:
 - Group: render-effects-followups
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `fx-atmosphere-integration`, `fx-fog-froxel`, `fx-particles-gpu-pools`, `std-render-world`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/fog.rs`, `crates/engine-project-core/src/rendering3d.rs`, `crates/engine-render-pipeline/src/builtin/mesh/`, `crates/engine-render-pipeline/src/fog/`, `crates/engine-world-render/src/water/`, `docs/rendering-fog.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#158`
 - Issues: none
 
 > Owned paths: `crates/engine-render-pipeline/src/fog/`, `src/builtin/mesh.rs` (transparent pass), `crates/engine-world-render/src/water/` (water-surface and underwater shading), the project crate's fog-volume component and extraction, `crates/engine-desktop/src/renderer/fog.rs`, `docs/rendering-fog.md`
@@ -1618,10 +1701,11 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** none.
 > **Edge changes 2026-12-22:** Added edge `fx-particles-gpu-pools`: both add project extraction in runtime/render3d.rs; was unordered
+> **Outcome:** squashed into `train/v0.7.0` as #158 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] a GPU readback test for each item
-- [ ] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_fog.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_fog --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
+- [x] a GPU readback test for each item
+- [x] no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_fog.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_fog --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI
 
 ### fx-particles-gpu-pools: particle indirect draw, sorting and origin shift
 
@@ -1732,6 +1816,428 @@ Acceptance:
 - [ ] goal 5
 - [ ] each check above has one row (`grep -cE '^\| [0-9]{4}-' docs/hardware-verification.md` is at least 9). The roadmap links it
 - [ ] feature docs and `docs/README.md` are not edited by this node
+
+### lightmap-atlas: UV2 checks, atlas, texels, dilation
+
+- Group: render-features
+- Kind: pr
+- Size: large
+- Status: done
+- Security: no
+- Depends on: `lightmap-core`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-lightmap/{src/{atlas,texels,dilate}.rs,src/atlas/,tests/atlas.rs}`
+- PRs: `Densetsu152637/Rust-Game-Engine#168`
+- Issues: none
+
+> Objective: from checked UV2 to regions and texels.
+> - [ ] UV2 validation: range, zero area, texel ownership overlap, chart gap
+> - [ ] Density, skyline packer, budget, largest fitting density
+> - [ ] Conservative rasterisation to `Texel`; dilation
+>
+> Paths: `crates/engine-lightmap/{src/{atlas,texels,dilate}.rs,src/atlas/,tests/atlas.rs}`
+> **Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).
+> **Aliases:** `render-lightmap-baker`
+> **Outcome:** squashed into `train/v0.8.0` as #168 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+
+Acceptance:
+- [ ] out-of-range, degenerate and overlapping UV2 rejected with the entity; shared edges accepted
+- [ ] no two regions closer than the padding over 1,000 seeded sets; two runs identical
+- [ ] the reported density fits, and 1% more does not
+- [ ] `dilate` fills invalid texels and padding, and leaves a region with no valid texel unchanged
+
+### lightmap-atmosphere: Atmosphere sky and attenuated sun
+
+- Group: render-features
+- Kind: pr
+- Size: few-medium
+- Status: pending
+- Security: no
+- Depends on: `lightmap-cli-mcp`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-tooling/{src/lightmap/{collect,atmosphere}.rs,src/lightmap/collect/{camera,light,digest}.rs,src/lightmap.rs,tests/{lightmap_atmosphere,gpu_lightmap_atmosphere,lightmap_collect,lightmap_cli}.rs}`
+- PRs: none
+- Issues: none
+
+> Objective: bake scenes with an atmosphere, directly after cli-mcp.
+> - [ ] Cube sky without the sun disk from `SkyModel` and `sky_radiance` (`atmosphere.rs:55`); sun colour from `attenuate_sun`
+> - [ ] Atmosphere settings and camera altitude in the hash; warn when two cameras differ in them
+> - [ ] Remove the refusal; `AtmosphereUnsupported` stays only for a camera whose settings fail validation
+>
+> Paths: `crates/engine-tooling/{src/lightmap/{collect,atmosphere}.rs,src/lightmap/collect/{camera,light,digest}.rs,src/lightmap.rs,tests/{lightmap_atmosphere,gpu_lightmap_atmosphere,lightmap_collect,lightmap_cli}.rs}`
+> **Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).
+> **Aliases:** `render-lightmap-baker`
+
+Acceptance:
+- [ ] `cargo test -p engine-tooling --test lightmap_atmosphere --locked` exits 0: an open-floor texel is within 3% of a hemisphere integral of the model; the hash changes with a setting and with altitude
+- [ ] Local GPU: `cargo test -p engine-tooling --test gpu_lightmap_atmosphere -- --ignored --test-threads=1` exits 0: baked and unbaked open floor differ by at most 6%
+
+### lightmap-authoring: LightmapStatic component
+
+- Group: render-features
+- Kind: pr
+- Size: few-medium
+- Status: done
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-mcp/{src/tools/components.rs,tests/resources.rs}`, `crates/engine-project-core/src/{rendering3d.rs,rendering3d/lightmap_static.rs,schema/{components,docs,validate}.rs,runtime/spawn.rs,services.rs}`, `crates/engine-project/tests/{public_paths,lightmap_static}.rs`, `docs/project-format.md`
+- PRs: `Densetsu152637/Rust-Game-Engine#165`
+- Issues: none
+
+> Objective: authors mark what is static.
+> - [ ] `LightmapStatic` with validation; needs a `MeshRenderer` or a light
+> - [ ] Schema field, component docs, spawn, **scene snapshot** (`services.rs:160-186` lists every component), MCP component list, project-format docs
+>
+> Paths: `crates/engine-project-core/src/{rendering3d.rs,rendering3d/lightmap_static.rs,schema/{components,docs,validate}.rs,runtime/spawn.rs,services.rs}`, `crates/engine-project/tests/{public_paths,lightmap_static}.rs`, `crates/engine-mcp/{src/tools/components.rs,tests/resources.rs}`, `docs/project-format.md`
+> **Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).
+> **Aliases:** `render-lightmap-baker`
+> **Outcome:** squashed into `train/v0.8.0` as #165 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+
+Acceptance:
+- [ ] `cargo test -p engine-project --test lightmap_static --test public_paths --locked` exits 0: JSON round trip; spawn then `snapshot_entity` returns the same component; unknown field, bad density, no mesh or light, and `side` on a pure light rejected
+- [ ] `cargo test -p engine-mcp --locked` exits 0
+- [ ] `bash scripts/ci/check-project-layers.sh` exits 0
+
+### lightmap-baked-lights: Fully baked static lights
+
+- Group: render-features
+- Kind: pr
+- Size: few-medium
+- Status: pending
+- Security: no
+- Depends on: `lightmap-cli-mcp`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-lightmap/src/{types.rs,bake/path.rs}`, `crates/engine-project-core/src/{rendering3d/lightmap_static.rs,schema/docs.rs}`, `crates/engine-project/src/runtime/render3d.rs`, `crates/engine-tooling/src/lightmap/collect/{light,digest}.rs`, `crates/engine-tooling/src/lightmap/{types,publish,clear}.rs`
+- PRs: none
+- Issues: none
+
+> **Objective:** Light setting `bake: indirect` (default) or `all`; `all` adds direct light to the map, and the runtime leaves the light out only while a scene-level "baked" flag written by publish is set; guide says dynamic objects do not receive it
+> **Paths:** `crates/engine-project-core/src/{rendering3d/lightmap_static.rs,schema/docs.rs}`, `crates/engine-project/src/runtime/render3d.rs`, `crates/engine-lightmap/src/{types.rs,bake/path.rs}`, `crates/engine-tooling/src/lightmap/{types,publish,clear}.rs`, `crates/engine-tooling/src/lightmap/collect/{light,digest}.rs`, tests
+> **Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.
+
+Acceptance:
+- [ ] `cargo test -p engine-project -p engine-lightmap -p engine-tooling --locked` exits 0: light absent from the frame only when baked, back after `--clear`. Local GPU: baked and real-time direct light on a rough floor differ by <= 5%
+
+### lightmap-bvh-extract: Shared BVH, math and sampling crate
+
+- Group: render-features
+- Kind: pr
+- Size: few-medium
+- Status: done
+- Security: no
+- Depends on: `lightmap-core`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-acoustics/src/world/layout.rs`, `crates/engine-acoustics/src/{lib,bvh,rng,math}.rs`, `crates/engine-bvh/src/`
+- PRs: `Densetsu152637/Rust-Game-Engine#167`
+- Issues: none
+
+> Objective: make the deterministic BVH, math and sampling code usable outside acoustics, with no behaviour change.
+> - [ ] `git mv` of `bvh.rs`, `rng.rs` and the whole `math.rs`, which holds `Affine3`, `Aabb::transformed` and the ray tests; move `BvhNode`
+> - [ ] `engine-acoustics` re-exports: `rng`, `gpu_layout::BvhNode`, `Affine3`, `IDENTITY_AFFINE`, the BVH constants; private `crate::math` and `crate::bvh` paths keep working through `lib.rs`
+> - [ ] Docs for the new public items and the crate-root lints
+>
+> Paths: `crates/engine-bvh/src/`, `crates/engine-acoustics/src/{lib,bvh,rng,math}.rs`, `crates/engine-acoustics/src/world/layout.rs`
+> **Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).
+> **Aliases:** `render-lightmap-baker`
+> **Outcome:** squashed into `train/v0.8.0` as #167 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+
+Acceptance:
+- [ ] `cargo test -p engine-bvh -p engine-acoustics --locked` exits 0, and `git diff --exit-code <base> -- crates/engine-acoustics/tests crates/engine-acoustics-gpu` exits 0
+- [ ] Local GPU: `cargo test -p engine-acoustics-gpu --test bvh_parity --test parity -- --include-ignored --test-threads=1` exits 0
+
+### lightmap-cli-mcp: CLI, MCP, package warning, guide
+
+- Group: render-features
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: yes, reads untrusted project files and writes or deletes files at paths taken from them
+- Depends on: `lightmap-collect`, `lightmap-publish`, `lightmap-trace`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-tooling/{src/lightmap/run.rs,src/cli.rs,src/cli/{lightmaps,project,mcp}.rs,src/mcp_tools.rs,src/mcp_tools/lightmap.rs,tests/{lightmap_cli,lightmap_mcp}.rs}`, `docs/{rendering-lightmaps,commands,mcp,rendering-indirect,rendering3d}.md`
+- PRs: none
+- Issues: none
+
+> Objective: the usable tool.
+> - [ ] `run.rs`: lock, `preflight` (refuse `supplied` early), collect, state, plan, bake, publish; `--check` stops after `preflight` when that decides
+> - [ ] CLI command of Decision 7; `project package` warns when not `fresh`; output says to reload an open editor
+> - [ ] `LightmapTools` provider: inspect always, bake with write access
+> - [ ] New guide `docs/rendering-lightmaps.md`; correct the "nothing bakes" text elsewhere
+>
+> Paths: `crates/engine-tooling/{src/lightmap/run.rs,src/cli.rs,src/cli/{lightmaps,project,mcp}.rs,src/mcp_tools.rs,src/mcp_tools/lightmap.rs,tests/{lightmap_cli,lightmap_mcp}.rs}`, `docs/{rendering-lightmaps,commands,mcp,rendering-indirect,rendering3d}.md`
+> **Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).
+> **Aliases:** `render-lightmap-baker`
+
+Acceptance:
+- [ ] `cargo test -p engine-tooling --test lightmap_cli --locked` exits 0: bake a small fixture, `--check` exits 0, move a static mesh, `--check` exits 1 with `stale`, rebake, `--force`, `--clear`; one JSON envelope on stdout; an atmosphere scene exits 1 with `lightmap.atmosphere.unsupported`
+- [ ] The same test: a second bake with equal inputs writes no file; after deleting the payloads, `--check` reports `incomplete` and a plain bake restores a loadable `fresh` project without `--clear`; two cameras of which only the second names an environment are `fresh` right after the bake
+- [ ] `cargo test -p engine-tooling --test lightmap_mcp --locked` exits 0: `lightmap_bake` absent without `--allow-write`; a timeout changes no file
+- [ ] `cargo test -p engine-tooling --test cli --test mcp_exec --locked` exits 0
+
+### lightmap-collect: Project scene to bake input, input hash
+
+- Group: render-features
+- Kind: pr
+- Size: large
+- Status: in progress
+- Security: yes, reads untrusted project files and writes or deletes files at paths taken from them
+- Depends on: `lightmap-authoring`, `lightmap-core`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-tooling/{src/lightmap/collect.rs,src/lightmap/collect/{material,light,camera,limits,digest}.rs,tests/lightmap_collect.rs}`
+- PRs: none
+- Issues: none
+
+> Objective: turn an authored scene into a bake input and its hash.
+> - [ ] Hash manifest, scene and descriptor first; `load_for_graph_authoring`; headless `Runtime` as `acoustics/analysis.rs` does, on a copy without `indirect` assets, references to them and `MeshLightmap`
+> - [ ] Read descriptors, mip 0 faces and map sizes directly, with the loader's limits; sky from the target as published
+> - [ ] Every field of `BakeInput` with the units of the record; material texture before renderer texture
+> - [ ] Target and camera rules, refusals and warnings of Decisions 4 and 5; limits of Decision 7
+> - [ ] Input hash over authored values, with exhaustive destructuring of `BakeSettings`, `LightmapStatic`, `MeshMaterial` and the four light components
+>
+> Paths: `crates/engine-tooling/{src/lightmap/collect.rs,src/lightmap/collect/{material,light,camera,limits,digest}.rs,tests/lightmap_collect.rs}`
+> **Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).
+> **Aliases:** `render-lightmap-baker`
+
+Acceptance:
+- [ ] child transform; exposure applied once to each light kind and not to ambient, cube or unlit colour; both shadow flags
+- [ ] refusals with their codes: atmosphere on an **inactive** camera; `realtime` with a probe; two cameras with different assets; skinned, dynamic-body and missing-UV2 receivers. A custom-shader mesh becomes an occluder
+- [ ] a camera without an asset is listed in `cameras_to_set`; different exposure, lights without shadows and an environment mismatch warn
+- [ ] the hash changes for a texture byte, UV2, normal, parent transform, light, light shadow flag, `cast_shadows`, `side`, `denoise`, `seams`, exposure and environment; it does not for a dynamic entity, a name, or 0 against -0
+- [ ] a project whose baked payloads are missing, in this scene and in another, still collects, with the same hash as with them
+- [ ] primary camera without an asset, second camera naming one with an environment: the sky is that environment
+- [ ] the texel budget ignores the maps being replaced and keeps the LUT reserve; an input over each limit fails before the bake input is built
+
+### lightmap-compact-storage: RGB9E5 payloads
+
+- Group: render-features
+- Kind: pr
+- Size: few-medium
+- Status: pending
+- Security: no
+- Depends on: `lightmap-collect`, `lightmap-publish`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-desktop/src/renderer/scene3d/indirect.rs`, `crates/engine-project-core/src/indirect.rs`, `crates/engine-render-pipeline/src/indirect/{data,gpu,mod}.rs`, `crates/engine-tooling/src/lightmap/collect/limits.rs`, `crates/engine-tooling/src/lightmap/publish/files.rs`
+- PRs: none
+- Issues: none
+
+> **Objective:** Optional descriptor `format: "rgb9e5"`, default `rgb32f`; CPU and GPU keep and count 4 bytes per texel; baker writes it; payload name pattern extended
+> **Paths:** `crates/engine-project-core/src/indirect.rs`, `crates/engine-render-pipeline/src/indirect/{data,gpu,mod}.rs`, `crates/engine-desktop/src/renderer/scene3d/indirect.rs`, `crates/engine-tooling/src/lightmap/publish/files.rs`, `crates/engine-tooling/src/lightmap/collect/limits.rs`, tests, docs
+> **Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.
+
+Acceptance:
+- [ ] `cargo test -p engine-project --test indirect_asset --locked` and `cargo test -p engine-render-pipeline --test indirect --locked` exit 0: old files load unchanged, error <= 1/256 of the largest channel, budget counts 4 bytes. Local GPU: `gpu_lightmap` exits 0 with both formats
+
+### lightmap-core: Crates, all shared declarations, settings, decision record
+
+- Group: render-features
+- Kind: pr
+- Size: large
+- Status: done
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `Cargo.lock`, `Cargo.toml`, `crates/engine-acoustics/Cargo.toml`, `crates/engine-bvh/{Cargo.toml,README.md,src/lib.rs}`, `crates/engine-lightmap/{Cargo.toml,README.md,src/{lib,error,types,settings,output,atlas,texels,dilate,bake,denoise,seams}.rs,tests/contract.rs}`, `crates/engine-tooling/{Cargo.toml,src/lib.rs,src/lightmap.rs,src/lightmap/{error,types,collect,publish,state,clear,run}.rs,tests/lightmap_contract.rs}`, `docs/architecture.md`, `docs/decisions/lightmap-baker.md`
+- PRs: `Densetsu152637/Rust-Game-Engine#166`
+- Issues: none
+
+> Objective: settle every shared contract and dependency, so that later nodes only fill bodies.
+> - [ ] First commit: `engine-bvh` (empty, with docs) and `engine-lightmap` crates, all manifests and the lock file
+> - [ ] Dependencies: `engine-lightmap` -> `engine-bvh`, `glam`, `thiserror`; `engine-bvh` -> `bytemuck`; `engine-acoustics` -> `engine-bvh`; `engine-tooling` -> `engine-lightmap`, `engine-render-pipeline`, `blake3`, `fs2`, `thiserror`, dev `engine-render-rt`
+> - [ ] `opt-level = 3` in `[profile.dev.package.engine-lightmap]` and `[profile.dev.package.engine-bvh]`
+> - [ ] Every declaration of the record except the two exceptions; bodies of settings, presets, errors and codes, `Region::binding`; stubs as the record defines them
+> - [ ] The decision record (copy of `render-lightmap-baker-decision.md`) and the architecture rows
+>
+> Paths: `Cargo.toml`, `Cargo.lock`, `crates/engine-bvh/{Cargo.toml,README.md,src/lib.rs}`, `crates/engine-acoustics/Cargo.toml`, `crates/engine-lightmap/{Cargo.toml,README.md,src/{lib,error,types,settings,output,atlas,texels,dilate,bake,denoise,seams}.rs,tests/contract.rs}`, `crates/engine-tooling/{Cargo.toml,src/lib.rs,src/lightmap.rs,src/lightmap/{error,types,collect,publish,state,clear,run}.rs,tests/lightmap_contract.rs}`, `docs/decisions/lightmap-baker.md`, `docs/architecture.md`
+> **Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).
+> **Aliases:** `render-lightmap-baker`
+> **Outcome:** squashed into `train/v0.8.0` as #166 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+
+Acceptance:
+- [ ] `cargo test -p engine-lightmap --test contract --locked` exits 0: each setting rejected just outside its range; presets valid; `binding` of every region of a 2048 map stays within 1/65535 and passes `offset + scale <= 1`
+- [ ] `cargo test -p engine-tooling --test lightmap_contract --locked` exits 0: each error has a distinct code; both records, with abandoned attempts, round-trip and reject unknown fields
+- [ ] `cargo tree -p engine-lightmap -e normal --locked` lists no `wgpu`, `bevy_ecs` or `engine-project`
+- [ ] `cargo deny check` exits 0
+
+### lightmap-denoise: A-trous denoiser
+
+- Group: render-features
+- Kind: pr
+- Size: few-medium
+- Status: pending
+- Security: no
+- Depends on: `lightmap-trace`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-lightmap/{src/{denoise,settings}.rs,tests/{denoise,contract,determinism}.rs}`
+- PRs: none
+- Issues: none
+
+> **Objective:** Filter of Decision 6; both presets turn it on
+> **Paths:** `crates/engine-lightmap/{src/{denoise,settings}.rs,tests/{denoise,contract,determinism}.rs}`
+> **Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.
+
+Acceptance:
+- [ ] `cargo test -p engine-lightmap --test denoise --locked` exits 0: 64 samples denoised has at most half the RMSE of 64 raw against 4096; mean changes <= 1%; a step across a wall stays unblended; `denoise: false` keeps the earlier bytes
+
+### lightmap-editor: Bake action with progress and cancel
+
+- Group: render-features
+- Kind: pr
+- Size: few-medium
+- Status: pending
+- Security: no
+- Depends on: `lightmap-cli-mcp`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-editor/src/{controller.rs,portable/{mod,panels,lightmap}.rs}`, `crates/engine-tooling/src/play_host.rs`, `docs/journeys/`, `docs/portable-editor.md`
+- PRs: none
+- Issues: none
+
+> **Objective:** Host-trait methods start, poll, cancel with defaults; worker thread; state and progress in the panel; refuse while playing or with unsaved edits; reload after publish
+> **Paths:** `crates/engine-editor/src/{controller.rs,portable/{mod,panels,lightmap}.rs}`, `crates/engine-tooling/src/play_host.rs`, `docs/portable-editor.md`, affected `docs/journeys/`
+> **Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.
+
+Acceptance:
+- [ ] `cargo test -p engine-editor -p engine-tooling --locked` exits 0: start, progress, cancel and refusal with a fake host; no blocking call on the UI thread
+
+### lightmap-gpu-validation: Rendered bake against the path tracer
+
+- Group: render-features
+- Kind: pr
+- Size: few-medium
+- Status: pending
+- Security: no
+- Depends on: `lightmap-cli-mcp`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-tooling/tests/gpu_lightmap_bake.rs`, `docs/rendering-lightmaps.md`
+- PRs: none
+- Issues: none
+
+> Objective: prove the rendered error of Decision 8.
+> - [ ] Fixture: closed room, unlit emitter, coloured wall, roughness 1; second scene with a sky opening
+> - [ ] Bake through `run`, render with `GpuRenderer`, compare with `PathTracer` from the same camera: `max_bounces = bounces + 1`, `rr_start` above it
+> - [ ] Two adjacent regions of very different brightness; orientation
+> - [ ] Record adapter, date and measured errors in the guide
+>
+> Paths: `crates/engine-tooling/tests/gpu_lightmap_bake.rs`, `docs/rendering-lightmaps.md`
+> **Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).
+> **Aliases:** `render-lightmap-baker`
+
+Acceptance:
+- [ ] Local GPU: `cargo test -p engine-tooling --test gpu_lightmap_bake -- --ignored --test-threads=1 --nocapture` exits 0 and prints both error figures within target. Without a ray-query adapter it fails with a clear reason; it never passes silently
+- [ ] Local GPU: `cargo test -p engine-render-pipeline --test gpu_lightmap -- --ignored --test-threads=1` exits 0
+- [ ] `git diff --exit-code <commit before lightmap-core> -- crates/engine-render-pipeline/src/visibility/compact.wgsl crates/engine-render-pipeline/src/wgsl/mesh.wgsl` exits 0, unless another node on the train changed them
+
+### lightmap-publish: States, transactional publish, clear
+
+- Group: render-features
+- Kind: pr
+- Size: large
+- Status: in progress
+- Security: yes, reads untrusted project files and writes or deletes files at paths taken from them
+- Depends on: `lightmap-core`
+- Aliases: none
+- Repos: none
+- Paths: `BakeOutput`, `CollectedScene`, `crates/engine-tooling/{src/lightmap/{publish,state,clear}.rs,src/lightmap/publish/{files,json,rollback}.rs,tests/{lightmap_publish,lightmap_crash}.rs}`
+- PRs: none
+- Issues: none
+
+> Objective: write, inspect and remove a bake safely.
+> - [ ] Lock, `preflight` and five states, publish order, rollback, crash repair and `clear` of Decision 5
+> - [ ] Restricted deletion and creation of files
+>
+> Paths: `crates/engine-tooling/{src/lightmap/{publish,state,clear}.rs,src/lightmap/publish/{files,json,rollback}.rs,tests/{lightmap_publish,lightmap_crash}.rs}`. The tests build `CollectedScene` and `BakeOutput` by hand, so collect and trace are not needed.
+> **Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).
+> **Aliases:** `render-lightmap-baker`
+
+Acceptance:
+- [ ] `cargo test -p engine-tooling --test lightmap_publish --locked` exits 0 and covers:
+- [ ] `cargo test -p engine-tooling --test lightmap_crash --locked` exits 0: for a first bake, a rebake and a clear, `FaultKind::Crash` at **each** step leaves a project that loads, state `incomplete` (except after `Finish`), and a rerun that ends `fresh` or cleared with no stray payload. No crash of a clear leaves a binding without its map. Two crashes in a row with different inputs, at every pair of steps, are repaired by a third run; a clear after them restores the state before the first bake
+
+### lightmap-seams: Least-squares seam fit
+
+- Group: render-features
+- Kind: pr
+- Size: few-medium
+- Status: pending
+- Security: no
+- Depends on: `lightmap-trace`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-lightmap/{src/seams.rs,tests/seams.rs}`
+- PRs: none
+- Issues: none
+
+> **Objective:** Match shared 3D edges with different UV2; conjugate-gradient fit per map; the setting stays off by default
+> **Paths:** `crates/engine-lightmap/{src/seams.rs,tests/seams.rs}`
+> **Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.
+
+Acceptance:
+- [ ] `cargo test -p engine-lightmap --test seams --locked` exits 0: mean seam difference falls by >= 80%; no texel becomes negative; hard-normal edges untouched
+
+### lightmap-trace: CPU path-traced bake
+
+- Group: render-features
+- Kind: pr
+- Size: large
+- Status: in progress
+- Security: no
+- Depends on: `lightmap-atlas`, `lightmap-bvh-extract`
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-lightmap/{README.md,src/bake.rs,src/bake/{scene,fallback,lights,sky,material,path,solid}.rs,tests/{analytic,reference,winding,orientation,determinism}.rs,tests/common/}`
+- PRs: none
+- Issues: none
+
+> Objective: compute the texels.
+> - [ ] Flat world-space BVH, recentred on the static bounds; closest hit with its own barycentrics; occlusion; median-split fallback at `BuildError::Depth`
+> - [ ] Lights, sky, emission and materials of Decision 4, including light and mesh shadow flags
+> - [ ] Path loop, `side`, solid test, half-sample buffers, noise; then `denoise`, `fit_seams` and `dilate` when enabled
+> - [ ] Scoped threads over fixed tiles, progress, cancel; record release rays/s in the README
+>
+> Paths: `crates/engine-lightmap/{README.md,src/bake.rs,src/bake/{scene,fallback,lights,sky,material,path,solid}.rs,tests/{analytic,reference,winding,orientation,determinism}.rs,tests/common/}`
+> **Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).
+> **Aliases:** `render-lightmap-baker`
+
+Acceptance:
+- [ ] `cargo test -p engine-lightmap --test analytic --locked` exits 0: open plane, form factor, and the sphere **with the `/ pi`**
+- [ ] `cargo test -p engine-lightmap --test reference --locked` exits 0: the room and every single-feature scene; the `f64` integrator imports nothing from the crate but the input types
+- [ ] `cargo test -p engine-lightmap --test winding --locked` exits 0: plane rooms, crate, enclosed floor, mirrored transform, inverted box; a floor 40% under a solid building warns `LargeFill`
+- [ ] `cargo test -p engine-lightmap --test orientation --locked` exits 0
+- [ ] `cargo test -p engine-lightmap --test determinism --locked` exits 0: 1 and 8 threads identical; cancel returns `Cancelled`; a mesh deeper than 48 levels bakes; `denoise: true` returns `Unsupported` until its node
+- [ ] Each test binary finishes in under 60 s on the train's CI run
+
+### lightmap-unwrap: Generated UV2 as a new mesh asset
+
+- Group: render-features
+- Kind: pr
+- Size: few-medium
+- Status: blocked (waits for the owner's approval of the uvunwrap crate)
+- Security: no
+- Depends on: `lightmap-cli-mcp`
+- Aliases: none
+- Repos: none
+- Paths: `Cargo.lock`, `crates/engine-tooling/{Cargo.toml,src/lightmap.rs,src/lightmap/unwrap.rs,src/cli.rs,src/cli/{lightmaps,project}.rs,tests/lightmap_unwrap.rs}`
+- PRs: none
+- Issues: none
+
+> **Objective:** Blocked until the owner answers. `engine project unwrap-uv2 <manifest> <mesh> --output-id <id>`; attributes copied through the source map; result passes our UV2 validation; dependency review in the PR
+> **Paths:** `Cargo.lock`, `crates/engine-tooling/{Cargo.toml,src/lightmap.rs,src/lightmap/unwrap.rs,src/cli.rs,src/cli/{lightmaps,project}.rs,tests/lightmap_unwrap.rs}`, guide
+> **Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.
+
+Acceptance:
+- [ ] `cargo test -p engine-tooling --test lightmap_unwrap --locked` exits 0: cube, sphere and a 100k-triangle mesh valid; source file unchanged; two runs identical. `cargo deny check` exits 0
 
 ### macos-signing: Developer ID signing and notarisation
 
@@ -2010,6 +2516,23 @@ Acceptance:
 - Group: plan-maintenance
 - Kind: pr
 - Size: minor-set
+- Status: done
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `docs/plans/`
+- PRs: `Densetsu152637/Rust-Game-Engine#155`
+- Issues: none
+
+Acceptance:
+- [x] plan.mjs check reports 0 errors and every PR on the train maps to one done node
+
+### plan-roadmap-sync-8: roadmap statuses for the v0.7.0 train and the lightmap nodes
+
+- Group: plan-maintenance
+- Kind: pr
+- Size: minor-set
 - Status: in progress
 - Security: no
 - Depends on: none
@@ -2124,34 +2647,6 @@ Acceptance:
 - [x] engine run and packaged games honour the setting; editor play generations keep the render thread off; ENGINE_PIPELINED still overrides
 - [x] docs/project-format.md and docs/decisions/render-pipelining.md describe the setting
 - [x] cargo test --workspace --locked
-
-### render-lightmap-baker: lightmap baker (needs an architect split)
-
-- Group: render-features
-- Kind: unrefined
-- Size: unset
-- Status: pending
-- Security: no
-- Depends on: none
-- Aliases: none
-- Repos: none
-- Paths: none
-- PRs: none
-- Issues: none
-
-> Objective (old node `render-lightmap-baker`): bake lightmaps (UV2 unwrap, atlas packing,
-> baking, denoising) into the existing `indirect` asset format (up to 8 RGB32F lightmaps,
-> `MeshLightmap` atlas regions) that the renderer already consumes. Roadmap-scale
-> (probably 3,000+ lines) and its home is undecided (new baker crate or `engine-tooling`).
-> Probable split: `lightmap-uv2-atlas` (unwrap and packing, project UV2 import),
-> `lightmap-bake` (GPU or CPU path-traced bake into the indirect format),
-> `lightmap-denoise-tooling` (denoise plus CLI/editor/MCP entry). Carried acceptance
-> checks: a baked scene renders within a stated error of a reference path trace; the
-> compaction WGSL and instance layout stay consistent (Hi-Z residual risk). Future edges:
-> `render-round2` (done; consumption format), `std-render-pipeline-lints`, `std-tooling`
-> (if the baker lives in `engine-tooling`), `std-desktop-lints` (if it touches the desktop
-> renderer), the `std-project-split` group (asset and UV2 import; `model_import` is in
-> `std-project-split-core-lints-a`).
 
 ### render-pipelining-baseline: design record and baseline timings
 
@@ -2357,13 +2852,13 @@ Acceptance:
 - Group: simulation-correctness
 - Kind: pr
 - Size: minor-set
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-sim-size-3`, `std-sim-physics`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project/src/simulation/physics/ragdoll/`, `crates/engine-project/src/simulation/physics/ragdoll/api.rs`, `crates/engine-project/src/simulation/physics/ragdoll/build.rs`, `crates/engine-project/src/simulation/physics/ragdoll/component.rs`, `crates/engine-project/tests/physics_ragdoll.rs`, `docs/physics-ragdoll.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#160`
 - Issues: none
 
 > Owned paths: `crates/engine-project/src/simulation/physics/ragdoll/` (`build.rs` joint limit softness and solver settings, `api.rs` and `component.rs` only where joint setup needs it), `crates/engine-project/tests/physics_ragdoll.rs` (the spine bound assertion), `docs/physics-ragdoll.md` (the documented bound)
@@ -2388,10 +2883,11 @@ Acceptance:
 >   is merged as `test-ragdoll-limit-measure` (PR #51). Evidence: the debugger result
 >   `simd-baseline/ragdoll-debug` (2026-12-21, not committed).
 > **Edge changes 2026-12-22:** Added edge `std-project-split-sim-size-3`: ragdoll files move to engine-project-sim and ragdoll/mod.rs is split first
+> **Outcome:** squashed into `train/v0.7.0` as #160 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] `cargo test -p engine-project --test physics_ragdoll --locked` passes with the spine twist bound asserted for every fixed pose, with no `-fma` or `RUSTFLAGS` workaround
-- [ ] `rg -n "twist" docs/physics-ragdoll.md` shows the bound
+- [x] `cargo test -p engine-project --test physics_ragdoll --locked` passes with the spine twist bound asserted for every fixed pose, with no `-fma` or `RUSTFLAGS` workaround
+- [x] `rg -n "twist" docs/physics-ragdoll.md` shows the bound
 
 ### simd-baseline: ship with AVX2 and FMA (x86-64-v3)
 
@@ -4251,13 +4747,13 @@ Acceptance:
 - Group: std-project-split
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-core-lints-b`, `std-project-split-logic-lints`, `std-project-split-net-std`, `std-project-split-runtime-lints`, `std-project-split-sim-lints`, `std-project-split-ui-lints`, `std-project-split-world-lints`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project/src/acoustics.rs`, `crates/engine-project/src/acoustics/`, `crates/engine-project/src/audio.rs`, `crates/engine-project/src/document.rs`, `crates/engine-project/src/host_service.rs`, `crates/engine-project/src/lib.rs`, `crates/engine-project/src/ml.rs`, `crates/engine-project/src/simulation/`, `crates/engine-project/src/world/`, `crates/engine-project/src/world_text.rs`, `crates/engine-project/src/xr.rs`, `crates/engine-project/tests/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#164`
 - Issues: none
 
 > Owned paths: `crates/engine-project/src/`, step-6 marker; `crates/engine-project/tests/` grouped into one binary per area (`crates/engine-project/tests/<area>/main.rs`, `git mv`)
@@ -4280,14 +4776,15 @@ Acceptance:
 >   the size estimate and may add a node per crate.
 > **Split 2026-12-22:** `runtime/` and `video.rs` (steps 2-4) moved to `std-project-split-runtime-lints`; this node owns the rest of `crates/engine-project/src/`, the step-6 marker and the grouped test binaries. Keep `tests/support/` in place: engine-mcp and engine-tooling tests include it by `#[path]`.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-project-size`: transitively redundant: std-project-split-project-size is an ancestor of std-project-split-runtime-lints Added edge `std-project-split-runtime-lints`: same crate; the marker needs the runtime docs done
+> **Outcome:** squashed into `train/v0.7.0` as #164 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] procedure steps for `engine-project` pass for the owned files
-- [ ] the crate root carries the step-6 deny marker
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] procedure steps for `engine-project` pass for the owned files
+- [x] the crate root carries the step-6 deny marker
 - [ ] PR CI green
 
 ### std-project-split-project-size: engine-project render3d and acoustics collect split
@@ -4575,13 +5072,13 @@ Acceptance:
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `sim-ragdoll-joint-limits`, `std-project-split-sim-size-1`, `std-project-split-sim-size-2`, `std-project-split-sim-size-4`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project-sim/src/`, `crates/engine-project/tests/physics_destruction.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#163`
 - Issues: none
 
 > Owned paths: `crates/engine-project-sim/src/`, step-6 marker; the 550-tick comment in `crates/engine-project/tests/physics_destruction.rs`
@@ -4601,15 +5098,16 @@ Acceptance:
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-sim-size-3`: transitively redundant: std-project-split-sim-size-3 is an ancestor of sim-ragdoll-joint-limits Added edge `sim-ragdoll-joint-limits`: sim-lints owns all of engine-project-sim/src, which the ragdoll fix edits
+> **Outcome:** squashed into `train/v0.7.0` as #163 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] procedure steps for `engine-project-sim` pass for the owned files
-- [ ] the crate root carries the step-6 deny marker
-- [ ] the `physics_destruction.rs` comment matches its 550-tick run
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] procedure steps for `engine-project-sim` pass for the owned files
+- [x] the crate root carries the step-6 deny marker
+- [x] the `physics_destruction.rs` comment matches its 550-tick run
 - [ ] PR CI green
 
 ### std-project-split-sim-size-1: engine-project-sim joints split
@@ -6525,6 +7023,26 @@ Acceptance:
 - Issues: none
 
 > **Outcome:** two compile and lint errors, one shader defect (sky map folds) and the open documentation findings fixed; 6,586 workspace tests and 727 GPU tests pass on Windows.
+
+Acceptance:
+- [x] workspace clippy with -D warnings (default and all features), the workspace check and the workspace tests pass on Windows on the combined train
+- [x] no test is weakened or deleted and no limit is loosened
+
+### train-v0.7.0-fixes: fixes from the first combined build of train v0.7.0
+
+- Group: ci-hygiene
+- Kind: pr
+- Size: minor-set
+- Status: done
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `crates/`
+- PRs: `Densetsu152637/Rust-Game-Engine#170`
+- Issues: none
+
+> **Outcome:** one compile error, clippy findings and faulty test scenes fixed; no engine behaviour changed. 6,641 workspace tests, 801 GPU tests in the render and acoustics crates and 82 in engine-desktop pass on Windows.
 
 Acceptance:
 - [x] workspace clippy with -D warnings (default and all features), the workspace check and the workspace tests pass on Windows on the combined train

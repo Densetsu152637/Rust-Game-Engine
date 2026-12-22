@@ -1,0 +1,36 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "lightmap-publish",
+      "text": "`cargo test -p engine-tooling --test lightmap_publish --locked` exits 0 and covers:"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-publish",
+      "text": "`cargo test -p engine-tooling --test lightmap_crash --locked` exits 0: for a first bake, a rebake and a clear, `FaultKind::Crash` at **each** step leaves a project that loads, state `incomplete` (except after `Finish`), and a rerun that ends `fresh` or cleared with no stray payload. No crash of a clear leaves a binding without its map. Two crashes in a row with different inputs, at every pair of steps, are repaired by a third run; a clear after them restores the state before the first bake"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "lightmap-core"
+  ],
+  "group": "render-features",
+  "id": "lightmap-publish",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Objective: write, inspect and remove a bake safely.\n- [ ] Lock, `preflight` and five states, publish order, rollback, crash repair and `clear` of Decision 5\n- [ ] Restricted deletion and creation of files\n\nPaths: `crates/engine-tooling/{src/lightmap/{publish,state,clear}.rs,src/lightmap/publish/{files,json,rollback}.rs,tests/{lightmap_publish,lightmap_crash}.rs}`. The tests build `CollectedScene` and `BakeOutput` by hand, so collect and trace are not needed.\n**Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).\n**Aliases:** `render-lightmap-baker`",
+  "paths": [
+    "BakeOutput",
+    "CollectedScene",
+    "crates/engine-tooling/{src/lightmap/{publish,state,clear}.rs,src/lightmap/publish/{files,json,rollback}.rs,tests/{lightmap_publish,lightmap_crash}.rs}"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": true,
+  "securityReason": "reads untrusted project files and writes or deletes files at paths taken from them",
+  "size": "large",
+  "status": "in progress",
+  "title": "States, transactional publish, clear"
+}

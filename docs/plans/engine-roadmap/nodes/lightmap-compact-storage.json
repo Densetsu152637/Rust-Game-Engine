@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "lightmap-compact-storage",
+      "text": "`cargo test -p engine-project --test indirect_asset --locked` and `cargo test -p engine-render-pipeline --test indirect --locked` exit 0: old files load unchanged, error <= 1/256 of the largest channel, budget counts 4 bytes. Local GPU: `gpu_lightmap` exits 0 with both formats"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "lightmap-collect",
+    "lightmap-publish"
+  ],
+  "group": "render-features",
+  "id": "lightmap-compact-storage",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** Optional descriptor `format: \"rgb9e5\"`, default `rgb32f`; CPU and GPU keep and count 4 bytes per texel; baker writes it; payload name pattern extended\n**Paths:** `crates/engine-project-core/src/indirect.rs`, `crates/engine-render-pipeline/src/indirect/{data,gpu,mod}.rs`, `crates/engine-desktop/src/renderer/scene3d/indirect.rs`, `crates/engine-tooling/src/lightmap/publish/files.rs`, `crates/engine-tooling/src/lightmap/collect/limits.rs`, tests, docs\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.",
+  "paths": [
+    "crates/engine-desktop/src/renderer/scene3d/indirect.rs",
+    "crates/engine-project-core/src/indirect.rs",
+    "crates/engine-render-pipeline/src/indirect/{data,gpu,mod}.rs",
+    "crates/engine-tooling/src/lightmap/collect/limits.rs",
+    "crates/engine-tooling/src/lightmap/publish/files.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "RGB9E5 payloads"
+}
