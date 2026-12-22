@@ -67,6 +67,13 @@ fn defaults_validate_and_every_range_is_enforced() {
     assert!(bad(|s| s.light_steps = MAX_LIGHT_STEPS + 1));
     assert!(bad(|s| s.light_distance = 0.0));
     assert!(bad(|s| s.light_distance = f32::INFINITY));
+    assert!(bad(|s| s.planet_radius = 999.0));
+    assert!(bad(|s| s.planet_radius = 2.0e8));
+    assert!(bad(|s| s.planet_radius = f32::NAN));
+    assert!(bad(|s| s.shadow_strength = 1.1));
+    assert!(bad(|s| s.shadow_strength = f32::NAN));
+    assert!(bad(|s| s.shadow_distance = 99.0));
+    assert!(bad(|s| s.shadow_distance = f32::INFINITY));
     // The extremes of every range are valid.
     CloudSettings {
         base_altitude: -MAX_ALTITUDE,
@@ -86,6 +93,9 @@ fn defaults_validate_and_every_range_is_enforced() {
         primary_steps: MAX_PRIMARY_STEPS,
         light_steps: MAX_LIGHT_STEPS,
         light_distance: 1.0e5,
+        planet_radius: 1.0e8,
+        shadow_strength: 1.0,
+        shadow_distance: 1.0e5,
         ..Default::default()
     }
     .validate()
@@ -502,8 +512,8 @@ fn the_horizon_fade_reduces_the_cloud_contribution_with_distance() {
 }
 
 #[test]
-fn uniform_layout_is_seven_vec4s_and_carries_the_frame() {
-    assert_eq!(std::mem::size_of::<CloudUniform>(), 112);
+fn uniform_layout_is_eight_vec4s_and_carries_the_frame() {
+    assert_eq!(std::mem::size_of::<CloudUniform>(), 128);
     let settings = CloudSettings {
         base_altitude: 1000.0,
         top_altitude: 3000.0,
@@ -534,6 +544,13 @@ fn uniform_layout_is_seven_vec4s_and_carries_the_frame() {
     assert_eq!(u.origin, [8.0, 128.125, 1022.0, 0.0]);
     assert_eq!(u.lighting[..2], [2.0, 3.0]);
     assert_eq!(u.seed, [77, 0, 0, 0]);
+    // Flat, without air.
+    assert_eq!(u.planet, [0.0, 0.0, 1000.0, SUN_RADIUS as f32]);
+    assert_eq!(u.lighting[2], 0.0);
+    let air = AtmosphereFrame::new(Default::default(), 1025.0).unwrap();
+    let u = CloudUniform::new(&frame.in_atmosphere(air));
+    assert_eq!(u.planet, [6_361_000.0, 6_360_000.0, 1000.0, 0.00465]);
+    assert_eq!(u.lighting[2], 1.0);
     let on = CloudUniform::new(&CloudFrame {
         settings: CloudSettings {
             multiple_scattering: true,
@@ -560,6 +577,10 @@ fn descriptor_is_disabled_after_aerial_perspective_and_before_fog() {
     assert!(at(ATMOSPHERE_AERIAL_FEATURE) < at(CLOUDS_FEATURE));
     assert!(at(CLOUDS_FEATURE) < at(FOG_FEATURE));
     assert!(at(FOG_FEATURE) < at("engine.transparent"));
+    // The shadow map is ready before anything is lit.
+    let shadows = registry.descriptor(CLOUD_SHADOWS_FEATURE).unwrap();
+    assert_eq!(shadows.stage, Stage::Prepare);
+    assert!(!shadows.enabled_by_default);
     // Registration order does not matter.
     let mut reversed = crate::builtin_registry().unwrap();
     register_features(&mut reversed, &CloudControls::default()).unwrap();
@@ -574,4 +595,143 @@ fn shader_composes_and_validates() {
     let composer = crate::ShaderComposer::new();
     let source = composer.compose(&pass_source()).unwrap();
     crate::validate_wgsl(&source).unwrap();
+}
+
+// -- planet ----------------------------------------------------------------
+
+const EARTH: f64 = 6.36e6;
+
+/// The default layer, 1500 m to 3500 m, around a planet of `radius` metres.
+fn shell(radius: f64) -> Shell {
+    let settings = CloudSettings {
+        planet_radius: radius as f32,
+        ..Default::default()
+    };
+    frame_with(settings, [0.0; 3], 0.0).shell()
+}
+
+/// Distance from the planet's centre `t` metres along a ray from `altitude`.
+fn centre_distance(altitude: f64, mu: f64, t: f64) -> f64 {
+    let (x, y) = ((1.0 - mu * mu).sqrt() * t, EARTH + altitude + mu * t);
+    x.hypot(y)
+}
+
+#[test]
+fn a_shell_crosses_the_spheres_and_stops_at_the_planet() {
+    let shell = shell(EARTH);
+    let far = 1.0e7;
+    // From the ground: the ends lie on the two spheres, at the horizon too.
+    for mu in [1.0, 0.3, 0.01, 0.0] {
+        let (lo, hi) = shell.interval(2.0 - 1500.0, mu, far).unwrap();
+        for (t, altitude) in [(lo, 1500.0), (hi, 3500.0)] {
+            let at = centre_distance(2.0, mu, t) - EARTH;
+            assert!((at - altitude).abs() < 1e-3, "mu {mu}: {at} at {t}");
+            let height = shell.height(2.0 - 1500.0, mu, t);
+            assert!((height + 1500.0 - altitude).abs() < 1e-3);
+        }
+    }
+    // A level ray meets the base at the horizon distance, about 138 km away.
+    let (lo, _) = shell.interval(-1500.0, 0.0, far).unwrap();
+    assert!((lo - (1500.0 * (2.0 * EARTH + 1500.0)).sqrt()).abs() < 1.0);
+    assert!(shell.interval(-1500.0, 0.0, 40_000.0).is_none(), "limit");
+    // Below the horizon the planet hides the layer.
+    assert!(shell.interval(2.0 - 1500.0, -0.01, far).is_none());
+    assert!(shell.interval(-1500.0, -1.0e-6, far).is_none());
+    // From above: down to the base, or on past it where the ray misses the planet.
+    let (lo, hi) = shell.interval(8500.0, -1.0, far).unwrap();
+    assert!((lo - 6500.0).abs() < 1e-3 && (hi - 8500.0).abs() < 1e-3);
+    let (lo, hi) = shell.interval(8500.0, -0.05, far).unwrap();
+    assert!(lo > 0.0 && lo < hi);
+    let (_, through) = shell.interval(8500.0, -0.054, far).unwrap();
+    assert!((centre_distance(10_000.0, -0.054, through) - EARTH - 3500.0).abs() < 1e-2);
+    let (_, base) = shell.interval(8500.0, -0.06, far).unwrap();
+    assert!((centre_distance(10_000.0, -0.06, base) - EARTH - 1500.0).abs() < 1e-2);
+    assert!(shell.interval(8500.0, 0.1, far).is_none());
+    // From inside it starts at the camera.
+    assert_eq!(shell.interval(500.0, 0.2, far).unwrap().0, 0.0);
+}
+
+#[test]
+fn a_large_planet_looks_flat_and_a_deep_layer_stays_flat() {
+    let (flat, round) = (shell(0.0), shell(1.0e8));
+    assert_eq!(flat.radius, 0.0);
+    for mu in [1.0, 0.6, 0.3] {
+        let (a, b) = (
+            flat.interval(-1498.0, mu, 1.0e6).unwrap(),
+            round.interval(-1498.0, mu, 1.0e6).unwrap(),
+        );
+        assert!((a.0 - b.0).abs() < 2.0 && (a.1 - b.1).abs() < 5.0);
+    }
+    let deep = CloudSettings {
+        planet_radius: 1.0e6,
+        base_altitude: -1.0e6,
+        top_altitude: -0.99e6,
+        ..Default::default()
+    };
+    assert_eq!(frame_with(deep, [0.0; 3], 0.0).shell().radius, 0.0);
+}
+
+#[test]
+fn the_planet_hides_the_sun_later_at_altitude() {
+    let settings = CloudSettings {
+        planet_radius: EARTH as f32,
+        ..Default::default()
+    };
+    let frame = frame_with(settings, [0.0; 3], 0.0);
+    // The horizon of the layer's base dips by acos(R / (R + 1500)).
+    let dip = (EARTH / (EARTH + 1500.0)).acos();
+    assert_eq!(frame.sun_share(0.0, (-dip + 0.01).sin()), [1.0; 3]);
+    assert_eq!(frame.sun_share(0.0, (-dip - 0.01).sin()), [0.0; 3]);
+    let half = frame.sun_share(0.0, (-dip).sin())[0];
+    assert!((half - 0.5).abs() < 1e-6, "{half}");
+    // On the ground the same sun has set, and a flat layer is dark by then.
+    assert_eq!(frame.sun_share(-1500.0, (-dip + 0.01).sin()), [0.0; 3]);
+    let flat = frame_with(CloudSettings::default(), [0.0; 3], 0.0);
+    assert_eq!(flat.sun_share(0.0, -0.001), [0.0; 3]);
+    assert_eq!(flat.sun_share(0.0, 0.5), [1.0; 3]);
+}
+
+#[test]
+fn an_atmosphere_reddens_the_light_of_a_low_sun_less_at_altitude() {
+    let air = AtmosphereFrame::new(Default::default(), 2.0).unwrap();
+    let frame = frame_with(CloudSettings::default(), [0.0, 2.0, 0.0], 0.0).in_atmosphere(air);
+    assert_eq!(frame.shell().planet, 6_360_000.0, "the atmosphere's planet");
+    let mu = 4.0f64.to_radians().sin();
+    let (base, high) = (frame.sun_share(0.0, mu), frame.sun_share(10_000.0, mu));
+    assert!(base[0] > base[1] && base[1] > base[2], "{base:?}");
+    assert!((0..3).all(|k| high[k] > base[k]), "{high:?} vs {base:?}");
+    let ground = air.medium();
+    let ground = crate::atmosphere::sunlight(&ground, 0.0, [0.0, mu, 0.0], 0.00465);
+    assert!((0..3).all(|k| base[k] > ground[k]));
+}
+
+#[test]
+fn controls_follow_the_atmosphere_of_the_same_view() {
+    let air = AtmosphereControls::default();
+    let controls = CloudControls::with_atmosphere(air.clone());
+    let clouds = frame_with(CloudSettings::default(), [0.0, 2.0, 0.0], 0.0);
+    controls.set(ViewId(1), Some(clouds)).unwrap();
+    let radius = || {
+        let frame = controls.visible(ViewId(1)).unwrap().unwrap();
+        frame.shell().radius
+    };
+    assert_eq!(radius(), 0.0);
+    let mut settings = crate::atmosphere::AtmosphereSettings::default();
+    let set = |view, settings| {
+        let frame = AtmosphereFrame::new(settings, 2.0).unwrap();
+        air.set(ViewId(view), Some(frame)).unwrap();
+    };
+    set(2, settings);
+    assert_eq!(radius(), 0.0, "another view's atmosphere");
+    set(1, settings);
+    assert_eq!(radius(), 6_361_500.0);
+    settings.intensity = 0.0;
+    set(1, settings);
+    assert_eq!(radius(), 0.0, "an atmosphere that is off");
+    // The stored frame is the host's, and invisible clouds are left out.
+    assert_eq!(controls.get(ViewId(1)).unwrap(), Some(clouds));
+    let mut none = clouds;
+    none.settings.density = 0.0;
+    controls.set(ViewId(1), Some(none)).unwrap();
+    assert!(controls.visible(ViewId(1)).unwrap().is_none());
 }

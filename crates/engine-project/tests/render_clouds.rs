@@ -119,6 +119,18 @@ fn the_explicit_feature_override_wins_over_the_automatic_enable() {
 }
 
 #[test]
+fn cloud_shadows_follow_their_strength_unless_overridden() {
+    const SHADOWS: &str = engine_project::rendering3d::CLOUD_SHADOWS_FEATURE;
+    let mut camera: Camera3D = serde_json::from_value(json!({"clouds":{}})).unwrap();
+    assert!(!camera.effective_render_features().contains_key(SHADOWS));
+    camera.clouds.as_mut().unwrap().shadow_strength = 0.7;
+    camera.validate().unwrap();
+    assert!(camera.effective_render_features()[SHADOWS]);
+    camera.render_features.insert(SHADOWS.into(), false);
+    assert!(!camera.effective_render_features()[SHADOWS]);
+}
+
+#[test]
 fn invalid_clouds_fail_before_the_gpu_and_unknown_fields_are_rejected() {
     let bad = |value: serde_json::Value| {
         let camera: Camera3D = serde_json::from_value(json!({"clouds": value})).unwrap();
@@ -157,6 +169,13 @@ fn invalid_clouds_fail_before_the_gpu_and_unknown_fields_are_rejected() {
     assert!(bad(json!({"light_steps":13})));
     assert!(bad(json!({"light_distance":0.0})));
     assert!(bad(json!({"light_distance":2.0e5})));
+    assert!(bad(json!({"planet_radius":10.0})));
+    assert!(bad(json!({"planet_radius":-6.0e6})));
+    assert!(bad(json!({"planet_radius":2.0e8})));
+    assert!(bad(json!({"shadow_strength":-0.1})));
+    assert!(bad(json!({"shadow_strength":1.5})));
+    assert!(bad(json!({"shadow_distance":10.0})));
+    assert!(bad(json!({"shadow_distance":2.0e5})));
     for nan in [
         Clouds3D {
             density: f32::NAN,
@@ -247,6 +266,9 @@ fn schema_documents_every_field_as_a_closed_object() {
         "primary_steps",
         "light_steps",
         "light_distance",
+        "planet_radius",
+        "shadow_strength",
+        "shadow_distance",
     ];
     for field in fields {
         assert!(shape["properties"][field].is_object(), "{field} documented");

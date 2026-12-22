@@ -280,6 +280,7 @@ pub fn material_bindings(target: MaterialTarget) -> &'static [(u32, u32)] {
             (0, 11),
             (0, 12),
             (0, 13),
+            (0, 14),
             (1, 0),
             (1, 1),
             (1, 2),

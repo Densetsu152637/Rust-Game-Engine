@@ -43,6 +43,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 pub use gpu::AtmosphereUniform;
+pub(crate) use gpu::lookup_source;
 pub use lighting::{AerialVolumeFeature, SkyLightingFeature};
 pub use luts::{AtmosphereLuts, LutImages};
 pub use model::{

@@ -115,6 +115,13 @@ const ATM_DISK_NORMALISATION: f32 = {:?};
     )
 }
 
+/// The medium, its geometry and the transmittance lookups, for passes outside this
+/// module. They declare `atmosphere` ([`AtmosphereUniform`]), `transmittance_lut` and
+/// `lut_sampler`.
+pub(crate) fn lookup_source() -> String {
+    format!("{}{COMMON_WGSL}", constants())
+}
+
 /// The WGSL of the two table passes; it imports nothing.
 pub(super) fn lut_source() -> String {
     format!("{}{COMMON_WGSL}\n{LUT_WGSL}", constants())

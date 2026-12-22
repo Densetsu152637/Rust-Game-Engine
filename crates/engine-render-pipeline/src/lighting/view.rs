@@ -1,11 +1,11 @@
 //! Lighting state of one view.
 
-use super::groups::{Parts, compute_groups, view_group};
+use super::groups::{Maps, Parts, compute_groups, view_group};
 use super::renderer::LightingRenderer;
 use super::resources::{
     Atlas, GrowBuffer, READBACK_FAILED, READBACK_IDLE, READBACK_PENDING, READBACK_READY, Readback,
 };
-use super::sky::ViewSky;
+use super::sky::{CloudShadowLookup, SkyInputs, ViewSky};
 use super::{
     CLUSTER_COUNT, CLUSTER_DIMS, CLUSTER_HEADER_BYTES, ClusterStats, LightingFrame, LightingReport,
     MAX_LIGHTS_PER_CLUSTER, READBACK_BYTES, plan_lights,
@@ -39,8 +39,10 @@ pub(crate) struct ViewLighting {
     /// (`None` for the placeholders).
     screen: [wgpu::TextureView; 4],
     screen_texture: Option<wgpu::Texture>,
-    /// Bound at `engine::view` 11..=13.
+    /// Bound at `engine::view` 11..=14.
     sky: ViewSky,
+    /// Unit direction toward the first directional light of this frame.
+    pub sun: Option<[f32; 3]>,
     /// Shadow views of this frame.
     pub draws: Vec<ShadowRenderView>,
     /// Whether the cluster pass runs this frame.
@@ -111,8 +113,15 @@ impl ViewLighting {
             sky_uniform: &sky.uniform,
             sky_sampler: &renderer.sky_sampler,
         };
-        let bind_group = view_group(device, layouts, &parts, &atlas, &renderer.sky_default);
-        let shadow_group = view_group(device, layouts, &parts, &no_atlas, &renderer.sky_default);
+        let group = |atlas| {
+            let maps = Maps {
+                atlas,
+                sky: &renderer.sky_default,
+                cloud_shadows: &renderer.cloud_shadow_default,
+            };
+            view_group(device, layouts, &parts, &maps)
+        };
+        let (bind_group, shadow_group) = (group(&atlas), group(&no_atlas));
         let (compute_view, compute_lists) = compute_groups(device, renderer, &parts, &stats);
         Self {
             lights,
@@ -132,6 +141,7 @@ impl ViewLighting {
             screen: renderer.screen_defaults.clone(),
             screen_texture: None,
             sky,
+            sun: None,
             draws: Vec::new(),
             dispatch: false,
             stats_seen: None,
@@ -139,7 +149,8 @@ impl ViewLighting {
         }
     }
 
-    /// `engine::view` group with the shadow atlas and the sky volume.
+    /// `engine::view` group with the shadow atlas, the sky volume and the clouds'
+    /// shadow map.
     pub fn bind_group(&self) -> &wgpu::BindGroup {
         &self.bind_group
     }
@@ -165,14 +176,14 @@ impl ViewLighting {
         self.rebind(device, layouts, renderer);
     }
 
-    /// Start a frame without sky light and aerial perspective; `used` when an
-    /// atmosphere feature that fills them runs, which allocates the volume.
+    /// Start a frame without sky light, aerial perspective and cloud shadows;
+    /// `used` are the ones whose features run, which allocates their textures.
     pub fn set_sky(
         &mut self,
         gpu: &GpuContext,
         layouts: &PipelineLayouts,
         renderer: &LightingRenderer,
-        used: bool,
+        used: SkyInputs,
     ) {
         if self.sky.begin_frame(&gpu.device, &gpu.queue, used) {
             self.rebind(&gpu.device, layouts, renderer);
@@ -197,6 +208,17 @@ impl ViewLighting {
         self.sky.enable_aerial(queue, [scale, reach], planet);
     }
 
+    /// The shadow map the cloud shadow feature of this frame fills. Bind
+    /// [`Self::shadow_group`] while writing it, as for [`Self::sky_volume`].
+    pub fn cloud_shadow_map(&self) -> Option<&wgpu::TextureView> {
+        self.sky.cloud_shadows.as_ref()
+    }
+
+    /// Shadow the sun of this frame with the filled map of the clouds.
+    pub fn enable_cloud_shadows(&self, queue: &wgpu::Queue, lookup: &CloudShadowLookup) {
+        self.sky.enable_cloud_shadows(queue, lookup);
+    }
+
     fn parts<'a>(&'a self, renderer: &'a LightingRenderer) -> Parts<'a> {
         Parts {
             uniform: &self.uniform,
@@ -219,16 +241,28 @@ impl ViewLighting {
         renderer: &LightingRenderer,
     ) {
         let parts = self.parts(renderer);
-        let none = &renderer.sky_default;
-        let sky = self.sky.volume.as_ref().unwrap_or(none);
-        let bind_group = view_group(device, layouts, &parts, &self.atlas, sky);
-        let shadow_group = view_group(device, layouts, &parts, &self.no_atlas, none);
+        let none = Maps {
+            atlas: &self.no_atlas,
+            sky: &renderer.sky_default,
+            cloud_shadows: &renderer.cloud_shadow_default,
+        };
+        let maps = Maps {
+            atlas: &self.atlas,
+            sky: self.sky.volume.as_ref().unwrap_or(none.sky),
+            cloud_shadows: self
+                .sky
+                .cloud_shadows
+                .as_ref()
+                .unwrap_or(none.cloud_shadows),
+        };
+        let bind_group = view_group(device, layouts, &parts, &maps);
+        let shadow_group = view_group(device, layouts, &parts, &none);
         self.bind_group = bind_group;
         self.shadow_group = shadow_group;
     }
 
     /// `engine::view` group with a placeholder atlas (Shadow stage) and without
-    /// the sky volume.
+    /// the sky volume and the clouds' shadow map.
     pub fn shadow_group(&self) -> &wgpu::BindGroup {
         &self.shadow_group
     }
@@ -295,6 +329,11 @@ impl ViewLighting {
         if self.dispatch {
             queue.write_buffer(&self.stats, 0, &[0; 16]);
         }
+        self.sun = plan
+            .lights
+            .first()
+            .filter(|_| plan.directional > 0)
+            .map(|light| light.direction);
         self.draws = plan.draws;
         self.report = plan.report;
         self.report.cluster_stats = self.stats_seen;

@@ -27,6 +27,9 @@ fn settings(authored: &Clouds3D) -> CloudSettings {
         primary_steps: authored.primary_steps,
         light_steps: authored.light_steps,
         light_distance: authored.light_distance,
+        planet_radius: authored.planet_radius,
+        shadow_strength: authored.shadow_strength,
+        shadow_distance: authored.shadow_distance,
     }
 }
 
@@ -35,7 +38,9 @@ fn settings(authored: &Clouds3D) -> CloudSettings {
 /// the wind reads the scene clock of the frame, never the wall clock. A camera
 /// below a water surface gets no clouds (the water's own medium owns the view,
 /// as for the air fog). `view.features` must already hold the camera's
-/// effective overrides.
+/// effective overrides. The controls of the renderer follow the view's
+/// atmosphere, which gives the clouds their planet and the sunlight at their
+/// altitude; clearing the clouds also ends their shadows.
 pub(super) fn prepare(
     controls: &CloudControls,
     frame: &SceneRenderFrame,
@@ -167,6 +172,9 @@ mod tests {
             primary_steps: 17,
             light_steps: 3,
             light_distance: 90.0,
+            planet_radius: 7.0e6,
+            shadow_strength: 0.6,
+            shadow_distance: 4000.0,
         };
         let mapped = settings(&authored);
         assert_eq!(mapped.top_altitude, 2000.0);
@@ -182,6 +190,11 @@ mod tests {
         );
         assert_eq!(mapped.light_distance, 90.0);
         assert_eq!(mapped.fade_distance, 6000.0);
+        assert_eq!(mapped.planet_radius, 7.0e6);
+        assert_eq!(
+            (mapped.shadow_strength, mapped.shadow_distance),
+            (0.6, 4000.0)
+        );
         mapped.validate().unwrap();
     }
 
