@@ -445,8 +445,15 @@ impl UiWidget {
         {
             return fail("Text or action too long");
         }
+        self.validate_display(id)?;
+        self.validate_input(id)?;
+        self.validate_container(id)
+    }
+
+    /// Value, image and nine-slice widgets.
+    fn validate_display(&self, id: &str) -> Result<()> {
+        let fail = |what: &str| Err(invalid(format!("{what} on UI node {id}")));
         let color = |c: &[f32; 4]| c.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v));
-        let label = |s: &String| s.len() <= MAX_UI_LABEL;
         match self {
             Self::Slider {
                 value,
@@ -493,6 +500,16 @@ impl UiWidget {
                     return fail("Nine-slice texture, slices, border or tint invalid");
                 }
             }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Text input and dropdown.
+    fn validate_input(&self, id: &str) -> Result<()> {
+        let fail = |what: &str| Err(invalid(format!("{what} on UI node {id}")));
+        let label = |s: &String| s.len() <= MAX_UI_LABEL;
+        match self {
             Self::TextInput {
                 text: value,
                 placeholder,
@@ -532,6 +549,16 @@ impl UiWidget {
                     return fail("Dropdown options, selection or popup size invalid");
                 }
             }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Scrolling, list, tab, dialog and rich-text widgets.
+    fn validate_container(&self, id: &str) -> Result<()> {
+        let fail = |what: &str| Err(invalid(format!("{what} on UI node {id}")));
+        let label = |s: &String| s.len() <= MAX_UI_LABEL;
+        match self {
             Self::ScrollView { offset, .. } => {
                 if !offset
                     .iter()

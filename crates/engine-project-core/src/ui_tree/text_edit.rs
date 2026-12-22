@@ -258,7 +258,84 @@ impl Edit<'_> {
         true
     }
 
-    ///
+    /// Where a caret movement key leads.
+    fn movement(&self, chars: &[char], key: UiEditKey, modifiers: UiEditModifiers) -> usize {
+        let len = chars.len();
+        let caret = *self.caret as usize;
+        let (start, end) = self.selection();
+        let shift = modifiers.shift;
+        match key {
+            UiEditKey::Left => {
+                let to = if start != end && !shift {
+                    start
+                } else if modifiers.word {
+                    word_start(&chars, caret)
+                } else {
+                    caret.saturating_sub(1)
+                };
+                to
+            }
+            UiEditKey::Right => {
+                let to = if start != end && !shift {
+                    end
+                } else if modifiers.word {
+                    word_end(&chars, caret)
+                } else {
+                    caret + 1
+                };
+                to
+            }
+            UiEditKey::Home => {
+                let to = if self.multiline {
+                    line_start(&chars, caret)
+                } else {
+                    0
+                };
+                to
+            }
+            UiEditKey::End => {
+                let to = if self.multiline {
+                    line_end(&chars, caret)
+                } else {
+                    len
+                };
+                to
+            }
+            UiEditKey::Up | UiEditKey::Down if !self.multiline => {
+                if key == UiEditKey::Up {
+                    0
+                } else {
+                    len
+                }
+            }
+            UiEditKey::Up => {
+                let here = line_start(&chars, caret);
+                let column = caret - here;
+                let to = if here == 0 {
+                    0
+                } else {
+                    let previous = line_start(&chars, here - 1);
+                    previous + column.min(here - 1 - previous)
+                };
+                to
+            }
+            UiEditKey::Down => {
+                let here = line_start(&chars, caret);
+                let column = caret - here;
+                let this_end = line_end(&chars, caret);
+                let to = if this_end == len {
+                    len
+                } else {
+                    let next = this_end + 1;
+                    next + column.min(line_end(&chars, next) - next)
+                };
+                to
+            }
+            _ => caret,
+        }
+    }
+
+    /// Applies one event to the field, using `clipboard` for copy, cut and paste.
     pub fn apply(&mut self, event: &UiTextEvent, clipboard: &dyn UiClipboard) -> Outcome {
         let mut chars: Vec<char> = self.value.chars().collect();
         let len = chars.len();
@@ -310,66 +387,13 @@ impl Edit<'_> {
                     outcome.changed = true;
                 }
             }
-            UiEditKey::Left => {
-                let to = if start != end && !shift {
-                    start
-                } else if modifiers.word {
-                    word_start(&chars, caret)
-                } else {
-                    caret.saturating_sub(1)
-                };
-                moved(self, to);
-            }
-            UiEditKey::Right => {
-                let to = if start != end && !shift {
-                    end
-                } else if modifiers.word {
-                    word_end(&chars, caret)
-                } else {
-                    caret + 1
-                };
-                moved(self, to);
-            }
-            UiEditKey::Home => {
-                let to = if self.multiline {
-                    line_start(&chars, caret)
-                } else {
-                    0
-                };
-                moved(self, to);
-            }
-            UiEditKey::End => {
-                let to = if self.multiline {
-                    line_end(&chars, caret)
-                } else {
-                    len
-                };
-                moved(self, to);
-            }
-            UiEditKey::Up | UiEditKey::Down if !self.multiline => {
-                moved(self, if key == UiEditKey::Up { 0 } else { len });
-            }
-            UiEditKey::Up => {
-                let here = line_start(&chars, caret);
-                let column = caret - here;
-                let to = if here == 0 {
-                    0
-                } else {
-                    let previous = line_start(&chars, here - 1);
-                    previous + column.min(here - 1 - previous)
-                };
-                moved(self, to);
-            }
-            UiEditKey::Down => {
-                let here = line_start(&chars, caret);
-                let column = caret - here;
-                let this_end = line_end(&chars, caret);
-                let to = if this_end == len {
-                    len
-                } else {
-                    let next = this_end + 1;
-                    next + column.min(line_end(&chars, next) - next)
-                };
+            UiEditKey::Left
+            | UiEditKey::Right
+            | UiEditKey::Home
+            | UiEditKey::End
+            | UiEditKey::Up
+            | UiEditKey::Down => {
+                let to = self.movement(&chars, key, modifiers);
                 moved(self, to);
             }
             UiEditKey::SelectAll => {

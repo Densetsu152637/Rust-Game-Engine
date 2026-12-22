@@ -170,16 +170,12 @@ impl Cloth {
             ClothSource::Mesh => self.positions.len(),
         }
     }
-    /// Bounds of every authored value; no world access.
-    ///
-    /// # Errors
-    /// Returns `simulation.invalid` when a value is out of range.
-    pub fn validate(&self) -> Result<()> {
-        const NAME: &str = "engine.Cloth";
+    /// Bounds of the grid or inline mesh the cloth is made from.
+    fn validate_source(&self, name: &str) -> Result<()> {
         match self.source {
             ClothSource::Grid => {
                 check(
-                    NAME,
+                    name,
                     &[
                         (
                             self.size.iter().all(|v| (0.001..=1000.).contains(v)),
@@ -199,7 +195,7 @@ impl Cloth {
                     || !(1..=MAX_CLOTH_TRIANGLES).contains(&self.triangles.len())
                 {
                     return bad(
-                        NAME,
+                        name,
                         "mesh needs 3..=16384 positions and 1..=32768 triangles",
                     );
                 }
@@ -214,13 +210,22 @@ impl Cloth {
                         .flatten()
                         .any(|&i| i as usize >= self.positions.len())
                 {
-                    return bad(NAME, "mesh positions must be finite and indices in range");
+                    return bad(name, "mesh positions must be finite and indices in range");
                 }
                 if self.fixed != ClothEdge::None {
-                    return bad(NAME, "fixed edges apply to the grid source only");
+                    return bad(name, "fixed edges apply to the grid source only");
                 }
             }
         }
+        Ok(())
+    }
+    /// Bounds of every authored value; no world access.
+    ///
+    /// # Errors
+    /// Returns `simulation.invalid` when a value is out of range.
+    pub fn validate(&self) -> Result<()> {
+        const NAME: &str = "engine.Cloth";
+        self.validate_source(NAME)?;
         let count = self.particle_count();
         if self.pinned.len() > MAX_PINNED || self.pinned.iter().any(|&p| p as usize >= count) {
             return bad(NAME, "pinned needs at most 4096 in-range particle indices");
