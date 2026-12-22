@@ -63,7 +63,7 @@ pub(super) fn particle_docs() -> Vec<ComponentDoc> {
                 "start_color": rgba("Colour at birth.", [1.0, 1.0, 1.0, 1.0]),
                 "end_color": rgba("Colour at death.", [1.0, 1.0, 1.0, 0.0]),
                 "blend": {"type": "string", "enum": ["alpha", "additive"], "default": "alpha",
-                    "description": "alpha: premultiplied over in spawn order, no depth sort. \
+                    "description": "alpha: premultiplied over, back to front within the emitter. \
                         additive: order independent."},
                 "seed": {"type": "integer", "minimum": 0, "maximum": 4_294_967_295u32,
                     "default": 1, "description": "Seed of the deterministic random streams."}

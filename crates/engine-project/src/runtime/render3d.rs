@@ -563,7 +563,7 @@ pub(super) fn check_lightmap<'a>(
 impl Runtime {
     /// The particle input of the last completed scene tick: enabled
     /// `ParticleEmitter` components in stable ID order with their world
-    /// transforms. Cheap and independent of [`Self::extract_scene_frame`] so a
+    /// transforms and the origin those are relative to. Cheap and independent of [`Self::extract_scene_frame`] so a
     /// host can feed the renderer once per tick (docs/rendering-particles.md).
     /// `tick` is zero and `dt` zero before the first tick.
     ///
@@ -614,6 +614,7 @@ impl Runtime {
         Ok(ParticleFrame {
             tick: self.ticks,
             dt: self.last_dt,
+            origin: crate::world::coordinates::render_origin(world),
             emitters,
         })
     }

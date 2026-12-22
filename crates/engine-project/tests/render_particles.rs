@@ -2,6 +2,7 @@
 //! document edits (what MCP `component_set` applies) and the per-tick
 //! `ParticleFrame` extraction that drives the renderer.
 use engine_project::particles::{MAX_EMITTER_CAPACITY, MAX_PARTICLE_EMITTERS, ParticleBlend3D};
+use engine_project::world::coordinates;
 use engine_project::{ActionFrame, EditOperation, Project, Runtime, Scene, SceneDocument};
 use serde_json::json;
 use std::fs;
@@ -170,6 +171,34 @@ fn the_particle_frame_carries_the_scene_tick_and_the_enabled_emitters() {
     runtime.tick(0.02, ActionFrame::default()).unwrap();
     let second = runtime.extract_particles().unwrap();
     assert_eq!((second.tick, second.dt), (2, 0.02));
+}
+
+#[test]
+fn the_particle_frame_names_the_origin_its_transforms_are_relative_to() {
+    let dir = fixture(json!([emitter_entity("smoke", [1.0, 2.0, 3.0], json!({}))]));
+    let mut runtime =
+        Runtime::new(Project::load(dir.path().join("project.json")).unwrap()).unwrap();
+    runtime.tick(0.05, ActionFrame::default()).unwrap();
+    let before = runtime.extract_particles().unwrap();
+    assert_eq!(before.origin, [0.0; 3]);
+
+    coordinates::rebase_now(runtime.app_mut().world_mut(), [512.0, 0.0, -256.0]).unwrap();
+    let shifted = runtime.extract_particles().unwrap();
+    assert_eq!(shifted.origin, [512.0, 0.0, -256.0]);
+    assert_eq!(&shifted.emitters[0].world[3][..3], &[-511.0, 2.0, 259.0]);
+    assert_eq!(shifted.tick, before.tick, "a shift is not a tick");
+
+    // A direct write waits for the tick that moves the transforms with it.
+    runtime
+        .app_mut()
+        .world_mut()
+        .resource_mut::<coordinates::WorldOrigin>()
+        .offset = [0.0; 3];
+    assert_eq!(runtime.extract_particles().unwrap(), shifted);
+    runtime.tick(0.05, ActionFrame::default()).unwrap();
+    let back = runtime.extract_particles().unwrap();
+    assert_eq!(back.origin, [0.0; 3]);
+    assert_eq!(&back.emitters[0].world[3][..3], &[1.0, 2.0, 3.0]);
 }
 
 #[test]
