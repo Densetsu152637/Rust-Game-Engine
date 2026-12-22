@@ -278,7 +278,7 @@ XR eyes use `LEFT_EYE`/`RIGHT_EYE`.
 | 5 | `var<storage, read> engine_cluster_lights: array<u32>` |
 | 6 | `var engine_shadow_sampler: sampler_comparison` |
 | 7-10 | `engine_screen_shadow`, `engine_screen_ao`, `engine_screen_indirect`, `engine_screen_reflection: texture_2d<f32>` ([screen-lighting inputs](#screen-lighting-inputs)) |
-| 11 | `var<uniform> engine_sky: EngineSky` (32 bytes; zero without an atmosphere) |
+| 11 | `var<uniform> engine_sky: EngineSky` (48 bytes; zero without an atmosphere) |
 | 12 | `var engine_sky_volume: texture_3d<f32>` (sky maps and aerial perspective, 1x1x1 placeholder without an atmosphere) |
 | 13 | `var engine_sky_sampler: sampler` |
 

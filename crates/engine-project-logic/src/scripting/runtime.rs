@@ -42,6 +42,10 @@ pub(in crate::scripting) struct TickContext<'a> {
     pub(in crate::scripting) time: f64,
     pub(in crate::scripting) delivered: &'a [EngineEvent],
     /// Number of this runtime tick, recorded with faults.
+    #[cfg_attr(
+        not(feature = "text-scripting"),
+        expect(dead_code, reason = "only text instances record it")
+    )]
     pub(in crate::scripting) tick: u64,
 }
 

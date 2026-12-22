@@ -155,8 +155,8 @@ fn atmosphere_schema() -> Value {
         "ozone_width":{"type":"number","minimum":1,"maximum":1.0e7,"default":15_000.0,"description":"Distance in metres from the layer centre to where ozone density reaches zero."},
         "ground_albedo":channels([0.3, 0.3, 0.3], 1.0, "Lambertian albedo of the planet seen below the horizon; the light it reflects into the air also brightens the sky."),
         "sun_angular_diameter":{"type":"number","minimum":0,"maximum":0.5,"default":0.0093,"description":"Sun disk angular diameter in radians; zero hides the disk."},
-        "intensity":{"type":"number","minimum":0,"maximum":1000,"default":1.0,"description":"Multiplier on the sun irradiance (lux times lighting exposure) seen by the atmosphere; zero skips both passes."},
-        "aerial_perspective_scale":{"type":"number","minimum":0,"maximum":1000,"default":1.0,"description":"Multiplier on geometry view distance for aerial perspective on opaque meshes; one is physical, zero disables it."}
+        "intensity":{"type":"number","minimum":0,"maximum":1000,"default":1.0,"description":"Multiplier on the sun irradiance (lux times lighting exposure) seen by the atmosphere; zero skips every pass."},
+        "aerial_perspective_scale":{"type":"number","minimum":0,"maximum":1000,"default":1.0,"description":"Multiplier on geometry view distance for aerial perspective on opaque and blended meshes; one is physical, zero disables it."}
     }), &[]), {"type":"null"}],"description":"Optional atmosphere with multiple scattering (sky, planet, sun disks, aerial perspective, sky light on surfaces); absent or null disables it. The suns are the first four directional lights, whose lux is then the sun above the atmosphere: the air also dims and reddens it on surfaces, fog and clouds, down to zero after sunset. With no directional light the atmosphere draws nothing. Camera3D.render_features.engine.atmosphere=false and engine.atmosphere.aerial=false disable the passes individually."})
 }
 

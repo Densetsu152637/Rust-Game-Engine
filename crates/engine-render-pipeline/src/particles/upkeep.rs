@@ -27,6 +27,14 @@ pub(super) struct DrawList {
     capacity: u32,
 }
 
+/// Binds the whole of `buffer`.
+fn bind_entry(binding: u32, buffer: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
+    wgpu::BindGroupEntry {
+        binding,
+        resource: buffer.as_entire_binding(),
+    }
+}
+
 impl DrawList {
     /// Entries the list has room for.
     pub fn entry_count(&self) -> u32 {
@@ -161,19 +169,15 @@ impl Upkeep {
         };
         let args = buffer("engine particles draw args", DRAW_ARGS_BYTES, args_usage);
         let block_counts = buffer("engine particles blocks", 4 * u64::from(blocks), storage);
-        let entry = |binding, buffer: &wgpu::Buffer| wgpu::BindGroupEntry {
-            binding,
-            resource: buffer.as_entire_binding(),
-        };
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("engine particles order"),
             layout: &self.layout,
             entries: &[
-                entry(0, &params),
-                entry(1, particles),
-                entry(2, &entries),
-                entry(3, &args),
-                entry(4, &block_counts),
+                bind_entry(0, &params),
+                bind_entry(1, particles),
+                bind_entry(2, &entries),
+                bind_entry(3, &args),
+                bind_entry(4, &block_counts),
             ],
         });
         DrawList {

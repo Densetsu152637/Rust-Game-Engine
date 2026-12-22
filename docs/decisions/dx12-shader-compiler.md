@@ -90,18 +90,17 @@ the copyright notice, the conditions and the disclaimer go with the binary. Each
 the library has them in `licenses/DirectXShaderCompiler/`. `dxil.dll` is not shipped: DXC
 validates its output itself since 1.8.2505, and that file has separate Microsoft terms.
 
-To confirm against the real archive before the first release that ships the library:
+The licence files of the real archive, the notices that it lacks and what each text covers are
+in [Licences of the DX12 shader compiler](../desktop-packaging.md#licences-of-the-dx12-shader-compiler).
 
-- `LICENSE-LLVM.txt` is at the top level and covers `dxcompiler.dll` (packaging fails
-  without the file).
-- Which other top-level licence files exist, and that a `LICENSE-MS.txt` covers only
-  `dxil.dll`.
-- Whether the archive has the `ThirdPartyNotices.txt` of the source tag. It is packaged when
-  it is at the top level; otherwise its text has to be added.
-- Whether the texts name SPIRV-Tools, SPIRV-Headers and DirectX-Headers, which are
-  submodules of the source. If not, their licences have to be added.
-- `bin/arm64/dxcompiler.dll` exists, and the library needs no Visual C++ runtime that a clean
-  Windows lacks. Without it the library does not load and the engine uses FXC.
+Checked on the real archive on 2026-12-22: its SHA-256 matches the pin, the x64 library has a
+valid Microsoft signature, and it imports only system libraries, so it needs no Visual C++
+runtime.
+
+Still to confirm before the first arm64 package that ships the library:
+
+- `bin/arm64/dxcompiler.dll` exists, and it needs no Visual C++ runtime that a clean Windows
+  lacks. Without that runtime the library does not load and the engine uses FXC.
 
 ## Updating the pin
 
