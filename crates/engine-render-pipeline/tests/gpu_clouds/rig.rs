@@ -40,7 +40,8 @@ struct Pixel { @location(0) color: vec4<f32>, @builtin(frag_depth) depth: f32 }
 }
 "#;
 
-/// Opaque stage producer: a fullscreen opaque wall at a fixed depth.
+/// Opaque stage producer: a fullscreen opaque wall at a fixed depth. It ignores the depth
+/// that is there, so it runs before the meshes.
 pub(super) struct WallProducer {
     wall: Wall,
     layout: Option<wgpu::BindGroupLayout>,
@@ -49,7 +50,7 @@ pub(super) struct WallProducer {
 
 impl PipelineFeature for WallProducer {
     fn descriptor(&self) -> FeatureDescriptor {
-        FeatureDescriptor::new("test.wall", Stage::Opaque)
+        FeatureDescriptor::new("test.wall", Stage::Opaque).before(names::OPAQUE)
     }
     fn prepare(&mut self, setup: &FeatureSetup<'_>) -> engine_render_pipeline::BoxResult<()> {
         let device = &setup.gpu.device;

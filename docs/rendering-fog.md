@@ -10,10 +10,9 @@ the pieces listed under
 composited before the fog, so the fog also covers them.
 
 The [froxel grid](#froxel-grid) and the noise octaves (node `fx-fog-froxel`) are
-implemented; their GPU tests are written but not yet run (the release train runs
-them on the RTX 5080). The same holds for [fog volumes](#fog-volumes) and
+implemented, as are [fog volumes](#fog-volumes) and
 [fog on blended surfaces, water and reflections](#other-surfaces) (node
-`fx-fog-volumes-transparency`).
+`fx-fog-volumes-transparency`). Their GPU tests ran on Windows / RTX 5080 (Vulkan).
 
 ## What exists
 

@@ -1,0 +1,51 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "lightmap-core",
+      "text": "`cargo test -p engine-lightmap --test contract --locked` exits 0: each setting rejected just outside its range; presets valid; `binding` of every region of a 2048 map stays within 1/65535 and passes `offset + scale <= 1`"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-core",
+      "text": "`cargo test -p engine-tooling --test lightmap_contract --locked` exits 0: each error has a distinct code; both records, with abandoned attempts, round-trip and reject unknown fields"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-core",
+      "text": "`cargo tree -p engine-lightmap -e normal --locked` lists no `wgpu`, `bevy_ecs` or `engine-project`"
+    },
+    {
+      "done": false,
+      "origin": "lightmap-core",
+      "text": "`cargo deny check` exits 0"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "render-features",
+  "id": "lightmap-core",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Objective: settle every shared contract and dependency, so that later nodes only fill bodies.\n- [ ] First commit: `engine-bvh` (empty, with docs) and `engine-lightmap` crates, all manifests and the lock file\n- [ ] Dependencies: `engine-lightmap` -> `engine-bvh`, `glam`, `thiserror`; `engine-bvh` -> `bytemuck`; `engine-acoustics` -> `engine-bvh`; `engine-tooling` -> `engine-lightmap`, `engine-render-pipeline`, `blake3`, `fs2`, `thiserror`, dev `engine-render-rt`\n- [ ] `opt-level = 3` in `[profile.dev.package.engine-lightmap]` and `[profile.dev.package.engine-bvh]`\n- [ ] Every declaration of the record except the two exceptions; bodies of settings, presets, errors and codes, `Region::binding`; stubs as the record defines them\n- [ ] The decision record (copy of `render-lightmap-baker-decision.md`) and the architecture rows\n\nPaths: `Cargo.toml`, `Cargo.lock`, `crates/engine-bvh/{Cargo.toml,README.md,src/lib.rs}`, `crates/engine-acoustics/Cargo.toml`, `crates/engine-lightmap/{Cargo.toml,README.md,src/{lib,error,types,settings,output,atlas,texels,dilate,bake,denoise,seams}.rs,tests/contract.rs}`, `crates/engine-tooling/{Cargo.toml,src/lib.rs,src/lightmap.rs,src/lightmap/{error,types,collect,publish,state,clear,run}.rs,tests/lightmap_contract.rs}`, `docs/decisions/lightmap-baker.md`, `docs/architecture.md`\n**Design:** docs/decisions/lightmap-baker.md (interfaces and file owners).\n**Aliases:** `render-lightmap-baker`\n**Outcome:** squashed into `train/v0.8.0` as #166 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
+  "paths": [
+    "Cargo.lock",
+    "Cargo.toml",
+    "crates/engine-acoustics/Cargo.toml",
+    "crates/engine-bvh/{Cargo.toml,README.md,src/lib.rs}",
+    "crates/engine-lightmap/{Cargo.toml,README.md,src/{lib,error,types,settings,output,atlas,texels,dilate,bake,denoise,seams}.rs,tests/contract.rs}",
+    "crates/engine-tooling/{Cargo.toml,src/lib.rs,src/lightmap.rs,src/lightmap/{error,types,collect,publish,state,clear,run}.rs,tests/lightmap_contract.rs}",
+    "docs/architecture.md",
+    "docs/decisions/lightmap-baker.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#166"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "done",
+  "title": "Crates, all shared declarations, settings, decision record"
+}
