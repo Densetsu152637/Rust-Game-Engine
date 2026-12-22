@@ -21,6 +21,9 @@ bytemuck = { version = "1", features = ["derive"] }
 naga = { version = "=30.0.1", default-features = false }
 wgpu = { version = "=30.0.1", default-features = false }
 winit = "=0.30.13"
+# `xdg-portal` needs no GTK development packages on Linux. The `wayland` feature (parents
+# the dialog on Wayland) stays off because it links the system libwayland.
+rfd = { version = "=0.17.2", default-features = false, features = ["xdg-portal"] }
 engine-core = { path = "crates/engine-core" }
 engine-ecs = { path = "crates/engine-ecs" }
 engine-log = { path = "crates/engine-log" }
