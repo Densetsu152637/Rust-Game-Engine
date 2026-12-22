@@ -40,6 +40,10 @@ impl Runtime {
     /// for [`Self::tick_extract`]. Unlike `tick`, a failure after startup does **not** stop the
     /// runtime, because the previous frame may still be presented: the host takes its job
     /// back, then calls [`Self::stop`].
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn tick_update(&mut self, dt: f32, input: InputSnapshot) -> Result<()> {
         if !dt.is_finite() || dt <= 0.0 {
             return Err(Error::new(
@@ -86,6 +90,10 @@ impl Runtime {
     /// `runtime.tick.split` without a [`Self::tick_update`] before it; the runtime is untouched.
     /// Any other failure, `runtime.update` while a job is still lent included, stops the
     /// runtime, as [`Self::tick`] does. A job extracted before the failure is dropped.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn tick_extract(&mut self) -> Result<Option<RenderJob>> {
         let Some(split) = self.split.take() else {
             return Err(Error::new(
@@ -119,6 +127,10 @@ impl Runtime {
     ///
     /// `runtime.update` with the failure of the Render stage, or for a job this runtime did not
     /// lend; it stops the runtime, as [`Self::tick`] does.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn finish_render(&mut self, job: RenderJob) -> Result<()> {
         let result = self
             .app

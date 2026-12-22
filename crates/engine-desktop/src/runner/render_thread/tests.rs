@@ -5,10 +5,7 @@ use engine_core::{EngineApp, RenderJob, bevy_ecs::world::World};
 use engine_project::{
     particles::ParticleFrame, rendering3d::SceneRenderFrame, runtime::RenderFrame, schema::Camera2D,
 };
-use std::{
-    sync::mpsc::{Receiver, Sender, channel},
-    time::Instant,
-};
+use std::time::Instant;
 
 /// Far above anything a passing test waits for.
 const LONG: Duration = Duration::from_secs(3600);
