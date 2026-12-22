@@ -131,6 +131,35 @@ is removed with that generation. This is an explicit cache policy, not automatic
 bounded editor retention or a cross-process lease protocol. See
 [Native hot reload](../../docs/editor-hot-reload.md).
 
+## Lightmap publishing
+
+`engine_tooling::lightmap` (default feature `lightmap`) writes a bake into a project, reports its
+state and removes it. The design is in the
+[decision record](../../docs/decisions/lightmap-baker.md), Decision 5.
+
+- `lock` takes `.lightmap-bake.lock` in the project root. Hold it from before `collect` until after
+  `publish` or `clear`.
+- `publish` writes the maps to `assets/lightmaps/<scene key>/` and changes the `indirect`
+  descriptor, the manifest (for a new asset only) and the scene. It edits these files as text, so
+  all other values keep their digits, order and spaces. An error before `bake.json` is written puts
+  every file back. If one cannot be put back, for example because the disk is full or an editor saved
+  it meanwhile, the rest stays as it is: the project loads and the next bake or clear repairs it.
+- `preflight` and `state` report `missing`, `fresh`, `stale`, `incomplete` or `supplied`. A publish
+  or clear that was killed leaves `bake.pending.json` and the state `incomplete`; the project still
+  loads, and the next bake or clear repairs it.
+- `clear` restores the maps, bindings and camera references from before the first bake. It refuses
+  when a former map is missing, or when another scene uses the asset that it would remove.
+- `publish` and `clear` refuse with `lightmap.record` when another `indirect` asset uses a file that
+  they would delete. That is a copy of the baked asset, or the baked asset after its ID was changed in
+  the manifest. The error names the asset. Give it the old ID again, or remove the maps from the copy.
+- They also refuse when the asset had other maps before the first bake and the manifest does not
+  declare it any more, because those maps could not be restored. Declare it under the same ID again.
+- Records are untrusted. A file is deleted only if it lies in the directory of the scene, is not a
+  link, has the name of a map and has the recorded content; any other file stays, and
+  `ToolWarning::FileNotDeleted` names it.
+
+An open editor does not notice a publish: reload the scene, or saving it writes the old bindings back.
+
 ## Tests
 
 Run `cargo test -p engine-tooling` from the engine workspace. All tests are

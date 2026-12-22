@@ -227,6 +227,8 @@ pub enum PublishStep {
     Manifest,
     /// Replaces the scene.
     Scene,
+    /// Puts back the bindings that had no map before the descriptor. Only a clear has this step.
+    Bindings,
     /// Writes `bake.json`.
     Record,
     /// Deletes maps that are no longer listed.

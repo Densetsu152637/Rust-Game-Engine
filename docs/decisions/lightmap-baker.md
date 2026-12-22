@@ -265,21 +265,35 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
 - **Between the steps** every state loads with `Project::load`, but it may not draw: after the descriptor and before the scene, an old
   binding can name a map that no longer exists (`render.lightmap.indirect`). A crash there needs a rerun before the game runs.
 - **Errors** in steps 2-5 restore the old bytes in reverse order and delete the new payloads that the old record does not list.
+  The first file that cannot be restored ends this: undoing the steps before it could remove what that file names. The pending
+  record then stays, and the state is that of a crash between two steps.
 - **Crashes** run no code: the pending record remains and the state is `incomplete`. The next bake or clear moves the interrupted
   `new` record to `abandoned`, keeps the pending `old`, and takes `prior` from the pending record, never from the
   half-written files. Everything that old, abandoned or new records list counts as the baker's own, so any number of crashes in a
-  row can be repaired. An abandoned record with no payload on disk and no reference in the project files is dropped; at
-  most 8 are kept, after which only `--clear` is accepted.
+  row can be repaired. So a `bake.json` that differs from all pending records, for example after a change of the branch, joins `abandoned`
+  too. A clear leaves it out where the list or the file would exceed its limit, because `bake.json` itself stays until the maps are gone. An abandoned record with no payload on disk and no reference in the project files is dropped; at
+  most 8 are kept, counting a `new` one that the next run would add, after which only `--clear` is accepted. A bake is refused
+  if the pending record, with `new` moved to `abandoned`, would exceed its size limit, so a clear can always write it.
 - **Clear** restores the prior state kept in the record: the previous `lightmaps`, bindings and camera references. Its order is pending record,
-  scene, manifest, descriptor, payloads, `bake.json`, pending record, so no binding ever outlives its map. If the bake created the asset, clear also removes
+  scene, manifest, descriptor, bindings, payloads, `bake.json`, pending record, so no binding ever outlives its map. The scene step leaves out
+  each former binding whose index is not below the number of maps that the descriptor lists before the clear, and the bindings step writes the scene again
+  with it. If the bake created the asset, clear also removes
   the camera references, the manifest entry and the descriptor file, because an empty descriptor does not load (`indirect.rs:232-236`). It works on the
   JSON files without `Project::load`, so it also works with missing payloads.
 - **The records are untrusted.**
   - Payload deletion accepts only a name matching `lm-[0-9a-f]{16}-[0-7].rgb32f`, directly in this scene's directory, a regular file and
     not a link, whose content has the recorded hash. A damaged file of that name stays, with a warning, unless a new payload replaces it.
+    A payload that the former `lightmaps` name too, in any spelling of its path, is never deleted.
+  - Before the first write, a bake and a clear check every other asset of the manifest, also a created asset that got another ID.
+    If one uses a payload or the descriptor that would be deleted, they stop with `lightmap.record`, name the asset and change nothing.
   - `created_asset: true` removes an asset only if all of this holds: the ID is `lightmaps-<scene key>`, the kind is `indirect`, the path is
     exactly `assets/lightmaps/<scene key>/indirect.json`, and the descriptor holds nothing but `version` and maps that the records list. Otherwise clear stops with
     `lightmap.record` and changes nothing.
+  - A bake into an asset that lists a payload of a record with another asset ID, in any spelling, is refused with `lightmap.record`, unless a
+    record of the target lists that payload too: the target is the baked asset under a new ID, and its former state would be lost. So is a bake into a created
+    asset whose descriptor was moved.
+  - A bake and a clear are also refused with `lightmap.record` when a record holds former maps of an asset that the manifest does not
+    declare any more. The asset must be declared under its ID again. Without former maps they go on and leave the file of that asset as it is.
   - Restored bindings must be valid `MeshLightmap` values on existing entities, and restored camera references must name `indirect` assets.
   - Descriptor, manifest and scene paths come from the project, never from a record. `confined_file` needs an existing file
     (`schema/files.rs:26-28`), so new files are built from a fixed name under a canonicalised, link-checked directory inside the root.
@@ -795,7 +809,7 @@ pub struct PublishOptions {
     pub fault: Option<(PublishStep, FaultKind)>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PublishStep { Pending, Payloads, Descriptor, Manifest, Scene, Record, Delete, Finish }
+pub enum PublishStep { Pending, Payloads, Descriptor, Manifest, Scene, Bindings, Record, Delete, Finish }
 /// `Error` returns through rollback; `Crash` returns at once and leaves the files as they are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FaultKind { Error, Crash }
