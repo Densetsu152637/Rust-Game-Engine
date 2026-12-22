@@ -477,18 +477,14 @@ fn apply_commit(rec: &mut Record, seq: u32, tick: u32, commit: Commit, kinds: &[
 // ---------------------------------------------------------------------------------------------
 // Entry point
 
-pub(crate) fn build_peer(
+/// Candidate blocks for this tick in send order, with the byte size a full snapshot would have
+/// needed. Ages the priority accumulators of the peer's records.
+fn collect_candidates(
     ctx: &Ctx<'_>,
     peer: PeerId,
     st: &mut PeerState,
     tick: u32,
-    budget_bytes: usize,
-    max_payload: usize,
-) -> Vec<OutPacket> {
-    st.detect_loss(tick, ctx.cfg, ctx.limits.max_in_flight_packets);
-    let relevant = compute_relevance(ctx, peer, st);
-    sync_records(ctx, peer, st, &relevant);
-
+) -> (Vec<Cand>, usize) {
     let mut tel_equivalent = 0usize;
     let mut cands: Vec<Cand> = Vec::new();
     for (key, rec) in st.records.iter_mut() {
@@ -549,25 +545,74 @@ pub(crate) fn build_peer(
             .then(b.accum.total_cmp(&a.accum))
             .then(a.key.cmp(&b.key))
     });
+    (cands, tel_equivalent)
+}
 
-    let mut packer = Packer {
-        st_next_seq: &mut st.next_seq,
-        max_payload,
-        max_blocks: ctx.limits.max_blocks_per_packet,
-        remaining: budget_bytes,
-        open: [None, None],
-        done: Vec::new(),
-    };
-    let mut sent: BTreeSet<NetId> = BTreeSet::new();
-    let mut deferred: BTreeSet<NetId> = BTreeSet::new();
-    let mut spawn_bytes = 0u64;
-    let mut delta_bytes = 0u64;
-    let mut oversize = 0u64;
+/// Encodes one candidate into `block` and `kinds`; `None` when there is nothing to send.
+fn encode_candidate(
+    ctx: &Ctx<'_>,
+    peer: PeerId,
+    cand: &Cand,
+    rec: &Record,
+    tick: u32,
+    block: &mut Vec<u8>,
+    kinds: &mut Vec<ItemKind>,
+) -> Option<Commit> {
+    Some(match cand.kind {
+        CandKind::Despawn => {
+            block.push(OP_DESPAWN);
+            cand.key.put(block);
+            kinds.push(ItemKind::Despawn);
+            Commit::Despawn
+        }
+        CandKind::Owner(v) => {
+            block.push(OP_OWNER);
+            cand.key.put(block);
+            block.push(u8::from(v));
+            kinds.push(ItemKind::Owner(v));
+            Commit::Owner(v)
+        }
+        CandKind::Spawn => {
+            let e = ctx.world.entity(cand.key)?;
+            let owned = e.owner == Some(peer);
+            encode_spawn(ctx, e, owned, block, kinds);
+            Commit::Spawn(owned)
+        }
+        CandKind::Update(class) => {
+            let e = ctx.world.entity(cand.key)?;
+            if !encode_update(ctx, e, rec, class, tick, block, kinds) {
+                return None;
+            }
+            Commit::Update(class)
+        }
+    })
+}
+
+/// What placing this tick's candidates achieved.
+#[derive(Default)]
+struct Tally {
+    sent: BTreeSet<NetId>,
+    deferred: BTreeSet<NetId>,
+    spawn_bytes: u64,
+    delta_bytes: u64,
+    oversize: u64,
+}
+
+/// Places candidates into packets in order and moves the placed records forward.
+fn place_candidates(
+    ctx: &Ctx<'_>,
+    peer: PeerId,
+    tick: u32,
+    cands: &[Cand],
+    records: &mut BTreeMap<NetId, Record>,
+    packer: &mut Packer<'_>,
+) -> Tally {
+    let mut tally = Tally::default();
     let mut block: Vec<u8> = Vec::new();
     let mut kinds: Vec<ItemKind> = Vec::new();
 
-    for cand in &cands {
-        let Some(rec) = st.records.get(&cand.key) else {
+    for cand in cands {
+        let Some(rec) = records.get(&cand.key) else {
             continue;
         };
         let inc = rec.inc;
@@ -577,61 +622,42 @@ pub(crate) fn build_peer(
             CandKind::Update(c) => c,
             _ => Class::Reliable,
         };
-        let commit = match cand.kind {
-            CandKind::Despawn => {
-                block.push(OP_DESPAWN);
-                cand.key.put(&mut block);
-                kinds.push(ItemKind::Despawn);
-                Commit::Despawn
-            }
-            CandKind::Owner(v) => {
-                block.push(OP_OWNER);
-                cand.key.put(&mut block);
-                block.push(u8::from(v));
-                kinds.push(ItemKind::Owner(v));
-                Commit::Owner(v)
-            }
-            CandKind::Spawn => {
-                let Some(e) = ctx.world.entity(cand.key) else {
-                    continue;
-                };
-                let owned = e.owner == Some(peer);
-                encode_spawn(ctx, e, owned, &mut block, &mut kinds);
-                Commit::Spawn(owned)
-            }
-            CandKind::Update(class) => {
-                let Some(e) = ctx.world.entity(cand.key) else {
-                    continue;
-                };
-                if !encode_update(ctx, e, rec, class, tick, &mut block, &mut kinds) {
-                    continue;
-                }
-                Commit::Update(class)
-            }
+        let Some(commit) = encode_candidate(ctx, peer, cand, rec, tick, &mut block, &mut kinds)
+        else {
+            continue;
         };
-        if !would_fit_alone(max_payload, &block) {
-            oversize += 1;
-            deferred.insert(cand.key);
+        if !would_fit_alone(packer.max_payload, &block) {
+            tally.oversize += 1;
+            tally.deferred.insert(cand.key);
             continue;
         }
         match packer.place(class, &block, cand.key, inc, &kinds) {
             Some(seq) => {
-                sent.insert(cand.key);
+                tally.sent.insert(cand.key);
                 match commit {
-                    Commit::Spawn(_) => spawn_bytes += block.len() as u64,
-                    Commit::Update(_) => delta_bytes += block.len() as u64,
+                    Commit::Spawn(_) => tally.spawn_bytes += block.len() as u64,
+                    Commit::Update(_) => tally.delta_bytes += block.len() as u64,
                     _ => {}
                 }
-                if let Some(rec) = st.records.get_mut(&cand.key) {
+                if let Some(rec) = records.get_mut(&cand.key) {
                     apply_commit(rec, seq, tick, commit, &kinds);
                 }
             }
             None => {
-                deferred.insert(cand.key);
+                tally.deferred.insert(cand.key);
             }
         }
     }
-    let finished = packer.finish();
+    tally
+}
+
+/// Frames the finished packets and records them as in flight; returns them with their total size.
+fn emit_packets(
+    ctx: &Ctx<'_>,
+    st: &mut PeerState,
+    finished: Vec<Finished>,
+    tick: u32,
+) -> (Vec<OutPacket>, usize) {
     let mut out = Vec::with_capacity(finished.len());
     let mut bytes_tick = 0usize;
     for f in finished {
@@ -660,6 +686,33 @@ pub(crate) fn build_peer(
             sequence: Some(f.builder.seq),
         });
     }
+    (out, bytes_tick)
+}
+
+pub(crate) fn build_peer(
+    ctx: &Ctx<'_>,
+    peer: PeerId,
+    st: &mut PeerState,
+    tick: u32,
+    budget_bytes: usize,
+    max_payload: usize,
+) -> Vec<OutPacket> {
+    st.detect_loss(tick, ctx.cfg, ctx.limits.max_in_flight_packets);
+    let relevant = compute_relevance(ctx, peer, st);
+    sync_records(ctx, peer, st, &relevant);
+    let (cands, tel_equivalent) = collect_candidates(ctx, peer, st, tick);
+
+    let mut packer = Packer {
+        st_next_seq: &mut st.next_seq,
+        max_payload,
+        max_blocks: ctx.limits.max_blocks_per_packet,
+        remaining: budget_bytes,
+        open: [None, None],
+        done: Vec::new(),
+    };
+    let tally = place_candidates(ctx, peer, tick, &cands, &mut st.records, &mut packer);
+    let finished = packer.finish();
+    let (out, bytes_tick) = emit_packets(ctx, st, finished, tick);
 
     let t = &mut st.tel;
     t.tick = tick;
@@ -668,12 +721,12 @@ pub(crate) fn build_peer(
     t.bytes_total += bytes_tick as u64;
     t.packets_total += out.len() as u64;
     t.entities_relevant = relevant.len();
-    t.entities_sent = sent.len();
-    t.entities_deferred = deferred.difference(&sent).count();
-    t.full_state_bytes_total += spawn_bytes;
-    t.delta_bytes_total += delta_bytes;
+    t.entities_sent = tally.sent.len();
+    t.entities_deferred = tally.deferred.difference(&tally.sent).count();
+    t.full_state_bytes_total += tally.spawn_bytes;
+    t.delta_bytes_total += tally.delta_bytes;
     t.snapshot_equivalent_bytes_total += tel_equivalent as u64;
-    t.oversize_blocks += oversize;
+    t.oversize_blocks += tally.oversize;
     t.refresh_ratio();
     st.refresh_lag(tick);
     out

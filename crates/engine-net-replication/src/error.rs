@@ -3,6 +3,7 @@ use std::fmt;
 
 use crate::NetId;
 
+/// Result of a replication API.
 pub type Result<T> = std::result::Result<T, ReplicationError>;
 
 /// Error returned by replication APIs.
@@ -12,6 +13,7 @@ pub type Result<T> = std::result::Result<T, ReplicationError>;
 /// caller-side misuse of the native API. `Backpressure` is flow control: the packet had valid
 /// framing but was not consumed.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ReplicationError {
     /// Packet bytes violate the wire format (truncated, bad count, bad UTF-8, non-finite float...).
     Malformed(&'static str),
@@ -23,7 +25,9 @@ pub enum ReplicationError {
     Invalid(&'static str),
     /// Invalid registry definition.
     Registry(String),
+    /// The peer was never added or was removed.
     UnknownPeer(PeerId),
+    /// The entity does not exist or was despawned.
     UnknownEntity(NetId),
     /// The peer's reserved event share cannot hold this packet's RPC calls; nothing was
     /// consumed. Drain events and offer the packet again, or stop reading that peer.

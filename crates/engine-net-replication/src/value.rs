@@ -15,42 +15,67 @@ const QUAT_RANGE: f64 = std::f64::consts::FRAC_1_SQRT_2;
 /// Property value as seen by native code, the registry user and the client mirror.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub enum Value {
+    /// A boolean.
     Bool(bool),
+    /// An 8-bit unsigned integer.
     U8(u8),
+    /// A 16-bit unsigned integer.
     U16(u16),
+    /// A 32-bit unsigned integer.
     U32(u32),
+    /// A 64-bit unsigned integer.
     U64(u64),
+    /// A 32-bit signed integer.
     I32(i32),
+    /// A 64-bit signed integer.
     I64(i64),
+    /// A 32-bit float.
     F32(f32),
+    /// A two-component vector.
     Vec2([f32; 2]),
+    /// A three-component vector.
     Vec3([f32; 3]),
     /// xyzw unit quaternion.
     Quat([f32; 4]),
+    /// UTF-8 text.
     String(String),
+    /// Raw bytes.
     Bytes(Vec<u8>),
 }
 
 /// Storage type of a property or RPC argument.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum ValueKind {
+    /// Boolean slot.
     Bool,
+    /// `u8` slot.
     U8,
+    /// `u16` slot.
     U16,
+    /// `u32` slot.
     U32,
+    /// `u64` slot.
     U64,
+    /// `i32` slot.
     I32,
+    /// `i64` slot.
     I64,
+    /// `f32` slot.
     F32,
+    /// Two-component vector slot.
     Vec2,
+    /// Three-component vector slot.
     Vec3,
+    /// Unit quaternion slot.
     Quat,
     /// UTF-8 text of at most `max_len` bytes.
     String {
+        /// Longest text accepted, in bytes.
         max_len: u16,
     },
     /// Opaque bytes of at most `max_len` bytes.
     Bytes {
+        /// Longest byte string accepted.
         max_len: u16,
     },
 }
@@ -61,72 +86,107 @@ pub enum Quantization {
     /// Raw `f32` bits (`Quat` uses 16-bit smallest-three).
     None,
     /// Fixed point over `[min, max]` with `bits` (1..=24) per component.
-    Range { min: f32, max: f32, bits: u8 },
+    Range {
+        /// Smallest representable value.
+        min: f32,
+        /// Largest representable value.
+        max: f32,
+        /// Bits per component.
+        bits: u8,
+    },
     /// Signed multiples of `step`, sent as zigzag varints; magnitude limited to `STEP_LIMIT` steps.
-    Step { step: f32 },
+    Step {
+        /// Size of one step.
+        step: f32,
+    },
     /// Quaternion smallest-three with `bits` (8..=16) per kept component.
-    SmallestThree { bits: u8 },
+    SmallestThree {
+        /// Bits per kept component.
+        bits: u8,
+    },
 }
 
 /// Kind plus quantization of one value slot.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct ValueSpec {
+    /// Type of the slot.
     pub kind: ValueKind,
+    /// How floats are encoded.
     pub quant: Quantization,
 }
 
 impl ValueSpec {
+    /// An unquantized slot of `kind`.
     pub const fn new(kind: ValueKind) -> Self {
         Self {
             kind,
             quant: Quantization::None,
         }
     }
+    /// Sets the quantization.
+    #[must_use]
     pub const fn quantized(mut self, quant: Quantization) -> Self {
         self.quant = quant;
         self
     }
+    /// An unquantized boolean slot.
     pub const fn bool() -> Self {
         Self::new(ValueKind::Bool)
     }
+    /// An unquantized `u8` slot.
     pub const fn u8() -> Self {
         Self::new(ValueKind::U8)
     }
+    /// An unquantized `u16` slot.
     pub const fn u16() -> Self {
         Self::new(ValueKind::U16)
     }
+    /// An unquantized `u32` slot.
     pub const fn u32() -> Self {
         Self::new(ValueKind::U32)
     }
+    /// An unquantized `u64` slot.
     pub const fn u64() -> Self {
         Self::new(ValueKind::U64)
     }
+    /// An unquantized `i32` slot.
     pub const fn i32() -> Self {
         Self::new(ValueKind::I32)
     }
+    /// An unquantized `i64` slot.
     pub const fn i64() -> Self {
         Self::new(ValueKind::I64)
     }
+    /// An unquantized `f32` slot.
     pub const fn f32() -> Self {
         Self::new(ValueKind::F32)
     }
+    /// An unquantized two-component vector slot.
     pub const fn vec2() -> Self {
         Self::new(ValueKind::Vec2)
     }
+    /// An unquantized three-component vector slot.
     pub const fn vec3() -> Self {
         Self::new(ValueKind::Vec3)
     }
+    /// An unquantized quaternion slot.
     pub const fn quat() -> Self {
         Self::new(ValueKind::Quat)
     }
+    /// A text slot of at most `max_len` bytes.
     pub const fn string(max_len: u16) -> Self {
         Self::new(ValueKind::String { max_len })
     }
+    /// A byte-string slot of at most `max_len` bytes.
     pub const fn bytes(max_len: u16) -> Self {
         Self::new(ValueKind::Bytes { max_len })
     }
 
     /// Checks that the kind/quantization combination is representable.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::Invalid`] when the kind and quantization are inconsistent.
     pub fn validate(&self) -> Result<()> {
         let bad = |m: &'static str| Err(ReplicationError::Invalid(m));
         match (self.kind, self.quant) {
@@ -238,6 +298,11 @@ impl ValueSpec {
 
     /// Appends the encoding of `value`. Errors on type mismatch, non-finite floats or
     /// over-long strings/bytes; out-of-range quantized floats are clamped.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::Invalid`] when the value does not match the slot, is not finite
+    /// or is out of range.
     pub fn encode(&self, value: &Value, out: &mut Vec<u8>) -> Result<()> {
         let mismatch = || ReplicationError::Invalid("value type does not match its slot");
         match (self.kind, value) {
@@ -280,6 +345,11 @@ impl ValueSpec {
     }
 
     /// Decodes exactly one value from `bytes`, validating lengths before allocating.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::Malformed`] or [`ReplicationError::Limit`] when `bytes` is not
+    /// exactly one value.
     pub fn decode_exact(&self, bytes: &[u8]) -> Result<Value> {
         let mut r = Reader::new(bytes);
         let value = self.decode(&mut r)?;

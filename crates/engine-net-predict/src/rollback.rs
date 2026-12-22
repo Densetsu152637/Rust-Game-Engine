@@ -34,9 +34,11 @@ pub trait RollbackGame {
     /// Per-player input for one frame; `Default` is the neutral input used before the first
     /// real input and as the initial prediction.
     type Input: NetCodec + Clone + PartialEq + Default;
+    /// Saved game state.
     type Snapshot: Clone;
     /// Captures the state at the start of `frame`.
     fn save_state(&self, frame: u64) -> Self::Snapshot;
+    /// Restores a snapshot taken at the start of `frame`.
     fn load_state(&mut self, snapshot: &Self::Snapshot, frame: u64);
     /// Simulates `frame` with one input per player (index = player). Must be deterministic.
     fn advance(&mut self, frame: u64, inputs: &[Self::Input]);
@@ -44,11 +46,13 @@ pub trait RollbackGame {
     fn checksum(&self) -> u64;
 }
 
+/// Settings of a [`RollbackSession`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RollbackConfig {
     /// Players in the session (2..=16). Every peer must use the same value.
     pub players: u8,
+    /// Player index of this peer.
     pub local_player: u8,
     /// Frames between sampling local input and applying it (0..=16). Use the same value on
     /// every peer.
@@ -59,6 +63,7 @@ pub struct RollbackConfig {
     pub checksum_interval: u32,
     /// Inputs per outgoing message (1..=64).
     pub max_inputs_per_message: u8,
+    /// Largest message sent or accepted, in bytes.
     pub max_message_bytes: usize,
     /// Emit [`RollbackEvent::Confirmed`] for every confirmed frame.
     pub emit_confirmed_frames: bool,
@@ -82,39 +87,67 @@ impl Default for RollbackConfig {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AdvanceStatus {
     /// `frame` was simulated.
-    Advanced { frame: u64 },
+    Advanced {
+        /// The simulated frame.
+        frame: u64,
+    },
     /// Too many frames would be predicted for `player`; nothing was simulated. Keep polling
     /// the transport and sending messages, then retry.
-    WaitingForRemote { player: u8, predicted_frames: u64 },
+    WaitingForRemote {
+        /// The remote player whose input is overdue.
+        player: u8,
+        /// Frames already predicted for that player.
+        predicted_frames: u64,
+    },
 }
 
+/// Notification queued by a [`RollbackSession`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RollbackEvent {
     /// Every input up to `frame` is confirmed; `checksum` is the state after `frame`.
-    Confirmed { frame: u64, checksum: u64 },
+    Confirmed {
+        /// The confirmed frame.
+        frame: u64,
+        /// State checksum after the frame.
+        checksum: u64,
+    },
     /// A peer reported a different checksum for a confirmed frame.
     Desync {
+        /// The frame whose checksums differ.
         frame: u64,
+        /// The player that reported the other checksum.
         player: u8,
+        /// Checksum computed here.
         local_checksum: u64,
+        /// Checksum the peer reported.
         remote_checksum: u64,
     },
 }
 
+/// Lifetime counters of a [`RollbackSession`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct RollbackStats {
+    /// Frames advanced.
     pub advanced_frames: u64,
+    /// Rollbacks performed.
     pub rollbacks: u64,
+    /// Longest rollback, in frames.
     pub max_rollback_depth: u64,
+    /// Frames simulated again during rollbacks.
     pub resimulated_frames: u64,
+    /// Calls that stalled waiting for a remote player.
     pub stalls: u64,
+    /// Messages passed to `receive` from remote players.
     pub messages_received: u64,
+    /// Messages rejected as malformed.
     pub malformed_messages: u64,
     /// Remote inputs that contradicted an already stored input for the same frame (ignored).
     pub conflicting_inputs: u64,
     /// Remote inputs beyond the acceptance window (ignored).
     pub too_far_ahead_inputs: u64,
+    /// Checksum mismatches found.
     pub desyncs: u64,
+    /// Events discarded because the queue was full.
     pub dropped_events: u64,
 }
 
@@ -136,6 +169,39 @@ struct DecodedMessage<I> {
 
 /// One peer's rollback state machine. Sans-IO: feed [`RollbackSession::receive`], send
 /// [`RollbackSession::outgoing`], and call [`RollbackSession::advance_frame`] once per frame.
+///
+/// # Examples
+///
+/// ```
+/// use engine_net_predict::{AdvanceStatus, RollbackConfig, RollbackGame, RollbackSession};
+///
+/// struct Sum(u64);
+/// impl RollbackGame for Sum {
+///     type Input = u8;
+///     type Snapshot = u64;
+///     fn save_state(&self, _frame: u64) -> u64 {
+///         self.0
+///     }
+///     fn load_state(&mut self, snapshot: &u64, _frame: u64) {
+///         self.0 = *snapshot;
+///     }
+///     fn advance(&mut self, _frame: u64, inputs: &[u8]) {
+///         self.0 += inputs.iter().map(|&i| u64::from(i)).sum::<u64>();
+///     }
+///     fn checksum(&self) -> u64 {
+///         self.0
+///     }
+/// }
+///
+/// # fn main() -> engine_net_predict::Result<()> {
+/// let mut session = RollbackSession::<Sum>::new(RollbackConfig::default())?;
+/// let mut game = Sum(0);
+/// session.add_local_input(1)?;
+/// let status = session.advance_frame(&mut game)?;
+/// assert_eq!(status, AdvanceStatus::Advanced { frame: 0 });
+/// # Ok(())
+/// # }
+/// ```
 pub struct RollbackSession<G: RollbackGame> {
     config: RollbackConfig,
     players: usize,
@@ -162,6 +228,12 @@ pub struct RollbackSession<G: RollbackGame> {
 }
 
 impl<G: RollbackGame> RollbackSession<G> {
+    /// Creates a session at frame 0.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when a setting is outside its documented range or a
+    /// message cannot hold one input.
     pub fn new(config: RollbackConfig) -> Result<Self> {
         if config.players < 2 || config.players > MAX_PLAYERS {
             return Err(PredictError::Invalid("players must be 2..=16"));
@@ -229,9 +301,11 @@ impl<G: RollbackGame> RollbackSession<G> {
             config,
         })
     }
+    /// The configuration in use.
     pub fn config(&self) -> &RollbackConfig {
         &self.config
     }
+    /// A copy of the lifetime counters.
     pub fn stats(&self) -> RollbackStats {
         self.stats
     }
@@ -253,6 +327,7 @@ impl<G: RollbackGame> RollbackSession<G> {
     pub fn checksum_at(&self, frame: u64) -> Option<u64> {
         self.checksums.get(frame).copied()
     }
+    /// Takes the queued events.
     pub fn drain_events(&mut self) -> Vec<RollbackEvent> {
         self.events.drain(..).collect()
     }
@@ -268,6 +343,7 @@ impl<G: RollbackGame> RollbackSession<G> {
             i64::from(self.remote_advantage[p]),
         ))
     }
+    /// How many frames this peer should wait to stay in step.
     pub fn time_sync(&self) -> TimeSync {
         let wait = (0..self.players)
             .filter_map(|p| self.frame_advantage(p as u8))
@@ -281,6 +357,11 @@ impl<G: RollbackGame> RollbackSession<G> {
     }
     /// Schedules the local player's input for frame `current_frame + input_delay` (one call
     /// per simulated frame). Returns that frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when the input for this frame was already added or the
+    /// frame is outside the history.
     pub fn add_local_input(&mut self, input: G::Input) -> Result<u64> {
         if self.local_next > self.current_frame + u64::from(self.config.input_delay) {
             return Err(PredictError::Invalid(
@@ -367,6 +448,11 @@ impl<G: RollbackGame> RollbackSession<G> {
     }
     /// Applies one untrusted message from remote player `from` (identity comes from the
     /// transport). Malformed messages change nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when `from` is not a remote player, and
+    /// [`PredictError::Malformed`] when the message is invalid.
     pub fn receive(&mut self, from: u8, bytes: &[u8]) -> Result<()> {
         let p = usize::from(from);
         if p >= self.players || p == self.local {
@@ -524,6 +610,11 @@ impl<G: RollbackGame> RollbackSession<G> {
     }
     /// Rolls back if needed, then simulates `current_frame` unless the prediction window is
     /// exhausted. The local input for the current frame must have been added.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when the local input for the current frame is missing or a
+    /// required snapshot is not retained.
     pub fn advance_frame(&mut self, game: &mut G) -> Result<AdvanceStatus> {
         if let Some(from) = self.first_incorrect.take()
             && from < self.current_frame
@@ -556,6 +647,11 @@ impl<G: RollbackGame> RollbackSession<G> {
     }
     /// One message per remote player: unacknowledged local inputs (oldest first, capped),
     /// acknowledgement, frame advantage and the newest checksum report.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when the inputs do not fit `max_message_bytes` or their
+    /// codec refuses them.
     pub fn outgoing(&self) -> Result<Vec<(u8, Vec<u8>)>> {
         let per_input = G::Input::MAX_ENCODED_BYTES.max(1);
         let byte_cap = (self.config.max_message_bytes - HEADER_MAX) / per_input;

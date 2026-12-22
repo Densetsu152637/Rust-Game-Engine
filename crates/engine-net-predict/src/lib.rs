@@ -18,6 +18,15 @@
 //!
 //! Payload bytes from peers are untrusted: decoders are hand-written, bounded, never panic and
 //! fail closed with [`PredictError::Malformed`].
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 mod codec;
 mod input;
 mod keys;
@@ -74,9 +83,13 @@ pub const WIRE_VERSION: u8 = 1;
 /// Message kind byte (second byte of every message) so one lane can carry all message types.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum MessageKind {
+    /// Client inputs.
     Inputs,
+    /// Server acknowledgement of client inputs.
     InputAck,
+    /// Server verdicts on prediction keys.
     KeyVerdicts,
+    /// Rollback session traffic.
     Rollback,
 }
 impl MessageKind {
@@ -100,7 +113,9 @@ impl MessageKind {
     }
 }
 
+/// Error returned by the prediction APIs.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PredictError {
     /// Malformed or out-of-limit bytes from a peer.
     Malformed(&'static str),
@@ -119,4 +134,5 @@ impl fmt::Display for PredictError {
     }
 }
 impl std::error::Error for PredictError {}
+/// Result of a prediction API.
 pub type Result<T> = std::result::Result<T, PredictError>;
