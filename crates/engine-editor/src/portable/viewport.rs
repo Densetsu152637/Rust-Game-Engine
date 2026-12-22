@@ -13,13 +13,20 @@ use glam::{Mat4, Vec2, Vec3, Vec4};
 pub const PREVIEW_WIDTH: u32 = 640;
 pub const PREVIEW_HEIGHT: u32 = 360;
 
+/// The scene view's camera: an orbit camera in 3D, a pan and zoom camera in 2D.
 #[derive(Clone, Debug)]
 pub struct ViewNavigation {
+    /// Whether the view is the 3D perspective view rather than the 2D one.
     pub three_dimensional: bool,
+    /// World point the 2D view is centred on and the 3D camera orbits.
     pub center: [f32; 3],
+    /// 3D rotation about the world Y axis, in radians.
     pub yaw: f32,
+    /// 3D rotation about the camera X axis, in radians.
     pub pitch: f32,
+    /// 3D camera distance from [`center`](Self::center), in world units.
     pub distance: f32,
+    /// 2D zoom, in preview pixels per world unit.
     pub pixels_per_unit: f32,
 }
 impl Default for ViewNavigation {
@@ -35,12 +42,18 @@ impl Default for ViewNavigation {
     }
 }
 impl ViewNavigation {
+    /// World transform of the 3D orbit camera.
+    #[must_use]
     pub fn camera_world(&self) -> Mat4 {
         Mat4::from_translation(Vec3::from_array(self.center))
             * Mat4::from_rotation_y(self.yaw)
             * Mat4::from_rotation_x(self.pitch)
             * Mat4::from_translation(Vec3::Z * self.distance)
     }
+    /// Converts a screen motion `[right, down]`, in pixels of a viewport
+    /// `height` pixels tall, to a world motion in the view plane. The 2D view
+    /// ignores `height`.
+    #[must_use]
     pub fn screen_delta(&self, delta: [f32; 2], height: f32) -> [f32; 3] {
         if self.three_dimensional {
             let camera = self.camera_world();
@@ -57,6 +70,7 @@ impl ViewNavigation {
         }
     }
     /// Captures this view as a named bookmark.
+    #[must_use]
     pub fn to_bookmark(&self, name: &str) -> CameraBookmark {
         CameraBookmark {
             name: name.to_owned(),

@@ -3,25 +3,31 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use engine_core::{
-    Result,
-    anyhow::{anyhow, ensure},
-};
+use engine_core::Result;
 use engine_project::{EditOperation, Project, SceneDocument};
+
+use crate::EditorError;
 
 /// Native runtime state reported by the compiler/launcher owned by tooling.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PlayStatus {
+    /// The first build of this play session is in progress.
     Compiling,
+    /// The game is running.
     Running,
     /// The previous game runs while a candidate compiles/reaches readiness.
     Reloading,
     /// Candidate rejected before teardown; the previous game is still active.
     ReloadFailed {
+        /// Why the candidate was rejected.
         message: String,
     },
+    /// The game is no longer running.
     Stopped {
+        /// Whether it ended without failure.
         success: bool,
+        /// How or why it ended.
         message: String,
     },
 }
@@ -32,18 +38,82 @@ pub enum PlayStatus {
 /// Hosts queue compilation in a worker. Polling activation may wait for the
 /// previous generation's bounded graceful teardown before starting a candidate.
 pub trait PlayHost {
+    /// Starts building and running `project`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the host's failure to accept the generation; the controller then
+    /// ends the document's play state.
     fn start(&mut self, project: Project) -> Result<()>;
     /// Prepare a replacement without stopping the running game. Activation
     /// happens at poll after readiness and successful previous-game teardown.
+    ///
+    /// # Errors
+    ///
+    /// Returns the host's failure to accept the replacement.
     fn reload(&mut self, project: Project) -> Result<()>;
     /// Discard only the pending candidate; retain the previous game.
+    ///
+    /// # Errors
+    ///
+    /// Returns the host's failure to discard the candidate; the controller then
+    /// still treats the reload as pending.
     fn cancel_reload(&mut self) -> Result<()>;
+    /// Stops the game and discards any pending candidate.
+    ///
+    /// # Errors
+    ///
+    /// Returns the host's failure to release the generation; the controller then
+    /// stays in play mode.
     fn stop(&mut self) -> Result<()>;
+    /// Reports the current state of the build or game.
+    ///
+    /// # Errors
+    ///
+    /// Returns the host's failure to determine that state.
     fn poll(&mut self) -> Result<PlayStatus>;
 }
 
 /// Safe editor state independent of native controls. Failed open/reload retains
 /// the current document; all edits use optimistic revision checks from the model.
+///
+/// Actions that change the document or play state record their outcome in
+/// [`status`](Self::status), [`diagnostics`](Self::diagnostics) and
+/// [`log`](Self::log).
+///
+/// ```
+/// use engine_editor::{EditorController, EditorError, PlayHost, PlayStatus};
+/// use engine_project::Project;
+///
+/// struct IdleHost;
+/// impl PlayHost for IdleHost {
+///     fn start(&mut self, _: Project) -> engine_core::Result<()> {
+///         Ok(())
+///     }
+///     fn reload(&mut self, _: Project) -> engine_core::Result<()> {
+///         Ok(())
+///     }
+///     fn cancel_reload(&mut self) -> engine_core::Result<()> {
+///         Ok(())
+///     }
+///     fn stop(&mut self) -> engine_core::Result<()> {
+///         Ok(())
+///     }
+///     fn poll(&mut self) -> engine_core::Result<PlayStatus> {
+///         Ok(PlayStatus::Running)
+///     }
+/// }
+///
+/// let mut editor = EditorController::new(Box::new(IdleHost));
+/// assert_eq!(editor.status(), "No project open");
+/// let error = editor.save().expect_err("nothing to save");
+/// assert!(matches!(
+///     error.downcast_ref::<EditorError>(),
+///     Some(EditorError::NoProject)
+/// ));
+/// assert_eq!(editor.status(), "no project is open");
+/// ```
+#[must_use]
 pub struct EditorController {
     document: Option<SceneDocument>,
     manifest: Option<PathBuf>,
@@ -59,6 +129,7 @@ pub struct EditorController {
 }
 
 impl EditorController {
+    /// An editor with no open project that plays games through `host`.
     pub fn new(host: Box<dyn PlayHost>) -> Self {
         Self {
             document: None,
@@ -74,45 +145,74 @@ impl EditorController {
         }
     }
 
+    /// The open scene document.
+    #[must_use]
     pub fn document(&self) -> Option<&SceneDocument> {
         self.document.as_ref()
     }
+    /// The manifest path of the open project.
+    #[must_use]
     pub fn manifest(&self) -> Option<&Path> {
         self.manifest.as_deref()
     }
     /// The active entity: the most recently selected one.
+    #[must_use]
     pub fn selected(&self) -> Option<&str> {
         self.selection.last().map(String::as_str)
     }
     /// Every selected entity in selection order (the last is active).
+    #[must_use]
     pub fn selection(&self) -> &[String] {
         &self.selection
     }
+    /// Whether `id` is selected.
+    #[must_use]
     pub fn is_selected(&self, id: &str) -> bool {
         self.selection.iter().any(|selected| selected == id)
     }
+    /// Whether the open document has unsaved edits.
+    #[must_use]
     pub fn is_dirty(&self) -> bool {
         self.document.as_ref().is_some_and(SceneDocument::is_dirty)
     }
+    /// Whether a play session is active, including while it compiles.
+    #[must_use]
     pub fn is_playing(&self) -> bool {
         self.playing
     }
+    /// Whether the game is running with no reload pending.
+    #[must_use]
     pub fn can_reload_play(&self) -> bool {
         self.runtime_running && !self.reloading
     }
+    /// Whether a replacement game is being prepared.
+    #[must_use]
     pub fn is_reloading_play(&self) -> bool {
         self.reloading
     }
+    /// The outcome of the latest recorded action or poll; a failure message may
+    /// span several lines.
+    #[must_use]
     pub fn status(&self) -> &str {
         &self.status
     }
+    /// Messages of the latest recorded failure; empty after a recorded success.
+    #[must_use]
     pub fn diagnostics(&self) -> &[String] {
         &self.diagnostics
     }
+    /// Recorded outcomes, oldest first, at most 200.
+    #[must_use]
     pub fn log(&self) -> &VecDeque<String> {
         &self.log
     }
 
+    /// Makes `id` the only selected entity, or clears the selection.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditorError::UnknownEntity`] when the open scene has no such
+    /// entity, or no scene is open; the selection is unchanged.
     pub fn select(&mut self, id: Option<String>) -> Result<()> {
         self.select_many(id.into_iter().collect())
     }
@@ -120,9 +220,16 @@ impl EditorController {
     /// Replaces the selection. Duplicates collapse (keeping the last position);
     /// the last entry becomes the active entity. Unknown IDs are rejected and
     /// leave the selection unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditorError::UnknownEntity`] for the first ID that is not an
+    /// entity of the open scene.
     pub fn select_many(&mut self, ids: Vec<String>) -> Result<()> {
         for id in &ids {
-            ensure!(self.has_entity(id), "selected entity does not exist: {id}");
+            if !self.has_entity(id) {
+                return Err(EditorError::UnknownEntity { id: id.clone() }.into());
+            }
         }
         let mut selection: Vec<String> = Vec::with_capacity(ids.len());
         for id in ids {
@@ -134,6 +241,11 @@ impl EditorController {
     }
 
     /// Adds `id` if absent (making it active) or removes it if present.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditorError::UnknownEntity`] when `id` is being added and is not
+    /// an entity of the open scene.
     pub fn toggle_selection(&mut self, id: &str) -> Result<()> {
         let mut selection = self.selection.clone();
         if let Some(index) = selection.iter().position(|existing| existing == id) {
@@ -145,6 +257,11 @@ impl EditorController {
     }
 
     /// Adds `id` to the selection and makes it active.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditorError::UnknownEntity`] when `id` is not an entity of the
+    /// open scene.
     pub fn extend_selection(&mut self, id: &str) -> Result<()> {
         let mut selection = self.selection.clone();
         selection.push(id.to_owned());
@@ -167,12 +284,22 @@ impl EditorController {
             .retain(|id| entities.iter().any(|entity| &entity.id == id));
     }
 
+    /// Opens the project at `manifest`, stopping any play session, and selects
+    /// its first entity.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditorError::Unsaved`] when there are unsaved edits and
+    /// `discard_unsaved` is false, the failure to load the project, or the
+    /// host's failure to stop the game. The current document is kept.
     pub fn open(&mut self, manifest: impl AsRef<Path>, discard_unsaved: bool) -> Result<()> {
-        let result = (|| {
-            ensure!(
-                !self.is_dirty() || discard_unsaved,
-                "unsaved edits: save or explicitly discard before opening another project"
-            );
+        let result = (|| -> Result<()> {
+            if self.is_dirty() && !discard_unsaved {
+                return Err(EditorError::Unsaved(
+                    "unsaved edits: save or explicitly discard before opening another project",
+                )
+                .into());
+            }
             let candidate = SceneDocument::load(manifest.as_ref())?;
             if self.playing {
                 self.stop()?;
@@ -190,14 +317,24 @@ impl EditorController {
         self.finish("Project opened", result)
     }
 
+    /// Reads the open project from disk again, as [`open`](Self::open) does.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditorError::NoProject`] when nothing is open, and otherwise
+    /// fails as [`open`](Self::open) does. `NoProject` is returned without being
+    /// recorded in the status or log.
     pub fn reload(&mut self, discard_unsaved: bool) -> Result<()> {
-        let path = self
-            .manifest
-            .clone()
-            .ok_or_else(|| anyhow!("no project is open"))?;
+        let path = self.manifest.clone().ok_or(EditorError::NoProject)?;
         self.open(path, discard_unsaved)
     }
 
+    /// Applies one edit to the scene if it is still at `expected_revision`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditorError::NoProject`] when nothing is open, or the document's
+    /// rejection of a stale revision or invalid edit.
     pub fn apply(&mut self, operation: EditOperation, expected_revision: &str) -> Result<()> {
         let result = self.document_mut().and_then(|document| {
             document
@@ -208,6 +345,12 @@ impl EditorController {
         self.finish("Scene edit applied", result)
     }
 
+    /// Writes the scene to disk.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditorError::NoProject`] when nothing is open, or the document's
+    /// failure to save.
     pub fn save(&mut self) -> Result<()> {
         let result = self.document_mut().and_then(|document| {
             let revision = document.revision().to_owned();
@@ -216,6 +359,12 @@ impl EditorController {
         self.finish("Scene saved", result)
     }
 
+    /// Reverts the latest edit.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditorError::NoProject`] when nothing is open, or the document's
+    /// failure to undo, such as an empty history.
     pub fn undo(&mut self) -> Result<()> {
         let result = self.document_mut().and_then(|document| {
             let revision = document.revision().to_owned();
@@ -224,6 +373,12 @@ impl EditorController {
         self.finish("Undo applied", result)
     }
 
+    /// Reapplies the latest undone edit.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditorError::NoProject`] when nothing is open, or the document's
+    /// failure to redo, such as an empty history.
     pub fn redo(&mut self) -> Result<()> {
         let result = self.document_mut().and_then(|document| {
             let revision = document.revision().to_owned();
@@ -232,9 +387,21 @@ impl EditorController {
         self.finish("Redo applied", result)
     }
 
+    /// Starts an isolated play session from the authored scene, including
+    /// unsaved edits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditorError::PlayState`] when a session is already active,
+    /// [`EditorError::NoProject`] when nothing is open, the document's failure to
+    /// begin play, or the host's failure to start.
     pub fn play(&mut self) -> Result<()> {
-        let result = (|| {
-            ensure!(!self.playing, "an isolated play session is already active");
+        let result = (|| -> Result<()> {
+            if self.playing {
+                return Err(
+                    EditorError::PlayState("an isolated play session is already active").into(),
+                );
+            }
             let document = self.document_mut()?;
             let revision = document.revision().to_owned();
             let project = document.begin_play(&revision)?;
@@ -253,16 +420,21 @@ impl EditorController {
 
     /// Rebuild gameplay using the current authored snapshot, including unsaved
     /// edits. Runtime state remains in the old process until replacement.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditorError::PlayState`] unless a game is running with no reload
+    /// pending, the failure to validate the scene, or the host's failure to
+    /// accept the replacement.
     pub fn reload_play(&mut self) -> Result<()> {
-        let result = (|| {
-            ensure!(
-                self.can_reload_play(),
-                "a running game with no pending reload is required"
-            );
-            let document = self
-                .document
-                .as_ref()
-                .ok_or_else(|| anyhow!("no project is open"))?;
+        let result = (|| -> Result<()> {
+            if !self.can_reload_play() {
+                return Err(EditorError::PlayState(
+                    "a running game with no pending reload is required",
+                )
+                .into());
+            }
+            let document = self.document.as_ref().ok_or(EditorError::NoProject)?;
             let mut project = document.project().clone();
             project.scene = document.snapshot().clone();
             project.validate_scene(&project.scene)?;
@@ -273,9 +445,17 @@ impl EditorController {
         self.finish("Preparing replacement; previous game continues", result)
     }
 
+    /// Discards the pending replacement game and keeps the running one.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditorError::PlayState`] when no reload is pending, or the
+    /// host's failure to discard the candidate.
     pub fn cancel_play_reload(&mut self) -> Result<()> {
-        let result = (|| {
-            ensure!(self.reloading, "no game reload is pending");
+        let result = (|| -> Result<()> {
+            if !self.reloading {
+                return Err(EditorError::PlayState("no game reload is pending").into());
+            }
             self.host.cancel_reload()?;
             self.reloading = false;
             Ok(())
@@ -286,6 +466,11 @@ impl EditorController {
         )
     }
 
+    /// Ends the play session; does nothing when none is active.
+    ///
+    /// # Errors
+    ///
+    /// Returns the host's failure to stop the game; the session stays active.
     pub fn stop(&mut self) -> Result<()> {
         if !self.playing {
             return Ok(());
@@ -304,6 +489,11 @@ impl EditorController {
     }
 
     /// Polls compiler/runtime progress without modifying authored state.
+    ///
+    /// # Errors
+    ///
+    /// Returns the host's polling failure, or [`EditorError::Play`] with its
+    /// message when it rejected a replacement or the game stopped unsuccessfully.
     pub fn poll(&mut self) -> Result<()> {
         if !self.playing {
             return Ok(());
@@ -323,7 +513,7 @@ impl EditorController {
             Ok(PlayStatus::ReloadFailed { message }) => {
                 self.runtime_running = true;
                 self.reloading = false;
-                self.finish("Reload failed", Err(anyhow!(message)))
+                self.finish("Reload failed", Err(EditorError::Play(message).into()))
             }
             Ok(PlayStatus::Running) => {
                 self.runtime_running = true;
@@ -347,7 +537,7 @@ impl EditorController {
                 if success {
                     self.finish(&format!("Play finished: {message}"), Ok(()))
                 } else {
-                    self.finish("Play failed", Err(anyhow!(message)))
+                    self.finish("Play failed", Err(EditorError::Play(message).into()))
                 }
             }
             Err(error) => self.finish("Play status failed", Err(error)),
@@ -355,12 +545,19 @@ impl EditorController {
     }
 
     /// Protects unsaved content before a native window closes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`EditorError::Unsaved`] when there are unsaved edits and
+    /// `discard_unsaved` is false, or the host's failure to stop the game.
     pub fn close(&mut self, discard_unsaved: bool) -> Result<()> {
-        let result = (|| {
-            ensure!(
-                !self.is_dirty() || discard_unsaved,
-                "unsaved edits: save or explicitly discard before closing"
-            );
+        let result = (|| -> Result<()> {
+            if self.is_dirty() && !discard_unsaved {
+                return Err(EditorError::Unsaved(
+                    "unsaved edits: save or explicitly discard before closing",
+                )
+                .into());
+            }
             self.stop()
         })();
         self.finish("Editor closed", result)
@@ -374,9 +571,7 @@ impl EditorController {
     }
 
     fn document_mut(&mut self) -> Result<&mut SceneDocument> {
-        self.document
-            .as_mut()
-            .ok_or_else(|| anyhow!("no project is open"))
+        Ok(self.document.as_mut().ok_or(EditorError::NoProject)?)
     }
 
     fn finish(&mut self, success: &str, result: Result<()>) -> Result<()> {
