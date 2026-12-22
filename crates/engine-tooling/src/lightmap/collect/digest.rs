@@ -3,9 +3,11 @@
 //! Values enter in a fixed order, sorted by entity ID, each list and string with its length in
 //! front. Numbers are little-endian; a float enters as its bits, with -0 made 0. Authored
 //! transforms enter instead of world matrices, so the hash does not depend on the arithmetic of
-//! the platform; the position of an `engine.AbsolutePosition` enters in place of the one in the
-//! `Transform`, which the engine then ignores. Asset IDs, mesh indices and texture indices do not
-//! enter, only the content they lead to.
+//! the platform. On a root with a valid `engine.AbsolutePosition` its position enters in place of
+//! the one in the `Transform`: the engine overwrites that one when it inserts the component, and
+//! `collect` does the same, by the same rule ([`absolute_position`]), before it resolves the world
+//! matrices. Every other `Transform` position enters. Asset IDs, mesh indices and texture indices
+//! do not enter, only the content they lead to.
 use super::material::Content;
 use super::{Entities, StaticLight, StaticMesh};
 use engine_lightmap::{BakeInstance, BakeMesh, BakeSettings, BakeTexture, Sky, SkyMode};
@@ -207,9 +209,10 @@ impl Hashed<'_> {
     }
 }
 
-/// The absolute position that replaces the one in the `Transform` when the entity is spawned: only
-/// a valid one, and only on a root.
-fn absolute_position(entity: &SceneEntity) -> Option<[f64; 3]> {
+/// The absolute position that replaces the one in the `Transform`, for the hash and for the world
+/// matrices: only a valid one, and only on a root, as in the insert hook of the component
+/// (`absolute_inserted` in `engine-project-core/src/world/coordinates/component.rs`).
+pub(super) fn absolute_position(entity: &SceneEntity) -> Option<[f64; 3]> {
     if entity.parent.is_some() {
         return None;
     }

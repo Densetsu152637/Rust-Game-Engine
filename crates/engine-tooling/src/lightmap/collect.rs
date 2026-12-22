@@ -8,9 +8,10 @@ use engine_project::lights::SceneLight;
 use engine_project::rendering3d::{
     LightmapSide, LightmapStatic, MeshMaterial, STREAM_TEXTURE_PREFIX,
 };
+use engine_project::world::coordinates::WorldOrigin;
 use engine_project::{
-    Components, Error, GeometryOverride, MeshRenderer, Project, Runtime, Scene, SceneEntity,
-    confined_file, load_scene, world_transform,
+    Components, Error, MeshRenderer, Project, Runtime, Scene, SceneEntity, confined_file,
+    load_scene, world_transform,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -29,7 +30,9 @@ use material::{Content, LodFit};
 /// A column-major world matrix.
 type Matrix = [[f32; 4]; 4];
 
-/// Components that change the shape of the entity's mesh, or replace it, at runtime.
+/// Components that change the shape of the entity's mesh, or replace it, at runtime. They are read
+/// from the scene: the `GeometryOverride` that they lead to exists only in a running game, never in
+/// the runtime of [`world_matrices`].
 const SHAPE_CHANGING: [&str; 11] = [
     "engine.SkinBinding",
     "engine.MorphWeights",
@@ -60,6 +63,10 @@ const PART_MOVING: [(&str, &str, &str); 2] = [
     ("engine.Vehicle3D", "wheels", "entity"),
 ];
 const BODIES: [&str; 2] = ["engine.PhysicsBody2D", "engine.PhysicsBody3D"];
+/// Moves the entities that the tracks of its timeline name.
+const SEQUENCE: &str = "engine.SequencePlayer";
+/// The network places, moves and removes its entity, unless its authority is `server`.
+const REPLICA: &str = "engine.NetworkReplica";
 
 /// The material of a mesh without a `MeshMaterial`, as in the renderer.
 static DEFAULT_MATERIAL: LazyLock<MeshMaterial> = LazyLock::new(MeshMaterial::default);
@@ -75,11 +82,15 @@ static DEFAULT_MATERIAL: LazyLock<MeshMaterial> = LazyLock::new(MeshMaterial::de
 /// The input hash covers the authored values that the bake depends on, not names, unmarked
 /// entities, the maps that the bake replaces or settings that only change the rendering.
 ///
+/// A valid `engine.AbsolutePosition` places its entity as in the running game with the world origin
+/// at zero: it replaces the position of the `Transform`, in the matrices and in the hash.
+///
 /// An entity counts as movable when it or an ancestor has a physics body that is not fixed, a
-/// component that moves its entity (such as a character controller), or is named by a component
-/// anywhere in the scene that moves it: the target of an animation or animation graph player, a
-/// bone of a ragdoll or the wheel visual of a vehicle. Motion by `engine.SequencePlayer`
-/// timelines, scripts or native systems is not detected: do not mark such entities static.
+/// component that moves its entity (such as a character controller or a remote network replica),
+/// or is named by a component anywhere in the scene that moves it: the target of an animation or
+/// animation graph player, of a track of an `engine.SequencePlayer` timeline, a bone of a ragdoll
+/// or the wheel visual of a vehicle. Motion by scripts or native systems is not detected: do not
+/// mark such entities static.
 ///
 /// # Errors
 /// - `lightmap.setting`: a setting is out of range, or `request.camera` is not a `Camera3D`.
@@ -423,8 +434,31 @@ fn driven(scene: &Scene) -> HashMap<&str, &'static str> {
                 }
             }
         }
+        targets.extend(sequenced(entity).map(|id| (id, SEQUENCE)));
     }
     targets
+}
+
+/// The entities that the timeline of the entity's `engine.SequencePlayer` moves, whether it plays
+/// on its own or a script starts it. A track of an unknown property counts as motion.
+fn sequenced(entity: &SceneEntity) -> impl Iterator<Item = &str> {
+    let data = entity.components.custom.get(SEQUENCE).map(|c| &c.data);
+    let bindings = data
+        .and_then(|data| data.get("bindings")?.as_array())
+        .filter(|bindings| !bindings.is_empty());
+    let tracks = data.and_then(|data| data.pointer("/timeline/tracks")?.as_array());
+    tracks
+        .into_iter()
+        .flatten()
+        .filter(|track| track.get("property").and_then(|name| name.as_str()) != Some("camera_fov"))
+        .filter_map(move |track| match bindings {
+            Some(bindings) => {
+                let index = usize::try_from(track.get("binding")?.as_u64()?).ok()?;
+                bindings.get(index)?.as_str()
+            }
+            // Without bindings a player moves its own entity.
+            None => Some(entity.id.as_str()),
+        })
 }
 
 /// Why the entity can move: a component of its own or of an ancestor, or one that names either.
@@ -451,8 +485,12 @@ fn moving_component(components: &Components) -> Option<&'static str> {
             body.data.get("motion").and_then(|motion| motion.as_str()) == Some("fixed")
         })
     };
+    let remote = components.custom.get(REPLICA).is_some_and(|replica| {
+        let authority = replica.data.get("authority");
+        authority.and_then(|authority| authority.as_str()) != Some("server")
+    });
     let body = BODIES.into_iter().find(|name| !fixed(name));
-    body.or_else(|| {
+    body.or(remote.then_some(REPLICA)).or_else(|| {
         MOVING
             .into_iter()
             .find(|name| components.custom.contains_key(*name))
@@ -461,6 +499,11 @@ fn moving_component(components: &Components) -> Option<&'static str> {
 
 /// The world matrices of the static entities, resolved by a headless runtime. It gets a copy of
 /// the scene without lightmap bindings and `indirect` assets, whose payloads may be missing.
+///
+/// The runtime is never started, because that runs scripts and fails on the native components of
+/// the game. So it holds the built-in components only, and what a component in
+/// `Components::custom` does to a placement has to be applied to the copy here or be refused by
+/// [`moving`] or [`changing_shape`].
 fn world_matrices<'a>(
     project: &Project,
     scene: &Scene,
@@ -470,6 +513,12 @@ fn world_matrices<'a>(
     project.assets.retain(|_, asset| asset.kind != "indirect");
     project.scene = scene.clone();
     for entity in &mut project.scene.entities {
+        // As the engine does when it inserts the component, with the origin of a new world.
+        if let Some(absolute) = digest::absolute_position(entity)
+            && let Some(transform) = &mut entity.components.transform
+        {
+            transform.position = WorldOrigin::default().local(absolute);
+        }
         entity.components.mesh_lightmap = None;
         if let Some(camera) = &mut entity.components.camera3d {
             camera.lighting.indirect = None;
@@ -483,12 +532,6 @@ fn world_matrices<'a>(
         let entity = runtime
             .entity(id)
             .ok_or(LightmapError::Internal("a scene entity was not spawned"))?;
-        if world.get::<GeometryOverride>(entity).is_some() {
-            return Err(LightmapToolError::NotStatic {
-                entity: id.to_owned(),
-                reason: "its mesh is generated at runtime".to_owned(),
-            });
-        }
         // Only a directional light does without a transform; the renderer gives it the identity
         // (`extract_lights` in `engine-project/src/runtime/render3d.rs`).
         let matrix = if world.get::<engine_project::Transform>(entity).is_some() {
@@ -685,6 +728,30 @@ mod tests {
             ("tyre", "engine.Vehicle3D"),
         ]);
         assert_eq!(driven(&scene), expected);
+    }
+
+    #[test]
+    fn a_sequence_moves_the_targets_of_its_pose_tracks() {
+        let player = |id: &str, bindings: serde_json::Value, tracks: serde_json::Value| {
+            serde_json::json!({"id": id, "name": id, "components": {"custom": {
+                SEQUENCE: {"version": 1, "data": {
+                    "bindings": bindings, "timeline": {"tracks": tracks}}}}}})
+        };
+        let track = |property: &str, binding: u64| serde_json::json!({"property": property, "binding": binding});
+        let scene: Scene = serde_json::from_value(serde_json::json!({
+            "schema": 1, "scene_id": "s", "entities": [
+                player("a", serde_json::json!(["cam", "door", "still", "gate", "lift", 7]),
+                    serde_json::json!([track("camera_fov", 0), track("translation", 1),
+                        track("rotation", 3), track("scale", 4), track("scale", 5),
+                        track("scale", 6), track("scale", u64::MAX), "odd", {"binding": -1}])),
+                player("b", serde_json::json!([]), serde_json::json!([track("rotation", 0)])),
+                player("c", serde_json::json!([]), serde_json::json!([track("camera_fov", 0)])),
+                player("d", serde_json::json!(["still"]), serde_json::json!("odd")),
+            ]
+        }))
+        .unwrap();
+        let expected = ["b", "door", "gate", "lift"].map(|id| (id, SEQUENCE));
+        assert_eq!(driven(&scene), HashMap::from(expected));
     }
 
     #[test]

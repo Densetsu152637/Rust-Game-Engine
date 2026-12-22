@@ -381,6 +381,83 @@ fn meshes_that_move_or_change_shape_are_refused() {
 }
 
 #[test]
+fn meshes_that_a_component_replaces_are_refused_by_name() {
+    for name in [
+        "engine.SkinBinding",
+        "engine.MorphWeights",
+        "engine.MorphPlayer",
+        "engine.Cloth",
+        "engine.SoftBody",
+        "engine.FluidVolume",
+        "engine.Destructible3D",
+        "engine.Terrain",
+        "engine.Foliage",
+        "engine.WaterBody",
+        "engine.Tilemap",
+    ] {
+        let mut fixture = fixture();
+        fixture.of("floor")["custom"] = json!({name: {"version": 1, "data": {}}});
+        let error = fixture.error();
+        assert_eq!(error.code(), "lightmap.static.invalid", "{name}");
+        assert!(error.to_string().contains(name), "{error}");
+    }
+}
+
+#[test]
+fn entities_that_a_timeline_or_the_network_moves_are_refused() {
+    let sequence = |bindings: Value, property: &str, value: Value| {
+        json!({"engine.SequencePlayer": {"version": 1, "data": {
+            "bindings": bindings,
+            "timeline": {"version": 1, "duration": 1.0, "tracks": [{
+                "property": property, "binding": 0,
+                "channel": {"keys": [{"time": 0.0, "value": value}]}}]}}}})
+    };
+    let replica = |authority: &str| json!({"engine.NetworkReplica": {"version": 1, "data": {"authority": authority}}});
+    let position = json!([1.0, 2.0, 3.0]);
+    for (owner, custom, name) in [
+        (
+            "crate",
+            sequence(json!(["floor"]), "translation", position.clone()),
+            "engine.SequencePlayer",
+        ),
+        (
+            "crate",
+            sequence(json!(["room"]), "scale", position.clone()),
+            "engine.SequencePlayer",
+        ),
+        (
+            "lamp",
+            sequence(json!([]), "translation", position.clone()),
+            "engine.SequencePlayer",
+        ),
+        ("lamp", replica("remote"), "engine.NetworkReplica"),
+    ] {
+        let mut fixture = fixture();
+        fixture.of(owner)["custom"] = custom.clone();
+        let error = fixture.error();
+        assert_eq!(error.code(), "lightmap.static.invalid", "{owner} {custom}");
+        assert!(error.to_string().contains(name), "{error}");
+    }
+
+    // A camera move, a dynamic target and an entity of the server change nothing in a bake.
+    let base = fixture().collect();
+    for (owner, custom) in [
+        (
+            "crate",
+            sequence(json!(["cam", "floor"]), "camera_fov", json!(1.0)),
+        ),
+        ("crate", sequence(json!([]), "translation", position)),
+        ("lamp", replica("server")),
+    ] {
+        let mut fixture = fixture();
+        fixture.of(owner)["custom"] = custom.clone();
+        let collected = fixture.collect();
+        assert_eq!(collected.input, base.input, "{owner} {custom}");
+        assert_eq!(collected.input_hash, base.input_hash, "{owner} {custom}");
+    }
+}
+
+#[test]
 fn a_receiver_needs_uv2_but_an_occluder_does_not() {
     let mut fixture = fixture();
     fixture.quad.as_object_mut().unwrap().remove("uv2");
@@ -611,24 +688,46 @@ fn the_hash_changes_with_every_baked_input() {
 
 #[test]
 fn an_absolute_position_enters_the_hash_in_place_of_the_transform_position() {
-    let absolute = |x: f64| {
-        json!({"engine.AbsolutePosition": {"version": 1, "data": {"position": [x, 0.0, 0.0]}}})
+    let absolute = |x: f64| json!({"engine.AbsolutePosition": {"version": 1, "data": {"position": [x, 0.0, 0.0]}}});
+    // Where the lamp and the floor, which is 1 above the room, are baked.
+    let places = |collected: &CollectedScene| {
+        let lamp = &collected.input.lights[0];
+        let BakeLightShape::Point { position, .. } = lamp.shape else {
+            panic!("the lamp is a point light");
+        };
+        (position, collected.input.instances[0].world_from_local[3])
     };
     // A static light at the root, and the parent of the static floor.
-    for root in ["lamp", "room"] {
+    let at_10 = [
+        ("lamp", ([10.0, 0.0, 0.0], [10.0, 1.0, 0.0, 1.0])),
+        ("room", ([0.0, 3.0, 0.0], [10.0, 1.0, 0.0, 1.0])),
+    ];
+    let at_20 = [
+        ([20.0, 0.0, 0.0], [10.0, 1.0, 0.0, 1.0]),
+        ([0.0, 3.0, 0.0], [20.0, 1.0, 0.0, 1.0]),
+    ];
+    for ((root, expected), moved_to) in at_10.into_iter().zip(at_20) {
         let mut placed = fixture();
         placed.of(root)["custom"] = absolute(10.0);
         let base = placed.collect();
+        assert_eq!(places(&base), expected, "{root}");
 
         placed.of(root)["Transform"]["position"] = json!([3, 4, 5]);
         let ignored = placed.collect();
+        assert_eq!(places(&ignored), expected, "{root}");
         assert_eq!(ignored.input, base.input, "{root}");
         assert_eq!(ignored.input_hash, base.input_hash, "{root}");
 
         placed.of(root)["custom"] = absolute(20.0);
         let moved = placed.collect();
-        assert_ne!(moved.input, base.input, "{root}");
+        assert_eq!(places(&moved), moved_to, "{root}");
         assert_ne!(moved.input_hash, base.input_hash, "{root}");
+
+        // Without the component the `Transform` counts again, in the bake and in the hash.
+        placed.of(root)["custom"] = json!({});
+        let plain = placed.collect();
+        assert_ne!(places(&plain), expected, "{root}");
+        assert_ne!(plain.input_hash, base.input_hash, "{root}");
 
         placed.of(root)["custom"] = absolute(10.0);
         placed.of(root)["Transform"]["scale"] = json!([2, 2, 2]);
@@ -641,9 +740,34 @@ fn an_absolute_position_enters_the_hash_in_place_of_the_transform_position() {
     mesh.of("crate")["custom"] = absolute(10.0);
     let base = mesh.hash();
     mesh.of("crate")["Transform"]["position"] = json!([3, 4, 5]);
-    assert_eq!(mesh.hash(), base);
+    let placed = mesh.collect();
+    let instance = &placed.input.instances[0];
+    assert_eq!(instance.entity, "crate");
+    assert_eq!(instance.world_from_local[3], [10.0, 0.0, 0.0, 1.0]);
+    assert_eq!(placed.input_hash, base);
     mesh.of("crate")["custom"] = absolute(20.0);
-    assert_ne!(mesh.hash(), base);
+    let moved = mesh.collect();
+    let instance = &moved.input.instances[0];
+    assert_eq!(instance.world_from_local[3], [20.0, 0.0, 0.0, 1.0]);
+    assert_ne!(moved.input_hash, base);
+}
+
+#[test]
+fn an_absolute_position_is_refused_on_a_child_and_outside_its_limits() {
+    let absolute = |position: Value| json!({"engine.AbsolutePosition": {"version": 1, "data": {"position": position}}});
+    for (entity, position) in [
+        ("floor", json!([10, 0, 0])),
+        ("lamp", json!([1e13, 0, 0])),
+        ("lamp", json!("odd")),
+    ] {
+        let mut fixture = fixture();
+        fixture.of(entity)["custom"] = absolute(position.clone());
+        let error = fixture.error();
+        assert!(
+            matches!(error, LightmapToolError::Project(_)),
+            "{entity} at {position}: {error}"
+        );
+    }
 }
 
 #[test]
