@@ -69,9 +69,48 @@ call it a lightmap UV or can unwrap it automatically.
 - Leave some room between the charts: at least 2 texels at the density that you bake with.
 - Every level of `MeshLods` needs the same layout as level 0.
 
-The engine cannot create the second UV set. Without one the bake stops with `lightmap.uv2.missing` and lists
+A mesh without one can get a copy that has it ([below](#generate-a-second-uv-set)). Without a second UV set the bake stops with `lightmap.uv2.missing` and lists
 the meshes; a bad one gives `lightmap.uv2.invalid`. Instances of one mesh can share it, because each
 gets its own place in the maps.
+
+### Generate a second UV set
+
+```text
+engine project unwrap-uv2 path/to/project.json floor --output-id floor-uv2
+```
+
+copies the mesh asset `floor` into the new mesh asset `floor-uv2` and gives the copy a second UV set. Then name
+`floor-uv2` in the `MeshRenderer` of the static objects. The command never changes `floor`, a scene or an
+existing asset. The new file lies beside that of the source.
+
+- The copy keeps the triangles in their order, and the position, normal, UV and colour of every vertex. It has more
+  vertices, because those on the rim of a chart are doubled. A second UV set of the source is replaced in the copy.
+- The charts lie 4 texels apart at 8 texels per metre, the density of `--preset final`, for a mesh that is
+  drawn at its own size. At a much lower density, also with `--preset draft`, the bake can warn that charts are
+  too close (`lightmap.warning.uv2_gap`).
+- The copy does not follow the source. After a change of the source, run the command again with another output ID, or
+  remove the old copy and its entry in `project.json` first.
+- Do not use it for the levels of a `MeshLods`: each level would get a layout of its own.
+- A mesh asset holds no skin and no morph targets; those belong to an entity and its model. Do not use the
+  copy on such an entity. It could not be baked anyway.
+
+Two runs with the same mesh and output ID give the same file. The result is checked in the same way as before a bake,
+and nothing is written if it fails:
+
+| Code | Reason | What to do |
+| --- | --- | --- |
+| `lightmap.unwrap.exists` | The output ID, or the file for it, exists. | Choose another ID, or move the file away. |
+| `lightmap.unwrap.id` | The output ID is empty, too long, starts with `@` or has control characters. | Choose another ID. |
+| `lightmap.unwrap.limit` | Over 200,000 triangles, over 4096 triangles around one point, or a new file over 64 MiB. | Split the mesh, or unwrap it in the modelling tool. |
+| `lightmap.unwrap.degenerate` | Triangles are too thin for a place of their own, and no larger one touches them. The message says how many. | Merge their vertices, or delete them. |
+| `lightmap.unwrap.unsupported` | The mesh file has fields that the engine does not know, which the copy would lose. | Remove the fields. |
+| `lightmap.unwrap.failed` | No valid layout was found. | Unwrap the mesh in the modelling tool. |
+
+Thin triangles that touch a larger one take the light of the point where they touch it; the output counts them
+in `flat_triangles`. An ordinary mesh of 100,000 triangles takes some seconds in a release build. Meshes with many long,
+thin triangles take longer. The command shows no progress. Ctrl-C ends it; if that happens in the moment in
+which it writes, a mesh file that `project.json` does not list can stay, and the same command run again uses it. Only the command
+line has this function, not the editor or MCP.
 
 ## Run a bake
 

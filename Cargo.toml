@@ -51,6 +51,11 @@ opt-level = 3
 [profile.dev.package.engine-lightmap]
 opt-level = 3
 
+# `engine project unwrap-uv2` needs 5.4 s for 100,000 triangles when optimised; without this its
+# tests would take minutes.
+[profile.dev.package.uvunwrap]
+opt-level = 3
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 

@@ -58,7 +58,7 @@ CI verifies builds and tests on all three. It does not verify interactive execut
   only.
 - `Cargo.toml`: `opt-level = 3` in the dev profile for `engine-bvh` and `engine-lightmap`,
   because an unoptimised lightmap bake is too slow to test. Its effect on build time has not
-  been measured.
+  been measured. The same for `uvunwrap`, which `engine project unwrap-uv2` uses.
 - `.cargo/config.toml`: `linker = "rust-lld"` for `x86_64-pc-windows-msvc`. rust-lld
   ships with the pinned toolchain. All 57 crates' test binaries (including
   CMake-built native dependencies) linked with it, and an ignored GPU suite passed. The DLSS NGX static link (`engine-dlss` feature

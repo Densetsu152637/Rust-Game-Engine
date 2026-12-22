@@ -1,5 +1,6 @@
-//! `engine project lightmaps`: bakes, checks or clears the lightmaps of one scene, and the
-//! lightmap warnings of `engine project package`.
+//! `engine project lightmaps`: bakes, checks or clears the lightmaps of one scene.
+//! `engine project unwrap-uv2`: copies a mesh with a generated second UV set. Also the lightmap
+//! warnings of `engine project package`.
 
 use super::Outcome;
 use super::errors::{diagnostic, usage};
@@ -7,7 +8,7 @@ use super::options::options;
 use crate::lightmap::report::{self, Detail};
 use crate::lightmap::{
     BakeState, CollectRequest, LightmapToolError, RunRequest, ToolWarning, clear_scene, inspect,
-    preflight, run,
+    preflight, run, unwrap_uv2,
 };
 use anyhow::Result;
 use engine_lightmap::{
@@ -24,6 +25,8 @@ use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 const LIGHTMAPS_USAGE: &str = "Usage: engine project lightmaps <manifest> [--scene S] [--camera C] [--preset draft|final] [--density N] [--samples N] [--bounces N] [--sky baked|realtime] [--threads N] [--check | --clear] [--force] [--replace-supplied]";
+const UNWRAP_USAGE: &str =
+    "Usage: engine project unwrap-uv2 <manifest> <mesh-asset> --output-id <new-asset>";
 /// Options without a value.
 const SWITCHES: [&str; 4] = ["--check", "--clear", "--force", "--replace-supplied"];
 const VALUES: [&str; 8] = [
@@ -232,6 +235,35 @@ fn clear(manifest: &Path, scene: Option<&Path>, replace_supplied: bool) -> Resul
             ),
             other => report::advice(other),
         }),
+    }
+}
+
+/// Unwraps on the command line only: the call cannot be interrupted, except by ending the process.
+pub(super) fn unwrap_mesh(arguments: &[OsString]) -> Result<Outcome> {
+    let (args, flags) = options(arguments, &["--output-id"])?;
+    let ([manifest, mesh], Some(output_id)) = (args.as_slice(), flags.get("--output-id")) else {
+        return Err(usage(UNWRAP_USAGE));
+    };
+    let mesh = mesh
+        .to_str()
+        .ok_or_else(|| usage("The ID of the mesh asset must be UTF-8"))?;
+    match unwrap_uv2(Path::new(manifest), mesh, output_id) {
+        Ok(report) => Ok(Outcome::Json(serde_json::to_value(report)?)),
+        Err(error) => failed(error, unwrap_advice),
+    }
+}
+
+fn unwrap_advice(error: &LightmapToolError) -> Option<&'static str> {
+    match error {
+        LightmapToolError::Busy => Some("Wait until it has ended."),
+        LightmapToolError::Conflict { .. } => {
+            Some("Save your work in other programs and run the command again.")
+        }
+        LightmapToolError::Restore { .. } => Some(
+            "Remove the cause. A new mesh file that the manifest does not list does no harm and \
+             can be deleted.",
+        ),
+        _ => None,
     }
 }
 
