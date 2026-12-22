@@ -195,8 +195,17 @@ stated. "Past" counts falls that rest more than 0.005 rad past the spine twist l
 
 - Stiffer limit softness was not an option: Rapier's joint default (1e6 Hz, damping ratio 1)
   already asks for the whole correction in every iteration.
-- Cost at 16 iterations, one falling ragdoll in an unoptimized build: 5.3 ms per tick instead
-  of 4.5 ms; 48 iterations took 10.2 ms.
+- Cost of the extra passes, first 100 ticks of one falling ragdoll (two physics steps per
+  0.02 s tick) in an unoptimized (`dev`) build, median and range of 10 alternating runs on a PC
+  shared with other work. An optimized build was not measured.
+
+  | Iterations | Physics steps per tick, 1 pass per iteration | Now | Whole tick, 1 pass per iteration | Now |
+  | --- | --- | --- | --- | --- |
+  | 4 (default) | 1.28 ms (1.07-1.41) | 2.59 ms (2.09-2.82) | 2.94 ms (2.42-3.28) | 4.37 ms (3.39-4.73) |
+  | 16 | 3.18 ms (2.54-3.40) | 4.52 ms (4.04-4.67) | 4.96 ms (3.91-5.36) | 6.40 ms (5.66-6.55) |
+
+  So at the default settings the physics steps of a scene with one ragdoll take about twice as
+  long. 48 iterations with one pass took 9.53 ms of physics steps per tick (8.18-10.67).
 - `physics_ragdoll.rs` asserts the bound for all 16 fixed poses at 16 and at 4 iterations. In
   that set at 16 iterations two spines rested 0.172 and 0.246 rad past the limit before; now the
   largest excess of any joint is 0.0002 rad.
@@ -207,7 +216,9 @@ stated. "Past" counts falls that rest more than 0.005 rad past the spine twist l
   independent swing limits (an angle box, not a cone) because Rapier applies no motors to the
   coupled axes of a cone. Limits are soft during impacts: raise
   `engine.PhysicsSettings.solver_iterations` (16 recommended) for stiffer ones.
-- A limp ragdoll touching a large pile makes the whole pile run its extra solver passes.
+- A dynamic ragdoll touching a large pile makes the whole pile run its extra solver passes. A
+  project cannot lower this: the 64 passes per step are fixed, and lowering `solver_iterations`
+  no longer reduces them (the ragdoll then adds more passes to each iteration).
 - Motor targets are XYZ Euler angles of the animation relative rotation; joints far beyond a
   1.5 rad swing are clamped to the limits.
 - No balance or root-motion controller; a free powered ragdoll falls. No skinning-aware collider
