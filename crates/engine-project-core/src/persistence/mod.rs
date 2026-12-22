@@ -230,9 +230,11 @@ impl PersistenceStore {
     ///
     /// # Errors
     ///
-    /// The errors of [`Self::parse_header`] and [`Self::slot_path`], `persistence.lock.busy`, or a
-    /// file read or replace failure (`persistence.write.failed`, `persistence.flush.failed`,
-    /// `persistence.replace.failed` or `project.file.io`).
+    /// The errors of [`Self::parse_header`] and [`Self::slot_path`], `persistence.lock.busy`,
+    /// `project.file.too_large` when the existing slot exceeds
+    /// [`PersistenceOptions::max_bytes`], or a file read or replace failure
+    /// (`persistence.write.failed`, `persistence.flush.failed`, `persistence.replace.failed` or
+    /// `project.file.io`).
     pub fn install_slot_bytes(&self, slot: &str, bytes: &[u8]) -> Result<()> {
         self.parse_header(bytes)?;
         let path = self.path("saves", slot)?;

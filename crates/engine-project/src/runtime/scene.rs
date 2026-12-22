@@ -115,6 +115,10 @@ impl Runtime {
     /// `runtime.scene.network_attached` while a network session is attached, the errors of
     /// [`crate::services::prepare_scene`] for a scene or spawn that cannot be used, or
     /// `runtime.scene.pending` when a transition is already pending.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn request_scene(
         &mut self,
         asset: impl Into<String>,
@@ -311,6 +315,10 @@ impl Runtime {
     /// # Errors
     ///
     /// The diagnostics of every entity that could not be snapshotted.
+    ///
+    /// # Panics
+    ///
+    /// When the host removed a resource the runtime keeps in its world (see [`Runtime`]).
     pub fn try_snapshot(&self) -> Result<RuntimeSnapshot> {
         let snapshot = self.snapshot();
         if snapshot.diagnostics.is_empty() {
