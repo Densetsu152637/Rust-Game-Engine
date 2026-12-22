@@ -5,8 +5,7 @@ use super::{
     host::{Host, PipelinedHost},
 };
 use crate::{
-    DlssConfig, DlssRequest, GpuRequirements, PipelineFeatures, RenderLimits, WgpuOptions,
-    WindowSurface,
+    DlssConfig, DlssRequest, GpuRequirements, RenderLimits, WgpuOptions, WindowSurface,
     accessibility::AccessBridge,
     input::{Gamepads, window_input},
     runner::{render_thread::Statuses, shutdown::stop_requested},
