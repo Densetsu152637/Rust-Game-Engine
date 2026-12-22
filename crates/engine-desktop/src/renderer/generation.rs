@@ -3,6 +3,8 @@
 
 #[cfg(any(feature = "dlss", test))]
 use super::PresentationOutput;
+#[cfg(feature = "dlss")]
+use super::upscale::dlss_stage::CompositeDraw;
 use super::{CapturedFrame, GpuRenderer, RenderStats};
 use crate::error::{Context, Error, Result, ensure};
 use engine_core::bevy_ecs::world::World;
@@ -19,12 +21,28 @@ impl GpuRenderer {
     /// [`Self::present_generated`] for `0..generated_frame_count()` followed by
     /// [`Self::present_real`]. `Ok(None)`: not requested or unsupported (see
     /// [`Self::frame_generation_status`]); render with [`Self::render_scene`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the frame is invalid or rendering or frame generation fails.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`Self::render_generated_with_world`].
     pub fn render_generated(&mut self, frame: &SceneRenderFrame) -> Result<Option<RenderStats>> {
         self.render_generated_with_world(frame, None)
     }
 
     /// World-aware Frame Generation entry point; late replayable extensions
     /// retain the same extracted-world access as ordinary presentation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the frame is invalid or rendering or frame generation fails.
+    ///
+    /// # Panics
+    ///
+    /// Only if the pipeline is missing right after it was created.
     pub fn render_generated_with_world(
         &mut self,
         frame: &SceneRenderFrame,
@@ -74,10 +92,9 @@ impl GpuRenderer {
         );
         self.pipeline()?.begin_presentation_sequence(&overrides)?;
         let result = self.render_generated_frame(frame, request, viewport, world);
-        self.scene
-            .as_mut()
-            .expect("created above")
-            .end_presentation_sequence();
+        #[allow(clippy::expect_used)] // Invariant: `pipeline` created it above.
+        let scene = self.scene.as_mut().expect("created above");
+        scene.end_presentation_sequence();
         let stats = result?;
         if stats.is_some() {
             self.framegen.viewport = [viewport.x, viewport.y, viewport.width, viewport.height];
@@ -162,6 +179,10 @@ impl GpuRenderer {
 
     /// Draw generated frame `index` (presentation order) into `target`, a
     /// view of this renderer's target size and format.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no generated frame `index` or drawing it fails.
     pub fn present_generated(&mut self, index: usize, target: &wgpu::TextureView) -> Result<()> {
         let slot = *self
             .framegen
@@ -172,6 +193,10 @@ impl GpuRenderer {
     }
 
     /// Draw the last real frame of [`Self::render_generated`] into `target`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if there is no generated-path real frame or drawing it fails.
     pub fn present_real(&mut self, target: &wgpu::TextureView) -> Result<()> {
         ensure!(
             self.framegen.real_ready,
@@ -188,6 +213,10 @@ impl GpuRenderer {
     /// Read back the last real frame's generated frames (presentation order)
     /// followed by the real frame, as tightly packed sRGB RGBA8 rows of the 3D
     /// viewport size. For tests and tools without a window.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if reading a frame back fails.
     pub fn capture_generated(&self) -> Result<Vec<CapturedFrame>> {
         self.capture_generated_frames()
     }
@@ -223,10 +252,12 @@ impl GpuRenderer {
             &self.gpu.device,
             &self.gpu.queue,
             &mut encoder,
-            source,
-            target,
-            self.info.format,
-            self.framegen.viewport,
+            &CompositeDraw {
+                scene: source,
+                target,
+                format: self.info.format,
+                viewport: self.framegen.viewport,
+            },
         );
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.check_errors().map_err(Error::external)

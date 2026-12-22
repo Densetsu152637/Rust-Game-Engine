@@ -9,8 +9,8 @@ use engine_project::lights::{
     DirectionalShadows, LightInstance3D, LightShadows, SceneLight, ShadowFilterMode,
 };
 use engine_project::rendering3d::{
-    CameraInstance3D, MeshDraw3D, MeshLightmap, Projection3D, SceneRenderFrame, StreamFrame,
-    TextureStreamMode,
+    CameraInstance3D, MeshDraw3D, MeshDrawOptions3D, MeshLightmap, Projection3D, SceneRenderFrame,
+    StreamFrame, TextureStreamMode,
 };
 use engine_render_pipeline::{
     CascadeSettings, EngineVertex, FeatureOverrides, GpuContext, GpuMesh, GpuTexture, Light,
@@ -36,6 +36,12 @@ use lod::{
 /// The built-in lit material (`engine::material` contract).
 pub const LIT_WGSL: &str = engine_render_pipeline::LIT_WGSL;
 
+/// Clip-from-world matrix of a 3D camera for a target of `aspect` (width / height).
+///
+/// # Errors
+///
+/// Returns an error if the camera transform is singular, its projection is invalid, or
+/// the matrix overflows.
 pub fn camera_matrix(camera: &CameraInstance3D, aspect: f32) -> Result<Mat4> {
     let world = Mat4::from_cols_array_2d(&camera.world);
     ensure!(
@@ -333,16 +339,19 @@ pub(crate) struct SceneUploads {
     bounds: HashMap<usize, (Arc<Mesh>, Option<LocalBounds>)>,
     textures: HashMap<usize, (Arc<Texture>, Arc<GpuTexture>)>,
     lods: LodSelections,
+    /// The persistent textures of external streams.
     pub streams: TextureStreams,
 }
 
 /// A frame's 3D inputs, borrowing the frame.
 pub(crate) struct SceneInputs<'a> {
+    /// The meshes to draw.
     pub meshes: Vec<SceneMesh<'a>>,
     /// Camera visibility metadata in `meshes` order. Present when a draw
     /// authors LODs or an occluder, or the camera requests Hi-Z visibility;
     /// absent keeps the unchanged direct path.
     pub visibility: Option<Vec<MeshVisibility>>,
+    /// Upload and cache counters.
     pub stats: RenderStats,
 }
 
@@ -387,10 +396,71 @@ impl SceneUploads {
             .1
     }
 
+    /// The LOD level of `draw` for `view`, keeping `previous` inside its
+    /// hysteresis band; level zero when the mesh has no bounds.
+    fn select_draw_level(
+        &mut self,
+        draw: &MeshDraw3D,
+        options: &MeshDrawOptions3D,
+        view: &ViewData,
+        previous: Option<usize>,
+    ) -> usize {
+        let model = Mat4::from_cols_array_2d(&draw.model);
+        match self.bounds_of(&draw.mesh) {
+            Some(bounds) => {
+                let (center, radius) = world_sphere(bounds, &model);
+                let camera = view.camera_position();
+                let fraction = screen_fraction(&view.clip_from_view, camera, center, radius);
+                select_level(options, fraction, previous)
+            }
+            None => 0,
+        }
+    }
+
+    /// The GPU texture of `source`: the stream's persistent texture, else the
+    /// cached upload (made and counted in `stats` on first use). Cached keys are
+    /// added to `live`.
+    fn upload_texture(
+        &mut self,
+        gpu: &GpuContext,
+        source: &Option<Arc<Texture>>,
+        streams: &HashMap<usize, Arc<GpuTexture>>,
+        live: &mut HashSet<usize>,
+        stats: &mut RenderStats,
+    ) -> Result<Option<Arc<GpuTexture>>> {
+        let Some(source) = source else {
+            return Ok(None);
+        };
+        let key = address(source);
+        if let Some(stream) = streams.get(&key) {
+            return Ok(Some(stream.clone()));
+        }
+        live.insert(key);
+        if let Some((_, uploaded)) = self.textures.get(&key) {
+            return Ok(Some(uploaded.clone()));
+        }
+        let uploaded = GpuTexture::rgba8(
+            &gpu.device,
+            &gpu.queue,
+            "engine texture",
+            [source.width, source.height],
+            &source.pixels,
+        )?;
+        self.textures
+            .insert(key, (source.clone(), uploaded.clone()));
+        stats.texture_uploads += 1;
+        Ok(Some(uploaded))
+    }
+
     /// Upload what `frame` needs (after [`validate_meshes`] and the sprite
     /// frame validation) and build the pipeline's mesh list. Authored LOD
     /// chains select one level per draw for `view` here, before any camera
     /// prepass; hysteresis memory is per view and draw ID.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if syncing a stream, uploading a mesh or texture, or binding a
+    /// lightmap fails.
     pub fn sync<'a>(
         &mut self,
         gpu: &GpuContext,
@@ -404,7 +474,6 @@ impl SceneUploads {
         let mut live_textures = HashSet::new();
         let requested = view.features.get(names::HIZ_VISIBILITY) == Some(true);
         let wants_visibility = requested || !frame.mesh_options.is_empty();
-        let camera = view.camera_position();
         let previous = self.lods.take(view.id, view.reset_history);
         let mut selected_levels = HashMap::new();
         let mut meshes = Vec::with_capacity(frame.meshes.len());
@@ -425,17 +494,8 @@ impl SceneUploads {
             };
             let level = match options.filter(|o| !o.levels.is_empty()) {
                 Some(options) => {
-                    let model = Mat4::from_cols_array_2d(&draw.model);
-                    // The selection sphere is the level-zero mesh's.
-                    let level = match self.bounds_of(&draw.mesh) {
-                        Some(bounds) => {
-                            let (center, radius) = world_sphere(bounds, &model);
-                            let fraction =
-                                screen_fraction(&view.clip_from_view, camera, center, radius);
-                            select_level(options, fraction, previous.get(&draw.id).copied())
-                        }
-                        None => 0,
-                    };
+                    let previous = previous.get(&draw.id).copied();
+                    let level = self.select_draw_level(draw, options, view, previous);
                     selected_levels.insert(draw.id.clone(), level);
                     level
                 }
@@ -450,29 +510,8 @@ impl SceneUploads {
             } else {
                 self.upload(gpu, &draw.mesh, &mut stats)?
             };
-            let mut texture = |source: &Option<Arc<Texture>>| -> Result<Option<Arc<GpuTexture>>> {
-                let Some(source) = source else {
-                    return Ok(None);
-                };
-                let key = address(source);
-                if let Some(stream) = streams.get(&key) {
-                    return Ok(Some(stream.clone()));
-                }
-                live_textures.insert(key);
-                if let Some((_, uploaded)) = self.textures.get(&key) {
-                    return Ok(Some(uploaded.clone()));
-                }
-                let uploaded = GpuTexture::rgba8(
-                    &gpu.device,
-                    &gpu.queue,
-                    "engine texture",
-                    [source.width, source.height],
-                    &source.pixels,
-                )?;
-                self.textures
-                    .insert(key, (source.clone(), uploaded.clone()));
-                stats.texture_uploads += 1;
-                Ok(Some(uploaded))
+            let mut texture = |source: &Option<Arc<Texture>>| {
+                self.upload_texture(gpu, source, &streams, &mut live_textures, &mut stats)
             };
             let base_color = texture(&draw.texture)?;
             let metallic_roughness = texture(&draw.metallic_roughness_texture)?;

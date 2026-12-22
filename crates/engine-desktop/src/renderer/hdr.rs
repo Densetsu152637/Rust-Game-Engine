@@ -90,7 +90,9 @@ impl HdrOutput {
             let view = texture.create_view(&Default::default());
             self.image = Some(LinearImage { texture, view });
         }
-        self.image.as_ref().expect("created above").view.clone()
+        #[allow(clippy::expect_used)] // Invariant: the branch above filled it.
+        let image = self.image.as_ref().expect("created above");
+        image.view.clone()
     }
 
     /// The last display-linear image (tests and tools).

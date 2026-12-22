@@ -79,6 +79,11 @@ pub(super) fn status_of(
 
 /// The status a renderer would report for `overrides` without rendering
 /// (headless runs): built-in features plus `features`, resolved for the view.
+///
+/// # Errors
+///
+/// Returns an error if building the feature registry fails, for example on a feature
+/// name clash.
 pub fn preview_pipeline_status(
     features: Option<&PipelineFeatures>,
     overrides: &std::collections::BTreeMap<String, bool>,

@@ -261,6 +261,18 @@ pub(super) mod dlss_stage {
         })
     }
 
+    /// What one composite pass draws and where.
+    pub(crate) struct CompositeDraw<'a> {
+        /// The upscaled scene.
+        pub scene: &'a wgpu::TextureView,
+        /// The image drawn into.
+        pub target: &'a wgpu::TextureView,
+        /// Format of `target`.
+        pub format: wgpu::TextureFormat,
+        /// `[x, y, width, height]` of the scene within `target`.
+        pub viewport: [u32; 4],
+    }
+
     impl DlssStage {
         pub fn new(device: &wgpu::Device, paths: DlssPaths) -> Self {
             let composite_layout =
@@ -305,6 +317,11 @@ pub(super) mod dlss_stage {
         /// The NGX session for this request, creating the shared context on
         /// first use and replacing the SR feature when quality or output size
         /// change. `Ok(true)` means a new session (temporal history restarts).
+        ///
+        /// # Errors
+        ///
+        /// Returns a message if NGX fails to initialize or to create the Super Resolution
+        /// feature.
         #[allow(unreachable_code, unused_variables)] // uninhabited without the SDK
         pub fn ensure_session(
             &mut self,
@@ -330,6 +347,10 @@ pub(super) mod dlss_stage {
 
         /// The shared NGX context (created on first use, for SR and frame
         /// generation) and the session options it was created with.
+        ///
+        /// # Errors
+        ///
+        /// Returns a message if NGX fails to initialize.
         #[allow(unreachable_code, unused_variables)] // uninhabited without the SDK
         pub fn ensure_context(
             &mut self,
@@ -353,18 +374,20 @@ pub(super) mod dlss_stage {
             Ok((context, options))
         }
 
-        /// Clear the whole target, then draw the upscaled scene into `viewport`.
-        #[allow(clippy::too_many_arguments)]
+        /// Clear the whole target, then draw the upscaled scene into the viewport.
         pub fn encode_composite(
             &mut self,
             device: &wgpu::Device,
             queue: &wgpu::Queue,
             encoder: &mut wgpu::CommandEncoder,
-            scene: &wgpu::TextureView,
-            target: &wgpu::TextureView,
-            format: wgpu::TextureFormat,
-            viewport: [u32; 4],
+            draw: &CompositeDraw<'_>,
         ) {
+            let &CompositeDraw {
+                scene,
+                target,
+                format,
+                viewport,
+            } = draw;
             let pipeline = self
                 .composite
                 .entry(format)

@@ -83,11 +83,16 @@ use status::auto_temporal_framegen_reason;
 use status::status_of;
 use std::sync::Arc;
 
+/// Upper bounds a renderer enforces on one frame.
 #[derive(Clone, Copy, Debug)]
 pub struct RenderLimits {
+    /// Draws per frame.
     pub max_draws: usize,
+    /// Mesh data bytes.
     pub max_mesh_bytes: usize,
+    /// Texture data bytes.
     pub max_texture_bytes: usize,
+    /// Submissions retained before the host waits for the GPU.
     pub max_frames_in_flight: usize,
 }
 impl Default for RenderLimits {
@@ -101,16 +106,22 @@ impl Default for RenderLimits {
     }
 }
 
+/// Counters of a rendered frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RenderStats {
+    /// Draws recorded.
     pub draws: usize,
     /// Consecutive compatible pipeline/texture/camera groups of sprites plus
     /// instanced 3D draw calls; painter order is never changed merely to
     /// reduce binding changes.
     pub batches: usize,
+    /// Meshes uploaded this frame.
     pub mesh_uploads: usize,
+    /// Textures uploaded this frame.
     pub texture_uploads: usize,
+    /// Meshes held in the cache.
     pub cached_meshes: usize,
+    /// Textures held in the cache.
     pub cached_textures: usize,
     /// Certified Hi-Z occluders drawn for the last 3D view (zero when the
     /// camera did not request `engine.hiz.visibility`).
@@ -127,19 +138,25 @@ pub struct RenderStats {
 pub struct EyeTarget<'a> {
     /// Stable id of this eye's history (`ViewId::LEFT_EYE`/`RIGHT_EYE`).
     pub view: ViewId,
+    /// Camera-to-world transform of the eye.
     pub world_from_view: Mat4,
     /// View-to-clip projection (WebGPU depth 0..1), for example an OpenXR
     /// asymmetric field of view.
     pub clip_from_view: Mat4,
+    /// The view rendered into.
     pub target: &'a wgpu::TextureView,
+    /// Format of `target`.
     pub format: wgpu::TextureFormat,
+    /// Size of `target` in pixels.
     pub size: [u32; 2],
 }
 
 /// One UI-free presentation image and its final output target. Source and
 /// target may be the same image; late composition snapshots the source first.
 pub struct PresentationOutput<'a> {
+    /// The UI-free image.
     pub source: PresentationInput<'a>,
+    /// Where the composed image is written.
     pub target: &'a OutputTarget,
 }
 
@@ -159,6 +176,7 @@ pub struct PresentationOutput<'a> {
 /// prepared by [`crate::request_upscaler_gpu`]; otherwise the frame renders
 /// natively and the status reports why.
 pub struct GpuRenderer {
+    /// The GPU context the renderer draws with.
     pub gpu: GpuContext,
     info: RenderTargetInfo,
     sprites: SpriteRenderer<WgpuBackend>,
@@ -197,6 +215,10 @@ const HDR_FRAME_GENERATION_REASON: &str = concat!(
 );
 
 impl GpuRenderer {
+    /// # Errors
+    ///
+    /// Returns an error if the target is zero-sized or exceeds the device limit, `limits`
+    /// are invalid, or creating the GPU resources fails.
     pub fn new(gpu: GpuContext, info: RenderTargetInfo, limits: RenderLimits) -> Result<Self> {
         ensure!(
             info.width > 0 && info.height > 0,
@@ -249,6 +271,10 @@ impl GpuRenderer {
 
     /// [`Self::new`] on a device from [`crate::request_upscaler_gpu`], which
     /// records whether DLSS can run on it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::new`].
     pub fn with_upscaler_device(
         gpu: GpuContext,
         info: RenderTargetInfo,
@@ -360,6 +386,10 @@ impl GpuRenderer {
     /// UI sits at paper white) and one pass encodes it into the `target` of
     /// each `render*` call. Frame generation is gated off while enabled (its
     /// colour path is 8-bit SDR).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the HDR output cannot be created or the GPU reports a failure.
     pub fn enable_hdr_output(
         &mut self,
         settings: HdrOutputSettings,
@@ -390,6 +420,14 @@ impl GpuRenderer {
     }
 
     /// The 3D render pipeline, created on first use.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if creating the pipeline or registering its features fails.
+    ///
+    /// # Panics
+    ///
+    /// Only if the pipeline is missing right after it was created.
     pub fn pipeline(&mut self) -> Result<&mut ScenePipeline> {
         if self.scene.is_none() {
             let mut scene =
@@ -410,7 +448,9 @@ impl GpuRenderer {
             scene.add_features(scattering)?;
             self.scene = Some(scene);
         }
-        Ok(self.scene.as_mut().expect("created above"))
+        #[allow(clippy::expect_used)] // Invariant: the branch above filled it.
+        let scene = self.scene.as_mut().expect("created above");
+        Ok(scene)
     }
 
     /// Release a view's native targets and authored indirect resource reference.
@@ -435,6 +475,14 @@ impl GpuRenderer {
     /// longer than `engine_project::particles::MAX_PARTICLE_DT` is clamped.
     /// The pipeline is created on first use only when there is something to
     /// simulate. See docs/rendering-particles.md.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the pipeline cannot be created or the particle step fails.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`Self::pipeline`].
     pub fn advance_particles(&mut self, frame: &ParticleFrame) -> Result<ParticleTickReport> {
         if frame.emitters.is_empty() && self.scene.is_none() {
             return Ok(ParticleTickReport {
@@ -463,6 +511,15 @@ impl GpuRenderer {
     /// Prepare and add render features (for example from a
     /// [`PipelineFeatures`] resource). Names must not clash with registered
     /// features; nothing is added on failure.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the pipeline cannot be created, a feature cannot be prepared or
+    /// added, or the GPU reports a failure.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`Self::pipeline`].
     pub fn set_features(&mut self, features: PipelineFeatures) -> Result<()> {
         if features.0.is_empty() {
             return Ok(());
@@ -500,6 +557,15 @@ impl GpuRenderer {
     /// Apply the same retained UI/overlay/filter snapshot to a sequence of
     /// externally produced display images. This is also the late Frame
     /// Generation path, and can be used with synthetic generated images.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a source and target size differ, the frame is invalid, or
+    /// composition or the GPU fails.
+    ///
+    /// # Panics
+    ///
+    /// Only if the pipeline is missing right after it was created.
     pub fn composite_presentations(
         &mut self,
         frame: &SceneRenderFrame,
@@ -523,6 +589,7 @@ impl GpuRenderer {
         }
         self.pipeline()?;
         let copies = stream_copies(frame, &self.uploads.streams);
+        #[allow(clippy::expect_used)] // Invariant: `pipeline` created it above.
         let scene = self.scene.as_mut().expect("created above");
         let sprites = &mut self.sprites;
         let mut last_report = None;
@@ -583,6 +650,10 @@ impl GpuRenderer {
     /// `size` on first use and when the size changes). Write into it (copy,
     /// `queue.write_texture` or render) between frames; materials and
     /// sprites referencing `stream:<name>` sample it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the stream cannot be created at `size`.
     pub fn stream_texture(&mut self, name: &str, size: [u32; 2]) -> Result<Arc<GpuTexture>> {
         Ok(self
             .uploads
@@ -590,6 +661,12 @@ impl GpuRenderer {
             .external(&self.gpu.device, name, size)?)
     }
 
+    /// Resize the render target.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a side is zero or exceeds the device limit, or the GPU reports a
+    /// failure.
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
         ensure!(
             width > 0 && height > 0,
@@ -618,8 +695,11 @@ impl GpuRenderer {
 pub struct CapturedFrame {
     /// `true` for NGX-generated frames, `false` for the real frame.
     pub generated: bool,
+    /// Width in pixels.
     pub width: u32,
+    /// Height in pixels.
     pub height: u32,
+    /// Tightly packed sRGB RGBA8 rows, top row first.
     pub rgba8: Vec<u8>,
 }
 

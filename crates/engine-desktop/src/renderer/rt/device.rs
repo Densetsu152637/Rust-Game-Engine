@@ -50,6 +50,11 @@ pub fn effects_settings(authored: &RayTracing) -> RtEffectsSettings {
 /// hook of docs/rendering-architecture.md). `Err` says why the adapter
 /// cannot run the hardware tier; the device is then created without it and
 /// the effects report that reason when they fall back.
+///
+/// # Errors
+///
+/// Returns the [`RayTracingStatus`] saying why the adapter cannot run the hardware
+/// tier, or why the device request was rejected.
 pub fn request_ray_tracing(
     options: &mut engine_render_wgpu::WgpuOptions,
     adapter: &wgpu::Adapter,

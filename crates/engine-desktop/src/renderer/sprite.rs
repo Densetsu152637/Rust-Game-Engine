@@ -48,13 +48,18 @@ pub(crate) fn add_stats(stats: &mut RenderStats, overlay: RenderStats) {
 
 /// A frame converted into neutral commands, ready to submit.
 pub(crate) struct BuiltFrame {
+    /// The recorded draws.
     pub commands: RenderCommandBuffer,
+    /// Counters of the frame.
     pub stats: RenderStats,
+    /// The camera viewport.
     pub viewport: PixelRect,
+    /// Overlay items in painter order.
     pub painter: Vec<engine_render_pipeline::OverlayItem>,
 }
 
 impl BuiltFrame {
+    /// The frame description rendering into `target` with this viewport.
     pub fn desc(&self, target: RenderTarget) -> FrameDesc {
         let mut desc = FrameDesc::new(target);
         desc.viewport = Some(self.viewport);
@@ -80,6 +85,11 @@ pub struct SpriteRenderer<B: RenderBackend = Box<dyn RenderBackend>> {
 impl<B: RenderBackend> SpriteRenderer<B> {
     /// Initialize `backend` (its `max_frames_in_flight` request comes from
     /// `limits`) and create the sprite shader.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `limits` are invalid, or the device or sprite shader cannot be
+    /// created.
     pub fn new(backend: B, limits: RenderLimits) -> Result<Self> {
         validate_limits(&limits)?;
         let mut device = RenderDevice::new(
@@ -103,14 +113,17 @@ impl<B: RenderBackend> SpriteRenderer<B> {
         })
     }
 
+    /// The render device.
     pub fn device(&self) -> &RenderDevice<B> {
         &self.device
     }
 
+    /// The render device, mutably.
     pub fn device_mut(&mut self) -> &mut RenderDevice<B> {
         &mut self.device
     }
 
+    /// The limits this renderer enforces.
     pub fn limits(&self) -> RenderLimits {
         self.limits
     }
@@ -130,6 +143,10 @@ impl<B: RenderBackend> SpriteRenderer<B> {
     }
 
     /// Resize the presentation surface. Zero is a suspended surface, not a size.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a side is zero or the device fails to resize.
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
         ensure!(
             width > 0 && height > 0,
@@ -144,6 +161,11 @@ impl<B: RenderBackend> SpriteRenderer<B> {
     /// frame (minimized, occluded, swapchain out of date, acquire timeout).
     /// Invalid CPU data fails before changing cached resources or submitting
     /// partial draws.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the target was destroyed or is zero-sized, the frame data is
+    /// invalid, or submission fails.
     pub fn render(
         &mut self,
         frame: &RenderFrame,
@@ -172,6 +194,11 @@ impl<B: RenderBackend> SpriteRenderer<B> {
     /// draw its sprites/UI with their materials. The 3D scene itself renders
     /// only through the wgpu render pipeline ([`crate::GpuRenderer`]); on
     /// other backends it is validated but not drawn.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the target was destroyed or is zero-sized, the frame is invalid,
+    /// or submission fails.
     pub fn render_scene(
         &mut self,
         frame: &engine_project::rendering3d::SceneRenderFrame,
@@ -257,6 +284,10 @@ impl<B: RenderBackend> SpriteRenderer<B> {
 
     /// Wait for the GPU, retire every cached resource and shut the device down.
     /// Safe to call twice; dropping the renderer does the same without reporting.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the device fails to shut down.
     pub fn shutdown(&mut self) -> Result<()> {
         self.cache.clear(&mut self.device).ok();
         self.device.shutdown()?;

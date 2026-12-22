@@ -29,6 +29,7 @@ pub const HDR_PAPER_WHITE_ENV_VAR: &str = "ENGINE_HDR_PAPER_WHITE_NITS";
 pub const HDR_PEAK_ENV_VAR: &str = "ENGINE_HDR_PEAK_NITS";
 
 /// Which HDR surface encodings a host will accept.
+#[non_exhaustive]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum HdrPreference {
     /// SDR sRGB output (the default).
@@ -45,8 +46,11 @@ pub enum HdrPreference {
 /// A request for HDR output. Defaults to off.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HdrRequest {
+    /// Which encodings are accepted.
     pub preference: HdrPreference,
+    /// Luminance of display-linear `1.0`, in nits.
     pub paper_white_nits: f32,
+    /// Upper bound of the displayed luminance, in nits.
     pub peak_nits: f32,
 }
 
@@ -62,6 +66,7 @@ impl Default for HdrRequest {
 
 impl HdrRequest {
     /// A request for `preference` with the default paper white and peak.
+    #[must_use]
     pub fn new(preference: HdrPreference) -> Self {
         Self {
             preference,
@@ -69,12 +74,17 @@ impl HdrRequest {
         }
     }
 
+    /// Whether HDR output is requested (the preference is not [`HdrPreference::Off`]).
     pub fn is_requested(&self) -> bool {
         self.preference != HdrPreference::Off
     }
 
     /// Paper white and peak must be valid (see
     /// [`engine_render_pipeline::hdr::validate_nits`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the paper white or peak is invalid.
     pub fn validate(&self) -> Result<()> {
         Ok(validate_nits(self.paper_white_nits, self.peak_nits)?)
     }
@@ -82,6 +92,11 @@ impl HdrRequest {
     /// Parse the values of [`HDR_ENV_VAR`], [`HDR_PAPER_WHITE_ENV_VAR`] and
     /// [`HDR_PEAK_ENV_VAR`]; unset or blank values are the defaults. Unknown
     /// modes, non-numbers and invalid nits are an error naming the variable.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an unknown mode, a value that is not a number, or invalid
+    /// nits.
     pub fn from_values(
         mode: Option<&str>,
         paper_white: Option<&str>,
@@ -120,6 +135,11 @@ impl HdrRequest {
     }
 
     /// [`Self::from_values`] over the process environment.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::from_values`]. A variable that is not valid unicode
+    /// counts as unset.
     pub fn from_env() -> Result<Self> {
         let var = |name: &str| std::env::var(name).ok();
         Self::from_values(
@@ -134,8 +154,11 @@ impl HdrRequest {
 /// configured with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HdrChoice {
+    /// Surface texture format.
     pub format: TextureFormat,
+    /// Surface color space.
     pub color_space: SurfaceColorSpace,
+    /// Output encoding of that pair.
     pub encoding: HdrEncoding,
 }
 
@@ -159,7 +182,10 @@ pub enum HdrSelection {
     Hdr(HdrChoice),
     /// Stay on the SDR sRGB path. `reason` is `None` when HDR was not
     /// requested, otherwise why the request cannot be honoured.
-    Sdr { reason: Option<String> },
+    Sdr {
+        /// Why HDR was not selected; `None` when it was not requested.
+        reason: Option<String>,
+    },
 }
 
 fn offers(formats: &[SurfaceFormatCapabilities], choice: HdrChoice) -> bool {
@@ -257,7 +283,9 @@ pub fn output_settings(
 /// What the renderer actually does: requested vs active.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HdrStatus {
+    /// Whether HDR output was requested.
     pub requested: bool,
+    /// The requested encodings.
     pub preference: HdrPreference,
     /// `true` only when the configured surface is an HDR format and colour
     /// space and the output transform is running.
@@ -267,9 +295,11 @@ pub struct HdrStatus {
     /// The configured surface colour space; `Srgb` on the SDR path, `None`
     /// for offscreen renderers.
     pub color_space: Option<SurfaceColorSpace>,
+    /// Encoding in use; `None` on the SDR path.
     pub encoding: Option<HdrEncoding>,
     /// Effective paper white and peak (nits) when active.
     pub paper_white_nits: Option<f32>,
+    /// Peak luminance in use, in nits, on the HDR path.
     pub peak_nits: Option<f32>,
     /// The display's reported panel peak, when the platform reports one.
     pub display_peak_nits: Option<f32>,
@@ -286,6 +316,7 @@ impl Default for HdrStatus {
 impl HdrStatus {
     /// The SDR sRGB path; `reason` explains a fallback of a requested HDR
     /// output.
+    #[must_use]
     pub fn sdr(
         request: &HdrRequest,
         surface_format: Option<TextureFormat>,
@@ -307,6 +338,7 @@ impl HdrStatus {
     }
 
     /// The active HDR output of `settings` on `choice`.
+    #[must_use]
     pub fn active(
         request: &HdrRequest,
         choice: HdrChoice,

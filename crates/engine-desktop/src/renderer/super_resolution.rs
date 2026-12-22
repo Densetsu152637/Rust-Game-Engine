@@ -181,7 +181,9 @@ impl GpuRenderer {
                 &self.gpu.device,
             )?));
         }
-        Ok(self.depth_export.clone().expect("created above"))
+        #[allow(clippy::expect_used)] // Invariant: filled above.
+        let export = self.depth_export.clone().expect("created above");
+        Ok(export)
     }
 
     /// Render the 3D scene at the NGX render size with jitter, evaluate
@@ -321,7 +323,9 @@ impl GpuRenderer {
             self.upscaler.history.request_reset();
         }
         self.upscaler.begin_dlss_frame();
-        Some(stage.session.take().expect("session ensured above"))
+        #[allow(clippy::expect_used)] // Invariant: the session was ensured above.
+        let session = stage.session.take().expect("session ensured above");
+        Some(session)
     }
 
     /// Record a committed SR frame in the host bookkeeping.

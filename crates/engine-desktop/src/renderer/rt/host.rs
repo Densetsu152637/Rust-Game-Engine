@@ -74,6 +74,10 @@ impl RtHost {
     /// Before `render_view`: map the authored settings, enable the features
     /// of enabled effects in `view`, create the RT device once, sync the
     /// scene and publish the frame inputs.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if registering the `engine.rt` features fails.
     pub fn prepare(
         &mut self,
         gpu: &GpuContext,

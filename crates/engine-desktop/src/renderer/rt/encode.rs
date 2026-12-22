@@ -3,6 +3,7 @@
 
 use super::passes::{Params, ViewTargets, dispatch};
 use super::shared::Shared;
+use super::trace::TraceRequest;
 use super::{Effect, SSAO_SAMPLES};
 use crate::error::{Context, Result};
 use engine_render_pipeline::FeatureContext;
@@ -59,13 +60,15 @@ impl Shared {
         let traced = match blocker {
             Some(reason) => Err(reason),
             None => self.trace(
-                effect,
                 ctx.encoder,
-                &frame,
-                &view,
-                &normals,
-                &motion,
-                &screen,
+                &TraceRequest {
+                    effect,
+                    frame: &frame,
+                    view: &view,
+                    normals: &normals,
+                    motion: &motion,
+                    screen: &screen,
+                },
             ),
         };
         let outcome = &mut self.outcomes[index];
@@ -77,6 +80,7 @@ impl Shared {
             Err(reason) => {
                 outcome.reason = Some(format!("{reason}; using the raster fallback"));
                 if effect == Effect::Ao {
+                    #[allow(clippy::expect_used)] // Invariant: passes were checked above.
                     let passes = self.passes.as_ref().expect("checked above");
                     let targets = &self.views[&view.id];
                     let s = &frame.settings.ambient_occlusion;

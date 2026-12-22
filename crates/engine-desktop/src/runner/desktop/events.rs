@@ -28,6 +28,7 @@ const MIN_IDLE_WAIT: f64 = 0.001;
 impl ApplicationHandler for DesktopRunner {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.surface.is_some() {
+            #[allow(clippy::unwrap_used)] // Invariant: `is_some` was checked.
             let host = self.surface.as_mut().unwrap();
             let size = host.window.inner_size();
             // Time spent suspended is not simulated, and no game frames were
@@ -182,13 +183,13 @@ impl ApplicationHandler for DesktopRunner {
             }
             WindowEvent::Resized(size) => {
                 self.present_skipped = false;
-                self.surface
-                    .as_mut()
-                    .unwrap()
-                    .resize(size.width, size.height)
+                #[allow(clippy::unwrap_used)] // Invariant: else returned above.
+                let host = self.surface.as_mut().unwrap();
+                host.resize(size.width, size.height)
                     .map_err(anyhow::Error::from)
             }
             WindowEvent::ScaleFactorChanged { .. } => {
+                #[allow(clippy::unwrap_used)] // Invariant: else returned above.
                 let host = self.surface.as_mut().unwrap();
                 let size = host.window.inner_size();
                 host.resize(size.width, size.height)

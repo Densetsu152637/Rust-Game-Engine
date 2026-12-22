@@ -22,6 +22,14 @@ impl GpuRenderer {
     /// Encode and submit one frame. At most `max_frames_in_flight` submissions
     /// are retained; backpressure waits on the oldest submission. Invalid CPU
     /// data fails before changing cached resources or submitting partial draws.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the frame data is invalid or the GPU fails.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`Self::render_scene`].
     pub fn render(
         &mut self,
         frame: &RenderFrame,
@@ -35,6 +43,15 @@ impl GpuRenderer {
     /// frame is drawn and the generated frames stay available through
     /// [`Self::capture_generated`]; windowed hosts present them in order with
     /// [`Self::render_generated`] instead.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the frame data is invalid or rendering on the GPU fails.
+    ///
+    /// # Panics
+    ///
+    /// Only if an internal invariant is broken; see [`Self::render_generated_with_world`]
+    /// and [`Self::render_scene_without_generation`].
     pub fn render_scene(
         &mut self,
         frame: &SceneRenderFrame,
@@ -50,6 +67,14 @@ impl GpuRenderer {
 
     /// [`Self::render_scene`] for a frame [`Self::render_generated`] declined:
     /// Super Resolution or native rendering.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the frame data is invalid or rendering on the GPU fails.
+    ///
+    /// # Panics
+    ///
+    /// Only if the HDR output disappears while a frame renders.
     pub fn render_scene_without_generation(
         &mut self,
         frame: &SceneRenderFrame,
@@ -60,6 +85,7 @@ impl GpuRenderer {
             return self.render_frame(frame, target, world);
         }
         let (width, height) = (self.info.width, self.info.height);
+        #[allow(clippy::expect_used)] // Invariant: `hdr` was checked above.
         let linear =
             self.hdr
                 .as_mut()
@@ -69,11 +95,9 @@ impl GpuRenderer {
         let stats = self.render_frame(frame, &linear, world);
         self.hdr_frame = false;
         let stats = stats?;
-        self.hdr.as_mut().expect("checked above").present(
-            &self.gpu.device,
-            &self.gpu.queue,
-            target,
-        )?;
+        #[allow(clippy::expect_used)] // Invariant: `hdr` was checked above.
+        let hdr = self.hdr.as_mut().expect("checked above");
+        hdr.present(&self.gpu.device, &self.gpu.queue, target)?;
         self.gpu.check_errors().map_err(Error::external)?;
         Ok(stats)
     }
@@ -273,13 +297,10 @@ impl GpuRenderer {
         view.features
             .set(TEMPORAL_RESOLVE_FEATURE, temporal.is_some());
         self.temporal.set(view.id, temporal)?;
-        self.rt.prepare(
-            &self.gpu,
-            self.scene.as_mut().expect("created above"),
-            frame,
-            &lights,
-            &mut view,
-        )?;
+        #[allow(clippy::expect_used)] // Invariant: the caller created the pipeline.
+        let pipeline = self.scene.as_mut().expect("created above");
+        self.rt
+            .prepare(&self.gpu, pipeline, frame, &lights, &mut view)?;
         let Self {
             gpu,
             sprites: sprite_renderer,
@@ -292,6 +313,7 @@ impl GpuRenderer {
             rt,
             ..
         } = self;
+        #[allow(clippy::expect_used)] // Invariant: the caller created the pipeline.
         let scene = scene.as_mut().expect("created above");
         let inputs = uploads.sync(gpu, frame, &view)?;
         let candidate = indirect.resolve(gpu, view.id, frame)?;
@@ -341,6 +363,10 @@ impl GpuRenderer {
     /// draws: the survivor count the GPU wrote into every indirect command
     /// and a depth-disabled replay of those commands. `None` when the last
     /// frame used the direct path. For tests and tooling.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the pipeline fails to read the diagnostic back.
     pub fn visibility_diagnostic(
         &self,
     ) -> Result<Option<engine_render_pipeline::visibility::VisibilityDiagnostic>> {
@@ -355,6 +381,11 @@ impl GpuRenderer {
     /// projection and its own history. 2D sprites/UI are not drawn into the
     /// eyes (an XR host composes UI as its own layer); overlay features run.
     /// Lighting and feature overrides come from the frame's 3D camera.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if an eye uses [`ViewId::MAIN`], an eye's matrices or size are
+    /// rejected, or rendering on the GPU fails.
     pub fn render_eyes(
         &mut self,
         frame: &SceneRenderFrame,

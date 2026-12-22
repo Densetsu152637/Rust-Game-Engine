@@ -47,10 +47,15 @@ const SHADER: &str = include_str!("rt.wgsl");
 /// Feature names of the RT lighting tier (Prepass stage, disabled by
 /// default; an enabled `RayTracing` effect turns its feature on).
 pub mod rt_names {
+    /// Ray-traced shadows.
     pub const SHADOWS: &str = "engine.rt.shadows";
+    /// Ray-traced ambient occlusion.
     pub const AO: &str = "engine.rt.ao";
+    /// Ray-traced reflections.
     pub const REFLECTIONS: &str = "engine.rt.reflections";
+    /// Ray-traced diffuse global illumination.
     pub const GI: &str = "engine.rt.gi";
+    /// The four names, in the order above.
     pub const ALL: [&str; 4] = [SHADOWS, AO, REFLECTIONS, GI];
 }
 

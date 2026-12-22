@@ -39,7 +39,9 @@ struct CachedTexture {
 /// What [`ResourceCache::sync`] uploaded this frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct UploadCounts {
+    /// Meshes uploaded.
     pub meshes: usize,
+    /// Textures uploaded.
     pub textures: usize,
 }
 
@@ -57,10 +59,12 @@ impl ResourceCache {
             .is_some_and(|cached| Arc::ptr_eq(&cached.source, mesh))
     }
 
+    /// Number of cached meshes.
     pub fn mesh_count(&self) -> usize {
         self.meshes.len()
     }
 
+    /// Number of cached textures.
     pub fn texture_count(&self) -> usize {
         self.textures.len()
     }
@@ -70,11 +74,17 @@ impl ResourceCache {
         self.meshes.get(&address(mesh))?.handle
     }
 
+    /// Handle of the uploaded texture; `None` when it is not cached.
     pub fn texture_handle(&self, texture: &Arc<Texture>) -> Option<TextureHandle> {
         Some(self.textures.get(&address(texture))?.handle)
     }
 
     /// Upload draw and data textures, then retire resources no longer referenced.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a mesh or texture is invalid, or the device fails to create or
+    /// destroy a resource.
     pub fn sync_with_textures<B: RenderBackend>(
         &mut self,
         device: &mut RenderDevice<B>,
@@ -142,6 +152,10 @@ impl ResourceCache {
     }
 
     /// Retire everything (the device is about to be torn down or replaced).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the device fails to destroy a resource.
     pub fn clear<B: RenderBackend>(&mut self, device: &mut RenderDevice<B>) -> Result<()> {
         for (_, cached) in self.meshes.drain() {
             if let Some(handle) = cached.handle {

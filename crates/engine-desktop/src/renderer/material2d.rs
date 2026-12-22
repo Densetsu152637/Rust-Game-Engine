@@ -94,6 +94,13 @@ pub(super) struct Materials2d {
 }
 
 impl Materials2d {
+    /// Check that a lit 2D material composes and matches the sprite vertex layout and
+    /// uniforms.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the material values are invalid, or the shader fails to compose
+    /// or reflect, or its vertex layout or uniforms do not match.
     pub fn validate_lit(id: &str, material: &LitMaterialSnapshot2D) -> Result<()> {
         material.material.validate()?;
         let source = material.shader.as_deref().unwrap_or(SPRITE_LIT_WGSL);
@@ -119,6 +126,12 @@ impl Materials2d {
         Ok(())
     }
 
+    /// The shader and uniforms drawing a lit sprite with `material`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the material is invalid, the device fails to create its shader,
+    /// or the uniforms do not match it.
     pub fn lit_material<B: RenderBackend>(
         &mut self,
         device: &mut RenderDevice<B>,
@@ -172,6 +185,11 @@ impl Materials2d {
         Ok((*shader, uniforms))
     }
     /// The shader and uniforms drawing a sprite with `material`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the material is invalid, its shader fails to compose or be
+    /// created, or the uniforms do not match it.
     pub fn material<B: RenderBackend>(
         &mut self,
         device: &mut RenderDevice<B>,
@@ -194,6 +212,10 @@ impl Materials2d {
     }
 
     /// Release shaders no material of `materials` uses.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the device fails to destroy a shader.
     pub fn retire<B: RenderBackend>(
         &mut self,
         device: &mut RenderDevice<B>,
@@ -217,6 +239,11 @@ impl Materials2d {
         Ok(())
     }
 
+    /// Release lit shaders no material of `materials` uses.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the device fails to destroy a shader.
     pub fn retire_lit<B: RenderBackend>(
         &mut self,
         device: &mut RenderDevice<B>,
