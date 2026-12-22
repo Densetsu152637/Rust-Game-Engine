@@ -1401,6 +1401,18 @@ const DXC_FILES: [(&str, &[u8]); 2] = [
     ("licenses/DirectXShaderCompiler/LICENSE-LLVM.txt", b"terms"),
 ];
 
+/// Texts that the tool adds to the licence of the DXC archive, below the same folder.
+const DXC_THIRD_PARTY: [&str; 8] = [
+    "DirectXShaderCompiler-LICENSE.txt",
+    "DirectXShaderCompiler-ThirdPartyNotices.txt",
+    "miniz-LICENSE.txt",
+    "miniz-zip-NOTICE.txt",
+    "HLSL-headers-LICENSE.txt",
+    "SPIRV-Tools-LICENSE.txt",
+    "SPIRV-Headers-LICENSE.txt",
+    "DirectX-Headers-LICENSE.txt",
+];
+
 fn fake_dxc() -> packaging::dxc::DxcLibrary {
     packaging::dxc::DxcLibrary {
         library: DXC_FILES[0].1.to_vec(),
@@ -1444,6 +1456,20 @@ fn dxc_and_its_licences_sit_with_the_runtime_in_dir_zip_and_tar_gz() {
     let source = directory.join("licenses/DirectXShaderCompiler/SOURCE.txt");
     let source = fs::read_to_string(source).unwrap();
     assert!(source.contains(packaging::dxc::ARCHIVE_SHA256), "{source}");
+    for name in DXC_THIRD_PARTY {
+        let path = format!("licenses/DirectXShaderCompiler/{name}");
+        let text = fs::read(directory.join(&path)).unwrap();
+        assert!(!text.is_empty(), "{name}");
+        assert!(source.contains(name), "{name}: {source}");
+        let entry = format!("dxc/{path}");
+        let mut zipped = Vec::new();
+        zip.by_name(&entry)
+            .unwrap()
+            .read_to_end(&mut zipped)
+            .unwrap();
+        assert_eq!(zipped, text, "{name}");
+        assert!(tar.iter().any(|(path, ..)| *path == entry), "{name}");
+    }
     let notes = fs::read_to_string(directory.join("PACKAGE.txt")).unwrap();
     assert!(notes.contains("DirectX Shader Compiler"), "{notes}");
     assert!(!depot_tree(&directory).iter().any(|n| n.contains("dxil")));
@@ -1478,6 +1504,10 @@ fn a_windows_steam_depot_holds_dxc_beside_the_runtime() {
     assert!(content.join("runtime.exe").is_file());
     for (name, bytes) in DXC_FILES {
         assert_eq!(fs::read(content.join(name)).unwrap(), bytes, "{name}");
+    }
+    let licenses = content.join("licenses/DirectXShaderCompiler");
+    for name in DXC_THIRD_PARTY {
+        assert!(licenses.join(name).is_file(), "{name}");
     }
 }
 

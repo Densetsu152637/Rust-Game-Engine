@@ -8,8 +8,13 @@
 //! archive is read once into memory and must have the pinned SHA-256 before any of it is
 //! interpreted, so the bytes that were checked are the bytes that are packaged.
 //!
-//! `dxil.dll` is not packaged: DXC has used its internal validator since 1.8.2505, and
-//! that file has other licence terms.
+//! `dxil.dll` is not packaged: DXC has used its internal validator since 1.8.2505.
+//!
+//! The archive has the licence of the library but not the notices of the third-party code
+//! compiled into it. Copies of those are embedded here, and every package with the library
+//! gets both.
+
+mod third_party;
 
 use engine_project::{Error, Result};
 use sha2::{Digest, Sha256};
@@ -17,6 +22,7 @@ use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{Cursor, Read};
 use std::path::Path;
+use third_party::{THIRD_PARTY, ThirdPartyNotice};
 
 /// Names the downloaded release archive to take the library from.
 pub const ARCHIVE_ENV: &str = "ENGINE_DXC_ARCHIVE";
@@ -33,6 +39,10 @@ pub const NOTICE_FOLDER: &str = "DirectXShaderCompiler";
 
 /// The licence of `dxcompiler.dll`; an archive without it is refused.
 const LLVM_LICENSE: &str = "LICENSE-LLVM.txt";
+/// Microsoft terms that name no file. The release notes do not list them and put
+/// `dxcompiler.dll` under [`LLVM_LICENSE`], so the file is left out: beside the library it
+/// would look like its licence.
+const UNSHIPPED_LICENSE: &str = "LICENSE-MS.txt";
 /// Written beside the notices; [`notice_name`] refuses an archive entry of this name.
 const SOURCE_NOTE: &str = "SOURCE.txt";
 /// The pinned archive has 32.5 MB and its libraries less than 25 MB each.
@@ -46,7 +56,9 @@ const MAX_NOTICES: usize = 16;
 pub struct DxcLibrary {
     /// The bytes of `dxcompiler.dll`.
     pub library: Vec<u8>,
-    /// File name and content of each licence and notice file of the archive.
+    /// File name and content of each licence and notice file of the archive, except
+    /// `LICENSE-MS.txt`, which is not a licence of the library. [`Self::write_into`] adds
+    /// the notices of the third-party code.
     pub notices: Vec<(String, Vec<u8>)>,
 }
 
@@ -75,6 +87,8 @@ impl DxcLibrary {
     /// - `tooling.dxc.archive_invalid`: `archive` is not a readable file of a possible
     ///   size, or it lacks the library or its licence.
     /// - `tooling.dxc.checksum_mismatch`: `archive` is not the pinned release.
+    /// - `tooling.dxc.notice_invalid`: a licence or notice is empty, too large or there
+    ///   twice.
     pub fn locate(os: &str, arch: &str, archive: Option<&OsStr>) -> Result<Option<Self>> {
         if os != "windows" {
             return Ok(None);
@@ -124,30 +138,81 @@ impl DxcLibrary {
             if notices.len() == MAX_NOTICES {
                 return Err(invalid("Too many notice files in the DXC archive"));
             }
-            let text = read_bounded(entry, MAX_NOTICE_BYTES, &name)?;
+            // One byte over the limit is enough for `checked_texts` to refuse the text.
+            let limit = MAX_NOTICE_BYTES + 1;
+            let text = read_bounded(entry.take(limit), limit, &name)?;
             notices.push((name, text));
         }
-        if !notices.iter().any(|(name, _)| name == LLVM_LICENSE) {
-            return Err(invalid(format!("No {LLVM_LICENSE} in the DXC archive")));
-        }
-        Ok(Self { library, notices })
+        let dxc = Self { library, notices };
+        dxc.checked_texts(THIRD_PARTY)?;
+        Ok(dxc)
     }
 
-    /// Write the library into `directory`, where the runtime is, and its notices into a
-    /// new [`NOTICE_FOLDER`] of `licenses`.
+    /// Write the library into `directory`, where the runtime is, and its notices with those
+    /// of the third-party code inside it into the folder [`NOTICE_FOLDER`] of `licenses`.
+    /// The library is written last, so it is never there without its notices.
     ///
     /// # Errors
     ///
-    /// Returns an I/O failure writing the files.
+    /// Returns an I/O failure writing the files. These stop before anything is written:
+    ///
+    /// - `tooling.dxc.archive_invalid`: the licence of the library is not in
+    ///   [`Self::notices`].
+    /// - `tooling.dxc.notice_invalid`: a licence or notice is empty, too large or there
+    ///   twice.
     pub fn write_into(&self, directory: &Path, licenses: &Path) -> Result<()> {
-        fs::write(directory.join(LIBRARY_FILE), &self.library)?;
+        self.write_with(THIRD_PARTY, directory, licenses)
+    }
+
+    fn write_with(
+        &self,
+        third_party: &[ThirdPartyNotice],
+        directory: &Path,
+        licenses: &Path,
+    ) -> Result<()> {
+        let texts = self.checked_texts(third_party)?;
         let folder = licenses.join(NOTICE_FOLDER);
         fs::create_dir_all(&folder)?;
-        for (name, text) in &self.notices {
+        for (name, text) in texts {
             fs::write(folder.join(name), text)?;
         }
-        fs::write(folder.join(SOURCE_NOTE), source_note())?;
+        fs::write(folder.join(SOURCE_NOTE), source_note(third_party))?;
+        fs::write(directory.join(LIBRARY_FILE), &self.library)?;
         Ok(())
+    }
+
+    /// Name and content of every text to write: those of the archive, then `third_party`.
+    /// Fails when the library's licence is missing or a text cannot be a complete notice.
+    fn checked_texts<'a>(
+        &'a self,
+        third_party: &'a [ThirdPartyNotice],
+    ) -> Result<Vec<(&'a str, &'a [u8])>> {
+        if !self.notices.iter().any(|(name, _)| name == LLVM_LICENSE) {
+            return Err(invalid(format!("No {LLVM_LICENSE} in the DXC archive")));
+        }
+        let archived = self
+            .notices
+            .iter()
+            .map(|(name, text)| (name.as_str(), text.as_slice()));
+        let embedded = third_party.iter().map(|notice| (notice.file, notice.text));
+        let mut texts: Vec<(&str, &[u8])> = Vec::new();
+        for (name, text) in archived.chain(embedded) {
+            let problem = if text.trim_ascii().is_empty() {
+                "is empty"
+            } else if text.len() as u64 > MAX_NOTICE_BYTES {
+                "is too large"
+            } else if texts.iter().any(|(old, _)| old.eq_ignore_ascii_case(name)) {
+                "is there twice"
+            } else {
+                texts.push((name, text));
+                continue;
+            };
+            return Err(Error::new(
+                "tooling.dxc.notice_invalid",
+                format!("The DXC notice {name} {problem}"),
+            ));
+        }
+        Ok(texts)
     }
 }
 
@@ -160,27 +225,42 @@ fn library_entry(arch: &str) -> Option<&'static str> {
     }
 }
 
-/// Whether an archive entry is a licence or notice at the top level. The name becomes a
-/// file name, so only plain characters are accepted.
+/// Whether an archive entry is a licence or notice at the top level, other than
+/// [`UNSHIPPED_LICENSE`]. The name becomes a file name, so only plain characters are
+/// accepted. The pinned archive spells one name `LICENCE-MIT.txt`.
 fn notice_name(name: &str) -> bool {
     let plain = name
         .bytes()
         .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'));
     let lower = name.to_ascii_lowercase();
     plain
-        && ["license", "thirdparty", "notice"]
+        && !name.eq_ignore_ascii_case(UNSHIPPED_LICENSE)
+        && ["license", "licence", "thirdparty", "notice"]
             .iter()
             .any(|start| lower.starts_with(start))
 }
 
-fn source_note() -> String {
-    format!(
+fn source_note(third_party: &[ThirdPartyNotice]) -> String {
+    let mut note = format!(
         "{LIBRARY_FILE} beside the runtime is the unmodified DirectX Shader Compiler library of\n\
          Microsoft's release {VERSION}:\n{ARCHIVE_URL}\nSHA-256 of the archive: {ARCHIVE_SHA256}\n\n\
-         The other files in this folder are the licences and notices of that archive.\n\
-         {LLVM_LICENSE} covers {LIBRARY_FILE}. Terms for dxil.dll, if there are any, cover a file\n\
-         that this package does not contain.\n"
-    )
+         {LLVM_LICENSE} is from that archive and covers {LIBRARY_FILE}. An MIT licence from the\n\
+         archive covers its header d3d12shader.h, which is not in this package. The archive\n\
+         also has Microsoft terms that name no file. They are left out, because the release\n\
+         notes do not list them and put {LIBRARY_FILE} under {LLVM_LICENSE}.\n\n\
+         The archive has no notices for the third-party code inside {LIBRARY_FILE}. These files\n\
+         are copies of the originals at the commits of that release:\n"
+    );
+    for ThirdPartyNotice {
+        file,
+        covers,
+        source,
+        ..
+    } in third_party
+    {
+        note.push_str(&format!("\n{file}\n  for {covers}\n  {source}\n"));
+    }
+    note
 }
 
 fn read_bounded(source: impl Read, limit: u64, what: &str) -> Result<Vec<u8>> {
@@ -230,6 +310,8 @@ mod tests {
         ("bin/arm64/dxcompiler.dll", b"arm64 library"),
         ("LICENSE-LLVM.txt", b"llvm terms"),
         ("LICENSE-MIT.txt", b"mit terms"),
+        ("LICENCE-MIT.txt", b"mit terms, as the release spells it"),
+        ("LICENSE-MS.txt", b"terms that name no file"),
         ("docs/LICENSE.txt", b"not at the top"),
         ("README.md", b"readme"),
     ];
@@ -252,7 +334,10 @@ mod tests {
             let dxc = DxcLibrary::load(&path, arch, &sha256).unwrap();
             assert_eq!(dxc.library, library);
             let names: Vec<&str> = dxc.notices.iter().map(|(name, _)| name.as_str()).collect();
-            assert_eq!(names, ["LICENSE-LLVM.txt", "LICENSE-MIT.txt"]);
+            assert_eq!(
+                names,
+                ["LICENSE-LLVM.txt", "LICENSE-MIT.txt", "LICENCE-MIT.txt"]
+            );
         }
         assert_eq!(
             code(DxcLibrary::load(&path, "x86", &sha256)),
@@ -323,6 +408,114 @@ mod tests {
         );
     }
 
+    fn library_with(notices: &[(&str, &[u8])]) -> DxcLibrary {
+        DxcLibrary {
+            library: b"library".to_vec(),
+            notices: notices
+                .iter()
+                .map(|(name, text)| ((*name).to_owned(), text.to_vec()))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn an_empty_or_oversized_notice_in_the_archive_is_refused() {
+        let limit = MAX_NOTICE_BYTES as usize;
+        let large = vec![b'x'; 2 * limit];
+        for (text, expected) in [
+            (b" \r\n".as_slice(), "tooling.dxc.notice_invalid"),
+            (&large[..limit], "ok"),
+            (&large[..=limit], "tooling.dxc.notice_invalid"),
+            (&large[..], "tooling.dxc.notice_invalid"),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let mut entries = RELEASE.to_vec();
+            entries.push(("NOTICE.txt", text));
+            let (path, sha256) = archive(temp.path(), &entries);
+            assert_eq!(
+                code(DxcLibrary::load(&path, "x86_64", &sha256)),
+                expected,
+                "{} bytes",
+                text.len()
+            );
+        }
+    }
+
+    #[test]
+    fn the_library_is_not_written_without_every_notice() {
+        const LICENSE: (&str, &[u8]) = (LLVM_LICENSE, b"llvm terms");
+        static LARGE: [u8; MAX_NOTICE_BYTES as usize + 1] = [b'x'; MAX_NOTICE_BYTES as usize + 1];
+        fn embedded(file: &'static str, text: &'static [u8]) -> ThirdPartyNotice {
+            ThirdPartyNotice {
+                file,
+                covers: "a test",
+                source: "nowhere",
+                text,
+            }
+        }
+        let good = embedded("Other.txt", b"other terms");
+        let invalid_notice = "tooling.dxc.notice_invalid";
+        for (dxc, third_party, expected) in [
+            (library_with(&[]), good, "tooling.dxc.archive_invalid"),
+            (library_with(&[(LLVM_LICENSE, b"")]), good, invalid_notice),
+            (
+                library_with(&[(LLVM_LICENSE, &LARGE)]),
+                good,
+                invalid_notice,
+            ),
+            (
+                library_with(&[LICENSE]),
+                embedded("Other.txt", b"\n"),
+                invalid_notice,
+            ),
+            (
+                library_with(&[LICENSE]),
+                embedded("Other.txt", &LARGE),
+                invalid_notice,
+            ),
+            (
+                library_with(&[LICENSE]),
+                embedded("license-llvm.txt", b"other terms"),
+                invalid_notice,
+            ),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let result = dxc.write_with(&[third_party], temp.path(), &temp.path().join("licenses"));
+            assert_eq!(code(result), expected, "{}", third_party.file);
+            assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 0);
+        }
+        let temp = tempfile::tempdir().unwrap();
+        library_with(&[LICENSE])
+            .write_with(&[good], temp.path(), &temp.path().join("licenses"))
+            .unwrap();
+        assert_eq!(
+            fs::read(temp.path().join(LIBRARY_FILE)).unwrap(),
+            b"library"
+        );
+    }
+
+    #[test]
+    fn a_package_has_the_licence_and_all_embedded_notices_with_their_sources() {
+        let temp = tempfile::tempdir().unwrap();
+        let (path, sha256) = archive(temp.path(), RELEASE);
+        let dxc = DxcLibrary::load(&path, "x86_64", &sha256).unwrap();
+        let package = temp.path().join("package");
+        fs::create_dir(&package).unwrap();
+        dxc.write_into(&package, &package.join("licenses")).unwrap();
+        let folder = package.join("licenses").join(NOTICE_FOLDER);
+        assert_eq!(fs::read(folder.join(LLVM_LICENSE)).unwrap(), b"llvm terms");
+        assert!(!folder.join(UNSHIPPED_LICENSE).exists());
+        let note = fs::read_to_string(folder.join(SOURCE_NOTE)).unwrap();
+        assert!(!note.contains(UNSHIPPED_LICENSE), "{note}");
+        for notice in THIRD_PARTY {
+            assert_eq!(fs::read(folder.join(notice.file)).unwrap(), notice.text);
+            assert!(
+                note.contains(notice.file) && note.contains(notice.source),
+                "{note}"
+            );
+        }
+    }
+
     #[test]
     fn the_download_script_has_the_same_pin() {
         let script = include_str!("../../../../scripts/package/fetch-dxc.sh");
@@ -337,13 +530,20 @@ mod tests {
 
     #[test]
     fn notice_names_are_plain_top_level_files() {
-        for name in ["LICENSE-LLVM.txt", "ThirdPartyNotices.txt", "NOTICE"] {
+        for name in [
+            "LICENSE-LLVM.txt",
+            "LICENCE-MIT.txt",
+            "ThirdPartyNotices.txt",
+            "NOTICE",
+        ] {
             assert!(notice_name(name), "{name}");
         }
         for name in [
             "",
             "README.md",
             "SOURCE.txt",
+            "LICENSE-MS.txt",
+            "license-ms.TXT",
             "bin/LICENSE.txt",
             "LICENSE/../../x",
             "license\\x",
