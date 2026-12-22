@@ -1,7 +1,7 @@
 //! Conversion of a validated frame into neutral draw commands.
 
 use super::super::cache::address;
-use super::{BuiltFrame, CAMERA_SLOT, SpriteRenderer};
+use super::{BuiltFrame, CAMERA_SLOT, RenderStats, SpriteRenderer};
 use crate::error::{Context, Result};
 use crate::{CameraView, PixelRect as CameraRect};
 use engine_project::rendering3d::{LightingFrame2D, MaterialSnapshot};

@@ -148,8 +148,7 @@ fn sync_instances(
 
 /// Drop the meshes no draw uses any more.
 fn remove_dead_meshes(scene: &mut RtScene, meshes: &mut Meshes, live: &HashSet<usize>) {
-    let dead: Vec<usize> = self
-        .meshes
+    let dead: Vec<usize> = meshes
         .keys()
         .filter(|key| !live.contains(key))
         .copied()
