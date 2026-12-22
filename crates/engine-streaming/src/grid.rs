@@ -50,6 +50,10 @@ impl std::error::Error for GridError {}
 
 impl Grid {
     /// A grid with `cell_size` metres per cell edge; the size must be finite and in `(0, 1e9]`.
+    ///
+    ///
+    /// # Errors
+    /// [`GridError`] when `cell_size` is not finite, not positive or above [`MAX_CELL_SIZE`].
     pub fn new(cell_size: f64, plane: GridPlane) -> Result<Self, GridError> {
         if !(cell_size.is_finite() && cell_size > 0.0 && cell_size <= MAX_CELL_SIZE) {
             return Err(GridError(format!(
@@ -58,9 +62,11 @@ impl Grid {
         }
         Ok(Self { cell_size, plane })
     }
+    /// Metres per cell edge.
     pub fn cell_size(&self) -> f64 {
         self.cell_size
     }
+    /// Which axes are divided into cells.
     pub fn plane(&self) -> GridPlane {
         self.plane
     }

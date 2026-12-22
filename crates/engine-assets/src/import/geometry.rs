@@ -15,118 +15,8 @@ pub(super) fn import_meshes(
     for mesh in document.meshes() {
         let mut primitives = Vec::new();
         for primitive in mesh.primitives() {
-            if primitive.mode() != gltf::mesh::Mode::Triangles {
-                return Err(AssetError::Unsupported("non-triangle primitive".into()));
-            }
-            let position = primitive
-                .get(&Semantic::Positions)
-                .ok_or_else(|| invalid("primitive missing positions"))?;
-            let count = position.count();
-            if count > u32::MAX as usize {
-                return Err(AssetError::Limit("vertex index range"));
-            }
-            add_budget(&mut vertex_count, count, limits.max_vertices, "vertices")?;
-            for (semantic, accessor) in primitive.attributes() {
-                if accessor.count() != count {
-                    return Err(invalid("vertex attribute count mismatch"));
-                }
-                validate_attribute(&semantic, &accessor)?;
-            }
-            if primitive.get(&Semantic::Joints(0)).is_some()
-                != primitive.get(&Semantic::Weights(0)).is_some()
-            {
-                return Err(invalid("joints and weights must be paired"));
-            }
-            if let Some(indices) = primitive.indices() {
-                if indices.dimensions() != Dimensions::Scalar
-                    || !matches!(
-                        indices.data_type(),
-                        DataType::U8 | DataType::U16 | DataType::U32
-                    )
-                    || indices.normalized()
-                {
-                    return Err(invalid("invalid index accessor format"));
-                }
-                add_budget(
-                    &mut index_count,
-                    indices.count(),
-                    limits.max_indices,
-                    "indices",
-                )?;
-            } else {
-                add_budget(&mut index_count, count, limits.max_indices, "indices")?;
-            }
-            let reader = primitive.reader(|buffer| Some(buffers[buffer.index()].as_slice()));
-            let positions: Vec<_> = reader
-                .read_positions()
-                .ok_or_else(|| invalid("cannot read positions"))?
-                .collect();
-            let normals = reader.read_normals().map(|v| v.collect::<Vec<_>>());
-            let tangents = reader.read_tangents().map(|v| v.collect::<Vec<_>>());
-            let uv0 = reader
-                .read_tex_coords(0)
-                .map(|v| v.into_f32().collect::<Vec<_>>());
-            let uv1 = reader
-                .read_tex_coords(1)
-                .map(|v| v.into_f32().collect::<Vec<_>>());
-            let colors = reader
-                .read_colors(0)
-                .map(|v| v.into_rgba_f32().collect::<Vec<_>>());
-            let joints = reader
-                .read_joints(0)
-                .map(|v| v.into_u16().collect::<Vec<_>>());
-            let weights = reader
-                .read_weights(0)
-                .map(|v| v.into_f32().collect::<Vec<_>>());
-            let indices = reader
-                .read_indices()
-                .map(|v| v.into_u32().collect::<Vec<_>>())
-                .unwrap_or_else(|| (0..count as u32).collect());
-            if indices.is_empty()
-                || !indices.len().is_multiple_of(3)
-                || indices.iter().any(|&i| i as usize >= count)
-            {
-                return Err(invalid("invalid triangle indices"));
-            }
-            let mut vertices = Vec::with_capacity(count);
-            for (i, position) in positions.into_iter().enumerate() {
-                let vertex = ImportedVertex {
-                    position,
-                    normal: normals.as_ref().map(|v| v[i]),
-                    tangent: tangents.as_ref().map(|v| v[i]),
-                    uv0: uv0.as_ref().map(|v| v[i]),
-                    uv1: uv1.as_ref().map(|v| v[i]),
-                    color: colors.as_ref().map(|v| v[i]),
-                    joints: joints.as_ref().map(|v| v[i]),
-                    weights: weights.as_ref().map(|v| v[i]),
-                };
-                finite(
-                    vertex
-                        .position
-                        .into_iter()
-                        .chain(vertex.normal.into_iter().flatten())
-                        .chain(vertex.tangent.into_iter().flatten())
-                        .chain(vertex.uv0.into_iter().flatten())
-                        .chain(vertex.uv1.into_iter().flatten())
-                        .chain(vertex.color.into_iter().flatten())
-                        .chain(vertex.weights.into_iter().flatten()),
-                )?;
-                if let Some(weights) = vertex.weights {
-                    let sum = weights.iter().sum::<f32>();
-                    if weights.iter().any(|&v| !(0.0..=1.0).contains(&v))
-                        || !sum.is_finite()
-                        || sum <= 0.0
-                    {
-                        return Err(invalid("invalid skin weights"));
-                    }
-                }
-                vertices.push(vertex);
-            }
-            primitives.push(ImportedPrimitive {
-                vertices,
-                indices,
-                material: primitive.material().index(),
-            });
+            let count = budget_primitive(&primitive, limits, &mut vertex_count, &mut index_count)?;
+            primitives.push(read_primitive(&primitive, buffers, count)?);
         }
         meshes.push(ImportedMesh {
             name: mesh.name().map(str::to_owned),
@@ -134,6 +24,127 @@ pub(super) fn import_meshes(
         });
     }
     Ok(meshes)
+}
+/// Checks one primitive's layout and charges its vertices and indices to the running totals
+/// before any data is read. Returns the vertex count.
+fn budget_primitive(
+    primitive: &gltf::Primitive<'_>,
+    limits: &ImportLimits,
+    vertex_count: &mut usize,
+    index_count: &mut usize,
+) -> Result<usize> {
+    if primitive.mode() != gltf::mesh::Mode::Triangles {
+        return Err(AssetError::Unsupported("non-triangle primitive".into()));
+    }
+    let position = primitive
+        .get(&Semantic::Positions)
+        .ok_or_else(|| invalid("primitive missing positions"))?;
+    let count = position.count();
+    if count > u32::MAX as usize {
+        return Err(AssetError::Limit("vertex index range"));
+    }
+    add_budget(vertex_count, count, limits.max_vertices, "vertices")?;
+    for (semantic, accessor) in primitive.attributes() {
+        if accessor.count() != count {
+            return Err(invalid("vertex attribute count mismatch"));
+        }
+        validate_attribute(&semantic, &accessor)?;
+    }
+    if primitive.get(&Semantic::Joints(0)).is_some()
+        != primitive.get(&Semantic::Weights(0)).is_some()
+    {
+        return Err(invalid("joints and weights must be paired"));
+    }
+    if let Some(indices) = primitive.indices() {
+        if indices.dimensions() != Dimensions::Scalar
+            || !matches!(
+                indices.data_type(),
+                DataType::U8 | DataType::U16 | DataType::U32
+            )
+            || indices.normalized()
+        {
+            return Err(invalid("invalid index accessor format"));
+        }
+        add_budget(index_count, indices.count(), limits.max_indices, "indices")?;
+    } else {
+        add_budget(index_count, count, limits.max_indices, "indices")?;
+    }
+    Ok(count)
+}
+fn read_primitive(
+    primitive: &gltf::Primitive<'_>,
+    buffers: &[Vec<u8>],
+    count: usize,
+) -> Result<ImportedPrimitive> {
+    let reader = primitive.reader(|buffer| Some(buffers[buffer.index()].as_slice()));
+    let positions: Vec<_> = reader
+        .read_positions()
+        .ok_or_else(|| invalid("cannot read positions"))?
+        .collect();
+    let normals = reader.read_normals().map(|v| v.collect::<Vec<_>>());
+    let tangents = reader.read_tangents().map(|v| v.collect::<Vec<_>>());
+    let uv0 = reader
+        .read_tex_coords(0)
+        .map(|v| v.into_f32().collect::<Vec<_>>());
+    let uv1 = reader
+        .read_tex_coords(1)
+        .map(|v| v.into_f32().collect::<Vec<_>>());
+    let colors = reader
+        .read_colors(0)
+        .map(|v| v.into_rgba_f32().collect::<Vec<_>>());
+    let joints = reader
+        .read_joints(0)
+        .map(|v| v.into_u16().collect::<Vec<_>>());
+    let weights = reader
+        .read_weights(0)
+        .map(|v| v.into_f32().collect::<Vec<_>>());
+    let indices = reader
+        .read_indices()
+        .map(|v| v.into_u32().collect::<Vec<_>>())
+        .unwrap_or_else(|| (0..count as u32).collect());
+    if indices.is_empty()
+        || !indices.len().is_multiple_of(3)
+        || indices.iter().any(|&i| i as usize >= count)
+    {
+        return Err(invalid("invalid triangle indices"));
+    }
+    let mut vertices = Vec::with_capacity(count);
+    for (i, position) in positions.into_iter().enumerate() {
+        let vertex = ImportedVertex {
+            position,
+            normal: normals.as_ref().map(|v| v[i]),
+            tangent: tangents.as_ref().map(|v| v[i]),
+            uv0: uv0.as_ref().map(|v| v[i]),
+            uv1: uv1.as_ref().map(|v| v[i]),
+            color: colors.as_ref().map(|v| v[i]),
+            joints: joints.as_ref().map(|v| v[i]),
+            weights: weights.as_ref().map(|v| v[i]),
+        };
+        finite(
+            vertex
+                .position
+                .into_iter()
+                .chain(vertex.normal.into_iter().flatten())
+                .chain(vertex.tangent.into_iter().flatten())
+                .chain(vertex.uv0.into_iter().flatten())
+                .chain(vertex.uv1.into_iter().flatten())
+                .chain(vertex.color.into_iter().flatten())
+                .chain(vertex.weights.into_iter().flatten()),
+        )?;
+        if let Some(weights) = vertex.weights {
+            let sum = weights.iter().sum::<f32>();
+            if weights.iter().any(|&v| !(0.0..=1.0).contains(&v)) || !sum.is_finite() || sum <= 0.0
+            {
+                return Err(invalid("invalid skin weights"));
+            }
+        }
+        vertices.push(vertex);
+    }
+    Ok(ImportedPrimitive {
+        vertices,
+        indices,
+        material: primitive.material().index(),
+    })
 }
 fn validate_attribute(semantic: &Semantic, accessor: &gltf::Accessor<'_>) -> Result<()> {
     let data = accessor.data_type();
@@ -230,42 +241,7 @@ pub(super) fn import_morphs(
             if count == 0 {
                 continue;
             }
-            let vertex_count = primitive
-                .get(&Semantic::Positions)
-                .ok_or_else(|| invalid("missing positions"))?
-                .count();
-            for target in primitive.morph_targets() {
-                if target.positions().is_none()
-                    && target.normals().is_none()
-                    && target.tangents().is_none()
-                {
-                    return Err(invalid("empty morph target"));
-                }
-                for accessor in [target.positions(), target.normals(), target.tangents()]
-                    .into_iter()
-                    .flatten()
-                {
-                    add_budget(
-                        &mut elements,
-                        accessor.count(),
-                        limits.max_vertices,
-                        "morph delta elements",
-                    )?;
-                    if accessor.count() != vertex_count
-                        || accessor.data_type() != DataType::F32
-                        || accessor.dimensions() != Dimensions::Vec3
-                        || accessor.normalized()
-                    {
-                        return Err(invalid("invalid morph delta accessor"));
-                    }
-                }
-                if target.tangents().is_some() && primitive.get(&Semantic::Tangents).is_none() {
-                    return Err(invalid("morph tangent requires base tangents"));
-                }
-                if target.normals().is_some() && primitive.get(&Semantic::Normals).is_none() {
-                    return Err(invalid("morph normal requires base normals"));
-                }
-            }
+            check_morph_targets(&primitive, limits, &mut elements)?;
             let targets = primitive
                 .reader(|b| Some(buffers[b.index()].as_slice()))
                 .read_morph_targets()
@@ -318,4 +294,46 @@ pub(super) fn import_morphs(
         }
     }
     Ok(result)
+}
+/// Checks the delta accessors of one primitive's morph targets, charging `elements`.
+fn check_morph_targets(
+    primitive: &gltf::Primitive<'_>,
+    limits: &ImportLimits,
+    elements: &mut usize,
+) -> Result<()> {
+    let vertex_count = primitive
+        .get(&Semantic::Positions)
+        .ok_or_else(|| invalid("missing positions"))?
+        .count();
+    for target in primitive.morph_targets() {
+        if target.positions().is_none() && target.normals().is_none() && target.tangents().is_none()
+        {
+            return Err(invalid("empty morph target"));
+        }
+        for accessor in [target.positions(), target.normals(), target.tangents()]
+            .into_iter()
+            .flatten()
+        {
+            add_budget(
+                elements,
+                accessor.count(),
+                limits.max_vertices,
+                "morph delta elements",
+            )?;
+            if accessor.count() != vertex_count
+                || accessor.data_type() != DataType::F32
+                || accessor.dimensions() != Dimensions::Vec3
+                || accessor.normalized()
+            {
+                return Err(invalid("invalid morph delta accessor"));
+            }
+        }
+        if target.tangents().is_some() && primitive.get(&Semantic::Tangents).is_none() {
+            return Err(invalid("morph tangent requires base tangents"));
+        }
+        if target.normals().is_some() && primitive.get(&Semantic::Normals).is_none() {
+            return Err(invalid("morph normal requires base normals"));
+        }
+    }
+    Ok(())
 }
