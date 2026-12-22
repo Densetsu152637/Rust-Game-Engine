@@ -62,12 +62,6 @@ impl Error {
         }
     }
 
-    /// Bridges an `anyhow::Error` during the expand phase. Its chain is kept as the
-    /// source chain; the kind is [`ErrorKind::External`].
-    pub fn from_anyhow(error: anyhow::Error) -> Self {
-        Self::external(error.into())
-    }
-
     /// The kind of this error, preserved through context layers and round trips.
     pub fn kind(&self) -> ErrorKind {
         self.kind
@@ -326,8 +320,8 @@ impl StdError for StdErrorAdapter {
 /// Converts an engine-core failure into a `std::error::Error` value.
 ///
 /// Code that uses another error library calls engine-core with
-/// `.map_err(IntoStdError::into_std)?`, which type-checks whichever
-/// `engine_core::Result` alias is active.
+/// `.map_err(IntoStdError::into_std)?`, because [`Error`] itself does not implement
+/// `std::error::Error`.
 pub trait IntoStdError {
     /// Wraps `self` in a [`StdErrorAdapter`].
     fn into_std(self) -> StdErrorAdapter;
@@ -338,23 +332,6 @@ impl IntoStdError for Error {
         StdErrorAdapter {
             inner: Box::new(ErrorBox(self)),
         }
-    }
-}
-
-// Expand bridge: deleted by the contract step together with the anyhow alias.
-impl IntoStdError for anyhow::Error {
-    fn into_std(self) -> StdErrorAdapter {
-        StdErrorAdapter { inner: self.into() }
-    }
-}
-
-/// Expand bridge, deleted by the contract step: under the default `anyhow::Result`
-/// alias, `?` and `.into()` turn an [`Error`] into an `anyhow::Error`, so code that
-/// returns `engine_core::Result` compiles under both aliases. The kind is not kept.
-#[cfg(not(engine_typed_result))]
-impl From<Error> for anyhow::Error {
-    fn from(error: Error) -> Self {
-        anyhow::Error::from(error.into_std())
     }
 }
 
@@ -435,18 +412,4 @@ impl<C: Display> StdError for ContextError<C> {
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
         Some(&*self.source)
     }
-}
-
-/// Converts an internal [`Error`] into the error type of the active
-/// `crate::Result` alias.
-#[cfg(engine_typed_result)]
-pub(crate) fn lift(error: Error) -> Error {
-    error
-}
-
-/// Converts an internal [`Error`] into the error type of the active
-/// `crate::Result` alias.
-#[cfg(not(engine_typed_result))]
-pub(crate) fn lift(error: Error) -> anyhow::Error {
-    error.into()
 }

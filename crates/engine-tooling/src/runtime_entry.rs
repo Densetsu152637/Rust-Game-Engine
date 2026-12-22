@@ -1,7 +1,7 @@
 //! Entry point linked into a native gameplay generation. The callback is a real
 //! Rust function operating on the same public ECS/world types as the engine.
 use crate::arguments::{parse_run, validate_actions};
-use crate::boundary::IntoAnyhow;
+use crate::boundary::into_anyhow;
 use crate::game_location;
 use anyhow::{Result, ensure};
 use engine_core::EngineApp;
@@ -113,7 +113,7 @@ fn execute(configure: fn(&mut EngineApp) -> engine_core::Result<()>) -> Result<s
     }
     let steam = steam_settings(project.steam.clone(), editor_generation());
     let mut runtime = Runtime::new(project)?;
-    configure(runtime.app_mut()).map_err(IntoAnyhow::into_anyhow)?;
+    configure(runtime.app_mut()).map_err(into_anyhow)?;
     let monitor = StopMonitor::new();
     if let Some(path) = arguments.screenshot.clone() {
         return screenshot(runtime, &arguments, &path, &monitor.shutdown);

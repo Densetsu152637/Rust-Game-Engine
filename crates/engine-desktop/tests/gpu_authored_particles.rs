@@ -203,3 +203,36 @@ fn a_zero_scaled_emitter_is_skipped_and_reported_without_stopping_the_tick() -> 
     draw(&mut renderer, &target, &runtime)?;
     Ok(())
 }
+
+#[test]
+#[ignore = "requires a real GPU adapter and HDR readback"]
+fn a_floating_origin_shift_moves_the_live_pool_with_the_scene() -> Result<()> {
+    let dir = project();
+    let mut runtime = Runtime::new(Project::load(dir.path().join("project.json"))?)?;
+    runtime.start()?;
+    let gpu = render_pipeline::GpuContext::headless_with_options(&WgpuOptions::default())?;
+    let target = OffscreenTarget::new(&gpu, 64, 64)?;
+    let mut renderer = GpuRenderer::new(gpu, target.info, RenderLimits::default())?;
+    tick(&mut runtime, &mut renderer)?;
+    let before = draw(&mut renderer, &target, &runtime)?;
+
+    engine_project::world::coordinates::rebase_now(
+        runtime.app_mut().world_mut(),
+        [512.0, 0.0, 0.0],
+    )?;
+    // The particle of the first tick moved once and the second spawned beside it.
+    for spawned in 2..=3u32 {
+        tick(&mut runtime, &mut renderer)?;
+        let pool = renderer.pipeline()?.read_particles("sparks")?.unwrap();
+        assert_eq!(pool.counters.alive, spawned);
+        for particle in pool.particles.iter().filter(|p| p.is_alive()) {
+            assert_eq!(particle.position, [-512.0, 0.0, 0.0]);
+        }
+    }
+    assert_eq!(renderer.particle_report().unwrap().origin_shifts, 1);
+    // The camera moved with them, so the opaque disc is where it was.
+    let after = draw(&mut renderer, &target, &runtime)?;
+    assert_eq!(after.pixel(32, 32), before.pixel(32, 32));
+    assert_eq!(after.pixel(2, 2), before.pixel(2, 2));
+    Ok(())
+}

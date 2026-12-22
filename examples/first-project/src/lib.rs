@@ -1,6 +1,6 @@
 //! Native authored-owner movement and project-defined component systems.
 use engine::core::bevy_ecs;
-use engine::core::{anyhow, prelude::*};
+use engine::core::prelude::*;
 use engine::project::{ActionFrame, NativeScript, Transform, register_script};
 
 #[derive(Component, Clone, Debug, PartialEq)]
@@ -14,7 +14,7 @@ pub struct LifecycleLog(pub Vec<String>);
 #[derive(SystemSet, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PlayerStatsTick;
 
-pub fn configure(app: &mut EngineApp) -> anyhow::Result<()> {
+pub fn configure(app: &mut EngineApp) -> Result<()> {
     app.world_mut().init_resource::<LifecycleLog>();
     app.world_mut().init_resource::<FixtureState>();
     app.schedule_mut(Stage::Update)

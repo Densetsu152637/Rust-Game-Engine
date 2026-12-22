@@ -8,13 +8,13 @@ publish.workspace = true
 description = "Native app lifecycle, stages, time and run control for the engine"
 
 [dependencies]
-anyhow.workspace = true
 bevy_ecs.workspace = true
 engine-ecs.workspace = true
 tracing.workspace = true
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
+anyhow.workspace = true
 engine-log.workspace = true
 thiserror.workspace = true
 
