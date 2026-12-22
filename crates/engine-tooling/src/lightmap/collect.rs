@@ -52,6 +52,8 @@ const MOVING: [&str; 6] = [
     "engine.NavigationAgent",
     "engine.CrowdAgent",
 ];
+/// Components that move the entities named in their `bindings`, or their own without any.
+const ANIMATING: [&str; 2] = ["engine.AnimationPlayer", "engine.AnimationGraphPlayer"];
 const BODIES: [&str; 2] = ["engine.PhysicsBody2D", "engine.PhysicsBody3D"];
 
 /// The material of a mesh without a `MeshMaterial`, as in the renderer.
@@ -68,14 +70,19 @@ static DEFAULT_MATERIAL: LazyLock<MeshMaterial> = LazyLock::new(MeshMaterial::de
 /// The input hash covers the authored values that the bake depends on, not names, unmarked
 /// entities, the maps that the bake replaces or settings that only change the rendering.
 ///
+/// An entity counts as movable when it or an ancestor has a physics body that is not fixed, a
+/// component that moves its entity (such as a character controller), or is the target of an
+/// animation or animation graph player anywhere in the scene. Motion by `engine.SequencePlayer`
+/// timelines, scripts or native systems is not detected: do not mark such entities static.
+///
 /// # Errors
 /// - `lightmap.setting`: a setting is out of range, or `request.camera` is not a `Camera3D`.
 /// - `lightmap.camera.missing`, `lightmap.camera.conflict`: the scene has no `Camera3D`, or its
 ///   cameras name different assets.
 /// - `lightmap.atmosphere.unsupported`: a camera, active or not, has an atmosphere.
 /// - `lightmap.sky.probes`: the sky stays in real time, but the target has local probes.
-/// - `lightmap.static.invalid`: an entity marked static can move or change shape, has a streamed
-///   texture, or has no usable world transform.
+/// - `lightmap.static.invalid`: an entity marked static is movable as above, can change shape, has a
+///   streamed texture, or has no usable world transform.
 /// - `lightmap.static.missing`: no marked mesh receives light.
 /// - `lightmap.uv2.missing`: the mesh of a receiver, or a level of its `MeshLods`, has no second
 ///   UV set.
@@ -318,6 +325,7 @@ impl<'a> Statics<'a> {
     fn find(scene: &'a Scene, entities: &Entities<'_>) -> Result<Self> {
         let mut sorted: Vec<&SceneEntity> = scene.entities.iter().collect();
         sorted.sort_by(|a, b| a.id.cmp(&b.id));
+        let animated = animated(scene);
         let mut statics = Self {
             meshes: Vec::new(),
             lights: Vec::new(),
@@ -336,7 +344,7 @@ impl<'a> Statics<'a> {
             if let Some(reason) = mesh.as_ref().and_then(changing_shape) {
                 return Err(not_static(entity, reason));
             }
-            if let Some(reason) = moving(entities, entity) {
+            if let Some(reason) = moving(entities, &animated, entity) {
                 return Err(not_static(entity, reason));
             }
             statics.meshes.extend(mesh);
@@ -381,10 +389,38 @@ fn changing_shape(mesh: &StaticMesh<'_>) -> Option<String> {
         .map(|texture| format!("its texture {texture} is streamed"))
 }
 
-/// Why the entity can move: a component of its own or of an ancestor.
-fn moving(entities: &Entities<'_>, entity: &SceneEntity) -> Option<String> {
+/// The entities that an animation player of the scene moves, with the name of its component. The
+/// player can be on any entity. Malformed bindings are left to the loader of the player.
+fn animated(scene: &Scene) -> HashMap<&str, &'static str> {
+    let mut targets = HashMap::new();
+    for entity in &scene.entities {
+        for name in ANIMATING {
+            let Some(player) = entity.components.custom.get(name) else {
+                continue;
+            };
+            match player.data.get("bindings").and_then(|list| list.as_array()) {
+                Some(list) if !list.is_empty() => {
+                    targets.extend(list.iter().filter_map(|id| Some((id.as_str()?, name))));
+                }
+                // Without bindings a player moves its own entity.
+                _ => {
+                    targets.insert(entity.id.as_str(), name);
+                }
+            }
+        }
+    }
+    targets
+}
+
+/// Why the entity can move: a component of its own or of an ancestor, or an animation of either.
+fn moving(
+    entities: &Entities<'_>,
+    animated: &HashMap<&str, &'static str>,
+    entity: &SceneEntity,
+) -> Option<String> {
     entities.lineage(&entity.id).find_map(|carrier| {
-        let name = moving_component(&carrier.components)?;
+        let name = moving_component(&carrier.components)
+            .or_else(|| animated.get(carrier.id.as_str()).copied())?;
         Some(if carrier.id == entity.id {
             format!("{name} moves it")
         } else {
@@ -586,6 +622,31 @@ mod tests {
         );
         assert_eq!(scene_key(&"x".repeat(256), &path).len(), 57);
         assert!(!scene_key("..", &path).contains('.'));
+    }
+
+    #[test]
+    fn an_animation_moves_its_bindings_or_else_its_own_entity() {
+        let player = |id: &str, name: &str, data: serde_json::Value| {
+            serde_json::json!({"id": id, "name": id, "components": {
+                "custom": {name: {"version": 1, "data": data}}}})
+        };
+        let scene: Scene = serde_json::from_value(serde_json::json!({
+            "schema": 1, "scene_id": "s", "entities": [
+                player("a", ANIMATING[0], serde_json::json!({"bindings": ["door", 7]})),
+                player("b", ANIMATING[1], serde_json::json!({"bindings": ["gate"]})),
+                player("c", ANIMATING[0], serde_json::json!({"bindings": []})),
+                player("d", ANIMATING[1], serde_json::json!([1])),
+                player("e", "engine.SkinBinding", serde_json::json!({"bindings": ["bone"]})),
+            ]
+        }))
+        .unwrap();
+        let expected = HashMap::from([
+            ("door", ANIMATING[0]),
+            ("gate", ANIMATING[1]),
+            ("c", ANIMATING[0]),
+            ("d", ANIMATING[1]),
+        ]);
+        assert_eq!(animated(&scene), expected);
     }
 
     #[test]

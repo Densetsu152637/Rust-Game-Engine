@@ -200,6 +200,8 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
   (`docs/rendering-atmosphere.md:55-93`). Until `lightmap-atmosphere`, a scene in which any camera has an
   atmosphere is refused with `lightmap.atmosphere.unsupported`, naming the cameras.
 - Skinned, morphing, dynamic-body, stream-textured and runtime-generated meshes are refused as static.
+  So are meshes and lights that an animation or animation graph player moves, directly or through an ancestor. Motion by
+  sequence timelines, scripts or native systems is not detected.
 
 ### 5. Storage, invalidation, stale or missing bakes
 

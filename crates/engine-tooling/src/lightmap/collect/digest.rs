@@ -3,14 +3,17 @@
 //! Values enter in a fixed order, sorted by entity ID, each list and string with its length in
 //! front. Numbers are little-endian; a float enters as its bits, with -0 made 0. Authored
 //! transforms enter instead of world matrices, so the hash does not depend on the arithmetic of
-//! the platform. Asset IDs, mesh indices and texture indices do not enter, only the content they
-//! lead to.
+//! the platform; the position of an `engine.AbsolutePosition` enters in place of the one in the
+//! `Transform`, which the engine then ignores. Asset IDs, mesh indices and texture indices do not
+//! enter, only the content they lead to.
 use super::material::Content;
 use super::{Entities, StaticLight, StaticMesh};
 use engine_lightmap::{BakeInstance, BakeMesh, BakeSettings, BakeTexture, Sky, SkyMode};
-use engine_project::Transform;
 use engine_project::lights::{AreaLight, DirectionalLight, PointLight, SceneLight, SpotLight};
 use engine_project::rendering3d::{LightmapSide, LightmapStatic, MeshMaterial};
+use engine_project::world::coordinates::{ABSOLUTE_POSITION_NAME, AbsolutePosition};
+use engine_project::{SceneEntity, Transform};
+use serde::Deserialize;
 
 /// The version of the baker. A change of it, or of the first number, makes every bake stale.
 const BAKER: &str = concat!("1 engine-lightmap ", env!("CARGO_PKG_VERSION"));
@@ -62,6 +65,12 @@ impl Digest {
             // -0 and 0 are the same number and give the same bake.
             let bits = if *value == 0.0 { 0 } else { value.to_bits() };
             self.bytes(&bits.to_le_bytes());
+        }
+    }
+    fn doubles(&mut self, values: &[f64]) {
+        for value in values {
+            let bits = if *value == 0.0 { 0 } else { value.to_bits() };
+            self.number(bits);
         }
     }
     /// A list of vectors with its length.
@@ -174,11 +183,10 @@ impl Hashed<'_> {
 
     /// The authored transforms of an entity and its ancestors, without the IDs of the ancestors.
     fn placement(&self, digest: &mut Digest, entity: &str) {
-        for transform in self
-            .entities
-            .lineage(entity)
-            .filter_map(|entity| entity.components.transform.as_ref())
-        {
+        for entity in self.entities.lineage(entity) {
+            let Some(transform) = &entity.components.transform else {
+                continue;
+            };
             let Transform {
                 version: _,
                 position,
@@ -186,12 +194,29 @@ impl Hashed<'_> {
                 scale,
             } = transform;
             digest.flag(true);
-            digest.floats(position);
+            let absolute = absolute_position(entity);
+            digest.flag(absolute.is_some());
+            match absolute {
+                Some(absolute) => digest.doubles(&absolute),
+                None => digest.floats(position),
+            }
             digest.floats(rotation);
             digest.floats(scale);
         }
         digest.flag(false);
     }
+}
+
+/// The absolute position that replaces the one in the `Transform` when the entity is spawned: only
+/// a valid one, and only on a root.
+fn absolute_position(entity: &SceneEntity) -> Option<[f64; 3]> {
+    if entity.parent.is_some() {
+        return None;
+    }
+    let value = entity.components.custom.get(ABSOLUTE_POSITION_NAME)?;
+    let absolute = AbsolutePosition::deserialize(&value.data).ok()?;
+    absolute.check().ok()?;
+    Some(absolute.position)
 }
 
 fn settings(digest: &mut Digest, settings: &BakeSettings) {
@@ -360,6 +385,9 @@ mod tests {
         assert_eq!(hash(0.0), hash(-0.0));
         assert_ne!(hash(1.0), hash(-1.0));
         assert_ne!(hash(1.0), hash(1.0f32.next_up()));
+        let hash = |value: f64| of(|digest| digest.doubles(&[value]));
+        assert_eq!(hash(0.0), hash(-0.0));
+        assert_ne!(hash(1.0), hash(1.0f64.next_up()));
     }
 
     #[test]

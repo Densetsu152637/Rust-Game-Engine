@@ -321,6 +321,24 @@ fn meshes_that_move_or_change_shape_are_refused() {
             "{entity} {custom}"
         );
     }
+    // An animation moves the entities that it binds, from whichever entity plays it.
+    for player in ["engine.AnimationPlayer", "engine.AnimationGraphPlayer"] {
+        for (owner, bindings) in [
+            ("crate", json!(["floor"])),
+            ("crate", json!(["crate", "room"])),
+            ("crate", json!(["lamp"])),
+            ("floor", json!([])),
+            ("room", json!([])),
+        ] {
+            let mut fixture = fixture();
+            fixture.of(owner)["custom"] = custom(player, json!({"bindings": bindings}));
+            assert_eq!(
+                fixture.code(),
+                "lightmap.static.invalid",
+                "{player} on {owner} binds {bindings}"
+            );
+        }
+    }
     let mut streamed = fixture();
     streamed.of("floor")["MeshMaterial"]["texture"] = json!("stream:video");
     assert_eq!(streamed.code(), "lightmap.static.invalid");
@@ -576,6 +594,43 @@ fn the_hash_changes_with_every_baked_input() {
             panic!("{name} gives the hash of {other}");
         }
     }
+}
+
+#[test]
+fn an_absolute_position_enters_the_hash_in_place_of_the_transform_position() {
+    let absolute = |x: f64| {
+        json!({"engine.AbsolutePosition": {"version": 1, "data": {"position": [x, 0.0, 0.0]}}})
+    };
+    // A static light at the root, and the parent of the static floor.
+    for root in ["lamp", "room"] {
+        let mut placed = fixture();
+        placed.of(root)["custom"] = absolute(10.0);
+        let base = placed.collect();
+
+        placed.of(root)["Transform"]["position"] = json!([3, 4, 5]);
+        let ignored = placed.collect();
+        assert_eq!(ignored.input, base.input, "{root}");
+        assert_eq!(ignored.input_hash, base.input_hash, "{root}");
+
+        placed.of(root)["custom"] = absolute(20.0);
+        let moved = placed.collect();
+        assert_ne!(moved.input, base.input, "{root}");
+        assert_ne!(moved.input_hash, base.input_hash, "{root}");
+
+        placed.of(root)["custom"] = absolute(10.0);
+        placed.of(root)["Transform"]["scale"] = json!([2, 2, 2]);
+        assert_ne!(placed.hash(), base.input_hash, "{root} scale");
+    }
+
+    // A static mesh at the root.
+    let mut mesh = fixture();
+    mesh.of("crate")["LightmapStatic"] = json!({});
+    mesh.of("crate")["custom"] = absolute(10.0);
+    let base = mesh.hash();
+    mesh.of("crate")["Transform"]["position"] = json!([3, 4, 5]);
+    assert_eq!(mesh.hash(), base);
+    mesh.of("crate")["custom"] = absolute(20.0);
+    assert_ne!(mesh.hash(), base);
 }
 
 #[test]
