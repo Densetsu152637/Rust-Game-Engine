@@ -725,7 +725,7 @@ fn the_hash_changes_with_every_baked_input() {
         ("padding", |f| f.request.settings.padding = 3),
         ("sky", |f| f.request.settings.sky = SkyMode::Realtime),
         ("seed", |f| f.request.settings.seed = 1),
-        ("denoise", |f| f.request.settings.denoise = true),
+        ("denoise", |f| f.request.settings.denoise = false),
         ("seams", |f| f.request.settings.seams = true),
     ];
     let mut seen = BTreeMap::from([(base, "nothing")]);
