@@ -33,6 +33,14 @@ const AXIS_DEADZONE: f32 = 0.05;
 
 /// Which Steam Input actions the source exposes. Names must match the action manifest
 /// (`game_actions_<appid>.vdf`).
+///
+/// ```
+/// use engine_steam::SteamInputLayout;
+///
+/// let layout = SteamInputLayout::new().digital("jump").analog("move");
+/// assert_eq!(SteamInputLayout::analog_control("move", "x"), "move.x");
+/// # let _ = layout;
+/// ```
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SteamInputLayout {
     digital: Vec<String>,
@@ -41,17 +49,21 @@ pub struct SteamInputLayout {
 }
 
 impl SteamInputLayout {
+    /// A layout with no actions.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Exposes a digital (button) action as the control `name`.
+    #[must_use]
     pub fn digital(mut self, name: &str) -> Self {
         self.digital.push(name.to_owned());
         self
     }
 
     /// Exposes an analog action as the controls `name.x` and `name.y`.
+    #[must_use]
     pub fn analog(mut self, name: &str) -> Self {
         self.analog.push(name.to_owned());
         self
@@ -59,12 +71,14 @@ impl SteamInputLayout {
 
     /// Loads a local action manifest before Steam Input starts. For development only: a
     /// shipped game gets its manifest from the app's Steamworks configuration.
+    #[must_use]
     pub fn with_manifest(mut self, path: impl Into<PathBuf>) -> Self {
         self.manifest = Some(path.into());
         self
     }
 
     /// The control name of an analog action's axis (`axis` is `"x"` or `"y"`).
+    #[must_use]
     pub fn analog_control(action: &str, axis: &str) -> String {
         format!("{action}.{axis}")
     }
@@ -102,6 +116,7 @@ fn engine_error(error: SteamError) -> engine_project::Error {
 }
 
 /// Feeds Steam Input actions to the engine's `InputDevices`.
+#[must_use]
 pub struct SteamInputSource {
     session: SteamSession,
     layout: SteamInputLayout,
@@ -110,6 +125,12 @@ pub struct SteamInputSource {
 impl SteamInputSource {
     /// Validates the layout. Steam need not be running yet: until it is, the device
     /// polls as disconnected.
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::InvalidName`] for an empty, over-long or control-character control name;
+    /// [`SteamError::Rejected`] for a duplicate control or a control count outside 1 to
+    /// `MAX_DEVICE_CONTROLS`.
     pub fn new(session: SteamSession, layout: SteamInputLayout) -> SteamResult<Self> {
         layout.validate()?;
         Ok(Self { session, layout })
@@ -237,15 +258,28 @@ pub(crate) struct InputState {
 }
 
 impl SteamSession {
-    /// Controllers Steam Input currently reports (empty until Steam Input is initialised
-    /// by the first [`SteamInputSource`] poll).
+    /// Controllers Steam Input currently reports.
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Rejected`] until the first [`SteamInputSource`] poll initialises Steam
+    /// Input, and otherwise those of [`crate::SteamBackend::controllers`].
     pub fn controllers(&self) -> SteamResult<Vec<ControllerId>> {
         self.with_backend(|backend| backend.controllers())
     }
 
     /// Makes `set` the active action set on every connected controller, and on any
     /// controller that connects later. Action sets switch between contexts such as
-    /// "menu" and "gameplay". An unknown set name is rejected and changes nothing.
+    /// "menu" and "gameplay". A set that a connected controller refuses (such as an unknown
+    /// name) is not remembered.
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Unavailable`] when Steam is not ready; [`SteamError::NotFound`] or
+    /// [`SteamError::InvalidName`] when a connected controller refuses the set. When there is
+    /// no controller to ask (none is connected, or the first [`SteamInputSource`] poll has not
+    /// started Steam Input yet), the set is only remembered and the call returns `Ok`; a
+    /// refusal is then reported by the poll that applies it.
     pub fn set_action_set(&self, set: &str) -> SteamResult<()> {
         let mut state = self.lock();
         let SessionState { backend, input, .. } = &mut *state;
@@ -270,6 +304,10 @@ impl SteamSession {
 
     /// The controls (names and glyph image paths) `action` is bound to in `set` on
     /// `controller`, for on-screen prompts that match the player's hardware.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`crate::SteamBackend::input_glyphs`].
     pub fn action_glyphs(
         &self,
         controller: ControllerId,

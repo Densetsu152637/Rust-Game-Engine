@@ -36,10 +36,15 @@ const MAX_EARLY: usize = 64;
 
 /// Why a join was refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum EnterError {
+    /// The lobby does not exist.
     NotFound,
+    /// The lobby is at its member limit.
     Full,
+    /// This user may not join.
     NotAllowed,
+    /// Any other refusal, with its message.
     Other(String),
 }
 
@@ -62,7 +67,9 @@ pub enum LobbyRaw {
     Created(Result<LobbyId, String>),
     /// Reply to `lobby_join` (also delivered to the creator of a lobby).
     Entered {
+        /// The lobby.
         lobby: LobbyId,
+        /// Success, or why the join was refused.
         result: Result<(), EnterError>,
     },
     /// Reply to `lobby_request_list`.
@@ -125,12 +132,40 @@ impl RawQueue {
 /// The Steam lobby surface. All calls are made from the tick thread; requests are
 /// asynchronous and answered through [`LobbyBackend::lobby_poll`].
 pub trait LobbyBackend {
+    /// Requests a new lobby; the reply is [`LobbyRaw::Created`].
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Unavailable`] when Steam is not ready; [`SteamError::Rejected`] for a size
+    /// the backend refuses.
     fn lobby_create(&mut self, visibility: LobbyVisibility, max_members: u32) -> SteamResult<()>;
+    /// Requests to join; the reply is [`LobbyRaw::Entered`].
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Unavailable`] when Steam is not ready.
     fn lobby_join(&mut self, lobby: LobbyId) -> SteamResult<()>;
     /// Leaves at once; Steam sends no callback for the local user.
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Unavailable`] when Steam is not ready; [`SteamError::NotFound`] when the
+    /// backend knows the lobby does not exist.
     fn lobby_leave(&mut self, lobby: LobbyId) -> SteamResult<()>;
+    /// Requests matching lobbies; the reply is [`LobbyRaw::List`].
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Unavailable`] when Steam is not ready; [`SteamError::InvalidName`] for a
+    /// bad filter key or value.
     fn lobby_request_list(&mut self, filter: &LobbyFilter) -> SteamResult<()>;
     /// Sets (`Some`) or deletes (`None`) a lobby metadata key; the owner only.
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Unavailable`] when Steam is not ready; [`SteamError::InvalidName`] for a
+    /// refused key or value; [`SteamError::NotFound`] for an unknown lobby;
+    /// [`SteamError::Rejected`] when not the owner or Steam refuses.
     fn lobby_set_data(&mut self, lobby: LobbyId, key: &str, value: Option<&str>)
     -> SteamResult<()>;
     /// The current state of a lobby this client can see, or `None`.
@@ -145,46 +180,69 @@ pub trait LobbyBackend {
 pub enum LobbyEvent {
     /// The lobby this client created exists and is joined.
     Created {
+        /// The new lobby.
         lobby: LobbyId,
     },
+    /// Creating a lobby failed.
     CreateFailed {
+        /// The message Steam gave.
         reason: String,
     },
     /// A join succeeded.
     Joined {
+        /// The joined lobby.
         lobby: LobbyId,
     },
+    /// A join was refused.
     JoinFailed {
+        /// The lobby that refused.
         lobby: LobbyId,
+        /// Why it refused.
         reason: EnterError,
     },
     /// Results of `list`, with metadata.
     ListReceived {
+        /// Matching lobbies this client can read.
         lobbies: Vec<LobbyInfo>,
     },
+    /// A lobby list request failed.
     ListFailed {
+        /// The message Steam gave.
         reason: String,
     },
+    /// A member joined a joined lobby.
     MemberJoined {
+        /// The lobby.
         lobby: LobbyId,
+        /// The new member.
         user: SteamId,
     },
+    /// A member left a joined lobby.
     MemberLeft {
+        /// The lobby.
         lobby: LobbyId,
+        /// The departed member.
         user: SteamId,
     },
+    /// The lobby owner changed.
     OwnerChanged {
+        /// The lobby.
         lobby: LobbyId,
+        /// The new owner.
         owner: SteamId,
     },
     /// A metadata key changed (`value` is `None` when it was removed).
     DataChanged {
+        /// The lobby.
         lobby: LobbyId,
+        /// The metadata key.
         key: String,
+        /// The new value.
         value: Option<String>,
     },
     /// This client is no longer in the lobby (it left, was removed, or the lobby ended).
     Left {
+        /// The lobby left.
         lobby: LobbyId,
     },
 }
@@ -192,17 +250,24 @@ pub enum LobbyEvent {
 /// The host a joined lobby tells clients to dial.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConnectIdentity {
+    /// The host to dial.
     pub host: SteamId,
+    /// The host's P2P virtual port.
     pub virtual_port: i32,
 }
 
 /// What this client knows about a lobby it is in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LobbyView {
+    /// The lobby.
     pub id: LobbyId,
+    /// Its current owner.
     pub owner: SteamId,
+    /// Its current members.
     pub members: BTreeSet<SteamId>,
+    /// Member limit; `0` when it could not be read.
     pub max_members: u32,
+    /// Metadata keys and values.
     pub data: BTreeMap<String, String>,
 }
 
@@ -219,6 +284,7 @@ impl LobbyView {
 }
 
 /// Lobby state machine over a [`SteamSession`]'s lobby backend.
+#[must_use]
 #[derive(Resource)]
 pub struct SteamLobbies {
     session: SteamSession,
@@ -255,6 +321,10 @@ fn check_text(key: &str, value: Option<&str>) -> SteamResult<()> {
 
 impl SteamLobbies {
     /// Lobbies over a ready session.
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Unavailable`] when the session is not ready.
     pub fn new(session: SteamSession) -> SteamResult<Self> {
         let SteamStatus::Ready { user, .. } = session.status() else {
             return Err(SteamError::Unavailable(
@@ -289,12 +359,22 @@ impl SteamLobbies {
     }
 
     /// Creates a lobby; `Created` (or `CreateFailed`) arrives from `poll`.
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Rejected`] when `max_members` is not 1 to [`MAX_LOBBY_MEMBERS`];
+    /// [`SteamError::Rejected`] when the backend has no lobby support, and the errors of
+    /// [`LobbyBackend::lobby_create`].
     pub fn create(&mut self, visibility: LobbyVisibility, max_members: u32) -> SteamResult<()> {
         self.create_inner(visibility, max_members, None)
     }
 
     /// Creates a lobby and publishes this player as the P2P host on `virtual_port`, so
     /// joiners can use [`Self::connect_client`].
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Self::create`].
     pub fn create_p2p(
         &mut self,
         visibility: LobbyVisibility,
@@ -322,6 +402,11 @@ impl SteamLobbies {
 
     /// Joins a lobby; `Joined` (or `JoinFailed`) arrives from `poll`. Joining a lobby
     /// this client is already in or joining is a no-op.
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Rejected`] when the backend has no lobby support, and the errors of
+    /// [`LobbyBackend::lobby_join`].
     pub fn join(&mut self, lobby: LobbyId) -> SteamResult<()> {
         if self.joined.contains_key(&lobby) || self.joining.contains(&lobby) {
             return Ok(());
@@ -333,6 +418,11 @@ impl SteamLobbies {
     }
 
     /// Leaves a lobby; `Left` is returned by the next `poll`.
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::NotFound`] when the lobby is neither joined nor being joined; the errors
+    /// of [`LobbyBackend::lobby_leave`] (the `Left` event is still queued).
     pub fn leave(&mut self, lobby: LobbyId) -> SteamResult<()> {
         self.suspect.remove(&lobby);
         if self.joined.remove(&lobby).is_some() {
@@ -350,6 +440,12 @@ impl SteamLobbies {
     }
 
     /// Requests a lobby list; `ListReceived` arrives from `poll`.
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::InvalidName`] for a filter key or value Steam cannot hold;
+    /// [`SteamError::Rejected`] when the backend has no lobby support, and the errors of
+    /// [`LobbyBackend::lobby_request_list`].
     pub fn list(&mut self, filter: &LobbyFilter) -> SteamResult<()> {
         for (key, value) in &filter.string_equals {
             check_text(key, Some(value))?;
@@ -361,6 +457,12 @@ impl SteamLobbies {
 
     /// Sets or removes lobby metadata. Only the owner may; the change is reported by
     /// `DataChanged` once Steam confirms it.
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::InvalidName`] for a bad or reserved key or an oversized value;
+    /// [`SteamError::NotFound`] when not in the lobby; [`SteamError::Rejected`] when not the
+    /// owner; the errors of [`LobbyBackend::lobby_set_data`].
     pub fn set_data(&mut self, lobby: LobbyId, key: &str, value: Option<&str>) -> SteamResult<()> {
         check_text(key, value)?;
         if key == HOST_KEY || key == PORT_KEY {
@@ -386,12 +488,18 @@ impl SteamLobbies {
 
     /// Publishes this player as the lobby's P2P host (after becoming owner by migration,
     /// call this again so joiners dial the new host).
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::NotFound`] when not in the lobby; [`SteamError::Rejected`] when not the
+    /// owner; the errors of [`LobbyBackend::lobby_set_data`].
     pub fn publish_host(&mut self, lobby: LobbyId, virtual_port: i32) -> SteamResult<()> {
         let me = self.me;
         self.set_raw(lobby, HOST_KEY, Some(&me.0.to_string()))?;
         self.set_raw(lobby, PORT_KEY, Some(&virtual_port.to_string()))
     }
 
+    /// This client's SteamID.
     pub fn me(&self) -> SteamId {
         self.me
     }
@@ -413,6 +521,11 @@ impl SteamLobbies {
     }
 
     /// Builds a client endpoint that dials the host of a joined lobby.
+    ///
+    /// # Errors
+    ///
+    /// [`engine_network::Error::Invalid`] when the lobby has no current P2P host or this player
+    /// hosts it, and the errors of [`SteamClientEndpoint::connect_p2p`].
     pub fn connect_client(
         &self,
         lobby: LobbyId,
