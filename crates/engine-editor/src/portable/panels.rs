@@ -148,7 +148,9 @@ impl PortableEditor {
     }
     /// Save, Undo and Redo for whichever of the scene and graph is shown.
     fn history_buttons(&mut self, ui: &mut egui::Ui) {
-        if ui.button("Save").clicked() {
+        let save = ui.button("Save");
+        if save.clicked() {
+            self.asked_from = Some(save.rect);
             let r = if self.graph_view {
                 self.save_graph()
             } else {

@@ -10,6 +10,8 @@ struct Calls {
     requests: Vec<LightmapRequest>,
     status: LightmapStatus,
     cancels: usize,
+    /// Whether a cancel ends the bake at once.
+    stops: bool,
 }
 
 struct Baker(Rc<RefCell<Calls>>);
@@ -41,7 +43,11 @@ impl PlayHost for Baker {
         Ok(self.0.borrow().status.clone())
     }
     fn cancel_lightmaps(&mut self) -> Result<()> {
-        self.0.borrow_mut().cancels += 1;
+        let mut calls = self.0.borrow_mut();
+        calls.cancels += 1;
+        if calls.stops {
+            calls.status = LightmapStatus::Cancelled;
+        }
         Ok(())
     }
 }
@@ -66,12 +72,17 @@ fn failed(code: &str, message: &str) -> LightmapStatus {
 
 pub(in crate::portable) const MARKED: &str = r#"{"schema":1,"scene_id":"scene","entities":[{"id":"object","name":"Object","components":{"Transform":{"position":[0,0,0]},"DirectionalLight":{},"LightmapStatic":{}}}]}"#;
 
+const SCREEN: egui::Vec2 = egui::vec2(1280.0, 800.0);
+
 /// The editor with its Lightmaps window open.
 pub(in crate::portable) struct Rig {
     pub dir: tempfile::TempDir,
     pub app: PortableEditor,
     ctx: egui::Context,
     calls: Rc<RefCell<Calls>>,
+    /// The editor told its window to close, which asks it to close in the next frame.
+    close_sent: bool,
+    pub size: egui::Vec2,
 }
 
 impl Rig {
@@ -84,6 +95,7 @@ impl Rig {
             requests: Vec::new(),
             status,
             cancels: 0,
+            stops: false,
         }));
         let app = editor(dir.path(), Box::new(Baker(calls.clone())));
         let mut rig = Self {
@@ -91,6 +103,8 @@ impl Rig {
             app,
             ctx: egui::Context::default(),
             calls,
+            close_sent: false,
+            size: SCREEN,
         };
         rig.app.lightmaps.open = true;
         rig.settle();
@@ -102,7 +116,10 @@ impl Rig {
     }
 
     fn frame(&mut self, events: Vec<egui::Event>, close: bool) -> egui::FullOutput {
-        frame(&mut self.app, &self.ctx, events, close)
+        let close = close || std::mem::take(&mut self.close_sent);
+        let output = frame_of(&mut self.app, &self.ctx, self.size, events, close);
+        self.close_sent = sent(&output, &egui::ViewportCommand::Close);
+        output
     }
 
     /// A new window needs some frames before it is drawn where it can be clicked. A task that the
@@ -132,8 +149,13 @@ impl Rig {
     }
 
     pub fn click(&mut self, text: &str) {
-        let output = self.frame(vec![], false);
-        let pos = position(&output, text).unwrap_or_else(|| panic!("no {text:?} to click"));
+        let pos = self.place(text);
+        self.click_at(pos);
+        self.settle();
+    }
+
+    /// One click within two frames.
+    pub fn click_at(&mut self, pos: egui::Pos2) {
         for pressed in [true, false] {
             let button = egui::Event::PointerButton {
                 pos,
@@ -143,7 +165,56 @@ impl Rig {
             };
             self.frame(vec![egui::Event::PointerMoved(pos), button], false);
         }
-        self.settle();
+    }
+
+    pub fn press(&mut self, key: egui::Key) {
+        for (pressed, repeat) in [(true, false), (true, true), (false, false)] {
+            let event = egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat,
+                modifiers: Default::default(),
+            };
+            // Only a held key repeats. Tab would move on twice.
+            if !repeat || key != egui::Key::Tab {
+                self.frame(vec![event], false);
+            }
+        }
+    }
+
+    /// Moves the keyboard focus with Tab to the button with this text.
+    pub fn focus(&mut self, text: &str) {
+        let button = self.place(text);
+        let reached = (0..80).any(|_| {
+            self.press(egui::Key::Tab);
+            let focused = self.ctx.memory(|memory| memory.focused());
+            let focused = focused.and_then(|id| self.ctx.read_response(id));
+            // The 3D view lies behind a window and is much larger.
+            focused.is_some_and(|it| it.rect.contains(button) && it.rect.height() < 40.0)
+        });
+        assert!(reached, "Tab must reach {text:?}");
+    }
+
+    /// Answers with one button in every way that can press twice, and calls `check` after each.
+    pub fn press_twice(text: &str, new: impl Fn() -> Self, check: impl Fn(&mut Self, &str)) {
+        for key in [egui::Key::Enter, egui::Key::Space] {
+            let mut rig = new();
+            rig.focus(text);
+            rig.press(key);
+            rig.press(key);
+            check(&mut rig, "key");
+        }
+        for frames_between in [0, 60] {
+            let mut rig = new();
+            let pos = rig.place(text);
+            rig.click_at(pos);
+            for _ in 0..frames_between {
+                rig.frame(vec![], false);
+            }
+            rig.click_at(pos);
+            check(&mut rig, "mouse");
+        }
     }
 
     /// Runs frames until the project has been read again.
@@ -182,7 +253,7 @@ fn frame(
     events: Vec<egui::Event>,
     close: bool,
 ) -> egui::FullOutput {
-    frame_of(app, ctx, egui::vec2(1280.0, 800.0), events, close)
+    frame_of(app, ctx, SCREEN, events, close)
 }
 
 fn frame_of(
@@ -237,28 +308,9 @@ fn a_host_without_the_baker_offers_nothing() {
 #[test]
 fn the_keyboard_alone_starts_a_bake() {
     let mut rig = Rig::new(true, found(State::Missing));
-    let bake = rig.place("Bake");
-    let press = |rig: &mut Rig, key| {
-        let event = |pressed| egui::Event::Key {
-            key,
-            physical_key: None,
-            pressed,
-            repeat: false,
-            modifiers: Default::default(),
-        };
-        rig.frame(vec![event(true)], false);
-        rig.frame(vec![event(false)], false);
-    };
-    let reached = (0..80).any(|_| {
-        press(&mut rig, egui::Key::Tab);
-        let focused = rig.ctx.memory(|memory| memory.focused());
-        let focused = focused.and_then(|id| rig.ctx.read_response(id));
-        // The 3D view lies behind the button and is much larger.
-        focused.is_some_and(|control| control.rect.contains(bake) && control.rect.height() < 40.0)
-    });
-    assert!(reached, "Tab must reach the button");
+    rig.focus("Bake");
     rig.answer(running(Phase::Tracing, 10));
-    press(&mut rig, egui::Key::Space);
+    rig.press(egui::Key::Space);
     assert_eq!(rig.headline(), "Baking: tracing light");
 }
 
@@ -363,6 +415,26 @@ fn removing_a_bake_asks_first() {
     rig.click("Delete the bake");
     assert_eq!(rig.actions()[1], LightmapAction::Clear);
     assert_eq!(rig.headline(), "Removing the bake");
+}
+
+#[test]
+fn pressing_twice_does_not_confirm_a_question_about_lightmaps() {
+    for (state, button, question) in [
+        (State::Fresh, "Remove bake...", Question::Clear),
+        (State::Supplied, "Replace and bake...", Question::Replace),
+    ] {
+        Rig::press_twice(
+            button,
+            || Rig::new(true, found(state)),
+            |rig, how| {
+                assert_eq!(rig.actions(), [LightmapAction::Check], "{button} by {how}");
+                assert!(
+                    rig.app.lightmaps.question == Some(question),
+                    "{button} by {how}"
+                );
+            },
+        );
+    }
 }
 
 #[test]
@@ -481,6 +553,50 @@ fn closing_during_a_bake_asks_stops_it_and_waits_without_blocking() {
     assert!(sent(&output, &egui::ViewportCommand::Close));
     let output = rig.frame(vec![], true);
     assert!(!sent(&output, &egui::ViewportCommand::CancelClose));
+}
+
+/// The question whether to stop the running bake, with an unsaved graph open.
+fn closing_with_an_unsaved_graph() -> Rig {
+    let mut rig = Rig::new(true, found(State::Missing));
+    let write = |file: &str, text: &str| std::fs::write(rig.dir.path().join(file), text).unwrap();
+    write(
+        "graph.json",
+        r#"{"version":1,"kind":"behavior_tree","nodes":[{"id":"root","node_type":"root","position":[30,40]},{"id":"wait","node_type":"wait","params":{"seconds":1.0},"position":[250,40]}],"edges":[{"from":{"node":"root","port":"child"},"to":{"node":"wait","port":"parent"}}]}"#,
+    );
+    write(
+        "project.json",
+        r#"{"schema":1,"name":"Editor","startup_scene":"scene.json","assets":[{"id":"brain","kind":"graph","path":"graph.json"}]}"#,
+    );
+    rig.app.controller.reload(false).unwrap();
+    rig.app.open_graph("brain").unwrap();
+    rig.app.graph_view = false;
+    let moved = r#"{"op":"set_position","node":"wait","position":[300,80]}"#;
+    let session = &mut rig.app.graph.as_mut().unwrap().session;
+    session
+        .apply(&[serde_json::from_str(moved).unwrap()])
+        .unwrap();
+    rig.settle();
+    rig.answer(running(Phase::Tracing, 10));
+    rig.click("Bake");
+    rig.frame(vec![], true);
+    rig.settle();
+    // The bake ends at once when it is told to stop.
+    rig.calls.borrow_mut().stops = true;
+    rig
+}
+
+#[test]
+fn pressing_twice_to_stop_a_bake_does_not_answer_about_unsaved_changes() {
+    Rig::press_twice(
+        "Stop and close",
+        closing_with_an_unsaved_graph,
+        |rig, how| {
+            assert_eq!(rig.calls.borrow().cancels, 1, "by {how}");
+            assert!(rig.app.graph_is_dirty(), "by {how}");
+            assert!(rig.app.confirm_close, "by {how}");
+            assert!(!rig.app.close_approved, "by {how}");
+        },
+    );
 }
 
 #[test]

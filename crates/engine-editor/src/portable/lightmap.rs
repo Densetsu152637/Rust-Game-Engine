@@ -345,12 +345,11 @@ impl PortableEditor {
                 Some(State::Supplied) => "Replace and bake...",
                 _ => "Bake",
             };
-            if ui
-                .add_enabled(ready && !nothing, egui::Button::new(label))
-                .clicked()
-            {
+            let bake = ui.add_enabled(ready && !nothing, egui::Button::new(label));
+            if bake.clicked() {
                 if state == Some(State::Supplied) {
                     self.lightmaps.question = Some(Question::Replace);
+                    self.asked_from = Some(bake.rect);
                 } else {
                     self.start_bake(state == Some(State::Fresh), false);
                 }
@@ -361,11 +360,10 @@ impl PortableEditor {
                 Some(State::Missing | State::Supplied) => false,
                 None => self.controller.lightmap_failure().is_some(),
             };
-            if ui
-                .add_enabled(ready && clearable, egui::Button::new("Remove bake..."))
-                .clicked()
-            {
+            let remove = ui.add_enabled(ready && clearable, egui::Button::new("Remove bake..."));
+            if remove.clicked() {
                 self.lightmaps.question = Some(Question::Clear);
+                self.asked_from = Some(remove.rect);
             }
             if ui
                 .add_enabled(ready, egui::Button::new("Check again"))
@@ -377,13 +375,12 @@ impl PortableEditor {
             let outdated = self.controller.is_document_outdated();
             let failure = self.controller.lightmap_failure();
             let elsewhere = failure.is_some_and(|found| found.is_busy() || found.is_changed());
-            if activity == Activity::Idle
-                && (outdated || elsewhere)
-                && ui.button("Read project again").clicked()
-            {
-                if self.controller.is_dirty() {
+            if activity == Activity::Idle && (outdated || elsewhere) {
+                let read = ui.button("Read project again");
+                if read.clicked() && self.controller.is_dirty() {
                     self.disk_question = Some(disk::Question::ReadAgain);
-                } else {
+                    self.asked_from = Some(read.rect);
+                } else if read.clicked() {
                     let result = self.controller.read_project_again();
                     self.report(result);
                 }
@@ -415,22 +412,20 @@ impl PortableEditor {
         };
         self.question_window(title).show(ctx, |ui| {
             ui.label(text);
-            ui.horizontal(|ui| {
-                if ui.button(action).clicked() {
-                    self.lightmaps.question = None;
-                    match question {
-                        Question::Clear => {
-                            self.cancel_interaction();
-                            let result = self.controller.clear_lightmaps();
-                            self.report(result);
-                        }
-                        Question::Replace => self.start_bake(false, true),
-                    }
+            let Some(answer) = self.answers(ui, &[action, "Cancel"]) else {
+                return;
+            };
+            self.lightmaps.question = None;
+            self.asked_from = None;
+            match question {
+                _ if answer != 0 => {}
+                Question::Clear => {
+                    self.cancel_interaction();
+                    let result = self.controller.clear_lightmaps();
+                    self.report(result);
                 }
-                if ui.button("Cancel").clicked() {
-                    self.lightmaps.question = None;
-                }
-            });
+                Question::Replace => self.start_bake(false, true),
+            }
         });
     }
 
@@ -446,18 +441,20 @@ impl PortableEditor {
                 return;
             }
             ui.label("A lightmap bake is running. Stop it and close? Its work so far is lost.");
-            ui.horizontal(|ui| {
-                if ui.button("Stop and close").clicked() {
+            match self.answers(ui, &["Stop and close", "Keep baking"]) {
+                Some(0) => {
                     let result = self.controller.cancel_lightmaps();
                     if result.is_ok() {
                         self.lightmaps.closing = Closing::Waiting { stopped: true };
                     }
                     self.report(result);
                 }
-                if ui.button("Keep baking").clicked() {
+                Some(_) => {
                     self.lightmaps.closing = Closing::No;
+                    self.asked_from = None;
                 }
-            });
+                None => {}
+            }
         });
     }
 }

@@ -85,6 +85,8 @@ struct PortableEditor {
     viewport_rect: Option<egui::Rect>,
     /// The window without the toolbar, where questions are placed.
     question_area: egui::Rect,
+    /// The button that opened the question on screen. No answer may lie there.
+    asked_from: Option<egui::Rect>,
     #[cfg(test)]
     play_control_rects: Option<[egui::Rect; 2]>,
 }
@@ -126,6 +128,7 @@ impl PortableEditor {
             close_approved: false,
             viewport_rect: None,
             question_area: egui::Rect::EVERYTHING,
+            asked_from: None,
             #[cfg(test)]
             play_control_rects: None,
         }
@@ -284,6 +287,36 @@ impl PortableEditor {
             .resizable(false)
             .constrain_to(self.question_area)
     }
+    /// The answers to a question in one row. They leave the place of the button free that opened the
+    /// question, so that pressing it twice answers nothing. Returns which answer was pressed.
+    fn answers(&mut self, ui: &mut egui::Ui, answers: &[&str]) -> Option<usize> {
+        let mut pressed = None;
+        let row = egui::Rect::from_min_size(ui.cursor().min, row_size(ui, answers));
+        let opener = self.asked_from.map(|rect| rect.expand(8.0));
+        let taken = opener.filter(|opener| opener.intersects(row));
+        // Beside the opener, or below it in a window that is too narrow for that.
+        let fits = |opener: &egui::Rect| {
+            opener.right() + row.width() < self.question_area.right() - row.height()
+        };
+        let beside = taken.filter(fits);
+        if let Some(opener) = taken.filter(|opener| !fits(opener)) {
+            ui.add_space(opener.bottom() - row.top());
+        }
+        ui.horizontal(|ui| {
+            if let Some(opener) = beside {
+                ui.add_space(opener.right() - row.left());
+            }
+            for (index, answer) in answers.iter().enumerate() {
+                let button = ui.button(*answer);
+                if button.clicked() {
+                    pressed = Some(index);
+                    // This answer can open the next question.
+                    self.asked_from = Some(button.rect);
+                }
+            }
+        });
+        pressed
+    }
     /// The question about unsaved changes, while it is open.
     fn close_prompt(&mut self, ctx: &egui::Context) {
         if !self.confirm_close {
@@ -291,33 +324,26 @@ impl PortableEditor {
         }
         self.question_window("Unsaved changes").show(ctx, |ui| {
             ui.label("Save scene and graph changes before closing?");
-            ui.horizontal(|ui| {
-                if ui.button("Save and close").clicked() {
-                    let r = self
-                        .save_all_documents()
-                        .and_then(|()| self.controller.close(false));
-                    let success = r.is_ok();
-                    self.report(r);
-                    if success {
-                        self.close_approved = true;
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                        self.confirm_close = false;
-                    }
-                }
-                if ui.button("Discard and close").clicked() {
-                    let r = self.controller.close(true);
-                    let success = r.is_ok();
-                    self.report(r);
-                    if success {
-                        self.close_approved = true;
-                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                        self.confirm_close = false;
-                    }
-                }
-                if ui.button("Cancel").clicked() {
+            let answers = ["Save and close", "Discard and close", "Cancel"];
+            let result = match self.answers(ui, &answers) {
+                Some(0) => self
+                    .save_all_documents()
+                    .and_then(|()| self.controller.close(false)),
+                Some(1) => self.controller.close(true),
+                Some(_) => {
                     self.confirm_close = false;
+                    self.asked_from = None;
+                    return;
                 }
-            });
+                None => return,
+            };
+            let success = result.is_ok();
+            self.report(result);
+            if success {
+                self.close_approved = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                self.confirm_close = false;
+            }
         });
     }
     fn world_position(&self, entity: &SceneEntity) -> Option<[f32; 3]> {
@@ -327,6 +353,17 @@ impl PortableEditor {
             .ok()
             .map(|transform| transform.position())
     }
+}
+
+/// The size of a row of buttons with these texts.
+fn row_size(ui: &egui::Ui, texts: &[&str]) -> egui::Vec2 {
+    let spacing = ui.spacing();
+    let widths = texts.iter().map(|text| {
+        let text = egui::WidgetText::from(*text);
+        let galley = text.into_galley(ui, None, f32::INFINITY, egui::TextStyle::Button);
+        galley.size().x + 2.0 * spacing.button_padding.x + spacing.item_spacing.x
+    });
+    egui::vec2(widths.sum(), spacing.interact_size.y)
 }
 
 /// The camera of the 3D preview. A scene with lightmaps is drawn with the lighting of its own camera:

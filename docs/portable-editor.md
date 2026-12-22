@@ -83,6 +83,9 @@ control update, or removed the manifest, nothing is written and a window names t
   writes one of the two files again before you confirm, the window asks again and names that file.
 - **Cancel** changes nothing; the next save asks again.
 
+Pressing the first answer twice, with a double-click or a held key, does not confirm: the confirmation has its
+buttons in another place and starts without the keyboard focus.
+
 A new layout of the same JSON counts as a change too. A scene file that was removed cannot be saved
 ("project.asset.missing: The scene file ... is missing"); put it back first. The unsaved changes stay open meanwhile. Reading the project again closes the window.
 The files are compared, not locked: a write by another
