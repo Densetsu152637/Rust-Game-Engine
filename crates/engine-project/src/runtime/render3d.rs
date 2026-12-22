@@ -563,14 +563,14 @@ pub(super) fn check_lightmap<'a>(
 impl Runtime {
     /// The particle input of the last completed scene tick: enabled
     /// `ParticleEmitter` components in stable ID order with their world
-    /// transforms and the origin those are relative to. Cheap and independent of [`Self::extract_scene_frame`] so a
+    /// transforms, the origin those are relative to and their textures. Cheap and independent of [`Self::extract_scene_frame`] so a
     /// host can feed the renderer once per tick (docs/rendering-particles.md).
     /// `tick` is zero and `dt` zero before the first tick.
     ///
     /// # Errors
     ///
     /// An emitter that fails validation, `render.particles.transform` for one without a
-    /// `Transform`, an unresolvable transform, or `render.particles.limit`.
+    /// `Transform`, `render.texture.unknown` for a texture that is not in the catalog, an unresolvable transform, or `render.particles.limit`.
     pub fn extract_particles(&self) -> Result<crate::particles::ParticleFrame> {
         use crate::particles::{
             MAX_PARTICLE_EMITTERS, MAX_TOTAL_EMITTER_CAPACITY, ParticleEmitter,
@@ -593,7 +593,17 @@ impl Runtime {
                     format!("{id}: ParticleEmitter requires Transform"),
                 ));
             }
+            let texture = emitter
+                .texture
+                .as_ref()
+                .map(|texture| {
+                    self.content.textures.get(texture).cloned().ok_or_else(|| {
+                        Error::new("render.texture.unknown", format!("{id}: {texture}"))
+                    })
+                })
+                .transpose()?;
             emitters.push(ParticleEmitterInstance {
+                texture,
                 world: crate::world_transform(world, entity.id())?.matrix,
                 emitter: emitter.clone(),
                 id,

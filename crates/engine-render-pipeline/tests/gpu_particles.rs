@@ -924,3 +924,310 @@ fn an_origin_shift_moves_live_particles_exactly_once() -> Result<()> {
     rig.checked_live_slots("fountain");
     Ok(())
 }
+
+/// One particle released at rest at `position`, falling at 4 m/s^2.
+fn dropped(id: &str, position: Vec3) -> ParticleEmitter {
+    ParticleEmitter {
+        id: id.to_owned(),
+        position,
+        gravity: Vec3::new(0.0, -4.0, 0.0),
+        ..dot(0.0)
+    }
+}
+
+/// Run `ticks` of 0.25 s; `emitters` stop spawning after the first one.
+fn run_ticks(
+    rig: &mut Rig,
+    emitters: &mut [ParticleEmitter],
+    ticks: std::ops::RangeInclusive<u64>,
+) -> Result<ParticleTickReport> {
+    let mut report = ParticleTickReport::default();
+    for tick in ticks {
+        report = rig.tick(tick, 0.25, emitters)?;
+        for emitter in emitters.iter_mut() {
+            emitter.spawn_rate = 0.0;
+        }
+    }
+    Ok(report)
+}
+
+/// Slot 0 of emitter `id`: its position and velocity.
+#[track_caller]
+fn first_particle(rig: &Rig, id: &str) -> (Vec3, Vec3) {
+    let particle = rig.pipeline.read_particles(id).unwrap().unwrap().particles[0];
+    assert!(particle.is_alive());
+    (particle.position.into(), particle.velocity.into())
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn colliding_particles_rest_on_the_visible_floor() -> Result<()> {
+    let mut rig = Rig::new()?;
+    let resting = |id, position| ParticleEmitter {
+        collision: Some(ParticleCollision {
+            radius: 0.2,
+            bounce: 0.0,
+            friction: 0.0,
+            thickness: 0.5,
+        }),
+        ..dropped(id, position)
+    };
+    let mut emitters = vec![
+        resting("floor", Vec3::Y),
+        // Outside the 8 m view, where no depth was rendered.
+        resting("unseen", Vec3::new(10.0, 1.0, 0.0)),
+        dropped("ghost", Vec3::new(-1.0, 1.0, 1.0)),
+    ];
+    let mut reference = ParticleReference::new(emitters[2].capacity);
+    let report = run_ticks(&mut rig, &mut emitters, 1..=1)?;
+    assert_eq!(report.depth_collisions, 0, "nothing was rendered yet");
+    rig.render(ViewId::MAIN, 64, &[])?;
+    let report = run_ticks(&mut rig, &mut emitters, 2..=10)?;
+    assert_eq!(report.depth_collisions, 2);
+
+    let (position, velocity) = first_particle(&rig, "floor");
+    assert!(
+        position.abs_diff_eq(Vec3::new(0.0, 0.2, 0.0), 1e-3),
+        "{position}"
+    );
+    assert!(velocity.abs_diff_eq(Vec3::ZERO, 1e-3), "{velocity}");
+    assert!(first_particle(&rig, "unseen").0.y < -5.0);
+
+    // Without the setting the state is still the reference's.
+    let mut ghost = ParticleEmitter {
+        spawn_rate: 4.0,
+        ..emitters[2].clone()
+    };
+    for _ in 1..=10 {
+        reference.step(&ghost, 0.25);
+        ghost.spawn_rate = 0.0;
+    }
+    assert_matches_reference(&rig.pipeline, "ghost", &reference, "no collision");
+
+    // Closing the view takes its depth away.
+    rig.pipeline.forget_view(ViewId::MAIN);
+    let report = run_ticks(&mut rig, &mut emitters, 11..=16)?;
+    assert_eq!(report.depth_collisions, 0);
+    assert!(first_particle(&rig, "floor").0.y < 0.0);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn a_collision_bounces_slides_and_respects_the_surface_thickness() -> Result<()> {
+    let mut rig = Rig::new()?;
+    let bouncing = |id, position| ParticleEmitter {
+        direction: Vec3::X,
+        speed: [1.0, 1.0],
+        collision: Some(ParticleCollision {
+            radius: 0.2,
+            bounce: 0.5,
+            friction: 0.25,
+            thickness: 0.5,
+        }),
+        ..dropped(id, position)
+    };
+    let mut emitters = vec![
+        bouncing("above", Vec3::Y),
+        // 3 m under the floor: behind the surface, not inside it.
+        bouncing("below", Vec3::new(0.0, -3.0, 0.0)),
+    ];
+    run_ticks(&mut rig, &mut emitters, 1..=1)?;
+    rig.render(ViewId::MAIN, 64, &[])?;
+    // y = 1, 0.75, 0.25, then -0.5 with velocity (1, -3, 0): put back on the floor.
+    run_ticks(&mut rig, &mut emitters, 2..=4)?;
+    let (position, velocity) = first_particle(&rig, "above");
+    assert!(
+        position.abs_diff_eq(Vec3::new(0.75, 0.2, 0.0), 1e-3),
+        "{position}"
+    );
+    assert!(
+        velocity.abs_diff_eq(Vec3::new(0.75, 1.5, 0.0), 1e-3),
+        "{velocity}"
+    );
+    let (position, velocity) = first_particle(&rig, "below");
+    assert!(
+        position.abs_diff_eq(Vec3::new(0.75, -4.5, 0.0), 1e-3),
+        "{position}"
+    );
+    assert!(
+        velocity.abs_diff_eq(Vec3::new(1.0, -3.0, 0.0), 1e-3),
+        "{velocity}"
+    );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn collisions_use_the_depth_of_the_frame_before_an_origin_shift() -> Result<()> {
+    let mut rig = Rig::new()?;
+    let mut emitter = ParticleEmitter {
+        collision: Some(ParticleCollision {
+            radius: 0.2,
+            bounce: 0.0,
+            ..Default::default()
+        }),
+        ..dropped("dot", Vec3::Y)
+    };
+    rig.tick(1, 0.25, std::slice::from_ref(&emitter))?;
+    rig.render(ViewId::MAIN, 64, &[])?;
+    emitter.spawn_rate = 0.0;
+    emitter.position = Vec3::new(-512.0, 1.0, 256.0);
+    for tick in 2..=8u64 {
+        let origin = [512.0, 0.0, -256.0];
+        let report = rig.tick_at(tick, 0.25, origin, std::slice::from_ref(&emitter))?;
+        assert_eq!(report.depth_collisions, 1);
+    }
+    let (position, _) = first_particle(&rig, "dot");
+    let expected = Vec3::new(-512.0, 0.2, 256.0);
+    assert!(position.abs_diff_eq(expected, 5e-3), "{position}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn soft_particles_fade_towards_the_surface_behind_them() -> Result<()> {
+    let mut rig = Rig::new()?;
+    let (baseline, _) = rig.render(ViewId::MAIN, 64, &[])?;
+    let soft = |id: &str, position| ParticleEmitter {
+        id: id.to_owned(),
+        position,
+        size: [0.5, 0.5],
+        soft_distance: 2.0,
+        ..dot(0.0)
+    };
+    let hard = ParticleEmitter {
+        soft_distance: 0.0,
+        ..soft("hard", Vec3::new(0.0, 0.5, 2.0))
+    };
+    let mut glow = soft("glow", Vec3::new(0.0, 1.0, -2.0));
+    glow.blend = ParticleBlend::Additive;
+    let emitters = [
+        soft("near", Vec3::new(-2.0, 0.5, 0.0)),
+        soft("far", Vec3::new(2.0, 4.0, 0.0)),
+        hard,
+        glow,
+    ];
+    rig.tick(1, 0.25, &emitters)?;
+    let (image, _) = rig.render(ViewId::MAIN, 64, &[])?;
+    let floor = baseline.pixel(32, 32);
+    // 0.5 m of 2 m: a quarter of the red over the floor.
+    let near = image.pixel(16, 32);
+    let expected = [
+        floor[0] * 0.75 + 0.25,
+        floor[1] * 0.75,
+        floor[2] * 0.75,
+        near[3],
+    ];
+    assert!(
+        close(near, expected, 0.01),
+        "{near:?} instead of {expected:?}"
+    );
+    for (x, y, name) in [(48, 32, "beyond the distance"), (32, 48, "hard")] {
+        let pixel = image.pixel(x, y);
+        assert!(
+            close(pixel, [1.0, 0.0, 0.0, pixel[3]], 0.01),
+            "{name}: {pixel:?}"
+        );
+    }
+    let glow = image.pixel(32, 16);
+    let expected = [floor[0] + 0.5, floor[1], floor[2], glow[3]];
+    assert!(close(glow, expected, 0.01), "additive: {glow:?}");
+
+    // No surface behind: nothing to fade against.
+    rig.render_as(&top_view(ViewId::MAIN, 64), &[])?;
+    let sky = rig.pipeline.read_scene_hdr(ViewId::MAIN)?.pixel(16, 32);
+    assert!(close(sky, [1.0, 0.0, 0.0, sky[3]], 0.01), "{sky:?}");
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn a_texture_covers_the_square_billboard_and_its_alpha_shapes_it() -> Result<()> {
+    let mut rig = Rig::new()?;
+    let (baseline, _) = rig.render(ViewId::MAIN, 64, &[])?;
+    // One texel per pixel of the 16 px billboard: red left, green right, and the
+    // lower half transparent.
+    let pixels: Vec<u8> = (0..256)
+        .flat_map(|i| {
+            let (x, y) = (i % 16, i / 16);
+            let alpha = if y < 8 { 255 } else { 0 };
+            if x < 8 {
+                [255, 0, 0, alpha]
+            } else {
+                [0, 255, 0, alpha]
+            }
+        })
+        .collect();
+    let gpu = &rig.gpu;
+    let texture = GpuTexture::rgba8(&gpu.device, &gpu.queue, "sprite", [16; 2], &pixels)?;
+    let sprite = ParticleEmitter {
+        texture: Some(ParticleTexture(texture)),
+        start_color: Vec4::new(0.5, 1.0, 1.0, 1.0),
+        end_color: Vec4::new(0.5, 1.0, 1.0, 1.0),
+        ..dot(1.0)
+    };
+    rig.tick(1, 0.25, &[sprite])?;
+    let (image, _) = rig.render(ViewId::MAIN, 64, &[])?;
+    // (25, 25) is a corner outside the disc of an untextured particle.
+    for (x, y, colour) in [
+        (28, 28, [0.5, 0.0, 0.0]),
+        (25, 25, [0.5, 0.0, 0.0]),
+        (36, 28, [0.0, 1.0, 0.0]),
+    ] {
+        let pixel = image.pixel(x, y);
+        let expected = [colour[0], colour[1], colour[2], pixel[3]];
+        assert!(close(pixel, expected, 0.01), "({x}, {y}): {pixel:?}");
+    }
+    for (x, y) in [(28, 36), (36, 36), (20, 28), (28, 20)] {
+        assert_eq!(image.pixel(x, y), baseline.pixel(x, y), "({x}, {y})");
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn lit_particles_are_shaded_by_the_lights_of_the_view() -> Result<()> {
+    let mut rig = Rig::new()?;
+    let ball = ParticleEmitter {
+        lit: true,
+        start_color: Vec4::ONE,
+        end_color: Vec4::ONE,
+        ..dot(1.0)
+    };
+    rig.tick(1, 0.25, &[ball])?;
+    let (dark, _) = rig.render(ViewId::MAIN, 64, &[])?;
+    let centre = dark.pixel(32, 32);
+    assert!(
+        close(centre, [0.0, 0.0, 0.0, centre[3]], 0.01),
+        "no light and no ambient: {centre:?}"
+    );
+
+    // White light straight down, pi lux: about 1 on a white surface facing up.
+    let sun = Light::directional(Vec3::NEG_Y, Vec3::ONE, std::f32::consts::PI);
+    let view = top_view(ViewId::MAIN, 64);
+    let meshes = [unlit("floor", &rig.floor, Mat4::IDENTITY, [GREY; 3])];
+    let output = target(&rig.gpu, 64);
+    rig.pipeline.render_view(
+        &SceneFrame {
+            view: &view,
+            meshes: &meshes,
+            lights: &LightList { lights: vec![sun] },
+            world: None,
+        },
+        &output,
+        &mut NoHost,
+    )?;
+    let image = rig.pipeline.read_scene_hdr(ViewId::MAIN)?;
+    let centre = image.pixel(32, 32);
+    assert!(
+        (0.8..1.2).contains(&centre[0]),
+        "facing the light: {centre:?}"
+    );
+    let rim = image.pixel(38, 32);
+    assert!(
+        rim[0] > 0.1 && rim[0] < centre[0] * 0.8,
+        "turned away from the light: {rim:?} against {centre:?}"
+    );
+    Ok(())
+}

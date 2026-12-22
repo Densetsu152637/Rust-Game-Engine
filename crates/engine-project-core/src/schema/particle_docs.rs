@@ -19,6 +19,26 @@ fn rgba(description: &str, default: [f64; 4]) -> Value {
             alpha 0..1.")})
 }
 
+fn collision() -> Value {
+    let fraction = |default: f64, description: &str| {
+        json!({"type": "number", "minimum": 0, "maximum": 1, "default": default,
+            "description": description})
+    };
+    let distance = |default: f64, description: &str| {
+        json!({"type": "number", "minimum": 0, "maximum": 1000, "default": default,
+            "description": description})
+    };
+    json!({"type": ["object", "null"], "default": null, "additionalProperties": false,
+        "description": "Collide with the scene depth of the last rendered view (surfaces it \
+            did not see cannot be hit); absent or null passes through everything.",
+        "properties": {
+            "radius": distance(0.05, "Contact distance from the surface in metres."),
+            "bounce": fraction(0.3, "Fraction of the speed into the surface returned."),
+            "friction": fraction(0.2, "Fraction of the speed along the surface lost per contact."),
+            "thickness": distance(0.5, "Depth behind the visible surface in metres that still \
+                counts as inside the object; deeper particles pass behind it.")}})
+}
+
 /// Documentation of `ParticleEmitter`.
 pub(super) fn particle_docs() -> Vec<ComponentDoc> {
     vec![ComponentDoc {
@@ -66,7 +86,18 @@ pub(super) fn particle_docs() -> Vec<ComponentDoc> {
                     "description": "alpha: premultiplied over, back to front within the emitter. \
                         additive: order independent."},
                 "seed": {"type": "integer", "minimum": 0, "maximum": 4_294_967_295u32,
-                    "default": 1, "description": "Seed of the deterministic random streams."}
+                    "default": 1, "description": "Seed of the deterministic random streams."},
+                "collision": collision(),
+                "soft_distance": {"type": "number", "minimum": 0, "maximum": 1000,
+                    "default": 0.0, "description": "Metres over which a billboard fades out as \
+                        it nears the scene surface behind it; 0 keeps the hard edge."},
+                "texture": {"type": ["string", "null"], "minLength": 1,
+                    "description": "Catalog texture asset ID drawn over the square billboard and \
+                        multiplied by the colour; its alpha gives the shape. Absent or null draws \
+                        a disc. Streams are not accepted."},
+                "lit": {"type": "boolean", "default": false,
+                    "description": "Light the billboards as matte spheres with the scene lights, \
+                        shadows and ambient; the colour is then the surface colour."}
             },
             "required": [],
             "additionalProperties": false

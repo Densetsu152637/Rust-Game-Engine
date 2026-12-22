@@ -199,6 +199,7 @@ pub struct GpuRenderer {
     /// A camera cut requested for the next native view (`reset_history`).
     native_reset: bool,
     skipped_particle_emitters: Vec<String>,
+    particle_textures: particles::ParticleTextures,
     upscaler: upscale::Upscaler,
     framegen: framegen::FrameGeneration,
     /// HDR display output while enabled ([`Self::enable_hdr_output`]).
@@ -261,6 +262,7 @@ impl GpuRenderer {
             rt: rt::RtHost::default(),
             native_reset: false,
             skipped_particle_emitters: Vec::new(),
+            particle_textures: Default::default(),
             upscaler: upscale::Upscaler::new(UpscalerDevice::default()),
             framegen: framegen::FrameGeneration::new(),
             hdr: None,
@@ -478,7 +480,8 @@ impl GpuRenderer {
     ///
     /// # Errors
     ///
-    /// Returns an error if the pipeline cannot be created or the particle step fails.
+    /// Returns an error if the pipeline cannot be created, an emitter texture cannot be
+    /// uploaded or the particle step fails.
     ///
     /// # Panics
     ///
@@ -490,7 +493,8 @@ impl GpuRenderer {
                 ..Default::default()
             });
         }
-        let (report, skipped) = particles::advance(self.pipeline()?, frame)?;
+        let textures = self.particle_textures.sync(&self.gpu, frame)?;
+        let (report, skipped) = particles::advance(self.pipeline()?, frame, textures)?;
         if report.advanced || !skipped.is_empty() {
             self.skipped_particle_emitters = skipped;
         }

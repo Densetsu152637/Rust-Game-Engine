@@ -1,7 +1,7 @@
 //! The GPU side of pool upkeep: the pipelines of `particles_order.wgsl` and the
 //! per-emitter draw list, indirect arguments and parameters they work on.
 
-use super::gpu::{storage_entry, uniform_entry};
+use super::bindings::{storage_entry, uniform_entry};
 use super::order::{
     DRAW_ARGS_BYTES, ENTRY_BYTES, ORDER_UNIFORM_BYTES, OrderUniform, SORT_STEP_BYTES, SortStep,
     VIEW_Z_OFFSET, sort_count, sort_steps,

@@ -6,9 +6,13 @@
 //! [`ParticleShared::advance`] encodes and submits its own commands and is
 //! driven by the host's scene tick; the render feature reorders draw lists for
 //! its view but never touches the simulation, so any number of views or
-//! presentations draw the same state.
+//! presentations draw the same state. It also leaves the scene depth of the view for
+//! the collisions of the next tick.
 
+use super::bindings::{render_pipeline, storage_entry, uniform_entry};
+use super::collide::{COLLIDER_BYTES, Collide, DepthCapture, SceneDepth};
 use super::order::{DRAW_ARGS_BYTES, ENTRY_BYTES, origin_shift};
+use super::shade::{SHADING_BYTES, Shade, is_shaded, sampled_depth_pass, shading_params};
 use super::upkeep::{DrawList, Upkeep};
 use super::{
     COUNTERS_BYTES, EMITTER_UNIFORM_BYTES, EmitterCursor, GpuParticle, PARTICLE_BYTES,
@@ -22,7 +26,6 @@ use crate::feature::{FeatureBody, FeatureDescriptor, FeatureRegistry, PipelineFe
 use crate::instancing::DrawStats;
 use crate::pipeline::names;
 use crate::shader::{PARTICLES_DRAW_WGSL, PARTICLES_SIM_WGSL, validate_wgsl};
-use crate::targets::{DEPTH_FORMAT, HDR_FORMAT};
 use crate::view::ViewId;
 use engine_render_wgpu::GpuContext;
 use std::collections::{BTreeMap, HashMap};
@@ -36,6 +39,10 @@ struct EmitterGpu {
     params: wgpu::Buffer,
     particles: wgpu::Buffer,
     counters: wgpu::Buffer,
+    /// `ColliderUniform`, written by ticks that collide.
+    collider: wgpu::Buffer,
+    /// `Shading`, written every tick.
+    shading: wgpu::Buffer,
     list: DrawList,
     sim_bind: wgpu::BindGroup,
     draw_bind: wgpu::BindGroup,
@@ -57,6 +64,8 @@ struct State {
     /// Absolute position of the local origin the pools are stored relative to.
     origin: Option<[f64; 3]>,
     origin_shifts: u64,
+    /// What colliding emitters hit in the next tick.
+    depth: Option<DepthCapture>,
 }
 
 /// Pipelines, layouts and state shared by [`crate::ScenePipeline`] and the
@@ -69,6 +78,8 @@ pub(crate) struct ParticleShared {
     emit: wgpu::ComputePipeline,
     alpha: wgpu::RenderPipeline,
     additive: wgpu::RenderPipeline,
+    collide: Collide,
+    shade: Shade,
     upkeep: Upkeep,
     state: Mutex<State>,
     views: Mutex<HashMap<ViewId, ParticleViewReport>>,
@@ -78,109 +89,6 @@ pub(crate) fn descriptor() -> FeatureDescriptor {
     FeatureDescriptor::new(names::PARTICLES, Stage::Transparent)
         .after(names::TRANSPARENT)
         .disabled_by_default()
-}
-
-pub(super) fn storage_entry(
-    binding: u32,
-    visibility: wgpu::ShaderStages,
-    read_only: bool,
-) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Storage { read_only },
-            has_dynamic_offset: false,
-            min_binding_size: None,
-        },
-        count: None,
-    }
-}
-
-pub(super) fn uniform_entry(
-    binding: u32,
-    visibility: wgpu::ShaderStages,
-    size: u64,
-    has_dynamic_offset: bool,
-) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Uniform,
-            has_dynamic_offset,
-            min_binding_size: wgpu::BufferSize::new(size),
-        },
-        count: None,
-    }
-}
-
-fn blend_state(blend: ParticleBlend) -> wgpu::BlendState {
-    match blend {
-        ParticleBlend::Alpha => wgpu::BlendState {
-            color: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::One,
-                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-                operation: wgpu::BlendOperation::Add,
-            },
-            alpha: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::One,
-                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-                operation: wgpu::BlendOperation::Add,
-            },
-        },
-        ParticleBlend::Additive => wgpu::BlendState {
-            color: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::One,
-                dst_factor: wgpu::BlendFactor::One,
-                operation: wgpu::BlendOperation::Add,
-            },
-            alpha: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::Zero,
-                dst_factor: wgpu::BlendFactor::One,
-                operation: wgpu::BlendOperation::Add,
-            },
-        },
-    }
-}
-
-fn render_pipeline(
-    device: &wgpu::Device,
-    layout: &wgpu::PipelineLayout,
-    module: &wgpu::ShaderModule,
-    blend: ParticleBlend,
-) -> wgpu::RenderPipeline {
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("engine particles draw"),
-        layout: Some(layout),
-        vertex: wgpu::VertexState {
-            module,
-            entry_point: Some("vs"),
-            compilation_options: Default::default(),
-            buffers: &[],
-        },
-        primitive: Default::default(),
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: DEPTH_FORMAT,
-            depth_write_enabled: Some(false),
-            depth_compare: Some(wgpu::CompareFunction::LessEqual),
-            stencil: Default::default(),
-            bias: Default::default(),
-        }),
-        multisample: Default::default(),
-        fragment: Some(wgpu::FragmentState {
-            module,
-            entry_point: Some("fs"),
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: HDR_FORMAT,
-                blend: Some(blend_state(blend)),
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        multiview_mask: None,
-        cache: None,
-    })
 }
 
 impl ParticleShared {
@@ -239,10 +147,19 @@ impl ParticleShared {
             bind_group_layouts: &[Some(&setup.layouts.view), Some(&draw_layout)],
             immediate_size: 0,
         });
-        let render_pipeline =
-            |blend| render_pipeline(device, &draw_pipeline_layout, &draw_module, blend);
+        let render_pipeline = |blend| {
+            render_pipeline(
+                device,
+                &draw_pipeline_layout,
+                &draw_module,
+                ["vs", "fs"],
+                blend,
+            )
+        };
         let alpha = render_pipeline(ParticleBlend::Alpha);
         let additive = render_pipeline(ParticleBlend::Additive);
+        let collide = Collide::new(setup)?;
+        let shade = Shade::new(setup, &draw_layout, &draw_module)?;
         let upkeep = Upkeep::new(setup)?;
         Ok(Self {
             gpu,
@@ -252,6 +169,8 @@ impl ParticleShared {
             emit,
             alpha,
             additive,
+            collide,
+            shade,
             upkeep,
             state: Mutex::new(State::default()),
             views: Mutex::new(HashMap::new()),
@@ -278,6 +197,16 @@ impl ParticleShared {
     pub fn forget_view(&self, view: ViewId) {
         if let Ok(mut views) = self.views.lock() {
             views.remove(&view);
+        }
+        self.forget_depth(view);
+    }
+
+    /// Stop colliding with the depth `view` rendered.
+    fn forget_depth(&self, view: ViewId) {
+        if let Ok(mut state) = self.lock()
+            && state.depth.as_ref().is_some_and(|depth| depth.view == view)
+        {
+            state.depth = None;
         }
     }
 
@@ -332,6 +261,9 @@ impl ParticleShared {
                 | wgpu::BufferUsages::COPY_SRC
                 | wgpu::BufferUsages::COPY_DST,
         );
+        let uniform = wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST;
+        let collider = buffer("engine particles collider", COLLIDER_BYTES, uniform);
+        let shading = buffer("engine particles shading", SHADING_BYTES, uniform);
         let list = self
             .upkeep
             .draw_list(&self.gpu, &particles, emitter.capacity);
@@ -378,6 +310,8 @@ impl ParticleShared {
             params,
             particles,
             counters,
+            collider,
+            shading,
             list,
             sim_bind,
             draw_bind,
@@ -458,6 +392,10 @@ impl ParticleShared {
         };
         if !emitters.is_empty() {
             let mut encoder = self.command_encoder("engine particles tick");
+            let depth = state
+                .depth
+                .as_ref()
+                .and_then(|depth| depth.relative_to(tick.origin));
             for emitter in emitters {
                 let live = state
                     .emitters
@@ -467,9 +405,10 @@ impl ParticleShared {
                 report.queued_spawns += plan.count;
                 report.rate_limited += plan.excess;
                 let uniform = emitter_uniform(emitter, &plan, tick.dt);
-                self.gpu
-                    .queue
-                    .write_buffer(&live.params, 0, bytemuck::bytes_of(&uniform));
+                let shading = shading_params(emitter, self.shade.is_soft(emitter));
+                let queue = &self.gpu.queue;
+                queue.write_buffer(&live.params, 0, bytemuck::bytes_of(&uniform));
+                queue.write_buffer(&live.shading, 0, bytemuck::bytes_of(&shading));
                 // `alive` is recounted every tick; the other counters accumulate.
                 encoder.clear_buffer(&live.counters, 0, Some(4));
                 {
@@ -477,6 +416,10 @@ impl ParticleShared {
                     pass.set_bind_group(0, &live.sim_bind, &[]);
                     pass.set_pipeline(&self.integrate);
                     pass.dispatch_workgroups(emitter.capacity.div_ceil(WORKGROUP_SIZE), 1, 1);
+                    if self.collide(&mut pass, live, emitter, depth.as_ref(), tick.dt) {
+                        report.depth_collisions += 1;
+                        pass.set_bind_group(0, &live.sim_bind, &[]);
+                    }
                     if plan.count > 0 {
                         pass.set_pipeline(&self.emit);
                         pass.dispatch_workgroups(plan.count.div_ceil(WORKGROUP_SIZE), 1, 1);
@@ -491,6 +434,32 @@ impl ParticleShared {
         state.last_tick = Some(tick.id);
         state.simulated_ticks += 1;
         Ok(report)
+    }
+
+    /// Record the collisions of `emitter`, whose particles have just moved, with
+    /// `depth`; false if it does not collide or there is no depth.
+    fn collide(
+        &self,
+        pass: &mut wgpu::ComputePass<'_>,
+        live: &EmitterGpu,
+        emitter: &ParticleEmitter,
+        depth: Option<&SceneDepth>,
+        dt: f32,
+    ) -> bool {
+        let (Some(collision), Some(depth)) = (&emitter.collision, depth) else {
+            return false;
+        };
+        let uniform = depth.uniform(collision, dt);
+        self.gpu
+            .queue
+            .write_buffer(&live.collider, 0, bytemuck::bytes_of(&uniform));
+        let bind =
+            self.collide
+                .bind_group(&self.gpu.device, &live.collider, &live.particles, depth);
+        pass.set_bind_group(0, &bind, &[]);
+        pass.set_pipeline(&self.collide.pipeline);
+        pass.dispatch_workgroups(emitter.capacity.div_ceil(WORKGROUP_SIZE), 1, 1);
+        true
     }
 
     /// Wait for the GPU and read one emitter's pool, counters and draw arguments.
@@ -587,6 +556,31 @@ fn compute_pass<'e>(encoder: &'e mut wgpu::CommandEncoder, label: &str) -> wgpu:
     })
 }
 
+impl ParticleShared {
+    /// Select the billboard pipeline of `live`, with the group only that one uses.
+    fn set_pipeline(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        live: &EmitterGpu,
+        scene_depth: &wgpu::TextureView,
+    ) {
+        let emitter = &live.emitter;
+        if is_shaded(emitter) {
+            let device = &self.gpu.device;
+            let bind = self
+                .shade
+                .bind_group(device, emitter, &live.shading, scene_depth);
+            pass.set_pipeline(self.shade.pipeline(emitter.blend));
+            pass.set_bind_group(2, &bind, &[]);
+        } else {
+            pass.set_pipeline(match emitter.blend {
+                ParticleBlend::Alpha => &self.alpha,
+                ParticleBlend::Additive => &self.additive,
+            });
+        }
+    }
+}
+
 struct ParticleFeature {
     shared: Arc<ParticleShared>,
 }
@@ -596,13 +590,21 @@ impl PipelineFeature for ParticleFeature {
         descriptor()
     }
 
+    /// The view's depth no longer belongs to the frame it was captured for.
+    fn reset_history(&mut self, view: ViewId) {
+        self.shared.forget_depth(view);
+    }
+
     fn forget_view(&mut self, view: ViewId) {
         self.shared.forget_view(view);
     }
 
     fn encode(&mut self, ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
         let shared = self.shared.clone();
-        let state = shared.lock()?;
+        let scene_depth = ctx.depth()?.view.clone();
+        let mut state = shared.lock()?;
+        let origin = state.origin.unwrap_or_default();
+        state.depth = Some(DepthCapture::new(ctx.view, scene_depth.clone(), origin));
         let draws: Vec<(&EmitterGpu, u32)> = state
             .emitters
             .values()
@@ -631,13 +633,17 @@ impl PipelineFeature for ParticleFeature {
             }
         }
         if !draws.is_empty() {
-            let mut pass = ctx.scene_pass("engine particles")?;
+            let soft = draws
+                .iter()
+                .any(|(live, _)| shared.shade.is_soft(&live.emitter));
+            let mut pass = if soft {
+                sampled_depth_pass(ctx, "engine particles")?
+            } else {
+                ctx.scene_pass("engine particles")?
+            };
             pass.set_bind_group(0, ctx.view_bind_group, &[]);
             for (live, instances) in &draws {
-                pass.set_pipeline(match live.emitter.blend {
-                    ParticleBlend::Alpha => &shared.alpha,
-                    ParticleBlend::Additive => &shared.additive,
-                });
+                shared.set_pipeline(&mut pass, live, &scene_depth);
                 pass.set_bind_group(1, &live.draw_bind, &[]);
                 if shared.upkeep.indirect {
                     pass.draw_indirect(&live.list.args, 0);
