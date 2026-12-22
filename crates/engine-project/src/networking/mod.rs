@@ -5,8 +5,8 @@
 //! under a [`NetworkConditions`] simulator) with `engine-net-replication` deltas, RPCs, input,
 //! lag compensation and voice on the transport lanes. See `docs/networking.md`.
 use crate::{
-    ComponentDescriptor, EngineEvent, Error, Result, Runtime, Scene, SceneEntity, Transform,
-    runtime::{AuthoredId, EntityLookup, OwnedBy, ProjectResource},
+    ComponentDescriptor, EngineEvent, Error, Result, Scene, SceneEntity, Transform,
+    runtime::{AuthoredId, EntityLookup, OwnedBy, ProjectResource, RuntimeHost},
 };
 use bevy_ecs::prelude::*;
 use engine_network::{
@@ -257,7 +257,7 @@ pub fn status(world: &World) -> Option<NetworkStatus> {
 /// port. With `settings.mode == NetworkMode::Delta` the server is driven through its
 /// [`MessageEndpoint`] lanes instead of the legacy snapshot event API.
 pub fn attach_server(
-    runtime: &mut Runtime,
+    runtime: &mut impl RuntimeHost,
     server: Server,
     settings: NetworkSettings,
 ) -> Result<()> {
@@ -269,7 +269,7 @@ pub fn attach_server(
 /// Attach a caller-created TCP client. Only locally authored Remote templates are eligible to
 /// spawn.
 pub fn attach_client(
-    runtime: &mut Runtime,
+    runtime: &mut impl RuntimeHost,
     client: Client,
     settings: NetworkSettings,
 ) -> Result<()> {
@@ -281,7 +281,7 @@ pub fn attach_client(
 /// Attach any server [`MessageEndpoint`] (TCP, `QuicServer`, ...), optionally simulating
 /// `settings.conditions`. Endpoint attachment always uses [`NetworkMode::Delta`].
 pub fn attach_endpoint_server(
-    runtime: &mut Runtime,
+    runtime: &mut impl RuntimeHost,
     endpoint: Box<dyn MessageEndpoint + Send>,
     settings: NetworkSettings,
 ) -> Result<()> {
@@ -289,14 +289,14 @@ pub fn attach_endpoint_server(
 }
 /// Attach any client [`MessageEndpoint`]; see [`attach_endpoint_server`].
 pub fn attach_endpoint_client(
-    runtime: &mut Runtime,
+    runtime: &mut impl RuntimeHost,
     endpoint: Box<dyn MessageEndpoint + Send>,
     settings: NetworkSettings,
 ) -> Result<()> {
     attach_lane(runtime, endpoint, settings, false)
 }
 
-fn collect_templates(runtime: &Runtime) -> Result<BTreeMap<String, SceneEntity>> {
+fn collect_templates(runtime: &impl RuntimeHost) -> Result<BTreeMap<String, SceneEntity>> {
     let mut templates = BTreeMap::new();
     for authored in &runtime.active_scene().entities {
         let replica = authored
@@ -327,9 +327,9 @@ fn collect_templates(runtime: &Runtime) -> Result<BTreeMap<String, SceneEntity>>
     }
     Ok(templates)
 }
-fn check_attachable(runtime: &Runtime, settings: &NetworkSettings) -> Result<()> {
+fn check_attachable(runtime: &impl RuntimeHost, settings: &NetworkSettings) -> Result<()> {
     settings.validate()?;
-    if runtime.running() || runtime.app().world().contains_resource::<NetworkSession>() {
+    if runtime.running() || runtime.world().contains_resource::<NetworkSession>() {
         return Err(error("Attach one network session before runtime startup"));
     }
     Ok(())
@@ -359,7 +359,11 @@ fn initial_report(role: &str, security: TransportSecurity, mode: NetworkMode) ->
     }
 }
 
-fn attach(runtime: &mut Runtime, endpoint: Endpoint, settings: NetworkSettings) -> Result<()> {
+fn attach(
+    runtime: &mut impl RuntimeHost,
+    endpoint: Endpoint,
+    settings: NetworkSettings,
+) -> Result<()> {
     check_attachable(runtime, &settings)?;
     let templates = if matches!(endpoint, Endpoint::Client(_)) {
         collect_templates(runtime)?
@@ -371,22 +375,19 @@ fn attach(runtime: &mut Runtime, endpoint: Endpoint, settings: NetworkSettings) 
         Endpoint::Client(client) => ("client", client.security()),
         _ => unreachable!("legacy attach receives TCP endpoints only"),
     };
-    runtime
-        .app_mut()
-        .world_mut()
-        .insert_resource(NetworkSession {
-            endpoint: Some(endpoint),
-            settings,
-            templates,
-            snapshot_age_ticks: 0.0,
-            report: initial_report(role, security, NetworkMode::Snapshot),
-            delta: None,
-        });
+    runtime.world_mut().insert_resource(NetworkSession {
+        endpoint: Some(endpoint),
+        settings,
+        templates,
+        snapshot_age_ticks: 0.0,
+        report: initial_report(role, security, NetworkMode::Snapshot),
+        delta: None,
+    });
     Ok(())
 }
 
 fn attach_lane(
-    runtime: &mut Runtime,
+    runtime: &mut impl RuntimeHost,
     endpoint: Box<dyn MessageEndpoint + Send>,
     settings: NetworkSettings,
     server: bool,
@@ -407,21 +408,18 @@ fn attach_lane(
     report.conditions.clone_from(&settings.conditions);
     let delta = delta::Delta::new(&settings, server)?;
     let lane = Mutex::new(lane);
-    runtime
-        .app_mut()
-        .world_mut()
-        .insert_resource(NetworkSession {
-            endpoint: Some(if server {
-                Endpoint::LaneServer(lane)
-            } else {
-                Endpoint::LaneClient(lane)
-            }),
-            settings,
-            templates,
-            snapshot_age_ticks: 0.0,
-            report,
-            delta: Some(delta),
-        });
+    runtime.world_mut().insert_resource(NetworkSession {
+        endpoint: Some(if server {
+            Endpoint::LaneServer(lane)
+        } else {
+            Endpoint::LaneClient(lane)
+        }),
+        settings,
+        templates,
+        snapshot_age_ticks: 0.0,
+        report,
+        delta: Some(delta),
+    });
     Ok(())
 }
 

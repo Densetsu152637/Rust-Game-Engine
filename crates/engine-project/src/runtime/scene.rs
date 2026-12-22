@@ -120,6 +120,7 @@ impl Runtime {
         &self,
         request: &SceneRequest,
     ) -> Result<(Scene, gameplay2d::World)> {
+        refuse_while_attached(self.app.world())?;
         crate::services::prepare_scene(self.app.world(), &self.project, request)
     }
     pub(super) fn transition(&mut self, request: SceneRequest) -> Result<()> {
@@ -290,129 +291,14 @@ impl Runtime {
         }
     }
 }
-pub(crate) fn collision_from_scene(scene: &Scene) -> Result<gameplay2d::World> {
-    let mut world = gameplay2d::World::default();
-    for entity in &scene.entities {
-        if let Some(collider) = &entity.components.collider_2d {
-            world.upsert(
-                entity.id.clone(),
-                crate::transforms::collider_body(
-                    crate::transforms::scene_world_transform(scene, &entity.id)?,
-                    collider,
-                ),
-            )?;
-        }
+/// Installed as the world's [`SceneChangeGuard`], so the script-side
+/// `services::request_scene` refuses exactly what [`Runtime::prepare_transition`] refuses.
+pub(super) fn refuse_while_attached(world: &World) -> Result<()> {
+    if crate::networking::is_attached(world) {
+        return Err(Error::new(
+            "runtime.scene.network_attached",
+            "Detach the network session before changing scenes",
+        ));
     }
-    Ok(world)
-}
-pub(super) fn apply_components(world: &mut World, entity: Entity, authored: &SceneEntity) {
-    let mut e = world.entity_mut(entity);
-    e.insert(AuthoredId {
-        id: authored.id.clone(),
-        name: authored.name.clone(),
-    });
-    let c = &authored.components;
-    if let Some(value) = &c.camera3d {
-        e.insert(value.clone());
-    } else {
-        e.remove::<crate::rendering3d::Camera3D>();
-    }
-    if let Some(value) = &c.material {
-        e.insert(value.clone());
-    } else {
-        e.remove::<crate::rendering3d::MeshMaterial>();
-    }
-    if let Some(value) = &c.directional_light {
-        e.insert(value.clone());
-    } else {
-        e.remove::<crate::lights::DirectionalLight>();
-    }
-    if let Some(value) = &c.point_light {
-        e.insert(value.clone());
-    } else {
-        e.remove::<crate::lights::PointLight>();
-    }
-    if let Some(value) = &c.spot_light {
-        e.insert(value.clone());
-    } else {
-        e.remove::<crate::lights::SpotLight>();
-    }
-    if let Some(value) = &c.area_light {
-        e.insert(value.clone());
-    } else {
-        e.remove::<crate::lights::AreaLight>();
-    }
-    if let Some(value) = &c.post_process {
-        e.insert(value.clone());
-    } else {
-        e.remove::<crate::post::PostProcess>();
-    }
-    if let Some(value) = &c.post_process_volume {
-        e.insert(value.clone());
-    } else {
-        e.remove::<crate::post::PostProcessVolume>();
-    }
-    if let Some(value) = &c.ray_tracing {
-        e.insert(value.clone());
-    } else {
-        e.remove::<crate::raytracing::RayTracing>();
-    }
-    if let Some(value) = &c.particle_emitter {
-        e.insert(value.clone());
-    } else {
-        e.remove::<crate::particles::ParticleEmitter>();
-    }
-    if let Some(parent) = &authored.parent {
-        e.insert(crate::Parent(parent.clone()));
-    } else {
-        e.remove::<crate::Parent>();
-    }
-    e.insert(crate::catalog::DynamicComponents(c.custom.clone()));
-    if let Some(bindings) = &c.event_bindings {
-        e.insert(bindings.clone());
-    } else {
-        e.remove::<crate::EventBindings>();
-    }
-    if let Some(v) = &c.transform {
-        e.insert(v.clone());
-    }
-    if let Some(v) = &c.script {
-        e.insert(v.clone());
-    }
-    if let Some(v) = &c.mesh_renderer {
-        e.insert(v.clone());
-    }
-    if let Some(v) = &c.mesh_lods {
-        e.insert(v.clone());
-    } else {
-        e.remove::<crate::rendering3d::MeshLods>();
-    }
-    if let Some(v) = &c.hiz_occluder {
-        e.insert(v.clone());
-    } else {
-        e.remove::<crate::rendering3d::HiZOccluder>();
-    }
-    if let Some(v) = &c.mesh_lightmap {
-        e.insert(v.clone());
-    } else {
-        e.remove::<crate::rendering3d::MeshLightmap>();
-    }
-    if let Some(v) = &c.sprite_renderer {
-        e.insert(v.clone());
-    }
-    if let Some(v) = &c.camera_2d {
-        e.insert(v.clone());
-    }
-    if let Some(v) = &c.collider_2d {
-        e.insert(v.clone());
-    }
-}
-pub(crate) fn spawn(world: &mut World, authored: &SceneEntity) -> Entity {
-    let entity = world.spawn_empty().id();
-    apply_components(world, entity, authored);
-    world
-        .resource_mut::<EntityLookup>()
-        .0
-        .insert(authored.id.clone(), entity);
-    entity
+    Ok(())
 }
