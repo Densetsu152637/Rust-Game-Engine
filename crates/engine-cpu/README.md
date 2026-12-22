@@ -16,7 +16,8 @@ in [docs/threading.md](../../docs/threading.md).
   `TaskPoolBuilder::on_thread_spawn` pinning; reports mismatches with pools that
   already exist.
 - `start_up(mode)`: detect, resolve, log and build; `engine-project` calls it from
-  `Runtime::start`.
+  `Runtime::start`. `start_up_with_render_thread(mode)` leaves a compute CPU to the host's
+  render thread, which calls `enter_render_thread()`.
 - `pin_current_thread`, `restrict_current_thread`, `apply_pin`: for dedicated threads.
 
 Unsafe code: denied crate-wide, allowed only in `src/windows_ffi.rs`

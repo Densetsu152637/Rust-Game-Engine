@@ -35,7 +35,11 @@ impl Runtime {
             .world()
             .get_resource::<Persistence>()
             .map(|p| p.0.clone());
-        crate::threading::start_up(&self.project.threading, store.as_deref());
+        crate::threading::start_up(
+            &self.project.threading,
+            store.as_deref(),
+            self.render_thread,
+        );
         self.validate_script_bindings(&self.scene)?;
         crate::catalog::hydrate(
             self.app.world_mut(),
@@ -103,6 +107,12 @@ impl Runtime {
         result
     }
     fn tick_inner(&mut self, dt: f32, input: InputSnapshot) -> Result<()> {
+        self.before_app_tick(dt, input)?;
+        self.step_world(dt)?;
+        self.after_app_tick(dt)
+    }
+    /// The part of a tick before the app's own: input, events, UI and scripts.
+    pub(super) fn before_app_tick(&mut self, dt: f32, input: InputSnapshot) -> Result<()> {
         self.sync_localization()?;
         let input = crate::input::poll_devices(self.app.world_mut(), input);
         self.apply_input(input);
@@ -113,7 +123,11 @@ impl Runtime {
         self.tick_presentation(dt)?;
         self.update_scripts(dt)?;
         refresh_gameplay_input(self.app.world_mut());
-        self.step_world(dt)?;
+        Ok(())
+    }
+    /// The part of a tick after the app's own: collision, audio, triggers and the requested
+    /// scene transition.
+    pub(super) fn after_app_tick(&mut self, dt: f32) -> Result<()> {
         self.sync_collision()?;
         crate::audio::synchronize(self.app.world_mut())?;
         crate::audio::notify_physics_contacts(self.app.world_mut())?;
@@ -194,16 +208,7 @@ impl Runtime {
         let tick = self.ticks + 1;
         self.app
             .tick_with_post_update(dt, |world| {
-                crate::networking::validate(world)?;
-                crate::world::pre_simulation(world, dt)?;
-                crate::scripting::step(world, dt)?;
-                crate::ai::step(world, dt)?;
-                crate::sequencer::step(world, dt)?;
-                crate::simulation::step(world, dt)?;
-                crate::networking::after_step(world, tick)?;
-                crate::transforms::refresh_world_transforms(world)?;
-                crate::world::post_transforms(world, dt)?;
-                Ok(())
+                step_services(world, dt, tick).map_err(Into::into)
             })
             .map_err(|e| Error::new("runtime.update", e.to_string()))?;
         Ok(())
@@ -324,4 +329,18 @@ impl Runtime {
             Ok(())
         }
     }
+}
+
+/// The fixed order of the services that run after the app's update and before its extraction.
+pub(super) fn step_services(world: &mut World, dt: f32, tick: u64) -> Result<()> {
+    crate::networking::validate(world)?;
+    crate::world::pre_simulation(world, dt)?;
+    crate::scripting::step(world, dt)?;
+    crate::ai::step(world, dt)?;
+    crate::sequencer::step(world, dt)?;
+    crate::simulation::step(world, dt)?;
+    crate::networking::after_step(world, tick)?;
+    crate::transforms::refresh_world_transforms(world)?;
+    crate::world::post_transforms(world, dt)?;
+    Ok(())
 }

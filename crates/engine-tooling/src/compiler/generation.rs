@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -97,12 +97,8 @@ impl RunningGeneration {
         );
         let ready_file = artifact.directory.join(format!("{control}.ready"));
         let stop_file = artifact.directory.join(format!("{control}.stop"));
-        let mut command = Command::new(&artifact.executable);
-        command
-            .args(arguments)
-            .stdin(Stdio::piped())
-            .env("ENGINE_GENERATION_READY_FILE", &ready_file)
-            .env("ENGINE_GENERATION_STOP_FILE", &stop_file);
+        let mut command =
+            generation_command(&artifact.executable, arguments, &ready_file, &stop_file);
         if capture_stdout {
             command.stdout(Stdio::piped());
         }
@@ -339,11 +335,41 @@ impl GenerationManager {
     }
 }
 
+/// The command of a generation with its control files. It presents on its main thread, so a
+/// crash or a reload has one thread to unwind: the variable is set here because one inherited
+/// from the caller would override the generation's own option.
+fn generation_command(
+    executable: &Path,
+    arguments: &[OsString],
+    ready_file: &Path,
+    stop_file: &Path,
+) -> Command {
+    let mut command = Command::new(executable);
+    command
+        .args(arguments)
+        .stdin(Stdio::piped())
+        .env("ENGINE_GENERATION_READY_FILE", ready_file)
+        .env("ENGINE_GENERATION_STOP_FILE", stop_file)
+        .env(engine_desktop::PIPELINED_ENV_VAR, "0");
+    command
+}
+
 #[cfg(test)]
 mod lifecycle_regressions {
     use super::super::process::run_compiler;
     use super::*;
-    use std::path::Path;
+
+    #[test]
+    fn a_generation_never_inherits_a_render_thread() {
+        let path = Path::new("file");
+        let command = generation_command(path, &[], path, path);
+        // What the generation will read, whatever this process's own variable says.
+        let value = command
+            .get_envs()
+            .find(|(name, _)| *name == engine_desktop::PIPELINED_ENV_VAR)
+            .and_then(|(_, value)| value?.to_str());
+        assert!(!engine_desktop::resolve_pipelined(true, value).unwrap());
+    }
 
     #[test]
     fn cancellation_remains_live_after_leader_exits_with_inherited_pipes() {

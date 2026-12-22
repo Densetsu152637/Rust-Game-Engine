@@ -10,8 +10,8 @@
   graph scheduling model, render extraction and the desktop host.
 - [Project split decision](decisions/engine-project-split.md): how `engine-project`
   is layered into core, area and top crates, with compile-time and import measurements.
-- [Render pipelining decision](decisions/render-pipelining.md): how presentation will overlap
-  the next redraw's ticks, and the baseline timings.
+- [Render pipelining decision](decisions/render-pipelining.md): how presentation can overlap
+  the next redraw's ticks (off by default), and the measured timings.
 - [Scripting](scripting.md): native Rust game crates (trusted), the shared script
   core (typed host functions, capabilities, budgets, staged commits), Rhai text
   scripts (`engine.TextScript`, limits, traps, what is not isolated) and how

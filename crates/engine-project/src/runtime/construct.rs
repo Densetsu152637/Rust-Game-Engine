@@ -74,6 +74,8 @@ impl Runtime {
             shader_epoch: Cell::new(0),
             localized_generation: u64::MAX,
             localized_locale,
+            render_thread: false,
+            split: None,
         };
         runtime.sync_localization()?;
         let id = crate::persistence::project_id(&runtime.project.name);

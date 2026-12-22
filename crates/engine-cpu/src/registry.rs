@@ -22,6 +22,8 @@ pub(crate) enum PoolKind {
     Io,
     /// The thread that ran start-up (the frame loop).
     Main,
+    /// The host's render thread, the second frame thread.
+    Render,
 }
 
 impl PoolKind {
@@ -82,13 +84,14 @@ impl Registry {
     }
 
     /// Record the calling thread as a `kind` thread (once per thread and kind).
-    /// There is one main thread: registering a new one replaces the previous one
-    /// (each `Runtime::start` registers the thread that started it).
+    /// There is one main thread and one render thread: registering a new one replaces the
+    /// previous one (each `Runtime::start` registers the thread that started it).
     pub(crate) fn register_current(&self, kind: PoolKind) {
         let id = std::thread::current().id();
         let mut threads = self.threads.lock().unwrap_or_else(PoisonError::into_inner);
-        if kind == PoolKind::Main {
-            threads.retain(|thread| thread.kind != PoolKind::Main || thread.id == id);
+        let frame_thread = matches!(kind, PoolKind::Main | PoolKind::Render);
+        if frame_thread {
+            threads.retain(|thread| thread.kind != kind || thread.id == id);
         }
         if threads
             .iter()
@@ -99,7 +102,7 @@ impl Registry {
         let os = OsThread::current()
             .map_err(|error| tracing::debug!("{kind:?} thread not reachable: {error}"))
             .ok();
-        if kind != PoolKind::Main {
+        if !frame_thread {
             MEMBERSHIP.with(|membership| membership.set(Some((self.id, kind))));
         }
         threads.push(Arc::new(Registered {
@@ -108,6 +111,16 @@ impl Registry {
             os,
             hint: AtomicUsize::new(NO_HINT),
         }));
+    }
+
+    /// Forget the calling thread's `kind` registration. A thread that ends must not stay
+    /// listed: Linux reuses its id, and the controller would restrict a stranger.
+    pub(crate) fn unregister_current(&self, kind: PoolKind) {
+        let id = std::thread::current().id();
+        self.threads
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|thread| thread.kind != kind || thread.id != id);
     }
 
     /// Whether the calling thread is a `kind` worker of this registry.
@@ -150,5 +163,18 @@ mod tests {
             .collect();
         assert_eq!(mains, vec![std::thread::current().id()]);
         assert_ne!(mains[0], first);
+    }
+
+    #[test]
+    fn the_render_thread_is_listed_beside_the_main_thread_until_it_leaves() {
+        let registry = Registry::new();
+        registry.register_current(PoolKind::Main);
+        registry.register_current(PoolKind::Render);
+        let kinds = |registry: &Registry| -> Vec<PoolKind> {
+            registry.snapshot().iter().map(|t| t.kind).collect()
+        };
+        assert_eq!(kinds(&registry), [PoolKind::Main, PoolKind::Render]);
+        registry.unregister_current(PoolKind::Render);
+        assert_eq!(kinds(&registry), [PoolKind::Main]);
     }
 }
