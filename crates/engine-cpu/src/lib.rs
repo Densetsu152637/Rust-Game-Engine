@@ -22,6 +22,7 @@ mod pin;
 mod plan;
 mod pools;
 mod registry;
+mod render_thread;
 mod rng;
 mod topology;
 #[cfg(windows)]
@@ -45,6 +46,7 @@ pub use plan::{
     AdaptivePlan, Architecture, Note, Pin, PoolPlan, Qos, ThreadPlan, default_aux_threads, resolve,
 };
 pub use pools::{PoolReport, init_task_pools, pool_mismatch};
+pub use render_thread::{RenderThreadPlacement, enter_render_thread};
 pub use topology::{CoreClass, CoreSet, LogicalCpu, Platform, Topology, TopologyError};
 
 /// The resolved plan and what building the pools did.
@@ -63,6 +65,19 @@ pub struct StartupReport {
 /// Idempotent per process (see [`init_task_pools`]); never fails: a detection
 /// error falls back to the uniform rule on `available_parallelism` (logged).
 pub fn start_up(mode: AffinityMode) -> StartupReport {
+    start_up_planned(mode, |plan| plan)
+}
+
+/// [`start_up`] for a host that renders on a second frame thread: resolves the plan
+/// [`ThreadPlan::with_render_thread`]. The render thread calls [`enter_render_thread`].
+pub fn start_up_with_render_thread(mode: AffinityMode) -> StartupReport {
+    start_up_planned(mode, ThreadPlan::with_render_thread)
+}
+
+fn start_up_planned(
+    mode: AffinityMode,
+    adjust: impl FnOnce(ThreadPlan) -> ThreadPlan,
+) -> StartupReport {
     let plan = match detect_topology() {
         Ok(topology) => {
             let allowed = process_allowed_set(&topology);
@@ -70,6 +85,8 @@ pub fn start_up(mode: AffinityMode) -> StartupReport {
         }
         Err(error) => ThreadPlan::detection_failed(mode, Platform::host(), error.to_string()),
     };
+    let plan = adjust(plan);
+    render_thread::set_pin(plan.render_thread.clone());
     tracing::info!("{plan}");
     for note in &plan.notes {
         if note.is_warning() {

@@ -183,9 +183,16 @@ pub(crate) fn start(plan: &AdaptivePlan, config: AdaptiveConfig) {
     }
 }
 
+/// Place the registered render thread for the profile in force. A no-op unless adaptive
+/// `auto` is running.
+pub(crate) fn place_render_thread() {
+    with_controller(|controller| controller.place_render_thread());
+}
+
 /// Call once per frame from the frame loop: records the frame time and, once per
 /// sample period, samples the pool threads and applies any profile switch. A no-op
-/// unless adaptive `auto` is running.
+/// unless adaptive `auto` is running. No system may be running on any thread during the
+/// call: a host with a render thread calls it while that thread is idle.
 pub fn frame_tick() {
     let now = Instant::now();
     with_controller(|controller| controller.on_frame(now));

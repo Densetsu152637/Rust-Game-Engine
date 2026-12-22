@@ -33,7 +33,9 @@ pub trait HostService {
         Ok(())
     }
 
-    /// Runs immediately before every fixed `Runtime::tick`, exactly once per tick.
+    /// Runs immediately before every fixed `Runtime::tick`, exactly once per tick. The
+    /// previous frame may still be presented on a render thread: do not extract a frame or
+    /// write to the render world here.
     fn before_tick(&mut self, _runtime: &mut Runtime, _tick: u64) {}
 
     /// Runs once at the end of a run, after the runtime stopped and the GPU is idle
