@@ -187,16 +187,37 @@ fn a_bake_is_fresh_when_only_the_second_camera_names_an_environment() {
 }
 
 #[test]
-fn an_atmosphere_is_refused_with_its_code() {
+fn a_scene_with_an_atmosphere_is_baked_and_goes_stale_with_it() {
     let project = marked(Start::Empty);
-    project.edit_entity("second", |camera| {
-        camera["Camera3D"]["atmosphere"] = json!({});
-    });
+    project.edit_entity("crate", |sun| sun["DirectionalLight"] = json!({"lux": 3}));
+    let atmosphere = |value: Value| {
+        project.edit_entity("camera", |camera| {
+            camera["Camera3D"]["atmosphere"] = value;
+        });
+    };
+    atmosphere(json!({"planet_radius": 0}));
     let before = project.files();
     let refused = draft(&project, &[]);
     assert_eq!(refused.code, 1);
-    assert_eq!(refused.failure(), "lightmap.atmosphere.unsupported");
+    assert_eq!(refused.failure(), "camera3d.atmosphere.invalid");
     assert_eq!(project.files(), before);
+
+    atmosphere(json!({}));
+    let baked = draft(&project, &[]);
+    let warnings = baked.success()["warnings"].as_array().unwrap();
+    let warning = warnings
+        .iter()
+        .find(|warning| warning["code"] == "lightmap.warning.atmosphere")
+        .unwrap();
+    // The other camera has none.
+    assert!(warning["message"].as_str().unwrap().contains("second"));
+    assert_state(&project, "fresh");
+    project.load();
+
+    atmosphere(json!({"aerial_perspective_scale": 2}));
+    assert_state(&project, "fresh");
+    atmosphere(json!({"mie_scattering": 2e-5}));
+    assert_state(&project, "stale");
 }
 
 #[test]

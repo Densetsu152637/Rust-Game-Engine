@@ -353,3 +353,48 @@ impl<'a> SceneAir<'a> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn camera(edit: impl FnOnce(&mut Atmosphere3D)) -> Camera3D {
+        let mut atmosphere = Atmosphere3D::default();
+        edit(&mut atmosphere);
+        Camera3D {
+            atmosphere: Some(atmosphere),
+            ..Camera3D::default()
+        }
+    }
+
+    /// The project loader refuses such settings before; this is the second line.
+    #[test]
+    fn settings_and_heights_out_of_range_are_errors() {
+        assert!(Air::of(&camera(|a| a.mie_anisotropy = 1.5), 0.0).is_err());
+        assert!(Air::of(&camera(|a| a.planet_radius = f32::NAN), 0.0).is_err());
+        assert!(Air::of(&camera(|_| {}), f32::INFINITY).is_err());
+        assert!(Air::of(&Camera3D::default(), f32::NAN).unwrap().is_none());
+    }
+
+    #[test]
+    fn the_altitude_counts_in_millimetres_and_not_below_the_ground() {
+        let altitude = |height: f32| {
+            let air = Air::of(&camera(|_| {}), height).unwrap().unwrap();
+            air.frame.shader_altitude()
+        };
+        assert_eq!(altitude(1.7), 1.7);
+        assert_eq!(altitude(1.7_f32.next_up()), 1.7);
+        assert_eq!(altitude(1.701), 1.701);
+        assert_eq!(altitude(123_456.79), 123_456.79);
+        assert_eq!(altitude(-4.0), 0.0);
+    }
+
+    #[test]
+    fn the_values_for_the_sky_and_for_the_suns_differ() {
+        let air = Air::of(&camera(|_| {}), 2.0).unwrap().unwrap();
+        assert!(air.inputs(false, false).is_empty());
+        let counts = [(false, true), (true, false), (true, true)]
+            .map(|(sky, suns)| air.inputs(sky, suns).len());
+        assert_eq!(counts, [16, 20, 21]);
+    }
+}
