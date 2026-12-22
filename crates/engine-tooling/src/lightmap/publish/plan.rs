@@ -5,11 +5,12 @@ use super::files::{
 };
 use super::json::{self, Descriptor, Edits, binding_key};
 use super::rollback::{Failure, Transaction};
+use super::usage;
 use super::{Change, edited_scene, limited, record_text};
 use crate::lightmap::error::LightmapToolError;
 use crate::lightmap::state::{
     Known, MAX_ABANDONED, PENDING_FILE, RECORD_FILE, Snapshot, check_record, map_entries,
-    prior_maps, record_error,
+    record_error,
 };
 use crate::lightmap::types::{
     BakeRecord, BakeTarget, CollectedScene, PayloadRecord, PendingRecord, PriorState, PublishStep,
@@ -18,7 +19,7 @@ use crate::lightmap::types::{
 use engine_lightmap::{BakeOutput, LightmapError, LightmapImage, Region, SkyMode};
 use engine_project::indirect::MAX_LIGHTMAPS;
 use engine_project::rendering3d::{LightmapMode, MeshLightmap};
-use engine_project::{Asset, Error, confined_file};
+use engine_project::{Asset, Error};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -104,14 +105,24 @@ impl Plan {
                 format!("{descriptor:#}\n")
             }
         };
-        Ok(Self {
+        let plan = Self {
             scene: baked_scene(snapshot, &record)?,
             record_text: record_text(&record, RECORD_LIMIT)?,
             pending_text: pending_text(snapshot, &destination, &record)?,
             descriptor_text: limited(descriptor_text, DESCRIPTOR_LIMIT)?,
             destination,
             record,
-        })
+        };
+        let descriptor = match &plan.destination.path {
+            DescriptorPath::Existing(path) => Some(path.clone()),
+            DescriptorPath::New => {
+                let site = &snapshot.site;
+                usage::locate(&site.root, Path::new(&site.descriptor()))
+            }
+        };
+        let kept = plan.kept_files(snapshot);
+        usage::refuse_shared_files(snapshot, &kept, false, descriptor.as_slice())?;
+        Ok(plan)
     }
 
     /// The steps up to `bake.json`, in the order that keeps every state in between loadable.
@@ -169,25 +180,10 @@ impl Plan {
 
     /// The maps that stay: those of this bake, and any that a clear would put back.
     pub(crate) fn kept_files(&self, snapshot: &Snapshot) -> BTreeSet<String> {
-        let mut kept = files_of(snapshot, self.record.prior.lightmaps.as_ref());
+        let mut kept = usage::files_of(snapshot, self.record.prior.lightmaps.as_ref());
         kept.extend(self.record.payloads.iter().map(|map| map.file.clone()));
         kept
     }
-}
-
-/// The names of the recorded maps that `lightmaps` lists too. They are compared as files, resolved
-/// the way the project loader does it, because one file has many spellings.
-pub(crate) fn files_of(snapshot: &Snapshot, lightmaps: Option<&Value>) -> BTreeSet<String> {
-    let site = &snapshot.site;
-    let resolve = |path: &str| confined_file(&site.root, Path::new(path)).ok();
-    let maps = prior_maps(lightmaps).unwrap_or_default();
-    let used: BTreeSet<PathBuf> = maps.iter().filter_map(|map| resolve(&map.path)).collect();
-    let payloads = snapshot.records.all().flat_map(|record| &record.payloads);
-    payloads
-        .map(|payload| &payload.file)
-        .filter(|file| resolve(&site.relative(file)).is_some_and(|path| used.contains(&path)))
-        .cloned()
-        .collect()
 }
 
 /// Whether the asset or the scene holds something that no record lists.
@@ -544,8 +540,17 @@ fn pending_text(
         abandoned,
         new: Some(record.clone()),
     };
-    // A clear moves `new` to `abandoned`, which can take a few bytes more.
-    record_text(&pending, PENDING_LIMIT - 1024)
+    pending_record_text(pending, PENDING_LIMIT)
+}
+
+/// The text of a pending record. If the run is interrupted, a clear moves `new` to `abandoned`,
+/// where every line has a deeper indent, so that longer text must fit too.
+fn pending_record_text(pending: PendingRecord, limit: u64) -> Result<Vec<u8>> {
+    let text = record_text(&pending, limit)?;
+    let mut cleared = pending;
+    cleared.abandoned.extend(cleared.new.take());
+    record_text(&cleared, limit)?;
+    Ok(text)
 }
 
 fn left_traces(
@@ -570,4 +575,44 @@ fn left_traces(
     let in_manifest = attempt.created_asset
         && (snapshot.declares(&attempt.asset) || snapshot.created_descriptor()?.is_some());
     Ok(in_descriptor || in_scene || in_manifest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pending_record_leaves_room_for_the_longer_one_of_a_clear() {
+        let binding = json!({"version": 1, "lightmap": 0, "scale": [0.5, 0.5],
+            "offset": [0.0, 0.0], "mode": "replace"});
+        let bindings: BTreeMap<String, Value> = (0..4096)
+            .map(|index| (format!("entity-{index}"), binding.clone()))
+            .collect();
+        let record: BakeRecord = serde_json::from_value(json!({
+            "version": 1, "baker": "test", "scene": "scenes/main.json", "asset": "gi",
+            "created_asset": false, "input_hash": "", "exposure": 1.0, "noise": 0.0,
+            "payloads": [], "bindings": bindings, "cameras": {},
+            "prior": {"lightmaps": null, "bindings": {}, "cameras": {}},
+        }))
+        .unwrap();
+        let pending = PendingRecord {
+            old: None,
+            abandoned: vec![record.clone()],
+            new: Some(record.clone()),
+        };
+        let cleared = PendingRecord {
+            old: None,
+            abandoned: vec![record.clone(), record],
+            new: None,
+        };
+        let written = record_text(&pending, PENDING_LIMIT).unwrap();
+        let longer = record_text(&cleared, PENDING_LIMIT).unwrap().len() as u64;
+        // Two bytes for each of more than ten lines of a binding.
+        assert!(longer > written.len() as u64 + 4096 * 20);
+
+        let text = pending_record_text(pending.clone(), longer).unwrap();
+        assert_eq!(text, written);
+        let error = pending_record_text(pending, longer - 1).unwrap_err();
+        assert_eq!(error.code(), "lightmap.limit");
+    }
 }

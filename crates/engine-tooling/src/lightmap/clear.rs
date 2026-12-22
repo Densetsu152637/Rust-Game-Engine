@@ -2,15 +2,16 @@
 use super::error::LightmapToolError;
 use super::publish::files::{self, DESCRIPTOR_LIMIT, DOCUMENT_LIMIT, PENDING_LIMIT};
 use super::publish::json::{self, Edits, MapEntry, binding_key};
-use super::publish::plan::{check_created, files_of, recorded_prior};
+use super::publish::plan::{check_created, recorded_prior};
 use super::publish::rollback::{Failure, Transaction};
+use super::publish::usage;
 use super::publish::{BakeLock, Change, edited_scene, record_text};
 use super::state::{Known, PENDING_FILE, RECORD_FILE, Snapshot, prior_maps, record_error};
 use super::types::{BakeRecord, PendingRecord, PublishOptions, PublishStep, Result, ToolWarning};
 use engine_project::{Error, confined_file, schema::read_bounded};
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Restores what the scene had before its first bake and deletes the maps. The startup scene is
 /// cleared when `scene` is absent. A scene without a record and without lightmaps stays as it is.
@@ -23,7 +24,8 @@ use std::path::Path;
 /// - [`LightmapToolError::Supplied`]: the scene or its asset uses maps or bindings that no record
 ///   lists, and there is no record or `options` does not allow replacing them.
 /// - [`LightmapToolError::Record`]: a record is damaged, or names an asset or former maps that
-///   cannot be removed or restored safely.
+///   cannot be removed or restored safely. Also when another asset, such as a copy of the baked one
+///   or the baked one under a new ID, uses a file that would be deleted.
 /// - [`LightmapToolError::CameraConflict`]: there is no record, and the cameras name different
 ///   assets.
 /// - [`LightmapToolError::Conflict`]: a file changed meanwhile.
@@ -123,6 +125,10 @@ impl Plan {
                 plan.restore(snapshot, &record.asset, &known, replace_supplied)?;
             }
         }
+        let rewritten = plan.descriptors.iter().filter(|d| d.after.is_some());
+        let rewritten: Vec<PathBuf> = rewritten.map(|d| d.path.clone()).collect();
+        let removes_created = snapshot.records.all().any(|record| record.created_asset);
+        usage::refuse_shared_files(snapshot, &plan.kept, removes_created, &rewritten)?;
         Ok(plan)
     }
 
@@ -178,7 +184,8 @@ impl Plan {
         if maps != current.maps {
             check_restorable(snapshot, asset, &maps, current.has_probes)?;
         }
-        self.kept.extend(files_of(snapshot, lightmaps.as_ref()));
+        let shared = usage::files_of(snapshot, lightmaps.as_ref());
+        self.kept.extend(shared);
         let text = current.with_lightmaps(lightmaps.as_ref())?;
         let before = current.document.text().as_bytes();
         self.descriptors

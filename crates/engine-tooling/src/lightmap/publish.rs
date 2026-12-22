@@ -16,6 +16,7 @@ pub(super) mod files;
 pub(super) mod json;
 pub(super) mod plan;
 pub(super) mod rollback;
+pub(super) mod usage;
 
 /// Exclusive project lock, held from before `collect` until after `publish`. Dropping it frees
 /// the project.
@@ -85,8 +86,8 @@ pub fn lock(root: &Path) -> Result<BakeLock> {
 /// - [`LightmapToolError::CameraConflict`] and [`LightmapToolError::NoCamera`]: the cameras name
 ///   another asset, or there are none.
 /// - [`LightmapToolError::Record`]: a record is damaged, eight bakes in a row were interrupted,
-///   the last bake wrote another asset that still exists, or a file stands where the new
-///   descriptor belongs.
+///   the last bake wrote another asset that still exists, another asset uses a map that would be
+///   deleted, or a file stands where the new descriptor belongs.
 /// - [`LightmapToolError::Bake`]: `output` does not fit the scene or the limits.
 /// - [`LightmapToolError::Project`]: a file cannot be read or written, or `lock` belongs to
 ///   another project.

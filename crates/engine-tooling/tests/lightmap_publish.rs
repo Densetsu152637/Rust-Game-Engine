@@ -535,6 +535,91 @@ fn an_asset_that_another_scene_uses_is_not_removed() {
     assert_eq!(project.files(), before);
 }
 
+/// Gives the baked asset another ID in the manifest and in the cameras.
+fn rename_asset(project: &TestProject, from: &str, to: &str) {
+    project.edit("project.json", |manifest| {
+        let assets = manifest["assets"].as_array_mut().unwrap();
+        let asset = assets.iter_mut().find(|asset| asset["id"] == from);
+        asset.unwrap()["id"] = json!(to);
+    });
+    for camera in ["camera", "second"] {
+        project.edit_entity(camera, |c| {
+            c["Camera3D"]["lighting"]["indirect"] = json!(to);
+        });
+    }
+}
+
+#[test]
+fn a_renamed_asset_keeps_its_files_in_a_clear() {
+    for start in STARTS {
+        for maps_missing in [false, true] {
+            let project = baked(start);
+            let asset = match start {
+                Start::Empty => created_asset(),
+                _ => "gi".to_owned(),
+            };
+            rename_asset(&project, &asset, "renamed");
+            if maps_missing {
+                for map in project.maps() {
+                    fs::remove_file(project.root().join(map)).unwrap();
+                }
+            } else {
+                project.load();
+            }
+            let before = project.files();
+            let error = project.clear(options()).unwrap_err();
+            assert_eq!(error.code(), "lightmap.record", "{start:?}: {error}");
+            assert!(error.to_string().contains("renamed"), "{error}");
+            assert_eq!(project.files(), before, "{start:?}");
+
+            // With the old ID the clear works.
+            rename_asset(&project, "renamed", &asset);
+            project.clear(options()).unwrap();
+            project.load();
+            assert!(project.maps().is_empty());
+        }
+    }
+}
+
+#[test]
+fn maps_that_a_copied_descriptor_lists_are_not_deleted() {
+    for start in STARTS {
+        for spelling in 0..spellings("").len() {
+            let project = baked(start);
+            let descriptor = match start {
+                Start::Empty => TestProject::baked("indirect.json"),
+                _ => "gi.json".to_owned(),
+            };
+            project.write("copy.json", &project.files()[&descriptor]);
+            project.edit("copy.json", |copy| {
+                let path = &mut copy["lightmaps"][1]["path"];
+                *path = json!(spellings(path.as_str().unwrap())[spelling]);
+            });
+            project.edit("project.json", |manifest| {
+                let assets = manifest["assets"].as_array_mut().unwrap();
+                assets.push(json!({"id": "copy", "kind": "indirect", "path": "copy.json"}));
+            });
+            project.load();
+            // The same maps again: nothing would be deleted.
+            project.bake(1.0, options()).unwrap();
+            project.assert_baked(1.0);
+
+            refused(&project, "lightmap.record");
+            let error = project.clear(options()).unwrap_err();
+            assert!(error.to_string().contains("asset copy"), "{error}");
+            project.load();
+
+            project.edit("project.json", |manifest| {
+                manifest["assets"].as_array_mut().unwrap().pop();
+            });
+            project.bake(2.0, options()).unwrap();
+            project.assert_baked(2.0);
+            project.clear(options()).unwrap();
+            project.load();
+        }
+    }
+}
+
 #[test]
 fn former_maps_that_are_gone_stop_a_clear() {
     let project = baked(Start::Supplied);
