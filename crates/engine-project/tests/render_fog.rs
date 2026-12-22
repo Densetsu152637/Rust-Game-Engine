@@ -245,3 +245,151 @@ fn schema_documents_every_field_as_a_closed_object() {
     }
     assert_eq!(doc.schema["properties"]["fog"]["oneOf"][1]["type"], "null");
 }
+
+fn load_entities(
+    entities: serde_json::Value,
+) -> engine_project::Result<(tempfile::TempDir, Runtime)> {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, value: serde_json::Value| {
+        fs::write(dir.path().join(name), serde_json::to_vec(&value).unwrap()).unwrap();
+    };
+    write(
+        "scene.json",
+        json!({"schema":1,"scene_id":"scene","entities":entities}),
+    );
+    write(
+        "project.json",
+        json!({"schema":1,"name":"fog-volume-test","startup_scene":"scene.json","assets":[]}),
+    );
+    let runtime = Runtime::new(Project::load(dir.path().join("project.json"))?)?;
+    Ok((dir, runtime))
+}
+
+fn camera_entity() -> serde_json::Value {
+    json!({"id":"camera","name":"Camera","components":{
+        "Transform":{"position":[0,2,4]},"Camera3D":{}}})
+}
+
+fn volume_entity(id: &str, volume: serde_json::Value) -> serde_json::Value {
+    json!({"id":id,"name":id,"components":{
+        "Transform":{"position":[1,2,3],"scale":[2,1,1]},"FogVolume":volume}})
+}
+
+#[test]
+fn authored_fog_volumes_load_extract_in_id_order_and_round_trip() {
+    let (_dir, runtime) = load_entities(json!([
+        camera_entity(),
+        volume_entity(
+            "b",
+            json!({"shape":{"type":"sphere","radius":3.0},"density":0.4,
+            "albedo":[1.0,0.5,0.0],"softness":1.0})
+        ),
+        volume_entity("a", json!({})),
+        volume_entity("off", json!({"enabled":false})),
+    ]))
+    .unwrap();
+    let frame = runtime.extract_scene_frame().unwrap();
+    let ids: Vec<_> = frame.fog_volumes.iter().map(|v| v.id.as_str()).collect();
+    assert_eq!(ids, ["a", "b"], "enabled volumes in ID order");
+    assert_eq!(frame.fog_volumes[0].volume, FogVolume::default());
+    let ball = &frame.fog_volumes[1];
+    assert_eq!(ball.volume.shape, FogVolumeShape3D::Sphere { radius: 3.0 });
+    assert_eq!(ball.volume.albedo, [1.0, 0.5, 0.0]);
+    // The unit ball becomes an ellipsoid of half extents (6, 3, 3) around the entity.
+    let edge = ball
+        .world_from_unit()
+        .unwrap()
+        .transform_point3(glam::Vec3::X);
+    assert!((edge - glam::Vec3::new(7.0, 2.0, 3.0)).length() < 1e-5);
+
+    let saved = runtime.try_snapshot().unwrap().scene;
+    let authored = saved.entities.iter().find(|e| e.id == "b").unwrap();
+    assert_eq!(
+        authored.components.fog_volume.as_ref(),
+        Some(&frame.fog_volumes[1].volume)
+    );
+}
+
+#[test]
+fn a_scene_without_fog_volumes_is_unchanged() {
+    let (_dir, runtime) = load_entities(json!([camera_entity()])).unwrap();
+    let frame = runtime.extract_scene_frame().unwrap();
+    assert!(frame.fog_volumes.is_empty());
+    let camera = frame.camera3d.unwrap().camera;
+    assert!(!camera.effective_render_features().contains_key(FOG_FEATURE));
+    let saved = serde_json::to_value(&runtime.try_snapshot().unwrap().scene).unwrap();
+    assert!(!saved.to_string().contains("FogVolume"));
+}
+
+#[test]
+fn invalid_fog_volumes_are_rejected_with_a_code() {
+    let error = |entities: serde_json::Value| match load_entities(entities) {
+        Ok(_) => panic!("the scene must not load"),
+        Err(error) => error.to_string(),
+    };
+    for bad in [
+        json!({"density":-0.1}),
+        json!({"density":11.0}),
+        json!({"albedo":[0.0,0.0,1.5]}),
+        json!({"softness":2.0}),
+        json!({"version":2}),
+        json!({"shape":{"type":"box","size":[1.0,0.0,1.0]}}),
+        json!({"shape":{"type":"sphere","radius":1.0e6}}),
+    ] {
+        let message = error(json!([camera_entity(), volume_entity("bad", bad.clone())]));
+        assert!(message.contains("fog_volume.invalid"), "{bad}: {message}");
+    }
+    // Unknown fields and shapes do not parse; a volume needs a Transform.
+    error(json!([volume_entity("bad", json!({"colour":[1,1,1]}))]));
+    error(json!([volume_entity(
+        "bad",
+        json!({"shape":{"type":"cone"}})
+    )]));
+    let message = error(json!([{"id":"bad","name":"bad","components":{"FogVolume":{}}}]));
+    assert!(
+        message.contains("FogVolume requires Transform"),
+        "{message}"
+    );
+}
+
+#[test]
+fn too_many_enabled_fog_volumes_fail_the_extraction() {
+    let scene = |count: usize| {
+        let mut entities = vec![camera_entity()];
+        entities.extend((0..count).map(|i| volume_entity(&format!("v{i:02}"), json!({}))));
+        load_entities(json!(entities)).unwrap()
+    };
+    let (_dir, full) = scene(MAX_FOG_VOLUMES);
+    let full = full.extract_scene_frame().unwrap();
+    assert_eq!(full.fog_volumes.len(), MAX_FOG_VOLUMES);
+    let (_dir, crowded) = scene(MAX_FOG_VOLUMES + 1);
+    let error = crowded.extract_scene_frame().unwrap_err();
+    assert!(
+        error.to_string().contains("render.fog_volume.limit"),
+        "{error}"
+    );
+}
+
+#[test]
+fn the_fog_volume_schema_is_closed_and_its_defaults_are_the_component_s() {
+    let doc = engine_project::schema::component_docs()
+        .into_iter()
+        .find(|d| d.name == "FogVolume")
+        .unwrap();
+    assert!(engine_project::COMPONENT_NAMES.contains(&"FogVolume"));
+    assert_eq!(doc.requires, ["Transform"]);
+    assert_eq!(doc.schema["additionalProperties"], false);
+    let defaults: serde_json::Map<_, _> = doc.schema["properties"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(name, schema)| {
+            assert!(schema["description"].is_string(), "{name} described");
+            (name.clone(), schema["default"].clone())
+        })
+        .collect();
+    let from_schema: FogVolume = serde_json::from_value(defaults.into()).unwrap();
+    assert_eq!(from_schema, FogVolume::default());
+    let example: FogVolume = serde_json::from_value(doc.example).unwrap();
+    example.validate().unwrap();
+}
