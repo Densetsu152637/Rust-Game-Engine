@@ -6,7 +6,7 @@ use crate::context::{FrameIo, OutputTarget, PresentationInput};
 use crate::error::{Context, Error, Result, ensure};
 use crate::feature::{Activity, FeatureBody, FeatureRegistry, ResolvedFeatures, Stage};
 use crate::instancing::DrawStats;
-use crate::overlay::run_presentation;
+use crate::overlay::{PresentationFrame, run_presentation};
 use crate::targets::CompositeTargets;
 use crate::view::{Presentation, ViewData, ViewId, Viewport};
 use bevy_ecs::world::World;
@@ -83,21 +83,21 @@ impl ScenePipeline {
                     linear: view.linear_output,
                 },
             )?;
+            let mut frame = PresentationFrame {
+                gpu: &self.gpu,
+                layouts: &self.layouts,
+                registry: &mut self.registry,
+                view_bind_group: state.lighting.bind_group(),
+                view,
+                world,
+                encoder: &mut encoder,
+                io: &mut io,
+                resolved: &mut resolved,
+                stats: &mut stats,
+                host,
+            };
             for stage in [Stage::Overlay, Stage::Composite] {
-                run_presentation(
-                    stage,
-                    &self.gpu,
-                    &self.layouts,
-                    &mut self.registry,
-                    state.lighting.bind_group(),
-                    view,
-                    world,
-                    &mut encoder,
-                    &mut io,
-                    &mut resolved,
-                    &mut stats,
-                    host,
-                )?;
+                run_presentation(stage, &mut frame)?;
             }
             finish_presentation(
                 &mut self.composite_copy,
@@ -112,31 +112,11 @@ impl ScenePipeline {
         }
         state.composite = io.composite.take();
         result?;
-        for feature in &mut resolved.states {
-            if feature.activity == Activity::Pending {
-                feature.activity = Activity::Ran;
-            }
-        }
         let mut report = state
             .committed_report
             .clone()
             .context("no committed scene report")?;
-        for retry_state in resolved
-            .states
-            .into_iter()
-            .filter(|feature| matches!(feature.stage, Stage::Overlay | Stage::Composite))
-        {
-            if let Some(state) = report
-                .features
-                .states
-                .iter_mut()
-                .find(|state| state.name == retry_state.name)
-            {
-                *state = retry_state;
-            }
-        }
-        report.draw_calls += stats.draw_calls;
-        report.instances += stats.instances;
+        merge_retried(&mut report, resolved, &stats);
         state.report = report.clone();
         Ok(report)
     }
@@ -270,21 +250,21 @@ impl ScenePipeline {
                 source,
                 linear,
             )?;
+            let mut frame = PresentationFrame {
+                gpu,
+                layouts,
+                registry: &mut self.registry,
+                view_bind_group: state.lighting.bind_group(),
+                view: &view,
+                world,
+                encoder: &mut encoder,
+                io: &mut io,
+                resolved: &mut resolved,
+                stats: &mut stats,
+                host,
+            };
             for stage in [Stage::Overlay, Stage::Composite] {
-                run_presentation(
-                    stage,
-                    gpu,
-                    layouts,
-                    &mut self.registry,
-                    state.lighting.bind_group(),
-                    &view,
-                    world,
-                    &mut encoder,
-                    &mut io,
-                    &mut resolved,
-                    &mut stats,
-                    host,
-                )?;
+                run_presentation(stage, &mut frame)?;
             }
             finish_presentation(&mut self.composite_copy, gpu, &mut encoder, &io, linear)
         })();
@@ -381,6 +361,32 @@ impl ScenePipeline {
     }
 }
 
+/// Fold a retried late presentation into the committed scene report: the
+/// overlay and composite feature states and the extra draws.
+fn merge_retried(report: &mut ViewReport, mut resolved: ResolvedFeatures, stats: &DrawStats) {
+    for feature in &mut resolved.states {
+        if feature.activity == Activity::Pending {
+            feature.activity = Activity::Ran;
+        }
+    }
+    for retry_state in resolved
+        .states
+        .into_iter()
+        .filter(|feature| matches!(feature.stage, Stage::Overlay | Stage::Composite))
+    {
+        if let Some(state) = report
+            .features
+            .states
+            .iter_mut()
+            .find(|state| state.name == retry_state.name)
+        {
+            *state = retry_state;
+        }
+    }
+    report.draw_calls += stats.draw_calls;
+    report.instances += stats.instances;
+}
+
 fn composite_needed(
     registry: &FeatureRegistry,
     resolved: &ResolvedFeatures,
@@ -414,7 +420,9 @@ pub(super) fn presentation_io(
             }
             _ => CompositeTargets::new(device, target.size, target.format),
         };
-        io.output.as_mut().expect("set above").view = targets.colors[0].view.clone();
+        #[allow(clippy::expect_used)] // Invariant: `output` is set to `Some` above.
+        let output = io.output.as_mut().expect("set above");
+        output.view = targets.colors[0].view.clone();
         io.final_output = Some(target.clone());
         io.composite = Some(targets);
     }

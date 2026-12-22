@@ -16,7 +16,7 @@ use crate::feature::{
     Activity, FeatureBody, FeatureNeeds, FeatureRegistry, ResolvedFeatures, Stage,
 };
 use crate::lighting::LightingFrame;
-use crate::overlay::run_presentation;
+use crate::overlay::{PresentationFrame, run_presentation};
 use crate::shadows::ShadowAtlasConfig;
 use crate::ssr::SsrSettings;
 use crate::targets::FrameTargets;
@@ -569,21 +569,21 @@ fn encode_late_presentation(
     )?;
     io.output.as_mut().context("no output")?.view = composite.colors[0].view.clone();
     io.composite_index = 0;
+    let mut frame = PresentationFrame {
+        gpu,
+        layouts: run.layouts,
+        registry: &mut *run.registry,
+        view_bind_group: run.state.lighting.bind_group(),
+        view,
+        world: run.frame.world,
+        encoder: &mut *encoder,
+        io: &mut *io,
+        resolved: &mut record.resolved,
+        stats: &mut record.stats,
+        host,
+    };
     for stage in [Stage::Overlay, Stage::Composite] {
-        run_presentation(
-            stage,
-            gpu,
-            run.layouts,
-            run.registry,
-            run.state.lighting.bind_group(),
-            view,
-            run.frame.world,
-            encoder,
-            io,
-            &mut record.resolved,
-            &mut record.stats,
-            host,
-        )?;
+        run_presentation(stage, &mut frame)?;
     }
     finish_presentation(composite_copy, gpu, encoder, io, view.linear_output)
 }

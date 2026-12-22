@@ -423,10 +423,10 @@ mod tests {
         Decal::default().validate().unwrap();
     }
 
-    #[test]
-    fn invalid_inputs_are_rejected() {
+    /// Decals with an invalid center, rotation or extent.
+    fn bad_placement() -> Vec<(&'static str, Decal)> {
         let base = Decal::default;
-        let bad: Vec<(&str, Decal)> = vec![
+        vec![
             (
                 "nan center",
                 Decal {
@@ -490,6 +490,13 @@ mod tests {
                     ..base()
                 },
             ),
+        ]
+    }
+
+    /// Decals with invalid colour, opacity, emissive or fade values.
+    fn bad_appearance() -> Vec<(&'static str, Decal)> {
+        let base = Decal::default;
+        vec![
             (
                 "albedo above one",
                 Decal {
@@ -575,8 +582,12 @@ mod tests {
                     ..base()
                 },
             ),
-        ];
-        for (name, decal) in bad {
+        ]
+    }
+
+    #[test]
+    fn invalid_inputs_are_rejected() {
+        for (name, decal) in bad_placement().into_iter().chain(bad_appearance()) {
             assert!(decal.validate().is_err(), "{name} must be rejected");
         }
     }

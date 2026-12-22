@@ -109,64 +109,12 @@ impl GpuIndirectResources {
         let environments = environments
             .iter()
             .enumerate()
-            .map(|(index, data)| {
-                let texture = texture(
-                    gpu,
-                    &format!("indirect environment {index}"),
-                    [data.edge(); 2],
-                    6,
-                    data.mips().len() as u32,
-                );
-                for (mip, faces) in data.mips().iter().enumerate() {
-                    for (face, image) in faces.iter().enumerate() {
-                        write(
-                            gpu,
-                            &texture,
-                            mip as u32,
-                            face as u32,
-                            image.size(),
-                            image.pixels().iter().map(|p| [p[0], p[1], p[2], 1.0]),
-                        );
-                    }
-                }
-                let view = texture.create_view(&wgpu::TextureViewDescriptor {
-                    dimension: Some(wgpu::TextureViewDimension::Cube),
-                    ..Default::default()
-                });
-                GpuEnvironment {
-                    id: NEXT_RESOURCE_ID.fetch_add(1, Ordering::Relaxed),
-                    texture,
-                    view,
-                    diffuse: data.diffuse().clone(),
-                }
-            })
+            .map(|(index, data)| upload_environment(gpu, index, data))
             .collect();
         let lightmaps = lightmaps
             .iter()
             .enumerate()
-            .map(|(index, data)| {
-                let texture = texture(
-                    gpu,
-                    &format!("indirect lightmap {index}"),
-                    data.size(),
-                    1,
-                    1,
-                );
-                write(
-                    gpu,
-                    &texture,
-                    0,
-                    0,
-                    data.size(),
-                    data.pixels().iter().map(|p| [p[0], p[1], p[2], 1.0]),
-                );
-                let view = texture.create_view(&Default::default());
-                GpuRadianceImage {
-                    id: NEXT_RESOURCE_ID.fetch_add(1, Ordering::Relaxed),
-                    texture,
-                    view,
-                }
-            })
+            .map(|(index, data)| upload_lightmap(gpu, index, data))
             .collect();
         let texture = texture(gpu, "indirect BRDF LUT", [brdf.size(); 2], 1, 1);
         write(
@@ -201,6 +149,64 @@ impl GpuIndirectResources {
             sampler,
             budget,
         })
+    }
+}
+
+/// Upload every mip and face of one validated environment.
+fn upload_environment(gpu: &GpuContext, index: usize, data: &EnvironmentData) -> GpuEnvironment {
+    let texture = texture(
+        gpu,
+        &format!("indirect environment {index}"),
+        [data.edge(); 2],
+        6,
+        data.mips().len() as u32,
+    );
+    for (mip, faces) in data.mips().iter().enumerate() {
+        for (face, image) in faces.iter().enumerate() {
+            write(
+                gpu,
+                &texture,
+                mip as u32,
+                face as u32,
+                image.size(),
+                image.pixels().iter().map(|p| [p[0], p[1], p[2], 1.0]),
+            );
+        }
+    }
+    let view = texture.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::Cube),
+        ..Default::default()
+    });
+    GpuEnvironment {
+        id: NEXT_RESOURCE_ID.fetch_add(1, Ordering::Relaxed),
+        texture,
+        view,
+        diffuse: data.diffuse().clone(),
+    }
+}
+
+/// Upload one validated lightmap.
+fn upload_lightmap(gpu: &GpuContext, index: usize, data: &RadianceImage) -> GpuRadianceImage {
+    let texture = texture(
+        gpu,
+        &format!("indirect lightmap {index}"),
+        data.size(),
+        1,
+        1,
+    );
+    write(
+        gpu,
+        &texture,
+        0,
+        0,
+        data.size(),
+        data.pixels().iter().map(|p| [p[0], p[1], p[2], 1.0]),
+    );
+    let view = texture.create_view(&Default::default());
+    GpuRadianceImage {
+        id: NEXT_RESOURCE_ID.fetch_add(1, Ordering::Relaxed),
+        texture,
+        view,
     }
 }
 
