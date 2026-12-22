@@ -31,7 +31,7 @@ engine project shaders <manifest>
 engine project package <manifest> <destination> [--profile release|dev] [--format dir|zip|tar.gz|appimage|app|steam-depot] [--bundle-id reverse.dns] [--depot-id n]
 engine scene inspect <scene> --project-root <project-directory>
 engine run <manifest> [--headless] [--ticks N] [--input action:tick]... [--user-data dir] [--scene-override file] [--render-backend api] [--acoustics-backend tier] [--screenshot file.png [--screenshot-size WxH]]
-engine editor <manifest>
+engine editor [<manifest>]
 engine mcp <project-root> [--allow-write] [--allow-exec]
 ```
 
@@ -113,7 +113,8 @@ directory.
   default 640x360); the run result gains a `screenshot` object (`path`, `width`,
   `height`, `bytes`, `adapter`). A host without a usable GPU adapter fails with the
   diagnostic `render.gpu.unavailable`.
-- **`editor`** opens the native Windows editor; see [Editor](editor.md).
+- **`editor`** opens the desktop editor on `<manifest>`, or without one its launcher
+  (recent projects, file dialog, path field); see [Editor](editor.md).
 - **`mcp`** serves an MCP server for one project root on stdin/stdout; see
   [MCP](mcp.md). It is read-only by default. `--allow-write` additionally lists the
   scene and file editing tools; `--allow-exec` additionally lists the tools that

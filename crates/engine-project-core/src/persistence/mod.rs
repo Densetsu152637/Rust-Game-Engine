@@ -262,15 +262,7 @@ impl PersistenceStore {
                 "Invalid project ID",
             ));
         }
-        let root = user_data_base(UserDataOs::host(), |name| std::env::var_os(name));
-        root.filter(|r| r.is_absolute())
-            .map(|r| r.join(USER_DATA_FOLDER))
-            .ok_or_else(|| {
-                Error::new(
-                    "persistence.root.unavailable",
-                    "User data root is unavailable",
-                )
-            })
+        user_data_base_directory().map(|base| base.join(USER_DATA_FOLDER))
     }
     fn path(&self, area: &str, slot: &str) -> Result<PathBuf> {
         if !safe_name(slot) {
@@ -556,6 +548,24 @@ impl PersistenceStore {
         let _lock = Self::lock(&path)?;
         self.write(&path, data, migration)
     }
+}
+
+/// The platform's per-user data directory: `LOCALAPPDATA` on Windows,
+/// `~/Library/Application Support` on macOS, `XDG_DATA_HOME` or else `~/.local/share`
+/// elsewhere. Nothing is created, and the engine's player-data folder is not appended.
+///
+/// # Errors
+///
+/// `persistence.root.unavailable` when the platform gives no absolute data directory.
+pub fn user_data_base_directory() -> Result<PathBuf> {
+    user_data_base(UserDataOs::host(), |name| std::env::var_os(name))
+        .filter(|base| base.is_absolute())
+        .ok_or_else(|| {
+            Error::new(
+                "persistence.root.unavailable",
+                "User data root is unavailable",
+            )
+        })
 }
 
 /// Folder under the platform data directory that holds all player data.

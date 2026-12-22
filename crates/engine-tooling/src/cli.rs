@@ -33,7 +33,7 @@ project shaders <manifest>\n  \
 project package <manifest> <destination> [--profile release|dev] [--format dir|zip|tar.gz|appimage|app|steam-depot] [--bundle-id reverse.dns] [--depot-id n]\n  \
 scene inspect <scene> --project-root <project-directory>\n  \
 run <manifest> [--headless] [--ticks N] [--input action:tick]... [--events schedule.json] [--user-data dir] [--scene-override file] [--render-backend primary|vulkan|dx12|metal|gl|all] [--acoustics-backend auto|ray_query|compute|cpu] [--screenshot file.png [--screenshot-size WxH]]\n  \
-editor <manifest>\n  \
+editor [<manifest>]\n  \
 mcp <project-root> [--allow-write] [--allow-exec]";
 
 /// Reserved stdout is one command result; native game logging belongs on stderr.

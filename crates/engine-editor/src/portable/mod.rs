@@ -10,6 +10,11 @@ use std::path::Path;
 pub fn run(manifest: &Path, host: Box<dyn PlayHost>) -> Result<()> {
     let mut controller = EditorController::new(host);
     controller.open(manifest, false)?;
+    run_window(move || PortableEditor::new(controller))
+}
+
+/// Runs the editor window with the application `create` builds once the window exists.
+fn run_window<A: eframe::App + 'static>(create: impl FnOnce() -> A + 'static) -> Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]),
         ..Default::default()
@@ -17,18 +22,21 @@ pub fn run(manifest: &Path, host: Box<dyn PlayHost>) -> Result<()> {
     eframe::run_native(
         "Rust Game Engine",
         options,
-        Box::new(move |_| Ok(Box::new(PortableEditor::new(controller)))),
+        Box::new(move |_| Ok(Box::new(create()))),
     )
     .map_err(|error| EditorError::Window(error.to_string()).into())
 }
 
 mod gizmo;
 mod graph;
+mod launcher;
 mod panels;
 mod picking;
+mod recent;
 mod selection;
 mod viewport;
 use engine_editor_settings::EditorSettings;
+pub use launcher::run as run_launcher;
 use viewport::Interaction;
 pub use viewport::ViewNavigation;
 
