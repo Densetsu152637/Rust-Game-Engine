@@ -100,8 +100,8 @@ Details that follow from this order:
   chains Microsoft's DXGI documentation warns against a message thread that waits for the render
   thread; not reproduced here). A wait that
   exceeds 30 s, the existing GPU wait limit (`crates/engine-render-wgpu/src/context.rs:368`),
-  ends the run with an error instead of hanging. The thread node must test resize and
-  minimise during load on DX12.
+  ends the run under the [timeout rule](#errors-stops-and-shutdown), which never waits for that
+  packet again. The thread node must test resize and minimise during load on DX12.
 
 Alternatives:
 
@@ -178,8 +178,20 @@ command encoding was rejected: `present_scene` interleaves uploads, submissions 
   thread and reports the panic as an error. The lent job is lost, so the app can only shut
   down, which `Runtime::stop` still does (`app.rs:909-914`).
 - **Shutdown order:** wait for the packet, `finish_render`, `Runtime::stop`, then tell the
-  render thread to wait for the GPU, drop the renderer and surface, and exit; join it; then
-  `after_gpu_idle` of the services. This keeps today's order (`runner/desktop.rs:78-92`).
+  render thread to wait for the GPU, drop the renderer and surface, report that it is done, and
+  exit; join it after that report; then `after_gpu_idle` of the services. This keeps today's
+  order (`runner/desktop.rs:78-92`). Both waits are bounded: 30 s for the packet, and 60 s for
+  the report, because the GPU wait inside it may itself take 30 s.
+- **Timeout of any of these waits:** the render thread counts as stuck, possibly in a call that
+  needs the main thread's message pump, so nothing may wait for it again. The main thread
+  1. records the timeout as the run's error, marks the render thread as lost, and leaves the
+     event loop; no later event or redraw sends to the thread or waits for it;
+  2. treats the lent job as lost, as after a panic: no `finish_render`, only `Runtime::stop`;
+  3. drops its channel ends and the `JoinHandle` without joining, which detaches the thread. The
+     thread keeps the renderer, the surface and its `Arc<Window>`, so nothing is freed under it.
+     If its call returns after all, it finds the channel closed, drops them and exits;
+  4. skips the GPU wait, still calls `after_gpu_idle` of the services, as today when the GPU wait
+     fails, and returns the error. A detached thread ends with the process at the latest.
 
 ## What does it cost in latency?
 
@@ -226,7 +238,8 @@ By types, not by convention:
 - The main thread has no `GpuRenderer` in pipelined mode. The runner's surface becomes an enum
   of "in place" (a `WindowSurface`) and "pipelined" (the window, a sender and a receiver), so
   code that needs the renderer does not compile against the second.
-- The render thread has no winit `Window` methods. See macOS.
+- The render thread calls no winit `Window` method, except `pre_present_notify` on Linux: its
+  `Arc<Window>` field for that call exists only under `cfg(target_os = "linux")`. See macOS.
 - The thread node adds a compile-time `Send` assertion for the packet type.
 
 What types cannot catch is state shared through `Arc<Mutex<..>>`. The one the simulation side
@@ -246,10 +259,21 @@ runtime rules differ off the main thread:
   (`maybe_wait_on_main`, same file `:45`). Called by a render thread the main thread is waiting
   for, they deadlock.
 
+- `pre_present_notify` (`window.rs:495`) deadlocks the same way. It goes through
+  `maybe_queue_on_main`, which on macOS does not queue but calls `maybe_wait_on_main` (same file
+  `:40-43`), although the method it then runs is empty (`macos/window_delegate.rs:921`).
+
 So on every platform the render thread reports a lost surface and the **main thread**
-recreates it and sends it over, sizes travel in the packet, and `pre_present_notify`
-(`window.rs:495`, which winit queues without waiting) is the only window call left on the
-render thread.
+recreates it and sends it over, and sizes travel in the packet. On macOS and Windows the render
+thread makes **no** `Window` call: `pre_present_notify` is compiled out there, which loses
+nothing because it is empty on both (`windows/window.rs:161`).
+
+On Linux the render thread keeps calling it directly before `present`. There it does not wait
+for the main thread; on Wayland it requests the frame callback that paces redraws
+(`linux/wayland/window/mod.rs:301`). Calling it from the main thread before the send was
+rejected: winit holds back redraws until that callback arrives
+(`linux/wayland/event_loop/mod.rs:486`), and it arrives only after a commit, so a packet whose
+present is skipped (surface lost, outdated or timed out) could stop the redraws.
 
 macOS stays `pipelined: false` until this check passes on real hardware: a windowed release run
 with `ENGINE_PIPELINED=1` for 10 minutes, with live resize, full screen, minimise and moving
@@ -294,7 +318,10 @@ For root to put into the plan:
   the measurements. Together they would likely pass the 1,500 lines at which the node's own
   notes ask for a split.
 - **Tests:** the state hash with the flag on and off; a stop, an error and a panic from the
-  render side, each ending the run within one presented frame; one Render stage and one particle
+  render side, each ending the run within one presented frame; a render side that never returns
+  its packet, and one that never reports done at shutdown, each (with a short limit injected)
+  ending the run with the timeout error, with `Runtime::stop` and `after_gpu_idle` called once and
+  no second wait or join; one Render stage and one particle
   step per tick for 0, 1 and 3 ticks per redraw; the UI frame belonging to its scene frame.
 
 Rollback is the flag: `false` is the old path until a later release removes it.
@@ -303,7 +330,7 @@ Rollback is the flag: `false` is the old path until a later release removes it.
 
 | Risk | Handling |
 | --- | --- |
-| Message-pump deadlock on Windows | Bounded wait; resize tests on DX12 and Vulkan |
+| Message-pump deadlock on Windows | Bounded wait, then the timeout rule: stop without a second wait or a join; resize tests on DX12 and Vulkan |
 | Compute workers parked while Render systems run | `frame_tick` moves to the sync point |
 | No gain in small scenes: the hand-off costs more than it saves | Measured below; the flag stays |
 | Latency felt in vsync play | One packet in flight; before and after numbers |

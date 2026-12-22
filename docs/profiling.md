@@ -107,6 +107,8 @@ cost: on a display faster than 60 Hz most frames run no tick. Both leave out the
 `frames_dropped`. `context` names the adapter, driver, backend, present mode and window size at the
 end of the run, and `debug_assertions` marks a build whose numbers are no baseline.
 
-Timing adds a few clock reads and two small GPU submissions to each frame, so compare only runs
-that both have it on. The baseline of the render-pipelining work, with its commands, is in the
+Timing adds a few clock reads and two small GPU submissions to each frame. The timestamp features
+it requests also turn on the GPU timestamps of the light-cluster pass (`engine.lights.clusters`),
+which are written and read back whenever the previous readback has finished. So compare only runs
+that both have timing on. The baseline of the render-pipelining work, with its commands, is in the
 [render pipelining decision](decisions/render-pipelining.md#baseline).
