@@ -1,5 +1,5 @@
 //! The undo list of a publish or a clear, and its injected faults.
-use super::files::{hash, holds, is_file, read_file, remove_file, write_file};
+use super::files::{MESH_LIMIT, hash, holds, is_file, read_file, remove_file, write_file};
 use crate::lightmap::error::LightmapToolError;
 use crate::lightmap::types::{FaultKind, PublishStep, Result};
 use engine_project::Error;
@@ -36,8 +36,9 @@ struct Undo {
     after: Option<String>,
 }
 
-/// The largest file that is ever read back to undo a step: a map of 2048 x 2048 texels.
-const UNDO_LIMIT: u64 = 48 * 1024 * 1024;
+/// The largest file that is ever read back to undo a step: a mesh of `unwrap_uv2`. The largest map,
+/// 2048 x 2048 texels, has 48 MiB.
+const UNDO_LIMIT: u64 = MESH_LIMIT;
 
 impl Undo {
     /// Puts the old content back, unless another program changed the file after the step.
@@ -207,6 +208,19 @@ mod tests {
         assert!(!file("deleted").exists());
         // Something is left to repair, so the pending record stays.
         assert!(file("pending").exists());
+    }
+
+    #[test]
+    fn the_largest_mesh_can_be_undone() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("mesh");
+        let mesh = vec![b' '; usize::try_from(MESH_LIMIT).unwrap()];
+        let mut transaction = Transaction::new(None);
+        transaction.change(&path, None, Some(&mesh)).unwrap();
+        assert!(path.exists());
+        let error = transaction.roll_back(LightmapToolError::NoCamera);
+        assert_eq!(error.code(), LightmapToolError::NoCamera.code());
+        assert!(!path.exists());
     }
 
     #[test]

@@ -6,7 +6,7 @@
 //! editor or the MCP server. The conditions of its approval are in
 //! `docs/decisions/lightmap-baker.md`, Decision 3.
 use super::error::LightmapToolError;
-use super::publish::files::{self, DOCUMENT_LIMIT};
+use super::publish::files::{self, DOCUMENT_LIMIT, MESH_LIMIT};
 use super::publish::json::{self, Document};
 use super::publish::rollback::{Failure, Transaction};
 use super::publish::{Change, lock};
@@ -30,8 +30,6 @@ const MAX_TRIANGLES: usize = 200_000;
 const MAX_FAN: usize = 4096;
 /// Most assets that the project loader accepts.
 const MAX_ASSETS: usize = 65536;
-/// Largest mesh file that the project loader reads.
-const MESH_LIMIT: u64 = 64 * 1024 * 1024;
 /// The unwrapper splits charts by recursion, in the worst case once per triangle.
 const STACK_BYTES: usize = 256 * 1024 * 1024;
 
