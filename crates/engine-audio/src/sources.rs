@@ -402,11 +402,12 @@ impl AudioSources {
                 .or_else(|| s.active.as_ref().and_then(Active::failure))
         })
     }
-    /// Snapshot of a streamed source; `None` without a streamed voice.
+    /// Snapshot of a streamed source; `None` for an unknown source or one without a
+    /// streamed voice.
     ///
     /// # Errors
     ///
-    /// `audio.source.missing`, or a poisoned stream lock.
+    /// `audio.state.poisoned` or `audio.stream.poisoned` when a lock is poisoned.
     pub fn stream_snapshot(&self, handle: SourceHandle) -> Result<Option<StreamSnapshot>> {
         match self.voice(handle) {
             Some(voice) => self.control.stream_snapshot(voice),
