@@ -100,7 +100,8 @@ pub struct AdapterCapability {
     pub name: String,
     /// Graphics API of the adapter, as wgpu names it (for example `Vulkan`).
     pub backend: String,
-    /// The adapter can run the ray-query tier, going by its API and features;
+    /// The adapter can run the ray-query tier, going by its device type
+    /// (software adapters are excluded), API and features;
     /// the tier still needs its self-test.
     pub ray_query: bool,
     /// Why `ray_query` is `false`; `None` when it is `true`.
