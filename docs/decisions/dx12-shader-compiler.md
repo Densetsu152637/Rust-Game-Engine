@@ -36,8 +36,9 @@ preferred GPU has no Vulkan driver, or when DX12 is asked for.
 
 1. The only candidate is `dxcompiler.dll` in the directory of the running executable, given
    to wgpu as an absolute path. The working directory and `PATH` are never searched. wgpu's
-   default setting does search them, so no engine instance uses it: every other one, also in
-   `engine-render-rt` and `engine-acoustics-gpu`, names FXC.
+   default setting does search them, so no engine instance uses it: every other one names
+   FXC. That includes `engine-render-rt`, `engine-acoustics-gpu` and the instance that egui
+   makes for the editor window (`window_options` in `crates/engine-editor/src/portable/mod.rs`).
 2. Without the file the instance uses FXC, as before.
 3. With the file the instance uses DXC. wgpu has no fallback of its own here: a library that
    does not load removes the whole DX12 backend, and adapters limited to shader model 5.1 are

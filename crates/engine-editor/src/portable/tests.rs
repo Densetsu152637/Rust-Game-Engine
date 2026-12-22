@@ -17,6 +17,18 @@ impl PlayHost for Host {
         Ok(crate::PlayStatus::Running)
     }
 }
+#[test]
+fn the_window_never_loads_dxcompiler_from_the_search_path() {
+    let options = window_options();
+    let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &options.wgpu_options.wgpu_setup else {
+        panic!("egui makes the wgpu instance of the editor window");
+    };
+    // `Auto`, the default, loads the library by its bare name.
+    assert!(matches!(
+        setup.instance_descriptor.backend_options.dx12.shader_compiler,
+        eframe::wgpu::Dx12Compiler::Fxc
+    ));
+}
 pub(super) fn fixture() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("scene.json"),r#"{"schema":1,"scene_id":"scene","entities":[{"id":"object","name":"Object","components":{"Transform":{"position":[0,0,0]}}}]}"#).unwrap();

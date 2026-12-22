@@ -107,21 +107,17 @@ impl GpuContext {
         open: impl AsyncFn(wgpu::Instance) -> Result<(Self, T), E>,
     ) -> Result<(Self, T), E> {
         let backends = effective_backends(options.backends);
-        let mut compiler = if backends.contains(wgpu::Backends::DX12) {
+        let first = if backends.contains(wgpu::Backends::DX12) {
             Dx12ShaderCompiler::for_process()
         } else {
             Dx12ShaderCompiler::Fxc(FxcReason::NotShipped)
         };
-        if matches!(compiler, Dx12ShaderCompiler::Dxc(_)) {
-            if let Ok((gpu, rest)) = open(new_instance(backends, &compiler)).await
-                && gpu.keeps_dxc(options.power_preference).await
-            {
-                return Ok((gpu.opened_with(compiler), rest));
-            }
-            // The first device and surface are dropped here, before the second.
-            compiler = Dx12ShaderCompiler::Fxc(FxcReason::DxcRejected);
-        }
-        let (gpu, rest) = open(new_instance(backends, &compiler)).await?;
+        let ((gpu, rest), compiler) = dx12_compiler::try_compilers(
+            first,
+            async |compiler: &Dx12ShaderCompiler| open(new_instance(backends, compiler)).await,
+            async |opened: &(Self, T)| opened.0.keeps_dxc(options.power_preference).await,
+        )
+        .await?;
         Ok((gpu.opened_with(compiler), rest))
     }
 

@@ -98,6 +98,31 @@ impl Dx12ShaderCompiler {
     }
 }
 
+/// Call `open` with `first`. When that is DXC and `open` fails, or `keep` refuses what it
+/// returned, drop the result and call `open` again with FXC. Returns the opened value
+/// with the compiler it was opened with; `keep` is not asked about FXC.
+///
+/// # Errors
+/// The error of the last call of `open`.
+pub(crate) async fn try_compilers<T, E>(
+    first: Dx12ShaderCompiler,
+    open: impl AsyncFn(&Dx12ShaderCompiler) -> Result<T, E>,
+    keep: impl AsyncFn(&T) -> bool,
+) -> Result<(T, Dx12ShaderCompiler), E> {
+    let mut compiler = first;
+    if matches!(compiler, Dx12ShaderCompiler::Dxc(_)) {
+        if let Ok(opened) = open(&compiler).await
+            && keep(&opened).await
+        {
+            return Ok((opened, compiler));
+        }
+        // The first device and surface are dropped here, before the second is made.
+        compiler = Dx12ShaderCompiler::Fxc(FxcReason::DxcRejected);
+    }
+    let opened = open(&compiler).await?;
+    Ok((opened, compiler))
+}
+
 /// The parts of an adapter that decide wgpu's choice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Candidate {
@@ -186,7 +211,129 @@ pub(crate) fn dxc_changes_choice(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
     use wgpu::{Backend, DeviceType, PowerPreference};
+
+    type Log = Rc<RefCell<Vec<String>>>;
+
+    /// Stands for the device and surface that `open` makes; logs when it is dropped.
+    struct Opened(&'static str, Log);
+
+    impl Drop for Opened {
+        fn drop(&mut self) {
+            self.1.borrow_mut().push(format!("drop {}", self.0));
+        }
+    }
+
+    /// What each step of [`try_compilers`] does in a test.
+    struct Machine {
+        dxc_opens: bool,
+        dxc_kept: bool,
+        fxc_opens: bool,
+    }
+
+    impl Machine {
+        /// The compiler that was opened (or the error), and the steps up to then.
+        fn start(
+            &self,
+            first: Dx12ShaderCompiler,
+        ) -> (Result<Dx12ShaderCompiler, &'static str>, Vec<String>) {
+            let log = Log::default();
+            let result = pollster::block_on(try_compilers(
+                first,
+                async |compiler: &Dx12ShaderCompiler| {
+                    let (name, opens, error) = match compiler {
+                        Dx12ShaderCompiler::Dxc(_) => ("dxc", self.dxc_opens, "dxc failed"),
+                        Dx12ShaderCompiler::Fxc(_) => ("fxc", self.fxc_opens, "fxc failed"),
+                    };
+                    log.borrow_mut().push(format!("open {name}"));
+                    if opens {
+                        Ok(Opened(name, log.clone()))
+                    } else {
+                        Err(error)
+                    }
+                },
+                async |opened: &Opened| {
+                    log.borrow_mut().push(format!("check {}", opened.0));
+                    self.dxc_kept
+                },
+            ));
+            let steps = log.borrow().clone();
+            (result.map(|(_, compiler)| compiler), steps)
+        }
+    }
+
+    fn dxc() -> Dx12ShaderCompiler {
+        Dx12ShaderCompiler::Dxc("C:/game/dxcompiler.dll".into())
+    }
+
+    const REJECTED: Dx12ShaderCompiler = Dx12ShaderCompiler::Fxc(FxcReason::DxcRejected);
+
+    #[test]
+    fn dxc_that_opens_and_is_kept_is_the_only_attempt() {
+        let machine = Machine {
+            dxc_opens: true,
+            dxc_kept: true,
+            fxc_opens: true,
+        };
+        let (result, steps) = machine.start(dxc());
+        assert_eq!(result, Ok(dxc()));
+        assert_eq!(steps, ["open dxc", "check dxc"]);
+    }
+
+    #[test]
+    fn fxc_is_tried_after_dxc_fails_to_open() {
+        let machine = Machine {
+            dxc_opens: false,
+            dxc_kept: true,
+            fxc_opens: true,
+        };
+        let (result, steps) = machine.start(dxc());
+        assert_eq!(result, Ok(REJECTED));
+        assert_eq!(steps, ["open dxc", "open fxc"]);
+    }
+
+    #[test]
+    fn a_refused_dxc_device_is_dropped_before_fxc_opens() {
+        let machine = Machine {
+            dxc_opens: true,
+            dxc_kept: false,
+            fxc_opens: true,
+        };
+        let (result, steps) = machine.start(dxc());
+        assert_eq!(result, Ok(REJECTED));
+        assert_eq!(steps, ["open dxc", "check dxc", "drop dxc", "open fxc"]);
+    }
+
+    #[test]
+    fn the_last_error_is_returned_when_both_compilers_fail() {
+        let machine = Machine {
+            dxc_opens: false,
+            dxc_kept: true,
+            fxc_opens: false,
+        };
+        let (result, steps) = machine.start(dxc());
+        assert_eq!(result, Err("fxc failed"));
+        assert_eq!(steps, ["open dxc", "open fxc"]);
+    }
+
+    #[test]
+    fn fxc_as_the_first_choice_is_the_only_attempt_and_keeps_its_reason() {
+        let first = Dx12ShaderCompiler::Fxc(FxcReason::NotShipped);
+        let mut machine = Machine {
+            dxc_opens: true,
+            dxc_kept: false,
+            fxc_opens: true,
+        };
+        let (result, steps) = machine.start(first.clone());
+        assert_eq!(result, Ok(first.clone()));
+        assert_eq!(steps, ["open fxc"]);
+        machine.fxc_opens = false;
+        let (result, steps) = machine.start(first);
+        assert_eq!(result, Err("fxc failed"));
+        assert_eq!(steps, ["open fxc"]);
+    }
 
     /// A new directory under the system's temporary directory, removed on drop.
     struct Folder(std::path::PathBuf);
