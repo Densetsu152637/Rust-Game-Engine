@@ -70,7 +70,8 @@ pub struct CloudSettings {
     /// covers, metres.
     pub shadow_distance: f32,
     /// How far a divergence-free swirl shifts the noise, `0..=1`: at one by a fifth of
-    /// a noise cell on average and by nearly one at most. Zero turns it off.
+    /// a noise cell on average, rarely by more than one and at most by two to three.
+    /// Zero turns it off.
     pub curl: f32,
     /// How deep fine noise eats into the edges of the clouds, `0..=1`; zero turns it
     /// off. It never adds cloud.

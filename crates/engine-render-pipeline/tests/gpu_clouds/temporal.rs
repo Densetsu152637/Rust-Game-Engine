@@ -89,6 +89,128 @@ fn a_moving_view_stays_close_to_the_full_march() -> Result<()> {
     Ok(())
 }
 
+/// How much of the error of plain interpolation is left with the history: the summed error
+/// of a run of `frame`s against the full march, over that of the same run without a
+/// history. It starts after a cycle has marched every pixel and covers the pixels at most
+/// `reach` from the centre of the image.
+fn error_left(
+    rig: &mut Rig,
+    downscale: u32,
+    reach: [u32; 2],
+    frame: impl Fn(u32) -> Shot,
+) -> Result<f64> {
+    let [columns, rows] = [0, 1]
+        .map(|k| (SIZE[k] / 2).saturating_sub(reach[k])..(SIZE[k] / 2 + reach[k]).min(SIZE[k]));
+    let distance = |a: &HdrImage, b: &HdrImage| -> f64 {
+        rows.clone()
+            .flat_map(|y| columns.clone().map(move |x| (x, y)))
+            .map(|(x, y)| (luma(rgb(a.pixel(x, y))) - luma(rgb(b.pixel(x, y)))).abs())
+            .sum()
+    };
+    let (mut with, mut without) = (0.0, 0.0);
+    for index in 0..24 {
+        let mut render = |id: u64, downscale: u32, temporal: bool| {
+            let mut view = frame(index);
+            view.id = ViewId(id);
+            view.settings = view.settings.map(|settings| CloudSettings {
+                downscale,
+                temporal,
+                ..settings
+            });
+            rig.render(&view)
+        };
+        let full = render(140, 1, true)?;
+        let reprojected = render(140 + u64::from(downscale), downscale, true)?;
+        let interpolated = render(150 + u64::from(downscale), downscale, false)?;
+        if index >= downscale * downscale {
+            with += distance(&reprojected, &full);
+            without += distance(&interpolated, &full);
+        }
+    }
+    eprintln!("downscale {downscale}: with history {with}, without {without}");
+    assert!(without > 0.0, "the clouds have detail between the rays");
+    Ok(with / without)
+}
+
+/// A thin layer with detail finer than a block of pixels, where the history shows more than
+/// the interpolation. Thin, because one distance stands for all the cloud along a ray.
+fn detailed(base_altitude: f32, thickness: f32, density: f32, noise_scale: f32) -> CloudSettings {
+    CloudSettings {
+        base_altitude,
+        top_altitude: base_altitude + thickness,
+        density,
+        noise_scale,
+        noise_octaves: 3,
+        ..lumpy()
+    }
+}
+
+/// The history is sampled where the last frame showed the cloud. In a model of these frames
+/// 0.50 and 0.58 of the error are left (`downscale` 2 and 4), and 0.98 or more without a
+/// history, with the wind, the camera's step or the last view left out, or with the wind or
+/// the camera's step turned around.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn the_history_follows_the_wind_and_the_camera() -> Result<()> {
+    let mut rig = Rig::new(true, false)?;
+    let frame = |index: u32| {
+        let f = index as f32;
+        let mut view = shot(140, 1);
+        view.settings = Some(CloudSettings {
+            wind: [-50.0, 0.0, 25.0],
+            ..detailed(200.0, 40.0, 0.05, 60.0)
+        });
+        // The wind blows against the flight, so that both move the image the same way.
+        view.camera = [0.5 * f, 2.0 + 0.1 * f, -0.9 * f];
+        view.yaw = 0.004 * f;
+        view.pitch = 1.1;
+        view.time = f64::from(index) / 60.0;
+        view
+    };
+    rig.wall_at(&frame(0), WALL, BEYOND);
+    for downscale in [2u32, 4] {
+        let left = error_left(&mut rig, downscale, SIZE, frame)?;
+        assert!(left < 0.75, "downscale {downscale}: {left} of the error");
+    }
+    Ok(())
+}
+
+/// Where geometry ends the rays, the history counts only if the last ray ended at the same
+/// place. The camera looks straight up at a ceiling inside the layer and moves by 7 % of its
+/// distance, more than the tolerance of the ends. In a model of these frames 0.77 and 0.66 of
+/// the error are left (`downscale` 2 and 4), and 0.95 or more when the ends ignore the
+/// camera's step or take it the wrong way round, which drops the history.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn the_history_follows_geometry_as_the_camera_moves() -> Result<()> {
+    let mut rig = Rig::new(true, false)?;
+    let frame = |index: u32| {
+        let mut view = shot(140, 1);
+        view.settings = Some(detailed(240.0, 30.0, 0.08, 40.0));
+        view.camera = [0.0, 2.0 + 18.0 * (index % 2) as f32, 0.0];
+        view.pitch = std::f32::consts::FRAC_PI_2;
+        view.time = f64::from(index) / 60.0;
+        view
+    };
+    // At 266 m, wide enough for the lower camera and so for both.
+    let ceiling = panel(
+        &rig.gpu,
+        &frame(0),
+        264.0,
+        [-1.1, 1.1],
+        [0.5, 0.5, 0.5, 1.0],
+        false,
+    );
+    rig.meshes = vec![ceiling];
+    rig.wall_at(&frame(0), WALL, BEYOND);
+    for downscale in [2u32, 4] {
+        // The centre, where the ends change most and the step hardly moves the image.
+        let left = error_left(&mut rig, downscale, [12, 12], frame)?;
+        assert!(left < 0.87, "downscale {downscale}: {left} of the error");
+    }
+    Ok(())
+}
+
 /// Geometry in front of the clouds keeps its colour to the pixel, and next to its edge the
 /// sky shows the clouds of its own rays.
 #[test]

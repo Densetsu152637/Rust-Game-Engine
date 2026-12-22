@@ -208,7 +208,7 @@ fn clouds_schema() -> Value {
         "planet_radius":{"type":"number","minimum":0,"maximum":1.0e8,"default":0.0,"description":"Radius in metres of the planet the layer curves around, with its surface at world y = 0: zero for a flat layer, else at least 1000. A camera with an atmosphere uses that planet instead."},
         "shadow_strength":non_negative(1.0, 0.0, "Share of the direct light of the first directional light that an opaque cloud removes from surfaces and fog; zero turns the cloud shadows off."),
         "shadow_distance":{"type":"number","minimum":100.0,"maximum":1.0e5,"default":10_000.0,"description":"Distance in metres around the camera that the cloud shadows cover; a smaller one is sharper."},
-        "curl":non_negative(1.0, 0.0, "How far a swirl shifts the noise, up to about one noise cell; zero turns it off."),
+        "curl":non_negative(1.0, 0.0, "How far a swirl shifts the noise: at one by a fifth of a noise cell on average, rarely by more than one and at most by two to three; zero turns it off."),
         "erosion":non_negative(1.0, 0.0, "How deep fine noise eats into the thin edges of the clouds; zero turns it off."),
         "weather":cloud_weather_schema(),
         "downscale":{"type":"integer","enum":[1, 2, 4],"default":1,"description":"Edge in pixels of the block that shares one marched ray per frame: 1 marches every pixel, 2 a quarter and 4 a sixteenth of them."},

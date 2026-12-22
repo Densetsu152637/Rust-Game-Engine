@@ -1,5 +1,5 @@
 //! Curl and erosion noise: the CPU twin of `engine_cloud_curl` and
-//! `engine_cloud_erosion` in `wgsl/clouds_medium.wgsl`.
+//! `engine_cloud_erode` in `wgsl/clouds_medium.wgsl`.
 
 use crate::fog::{cell_value, value_noise};
 
@@ -115,6 +115,27 @@ mod tests {
             sum += v.iter().map(|v| v * v).sum::<f64>().sqrt();
         }
         assert!(sum > 1.0, "the swirl moves the noise: {sum}");
+    }
+
+    /// The sizes that `CloudSettings::curl`, the schema and docs/rendering-clouds.md state.
+    #[test]
+    fn the_swirl_is_as_long_as_documented() {
+        const POINTS: u32 = 100_000;
+        let (mut sum, mut longest, mut beyond_one) = (0.0, 0.0f64, 0);
+        for i in 0..POINTS {
+            // A low-discrepancy sequence over one period of the noise.
+            let c = [0.819_172_513_4, 0.671_043_606_7, 0.549_700_477_9]
+                .map(|step: f64| (f64::from(i) * step).fract() * f64::from(NOISE_PERIOD));
+            let length = curl(c, 0).iter().map(|v| v * v).sum::<f64>().sqrt();
+            sum += length;
+            longest = longest.max(length);
+            beyond_one += u32::from(length > 1.0);
+        }
+        let mean = sum / f64::from(POINTS);
+        let share = f64::from(beyond_one) / f64::from(POINTS);
+        assert!((0.18..0.22).contains(&mean), "a fifth on average: {mean}");
+        assert!((0.001..0.01).contains(&share), "rarely over one: {share}");
+        assert!(longest < 3.0, "two to three at most: {longest}");
     }
 
     #[test]

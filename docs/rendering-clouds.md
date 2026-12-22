@@ -104,7 +104,8 @@ top       = 1 - height_variation * (1 - map)                          h' = h / t
 - **Curl** shifts the point at which the noise is read by `curl` times the cross product of
   the gradients of two noise fields. Such a field has no divergence, so it folds the
   clouds into wisps without piling them up. At 1 the shift is about a fifth of a noise cell on
-  average and nearly one cell at most. It shifts the erosion noise as well, not the weather.
+  average, rarely (one point in 200) more than one and at most two to three. It shifts the
+  erosion noise as well, not the weather.
 - **Erosion** takes `e = erosion * (2 noise(8 c') + noise(16 c')) / 3` away from the share
   `x` of the full density: `clamp((x - e) / (1 - e), 0, 1)`. Thin edges go first and full
   density stays, so it never adds cloud. Its cells are an eighth and a sixteenth of
@@ -516,7 +517,7 @@ CPU (`cargo test -p engine-render-pipeline --lib clouds`, `-p engine-project
   invalid field, the map is bounded, varied, seeded, moved in metres by the offset and
   repeats with the noise, overcast places hold more cloud and fair ones have lower tops,
   zero variation is the plain layer; the gradient is the slope of the noise, the swirl has
-  no divergence, erosion only removes cloud and spares full density;
+  no divergence and the documented length, erosion only removes cloud and spares full density;
 - reduced resolution (`clouds/temporal.rs`): a cycle marches every pixel once, a moving
   camera and a paused or stepped clock keep the history, a cut, an origin shift, a jump in
   time, other settings and another atmosphere drop it, the uniform finds a drifting cloud in
@@ -555,6 +556,8 @@ gpu_clouds -- --include-ignored --test-threads=1`:
 | `the_shadow_map_sees_the_same_weather_and_noise` | the shadow of a layer with weather, curl and erosion on a lit floor has the visibility of the same reference (0.06), which differs from the plain layer's |
 | `a_still_view_converges_to_the_full_march` | after 4 or 16 frames the reduced image equals the full march (mean 0.004 in luminance), and is closer than the first, interpolated frame; without history every frame is the same |
 | `a_moving_view_stays_close_to_the_full_march` | 24 frames of a turning, climbing, jittered flight with wind stay within a mean of 0.03 of the full march |
+| `the_history_follows_the_wind_and_the_camera` | in a flight over a thin, finely structured layer with wind and a turn, the reduced image is at most 0.75 times as far from the full march as without history; a wrong wind, camera step or view of the last frame makes it farther |
+| `the_history_follows_geometry_as_the_camera_moves` | under a ceiling inside the layer, with a camera that moves 18 m up and down, the centre of the image is at most 0.87 times as far from the full march as without history, which a ray end taken from the wrong place rejects |
 | `clouds_do_not_bleed_over_the_edges_of_geometry` | a panel below the layer keeps its pixels bit for bit, and the sky beside it and beside a thin panel inside the layer stays close to the full march |
 | `a_dropped_history_leaves_no_trace` | after a cut, an origin shift, a far step, a clock that runs back or jumps, a resize, other settings, another resolution and a frame without clouds the image is bit for bit that of a new view; a paused and a stepped clock keep the history |
 | `the_same_frames_give_the_same_images` | the same flight gives the same bits in another view, after a cut and beside a second view |
