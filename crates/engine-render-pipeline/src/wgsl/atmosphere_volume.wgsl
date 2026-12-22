@@ -4,8 +4,8 @@
 // camera outward and stores, at the end of every slice, the light scattered so
 // far and the transmittance. Composed after atmosphere_march.wgsl.
 //
-// Columns are not cut at the planet: a surface that is drawn lies before it, and
-// interpolating between a cut and an uncut column would darken the horizon.
+// Columns are not cut at the planet: interpolating between a cut and an uncut
+// column would darken the horizon. The reader cuts its distance there instead.
 #import engine::lighting
 
 @group(1) @binding(0) var<uniform> atmosphere: Atmosphere;

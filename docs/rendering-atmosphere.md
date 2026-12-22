@@ -237,6 +237,9 @@ so no square leaves the `f32` range.
   `aerial_perspective_scale` beyond that gets no extra tint (a camera 3 m up looking
   45 degrees down stops accumulating after about 4 m, however large the scale).
   Rays at or above the horizon are only clipped by the atmosphere exit.
+  Blended meshes obey the same clip: the columns of the volume run on past the planet,
+  so that they interpolate across the horizon, and `engine_aerial_perspective` cuts the
+  distance it looks up.
 - **Large worlds.** The shader only needs the camera's **absolute altitude** (a
   horizontal move does not change a locally spherical sky). The host computes it
   as `applied_origin.y + camera.y` in `f64` (`absolute_altitude`) so floating
@@ -269,7 +272,7 @@ other per-view effects, so editor viewports and split screens can differ.
 | `ozone_center_height`, `ozone_width` | 25 000, 15 000 | 0..=1e7, 1..=1e7 m | |
 | `ground_albedo` | `[0.3; 3]` | 0..=1 | planet seen below the horizon, and the light it reflects into the air |
 | `sun_angular_diameter` | 0.0093 | 0..=0.5 rad | 0 hides the disk (as does anything up to 2e-6) |
-| `intensity` | 1 | 0..=1000 | multiplies the sun irradiance; 0 skips both passes |
+| `intensity` | 1 | 0..=1000 | multiplies the sun irradiance; 0 skips every pass |
 | `aerial_perspective_scale` | 1 | 0..=1000 | multiplies geometry distance; 0 disables aerial perspective |
 
 Non-finite or out-of-range values fail validation (`camera3d.atmosphere.invalid`)
@@ -295,14 +298,13 @@ before any GPU work, in `Camera3D::validate`, again in the desktop adapter and i
 - **Higher scattering orders are approximate**: isotropic, and from a small table.
   The ground below the horizon is lit by the direct sun only, so it is black when the
   sun is below it, and the planet's shadow has a hard edge.
-- No aerial-perspective volume: geometry pixels still march 16 steps. No performance
-  numbers have been taken.
+- Opaque geometry does not use the aerial volume: its pixels still march 16 steps per
+  sun. No performance numbers have been taken.
 - The sky-view table is least accurate for a camera near the top of the atmosphere
   looking at the limb, where a few rows span the whole shell.
 - The aerial volume has 64 x 64 columns: across a very sharp Mie peak
   (`mie_anisotropy` near 1) or a very wide view a blended surface is a little smoother
-  than an opaque one. It does not end at the planet, so a blended surface below world
-  `y = 0` gets the air of its full distance.
+  than an opaque one.
 - The sky light is one environment per view, seen from the camera, without clouds, fog
   or the shadows of geometry. Its horizon is as sharp as the 64 x 64 map, about three
   degrees. Water reads the constant ambient only, and the ray-traced reflections and

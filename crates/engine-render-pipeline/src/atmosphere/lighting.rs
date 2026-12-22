@@ -317,8 +317,8 @@ impl PipelineFeature for AerialVolumeFeature {
         );
         lighting.enable_aerial(
             &ctx.gpu.queue,
-            frame.settings.aerial_perspective_scale,
-            reach,
+            [frame.settings.aerial_perspective_scale, reach],
+            [frame.settings.planet_radius, frame.shader_altitude()],
         );
         Ok(())
     }

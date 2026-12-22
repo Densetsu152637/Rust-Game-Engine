@@ -191,9 +191,10 @@ impl ViewLighting {
     }
 
     /// Offer the aerial perspective in the sky volume, which covers `reach`
-    /// metres after `scale`, to this frame's blended surfaces.
-    pub fn enable_aerial(&self, queue: &wgpu::Queue, scale: f32, reach: f32) {
-        self.sky.enable_aerial(queue, scale, reach);
+    /// metres after `scale`, to this frame's blended surfaces. `planet` is its
+    /// radius and the camera's altitude, in metres: the scaled distance ends there.
+    pub fn enable_aerial(&self, queue: &wgpu::Queue, [scale, reach]: [f32; 2], planet: [f32; 2]) {
+        self.sky.enable_aerial(queue, [scale, reach], planet);
     }
 
     fn parts<'a>(&'a self, renderer: &'a LightingRenderer) -> Parts<'a> {

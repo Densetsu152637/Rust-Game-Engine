@@ -100,7 +100,9 @@ fn atm_interval(a: f32, mu: f32) -> vec3<f32> {
     result.y = -b + root;
     let disc_ground = b * b - a * (2.0 * planet + a);
     if b < 0.0 && disc_ground > 0.0 {
-        result.z = max(-b - sqrt(disc_ground), 0.0);
+        // -b - sqrt(disc_ground) without the cancellation, which is worth half a
+        // metre near the ground.
+        result.z = max(a * (2.0 * planet + a) / (sqrt(disc_ground) - b), 0.0);
     }
     return result;
 }

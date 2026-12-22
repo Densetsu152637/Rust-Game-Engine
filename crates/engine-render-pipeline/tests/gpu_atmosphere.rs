@@ -1383,6 +1383,80 @@ fn opaque_and_blended_meshes_are_lit_and_tinted_alike() -> Result<()> {
     Ok(())
 }
 
+/// Looking down, the scaled path of both paths ends at the planet, however large
+/// the scale: about 420 m away here, instead of 100 km.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn scaled_air_ends_at_the_planet_for_opaque_and_blended_meshes() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let blended = grey(1.0, true);
+    let opaque = MaterialParams {
+        transparent: false,
+        ..blended
+    };
+    for (scale, ortho) in [(2.0, false), (1000.0, false), (1000.0, true)] {
+        let shot = Shot {
+            altitude: 300.0,
+            pitch: -std::f32::consts::FRAC_PI_4,
+            sun_elevation: 45.0,
+            sun_azimuth: 90.0,
+            settings: Some(AtmosphereSettings {
+                aerial_perspective_scale: scale,
+                ..Default::default()
+            }),
+            ortho,
+            ..Shot::new(68)
+        };
+        // Above the ground, facing the camera, across the whole view.
+        let world = shot.world_from_view()
+            * Mat4::from_translation(Vec3::new(0.0, 0.0, -60.0))
+            * Mat4::from_scale(Vec3::new(120.0, 120.0, 1.0));
+        rig.quads = vec![(world, blended)];
+        let through_volume = rig.render(&shot)?;
+        rig.quads = vec![(world, opaque)];
+        let full_screen = rig.render(&shot)?;
+        for (x, y) in [(32, 18), (8, 4), (58, 10), (32, 34)] {
+            let expected = rgb(full_screen.pixel(x, y));
+            assert_close(
+                rgb(through_volume.pixel(x, y)),
+                expected,
+                0.04,
+                &format!("scale {scale}, ortho {ortho}, pixel ({x},{y})"),
+            );
+            // Little air: the grey of the surface still dominates.
+            assert_close(expected, [0.2; 3], 0.5, "clipped opaque path");
+        }
+    }
+    Ok(())
+}
+
+/// The sky takes no light away from a channel that a rough metal does not reflect.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn sky_reflections_on_black_metal_channels_are_not_negative() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut shot = Shot::new(69);
+    // Behind the quad, which only the sky lights.
+    shot.sun_azimuth = 0.0;
+    shot.lux = 1000.0;
+    shot.aerial = false;
+    rig.quads = vec![(
+        screen(10.0),
+        MaterialParams {
+            tint: [1.0, 0.0, 0.0, 1.0],
+            metallic: 1.0,
+            roughness: 1.0,
+            ..Default::default()
+        },
+    )];
+    let image = rig.render(&shot)?;
+    assert!(image.pixel(32, 18)[0] > 1.0, "the sky lights the metal");
+    for p in all_pixels(&image) {
+        assert!(p[..3].iter().all(|v| *v >= 0.0), "{p:?}");
+    }
+    Ok(())
+}
+
 /// What the sky adds to the centre pixel of the quads of `rig`.
 fn sky_light(rig: &mut Rig, shot: &Shot) -> Result<[f64; 3]> {
     let lit = rgb(rig.render(shot)?.pixel(32, 18));

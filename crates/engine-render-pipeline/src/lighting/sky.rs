@@ -25,6 +25,8 @@ pub(super) struct SkyUniform {
     /// x: 1 when aerial perspective is available, y: distance scale, z: farthest
     /// scaled distance.
     aerial: [f32; 4],
+    /// With aerial perspective, x: planet radius, y: camera altitude (metres).
+    planet: [f32; 4],
 }
 
 /// Byte size of [`SkyUniform`].
@@ -104,13 +106,19 @@ impl ViewSky {
         );
     }
 
-    /// The aerial slices are filled up to `reach` scaled metres.
-    pub(super) fn enable_aerial(&self, queue: &wgpu::Queue, scale: f32, reach: f32) {
+    /// The aerial slices are filled up to `reach` scaled metres, around a planet
+    /// of `radius` seen from `altitude`.
+    pub(super) fn enable_aerial(
+        &self,
+        queue: &wgpu::Queue,
+        [scale, reach]: [f32; 2],
+        [radius, altitude]: [f32; 2],
+    ) {
         let offset = std::mem::offset_of!(SkyUniform, aerial) as u64;
         queue.write_buffer(
             &self.uniform,
             offset,
-            bytemuck::bytes_of(&[1.0f32, scale, reach, 0.0]),
+            bytemuck::bytes_of(&[[1.0f32, scale, reach, 0.0], [radius, altitude, 0.0, 0.0]]),
         );
     }
 }
