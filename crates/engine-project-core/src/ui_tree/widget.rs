@@ -539,15 +539,13 @@ impl UiWidget {
                 max_visible,
                 placeholder,
                 ..
-            } => {
-                if options.len() > MAX_DROPDOWN_OPTIONS
-                    || !options.iter().all(label)
-                    || !label(placeholder)
-                    || selected.is_some_and(|s| s as usize >= options.len())
-                    || !(1..=MAX_DROPDOWN_OPTIONS as u32).contains(max_visible)
-                {
-                    return fail("Dropdown options, selection or popup size invalid");
-                }
+            } if options.len() > MAX_DROPDOWN_OPTIONS
+                || !options.iter().all(label)
+                || !label(placeholder)
+                || selected.is_some_and(|s| s as usize >= options.len())
+                || !(1..=MAX_DROPDOWN_OPTIONS as u32).contains(max_visible) =>
+            {
+                return fail("Dropdown options, selection or popup size invalid");
             }
             _ => {}
         }
