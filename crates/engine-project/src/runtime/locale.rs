@@ -26,9 +26,9 @@ impl Runtime {
     ///
     /// # Errors
     ///
-    /// `locale.unavailable`, or `locale` is not a valid identifier; also when the switched locale cannot be applied to the text engine's
-    /// fonts or the `locale.changed` event cannot be queued, and the localization then keeps the
-    /// new locale.
+    /// `locale.unavailable`, or `locale` is not a valid identifier. Also when the switched locale
+    /// cannot be applied to the text engine's fonts or the `locale.changed` event cannot be
+    /// queued; the localization then keeps the new locale.
     pub fn set_locale(&mut self, locale: &str) -> Result<()> {
         self.localization().set_locale(locale)?;
         self.sync_localization()
