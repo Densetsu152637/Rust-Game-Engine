@@ -43,7 +43,7 @@ fn final_is_the_default_and_both_presets_are_valid() {
         padding: 2,
         sky: SkyMode::Baked,
         seed: 0,
-        denoise: false,
+        denoise: true,
         seams: false,
     };
     let draft = BakeSettings {
@@ -110,6 +110,7 @@ fn integer_settings_are_limited_to_their_ranges() {
 
 #[test]
 fn filters_and_sky_mode_are_not_range_errors() {
+    assert_eq!(rejected(|s| s.denoise = false), None);
     assert_eq!(rejected(|s| s.denoise = true), None);
     assert_eq!(rejected(|s| s.seams = true), None);
     assert_eq!(rejected(|s| s.sky = SkyMode::Realtime), None);
