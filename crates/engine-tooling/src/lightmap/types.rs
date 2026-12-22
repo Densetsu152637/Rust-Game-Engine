@@ -80,6 +80,12 @@ pub enum ToolWarning {
         /// Entity IDs of the lights.
         lights: Vec<String>,
     },
+    /// Static meshes and lights over 10 km from the world origin on an axis, where positions are
+    /// rounded to about 1 mm or more. Directional lights are not listed: their position is unused.
+    FarFromOrigin {
+        /// Entity IDs, sorted.
+        entities: Vec<String>,
+    },
     /// Another camera of the scene shows the maps with a wrong brightness.
     CameraExposureDiffers {
         /// Entity ID of the camera.

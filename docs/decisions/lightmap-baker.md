@@ -200,6 +200,14 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
   (`docs/rendering-atmosphere.md:55-93`). Until `lightmap-atmosphere`, a scene in which any camera has an
   atmosphere is refused with `lightmap.atmosphere.unsupported`, naming the cameras.
 - Skinned, morphing, dynamic-body, stream-textured and runtime-generated meshes are refused as static.
+  So are meshes and lights that an animation or animation graph player, a sequence timeline, a ragdoll (its bones), a
+  vehicle (its wheel visuals) or a remote network replica moves, directly or through an ancestor. Motion by scripts or
+  native systems is not detected.
+- **Absolute positions.** An `engine.AbsolutePosition` places its entity as in a running world whose origin is zero.
+  World positions are `f32`, so far from the origin the bake rounds them: the spacing is about 1 mm at 10 km, 8 mm at
+  100 km and 6 cm at 1000 km. A game with `engine.LargeWorld` recomputes positions from `f64` relative to a moved origin,
+  so there its geometry can differ from the baked geometry by that rounding. The bake warns with the list of static meshes
+  and lights over 10 km from the origin on any axis; directional lights are left out, because their position is unused.
 
 ### 5. Storage, invalidation, stale or missing bakes
 
@@ -217,7 +225,7 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
 - **Input hash.** BLAKE3 over **authored** values, not resolved matrices, so it does not depend on the platform's
   arithmetic. Floats enter as `to_bits` with -0 made 0. In entity ID order: baker version; all of `BakeSettings`, by exhaustive
   destructuring so a new field cannot be forgotten; exposure and ambient; environment, rotation and
-  intensity; the `Transform` of each static entity and its ancestors; mesh positions, normals, UV, UV2,
+  intensity; the `Transform` of each static entity and its ancestors, with an `engine.AbsolutePosition` in place of its position; mesh positions, normals, UV, UV2,
   colours and indices; `LightmapStatic`; material fields including `cast_shadows`; texture contents; light fields and shadow flag.
   Entity IDs enter because they seed the noise. Names and dynamic entities do not. The whole scene is
   rebaked: a per-receiver cache would be wrong, because any static object can light any other.
@@ -742,6 +750,7 @@ pub enum BakeTarget {
 #[non_exhaustive]
 pub enum ToolWarning {
     LightsWithoutShadows { lights: Vec<String> },
+    FarFromOrigin { entities: Vec<String> },
     CameraExposureDiffers { camera: String, exposure: f32 },
     EnvironmentMismatch { asset: String, relative: f32 },
     LodMismatch { entity: String, level: usize },
