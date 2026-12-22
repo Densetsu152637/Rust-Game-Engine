@@ -33,13 +33,19 @@ pub const NEGOTIATE_SYMBOL: &str = "xrNegotiateLoaderRuntimeInterface";
 
 /// Platform conventions that govern manifest discovery.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Platform {
+    /// Microsoft Windows.
     Windows,
+    /// Linux.
     Linux,
+    /// macOS.
     MacOs,
+    /// Any other platform.
     Other,
 }
 impl Platform {
+    /// The platform this binary was built for.
     pub const fn current() -> Self {
         if cfg!(windows) {
             Self::Windows
@@ -51,6 +57,7 @@ impl Platform {
             Self::Other
         }
     }
+    /// Display name of the platform.
     pub fn name(self) -> &'static str {
         match self {
             Self::Windows => "Windows",
@@ -64,15 +71,18 @@ impl Platform {
 /// Everything discovery reads from the machine, captured up front.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DiscoveryInputs {
+    /// Which discovery conventions apply.
     pub platform: Platform,
     /// `XR_RUNTIME_JSON` (empty values are treated as unset).
     pub runtime_json: Option<PathBuf>,
     /// Windows registry `ActiveRuntime` value, or why it could not be read.
     /// `None` when not queried (non-Windows).
     pub windows_active_runtime: Option<Result<PathBuf, String>>,
+    /// `XDG_CONFIG_HOME`.
     pub xdg_config_home: Option<PathBuf>,
     /// Raw `XDG_CONFIG_DIRS` (colon separated).
     pub xdg_config_dirs: Option<OsString>,
+    /// `HOME`.
     pub home: Option<PathBuf>,
     /// Architecture name used in `active_runtime.<arch>.json`.
     pub arch: &'static str,
@@ -117,7 +127,9 @@ fn windows_active_runtime() -> Option<Result<PathBuf, String>> {
 /// A manifest path to examine, in priority order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ManifestCandidate {
+    /// Convention that named the path.
     pub source: ManifestSource,
+    /// Manifest path to examine.
     pub path: PathBuf,
 }
 
@@ -209,6 +221,7 @@ fn absolute(path: &Path) -> bool {
 
 /// How the runtime library named by a manifest is located.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum LibraryLocation {
     /// Absolute path, or a relative path resolved against the manifest's directory.
     Path(PathBuf),
@@ -227,10 +240,13 @@ impl fmt::Display for LibraryLocation {
 /// A parsed, validated runtime manifest.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuntimeManifest {
+    /// File the manifest was read from.
     pub manifest_path: PathBuf,
+    /// Convention that named the file.
     pub source: ManifestSource,
     /// `runtime.name`, when present.
     pub name: Option<String>,
+    /// The runtime library to load.
     pub library: LibraryLocation,
     /// Negotiation entry point (`functions` may rename it).
     pub negotiate_symbol: String,
@@ -245,29 +261,25 @@ impl RuntimeManifest {
 }
 
 /// Why a manifest that exists cannot be used.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum ManifestError {
+    /// The file could not be opened or read.
+    #[error("cannot read: {0}")]
     Io(String),
-    Oversize { bytes: u64 },
+    /// The file is larger than [`MAX_MANIFEST_BYTES`].
+    #[error("manifest is {bytes} bytes, above the {max}-byte limit", max = MAX_MANIFEST_BYTES)]
+    Oversize {
+        /// Size of the manifest.
+        bytes: u64,
+    },
+    /// The content is not a valid runtime manifest.
+    #[error("malformed manifest: {0}")]
     Malformed(String),
+    /// The named runtime library file does not exist.
+    #[error("runtime library {path} does not exist", path = .0.display())]
     LibraryMissing(PathBuf),
 }
-impl fmt::Display for ManifestError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(reason) => write!(f, "cannot read: {reason}"),
-            Self::Oversize { bytes } => write!(
-                f,
-                "manifest is {bytes} bytes, above the {MAX_MANIFEST_BYTES}-byte limit"
-            ),
-            Self::Malformed(reason) => write!(f, "malformed manifest: {reason}"),
-            Self::LibraryMissing(path) => {
-                write!(f, "runtime library {} does not exist", path.display())
-            }
-        }
-    }
-}
-
 fn malformed(reason: impl Into<String>) -> ManifestError {
     ManifestError::Malformed(reason.into())
 }
@@ -281,6 +293,12 @@ fn is_identifier(value: &str) -> bool {
 
 /// Parse manifest JSON. Relative library paths resolve against the manifest's
 /// directory and must exist; bare file names use the system library search.
+///
+/// # Errors
+///
+/// [`ManifestError::Oversize`] above [`MAX_MANIFEST_BYTES`],
+/// [`ManifestError::Malformed`] for invalid content and
+/// [`ManifestError::LibraryMissing`] when a library path names no file.
 pub fn parse_manifest(
     bytes: &[u8],
     manifest_path: &Path,
@@ -373,6 +391,12 @@ fn resolve_library(library: &str, manifest_path: &Path) -> Result<LibraryLocatio
 }
 
 /// Read a candidate with a hard size bound and parse it.
+///
+/// # Errors
+///
+/// [`ManifestError::Io`] when the file cannot be read,
+/// [`ManifestError::Oversize`] above [`MAX_MANIFEST_BYTES`], else the errors
+/// of [`parse_manifest`].
 pub fn read_manifest(candidate: &ManifestCandidate) -> Result<RuntimeManifest, ManifestError> {
     let file =
         std::fs::File::open(&candidate.path).map_err(|e| ManifestError::Io(e.to_string()))?;
@@ -391,6 +415,11 @@ pub fn read_manifest(candidate: &ManifestCandidate) -> Result<RuntimeManifest, M
 }
 
 /// Resolve the active runtime manifest, or the honest reason there is none.
+///
+/// # Errors
+///
+/// [`XrStatus::PlatformUnsupported`], [`XrStatus::RuntimeNotFound`] or
+/// [`XrStatus::ManifestInvalid`].
 pub fn resolve(inputs: &DiscoveryInputs) -> Result<RuntimeManifest, XrStatus> {
     if inputs.runtime_json.is_none() && matches!(inputs.platform, Platform::MacOs | Platform::Other)
     {
