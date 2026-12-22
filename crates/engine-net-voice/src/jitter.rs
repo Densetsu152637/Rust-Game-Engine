@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 pub struct JitterConfig {
     /// Duration of one frame.
     pub frame_ms: f32,
+    /// Lower bound of the target delay.
     pub min_delay_ms: f32,
+    /// Upper bound of the target delay.
     pub max_delay_ms: f32,
     /// Target delay = clamp(frame_ms + jitter_multiplier * jitter, min, max).
     pub jitter_multiplier: f32,
@@ -27,6 +29,12 @@ impl Default for JitterConfig {
     }
 }
 impl JitterConfig {
+    /// Checks the configuration.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Invalid`] for a non-finite or negative value, a zero frame or
+    /// missing-frame limit, or `min_delay_ms > max_delay_ms`.
     pub fn validate(&self) -> Result<()> {
         let ok = [
             self.frame_ms,
@@ -49,12 +57,15 @@ impl JitterConfig {
 /// Nonsecret per-speaker receive statistics.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 pub struct JitterStats {
+    /// Frames pushed.
     pub received: u64,
+    /// Frames played.
     pub played: u64,
     /// Frames that never arrived in time and were concealed.
     pub concealed: u64,
     /// Frames that arrived after their playout slot.
     pub late: u64,
+    /// Frames already buffered.
     pub duplicates: u64,
     /// Frames discarded to shrink an over-long playout delay or on overflow/resync.
     pub discarded: u64,
@@ -62,13 +73,16 @@ pub struct JitterStats {
     pub stretched: u64,
     /// RFC 3550 interarrival jitter estimate.
     pub jitter_ms: f32,
+    /// Current target playout delay.
     pub target_delay_ms: f32,
+    /// Frames waiting for playout.
     pub buffered_frames: usize,
 }
 
 /// One playout slot.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Playout {
+    /// The slot's frame.
     Frame(DownlinkPacket),
     /// The slot's frame is missing: conceal it.
     Missing,
@@ -91,6 +105,11 @@ pub struct JitterBuffer {
     stats: JitterStats,
 }
 impl JitterBuffer {
+    /// An empty buffer holding at most `capacity` frames.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Invalid`] for an invalid config, `capacity < 2` or a zero sample rate.
     pub fn new(config: JitterConfig, capacity: usize, sample_rate: u32) -> Result<Self> {
         config.validate()?;
         if capacity < 2 || sample_rate == 0 {
@@ -113,12 +132,14 @@ impl JitterBuffer {
             },
         })
     }
+    /// Statistics so far.
     pub fn stats(&self) -> JitterStats {
         JitterStats {
             buffered_frames: self.frames.len(),
             ..self.stats
         }
     }
+    /// True while playout has started and not stopped.
     pub fn is_playing(&self) -> bool {
         self.playing
     }

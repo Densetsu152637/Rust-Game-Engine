@@ -20,6 +20,7 @@ use crate::{ComponentDescriptor, Result};
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
 
+pub use crate::runtime::WorldOrigin;
 pub use api::{absolute_position, origin, rebase_now, set_absolute_position, snapshot, status};
 
 /// Origin applied to local transforms, including while a direct origin write awaits reconciliation.
@@ -27,31 +28,6 @@ pub fn render_origin(world: &World) -> [f64; 3] {
     service::render_origin(world)
 }
 
-#[cfg(test)]
-mod indirect_origin_tests {
-    use super::*;
-
-    #[test]
-    fn render_origin_follows_applied_frame_across_pending_write_and_rebase() {
-        let mut world = World::new();
-        world.insert_resource(WorldOrigin {
-            offset: [999_999_995_904.0, 0.0, 0.0],
-        });
-        install(&mut world).unwrap();
-        assert_eq!(render_origin(&world)[0], 999_999_995_904.0);
-        capture_origin(&mut world);
-        world.resource_mut::<WorldOrigin>().offset = [999_999_997_952.0, 0.0, 0.0];
-        assert_eq!(
-            render_origin(&world)[0],
-            999_999_995_904.0,
-            "unreconciled direct write must not move rendered probes alone"
-        );
-        pre_simulation(&mut world, 0.0).unwrap();
-        assert_eq!(render_origin(&world)[0], 999_999_997_952.0);
-        rebase_now(&mut world, [999_999_999_000.0, 0.0, 0.0]).unwrap();
-        assert_eq!(render_origin(&world)[0], 999_999_999_000.0);
-    }
-}
 pub use component::{
     ABSOLUTE_POSITION_NAME, AbsolutePosition, LARGE_WORLD_NAME, LargeWorld, MAX_ABSOLUTE,
     SNAP_VALUES, THRESHOLD_RANGE, validate_scene,
@@ -59,27 +35,6 @@ pub use component::{
 pub use service::{
     EVENT_ORIGIN_SHIFTED, MAX_DIAGNOSTICS, ShiftCause, ShiftReport, WorldOriginStatus,
 };
-
-/// Absolute world-space position, in f64 metres, of the local simulation origin.
-///
-/// Local `Transform`/`WorldTransform` values are f32 and relative to this origin, so an
-/// absolute position is `offset + local`. Installed into every runtime world. A value written
-/// before the first tick is the initial origin; later changes should go through
-/// [`rebase_now`] (a direct write is reconciled by the next tick, see the module docs).
-#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
-pub struct WorldOrigin {
-    pub offset: [f64; 3],
-}
-impl WorldOrigin {
-    /// Absolute f64 position of a local f32 position.
-    pub fn absolute(&self, local: [f32; 3]) -> [f64; 3] {
-        std::array::from_fn(|i| self.offset[i] + f64::from(local[i]))
-    }
-    /// Local f32 position of an absolute f64 position (rounded once, after the subtraction).
-    pub fn local(&self, absolute: [f64; 3]) -> [f32; 3] {
-        std::array::from_fn(|i| (absolute[i] - self.offset[i]) as f32)
-    }
-}
 
 pub fn component_descriptors() -> Vec<ComponentDescriptor> {
     component::descriptors()
@@ -182,4 +137,30 @@ pub(crate) fn write_captured_translation(
         return Ok(Some(component.clone()));
     }
     Ok(None)
+}
+
+#[cfg(test)]
+mod indirect_origin_tests {
+    use super::*;
+
+    #[test]
+    fn render_origin_follows_applied_frame_across_pending_write_and_rebase() {
+        let mut world = World::new();
+        world.insert_resource(WorldOrigin {
+            offset: [999_999_995_904.0, 0.0, 0.0],
+        });
+        install(&mut world).unwrap();
+        assert_eq!(render_origin(&world)[0], 999_999_995_904.0);
+        capture_origin(&mut world);
+        world.resource_mut::<WorldOrigin>().offset = [999_999_997_952.0, 0.0, 0.0];
+        assert_eq!(
+            render_origin(&world)[0],
+            999_999_995_904.0,
+            "unreconciled direct write must not move rendered probes alone"
+        );
+        pre_simulation(&mut world, 0.0).unwrap();
+        assert_eq!(render_origin(&world)[0], 999_999_997_952.0);
+        rebase_now(&mut world, [999_999_999_000.0, 0.0, 0.0]).unwrap();
+        assert_eq!(render_origin(&world)[0], 999_999_999_000.0);
+    }
 }

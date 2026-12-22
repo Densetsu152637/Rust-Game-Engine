@@ -8,6 +8,15 @@
 //! [`rng`] and [`trace_cpu`] specify the energy model the GPU tiers mirror, and
 //! [`reference`] holds the parity fixtures. See the crate README.
 
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 // Per-band loops index several parallel arrays by band.
 #![allow(clippy::needless_range_loop)]
 

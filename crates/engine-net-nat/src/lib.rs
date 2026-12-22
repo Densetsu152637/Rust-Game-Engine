@@ -13,6 +13,29 @@
 //!
 //! Every core is sans-IO (explicit `now`, no threads) and every queue is bounded. See
 //! `docs/online-nat-relay.md` for formats, NAT types, fallback and the threat model.
+//!
+//! ```
+//! use engine_net_nat::CandidateSet;
+//! use std::net::SocketAddr;
+//!
+//! # fn main() -> engine_net_nat::Result<()> {
+//! let local = SocketAddr::from(([192, 168, 1, 20], 5000));
+//! let mapped = SocketAddr::from(([203, 0, 113, 7], 6000));
+//! let set = CandidateSet::gather(local, [mapped], [])?;
+//! // The bytes travel out of band; the peer decodes them strictly.
+//! assert_eq!(CandidateSet::from_bytes(&set.to_bytes())?, set);
+//! # Ok(())
+//! # }
+//! ```
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 mod agent;
 mod candidate;
 mod credential;

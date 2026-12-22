@@ -25,7 +25,9 @@ use std::sync::Arc;
 /// Replicated component values on a mirrored entity.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClientComponent {
+    /// Component these values belong to.
     pub id: ComponentId,
+    /// Values in property order.
     pub values: Vec<Value>,
     seqs: Vec<u32>,
 }
@@ -33,17 +35,21 @@ pub struct ClientComponent {
 /// Local copy of one replicated entity.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClientEntity {
+    /// Identity of the entity.
     pub id: NetId,
     /// True when this client owns the entity (the server never reveals other owners).
     pub owned: bool,
+    /// Components visible to this client.
     pub components: Vec<ClientComponent>,
     owner_seq: u32,
 }
 
 impl ClientEntity {
+    /// Values of one component, if the entity has it here.
     pub fn component(&self, id: ComponentId) -> Option<&ClientComponent> {
         self.components.iter().find(|c| c.id == id)
     }
+    /// Value of one property, if present.
     pub fn get(&self, component: ComponentId, property: PropertyId) -> Option<&Value> {
         self.component(component)?
             .values
@@ -54,32 +60,49 @@ impl ClientEntity {
 /// One applied property change.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PropertyChange {
+    /// Entity that changed.
     pub entity: NetId,
+    /// Component that changed.
     pub component: ComponentId,
+    /// Property that changed.
     pub property: PropertyId,
+    /// Value before the change.
     pub old: Value,
+    /// Value after the change.
     pub new: Value,
 }
 
+/// Something that happened while applying server packets.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ClientEvent {
     /// The entity entered the mirror; read its initial state with `ReplicationClient::entity`.
     Spawned {
+        /// Entity that appeared.
         entity: NetId,
+        /// Whether this client owns it.
         owned: bool,
     },
+    /// An entity left the mirror.
     Despawned {
+        /// Entity that disappeared.
         entity: NetId,
     },
     /// A property of a live entity changed value (not emitted for the initial spawn state).
     PropertyChanged(PropertyChange),
+    /// Ownership by this client changed.
     OwnerChanged {
+        /// Entity whose ownership changed.
         entity: NetId,
+        /// Whether this client owns it now.
         owned: bool,
     },
+    /// The server called an RPC.
     RpcReceived {
+        /// Which RPC.
         rpc: RpcId,
+        /// Target entity, for entity RPCs.
         entity: Option<NetId>,
+        /// Decoded arguments in definition order.
         args: Vec<Value>,
     },
 }
@@ -112,6 +135,7 @@ struct Slot {
     entity: Option<ClientEntity>,
 }
 
+/// Client mirror of the server's replicated state.
 pub struct ReplicationClient {
     registry: Arc<ReplicationRegistry>,
     limits: ReplicationLimits,
@@ -128,6 +152,11 @@ pub struct ReplicationClient {
 }
 
 impl ReplicationClient {
+    /// Creates an empty mirror.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::Invalid`] when the limits are invalid.
     pub fn new(registry: Arc<ReplicationRegistry>, limits: ReplicationLimits) -> Result<Self> {
         limits.validate()?;
         Ok(Self {
@@ -146,15 +175,18 @@ impl ReplicationClient {
         })
     }
 
+    /// The shared schema.
     pub fn registry(&self) -> &Arc<ReplicationRegistry> {
         &self.registry
     }
+    /// Schema hash to compare in the session handshake.
     pub fn schema_hash(&self) -> u64 {
         self.registry.schema_hash()
     }
 
     // ------------------------------------------------------------------------------ mirror
 
+    /// The mirrored entity with this exact id (index and generation).
     pub fn entity(&self, id: NetId) -> Option<&ClientEntity> {
         let slot = self.slots.get(&id.index())?;
         if slot.generation == id.generation() {
@@ -169,6 +201,7 @@ impl ReplicationClient {
         self.slots.values().filter_map(|s| s.entity.as_ref())
     }
 
+    /// Number of live entities.
     pub fn entity_count(&self) -> usize {
         self.alive
     }
@@ -178,6 +211,7 @@ impl ReplicationClient {
         self.server_tick
     }
 
+    /// A copy of the client counters.
     pub fn telemetry(&self) -> ClientTelemetry {
         ClientTelemetry {
             entities: self.alive,
@@ -188,12 +222,17 @@ impl ReplicationClient {
 
     // ------------------------------------------------------------------------ events/callbacks
 
+    /// Takes the queued events.
     pub fn drain_events(&mut self) -> Vec<ClientEvent> {
         self.events.drain(..).collect()
     }
 
     /// Registers a native callback run for every applied change of one property, in addition to
     /// `ClientEvent::PropertyChanged`. Callbacks must not block.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::Invalid`] for an unknown component or property id.
     pub fn on_property_changed(
         &mut self,
         component: ComponentId,
@@ -226,6 +265,11 @@ impl ReplicationClient {
 
     /// Consumes a packet from the server (either replication or RPC lane). `Err` means the
     /// bytes were invalid and nothing was applied.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::Malformed`], [`ReplicationError::Limit`] or
+    /// [`ReplicationError::SchemaMismatch`] for a bad packet; nothing is applied then.
     pub fn receive(&mut self, bytes: &[u8]) -> Result<()> {
         self.tel.bytes_received += bytes.len() as u64;
         let result = self.receive_inner(bytes);
@@ -680,6 +724,12 @@ impl ReplicationClient {
 
     /// Builds a client-to-server RPC packet. The server validates it again (direction, rate,
     /// visibility, ownership, arguments); a rejected call is reported only on the server.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::Invalid`] for an unknown or wrongly directed RPC or bad
+    /// arguments, [`ReplicationError::UnknownEntity`] for a missing target and
+    /// [`ReplicationError::Limit`] for an oversized payload.
     pub fn call_server(
         &self,
         rpc: RpcId,

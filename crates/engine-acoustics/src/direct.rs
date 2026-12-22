@@ -13,13 +13,20 @@ pub const MAX_TRANSMISSION_SURFACES: u32 = 4;
 /// Orthonormal listener basis `(right, up, forward)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ListenerFrame {
+    /// Listener position in acoustic space.
     pub position: Vec3,
+    /// Unit vector to the listener's right.
     pub right: Vec3,
+    /// Unit vector up.
     pub up: Vec3,
+    /// Unit vector forward.
     pub forward: Vec3,
 }
 impl ListenerFrame {
     /// Validates the pose (finite, non-zero, non-parallel forward and up).
+    ///
+    /// # Errors
+    /// `acoustics.request.invalid` for a non-finite, zero or parallel pose.
     pub fn new(pose: &ListenerPose) -> Result<Self> {
         let bad = || AcousticsError::new("acoustics.request.invalid", "listener pose is invalid");
         if !math::finite3(pose.position) {

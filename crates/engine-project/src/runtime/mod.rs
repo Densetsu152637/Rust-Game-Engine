@@ -20,13 +20,18 @@ use std::{
 mod acoustics;
 mod cull;
 mod events;
+mod frame;
+mod host;
 mod locale;
 mod render;
 mod render3d;
 mod resources;
 mod retained;
 mod scene;
+mod scheduled;
+mod script_registry;
 mod scripts;
+mod spawn;
 
 pub use crate::audio::RuntimeAudio;
 pub use crate::services::{
@@ -34,15 +39,17 @@ pub use crate::services::{
     safe_position,
 };
 pub use cull::ExtractionStats;
+pub use frame::{BlendMode, Draw, DrawMotion, DrawSpace, DrawState, RenderFrame, snap_to_pixels};
 use render::Content;
-pub use render::{BlendMode, Draw, DrawMotion, DrawSpace, DrawState, RenderFrame, snap_to_pixels};
 pub use resources::*;
 pub use retained::ExtractionDelta;
 pub use scene::RuntimeSnapshot;
-pub(crate) use scene::collision_from_scene;
-pub(crate) use scene::spawn;
+pub use script_registry::{
+    NativeScript, ScriptFactory, ScriptRegistry, register_script, spawn_owned,
+};
 use scripts::{ActiveScript, destroy_script, invoke_owned};
-pub use scripts::{NativeScript, ScriptFactory, ScriptRegistry, register_script, spawn_owned};
+use spawn::apply_components;
+pub(crate) use spawn::{collision_from_scene, spawn};
 
 pub struct Runtime {
     app: EngineApp,
@@ -146,6 +153,8 @@ impl Runtime {
         app.world_mut().insert_resource(GameState::default());
         app.world_mut().insert_resource(ControlLocks::default());
         app.world_mut().insert_resource(PendingScene::default());
+        app.world_mut()
+            .insert_resource(SceneChangeGuard(scene::refuse_while_attached));
         app.world_mut().insert_resource(ScriptRegistry::default());
         app.world_mut()
             .insert_resource(crate::rendering3d::UpscalerControl::default());

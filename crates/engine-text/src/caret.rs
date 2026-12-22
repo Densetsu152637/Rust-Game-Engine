@@ -17,6 +17,7 @@ use crate::shape::ClusterKind;
 /// Caret movement. Logical moves follow byte order; visual moves follow screen order, which
 /// differs from logical order inside right-to-left and mixed-direction lines.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum CaretMove {
     /// Next grapheme boundary in logical order.
     NextGrapheme,
@@ -33,17 +34,21 @@ pub enum CaretMove {
     /// Nearest stop on the previous line at `x` (defaults to the current caret x; keep the
     /// original x across repeated moves for column memory).
     LineUp {
+        /// Column to aim for; `None` uses the current caret x.
         x: Option<f32>,
     },
     /// Nearest stop on the next line at `x`.
     LineDown {
+        /// Column to aim for; `None` uses the current caret x.
         x: Option<f32>,
     },
     /// Next stop to the left on screen; wraps to the adjacent line in paragraph order.
     VisualLeft,
     /// Next stop to the right on screen.
     VisualRight,
+    /// Start of the text.
     TextStart,
+    /// End of the laid-out text.
     TextEnd,
 }
 

@@ -1,8 +1,38 @@
 //! Opt-in authoritative replication over explicit trusted-LAN TCP or authenticated TLS 1.3.
 //! No socket is opened until `Server::bind` or `Client::connect` is called.
+//!
+//! ```
+//! use engine_network::{Client, ClientConfig, PollBudget, Server, ServerConfig, ServerEvent};
+//! use std::{thread, time::Duration};
+//!
+//! let mut server = Server::bind(ServerConfig::default())?;
+//! let mut client = Client::connect(ClientConfig::new(server.local_addr()?))?;
+//! let mut admitted = false;
+//! for _ in 0..1000 {
+//!     for event in server.poll(PollBudget::default())? {
+//!         admitted |= matches!(event, ServerEvent::Connected(_));
+//!     }
+//!     client.poll(PollBudget::default())?;
+//!     if admitted && client.is_connected() {
+//!         break;
+//!     }
+//!     thread::sleep(Duration::from_millis(1));
+//! }
+//! assert!(admitted && client.is_connected());
+//! # Ok::<(), engine_network::Error>(())
+//! ```
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 pub mod channel;
 mod conditions;
-#[cfg(feature = "test-support")]
+#[cfg(feature = "testing")]
 pub mod contract;
 mod endpoint;
 mod framing;
@@ -28,15 +58,24 @@ use serde::{Deserialize, Serialize};
 pub use state::{EntitySnapshot, ReplicationState, Snapshot};
 use std::{fmt, io, time::Duration};
 
+/// Identifier of one remote endpoint. [`SERVER_PEER`] (0) is a client's server.
 pub type PeerId = u64;
+/// Result of this crate's fallible operations.
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// Failure of an engine network operation. No variant carries key material or payload bytes.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
+    /// A socket operation failed.
     Io(io::Error),
+    /// The peer or connection broke the protocol, a deadline or a receive cap.
     Protocol(&'static str),
+    /// A caller argument, configuration value or piece of data was rejected.
     Invalid(&'static str),
+    /// A bounded reliable queue has no room; nothing was queued.
     QueueFull,
+    /// The connection is closed.
     Disconnected,
 }
 impl fmt::Display for Error {
@@ -60,15 +99,25 @@ impl From<io::Error> for Error {
 /// Hard limits, checked before allocation/queue insertion. Application configuration is trusted.
 #[derive(Clone, Debug)]
 pub struct Limits {
+    /// Largest wire frame body (at least 64 bytes).
     pub max_frame_bytes: usize,
+    /// Outbound bytes queued per connection (at least one maximum frame plus its prefix).
     pub max_queued_bytes: usize,
+    /// Outbound frames queued per connection.
     pub max_queued_frames: usize,
+    /// Connections a server holds, including unauthenticated ones.
     pub max_peers: usize,
+    /// Entities per snapshot and ownership grants per server.
     pub max_entities: usize,
+    /// Longest entity ID in bytes.
     pub max_id_bytes: usize,
+    /// Messages read per connection per poll.
     pub max_messages_per_poll: usize,
+    /// Bytes read or written per connection per poll.
     pub max_bytes_per_poll: usize,
+    /// How far an input tick may run ahead of the last published snapshot.
     pub max_input_tick_lead: u64,
+    /// Silence after which a connection is dropped.
     pub idle_timeout: Duration,
 }
 impl Default for Limits {
@@ -113,8 +162,11 @@ impl Limits {
 /// Server acceptance is separately bounded; all zero fields perform no socket work.
 #[derive(Clone, Copy, Debug)]
 pub struct PollBudget {
+    /// Messages read per connection.
     pub max_messages: usize,
+    /// Bytes read or written per connection.
     pub max_bytes: usize,
+    /// Connections a server accepts.
     pub max_accepts: usize,
 }
 impl Default for PollBudget {
@@ -140,9 +192,13 @@ impl PollBudget {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct InputCommand {
+    /// Simulation tick the input applies to; must increase per peer.
     pub tick: u64,
+    /// Entity the sender wants to move; honoured only if the sender owns it.
     pub entity_id: String,
+    /// Movement axes, each finite and in `[-1, 1]`.
     pub movement: [f32; 3],
+    /// Application-defined button bits.
     pub buttons: u32,
 }
 impl InputCommand {

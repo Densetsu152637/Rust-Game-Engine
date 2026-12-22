@@ -16,6 +16,7 @@ use crate::pseudo::{PseudoOptions, pseudo_localize};
 pub struct LocalizerConfig {
     /// Last stop of every fallback chain. Default `en`.
     pub default_locale: LocaleId,
+    /// Resource and output bounds.
     pub limits: LocaleLimits,
     /// Wrap placeable values in Unicode isolation marks (FSI/PDI). Off by default because game
     /// text renderers show them as boxes; turn on for mixed-direction values.
@@ -28,8 +29,10 @@ pub struct LocalizerConfig {
 
 impl Default for LocalizerConfig {
     fn default() -> Self {
+        #[allow(clippy::expect_used)] // Invariant: "en" is a valid identifier.
+        let default_locale = LocaleId::parse("en").expect("`en` is a valid locale");
         Self {
-            default_locale: LocaleId::parse("en").expect("`en` is a valid locale"),
+            default_locale,
             limits: LocaleLimits::default(),
             isolating: false,
             missing_prefix: "{".to_string(),
@@ -41,6 +44,7 @@ impl Default for LocalizerConfig {
 /// A successful lookup.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolved {
+    /// The formatted text, or the missing-message marker.
     pub text: String,
     /// The locale whose catalog answered (may be a fallback of the current locale).
     pub locale: LocaleId,
@@ -54,7 +58,9 @@ pub struct Resolved {
 /// Translation coverage of one locale against the default locale.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MissingReport {
+    /// The locale being checked.
     pub locale: LocaleId,
+    /// The default locale it is checked against.
     pub reference: LocaleId,
     /// Keys in the reference locale.
     pub total: usize,
@@ -70,6 +76,16 @@ pub struct MissingReport {
 ///
 /// Lookups take `&self` (diagnostics use interior mutability) so the localizer is `Send + Sync`;
 /// loading and switching take `&mut self`. Wrap in a lock when sharing across threads.
+///
+/// ```
+/// use engine_locale::{LocaleArgs, Localizer};
+///
+/// let mut localizer = Localizer::default();
+/// localizer.load_ftl("en", "greeting = Hello, { $name }!")?;
+/// let args = LocaleArgs::new().text("name", "Ada");
+/// assert_eq!(localizer.format("greeting", &args), "Hello, Ada!");
+/// # Ok::<(), engine_locale::LocaleError>(())
+/// ```
 pub struct Localizer {
     default_locale: LocaleId,
     limits: LocaleLimits,
@@ -92,6 +108,7 @@ impl Default for Localizer {
 
 impl Localizer {
     /// An empty localizer whose current locale is the default locale.
+    #[must_use]
     pub fn new(config: LocalizerConfig) -> Self {
         Self {
             current: config.default_locale.clone(),
@@ -113,6 +130,13 @@ impl Localizer {
     /// Adds `.ftl` source text to `locale` (creating the catalog on first use). Returns the number
     /// of messages and terms added. Fails without changing anything on a syntax error, a limit
     /// violation or an id already defined for that locale. Bumps the generation on success.
+    ///
+    /// # Errors
+    ///
+    /// [`LocaleError::InvalidLocale`] for a bad `locale`, [`LocaleError::TooManyLocales`] when a
+    /// new catalog would exceed the limit, and [`LocaleError::ResourceTooLarge`],
+    /// [`LocaleError::TooDeep`], [`LocaleError::Parse`], [`LocaleError::DuplicateMessage`] or
+    /// [`LocaleError::TooManyMessages`] for a rejected source.
     pub fn load_ftl(&mut self, locale: &str, source: &str) -> Result<usize, LocaleError> {
         let id = LocaleId::parse(locale)?;
         let source = source.strip_prefix('\u{feff}').unwrap_or(source);
@@ -131,6 +155,11 @@ impl Localizer {
     }
 
     /// [`Self::load_ftl`] for raw bytes (must be UTF-8; the size limit is checked first).
+    ///
+    /// # Errors
+    ///
+    /// [`LocaleError::ResourceTooLarge`], [`LocaleError::InvalidUtf8`], or any error of
+    /// [`Self::load_ftl`].
     pub fn load_ftl_bytes(&mut self, locale: &str, bytes: &[u8]) -> Result<usize, LocaleError> {
         if bytes.len() > self.limits.max_resource_bytes {
             return Err(LocaleError::ResourceTooLarge {
@@ -143,6 +172,10 @@ impl Localizer {
     }
 
     /// Replaces the whole catalog of `locale` with `source` atomically (hot reload, editing).
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::load_ftl`]; the previous catalog is kept.
     pub fn replace_ftl(&mut self, locale: &str, source: &str) -> Result<usize, LocaleError> {
         let id = LocaleId::parse(locale)?;
         let source = source.strip_prefix('\u{feff}').unwrap_or(source);
@@ -157,6 +190,10 @@ impl Localizer {
     }
 
     /// Drops a locale's catalog. Returns whether it existed.
+    ///
+    /// # Errors
+    ///
+    /// [`LocaleError::InvalidLocale`] for a bad `locale`.
     pub fn remove_locale(&mut self, locale: &str) -> Result<bool, LocaleError> {
         let id = LocaleId::parse(locale)?;
         let existed = self.catalogs.remove(&id).is_some();
@@ -197,11 +234,19 @@ impl Localizer {
     /// Switches language at runtime; nothing is reloaded. Fails with `locale.unavailable` when
     /// neither the locale nor its fallbacks have a catalog. Setting the current locale again is a
     /// no-op that returns the unchanged generation. Returns the generation.
+    ///
+    /// # Errors
+    ///
+    /// [`LocaleError::InvalidLocale`] for a bad `locale`, or [`LocaleError::Unavailable`].
     pub fn set_locale(&mut self, locale: &str) -> Result<u64, LocaleError> {
         self.set_locale_id(LocaleId::parse(locale)?)
     }
 
     /// [`Self::set_locale`] for an already parsed identifier.
+    ///
+    /// # Errors
+    ///
+    /// [`LocaleError::Unavailable`] when no catalog is in the fallback chain.
     pub fn set_locale_id(&mut self, locale: LocaleId) -> Result<u64, LocaleError> {
         if locale == self.current {
             return Ok(self.generation);
@@ -254,6 +299,11 @@ impl Localizer {
 
     /// Strict lookup: a missing key, bad key, oversized output or any Fluent resolution error is
     /// an `Err`.
+    ///
+    /// # Errors
+    ///
+    /// [`LocaleError::InvalidKey`], [`LocaleError::MissingMessage`],
+    /// [`LocaleError::OutputTooLarge`] or [`LocaleError::Format`].
     pub fn try_format(&self, key: &str, args: &LocaleArgs) -> Result<String, LocaleError> {
         let resolved = self.lookup(key, args)?;
         if resolved.format_errors.is_empty() {
@@ -352,6 +402,11 @@ impl Localizer {
     // ---- introspection (feeds later management tools) -----------------------------------
 
     /// Every key of `locale` (`msg` for messages with a value, `msg.attr` per attribute), sorted.
+    ///
+    /// # Errors
+    ///
+    /// [`LocaleError::InvalidLocale`] for a bad `locale`, or [`LocaleError::UnknownLocale`] when
+    /// it has no catalog.
     pub fn keys(&self, locale: &str) -> Result<Vec<String>, LocaleError> {
         let id = LocaleId::parse(locale)?;
         self.catalogs
@@ -372,6 +427,11 @@ impl Localizer {
     }
 
     /// Coverage of `locale` against the default locale's keys.
+    ///
+    /// # Errors
+    ///
+    /// [`LocaleError::InvalidLocale`] for a bad `locale`, or [`LocaleError::UnknownLocale`] when
+    /// it or the default locale has no catalog.
     pub fn missing_report(&self, locale: &str) -> Result<MissingReport, LocaleError> {
         let id = LocaleId::parse(locale)?;
         let own = self.catalogs.get(&id).ok_or(LocaleError::UnknownLocale {
@@ -432,6 +492,10 @@ impl Localizer {
     }
 
     /// Replaces the pseudo-localization options and bumps the generation.
+    ///
+    /// # Errors
+    ///
+    /// [`LocaleError::InvalidPseudo`] when an option is out of range; the old options are kept.
     pub fn set_pseudo(&mut self, options: PseudoOptions) -> Result<(), LocaleError> {
         options.validate()?;
         self.pseudo = options;

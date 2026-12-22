@@ -2,16 +2,14 @@
 //! budgeted packet building and validated client RPCs. Sans-IO and deterministic.
 mod build;
 mod peer;
+mod rpc;
 mod world;
 
 use crate::NetId;
 use crate::error::{ReplicationError, Result};
 use crate::limits::{ReplicationLimits, ServerConfig};
-use crate::packet::{
-    KIND_ACK, KIND_RPC, MIN_PAYLOAD, OutPacket, RawCall, decode_args, encode_args,
-    encode_rpc_packet, read_calls, read_common, rpc_packet,
-};
-use crate::registry::{ComponentId, PropertyId, ReplicationRegistry, RpcDirection, RpcId};
+use crate::packet::{KIND_ACK, KIND_RPC, MIN_PAYLOAD, OutPacket, read_calls, read_common};
+use crate::registry::{ComponentId, PropertyId, ReplicationRegistry, RpcId};
 use crate::telemetry::{PeerTelemetry, RpcRejectReason, ServerTelemetry};
 use crate::value::Value;
 use crate::wire::{Reader, varint_len};
@@ -42,18 +40,23 @@ pub enum Relevance {
 
 /// Read-only description of an entity handed to the relevancy callback.
 pub struct EntityView<'a> {
+    /// Identity of the entity.
     pub id: NetId,
+    /// Owning peer.
     pub owner: Option<PeerId>,
+    /// Server-side position used for relevancy.
     pub position: Option<[f32; 3]>,
     /// Host-defined tag (team, layer, ...) set with `EntityInit::tag`/`set_tag`.
     pub tag: u32,
     /// Center of the peer's view, if one was set.
     pub peer_position: Option<[f32; 3]>,
+    /// Distance from the peer's view center, when both positions are known.
     pub distance: Option<f32>,
     comps: &'a [EntityComp],
 }
 
 impl EntityView<'_> {
+    /// True when the entity has the component.
     pub fn has_component(&self, id: ComponentId) -> bool {
         self.comps.iter().any(|c| c.id == id)
     }
@@ -66,6 +69,7 @@ pub type RelevanceFn = Box<dyn Fn(PeerId, &EntityView<'_>) -> Relevance + Send +
 /// Recipients of a server-to-client RPC.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RpcTarget {
+    /// One peer.
     Peer(PeerId),
     /// The owner of the target entity.
     Owner,
@@ -78,9 +82,13 @@ pub enum RpcTarget {
 pub enum ServerEvent {
     /// A call passed direction, rate, target, ownership and argument validation.
     RpcReceived {
+        /// Peer that called.
         peer: PeerId,
+        /// Which RPC.
         rpc: RpcId,
+        /// Target entity, for entity RPCs.
         entity: Option<NetId>,
+        /// Decoded arguments in definition order.
         args: Vec<Value>,
     },
     /// A call failed validation. The peer stays connected; repeated rejections are the host's
@@ -88,20 +96,28 @@ pub enum ServerEvent {
     /// rejections between drains; later ones are only counted (`rpc_rejected`,
     /// `rpc_rejections_coalesced`).
     RpcRejected {
+        /// Peer that called.
         peer: PeerId,
+        /// Which RPC, when the id is known.
         rpc: Option<RpcId>,
+        /// Target entity named by the call.
         entity: Option<NetId>,
+        /// Why the call was refused.
         reason: RpcRejectReason,
     },
 }
 
 /// Initial description of a replicated entity.
 #[derive(Clone, Debug, Default)]
+#[must_use]
 pub struct EntityInit {
+    /// Owning peer.
     pub owner: Option<PeerId>,
+    /// Position used for relevancy.
     pub position: Option<[f32; 3]>,
     /// `None` infers `Spatial` when a position is given and `Always` otherwise.
     pub relevance: Option<EntityRelevance>,
+    /// Host-defined tag (team, layer, ...) shown to the relevancy callback.
     pub tag: u32,
     /// Components with one value per property, in registry order. The set is fixed for the
     /// entity's lifetime.
@@ -109,31 +125,74 @@ pub struct EntityInit {
 }
 
 impl EntityInit {
+    /// Creates an empty description.
     pub fn new() -> Self {
         Self::default()
     }
+    /// Sets the owning peer.
     pub fn owner(mut self, peer: PeerId) -> Self {
         self.owner = Some(peer);
         self
     }
+    /// Sets the position.
     pub fn at(mut self, position: [f32; 3]) -> Self {
         self.position = Some(position);
         self
     }
+    /// Sets the relevancy rule.
     pub fn relevance(mut self, relevance: EntityRelevance) -> Self {
         self.relevance = Some(relevance);
         self
     }
+    /// Sets the host-defined tag.
     pub fn tag(mut self, tag: u32) -> Self {
         self.tag = tag;
         self
     }
+    /// Adds a component with its property values.
     pub fn component(mut self, id: ComponentId, values: Vec<Value>) -> Self {
         self.components.push((id, values));
         self
     }
 }
 
+/// Authoritative replication state for every peer.
+///
+/// # Examples
+///
+/// ```
+/// use engine_net_replication::{
+///     ComponentDef, EntityInit, ReplicationClient, ReplicationError, ReplicationLimits,
+///     ReplicationRegistry, ReplicationServer, ServerConfig, Value, ValueSpec,
+/// };
+/// use std::sync::Arc;
+///
+/// # fn main() -> engine_net_replication::Result<()> {
+/// let registry = Arc::new(
+///     ReplicationRegistry::builder()
+///         .component(ComponentDef::new("Health").property("points", ValueSpec::u16()))
+///         .build()?,
+/// );
+/// let health = registry
+///     .component_id("Health")
+///     .ok_or(ReplicationError::Invalid("unknown component id"))?;
+/// let limits = ReplicationLimits::default();
+/// let mut server =
+///     ReplicationServer::new(registry.clone(), limits.clone(), ServerConfig::default())?;
+/// let mut client = ReplicationClient::new(registry, limits)?;
+/// server.add_peer(1)?;
+/// let id = server.spawn(EntityInit::new().component(health, vec![Value::U16(100)]))?;
+/// for packet in server.build(1, 1, 4096, 1100)? {
+///     client.receive(&packet.bytes)?;
+/// }
+/// assert!(client.entity(id).is_some());
+/// if let Some(ack) = client.build_ack() {
+///     server.receive(1, &ack.bytes)?;
+/// }
+/// assert!(server.is_live_for(1, id));
+/// # Ok(())
+/// # }
+/// ```
 pub struct ReplicationServer {
     registry: Arc<ReplicationRegistry>,
     limits: ReplicationLimits,
@@ -149,6 +208,11 @@ pub struct ReplicationServer {
 }
 
 impl ReplicationServer {
+    /// Creates a server without entities or peers.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::Invalid`] when the limits or the configuration are invalid.
     pub fn new(
         registry: Arc<ReplicationRegistry>,
         limits: ReplicationLimits,
@@ -180,12 +244,15 @@ impl ReplicationServer {
         })
     }
 
+    /// The shared schema.
     pub fn registry(&self) -> &Arc<ReplicationRegistry> {
         &self.registry
     }
+    /// Schema hash to compare in the session handshake.
     pub fn schema_hash(&self) -> u64 {
         self.registry.schema_hash()
     }
+    /// The resource limits in use.
     pub fn limits(&self) -> &ReplicationLimits {
         &self.limits
     }
@@ -194,6 +261,12 @@ impl ReplicationServer {
 
     /// Creates an entity and returns its `NetId`. Nothing is sent until a peer finds it
     /// relevant during `build`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::UnknownPeer`] for an unknown owner, [`ReplicationError::Limit`]
+    /// when an entity limit is exceeded and [`ReplicationError::Invalid`] for an inconsistent
+    /// description.
     pub fn spawn(&mut self, init: EntityInit) -> Result<NetId> {
         let EntityInit {
             owner,
@@ -292,6 +365,10 @@ impl ReplicationServer {
 
     /// Removes an entity. Peers that know it receive a despawn on their next `build`; the
     /// `NetId` index is reused only later and with a new generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::UnknownEntity`] when the entity does not exist.
     pub fn despawn(&mut self, id: NetId) -> Result<()> {
         self.world
             .remove(id)
@@ -299,16 +376,24 @@ impl ReplicationServer {
             .ok_or(ReplicationError::UnknownEntity(id))
     }
 
+    /// True while the entity exists.
     pub fn contains(&self, id: NetId) -> bool {
         self.world.entity(id).is_some()
     }
 
+    /// Number of live entities.
     pub fn entity_count(&self) -> usize {
         self.world.len()
     }
 
     /// Updates one property. Returns whether the quantized value changed; unchanged values
     /// cost nothing on the wire.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::UnknownEntity`] for a missing entity,
+    /// [`ReplicationError::Invalid`] for an unknown slot or a bad value and
+    /// [`ReplicationError::Limit`] when the entity would grow past its byte limit.
     pub fn set_property(
         &mut self,
         id: NetId,
@@ -366,6 +451,12 @@ impl ReplicationServer {
     }
 
     /// Reads back the authoritative (quantized) value, which is what clients converge to.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::UnknownEntity`] for a missing entity,
+    /// [`ReplicationError::Invalid`] for an unknown slot and a decode error if the stored bytes are
+    /// invalid.
     pub fn get_property(
         &self,
         id: NetId,
@@ -408,15 +499,26 @@ impl ReplicationServer {
 
     /// Moves an entity (updates the spatial index). Positions are server-side relevancy data;
     /// replicate a position component separately if clients need it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::Invalid`] for a position out of bounds and
+    /// [`ReplicationError::UnknownEntity`] for a missing entity.
     pub fn set_position(&mut self, id: NetId, position: [f32; 3]) -> Result<()> {
         self.check_position(position)?;
         self.world.move_to(id, position)
     }
 
+    /// Server-side position of the entity, if it has one.
     pub fn position(&self, id: NetId) -> Option<[f32; 3]> {
         self.world.entity(id)?.position
     }
 
+    /// Sets the host-defined tag of an entity.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::UnknownEntity`] when the entity does not exist.
     pub fn set_tag(&mut self, id: NetId, tag: u32) -> Result<()> {
         self.world
             .entity_mut(id)
@@ -427,6 +529,11 @@ impl ReplicationServer {
 
     /// Changes the owner. Peers whose component visibility depends on ownership receive a
     /// despawn followed by a fresh spawn; others receive a small owner update.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::UnknownPeer`], [`ReplicationError::UnknownEntity`], or
+    /// [`ReplicationError::Invalid`] when an owner-only entity would lose its owner.
     pub fn set_owner(&mut self, id: NetId, owner: Option<PeerId>) -> Result<()> {
         if let Some(o) = owner
             && !self.peers.contains_key(&o)
@@ -446,12 +553,19 @@ impl ReplicationServer {
         Ok(())
     }
 
+    /// Owner of the entity, if any.
     pub fn owner(&self, id: NetId) -> Option<PeerId> {
         self.world.entity(id)?.owner
     }
 
     // ------------------------------------------------------------------------------- peers
 
+    /// Starts tracking a peer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::Invalid`] when the peer was already added and
+    /// [`ReplicationError::Limit`] when `max_peers` is reached.
     pub fn add_peer(&mut self, peer: PeerId) -> Result<()> {
         if self.peers.contains_key(&peer) {
             return Err(ReplicationError::Invalid("peer already added"));
@@ -490,12 +604,18 @@ impl ReplicationServer {
         true
     }
 
+    /// Ids of the added peers in ascending order.
     pub fn peers(&self) -> Vec<PeerId> {
         self.peers.keys().copied().collect()
     }
 
     /// Sets the center and radius of the peer's interest sphere. Spatial entities outside it
     /// (plus hysteresis) are never encoded for the peer.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::Invalid`] for a position or radius out of range and
+    /// [`ReplicationError::UnknownPeer`] for an unknown peer.
     pub fn set_peer_view(&mut self, peer: PeerId, position: [f32; 3], radius: f32) -> Result<()> {
         self.check_position(position)?;
         if !radius.is_finite() || radius < 0.0 || radius > self.limits.max_view_radius {
@@ -536,6 +656,11 @@ impl ReplicationServer {
     /// caps each packet (use the transport's smallest payload limit, about 1100 bytes for QUIC
     /// datagrams). Both are hard limits. Higher-priority and longer-starved work goes first, so
     /// a tight budget delays low-priority updates but never starves them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::Invalid`] when `max_payload` is below `MIN_PAYLOAD` and
+    /// [`ReplicationError::UnknownPeer`] for an unknown peer.
     pub fn build(
         &mut self,
         peer: PeerId,
@@ -590,6 +715,11 @@ impl ReplicationServer {
     /// and counted in `PeerTelemetry::rpc_packets_refused`; nothing in it is consumed. Call
     /// [`Self::drain_events`] and offer the packet again (or stop reading that peer).
     /// Any other `Err` means the bytes were not a valid packet.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::UnknownPeer`], [`ReplicationError::Backpressure`], or a packet
+    /// error (`Malformed`, `Limit`, `SchemaMismatch`) for bad bytes.
     pub fn receive(&mut self, peer: PeerId, bytes: &[u8]) -> Result<()> {
         if bytes.len() > self.limits.max_packet_bytes {
             return Err(ReplicationError::Limit("packet above max_packet_bytes"));
@@ -633,222 +763,14 @@ impl ReplicationServer {
         }
     }
 
-    /// Events one peer may have queued between [`Self::drain_events`] calls:
-    /// `max(max_pending_events / max_peers, max_rpcs_per_packet)`. The whole queue therefore
-    /// holds at most `max_peers` times this many events.
-    pub fn peer_event_capacity(&self) -> usize {
-        (self.limits.max_pending_events / self.limits.max_peers)
-            .max(self.limits.max_rpcs_per_packet)
-    }
-
-    /// `RpcRejected` events one peer may have queued; further rejections are only counted
-    /// (`rpc_rejected`, `rpc_rejections_coalesced`), leaving the rest of the share for valid
-    /// calls.
-    fn rejection_event_capacity(&self) -> usize {
-        (self.peer_event_capacity() / 4).max(1)
-    }
-
-    /// Unknown-id and wrong-direction calls share one per-peer token bucket of this rate.
-    fn invalid_calls_per_sec(&self) -> f32 {
-        self.limits.max_rpcs_per_packet as f32
-    }
-
-    /// Callers have reserved capacity in `receive`, so this never drops.
-    fn push_event(&mut self, peer: PeerId, event: ServerEvent) {
-        if let Some(st) = self.peers.get_mut(&peer) {
-            st.pending_events += 1;
-            if matches!(event, ServerEvent::RpcRejected { .. }) {
-                st.pending_rejections += 1;
-            }
-        }
-        self.events.push_back(event);
-    }
-
-    /// Takes the accumulated RPC events and frees every peer's reserved share.
-    pub fn drain_events(&mut self) -> Vec<ServerEvent> {
-        for st in self.peers.values_mut() {
-            st.pending_events = 0;
-            st.pending_rejections = 0;
-        }
-        self.events.drain(..).collect()
-    }
-
-    fn handle_call(&mut self, peer: PeerId, call: RawCall<'_>) {
-        let rpc_id = u16::try_from(call.rpc).ok().map(RpcId);
-        match self.validate_call(peer, rpc_id, &call) {
-            Ok(args) => {
-                if let Some(st) = self.peers.get_mut(&peer) {
-                    st.tel.rpc_received += 1;
-                }
-                if let Some(rpc) = rpc_id {
-                    self.push_event(
-                        peer,
-                        ServerEvent::RpcReceived {
-                            peer,
-                            rpc,
-                            entity: call.entity,
-                            args,
-                        },
-                    );
-                }
-            }
-            Err(reason) => {
-                let cap = self.rejection_event_capacity();
-                let Some(st) = self.peers.get_mut(&peer) else {
-                    return;
-                };
-                st.tel.rpc_received += 1;
-                st.tel.rpc_rejected += 1;
-                *st.tel
-                    .rpc_rejected_by_reason
-                    .entry(reason.as_str())
-                    .or_default() += 1;
-                if st.pending_rejections >= cap {
-                    st.tel.rpc_rejections_coalesced += 1;
-                    return;
-                }
-                let known = rpc_id.filter(|id| self.registry.rpc(*id).is_some());
-                self.push_event(
-                    peer,
-                    ServerEvent::RpcRejected {
-                        peer,
-                        rpc: known,
-                        entity: call.entity,
-                        reason,
-                    },
-                );
-            }
-        }
-    }
-
-    fn validate_call(
-        &mut self,
-        peer: PeerId,
-        rpc_id: Option<RpcId>,
-        call: &RawCall<'_>,
-    ) -> std::result::Result<Vec<Value>, RpcRejectReason> {
-        use RpcRejectReason as Why;
-        let tick = self.tick;
-        let tick_rate = self.cfg.tick_rate_hz as f32;
-        let invalid_rate = self.invalid_calls_per_sec();
-        let def = rpc_id.and_then(|id| self.registry.rpc(id));
-        let st = self.peers.get_mut(&peer).ok_or(Why::UnknownRpc)?;
-        // Every attempt consumes a token so malformed spam is throttled too: unknown-id and
-        // wrong-direction calls from the peer's shared invalid-call bucket, the rest from the
-        // RPC's own bucket.
-        let def = match def {
-            Some(def) if def.direction == RpcDirection::ClientToServer => def,
-            other => {
-                if !st.invalid_bucket.take(tick, tick_rate, invalid_rate) {
-                    return Err(Why::RateLimited);
-                }
-                return Err(if other.is_some() {
-                    Why::WrongDirection
-                } else {
-                    Why::UnknownRpc
-                });
-            }
-        };
-        let bucket = &mut st.buckets[usize::from(rpc_id.map_or(0, |r| r.0))];
-        if !bucket.take(tick, tick_rate, def.max_calls_per_sec.max(1) as f32) {
-            return Err(Why::RateLimited);
-        }
-        match (def.targets_entity, call.entity) {
-            (true, None) => return Err(Why::MissingTarget),
-            (false, Some(_)) => return Err(Why::UnexpectedTarget),
-            _ => {}
-        }
-        if let Some(id) = call.entity {
-            let visible = st.records.get(&id).is_some_and(|r| r.phase == Phase::Live);
-            let entity = self.world.entity(id).filter(|_| visible);
-            let entity = entity.ok_or(Why::UnknownEntity)?;
-            if def.requires_ownership && entity.owner != Some(peer) {
-                return Err(Why::NotOwner);
-            }
-        }
-        decode_args(def, call.args).map_err(|_| Why::BadArgs)
-    }
-
-    /// Sends a server-to-client RPC. Returns one `(peer, packet)` per recipient; entity-targeted
-    /// calls reach only peers that have the entity, so entity IDs never leak to others.
-    pub fn call_rpc(
-        &mut self,
-        rpc: RpcId,
-        target: RpcTarget,
-        entity: Option<NetId>,
-        args: &[Value],
-    ) -> Result<Vec<(PeerId, OutPacket)>> {
-        let def = self
-            .registry
-            .rpc(rpc)
-            .ok_or(ReplicationError::Invalid("unknown rpc id"))?
-            .clone();
-        if def.direction != RpcDirection::ServerToClient {
-            return Err(ReplicationError::Invalid("rpc is not server-to-client"));
-        }
-        if def.targets_entity != entity.is_some() {
-            return Err(ReplicationError::Invalid("rpc entity target mismatch"));
-        }
-        if let Some(id) = entity
-            && self.world.entity(id).is_none()
-        {
-            return Err(ReplicationError::UnknownEntity(id));
-        }
-        let payload = encode_args(&def, args)?;
-        if payload.len() > self.limits.max_rpc_payload_bytes {
-            return Err(ReplicationError::Limit("rpc payload above limit"));
-        }
-        let recipients: Vec<PeerId> = match target {
-            RpcTarget::Peer(p) => {
-                if !self.peers.contains_key(&p) {
-                    return Err(ReplicationError::UnknownPeer(p));
-                }
-                if let Some(id) = entity
-                    && !self.is_live_for(p, id)
-                {
-                    return Err(ReplicationError::Invalid("entity is not live for the peer"));
-                }
-                vec![p]
-            }
-            RpcTarget::Owner => {
-                let id = entity.ok_or(ReplicationError::Invalid("owner target needs an entity"))?;
-                let owner = self
-                    .owner(id)
-                    .ok_or(ReplicationError::Invalid("entity has no owner"))?;
-                if !self.is_live_for(owner, id) {
-                    return Err(ReplicationError::Invalid(
-                        "entity is not live for its owner",
-                    ));
-                }
-                vec![owner]
-            }
-            RpcTarget::Relevant => {
-                let id =
-                    entity.ok_or(ReplicationError::Invalid("relevant target needs an entity"))?;
-                self.peers
-                    .keys()
-                    .copied()
-                    .filter(|p| self.is_live_for(*p, id))
-                    .collect()
-            }
-        };
-        let bytes = encode_rpc_packet(self.fingerprint, rpc.0, entity, &payload);
-        let mut out = Vec::with_capacity(recipients.len());
-        for p in recipients {
-            if let Some(st) = self.peers.get_mut(&p) {
-                st.tel.rpc_sent += 1;
-            }
-            out.push((p, rpc_packet(&def, bytes.clone())));
-        }
-        Ok(out)
-    }
-
     // ---------------------------------------------------------------------------- telemetry
 
+    /// Counters of one peer.
     pub fn peer_telemetry(&self, peer: PeerId) -> Option<&PeerTelemetry> {
         self.peers.get(&peer).map(|p| &p.tel)
     }
 
+    /// A snapshot of server and per-peer counters.
     pub fn telemetry(&self) -> ServerTelemetry {
         ServerTelemetry {
             tick: self.tick,

@@ -7,8 +7,8 @@
 use super::cache::{ResourceCache, address};
 use super::vertex::VERTEX_STRIDE;
 use super::{RenderLimits, RenderStats};
+use crate::error::{Context, Result, ensure};
 use crate::{CameraView, PixelRect as CameraRect};
-use anyhow::{Context, Result, ensure};
 use engine_project::lighting2d::Light2DKind;
 use engine_project::rendering3d::LightingFrame2D;
 use engine_project::runtime::{BlendMode, Draw, DrawSpace, RenderFrame};

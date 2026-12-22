@@ -18,9 +18,11 @@ use std::num::NonZeroU32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PredictionKey(NonZeroU32);
 impl PredictionKey {
+    /// Wraps a raw key; `None` for 0, which is not a valid key.
     pub fn new(raw: u32) -> Option<Self> {
         NonZeroU32::new(raw).map(Self)
     }
+    /// The raw key value.
     pub fn get(self) -> u32 {
         self.0.get()
     }
@@ -73,6 +75,7 @@ where
     }
 }
 
+/// Limits of a [`PredictionLedger`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LedgerConfig {
@@ -122,12 +125,18 @@ pub enum KeyResolution {
     Undone(usize),
 }
 
+/// Lifetime counters of a [`PredictionLedger`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct LedgerStats {
+    /// Keys issued.
     pub begun: u64,
+    /// Keys committed.
     pub committed: u64,
+    /// Keys rejected by a server verdict.
     pub rejected: u64,
+    /// Keys that timed out.
     pub timed_out: u64,
+    /// Keys undone because an ancestor was undone.
     pub undone_with_parent: u64,
 }
 
@@ -140,6 +149,12 @@ pub struct PredictionLedger {
     stats: LedgerStats,
 }
 impl PredictionLedger {
+    /// Creates an empty ledger.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when `max_pending` is outside 1..=4096 or `timeout_ticks`
+    /// is 0.
     pub fn new(config: LedgerConfig) -> Result<Self> {
         if config.max_pending == 0 || config.max_pending > 4096 {
             return Err(PredictError::Invalid("max_pending must be 1..=4096"));
@@ -154,15 +169,19 @@ impl PredictionLedger {
             stats: LedgerStats::default(),
         })
     }
+    /// A copy of the lifetime counters.
     pub fn stats(&self) -> LedgerStats {
         self.stats
     }
+    /// Number of keys awaiting resolution.
     pub fn pending_len(&self) -> usize {
         self.entries.len()
     }
+    /// True while `key` awaits resolution.
     pub fn is_pending(&self, key: PredictionKey) -> bool {
         self.find(key).is_some()
     }
+    /// Parent of a pending key, if it has one.
     pub fn parent_of(&self, key: PredictionKey) -> Option<PredictionKey> {
         self.find(key).and_then(|i| self.entries[i].parent)
     }
@@ -171,6 +190,11 @@ impl PredictionLedger {
     }
     /// Issues a key for a predicted action begun at `now_tick`, optionally dependent on a
     /// still-pending `parent`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Full`] when too many keys are pending, and [`PredictError::Invalid`]
+    /// when the parent is not pending, the chain is too deep or keys are exhausted.
     pub fn begin(&mut self, now_tick: u64, parent: Option<PredictionKey>) -> Result<PredictionKey> {
         if self.entries.len() >= self.config.max_pending {
             return Err(PredictError::Full("too many pending prediction keys"));
@@ -212,6 +236,7 @@ impl PredictionLedger {
             self.reject(verdict.key, hooks)
         }
     }
+    /// Marks a pending key as accepted and commits what that releases.
     pub fn confirm(
         &mut self,
         key: PredictionKey,
@@ -250,6 +275,7 @@ impl PredictionLedger {
         self.stats.committed += committed.len() as u64;
         KeyResolution::Committed(committed.len())
     }
+    /// Undoes a pending key and every pending descendant.
     pub fn reject(
         &mut self,
         key: PredictionKey,
@@ -327,7 +353,9 @@ fn exhausted() -> PredictError {
 /// Server answer for one key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeyVerdict {
+    /// The key the verdict is for.
     pub key: PredictionKey,
+    /// Whether the server accepted the action.
     pub accepted: bool,
 }
 impl NetCodec for KeyVerdict {
@@ -347,6 +375,10 @@ impl NetCodec for KeyVerdict {
 const MAX_VERDICTS: usize = 255;
 
 /// Encodes 1..=255 verdicts into one reliable message.
+///
+/// # Errors
+///
+/// Returns [`PredictError::Invalid`] unless there are 1..=255 verdicts.
 pub fn encode_verdicts(verdicts: &[KeyVerdict]) -> Result<Vec<u8>> {
     if verdicts.is_empty() || verdicts.len() > MAX_VERDICTS {
         return Err(PredictError::Invalid(
@@ -364,6 +396,10 @@ pub fn encode_verdicts(verdicts: &[KeyVerdict]) -> Result<Vec<u8>> {
 }
 
 /// Decodes an untrusted verdict message.
+///
+/// # Errors
+///
+/// Returns [`PredictError::Malformed`] when the bytes are not an exact verdict message.
 pub fn decode_verdicts(bytes: &[u8]) -> Result<Vec<KeyVerdict>> {
     if bytes.len() > 3 + MAX_VERDICTS * KeyVerdict::MAX_ENCODED_BYTES {
         return Err(PredictError::Malformed("verdict message above byte limit"));
@@ -389,6 +425,7 @@ pub fn decode_verdicts(bytes: &[u8]) -> Result<Vec<KeyVerdict>> {
     Ok(out)
 }
 
+/// Limits of a [`KeyValidator`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KeyValidatorConfig {
@@ -419,6 +456,7 @@ pub enum KeyRejection {
     TooOld,
     /// Further above the highest seen key than `max_ahead`.
     TooFarAhead,
+    /// `max_outstanding` admitted keys already await `resolve`.
     TooManyOutstanding,
     /// The parent is unknown, outside the window, or not older than the child.
     UnknownParent,
@@ -445,6 +483,11 @@ pub struct KeyValidator {
     outstanding: Vec<(PredictionKey, Option<PredictionKey>)>,
 }
 impl KeyValidator {
+    /// Creates a validator that has seen no key.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when a configured limit is outside its documented range.
     pub fn new(config: KeyValidatorConfig) -> Result<Self> {
         if config.window < 64 || config.window > 65536 || !config.window.is_multiple_of(64) {
             return Err(PredictError::Invalid(
@@ -466,6 +509,7 @@ impl KeyValidator {
             highest: None,
         })
     }
+    /// Number of admitted keys awaiting `resolve`.
     pub fn outstanding_len(&self) -> usize {
         self.outstanding.len()
     }
@@ -489,6 +533,10 @@ impl KeyValidator {
     /// Checks a client key (and optional parent) before the action runs. On success the key
     /// is consumed and outstanding until [`KeyValidator::resolve`]. A key that fails after
     /// passing the replay check is still consumed and recorded as rejected.
+    ///
+    /// # Errors
+    ///
+    /// Returns the [`KeyRejection`] that explains why the key was refused.
     pub fn admit(
         &mut self,
         key: PredictionKey,
@@ -552,6 +600,10 @@ impl KeyValidator {
     }
     /// Resolves an outstanding key. A rejection also rejects outstanding descendants. Returns
     /// the verdicts to send (key first).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KeyRejection::NotOutstanding`] when `key` is not awaiting resolution.
     pub fn resolve(
         &mut self,
         key: PredictionKey,

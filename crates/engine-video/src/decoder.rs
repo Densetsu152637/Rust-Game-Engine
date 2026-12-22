@@ -489,10 +489,7 @@ fn read_video(
     monitor.check_exit("video");
 }
 fn decode_failure(message: String) -> AudioError {
-    AudioError {
-        code: "video.decode",
-        message,
-    }
+    AudioError::new("video.decode", message)
 }
 /// Feeds decoded PCM into the audio stream, then publishes its tail until it drains.
 fn write_audio(

@@ -1,10 +1,14 @@
-//! Shared [`MessageEndpoint`] contract checks for transport crates (feature `test-support`).
+//! Shared [`MessageEndpoint`] contract checks for transport crates (feature `testing`).
 //!
 //! A transport's tests implement [`ContractFixture`] for a connected-on-demand server/client
 //! pair and call [`run_all`] (or one check). The checks assert the delivery guarantees in
 //! [`crate::channel`]: connect events, per-lane ordering, sequenced stale drop, `PollBudget`
 //! bounds, `QueueFull`, oversize/invalid rejection and disconnect events. They panic with a
 //! descriptive message on violation.
+#![allow(
+    clippy::expect_used,
+    reason = "test support: a failed expectation is how a check reports a violation"
+)]
 use crate::{
     Delivery, Error, Lane, LinkEvent, MessageEndpoint, PeerId, PollBudget, SERVER_PEER,
     TransportSecurity,
@@ -12,7 +16,9 @@ use crate::{
 
 /// A server endpoint and a client endpoint of one transport, not yet connected.
 pub trait ContractFixture {
+    /// The server endpoint.
     fn server(&mut self) -> &mut dyn MessageEndpoint;
+    /// The client endpoint.
     fn client(&mut self) -> &mut dyn MessageEndpoint;
     /// Lets the transport make progress between polls (sleep, or in-process delivery).
     fn advance(&mut self) {}
@@ -36,7 +42,9 @@ fn full() -> PollBudget {
 /// Events collected from both sides.
 #[derive(Default)]
 pub struct Seen {
+    /// Events the server's polls returned.
     pub server: Vec<LinkEvent>,
+    /// Events the client's polls returned.
     pub client: Vec<LinkEvent>,
 }
 
@@ -75,6 +83,10 @@ fn until(fx: &mut dyn ContractFixture, seen: &mut Seen, what: &str, done: impl F
 }
 
 /// Connects the pair and returns the server's peer ID for the client plus the events seen.
+///
+/// # Panics
+///
+/// When the transport violates the checked guarantee.
 pub fn connect(fx: &mut dyn ContractFixture) -> (PeerId, Seen) {
     let mut seen = Seen::default();
     until(fx, &mut seen, "both sides to connect", |s| {
@@ -109,6 +121,10 @@ pub fn connect(fx: &mut dyn ContractFixture) -> (PeerId, Seen) {
 }
 
 /// Reliable ordered payloads on several lanes arrive in send order per lane, both directions.
+///
+/// # Panics
+///
+/// When the transport violates the checked guarantee.
 pub fn lane_ordering(fx: &mut dyn ContractFixture) {
     let (peer, mut seen) = connect(fx);
     let lanes = [Lane::REPLICATION, Lane::RPC, Lane::INPUT];
@@ -145,6 +161,10 @@ pub fn lane_ordering(fx: &mut dyn ContractFixture) {
 }
 
 /// Sequenced payloads are delivered in increasing order; a stale one is dropped and counted.
+///
+/// # Panics
+///
+/// When the transport violates the checked guarantee.
 pub fn sequenced_stale_drop(fx: &mut dyn ContractFixture) {
     let (peer, mut seen) = connect(fx);
     let lane = Lane::INPUT;
@@ -205,6 +225,10 @@ pub fn sequenced_stale_drop(fx: &mut dyn ContractFixture) {
 }
 
 /// `poll` never returns more messages or payload bytes than the budget allows.
+///
+/// # Panics
+///
+/// When the transport violates the checked guarantee.
 pub fn budget_bounds(fx: &mut dyn ContractFixture) {
     let (_peer, mut seen) = connect(fx);
     for i in 0u8..40 {
@@ -264,6 +288,10 @@ pub fn budget_bounds(fx: &mut dyn ContractFixture) {
 }
 
 /// A full reliable queue returns `QueueFull` and queues nothing for that call.
+///
+/// # Panics
+///
+/// When the transport violates the checked guarantee.
 pub fn queue_full(fx: &mut dyn ContractFixture) {
     let (_peer, mut seen) = connect(fx);
     let payload = [7u8; 1000];
@@ -308,6 +336,10 @@ pub fn queue_full(fx: &mut dyn ContractFixture) {
 }
 
 /// Oversize payloads, bad lanes and unknown peers are `Error::Invalid`.
+///
+/// # Panics
+///
+/// When the transport violates the checked guarantee.
 pub fn invalid_sends(fx: &mut dyn ContractFixture) {
     let (peer, mut seen) = connect(fx);
     for delivery in [
@@ -367,6 +399,10 @@ pub fn invalid_sends(fx: &mut dyn ContractFixture) {
 }
 
 /// A local disconnect reaches the other side as `Disconnected`, and the peer is gone.
+///
+/// # Panics
+///
+/// When the transport violates the checked guarantee.
 pub fn disconnect_events(fx: &mut dyn ContractFixture) {
     let (peer, mut seen) = connect(fx);
     assert!(fx.client().disconnect(SERVER_PEER));
@@ -388,6 +424,10 @@ pub fn disconnect_events(fx: &mut dyn ContractFixture) {
 }
 
 /// Server-initiated disconnect reaches the client.
+///
+/// # Panics
+///
+/// When the transport violates the checked guarantee.
 pub fn server_disconnect_events(fx: &mut dyn ContractFixture) {
     let (peer, mut seen) = connect(fx);
     assert!(fx.server().disconnect(peer));
@@ -400,6 +440,10 @@ pub fn server_disconnect_events(fx: &mut dyn ContractFixture) {
 }
 
 /// Runs every check on a fresh fixture each time.
+///
+/// # Panics
+///
+/// When the transport violates the checked guarantee.
 pub fn run_all<F: ContractFixture>(mut make: impl FnMut() -> F) {
     lane_ordering(&mut make());
     sequenced_stale_drop(&mut make());

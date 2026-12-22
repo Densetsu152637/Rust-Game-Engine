@@ -12,6 +12,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// One source of a propagation request.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SourceRequest {
     /// Caller id; for a voice source it must equal `voice.get()`.
@@ -20,29 +21,51 @@ pub struct SourceRequest {
     /// without publishing (queries). Addition to section 7.2: engine-audio has no
     /// public way to rebuild a `VoiceHandle` from its `u64`.
     pub voice: Option<VoiceHandle>,
+    /// Position in acoustic space.
     pub position: [f32; 3],
+    /// Source radius used for volumetric occlusion, in metres.
     pub radius_m: f32,
+    /// Trace occlusion of the direct path.
     pub occlusion: bool,
+    /// Compute early reflections.
     pub reflections: bool,
+    /// Allow a late-field job for this source.
     pub reverb: bool,
+    /// Ask for its own late field (with `reverb`).
     pub hero: bool,
+    /// Rank weight; sources are ranked by `priority / distance`.
     pub priority: f32,
 }
+/// Tracing and fitting settings of one request.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PropagationSettings {
+    /// Rays per source for volumetric occlusion.
     pub occlusion_rays: u16,
+    /// Highest image-source order.
     pub reflection_order: u8,
+    /// Most reflections kept per source.
     pub max_reflections: u8,
+    /// Rays used to discover reflecting planes.
     pub er_rays: u16,
+    /// Rays of each late-field job.
     pub reverb_rays: u32,
+    /// Most reflections of a late-field ray.
     pub max_bounces: u16,
+    /// Histogram bin width, in seconds.
     pub histogram_bin_s: f32,
+    /// Histogram length, in seconds.
     pub histogram_length_s: f32,
+    /// Time at which the late field starts, in seconds.
     pub late_start_s: f32,
+    /// Receiver sphere radius, in metres.
     pub receiver_radius_m: f32,
+    /// Speed of sound, in m/s.
     pub speed_of_sound: f32,
+    /// Air attenuation per band, in Np/m.
     pub air_np_per_m: BandGains,
+    /// Random seed.
     pub seed: u64,
+    /// Time budget of one update, in microseconds.
     pub time_budget_us: u32,
     /// First-order edge diffraction of occluded direct paths
     /// ([`crate::diffraction`]); default on.
@@ -75,81 +98,129 @@ impl Default for PropagationSettings {
         }
     }
 }
+/// What the service should compute next.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PropagationRequest {
+    /// Caller sequence number, copied to the result.
     pub sequence: u64,
+    /// Listener pose.
     pub listener: ListenerPose,
+    /// Sources to trace.
     pub sources: Vec<SourceRequest>,
+    /// Settings for this request.
     pub settings: PropagationSettings,
 }
+/// Propagation result of one source.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SourceResult {
+    /// Caller id of the source.
     pub id: u64,
+    /// Direct path.
     pub direct: DirectPath,
+    /// Early reflection paths.
     pub reflections: Vec<ReflectionPath>,
+    /// Late-field histogram, for hero sources on updates that traced it.
     pub histogram: Option<EnergyHistogram>,
 }
+/// Result of one propagation update.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PropagationResult {
+    /// Sequence number of the request.
     pub sequence: u64,
+    /// Revision of the world traced.
     pub world_revision: u64,
+    /// Tier that traced it.
     pub backend: BackendKind,
+    /// Listener late field, on updates that traced it.
     pub listener_field: Option<EnergyHistogram>,
+    /// Fitted reverb parameters.
     pub reverb: ReverbParams,
+    /// Traced sources.
     pub sources: Vec<SourceResult>,
+    /// Late-field tracing counters.
     pub stats: TraceStats,
+    /// The update took longer than the time budget.
     pub budget_exceeded: bool,
 }
 /// Compact per-source summary for the game thread. Addition to section 7.2, which
 /// names `PropagationSummary` without defining it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SourceSummary {
+    /// Caller id of the source.
     pub id: u64,
+    /// Unoccluded fraction of the source.
     pub visible_fraction: f32,
+    /// Number of early reflections.
     pub reflections: u8,
 }
 /// What `AcousticsService::latest` returns. Addition to section 7.2.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PropagationSummary {
+    /// Sequence number of the request.
     pub sequence: u64,
+    /// Revision of the world traced.
     pub world_revision: u64,
+    /// Tier that traced it.
     pub backend: BackendKind,
+    /// Fitted reverb parameters.
     pub reverb: ReverbParams,
+    /// Per-source summaries.
     pub sources: Vec<SourceSummary>,
+    /// The update took longer than the time budget.
     pub budget_exceeded: bool,
 }
 
+/// Where propagation runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ServiceMode {
+    /// On a worker thread.
     Threaded,
+    /// In the caller, through [`AcousticsService::step_blocking`].
     Synchronous,
 }
 /// The CPU backend is appended automatically after the host-supplied `backends`.
 pub struct ServiceConfig {
+    /// Preferred backend tier.
     pub preference: BackendPreference,
+    /// Threaded or synchronous.
     pub mode: ServiceMode,
+    /// Updates per second, in `(0, 240]`.
     pub update_hz: f32,
+    /// Late-field updates per second, in `(0, update_hz]`.
     pub reverb_update_hz: f32,
+    /// Settings validated when the service is created.
     pub settings: PropagationSettings,
+    /// Host-supplied tiers.
     pub backends: Vec<Box<dyn PropagationBackend>>,
 }
 /// Runs on the worker after each result to adjust the frame before publishing.
 pub type ParamHook = Box<dyn FnMut(&PropagationResult, &mut AcousticFrame) + Send>;
 
+/// Overall state of the service.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub enum AcousticState {
+    /// Not running.
     #[default]
     Disabled,
+    /// No update published yet.
     Starting,
+    /// Running on the requested tier.
     Active,
+    /// Running on a lower tier than requested.
     Fallback,
+    /// The last update failed or no tier is usable.
     Failed,
 }
+/// Status of one traced source.
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
 pub struct SourceStatus {
+    /// Caller id of the source.
     pub id: u64,
+    /// Unoccluded fraction of the source.
     pub visible_fraction: f32,
+    /// The direct path is at least partly blocked.
     pub occluded: bool,
+    /// Number of early reflections.
     pub reflections: u8,
 }
 /// Mixer-side acoustic counters, a serializable copy of
@@ -158,11 +229,17 @@ pub struct SourceStatus {
 /// `AudioControl::acoustic_stats()`; they are zero when no mixer is attached.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct MixerStats {
+    /// Voices rendered with acoustic parameters.
     pub acoustic_voices: u32,
+    /// Voices that fell back because a cap was reached.
     pub over_cap_fallbacks: u64,
+    /// Published frames the mixer took.
     pub frames_adopted: u64,
+    /// Convolution kernels the mixer rejected.
     pub rejected_kernels: u64,
+    /// Voices with their own convolution kernel.
     pub hero_voices: u32,
+    /// The reverb is running.
     pub reverb_active: bool,
 }
 impl From<engine_audio::acoustic::AcousticMixStats> for MixerStats {
@@ -178,26 +255,44 @@ impl From<engine_audio::acoustic::AcousticMixStats> for MixerStats {
     }
 }
 
+/// Snapshot of the service for diagnostics.
 #[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct AcousticStatus {
+    /// Preferred tier.
     pub requested: BackendPreference,
+    /// Tier in use.
     pub active: Option<BackendKind>,
+    /// Overall state.
     pub state: AcousticState,
     /// At most 512 bytes, truncated on a char boundary.
     pub fallback_reason: Option<String>,
+    /// GPU adapter name of the active tier.
     pub adapter: Option<String>,
+    /// The active tier uses hardware ray query.
     pub hardware_rt: bool,
+    /// Statistics of the last world set.
     pub world: WorldStats,
+    /// Updates completed.
     pub updates: u64,
+    /// Duration of the last update, in microseconds.
     pub last_update_us: u32,
+    /// Longest update, in microseconds.
     pub max_update_us: u32,
+    /// Updates over the time budget.
     pub budget_overruns: u64,
+    /// Late-field rays of the last update.
     pub rays_last_update: u64,
+    /// Sources traced in the last update.
     pub sources_traced: u32,
+    /// Sources over the traced-source cap.
     pub sources_skipped: u32,
+    /// Frames published.
     pub publishes: u64,
+    /// Times the audio thread could not take a new frame.
     pub audio_try_lock_misses: u64,
+    /// GPU trace timeouts.
     pub gpu_timeouts: u64,
+    /// Late-field rays aborted, over all updates.
     pub aborted_rays: u64,
     /// Mixer counters (filled by the ECS layer; see [`MixerStats`]).
     pub mixer: MixerStats,
@@ -209,18 +304,32 @@ pub struct AcousticStatus {
 /// [`AcousticsService::drain_events`]). Addition to section 7.2 so the ECS layer can
 /// emit `acoustics.backend_changed` and `acoustics.failed` without diffing status.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ServiceEvent {
     /// The active tier changed (demotion, re-probe, or no tier left).
     BackendChanged {
+        /// Tier before.
         from: Option<BackendKind>,
+        /// Tier now; `None` when none is usable.
         to: Option<BackendKind>,
+        /// Why the higher tiers were rejected.
         reason: String,
     },
     /// An update failed; dry parameters were published.
-    Failed { code: &'static str, message: String },
+    Failed {
+        /// Stable `acoustics.*` code.
+        code: &'static str,
+        /// Human-readable detail.
+        message: String,
+    },
     /// A non-fatal problem (for example a rejected dynamic transform or an
     /// unavailable convolution kernel).
-    Warning { code: &'static str, message: String },
+    Warning {
+        /// Stable `acoustics.*` code.
+        code: &'static str,
+        /// Human-readable detail.
+        message: String,
+    },
 }
 
 #[derive(Default)]
@@ -259,6 +368,7 @@ struct Shared {
 /// nothing in the background: `step_blocking` performs one update in the caller,
 /// tracing the late field every `round(update_hz / reverb_update_hz)` steps, which
 /// makes results bitwise reproducible. The service is `Send + Sync`.
+#[must_use]
 pub struct AcousticsService {
     mode: ServiceMode,
     shared: Arc<Shared>,
@@ -275,6 +385,10 @@ fn poisoned() -> AcousticsError {
 impl AcousticsService {
     /// Validates the configuration, appends the CPU tier, selects the backend for
     /// `config.preference` and (threaded) starts the worker.
+    ///
+    /// # Errors
+    /// `acoustics.request.invalid` for bad rates or settings, `acoustics.backend.unavailable`
+    /// when the worker thread cannot start.
     pub fn new(config: ServiceConfig, publisher: AcousticPublisher) -> Result<Self> {
         if !(config.update_hz.is_finite() && config.update_hz > 0.0 && config.update_hz <= 240.0) {
             return Err(AcousticsError::new(
@@ -341,6 +455,7 @@ impl AcousticsService {
         Ok(service)
     }
 
+    /// The mode the service was created with.
     pub fn mode(&self) -> ServiceMode {
         self.mode
     }
@@ -367,6 +482,10 @@ impl AcousticsService {
     }
 
     /// Queues dynamic instance transforms (checked against the last world).
+    ///
+    /// # Errors
+    /// `acoustics.world.invalid` for an instance that is not dynamic or a non-finite
+    /// transform, `acoustics.backend.failed` if the service state was poisoned.
     pub fn update_dynamic(&mut self, updates: &[(InstanceId, Affine3)]) -> Result<()> {
         for (id, t) in updates {
             if self.dynamic_ids.binary_search(id).is_err() {
@@ -388,6 +507,10 @@ impl AcousticsService {
     }
 
     /// Validates and queues a request (latest wins); never waits for tracing.
+    ///
+    /// # Errors
+    /// `acoustics.request.invalid` for an invalid request, `acoustics.backend.failed` if the
+    /// service state was poisoned.
     pub fn submit(&mut self, request: PropagationRequest) -> Result<()> {
         validate_request(&request)?;
         self.inbox()?.request = Some(request);
@@ -403,6 +526,11 @@ impl AcousticsService {
 
     /// Synchronous mode only: applies pending inputs and runs one update in the
     /// caller.
+    ///
+    /// # Errors
+    /// `acoustics.request.invalid` outside synchronous mode or before a world and a request
+    /// are set, `acoustics.backend.failed` if the service state was poisoned, and the failure
+    /// of the update itself.
     pub fn step_blocking(&mut self) -> Result<&PropagationResult> {
         let Some(engine) = &self.engine else {
             return Err(AcousticsError::new(
@@ -421,10 +549,11 @@ impl AcousticsService {
         }
         publish_state(&self.shared, &mut engine, outcome.as_ref().ok());
         drop(engine);
-        self.last = Some(outcome?);
-        Ok(self.last.as_ref().expect("just stored"))
+        let result = outcome?;
+        Ok(self.last.insert(result))
     }
 
+    /// A copy of the current status; the default status if the lock was poisoned.
     pub fn status(&self) -> AcousticStatus {
         self.shared
             .status
@@ -443,6 +572,9 @@ impl AcousticsService {
     }
 
     /// Re-probes the backends from `p` downward (also the "retry GPU" control).
+    ///
+    /// # Errors
+    /// `acoustics.backend.failed` if the service state was poisoned.
     pub fn set_preference(&mut self, p: BackendPreference) -> Result<()> {
         if let Some(engine) = &self.engine {
             let mut engine = engine.lock().map_err(|_| poisoned())?;
@@ -473,6 +605,10 @@ impl AcousticsService {
     /// responses and prepared as convolution kernels at the output sample rate (the
     /// listener field and hero voices). Addition to section 7.2: the service has no
     /// other way to learn the output rate.
+    ///
+    /// # Errors
+    /// `acoustics.request.invalid` for a rate outside 8-192 kHz, `acoustics.backend.failed`
+    /// if the service state was poisoned.
     pub fn set_convolution_rate(&mut self, rate: Option<u32>) -> Result<()> {
         if rate.is_some_and(|r| !(8_000..=192_000).contains(&r)) {
             return Err(AcousticsError::new(

@@ -7,6 +7,33 @@
 //! The optional `engine-voice-audio` crate supplies a native Opus/PCM stream bridge.
 //! Packets travel on [`VOICE_LANE`] with [`VOICE_DELIVERY`] over any
 //! `engine_network::MessageEndpoint`.
+//!
+//! ```
+//! use engine_net_voice::{RawPcmCodec, VoiceLimits, VoiceRouter, VoiceRouting, VoiceSender};
+//!
+//! # fn main() -> engine_net_voice::Result<()> {
+//! let limits = VoiceLimits::default();
+//! let codec = RawPcmCodec::new(8_000, 20)?;
+//! let mut sender = VoiceSender::new(Box::new(codec), limits.clone(), 0)?;
+//! let mut router = VoiceRouter::new(limits, VoiceRouting::Global)?;
+//! router.add_peer(1);
+//! router.add_peer(2);
+//! let uplink = sender.encode_frame(&[0; 160], None, true)?;
+//! let forwarded = router.route(1, &uplink, 0.0)?;
+//! assert_eq!(forwarded.len(), 1);
+//! assert_eq!(forwarded[0].0, 2);
+//! # Ok(())
+//! # }
+//! ```
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 mod codec;
 mod jitter;
 mod packet;
@@ -29,7 +56,9 @@ pub const VOICE_LANE: Lane = Lane::VOICE;
 /// Voice is latency-critical and loss-tolerant: never retransmitted.
 pub const VOICE_DELIVERY: Delivery = Delivery::Unreliable;
 
+/// Errors of the voice transport.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum VoiceError {
     /// Malformed or out-of-limit packet bytes from a peer.
     Malformed(&'static str),
@@ -51,6 +80,7 @@ impl fmt::Display for VoiceError {
     }
 }
 impl std::error::Error for VoiceError {}
+/// Result of a voice operation.
 pub type Result<T> = std::result::Result<T, VoiceError>;
 
 /// Hard bounds applied to every packet and buffer. Application configuration is trusted.
@@ -82,6 +112,12 @@ impl Default for VoiceLimits {
     }
 }
 impl VoiceLimits {
+    /// Checks the limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Invalid`] for a zero bound, a payload bound above `u16::MAX` or
+    /// fewer than two buffered frames.
     pub fn validate(&self) -> Result<()> {
         if self.max_payload_bytes == 0
             || self.max_payload_bytes > u16::MAX as usize

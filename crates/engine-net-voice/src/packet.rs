@@ -20,24 +20,36 @@ const KNOWN_FLAGS: u8 = FLAG_POSITION | FLAG_END;
 /// Speaker -> server frame. Any position is a client claim; routers prefer server positions.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UplinkPacket {
+    /// Voice channel.
     pub channel: u8,
+    /// Packet sequence number.
     pub sequence: u32,
+    /// Media time of the first sample, in samples.
     pub timestamp: u32,
+    /// Claimed speaker position.
     pub position: Option<[f32; 3]>,
     /// Last frame of a talk spurt; receivers stop playout after draining it.
     pub end_of_talkspurt: bool,
+    /// Encoded frame.
     pub payload: Vec<u8>,
 }
 
 /// Server -> listener frame with the server-assigned speaker ID.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DownlinkPacket {
+    /// Speaker, stamped by the server.
     pub speaker: PeerId,
+    /// Voice channel.
     pub channel: u8,
+    /// Packet sequence number.
     pub sequence: u32,
+    /// Media time of the first sample, in samples.
     pub timestamp: u32,
+    /// Speaker position, when the router sends it.
     pub position: Option<[f32; 3]>,
+    /// Last frame of a talk spurt.
     pub end_of_talkspurt: bool,
+    /// Encoded frame.
     pub payload: Vec<u8>,
 }
 
@@ -172,9 +184,20 @@ fn decode(
 }
 
 impl UplinkPacket {
+    /// The uplink wire bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Invalid`] for an empty or oversized payload or a non-finite position.
     pub fn encode(&self, limits: &VoiceLimits) -> Result<Vec<u8>> {
         encode(UPLINK, &self.header(), None, &self.payload, limits)
     }
+    /// Strictly decodes untrusted uplink bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Malformed`] for anything that is not one well-formed packet within
+    /// `limits`.
     pub fn decode(bytes: &[u8], limits: &VoiceLimits) -> Result<Self> {
         let (h, _, payload) = decode(bytes, UPLINK, limits)?;
         Ok(Self {
@@ -198,6 +221,11 @@ impl UplinkPacket {
 }
 
 impl DownlinkPacket {
+    /// The downlink wire bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Invalid`] for an empty or oversized payload or a non-finite position.
     pub fn encode(&self, limits: &VoiceLimits) -> Result<Vec<u8>> {
         let header = Header {
             channel: self.channel,
@@ -208,6 +236,12 @@ impl DownlinkPacket {
         };
         encode(DOWNLINK, &header, Some(self.speaker), &self.payload, limits)
     }
+    /// Strictly decodes untrusted downlink bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VoiceError::Malformed`] for anything that is not one well-formed packet within
+    /// `limits`.
     pub fn decode(bytes: &[u8], limits: &VoiceLimits) -> Result<Self> {
         let (h, speaker, payload) = decode(bytes, DOWNLINK, limits)?;
         Ok(Self {
