@@ -46,7 +46,8 @@ m(p)       = 1 + amount * (2 n(p - wind * t) - 1)       n in [0, 1], m in 1 -+ a
 value noise (quintic interpolation) on a lattice of `noise_scale` metre cells
 (one to four octaves of it), and `t` the scene clock. Scattering is `albedo * sigma_t` (the rest of the
 extinction is absorption), with a Cornette-Shanks phase of asymmetry `g` for the
-sun and an isotropic term for the ambient light.
+sun (and the other lights of a froxel grid) and an isotropic term for the ambient
+light.
 
 Without a froxel grid, single scattering along a view ray of length `D` collapses
 to a closed form, because the source term does not vary along the ray:
@@ -159,8 +160,12 @@ whose only light is an unshadowed sun looks the same with and without a grid.
   parts are weighted by their share of the ray's opacity, so there is no seam.
 - **No history.** Each frame fills the whole grid from that frame's inputs, without
   jitter or reprojection. There is nothing to reset on a camera cut, a resize or a
-  changed setting; a different `grid` replaces the texture, and `forget_view`,
-  clearing the settings or turning the grid off frees it.
+  changed setting; a different `grid` replaces the texture.
+- **Lifetime.** `forget_view` frees a view's grid. So does the next frame in which
+  `engine.fog` runs for the view without settings, without a grid or with invisible
+  fog. A disabled `engine.fog` does not run, so the view keeps its grid (7 MiB at the
+  default size) until `forget_view` or such a frame. In the desktop host, removing
+  `Camera3D.fog` also disables the feature and therefore keeps the grid.
 
 ### Fog authored in a project
 

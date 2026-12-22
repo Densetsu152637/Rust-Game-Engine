@@ -168,7 +168,7 @@ fn fog_schema() -> Value {
         "height_falloff":non_negative(1.0, 0.1, "Exponential decay of the density with height in 1/m; zero is uniform fog."),
         "base_height":{"type":"number","minimum":-1.0e7,"maximum":1.0e7,"default":0.0,"description":"World height in metres at which the density equals density; the floating origin is included."},
         "albedo":vec3(0.0, 1.0, [0.8, 0.85, 0.9], "Scattering albedo (fog colour under white light) per channel."),
-        "anisotropy":{"type":"number","minimum":-0.99,"maximum":0.99,"default":0.3,"description":"Cornette-Shanks asymmetry of the sun in-scatter; positive scatters forward."},
+        "anisotropy":{"type":"number","minimum":-0.99,"maximum":0.99,"default":0.3,"description":"Cornette-Shanks asymmetry of the in-scatter of the lights; positive scatters forward."},
         "sun_intensity":non_negative(1000.0, 1.0, "Multiplier on the in-scatter of the directional lights."),
         "ambient_intensity":non_negative(1000.0, 1.0, "Multiplier on the in-scatter of the view's ambient radiance (Camera3D.lighting.ambient)."),
         "sky_distance":non_negative(1.0e6, 10_000.0, "Distance in metres integrated along the view ray for sky (far-plane) pixels; zero leaves the sky unfogged."),
@@ -178,7 +178,7 @@ fn fog_schema() -> Value {
         "noise_steps":{"type":"integer","minimum":1,"maximum":64,"default":16,"description":"Noise segments per pixel."},
         "noise_seed":{"type":"integer","minimum":0,"maximum":4294967295u64,"default":0,"description":"Selects one of the noise patterns."},
         "wind":vec3(-200.0, 200.0, [0.0, 0.0, 0.0], "Wind velocity in m/s that advects the noise with the scene clock; zero keeps the fog static.")
-    }), &[]), {"type":"null"}],"description":"Optional height fog (participating medium with exponential height density, optional wind-advected 3D noise, sun and ambient in-scatter) on opaque geometry and sky pixels; absent or null disables it. Camera3D.render_features.engine.fog=false takes precedence. Not applied while the camera is under water (docs/rendering-fog.md)."})
+    }), &[]), {"type":"null"}],"description":"Optional height fog (participating medium with exponential height density, optional wind-advected 3D noise, in-scatter of the scene's lights and the ambient) on opaque geometry and sky pixels; absent or null disables it. Camera3D.render_features.engine.fog=false takes precedence. Not applied while the camera is under water (docs/rendering-fog.md)."})
 }
 
 fn clouds_schema() -> Value {
