@@ -234,6 +234,114 @@ fn compare(op: Compare, current: Option<&BbValue>, value: Option<&BbValue>) -> b
     }
 }
 
+/// The result of one test on one item, with the evaluation units it cost.
+enum Verdict {
+    /// The test does not apply to items.
+    Skipped,
+    Rejected(usize),
+    /// Holds the raw value when the test scores.
+    Passed(usize, Option<f32>),
+}
+
+impl Verdict {
+    /// Passes when `value` exists and lies within `[min, max]`.
+    fn bounded(
+        value: Option<f32>,
+        cost: usize,
+        (min, max): (Option<f32>, Option<f32>),
+        score: Option<Direction>,
+    ) -> Self {
+        match value {
+            Some(value)
+                if !min.is_some_and(|min| value < min) && !max.is_some_and(|max| value > max) =>
+            {
+                Self::Passed(cost, score.map(|_| value))
+            }
+            _ => Self::Rejected(cost),
+        }
+    }
+
+    /// Passes when `holds`.
+    fn gate(holds: bool, cost: usize) -> Self {
+        if holds {
+            Self::Passed(cost, None)
+        } else {
+            Self::Rejected(cost)
+        }
+    }
+}
+
+/// `v` scaled to length 1, or zero when it is too short to have a direction.
+fn unit(v: [f32; 3]) -> [f32; 3] {
+    let len = length(v);
+    if len < 1e-6 {
+        [0.0; 3]
+    } else {
+        [v[0] / len, v[1] / len, v[2] / len]
+    }
+}
+
+/// Runs one test on the item at `position`; `forward` is the querier's.
+fn apply(
+    test: &Test,
+    resolved: &ResolvedTest,
+    position: [f32; 3],
+    forward: [f32; 3],
+    host: &mut dyn QueryHost,
+) -> Verdict {
+    match (test, resolved) {
+        (
+            Test::Distance {
+                min, max, score, ..
+            },
+            ResolvedTest::Distance { to },
+        ) => {
+            let distance = length(sub(position, *to));
+            Verdict::bounded(Some(distance), COST_SIMPLE, (*min, *max), *score)
+        }
+        (
+            Test::Dot {
+                min, max, score, ..
+            },
+            ResolvedTest::Dot { from, facing },
+        ) => {
+            let reference = match facing {
+                ResolvedFacing::Forward => unit(forward),
+                ResolvedFacing::Toward(v) => *v,
+            };
+            let cos = dot(unit(sub(position, *from)), reference);
+            Verdict::bounded(Some(cos), COST_SIMPLE, (*min, *max), *score)
+        }
+        (
+            Test::PathLength {
+                min, max, score, ..
+            },
+            ResolvedTest::PathLength { from },
+        ) => {
+            let path = host.path_length(*from, position);
+            Verdict::bounded(path, COST_NAVMESH, (*min, *max), *score)
+        }
+        (Test::Reachable { .. }, ResolvedTest::Reachable { from, invert }) => {
+            let reachable = host.path_length(*from, position).is_some();
+            Verdict::gate(reachable != *invert, COST_NAVMESH)
+        }
+        (
+            Test::LineOfSight { .. },
+            ResolvedTest::Line {
+                from,
+                from_height,
+                to_height,
+                invert,
+            },
+        ) => {
+            let a = [from[0], from[1] + from_height, from[2]];
+            let b = [position[0], position[1] + to_height, position[2]];
+            Verdict::gate(host.line_of_sight(a, b) != *invert, COST_LINE)
+        }
+        _ => Verdict::Skipped,
+    }
+}
+
 impl QueryRun {
     /// Starts a query: validates the template, resolves references and evaluates the
     /// blackboard gates. A failed gate makes the run finish empty on its first step.
@@ -496,102 +604,17 @@ impl QueryRun {
             let Some(resolved_test) = resolved.next() else {
                 break;
             };
-            let (value, cost, bounds, score) = match (test, resolved_test) {
-                (
-                    Test::Distance {
-                        min, max, score, ..
-                    },
-                    ResolvedTest::Distance { to },
-                ) => (
-                    Some(length(sub(position, *to))),
-                    COST_SIMPLE,
-                    (*min, *max),
-                    *score,
-                ),
-                (
-                    Test::Dot {
-                        min, max, score, ..
-                    },
-                    ResolvedTest::Dot { from, facing },
-                ) => {
-                    let d = sub(position, *from);
-                    let len = length(d);
-                    let unit = if len < 1e-6 {
-                        [0.0; 3]
-                    } else {
-                        [d[0] / len, d[1] / len, d[2] / len]
-                    };
-                    let reference = match facing {
-                        ResolvedFacing::Forward => {
-                            let f = self.ctx.forward;
-                            let fl = length(f);
-                            if fl < 1e-6 {
-                                [0.0; 3]
-                            } else {
-                                [f[0] / fl, f[1] / fl, f[2] / fl]
-                            }
-                        }
-                        ResolvedFacing::Toward(v) => *v,
-                    };
-                    (
-                        Some(dot(unit, reference)),
-                        COST_SIMPLE,
-                        (*min, *max),
-                        *score,
-                    )
+            match apply(test, resolved_test, position, self.ctx.forward, host) {
+                Verdict::Skipped => {}
+                Verdict::Rejected(cost) => {
+                    spent += cost;
+                    alive = false;
+                    break;
                 }
-                (
-                    Test::PathLength {
-                        min, max, score, ..
-                    },
-                    ResolvedTest::PathLength { from },
-                ) => (
-                    host.path_length(*from, position),
-                    COST_NAVMESH,
-                    (*min, *max),
-                    *score,
-                ),
-                (Test::Reachable { .. }, ResolvedTest::Reachable { from, invert }) => {
-                    let reachable = host.path_length(*from, position).is_some();
-                    spent += COST_NAVMESH;
-                    if reachable == *invert {
-                        alive = false;
-                        break;
-                    }
-                    continue;
+                Verdict::Passed(cost, value) => {
+                    spent += cost;
+                    raw.extend(value);
                 }
-                (
-                    Test::LineOfSight { .. },
-                    ResolvedTest::Line {
-                        from,
-                        from_height,
-                        to_height,
-                        invert,
-                    },
-                ) => {
-                    let a = [from[0], from[1] + from_height, from[2]];
-                    let b = [position[0], position[1] + to_height, position[2]];
-                    let clear = host.line_of_sight(a, b);
-                    spent += COST_LINE;
-                    if clear == *invert {
-                        alive = false;
-                        break;
-                    }
-                    continue;
-                }
-                _ => continue,
-            };
-            spent += cost;
-            let Some(value) = value else {
-                alive = false;
-                break;
-            };
-            if bounds.0.is_some_and(|min| value < min) || bounds.1.is_some_and(|max| value > max) {
-                alive = false;
-                break;
-            }
-            if score.is_some() {
-                raw.push(value);
             }
         }
         let candidate = &mut self.items[index];

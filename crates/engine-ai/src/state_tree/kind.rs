@@ -120,7 +120,13 @@ fn event_params(def: NodeTypeDef) -> NodeTypeDef {
 }
 
 fn registry() -> NodeTypeRegistry {
-    NodeTypeRegistry::new()
+    let types = with_states(NodeTypeRegistry::new());
+    with_evaluators(with_tasks(with_transitions(types)))
+}
+
+/// Adds the root and the state.
+fn with_states(types: NodeTypeRegistry) -> NodeTypeRegistry {
+    types
         .with(
             NodeTypeDef::new(node::ROOT, "root", "Entry of the tree; owns the top-level states (tried in order at start) and the evaluators.")
                 .root()
@@ -171,6 +177,11 @@ fn registry() -> NodeTypeRegistry {
                         .describe("any completes the state when the first considered task completes; all when every considered task succeeded, or at the first failure."),
                 ),
         )
+}
+
+/// Adds the transition and the condition.
+fn with_transitions(types: NodeTypeRegistry) -> NodeTypeRegistry {
+    types
         .with(
             NodeTypeDef::new(node::TRANSITION, "transition", "Moves the tree to another state or completes it when its trigger fires and its conditions hold.")
                 .port(PortDef::input(port::OWNER, transition_type()).required())
@@ -230,6 +241,10 @@ fn registry() -> NodeTypeRegistry {
                 )
                 .param(ParamDef::new("value", ParamType::Json).describe("Comparison operand of the key's type; unused by is_set and is_not_set.")),
         )
+}
+
+fn with_tasks(types: NodeTypeRegistry) -> NodeTypeRegistry {
+    types
         .with(
             task(node::WAIT, "Running for seconds, then success.", true)
                 .param(ParamDef::new("seconds", ParamType::Float).range(0.0, 3600.0).default_value(json!(1.0))),
@@ -264,6 +279,10 @@ fn registry() -> NodeTypeRegistry {
                 .param(ParamDef::new("name", ParamType::String).required().max_len(128).describe("Registered native task name."))
                 .param(ParamDef::new("params", ParamType::Json).describe("Opaque JSON handed to the task.")),
         )
+}
+
+fn with_evaluators(types: NodeTypeRegistry) -> NodeTypeRegistry {
+    types
         .with(
             evaluator(node::COPY_EVALUATOR, "Copies a host input or another key into a key every tick; an absent source clears the key.")
                 .param(ParamDef::new("input", ParamType::String).max_len(128).describe("Host input name; exactly one of input and from."))
