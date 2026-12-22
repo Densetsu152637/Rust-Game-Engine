@@ -132,7 +132,9 @@ fn invalid_mesh(message: impl Into<String>) -> Error {
 ///
 /// # Errors
 ///
-/// The options are out of range, or the draws exceed the raster limits.
+/// `ui.preview.size` for options out of range, `ui.preview.too_complex` when the draws exceed
+/// the raster limits, or `ui.preview.invalid_mesh` for bad indices or a non-finite clip or
+/// vertex.
 pub fn rasterize(draws: &[Draw], options: &RasterOptions) -> Result<RasterImage> {
     let [width, height] = options.size;
     if width == 0

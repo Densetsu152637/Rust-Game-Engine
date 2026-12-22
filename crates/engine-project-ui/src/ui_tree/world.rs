@@ -275,6 +275,9 @@ pub(super) fn process(
     emit_widget_events(world, events, &sources)
 }
 
+/// The roots by id, and the theme of each.
+type ThemedRoots = (Vec<(String, UiRoot)>, Vec<Option<SharedTheme>>);
+
 /// The roots as drawn (theme and localized strings applied), and the theme of
 /// each.
 fn effective_roots(
@@ -282,7 +285,7 @@ fn effective_roots(
     parts: &mut TickParts,
     authored: &[(String, UiRoot)],
     states: &BTreeMap<String, NodeStates>,
-) -> Result<(Vec<(String, UiRoot)>, Vec<Option<SharedTheme>>)> {
+) -> Result<ThemedRoots> {
     let none = NodeStates::new();
     let localization = world.get_resource::<Localization>().cloned();
     let mut themes: Vec<Option<SharedTheme>> = Vec::with_capacity(authored.len());
