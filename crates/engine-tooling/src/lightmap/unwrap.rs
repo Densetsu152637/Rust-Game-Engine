@@ -95,7 +95,8 @@ pub struct UnwrapReport {
 /// # Errors
 /// - [`LightmapToolError::Project`] with one of these codes:
 ///   - `lightmap.unwrap.id`: `output_id` is not a valid asset ID.
-///   - `lightmap.unwrap.exists`: the asset exists, or another file stands in its place.
+///   - `lightmap.unwrap.exists`: the asset exists, the file for it belongs to an asset with another
+///     ID, or an unlisted file with other content stands in its place.
 ///   - `lightmap.unwrap.limit`: the mesh has more than 200,000 triangles, more than 4096 around
 ///     one point, or the result is larger than the 64 MiB that the loader reads.
 ///   - `lightmap.unwrap.unsupported`: the mesh file holds data that the copy would lose.
@@ -142,11 +143,20 @@ struct Prepared {
 
 impl Prepared {
     fn new(manifest: &Path, mesh: &str, output_id: &str) -> Result<Self> {
+        // Read before the project is loaded: `publish` compares these bytes again, so a change after
+        // this line, which the checks below may not have seen, is a conflict.
+        let manifest_bytes = read_bounded(manifest, DOCUMENT_LIMIT)?;
         let project = Project::load_for_graph_authoring(manifest)?;
         check_output_id(&project, output_id)?;
         project.require_asset(mesh, "mesh")?;
         let source = project.resolve_asset(mesh)?;
-        let manifest_bytes = read_bounded(&project.manifest, DOCUMENT_LIMIT)?;
+        let target = source.with_file_name(format!(
+            "{}.json",
+            // Like the name of a scene: safe as a file name and different for every ID.
+            files::scene_key(output_id, output_id)
+        ));
+        let path = project_path(&project.root, &target)?;
+        check_target(&project, &target, &path)?;
         let source_bytes = read_bounded(&source, MESH_LIMIT)?;
         let loaded = load_mesh(&source).map_err(|error| error.at(source.as_path(), ""))?;
         refuse_unknown_data(&source_bytes)?;
@@ -154,12 +164,6 @@ impl Prepared {
         let source_vertices = loaded.vertices.len();
         let copy = unwrapped(loaded)?;
 
-        let target = source.with_file_name(format!(
-            "{}.json",
-            // Like the name of a scene: safe as a file name and different for every ID.
-            files::scene_key(output_id, output_id)
-        ));
-        let path = project_path(&project.root, &target)?;
         let asset = Asset {
             id: output_id.to_owned(),
             path: PathBuf::from(&path),
@@ -192,12 +196,16 @@ impl Prepared {
     /// Writes the mesh, then the manifest that names it. `fault` is for tests.
     fn publish(&self, fault: Option<(PublishStep, FaultKind)>) -> Result<()> {
         let _lock = lock(&self.root)?;
-        if !files::holds(&self.source, Some(&self.source_bytes))? {
-            return Err(LightmapToolError::Conflict {
-                path: self.source.clone(),
-            });
+        for (path, before) in [
+            (&self.source, Some(self.source_bytes.as_slice())),
+            (&self.manifest.path, self.manifest.before.as_deref()),
+        ] {
+            if !files::holds(path, before)? {
+                return Err(LightmapToolError::Conflict { path: path.clone() });
+            }
         }
-        // An interrupted run leaves exactly this mesh. Anything else is not ours to replace.
+        // The manifest is the one that `check_target` passed, so no asset owns the target. An
+        // interrupted run leaves exactly this mesh. Anything else is not ours to replace.
         let existing = files::is_file(&self.target)?;
         if existing && !files::holds(&self.target, Some(&self.mesh))? {
             return Err(refused(
@@ -251,6 +259,25 @@ fn check_output_id(project: &Project, id: &str) -> Result<()> {
             max: MAX_ASSETS as u64,
         }
         .into());
+    }
+    Ok(())
+}
+
+/// Refuses a target that an asset names already, for example after its ID was changed in the
+/// manifest. Paths are compared as the project loader does, which refuses a file with two entries.
+fn check_target(project: &Project, target: &Path, path: &str) -> Result<()> {
+    let key = |file: &Path| file.to_string_lossy().to_lowercase();
+    let wanted = key(target);
+    for id in project.assets.keys() {
+        if key(&project.resolve_asset(id)?) == wanted {
+            return Err(refused(
+                "lightmap.unwrap.exists",
+                format!(
+                    "The file {path} for the new asset belongs to the asset {id}. Choose another \
+                     output ID, or remove that asset and its file first"
+                ),
+            ));
+        }
     }
     Ok(())
 }

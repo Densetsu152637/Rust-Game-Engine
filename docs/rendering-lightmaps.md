@@ -99,7 +99,7 @@ and nothing is written if it fails:
 
 | Code | Reason | What to do |
 | --- | --- | --- |
-| `lightmap.unwrap.exists` | The output ID, or the file for it, exists. | Choose another ID, or move the file away. |
+| `lightmap.unwrap.exists` | The output ID exists, or the file for it does: it belongs to an asset with another ID, which the message names, or no asset lists it and it has other content. | Choose another ID. Or remove the asset that owns the file and the file, or move the unlisted file away. |
 | `lightmap.unwrap.id` | The output ID is empty, too long, starts with `@` or has control characters. | Choose another ID. |
 | `lightmap.unwrap.limit` | Over 200,000 triangles, over 4096 triangles around one point, or a new file over 64 MiB. | Split the mesh, or unwrap it in the modelling tool. |
 | `lightmap.unwrap.degenerate` | Triangles are too thin for a place of their own, and no larger one touches them. The message says how many. | Merge their vertices, or delete them. |

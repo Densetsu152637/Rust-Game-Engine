@@ -328,6 +328,25 @@ fn an_output_id_that_cannot_be_used_is_refused() {
 }
 
 #[test]
+fn a_file_that_another_asset_owns_is_refused() {
+    let project = project(&cube());
+    let report = unwrap(&project).unwrap();
+    // The bytes are those of the new mesh, so only the manifest tells it from an interrupted run.
+    // The loader resolves the path and ignores its case, so another spelling is the same file.
+    for path in [report.path.clone(), format!("./{}", report.path)] {
+        project.edit("project.json", |manifest| {
+            let asset = manifest["assets"].as_array_mut().unwrap().last_mut();
+            *asset.unwrap() = json!({"id": "panel-lm", "kind": "mesh", "path": path});
+        });
+        project.load();
+        let error = refusal(&project);
+        assert_eq!(error.code(), "lightmap.unwrap.exists", "{path}");
+        assert!(error.to_string().contains("panel-lm"), "{error}");
+        project.load();
+    }
+}
+
+#[test]
 fn data_that_the_copy_would_lose_is_refused() {
     let project = project(&cube());
     let plain = project.files();
