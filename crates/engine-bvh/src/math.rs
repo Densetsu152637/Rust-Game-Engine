@@ -129,7 +129,7 @@ pub fn invert(m: &Affine3) -> Option<Affine3> {
     out.iter().all(|v| v.is_finite()).then_some(out)
 }
 
-/// Absolute determinant of the linear part.
+/// Signed determinant of the linear part, computed in f64; negative when the transform mirrors.
 pub fn determinant(m: &Affine3) -> f64 {
     let a: [f64; 12] = m.map(f64::from);
     a[0] * (a[5] * a[10] - a[6] * a[9]) - a[1] * (a[4] * a[10] - a[6] * a[8])
@@ -272,4 +272,16 @@ pub fn ray_triangle(
     }
     let t = dot(e2, q) * inv;
     (t > t_min && t <= t_max).then_some(t)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn determinant_is_negative_for_a_mirroring_transform() {
+        let mut mirrored = IDENTITY;
+        mirrored[0] = -2.0;
+        assert_eq!(determinant(&mirrored), -2.0);
+    }
 }
