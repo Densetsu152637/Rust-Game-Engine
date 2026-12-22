@@ -84,6 +84,10 @@ pub fn animation_frame(elapsed: f64, fps: f32, count: usize, looping: bool) -> u
 ///
 /// `ui.text.invalid` for over 64 KiB of text, a scale that is not positive or a negative or
 /// non-finite wrap width; `asset.sprite.rectangle` for a glyph outside the texture.
+///
+/// # Panics
+///
+/// When `font` lacks its fallback glyph; see [`FontAtlas::glyph`].
 pub fn text_mesh(
     font: &FontAtlas,
     texture: &Texture,

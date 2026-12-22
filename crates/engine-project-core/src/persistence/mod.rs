@@ -454,8 +454,9 @@ impl PersistenceStore {
     ///
     /// # Errors
     ///
-    /// The errors of [`Self::load`] for an existing file that cannot be kept, `persistence.size.exceeded`,
-    /// `persistence.depth.exceeded`, `persistence.lock.busy` or a write failure.
+    /// The errors of [`Self::slot_path`], those of [`Self::load`] for an existing file that cannot
+    /// be kept, `persistence.size.exceeded`, `persistence.depth.exceeded`, `persistence.lock.busy`
+    /// or a write failure.
     pub fn save(
         &self,
         slot: &str,

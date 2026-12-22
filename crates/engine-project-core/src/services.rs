@@ -12,6 +12,10 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
 use std::{collections::BTreeSet, path::PathBuf};
 /// Recompute capture/lock state for same-callback reads after UI or control mutations.
+///
+/// # Panics
+///
+/// When `world` has no `UiModel` or `ControlLocks` resource.
 pub fn gameplay_input(world: &World) -> crate::InputSnapshot {
     let mut input = world.resource::<crate::ui::UiModel>().gameplay_frame();
     if !world
@@ -27,6 +31,10 @@ pub fn gameplay_input(world: &World) -> crate::InputSnapshot {
     input
 }
 /// Native schedules chain UI/control writers -> this exclusive gate -> gameplay readers.
+///
+/// # Panics
+///
+/// The panics of [`gameplay_input`].
 pub fn refresh_gameplay_input(world: &mut World) {
     let input = gameplay_input(world);
     world.insert_resource(input);
@@ -58,6 +66,10 @@ pub fn resolve_asset(world: &World, id: &str) -> Result<PathBuf> {
 ///
 /// The errors of [`refresh_world_transforms`](crate::refresh_world_transforms) and of adding a
 /// collision body.
+///
+/// # Panics
+///
+/// When `world` has no [`gameplay2d::World`] resource.
 pub fn sync_collision(world: &mut World) -> Result<()> {
     crate::refresh_world_transforms(world)?;
     let bodies: Vec<_> = crate::walk::with::<Collider2D>(world)
@@ -90,6 +102,10 @@ pub fn sync_collision(world: &mut World) -> Result<()> {
 ///
 /// The errors of [`sync_collision`] and of the collision move, `runtime.entity.unknown`, or a
 /// transform error.
+///
+/// # Panics
+///
+/// The panics of [`sync_collision`].
 pub fn move_entity(world: &mut World, id: &str, delta: [f32; 2]) -> Result<MoveResult> {
     sync_collision(world)?;
     let result = world
@@ -108,6 +124,10 @@ pub fn move_entity(world: &mut World, id: &str, delta: [f32; 2]) -> Result<MoveR
 /// # Errors
 ///
 /// The errors of [`sync_collision`], `collision.body.unknown`, and those of the search.
+///
+/// # Panics
+///
+/// The panics of [`sync_collision`].
 pub fn safe_position(
     world: &mut World,
     id: &str,
@@ -246,6 +266,10 @@ pub fn prepare_scene(
 ///
 /// The scene change guard's error, the errors of loading and validating the destination
 /// (`runtime.scene.*`, `script.asset.unregistered` and others), or `runtime.scene.pending`.
+///
+/// # Panics
+///
+/// When `world` has no `ProjectResource`, `ScriptRegistry` or `PendingScene` resource.
 pub fn request_scene(world: &mut World, request: SceneRequest) -> Result<()> {
     let project = world.resource::<ProjectResource>().0.clone();
     if let Some(guard) = world.get_resource::<SceneChangeGuard>() {

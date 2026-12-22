@@ -27,16 +27,16 @@ const FACE_EXTENSIONS: [&str; 4] = ["ttf", "otf", "ttc", "otc"];
 
 /// Which glyph atlas a family asks for.
 ///
-/// `Sdf` is the seam for scalable and world-space text. Until the render
-/// extension API reaches this branch, SDF requests are served by a coverage
-/// atlas at the pixel size actually needed; see `EngineTextBackend::sdf_status`.
+/// `Sdf` is for scalable and world-space text. A draw path that cannot use it
+/// falls back to a coverage atlas at the pixel size actually needed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FontAtlasMode {
     /// A coverage atlas rasterized at the pixel size needed.
     #[default]
     Coverage,
-    /// A signed distance field atlas (currently served by a coverage atlas).
+    /// A signed distance field atlas; a draw path that cannot use it falls back to a
+    /// coverage atlas.
     Sdf,
 }
 
