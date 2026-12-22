@@ -149,28 +149,16 @@ impl ScenePipeline {
         &self,
         view: &ViewData,
     ) -> (ResolvedFeatures, Option<SsrSettings>, FeatureNeeds) {
-        // Post settings turn the post stack on unless the view says otherwise.
-        let mut overrides = view.features.clone();
-        if view.post.is_some() {
-            for name in [names::POST, names::TONEMAP] {
-                overrides.0.entry(name.to_owned()).or_insert(true);
-            }
-        }
-        if view.ssr.is_some() {
-            overrides.0.entry(names::SSR.to_owned()).or_insert(true);
-        }
-        // Decals turn their pass on unless the view says otherwise.
-        if !view.decals.is_empty() {
-            overrides.0.entry(names::DECALS.to_owned()).or_insert(true);
-        }
-        // Particles draw while any emitter has spawned, unless the view says otherwise.
-        if self.particles.has_particles() {
-            overrides
-                .0
-                .entry(names::PARTICLES.to_owned())
-                .or_insert(true);
-        }
-        let resolved = self.registry.resolve(&overrides);
+        // Settings, decals and spawned particles turn their features on
+        // unless the view says otherwise.
+        let implied = [
+            (names::POST, view.post.is_some()),
+            (names::TONEMAP, view.post.is_some()),
+            (names::SSR, view.ssr.is_some()),
+            (names::DECALS, !view.decals.is_empty()),
+            (names::PARTICLES, self.particles.has_particles()),
+        ];
+        let resolved = self.registry.resolve_implied(&view.features, &implied);
         if !resolved.is_enabled(names::DECALS)
             && let Ok(mut reports) = self.decals.reports.lock()
         {

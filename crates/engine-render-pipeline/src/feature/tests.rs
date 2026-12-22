@@ -142,6 +142,37 @@ fn per_view_overrides_resolve_with_required_and_single_winner_rules() {
 }
 
 #[test]
+fn implied_features_resolve_like_overrides_and_yield_to_explicit_ones() {
+    let registry = build([
+        feature("a.post", Stage::PostProcess).disabled_by_default(),
+        feature("a.sky", Stage::Sky).disabled_by_default(),
+        feature("a.decals", Stage::OpaqueEffects).disabled_by_default(),
+        feature("a.tonemap", Stage::Tonemap),
+        feature("a.output", Stage::Tonemap).disabled_by_default(),
+    ]);
+    let mut view = FeatureOverrides::default();
+    view.set("a.sky", false);
+    view.set("missing", true);
+    let mut explicit = view.clone();
+    explicit.set("a.post", true);
+    explicit.set("a.output", true);
+    let resolved = registry.resolve_implied(
+        &view,
+        &[
+            ("a.post", true),
+            ("a.output", true),
+            ("a.sky", true),
+            ("a.decals", false),
+        ],
+    );
+    assert_eq!(resolved, registry.resolve(&explicit));
+    assert!(resolved.is_enabled("a.post") && resolved.is_enabled("a.output"));
+    assert!(!resolved.is_enabled("a.sky"), "the override wins");
+    assert!(!resolved.is_enabled("a.decals"), "not implied");
+    assert_eq!(resolved.unknown, ["missing"]);
+}
+
+#[test]
 fn screen_space_reflections_register_between_opaque_and_transparent() {
     let registry = crate::pipeline::builtin_registry().unwrap();
     let names = registry.names();

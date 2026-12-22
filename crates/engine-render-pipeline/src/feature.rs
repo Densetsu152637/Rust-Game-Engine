@@ -360,10 +360,27 @@ impl FeatureRegistry {
 
     /// Resolve which features are enabled for one view.
     pub fn resolve(&self, overrides: &FeatureOverrides) -> ResolvedFeatures {
+        self.resolve_implied(overrides, &[])
+    }
+
+    /// [`Self::resolve`] with features the view's settings turn on: an
+    /// `implied` name paired with `true` counts as a view override that enables
+    /// it, unless `overrides` names it. Implied names must be registered; they
+    /// are never reported as unknown.
+    pub(crate) fn resolve_implied(
+        &self,
+        overrides: &FeatureOverrides,
+        implied: &[(&str, bool)],
+    ) -> ResolvedFeatures {
         let mut states = Vec::with_capacity(self.features.len());
         for &index in &self.order {
             let descriptor = &self.features[index].descriptor;
-            let override_value = overrides.get(&descriptor.name);
+            let override_value = overrides.get(&descriptor.name).or_else(|| {
+                implied
+                    .iter()
+                    .any(|&(name, on)| on && name == descriptor.name)
+                    .then_some(true)
+            });
             let (enabled, source) = match (descriptor.required, override_value) {
                 (true, Some(false)) => (true, EnableSource::RequiredOverrideIgnored),
                 (true, _) => (true, EnableSource::Required),
