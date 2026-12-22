@@ -36,7 +36,9 @@ pub enum ShiftCause {
 /// What one shift did.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShiftReport {
+    /// The origin offset before the shift.
     pub previous: [f64; 3],
+    /// The origin offset after the shift.
     pub offset: [f64; 3],
     /// `offset - previous`; every root `Transform` moved by `-delta`.
     pub delta: [f64; 3],
@@ -59,6 +61,7 @@ pub struct WorldOriginStatus {
     pub last_delta: [f64; 3],
     /// Coordinates tick (1 = the first tick) of the last shift.
     pub last_shift_tick: Option<u64>,
+    /// Why the last shift happened.
     pub last_cause: Option<ShiftCause>,
     /// Authored id of the `engine.LargeWorld` entity in use.
     pub settings: Option<String>,
@@ -68,6 +71,7 @@ pub struct WorldOriginStatus {
     pub anchor_distance: f64,
     /// Why a due shift did not happen (for example physics state the public API cannot move).
     pub blocked: Option<String>,
+    /// The last [`MAX_DIAGNOSTICS`] problems, oldest first.
     pub diagnostics: Vec<String>,
 }
 
@@ -332,7 +336,6 @@ pub(super) fn shift(
         .query_filtered::<Entity, (With<Transform>, Without<Parent>)>()
         .iter(world)
         .collect();
-    let target = WorldOrigin { offset: to };
     let mut exact = BTreeMap::new();
     let mut rebased = crate::sequencer::RootRebases::new();
     for &entity in &roots {
@@ -382,7 +385,26 @@ pub(super) fn shift(
             Err(error) => note(world, format!("body {}: {error}", entity.to_bits())),
         }
     }
-    for &entity in &roots {
+    settle_absolute(world, &roots, &exact, &mut rebased, to);
+    world.resource_mut::<WorldOrigin>().offset = to;
+    world.resource_mut::<Coordinates>().applied = Some(to);
+    crate::sequencer::origin_shifted(world, from, to, &rebased);
+    crate::transforms::refresh_world_transforms(world)?;
+    publish_shift(world, from, to, delta, cause);
+    Ok(report)
+}
+
+/// Rewrites the `engine.AbsolutePosition` of each shifted root for the frame at `to`: a root
+/// that was not exact takes `to + local`, an exact one keeps its value and residual.
+fn settle_absolute(
+    world: &mut World,
+    roots: &[Entity],
+    exact: &BTreeMap<Entity, [f32; 3]>,
+    rebased: &mut crate::sequencer::RootRebases,
+    to: [f64; 3],
+) {
+    let target = WorldOrigin { offset: to };
+    for &entity in roots {
         let Some(local) = world.get::<Transform>(entity).map(|t| t.position) else {
             continue;
         };
@@ -408,10 +430,16 @@ pub(super) fn shift(
             rebase.absolute_after = world.get::<AbsolutePosition>(entity).cloned();
         }
     }
-    world.resource_mut::<WorldOrigin>().offset = to;
-    world.resource_mut::<Coordinates>().applied = Some(to);
-    crate::sequencer::origin_shifted(world, from, to, &rebased);
-    crate::transforms::refresh_world_transforms(world)?;
+}
+
+/// Records a finished shift in [`WorldOriginStatus`] and emits [`EVENT_ORIGIN_SHIFTED`].
+fn publish_shift(
+    world: &mut World,
+    from: [f64; 3],
+    to: [f64; 3],
+    delta: [f64; 3],
+    cause: ShiftCause,
+) {
     let tick = world.resource::<Coordinates>().ticks;
     let shifts = {
         let mut status = world.resource_mut::<WorldOriginStatus>();
@@ -438,7 +466,6 @@ pub(super) fn shift(
     if let Err(error) = crate::emit_events(world, vec![event]) {
         note(world, format!("origin shift event dropped: {error}"));
     }
-    Ok(report)
 }
 
 /// `post_transforms`: an entity that moved since its f64 value was derived gets the value

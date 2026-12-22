@@ -415,6 +415,7 @@ fn sync_collision(
     Ok(())
 }
 
+#[allow(clippy::expect_used)] // Invariant: `ensure_loaded` checked the component and inserted the state.
 fn sync_entity(world: &mut World, entity: Entity) -> Result<()> {
     ensure_loaded(world, entity)?;
     let component = world
@@ -448,6 +449,15 @@ fn sync_entity(world: &mut World, entity: Entity) -> Result<()> {
 /// Brings render chunks and generated colliders up to date for every `engine.Tilemap` entity.
 /// Runs from `world::pre_simulation` each tick; native code may call it after painting to see
 /// the effect immediately. Generated colliders enter the 2D solver at the next collision sync.
+///
+/// # Errors
+///
+/// Never fails at present: a tilemap that cannot be served is logged and reported by
+/// [`failure`].
+///
+/// # Panics
+///
+/// When other code despawned a render chunk entity and that chunk has changed since.
 pub fn sync_tilemaps(world: &mut World) -> Result<()> {
     if !world.contains_resource::<Tilemaps>() {
         return Ok(());
@@ -513,6 +523,17 @@ pub fn sync_tilemaps(world: &mut World) -> Result<()> {
 /// Runs `edit` on the entity's live map (loading it first if needed). Changes appear in the
 /// render chunks and colliders at the next [`sync_tilemaps`] / tick. Runtime edits do not write
 /// back to assets; see [`export_document`].
+///
+/// # Errors
+///
+/// `tilemap.component.missing` without an `engine.Tilemap`, `tilemap.component.invalid` for bad
+/// settings, `tilemap.capacity` for more than 64 tilemaps, `runtime.project.unavailable` without
+/// a project, and the errors of loading the tileset and map or of parsing the inline document.
+///
+/// # Panics
+///
+/// Only if loading did not leave a state for `entity`; also a panic of `edit`.
+#[allow(clippy::expect_used)] // Invariant: `ensure_loaded` inserted the state.
 pub fn with_tilemap<R>(
     world: &mut World,
     entity: Entity,
@@ -541,6 +562,10 @@ fn on_layer<R>(
 }
 
 /// Paints one cell (autotiling rule tiles and their neighbours).
+///
+/// # Errors
+///
+/// As [`with_tilemap`], and the tilemap errors for an unknown layer or a rejected edit.
 pub fn paint(
     world: &mut World,
     entity: Entity,
@@ -554,10 +579,18 @@ pub fn paint(
     })
 }
 /// Erases one cell.
+///
+/// # Errors
+///
+/// As [`with_tilemap`], and the tilemap errors for an unknown layer or a rejected edit.
 pub fn erase(world: &mut World, entity: Entity, layer: &str, cell: CellPos) -> Result<PaintReport> {
     paint(world, entity, layer, cell, 0, 0)
 }
 /// Fills a half-open cell rectangle (`tile` 0 clears it).
+///
+/// # Errors
+///
+/// As [`with_tilemap`], and the tilemap errors for an unknown layer or a rejected edit.
 pub fn fill_rect(
     world: &mut World,
     entity: Entity,
@@ -571,6 +604,10 @@ pub fn fill_rect(
     })
 }
 /// Flood-fills the region around `seed`, optionally restricted to `limit`.
+///
+/// # Errors
+///
+/// As [`with_tilemap`], and the tilemap errors for an unknown layer or a rejected edit.
 pub fn flood_fill(
     world: &mut World,
     entity: Entity,
@@ -595,6 +632,19 @@ fn local_inverse(world: &World, entity: Entity) -> Result<Mat4> {
 }
 
 /// The cell containing the world-space `position` (z is projected onto the tilemap plane).
+///
+/// # Errors
+///
+/// `tilemap.component.missing` without an `engine.Tilemap`, `tilemap.component.invalid` for bad
+/// settings, `tilemap.capacity` for more than 64 tilemaps, `runtime.project.unavailable` without
+/// a project, and the errors of loading the tileset and map or of parsing the inline document;
+/// `scene.transform.invalid` for an unresolvable transform and `tilemap.transform` for a
+/// singular one.
+///
+/// # Panics
+///
+/// Only if loading did not leave the `engine.Tilemap` on `entity`.
+#[allow(clippy::expect_used)] // Invariant: `ensure_loaded` checked the component.
 pub fn world_to_cell(world: &mut World, entity: Entity, position: [f32; 3]) -> Result<CellPos> {
     ensure_loaded(world, entity)?;
     let cell_size = world
@@ -606,6 +656,15 @@ pub fn world_to_cell(world: &mut World, entity: Entity, position: [f32; 3]) -> R
 }
 
 /// World-space centre of `cell`.
+///
+/// # Errors
+///
+/// As [`world_to_cell`], which alone reports `tilemap.transform`.
+///
+/// # Panics
+///
+/// Only if loading did not leave the `engine.Tilemap` on `entity`.
+#[allow(clippy::expect_used)] // Invariant: `ensure_loaded` checked the component.
 pub fn cell_to_world(world: &mut World, entity: Entity, cell: CellPos) -> Result<[f32; 3]> {
     ensure_loaded(world, entity)?;
     let cell_size = world
@@ -627,6 +686,10 @@ pub fn cell_to_world(world: &mut World, entity: Entity, cell: CellPos) -> Result
 }
 
 /// The tile of `layer` under the world-space `position`, or `None` for an empty cell.
+///
+/// # Errors
+///
+/// As [`world_to_cell`], and `tilemap.layer` for an unknown layer name.
 pub fn tile_at_world(
     world: &mut World,
     entity: Entity,
@@ -657,6 +720,16 @@ pub fn tile_at_world(
 
 /// Forces the generated colliders to be rebuilt immediately (they otherwise rebuild when the
 /// map changes).
+///
+/// # Errors
+///
+/// As [`with_tilemap`]; `tilemap.owner` without a registered authored id;
+/// `tilemap.collision.capacity` for too many collision boxes; and the errors of building the
+/// render chunks.
+///
+/// # Panics
+///
+/// When other code despawned a render chunk entity and that chunk has changed since.
 pub fn regenerate_collision(world: &mut World, entity: Entity) -> Result<()> {
     ensure_loaded(world, entity)?;
     if let Some(state) = world.resource_mut::<Tilemaps>().states.get_mut(&entity) {
@@ -666,12 +739,21 @@ pub fn regenerate_collision(world: &mut World, entity: Entity) -> Result<()> {
 }
 
 /// Serializable copy of the live map (including runtime edits).
+///
+/// # Errors
+///
+/// As [`with_tilemap`].
 pub fn export_document(world: &mut World, entity: Entity) -> Result<TilemapDocument> {
     with_tilemap(world, entity, |map, _| map.to_document())
 }
 
 /// Stores the live map into the component's `inline` field (and clears `map`), so scene
-/// snapshots carry runtime edits. Fails when the document exceeds the 64 KiB component limit.
+/// snapshots carry runtime edits. Fails when the document is over 60 KiB.
+///
+/// # Errors
+///
+/// As [`export_document`]; `tilemap.inline.size` when the document is over 60 KiB;
+/// `project.document.malformed` when it does not serialize.
 pub fn store_inline(world: &mut World, entity: Entity) -> Result<()> {
     let document = serde_json::to_value(export_document(world, entity)?)?;
     if serde_json::to_vec(&document)?.len() > 60 * 1024 {

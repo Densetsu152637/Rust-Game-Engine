@@ -40,20 +40,26 @@ pub struct WaterGpuRenderer;
 pub struct WaterClock {
     /// Simulated seconds since the runtime started.
     pub time: f64,
+    /// Ticks since the runtime started.
     pub ticks: u64,
 }
 
 /// One GPU-path water body, as the `world.water` feature draws it.
 #[derive(Clone, Debug)]
 pub struct WaterRenderItem {
+    /// The entity with the `engine.WaterBody`.
     pub owner: Entity,
     /// Authored id of the water entity.
     pub id: String,
+    /// Ocean, lake or river.
     pub kind: WaterKind,
     /// The surface at the current clock (waves, ocean frame, river, optics, shoreline).
     pub surface: Arc<WaterSurface>,
+    /// World transform of the body.
     pub world_from_local: [[f32; 4]; 4],
+    /// Half size of the surface in local X and Z.
     pub half_extent: [f32; 2],
+    /// Grid cells per side.
     pub grid_resolution: u32,
     /// Authored opaque depth-only shadow policy.
     pub cast_shadows: bool,
@@ -67,6 +73,7 @@ pub struct WaterRenderItem {
 /// The GPU-path water bodies of this tick.
 #[derive(Resource, Clone, Debug, Default)]
 pub struct WaterRenderSet {
+    /// One item per visible body on the GPU path.
     pub items: Vec<WaterRenderItem>,
     /// The water clock (seconds, wave time is `time * time_scale` per body).
     pub time: f32,
@@ -77,59 +84,82 @@ pub struct WaterRenderSet {
 pub struct UnderwaterView {
     /// The water body the camera is in and its fog.
     pub water: Option<String>,
+    /// Depth and fog at the camera, when below a surface.
     pub underwater: Option<Underwater>,
 }
 
 /// Counts and notes for telemetry and tests.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WaterStatus {
+    /// Ocean, lake or river.
     pub kind: WaterKind,
+    /// Wave model.
     pub model: WaveModel,
     /// `cpu-mesh`, `gpu-feature` or `hidden`.
     pub render_path: &'static str,
+    /// CPU path: vertices of the surface mesh.
     pub mesh_vertices: usize,
+    /// CPU path: triangles of the surface mesh.
     pub mesh_triangles: usize,
     /// Wave time of the current surface (s).
     pub wave_time: f32,
     /// Gerstner: Lipschitz constant of the horizontal displacement and the steepness scale.
     pub lipschitz: Option<f32>,
+    /// Gerstner: factor applied to the wave steepness.
     pub steepness_scale: Option<f32>,
     /// FFT: significant wave height of the spectrum (m).
     pub significant_height: Option<f32>,
     /// River: discharge (m^3/s) and length (m).
     pub discharge: Option<f32>,
+    /// River: length in metres.
     pub river_length: Option<f32>,
+    /// Whether terrain shapes the shoreline.
     pub shoreline_ground: bool,
+    /// Bumped whenever the surface definition changed.
     pub revision: u64,
+    /// Remarks on the body's settings and drawing.
     pub notes: Vec<String>,
 }
 
 /// What buoyancy did to one body in the last tick.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BuoyancyStatus {
+    /// Sample points of the body.
     pub points: usize,
+    /// Share of the volume below water.
     pub submerged_fraction: f32,
+    /// Volume below water.
     pub submerged_volume: f32,
+    /// Upward force applied.
     pub buoyant_force: f32,
+    /// Why the body did not float or the impulse failed.
     pub notes: Vec<String>,
 }
 
 /// World-space answer of a water query.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WaterQuery {
+    /// The water body entity.
     pub entity: Entity,
+    /// Authored id of the body.
     pub id: String,
     /// World height of the surface above the point.
     pub surface_height: f32,
+    /// Surface normal, world space.
     pub normal: Vec3,
     /// Water velocity (flow plus orbital motion), world space.
     pub velocity: Vec3,
     /// `surface_height - point.y` (positive below the surface).
     pub depth: f32,
+    /// Depth and fog, when the point is below the surface.
     pub underwater: Option<Underwater>,
+    /// Foam on wave crests.
     pub crest_foam: f32,
+    /// Foam from the shoreline.
     pub shore_foam: f32,
+    /// Shoreline wave amplitude factor.
     pub amplitude: f32,
+    /// Error left by the wave surface inversion.
     pub residual: f32,
 }
 
@@ -192,6 +222,7 @@ impl Ground {
 /// Marks the generated CPU surface mesh entity of a water body.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WaterMesh {
+    /// The water body entity.
     pub owner: Entity,
 }
 

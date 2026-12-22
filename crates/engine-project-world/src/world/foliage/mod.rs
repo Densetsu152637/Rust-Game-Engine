@@ -31,19 +31,40 @@ pub use service::{
 };
 
 /// Registers the typed ECS adapter for `engine.Foliage`.
+///
+/// # Errors
+///
+/// `component.schema.invalid` when the app has no project, a component is undeclared or has
+/// another version or storage mode in the project, or an adapter for it is already registered.
 pub fn register_components(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<FoliageComponent>(app, COMPONENT_NAME, 1)
 }
 /// Installs the foliage service and an empty render set.
+///
+/// # Errors
+///
+/// Never fails; the `Result` matches the other world services.
 pub fn install(world: &mut World) -> Result<()> {
     service::install(world);
     Ok(())
 }
 /// Generates, loads and re-projects foliage before physics (after terrain and PCG).
+///
+/// # Errors
+///
+/// Never fails at present: see [`sync_foliage`].
 pub fn pre_simulation(world: &mut World, _dt: f32) -> Result<()> {
     sync_foliage(world)
 }
 /// Chooses render paths and builds CPU clusters for the active camera after transforms.
+///
+/// # Errors
+///
+/// Never fails at present: see [`update_foliage_render`].
+///
+/// # Panics
+///
+/// The panics of [`update_foliage_render`].
 pub fn post_transforms(world: &mut World, _dt: f32) -> Result<()> {
     update_foliage_render(world)
 }

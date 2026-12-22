@@ -126,6 +126,7 @@ fn place_chunk(
     }
 }
 
+#[allow(clippy::expect_used)] // Invariant: `reset_cpu` leaves `state.cpu` set.
 pub(super) fn sync_chunks(
     world: &mut World,
     entity: Entity,

@@ -32,19 +32,44 @@ pub use service::{
 pub use surface::TerrainSurface;
 
 /// Registers the typed ECS adapter for `engine.Terrain`.
+///
+/// # Errors
+///
+/// `component.schema.invalid` when the app has no project, a component is undeclared or has
+/// another version or storage mode in the project, or an adapter for it is already registered.
 pub fn register_components(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<TerrainComponent>(app, COMPONENT_NAME, 1)
 }
 /// Installs the terrain service and an empty render set.
+///
+/// # Errors
+///
+/// Never fails; the `Result` matches the other world services.
 pub fn install(world: &mut World) -> Result<()> {
     service::install(world);
     Ok(())
 }
 /// Loads terrains, rebuilds edited collider tiles and refreshes PCG surfaces before physics.
+///
+/// # Errors
+///
+/// Never fails at present: see [`sync_terrains`].
+///
+/// # Panics
+///
+/// The panics of [`sync_terrains`].
 pub fn pre_simulation(world: &mut World, _dt: f32) -> Result<()> {
     sync_terrains(world)
 }
 /// Picks render paths and rebuilds CPU chunks for the active camera after transforms.
+///
+/// # Errors
+///
+/// Never fails at present: see [`update_terrain_render`].
+///
+/// # Panics
+///
+/// The panics of [`update_terrain_render`].
 pub fn post_transforms(world: &mut World, _dt: f32) -> Result<()> {
     update_terrain_render(world)
 }

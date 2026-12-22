@@ -56,6 +56,15 @@ fn load_images(world: &World, state: &mut State) -> Result<()> {
 /// Chooses each terrain's render path, rebuilds CPU fallback chunks for the active
 /// `Camera3D` and publishes GPU-path terrains in [`TerrainRenderSet`]. Runs from
 /// `world::post_transforms`.
+///
+/// # Errors
+///
+/// Never fails at present: a terrain that cannot be drawn is reported by
+/// [`failure`](super::failure).
+///
+/// # Panics
+///
+/// When other code despawned a CPU chunk entity that this call updates.
 pub fn update_terrain_render(world: &mut World) -> Result<()> {
     if !world.contains_resource::<Terrains>() {
         return Ok(());

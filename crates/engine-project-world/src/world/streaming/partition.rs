@@ -35,8 +35,11 @@ pub const EVENT_CELL_FAILED: &str = "streaming.cell_failed";
 /// Marks entities that belong to a streamed cell (content and HLOD proxies).
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct StreamedCell {
+    /// Authored id of the partition entity.
     pub partition: String,
+    /// Cell coordinate in the manifest grid.
     pub key: [i32; 3],
+    /// Data layer of the cell, `""` for the default layer.
     pub layer: String,
     /// `true` for the HLOD proxy entity, `false` for cell content.
     pub proxy: bool,

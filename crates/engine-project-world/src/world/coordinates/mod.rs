@@ -36,20 +36,44 @@ pub use service::{
     EVENT_ORIGIN_SHIFTED, MAX_DIAGNOSTICS, ShiftCause, ShiftReport, WorldOriginStatus,
 };
 
+/// Registers the typed ECS adapters for `engine.AbsolutePosition` and `engine.LargeWorld`.
+///
+/// # Errors
+///
+/// `component.schema.invalid` when the app has no project, a component is undeclared or has
+/// another version or storage mode in the project, or an adapter for it is already registered.
 pub fn register_components(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<AbsolutePosition>(app, ABSOLUTE_POSITION_NAME, 1)?;
     crate::register_component::<LargeWorld>(app, LARGE_WORLD_NAME, 1)
 }
+/// Installs [`WorldOrigin`] and the coordinates service.
+///
+/// # Errors
+///
+/// Never fails; the `Result` matches the other world services.
 pub fn install(world: &mut World) -> Result<()> {
     world.init_resource::<WorldOrigin>();
     service::install(world);
     Ok(())
 }
 /// Reconciles direct origin writes, then rebases once when the anchor passed the threshold.
+///
+/// # Errors
+///
+/// Never fails at present: a shift that cannot happen is recorded in [`WorldOriginStatus`].
+///
+/// # Panics
+///
+/// When the [`WorldOrigin`] resource that [`install`] inserts is missing and the origin has to
+/// move.
 pub fn pre_simulation(world: &mut World, _dt: f32) -> Result<()> {
     service::pre_simulation(world)
 }
 /// Keeps `engine.AbsolutePosition` values in step with entities that moved.
+///
+/// # Errors
+///
+/// Never fails; the `Result` matches the other world services.
 pub fn post_transforms(world: &mut World, _dt: f32) -> Result<()> {
     service::sync_absolute(world);
     Ok(())
