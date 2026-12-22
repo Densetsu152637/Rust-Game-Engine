@@ -12,10 +12,13 @@ use std::{collections::BTreeMap, sync::Arc};
 /// time for token validity. Tests construct this directly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Now {
+    /// Monotonic milliseconds from any fixed start.
     pub mono_ms: u64,
+    /// Seconds since the Unix epoch.
     pub unix_secs: u64,
 }
 
+/// What a [`SessionGate`] requires.
 #[derive(Clone, Debug)]
 pub struct GateConfig {
     /// Audience tokens must name (this service).
@@ -33,19 +36,27 @@ pub struct GateConfig {
 /// What the gate learned from a verified token.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Identity {
+    /// The authenticated player.
     pub subject: String,
+    /// Certificate the connection presented.
     pub fingerprint: CertFingerprint,
+    /// Unix seconds at which the admitting token expires.
     pub expires_at: u64,
+    /// Session named by the admitting token, if any.
     pub session: Option<u64>,
 }
 
+/// Why the gate refused a peer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum GateError {
     /// The transport never recorded a certificate for the peer.
     NoCertificate,
     /// Too many tracked peers.
     Full,
+    /// The peer is not tracked.
     UnknownPeer,
+    /// The token was refused.
     Token(TokenError),
     /// A re-authentication named a different subject.
     SubjectChanged,
@@ -54,7 +65,9 @@ pub enum GateError {
 /// Why `expired` selected a peer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GateTimeout {
+    /// No valid token before the deadline.
     NoToken,
+    /// The admitting token expired.
     TokenExpired,
 }
 
@@ -67,12 +80,15 @@ struct Peer {
     state: State,
 }
 
+/// Tracks which peers proved a token and by when the others must.
 pub struct SessionGate {
     config: GateConfig,
     verifier: Arc<TokenVerifier>,
     peers: BTreeMap<PeerId, Peer>,
 }
 impl SessionGate {
+    /// An empty gate.
+    #[must_use]
     pub fn new(config: GateConfig, verifier: Arc<TokenVerifier>) -> Self {
         Self {
             config,
@@ -82,6 +98,11 @@ impl SessionGate {
     }
     /// Starts the clock for a peer the transport just admitted. `fingerprint` comes from
     /// [`crate::CertificateBinding::take`]; without it the peer must be disconnected.
+    ///
+    /// # Errors
+    ///
+    /// [`GateError::NoCertificate`] without a fingerprint; [`GateError::Full`] when
+    /// `max_peers` other peers are tracked.
     pub fn peer_connected(
         &mut self,
         peer: PeerId,
@@ -105,6 +126,12 @@ impl SessionGate {
     }
     /// Verifies `token` against the peer's recorded certificate. The caller disconnects the peer
     /// on any error (no retry: guessing is not offered a second attempt on the same connection).
+    ///
+    /// # Errors
+    ///
+    /// [`GateError::UnknownPeer`] for an untracked peer; [`GateError::Token`] if verification
+    /// fails; [`GateError::SubjectChanged`] if an admitted peer presents a valid token for
+    /// another subject (a single-use token is consumed by then).
     pub fn authenticate(
         &mut self,
         peer: PeerId,
@@ -142,6 +169,7 @@ impl SessionGate {
             State::Pending { .. } => Err(GateError::UnknownPeer),
         }
     }
+    /// The identity of an admitted peer.
     pub fn identity(&self, peer: PeerId) -> Option<&Identity> {
         match &self.peers.get(&peer)?.state {
             State::Admitted(identity) => Some(identity),
@@ -152,15 +180,19 @@ impl SessionGate {
     pub fn contains(&self, peer: PeerId) -> bool {
         self.peers.contains_key(&peer)
     }
+    /// Whether the peer presented a valid token.
     pub fn is_admitted(&self, peer: PeerId) -> bool {
         self.identity(peer).is_some()
     }
+    /// Forgets the peer.
     pub fn peer_gone(&mut self, peer: PeerId) {
         self.peers.remove(&peer);
     }
+    /// Tracked peers.
     pub fn len(&self) -> usize {
         self.peers.len()
     }
+    /// Whether no peer is tracked.
     pub fn is_empty(&self) -> bool {
         self.peers.is_empty()
     }

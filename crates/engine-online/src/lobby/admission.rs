@@ -20,6 +20,14 @@ impl Lobby {
         self.join_seq
     }
 
+    /// Creates a session hosted by `who`. Name, attributes and candidates are stored as given;
+    /// the protocol layer bounds them.
+    ///
+    /// # Errors
+    ///
+    /// [`LobbyError::Invalid`] for a capacity of 0 or above `max_capacity`;
+    /// [`LobbyError::LimitExceeded`] at `max_sessions` or the caller's membership limit;
+    /// [`LobbyError::Internal`] if no join code or session ID could be generated.
     pub fn create(&mut self, who: &Actor, spec: &CreateSession) -> Result<SessionId, LobbyError> {
         if spec.capacity == 0 || spec.capacity > self.limits.max_capacity {
             return Err(LobbyError::Invalid("capacity"));
@@ -74,6 +82,13 @@ impl Lobby {
 
     /// Creates a private, code-less session for matched players. Nothing is created unless every
     /// member can be admitted.
+    ///
+    /// # Errors
+    ///
+    /// [`LobbyError::Invalid`] for no members or more than `max_capacity`;
+    /// [`LobbyError::LimitExceeded`] at `max_sessions` or a member's membership limit;
+    /// [`LobbyError::Conflict`] if a peer appears twice; [`LobbyError::Internal`] if no session
+    /// ID could be generated.
     pub fn create_matched(&mut self, matched: &MatchedSession) -> Result<SessionId, LobbyError> {
         let count = matched.members.len();
         if count == 0 || count > usize::from(self.limits.max_capacity) {
@@ -135,6 +150,14 @@ impl Lobby {
         Ok(id)
     }
 
+    /// Adds `who` to a public session by ID or to any session by join code.
+    ///
+    /// # Errors
+    ///
+    /// [`LobbyError::NotFound`] for an unknown session or code or a private session addressed
+    /// by ID; [`LobbyError::Kicked`] if the host removed the subject;
+    /// [`LobbyError::LimitExceeded`] at the membership limit; [`LobbyError::Conflict`] if the
+    /// peer or subject is already a member; [`LobbyError::Full`] without a free slot.
     pub fn join(
         &mut self,
         who: &Actor,

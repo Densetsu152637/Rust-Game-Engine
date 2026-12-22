@@ -23,18 +23,23 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ModeRules {
+    /// Name tickets ask for.
     pub name: String,
+    /// Teams per match.
     pub team_count: u8,
+    /// Players per team.
     pub team_size: u8,
     /// Skill window (rating points) at zero wait.
     pub base_window: u32,
     /// Window growth per full second waited.
     pub widen_per_second: u32,
+    /// Upper bound of the skill window.
     pub max_window: u32,
     /// A region is acceptable to a ticket when its measured latency is at most this.
     pub max_latency_ms: u16,
     /// Attribute keys whose values must be equal across a match (missing counts as empty).
     pub must_match: Vec<String>,
+    /// Who runs the matched session.
     pub hosting: Hosting,
     /// Tickets older than this expire unmatched.
     pub max_wait_ms: u64,
@@ -56,6 +61,7 @@ impl Default for ModeRules {
     }
 }
 impl ModeRules {
+    /// Players a full match holds.
     pub fn players_per_match(&self) -> usize {
         usize::from(self.team_count) * usize::from(self.team_size)
     }
@@ -96,37 +102,59 @@ pub fn default_modes() -> Vec<ModeRules> {
     ]
 }
 
+/// One queued request to be matched.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ticket {
+    /// Ticket identifier.
     pub id: TicketId,
+    /// Transport peer that queued it.
     pub peer: PeerId,
+    /// Authenticated player name.
     pub subject: String,
+    /// Requested mode.
     pub mode: String,
+    /// Home region, always acceptable.
     pub region: String,
+    /// Skill rating.
     pub rating: i32,
+    /// Players sharing the connection.
     pub party_size: u8,
+    /// Values compared for the mode's `must_match` keys.
     pub attributes: Attributes,
+    /// Measured latency per region, in milliseconds.
     pub latencies: BTreeMap<String, u16>,
+    /// Opaque connectivity candidates.
     pub candidates: Vec<u8>,
+    /// RTT to the service, if measured.
     pub rtt_ms: Option<u32>,
+    /// Monotonic time of queueing.
     pub enqueued_ms: u64,
 }
 
+/// Why a matchmaker or ticket was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MatchError {
+    /// No mode has that name.
     UnknownMode,
+    /// A ticket limit is reached or ticket IDs ran out.
     QueueFull,
+    /// The peer already has a ticket.
     AlreadyQueued,
+    /// A value was refused; the text says why.
     Invalid(&'static str),
 }
 
 /// A formed match: `teams[i]` are the tickets of team `i`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MatchResult {
+    /// Mode of the match.
     pub mode: String,
     /// Smallest region acceptable to every ticket.
     pub region: String,
+    /// Who runs the matched session.
     pub hosting: Hosting,
+    /// The tickets of each team.
     pub teams: Vec<Vec<Ticket>>,
     /// Highest minus lowest rating among the tickets.
     pub rating_spread: i32,
@@ -134,17 +162,22 @@ pub struct MatchResult {
     pub max_wait_ms: u64,
 }
 impl MatchResult {
+    /// Every ticket of the match, team by team.
     pub fn tickets(&self) -> impl Iterator<Item = &Ticket> {
         self.teams.iter().flatten()
     }
 }
 
+/// Result of one matching pass.
 #[derive(Debug, Default)]
 pub struct TickOutput {
+    /// Matches formed; their tickets left the queue.
     pub matches: Vec<MatchResult>,
+    /// Tickets removed after `max_wait_ms`.
     pub expired: Vec<Ticket>,
 }
 
+/// The ticket queue and the mode rules.
 pub struct Matchmaker {
     limits: OnlineLimits,
     rules: BTreeMap<String, ModeRules>,
@@ -153,6 +186,12 @@ pub struct Matchmaker {
     next_id: TicketId,
 }
 impl Matchmaker {
+    /// An empty queue for `modes`.
+    ///
+    /// # Errors
+    ///
+    /// [`MatchError::Invalid`] for no modes, a duplicate name or rules that are invalid or need
+    /// more players than `max_capacity`.
     pub fn new(limits: OnlineLimits, modes: Vec<ModeRules>) -> Result<Self, MatchError> {
         let mut rules = BTreeMap::new();
         for mode in modes {
@@ -174,21 +213,31 @@ impl Matchmaker {
             next_id: 1,
         })
     }
+    /// Queued tickets.
     pub fn len(&self) -> usize {
         self.tickets.len()
     }
+    /// Whether no ticket is queued.
     pub fn is_empty(&self) -> bool {
         self.tickets.is_empty()
     }
+    /// Configured modes, in name order.
     pub fn modes(&self) -> impl Iterator<Item = &ModeRules> {
         self.rules.values()
     }
+    /// The peer's queued ticket.
     pub fn ticket_of(&self, peer: PeerId) -> Option<TicketId> {
         self.by_peer.get(&peer).copied()
     }
 
     /// Queues a ticket for `peer` (one per peer). The spec must already have passed protocol
     /// validation; the mode and party size are checked against the rules here.
+    ///
+    /// # Errors
+    ///
+    /// [`MatchError::UnknownMode`]; [`MatchError::Invalid`] for a party of 0 or larger than a
+    /// team; [`MatchError::AlreadyQueued`]; [`MatchError::QueueFull`] at `max_tickets` or
+    /// `max_tickets_per_mode`, or when ticket IDs are exhausted.
     pub fn enqueue(
         &mut self,
         peer: PeerId,
@@ -260,6 +309,11 @@ impl Matchmaker {
     }
 
     /// One deterministic matching pass at `now_ms`.
+    ///
+    /// # Panics
+    ///
+    /// With overflow checks on, if two ratings of one match differ by more than `i32::MAX`.
+    /// Protocol-validated ratings (`0..=MAX_RATING`) cannot.
     pub fn tick(&mut self, now_ms: u64) -> TickOutput {
         let mut output = TickOutput::default();
         let names: Vec<String> = self.rules.keys().cloned().collect();

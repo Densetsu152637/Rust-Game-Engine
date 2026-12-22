@@ -27,6 +27,7 @@ pub struct DriverStats {
     pub send_failures: u64,
 }
 
+/// An [`OnlineService`] driven over one endpoint.
 pub struct OnlineServer<E: MessageEndpoint> {
     endpoint: E,
     service: OnlineService,
@@ -40,6 +41,7 @@ pub struct OnlineServer<E: MessageEndpoint> {
 impl<E: MessageEndpoint> OnlineServer<E> {
     /// `binding` must be the one whose `authorizer` the endpoint's security was built with;
     /// without it every peer is disconnected for lack of a certificate fingerprint.
+    #[must_use]
     pub fn new(endpoint: E, service: OnlineService, binding: CertificateBinding) -> Self {
         Self {
             endpoint,
@@ -51,21 +53,27 @@ impl<E: MessageEndpoint> OnlineServer<E> {
             stats: DriverStats::default(),
         }
     }
+    /// The transport.
     pub fn endpoint(&self) -> &E {
         &self.endpoint
     }
+    /// The transport, mutably.
     pub fn endpoint_mut(&mut self) -> &mut E {
         &mut self.endpoint
     }
+    /// The service.
     pub fn service(&self) -> &OnlineService {
         &self.service
     }
+    /// The service, mutably.
     pub fn service_mut(&mut self) -> &mut OnlineService {
         &mut self.service
     }
+    /// Driver counters.
     pub fn stats(&self) -> &DriverStats {
         &self.stats
     }
+    /// The time [`poll`](Self::poll) passes to the service.
     pub fn now(&self) -> Now {
         Now {
             mono_ms: u64::try_from(self.start.elapsed().as_millis()).unwrap_or(u64::MAX),
@@ -77,11 +85,20 @@ impl<E: MessageEndpoint> OnlineServer<E> {
     }
 
     /// One bounded pass; returns the number of transport events handled.
+    ///
+    /// # Errors
+    ///
+    /// [`OnlineError::Network`] if polling the transport fails.
     pub fn poll(&mut self) -> Result<usize, OnlineError> {
         let now = self.now();
         self.poll_at(now)
     }
 
+    /// [`poll`](Self::poll) at an explicit time.
+    ///
+    /// # Errors
+    ///
+    /// [`OnlineError::Network`] if polling the transport fails.
     pub fn poll_at(&mut self, now: Now) -> Result<usize, OnlineError> {
         let events = self.endpoint.poll(PollBudget::default())?;
         let mut waiting = Vec::new();
