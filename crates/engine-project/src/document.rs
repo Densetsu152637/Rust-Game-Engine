@@ -197,6 +197,27 @@ fn scene_hash(root: &Path, source: &Path) -> Option<blake3::Hash> {
     file_hash(&confined_file(root, source).ok()?)
 }
 
+/// The error of a save that did not find the scene file, with what to do about it. A file that is
+/// there but cannot be opened, for example for want of a permission, keeps its own `error`.
+fn explain_missing_scene(root: &Path, source: &Path, error: Error) -> Error {
+    const MISSING: &str = "project.asset.missing";
+    let first = error.diagnostics.first();
+    let Some(found) = first.filter(|found| found.code == MISSING) else {
+        return error;
+    };
+    let gone = std::fs::symlink_metadata(root.join(source))
+        .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound);
+    if !gone {
+        return error;
+    }
+    let message = format!(
+        "The scene file {} is missing. Put it back before you save. ({})",
+        source.display(),
+        found.message
+    );
+    Error::new(MISSING, message).at(source, "")
+}
+
 /// What the files of a document held at one moment.
 #[derive(Clone, Copy)]
 struct KnownFiles {
@@ -553,20 +574,9 @@ impl SceneDocument {
     }
     /// The scene file on disk. It must exist, because only then is its place in the project certain.
     fn scene_file(&self) -> Result<PathBuf> {
+        let Project { root, .. } = &self.project;
         let source = &self.scene.source;
-        confined_file(&self.project.root, source).map_err(|error| {
-            const MISSING: &str = "project.asset.missing";
-            let first = error.diagnostics.first();
-            let Some(found) = first.filter(|found| found.code == MISSING) else {
-                return error;
-            };
-            let message = format!(
-                "The scene file {} is missing. Put it back before you save. ({})",
-                source.display(),
-                found.message
-            );
-            Error::new(MISSING, message).at(source, "")
-        })
+        confined_file(root, source).map_err(|error| explain_missing_scene(root, source, error))
     }
     fn write(&mut self, expected: &str, over_changes: bool) -> Result<String> {
         self.check(expected)?;
@@ -662,5 +672,23 @@ impl SceneDocument {
     /// End play; the document is as it was before.
     pub fn end_play(&mut self) {
         self.playing = false;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_file_that_is_gone_is_called_missing() {
+        let root = tempfile::tempdir().unwrap();
+        let source = Path::new("scene.json");
+        let unreadable = || Error::new("project.asset.missing", "Access is denied");
+        let gone = explain_missing_scene(root.path(), source, unreadable());
+        assert!(gone.to_string().contains("scene.json is missing"), "{gone}");
+
+        std::fs::write(root.path().join(source), "{}").unwrap();
+        let there = explain_missing_scene(root.path(), source, unreadable());
+        assert_eq!(there.to_string(), unreadable().to_string());
     }
 }
