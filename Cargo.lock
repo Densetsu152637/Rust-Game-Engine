@@ -218,6 +218,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "anstyle"
+version = "1.0.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
+
+[[package]]
 name = "anyhow"
 version = "1.0.104"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -936,6 +942,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "clap"
+version = "4.6.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50066ca966813ca8957ee15361752f19424a8ff620dbe9c8993d9f99d99b04b3"
+dependencies = [
+ "clap_builder",
+]
+
+[[package]]
+name = "clap_builder"
+version = "4.6.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0ed97c96ef4efb3cc84e09fa388df4463e7cc3224ec38d7b1d9e45749333590"
+dependencies = [
+ "anstyle",
+ "clap_lex",
+]
+
+[[package]]
+name = "clap_lex"
+version = "1.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
+
+[[package]]
 name = "clipboard-win"
 version = "5.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -992,6 +1023,12 @@ dependencies = [
  "crossbeam-utils",
  "portable-atomic",
 ]
+
+[[package]]
+name = "condtype"
+version = "1.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "baf0a07a401f374238ab8e2f11a104d2851bf9ce711ec69804834de8af45c7af"
 
 [[package]]
 name = "const-random"
@@ -1292,6 +1329,31 @@ name = "disqualified"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e90a5dd66beeca277ae954f8055b02a712792b6b6b43f2bc2f92b0b7d8291614"
+
+[[package]]
+name = "divan"
+version = "0.1.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a405457ec78b8fe08b0e32b4a3570ab5dff6dd16eb9e76a5ee0a9d9cbd898933"
+dependencies = [
+ "cfg-if",
+ "clap",
+ "condtype",
+ "divan-macros",
+ "libc",
+ "regex-lite",
+]
+
+[[package]]
+name = "divan-macros"
+version = "0.1.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9556bc800956545d6420a640173e5ba7dfa82f38d3ea5a167eb555bc69ac3323"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "dlib"
@@ -1655,6 +1717,7 @@ dependencies = [
  "engine-render-wgpu",
  "engine-terrain",
  "engine-ui-render",
+ "engine-video",
  "engine-water",
  "engine-world-render",
  "epaint_default_fonts",
@@ -1987,12 +2050,10 @@ dependencies = [
  "blake3",
  "engine-acoustics",
  "engine-ai",
- "engine-animation",
  "engine-assets",
  "engine-audio",
  "engine-core",
  "engine-cpu",
- "engine-destruction",
  "engine-fluids",
  "engine-foliage",
  "engine-gameplay",
@@ -2001,23 +2062,21 @@ dependencies = [
  "engine-material-graph",
  "engine-mesh-lod",
  "engine-ml",
- "engine-navigation",
  "engine-net-quic",
  "engine-network",
  "engine-pcg",
- "engine-physics",
  "engine-project-core",
+ "engine-project-logic",
  "engine-project-net",
+ "engine-project-sim",
  "engine-project-ui",
+ "engine-project-world",
  "engine-script",
- "engine-sequencer",
- "engine-streaming",
  "engine-terrain",
  "engine-text",
  "engine-tilemap",
  "engine-video",
  "engine-water",
- "engine-xpbd",
  "epaint_default_fonts",
  "fs2",
  "glam 0.34.1",
@@ -2074,6 +2133,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-project-logic"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "engine-ai",
+ "engine-core",
+ "engine-gameplay",
+ "engine-navigation",
+ "engine-project-core",
+ "engine-project-sim",
+ "engine-script",
+ "glam 0.34.1",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "engine-project-net"
 version = "0.1.0"
 dependencies = [
@@ -2084,6 +2160,26 @@ dependencies = [
  "engine-net-voice",
  "engine-network",
  "engine-project-core",
+ "glam 0.34.1",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-project-sim"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "engine-animation",
+ "engine-assets",
+ "engine-core",
+ "engine-destruction",
+ "engine-fluids",
+ "engine-navigation",
+ "engine-physics",
+ "engine-project-core",
+ "engine-project-net",
+ "engine-xpbd",
  "glam 0.34.1",
  "serde",
  "serde_json",
@@ -2107,6 +2203,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-project-world"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "engine-core",
+ "engine-foliage",
+ "engine-pcg",
+ "engine-project-core",
+ "engine-project-net",
+ "engine-project-sim",
+ "engine-sequencer",
+ "engine-streaming",
+ "engine-terrain",
+ "engine-tilemap",
+ "engine-water",
+ "glam 0.34.1",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "engine-render"
 version = "0.1.0"
 dependencies = [
@@ -2119,6 +2236,7 @@ name = "engine-render-hiz"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "divan",
  "engine-render-wgpu",
  "pollster 0.4.0",
  "thiserror 2.0.21",
@@ -2131,6 +2249,7 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "bytemuck",
+ "divan",
  "engine-render",
  "engine-render-hiz",
  "engine-render-wgpu",

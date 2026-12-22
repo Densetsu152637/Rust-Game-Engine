@@ -22,10 +22,9 @@ pub use engine_project_core::world::water::{
     WaterRenderMode, WaterShoreline, WaveModel, WaveSettings, component_descriptors,
     validate_scene,
 };
-pub use request::{
-    MAX_SAMPLE_POINTS, MAX_SAMPLE_TICKS, SampleReport, SampledBody, SampledFog, SampledPoint,
-    sample_scene,
-};
+#[doc(hidden)]
+pub use request::sample_world;
+pub use request::{SampleReport, SampledBody, SampledFog, SampledPoint};
 pub use service::{
     BuoyancyStatus, MAX_BUOYANT_BODIES, MAX_WATER_BODIES, UnderwaterView, WaterClock,
     WaterGpuRenderer, WaterMesh, WaterQuery, WaterRenderItem, WaterRenderSet, WaterStatus, Waters,

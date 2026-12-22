@@ -8,7 +8,7 @@ probes independently of the camera and meshes.
 Positions stay precise far from the origin (tested at 50 km, 1,000 km and 10,000 km) through
 **floating-origin rebasing**: the simulation, physics and renderers keep working in f32 near
 a local origin, and the absolute position of that origin is an f64 offset that moves with the
-player. Code: `engine_project::world::coordinates` (crates/engine-project/src/world/coordinates).
+player. Code: `engine_project::world::coordinates` (crates/engine-project-world/src/world/coordinates).
 
 Contents: [Model](#model) - [Authoring](#authoring) - [Native API](#native-api) -
 [What a shift does](#what-a-shift-does) - [Subsystems](#subsystems) -

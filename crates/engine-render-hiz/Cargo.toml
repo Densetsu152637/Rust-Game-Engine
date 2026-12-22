@@ -14,7 +14,12 @@ engine-render-wgpu.workspace = true
 wgpu = { workspace = true, features = ["std", "parking_lot", "dx12", "metal", "vulkan", "gles", "wgsl"] }
 
 [dev-dependencies]
+divan.workspace = true
 pollster = "0.4"
+
+[[bench]]
+name = "hiz"
+harness = false
 
 [lints]
 workspace = true

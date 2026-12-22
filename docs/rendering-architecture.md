@@ -464,10 +464,13 @@ materials and sprites reference as `stream:<name>`:
 
 `MeshMaterial.texture = "stream:<name>"` is validated by name (1..=64 bytes of
 `[A-Za-z0-9_.-]`), not as a catalog asset; an unknown stream fails extraction
-with `render.texture_stream.unknown`. Extraction records each sampled stream in
+with `render.texture_stream.unknown`. `SpriteRenderer.texture` takes the same
+reference; a sprite of an unknown stream is not drawn ([video.md](video.md#video-on-2d-sprites)).
+Extraction records each sampled stream in
 `SceneRenderFrame.streams`. 3D materials sample the stream texture directly;
-sprites sample it through the sprite cache (external streams are copied into
-the sprite texture before the sprites draw). At most 64 streams, 8192 px edges.
+sprites sample it through the sprite cache (a new CPU frame is written into the
+stream's sprite texture, and external streams are copied into theirs before the
+sprites draw). At most 64 streams, 8192 px edges.
 
 ## Host integration
 

@@ -4,7 +4,7 @@ Tilemaps are authored data (a tileset and a map) plus a runtime service. The dat
 lives in the renderer-independent crate [`engine-tilemap`](../crates/engine-tilemap/README.md).
 The `engine.Tilemap` component, the generated render entities, the generated 2D
 colliders and the native painting API live in
-`engine_project::world::tilemap` (`crates/engine-project/src/world/tilemap/`). MCP
+`engine_project::world::tilemap` (`crates/engine-project-world/src/world/tilemap/`). MCP
 tools author and inspect the files (`crates/engine-mcp/src/tools/tilemap.rs`).
 
 Grid model: square cells, `i32` cell coordinates, x right, y up. Cell `(x, y)` covers
