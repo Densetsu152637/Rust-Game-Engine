@@ -1,7 +1,7 @@
 // The cloud layer shared by the passes of engine.clouds: its uniform, noise,
 // extinction and shape (docs/rendering-clouds.md). CPU twin: clouds/model.rs.
 //
-// Self-contained apart from the CLOUD_* constants that clouds/mod.rs injects
+// Self-contained apart from the CLOUD_* constants that clouds/gpu.rs injects
 // from the CPU reference. The extinction is
 //   sigma_t = density * remap(mix(1, fbm(c), amount), coverage) * profile(h)
 //

@@ -25,23 +25,25 @@
 //! optical depth of the layer toward the sun into a map that shadows the sun on
 //! surfaces and in the froxel fog.
 
+mod gpu;
 mod model;
 mod shadow;
 
+use crate::atmosphere::gpu::{create_bind_group, uniform_buffer};
 use crate::atmosphere::{
     AtmosphereControls, AtmosphereFrame, AtmosphereLuts, AtmosphereUniform, PLANET_RADIUS_RANGE,
 };
 use crate::context::{FeatureContext, FeatureSetup};
 use crate::error::{BoxResult, Context, Error, Result, ensure};
 use crate::feature::{FeatureDescriptor, FeatureRegistry, PipelineFeature, Stage};
-use crate::shader::SCATTER_WGSL;
-use crate::targets::HDR_FORMAT;
 use crate::view::ViewId;
-use bytemuck::{Pod, Zeroable};
+use bytemuck::Zeroable;
 use engine_render_wgpu::GpuContext;
+use gpu::{Gpu, create_gpu};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
+pub use gpu::CloudUniform;
 pub use model::{
     AMBIENT_BASE, BACK_ANISOTROPY, BACK_WEIGHT, CUTOFF_TRANSMITTANCE, CloudMarch, FLAT_DIRECTION,
     MAX_OCTAVES, MS_FACTOR, MS_OCTAVES, PROFILE_FALL, PROFILE_INTEGRAL, PROFILE_RISE, SUN_HORIZON,
@@ -475,274 +477,6 @@ impl CloudControls {
 pub fn register_features(registry: &mut FeatureRegistry, controls: &CloudControls) -> Result<()> {
     registry.register_engine(CloudShadowFeature::new(controls.clone()))?;
     registry.register_engine(CloudFeature::new(controls.clone()))
-}
-
-/// `Clouds` in `clouds_medium.wgsl` (std140: eight `vec4`s).
-#[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
-pub struct CloudUniform {
-    albedo: [f32; 4],
-    layer: [f32; 4],
-    density: [f32; 4],
-    steps: [f32; 4],
-    origin: [f32; 4],
-    lighting: [f32; 4],
-    seed: [u32; 4],
-    planet: [f32; 4],
-}
-
-impl CloudUniform {
-    /// The GPU uniform of `frame`.
-    pub fn new(frame: &CloudFrame) -> Self {
-        let s = &frame.settings;
-        let [r, g, b] = s.albedo;
-        let [ox, oy, oz] = frame.noise_origin().map(|v| v as f32);
-        let shell = frame.shell();
-        let sun_radius = frame
-            .atmosphere
-            .map_or(SUN_RADIUS as f32, |a| 0.5 * a.settings.sun_angular_diameter);
-        Self {
-            albedo: [r, g, b, s.anisotropy],
-            layer: [
-                s.thickness() as f32,
-                frame.camera_height() as f32,
-                s.max_distance,
-                s.fade_distance,
-            ],
-            density: [s.density, s.coverage, s.noise_amount, 1.0 / s.noise_scale],
-            steps: [
-                s.noise_octaves as f32,
-                s.primary_steps as f32,
-                s.light_steps as f32,
-                s.light_distance,
-            ],
-            origin: [ox, oy, oz, if s.multiple_scattering { 1.0 } else { 0.0 }],
-            lighting: [
-                s.sun_intensity,
-                s.ambient_intensity,
-                if frame.atmosphere.is_some() { 1.0 } else { 0.0 },
-                0.0,
-            ],
-            seed: [s.noise_seed, 0, 0, 0],
-            planet: [
-                shell.radius as f32,
-                shell.planet as f32,
-                s.base_altitude,
-                sun_radius,
-            ],
-        }
-    }
-}
-
-const MEDIUM_WGSL: &str = include_str!("../wgsl/clouds_medium.wgsl");
-const CLOUDS_WGSL: &str = include_str!("../wgsl/clouds.wgsl");
-
-/// The uncomposed WGSL of the pass: view import, constants shared with the CPU
-/// reference, scattering helpers, medium, atmosphere lookups, pass.
-fn pass_source() -> String {
-    let medium = medium_source();
-    let atmosphere = crate::atmosphere::lookup_source();
-    format!("#import engine::view\n{SCATTER_WGSL}\n{medium}\n{atmosphere}\n{CLOUDS_WGSL}")
-}
-
-/// `clouds_medium.wgsl` after the constants that the cloud passes share with the
-/// CPU reference.
-fn medium_source() -> String {
-    let mask = model::NOISE_PERIOD - 1;
-    format!(
-        "const CLOUD_NOISE_MASK: u32 = {mask}u;
-const CLOUD_PROFILE_RISE: f32 = {:?};
-const CLOUD_PROFILE_FALL: f32 = {:?};
-const CLOUD_BACK_ANISOTROPY: f32 = {:?};
-const CLOUD_BACK_WEIGHT: f32 = {:?};
-const CLOUD_MS_OCTAVES: u32 = {}u;
-const CLOUD_MS_FACTOR: f32 = {:?};
-const CLOUD_AMBIENT_BASE: f32 = {:?};
-const CLOUD_CUTOFF: f32 = {:?};
-const CLOUD_FLAT_DIRECTION: f32 = {:?};
-const CLOUD_SUN_HORIZON: f32 = {:?};
-{MEDIUM_WGSL}",
-        PROFILE_RISE,
-        PROFILE_FALL,
-        BACK_ANISOTROPY,
-        BACK_WEIGHT,
-        MS_OCTAVES,
-        MS_FACTOR,
-        AMBIENT_BASE,
-        CUTOFF_TRANSMITTANCE,
-        FLAT_DIRECTION,
-        SUN_HORIZON,
-    )
-}
-
-/// A uniform buffer holding `value`.
-fn uniform_buffer<T: Pod>(gpu: &GpuContext, label: &str, value: &T) -> wgpu::Buffer {
-    let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size: std::mem::size_of::<T>() as u64,
-        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    gpu.queue
-        .write_buffer(&buffer, 0, bytemuck::bytes_of(value));
-    buffer
-}
-
-/// The binding of a uniform `T`.
-fn uniform_binding<T: Pod>() -> wgpu::BindingType {
-    wgpu::BindingType::Buffer {
-        ty: wgpu::BufferBindingType::Uniform,
-        has_dynamic_offset: false,
-        min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<T>() as u64),
-    }
-}
-
-/// A 2D texture binding.
-fn texture_binding(sample_type: wgpu::TextureSampleType) -> wgpu::BindingType {
-    wgpu::BindingType::Texture {
-        sample_type,
-        view_dimension: wgpu::TextureViewDimension::D2,
-        multisampled: false,
-    }
-}
-
-/// A layout binding `types` at 0, 1, 2, ... for `visibility`.
-fn create_layout(
-    device: &wgpu::Device,
-    label: &str,
-    visibility: wgpu::ShaderStages,
-    types: &[wgpu::BindingType],
-) -> wgpu::BindGroupLayout {
-    let entries: Vec<_> = (0u32..)
-        .zip(types)
-        .map(|(binding, ty)| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility,
-            ty: *ty,
-            count: None,
-        })
-        .collect();
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some(label),
-        entries: &entries,
-    })
-}
-
-/// A bind group of `resources` at 0, 1, 2, ...
-fn create_bind_group(
-    device: &wgpu::Device,
-    label: &str,
-    layout: &wgpu::BindGroupLayout,
-    resources: &[wgpu::BindingResource<'_>],
-) -> wgpu::BindGroup {
-    let entries: Vec<_> = (0u32..)
-        .zip(resources)
-        .map(|(binding, resource)| wgpu::BindGroupEntry {
-            binding,
-            resource: resource.clone(),
-        })
-        .collect();
-    device.create_bind_group(&wgpu::BindGroupDescriptor {
-        label: Some(label),
-        layout,
-        entries: &entries,
-    })
-}
-
-struct Gpu {
-    layout: wgpu::BindGroupLayout,
-    pipeline: wgpu::RenderPipeline,
-    /// Bound instead of an atmosphere's transmittance table and its sampler by a
-    /// view without one, which never reads them.
-    no_transmittance: wgpu::TextureView,
-    no_sampler: wgpu::Sampler,
-}
-
-/// The placeholders of [`Gpu`].
-fn no_atmosphere(device: &wgpu::Device) -> (wgpu::TextureView, wgpu::Sampler) {
-    let label = Some("engine.clouds without an atmosphere");
-    let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label,
-        size: wgpu::Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: HDR_FORMAT,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING,
-        view_formats: &[],
-    });
-    let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-        label,
-        ..Default::default()
-    });
-    (texture.create_view(&Default::default()), sampler)
-}
-
-fn create_gpu(setup: &FeatureSetup<'_>) -> Result<Gpu> {
-    let device = &setup.gpu.device;
-    let label = CLOUDS_FEATURE;
-    let source = setup
-        .composer
-        .compose(&pass_source())
-        .context("composing engine.clouds")?;
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(source.into()),
-    });
-    let layout = create_layout(
-        device,
-        label,
-        wgpu::ShaderStages::FRAGMENT,
-        &[
-            uniform_binding::<CloudUniform>(),
-            texture_binding(wgpu::TextureSampleType::Float { filterable: false }),
-            texture_binding(wgpu::TextureSampleType::Depth),
-            uniform_binding::<AtmosphereUniform>(),
-            texture_binding(wgpu::TextureSampleType::Float { filterable: true }),
-            wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-        ],
-    );
-    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-        label: Some(label),
-        bind_group_layouts: &[Some(&setup.layouts.view), Some(&layout)],
-        immediate_size: 0,
-    });
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(label),
-        layout: Some(&pipeline_layout),
-        vertex: wgpu::VertexState {
-            module: &module,
-            entry_point: Some("vs_main"),
-            compilation_options: Default::default(),
-            buffers: &[],
-        },
-        primitive: Default::default(),
-        depth_stencil: None,
-        multisample: Default::default(),
-        fragment: Some(wgpu::FragmentState {
-            module: &module,
-            entry_point: Some("fs_main"),
-            compilation_options: Default::default(),
-            targets: &[Some(wgpu::ColorTargetState {
-                format: HDR_FORMAT,
-                blend: None,
-                write_mask: wgpu::ColorWrites::ALL,
-            })],
-        }),
-        multiview_mask: None,
-        cache: None,
-    });
-    let (no_transmittance, no_sampler) = no_atmosphere(device);
-    Ok(Gpu {
-        layout,
-        pipeline,
-        no_transmittance,
-        no_sampler,
-    })
 }
 
 /// Volumetric clouds over opaque geometry and sky pixels.

@@ -1,4 +1,5 @@
-//! The uniform, shader sources and wgpu helpers of the atmosphere passes.
+//! The uniform, shader sources and wgpu helpers of the atmosphere passes. The cloud
+//! passes use the helpers too.
 //!
 //! Every pass numbers its bindings from 0 in the order of the slices passed to
 //! [`create_layout`] and [`create_bind_group`]; the WGSL files list the same
@@ -136,17 +137,17 @@ pub(super) fn pass_source(pass: &str) -> String {
     )
 }
 
-/// The [`AtmosphereUniform`] binding.
-pub(super) fn uniform_binding() -> wgpu::BindingType {
+/// The binding of a uniform `T`.
+pub(crate) fn uniform_binding<T: Pod>() -> wgpu::BindingType {
     wgpu::BindingType::Buffer {
         ty: wgpu::BufferBindingType::Uniform,
         has_dynamic_offset: false,
-        min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<AtmosphereUniform>() as u64),
+        min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<T>() as u64),
     }
 }
 
 /// A 2D colour texture; `filterable` for the tables, read through a sampler.
-pub(super) fn texture_binding(filterable: bool) -> wgpu::BindingType {
+pub(crate) fn texture_binding(filterable: bool) -> wgpu::BindingType {
     wgpu::BindingType::Texture {
         sample_type: wgpu::TextureSampleType::Float { filterable },
         view_dimension: wgpu::TextureViewDimension::D2,
@@ -164,7 +165,7 @@ pub(super) fn array_binding() -> wgpu::BindingType {
 }
 
 /// A write-only `Rgba16Float` storage texture.
-pub(super) fn storage_binding(view_dimension: wgpu::TextureViewDimension) -> wgpu::BindingType {
+pub(crate) fn storage_binding(view_dimension: wgpu::TextureViewDimension) -> wgpu::BindingType {
     wgpu::BindingType::StorageTexture {
         access: wgpu::StorageTextureAccess::WriteOnly,
         format: HDR_FORMAT,
@@ -173,7 +174,7 @@ pub(super) fn storage_binding(view_dimension: wgpu::TextureViewDimension) -> wgp
 }
 
 /// A 2D depth texture.
-pub(super) fn depth_binding() -> wgpu::BindingType {
+pub(crate) fn depth_binding() -> wgpu::BindingType {
     wgpu::BindingType::Texture {
         sample_type: wgpu::TextureSampleType::Depth,
         view_dimension: wgpu::TextureViewDimension::D2,
@@ -182,12 +183,12 @@ pub(super) fn depth_binding() -> wgpu::BindingType {
 }
 
 /// The linear sampler of the tables.
-pub(super) fn sampler_binding() -> wgpu::BindingType {
+pub(crate) fn sampler_binding() -> wgpu::BindingType {
     wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)
 }
 
 /// A layout binding `types` at 0, 1, 2, ... for the shader stage `visibility`.
-pub(super) fn create_layout(
+pub(crate) fn create_layout(
     device: &wgpu::Device,
     label: &str,
     visibility: wgpu::ShaderStages,
@@ -209,7 +210,7 @@ pub(super) fn create_layout(
 }
 
 /// A bind group of `resources` at 0, 1, 2, ...
-pub(super) fn create_bind_group(
+pub(crate) fn create_bind_group(
     device: &wgpu::Device,
     label: &str,
     layout: &wgpu::BindGroupLayout,
@@ -230,7 +231,7 @@ pub(super) fn create_bind_group(
 }
 
 /// A fullscreen-triangle pipeline (`vs_main` of the module).
-pub(super) struct PassDescriptor<'a> {
+pub(crate) struct PassDescriptor<'a> {
     pub label: &'a str,
     pub module: &'a wgpu::ShaderModule,
     /// Fragment entry point.
@@ -242,7 +243,7 @@ pub(super) struct PassDescriptor<'a> {
     pub depth: Option<wgpu::DepthStencilState>,
 }
 
-pub(super) fn create_pipeline(
+pub(crate) fn create_pipeline(
     device: &wgpu::Device,
     pass: PassDescriptor<'_>,
 ) -> wgpu::RenderPipeline {
@@ -280,7 +281,7 @@ pub(super) fn create_pipeline(
 }
 
 /// A shader module of `source`.
-pub(super) fn create_module(
+pub(crate) fn create_module(
     device: &wgpu::Device,
     label: &str,
     source: String,
@@ -292,14 +293,10 @@ pub(super) fn create_module(
 }
 
 /// A buffer holding `uniform`.
-pub(super) fn uniform_buffer(
-    gpu: &GpuContext,
-    label: &str,
-    uniform: &AtmosphereUniform,
-) -> wgpu::Buffer {
+pub(crate) fn uniform_buffer<T: Pod>(gpu: &GpuContext, label: &str, uniform: &T) -> wgpu::Buffer {
     let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some(label),
-        size: std::mem::size_of::<AtmosphereUniform>() as u64,
+        size: std::mem::size_of::<T>() as u64,
         usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });

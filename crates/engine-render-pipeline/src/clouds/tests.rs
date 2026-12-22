@@ -1,3 +1,4 @@
+use super::gpu::pass_source;
 use super::*;
 use crate::atmosphere::{ATMOSPHERE_AERIAL_FEATURE, AtmosphereControls};
 use crate::fog::{FOG_FEATURE, FogControls};

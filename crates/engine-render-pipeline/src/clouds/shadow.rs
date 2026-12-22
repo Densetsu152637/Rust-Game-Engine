@@ -7,16 +7,17 @@
 //! gets the shadow: surfaces, particles and the froxel grid of `engine.fog`, whose
 //! light shafts then follow the gaps between the clouds.
 
+use super::gpu::medium_source;
 use super::model::{SUN_HORIZON, smoothstep};
-use super::{
-    CLOUD_SHADOWS_FEATURE, CloudControls, CloudFrame, CloudUniform, create_bind_group,
-    create_layout, medium_source, uniform_binding, uniform_buffer,
+use super::{CLOUD_SHADOWS_FEATURE, CloudControls, CloudFrame, CloudUniform};
+use crate::atmosphere::gpu::{
+    create_bind_group, create_layout, create_module, storage_binding, uniform_binding,
+    uniform_buffer,
 };
 use crate::context::{FeatureContext, FeatureSetup};
 use crate::error::{BoxResult, Context, Result};
 use crate::feature::{FeatureDescriptor, PipelineFeature, Stage};
 use crate::lighting::{CLOUD_SHADOW_EDGE, CloudShadowLookup};
-use crate::targets::HDR_FORMAT;
 use bytemuck::{Pod, Zeroable};
 use glam::DVec3;
 
@@ -137,10 +138,7 @@ fn create_gpu(setup: &FeatureSetup<'_>) -> Result<Gpu> {
         .composer
         .compose(&pass_source())
         .context("composing engine.clouds.shadows")?;
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(source.into()),
-    });
+    let module = create_module(device, label, source);
     let layout = create_layout(
         device,
         label,
@@ -148,11 +146,7 @@ fn create_gpu(setup: &FeatureSetup<'_>) -> Result<Gpu> {
         &[
             uniform_binding::<CloudUniform>(),
             uniform_binding::<ShadowUniform>(),
-            wgpu::BindingType::StorageTexture {
-                access: wgpu::StorageTextureAccess::WriteOnly,
-                format: HDR_FORMAT,
-                view_dimension: wgpu::TextureViewDimension::D2,
-            },
+            storage_binding(wgpu::TextureViewDimension::D2),
         ],
     );
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {

@@ -26,7 +26,7 @@
 //! [`AtmosphereControls`] settings, so absent settings leave output unchanged.
 //! See docs/rendering-atmosphere.md for the model, placement and limits.
 
-mod gpu;
+pub(crate) mod gpu;
 mod lighting;
 mod luts;
 mod model;
@@ -43,7 +43,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 pub use gpu::AtmosphereUniform;
-pub(crate) use gpu::lookup_source;
 pub use lighting::{AerialVolumeFeature, SkyLightingFeature};
 pub use luts::{AtmosphereLuts, LutImages};
 pub use model::{
