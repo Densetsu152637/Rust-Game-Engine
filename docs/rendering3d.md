@@ -69,6 +69,22 @@ positive Y convention, with `normal_scale` applied to XY. Data textures use a
 linear GPU view of their original bytes, even when the same image is also used
 as an sRGB base color. Sampling currently remains nearest/clamp without mips.
 
+The tangent frame of a normal map comes from the screen derivatives of position and
+UV, and does not depend on magnification, resolution or UV scale. UVs that collapse
+to a point or a line skip the map and keep the unmapped normal, close up too. The
+test allows for f32 rounding of the UVs, so the map is also skipped where the UV
+frame cannot be told from a line: derivatives within about 0.03 degrees of parallel,
+one UV direction changing more than about 2,000 times faster on screen than the
+other, or vertex UVs so large that one pixel changes them by only a few rounding
+steps. With vertex UVs near 50 that starts where the texture covers about 40,000
+pixels per side seen face-on, or 16,000 pixels where the view shortens one axis more
+than about 2.6 times. The size of the vertex UVs counts, not the UV at the pixel, so
+keep the UVs of large close-up triangles small. Before v0.8.0 the mesh and sprite lit
+shaders dropped the normal map where the texture covered more than about 1,000
+pixels per side, so close-up surfaces looked flat; the map now stays visible there,
+and existing scenes look the same at ordinary distances. The normal derived for
+geometry without vertex normals keeps unit length close up for the same reason.
+
 JSON meshes may provide `normals`, one finite vector per vertex. An empty array
 uses flat geometric normals derived from transformed triangle positions. Source
 normals use the inverse-transpose model transform, including nonuniform scale;
