@@ -49,6 +49,10 @@ fn absorbed(surfaces: &[(f32, BandGains)], band: usize) -> f64 {
 }
 
 /// Sabine RT60 per band. `surfaces` is `(area m^2, absorption)`.
+///
+/// # Errors
+/// `acoustics.request.invalid` for a non-positive volume or an area, absorption or air
+/// value out of range.
 pub fn sabine_rt60(
     volume_m3: f32,
     surfaces: &[(f32, BandGains)],
@@ -65,6 +69,10 @@ pub fn sabine_rt60(
 }
 
 /// Eyring RT60 per band.
+///
+/// # Errors
+/// `acoustics.request.invalid` as for [`sabine_rt60`], and when the total surface area
+/// is not positive.
 pub fn eyring_rt60(
     volume_m3: f32,
     surfaces: &[(f32, BandGains)],

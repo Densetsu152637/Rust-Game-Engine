@@ -126,6 +126,7 @@ pub const DETOUR_RANGE_M: (f32, f32) = (0.1, 100.0);
 pub struct DiffractionSettings {
     /// Largest path-length excess `delta` of a considered edge, in metres.
     pub max_detour_m: f32,
+    /// Speed of sound, in m/s.
     pub speed_of_sound: f32,
 }
 
