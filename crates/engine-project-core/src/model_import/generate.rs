@@ -85,6 +85,51 @@ pub(super) fn generate(
         .map(|i| format!("node:{i}"))
         .collect();
     let binding_bytes = serde_json::to_vec(&node_entities)?.len();
+    check_capacity(scene, binding_bytes)?;
+    #[derive(Serialize)]
+    struct ModelReference<'a> {
+        version: u32,
+        scene: &'a ImportedScene,
+        node_entities: &'a [String],
+    }
+    let model = ModelReference {
+        version: 1,
+        scene,
+        node_entities: &node_entities,
+    };
+    output.json("model", "model.json", "model", &model, 256 * 1024 * 1024)?;
+    write_images(&mut output, scene)?;
+    write_meshes(&mut output, scene)?;
+    let mut entities = prefab_entities(scene, prefix, &node_entities)?;
+    let (first_clip, skipped) = write_animations(&mut output, scene, prefix, binding_bytes)?;
+    if let Some(clip) = first_clip {
+        entities[0]["components"]["custom"] = json!({"engine.AnimationPlayer":{"version":1,"data":{"clip":clip,"looping":true,"speed":1.0,"bindings":node_entities}}});
+    }
+    if skipped > 0 {
+        warnings.push(format!("{skipped} clips preserved only in model metadata: runtime supports step/linear clips with at most 4096 nodes and a 64 KiB binding component."));
+    }
+    if scene.scenes.len() > 1 {
+        warnings.push("Prefab includes every source node; original scene root selections remain in model metadata.".into());
+    }
+    if entities.len() > 65536 {
+        return Err(Error::new(
+            "asset.import.limit",
+            "Generated prefab exceeds 65536 entities",
+        ));
+    }
+    let prefab = json!({"schema":1,"scene_id":format!("{prefix}:prefab"),"entities":entities});
+    // Typed loading verifies the exact authoring contract, including material fields.
+    let typed: Scene = serde_json::from_value(prefab)?;
+    typed.validate()?;
+    output.json("prefab", "prefab.json", "prefab", &typed, 16 * 1024 * 1024)?;
+    Ok(Generated {
+        assets: output.assets,
+        warnings,
+    })
+}
+
+/// Rejects a prefab with too many entities or skin-binding bytes.
+fn check_capacity(scene: &ImportedScene, binding_bytes: usize) -> Result<()> {
     let mut entity_count = 1 + scene.nodes.len();
     let mut skin_binding_bytes = 0_usize;
     for node in &scene.nodes {
@@ -118,22 +163,15 @@ pub(super) fn generate(
             "Prefab entity or aggregate skin-binding capacity exceeded",
         ));
     }
-    #[derive(Serialize)]
-    struct ModelReference<'a> {
-        version: u32,
-        scene: &'a ImportedScene,
-        node_entities: &'a [String],
-    }
-    let model = ModelReference {
-        version: 1,
-        scene,
-        node_entities: &node_entities,
-    };
-    output.json("model", "model.json", "model", &model, 256 * 1024 * 1024)?;
+    Ok(())
+}
+
+/// Writes every image of `scene` as a texture asset.
+fn write_images(output: &mut Output<'_>, scene: &ImportedScene) -> Result<()> {
     for (i, image) in scene.images.iter().enumerate() {
         let filename = format!("image-{i}.png");
         image::save_buffer_with_format(
-            staging.join(&filename),
+            output.staging.join(&filename),
             &image.rgba8,
             image.width,
             image.height,
@@ -143,6 +181,11 @@ pub(super) fn generate(
         .map_err(|e| Error::new("asset.import.image", e.to_string()))?;
         output.add(&format!("texture:{i}"), &filename, "texture")?;
     }
+    Ok(())
+}
+
+/// Writes every primitive of `scene` as a mesh asset.
+fn write_meshes(output: &mut Output<'_>, scene: &ImportedScene) -> Result<()> {
     for (mesh_index, mesh) in scene.meshes.iter().enumerate() {
         for (primitive_index, primitive) in mesh.primitives.iter().enumerate() {
             let material = primitive.material.map(|i| &scene.materials[i]);
@@ -203,6 +246,15 @@ pub(super) fn generate(
             )?;
         }
     }
+    Ok(())
+}
+
+/// The prefab entities of the node hierarchy, under one root.
+fn prefab_entities(
+    scene: &ImportedScene,
+    prefix: &str,
+    node_entities: &[String],
+) -> Result<Vec<Value>> {
     let mut entities =
         vec![json!({"id":"root","name":prefix,"components":{"Transform":{"position":[0,0,0]}}})];
     for (node_index, node) in scene.nodes.iter().enumerate() {
@@ -268,6 +320,16 @@ pub(super) fn generate(
             }
         }
     }
+    Ok(entities)
+}
+
+/// Writes the supported clips; returns the first clip's asset ID and the number skipped.
+fn write_animations(
+    output: &mut Output<'_>,
+    scene: &ImportedScene,
+    prefix: &str,
+    binding_bytes: usize,
+) -> Result<(Option<String>, usize)> {
     let mut first_clip = None;
     let mut skipped = 0;
     for (index, clip) in scene.clips.iter().enumerate() {
@@ -311,28 +373,5 @@ pub(super) fn generate(
             first_clip = Some(format!("{prefix}:{suffix}"));
         }
     }
-    if let Some(clip) = first_clip {
-        entities[0]["components"]["custom"] = json!({"engine.AnimationPlayer":{"version":1,"data":{"clip":clip,"looping":true,"speed":1.0,"bindings":node_entities}}});
-    }
-    if skipped > 0 {
-        warnings.push(format!("{skipped} clips preserved only in model metadata: runtime supports step/linear clips with at most 4096 nodes and a 64 KiB binding component."));
-    }
-    if scene.scenes.len() > 1 {
-        warnings.push("Prefab includes every source node; original scene root selections remain in model metadata.".into());
-    }
-    if entities.len() > 65536 {
-        return Err(Error::new(
-            "asset.import.limit",
-            "Generated prefab exceeds 65536 entities",
-        ));
-    }
-    let prefab = json!({"schema":1,"scene_id":format!("{prefix}:prefab"),"entities":entities});
-    // Typed loading verifies the exact authoring contract, including material fields.
-    let typed: Scene = serde_json::from_value(prefab)?;
-    typed.validate()?;
-    output.json("prefab", "prefab.json", "prefab", &typed, 16 * 1024 * 1024)?;
-    Ok(Generated {
-        assets: output.assets,
-        warnings,
-    })
+    Ok((first_clip, skipped))
 }
