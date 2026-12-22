@@ -18,13 +18,21 @@
 use crate::error::{Context, Error, Result, bail, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Source of the `engine::view` module.
 pub const VIEW_WGSL: &str = include_str!("wgsl/view.wgsl");
+/// Source of the `engine::mesh` module.
 pub const MESH_WGSL: &str = include_str!("wgsl/mesh.wgsl");
+/// Source of the `engine::brdf` module.
 pub const BRDF_WGSL: &str = include_str!("wgsl/brdf.wgsl");
+/// Source of the `engine::lighting` module.
 pub const LIGHTING_WGSL: &str = include_str!("wgsl/lighting.wgsl");
+/// Source of the 3D mesh `engine::material` module.
 pub const MATERIAL_WGSL: &str = include_str!("wgsl/material.wgsl");
+/// Source of the unlit sprite `engine::material` module.
 pub const SPRITE_MATERIAL_WGSL: &str = include_str!("wgsl/material_sprite.wgsl");
+/// Source of the `engine::fullscreen` module.
 pub const FULLSCREEN_WGSL: &str = include_str!("wgsl/fullscreen.wgsl");
+/// Source of the `engine::tonemap` module.
 pub const TONEMAP_WGSL: &str = include_str!("wgsl/tonemap.wgsl");
 /// The built-in metallic-roughness material (selected when a material has no
 /// custom shader). Also a reference implementation of the contract.
@@ -65,6 +73,20 @@ pub enum MaterialTarget {
 }
 
 /// Named WGSL modules and the `#import` resolver.
+///
+/// # Examples
+///
+/// ```
+/// use engine_render_pipeline::ShaderComposer;
+///
+/// # fn main() -> engine_render_pipeline::Result<()> {
+/// let mut composer = ShaderComposer::new();
+/// composer.register_module("game::tint", "const TINT: f32 = 0.5;")?;
+/// let source = composer.compose("#import game::tint\nfn half() -> f32 { return TINT; }")?;
+/// assert!(source.contains("const TINT"));
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone, Debug)]
 pub struct ShaderComposer {
     modules: BTreeMap<String, String>,
@@ -117,6 +139,10 @@ impl ShaderComposer {
 
     /// Add a module importable as `name` (`segment::segment`, lowercase
     /// identifiers). `engine::` names are reserved.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] for a malformed, reserved or already registered name.
     pub fn register_module(&mut self, name: &str, source: impl Into<String>) -> Result<()> {
         validate_module_name(name)?;
         ensure!(
@@ -131,11 +157,18 @@ impl ShaderComposer {
         Ok(())
     }
 
+    /// Whether a module is registered as `name`.
     pub fn has_module(&self, name: &str) -> bool {
         self.modules.contains_key(name)
     }
 
     /// Replace every `#import` of `source` (recursively) with module sources.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Context`] for a malformed `#import` line, [`Error::Missing`]
+    /// for an unknown module, and [`Error::Invalid`] for an import cycle, too deep
+    /// nesting or a result longer than [`MAX_COMPOSED_BYTES`].
     pub fn compose(&self, source: &str) -> Result<String> {
         let mut output = String::with_capacity(source.len() + 4096);
         let mut included = BTreeSet::new();
@@ -211,6 +244,10 @@ fn validate_module_name(name: &str) -> Result<()> {
 }
 
 /// Parse and validate composed WGSL with naga.
+///
+/// # Errors
+///
+/// Returns [`Error::Wgsl`] if `source` does not parse or validate.
 pub fn validate_wgsl(source: &str) -> Result<naga::Module> {
     let module = naga::front::wgsl::parse_str(source)
         .map_err(|error| Error::Wgsl(error.emit_to_string(source)))?;
@@ -264,6 +301,12 @@ pub fn material_bindings(target: MaterialTarget) -> &'static [(u32, u32)] {
 /// `target`: valid WGSL, `vs_main` (vertex) and `fs_main` (fragment) entry
 /// points, every resource binding one that `engine::material` provides and
 /// declared once. Returns the composed source.
+///
+/// # Errors
+///
+/// Returns the failures of [`ShaderComposer::compose`] and [`validate_wgsl`], and
+/// [`Error::Invalid`] for a missing entry point or an unsupported or repeated
+/// binding.
 pub fn compose_material(source: &str, target: MaterialTarget) -> Result<String> {
     compose_material_mode(source, target, false)
 }
@@ -340,8 +383,11 @@ pub(crate) fn lit_surface_source(lit: &str) -> Result<String> {
             "the built-in lit shader changed; surface-material anchor missing: {anchor}"
         );
     }
+    #[allow(clippy::expect_used)] // Invariant: each anchor occurs exactly once, checked above.
     let signature = lit.find(SURFACE_SIGNATURE).expect("checked above");
+    #[allow(clippy::expect_used)] // Invariant: each anchor occurs exactly once, checked above.
     let start = lit.find(SURFACE_TAIL_START).expect("checked above");
+    #[allow(clippy::expect_used)] // Invariant: each anchor occurs exactly once, checked above.
     let end = lit.find(SURFACE_TAIL_END).expect("checked above") + SURFACE_TAIL_END.len();
     ensure!(
         signature < start && start < end,

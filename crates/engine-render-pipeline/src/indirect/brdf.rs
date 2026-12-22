@@ -1,14 +1,21 @@
 use crate::error::{Result, ensure};
 use glam::DVec3;
 
+/// Largest table edge.
 pub const MAX_LUT_SIZE: u32 = 128;
+/// Most samples per texel.
 pub const MAX_SAMPLES: u32 = 4096;
+/// Most total samples of one preparation.
 pub const MAX_LUT_WORK: u64 = 16 * 1024 * 1024;
 
 /// CPU split-sum GGX integration, matching engine::brdf's separable Smith,
 /// roughness floor and distribution/view/specular denominator regularization.
 /// Returns A,B for F0*A+B. This performs BRDF preparation only; it does not
 /// prefilter environment images or bake a scene.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`](crate::Error::Invalid) if an argument is out of range.
 pub fn integrate_brdf(n_dot_v: f32, roughness: f32, samples: u32) -> Result<[f32; 2]> {
     ensure!(
         n_dot_v.is_finite() && n_dot_v > 0.0 && n_dot_v <= 1.0,
@@ -125,6 +132,12 @@ pub struct BrdfLut {
 }
 
 impl BrdfLut {
+    /// Integrate a `size`^2 table.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if the size, sample count or
+    /// total work is out of range.
     pub fn prepare(size: u32, samples: u32) -> Result<Self> {
         ensure!(
             (8..=MAX_LUT_SIZE).contains(&size),
@@ -151,9 +164,11 @@ impl BrdfLut {
             .collect();
         Ok(Self { size, values })
     }
+    /// Table edge in texels.
     pub fn size(&self) -> u32 {
         self.size
     }
+    /// Row-major `[A, B]` texels.
     pub fn values(&self) -> &[[f32; 2]] {
         &self.values
     }

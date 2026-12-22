@@ -56,22 +56,29 @@ pub const MAX_AERIAL_SCALE: f32 = 1000.0;
 /// 1/m. Defaults are an Earth-like atmosphere (Hillaire 2020 coefficients).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AtmosphereSettings {
+    /// Radius of the planet surface.
     pub planet_radius: f32,
     /// Radius of the top of the atmosphere; must exceed `planet_radius`.
     pub atmosphere_radius: f32,
     /// Rayleigh scattering at the ground, per colour channel.
     pub rayleigh_scattering: [f32; 3],
+    /// Altitude over which Rayleigh density falls by `1/e`.
     pub rayleigh_scale_height: f32,
+    /// Mie scattering at the ground.
     pub mie_scattering: f32,
+    /// Mie absorption at the ground.
     pub mie_absorption: f32,
+    /// Altitude over which Mie density falls by `1/e`.
     pub mie_scale_height: f32,
     /// Cornette-Shanks asymmetry in `-0.99..=0.99` (positive: forward).
     pub mie_anisotropy: f32,
     /// Ozone absorption at the centre of its tent-shaped layer.
     pub ozone_absorption: [f32; 3],
+    /// Altitude of the ozone layer's centre.
     pub ozone_center_height: f32,
     /// Distance from the layer centre to where ozone density reaches zero.
     pub ozone_width: f32,
+    /// Diffuse reflectance of the ground, per channel.
     pub ground_albedo: [f32; 3],
     /// Angular diameter of the sun disk in radians; zero hides the disk.
     pub sun_angular_diameter: f32,
@@ -111,6 +118,11 @@ impl AtmosphereSettings {
         f64::from(self.atmosphere_radius) - f64::from(self.planet_radius)
     }
 
+    /// Check every parameter against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] for a value that is not finite or out of range.
     pub fn validate(&self) -> Result<()> {
         ensure!(
             self.planet_radius.is_finite()
@@ -173,6 +185,7 @@ impl AtmosphereSettings {
 /// An atmosphere and where one camera sits in it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AtmosphereFrame {
+    /// The atmosphere.
     pub settings: AtmosphereSettings,
     /// Camera altitude above the planet surface (world `y = 0`), in metres.
     /// Computed from absolute coordinates: see [`absolute_altitude`].
@@ -180,6 +193,11 @@ pub struct AtmosphereFrame {
 }
 
 impl AtmosphereFrame {
+    /// A validated frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] for invalid `settings` or a non-finite altitude.
     pub fn new(settings: AtmosphereSettings, camera_altitude: f64) -> Result<Self> {
         settings.validate()?;
         ensure!(
@@ -218,6 +236,11 @@ pub struct AtmosphereControls(Arc<RwLock<HashMap<ViewId, AtmosphereFrame>>>);
 impl AtmosphereControls {
     /// Replace (`Some`) or clear (`None`) the settings of `view`. Invalid
     /// settings leave the previous state untouched.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] for an invalid frame and [`Error::Poisoned`] if the
+    /// lock is poisoned.
     pub fn set(&self, view: ViewId, frame: Option<AtmosphereFrame>) -> Result<()> {
         if let Some(frame) = frame {
             AtmosphereFrame::new(frame.settings, frame.camera_altitude)?;
@@ -237,6 +260,11 @@ impl AtmosphereControls {
         Ok(())
     }
 
+    /// The settings of `view`, if any.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Poisoned`] if the lock is poisoned.
     pub fn get(&self, view: ViewId) -> Result<Option<AtmosphereFrame>> {
         Ok(self
             .0
@@ -254,6 +282,11 @@ impl AtmosphereControls {
 
 /// Register [`AtmosphereFeature`] and [`AerialPerspectiveFeature`] (both
 /// disabled by default) under their reserved `engine.` names.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`] if a name is already registered or the registry
+/// limit or ordering constraints are violated.
 pub fn register_features(
     registry: &mut FeatureRegistry,
     controls: &AtmosphereControls,
@@ -275,6 +308,7 @@ pub struct AtmosphereUniform {
 }
 
 impl AtmosphereUniform {
+    /// The GPU uniform of `frame`.
     pub fn new(frame: &AtmosphereFrame) -> Self {
         let s = &frame.settings;
         let [or, og, ob] = s.ozone_absorption;
@@ -456,6 +490,7 @@ pub struct AtmosphereFeature {
 }
 
 impl AtmosphereFeature {
+    /// The feature reading its per-view settings from `controls`.
     pub fn new(controls: AtmosphereControls) -> Self {
         Self {
             controls,
@@ -521,6 +556,7 @@ pub struct AerialPerspectiveFeature {
 }
 
 impl AerialPerspectiveFeature {
+    /// The feature reading its per-view settings from `controls`.
     pub fn new(controls: AtmosphereControls) -> Self {
         Self {
             controls,

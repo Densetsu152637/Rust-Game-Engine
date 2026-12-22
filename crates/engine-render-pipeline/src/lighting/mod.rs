@@ -43,6 +43,7 @@ pub enum ClusterMode {
 }
 
 impl ClusterMode {
+    /// Stable lowercase name used in status reports.
     pub const fn name(self) -> &'static str {
         match self {
             Self::Clustered => "clustered",
@@ -81,9 +82,11 @@ pub struct LightingReport {
     pub directional: usize,
     /// Uploaded local lights (point, spot, area).
     pub local: usize,
+    /// How local lights reached the shader.
     pub cluster_mode: ClusterMode,
     /// Local lights the cluster pass assigned to clusters (0 without it).
     pub clustered: usize,
+    /// The cluster grid, [`CLUSTER_DIMS`].
     pub cluster_dims: [u32; 3],
     /// Latest completed GPU readback of the cluster pass.
     pub cluster_stats: Option<ClusterStats>,
@@ -91,14 +94,18 @@ pub struct LightingReport {
     pub shadows_enabled: bool,
     /// Lights with shadow views this frame.
     pub shadowed_lights: usize,
+    /// Shadow views rendered this frame.
     pub shadow_views: usize,
     /// Lights that requested a shadow but did not get one (atlas or view
     /// budget; see `overflow`).
     pub shadow_dropped: usize,
+    /// Edge of an atlas page in texels.
     pub atlas_page_size: u32,
     /// Atlas pages holding this frame's shadow views.
     pub atlas_pages: u32,
+    /// Texels allocated to shadow views.
     pub atlas_texels_used: u64,
+    /// Texels of all pages.
     pub atlas_texels_capacity: u64,
     /// Why lights or shadows were dropped (at most [`MAX_LIGHTING_REASONS`]).
     pub overflow: Vec<String>,

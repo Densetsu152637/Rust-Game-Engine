@@ -51,6 +51,7 @@ pub fn group_keys(keys: &[(u64, u64)], grouping: Grouping) -> Vec<(Vec<usize>, (
 /// One instanced draw call.
 #[derive(Clone, Debug)]
 pub struct InstancedBatch {
+    /// The mesh every instance of the batch draws.
     pub mesh: Arc<GpuMesh>,
     /// Caller-chosen material/pipeline key (equal keys draw identically).
     pub material: u64,
@@ -72,6 +73,7 @@ pub struct InstanceBatcher<T: bytemuck::Pod> {
 }
 
 impl<T: bytemuck::Pod> InstanceBatcher<T> {
+    /// An empty batcher; `label` names its instance buffer.
     pub fn new(label: &'static str) -> Self {
         Self {
             label,
@@ -87,12 +89,18 @@ impl<T: bytemuck::Pod> InstanceBatcher<T> {
         self.pending.push((mesh.clone(), material, instance));
     }
 
+    /// Instances queued since the last [`Self::finish`].
     pub fn pending(&self) -> usize {
         self.pending.len()
     }
 
     /// Group the queued instances, upload them and return the batches. The
     /// queue is emptied; the batches stay valid until the next `finish`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if more than
+    /// [`MAX_INSTANCES`] instances are queued; the queue is then kept.
     pub fn finish(
         &mut self,
         device: &wgpu::Device,
@@ -137,6 +145,7 @@ impl<T: bytemuck::Pod> InstanceBatcher<T> {
         Ok(&self.batches)
     }
 
+    /// The batches of the last [`Self::finish`].
     pub fn batches(&self) -> &[InstancedBatch] {
         &self.batches
     }
@@ -176,7 +185,9 @@ impl<T: bytemuck::Pod> InstanceBatcher<T> {
 /// Draw calls and instances recorded.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DrawStats {
+    /// Instanced draw calls.
     pub draw_calls: usize,
+    /// Instances drawn by those calls.
     pub instances: usize,
 }
 
