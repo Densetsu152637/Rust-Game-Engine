@@ -7,7 +7,7 @@ use crate::{
 };
 use bevy_ecs::prelude::*;
 
-const POSE_WRITERS: &[&str] = &[
+pub(super) const POSE_WRITERS: &[&str] = &[
     "engine.PhysicsBody2D",
     "engine.PhysicsBody3D",
     "engine.AnimationPlayer",

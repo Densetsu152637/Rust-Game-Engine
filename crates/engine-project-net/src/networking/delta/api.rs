@@ -14,7 +14,9 @@ use engine_network::{Delivery, Lane, MessageEndpoint, PeerId, SERVER_PEER};
 
 /// Who a server-to-client RPC reaches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RpcRecipient {
+    /// One peer.
     Peer(PeerId),
     /// The owner of the target entity.
     Owner,
@@ -24,6 +26,7 @@ pub enum RpcRecipient {
 
 /// What a client-to-server RPC addresses.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ClientRpcTarget<'a> {
     /// No entity.
     Session,
@@ -43,6 +46,14 @@ fn session_parts(
 
 /// Server: sends a named JSON RPC to clients. Returns the number of recipients. The payload is
 /// at most 768 bytes of JSON.
+///
+/// # Errors
+///
+/// - `network.runtime.invalid` for a name that is not 1-64 bytes without control characters,
+///   a payload over 768 bytes, a session that is not a delta-mode server, or an entity that is
+///   not replicated.
+/// - `network.replication` when the replication server refuses the call.
+/// - `network.transport` when a send fails; earlier recipients were already sent to.
 pub fn rpc_to_clients(
     world: &mut World,
     recipient: RpcRecipient,
@@ -97,6 +108,14 @@ pub fn rpc_to_clients(
 
 /// Client: sends a named JSON RPC to the server. It surfaces there as a `network.rpc` event
 /// after rate, visibility, ownership and argument validation.
+///
+/// # Errors
+///
+/// - `network.runtime.invalid` for a name that is not 1-64 bytes without control characters,
+///   a payload over 768 bytes, a session that is not a delta-mode client, or an entity that is
+///   not replicated to this client.
+/// - `network.replication` when the replication client refuses the call.
+/// - `network.transport` when the send fails.
 pub fn rpc_to_server(
     world: &mut World,
     target: ClientRpcTarget<'_>,
@@ -149,6 +168,12 @@ pub fn rpc_to_server(
 
 /// Server: sets a custom replicated state property of an entity (see
 /// `NetworkSettings::state_properties`).
+///
+/// # Errors
+///
+/// `network.runtime.invalid` without a delta-mode server with state properties, for an unknown
+/// property, an entity that is not replicated or a value of the wrong type.
+/// `network.replication` when the replication server refuses the value.
 pub fn set_state(
     world: &mut World,
     entity_id: &str,
@@ -190,7 +215,9 @@ pub fn set_state(
     Ok(())
 }
 
-/// Server or client: the current value of a custom state property.
+/// Server or client: the current value of a custom state property. `None` without a delta-mode
+/// session, or for an unknown property or entity.
+#[must_use]
 pub fn state(world: &World, entity_id: &str, property: &str) -> Option<serde_json::Value> {
     let session = world.get_resource::<crate::networking::NetworkSession>()?;
     let delta = session.delta.as_ref()?;
@@ -222,6 +249,12 @@ pub fn state(world: &World, entity_id: &str, property: &str) -> Option<serde_jso
 
 /// Server: fixes (or, with `None`, releases) the center of a peer's view and sets its radius.
 /// Without a center the view follows the first entity granted to the peer.
+///
+/// # Errors
+///
+/// `network.runtime.invalid` without a delta-mode server session, for a radius that is not
+/// finite and nonnegative or an unknown peer. `network.replication` when the replication
+/// server refuses the view.
 pub fn set_peer_view(
     world: &mut World,
     peer: PeerId,
@@ -253,7 +286,9 @@ pub fn set_peer_view(
     Ok(())
 }
 
-/// Client: the server tick the client is displaying, for lag-compensated shot claims.
+/// Client: the server tick the client is displaying, for lag-compensated shot claims. `None`
+/// without a delta-mode client session or before the first server tick.
+#[must_use]
 pub fn view_tick(world: &World) -> Option<f64> {
     let session = world.get_resource::<crate::networking::NetworkSession>()?;
     let Side::Client(client) = &session.delta.as_ref()?.side else {
@@ -265,6 +300,8 @@ pub fn view_tick(world: &World) -> Option<f64> {
 
 /// Lane payloads the engine does not interpret (prediction traffic, session and application
 /// lanes), oldest first. The inbox is bounded; overflow is counted in the status report.
+/// Taking them removes them from the inbox.
+#[must_use]
 pub fn take_lane_payloads(world: &mut World) -> Vec<LanePayload> {
     world
         .get_resource_mut::<crate::networking::NetworkSession>()
@@ -274,6 +311,12 @@ pub fn take_lane_payloads(world: &mut World) -> Vec<LanePayload> {
 
 /// Sends a payload on `Lane::INPUT` (prediction), `Lane::SESSION`, `Lane::DEFAULT` or an
 /// application lane. A client always addresses the server; `peer` is ignored there.
+///
+/// # Errors
+///
+/// `network.runtime.invalid` for a lane the engine owns (including engine input on
+/// `Lane::INPUT`) or an invalid lane, and without a delta-mode session. `network.transport`
+/// when the send fails.
 pub fn send_lane_payload(
     world: &mut World,
     peer: PeerId,
@@ -304,6 +347,7 @@ pub fn send_lane_payload(
 }
 
 /// Whether a lane-`INPUT` payload is prediction traffic (an `engine_net_predict` message).
+#[must_use]
 pub fn is_prediction_payload(bytes: &[u8]) -> bool {
     MessageKind::peek(bytes).is_some()
 }
