@@ -1,6 +1,6 @@
 //! GPU helpers shared by the features: the UI vertex, grow-on-demand buffers
 //! and the upload cache of CPU texture snapshots.
-use anyhow::{Result, ensure};
+use crate::error::{Error, Result};
 use engine_project::content::{Mesh, Texture};
 use engine_render_pipeline::{GpuContext, GpuTexture};
 use std::{
@@ -14,11 +14,15 @@ use wgpu::util::DeviceExt;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct UiVertex {
+    /// Position in the mesh's local or logical-pixel space.
     pub position: [f32; 3],
+    /// Texture coordinate.
     pub uv: [f32; 2],
+    /// Straight-alpha RGBA.
     pub color: [f32; 4],
 }
 
+/// The wgpu layout of [`UiVertex`].
 pub const UI_VERTEX_LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
     array_stride: std::mem::size_of::<UiVertex>() as u64,
     step_mode: wgpu::VertexStepMode::Vertex,
@@ -32,26 +36,35 @@ pub const MAX_UI_VERTICES: usize = 1 << 21;
 /// Geometry of many meshes in one vertex and one index buffer.
 #[derive(Debug, Default)]
 pub struct Geometry {
+    /// The vertices of every pushed mesh, in push order.
     pub vertices: Vec<UiVertex>,
+    /// The indices of every pushed mesh, relative to each mesh's base vertex.
     pub indices: Vec<u32>,
 }
 
 /// Where a mesh landed in a [`Geometry`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MeshRange {
+    /// Position of the mesh's first index in [`Geometry::indices`].
     pub first_index: u32,
+    /// Number of indices of the mesh.
     pub index_count: u32,
+    /// Position of the mesh's first vertex in [`Geometry::vertices`].
     pub base_vertex: i32,
 }
 
 impl Geometry {
     /// Append `mesh`; `None` for an empty or inconsistent mesh (an index out of
     /// range would fault the draw, so the mesh is skipped).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooManyVertices`] when the mesh would take the total past
+    /// [`MAX_UI_VERTICES`].
     pub fn push(&mut self, mesh: &Mesh) -> Result<Option<MeshRange>> {
-        ensure!(
-            self.vertices.len() + mesh.vertices.len() <= MAX_UI_VERTICES,
-            "UI draws exceed {MAX_UI_VERTICES} vertices in one frame"
-        );
+        if self.vertices.len() + mesh.vertices.len() > MAX_UI_VERTICES {
+            return Err(Error::TooManyVertices);
+        }
         let count = mesh.vertices.len() as u32;
         if mesh.indices.is_empty() || mesh.indices.iter().any(|&i| i >= count) {
             return Ok(None);
@@ -81,6 +94,8 @@ pub struct GrowBuffer {
 }
 
 impl GrowBuffer {
+    /// An empty buffer with `usage` plus `COPY_DST`; nothing is allocated yet.
+    #[must_use]
     pub fn new(label: &'static str, usage: wgpu::BufferUsages) -> Self {
         Self {
             label,
@@ -93,16 +108,18 @@ impl GrowBuffer {
     /// Replace the contents with `bytes` (at least 4 bytes are allocated).
     pub fn write(&mut self, gpu: &GpuContext, bytes: &[u8]) -> &wgpu::Buffer {
         let needed = (bytes.len() as u64).max(4).next_multiple_of(4);
-        if self.buffer.is_none() || needed > self.capacity {
-            self.capacity = needed.next_power_of_two().max(256);
-            self.buffer = Some(gpu.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some(self.label),
-                size: self.capacity,
-                usage: self.usage,
-                mapped_at_creation: false,
-            }));
-        }
-        let buffer = self.buffer.as_ref().expect("allocated above");
+        let buffer = match &mut self.buffer {
+            Some(buffer) if needed <= self.capacity => buffer,
+            slot => {
+                self.capacity = needed.next_power_of_two().max(256);
+                slot.insert(gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some(self.label),
+                    size: self.capacity,
+                    usage: self.usage,
+                    mapped_at_creation: false,
+                }))
+            }
+        };
         if !bytes.is_empty() {
             let padded = bytes.len().next_multiple_of(4);
             if padded == bytes.len() {
@@ -116,6 +133,7 @@ impl GrowBuffer {
         buffer
     }
 
+    /// The buffer, once [`Self::write`] has allocated it.
     pub fn get(&self) -> Option<&wgpu::Buffer> {
         self.buffer.as_ref()
     }
@@ -132,6 +150,10 @@ pub struct TextureUploads {
 
 impl TextureUploads {
     /// The GPU texture of `texture`, uploading it on first use.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Pipeline`] when the texture's size or pixel data cannot be uploaded.
     pub fn get(&mut self, gpu: &GpuContext, texture: &Arc<Texture>) -> Result<Arc<GpuTexture>> {
         let key = Arc::as_ptr(texture) as usize;
         if let Some((_, uploaded)) = self.entries.get(&key) {
@@ -150,6 +172,10 @@ impl TextureUploads {
     }
 
     /// A 1x1 opaque white texture for solid-colour meshes.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Pipeline`] when the upload fails.
     pub fn white(&mut self, gpu: &GpuContext) -> Result<Arc<GpuTexture>> {
         if let Some(white) = &self.white {
             return Ok(white.clone());
@@ -170,20 +196,24 @@ impl TextureUploads {
         self.entries.retain(|key, _| live.contains(key));
     }
 
+    /// Number of cached texture uploads, not counting the white texture.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
+    /// Whether no texture upload is cached.
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 }
 
+/// The cache key of `texture`: its `Arc` pointer.
 pub fn texture_key(texture: &Arc<Texture>) -> usize {
     Arc::as_ptr(texture) as usize
 }
 
 /// A linear-filtering clamped sampler.
+#[must_use]
 pub fn linear_sampler(device: &wgpu::Device) -> wgpu::Sampler {
     device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("ui sampler"),
@@ -198,6 +228,7 @@ pub fn linear_sampler(device: &wgpu::Device) -> wgpu::Sampler {
 }
 
 /// A uniform buffer initialised with `value`.
+#[must_use]
 pub fn uniform_buffer<T: bytemuck::Pod>(
     device: &wgpu::Device,
     label: &str,
