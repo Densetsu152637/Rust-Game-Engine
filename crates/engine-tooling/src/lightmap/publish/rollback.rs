@@ -139,31 +139,24 @@ impl Transaction {
         write_file(path, bytes)
     }
 
-    /// Undoes every change, the last one first, and returns the error to report. The pending
-    /// record stays when something could not be undone, so that the next bake repairs the rest.
+    /// Undoes every change, the last one first, and returns the error to report. It stops at the
+    /// first change that cannot be undone: the earlier ones are what that change needs, such as
+    /// the maps that a descriptor lists, so the project is left between two steps, where it
+    /// loads. The pending record then stays, so that the next bake or clear repairs the rest.
     pub(crate) fn roll_back(self, error: LightmapToolError) -> LightmapToolError {
-        let mut problems: Vec<String> = Vec::new();
-        for undo in self.undo.iter().rev() {
-            if let Err(problem) = undo.restore() {
-                problems.push(problem.to_string());
-            }
+        let changes = self.undo.iter().rev();
+        let undone = changes.chain(&self.pending).try_for_each(Undo::restore);
+        if let Err(problem) = undone {
+            return LightmapToolError::Restore {
+                message: error.to_string(),
+                restore: problem.to_string(),
+            };
         }
-        if problems.is_empty() {
-            if let Some(Err(problem)) = self.pending.as_ref().map(Undo::restore) {
-                problems.push(problem.to_string());
-            }
-            for directory in self.directories.iter().rev() {
-                // Best effort: an empty directory does no harm.
-                let _ = fs::remove_dir(directory);
-            }
+        for directory in self.directories.iter().rev() {
+            // Best effort: an empty directory does no harm.
+            let _ = fs::remove_dir(directory);
         }
-        if problems.is_empty() {
-            return error;
-        }
-        LightmapToolError::Restore {
-            message: error.to_string(),
-            restore: problems.join("; "),
-        }
+        error
     }
 }
 
@@ -182,11 +175,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn changes_are_undone_unless_another_program_wrote_the_file() {
+    fn the_undo_stops_at_a_file_that_another_program_wrote() {
         let directory = tempfile::tempdir().unwrap();
         let file = |name: &str| directory.path().join(name);
-        fs::write(file("changed"), "old").unwrap();
-        fs::write(file("deleted"), "old").unwrap();
+        for name in ["changed", "deleted", "last"] {
+            fs::write(file(name), "old").unwrap();
+        }
         let mut transaction = Transaction::new(None);
         transaction
             .write_pending(&file("pending"), None, b"pending")
@@ -200,12 +194,17 @@ mod tests {
         transaction
             .change(&file("created"), None, Some(b"new"))
             .unwrap();
+        transaction
+            .change(&file("last"), Some(b"old"), Some(b"new"))
+            .unwrap();
         fs::write(file("created"), "someone else").unwrap();
         let error = transaction.roll_back(LightmapToolError::NoCamera);
         assert_eq!(error.code(), "lightmap.restore");
-        assert_eq!(fs::read(file("changed")).unwrap(), b"old");
-        assert_eq!(fs::read(file("deleted")).unwrap(), b"old");
+        assert_eq!(fs::read(file("last")).unwrap(), b"old");
         assert_eq!(fs::read(file("created")).unwrap(), b"someone else");
+        // The file that stays can need the changes before it, so they stay too.
+        assert_eq!(fs::read(file("changed")).unwrap(), b"new");
+        assert!(!file("deleted").exists());
         // Something is left to repair, so the pending record stays.
         assert!(file("pending").exists());
     }

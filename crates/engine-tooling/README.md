@@ -142,7 +142,8 @@ state and removes it. The design is in the
 - `publish` writes the maps to `assets/lightmaps/<scene key>/` and changes the `indirect`
   descriptor, the manifest (for a new asset only) and the scene. It edits these files as text, so
   all other values keep their digits, order and spaces. An error before `bake.json` is written puts
-  every file back.
+  every file back. If one cannot be put back, for example because the disk is full or an editor saved
+  it meanwhile, the rest stays as it is: the project loads and the next bake or clear repairs it.
 - `preflight` and `state` report `missing`, `fresh`, `stale`, `incomplete` or `supplied`. A publish
   or clear that was killed leaves `bake.pending.json` and the state `incomplete`; the project still
   loads, and the next bake or clear repairs it.

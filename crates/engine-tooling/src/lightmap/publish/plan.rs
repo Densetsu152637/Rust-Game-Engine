@@ -18,7 +18,7 @@ use crate::lightmap::types::{
 use engine_lightmap::{BakeOutput, LightmapError, LightmapImage, Region, SkyMode};
 use engine_project::indirect::MAX_LIGHTMAPS;
 use engine_project::rendering3d::{LightmapMode, MeshLightmap};
-use engine_project::{Asset, Error};
+use engine_project::{Asset, Error, confined_file};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -175,13 +175,18 @@ impl Plan {
     }
 }
 
-/// The names of the listed maps that lie in the directory of the scene.
+/// The names of the recorded maps that `lightmaps` lists too. They are compared as files, resolved
+/// the way the project loader does it, because one file has many spellings.
 pub(crate) fn files_of(snapshot: &Snapshot, lightmaps: Option<&Value>) -> BTreeSet<String> {
+    let site = &snapshot.site;
+    let resolve = |path: &str| confined_file(&site.root, Path::new(path)).ok();
     let maps = prior_maps(lightmaps).unwrap_or_default();
-    let directory = snapshot.site.relative("");
-    maps.iter()
-        .filter_map(|map| map.path.strip_prefix(&directory))
-        .map(str::to_owned)
+    let used: BTreeSet<PathBuf> = maps.iter().filter_map(|map| resolve(&map.path)).collect();
+    let payloads = snapshot.records.all().flat_map(|record| &record.payloads);
+    payloads
+        .map(|payload| &payload.file)
+        .filter(|file| resolve(&site.relative(file)).is_some_and(|path| used.contains(&path)))
+        .cloned()
         .collect()
 }
 

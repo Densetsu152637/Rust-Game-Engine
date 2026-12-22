@@ -318,3 +318,36 @@ fn refuse_other_users(snapshot: &Snapshot, asset: &str) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lightmap::publish::support::{SCENE, Start, TestProject};
+    use crate::lightmap::types::FaultKind;
+    use serde_json::json;
+
+    #[test]
+    fn a_failed_clear_does_not_put_bindings_back_without_their_maps() {
+        let project = TestProject::new(Start::Environment);
+        project.bake(1.0, PublishOptions::default()).unwrap();
+        let snapshot = Snapshot::read(&project.manifest(), None, None).unwrap();
+        let plan = Plan::new(&snapshot, false).unwrap();
+        let mut transaction = Transaction::new(Some((PublishStep::Descriptor, FaultKind::Error)));
+        let Err(Failure::Error(error)) = plan.write(&snapshot, &mut transaction) else {
+            panic!("the fault must stop the clear");
+        };
+        // Another program writes the descriptor before it is restored.
+        let change = |project: &TestProject| {
+            project.edit("gi.json", |gi| gi["global"]["intensity"] = json!(2.0));
+        };
+        change(&project);
+        assert_eq!(transaction.roll_back(error).code(), "lightmap.restore");
+
+        project.load();
+        let expected = TestProject::new(Start::Environment);
+        change(&expected);
+        assert_eq!(project.files()[SCENE], expected.files()[SCENE]);
+        project.clear(PublishOptions::default()).unwrap();
+        assert_eq!(project.files(), expected.files());
+    }
+}

@@ -547,7 +547,62 @@ fn former_maps_that_are_gone_stop_a_clear() {
     assert_eq!(project.files(), before);
 }
 
+/// Other spellings of a project path that the loader accepts.
+fn spellings(path: &str) -> Vec<String> {
+    let mut spellings = vec![
+        path.to_owned(),
+        format!("./{path}"),
+        path.replace('/', "//"),
+        path.replace('/', "/./"),
+    ];
+    if cfg!(windows) {
+        spellings.push(path.to_uppercase());
+        spellings.push(path.replace('/', "\\"));
+    }
+    spellings
+}
+
+#[test]
+fn a_former_map_that_a_bake_wrote_too_is_kept_in_every_spelling() {
+    let count = spellings("").len();
+    for index in 0..count {
+        for rebake in [false, true] {
+            let project = baked(Start::Supplied);
+            let map = project.maps()[0].clone();
+            let former = spellings(&map)[index].clone();
+            project.edit(&TestProject::baked("bake.json"), |record| {
+                record["prior"]["lightmaps"][0] = json!({"size": [4, 2], "path": former});
+            });
+            if rebake {
+                let report = project.bake(2.0, options()).unwrap();
+                assert!(report.warnings.is_empty(), "{former}");
+                assert!(project.maps().contains(&map), "{former}");
+            }
+            assert!(project.clear(options()).unwrap().is_empty(), "{former}");
+            assert_eq!(project.maps(), [map], "{former}");
+            assert_eq!(project.read("gi.json")["lightmaps"][0]["path"], former);
+            project.load();
+        }
+    }
+}
+
 // Attacks through project files.
+
+#[test]
+fn a_pending_record_that_a_clear_could_not_continue_is_refused() {
+    let project = baked(Start::Empty);
+    let record = project.read(&TestProject::baked("bake.json"));
+    // A clear moves `new` to `abandoned`, which would then hold nine.
+    let pending = json!({"old": null, "abandoned": vec![record.clone(); 8], "new": record});
+    let path = TestProject::baked("bake.pending.json");
+    project.write(&path, pending.to_string().as_bytes());
+    refused(&project, "lightmap.record");
+
+    // Eight without a new one is what an interrupted clear leaves.
+    project.edit(&path, |pending| pending["new"] = Value::Null);
+    project.clear(options()).unwrap();
+    assert_eq!(project.files(), TestProject::new(Start::Empty).files());
+}
 
 #[test]
 fn records_cannot_name_other_files() {

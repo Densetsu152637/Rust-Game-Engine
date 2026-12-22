@@ -170,3 +170,70 @@ pub(super) fn edited_scene(scene: &Source, edits: Edits<'_>) -> Result<Change> {
     candidate.validate()?;
     Change::edit(&scene.path, scene.bytes(), text, DOCUMENT_LIMIT)
 }
+
+#[cfg(test)]
+#[path = "../../tests/support/lightmap.rs"]
+pub(super) mod support;
+
+#[cfg(test)]
+mod tests {
+    use super::support::{SCENE, Start, TestProject, output};
+    use super::*;
+    use crate::lightmap::types::{BakeState, FaultKind};
+    use serde_json::json;
+
+    /// A first bake that fails after the scene step, while another program writes a file before
+    /// the changes are undone.
+    fn fail_first_bake(project: &TestProject, other_program: impl FnOnce()) {
+        let collected = project.collected("bake 1");
+        let output = output(1.0);
+        let scene = Some(collected.scene.path.as_path());
+        let snapshot = Snapshot::read(&collected.manifest.path, scene, Some(&collected)).unwrap();
+        let plan = Plan::new(&snapshot, &collected, &output, false).unwrap();
+        let mut transaction = Transaction::new(Some((PublishStep::Scene, FaultKind::Error)));
+        let Err(Failure::Error(error)) = plan.write(&snapshot, &output, &mut transaction) else {
+            panic!("the fault must stop the bake");
+        };
+        other_program();
+        assert_eq!(transaction.roll_back(error).code(), "lightmap.restore");
+    }
+
+    fn assert_repairable(project: &TestProject) {
+        project.load();
+        project.assert_bindings_have_maps();
+        assert_eq!(project.preflight().unwrap(), Some(BakeState::Incomplete));
+        project.bake(2.0, PublishOptions::default()).unwrap();
+        project.assert_baked(2.0);
+        project.clear(PublishOptions::default()).unwrap();
+        project.load();
+        assert!(project.maps().is_empty());
+    }
+
+    #[test]
+    fn a_scene_saved_during_a_failed_bake_keeps_its_asset_and_maps() {
+        let project = TestProject::new(Start::Empty);
+        let mut saved = None;
+        fail_first_bake(&project, || {
+            project.edit(SCENE, |scene| scene["entities"][4]["name"] = json!("saved"));
+            saved = Some(project.files());
+        });
+        // The saved scene names the new asset, so nothing that it needs may go.
+        assert_eq!(Some(project.files()), saved);
+        assert_repairable(&project);
+        assert_eq!(project.read(SCENE)["entities"][4]["name"], "saved");
+    }
+
+    #[test]
+    fn a_descriptor_that_cannot_be_restored_keeps_its_maps() {
+        let project = TestProject::new(Start::Environment);
+        let before = project.files();
+        fail_first_bake(&project, || {
+            project.edit("gi.json", |gi| gi["global"]["intensity"] = json!(2.0));
+        });
+        // The scene was written last, so it was restored first.
+        assert_eq!(project.files()[SCENE], before[SCENE]);
+        assert_eq!(project.maps().len(), 2);
+        assert_repairable(&project);
+        assert_eq!(project.read("gi.json")["global"]["intensity"], 2.0);
+    }
+}

@@ -338,7 +338,8 @@ impl Records {
         }
         if let Some(pending) = &records.pending {
             let error = |message| record_error(site, PENDING_FILE, message);
-            if pending.abandoned.len() > MAX_ABANDONED {
+            // The next run adds `new` to the list, and must be able to read what it wrote.
+            if pending.abandoned.len() + usize::from(pending.new.is_some()) > MAX_ABANDONED {
                 return Err(error("more than 8 interrupted bakes".to_owned()));
             }
             for record in pending_records(pending) {

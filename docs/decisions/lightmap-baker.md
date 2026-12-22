@@ -257,11 +257,13 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
 - **Between the steps** every state loads with `Project::load`, but it may not draw: after the descriptor and before the scene, an old
   binding can name a map that no longer exists (`render.lightmap.indirect`). A crash there needs a rerun before the game runs.
 - **Errors** in steps 2-5 restore the old bytes in reverse order and delete the new payloads that the old record does not list.
+  The first file that cannot be restored ends this: undoing the steps before it could remove what that file names. The pending
+  record then stays, and the state is that of a crash between two steps.
 - **Crashes** run no code: the pending record remains and the state is `incomplete`. The next bake or clear moves the interrupted
   `new` record to `abandoned`, keeps the pending `old`, and takes `prior` from the pending record, never from the
   half-written files. Everything that old, abandoned or new records list counts as the baker's own, so any number of crashes in a
   row can be repaired. An abandoned record with no payload on disk and no reference in the project files is dropped; at
-  most 8 are kept, after which only `--clear` is accepted.
+  most 8 are kept, counting a `new` one that the next run would add, after which only `--clear` is accepted.
 - **Clear** restores the prior state kept in the record: the previous `lightmaps`, bindings and camera references. Its order is pending record,
   scene, manifest, descriptor, payloads, `bake.json`, pending record, so no binding ever outlives its map. If the bake created the asset, clear also removes
   the camera references, the manifest entry and the descriptor file, because an empty descriptor does not load (`indirect.rs:232-236`). It works on the
@@ -269,6 +271,7 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
 - **The records are untrusted.**
   - Payload deletion accepts only a name matching `lm-[0-9a-f]{16}-[0-7].rgb32f`, directly in this scene's directory, a regular file and
     not a link, whose content has the recorded hash. A damaged file of that name stays, with a warning, unless a new payload replaces it.
+    A payload that the former `lightmaps` name too, in any spelling of its path, is never deleted.
   - `created_asset: true` removes an asset only if all of this holds: the ID is `lightmaps-<scene key>`, the kind is `indirect`, the path is
     exactly `assets/lightmaps/<scene key>/indirect.json`, and the descriptor holds nothing but `version` and maps that the records list. Otherwise clear stops with
     `lightmap.record` and changes nothing.
