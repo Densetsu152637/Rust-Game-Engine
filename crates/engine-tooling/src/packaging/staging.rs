@@ -1,6 +1,6 @@
 //! What a package holds and where each format puts it.
 
-use super::{PackageFormat, steam};
+use super::{Libraries, PackageFormat, dxc};
 use crate::artifacts::copy_tree;
 use crate::compiler::BuildArtifact;
 use engine_project::{Error, Project, Result};
@@ -14,14 +14,13 @@ pub(super) struct Inputs<'a> {
     pub(super) package_host: &'a engine_platform::PackageHost,
     pub(super) engine_license: &'a Path,
     pub(super) format: PackageFormat,
-    /// Valve's `steam_api` library, for a Steam-variant package.
-    pub(super) steam_library: Option<&'a steam::SteamLibrary>,
+    pub(super) libraries: Libraries<'a>,
 }
 
 /// Where [`stage`] puts each part of the package, chosen by format.
 struct Layout {
     runtime: PathBuf,
-    /// Where the Steam library goes: where the loader finds it for this layout.
+    /// Where the prebuilt libraries go: where the runtime finds them for this layout.
     library: PathBuf,
     game: PathBuf,
     licenses: PathBuf,
@@ -67,7 +66,7 @@ pub(super) fn stage(inputs: &Inputs<'_>, staging: &Path) -> Result<()> {
         package_host,
         engine_license,
         format,
-        steam_library,
+        libraries,
     } = inputs;
     let Layout {
         runtime,
@@ -93,9 +92,12 @@ pub(super) fn stage(inputs: &Inputs<'_>, staging: &Path) -> Result<()> {
     }
     Project::load(game.join("project.json"))?;
     fs::copy(&artifact.executable, &runtime)?;
-    if let Some(steam_library) = steam_library {
+    if let Some(steam) = libraries.steam {
         fs::create_dir_all(&library)?;
-        steam_library.copy_into(&library)?;
+        steam.copy_into(&library)?;
+    }
+    if let Some(dxc) = libraries.dxc {
+        dxc.write_into(&library, &licenses)?;
     }
     fs::copy(engine_license, licenses.join("engine-LICENSE"))?;
     fs::copy(
@@ -136,7 +138,15 @@ pub(super) fn stage(inputs: &Inputs<'_>, staging: &Path) -> Result<()> {
 
 fn package_notes(inputs: &Inputs<'_>) -> String {
     let mut notes = base_notes(inputs);
-    if let Some(library) = inputs.steam_library {
+    if inputs.libraries.dxc.is_some() {
+        notes.push_str(&format!(
+            "{} is Microsoft's unmodified DirectX Shader Compiler {}; the runtime uses it for DX12 shaders. Its licences are in licenses/{}/.\n",
+            dxc::LIBRARY_FILE,
+            dxc::VERSION,
+            dxc::NOTICE_FOLDER
+        ));
+    }
+    if let Some(library) = inputs.libraries.steam {
         notes.push_str(&format!(
             "Steam variant: {} is Valve's unmodified redistributable library, placed where the runtime loads it. It is distributed only as part of a game published through Steam under your Steamworks agreement (see docs/steam.md). No steam_appid.txt is included; Steam supplies the app id.
 ",

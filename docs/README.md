@@ -12,6 +12,8 @@
   is layered into core, area and top crates, with compile-time and import measurements.
 - [Render pipelining decision](decisions/render-pipelining.md): how presentation can overlap
   the next redraw's ticks (off by default), and the measured timings.
+- [DX12 shader compiler decision](decisions/dx12-shader-compiler.md): why Windows packages
+  carry Microsoft's `dxcompiler.dll`, how it is chosen and its licences.
 - [Scripting](scripting.md): native Rust game crates (trusted), the shared script
   core (typed host functions, capabilities, budgets, staged commits), Rhai text
   scripts (`engine.TextScript`, limits, traps, what is not isolated) and how

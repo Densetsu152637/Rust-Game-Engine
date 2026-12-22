@@ -109,6 +109,7 @@ check_layout() {
   else
     test -f "$content/$library"
   fi
+  check_dxc "$content"
   # steam_appid.txt is for development only and never shipped.
   local stray
   stray=$(find "$depot" -iname 'steam_appid.txt')
