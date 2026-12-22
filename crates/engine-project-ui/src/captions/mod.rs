@@ -25,4 +25,5 @@ pub use player::{
     PlaybackId, PlaybackInfo,
 };
 pub use present::{CAPTION_LAYER, CAPTION_ROOT_ID, build_root, cue_markup, visible};
-pub(crate) use present::{register, tick};
+#[doc(hidden)]
+pub use present::{register, tick};

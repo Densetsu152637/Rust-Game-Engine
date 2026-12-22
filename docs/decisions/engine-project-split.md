@@ -171,6 +171,70 @@ What the numbers say:
   what filled the disk; integration tests of an area crate link only that crate's
   subtree.
 
+### Phase-2 gate
+
+Status: **not measured yet**, set up by `std-project-split-net` and deferred to root, which
+runs the builds and records the verdict here. The comparison is the gate of
+[Decision](#decision) phase 2: baseline `dea343f3` (the commit before
+`std-project-split-core`) against the split head, two cold builds each, interleaved.
+
+**Corrected expectation.** Compile time above predicts about 30 s by placing `ui` beside
+`net` and the top crate. That is wrong: `engine-project` re-exports `ui_tree` and calls it from
+`runtime/`, so it depends on `engine-project-ui` and waits for its metadata; only `net` runs
+beside `ui`. The core also became larger than estimated (the correction in Decision). Lines of
+`src` after this node (`wc -l`): core 34,717, `ui` 12,892, `net` 3,538, top 34,487. The same
+per-line model (0.38 s front-end and 0.146 s codegen per 1,000 lines) gives core -> `ui` ->
+top, 82,096 lines, about 31 s of front-end plus 5 s of top-crate codegen, so about 36 s
+against about 45 s for the same 85,634 lines in one crate: about 20% shorter, near the 15%
+threshold.
+
+Run this in Git Bash from the split checkout, on one machine, under one hardware lease for
+the whole block. It fetches first, so no timed build downloads, and every run has a fresh
+target directory:
+
+```sh
+split=$PWD
+baseline=F:/Worktrees/split-gate-baseline
+out=F:/Build-Targets/split-gate
+git worktree add --detach "$baseline" dea343f3
+mkdir -p "$out"
+(cd "$split" && cargo fetch --locked)
+(cd "$baseline" && cargo fetch --locked)
+for run in baseline-1 split-1 baseline-2 split-2; do
+  case $run in baseline-*) src=$baseline ;; *) src=$split ;; esac
+  (cd "$src" && CARGO_TARGET_DIR="$out/$run" cargo build -j 8 -p engine-project --timings) || break
+  cp "$out/$run/cargo-timings/cargo-timing.html" "$out/$run.html"
+  rm -rf "${out:?}/$run"
+done
+for run in baseline-1 split-1 baseline-2 split-2; do
+  node -e '
+    const html = require("fs").readFileSync(process.argv[1], "utf8");
+    const units = JSON.parse(html.match(/const UNIT_DATA = (\[[\s\S]*?\]);\s*const /)[1])
+      .filter((u) => /^engine-project(-|$)/.test(u.name));
+    const start = Math.min(...units.map((u) => u.start));
+    const top = units.find((u) => u.name === "engine-project");
+    console.log(process.argv[1], "span", (top.start + top.duration - start).toFixed(1));
+    for (const u of units) console.log("  ", u.name, "start", u.start, "duration", u.duration);
+  ' "$out/$run.html"
+done
+git worktree remove "$baseline"
+```
+
+The span runs from the start of the first `engine-project*` unit to the end of the
+`engine-project` unit; on the baseline that is the one `engine-project` unit. The gate passes
+if the shorter split span is at least 15% shorter than the shorter baseline span. The report
+parser was checked only against a hand-written sample; if the report format differs, read
+the start and duration of the units from the HTML report.
+
+| Run | Commit | Whole build | Project span | Units (start, duration) |
+| --- | --- | --- | --- | --- |
+| baseline-1 | `dea343f3` | | | |
+| split-1 | | | | |
+| baseline-2 | `dea343f3` | | | |
+| split-2 | | | | |
+
+Machine and load: to be recorded with the runs. Verdict: pending.
+
 ### Downstream import surface
 
 First-level names after `engine_project::` (modules and root items, braced `use`
@@ -441,6 +505,12 @@ of the bindings, `AccessibilityControl`, `UiScaling` and `CaptionSettings`, abou
 more than estimated, with `taffy`. `engine-project-ui` keeps `SelectingTextBackend` (it names
 the shaping backend), interaction, bindings, documents and the ECS integration; the
 `ui-size-6` (`render.rs`) and `ui-size-7` (`layout.rs`) splits are therefore core files.
+
+Carried out by `std-project-split-net`: `engine-project-ui` and `engine-project-net` hold the
+whole files of their modules, and the top crate re-exports `accessibility`, `captions`,
+`localization`, `remap_ui`, `ui_tree`, `world_text` and `networking`. The items that only the
+top crate's `runtime/` calls (`captions::{register, tick}`, `world_text::{WorldTextDraw,
+extract, extract_items}`) are now `#[doc(hidden)] pub`.
 
 Target crates (sizes are current `src` lines of the modules they take):
 

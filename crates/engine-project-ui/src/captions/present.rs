@@ -261,7 +261,7 @@ fn sync_players(world: &mut World, captions: &mut Captions) {
 
 /// Per-tick driver (called before the UI tick): start authored players, advance
 /// time, rebuild the caption `UiRoot` when it changed and queue the cue events.
-pub(crate) fn tick(world: &mut World, dt: f32) -> Result<()> {
+pub fn tick(world: &mut World, dt: f32) -> Result<()> {
     let Some(mut captions) = world.remove_resource::<Captions>() else {
         return Ok(());
     };
@@ -335,7 +335,7 @@ fn publish(
 }
 
 /// Install the resource and the `engine.CaptionPlayer` component.
-pub(crate) fn register(app: &mut engine_core::EngineApp) -> Result<()> {
+pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
     crate::register_component::<CaptionPlayer>(app, super::CAPTION_PLAYER_COMPONENT, 1)?;
     let project = app
         .world()
