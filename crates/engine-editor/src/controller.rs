@@ -190,7 +190,8 @@ impl EditorController {
     pub fn is_reloading_play(&self) -> bool {
         self.reloading
     }
-    /// The one-line outcome of the latest recorded action or poll.
+    /// The outcome of the latest recorded action or poll; a failure message may
+    /// span several lines.
     #[must_use]
     pub fn status(&self) -> &str {
         &self.status
@@ -321,7 +322,8 @@ impl EditorController {
     /// # Errors
     ///
     /// Returns [`EditorError::NoProject`] when nothing is open, and otherwise
-    /// fails as [`open`](Self::open) does.
+    /// fails as [`open`](Self::open) does. `NoProject` is returned without being
+    /// recorded in the status or log.
     pub fn reload(&mut self, discard_unsaved: bool) -> Result<()> {
         let path = self.manifest.clone().ok_or(EditorError::NoProject)?;
         self.open(path, discard_unsaved)

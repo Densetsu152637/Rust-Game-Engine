@@ -200,6 +200,8 @@ needs_a_project! {
 fn reload_without_a_project_fails() {
     let (mut c, _) = unopened();
     assert!(error_text(c.reload(true)).contains("no project is open"));
+    assert_eq!(c.status(), "No project open");
+    assert!(c.diagnostics().is_empty() && c.log().is_empty());
 }
 
 #[test]
@@ -1032,6 +1034,18 @@ fn every_operation_appends_to_the_log_in_order() {
             "Scene saved"
         ]
     );
+}
+
+#[test]
+fn a_multi_line_failure_keeps_every_line_in_the_status() {
+    let f = Fixture::new();
+    let (mut c, host) = opened(&f);
+    c.play().unwrap();
+    host.borrow_mut()
+        .script
+        .push_back(Err("build failed\nE0001 a.rs:1 oops".into()));
+    let _ = c.poll();
+    assert!(c.status().contains("build failed\nE0001 a.rs:1 oops"));
 }
 
 #[test]
