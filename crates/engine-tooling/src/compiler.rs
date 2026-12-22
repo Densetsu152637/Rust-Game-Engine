@@ -25,40 +25,64 @@ static GENERATION_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 /// defaults to `<cache_root>/target`.
 #[derive(Clone, Debug)]
 pub struct CompileRequest {
+    /// The engine checkout to build against.
     pub engine_root: PathBuf,
+    /// The `Cargo.toml` of the game crate.
     pub project_manifest: PathBuf,
+    /// Where generations are written.
     pub cache_root: PathBuf,
+    /// The source of the generated entry point.
     pub main_source: String,
+    /// Cargo features enabled on the game crate dependency.
     pub features: Vec<String>,
+    /// The Rust target triple; `None` builds for the host.
     pub target: Option<String>,
+    /// Build with the release profile.
     pub release: bool,
+    /// Pass `--offline` to Cargo.
     pub offline: bool,
+    /// A shared Cargo target directory.
     pub target_dir: Option<PathBuf>,
 }
 
+/// A successfully built generation.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BuildArtifact {
+    /// Digest of the sources, toolchain and request the build used.
     pub fingerprint: String,
+    /// The unique generation name.
     pub generation: String,
+    /// The runtime executable inside `directory`.
     pub executable: PathBuf,
+    /// The generation directory.
     pub directory: PathBuf,
+    /// Engine source warnings and compiler messages, as JSON.
     pub diagnostics: Vec<serde_json::Value>,
 }
 
 /// Result of compile-only validation. No executable or generation is retained.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CheckReport {
+    /// Digest of the sources, toolchain and request that were checked.
     pub fingerprint: String,
+    /// Engine source warnings and compiler messages, as JSON.
     pub diagnostics: Vec<serde_json::Value>,
 }
 
+/// Why a build, check or generation process operation failed.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct BuildFailure {
+    /// A stable diagnostic code, such as `compiler.build` or `process.ready`.
     pub code: String,
+    /// A description of the failure.
     pub message: String,
+    /// Engine source warnings and compiler messages collected before the failure.
     pub diagnostics: Vec<serde_json::Value>,
+    /// Captured standard error of the failed tool, or empty.
     pub stderr: String,
+    /// Exit code of the failed tool, when it has one.
     pub exit_code: Option<i32>,
+    /// The operation was cancelled.
     pub cancelled: bool,
 }
 

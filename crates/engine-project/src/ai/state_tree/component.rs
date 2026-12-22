@@ -1,14 +1,19 @@
-//! The authored `engine.StateTreeAgent` component.
-use crate::{Error, Result};
+//! The authored `engine.StateTreeAgent` component and its scene checks.
+use crate::{Error, Project, Result, Scene};
 use bevy_ecs::prelude::*;
+use engine_ai::{Blackboard, state_tree::StateTree};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 /// Catalog name of the component.
 pub const STATE_TREE_AGENT: &str = "engine.StateTreeAgent";
 /// Most blackboard overrides one agent may carry.
 pub const MAX_OVERRIDES: usize = 64;
+/// Host inputs `copy_evaluator` nodes may read.
+pub const INPUTS: [&str; 2] = ["self.position", "time.seconds"];
+/// Catalog name of the navigation agent component `move_to` drives.
+const NAVIGATION_AGENT: &str = "engine.NavigationAgent";
 
 /// Runs a `state_tree` graph asset on an entity.
 ///
@@ -111,4 +116,93 @@ pub fn descriptor() -> crate::ComponentDescriptor {
         entity_references: vec![],
         data_only: false,
     }
+}
+
+/// Compiles the `state_tree` graph asset `id`.
+pub(super) fn compile_graph(project: &Project, id: &str) -> Result<Arc<StateTree>> {
+    let document = crate::graphs::load_graph(project, id)?;
+    if document.kind != engine_ai::state_tree::KIND {
+        return Err(Error::new(
+            "state_tree.graph.kind",
+            format!(
+                "graph asset {id} is a {} graph, not a state_tree",
+                document.kind
+            ),
+        ));
+    }
+    engine_ai::state_tree::compile(&document)
+        .map(Arc::new)
+        .map_err(|d| crate::graphs::into_error(d, &project.assets[id].path))
+}
+
+/// Scene-level checks: graph assets exist and compile as state trees, blackboard
+/// overrides fit the graph's variables, host inputs exist, and a `move_to` tree
+/// can reach a navigation agent.
+pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
+    for entity in &scene.entities {
+        let Some(value) = entity.components.custom.get(STATE_TREE_AGENT) else {
+            continue;
+        };
+        let agent: StateTreeAgent = serde_json::from_value(value.data.clone())?;
+        agent.check_shape()?;
+        project.require_asset(&agent.graph, "graph")?;
+        if let Some(navmesh) = &agent.navmesh {
+            project.require_asset(navmesh, "navigation")?;
+        }
+        let tree = compile_graph(project, &agent.graph)?;
+        let mut board = Blackboard::from_variables(tree.variables())
+            .map_err(|e| Error::new("state_tree.blackboard.invalid", e.to_string()))?;
+        for (key, value) in &agent.blackboard {
+            board.set_json(key, value).map_err(|e| {
+                Error::new(
+                    "state_tree.blackboard.invalid",
+                    format!("entity {}: {e}", entity.id),
+                )
+            })?;
+        }
+        if let Some(input) = tree
+            .input_names()
+            .iter()
+            .find(|i| !INPUTS.contains(&i.as_str()))
+        {
+            return Err(Error::new(
+                "state_tree.input.unknown",
+                format!(
+                    "graph {} reads host input {input:?}; the runtime provides {}",
+                    agent.graph,
+                    INPUTS.join(", ")
+                ),
+            ));
+        }
+        if tree.uses_move_to() {
+            let navigation = entity
+                .components
+                .custom
+                .get(NAVIGATION_AGENT)
+                .ok_or_else(|| {
+                    Error::new(
+                        "state_tree.navigation.missing",
+                        format!(
+                            "entity {}: graph {} uses move_to, which needs an engine.NavigationAgent",
+                            entity.id, agent.graph
+                        ),
+                    )
+                })?;
+            let has_navmesh = agent.navmesh.is_some()
+                || navigation
+                    .data
+                    .get("navmesh")
+                    .is_some_and(|v| v.is_string());
+            if !has_navmesh {
+                return Err(Error::new(
+                    "state_tree.navigation.missing",
+                    format!(
+                        "entity {}: move_to needs a navmesh on the agent or on its engine.NavigationAgent",
+                        entity.id
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(())
 }

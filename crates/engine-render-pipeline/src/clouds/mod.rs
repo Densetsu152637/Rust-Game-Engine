@@ -139,6 +139,12 @@ impl CloudSettings {
         f64::from(self.top_altitude) - f64::from(self.base_altitude)
     }
 
+    /// Check every setting against its documented range.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for a value that is not
+    /// finite or out of range.
     pub fn validate(&self) -> Result<()> {
         let within = |v: f32, max: f32| v.is_finite() && (0.0..=max).contains(&v);
         ensure!(
@@ -220,6 +226,7 @@ impl CloudSettings {
 /// A cloud layer and where one camera sits relative to it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CloudFrame {
+    /// The cloud layer.
     pub settings: CloudSettings,
     /// Absolute camera position in world coordinates (floating origin
     /// included), metres. See [`absolute_position`].
@@ -229,6 +236,12 @@ pub struct CloudFrame {
 }
 
 impl CloudFrame {
+    /// A validated frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for invalid settings, camera
+    /// position or time.
     pub fn new(settings: CloudSettings, camera_position: [f64; 3], time: f64) -> Result<Self> {
         settings.validate()?;
         ensure!(
@@ -269,6 +282,11 @@ pub struct CloudControls(Arc<RwLock<HashMap<ViewId, CloudFrame>>>);
 impl CloudControls {
     /// Replace (`Some`) or clear (`None`) the clouds of `view`. Invalid
     /// settings leave the previous state untouched.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for an invalid frame and
+    /// [`Error::Poisoned`](crate::Error::Poisoned) if the lock is poisoned.
     pub fn set(&self, view: ViewId, frame: Option<CloudFrame>) -> Result<()> {
         if let Some(frame) = frame {
             CloudFrame::new(frame.settings, frame.camera_position, frame.time)?;
@@ -288,6 +306,11 @@ impl CloudControls {
         Ok(())
     }
 
+    /// The settings of `view`, if any.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Poisoned`](crate::Error::Poisoned) if the lock is poisoned.
     pub fn get(&self, view: ViewId) -> Result<Option<CloudFrame>> {
         Ok(self
             .0
@@ -306,6 +329,11 @@ impl CloudControls {
 /// Register [`CloudFeature`] (disabled by default) under its reserved
 /// `engine.` name. Register it in the same registry as the atmosphere and the
 /// fog so the ordering constraints apply.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`](crate::Error::Invalid) if the feature cannot be
+/// registered.
 pub fn register_features(registry: &mut FeatureRegistry, controls: &CloudControls) -> Result<()> {
     registry.register_engine(CloudFeature::new(controls.clone()))
 }
@@ -324,6 +352,7 @@ pub struct CloudUniform {
 }
 
 impl CloudUniform {
+    /// The GPU uniform of `frame`.
     pub fn new(frame: &CloudFrame) -> Self {
         let s = &frame.settings;
         let [r, g, b] = s.albedo;
@@ -476,6 +505,7 @@ pub struct CloudFeature {
 }
 
 impl CloudFeature {
+    /// The feature reading its per-view settings from `controls`.
     pub fn new(controls: CloudControls) -> Self {
         Self {
             controls,

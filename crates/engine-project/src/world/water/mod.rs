@@ -9,17 +9,18 @@
 //! (`MeshRenderer` + `GeometryOverride` + a transparent `MeshMaterial`). A body is never on
 //! both paths: GPU-path bodies have no mesh entity and CPU-path bodies are not in
 //! [`WaterRenderSet`].
-use crate::{ComponentDescriptor, Result};
+use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
 
-mod component;
+pub(crate) mod component;
 mod request;
 mod service;
 
 pub use component::{
     BUOYANCY, BuoyancyComponent, MAX_BUOYANCY_POINTS, WATER_BODY, WaterBodyComponent, WaterKind,
-    WaterRenderMode, WaterShoreline, WaveModel, WaveSettings, validate_scene,
+    WaterRenderMode, WaterShoreline, WaveModel, WaveSettings, component_descriptors,
+    validate_scene,
 };
 pub use request::{
     MAX_SAMPLE_POINTS, MAX_SAMPLE_TICKS, SampleReport, SampledBody, SampledFog, SampledPoint,
@@ -32,12 +33,6 @@ pub use service::{
     update_water_render, water_at, water_at_filtered,
 };
 
-pub fn component_descriptors() -> Vec<ComponentDescriptor> {
-    vec![
-        component::water_descriptor(),
-        component::buoyancy_descriptor(),
-    ]
-}
 /// Registers the typed ECS adapters for `engine.WaterBody` and `engine.Buoyancy`.
 pub fn register_components(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<WaterBodyComponent>(app, WATER_BODY, 1)?;

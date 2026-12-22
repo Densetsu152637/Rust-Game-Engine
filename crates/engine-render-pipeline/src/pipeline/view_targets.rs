@@ -69,7 +69,9 @@ pub(super) fn begin_record(
                 wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             );
         }
-        io.output.as_mut().expect("output").view = base.view.clone();
+        #[allow(clippy::expect_used)] // Invariant: the output is set.
+        let output = io.output.as_mut().expect("output");
+        output.view = base.view.clone();
     }
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
         label: Some("engine scene stages"),

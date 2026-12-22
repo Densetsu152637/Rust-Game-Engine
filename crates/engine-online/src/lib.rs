@@ -12,6 +12,69 @@
 //!
 //! Nothing here opens a socket except the reference server binary, and no third-party hosted
 //! service is involved.
+//!
+//! # Example
+//!
+//! Admit one peer with a certificate-bound connect token, without any I/O:
+//!
+//! ```
+//! use engine_online::{
+//!     Action, ClientBody, ClientEnvelope, Now, OnlineService, Scope, ServiceConfig, TokenIssuer,
+//!     TokenVerifier, VerifierConfig, fingerprint,
+//!     protocol::{Blob, PROTOCOL_VERSION},
+//!     token::TokenRequest,
+//! };
+//! use std::sync::Arc;
+//!
+//! let key = TokenIssuer::generate_pkcs8()?;
+//! let issuer = TokenIssuer::from_pkcs8("k1", "studio", &key, 3600)?;
+//! let verifier = Arc::new(TokenVerifier::new(
+//!     VerifierConfig::default(),
+//!     [issuer.trusted_key()],
+//! )?);
+//! let certificate = fingerprint(b"DER of the client's TLS leaf certificate");
+//! let now = Now {
+//!     mono_ms: 0,
+//!     unix_secs: 1_800_000_000,
+//! };
+//! let token = issuer.issue(
+//!     &TokenRequest {
+//!         audience: "engine-online",
+//!         subject: "alice",
+//!         session: None,
+//!         cert_sha256: certificate,
+//!         lifetime_secs: 60,
+//!         scopes: vec![Scope::Connect],
+//!     },
+//!     now.unix_secs,
+//! )?;
+//!
+//! let config = ServiceConfig::default();
+//! let limits = config.limits.clone();
+//! let mut service = OnlineService::new(config, issuer, verifier)?;
+//! service.on_connected(1, Some(certificate), now);
+//! let hello = ClientEnvelope {
+//!     v: PROTOCOL_VERSION,
+//!     id: 1,
+//!     body: ClientBody::Hello { token: Blob(token) },
+//! };
+//! service.on_message(1, &hello.encode(&limits)?, now);
+//! assert_eq!(service.subject_of(1), Some("alice"));
+//! assert!(matches!(
+//!     service.drain_actions().first(),
+//!     Some(Action::Send { peer: 1, .. })
+//! ));
+//! # Ok::<(), engine_online::OnlineError>(())
+//! ```
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 pub mod binding;
 pub mod client;
 pub mod config;
@@ -51,12 +114,19 @@ use std::fmt;
 
 /// Crate error. Messages never contain keys, tokens or file contents.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum OnlineError {
+    /// A value or setting was refused; the text says which.
     Invalid(&'static str),
+    /// The server configuration or a file it names could not be used.
     Config(String),
+    /// A token operation failed.
     Token(TokenError),
+    /// The transport failed.
     Network(engine_network::Error),
+    /// A control message could not be encoded or decoded.
     Protocol(protocol::ProtocolError),
+    /// Writing a file failed.
     Io(std::io::Error),
 }
 impl fmt::Display for OnlineError {

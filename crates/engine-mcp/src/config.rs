@@ -16,6 +16,7 @@ pub enum AccessLevel {
 }
 
 impl AccessLevel {
+    /// The lower-case name: `"read"`, `"write"` or `"exec"`.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Read => "read",
@@ -28,16 +29,20 @@ impl AccessLevel {
 /// The opt-in capabilities a server was started with. The default is read-only.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Access {
+    /// Allows [`AccessLevel::Write`] tools.
     pub write: bool,
+    /// Allows [`AccessLevel::Exec`] tools.
     pub exec: bool,
 }
 
 impl Access {
+    /// Neither writing nor executing; the default.
     pub const READ_ONLY: Self = Self {
         write: false,
         exec: false,
     };
 
+    /// Whether a tool of `level` may run. [`AccessLevel::Read`] always may.
     pub const fn allows(self, level: AccessLevel) -> bool {
         match level {
             AccessLevel::Read => true,
@@ -97,26 +102,32 @@ impl Default for Limits {
 /// ```
 #[derive(Clone, Default)]
 pub struct ServerConfig {
+    /// The capabilities the server grants.
     pub access: Access,
+    /// The request, result and file bounds.
     pub limits: Limits,
     pub(crate) providers: Vec<Arc<dyn ToolProvider>>,
 }
 
 impl ServerConfig {
+    /// A read-only configuration with the default [`Limits`] and no providers.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
+    /// Grants or withdraws [`AccessLevel::Write`].
     #[must_use]
     pub fn allow_write(mut self, allowed: bool) -> Self {
         self.access.write = allowed;
         self
     }
+    /// Grants or withdraws [`AccessLevel::Exec`].
     #[must_use]
     pub fn allow_exec(mut self, allowed: bool) -> Self {
         self.access.exec = allowed;
         self
     }
+    /// Replaces the default [`Limits`].
     #[must_use]
     pub fn with_limits(mut self, limits: Limits) -> Self {
         self.limits = limits;

@@ -182,7 +182,11 @@ fn vector(n: usize, min: f64, max: f64) -> Value {
     json!({"type":"array","items":{"type":"number","minimum":min,"maximum":max},"minItems":n,"maxItems":n})
 }
 
-pub(super) fn descriptor() -> ComponentDescriptor {
+/// Component descriptors contributed by the terrain feature.
+pub fn component_descriptors() -> Vec<ComponentDescriptor> {
+    vec![descriptor()]
+}
+fn descriptor() -> ComponentDescriptor {
     ComponentDescriptor {
         name: COMPONENT_NAME.into(),
         version: 1,

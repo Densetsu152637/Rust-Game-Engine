@@ -1,7 +1,7 @@
 //! Portable authoring shell. Simulation and play ownership stay in the controller.
-use crate::{EditorController, PlayHost};
+use crate::{EditorController, EditorError, PlayHost};
 use eframe::egui;
-use engine_core::{Result, anyhow::anyhow};
+use engine_core::Result;
 use engine_desktop::{OffscreenSprites, RenderLimits, WgpuBackends};
 use engine_project::{EditOperation, Runtime, SceneEntity, rendering3d::*};
 use glam::{Mat4, Vec3};
@@ -19,7 +19,7 @@ pub fn run(manifest: &Path, host: Box<dyn PlayHost>) -> Result<()> {
         options,
         Box::new(move |_| Ok(Box::new(PortableEditor::new(controller)))),
     )
-    .map_err(|error| anyhow!(error.to_string()))
+    .map_err(|error| EditorError::Window(error.to_string()).into())
 }
 
 mod gizmo;
@@ -133,7 +133,7 @@ impl PortableEditor {
         let document = self
             .controller
             .document()
-            .ok_or_else(|| anyhow!("No scene open"))?;
+            .ok_or(EditorError::Unavailable("No scene open"))?;
         let revision = document.revision().to_owned();
         if self.revision != revision || self.runtime.is_none() {
             let mut project = document.project().clone();
@@ -145,7 +145,7 @@ impl PortableEditor {
         let runtime = self
             .runtime
             .as_mut()
-            .ok_or_else(|| anyhow!("No preview runtime"))?;
+            .ok_or(EditorError::Unavailable("No preview runtime"))?;
         if let Some(entity) = self.preview_camera.take() {
             runtime.app_mut().world_mut().despawn(entity);
         }
@@ -207,7 +207,7 @@ impl PortableEditor {
         let renderer = self
             .renderer
             .as_mut()
-            .ok_or_else(|| anyhow!("No preview renderer"))?;
+            .ok_or(EditorError::Unavailable("No preview renderer"))?;
         renderer.render_scene(&frame)?;
         let image = egui::ColorImage::from_rgba_unmultiplied([640, 360], &renderer.read_rgba()?);
         if let Some(texture) = &mut self.image {

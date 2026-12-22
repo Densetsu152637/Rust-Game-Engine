@@ -13,11 +13,15 @@ use wgpu::util::DeviceExt;
 
 pub use diagnostic::{BatchSurvivors, VisibilityDiagnostic};
 
+/// Most candidate instances of one compaction.
 pub const MAX_INDIRECT_INSTANCES: usize = 65_536;
+/// Most batches of one compaction.
 pub const MAX_INDIRECT_BATCHES: usize = 256;
+/// Most candidates in one batch.
 pub const MAX_INSTANCES_PER_BATCH: u32 = 1024;
 /// Hard per-view trusted depth budget; excess markers remain visible candidates.
 pub const MAX_OCCLUDERS: usize = 64;
+/// Per-view occluder triangle budget.
 pub const MAX_OCCLUDER_TRIANGLES: u32 = 200_000;
 
 /// Optional per-draw camera visibility contract, in `SceneFrame.meshes` order.
@@ -26,8 +30,11 @@ pub const MAX_OCCLUDER_TRIANGLES: u32 = 200_000;
 /// built-in shader and opaque material. `shadow_mesh` is level-zero geometry.
 #[derive(Clone, Debug)]
 pub struct MeshVisibility {
+    /// Local-space `(min, max)`; `None` keeps the mesh always visible.
     pub bounds: Option<([f32; 3], [f32; 3])>,
+    /// Draw the mesh into the occluder depth.
     pub occluder: bool,
+    /// Geometry to use in shadow maps.
     pub shadow_mesh: Option<Arc<GpuMesh>>,
 }
 /// What the optional Hi-Z camera path did for one view's last frame.
@@ -59,7 +66,9 @@ const _: () = assert!(std::mem::size_of::<GpuInstance>() == 208);
 /// the current cursor still emits a valid zero-instance indirect command.
 #[derive(Clone)]
 pub struct VisibilityBatch {
+    /// The mesh the batch draws.
     pub mesh: Arc<GpuMesh>,
+    /// Its range in the source instances.
     pub instances: Range<u32>,
 }
 
@@ -74,27 +83,40 @@ struct BatchMeta {
 
 /// Renderer binding and command offsets for one batch.
 pub struct IndirectBatch {
+    /// The mesh to draw.
     pub mesh: Arc<GpuMesh>,
+    /// Group 3 over the batch's compacted instances.
     pub instance_bind_group: wgpu::BindGroup,
+    /// Byte offset of the non-indexed indirect command.
     pub draw_offset: u64,
+    /// Byte offset of the indexed indirect command.
     pub indexed_offset: u64,
     /// Byte offset of the batch's aligned group-3 instance range.
     pub instance_offset: u64,
+    /// The batch's candidate range.
     pub source: Range<u32>,
 }
 
 /// Generated GPU records and indirect argument arrays. The generated
 /// `instance_count` is unknown until GPU execution and lives only in args.
 pub struct IndirectOutput {
+    /// Compacted instance records.
     pub instances: wgpu::Buffer,
+    /// Non-indexed indirect commands.
     pub draw_args: wgpu::Buffer,
+    /// Indexed indirect commands.
     pub indexed_args: wgpu::Buffer,
+    /// One entry per input batch.
     pub batches: Vec<IndirectBatch>,
 }
 
 impl IndirectOutput {
     /// Bind group 3 and issue the actual generated indexed/nonindexed command.
     /// The caller binds a compatible pipeline, view and material groups first.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] if `index` is out of range.
     pub fn draw_batch(&self, pass: &mut wgpu::RenderPass<'_>, index: usize) -> Result<()> {
         let batch = self
             .batches
@@ -148,6 +170,12 @@ pub struct HiZIndirect {
 }
 
 impl HiZIndirect {
+    /// Build the compaction pipeline.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] if the adapter or limits do not support it and
+    /// [`Error::Validation`] if the GPU rejects the pipeline.
     pub fn new(gpu: &GpuContext) -> Result<Self> {
         let limits = gpu.device.limits();
         ensure!(
@@ -225,6 +253,12 @@ impl HiZIndirect {
     /// entry `i`; batch ranges index both arrays and must cover every entry
     /// exactly once in order. On any error the caller
     /// should use its normal direct draw path for the whole frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] for inconsistent input or an exceeded limit,
+    /// [`Error::Overflow`] if a size computation overflows and
+    /// [`Error::Validation`] if the GPU rejects a bind group.
     pub fn encode(
         &self,
         gpu: &GpuContext,
@@ -235,111 +269,237 @@ impl HiZIndirect {
         group3_layout: &wgpu::BindGroupLayout,
     ) -> Result<IndirectOutput> {
         let limits = gpu.device.limits();
-        ensure!(
-            instances.len() <= MAX_INDIRECT_INSTANCES,
-            "indirect instance capacity exceeded"
-        );
-        ensure!(
-            batches.len() <= MAX_INDIRECT_BATCHES,
-            "indirect batch capacity exceeded"
-        );
-        ensure!(
-            masks.count as usize == instances.len(),
-            "mask and instance counts differ"
-        );
-        let source_ranges: Vec<_> = batches
-            .iter()
-            .map(|batch| batch.instances.clone())
-            .collect();
-        validate_partition(instances.len(), &source_ranges)?;
-        ensure!(
-            masks.buffer.usage().contains(wgpu::BufferUsages::STORAGE),
-            "mask needs STORAGE usage"
-        );
-        let mask_bytes = (instances.len() as u64)
-            .max(1)
-            .checked_mul(4)
-            .ok_or(Error::Overflow("mask byte count"))?;
-        ensure!(
-            masks.buffer.size() >= mask_bytes
-                && mask_bytes <= limits.max_storage_buffer_binding_size,
-            "mask buffer is too small or exceeds storage binding limit"
-        );
-        ensure!(
-            batches.len() as u32 <= limits.max_compute_workgroups_per_dimension,
-            "batch count exceeds compute dispatch limit"
-        );
-        let input_bytes = (instances.len() as u64)
-            .max(1)
-            .checked_mul(INSTANCE_BYTES)
-            .ok_or(Error::Overflow("source instance bytes"))?;
-        ensure!(
-            input_bytes <= limits.max_buffer_size
-                && input_bytes <= limits.max_storage_buffer_binding_size,
-            "source instances exceed device buffer limits"
-        );
-
-        let alignment = u64::from(limits.min_storage_buffer_offset_alignment);
-        let records_per_alignment = alignment / gcd(INSTANCE_BYTES, alignment);
-        let mut cursor = 0u64;
-        let mut meta = Vec::with_capacity(batches.len().max(1));
-        let mut ranges = Vec::with_capacity(batches.len());
-        for batch in batches {
-            ensure!(
-                batch.instances.start <= batch.instances.end
-                    && batch.instances.end as usize <= instances.len(),
-                "batch range exceeds source instances"
-            );
-            ensure!(batch.mesh.count > 0, "batch mesh has no primitives");
-            let count = u64::from(batch.instances.end - batch.instances.start);
-            ensure!(
-                count <= u64::from(MAX_INSTANCES_PER_BATCH),
-                "batch candidate capacity exceeded"
-            );
-            cursor = aligned_record(cursor, records_per_alignment)?;
-            let start = cursor;
-            let bound_records = count.max(1); // a zero-candidate batch still has a legal binding
-            cursor = cursor
-                .checked_add(bound_records)
-                .ok_or(Error::Overflow("compacted instance count"))?;
-            ensure!(
-                start <= u64::from(u32::MAX),
-                "instance output offset exceeds u32 shader indexing"
-            );
-            let binding_bytes = bound_records
-                .checked_mul(INSTANCE_BYTES)
-                .ok_or(Error::Overflow("batch binding byte count"))?;
-            ensure!(
-                binding_bytes <= limits.max_storage_buffer_binding_size,
-                "batch group-3 binding exceeds device storage limit"
-            );
-            meta.push(BatchMeta {
-                first: batch.instances.start,
-                count: count as u32,
-                output_base: start as u32,
-                draw_count: batch.mesh.count,
-            });
-            ranges.push((start * INSTANCE_BYTES, binding_bytes));
+        let input_bytes = check_inputs(&limits, masks, instances.len(), batches)?;
+        let plan = plan_batches(&limits, instances.len(), batches)?;
+        let device = &gpu.device;
+        let buffers = IndirectBuffers::new(gpu, instances, input_bytes, &plan);
+        let render_batches = crate::scoped(device, || {
+            Ok(render_batches(
+                device,
+                group3_layout,
+                &buffers.output,
+                batches,
+                &plan.ranges,
+            ))
+        })?;
+        if !batches.is_empty() {
+            self.compact(device, encoder, &masks.buffer, &buffers, batches.len())?;
         }
-        let output_bytes = cursor
-            .max(1)
-            .checked_mul(INSTANCE_BYTES)
-            .ok_or(Error::Overflow("compacted buffer byte count"))?;
-        ensure!(
-            output_bytes <= limits.max_buffer_size
-                && output_bytes <= limits.max_storage_buffer_binding_size,
-            "compacted instances exceed device buffer limits"
-        );
-        let draw_bytes = (batches.len() as u64).max(1) * DRAW_BYTES;
-        let indexed_bytes = (batches.len() as u64).max(1) * INDEXED_BYTES;
-        let meta_bytes = (batches.len() as u64).max(1) * META_BYTES;
-        ensure!(
-            [draw_bytes, indexed_bytes, meta_bytes].iter().all(
-                |&v| v <= limits.max_buffer_size && v <= limits.max_storage_buffer_binding_size
-            ),
-            "indirect metadata or arguments exceed device limits"
-        );
+        Ok(IndirectOutput {
+            instances: buffers.output,
+            draw_args: buffers.draw_args,
+            indexed_args: buffers.indexed_args,
+            batches: render_batches,
+        })
+    }
 
+    /// Record the compaction dispatch, one workgroup per batch.
+    fn compact(
+        &self,
+        device: &wgpu::Device,
+        encoder: &mut wgpu::CommandEncoder,
+        masks: &wgpu::Buffer,
+        buffers: &IndirectBuffers,
+        batches: usize,
+    ) -> Result<()> {
+        let compute = crate::scoped(device, || {
+            Ok(device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("hiz indirect compute"),
+                layout: &self.layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: masks.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: buffers.input.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: buffers.output.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: buffers.draw_args.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: buffers.indexed_args.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
+                        resource: buffers.metadata.as_entire_binding(),
+                    },
+                ],
+            }))
+        })?;
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+            label: Some("hiz indirect compaction"),
+            timestamp_writes: None,
+        });
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &compute, &[]);
+        pass.dispatch_workgroups(batches as u32, 1, 1);
+        Ok(())
+    }
+}
+
+/// Check capacities, the batch partition and the mask buffer against the
+/// device limits. Returns the source instance buffer size in bytes.
+fn check_inputs(
+    limits: &wgpu::Limits,
+    masks: &VisibilityOutput,
+    instance_count: usize,
+    batches: &[VisibilityBatch],
+) -> Result<u64> {
+    ensure!(
+        instance_count <= MAX_INDIRECT_INSTANCES,
+        "indirect instance capacity exceeded"
+    );
+    ensure!(
+        batches.len() <= MAX_INDIRECT_BATCHES,
+        "indirect batch capacity exceeded"
+    );
+    ensure!(
+        masks.count as usize == instance_count,
+        "mask and instance counts differ"
+    );
+    let source_ranges: Vec<_> = batches
+        .iter()
+        .map(|batch| batch.instances.clone())
+        .collect();
+    validate_partition(instance_count, &source_ranges)?;
+    ensure!(
+        masks.buffer.usage().contains(wgpu::BufferUsages::STORAGE),
+        "mask needs STORAGE usage"
+    );
+    let mask_bytes = (instance_count as u64)
+        .max(1)
+        .checked_mul(4)
+        .ok_or(Error::Overflow("mask byte count"))?;
+    ensure!(
+        masks.buffer.size() >= mask_bytes && mask_bytes <= limits.max_storage_buffer_binding_size,
+        "mask buffer is too small or exceeds storage binding limit"
+    );
+    ensure!(
+        batches.len() as u32 <= limits.max_compute_workgroups_per_dimension,
+        "batch count exceeds compute dispatch limit"
+    );
+    let input_bytes = (instance_count as u64)
+        .max(1)
+        .checked_mul(INSTANCE_BYTES)
+        .ok_or(Error::Overflow("source instance bytes"))?;
+    ensure!(
+        input_bytes <= limits.max_buffer_size
+            && input_bytes <= limits.max_storage_buffer_binding_size,
+        "source instances exceed device buffer limits"
+    );
+    Ok(input_bytes)
+}
+
+/// Where each batch's records and metadata live, and the buffer sizes.
+struct BatchPlan {
+    meta: Vec<BatchMeta>,
+    /// Byte offset and size of each batch's group-3 binding.
+    ranges: Vec<(u64, u64)>,
+    output_bytes: u64,
+    draw_bytes: u64,
+    indexed_bytes: u64,
+}
+
+/// Lay the batches out in aligned output ranges within the device limits.
+fn plan_batches(
+    limits: &wgpu::Limits,
+    instance_count: usize,
+    batches: &[VisibilityBatch],
+) -> Result<BatchPlan> {
+    let alignment = u64::from(limits.min_storage_buffer_offset_alignment);
+    let records_per_alignment = alignment / gcd(INSTANCE_BYTES, alignment);
+    let mut cursor = 0u64;
+    let mut meta = Vec::with_capacity(batches.len().max(1));
+    let mut ranges = Vec::with_capacity(batches.len());
+    for batch in batches {
+        ensure!(
+            batch.instances.start <= batch.instances.end
+                && batch.instances.end as usize <= instance_count,
+            "batch range exceeds source instances"
+        );
+        ensure!(batch.mesh.count > 0, "batch mesh has no primitives");
+        let count = u64::from(batch.instances.end - batch.instances.start);
+        ensure!(
+            count <= u64::from(MAX_INSTANCES_PER_BATCH),
+            "batch candidate capacity exceeded"
+        );
+        cursor = aligned_record(cursor, records_per_alignment)?;
+        let start = cursor;
+        let bound_records = count.max(1); // a zero-candidate batch still has a legal binding
+        cursor = cursor
+            .checked_add(bound_records)
+            .ok_or(Error::Overflow("compacted instance count"))?;
+        ensure!(
+            start <= u64::from(u32::MAX),
+            "instance output offset exceeds u32 shader indexing"
+        );
+        let binding_bytes = bound_records
+            .checked_mul(INSTANCE_BYTES)
+            .ok_or(Error::Overflow("batch binding byte count"))?;
+        ensure!(
+            binding_bytes <= limits.max_storage_buffer_binding_size,
+            "batch group-3 binding exceeds device storage limit"
+        );
+        meta.push(BatchMeta {
+            first: batch.instances.start,
+            count: count as u32,
+            output_base: start as u32,
+            draw_count: batch.mesh.count,
+        });
+        ranges.push((start * INSTANCE_BYTES, binding_bytes));
+    }
+    let output_bytes = cursor
+        .max(1)
+        .checked_mul(INSTANCE_BYTES)
+        .ok_or(Error::Overflow("compacted buffer byte count"))?;
+    ensure!(
+        output_bytes <= limits.max_buffer_size
+            && output_bytes <= limits.max_storage_buffer_binding_size,
+        "compacted instances exceed device buffer limits"
+    );
+    let draw_bytes = (batches.len() as u64).max(1) * DRAW_BYTES;
+    let indexed_bytes = (batches.len() as u64).max(1) * INDEXED_BYTES;
+    let meta_bytes = (batches.len() as u64).max(1) * META_BYTES;
+    ensure!(
+        [draw_bytes, indexed_bytes, meta_bytes]
+            .iter()
+            .all(|&v| v <= limits.max_buffer_size && v <= limits.max_storage_buffer_binding_size),
+        "indirect metadata or arguments exceed device limits"
+    );
+    Ok(BatchPlan {
+        meta,
+        ranges,
+        output_bytes,
+        draw_bytes,
+        indexed_bytes,
+    })
+}
+
+/// The buffers one compaction reads and writes.
+struct IndirectBuffers {
+    input: wgpu::Buffer,
+    output: wgpu::Buffer,
+    draw_args: wgpu::Buffer,
+    indexed_args: wgpu::Buffer,
+    metadata: wgpu::Buffer,
+}
+
+impl IndirectBuffers {
+    /// Create the planned buffers and upload the instances and metadata.
+    fn new(
+        gpu: &GpuContext,
+        instances: &[GpuInstance],
+        input_bytes: u64,
+        plan: &BatchPlan,
+    ) -> Self {
         let device = &gpu.device;
         let input = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hiz indirect source instances"),
@@ -353,13 +513,13 @@ impl HiZIndirect {
         }
         let output = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hiz indirect compacted instances"),
-            size: output_bytes,
+            size: plan.output_bytes,
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
             mapped_at_creation: false,
         });
         let draw_args = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hiz draw indirect args"),
-            size: draw_bytes,
+            size: plan.draw_bytes,
             usage: wgpu::BufferUsages::STORAGE
                 | wgpu::BufferUsages::INDIRECT
                 | wgpu::BufferUsages::COPY_SRC,
@@ -367,104 +527,73 @@ impl HiZIndirect {
         });
         let indexed_args = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hiz draw indexed indirect args"),
-            size: indexed_bytes,
+            size: plan.indexed_bytes,
             usage: wgpu::BufferUsages::STORAGE
                 | wgpu::BufferUsages::INDIRECT
                 | wgpu::BufferUsages::COPY_SRC,
             mapped_at_creation: false,
         });
-        let metas = if meta.is_empty() {
-            vec![BatchMeta {
-                first: 0,
-                count: 0,
-                output_base: 0,
-                draw_count: 0,
-            }]
+        let empty = [BatchMeta {
+            first: 0,
+            count: 0,
+            output_base: 0,
+            draw_count: 0,
+        }];
+        let metas: &[BatchMeta] = if plan.meta.is_empty() {
+            &empty
         } else {
-            meta
+            &plan.meta
         };
         let metadata = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("hiz indirect batch metadata"),
-            contents: bytemuck::cast_slice(&metas),
+            contents: bytemuck::cast_slice(metas),
             usage: wgpu::BufferUsages::STORAGE,
         });
-        let render_batches = crate::scoped(device, || {
-            Ok(batches
-                .iter()
-                .zip(ranges.iter())
-                .enumerate()
-                .map(|(i, (batch, &(offset, size)))| {
-                    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("hiz compacted group 3"),
-                        layout: group3_layout,
-                        entries: &[wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                                buffer: &output,
-                                offset,
-                                size: wgpu::BufferSize::new(size),
-                            }),
-                        }],
-                    });
-                    IndirectBatch {
-                        mesh: batch.mesh.clone(),
-                        instance_bind_group: group,
-                        draw_offset: i as u64 * DRAW_BYTES,
-                        indexed_offset: i as u64 * INDEXED_BYTES,
-                        instance_offset: offset,
-                        source: batch.instances.clone(),
-                    }
-                })
-                .collect::<Vec<_>>())
-        })?;
-        if !batches.is_empty() {
-            let compute = crate::scoped(device, || {
-                Ok(device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("hiz indirect compute"),
-                    layout: &self.layout,
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 0,
-                            resource: masks.buffer.as_entire_binding(),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: input.as_entire_binding(),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 2,
-                            resource: output.as_entire_binding(),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 3,
-                            resource: draw_args.as_entire_binding(),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 4,
-                            resource: indexed_args.as_entire_binding(),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 5,
-                            resource: metadata.as_entire_binding(),
-                        },
-                    ],
-                }))
-            })?;
-            let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-                label: Some("hiz indirect compaction"),
-                timestamp_writes: None,
-            });
-            pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &compute, &[]);
-            pass.dispatch_workgroups(batches.len() as u32, 1, 1);
-        }
-        Ok(IndirectOutput {
-            instances: output,
+        Self {
+            input,
+            output,
             draw_args,
             indexed_args,
-            batches: render_batches,
-        })
+            metadata,
+        }
     }
+}
+
+/// One group-3 binding and command offset pair per batch.
+fn render_batches(
+    device: &wgpu::Device,
+    group3_layout: &wgpu::BindGroupLayout,
+    output: &wgpu::Buffer,
+    batches: &[VisibilityBatch],
+    ranges: &[(u64, u64)],
+) -> Vec<IndirectBatch> {
+    batches
+        .iter()
+        .zip(ranges.iter())
+        .enumerate()
+        .map(|(i, (batch, &(offset, size)))| {
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("hiz compacted group 3"),
+                layout: group3_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: output,
+                        offset,
+                        size: wgpu::BufferSize::new(size),
+                    }),
+                }],
+            });
+            IndirectBatch {
+                mesh: batch.mesh.clone(),
+                instance_bind_group: group,
+                draw_offset: i as u64 * DRAW_BYTES,
+                indexed_offset: i as u64 * INDEXED_BYTES,
+                instance_offset: offset,
+                source: batch.instances.clone(),
+            }
+        })
+        .collect()
 }
 
 /// Each candidate maps to exactly one mesh batch in the supplied order.
@@ -490,6 +619,11 @@ fn validate_partition(total: usize, ranges: &[Range<u32>]) -> Result<()> {
 }
 
 /// CPU reference of stable survivors, independent of the GPU scan.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`] unless `ranges` are an ordered contiguous partition
+/// of `masks`.
 pub fn reference_ranges(masks: &[u32], ranges: &[Range<u32>]) -> Result<Vec<Vec<u32>>> {
     validate_partition(masks.len(), ranges)?;
     let mut result = Vec::with_capacity(ranges.len());
@@ -499,6 +633,11 @@ pub fn reference_ranges(masks: &[u32], ranges: &[Range<u32>]) -> Result<Vec<Vec<
     Ok(result)
 }
 
+/// [`reference_ranges`] over the batches' ranges.
+///
+/// # Errors
+///
+/// See [`reference_ranges`].
 pub fn reference_batches(masks: &[u32], batches: &[VisibilityBatch]) -> Result<Vec<Vec<u32>>> {
     let ranges: Vec<_> = batches
         .iter()

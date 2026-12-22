@@ -1,7 +1,9 @@
 //! Widget kinds and their authored state. Widget values (checked, slider
 //! value, text, selection, scroll offset, dialog open) live in `UiRoot` so
 //! they persist in snapshots and are editable through `component_set`.
-use super::*;
+use super::{markup::validate_markup, root::invalid, style::MAX_UI_EXTENT};
+use crate::Result;
+use serde::{Deserialize, Serialize};
 
 /// Byte limit for one authored string (label text, value, markup, option).
 pub const MAX_UI_TEXT: usize = 4096;
@@ -511,7 +513,7 @@ impl UiWidget {
             // keeps it out of the frame. (Run-time text goes through
             // `fit_markup` instead.)
             Self::RichLabel { markup } => {
-                if let Err(e) = shaped_text::validate_markup(markup) {
+                if let Err(e) = validate_markup(markup) {
                     return fail(&format!("RichLabel markup invalid ({e})"));
                 }
             }

@@ -150,6 +150,15 @@ const OVERLAY_ONLY: ViewId = ViewId(u64::MAX);
 
 /// The 3D renderer: registered features plus built-ins, per-view state,
 /// and stage execution. Built on a shared [`GpuContext`].
+///
+/// ```no_run
+/// use engine_render_pipeline::{GpuContext, ScenePipeline};
+///
+/// let gpu = pollster::block_on(GpuContext::headless())?;
+/// let pipeline = ScenePipeline::new(gpu)?;
+/// # drop(pipeline);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 pub struct ScenePipeline {
     gpu: GpuContext,
     layouts: PipelineLayouts,
@@ -176,6 +185,11 @@ pub struct ScenePipeline {
 
 impl ScenePipeline {
     /// Create the pipeline and its built-in features on `gpu`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a built-in pipeline or feature cannot be created, for
+    /// example on a GPU validation error.
     pub fn new(gpu: GpuContext) -> Result<Self> {
         let device = &gpu.device;
         let layouts = layouts(device);
@@ -257,16 +271,24 @@ impl ScenePipeline {
         self.atlas
     }
 
+    /// Replace the shadow atlas configuration.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for an invalid `config`,
+    /// which leaves the previous one.
     pub fn set_shadow_atlas(&mut self, config: ShadowAtlasConfig) -> Result<()> {
         config.validate()?;
         self.atlas = config;
         Ok(())
     }
 
+    /// The device context the pipeline was built on.
     pub fn gpu(&self) -> &GpuContext {
         &self.gpu
     }
 
+    /// The bind group layouts features build against.
     pub fn layouts(&self) -> &PipelineLayouts {
         &self.layouts
     }
@@ -277,15 +299,22 @@ impl ScenePipeline {
         &mut self.composer
     }
 
+    /// The WGSL composer with the engine modules.
     pub fn composer(&self) -> &ShaderComposer {
         &self.composer
     }
 
+    /// The registered features.
     pub fn registry(&self) -> &FeatureRegistry {
         &self.registry
     }
 
     /// Register and prepare one feature.
+    ///
+    /// # Errors
+    ///
+    /// Returns the registration errors of [`FeatureRegistry::register`] and the
+    /// failures of [`Self::add_features`].
     pub fn register(&mut self, feature: impl PipelineFeature) -> Result<()> {
         let mut registry = FeatureRegistry::default();
         registry.register(feature)?;
@@ -297,6 +326,13 @@ impl ScenePipeline {
     /// During presentation, scene-only features may still be appended (for
     /// example lazy RT prepasses). Existing participant indices remain stable;
     /// adding presentation features would change the pinned set and is rejected.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Context`](crate::Error::Context) naming a feature whose
+    /// `prepare` fails, and [`Error::Invalid`](crate::Error::Invalid) for presentation
+    /// features during a presentation sequence or a conflict found by
+    /// [`FeatureRegistry::absorb`].
     pub fn add_features(&mut self, mut features: FeatureRegistry) -> Result<()> {
         ensure!(
             !self.presentation_sequence
@@ -338,6 +374,11 @@ impl ScenePipeline {
     /// the complete live set: emitters missing from it are freed. All input is
     /// validated first, so an error changes nothing. See
     /// docs/rendering-particles.md.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the tick or an emitter is invalid or the particle pools
+    /// cannot be created.
     pub fn advance_particles(
         &mut self,
         tick: ParticleTick,
@@ -360,6 +401,10 @@ impl ScenePipeline {
 
     /// Blocking readback of one emitter's pool and counters, for tests and
     /// tools. `None` when no live emitter has `id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the GPU readback fails.
     pub fn read_particles(&self, id: &str) -> Result<Option<ParticleReadback>> {
         self.particles.read_back(id)
     }
@@ -383,6 +428,10 @@ impl ScenePipeline {
     }
 
     /// Drop a view's targets and history (for example a closed viewport).
+    ///
+    /// # Panics
+    ///
+    /// If another thread panicked while holding the post-processing readback lock.
     pub fn forget_view(&mut self, view: ViewId) {
         for entry in &mut self.registry.features {
             if let FeatureBody::Owned(feature) = &mut entry.body {
@@ -412,6 +461,12 @@ impl ScenePipeline {
     /// Configure native material IBL for one view. None restores legacy ambient.
     /// Rejected settings leave the prior configuration unchanged. Resources must
     /// belong to this pipeline device; replacement releases stale material groups.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for the presentation-only
+    /// view, a device whose limits or capabilities do not support material IBL, or
+    /// resources of another device.
     pub fn set_indirect(
         &mut self,
         view: ViewId,
@@ -454,6 +509,10 @@ impl ScenePipeline {
     /// every indirect command, and a depth-disabled replay of those exact
     /// commands at render size. `None` when the last frame used the direct
     /// path.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if replaying the draws or reading the GPU buffers back fails.
     pub fn visibility_diagnostic(
         &self,
         view: ViewId,
@@ -523,6 +582,17 @@ impl ScenePipeline {
     /// Render one view: scene stages at the render size, upscale, HDR post,
     /// the output operator into `target`, then overlays. Invalid view, light
     /// or mesh data fails before anything is submitted.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for invalid view, light or
+    /// mesh data, [`Error::Context`](crate::Error::Context) naming a failed feature or
+    /// host overlay node, and the errors of GPU validation and the other host hooks.
+    ///
+    /// # Panics
+    ///
+    /// If another thread panicked while holding the post-processing readback lock, or
+    /// if the pipeline selected a scene scratch image it never allocated.
     pub fn render_view(
         &mut self,
         frame: &SceneFrame<'_>,

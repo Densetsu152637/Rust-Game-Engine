@@ -1,10 +1,10 @@
 //! The behavior tree runtime service: one resource owning every agent's tree,
 //! ticked immediately before `simulation::step`.
 use super::{
-    component::BehaviorTreeAgent,
+    component::{BehaviorTreeAgent, compile_graph},
     host::{Motion, WorldHost},
 };
-use crate::{Error, Project, Result, events::DeliveredEvents, runtime::AuthoredId};
+use crate::{Error, Result, events::DeliveredEvents, runtime::AuthoredId};
 use bevy_ecs::prelude::*;
 use engine_ai::{
     BbValue, Blackboard,
@@ -90,23 +90,6 @@ struct Output {
 
 fn invalid(code: &str, message: impl Into<String>) -> Error {
     Error::new(code, message)
-}
-
-/// Compiles the `behavior_tree` graph asset `id`.
-pub(super) fn compile_graph(project: &Project, id: &str) -> Result<Arc<BehaviorTree>> {
-    let document = crate::graphs::load_graph(project, id)?;
-    if document.kind != engine_ai::behavior_tree::KIND {
-        return Err(invalid(
-            "behavior_tree.graph.kind",
-            format!(
-                "graph asset {id} is a {} graph, not a behavior_tree",
-                document.kind
-            ),
-        ));
-    }
-    engine_ai::behavior_tree::compile(&document)
-        .map(Arc::new)
-        .map_err(|d| crate::graphs::into_error(d, &project.assets[id].path))
 }
 
 /// Brings the service in line with the world's agent components and checks the

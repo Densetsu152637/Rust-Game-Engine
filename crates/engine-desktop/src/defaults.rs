@@ -17,7 +17,9 @@ use engine_render_pipeline::PipelineFeatures;
 /// when the game or an earlier call registered the group).
 #[derive(Clone, Debug, Default)]
 pub struct DefaultRenderFeatures {
+    /// Missing-status handles of the world features.
     pub world: engine_world_render::MissingStatusHandles,
+    /// Status handle of the physics features, when this call registered them.
     pub physics: Option<PhysicsRenderStatusHandle>,
 }
 
@@ -35,6 +37,10 @@ impl DefaultRenderFeatures {
 /// (descriptors only: no extraction, see [`install_default_render_features`]).
 /// The physics features use `physics` (the installed [`PhysicsRenderConfig`]
 /// when there is one). Idempotent.
+///
+/// # Errors
+///
+/// Returns an error if registering the world or the physics features fails.
 pub fn register_default_render_features(
     features: &mut PipelineFeatures,
     physics: &PhysicsRenderConfig,
@@ -63,6 +69,11 @@ pub fn register_default_render_features(
 /// hides the intact meshes of fractured bodies behind their fragments) and
 /// merges the default features into the world's [`PipelineFeatures`]
 /// resource. Idempotent.
+///
+/// # Errors
+///
+/// Returns an error if registering the features or installing the physics extraction
+/// fails.
 pub fn install_default_render_features(app: &mut EngineApp) -> Result<DefaultRenderFeatures> {
     // Register first and install the GPU markers only once registration succeeded: a failed
     // registration must leave the CPU fallbacks drawing.

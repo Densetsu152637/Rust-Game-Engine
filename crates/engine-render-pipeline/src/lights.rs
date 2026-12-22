@@ -30,8 +30,11 @@ pub const MAX_PCSS_RADIUS: u32 = 32;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u32)]
 pub enum LightKind {
+    /// A directional light.
     Directional = 0,
+    /// A point light.
     Point = 1,
+    /// A spot light.
     Spot = 2,
     /// Rectangular area light.
     Area = 3,
@@ -47,19 +50,29 @@ pub enum LightShape {
     /// A point light limited to a cone around `direction`: full intensity
     /// inside `inner_angle`, smoothstep falloff to zero at `outer_angle`
     /// (half angles in radians, `0 <= inner < outer <= pi/2`).
-    Spot { inner_angle: f32, outer_angle: f32 },
+    Spot {
+        /// Half angle of the full-intensity cone, radians.
+        inner_angle: f32,
+        /// Half angle where the intensity reaches zero, radians.
+        outer_angle: f32,
+    },
     /// A rectangle of uniform luminance (`intensity`: cd/m^2 x exposure)
     /// centred on `position`, emitting along `direction`; `right` is the
     /// rectangle's width axis (orthogonal to `direction`).
     Area {
+        /// Rectangle width in metres, along `right`.
         width: f32,
+        /// Rectangle height in metres.
         height: f32,
+        /// Unit width axis, orthogonal to the light's `direction`.
         right: Vec3,
+        /// Emit from both faces.
         two_sided: bool,
     },
 }
 
 impl LightShape {
+    /// The [`LightKind`] of this shape.
     pub fn kind(&self) -> LightKind {
         match self {
             Self::Directional => LightKind::Directional,
@@ -77,13 +90,22 @@ pub enum ShadowFilter {
     Hard,
     /// A `(2 radius + 1)^2` grid of bilinear compares one texel apart
     /// (`radius` in `0..=MAX_PCF_RADIUS`).
-    Pcf { radius: u32 },
+    Pcf {
+        /// Kernel radius in shadow texels.
+        radius: u32,
+    },
     /// Percentage-closer soft shadows: a blocker search, then a filter
     /// whose radius grows with the blocker-receiver distance, up to
     /// `max_radius` texels. `source_size` is the emitter radius in metres
     /// for local lights and the angular diameter in radians for directional
     /// lights.
-    Pcss { source_size: f32, max_radius: u32 },
+    Pcss {
+        /// Emitter radius (metres) or, for directional lights, angular
+        /// diameter (radians).
+        source_size: f32,
+        /// Largest filter radius in shadow texels.
+        max_radius: u32,
+    },
 }
 
 impl ShadowFilter {
@@ -137,6 +159,7 @@ pub struct ShadowSettings {
     pub depth_bias: f32,
     /// Receiver offset along its normal, in shadow texels, `0..=16`.
     pub normal_bias: f32,
+    /// How shadow samples are filtered.
     pub filter: ShadowFilter,
     /// Near plane (metres) of perspective shadow views (spot, point, area).
     pub near: f32,
@@ -158,6 +181,13 @@ impl Default for ShadowSettings {
 }
 
 impl ShadowSettings {
+    /// Check the settings for a light of `kind`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] if the resolution, biases, filter parameters (whose
+    /// PCSS source size limit depends on `kind`), near plane or cascade settings are
+    /// out of range.
     pub fn validate(&self, kind: LightKind) -> Result<()> {
         ensure!(
             SHADOW_RESOLUTIONS.contains(&self.resolution) && self.resolution.is_power_of_two(),
@@ -224,6 +254,7 @@ impl ShadowSettings {
 /// One light of a view, in world space.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Light {
+    /// The kind of light and its shape data.
     pub shape: LightShape,
     /// Linear RGB.
     pub color: Vec3,
@@ -237,6 +268,7 @@ pub struct Light {
     /// Distance (metres) at which the smooth window ends the inverse-square
     /// falloff; local lights only, `> 0`.
     pub range: f32,
+    /// Shadow request; `None` casts no shadow.
     pub shadow: Option<ShadowSettings>,
 }
 
@@ -254,6 +286,7 @@ impl Light {
         }
     }
 
+    /// A point light at `position` without a shadow.
     pub fn point(position: Vec3, color: Vec3, candela: f32, range: f32) -> Self {
         Self {
             shape: LightShape::Point,
@@ -266,6 +299,8 @@ impl Light {
         }
     }
 
+    /// A spot light at `position` pointing along `direction`, without a shadow. The
+    /// angles are half angles in radians.
     pub fn spot(
         position: Vec3,
         direction: Vec3,
@@ -285,15 +320,24 @@ impl Light {
         }
     }
 
+    /// The [`LightKind`] of this light.
     pub fn kind(&self) -> LightKind {
         self.shape.kind()
     }
 
+    /// The same light requesting `shadow`.
+    #[must_use]
     pub fn with_shadow(mut self, shadow: ShadowSettings) -> Self {
         self.shadow = Some(shadow);
         self
     }
 
+    /// Check colour, intensity, position, direction, range, shape and shadow settings.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] for a non-finite or out-of-range value, a direction or
+    /// area axis that is not a unit vector, or invalid shadow settings.
     pub fn validate(&self) -> Result<()> {
         ensure!(
             self.color.is_finite()
@@ -412,7 +456,9 @@ pub struct GpuLight {
     pub color: [f32; 3],
     /// Shading units (see [`Light::intensity`]).
     pub intensity: f32,
+    /// World position.
     pub position: [f32; 3],
+    /// Falloff range in metres (local lights).
     pub range: f32,
     /// Directional: unit vector from surfaces toward the light. Spot and
     /// area: the direction the light travels (spot axis, area normal).
@@ -429,6 +475,7 @@ pub struct GpuLight {
 }
 
 impl GpuLight {
+    /// The decoded [`GpuLight::kind`], or `None` for an unknown value.
     pub fn kind(&self) -> Option<LightKind> {
         Some(match self.kind {
             0 => LightKind::Directional,
@@ -463,12 +510,15 @@ pub struct GpuShadow {
 /// Shadow view settings used to render one atlas rectangle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShadowView {
+    /// Light clip-from-world matrix.
     pub clip_from_world: Mat4,
     /// Edge in atlas texels.
     pub resolution: u32,
     /// Projection near/far along the view axis (metres).
     pub near: f32,
+    /// Far plane distance in metres.
     pub far: f32,
+    /// Whether the projection is perspective rather than orthographic.
     pub perspective: bool,
     /// World size of one texel (orthographic) or of one texel at unit
     /// distance (perspective).
@@ -506,11 +556,17 @@ impl ShadowView {
 /// the pipeline (cascades follow the camera).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LightList {
+    /// The lights, at most [`MAX_SUBMITTED_LIGHTS`].
     pub lights: Vec<Light>,
 }
 
 impl LightList {
     /// Check the count bound and every light.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] if there are more than [`MAX_SUBMITTED_LIGHTS`]
+    /// lights or a light fails [`Light::validate`].
     pub fn validate(&self) -> Result<()> {
         ensure!(
             self.lights.len() <= MAX_SUBMITTED_LIGHTS,

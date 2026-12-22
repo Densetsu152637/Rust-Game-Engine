@@ -7,19 +7,28 @@ use crate::text::{valid_ident, valid_text};
 
 /// A permission a token grants. Verifiers require an exact match.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Scope {
     /// Connect to the online (lobby/matchmaking) service.
     Connect,
     /// Join `session` while its host epoch is `epoch`; game servers reject other epochs, which
     /// fences a deposed host after migration.
-    JoinSession { session: u64, epoch: u64 },
+    JoinSession {
+        /// The session being joined.
+        session: u64,
+        /// Host epoch the token is valid for.
+        epoch: u64,
+    },
     /// Take one party slot of one relay channel (consumed by the relay service through
     /// [`crate::relay::relay_authorizer`]). A credential names a *pair*, not a session: the
     /// channel is derived from the session and the two members' subjects, and the party is fixed
     /// by subject order, so a holder can occupy exactly one slot of exactly one channel.
     Relay {
+        /// Session both members of the pair belong to.
         session: u64,
+        /// Relay channel of the pair.
         channel: [u8; 16],
+        /// Slot of the channel the holder may take.
         party: RelayParty,
     },
     /// Application-defined scope identifier.
@@ -28,7 +37,9 @@ pub enum Scope {
 /// Which of a relay channel's two slots a relay credential may take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RelayParty {
+    /// The first slot.
     A,
+    /// The second slot.
     B,
 }
 impl RelayParty {
@@ -99,15 +110,25 @@ impl Scope {
 /// The authenticated statements in a token.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Claims {
+    /// Identifier of the signing key.
     pub key_id: String,
+    /// Who signed the token.
     pub issuer: String,
+    /// The service the token is for.
     pub audience: String,
+    /// The player the token speaks for.
     pub subject: String,
+    /// Session the token was minted for, if any.
     pub session: Option<u64>,
+    /// Fingerprint of the certificate the holder must present.
     pub cert_sha256: CertFingerprint,
+    /// Unix seconds of issue.
     pub issued_at: u64,
+    /// Unix seconds of expiry.
     pub expires_at: u64,
+    /// Random value that identifies the token for replay checks.
     pub nonce: [u8; NONCE_BYTES],
+    /// What the token permits.
     pub scopes: Vec<Scope>,
 }
 

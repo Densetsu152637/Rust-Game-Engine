@@ -30,22 +30,35 @@ pub const MAX_RADIANCE: f64 = 60_000.0;
 /// The disk radiance divides by it, so the disk carries the full sun irradiance.
 pub const SUN_DISK_NORMALISATION: f64 = 0.812;
 
+/// Linear RGB in `f64`.
 pub type Rgb = [f64; 3];
 
 /// The medium of one atmosphere in `f64`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Medium {
+    /// Planet surface radius (metres).
     pub planet_radius: f64,
+    /// Atmosphere thickness (metres).
     pub thickness: f64,
+    /// Rayleigh scattering at the ground (1/m).
     pub rayleigh: Rgb,
+    /// Rayleigh scale height (metres).
     pub rayleigh_height: f64,
+    /// Mie scattering at the ground (1/m).
     pub mie_scattering: f64,
+    /// Mie absorption at the ground (1/m).
     pub mie_absorption: f64,
+    /// Mie scale height (metres).
     pub mie_height: f64,
+    /// Mie phase asymmetry.
     pub mie_g: f64,
+    /// Ozone absorption at the layer centre (1/m).
     pub ozone: Rgb,
+    /// Altitude of the ozone layer's centre (metres).
     pub ozone_center: f64,
+    /// Distance from the centre to zero ozone (metres).
     pub ozone_width: f64,
+    /// Diffuse reflectance of the ground.
     pub ground_albedo: Rgb,
 }
 
@@ -54,6 +67,7 @@ fn widen(v: [f32; 3]) -> Rgb {
 }
 
 impl Medium {
+    /// The medium of `settings`, widened to `f64`.
     pub fn new(settings: &AtmosphereSettings) -> Self {
         Self {
             planet_radius: f64::from(settings.planet_radius),
@@ -71,14 +85,17 @@ impl Medium {
         }
     }
 
+    /// Relative Rayleigh density at altitude `h`.
     pub fn rayleigh_density(&self, h: f64) -> f64 {
         (-h.max(0.0) / self.rayleigh_height).exp()
     }
 
+    /// Relative Mie density at altitude `h`.
     pub fn mie_density(&self, h: f64) -> f64 {
         (-h.max(0.0) / self.mie_height).exp()
     }
 
+    /// Relative ozone density at altitude `h`.
     pub fn ozone_density(&self, h: f64) -> f64 {
         (1.0 - (h.max(0.0) - self.ozone_center).abs() / self.ozone_width).max(0.0)
     }
@@ -104,6 +121,7 @@ impl Medium {
     }
 }
 
+/// Rayleigh phase function for scattering cosine `mu`.
 pub fn rayleigh_phase(mu: f64) -> f64 {
     3.0 / (16.0 * PI) * (1.0 + mu * mu)
 }
@@ -115,10 +133,12 @@ pub fn mie_phase(mu: f64, g: f64) -> f64 {
     3.0 / (8.0 * PI) * (1.0 - g2) * (1.0 + mu * mu) / ((2.0 + g2) * denom)
 }
 
+/// Dot product.
 pub fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
+/// `v` scaled to unit length; a zero vector yields NaN.
 pub fn normalize(v: [f64; 3]) -> [f64; 3] {
     let length = dot(v, v).sqrt();
     v.map(|c| c / length)

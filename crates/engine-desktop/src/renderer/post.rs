@@ -136,6 +136,10 @@ impl PostHost {
 
     /// Resolve the view's post-processing, set it on `view` (and the frame
     /// delta for auto-exposure) and return the status to report.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the resolved post-processing settings are invalid.
     pub fn prepare(&mut self, frame: &SceneRenderFrame, view: &mut ViewData) -> Result<PostStatus> {
         let position = view.camera_position().to_array();
         let resolved: Option<ResolvedPost> =

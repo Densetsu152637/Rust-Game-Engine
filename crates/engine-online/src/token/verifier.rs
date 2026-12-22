@@ -41,6 +41,7 @@ impl Default for VerifierConfig {
 /// What a verifier requires of one token.
 #[derive(Clone, Copy, Debug)]
 pub struct Expect<'a> {
+    /// Audience the token must name.
     pub audience: &'a str,
     /// Exact scope the token must carry.
     pub scope: &'a Scope,
@@ -53,6 +54,7 @@ pub struct Expect<'a> {
 /// Claims of a token that passed every check.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VerifiedToken {
+    /// The authenticated statements.
     pub claims: Claims,
 }
 
@@ -61,8 +63,11 @@ pub struct VerifiedToken {
 pub struct RelayClaims {
     /// The member the credential was minted for.
     pub subject: String,
+    /// Session the pair belongs to.
     pub session: u64,
+    /// Relay channel of the pair.
     pub channel: [u8; 16],
+    /// Slot of the channel the holder may take.
     pub party: RelayParty,
     /// Unix seconds; the allocation must end by then.
     pub expires_at: u64,
@@ -75,6 +80,13 @@ pub struct TokenVerifier {
     replay: Mutex<ReplayCache>,
 }
 impl TokenVerifier {
+    /// A verifier that trusts `keys`.
+    ///
+    /// # Errors
+    ///
+    /// [`TokenError::InvalidRequest`] for a zero lifetime, replay capacity or per-fingerprint
+    /// share, or more than [`MAX_TRUSTED_KEYS`] distinct key identifiers; [`TokenError::Internal`] if the key lock
+    /// is poisoned.
     pub fn new(
         config: VerifierConfig,
         keys: impl IntoIterator<Item = TrustedKey>,
@@ -96,6 +108,11 @@ impl TokenVerifier {
         Ok(verifier)
     }
     /// Starts trusting a key (rotation: add the new key, switch the signer, later remove the old).
+    ///
+    /// # Errors
+    ///
+    /// [`TokenError::InvalidRequest`] when [`MAX_TRUSTED_KEYS`] other keys are already
+    /// trusted; [`TokenError::Internal`] if the key lock is poisoned.
     pub fn add_key(&self, key: TrustedKey) -> Result<(), TokenError> {
         let mut keys = self.keys.write().map_err(|_| TokenError::Internal)?;
         if !keys.contains_key(&key.key_id) && keys.len() >= MAX_TRUSTED_KEYS {
@@ -105,6 +122,10 @@ impl TokenVerifier {
         Ok(())
     }
     /// Stops trusting a key immediately; its outstanding tokens stop verifying.
+    ///
+    /// # Errors
+    ///
+    /// [`TokenError::Internal`] if the key lock is poisoned.
     pub fn remove_key(&self, key_id: &str) -> Result<bool, TokenError> {
         Ok(self
             .keys
@@ -113,6 +134,7 @@ impl TokenVerifier {
             .remove(key_id)
             .is_some())
     }
+    /// Identifiers of the trusted keys (empty if the key lock is poisoned).
     pub fn key_ids(&self) -> Vec<String> {
         self.keys
             .read()
@@ -159,6 +181,19 @@ impl TokenVerifier {
     /// Checks, in order: encoding, key, signature, issuer, audience, validity window and
     /// lifetime, scope, certificate binding (constant time) and finally replay. The nonce is
     /// consumed only when every other check passed.
+    ///
+    /// # Errors
+    ///
+    /// The [`TokenError`] of the first check that fails: [`Malformed`](TokenError::Malformed),
+    /// [`UnsupportedVersion`](TokenError::UnsupportedVersion),
+    /// [`UnknownKey`](TokenError::UnknownKey), [`BadSignature`](TokenError::BadSignature),
+    /// [`WrongIssuer`](TokenError::WrongIssuer), [`WrongAudience`](TokenError::WrongAudience),
+    /// [`NotYetValid`](TokenError::NotYetValid), [`Expired`](TokenError::Expired),
+    /// [`LifetimeTooLong`](TokenError::LifetimeTooLong),
+    /// [`MissingScope`](TokenError::MissingScope),
+    /// [`WrongCertificate`](TokenError::WrongCertificate), [`Replayed`](TokenError::Replayed)
+    /// or [`ReplayCacheFull`](TokenError::ReplayCacheFull);
+    /// [`Internal`](TokenError::Internal) if a lock is poisoned.
     pub fn verify(
         &self,
         token: &[u8],
@@ -201,6 +236,12 @@ impl TokenVerifier {
     /// [`verify`](Self::verify) this checks **no certificate binding and consumes no nonce**
     /// (allocate requests are retransmitted). The credential is a bearer secret bounded by its
     /// expiry and by the relay's return-routability cookie; see `docs/online-nat-relay.md`.
+    ///
+    /// # Errors
+    ///
+    /// As [`verify`](Self::verify) for the encoding, key, signature, issuer, audience, validity
+    /// and lifetime checks and poisoned locks; [`TokenError::MissingScope`] without a `Relay`
+    /// scope.
     pub fn verify_relay(
         &self,
         token: &[u8],
@@ -231,6 +272,10 @@ impl TokenVerifier {
     /// Convenience for a game server admitting a joiner: the token must carry
     /// `JoinSession { session, epoch }` for this server's audience and be bound to the
     /// certificate the player presented. Join tokens are single use.
+    ///
+    /// # Errors
+    ///
+    /// As [`verify`](Self::verify).
     pub fn verify_join(
         &self,
         token: &[u8],

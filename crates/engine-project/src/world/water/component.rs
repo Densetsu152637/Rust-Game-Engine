@@ -340,7 +340,11 @@ fn optics_schema() -> Value {
     }})
 }
 
-pub(super) fn water_descriptor() -> ComponentDescriptor {
+/// Component descriptors contributed by the water feature.
+pub fn component_descriptors() -> Vec<ComponentDescriptor> {
+    vec![water_descriptor(), buoyancy_descriptor()]
+}
+fn water_descriptor() -> ComponentDescriptor {
     ComponentDescriptor {
         name: WATER_BODY.into(),
         version: 1,
@@ -383,7 +387,7 @@ pub(super) fn water_descriptor() -> ComponentDescriptor {
     }
 }
 
-pub(super) fn buoyancy_descriptor() -> ComponentDescriptor {
+fn buoyancy_descriptor() -> ComponentDescriptor {
     ComponentDescriptor {
         name: BUOYANCY.into(),
         version: 1,

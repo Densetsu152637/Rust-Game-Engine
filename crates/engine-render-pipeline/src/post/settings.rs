@@ -56,6 +56,7 @@ pub enum ExposureMode {
 /// Exposure controls. See docs/rendering-post.md for the precedence rule.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExposureSettings {
+    /// Which exposure applies.
     pub mode: ExposureMode,
     /// Manual exposure value: the scene is scaled by `2^-ev100`.
     pub ev100: f32,
@@ -63,13 +64,16 @@ pub struct ExposureSettings {
     pub compensation: f32,
     /// Auto: log2 luminance range of the histogram.
     pub min_ev: f32,
+    /// Upper end of the histogram range.
     pub max_ev: f32,
     /// Auto: the histogram mass between these fractions is averaged.
     pub low_percentile: f32,
+    /// Upper mass fraction of the average.
     pub high_percentile: f32,
     /// Auto: adaptation rate (1/s) when the exposure scale rises (the scene
     /// got darker) and when it falls (the scene got brighter).
     pub speed_up: f32,
+    /// Adaptation rate when the scale falls.
     pub speed_down: f32,
 }
 
@@ -89,8 +93,10 @@ impl Default for ExposureSettings {
     }
 }
 
+/// Bloom controls.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BloomSettings {
+    /// Apply bloom.
     pub enabled: bool,
     /// Luminance where bloom starts (after exposure).
     pub threshold: f32,
@@ -100,6 +106,7 @@ pub struct BloomSettings {
     pub intensity: f32,
     /// 0..1: how much each coarser mip contributes (larger is wider).
     pub scatter: f32,
+    /// Colour multiplier of the bloom.
     pub tint: [f32; 3],
     /// Mip chain length, 1..=MAX_BLOOM_MIPS.
     pub mips: u32,
@@ -119,8 +126,10 @@ impl Default for BloomSettings {
     }
 }
 
+/// HDR colour grading controls.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GradingSettings {
+    /// Apply grading.
     pub enabled: bool,
     /// -1 (cool) .. 1 (warm).
     pub temperature: f32,
@@ -132,12 +141,17 @@ pub struct GradingSettings {
     pub contrast: f32,
     /// 0 grey, 1 neutral.
     pub saturation: f32,
+    /// Per-channel shadow offset, -1..=1.
     pub lift: [f32; 3],
+    /// Per-channel midtone power, 0.1..=4.
     pub gamma: [f32; 3],
+    /// Per-channel multiplier, 0..=4.
     pub gain: [f32; 3],
+    /// Hue rotation, -360..=360.
     pub hue_shift_degrees: f32,
     /// Optional 3D LUT, blended in by `lut_intensity`.
     pub lut: Option<Arc<Lut3d>>,
+    /// Blend weight of the LUT, 0..=1.
     pub lut_intensity: f32,
 }
 
@@ -160,8 +174,10 @@ impl Default for GradingSettings {
     }
 }
 
+/// Vignette controls.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VignetteSettings {
+    /// Apply the vignette.
     pub enabled: bool,
     /// 0..1 darkening at the corners.
     pub intensity: f32,
@@ -169,6 +185,7 @@ pub struct VignetteSettings {
     pub smoothness: f32,
     /// Centre in 0..1 view coordinates.
     pub center: [f32; 2],
+    /// Colour the corners fade toward, 0..=1.
     pub color: [f32; 3],
 }
 
@@ -184,8 +201,10 @@ impl Default for VignetteSettings {
     }
 }
 
+/// Film grain controls.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GrainSettings {
+    /// Apply grain.
     pub enabled: bool,
     /// Peak amplitude of the zero-mean noise, 0..1.
     pub intensity: f32,
@@ -206,11 +225,17 @@ impl Default for GrainSettings {
 /// Everything the post stack needs for one view.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PostSettings {
+    /// The display transform.
     pub tonemap: TonemapOperator,
+    /// Exposure.
     pub exposure: ExposureSettings,
+    /// Bloom.
     pub bloom: BloomSettings,
+    /// Colour grading.
     pub grading: GradingSettings,
+    /// Vignette.
     pub vignette: VignetteSettings,
+    /// Film grain.
     pub grain: GrainSettings,
 }
 
@@ -220,6 +245,11 @@ fn finite_in(value: f32, min: f32, max: f32) -> bool {
 
 impl PostSettings {
     /// Reject non-finite or out-of-range values before anything is encoded.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for a value that is not finite
+    /// or out of range.
     pub fn validate(&self) -> Result<()> {
         let e = &self.exposure;
         ensure!(

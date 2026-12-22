@@ -15,8 +15,11 @@ fn next_id() -> u64 {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct EngineVertex {
+    /// Position in mesh space.
     pub position: [f32; 3],
+    /// Primary texture coordinates.
     pub uv: [f32; 2],
+    /// Vertex colour, RGBA.
     pub color: [f32; 4],
     /// Zero when the mesh has no authored normals.
     pub normal: [f32; 3],
@@ -52,18 +55,25 @@ pub const ENGINE_UV2_LAYOUT: wgpu::VertexBufferLayout<'static> = wgpu::VertexBuf
 #[derive(Debug)]
 pub struct GpuMesh {
     id: u64,
+    /// The vertex buffer (slot 0).
     pub vertex: wgpu::Buffer,
     /// Optional second UV set (one `[f32; 2]` per vertex) bound at slot 1 and
     /// read only by lightmapped draws.
     pub uv2: Option<wgpu::Buffer>,
+    /// `u32` indices, for indexed meshes.
     pub index: Option<wgpu::Buffer>,
     /// Index count when indexed, else vertex count.
     pub count: u32,
+    /// Bytes per vertex in the vertex buffer.
     pub vertex_stride: u64,
 }
 
 impl GpuMesh {
     /// Upload engine vertices and optional `u32` indices (a triangle list).
+    ///
+    /// # Errors
+    ///
+    /// See [`Self::from_bytes`].
     pub fn from_engine_vertices(
         device: &wgpu::Device,
         label: &str,
@@ -81,6 +91,11 @@ impl GpuMesh {
 
     /// Upload engine vertices with a second UV set (`uv2` holds one finite pair
     /// per vertex) and optional `u32` indices (a triangle list).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if `uv2` does not match the
+    /// vertex count or is not finite, and for the failures of [`Self::from_bytes`].
     pub fn from_engine_vertices_with_uv2(
         device: &wgpu::Device,
         label: &str,
@@ -122,6 +137,12 @@ impl GpuMesh {
     }
 
     /// Upload raw vertex bytes of any layout (`stride` bytes per vertex).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if `stride` is zero, the
+    /// bytes are not a nonzero whole number of vertices, an index is out of range or
+    /// the count is not a `u32` number of complete triangles.
     pub fn from_bytes(
         device: &wgpu::Device,
         label: &str,
@@ -170,6 +191,7 @@ impl GpuMesh {
         }))
     }
 
+    /// Process-unique id of this mesh.
     pub fn id(&self) -> u64 {
         self.id
     }
@@ -207,11 +229,13 @@ impl GpuMesh {
 #[derive(Debug)]
 pub struct GpuTexture {
     id: u64,
+    /// The texture.
     pub texture: wgpu::Texture,
     /// `Rgba8UnormSrgb` view: colour sampling decodes sRGB.
     pub view: wgpu::TextureView,
     /// `Rgba8Unorm` view of the same texels: data sampling stays linear.
     pub linear_view: wgpu::TextureView,
+    /// Width and height in pixels.
     pub size: [u32; 2],
 }
 
@@ -224,6 +248,11 @@ pub const TEXTURE_USAGES: wgpu::TextureUsages = wgpu::TextureUsages::TEXTURE_BIN
 
 impl GpuTexture {
     /// An empty texture of `size` (contents undefined until written).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if `size` is zero or exceeds
+    /// the device's texture limit.
     pub fn new(device: &wgpu::Device, label: &str, size: [u32; 2]) -> Result<Arc<Self>> {
         ensure!(size[0] > 0 && size[1] > 0, "texture size must be nonzero");
         let max = device.limits().max_texture_dimension_2d;
@@ -260,6 +289,11 @@ impl GpuTexture {
     }
 
     /// Upload tightly packed sRGB RGBA8 rows (top row first).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if `size` is zero or too
+    /// large, or `pixels` is not exactly `width * height * 4` bytes.
     pub fn rgba8(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
@@ -273,6 +307,11 @@ impl GpuTexture {
     }
 
     /// Replace every texel with tightly packed RGBA8 rows.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if `pixels` is not exactly
+    /// `width * height * 4` bytes.
     pub fn write(&self, queue: &wgpu::Queue, pixels: &[u8]) -> Result<()> {
         let expected = self.size[0] as usize * self.size[1] as usize * 4;
         ensure!(
@@ -304,6 +343,7 @@ impl GpuTexture {
         Ok(())
     }
 
+    /// Process-unique id of this texture.
     pub fn id(&self) -> u64 {
         self.id
     }

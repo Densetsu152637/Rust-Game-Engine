@@ -5,7 +5,6 @@ use crate::{
     cli::{compiler_diagnostic, rust_crate},
     compiler::BuildFailure,
 };
-use engine_core::anyhow;
 use engine_mcp::ToolFailure;
 use engine_project::Project;
 use serde_json::{Value, json};
@@ -55,7 +54,7 @@ pub(super) fn tail(text: &str, limit: usize) -> &str {
     &text[text.ceil_char_boundary(text.len() - limit)..]
 }
 
-pub(super) fn from_anyhow(error: anyhow::Error) -> ToolFailure {
+pub(super) fn tool_failure(error: anyhow::Error) -> ToolFailure {
     match error.downcast::<engine_project::Error>() {
         Ok(project) => ToolFailure::from(project),
         Err(other) => ToolFailure::new("tooling_error", format!("{other:#}")),
@@ -73,7 +72,7 @@ pub(super) fn require_crate(project: &Project) -> Result<(), ToolFailure> {
             "Add `\"rust\": {\"manifest\": \"Cargo.toml\"}` to project.json and create the \
              crate with a `pub fn configure(app: &mut EngineApp)` entry point.",
         )),
-        Err(error) => Err(from_anyhow(error)),
+        Err(error) => Err(tool_failure(error)),
     }
 }
 

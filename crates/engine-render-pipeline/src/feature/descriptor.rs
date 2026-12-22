@@ -6,6 +6,7 @@ use crate::error::{Result, ensure};
 /// Where in the frame a feature runs. Stages execute in declaration order;
 /// within a stage features run in [`FeatureRegistry::order`](super::FeatureRegistry).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum Stage {
     /// CPU preparation, uploads and compute dispatches (GPU culling,
     /// skinning, particle simulation). No render target is bound.
@@ -41,6 +42,7 @@ pub enum Stage {
 }
 
 impl Stage {
+    /// Every stage, in execution order.
     pub const ALL: [Stage; 14] = [
         Self::Prepare,
         Self::Shadow,
@@ -111,6 +113,7 @@ pub struct FeatureNeeds {
 }
 
 impl FeatureNeeds {
+    /// The inputs needed by either of the two.
     pub fn union(self, other: Self) -> Self {
         Self {
             normals: self.normals || other.normals,
@@ -126,6 +129,7 @@ pub struct FeatureDescriptor {
     /// Stable unique name: 1..=64 bytes of `[a-z0-9._-]`, conventionally
     /// `<crate-or-domain>.<feature>` (`engine.` is reserved for built-ins).
     pub name: String,
+    /// The stage the feature runs in.
     pub stage: Stage,
     /// Features (same stage) this one must run before. Names that are not
     /// registered are ignored, so optional neighbours can be named.
@@ -137,6 +141,7 @@ pub struct FeatureDescriptor {
     /// Built-ins the host cannot run without (`engine.output`); per-view
     /// overrides cannot disable them.
     pub required: bool,
+    /// Optional frame inputs the feature needs.
     pub needs: FeatureNeeds,
     /// May run again on UI-free generated frames, without scene targets or
     /// advancing scene history. Opt in only for presentation-only features.
@@ -144,6 +149,17 @@ pub struct FeatureDescriptor {
 }
 
 impl FeatureDescriptor {
+    /// An enabled, optional feature with no constraints or needs.
+    ///
+    /// ```
+    /// use engine_render_pipeline::{FeatureDescriptor, Stage};
+    ///
+    /// let bloom = FeatureDescriptor::new("game.bloom", Stage::PostProcess)
+    ///     .before("game.vignette");
+    /// assert_eq!(bloom.stage, Stage::PostProcess);
+    /// assert_eq!(bloom.before, ["game.vignette"]);
+    /// ```
+    #[must_use]
     pub fn new(name: impl Into<String>, stage: Stage) -> Self {
         Self {
             name: name.into(),
@@ -157,21 +173,29 @@ impl FeatureDescriptor {
         }
     }
 
+    /// Require this feature to run before `name` (same stage).
+    #[must_use]
     pub fn before(mut self, name: impl Into<String>) -> Self {
         self.before.push(name.into());
         self
     }
 
+    /// Require this feature to run after `name` (same stage).
+    #[must_use]
     pub fn after(mut self, name: impl Into<String>) -> Self {
         self.after.push(name.into());
         self
     }
 
+    /// Run only in views that enable the feature.
+    #[must_use]
     pub fn disabled_by_default(mut self) -> Self {
         self.enabled_by_default = false;
         self
     }
 
+    /// Replace the inputs the feature needs.
+    #[must_use]
     pub fn needs(mut self, needs: FeatureNeeds) -> Self {
         self.needs = needs;
         self
@@ -179,6 +203,7 @@ impl FeatureDescriptor {
 
     /// Declare that this Overlay/Composite feature supports late presentation
     /// on real and generated frames. Scene HDR/depth/normals are unavailable.
+    #[must_use]
     pub fn replayable(mut self) -> Self {
         self.replayable = true;
         self
@@ -191,6 +216,20 @@ impl FeatureDescriptor {
 }
 
 /// Whether `name` is a valid feature name.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`](crate::Error::Invalid) if `name` is empty, longer
+/// than 64 bytes or has a character outside `[a-z0-9._-]`.
+///
+/// # Examples
+///
+/// ```
+/// use engine_render_pipeline::validate_feature_name;
+///
+/// assert!(validate_feature_name("game.bloom").is_ok());
+/// assert!(validate_feature_name("Game Bloom").is_err());
+/// ```
 pub fn validate_feature_name(name: &str) -> Result<()> {
     ensure!(
         !name.is_empty() && name.len() <= MAX_FEATURE_NAME_BYTES,

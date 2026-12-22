@@ -21,17 +21,25 @@
 
 pub mod appimage;
 pub mod archive;
+mod depot;
 pub mod macos;
+mod staging;
 pub mod steam;
 
-use crate::artifacts::{copy_tree, export_new_directory, reject_source_destination};
+pub use depot::{
+    DepotInputs, package_steam_depot, package_steam_depot_app, package_steam_depot_app_with,
+    package_steam_depot_with,
+};
+use staging::{Inputs, stage};
+
+use crate::artifacts::{export_new_directory, reject_source_destination};
 use crate::compiler::BuildArtifact;
 use engine_project::{Error, Project, Result};
-use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Output format of `engine project package`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PackageFormat {
     /// A directory (default).
     #[default]
@@ -53,6 +61,7 @@ impl PackageFormat {
     /// Names accepted by `--format`, for usage messages.
     pub const NAMES: &'static str = "dir|zip|tar.gz|appimage|app|steam-depot";
 
+    /// The format named `name` on the command line, or `None` for an unknown name.
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "dir" => Some(Self::Dir),
@@ -65,6 +74,7 @@ impl PackageFormat {
         }
     }
 
+    /// The command line name of the format.
     pub fn name(self) -> &'static str {
         match self {
             Self::Dir => "dir",
@@ -92,6 +102,10 @@ impl PackageFormat {
 /// native execution uses the copied binary. For a Steam-variant package the
 /// `steam_api` library is located from the process environment first
 /// ([`steam::library_for_package`]).
+///
+/// # Errors
+///
+/// Returns the failures of [`steam::library_for_package`] and [`package_with_library`].
 pub fn package(
     project: &Project,
     artifact: &BuildArtifact,
@@ -114,6 +128,14 @@ pub fn package(
 /// [`PackageFormat::App`] and [`PackageFormat::SteamDepot`] are refused
 /// (`package.format.app`, `package.format.steam_depot`): they need
 /// [`package_app`] and [`package_steam_depot`].
+///
+/// # Errors
+///
+/// Returns `package.format.app` or `package.format.steam_depot` for the formats with
+/// their own functions, `tooling.appimage.*` for an AppImage on an unsupported host or
+/// a tool failure, `package.platform.unsupported`, a `tooling.destination.*` diagnostic
+/// for an unusable destination, `package.runtime.missing`, `package.license.missing`,
+/// or a staging, archive or I/O failure.
 pub fn package_with_library(
     project: &Project,
     artifact: &BuildArtifact,
@@ -179,6 +201,11 @@ pub fn package_with_library(
 /// Linux host and `appimagetool` (see [`appimage::AppImageTooling`]); an app bundle
 /// needs a macOS host with `lipo` and `codesign` (see [`macos::MacosTooling`]).
 /// Other formats need nothing.
+///
+/// # Errors
+///
+/// Returns the `tooling.appimage.*` or `tooling.app.*` diagnostic of the missing host
+/// or tool.
 pub fn check_format_available(format: PackageFormat) -> Result<()> {
     match format {
         PackageFormat::AppImage => {
@@ -200,6 +227,11 @@ pub fn check_format_available(format: PackageFormat) -> Result<()> {
 
 /// Refuse a destination name the format cannot use, before anything is compiled:
 /// an app bundle must end in `.app` (`tooling.destination.invalid`).
+///
+/// # Errors
+///
+/// Returns `tooling.destination.invalid` when an app bundle destination does not end in
+/// `.app`.
 pub fn check_destination_name(format: PackageFormat, destination: &Path) -> Result<()> {
     if format == PackageFormat::App {
         macos::bundle_file_stem(destination)?;
@@ -220,6 +252,11 @@ pub struct AppBuilds<'a> {
 /// two runtimes with `lipo`, sign it and publish it with a no-clobber rename. A
 /// Steam-variant project also gets Valve's library in `Contents/Frameworks`
 /// ([`steam::library_for_package`]).
+///
+/// # Errors
+///
+/// Returns the failures of [`steam::library_for_package`] and
+/// [`package_app_with_library`].
 pub fn package_app(
     project: &Project,
     builds: &AppBuilds<'_>,
@@ -229,43 +266,58 @@ pub fn package_app(
     tooling: &macos::MacosTooling,
 ) -> Result<PathBuf> {
     let library = steam::library_for_package(project)?;
-    package_app_with_library(
+    let app = AppInputs {
         project,
         builds,
         destination,
         engine_root,
         bundle_id,
         tooling,
-        library.as_ref(),
-    )
+    };
+    package_app_with_library(&app, library.as_ref())
+}
+
+/// The host-side inputs of a macOS app bundle, plain or inside a depot.
+pub struct AppInputs<'a> {
+    /// The project being packaged.
+    pub project: &'a Project,
+    /// One compiled generation per Apple architecture.
+    pub builds: &'a AppBuilds<'a>,
+    /// The bundle or depot directory to create; it must not exist.
+    pub destination: &'a Path,
+    /// The engine checkout that supplies the licence file.
+    pub engine_root: &'a Path,
+    /// The bundle identifier; `None` derives one from the project name.
+    pub bundle_id: Option<&'a str>,
+    /// The resolved macOS tools and signing identity.
+    pub tooling: &'a macos::MacosTooling,
 }
 
 /// As [`package_app`] with the Steam library already resolved.
+///
+/// # Errors
+///
+/// Returns `package.runtime.missing`, `package.license.missing`, a
+/// `tooling.destination.*` or `tooling.app.*` diagnostic (bundle identifier, Steam
+/// requirements, `lipo`, `xattr`, `codesign`), or a staging or I/O failure.
 pub fn package_app_with_library(
-    project: &Project,
-    builds: &AppBuilds<'_>,
-    destination: &Path,
-    engine_root: &Path,
-    bundle_id: Option<&str>,
-    tooling: &macos::MacosTooling,
+    app: &AppInputs<'_>,
     library: Option<&steam::SteamLibrary>,
 ) -> Result<PathBuf> {
+    let AppInputs {
+        project,
+        builds,
+        destination,
+        engine_root,
+        bundle_id,
+        tooling,
+    } = *app;
     macos::bundle_file_stem(destination)?;
     macos::bundle_identifier(&project.name, bundle_id)?;
     macos::check_steam_bundle(tooling, library.is_some())?;
     check_app_builds(project, builds, destination, engine_root)?;
-    macos::export_new_app(destination, |bundle| {
-        build_app(
-            project,
-            builds,
-            bundle,
-            engine_root,
-            bundle_id,
-            tooling,
-            library,
-        )
-    })
-    .map(|()| destination.to_path_buf())
+    macos::export_new_app(destination, |bundle| build_app(app, bundle, library))
+        .map(|()| destination.to_path_buf())
 }
 
 fn check_app_builds(
@@ -288,14 +340,18 @@ fn check_app_builds(
 /// then the signature. The Steam library is signed by Valve and is never signed
 /// again (see [`macos::sign_bundle`]).
 fn build_app(
-    project: &Project,
-    builds: &AppBuilds<'_>,
+    app: &AppInputs<'_>,
     bundle: &Path,
-    engine_root: &Path,
-    bundle_id: Option<&str>,
-    tooling: &macos::MacosTooling,
     library: Option<&steam::SteamLibrary>,
 ) -> Result<()> {
+    let AppInputs {
+        project,
+        builds,
+        engine_root,
+        bundle_id,
+        tooling,
+        ..
+    } = *app;
     stage_bundle_with_library(
         project,
         builds.arm64,
@@ -325,6 +381,10 @@ fn build_app(
 /// `PkgInfo`, the icon and `Frameworks/` into the empty directory `bundle`, with
 /// `artifact`'s executable as the runtime. Needs no macOS tool. Returns the bundle
 /// identifier.
+///
+/// # Errors
+///
+/// Returns the failures of [`stage_bundle_with_library`].
 pub fn stage_bundle(
     project: &Project,
     artifact: &BuildArtifact,
@@ -336,6 +396,11 @@ pub fn stage_bundle(
 }
 
 /// As [`stage_bundle`], also placing `library` in `Contents/Frameworks`.
+///
+/// # Errors
+///
+/// Returns `tooling.app.bundle_id_invalid`, `package.license.missing`, or a staging or
+/// I/O failure.
 pub fn stage_bundle_with_library(
     project: &Project,
     artifact: &BuildArtifact,
@@ -360,132 +425,14 @@ pub fn stage_bundle_with_library(
     Ok(bundle_id)
 }
 
-/// Package a SteamPipe depot for the host platform at `destination` (a new
-/// directory) from one compiled generation, for Windows and Linux. The Steam
-/// backend, the manifest and the library are resolved from the process
-/// ([`steam::check_depot`]); a macOS host uses [`package_steam_depot_app`].
-pub fn package_steam_depot(
-    project: &Project,
-    artifact: &BuildArtifact,
-    destination: &Path,
-    engine_root: &Path,
-    depot_id: Option<u32>,
-) -> Result<PathBuf> {
-    let (plan, library) = steam::check_depot(project, depot_id)?;
-    let host = engine_platform::PackageHost::current()
-        .map_err(|error| Error::new("package.platform.unsupported", error.to_string()))?;
-    package_steam_depot_with(
-        project,
-        artifact,
-        destination,
-        engine_root,
-        plan,
-        &host,
-        &library,
-    )
-}
-
-/// As [`package_steam_depot`] with the plan, host and library injected (tests run
-/// every platform's layout on any OS). `host` must be Windows or Linux.
-pub fn package_steam_depot_with(
-    project: &Project,
-    artifact: &BuildArtifact,
-    destination: &Path,
-    engine_root: &Path,
-    plan: steam::DepotPlan,
-    host: &engine_platform::PackageHost,
-    library: &steam::SteamLibrary,
-) -> Result<PathBuf> {
-    let platform = steam::DepotPlatform::of(host)
-        .filter(|platform| *platform != steam::DepotPlatform::Macos)
-        .ok_or_else(|| {
-            Error::new(
-                "tooling.steam.platform_unsupported",
-                "A flat steam-depot is built on Windows or Linux; macOS uses the app bundle",
-            )
-        })?;
-    let engine_license = validate_inputs(project, artifact, destination, engine_root)?;
-    let inputs = Inputs {
-        project,
-        artifact,
-        package_host: host,
-        engine_license: &engine_license,
-        format: PackageFormat::SteamDepot,
-        steam_library: Some(library),
-    };
-    export_new_directory(destination, |staging| {
-        let content = staging.join("content").join(platform.name());
-        fs::create_dir_all(&content)?;
-        stage(&inputs, &content)?;
-        steam::write_depot_files(staging, plan, platform, &host.runtime_filename)
-    })
-    .map(|()| destination.to_path_buf())
-}
-
-/// Package a SteamPipe depot on a macOS host: the universal, signed app bundle goes
-/// to `content/macos/<id>.app` (`<id>` is the sanitised project id), with Valve's
-/// library in `Contents/Frameworks`. Backend, manifest and library are resolved
-/// from the process.
-pub fn package_steam_depot_app(
-    project: &Project,
-    builds: &AppBuilds<'_>,
-    destination: &Path,
-    engine_root: &Path,
-    bundle_id: Option<&str>,
-    tooling: &macos::MacosTooling,
-    depot_id: Option<u32>,
-) -> Result<PathBuf> {
-    let (plan, library) = steam::check_depot(project, depot_id)?;
-    package_steam_depot_app_with(
-        project,
-        builds,
-        destination,
-        engine_root,
-        bundle_id,
-        tooling,
-        plan,
-        &library,
-    )
-}
-
-/// As [`package_steam_depot_app`] with the plan and library injected.
-#[allow(clippy::too_many_arguments)]
-pub fn package_steam_depot_app_with(
-    project: &Project,
-    builds: &AppBuilds<'_>,
-    destination: &Path,
-    engine_root: &Path,
-    bundle_id: Option<&str>,
-    tooling: &macos::MacosTooling,
-    plan: steam::DepotPlan,
-    library: &steam::SteamLibrary,
-) -> Result<PathBuf> {
-    macos::bundle_identifier(&project.name, bundle_id)?;
-    macos::check_steam_bundle(tooling, true)?;
-    check_app_builds(project, builds, destination, engine_root)?;
-    let app_name = format!("{}.app", appimage::sanitize_id(&project.name));
-    export_new_directory(destination, |staging| {
-        let content = staging.join("content/macos");
-        fs::create_dir_all(&content)?;
-        let bundle = content.join(&app_name);
-        fs::create_dir(&bundle)?;
-        build_app(
-            project,
-            builds,
-            &bundle,
-            engine_root,
-            bundle_id,
-            tooling,
-            Some(library),
-        )?;
-        steam::write_depot_files(staging, plan, steam::DepotPlatform::Macos, &app_name)
-    })
-    .map(|()| destination.to_path_buf())
-}
-
 /// Package as an AppImage with the host and tool already resolved (tests inject a
 /// fake tool; [`package`] resolves them from the process). `destination` is the
 /// `.AppImage` file to create.
+///
+/// # Errors
+///
+/// Returns the failures of [`steam::library_for_package`] and
+/// [`package_appimage_with_library`].
 pub fn package_appimage(
     project: &Project,
     artifact: &BuildArtifact,
@@ -505,6 +452,12 @@ pub fn package_appimage(
 }
 
 /// As [`package_appimage`] with the Steam library already resolved.
+///
+/// # Errors
+///
+/// Returns `package.runtime.missing`, `package.license.missing`, a
+/// `tooling.destination.*` diagnostic, `tooling.appimage.failed`, or a staging or I/O
+/// failure.
 pub fn package_appimage_with_library(
     project: &Project,
     artifact: &BuildArtifact,
@@ -585,6 +538,10 @@ fn engine_license(engine_root: &Path) -> Result<PathBuf> {
 /// (`AppRun`, `.desktop`, icons) into the empty directory `appdir`, as
 /// `package` does before it runs `appimagetool`. Needs neither the tool nor a
 /// Linux host. Returns the sanitised project id.
+///
+/// # Errors
+///
+/// Returns the failures of [`stage_appdir_with_library`].
 pub fn stage_appdir(
     project: &Project,
     artifact: &BuildArtifact,
@@ -595,6 +552,10 @@ pub fn stage_appdir(
 }
 
 /// As [`stage_appdir`], also placing `library` beside the runtime.
+///
+/// # Errors
+///
+/// Returns `package.license.missing`, or a staging or I/O failure.
 pub fn stage_appdir_with_library(
     project: &Project,
     artifact: &BuildArtifact,
@@ -647,180 +608,6 @@ fn archive_folder(destination: &Path, format: PackageFormat) -> Result<String> {
         ));
     }
     Ok(stem.to_owned())
-}
-
-struct Inputs<'a> {
-    project: &'a Project,
-    artifact: &'a BuildArtifact,
-    package_host: &'a engine_platform::PackageHost,
-    engine_license: &'a Path,
-    format: PackageFormat,
-    /// Valve's `steam_api` library, for a Steam-variant package.
-    steam_library: Option<&'a steam::SteamLibrary>,
-}
-
-/// Where [`stage`] puts each part of the package, chosen by format.
-struct Layout {
-    runtime: PathBuf,
-    /// Where the Steam library goes: where the loader finds it for this layout.
-    library: PathBuf,
-    game: PathBuf,
-    licenses: PathBuf,
-    /// `generation.json`, `package-host.json` and `PACKAGE.txt`.
-    metadata: PathBuf,
-    /// `run.cmd` and `run.sh` beside the runtime. A bundle starts from Finder or
-    /// from its executable and has none.
-    launchers: bool,
-}
-
-impl Layout {
-    fn new(format: PackageFormat, root: &Path, runtime_filename: &str) -> Self {
-        match format {
-            PackageFormat::App => {
-                let resources = root.join("Contents/Resources");
-                Self {
-                    runtime: root.join("Contents/MacOS").join(runtime_filename),
-                    library: root.join("Contents/Frameworks"),
-                    game: resources.join("game"),
-                    licenses: resources.join("licenses"),
-                    metadata: resources,
-                    launchers: false,
-                }
-            }
-            _ => Self {
-                runtime: root.join(runtime_filename),
-                library: root.to_path_buf(),
-                game: root.join("game"),
-                licenses: root.join("licenses"),
-                metadata: root.to_path_buf(),
-                launchers: true,
-            },
-        }
-    }
-}
-
-/// Write the package into the empty directory `staging`. This one function
-/// decides what is copied; [`Layout`] decides where it goes for `inputs.format`.
-fn stage(inputs: &Inputs<'_>, staging: &Path) -> Result<()> {
-    let Inputs {
-        project,
-        artifact,
-        package_host,
-        engine_license,
-        format,
-        steam_library,
-    } = inputs;
-    let Layout {
-        runtime,
-        library,
-        game,
-        licenses,
-        metadata,
-        launchers,
-    } = Layout::new(*format, staging, &package_host.runtime_filename);
-    for directory in [&game, &licenses, &metadata] {
-        fs::create_dir_all(directory)?;
-    }
-    if let Some(parent) = runtime.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    copy_tree(&project.root, &game)?;
-    let manifest_name = project
-        .manifest
-        .file_name()
-        .ok_or_else(|| Error::new("package.manifest", "Manifest has no file name"))?;
-    if manifest_name != "project.json" {
-        fs::copy(game.join(manifest_name), game.join("project.json"))?;
-    }
-    Project::load(game.join("project.json"))?;
-    fs::copy(&artifact.executable, &runtime)?;
-    if let Some(steam_library) = steam_library {
-        fs::create_dir_all(&library)?;
-        steam_library.copy_into(&library)?;
-    }
-    fs::copy(engine_license, licenses.join("engine-LICENSE"))?;
-    fs::copy(
-        artifact.directory.join("Cargo.lock"),
-        licenses.join("runtime-Cargo.lock"),
-    )?;
-    crate::artifacts::write_dependency_notices(artifact, &licenses)?;
-    fs::write(
-        metadata.join("generation.json"),
-        serde_json::to_vec_pretty(artifact)?,
-    )?;
-    fs::write(
-        metadata.join("package-host.json"),
-        serde_json::to_vec_pretty(package_host)?,
-    )?;
-    let mut executables = vec![runtime];
-    if launchers {
-        fs::write(
-            staging.join("run.cmd"),
-            "@echo off\r\n\"%~dp0runtime.exe\" \"%~dp0game\\project.json\" %*\r\nexit /b %errorlevel%\r\n",
-        )?;
-        fs::write(
-            staging.join("run.sh"),
-            "#!/bin/sh\nHERE=$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd) || exit 3\nexec \"$HERE/runtime\" \"$HERE/game/project.json\" \"$@\"\n",
-        )?;
-        executables.push(staging.join("run.sh"));
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        for executable in &executables {
-            fs::set_permissions(executable, fs::Permissions::from_mode(0o755))?;
-        }
-    }
-    fs::write(metadata.join("PACKAGE.txt"), package_notes(inputs))?;
-    Ok(())
-}
-
-fn package_notes(inputs: &Inputs<'_>) -> String {
-    let mut notes = base_notes(inputs);
-    if let Some(library) = inputs.steam_library {
-        notes.push_str(&format!(
-            "Steam variant: {} is Valve's unmodified redistributable library, placed where the runtime loads it. It is distributed only as part of a game published through Steam under your Steamworks agreement (see docs/steam.md). No steam_appid.txt is included; Steam supplies the app id.
-",
-            library.file
-        ));
-    }
-    notes
-}
-
-fn base_notes(inputs: &Inputs<'_>) -> String {
-    let Inputs {
-        artifact,
-        package_host,
-        format,
-        ..
-    } = inputs;
-    let kind = match format {
-        PackageFormat::Dir => "directory package".to_owned(),
-        PackageFormat::SteamDepot => {
-            "directory package staged as a SteamPipe depot; upload it with SteamCMD (see README.txt at the depot root)".to_owned()
-        }
-        PackageFormat::AppImage => {
-            "directory package packed as an AppImage; run the .AppImage file (AppRun starts the runtime)".to_owned()
-        }
-        PackageFormat::App => {
-            return format!(
-                "Native runtime generation {} (the arm64 slice; the x86_64 slice is built from the same sources)\nFingerprint {}\nmacOS application bundle with a universal (arm64 + x86_64) runtime. Open the .app, or start Contents/MacOS/runtime; with no project argument the runtime loads Resources/game/project.json.\nThe bundle is code signed after assembly (ad-hoc unless a signing identity was configured) and is not notarised; Gatekeeper may ask the user to approve an ad-hoc bundle that was downloaded.\nPlayer saves/settings remain outside this bundle.\nDependency notices are inventoried in Resources/licenses/dependencies.json.\n",
-                artifact.generation, artifact.fingerprint
-            );
-        }
-        archive => format!(
-            "directory package distributed as a {} archive; extract it before launching",
-            archive.name()
-        ),
-    };
-    format!(
-        "Native runtime generation {}\nFingerprint {}\nPackaged on {} ({}). Launch {} on this host platform; the runtime also starts with no arguments and then loads game/project.json beside it.\nThis is a host-native {kind}, not a cross-platform binary, installer, signed application or store bundle.\nPlayer saves/settings remain outside this directory.\nDependency notices are inventoried in licenses/dependencies.json.\n",
-        artifact.generation,
-        artifact.fingerprint,
-        package_host.platform.name(),
-        package_host.architecture,
-        package_host.launcher_filename
-    )
 }
 
 #[cfg(test)]

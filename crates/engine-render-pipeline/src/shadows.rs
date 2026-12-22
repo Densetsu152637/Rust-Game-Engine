@@ -20,14 +20,18 @@ pub struct ShadowRenderView {
     pub light_index: usize,
     /// Index of the light in the uploaded `engine_lights` list (directional first).
     pub light_slot: u32,
+    /// The kind of that light.
     pub light_kind: LightKind,
     /// Cascade index for directional lights; cube face (+X, -X, +Y, -Y,
     /// +Z, -Z) for point/area lights; zero for a spot light.
     pub view_index: u32,
     /// Depth-array layer and square tile in atlas texels (top-left origin).
     pub layer: u32,
+    /// Left texel of the tile.
     pub x: u32,
+    /// Top texel of the tile.
     pub y: u32,
+    /// Edge of the tile in texels.
     pub size: u32,
     /// The exact projection used by receivers, including its world-to-clip
     /// matrix, near/far range, cascade split and texel scale.
@@ -54,6 +58,11 @@ impl Default for ShadowAtlasConfig {
 }
 
 impl ShadowAtlasConfig {
+    /// Check the page size and page count.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if either is out of range.
     pub fn validate(&self) -> Result<()> {
         ensure!(
             (512..=8192).contains(&self.page_size) && self.page_size.is_power_of_two(),
@@ -306,9 +315,13 @@ pub fn cube_views(
 /// Where one shadow view lives in the atlas (texels).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AtlasSlot {
+    /// Atlas page (depth array layer).
     pub page: u32,
+    /// Left texel of the slot.
     pub x: u32,
+    /// Top texel of the slot.
     pub y: u32,
+    /// Edge of the slot in texels.
     pub size: u32,
 }
 

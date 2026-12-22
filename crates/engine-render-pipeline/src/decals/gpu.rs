@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex};
 /// Reports shared with [`crate::ScenePipeline`].
 #[derive(Default)]
 pub(crate) struct DecalShared {
+    /// The last report of each view.
     pub reports: Mutex<HashMap<ViewId, DecalReport>>,
 }
 
@@ -85,6 +86,58 @@ fn region_copy(texture: &wgpu::Texture, origin: wgpu::Origin3d) -> wgpu::TexelCo
         origin,
         aspect: wgpu::TextureAspect::All,
     }
+}
+
+/// The frame textures every decal samples.
+struct DecalInputs<'a> {
+    source: &'a wgpu::TextureView,
+    depth: &'a wgpu::TextureView,
+    normals: &'a wgpu::TextureView,
+}
+
+/// Bindings of one decal, with its uniform slot at `offset` of `buffer`.
+fn decal_bind_group(
+    device: &wgpu::Device,
+    gpu: &Gpu,
+    inputs: &DecalInputs<'_>,
+    buffer: &wgpu::Buffer,
+    offset: u64,
+    texture_view: &wgpu::TextureView,
+) -> wgpu::BindGroup {
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("engine decals"),
+        layout: &gpu.layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(inputs.source),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(inputs.depth),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::TextureView(inputs.normals),
+            },
+            wgpu::BindGroupEntry {
+                binding: 3,
+                resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                    buffer,
+                    offset,
+                    size: wgpu::BufferSize::new(DECAL_UNIFORM_BYTES),
+                }),
+            },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::TextureView(texture_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::Sampler(&gpu.sampler),
+            },
+        ],
+    })
 }
 
 impl PipelineFeature for DecalFeature {
@@ -241,40 +294,12 @@ impl PipelineFeature for DecalFeature {
                 DecalTexture::Texture(texture) => &texture.view,
                 DecalTexture::None | DecalTexture::Missing => &gpu.white.view,
             };
-            let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("engine decals"),
-                layout: &gpu.layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(&source),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&depth),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::TextureView(&normals),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                            buffer,
-                            offset,
-                            size: wgpu::BufferSize::new(DECAL_UNIFORM_BYTES),
-                        }),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 4,
-                        resource: wgpu::BindingResource::TextureView(texture_view),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 5,
-                        resource: wgpu::BindingResource::Sampler(&gpu.sampler),
-                    },
-                ],
-            });
+            let inputs = DecalInputs {
+                source: &source,
+                depth: &depth,
+                normals: &normals,
+            };
+            let bind = decal_bind_group(&device, gpu, &inputs, buffer, offset, texture_view);
             let rect = item.rect;
             {
                 let mut pass = ctx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

@@ -4,9 +4,10 @@ pub(super) fn wide(text: &str) -> Vec<u16> {
     text.replace('\0', "").encode_utf16().chain([0]).collect()
 }
 
-pub(super) fn last_error(action: &str) -> engine_core::anyhow::Error {
+pub(super) fn last_error(action: &'static str) -> EditorError {
     // SAFETY: Reading the thread-local Win32 last-error value has no preconditions.
-    anyhow!("{action}: Windows error {}", unsafe { GetLastError() })
+    let code = unsafe { GetLastError() };
+    EditorError::Win32 { action, code }
 }
 
 pub(super) fn text(window: HWND) -> String {

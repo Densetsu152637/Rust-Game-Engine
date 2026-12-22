@@ -21,6 +21,34 @@
 //! This crate opts out of the workspace `unsafe_code = "forbid"` table (as
 //! `engine-dlss` does) and denies unsafe code instead. Its only `unsafe`
 //! expression is the experimental-feature token in `device.rs`.
+//!
+//! A backend claims nothing until `initialize` succeeds. This example needs no
+//! GPU, because the test hook fails before any wgpu call:
+//!
+//! ```
+//! use engine_acoustics::PropagationBackend;
+//! use engine_acoustics_gpu::{GpuBackend, GpuOptions};
+//!
+//! let mut backend = GpuBackend::ray_query(GpuOptions {
+//!     deny_ray_query: true,
+//!     ..Default::default()
+//! });
+//! let error = backend.initialize().expect_err("ray query is denied");
+//! assert_eq!(error.code, "acoustics.backend.unavailable");
+//! assert!(!error.fatal);
+//! assert!(!backend.info().hardware_rt);
+//! ```
+
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines,
+    clippy::undocumented_unsafe_blocks
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod backend;
 mod capability;
@@ -45,8 +73,8 @@ pub use selftest::SelfTestReport;
 pub struct GpuOptions {
     /// Case-insensitive substring of the adapter name.
     pub adapter_name_contains: Option<String>,
-    /// Readback wait per trace; a timeout is `acoustics.backend.timeout`
-    /// (non-fatal).
+    /// Readback wait per dispatch (a large trace is split into several); a
+    /// timeout is `acoustics.backend.timeout` (non-fatal).
     pub readback_timeout_ms: u32,
     /// Test hook: behave as if no adapter exposed `EXPERIMENTAL_RAY_QUERY`.
     pub deny_ray_query: bool,
@@ -68,20 +96,30 @@ impl Default for GpuOptions {
 /// One adapter and whether it can run the ray-query tier.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AdapterCapability {
+    /// Adapter name as reported by the driver.
     pub name: String,
+    /// Graphics API of the adapter, as wgpu names it (for example `Vulkan`).
     pub backend: String,
+    /// The adapter can run the ray-query tier, going by its device type
+    /// (software adapters are excluded), API and features;
+    /// the tier still needs its self-test.
     pub ray_query: bool,
+    /// Why `ray_query` is `false`; `None` when it is `true`.
     pub reason: Option<String>,
 }
 
 /// Graphics APIs a [`GpuBackend`] may open (addition to section 7.2).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum GraphicsApi {
     /// Vulkan for tier 1; Vulkan, DX12 and Metal for tier 2.
     #[default]
     Primary,
+    /// Vulkan only.
     Vulkan,
+    /// Direct3D 12 only.
     Dx12,
+    /// Metal only.
     Metal,
 }
 impl GraphicsApi {
@@ -97,6 +135,7 @@ impl GraphicsApi {
 
 /// The GPU tiers in preference order, for `ServiceConfig::backends` (the CPU
 /// tier is appended by the service).
+#[must_use]
 pub fn gpu_backends(options: &GpuOptions) -> Vec<Box<dyn engine_acoustics::PropagationBackend>> {
     vec![
         Box::new(GpuBackend::ray_query(options.clone())),

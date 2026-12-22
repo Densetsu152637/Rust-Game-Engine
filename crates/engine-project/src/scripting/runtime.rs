@@ -2,18 +2,16 @@
 //! instance, stepped immediately before the AI services.
 use super::{
     builtins::{self, ScriptRun, authored_id, fault_payload},
+    check::compile_program,
     component::{FaultPolicy, ScriptGraph},
     text::TextState,
 };
-use crate::{
-    EngineEvent, Error, Project, Result, events::DeliveredEvents, runtime::ProjectResource,
-};
+use crate::{EngineEvent, Error, Result, events::DeliveredEvents, runtime::ProjectResource};
 use bevy_ecs::prelude::*;
 use engine_ai::SplitMix64;
 use engine_script::{
     Budget, Capabilities, EntityRef, Fault, HostRegistry, NativeCx, ScriptError, ScriptHost,
-    ScriptInstance, Trap, Trigger, Value, codes,
-    graph::{KIND, Program},
+    ScriptInstance, Trap, Trigger, Value, codes, graph::Program,
 };
 use serde::Serialize;
 use std::{
@@ -150,27 +148,6 @@ impl ScriptHost for WorldHost<'_> {
 
 fn invalid(code: &str, message: impl Into<String>) -> Error {
     Error::new(code, message)
-}
-
-/// Compiles the `script_graph` asset `id` against `signatures`.
-pub(super) fn compile_program(
-    project: &Project,
-    signatures: &dyn engine_script::Signatures,
-    id: &str,
-) -> Result<Arc<Program>> {
-    let document = crate::graphs::load_graph(project, id)?;
-    if document.kind != KIND {
-        return Err(invalid(
-            "script.graph.kind",
-            format!(
-                "graph asset {id} is a {} graph, not a script_graph",
-                document.kind
-            ),
-        ));
-    }
-    engine_script::graph::compile(&document, signatures)
-        .map(Arc::new)
-        .map_err(|d| crate::graphs::into_error(d, &project.assets[id].path))
 }
 
 /// Brings the service in line with the world's components and checks that every

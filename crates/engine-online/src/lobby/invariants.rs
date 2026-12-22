@@ -5,6 +5,10 @@ use std::collections::BTreeSet;
 
 impl Lobby {
     /// Structural self-check used by tests and fuzzing: returns the first violated invariant.
+    ///
+    /// # Errors
+    ///
+    /// A description of the first violated invariant.
     pub fn check_invariants(&self) -> Result<(), String> {
         if self.sessions.len() > self.limits.max_sessions {
             return Err("too many sessions".into());

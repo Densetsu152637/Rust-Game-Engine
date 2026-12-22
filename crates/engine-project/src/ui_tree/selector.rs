@@ -1,7 +1,12 @@
 //! Stylesheet selectors: widget kind, `#id`, `.class` and state pseudo-classes
 //! in compound selectors joined by descendant (` `) or child (`>`) combinators,
 //! comma-separated into lists. See `docs/ui-styling.md` for the grammar.
-use super::*;
+use super::{
+    root::{MAX_UI_DEPTH, UiNode},
+    state::UiStateFlags,
+    widget::UiWidget,
+};
+use crate::{Error, Result};
 
 /// Longest selector text, in bytes.
 pub const MAX_SELECTOR_LEN: usize = 256;

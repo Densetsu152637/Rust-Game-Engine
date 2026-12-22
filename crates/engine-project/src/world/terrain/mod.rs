@@ -8,12 +8,12 @@
 //! `engine_world_render::install`); otherwise it spawns CPU chunk entities
 //! (`MeshRenderer` + `GeometryOverride`). A terrain is never on both paths: GPU-path terrains
 //! have no chunk entities and CPU-path terrains are not in [`TerrainRenderSet`].
-use crate::{ComponentDescriptor, Result};
+use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
 
-mod assets;
-mod component;
+pub(crate) mod assets;
+pub(crate) mod component;
 mod navigation;
 mod service;
 mod surface;
@@ -21,7 +21,7 @@ mod surface;
 pub use assets::{load_terrain, mapped};
 pub use component::{
     COMPONENT_NAME, TerrainChunk, TerrainColliderTile, TerrainCollision, TerrainComponent,
-    TerrainGenerated, TerrainMaterial, TerrainRenderMode, validate_scene,
+    TerrainGenerated, TerrainMaterial, TerrainRenderMode, component_descriptors, validate_scene,
 };
 pub use navigation::{navigation_document, navigation_input as navigation_input_for};
 pub use service::{
@@ -32,9 +32,6 @@ pub use service::{
 };
 pub use surface::TerrainSurface;
 
-pub fn component_descriptors() -> Vec<ComponentDescriptor> {
-    vec![component::descriptor()]
-}
 /// Registers the typed ECS adapter for `engine.Terrain`.
 pub fn register_components(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<TerrainComponent>(app, COMPONENT_NAME, 1)

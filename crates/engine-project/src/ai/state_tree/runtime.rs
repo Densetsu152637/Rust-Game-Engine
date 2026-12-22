@@ -1,9 +1,12 @@
 //! The state tree runtime service: one resource owning every agent's state tree,
 //! ticked right after the behavior trees and immediately before
 //! `simulation::step`.
-use super::{component::StateTreeAgent, host::StateWorldHost};
+use super::{
+    component::{StateTreeAgent, compile_graph},
+    host::StateWorldHost,
+};
 use crate::{
-    Error, Project, Result, ai::host::Motion, ai::host::WorldHost, events::DeliveredEvents,
+    Error, Result, ai::host::Motion, ai::host::WorldHost, events::DeliveredEvents,
     runtime::AuthoredId,
 };
 use bevy_ecs::prelude::*;
@@ -100,23 +103,6 @@ struct Output {
 
 fn invalid(code: &str, message: impl Into<String>) -> Error {
     Error::new(code, message)
-}
-
-/// Compiles the `state_tree` graph asset `id`.
-pub(super) fn compile_graph(project: &Project, id: &str) -> Result<Arc<StateTree>> {
-    let document = crate::graphs::load_graph(project, id)?;
-    if document.kind != engine_ai::state_tree::KIND {
-        return Err(invalid(
-            "state_tree.graph.kind",
-            format!(
-                "graph asset {id} is a {} graph, not a state_tree",
-                document.kind
-            ),
-        ));
-    }
-    engine_ai::state_tree::compile(&document)
-        .map(Arc::new)
-        .map_err(|d| crate::graphs::into_error(d, &project.assets[id].path))
 }
 
 /// Brings the service in line with the world's agent components and checks the

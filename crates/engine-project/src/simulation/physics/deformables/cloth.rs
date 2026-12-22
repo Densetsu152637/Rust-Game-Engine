@@ -1,5 +1,5 @@
 //! Authored `engine.Cloth`: data, validation, schema and the engine-xpbd description.
-use super::{Coupling, bad, check, number, vector};
+use super::coupling::{Coupling, bad, check, coupling_schema, number, vector};
 use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_xpbd::{ClothDesc, ClothParams};
@@ -300,8 +300,9 @@ impl Cloth {
     /// World-space description at the entity pose `(scale, rotation, position)`.
     pub(super) fn describe(&self, pose: (Vec3, Quat, Vec3)) -> Result<ClothDesc> {
         let to_world = |p: Vec3| pose.2 + pose.1 * (p * pose.0);
-        let convert =
-            |e: engine_xpbd::Error| crate::simulation::invalid(format!("engine.Cloth: {e}"));
+        let convert = |e: engine_xpbd::Error| {
+            crate::simulation::errors::invalid(format!("engine.Cloth: {e}"))
+        };
         let mut desc = match self.source {
             ClothSource::Grid => {
                 let [w, d] = self.size;
@@ -350,7 +351,8 @@ impl Cloth {
     }
 }
 
-pub(super) fn descriptor() -> crate::ComponentDescriptor {
+/// Descriptor of `engine.Cloth`.
+pub(crate) fn descriptor() -> crate::ComponentDescriptor {
     let mut properties = json!({
         "source":{"type":"string","enum":["grid","mesh"]},
         "size":{"type":"array","items":{"type":"number","minimum":0.001,"maximum":1000},"minItems":2,"maxItems":2,
@@ -386,7 +388,7 @@ pub(super) fn descriptor() -> crate::ComponentDescriptor {
         "substeps":{"type":"integer","minimum":1,"maximum":64},
         "iterations":{"type":"integer","minimum":1,"maximum":16}
     });
-    super::coupling_schema(&mut properties);
+    coupling_schema(&mut properties);
     descriptor_for(
         "engine.Cloth",
         Cloth::default(),

@@ -83,6 +83,7 @@ pub(crate) struct FrameGeneration {
 }
 
 impl FrameGeneration {
+    /// No history, generator or failure.
     pub fn new() -> Self {
         Self {
             history: TemporalHistory::default(),
@@ -102,6 +103,7 @@ impl FrameGeneration {
         }
     }
 
+    /// The frame generation status to report.
     pub fn status(&self) -> &FrameGenerationStatus {
         &self.status
     }
@@ -124,6 +126,7 @@ impl FrameGeneration {
         self.output_gate = reason;
     }
 
+    /// Discard the temporal history before the next generated frame.
     pub fn request_reset(&mut self) {
         self.history.request_reset();
     }
@@ -143,6 +146,7 @@ impl FrameGeneration {
                 .is_none_or(|last| now.duration_since(last) > MAX_GENERATION_GAP)
     }
 
+    /// Record that a generated sequence finished at `now`.
     pub fn finish_frame(&mut self, now: Instant) {
         self.last_frame = Some(now);
     }
@@ -194,6 +198,7 @@ impl FrameGeneration {
         };
     }
 
+    /// Report frame generation as active for `requested`.
     pub fn active(&mut self, requested: FrameGenerationSettings, multi_frame_max: u32) {
         self.status = FrameGenerationStatus {
             multiplier: Some(requested.multiplier),
@@ -202,6 +207,7 @@ impl FrameGeneration {
         };
     }
 
+    /// Add `count` presented generated frames to the total.
     pub fn note_presented(&mut self, count: usize) {
         self.presented += count as u64;
         self.status.presented_frames = self.presented;
@@ -248,6 +254,7 @@ impl FrameGeneration {
             .map(|(_, reason)| reason.clone())
     }
 
+    /// Record a failure that keeps this request on the fallback until it changes.
     pub fn remember_failure(
         &mut self,
         requested: FrameGenerationSettings,
@@ -323,10 +330,13 @@ pub(super) mod stage {
     /// Engine color textures are `Rgba8Unorm` (NGX's SDR format) holding
     /// sRGB-encoded bytes: rendered and sampled through an sRGB view.
     pub(crate) struct ColorTarget {
+        /// The color texture.
         pub texture: wgpu::Texture,
+        /// sRGB view of the texture.
         pub view: wgpu::TextureView,
     }
     impl ColorTarget {
+        /// A color target of `size` pixels.
         pub fn new(device: &wgpu::Device, label: &str, size: [u32; 2]) -> Self {
             let texture = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
@@ -382,20 +392,32 @@ pub(super) mod stage {
     /// One generator plus its fixed-size textures. Output and render size
     /// changes need a new stage (and NGX resets on its first evaluation).
     pub(crate) struct FgStage {
+        /// Output size in pixels.
         pub output: [u32; 2],
+        /// Render size in pixels.
         pub render: [u32; 2],
+        /// The NGX generator.
         pub generator: engine_dlss::FrameGenerator,
         /// Failed interpolation keeps real colour presentable until replacement.
         pub poisoned: bool,
+        /// The scene without 2D/UI.
         pub hudless: ColorTarget,
+        /// The real frame with 2D/UI.
         pub backbuffer: ColorTarget,
+        /// The generated frames.
         pub generated: Vec<ColorTarget>,
         /// Depth (`R32Float`) and motion (`Rg16Float`) at the render size,
         /// exported from the render pipeline each real frame.
         pub depth: (wgpu::Texture, wgpu::TextureView),
+        /// Motion vectors at the render size.
         pub motion: (wgpu::Texture, wgpu::TextureView),
     }
     impl FgStage {
+        /// Create the generator and its targets.
+        ///
+        /// # Errors
+        ///
+        /// Returns a message if NGX fails to create the frame generator.
         pub fn new(
             context: engine_dlss::Context,
             session: &engine_dlss::SessionOptions,

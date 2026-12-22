@@ -16,7 +16,7 @@ use crate::feature::{
     Activity, FeatureBody, FeatureNeeds, FeatureRegistry, ResolvedFeatures, Stage,
 };
 use crate::lighting::LightingFrame;
-use crate::overlay::run_presentation;
+use crate::overlay::{PresentationFrame, run_presentation};
 use crate::shadows::ShadowAtlasConfig;
 use crate::ssr::SsrSettings;
 use crate::targets::FrameTargets;
@@ -43,6 +43,15 @@ impl ScenePipeline {
     /// Opt-in camera visibility input, in exact `frame.meshes` order. Without
     /// metadata the legacy direct path remains active, even when a camera
     /// requests the disabled-by-default Hi-Z feature.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::render_view`], plus [`Error::Invalid`](crate::Error::Invalid)
+    /// for visibility metadata that does not match `frame.meshes`.
+    ///
+    /// # Panics
+    ///
+    /// The panics of [`Self::render_view`].
     pub fn render_view_with_visibility(
         &mut self,
         frame: &SceneFrame<'_>,
@@ -398,6 +407,7 @@ fn run_scene_stages(
     );
     gpu.queue.submit([finished.finish()]);
     run.state.lighting.after_submit();
+    #[allow(clippy::expect_used)] // Invariant: the targets stay in the record until retained.
     let targets = record.io.targets.as_ref().expect("targets set above");
     let view = run.view;
     let textures = SceneTextures {
@@ -415,14 +425,9 @@ fn run_scene_stages(
 /// image, which replaces the built-in upscale.
 fn apply_upscale_decision(record: &mut FrameRecord, decision: HostUpscale) {
     let io = &mut record.io;
-    io.current_hdr = Some(
-        io.targets
-            .as_ref()
-            .expect("targets")
-            .scene_color(io.scene_index)
-            .view
-            .clone(),
-    );
+    #[allow(clippy::expect_used)] // Invariant: the targets stay in the record until retained.
+    let targets = io.targets.as_ref().expect("targets");
+    io.current_hdr = Some(targets.scene_color(io.scene_index).view.clone());
     if let HostUpscale::Upscaled(upscaled) = decision {
         io.current_hdr = Some(upscaled);
         io.source = HdrSource::Host;
@@ -569,21 +574,21 @@ fn encode_late_presentation(
     )?;
     io.output.as_mut().context("no output")?.view = composite.colors[0].view.clone();
     io.composite_index = 0;
+    let mut frame = PresentationFrame {
+        gpu,
+        layouts: run.layouts,
+        registry: &mut *run.registry,
+        view_bind_group: run.state.lighting.bind_group(),
+        view,
+        world: run.frame.world,
+        encoder: &mut *encoder,
+        io: &mut *io,
+        resolved: &mut record.resolved,
+        stats: &mut record.stats,
+        host,
+    };
     for stage in [Stage::Overlay, Stage::Composite] {
-        run_presentation(
-            stage,
-            gpu,
-            run.layouts,
-            run.registry,
-            run.state.lighting.bind_group(),
-            view,
-            run.frame.world,
-            encoder,
-            io,
-            &mut record.resolved,
-            &mut record.stats,
-            host,
-        )?;
+        run_presentation(stage, &mut frame)?;
     }
     finish_presentation(composite_copy, gpu, encoder, io, view.linear_output)
 }
@@ -593,6 +598,7 @@ fn encode_late_presentation(
 fn retain_outputs(run: &mut StageRun<'_, '_>, record: &mut FrameRecord) {
     let io = &mut record.io;
     let state = &mut *run.state;
+    #[allow(clippy::expect_used)] // Invariant: the targets stay in the record until retained.
     let targets = io.targets.take().expect("targets set above");
     state.final_hdr = match io.source {
         HdrSource::Scene => Some(targets.scene_color(io.scene_index).texture.clone()),

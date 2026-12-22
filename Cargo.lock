@@ -1709,6 +1709,7 @@ dependencies = [
  "glam 0.34.1",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "windows-sys 0.61.2",
 ]
 
@@ -1826,6 +1827,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2127,6 +2129,7 @@ dependencies = [
  "engine-network",
  "engine-online",
  "engine-project",
+ "engine-steam",
  "serde_json",
  "steamworks",
  "tempfile",
@@ -2179,6 +2182,7 @@ dependencies = [
 name = "engine-tooling"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "base64",
  "engine-audio",
  "engine-core",

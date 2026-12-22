@@ -21,9 +21,13 @@ pub const PQ_MAX_NITS: f32 = 10_000.0;
 /// same decimal values: 0.1593017578125, 78.84375, 0.8359375, 18.8515625,
 /// 18.6875).
 pub const PQ_M1: f32 = 2610.0 / 16384.0;
+/// The ST 2084 `m2` exponent.
 pub const PQ_M2: f32 = 2523.0 / 4096.0 * 128.0;
+/// The ST 2084 `c1` constant.
 pub const PQ_C1: f32 = 3424.0 / 4096.0;
+/// The ST 2084 `c2` constant.
 pub const PQ_C2: f32 = 2413.0 / 4096.0 * 32.0;
+/// The ST 2084 `c3` constant.
 pub const PQ_C3: f32 = 2392.0 / 4096.0 * 32.0;
 /// Largest finite half float: inputs are clamped to it so an infinity from
 /// the `Rgba16Float` scene cannot produce NaN.
@@ -33,8 +37,11 @@ pub const MAX_INPUT: f32 = 65_504.0;
 pub const DEFAULT_PAPER_WHITE_NITS: f32 = 203.0;
 /// Default peak when the display reports nothing better.
 pub const DEFAULT_PEAK_NITS: f32 = 1000.0;
+/// Smallest accepted paper white.
 pub const MIN_PAPER_WHITE_NITS: f32 = 20.0;
+/// Largest accepted paper white.
 pub const MAX_PAPER_WHITE_NITS: f32 = 1000.0;
+/// Largest accepted display peak.
 pub const MAX_PEAK_NITS: f32 = PQ_MAX_NITS;
 
 /// The signal the HDR surface expects.
@@ -58,6 +65,7 @@ impl HdrEncoding {
         }
     }
 
+    /// Short display name of the encoding.
     pub fn label(self) -> &'static str {
         match self {
             Self::ScRgb => "scRGB",
@@ -69,6 +77,7 @@ impl HdrEncoding {
 /// Output transform parameters: encoding, paper white and display peak.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct HdrOutputSettings {
+    /// The signal the surface expects.
     pub encoding: HdrEncoding,
     /// Luminance of display-linear `1.0` (UI and diffuse white), in nits.
     pub paper_white_nits: f32,
@@ -90,6 +99,11 @@ impl HdrOutputSettings {
     /// Finite, paper white within
     /// [`MIN_PAPER_WHITE_NITS`]..=[`MAX_PAPER_WHITE_NITS`], peak at least the
     /// paper white and at most [`MAX_PEAK_NITS`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) if [`validate_nits`] rejects
+    /// the paper white and peak.
     pub fn validate(&self) -> Result<()> {
         validate_nits(self.paper_white_nits, self.peak_nits)
     }
@@ -160,6 +174,12 @@ pub fn wgsl_source() -> String {
 }
 
 /// Shared validation of a paper-white / peak pair.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`](crate::Error::Invalid) if a value is not finite, the
+/// paper white is out of range, or the peak is below the paper white or above
+/// [`MAX_PEAK_NITS`].
 pub fn validate_nits(paper_white_nits: f32, peak_nits: f32) -> Result<()> {
     ensure!(
         paper_white_nits.is_finite() && peak_nits.is_finite(),

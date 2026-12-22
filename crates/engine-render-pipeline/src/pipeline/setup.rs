@@ -106,6 +106,10 @@ pub(super) fn layouts(device: &wgpu::Device) -> PipelineLayouts {
 }
 
 /// The built-in features in registration order (no device needed).
+///
+/// # Errors
+///
+/// Returns a registration error if a built-in descriptor is rejected.
 pub fn builtin_registry() -> Result<FeatureRegistry> {
     let mut registry = FeatureRegistry::default();
     for descriptor in [

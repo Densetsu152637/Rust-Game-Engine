@@ -87,7 +87,7 @@ const PLAYER: &str = r#"
     }
     pub fn configure(app:&mut engine_core::EngineApp)->engine_core::Result<()> {
         match std::env::var("PIPELINE_MODE").as_deref() {
-            Ok("fail") => return Err(engine_core::anyhow::anyhow!("configure refused by fixture")),
+            Ok("fail") => Err(engine_core::Error::msg("configure refused by fixture"))?,
             Ok("panic") => panic!("fixture panic"),
             _ => {}
         }

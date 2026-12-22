@@ -43,7 +43,7 @@ impl Resolver<'_> {
         }
         if markup && resolved.len() != full {
             // Cutting a translation can leave a tag open; show it literally then.
-            resolved = shaped_text::fit_markup(&resolved, resolved.len());
+            resolved = markup::fit_markup(&resolved, resolved.len());
         }
         self.spare = self
             .spare

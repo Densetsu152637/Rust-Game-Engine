@@ -12,9 +12,11 @@
 //!    (drain engine-physics feature output, emit `physics.<feature>.<event>` via [`emit`]);
 //! 4. `after_step` — after dynamic body poses were written back to `Transform`s.
 //!
-//! Authored components are declared by the feature through `descriptors` and
-//! `register_components`, so no shared simulation file changes. Native API functions go in
-//! the feature module and are re-exported from here with one `pub use` line.
+//! Authored components, their validation and descriptors go in the feature's document file
+//! (`<feature>/component.rs`), which imports no runtime code; its descriptors are listed in
+//! `physics/descriptors.rs`. The feature registers the adapters in `register_components`.
+//! Native API functions go in the feature module and are re-exported from here with one
+//! `pub use` line.
 use super::{Services, SimulationConfig, invalid, mapped};
 use crate::Result;
 use bevy_ecs::prelude::*;
@@ -26,7 +28,7 @@ mod character;
 mod contacts;
 mod debug_view;
 mod deformables;
-mod descriptors;
+pub(super) mod descriptors;
 mod destruction;
 mod joints;
 mod pressure;
@@ -74,10 +76,10 @@ pub use request::{
 };
 pub(crate) use settings::Resolved;
 pub use settings::{
-    FIXED_TIMESTEP_RANGE, MAX_DISABLED_PAIRS, MAX_FIXED_SUBSTEPS, MAX_MATERIALS, NamedMaterial,
-    PhysicsSettings,
+    FIXED_TIMESTEP_RANGE, Interpolation, MAX_DISABLED_PAIRS, MAX_FIXED_SUBSTEPS, MAX_MATERIALS,
+    NamedMaterial, PhysicsSettings,
 };
-pub use stepping::{Interpolation, StepStatus, interpolation_alpha, step_status};
+pub use stepping::{StepStatus, interpolation_alpha, step_status};
 pub use types::*;
 pub use vehicles::{
     AntiRollSettings, CastKind, CurveSettings, DifferentialKind, DifferentialSettings,
@@ -139,10 +141,6 @@ pub(crate) struct Frame {
 pub(crate) trait Feature: Send + Sync {
     /// Stable lowercase name; events are `physics.<name>.<event>`.
     fn name(&self) -> &'static str;
-    /// Authored component descriptors owned by this feature.
-    fn descriptors(&self) -> Vec<crate::ComponentDescriptor> {
-        vec![]
-    }
     /// Registers the feature's authored component adapters.
     fn register_components(&self, _app: &mut engine_core::EngineApp) -> Result<()> {
         Ok(())
@@ -176,13 +174,6 @@ pub(crate) trait Feature: Send + Sync {
 }
 pub(crate) use pressure::{emit, emit_named};
 
-pub(crate) fn component_descriptors() -> Vec<crate::ComponentDescriptor> {
-    let mut result = descriptors::component_descriptors();
-    for feature in features() {
-        result.extend(feature.descriptors());
-    }
-    result
-}
 pub(crate) fn register_components(app: &mut engine_core::EngineApp) -> Result<()> {
     crate::register_component::<PhysicsBody2D>(app, "engine.PhysicsBody2D", 1)?;
     crate::register_component::<PhysicsBody3D>(app, "engine.PhysicsBody3D", 1)?;

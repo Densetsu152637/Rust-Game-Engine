@@ -13,11 +13,11 @@
 //!
 //! See `docs/streaming.md`.
 mod api;
-mod component;
+pub(crate) mod component;
 mod partition;
 mod status;
 
-use crate::{ComponentDescriptor, Result};
+use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
 
@@ -27,7 +27,7 @@ pub use api::{
 };
 pub use component::{
     DataLayer, DataLayerSetting, LAYER_NAME, MANIFEST_KIND, PARTITION_NAME, SOURCE_NAME,
-    StreamingSource, WorldPartition, load_manifest, validate_scene,
+    StreamingSource, WorldPartition, component_descriptors, load_manifest, validate_scene,
 };
 pub use engine_streaming::{CellKey, CellState, PartitionManifest};
 pub use partition::{
@@ -38,9 +38,6 @@ pub use status::{
     StreamingStatus,
 };
 
-pub fn component_descriptors() -> Vec<ComponentDescriptor> {
-    component::descriptors()
-}
 pub fn register_components(app: &mut EngineApp) -> Result<()> {
     crate::register_component::<WorldPartition>(app, PARTITION_NAME, 1)?;
     crate::register_component::<StreamingSource>(app, SOURCE_NAME, 1)?;

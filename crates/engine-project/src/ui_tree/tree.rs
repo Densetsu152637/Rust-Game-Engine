@@ -1,9 +1,13 @@
 //! Flat-tree hierarchy resolution and whole-tree validation.
-use super::*;
+use super::{
+    root::{MAX_UI_DEPTH, MAX_UI_NODES, UiNode, UiTree, invalid},
+    widget::{MAX_TEMPLATE_NODES, MAX_UI_ROOT_TEXT, UiWidget},
+};
+use crate::Result;
 use std::collections::BTreeMap;
 
 /// Resolved parent/child indices of a validated tree.
-pub(super) struct Hierarchy {
+pub(crate) struct Hierarchy {
     pub children: Vec<Vec<usize>>,
     pub roots: Vec<usize>,
     pub parents: Vec<Option<usize>>,

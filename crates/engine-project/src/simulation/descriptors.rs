@@ -1,4 +1,8 @@
-use super::*;
+//! Descriptors of every simulation component, chained into the component catalog.
+use super::types::{
+    AnimationGraphPlayer, AnimationPlayer, CrowdAgent, Formation, MorphPlayer, MorphWeights,
+    NavigationAgent, NavigationObstacle, OffMeshLink, SkinBinding,
+};
 use serde_json::{Value, json};
 fn vector(n: usize) -> Value {
     json!({"type":"array","items":{"type":"number"},"minItems":n,"maxItems":n})
@@ -30,7 +34,7 @@ pub fn component_descriptors() -> Vec<crate::ComponentDescriptor> {
     );
     morph_player.requires.push("engine.MorphWeights".into());
     result.push(morph_player);
-    result.extend(physics::component_descriptors());
+    result.extend(super::physics::descriptors::component_descriptors());
     result.push(descriptor("engine.AnimationPlayer",AnimationPlayer::default(),json!({"clip":{"type":"string","maxLength":128},"looping":{"type":"boolean"},"speed":{"type":"number","minimum":0,"maximum":100},"bindings":{"type":"array","maxItems":4096,"items":{"type":"string","maxLength":128}}})));
     result.push(descriptor("engine.NavigationAgent",NavigationAgent::default(),json!({"speed":{"type":"number","minimum":0,"maximum":1000000},"waypoints":{"type":"array","maxItems":65536,"items":vector(3)},"navmesh":{"type":"string","maxLength":128},"target":vector(3),"repath":{"type":"integer","minimum":0},"query":{"type":"object","additionalProperties":false,"properties":{"max_distance":{"type":"number","minimum":0,"maximum":1000},"max_polygons":{"type":"integer","minimum":1,"maximum":65536},"max_expansions":{"type":"integer","minimum":0,"maximum":65536},"max_points":{"type":"integer","minimum":2,"maximum":65536}}}})));
     let nav = json!({"type":"string","maxLength":128});

@@ -14,11 +14,14 @@ use crate::{
 };
 use serde_json::{Value, json};
 
+/// The stateless protocol version, selected by per-request `_meta`.
 pub const MODERN_PROTOCOL_VERSION: &str = "2026-07-28";
+/// The version negotiated by the `initialize` handshake.
 pub const LEGACY_PROTOCOL_VERSION: &str = "2025-11-25";
 /// Older `initialize` versions that are accepted and negotiated to
 /// [`LEGACY_PROTOCOL_VERSION`] (any other string is accepted the same way).
 pub const OLDER_CLIENT_VERSIONS: [&str; 2] = ["2025-06-18", "2025-03-26"];
+/// Default limit for one input line and one output message, in bytes.
 pub const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 const MAX_REQUEST_ID_BYTES: usize = 1024;
 const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
@@ -156,6 +159,7 @@ impl Session {
                 "request id must be a number or a string of at most 1024 bytes",
             ));
         }
+        #[allow(clippy::expect_used)] // Invariant: `method` checked above.
         let method = request["method"].as_str().expect("validated method");
         let mut params = request.get("params").cloned().unwrap_or_else(|| json!({}));
         let handshaken = self.initialized && self.received_initialized;
@@ -169,6 +173,7 @@ impl Session {
                     && meta.get(CAPABILITIES_KEY).is_none()
             });
         if foreign_meta {
+            #[allow(clippy::expect_used)] // Invariant: `_meta` found by key.
             params
                 .as_object_mut()
                 .expect("meta implies object")
@@ -250,6 +255,7 @@ fn modern_request(server: &Server, id: Value, method: &str, mut params: Value) -
         error.data = Some(json!({"supported": [MODERN_PROTOCOL_VERSION], "requested": version}));
         return error.into_response(id);
     }
+    #[allow(clippy::expect_used)] // Invariant: `_meta` is an object.
     params
         .as_object_mut()
         .expect("metadata requires object")
@@ -287,6 +293,7 @@ fn call_tool(server: &Server, params: &Value) -> Result<Value, RpcError> {
     let Some(args) = params["arguments"].as_object() else {
         return Err(invalid("tool arguments must be an object"));
     };
+    #[allow(clippy::expect_used)] // Invariant: `name` checked above.
     let name = params["name"].as_str().expect("validated name");
     let cx = ToolContext {
         root: &server.root,

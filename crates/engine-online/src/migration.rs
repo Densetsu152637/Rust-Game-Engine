@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 /// One election candidate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Candidate {
+    /// Transport peer of the member.
     pub peer: PeerId,
     /// RTT measured by the transport between the member and the service; `None` if unmeasured.
     pub rtt_ms: Option<u32>,
@@ -55,6 +56,8 @@ pub struct InMemoryMigrationState {
     states: BTreeMap<SessionId, Vec<u8>>,
 }
 impl InMemoryMigrationState {
+    /// An empty store that keeps at most `max_bytes` per session for `max_sessions` sessions.
+    #[must_use]
     pub fn new(max_bytes: usize, max_sessions: usize) -> Self {
         Self {
             max_bytes,

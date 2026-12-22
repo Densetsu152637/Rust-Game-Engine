@@ -13,6 +13,11 @@ const USAGE: wgpu::TextureUsages = wgpu::TextureUsages::TEXTURE_BINDING
 /// Checks the resources this module actually creates, not a future material
 /// layout. Errors are explicit; callers may report a constant-ambient fallback.
 /// No optional device feature is silently requested after device creation.
+///
+/// # Errors
+///
+/// Returns [`Error::Invalid`](crate::Error::Invalid) if the adapter or device lacks
+/// a required capability.
 pub fn check_capabilities(gpu: &GpuContext) -> Result<()> {
     let features = gpu.adapter.get_texture_format_features(FORMAT);
     ensure!(
@@ -29,32 +34,41 @@ pub fn check_capabilities(gpu: &GpuContext) -> Result<()> {
     Ok(())
 }
 
+/// An uploaded radiance image.
 #[derive(Debug)]
 pub struct GpuRadianceImage {
     id: u64,
+    /// The texture.
     pub texture: wgpu::Texture,
+    /// Its default view.
     pub view: wgpu::TextureView,
 }
 impl GpuRadianceImage {
+    /// Process-unique id.
     pub fn id(&self) -> u64 {
         self.id
     }
 }
 
+/// An uploaded environment cube and its diffuse polynomial.
 #[derive(Debug)]
 pub struct GpuEnvironment {
     id: u64,
     /// Six D2 layers in +X,-X,+Y,-Y,+Z,-Z order, with a complete mip chain.
     pub texture: wgpu::Texture,
+    /// Cube view.
     pub view: wgpu::TextureView,
+    /// Diffuse radiance polynomial.
     pub diffuse: DiffusePolynomial,
 }
 
+/// The uploaded BRDF lookup table.
 #[derive(Debug)]
 pub struct GpuBrdfLut {
     id: u64,
     /// R=A, G=B, B=0, A=1. Coordinates: x=NdotV, y=roughness.
     pub texture: wgpu::Texture,
+    /// Its default view.
     pub view: wgpu::TextureView,
 }
 
@@ -63,10 +77,15 @@ pub struct GpuBrdfLut {
 /// camera exposure, material binding, or temporal state here.
 pub struct GpuIndirectResources {
     device: wgpu::Device,
+    /// Environments, in input order.
     pub environments: Vec<GpuEnvironment>,
+    /// Lightmaps, in input order.
     pub lightmaps: Vec<GpuRadianceImage>,
+    /// The split-sum BRDF table.
     pub brdf: GpuBrdfLut,
+    /// Linear clamp sampler for all of them.
     pub sampler: wgpu::Sampler,
+    /// What the set counts against the budget.
     pub budget: IndirectBudget,
 }
 
@@ -77,6 +96,12 @@ impl GpuIndirectResources {
     /// Validate the ENTIRE set before creating or uploading anything. Successful
     /// return means resources/uploads were issued, not that GPU work completed.
     /// Readback or the host's normal error handling establishes that separately.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`](crate::Error::Invalid) for missing capabilities, a
+    /// count, byte or texture size over its limit, [`Error::Overflow`](crate::Error::Overflow)
+    /// if a byte total overflows, and an error if the device reports a failed upload.
     pub fn prepare(
         gpu: &GpuContext,
         environments: &[EnvironmentData],
@@ -109,64 +134,12 @@ impl GpuIndirectResources {
         let environments = environments
             .iter()
             .enumerate()
-            .map(|(index, data)| {
-                let texture = texture(
-                    gpu,
-                    &format!("indirect environment {index}"),
-                    [data.edge(); 2],
-                    6,
-                    data.mips().len() as u32,
-                );
-                for (mip, faces) in data.mips().iter().enumerate() {
-                    for (face, image) in faces.iter().enumerate() {
-                        write(
-                            gpu,
-                            &texture,
-                            mip as u32,
-                            face as u32,
-                            image.size(),
-                            image.pixels().iter().map(|p| [p[0], p[1], p[2], 1.0]),
-                        );
-                    }
-                }
-                let view = texture.create_view(&wgpu::TextureViewDescriptor {
-                    dimension: Some(wgpu::TextureViewDimension::Cube),
-                    ..Default::default()
-                });
-                GpuEnvironment {
-                    id: NEXT_RESOURCE_ID.fetch_add(1, Ordering::Relaxed),
-                    texture,
-                    view,
-                    diffuse: data.diffuse().clone(),
-                }
-            })
+            .map(|(index, data)| upload_environment(gpu, index, data))
             .collect();
         let lightmaps = lightmaps
             .iter()
             .enumerate()
-            .map(|(index, data)| {
-                let texture = texture(
-                    gpu,
-                    &format!("indirect lightmap {index}"),
-                    data.size(),
-                    1,
-                    1,
-                );
-                write(
-                    gpu,
-                    &texture,
-                    0,
-                    0,
-                    data.size(),
-                    data.pixels().iter().map(|p| [p[0], p[1], p[2], 1.0]),
-                );
-                let view = texture.create_view(&Default::default());
-                GpuRadianceImage {
-                    id: NEXT_RESOURCE_ID.fetch_add(1, Ordering::Relaxed),
-                    texture,
-                    view,
-                }
-            })
+            .map(|(index, data)| upload_lightmap(gpu, index, data))
             .collect();
         let texture = texture(gpu, "indirect BRDF LUT", [brdf.size(); 2], 1, 1);
         write(
@@ -201,6 +174,64 @@ impl GpuIndirectResources {
             sampler,
             budget,
         })
+    }
+}
+
+/// Upload every mip and face of one validated environment.
+fn upload_environment(gpu: &GpuContext, index: usize, data: &EnvironmentData) -> GpuEnvironment {
+    let texture = texture(
+        gpu,
+        &format!("indirect environment {index}"),
+        [data.edge(); 2],
+        6,
+        data.mips().len() as u32,
+    );
+    for (mip, faces) in data.mips().iter().enumerate() {
+        for (face, image) in faces.iter().enumerate() {
+            write(
+                gpu,
+                &texture,
+                mip as u32,
+                face as u32,
+                image.size(),
+                image.pixels().iter().map(|p| [p[0], p[1], p[2], 1.0]),
+            );
+        }
+    }
+    let view = texture.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::Cube),
+        ..Default::default()
+    });
+    GpuEnvironment {
+        id: NEXT_RESOURCE_ID.fetch_add(1, Ordering::Relaxed),
+        texture,
+        view,
+        diffuse: data.diffuse().clone(),
+    }
+}
+
+/// Upload one validated lightmap.
+fn upload_lightmap(gpu: &GpuContext, index: usize, data: &RadianceImage) -> GpuRadianceImage {
+    let texture = texture(
+        gpu,
+        &format!("indirect lightmap {index}"),
+        data.size(),
+        1,
+        1,
+    );
+    write(
+        gpu,
+        &texture,
+        0,
+        0,
+        data.size(),
+        data.pixels().iter().map(|p| [p[0], p[1], p[2], 1.0]),
+    );
+    let view = texture.create_view(&Default::default());
+    GpuRadianceImage {
+        id: NEXT_RESOURCE_ID.fetch_add(1, Ordering::Relaxed),
+        texture,
+        view,
     }
 }
 
@@ -262,11 +293,13 @@ fn write(
 }
 
 impl GpuEnvironment {
+    /// Process-unique id.
     pub fn id(&self) -> u64 {
         self.id
     }
 }
 impl GpuBrdfLut {
+    /// Process-unique id.
     pub fn id(&self) -> u64 {
         self.id
     }

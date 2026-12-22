@@ -12,6 +12,11 @@ pub(crate) struct Gamepads {
     active: Option<gilrs::GamepadId>,
 }
 impl Gamepads {
+    /// Open the platform's gamepad backend.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] if the gamepad backend fails to initialize.
     pub fn new() -> Result<Self> {
         Ok(Self {
             gilrs: gilrs::Gilrs::new()
@@ -19,6 +24,7 @@ impl Gamepads {
             active: None,
         })
     }
+    /// Poll pending gamepad events and write the active controller's state into `raw`.
     pub fn sample(&mut self, raw: &mut RawInput) {
         while self.gilrs.next_event().is_some() {}
         let previous = self.active;

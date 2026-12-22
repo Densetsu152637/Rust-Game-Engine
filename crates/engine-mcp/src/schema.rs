@@ -4,14 +4,17 @@
 use crate::registry::ToolFailure;
 use serde_json::{Map, Value, json};
 
+/// A string schema.
 pub fn string(description: &str) -> Value {
     json!({"type": "string", "description": description})
 }
 
+/// A string schema restricted to `values`.
 pub fn string_enum(description: &str, values: &[&str]) -> Value {
     json!({"type": "string", "enum": values, "description": description})
 }
 
+/// An integer schema in `minimum..=maximum`, with an optional default.
 pub fn integer(description: &str, minimum: i64, maximum: i64, default: Option<i64>) -> Value {
     let mut schema = json!({"type": "integer", "minimum": minimum, "maximum": maximum,
         "description": description});
@@ -21,10 +24,12 @@ pub fn integer(description: &str, minimum: i64, maximum: i64, default: Option<i6
     schema
 }
 
+/// A boolean schema with a default.
 pub fn boolean(description: &str, default: bool) -> Value {
     json!({"type": "boolean", "default": default, "description": description})
 }
 
+/// An array schema of at most `max_items` `items`.
 pub fn array_of(description: &str, items: Value, max_items: usize) -> Value {
     json!({"type": "array", "items": items, "maxItems": max_items, "description": description})
 }
@@ -66,6 +71,7 @@ fn error_schema() -> Value {
         }, "required": ["code", "message"]})
 }
 
+/// The schema of the `diagnostics` result member.
 pub fn diagnostics_schema() -> Value {
     json!({"type": "array", "description": "Engine diagnostics (validation, compiler).",
         "items": {"type": "object", "properties": {
@@ -77,6 +83,7 @@ pub fn diagnostics_schema() -> Value {
         }, "required": ["code", "severity", "message"]}})
 }
 
+/// The `invalid_argument` failure for argument `name`, which must be `expected`.
 pub fn invalid(name: &str, expected: &str) -> ToolFailure {
     ToolFailure::new(
         "invalid_argument",
@@ -92,13 +99,24 @@ impl<'a> Args<'a> {
     fn get(&self, name: &str) -> Option<&'a Value> {
         self.0.get(name).filter(|v| !v.is_null())
     }
+    /// The value as sent, including `null`.
     pub fn raw(&self, name: &str) -> Option<&'a Value> {
         self.0.get(name)
     }
+    /// A required string.
+    ///
+    /// # Errors
+    ///
+    /// `invalid_argument` when the argument is absent or not a string.
     pub fn string(&self, name: &str) -> Result<&'a str, ToolFailure> {
         self.optional_string(name)?
             .ok_or_else(|| invalid(name, "a string"))
     }
+    /// A string, or `None` when absent.
+    ///
+    /// # Errors
+    ///
+    /// `invalid_argument` when the argument is not a string.
     pub fn optional_string(&self, name: &str) -> Result<Option<&'a str>, ToolFailure> {
         match self.get(name) {
             None => Ok(None),
@@ -106,6 +124,11 @@ impl<'a> Args<'a> {
             Some(_) => Err(invalid(name, "a string")),
         }
     }
+    /// A boolean, or `default` when absent.
+    ///
+    /// # Errors
+    ///
+    /// `invalid_argument` when the argument is not a boolean.
     pub fn boolean(&self, name: &str, default: bool) -> Result<bool, ToolFailure> {
         match self.get(name) {
             None => Ok(default),
@@ -114,6 +137,10 @@ impl<'a> Args<'a> {
         }
     }
     /// An integer in `minimum..=maximum`, or `default` when absent.
+    ///
+    /// # Errors
+    ///
+    /// `invalid_argument` when the argument is not an integer in that range.
     pub fn integer(
         &self,
         name: &str,
@@ -129,6 +156,11 @@ impl<'a> Args<'a> {
                 .ok_or_else(|| invalid(name, &format!("an integer from {minimum} to {maximum}"))),
         }
     }
+    /// An integer in `minimum..=maximum`, or `None` when absent.
+    ///
+    /// # Errors
+    ///
+    /// `invalid_argument` when the argument is not an integer in that range.
     pub fn optional_integer(
         &self,
         name: &str,
@@ -140,6 +172,11 @@ impl<'a> Args<'a> {
             Some(_) => self.integer(name, minimum, maximum, minimum).map(Some),
         }
     }
+    /// An object, or `None` when absent.
+    ///
+    /// # Errors
+    ///
+    /// `invalid_argument` when the argument is not an object.
     pub fn optional_object(
         &self,
         name: &str,
@@ -150,6 +187,11 @@ impl<'a> Args<'a> {
             Some(_) => Err(invalid(name, "an object")),
         }
     }
+    /// An array of strings, or `None` when absent.
+    ///
+    /// # Errors
+    ///
+    /// `invalid_argument` when the argument is not an array of strings.
     pub fn string_array(&self, name: &str) -> Result<Option<Vec<&'a str>>, ToolFailure> {
         match self.get(name) {
             None => Ok(None),
@@ -164,6 +206,11 @@ impl<'a> Args<'a> {
             Some(_) => Err(invalid(name, "an array of strings")),
         }
     }
+    /// A string out of `allowed`, or `None` when absent.
+    ///
+    /// # Errors
+    ///
+    /// `invalid_argument` when the argument is not a string in `allowed`.
     pub fn one_of(&self, name: &str, allowed: &[&str]) -> Result<Option<&'a str>, ToolFailure> {
         match self.optional_string(name)? {
             Some(value) if !allowed.contains(&value) => {

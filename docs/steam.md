@@ -18,7 +18,8 @@ exist.
 
 ## The `steam` feature
 
-`engine-steam` has one Cargo feature, `steam`, off by default.
+`engine-steam` has three Cargo features, all off by default: `steam` (below), `online`
+(the `OnlineAdapter`, see the lobby section) and `testing` (the `FakeBackend`).
 
 - Off (default): `steamworks` is not in the dependency graph
   (`cargo tree -p engine-steam -e normal | grep -c steamworks` prints `0`).
@@ -65,7 +66,7 @@ overrides only what it supports.
 | Backend | When | Behaviour |
 | --- | --- | --- |
 | `NullBackend` | feature off, or an explicit absent status | fixed unavailable status, every call fails with `Unavailable` |
-| `FakeBackend` | always compiled | deterministic in-memory Steam: achievements and stats (persisted by `store_stats`), Cloud files with a quota and name validation, an in-process Networking Sockets model (a connected socket pair inside one backend, with injectable relay delay or failure, a full send queue, unreliable reordering and auth rejection), lobbies, Workshop items, controllers and action sets, rich presence, scripted events and a recorded call order (`calls()`) |
+| `FakeBackend` | feature `testing` (for tests; a crate turns it on in its `[dev-dependencies]`) | deterministic in-memory Steam: achievements and stats (persisted by `store_stats`), Cloud files with a quota and name validation, an in-process Networking Sockets model (a connected socket pair inside one backend, with injectable relay delay or failure, a full send queue, unreliable reordering and auth rejection), lobbies, Workshop items, controllers and action sets, rich presence, scripted events and a recorded call order (`calls()`) |
 | `RealBackend` | feature `steam` | wraps `steamworks::Client`; core implemented (see [Core](#core-real-backend)) |
 
 Game and engine code should depend on `dyn SteamBackend`, and tests should drive a
@@ -108,8 +109,9 @@ long as it. Steam's "shutdown requested" notification is not exposed by `steamwo
 ## Using Steam from a facade game
 
 A game that depends on the `engine` facade gets the Steam API as `engine::steam`
-(`engine-steam`) in every build: the backend trait, `NullBackend`, `FakeBackend`,
-`SteamSession`, `SteamPlugin`, `status_json` and the rest. Without a feature
+(`engine-steam`) in every build: the backend trait, `NullBackend`, `SteamSession`,
+`SteamPlugin`, `status_json` and the rest (`FakeBackend` only with `engine-steam`'s
+`testing` feature, which a game adds to its `[dev-dependencies]`). Without a feature
 `default_backend()` returns a `NullBackend` (status `not_compiled`). The real backend is
 the facade's `steam` feature, which a game forwards as its own opt-in:
 
@@ -290,7 +292,7 @@ sync reports a failure and never uploads the damaged file.
 
 ## Networking Sockets transport (S6)
 
-`SteamServerEndpoint` and `SteamClientEndpoint` (`crates/engine-steam/src/transport.rs`)
+`SteamServerEndpoint` and `SteamClientEndpoint` (`crates/engine-steam/src/transport.rs` and `transport/`)
 implement `engine_network::MessageEndpoint` over Steam Networking Sockets, so
 replication, RPC and session layers run on Steam without change. Both take a
 `SteamSession`, so every call reaches Steam through the session's backend on the tick
@@ -513,8 +515,11 @@ backend is dropped.
 Through `SteamSession`:
 
 - `set_action_set("gameplay")` activates a Steam action set on every connected controller and
-  remembers it, so controllers that connect later get it on the next poll. An unknown set is
-  rejected and changes nothing. Actions outside a controller's active set read as neutral.
+  remembers it, so controllers that connect later get it on the next poll. A set that a
+  connected controller refuses (such as an unknown name) is rejected and not remembered. With
+  no controller to ask (none connected, or before the first poll), the call succeeds and a
+  refusal is reported by the poll that applies the set, which then forgets it. Actions outside
+  a controller's active set read as neutral.
 - `controllers()` lists the connected controllers.
 - `action_glyphs(controller, set, action, kind)` returns, per physical control the action is
   bound to, its localised name and a glyph image path, for on-screen prompts.

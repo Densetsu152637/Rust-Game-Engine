@@ -141,9 +141,9 @@ impl Project {
                 crate::catalog::ComponentCatalog::new(Vec::new())?
             },
             script_functions: if let Some(path) = &raw.script_functions {
-                crate::scripting::parse_declarations(&read_bounded(
+                crate::scripting::functions::parse_declarations(&read_bounded(
                     &confined_file(&root, path)?,
-                    crate::scripting::MAX_FUNCTIONS_BYTES,
+                    crate::scripting::functions::MAX_FUNCTIONS_BYTES,
                 )?)?
             } else {
                 Vec::new()
@@ -302,17 +302,17 @@ impl Project {
     /// [`Self::validate_scene`] it does not require parents to live in `scene`, so it also
     /// serves streamed cells, whose roots may parent to entities of the running world.
     pub fn validate_feature_components(&self, scene: &Scene) -> Result<()> {
-        crate::acoustics::validate_scene(self, scene)?;
-        crate::networking::validate_scene(scene)?;
-        crate::ai::validate_scene(self, scene)?;
-        crate::world::coordinates::validate_scene(scene)?;
-        crate::world::pcg::validate_scene(self, scene)?;
-        crate::world::streaming::validate_scene(self, scene)?;
-        crate::world::terrain::validate_scene(self, scene)?;
-        crate::world::foliage::validate_scene(self, scene)?;
-        crate::world::water::validate_scene(self, scene)?;
-        crate::world::tilemap::validate_scene(self, scene)?;
-        crate::scripting::validate_scene(self, scene)?;
+        crate::acoustics::document::validate_scene(self, scene)?;
+        crate::networking::components::validate_scene(scene)?;
+        crate::ai::document::validate_scene(self, scene)?;
+        crate::world::coordinates::component::validate_scene(scene)?;
+        crate::world::pcg::component::validate_scene(self, scene)?;
+        crate::world::streaming::component::validate_scene(self, scene)?;
+        crate::world::terrain::component::validate_scene(self, scene)?;
+        crate::world::foliage::component::validate_scene(self, scene)?;
+        crate::world::water::component::validate_scene(self, scene)?;
+        crate::world::tilemap::validate::validate_scene(self, scene)?;
+        crate::scripting::check::validate_scene(self, scene)?;
         Ok(())
     }
     /// Validate all declared scenes/content, not only the startup scene.
@@ -327,16 +327,17 @@ impl Project {
                     crate::model_import::load_model(&file)?;
                 }
                 "animation" => {
-                    crate::simulation::load_clip(self, &asset.id)?;
+                    crate::simulation::clip::load_clip(self, &asset.id)?;
                 }
                 "navigation" => {
-                    crate::simulation::load_navmesh(self, &asset.id)?;
+                    crate::simulation::navmesh::load_navmesh(self, &asset.id)?;
                 }
                 "pcg" => {
-                    crate::world::pcg::load_graph(self, &asset.id)?;
+                    crate::world::pcg::component::load_graph(self, &asset.id)?;
                 }
                 "partition" => {
-                    let manifest = crate::world::streaming::load_manifest(self, &asset.id)?;
+                    let manifest =
+                        crate::world::streaming::component::load_manifest(self, &asset.id)?;
                     for cell in &manifest.cells {
                         confined_file(&self.root, Path::new(&cell.file))?;
                         let scene = load_scene(&self.root, Path::new(&cell.file))?;
@@ -345,19 +346,21 @@ impl Project {
                     }
                 }
                 "acoustics" => {
-                    let bytes =
-                        read_bounded(&file, crate::acoustics::MAX_BAKED_DOCUMENT_BYTES as u64)?;
-                    crate::acoustics::validate_document(&asset.id, &bytes)?;
+                    let bytes = read_bounded(
+                        &file,
+                        crate::acoustics::document::MAX_BAKED_DOCUMENT_BYTES as u64,
+                    )?;
+                    crate::acoustics::document::validate_document(&asset.id, &bytes)?;
                 }
                 "graph" => crate::graphs::validate_asset(self, &asset.id)?,
                 "tileset" => {
-                    crate::world::tilemap::load_tileset(self, &asset.id)?;
+                    crate::world::tilemap::assets::load_tileset(self, &asset.id)?;
                 }
                 "terrain" => {
-                    crate::world::terrain::load_terrain(self, &asset.id)?;
+                    crate::world::terrain::assets::load_terrain(self, &asset.id)?;
                 }
                 "foliage" => {
-                    crate::world::foliage::load_foliage(self, &asset.id)?;
+                    crate::world::foliage::assets::load_foliage(self, &asset.id)?;
                 }
                 "tilemap" => {
                     // A map is validated against the tileset of the entities that use it.
@@ -368,7 +371,7 @@ impl Project {
                     .map_err(|e| Error::new(e.code(), e.message()))?;
                 }
                 "gameplay" => {
-                    crate::gameplay::load_definitions(self, &asset.id)?;
+                    crate::gameplay::component::load_definitions(self, &asset.id)?;
                 }
                 "mesh" => {
                     crate::content::load_mesh(&file)?;
@@ -397,21 +400,21 @@ impl Project {
                     config.validate_against(&faces)?;
                 }
                 "string_table" => {
-                    crate::localization::load_string_table(&file)?;
+                    crate::localization::document::load_string_table(&file)?;
                 }
                 "caption_track" => {
-                    crate::captions::load_caption_track(&file)?;
+                    crate::captions::track::load_caption_track(&file)?;
                 }
                 "script" => {
                     read_bounded(&file, 1024 * 1024)?;
                 }
                 "text_script" => {
-                    crate::scripting::check_text_asset(self, &asset.id)?;
+                    crate::scripting::check::check_text_asset(self, &asset.id)?;
                 }
                 _ => {}
             }
         }
-        crate::localization::validate_project(self)
+        crate::localization::document::validate_project(self)
     }
 }
 

@@ -4,7 +4,7 @@
 
 use std::{cell::RefCell, collections::VecDeque, fs, path::PathBuf, rc::Rc};
 
-use engine_core::{Result, anyhow::bail};
+use engine_core::{Error, Result};
 use engine_editor::{EditorController, PlayHost, PlayStatus};
 use engine_project::{EditOperation, MeshRenderer, Project};
 use tempfile::TempDir;
@@ -82,7 +82,7 @@ impl PlayHost for Host {
         let mut s = self.0.borrow_mut();
         s.starts += 1;
         if s.fail_start {
-            bail!("compile rejected");
+            Err(Error::msg("compile rejected"))?;
         }
         s.captured = Some(project);
         Ok(())
@@ -90,7 +90,7 @@ impl PlayHost for Host {
     fn reload(&mut self, project: Project) -> Result<()> {
         let mut state = self.0.borrow_mut();
         if state.fail_reload {
-            bail!("replacement rejected");
+            Err(Error::msg("replacement rejected"))?;
         }
         state.replacements.push(project);
         Ok(())
@@ -98,7 +98,7 @@ impl PlayHost for Host {
     fn cancel_reload(&mut self) -> Result<()> {
         let mut state = self.0.borrow_mut();
         if state.fail_cancel_reload {
-            bail!("replacement still cancelling");
+            Err(Error::msg("replacement still cancelling"))?;
         }
         state.reload_cancellations += 1;
         Ok(())
@@ -107,7 +107,7 @@ impl PlayHost for Host {
         let mut s = self.0.borrow_mut();
         s.stops += 1;
         if s.fail_stop {
-            bail!("generation still stopping");
+            Err(Error::msg("generation still stopping"))?;
         }
         s.captured = None;
         Ok(())
@@ -115,11 +115,12 @@ impl PlayHost for Host {
     fn poll(&mut self) -> Result<PlayStatus> {
         let mut s = self.0.borrow_mut();
         s.polls += 1;
-        match s.script.pop_front() {
-            Some(Ok(status)) => Ok(status),
-            Some(Err(message)) => bail!(message),
-            None => Ok(PlayStatus::Running),
-        }
+        let status = match s.script.pop_front() {
+            Some(Ok(status)) => status,
+            Some(Err(message)) => Err(Error::msg(message))?,
+            None => PlayStatus::Running,
+        };
+        Ok(status)
     }
 }
 
@@ -199,6 +200,8 @@ needs_a_project! {
 fn reload_without_a_project_fails() {
     let (mut c, _) = unopened();
     assert!(error_text(c.reload(true)).contains("no project is open"));
+    assert_eq!(c.status(), "No project open");
+    assert!(c.diagnostics().is_empty() && c.log().is_empty());
 }
 
 #[test]
@@ -1031,6 +1034,18 @@ fn every_operation_appends_to_the_log_in_order() {
             "Scene saved"
         ]
     );
+}
+
+#[test]
+fn a_multi_line_failure_keeps_every_line_in_the_status() {
+    let f = Fixture::new();
+    let (mut c, host) = opened(&f);
+    c.play().unwrap();
+    host.borrow_mut()
+        .script
+        .push_back(Err("build failed\nE0001 a.rs:1 oops".into()));
+    let _ = c.poll();
+    assert!(c.status().contains("build failed\nE0001 a.rs:1 oops"));
 }
 
 #[test]
