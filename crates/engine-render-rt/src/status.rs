@@ -216,8 +216,7 @@ pub(crate) fn adapter_unavailable_reason(
             RtUnavailableCause::UnsupportedBackend,
             format!(
                 "DX12 adapter {name} does not expose EXPERIMENTAL_RAY_QUERY: wgpu needs DXC \
-                 (shader model 6.5) for DX12 ray query and this Cargo-only build uses FXC; \
-                 ray query is validated on Vulkan only"
+                 and shader model 6.5 for DX12 ray query; ray query is validated on Vulkan only"
             ),
         )),
         (backend, true) => Some((

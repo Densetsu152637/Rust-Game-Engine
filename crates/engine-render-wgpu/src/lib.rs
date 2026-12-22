@@ -8,7 +8,8 @@
 //!   renderer and a [`WgpuBackend`] can share one device
 //!   ([`WgpuBackend::from_context`]).
 //! * [`WgpuBackends`] / [`WgpuOptions`] select the graphics API and device
-//!   requirements.
+//!   requirements. [`GpuContext::open_with`] picks the DX12 shader compiler
+//!   ([`Dx12ShaderCompiler`]).
 //!
 //! ## Conventions (identical across backends)
 //!
@@ -49,6 +50,7 @@ mod backend;
 mod backends;
 mod context;
 mod core;
+mod dx12_compiler;
 mod error;
 mod frame;
 pub mod requirements;
@@ -62,6 +64,7 @@ pub mod uniforms;
 pub use backend::{WgpuBackend, WgpuStats};
 pub use backends::{BACKEND_ENV_VAR, WgpuBackends};
 pub use context::{GpuContext, WgpuOptions};
+pub use dx12_compiler::{DXC_FILE, Dx12ShaderCompiler, FxcReason};
 pub use error::GpuError;
 pub use requirements::{
     ComposedDevice, DeviceFeatureReport, DeviceFeatureRequest, GpuRequirements, RequestOutcome,
