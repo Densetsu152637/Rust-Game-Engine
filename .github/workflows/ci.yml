@@ -5,7 +5,7 @@ name: CI
 # filtered, so required checks cannot be left Pending.
 #
 # Release trains (docs/testing.md#release-trains): a pull request whose base branch
-# starts with `train/` runs only the fast-feedback jobs (lint, typed-result,
+# starts with `train/` runs only the fast-feedback jobs (lint, workspace-check,
 # wasm-portable-check, supply-chain). Every job guarded by
 # `if: ${{ github.event_name != 'pull_request' || !startsWith(github.base_ref, 'train/') }}`
 # is the expensive set; it is skipped for train-base pull requests and runs for pull
@@ -327,20 +327,15 @@ jobs:
             counts/example-programmable-world.count:1 \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # Error migration (docs/plans/engine-roadmap.md, std-errors-core): type-checks
-  # engine-core and every migrated crate (src/lib.rs carries the standards step 6
-  # deny attributes) under the typed engine_core::Result, and guards migrated crates
-  # against the engine_core::anyhow re-export. The script sets RUSTFLAGS to
-  # `-D warnings --cfg engine_typed_result` (a rustc cfg, so the all-features clippy
-  # cannot flip the alias, and no other job denies warnings under it) through
-  # scripts/ci/rustflags.sh, which adds back the x86-64-v3 flag,
-  # runs the engine-cpu guard baseline_is_x86_64_v3 with it, and builds into
-  # target/typed-result, which rust-cache is pointed at below. The system packages
-  # match linux-tests so migrated desktop crates can build their native dependencies.
-  typed-result:
-    name: Typed engine_core::Result check (Linux)
+  # Type-checks every workspace target on Linux, the only Linux compile of the workspace
+  # in a train-base pull request, and guards against the removed engine_core::anyhow
+  # re-export in files no compiler reads. RUSTFLAGS comes from scripts/ci/rustflags.sh,
+  # which adds back the x86-64-v3 flag that a RUSTFLAGS value drops; the engine-cpu guard
+  # proves it. The system packages match linux-tests, plus ripgrep for the guard.
+  workspace-check:
+    name: Workspace check (Linux)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
@@ -355,12 +350,19 @@ jobs:
         run: bash scripts/ci/install-toolchain.sh
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          workspaces: ". -> target/typed-result"
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Re-export guard self-test
         run: bash scripts/ci/check-anyhow-reexport.sh --self-test
-      - name: Typed-result check
-        run: bash scripts/ci/check-typed-result.sh
+      - name: Re-export guard
+        run: |
+          bash scripts/ci/check-anyhow-reexport.sh crates templates examples README.md
+          bash scripts/ci/check-anyhow-reexport.sh docs --glob '!**/plans/**'
+      - name: cargo check (workspace, all targets) and x86-64-v3 baseline guard
+        run: |
+          RUSTFLAGS="$(bash scripts/ci/rustflags.sh -D warnings)"
+          export RUSTFLAGS
+          cargo check --workspace --all-targets --locked
+          cargo test -p engine-cpu --lib --locked baseline_is_x86_64_v3
 
   # Portable crates and editor logic on Linux. CI does not open the interactive
   # editor; legacy Win32 controls and their tests remain cfg(windows).

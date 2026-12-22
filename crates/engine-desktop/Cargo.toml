@@ -66,5 +66,10 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 naga = { version = "=30.0.1", features = ["wgsl-in"] }
 tempfile = "3"
 
+# `cargo test` only builds an example unless it asks for its own tests to run.
+[[example]]
+name = "pbr_shadows"
+test = true
+
 [lints]
 workspace = true

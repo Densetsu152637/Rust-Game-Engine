@@ -102,8 +102,8 @@ state. See [Scripting](scripting.md) and [Project commands](commands.md).
 `engine-ecs` does not implement ECS storage, queries or an executor. Bevy ECS owns
 entities, components, resources, archetypes, queries, change detection, deferred
 `Commands` and the access-aware parallel executor. `engine-ecs` re-exports `bevy_ecs`
-and `glam`, and `engine-core` re-exports `engine-ecs` and `anyhow`, so the engine and
-game code use one dependency identity.
+and `glam`, and `engine-core` re-exports `engine-ecs`, so the engine and game code use
+one dependency identity.
 
 The executor runs on bevy's process-global compute task pool. `Runtime::start` builds
 it (and the async-compute and IO pools) through `engine-cpu` before the first schedule
@@ -131,7 +131,7 @@ let mut app = EngineApp::new();
 app.world_mut().spawn(Distance(0.0));
 app.schedule_mut(Stage::Update).add_systems(advance);
 app.run_fixed(60, 1.0 / 60.0)?;
-# Ok::<(), engine_core::anyhow::Error>(())
+# Ok::<(), engine_core::Error>(())
 ```
 
 Ordering is a dependency graph, not wall-time batching:

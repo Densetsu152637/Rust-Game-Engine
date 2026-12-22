@@ -370,7 +370,9 @@ impl ScenePipeline {
     /// views, eyes or presentations of the same tick (including DLSS Frame
     /// Generation presentations) reads the pools without advancing them. A
     /// `tick.id` equal to the last simulated one is a no-op (the report says
-    /// `advanced: false`); any other id advances by `tick.dt`. `emitters` is
+    /// `advanced: false`); any other id advances by `tick.dt`. When `tick.origin`
+    /// differs from the last one, live particles are first moved into the new local
+    /// frame, once, also for a repeated id. `emitters` is
     /// the complete live set: emitters missing from it are freed. All input is
     /// validated first, so an error changes nothing. See
     /// docs/rendering-particles.md.
@@ -399,14 +401,26 @@ impl ScenePipeline {
         self.particles.view_report(view)
     }
 
-    /// Blocking readback of one emitter's pool and counters, for tests and
-    /// tools. `None` when no live emitter has `id`.
+    /// Blocking readback of one emitter's pool, counters and draw arguments, for
+    /// tests and tools. `None` when no live emitter has `id`.
     ///
     /// # Errors
     ///
     /// Returns an error if the GPU readback fails.
     pub fn read_particles(&self, id: &str) -> Result<Option<ParticleReadback>> {
         self.particles.read_back(id)
+    }
+
+    /// Blocking readback of the pool slots one emitter draws, in draw order, for
+    /// tests and tools: slot order after a tick, and back to front for the last
+    /// rendered view when the emitter is alpha blended. `None` when no live
+    /// emitter has `id`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the GPU readback fails.
+    pub fn read_particle_order(&self, id: &str) -> Result<Option<Vec<u32>>> {
+        self.particles.read_order(id)
     }
 
     /// The report of the last frame of `view`.

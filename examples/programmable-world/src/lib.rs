@@ -88,12 +88,12 @@ pub fn run_headless() -> Result<()> {
     }
     let hud = runtime
         .entity("hud")
-        .ok_or_else(|| engine::core::anyhow::anyhow!("Missing HUD"))?;
+        .ok_or_else(|| Error::msg("Missing HUD"))?;
     let score = runtime
         .app()
         .world()
         .get::<Score>(hud)
-        .ok_or_else(|| engine::core::anyhow::anyhow!("Missing Score"))?;
+        .ok_or_else(|| Error::msg("Missing Score"))?;
     let scene = runtime.extract_scene_frame()?;
     println!(
         "Score: {}; 3D meshes: {}; HUD draws: {}; events: {:?}",

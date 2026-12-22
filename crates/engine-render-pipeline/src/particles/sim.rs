@@ -147,7 +147,7 @@ impl EmitterCursor {
         self.rate_limited
     }
 
-    /// Slots that can ever have held a particle: instances the draw needs.
+    /// Slots that can ever have held a particle: a bound of the live count.
     pub fn high_water(&self, capacity: u32) -> u32 {
         self.attempts.min(u64::from(capacity)) as u32
     }
@@ -277,6 +277,14 @@ impl ParticleReference {
             particles: vec![GpuParticle::default(); capacity as usize],
             cursor: EmitterCursor::default(),
             counters: ParticleCounters::default(),
+        }
+    }
+
+    /// Move every live particle by `shift`: what the pools do when the floating
+    /// origin moves by `-shift`.
+    pub fn translate(&mut self, shift: Vec3) {
+        for slot in self.particles.iter_mut().filter(|slot| slot.is_alive()) {
+            slot.position = (Vec3::from(slot.position) + shift).to_array();
         }
     }
 

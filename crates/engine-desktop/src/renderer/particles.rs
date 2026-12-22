@@ -80,6 +80,7 @@ pub(super) fn advance(
             ParticleTick {
                 id: frame.tick,
                 dt: frame.dt.min(MAX_PARTICLE_DT),
+                origin: frame.origin,
             },
             &emitters,
         )

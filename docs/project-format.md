@@ -53,14 +53,28 @@ rejected rather than dropped.
   "steam": { "app_id": 480, "required": false, "rich_presence": { "status": "Main menu" } }
   ```
 
-- `threading` (optional) sets the project default for task-pool thread affinity:
-  `affinity` is `"auto"` (default), `"all"`, `"performance"`, `"efficiency"`,
-  `"physical"` or `{"count": n}` with `n >= 1`. The player's `engine.threadAffinity`
-  setting overrides it. It applies when the runtime starts; a change needs a restart.
-  Unknown keys inside the block are rejected. See [Threading](threading.md).
+- `threading` (optional) holds the thread settings. Both keys are optional, both apply when
+  the runtime starts, and unknown keys are rejected.
+
+  `affinity` is the project default for task-pool thread affinity: `"auto"` (default),
+  `"all"`, `"performance"`, `"efficiency"`, `"physical"` or `{"count": n}` with `n >= 1`.
+  The player's `engine.threadAffinity` setting overrides it. See [Threading](threading.md).
+
+  `render_thread` (`true` or `false`, default `false`) presents windowed runs on a
+  [render thread](rendering-architecture.md#render-thread) while the main thread already
+  simulates the next redraw. Turn it on for a game whose simulation is heavy enough to
+  cost frames, and measure it: the gain depends on the scene, and a press reaches the screen
+  about one refresh later. Leave it off for a light simulation or when input delay matters
+  most. It has not been checked on macOS hardware. The simulation itself is the same either way.
+
+  `engine run`, packages and games started from the template honour it. Editor play always
+  presents on the main thread, and headless runs and screenshots have no render thread.
+  `ENGINE_PIPELINED=0` or `1` in the game's environment overrides the setting, except in
+  editor play. A `render_thread` that is not `true` or `false` is a
+  `project.document.malformed` error that names the line and column.
 
   ```json
-  "threading": { "affinity": "performance" }
+  "threading": { "affinity": "performance", "render_thread": true }
   ```
 
 ### Assets

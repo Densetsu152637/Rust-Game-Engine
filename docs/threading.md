@@ -25,6 +25,9 @@ Values: `"auto"`, `"all"`, `"performance"`, `"efficiency"`, `"physical"` or
 `{"count": n}` with `n >= 1` (`count(n)` in logs and `AffinityMode::from_str`).
 `count(0)` is rejected.
 
+The same block turns the [render thread](#render-thread) on with `"render_thread": true`; the
+player setting does not cover it.
+
 ## The restart rule
 
 The pools are process-global and set once. `Runtime::start` builds them before the
@@ -103,7 +106,8 @@ are not inherited, so the exception does not apply.
 ### Render thread
 
 A windowed run of the desktop runner with pipelining on presents on a second frame thread,
-`engine render`; it is off by default (see
+`engine render`; it is off by default, and a project turns it on with `threading.render_thread`
+(see [Project and scene format](project-format.md#manifest) and
 [Render architecture](rendering-architecture.md#render-thread)). That thread uses the same cores as the
 main thread and the compute pool, so `auto` gives up one compute worker for it, never the last:
 
