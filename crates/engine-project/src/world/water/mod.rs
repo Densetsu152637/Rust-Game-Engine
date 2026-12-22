@@ -12,12 +12,12 @@
 use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
+use engine_project_core::world::water::component;
 
-pub(crate) mod component;
 mod request;
 mod service;
 
-pub use component::{
+pub use engine_project_core::world::water::{
     BUOYANCY, BuoyancyComponent, MAX_BUOYANCY_POINTS, WATER_BODY, WaterBodyComponent, WaterKind,
     WaterRenderMode, WaterShoreline, WaveModel, WaveSettings, component_descriptors,
     validate_scene,

@@ -1,11 +1,11 @@
 //! Caption presentation: the generated `UiRoot` and the per-tick driver.
 use super::{
-    ActiveCue, CaptionPlayer, Captions, MAX_CAPTION_LINES,
+    ActiveCue, CaptionPlayer, CaptionSettings, Captions, MAX_CAPTION_LINES,
     player::{CaptionStyle, PlayOptions},
 };
 use crate::{
     EngineEvent, Result,
-    accessibility::{AccessibilityControl, AccessibilitySettings},
+    accessibility::AccessibilityControl,
     localization::Localization,
     runtime::AuthoredId,
     ui_tree::{
@@ -27,23 +27,6 @@ pub const CAPTION_LAYER: i32 = 1_000_000;
 pub const CAPTION_ROOT_ID: &str = "\u{1f}captions";
 /// Display name of the generated root entity.
 const CAPTION_ROOT_NAME: &str = "captions";
-
-/// The caption preferences of `engine.AccessibilitySettings`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CaptionSettings {
-    pub enabled: bool,
-    pub text_scale: f32,
-    pub background_opacity: f32,
-    pub speaker_names: bool,
-    pub max_lines: u32,
-    pub sound_effects: bool,
-}
-
-impl Default for CaptionSettings {
-    fn default() -> Self {
-        AccessibilitySettings::default().caption_settings()
-    }
-}
 
 fn hex(color: [f32; 4]) -> String {
     let byte = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;

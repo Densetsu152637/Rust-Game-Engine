@@ -871,6 +871,37 @@ use engine_project::xr::XrMirrorMode as _;
 use engine_project::xr::XrReferenceSpace as _;
 use engine_project::xr::descriptor as _;
 
+// Items that moved into `engine-project-core` with the crate extraction, or whose module was
+// split by it, and the modules no list above names.
+use engine_project::accessibility::AccessibilityRuntime as _;
+use engine_project::accessibility::UiScaling as _;
+use engine_project::accessibility::register as _;
+use engine_project::captions::CaptionSettings as _;
+use engine_project::catalog as _;
+use engine_project::events as _;
+use engine_project::threading as _;
+use engine_project::transforms as _;
+use engine_project::ui_tree::BitmapTextBackend as _;
+use engine_project::ui_tree::MAX_TEXT_EVENTS as _;
+use engine_project::ui_tree::MAX_UI_BOXES as _;
+use engine_project::ui_tree::MemoryClipboard as _;
+use engine_project::ui_tree::SelectingTextBackend as _;
+use engine_project::ui_tree::UI_DIALOG_LAYER as _;
+use engine_project::ui_tree::UI_POPUP_LAYER as _;
+use engine_project::ui_tree::UiBox as _;
+use engine_project::ui_tree::UiCaretStop as _;
+use engine_project::ui_tree::UiGlyphQuad as _;
+use engine_project::ui_tree::UiInlineImage as _;
+use engine_project::ui_tree::UiItemTextSource as _;
+use engine_project::ui_tree::UiItemTexts as _;
+use engine_project::ui_tree::UiLinkRegion as _;
+use engine_project::ui_tree::UiTextGeometry as _;
+use engine_project::ui_tree::UiTextKind as _;
+use engine_project::ui_tree::UiTextLayout as _;
+use engine_project::ui_tree::UiTextMetrics as _;
+use engine_project::ui_tree::UiTextRequest as _;
+use engine_project::ui_tree::strip_markup as _;
+
 /// Never called: a `use` cannot name an associated function or method, so these calls keep
 /// `NetworkSettings::from_runtime` and `EventTrace::capture` accepting a `&Runtime`.
 fn runtime_calls(runtime: &Runtime) -> Result<NetworkSettings> {
@@ -881,4 +912,24 @@ fn runtime_calls(runtime: &Runtime) -> Result<NetworkSettings> {
 #[test]
 fn public_paths_compile() {
     let _: fn(&Runtime) -> Result<NetworkSettings> = runtime_calls;
+}
+
+/// Inherent methods live in the crate of their type; these must stay callable through the
+/// re-exported types.
+#[test]
+fn inherent_methods_of_core_types_compile() {
+    use engine_project::accessibility::AccessibilitySettings;
+    use engine_project::ui_tree::{UiNode, UiRoot, UiTree, UiWidget};
+
+    let _ = AccessibilitySettings::caption_settings;
+    let _ = AccessibilitySettings::scaling;
+    let _ = UiNode::access_hidden;
+    let _ = UiRoot::content_hash;
+    let _ = UiRoot::extract_draws;
+    let _ = UiRoot::extract_draws_with;
+    let _ = UiRoot::to_json;
+    let _ = UiTree::canonical;
+    let _ = UiTree::layout;
+    let _ = UiTree::layout_with;
+    let _ = UiWidget::kind_name;
 }

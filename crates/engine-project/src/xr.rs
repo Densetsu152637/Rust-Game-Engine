@@ -22,12 +22,10 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-pub(crate) mod component;
-
-pub use component::{
+use engine_project_core::xr::component::{invalid, within};
+pub use engine_project_core::xr::{
     XR_SETTINGS_COMPONENT, XrHapticDefaults, XrMirrorMode, XrReferenceSpace, XrSettings, descriptor,
 };
-use component::{invalid, within};
 
 /// Event handler that turns an event payload into a haptic request.
 pub const XR_HAPTIC_HANDLER: &str = "engine.xr.haptic";

@@ -431,6 +431,17 @@ counted lines (appendix):
    path changes" still holds for paths but those call sites break, and root weighs that
    against the v0.2.0 breaking boundary.
 
+Corrected by `std-project-split-core`: this record first left every runtime half of
+`ui_tree` and `accessibility` to `engine-project-ui`. An inherent `impl` must be in the crate
+of its type, and public methods of the authored UI types are such impls: the `UiNode` and
+`UiTree` constructors, `UiTree::layout`, `UiRoot::extract_draws`,
+`AccessibilitySettings::scaling` and `caption_settings`. To keep those calls unchanged the core
+also takes `ui_tree/{builder,layout,chrome,render,text,text_edit}.rs`, the per-item text source
+of the bindings, `AccessibilityControl`, `UiScaling` and `CaptionSettings`, about 3,500 lines
+more than estimated, with `taffy`. `engine-project-ui` keeps `SelectingTextBackend` (it names
+the shaping backend), interaction, bindings, documents and the ECS integration; the
+`ui-size-6` (`render.rs`) and `ui-size-7` (`layout.rs`) splits are therefore core files.
+
 Target crates (sizes are current `src` lines of the modules they take):
 
 | Crate | Takes | Lines | Depends on (project crates) |
@@ -540,8 +551,8 @@ crate's size nodes.
 | `std-project-split-ui-size-3` | `epu/src/ui_tree/document.rs` | ui | 1,450 |
 | `std-project-split-ui-size-4` | `epu/src/ui_tree/binding.rs` | ui | 1,400 |
 | `std-project-split-ui-size-5` | `epu/src/ui_tree/accessibility.rs` | ui | 1,100 |
-| `std-project-split-ui-size-6` | `epu/src/ui_tree/{shaped_text,render}.rs` | ui | 1,300 |
-| `std-project-split-ui-size-7` | `epu/src/ui_tree/layout.rs` | ui | 550 |
+| `std-project-split-ui-size-6` | `epu/src/ui_tree/shaped_text.rs`, `epc/src/ui_tree/render.rs` | ui | 1,300 |
+| `std-project-split-ui-size-7` | `epc/src/ui_tree/layout.rs` | core | 550 |
 | `std-project-split-ui-lints` | `epu/src/`, step-6 marker | ui-size-2 to ui-size-7 | 1,400 |
 | `std-project-split-net-size` | `epn/src/networking/delta.rs` (split in half) | net | 1,450 |
 | `std-project-split-net-std` | `epn/src/networking/mod.rs` split, docs, marker | net-size | 1,200 |

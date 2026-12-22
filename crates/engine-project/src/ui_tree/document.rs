@@ -371,49 +371,6 @@ fn widget_from_spec(spec: &Value) -> Result<UiWidget> {
     widget_from_json(base)
 }
 
-impl UiWidget {
-    /// The serialized `kind` of this widget.
-    pub fn kind_name(&self) -> &'static str {
-        match self {
-            Self::Container => "container",
-            Self::Label { .. } => "label",
-            Self::RichLabel { .. } => "rich_label",
-            Self::Image { .. } => "image",
-            Self::NineSlice { .. } => "nine_slice",
-            Self::Button { .. } => "button",
-            Self::Toggle { .. } => "toggle",
-            Self::Slider { .. } => "slider",
-            Self::Progress { .. } => "progress",
-            Self::TextInput { .. } => "text_input",
-            Self::Dropdown { .. } => "dropdown",
-            Self::ScrollView { .. } => "scroll_view",
-            Self::List { .. } => "list",
-            Self::VirtualList { .. } => "virtual_list",
-            Self::Tabs { .. } => "tabs",
-            Self::ModalDialog { .. } => "modal_dialog",
-        }
-    }
-}
-
-impl UiRoot {
-    /// The root as component JSON (`engine.UiRoot` data): default values are
-    /// omitted and `f32` fields print as their shortest decimal.
-    pub fn to_json(&self) -> Value {
-        serde_json::to_string(self)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or(Value::Null)
-    }
-
-    /// Hex BLAKE3 digest of the component JSON; equal roots have equal
-    /// hashes, so it detects stale edits.
-    pub fn content_hash(&self) -> String {
-        blake3::hash(&serde_json::to_vec(self).unwrap_or_default())
-            .to_hex()
-            .to_string()
-    }
-}
-
 // ---- tree helpers ----
 
 /// Vector indices of `index` and its descendants, in vector order.
@@ -947,34 +904,6 @@ pub fn apply_ops(root: &UiRoot, ops: &[UiOp]) -> Result<(UiRoot, Vec<UiOpReport>
         Error::new(&code, format!("The edited document is invalid: {message}"))
     })?;
     Ok((work, reports))
-}
-
-impl UiTree {
-    /// The same tree with nodes in depth-first order (top-level nodes in
-    /// vector order, each followed by its subtree). Sibling order is
-    /// preserved, so equal canonical trees describe the same hierarchy
-    /// regardless of where unrelated subtrees sit in the vector.
-    pub fn canonical(&self) -> UiTree {
-        let mut children: BTreeMap<Option<&str>, Vec<usize>> = BTreeMap::new();
-        for (i, node) in self.nodes.iter().enumerate() {
-            children.entry(node.parent.as_deref()).or_default().push(i);
-        }
-        let mut order = Vec::with_capacity(self.nodes.len());
-        let mut stack: Vec<usize> = children.get(&None).cloned().unwrap_or_default();
-        stack.reverse();
-        while let Some(i) = stack.pop() {
-            order.push(i);
-            if let Some(kids) = children.get(&Some(self.nodes[i].id.as_str())) {
-                stack.extend(kids.iter().rev().copied());
-            }
-        }
-        if order.len() != self.nodes.len() {
-            return self.clone();
-        }
-        UiTree {
-            nodes: order.into_iter().map(|i| self.nodes[i].clone()).collect(),
-        }
-    }
 }
 
 // ---- change notification ----

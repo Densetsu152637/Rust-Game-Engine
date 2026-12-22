@@ -29,9 +29,9 @@ use engine_text::transform_quads;
 use glam::{Mat4, Quat, Vec3};
 use std::sync::Arc;
 
-pub(crate) mod component;
-
-pub use component::{MAX_WORLD_TEXT, WORLD_TEXT_COMPONENT, WorldText, WorldTextAlign, descriptor};
+pub use engine_project_core::world_text::{
+    MAX_WORLD_TEXT, WORLD_TEXT_COMPONENT, WorldText, WorldTextAlign, descriptor,
+};
 
 pub fn register(app: &mut engine_core::EngineApp) -> Result<()> {
     crate::register_component::<WorldText>(app, WORLD_TEXT_COMPONENT, 1)

@@ -248,9 +248,9 @@ Fallible calls return `engine_physics::Result<T>` with the `#[non_exhaustive]`
 2. Add `mod foo;` in `physics/mod.rs` and ONE entry in `fn features()`; registry order is
    execution order.
 3. Put authored components, their validation and descriptors in `physics/foo/component.rs`
-   (use the `engine.` namespace). It is a document file: list it in
-   `scripts/ci/check-project-layers.sh` and import no runtime module there. Add its
-   descriptors to `component_descriptors` in `physics/descriptors.rs`, which feeds the
+   of `crates/engine-project-core` (use the `engine.` namespace) and re-export the
+   components by name from `physics/foo.rs`. Add its
+   descriptors to `component_descriptors` in the core's `physics/descriptors.rs`, which feeds the
    catalog, and register the adapters in `Feature::register_components(app)`.
 4. Hooks, each with a `Context { worlds, bodies, settings }` (`worlds.two`/`worlds.three`
    are the engine-physics worlds; `bodies.two`/`bodies.three` map `Entity` to the synced
