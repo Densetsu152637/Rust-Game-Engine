@@ -70,9 +70,14 @@ linear GPU view of their original bytes, even when the same image is also used
 as an sRGB base color. Sampling currently remains nearest/clamp without mips.
 
 The tangent frame of a normal map comes from the screen derivatives of position and
-UV, and does not depend on magnification, resolution or UV scale. Only UVs that
-collapse to a point or a line (derivatives within about 0.006 degrees of parallel)
-skip the map and keep the unmapped normal. Before v0.8.0 the mesh and sprite lit
+UV, and does not depend on magnification, resolution or UV scale. UVs that collapse
+to a point or a line skip the map and keep the unmapped normal, close up too. The
+test allows for f32 rounding of the UVs, so the map is also skipped where the UV
+frame cannot be told from a line: derivatives within about 0.03 degrees of parallel,
+one UV direction changing more than about 2,000 times faster on screen than the
+other, or UV values so large that one pixel changes them by only a few rounding
+steps (for example UVs near 50 with a texture 16,000 pixels wide; keep UVs near zero
+on such surfaces). Before v0.8.0 the mesh and sprite lit
 shaders dropped the normal map where the texture covered more than about 1,000
 pixels per side, so close-up surfaces looked flat; the map now stays visible there,
 and existing scenes look the same at ordinary distances. The normal derived for

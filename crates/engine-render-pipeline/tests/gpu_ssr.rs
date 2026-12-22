@@ -738,6 +738,16 @@ fn the_normal_map_does_not_depend_on_magnification_or_uv_scale() -> Result<()> {
             &format!("{scale} with u and v swapped"),
         );
     }
+    // UVs away from zero round more coarsely; the rounding floor must not drop these maps.
+    for scale in magnified {
+        let offset = tilted_floor_normals(&mut h, |x, z| [x * scale + 0.3, z * scale + 0.7])?;
+        close(
+            at(&offset, p),
+            [0.48, 0.8, 0.36],
+            0.03,
+            &format!("{scale} with an offset"),
+        );
+    }
     Ok(())
 }
 
@@ -746,21 +756,45 @@ fn the_normal_map_does_not_depend_on_magnification_or_uv_scale() -> Result<()> {
 fn degenerate_uvs_give_the_unmapped_normal() -> Result<()> {
     let mut h = Harness::new()?;
     let p = pixel_of(&h.view(ViewId::MAIN, SIZE), Vec3::new(1.0, 0.0, 2.0));
-    let cases: [(&str, fn(f32, f32) -> [f32; 2]); 4] = [
+    // The first four are exact in binary. The others leave rounding error in the derivatives, which
+    // is large compared with the derivatives themselves at 1/1024 UV units per metre.
+    let cases: [(&str, fn(f32, f32) -> [f32; 2]); 10] = [
         ("point", |_, _| [0.5, 0.5]),
         ("constant u", |_, z| [0.0, z / 16.0]),
         ("constant v", |x, _| [x / 16.0, 0.0]),
         ("diagonal line", |x, _| [x / 16.0, x / 32.0]),
+        ("inexact point", |_, _| [0.3, 0.7]),
+        ("inexact constant u", |_, z| [0.3, z / 1024.0 + 0.7]),
+        ("inexact constant v", |x, _| [x / 1024.0 + 0.3, 0.7]),
+        ("inexact line", |x, _| {
+            let u = x / 1024.0 + 0.3;
+            [u, 0.7 * u + 0.1]
+        }),
+        ("inexact line across both axes", |x, z| {
+            let u = (x + 0.6 * z) / 1024.0 + 0.3;
+            [u, 0.7 * u + 0.1]
+        }),
+        ("inexact line through zero", |x, z| {
+            let u = (x + 0.6 * z) / 1024.0;
+            [u, u / 3.0]
+        }),
     ];
     for (name, uv) in cases {
         let normals = tilted_floor_normals(&mut h, uv)?;
         close(at(&normals, p), [0.0, 1.0, 0.0], 0.01, name);
+        let mut floor_pixels = 0;
         for y in 0..SIZE[1] {
             for x in 0..SIZE[0] {
                 let n = normals.pixel(x, y);
                 assert!(n.iter().all(|v| v.is_finite()), "{name} at {x},{y}: {n:?}");
+                // The background has no normal.
+                if n[..3] != [0.0; 3] {
+                    close(n, [0.0, 1.0, 0.0], 0.01, &format!("{name} at {x},{y}"));
+                    floor_pixels += 1;
+                }
             }
         }
+        assert!(floor_pixels > 1000, "{name}: {floor_pixels} floor pixels");
     }
     Ok(())
 }

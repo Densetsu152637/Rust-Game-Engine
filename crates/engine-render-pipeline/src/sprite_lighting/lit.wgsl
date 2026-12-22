@@ -21,14 +21,15 @@ struct Output {
     var n = geometric/max(length(geometric),1e-18);
     n = select(-n,n,dot(n,v)>=0.0);
     if length(input.normal)>0.000001 { n=normalize(input.normal)*select(-1.0,1.0,front); }
-    // Scale-free tangent frame, as in the mesh lit.wgsl.
+    // Scale-free tangent frame and rounding floor, as in the mesh lit.wgsl.
     let uv_dx = dpdx(input.uv); let uv_dy = dpdy(input.uv);
     let uv_scale = max(max(max(abs(uv_dx.x),abs(uv_dx.y)),max(abs(uv_dy.x),abs(uv_dy.y))),1e-37);
     let tx = uv_dx/uv_scale; let ty = uv_dy/uv_scale;
     let determinant = tx.x*ty.y-tx.y*ty.x;
     // Data slot 1/3 is LINEAR; no sRGB decoding. +G follows increasing v.
     let sampled = textureSample(normal_map,image_sampler,input.uv).xyz*2.0-vec3<f32>(1);
-    if maps.x>0.5 && abs(determinant)>0.0001*length(tx)*length(ty) {
+    let uv_noise = 4.8e-7*max(max(abs(input.uv.x),abs(input.uv.y))/uv_scale,1024.0);
+    if maps.x>0.5 && abs(determinant)>0.0001*length(tx)*length(ty)+uv_noise {
         let handedness=select(-1.0,1.0,determinant>0.0);
         let tangent=(dx*ty.y-dy*tx.y)*handedness;
         let bitangent=(dy*tx.x-dx*ty.x)*handedness;

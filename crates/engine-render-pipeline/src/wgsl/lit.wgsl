@@ -39,8 +39,13 @@ struct Output {
     let ty = uv_dy / uv_scale;
     let determinant = tx.x * ty.y - tx.y * ty.x;
     let sampled_normal = textureSample(normal_map, image_sampler, input.uv).xyz * 2.0 - vec3<f32>(1.0);
-    // The sine of the angle between the derivatives: zero where the UVs collapse to a line or point.
-    if maps.x > 0.5 && abs(determinant) > 0.0001 * length(tx) * length(ty) {
+    // Interpolated UVs carry a few f32 rounding steps of error, which the division by uv_scale
+    // magnifies close up. The error follows the vertex UVs, so a UV near zero in a large triangle
+    // counts as at least 1024 pixels away from zero.
+    let uv_noise = 4.8e-7 * max(max(abs(input.uv.x), abs(input.uv.y)) / uv_scale, 1024.0);
+    // The determinant over the lengths is the sine of the angle between the derivatives: zero, up
+    // to that error, where the UVs collapse to a line or point.
+    if maps.x > 0.5 && abs(determinant) > 0.0001 * length(tx) * length(ty) + uv_noise {
         let handedness = select(-1.0, 1.0, determinant > 0.0);
         let tangent = (dx * ty.y - dy * tx.y) * handedness;
         let bitangent = (dy * tx.x - dx * ty.x) * handedness;
