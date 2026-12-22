@@ -48,8 +48,14 @@ its units and densities, and names the shader lines that it agrees with.
 A bake accepts at most 4,000,000 triangles over all instances, 1024 lights, 1 GiB of textures and 256
 threads. It holds about 110 bytes per texel of the plan while it runs.
 
-The speed of a release build has not been measured yet. To get it, divide `BakeStats::rays` by the
-time that `bake` takes.
+Speed of a release build on a Core i7-13700KF, as `BakeStats::rays` over the time that `bake` takes,
+with 256 samples and 4 bounces. The bake ran on 10 of the 24 hardware threads (5 performance cores),
+and other builds kept the PC busy, so treat these as rough lower values:
+
+| Scene | 1 thread | 10 threads |
+| --- | --- | --- |
+| Room with a window, sun and sky, 30 triangles | 5.8 M rays/s | 36 M rays/s |
+| The same with a bumpy ground, 199,742 triangles | 2.2 M rays/s | 17 M rays/s |
 
 ## Tests
 
