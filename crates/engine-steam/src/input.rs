@@ -270,12 +270,16 @@ impl SteamSession {
 
     /// Makes `set` the active action set on every connected controller, and on any
     /// controller that connects later. Action sets switch between contexts such as
-    /// "menu" and "gameplay". An unknown set name is rejected and changes nothing.
+    /// "menu" and "gameplay". A set that a connected controller refuses (such as an unknown
+    /// name) is not remembered.
     ///
     /// # Errors
     ///
-    /// [`SteamError::Unavailable`] when Steam is not ready, and the errors of
-    /// [`crate::SteamBackend::activate_action_set`].
+    /// [`SteamError::Unavailable`] when Steam is not ready; [`SteamError::NotFound`] or
+    /// [`SteamError::InvalidName`] when a connected controller refuses the set. When there is
+    /// no controller to ask (none is connected, or the first [`SteamInputSource`] poll has not
+    /// started Steam Input yet), the set is only remembered and the call returns `Ok`; a
+    /// refusal is then reported by the poll that applies it.
     pub fn set_action_set(&self, set: &str) -> SteamResult<()> {
         let mut state = self.lock();
         let SessionState { backend, input, .. } = &mut *state;

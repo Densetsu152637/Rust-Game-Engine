@@ -515,8 +515,11 @@ backend is dropped.
 Through `SteamSession`:
 
 - `set_action_set("gameplay")` activates a Steam action set on every connected controller and
-  remembers it, so controllers that connect later get it on the next poll. An unknown set is
-  rejected and changes nothing. Actions outside a controller's active set read as neutral.
+  remembers it, so controllers that connect later get it on the next poll. A set that a
+  connected controller refuses (such as an unknown name) is rejected and not remembered. With
+  no controller to ask (none connected, or before the first poll), the call succeeds and a
+  refusal is reported by the poll that applies the set, which then forgets it. Actions outside
+  a controller's active set read as neutral.
 - `controllers()` lists the connected controllers.
 - `action_glyphs(controller, set, action, kind)` returns, per physical control the action is
   bound to, its localised name and a glyph image path, for on-screen prompts.
