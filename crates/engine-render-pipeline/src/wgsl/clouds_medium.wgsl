@@ -106,4 +106,3 @@ fn cloud_height(y0: f32, mu: f32, t: f32) -> f32 {
     let u = y0 * (2.0 * radius + y0) + t * (2.0 * (radius + y0) * mu + t);
     return u / (sqrt(max(radius * radius + u, 0.0)) + radius);
 }
-
