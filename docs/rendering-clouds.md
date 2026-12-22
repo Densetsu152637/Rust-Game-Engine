@@ -119,7 +119,8 @@ The horizon of a sample at altitude `a` lies `atan(sqrt(a (2R + a)) / R)` below 
 horizontal, so high clouds still glow, reddened by the air, after the sun has set on the
 ground, and high clouds under a low sun are whiter than low ones. The disk edge is the
 same `smoothstep` over its diameter as in `atmosphere::sunlight`, which is the CPU
-reference.
+reference. For clouds above the top of the atmosphere the transmittance starts where the
+way to the sun enters the air, and is 1 when it misses the air.
 
 ### Planet
 
@@ -355,7 +356,8 @@ CPU (`cargo test -p engine-render-pipeline --lib clouds`, `-p engine-project
   static, the horizon fade;
 - planet and air: rays end on the spheres of the shell and at the planet, a large planet
   equals a flat layer, the sun sets later at altitude, an atmosphere reddens low clouds
-  more than high ones, controls follow the atmosphere of their view;
+  more than high ones, clouds above a thin atmosphere lose light only to rays that cross
+  it, controls follow the atmosphere of their view;
 - shadow map: the grid moves in whole texels, the lookup inverts the placement, a low sun
   or zero strength casts nothing, uniform sizes against the shader;
 - project: authored JSON to runtime to snapshot round trip, enabling and
@@ -384,6 +386,7 @@ gpu_clouds -- --include-ignored --test-threads=1`:
 | `light_shafts_between_the_clouds_reach_the_froxel_fog` | fog in front of a black wall has the opacity-weighted visibility of the reference (within 0.05) and differs across the image |
 | `a_curved_layer_reaches_down_to_the_horizon` | a level ray meets the curved layer but not the flat one, rows below the horizon stay black, small and Earth-sized planets and a camera above match the reference |
 | `the_air_and_the_planet_attenuate_the_sun_at_the_altitude_of_the_clouds` | clouds over an atmosphere match the reference with the sun high, low and below the horizon; a low sun reddens low clouds more than high ones, and after sunset only the high layer glows |
+| `above_a_thin_atmosphere_only_rays_that_cross_it_lose_light` | clouds 7 km above a 1 km atmosphere match the reference with the sun below the horizontal: white while its rays pass above the air, red once they cross it |
 
 `cargo test -p engine-desktop --test gpu_clouds -- --include-ignored
 --test-threads=1`: authored clouds end to end (reference match over a wall and

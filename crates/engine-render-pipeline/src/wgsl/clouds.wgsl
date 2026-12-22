@@ -41,7 +41,17 @@ fn cloud_sun_share(y: f32, mu: f32) -> vec3<f32> {
     if !air || disk <= 0.0 {
         return vec3<f32>(disk);
     }
-    return disk * atm_transmittance(altitude, (planet + altitude) * mu);
+    let p = (planet + altitude) * mu;
+    let top = atmosphere.geometry.y;
+    if altitude <= top {
+        return disk * atm_transmittance(altitude, p);
+    }
+    // Above the air the light crosses it only from where the ray enters the shell.
+    let path = atm_interval(altitude, mu);
+    if path.y <= path.x {
+        return vec3<f32>(disk);
+    }
+    return disk * atm_transmittance(top, p + path.x);
 }
 
 // Vertical cosine of the sun's direction `t` metres along the view ray, at a

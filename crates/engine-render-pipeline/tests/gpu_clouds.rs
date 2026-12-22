@@ -13,6 +13,7 @@
 use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::atmosphere::{
     ATMOSPHERE_AERIAL_FEATURE, ATMOSPHERE_FEATURE, AtmosphereControls, AtmosphereFrame,
+    AtmosphereSettings,
 };
 use engine_render_pipeline::clouds::{
     CLOUD_SHADOWS_FEATURE, CLOUDS_FEATURE, CloudControls, CloudFrame, CloudSettings, composite,
@@ -173,6 +174,8 @@ struct Shot {
     jitter: [f32; 2],
     fog: Option<FogSettings>,
     atmosphere: bool,
+    /// The atmosphere when it is on.
+    air: AtmosphereSettings,
     /// The clouds follow the atmosphere ([`Rig::linked`]) and the sun on surfaces
     /// is attenuated, as the desktop host does.
     linked: bool,
@@ -233,6 +236,7 @@ impl Shot {
             jitter: [0.0; 2],
             fog: None,
             atmosphere: false,
+            air: AtmosphereSettings::default(),
             linked: false,
         }
     }
@@ -267,7 +271,7 @@ impl Shot {
     }
 
     fn atmosphere_frame(&self) -> AtmosphereFrame {
-        AtmosphereFrame::new(Default::default(), self.absolute()[1]).unwrap()
+        AtmosphereFrame::new(self.air, self.absolute()[1]).unwrap()
     }
 
     /// The clouds as they are drawn: in the atmosphere when they follow it.
@@ -1754,47 +1758,53 @@ fn a_curved_layer_reaches_down_to_the_horizon() -> Result<()> {
     Ok(())
 }
 
+/// A sunlit view up at clouds that follow the atmosphere.
+fn sunlit_shot(id: u64) -> Shot {
+    let mut shot = Shot::new(id);
+    shot.linked = true;
+    shot.atmosphere = true;
+    shot.sun = true;
+    shot
+}
+
+/// The light that a layer from `base` to 200 m above it adds at the centre of `shot`
+/// with the sun at `elevation` degrees. Checks the image against the reference.
+fn added_light(rig: &mut Rig, shot: &mut Shot, base: f32, elevation: f32) -> Result<[f64; 3]> {
+    shot.settings = Some(CloudSettings {
+        base_altitude: base,
+        top_altitude: base + 200.0,
+        density: 0.01,
+        ..slab()
+    });
+    shot.sun_elevation = elevation;
+    let backdrop = rig.render(&Shot {
+        clouds: false,
+        ..shot.clone()
+    })?;
+    let image = rig.render(shot)?;
+    for (x, y) in [(32, 18), (10, 10), (55, 4)] {
+        assert_close(
+            rgb(image.pixel(x, y)),
+            shot.expected(x, y, rgb(backdrop.pixel(x, y)), None),
+            0.06,
+            &format!("layer at {base} m, sun at {elevation} degrees, pixel ({x},{y})"),
+        );
+    }
+    let (x, y) = (32, 18);
+    let mut dark = shot.clone();
+    dark.sun = false;
+    let covered = dark.expected(x, y, rgb(backdrop.pixel(x, y)), None);
+    let seen = rgb(image.pixel(x, y));
+    Ok(std::array::from_fn(|k| seen[k] - covered[k]))
+}
+
 #[test]
 #[ignore = "requires a GPU adapter"]
 fn the_air_and_the_planet_attenuate_the_sun_at_the_altitude_of_the_clouds() -> Result<()> {
     let mut rig = Rig::linked()?;
     rig.set_wall(None);
-    let mut shot = Shot::new(61);
-    shot.linked = true;
-    shot.atmosphere = true;
-    shot.sun = true;
-    let layer = |base: f32| CloudSettings {
-        base_altitude: base,
-        top_altitude: base + 200.0,
-        density: 0.01,
-        ..slab()
-    };
-    // The light the clouds add at the centre, checked against the reference.
-    let mut added = |base: f32, elevation: f32| -> Result<[f64; 3]> {
-        shot.settings = Some(layer(base));
-        shot.sun_elevation = elevation;
-        let backdrop = rig.render(&Shot {
-            clouds: false,
-            ..shot.clone()
-        })?;
-        let image = rig.render(&shot)?;
-        for (x, y) in [(32, 18), (10, 10), (55, 4)] {
-            assert_close(
-                rgb(image.pixel(x, y)),
-                shot.expected(x, y, rgb(backdrop.pixel(x, y)), None),
-                0.06,
-                &format!("layer at {base} m, sun at {elevation} degrees, pixel ({x},{y})"),
-            );
-        }
-        let (x, y) = (32, 18);
-        let covered = {
-            let mut dark = shot.clone();
-            dark.sun = false;
-            dark.expected(x, y, rgb(backdrop.pixel(x, y)), None)
-        };
-        let seen = rgb(image.pixel(x, y));
-        Ok(std::array::from_fn(|k| seen[k] - covered[k]))
-    };
+    let mut shot = sunlit_shot(61);
+    let mut added = |base: f32, elevation: f32| added_light(&mut rig, &mut shot, base, elevation);
     let noon = added(100.0, 60.0)?;
     let low = added(100.0, 4.0)?;
     assert!(low[0] > 0.0);
@@ -1813,5 +1823,25 @@ fn the_air_and_the_planet_attenuate_the_sun_at_the_altitude_of_the_clouds() -> R
     let (low, high) = (added(100.0, -2.0)?, added(8000.0, -2.0)?);
     assert!(high[0] > 5.0e-4, "the high layer glows: {high:?}");
     assert!(low[0].abs() < 1.0e-3, "the low one is dark: {low:?}");
+    Ok(())
+}
+
+/// Clouds far above a thin atmosphere: a sun below the horizontal shines on them past
+/// the air until its rays cross it.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn above_a_thin_atmosphere_only_rays_that_cross_it_lose_light() -> Result<()> {
+    let mut rig = Rig::linked()?;
+    rig.set_wall(None);
+    let mut shot = sunlit_shot(62);
+    shot.air.atmosphere_radius = shot.air.planet_radius + 1000.0;
+    // At 8 km these rays pass 7 km above the ground, outside the air.
+    let past = added_light(&mut rig, &mut shot, 8000.0, -1.0)?;
+    assert!(past[0] > 0.01, "the layer is lit: {past:?}");
+    assert!(past[2] / past[0] > 0.9, "and white: {past:?}");
+    // These pass a few hundred metres above the ground.
+    let through = added_light(&mut rig, &mut shot, 8000.0, -2.9)?;
+    assert!(through[0] > 0.001, "{through:?}");
+    assert!(through[2] / through[0] < 0.4, "reddened: {through:?}");
     Ok(())
 }

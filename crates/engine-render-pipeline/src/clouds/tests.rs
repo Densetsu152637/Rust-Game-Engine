@@ -707,6 +707,37 @@ fn an_atmosphere_reddens_the_light_of_a_low_sun_less_at_altitude() {
 }
 
 #[test]
+fn above_a_thin_atmosphere_only_rays_that_cross_it_lose_light() {
+    let settings = crate::atmosphere::AtmosphereSettings {
+        atmosphere_radius: 6_361_000.0,
+        // A point sun: the planet hides no part of its disk here.
+        sun_angular_diameter: 0.0,
+        ..Default::default()
+    };
+    let air = AtmosphereFrame::new(settings, 2.0).unwrap();
+    // The layer starts 500 m above the top of the air.
+    let frame = frame_with(CloudSettings::default(), [0.0, 2.0, 0.0], 0.0).in_atmosphere(air);
+    let share = |altitude: f64, tangent: f64| {
+        let cosine = (EARTH + tangent) / (EARTH + altitude);
+        frame.sun_share(altitude - 1500.0, -(1.0 - cosine * cosine).sqrt())
+    };
+    assert_eq!(frame.sun_share(0.0, 0.5), [1.0; 3], "a high sun");
+    // Below the horizontal, passing 1 km above the air, then 500 m inside it.
+    assert_eq!(share(8000.0, 2000.0), [1.0; 3]);
+    let crossing = share(8000.0, 500.0);
+    assert!(
+        crossing[2] < 0.3 * crossing[0] && crossing[0] < 0.8,
+        "{crossing:?}"
+    );
+    // The way through the air is the same from any altitude above it.
+    let higher = share(20_000.0, 500.0);
+    assert!(
+        (0..3).all(|k| (higher[k] - crossing[k]).abs() < 1e-3),
+        "{higher:?}"
+    );
+}
+
+#[test]
 fn controls_follow_the_atmosphere_of_the_same_view() {
     let air = AtmosphereControls::default();
     let controls = CloudControls::with_atmosphere(air.clone());
