@@ -34,6 +34,7 @@ impl DenoiserSignal {
 
 /// Per-frame inputs. Every texture is the denoiser's `width x height`.
 pub struct DenoiserInputs<'a> {
+    /// G-buffer views of this frame.
     pub gbuffer: RtGBuffer<'a>,
     /// The noisy signal (any float format readable by `textureLoad`, for
     /// example the `R16Float` AO or `Rgba16Float` GI/reflection output).
@@ -56,6 +57,63 @@ struct GpuDenoiseParams {
     edge: [f32; 4],
     size: [u32; 4],
     pass_info: [u32; 4],
+}
+
+/// The bind group layouts of the denoiser passes.
+struct Layouts {
+    temporal: wgpu::BindGroupLayout,
+    filter: wgpu::BindGroupLayout,
+    resolve: wgpu::BindGroupLayout,
+}
+
+impl Layouts {
+    fn new(device: &wgpu::Device) -> Self {
+        let rgba32 = wgpu::TextureFormat::Rgba32Float;
+        let base = [
+            kernel::uniform_entry(0),
+            kernel::texture_entry(1),
+            kernel::texture_entry(2),
+        ];
+        let layout = |label: &str, extra: &[wgpu::BindGroupLayoutEntry]| {
+            let entries: Vec<_> = base.iter().chain(extra).copied().collect();
+            kernel::bind_group_layout(device, label, &entries)
+        };
+        let temporal = layout(
+            "engine-render-rt denoiser temporal",
+            &[
+                kernel::texture_entry(3),
+                kernel::texture_entry(4),
+                kernel::texture_entry(5),
+                kernel::texture_entry(6),
+                kernel::texture_entry(7),
+                kernel::storage_texture_entry(8, rgba32),
+                kernel::storage_texture_entry(9, rgba32),
+                kernel::storage_texture_entry(10, rgba32),
+            ],
+        );
+        let filter = layout(
+            "engine-render-rt denoiser filter",
+            &[
+                kernel::texture_entry(3),
+                kernel::texture_entry(4),
+                kernel::storage_texture_entry(5, rgba32),
+            ],
+        );
+        let resolve = layout(
+            "engine-render-rt denoiser resolve",
+            &[
+                kernel::texture_entry(3),
+                kernel::texture_entry(4),
+                kernel::texture_entry(5),
+                kernel::storage_texture_entry(6, wgpu::TextureFormat::Rgba16Float),
+            ],
+        );
+        Self {
+            temporal,
+            filter,
+            resolve,
+        }
+    }
 }
 
 struct Target {
@@ -113,6 +171,7 @@ impl Target {
 /// History (signal, moments + length, normal + view distance) lives in owned
 /// ping-pong `Rgba32Float` textures; the first frame, [`Denoiser::reset`] and
 /// `camera_cut` discard it.
+#[must_use]
 pub struct Denoiser {
     core: Arc<Core>,
     signal: DenoiserSignal,
@@ -138,6 +197,13 @@ pub struct Denoiser {
 }
 
 impl Denoiser {
+    /// A denoiser of one `width x height` signal, with no history yet.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU
+    /// failure; [`RtError::Invalid`](crate::RtError::Invalid) when the size is zero
+    /// or beyond the device limit, or a setting is out of range.
     pub fn new(
         rt: &RtDevice,
         width: u32,
@@ -151,45 +217,11 @@ impl Denoiser {
         settings.validate()?;
         let device = &core.device;
         let rgba32 = wgpu::TextureFormat::Rgba32Float;
-        let base = [
-            kernel::uniform_entry(0),
-            kernel::texture_entry(1),
-            kernel::texture_entry(2),
-        ];
-        let layout = |label: &str, extra: &[wgpu::BindGroupLayoutEntry]| {
-            let entries: Vec<_> = base.iter().chain(extra).copied().collect();
-            kernel::bind_group_layout(device, label, &entries)
-        };
-        let temporal_layout = layout(
-            "engine-render-rt denoiser temporal",
-            &[
-                kernel::texture_entry(3),
-                kernel::texture_entry(4),
-                kernel::texture_entry(5),
-                kernel::texture_entry(6),
-                kernel::texture_entry(7),
-                kernel::storage_texture_entry(8, rgba32),
-                kernel::storage_texture_entry(9, rgba32),
-                kernel::storage_texture_entry(10, rgba32),
-            ],
-        );
-        let filter_layout = layout(
-            "engine-render-rt denoiser filter",
-            &[
-                kernel::texture_entry(3),
-                kernel::texture_entry(4),
-                kernel::storage_texture_entry(5, rgba32),
-            ],
-        );
-        let resolve_layout = layout(
-            "engine-render-rt denoiser resolve",
-            &[
-                kernel::texture_entry(3),
-                kernel::texture_entry(4),
-                kernel::texture_entry(5),
-                kernel::storage_texture_entry(6, wgpu::TextureFormat::Rgba16Float),
-            ],
-        );
+        let Layouts {
+            temporal: temporal_layout,
+            filter: filter_layout,
+            resolve: resolve_layout,
+        } = Layouts::new(device);
         let pipeline = |pass: DenoisePass, layout: &wgpu::BindGroupLayout| {
             kernel::compute_pipeline(
                 device,
@@ -243,15 +275,22 @@ impl Denoiser {
         })
     }
 
+    /// The channels this denoiser filters.
     pub fn signal(&self) -> DenoiserSignal {
         self.signal
     }
 
+    /// The settings in effect.
     pub fn settings(&self) -> &DenoiserSettings {
         &self.settings
     }
 
     /// Validates and applies new settings; the history is kept.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Invalid`](crate::RtError::Invalid) when a setting is out of
+    /// range; the previous settings are kept.
     pub fn set_settings(&mut self, settings: &DenoiserSettings) -> Result<(), RtError> {
         settings.validate()?;
         self.settings = *settings;
@@ -273,6 +312,7 @@ impl Denoiser {
         }
     }
 
+    /// The `(width, height)` of the signal in pixels.
     pub fn size(&self) -> (u32, u32) {
         (self.width, self.height)
     }
@@ -288,6 +328,7 @@ impl Denoiser {
         &self.output.texture
     }
 
+    /// The view of [`Self::output`].
     pub fn output_view(&self) -> &wgpu::TextureView {
         &self.output.view
     }
@@ -315,6 +356,12 @@ impl Denoiser {
     }
 
     /// Records one denoised frame into `encoder`.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU
+    /// failure; [`RtError::Invalid`](crate::RtError::Invalid) when the input size
+    /// differs from the denoiser's or `eye` is not finite.
     pub fn record(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
@@ -374,6 +421,43 @@ impl Denoiser {
             w,
             h,
         );
+        let iterations = self.record_atrous(encoder, inputs, no_history, current);
+        let resolve_group = self.group(
+            "engine-render-rt denoiser resolve",
+            &self.resolve_layout,
+            &base,
+            g,
+            &[
+                &self.ping[iterations % 2].view,
+                moments,
+                inputs.signal,
+                &self.output.view,
+            ],
+        );
+        kernel::dispatch(
+            encoder,
+            "engine-render-rt denoiser resolve",
+            &self.resolve,
+            &[&resolve_group],
+            w,
+            h,
+        );
+        self.pending = true;
+        Ok(())
+    }
+
+    /// Records the a-trous passes and the history copy; returns the iteration
+    /// count.
+    fn record_atrous(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        inputs: &DenoiserInputs<'_>,
+        no_history: bool,
+        current: usize,
+    ) -> usize {
+        let g = &inputs.gbuffer;
+        let (w, h) = (self.width, self.height);
+        let moments = &self.moments[current].view;
         let iterations = self.settings.atrous_iterations as usize;
         for i in 0..iterations {
             let buffer = self.uniform(inputs, no_history, 1 << i);
@@ -403,28 +487,7 @@ impl Denoiser {
         if iterations == 0 {
             self.copy_to_history(encoder, 0, current);
         }
-        let resolve_group = self.group(
-            "engine-render-rt denoiser resolve",
-            &self.resolve_layout,
-            &base,
-            g,
-            &[
-                &self.ping[iterations % 2].view,
-                moments,
-                inputs.signal,
-                &self.output.view,
-            ],
-        );
-        kernel::dispatch(
-            encoder,
-            "engine-render-rt denoiser resolve",
-            &self.resolve,
-            &[&resolve_group],
-            w,
-            h,
-        );
-        self.pending = true;
-        Ok(())
+        iterations
     }
 
     fn uniform(&self, inputs: &DenoiserInputs<'_>, no_history: bool, step: u32) -> wgpu::Buffer {

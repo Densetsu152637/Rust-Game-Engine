@@ -143,7 +143,7 @@ fn target(
 fn renderer(format: wgpu::TextureFormat) -> anyhow::Result<GpuRenderer> {
     let gpu = pollster::block_on(GpuContext::headless())?;
     eprintln!("HDR test adapter: {:?}", gpu.adapter.get_info().name);
-    GpuRenderer::new(
+    Ok(GpuRenderer::new(
         gpu,
         RenderTargetInfo {
             width: SIZE,
@@ -151,7 +151,7 @@ fn renderer(format: wgpu::TextureFormat) -> anyhow::Result<GpuRenderer> {
             format,
         },
         RenderLimits::default(),
-    )
+    )?)
 }
 
 fn enable(renderer: &mut GpuRenderer, choice: HdrChoice) -> anyhow::Result<HdrOutputSettings> {

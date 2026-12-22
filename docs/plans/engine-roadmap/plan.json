@@ -1,0 +1,138 @@
+{
+  "gates": [],
+  "groups": [
+    {
+      "id": "std-foundations",
+      "title": "std-foundations"
+    },
+    {
+      "id": "std-render",
+      "title": "std-render"
+    },
+    {
+      "id": "std-desktop-tooling",
+      "title": "std-desktop-tooling"
+    },
+    {
+      "id": "std-simulation",
+      "title": "std-simulation"
+    },
+    {
+      "id": "std-audio",
+      "title": "std-audio"
+    },
+    {
+      "id": "std-network-platform",
+      "title": "std-network-platform"
+    },
+    {
+      "id": "std-project-split",
+      "title": "std-project-split"
+    },
+    {
+      "id": "std-perf",
+      "title": "std-perf"
+    },
+    {
+      "id": "render-pipelining",
+      "title": "render-pipelining"
+    },
+    {
+      "id": "dlss-completion",
+      "title": "dlss-completion"
+    },
+    {
+      "id": "render-effects-followups",
+      "title": "render-effects-followups"
+    },
+    {
+      "id": "platform-shipping",
+      "title": "platform-shipping"
+    },
+    {
+      "id": "owner-deferred",
+      "title": "owner-deferred"
+    },
+    {
+      "id": "acoustics",
+      "title": "acoustics"
+    },
+    {
+      "id": "plan-maintenance",
+      "title": "plan-maintenance"
+    },
+    {
+      "id": "ci-hygiene",
+      "title": "ci-hygiene"
+    },
+    {
+      "id": "simulation-correctness",
+      "title": "simulation-correctness"
+    },
+    {
+      "id": "pre-rule-history",
+      "title": "pre-rule-history"
+    },
+    {
+      "id": "default",
+      "title": "default"
+    },
+    {
+      "id": "coding-standards",
+      "title": "coding-standards"
+    },
+    {
+      "id": "editor-features",
+      "title": "editor-features"
+    },
+    {
+      "id": "render-features",
+      "title": "render-features"
+    },
+    {
+      "id": "runtime-threading",
+      "title": "runtime-threading"
+    }
+  ],
+  "moves": [],
+  "revisions": [
+    {
+      "date": "2026-12-21",
+      "note": "imported 150 node(s) from rm.normalised.md",
+      "op": "import-md",
+      "rev": 1
+    },
+    {
+      "date": "2026-12-21",
+      "from": [
+        "std-project-split-ui"
+      ],
+      "into": "std-project-split-net",
+      "note": "merged std-project-split-ui into std-project-split-net",
+      "op": "merge",
+      "rev": 2
+    },
+    {
+      "date": "2026-12-21",
+      "from": [
+        "std-project-split-world"
+      ],
+      "into": "std-project-split-logic",
+      "note": "merged std-project-split-world into std-project-split-logic",
+      "op": "merge",
+      "rev": 3
+    },
+    {
+      "date": "2026-12-21",
+      "from": [
+        "std-project-split-core-size-1"
+      ],
+      "into": "std-project-split-core-size-2",
+      "note": "merged std-project-split-core-size-1 into std-project-split-core-size-2",
+      "op": "merge",
+      "rev": 4
+    }
+  ],
+  "schema": 1,
+  "title": "Engine roadmap"
+}

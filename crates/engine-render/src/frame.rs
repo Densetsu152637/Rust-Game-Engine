@@ -9,6 +9,7 @@ use crate::state::PixelRect;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum TargetFormat {
+    /// 8-bit RGBA with sRGB encoding.
     Rgba8Srgb,
 }
 
@@ -24,8 +25,11 @@ pub enum RenderTarget {
 /// Requested size of an offscreen target.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OffscreenDesc {
+    /// Width in pixels.
     pub width: u32,
+    /// Height in pixels.
     pub height: u32,
+    /// Color format.
     pub format: TargetFormat,
 }
 
@@ -35,6 +39,7 @@ pub struct FrameDesc {
     /// Monotonic frame number assigned by the device; backends may use
     /// `frame % frames_in_flight` to pick per-frame resources.
     pub frame: u64,
+    /// Surface or offscreen target to render into.
     pub target: RenderTarget,
     /// Linear RGBA clear color applied before drawing.
     pub clear_color: [f32; 4],
@@ -49,6 +54,8 @@ pub struct FrameDesc {
 }
 
 impl FrameDesc {
+    /// A frame clearing to opaque black with depth 1.0 over the whole target.
+    #[must_use]
     pub fn new(target: RenderTarget) -> Self {
         Self {
             frame: 0,
@@ -64,6 +71,7 @@ impl FrameDesc {
 /// Counters a backend reports for one submitted frame.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FrameStats {
+    /// Draws submitted.
     pub draws: usize,
     /// Pipeline/binding/scissor changes between consecutive draws; order is
     /// never changed to reduce them.
@@ -72,6 +80,7 @@ pub struct FrameStats {
 
 /// Why a frame produced no output without being an error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FrameSkip {
     /// Zero-sized or minimized surface.
     Suspended,
@@ -83,22 +92,28 @@ pub enum FrameSkip {
     Timeout,
 }
 
+/// Result of a successful frame submission.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameOutcome {
     /// Commands were submitted (and presented, for the surface target).
     Rendered(FrameStats),
+    /// Nothing was drawn, for the given reason.
     Skipped(FrameSkip),
 }
 
 /// Tightly packed RGBA8 rows, top row first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadbackImage {
+    /// Width in pixels.
     pub width: u32,
+    /// Height in pixels.
     pub height: u32,
+    /// `width * height * 4` bytes in RGBA order.
     pub rgba8: Vec<u8>,
 }
 
 impl ReadbackImage {
+    /// RGBA value at `(x, y)`, or `None` outside the image.
     pub fn pixel(&self, x: u32, y: u32) -> Option<[u8; 4]> {
         if x >= self.width || y >= self.height {
             return None;

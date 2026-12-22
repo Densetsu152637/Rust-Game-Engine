@@ -8,13 +8,13 @@
 //! back to front per view ([`crate::layout::order_items`]) and blended with
 //! straight alpha into linear HDR colour. See `docs/ui-render.md`.
 use crate::{
+    error::{Error, Result},
     gpu::{
         Geometry, GrowBuffer, MeshRange, TextureUploads, UI_VERTEX_LAYOUT, linear_sampler,
         texture_key,
     },
     layout::order_items,
 };
-use anyhow::{Context, Result};
 use engine_project::{
     content::Texture,
     ui_tree::{
@@ -22,10 +22,13 @@ use engine_project::{
     },
 };
 use engine_render_pipeline::{
-    DEPTH_FORMAT, FeatureContext, FeatureDescriptor, FeatureSetup, HDR_FORMAT, PipelineFeature,
-    Stage, ViewKind, names,
+    DEPTH_FORMAT, FeatureContext, FeatureDescriptor, FeatureSetup, GpuContext, HDR_FORMAT,
+    PipelineFeature, Stage, ViewKind, names,
 };
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet, hash_map::Entry},
+    sync::Arc,
+};
 
 const SHADER: &str = include_str!("wgsl/world.wgsl");
 /// Bytes of one [`ItemUniform`].
@@ -61,6 +64,9 @@ struct Prepared {
     batches: Vec<Batch>,
     /// Per item: its batches (indices into `batches`).
     item_batches: Vec<std::ops::Range<usize>>,
+    vertices: wgpu::Buffer,
+    indices: wgpu::Buffer,
+    items: wgpu::Buffer,
 }
 
 struct Device {
@@ -79,10 +85,12 @@ pub struct WorldUiFeature {
     vertices: GrowBuffer,
     indices: GrowBuffer,
     items: GrowBuffer,
-    prepared: Option<Prepared>,
+    prepared: Option<Arc<Prepared>>,
 }
 
 impl WorldUiFeature {
+    /// A `ui.world` feature reading `queue`; marks it registered until dropped.
+    #[must_use]
     pub fn new(queue: UiGpuQueue) -> Self {
         queue.mark_registered(UiGpuFeature::World);
         Self {
@@ -96,18 +104,16 @@ impl WorldUiFeature {
         }
     }
 
-    fn upload(&mut self, ctx: &FeatureContext<'_>, frame: &Arc<UiGpuFrame>) -> Result<()> {
-        if self
-            .prepared
-            .as_ref()
-            .is_some_and(|p| Arc::ptr_eq(&p.frame, frame))
+    fn upload(&mut self, gpu: &GpuContext, frame: &Arc<UiGpuFrame>) -> Result<Arc<Prepared>> {
+        if let Some(held) = &self.prepared
+            && Arc::ptr_eq(&held.frame, frame)
         {
-            return Ok(());
+            return Ok(held.clone());
         }
         let stride = self
             .device
             .as_ref()
-            .context("ui.world was not prepared")?
+            .ok_or(Error::NotPrepared(FEATURE_WORLD))?
             .item_stride;
         let mut geometry = Geometry::default();
         let mut batches = Vec::new();
@@ -135,22 +141,30 @@ impl WorldUiFeature {
             }
             item_batches.push(first..batches.len());
         }
-        self.vertices
-            .write(ctx.gpu, bytemuck::cast_slice(&geometry.vertices));
-        self.indices
-            .write(ctx.gpu, bytemuck::cast_slice(&geometry.indices));
-        self.items.write(ctx.gpu, &uniforms);
+        let vertices = self
+            .vertices
+            .write(gpu, bytemuck::cast_slice(&geometry.vertices))
+            .clone();
+        let indices = self
+            .indices
+            .write(gpu, bytemuck::cast_slice(&geometry.indices))
+            .clone();
+        let items = self.items.write(gpu, &uniforms).clone();
         let live: HashSet<usize> = batches
             .iter()
             .filter_map(|b| b.texture.as_ref().map(texture_key))
             .collect();
         self.uploads.retain(&live);
-        self.prepared = Some(Prepared {
+        let prepared = Arc::new(Prepared {
             frame: frame.clone(),
             batches,
             item_batches,
+            vertices,
+            indices,
+            items,
         });
-        Ok(())
+        self.prepared = Some(prepared.clone());
+        Ok(prepared)
     }
 }
 
@@ -270,11 +284,12 @@ impl PipelineFeature for WorldUiFeature {
                 .report(UiGpuFeature::World, UiFeatureReport::default());
             return Ok(());
         }
-        self.upload(ctx, &frame)?;
+        let prepared = self.upload(ctx.gpu, &frame)?;
         let order = order_items(&frame.world, ctx.view);
-        let device = self.device.as_ref().context("ui.world was not prepared")?;
-        let prepared = self.prepared.as_ref().expect("uploaded above");
-        let item_buffer = self.items.get().expect("uploaded above");
+        let device = self
+            .device
+            .as_ref()
+            .ok_or(Error::NotPrepared(FEATURE_WORLD))?;
         let item_bind = ctx
             .gpu
             .device
@@ -284,72 +299,28 @@ impl PipelineFeature for WorldUiFeature {
                 entries: &[wgpu::BindGroupEntry {
                     binding: 0,
                     resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                        buffer: item_buffer,
+                        buffer: &prepared.items,
                         offset: 0,
                         size: wgpu::BufferSize::new(ITEM_BYTES),
                     }),
                 }],
             });
-        // One texture bind group per distinct (page, kind); `None` is white.
-        let mut binds: Vec<((Option<usize>, bool), wgpu::BindGroup)> = Vec::new();
-        for batch in &prepared.batches {
-            let key = (batch.texture.as_ref().map(texture_key), batch.sdf);
-            if binds.iter().any(|(k, _)| *k == key) {
-                continue;
-            }
-            let texture = match &batch.texture {
-                Some(texture) => self.uploads.get(ctx.gpu, texture)?,
-                None => self.uploads.white(ctx.gpu)?,
-            };
-            let view = if batch.sdf {
-                &texture.linear_view
-            } else {
-                &texture.view
-            };
-            binds.push((
-                key,
-                ctx.gpu
-                    .device
-                    .create_bind_group(&wgpu::BindGroupDescriptor {
-                        label: Some("ui world texture"),
-                        layout: &device.texture_layout,
-                        entries: &[
-                            wgpu::BindGroupEntry {
-                                binding: 0,
-                                resource: wgpu::BindingResource::TextureView(view),
-                            },
-                            wgpu::BindGroupEntry {
-                                binding: 1,
-                                resource: wgpu::BindingResource::Sampler(&device.sampler),
-                            },
-                        ],
-                    }),
-            ));
-        }
+        let binds = texture_binds(&mut self.uploads, ctx.gpu, device, &prepared.batches)?;
         let mut pass = ctx.scene_pass("ui world")?;
         pass.set_pipeline(&device.pipeline);
         pass.set_bind_group(0, ctx.view_bind_group, &[]);
-        pass.set_vertex_buffer(0, self.vertices.get().expect("uploaded above").slice(..));
-        pass.set_index_buffer(
-            self.indices.get().expect("uploaded above").slice(..),
-            wgpu::IndexFormat::Uint32,
-        );
+        pass.set_vertex_buffer(0, prepared.vertices.slice(..));
+        pass.set_index_buffer(prepared.indices.slice(..), wgpu::IndexFormat::Uint32);
         let mut draws = 0;
         for &item in &order {
             for batch_index in prepared.item_batches[item].clone() {
                 let batch = &prepared.batches[batch_index];
-                let key = (batch.texture.as_ref().map(texture_key), batch.sdf);
-                let bind = &binds
-                    .iter()
-                    .find(|(k, _)| *k == key)
-                    .expect("bound above")
-                    .1;
                 pass.set_bind_group(
                     1,
                     &item_bind,
                     &[batch_index as u32 * device.item_stride as u32],
                 );
-                pass.set_bind_group(2, bind, &[]);
+                pass.set_bind_group(2, &binds[&bind_key(batch)], &[]);
                 let first = batch.range.first_index;
                 pass.draw_indexed(
                     first..first + batch.range.index_count,
@@ -369,4 +340,48 @@ impl PipelineFeature for WorldUiFeature {
         );
         Ok(())
     }
+}
+
+/// The (page, kind) a batch's texture bind group is keyed by; `None` is white.
+fn bind_key(batch: &Batch) -> (Option<usize>, bool) {
+    (batch.texture.as_ref().map(texture_key), batch.sdf)
+}
+
+/// One texture bind group per distinct [`bind_key`].
+fn texture_binds(
+    uploads: &mut TextureUploads,
+    gpu: &GpuContext,
+    device: &Device,
+    batches: &[Batch],
+) -> Result<HashMap<(Option<usize>, bool), wgpu::BindGroup>> {
+    let mut binds = HashMap::new();
+    for batch in batches {
+        let Entry::Vacant(slot) = binds.entry(bind_key(batch)) else {
+            continue;
+        };
+        let texture = match &batch.texture {
+            Some(texture) => uploads.get(gpu, texture)?,
+            None => uploads.white(gpu)?,
+        };
+        let view = if batch.sdf {
+            &texture.linear_view
+        } else {
+            &texture.view
+        };
+        slot.insert(gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ui world texture"),
+            layout: &device.texture_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&device.sampler),
+                },
+            ],
+        }));
+    }
+    Ok(binds)
 }

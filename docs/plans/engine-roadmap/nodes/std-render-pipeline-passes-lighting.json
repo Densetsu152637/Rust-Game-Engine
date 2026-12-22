@@ -1,0 +1,47 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-render-pipeline-passes-lighting",
+      "text": "`rg -n \"allow\\(clippy::too_many_arguments\\)\" crates/engine-render-pipeline/src/lighting.rs crates/engine-render-pipeline/src/particles` prints nothing"
+    },
+    {
+      "done": true,
+      "origin": "std-render-pipeline-passes-lighting",
+      "text": "`find crates/engine-render-pipeline/src/particles crates/engine-render-pipeline/src/lighting* -name '*.rs' | xargs wc -l` shows no file over 800 lines"
+    },
+    {
+      "done": true,
+      "origin": "std-render-pipeline-passes-lighting",
+      "text": "`cargo test -p engine-render-pipeline --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-render-pipeline-passes-lighting",
+      "text": "GPU suite on the RTX 5080 recorded"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-render-pipeline-errors"
+  ],
+  "group": "std-render",
+  "id": "std-render-pipeline-passes-lighting",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-render-pipeline/src/lighting.rs`, `src/particles/mod.rs` and their new submodules\nMerged: #38 (merged `6bac950`)\n**Objective:** procedure steps 4-5 for `src/lighting.rs` (1,415 lines) and\n  `src/particles/mod.rs` (920). Estimate: about 1,035 moved lines (2,070 counted) plus\n  about 150 for options structs, about 2,200 counted, mostly moves.\n**Checklist:** \n  - [ ] split both files into submodules under 800 lines;\n  - [ ] options structs, no `too_many_arguments` allows.\n**Aliases:** `std-render`\n**Edge notes:** consumes the error enum from `std-render-pipeline-errors`. Disjoint files\n  from `std-render-pipeline-passes` (parallel).\n**Outcome:** merged as `6bac950` (PR #38): `lighting.rs` and `particles/mod.rs` are split\n  into submodules, so no file exceeds 800 lines and no function 100 lines, as\n  behaviour-neutral moves.\n**Handoff notes:** the inline WGSL `pcg` in `particles/mod.rs` moves to the shared shader\n  modules in `std-render-shaders`; leave it in place here.",
+  "paths": [
+    "crates/engine-render-pipeline/src/lighting.rs",
+    "src/particles/mod.rs"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#38"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "lighting and particle module splits"
+}

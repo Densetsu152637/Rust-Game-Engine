@@ -20,6 +20,30 @@
 //! straight alpha as `BlendState::ALPHA_BLENDING`, depth `LessEqual`/`Always`
 //! with a write flag, a `Depth32Float` attachment owned per target, and
 //! counter-clockwise front faces.
+//!
+//! ## Example
+//!
+//! ```no_run
+//! use engine_render::{DeviceConfig, RenderDevice};
+//! use engine_render_wgpu::{WgpuBackend, WgpuOptions};
+//!
+//! let backend = WgpuBackend::offscreen(WgpuOptions::default());
+//! let mut device = RenderDevice::new(backend, DeviceConfig::default())?;
+//! let target = device.create_target(64, 64)?;
+//! assert!(device.is_alive(target));
+//! device.shutdown()?;
+//! # Ok::<(), engine_render::RenderError>(())
+//! ```
+
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod backend;
 mod backends;
@@ -38,8 +62,10 @@ pub mod uniforms;
 pub use backend::{WgpuBackend, WgpuStats};
 pub use backends::{BACKEND_ENV_VAR, WgpuBackends};
 pub use context::{GpuContext, WgpuOptions};
+pub use error::GpuError;
 pub use requirements::{
     ComposedDevice, DeviceFeatureReport, DeviceFeatureRequest, GpuRequirements, RequestOutcome,
+    RequirementError,
 };
 pub use surface::WindowSource;
 pub use target::{

@@ -58,9 +58,11 @@ pub const fn job_seed(seed: u64, job: u32) -> u64 {
 /// returns it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pcg {
+    /// Current state: the initial state until the first draw, then the last value drawn.
     pub state: u32,
 }
 impl Pcg {
+    /// A stream starting from `state`.
     pub const fn new(state: u32) -> Self {
         Self { state }
     }
@@ -68,6 +70,7 @@ impl Pcg {
     pub const fn for_ray(seed: u64, ray: u32) -> Self {
         Self::new(ray_state(seed, ray))
     }
+    /// The next 32 random bits.
     #[inline]
     pub fn next_u32(&mut self) -> u32 {
         self.state = pcg_hash(self.state);

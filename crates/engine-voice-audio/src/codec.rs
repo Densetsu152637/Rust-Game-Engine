@@ -1,7 +1,9 @@
 use engine_net_voice::{VoiceCodec, VoiceError};
 use opusic_c::{Application, Bitrate, Channels, Decoder, Encoder, SampleRate};
 
+/// Sample rate of the voice profile in hertz.
 pub const SAMPLE_RATE: u32 = 48_000;
+/// Mono samples in one 20 ms frame.
 pub const FRAME_SAMPLES: usize = 960;
 
 enum State {
@@ -17,6 +19,11 @@ pub struct OpusCodec {
     output: [f32; FRAME_SAMPLES],
 }
 impl OpusCodec {
+    /// Creates an encoder whose packets are at most `max_payload` bytes.
+    ///
+    /// # Errors
+    ///
+    /// Rejects a cap outside `1..=1000` and reports Opus initialization failures.
     pub fn encoder(max_payload: usize) -> engine_net_voice::Result<Self> {
         Self::validate_cap(max_payload)?;
         let mut encoder = Encoder::new(Channels::Mono, SampleRate::Hz48000, Application::Voip)
@@ -31,6 +38,11 @@ impl OpusCodec {
             output: [0.; FRAME_SAMPLES],
         })
     }
+    /// Creates a decoder that accepts packets of at most `max_payload` bytes.
+    ///
+    /// # Errors
+    ///
+    /// Rejects a cap outside `1..=1000` and reports Opus initialization failures.
     pub fn decoder(max_payload: usize) -> engine_net_voice::Result<Self> {
         Self::validate_cap(max_payload)?;
         let decoder = Decoder::new(Channels::Mono, SampleRate::Hz48000)

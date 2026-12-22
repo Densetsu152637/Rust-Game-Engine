@@ -21,11 +21,17 @@ pub const MAX_KEYS: usize = 256;
 /// A value stored under a blackboard key. `Entity` holds an authored entity id.
 #[derive(Clone, Debug, PartialEq)]
 pub enum BbValue {
+    /// A boolean.
     Bool(bool),
+    /// A signed integer.
     Int(i64),
+    /// A floating point number.
     Float(f64),
+    /// A string; values parsed from JSON are at most [`MAX_STRING`] bytes.
     String(String),
+    /// A 3D vector.
     Vec3([f32; 3]),
+    /// An authored entity id.
     Entity(String),
 }
 
@@ -124,9 +130,18 @@ impl BbValue {
 
 /// Why a blackboard operation failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum BlackboardError {
+    /// No key of this name is declared.
     UnknownKey(String),
-    TypeMismatch { key: String, expected: PortType },
+    /// The value does not fit the key's declared type.
+    TypeMismatch {
+        /// The key written to.
+        key: String,
+        /// The key's declared type.
+        expected: PortType,
+    },
+    /// A declaration or value is invalid; the message says why.
     Invalid(String),
 }
 
@@ -154,6 +169,10 @@ pub struct Blackboard {
 
 impl Blackboard {
     /// Declares one key per variable and applies each variable's default.
+    ///
+    /// # Errors
+    /// [`BlackboardError::Invalid`] for more than [`MAX_KEYS`] variables, or the
+    /// [`Blackboard::set_json`] error of a default that does not fit its key.
     pub fn from_variables(variables: &[GraphVariable]) -> Result<Self, BlackboardError> {
         if variables.len() > MAX_KEYS {
             return Err(BlackboardError::Invalid(format!(
@@ -176,12 +195,15 @@ impl Blackboard {
         Ok(board)
     }
 
+    /// The declared type of `key`, or `None` when it is not declared.
     pub fn key_type(&self, key: &str) -> Option<&PortType> {
         self.types.get(key)
     }
+    /// The current value of `key`, or `None` when unset or undeclared.
     pub fn get(&self, key: &str) -> Option<&BbValue> {
         self.values.get(key)
     }
+    /// Whether `key` has a value.
     pub fn is_set(&self, key: &str) -> bool {
         self.values.contains_key(key)
     }
@@ -196,6 +218,9 @@ impl Blackboard {
 
     /// Stores `value`; `Int` converts to a `Float` key. Returns whether the
     /// stored value changed (and so whether a notification was recorded).
+    ///
+    /// # Errors
+    /// [`BlackboardError::UnknownKey`] or [`BlackboardError::TypeMismatch`].
     pub fn set(&mut self, key: &str, value: BbValue) -> Result<bool, BlackboardError> {
         let ty = self
             .types
@@ -220,6 +245,10 @@ impl Blackboard {
     }
 
     /// Stores a JSON value, parsed as the key's declared type.
+    ///
+    /// # Errors
+    /// [`BlackboardError::UnknownKey`], or [`BlackboardError::TypeMismatch`] when
+    /// `value` does not parse as the key's type.
     pub fn set_json(&mut self, key: &str, value: &Value) -> Result<bool, BlackboardError> {
         let ty = self
             .types
@@ -234,6 +263,9 @@ impl Blackboard {
     }
 
     /// Removes the value; returns whether one was set.
+    ///
+    /// # Errors
+    /// [`BlackboardError::UnknownKey`].
     pub fn clear(&mut self, key: &str) -> Result<bool, BlackboardError> {
         if !self.types.contains_key(key) {
             return Err(BlackboardError::UnknownKey(key.to_owned()));

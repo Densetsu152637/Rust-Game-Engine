@@ -683,6 +683,8 @@ fn quest_events(
                     push(p, &event.name, None, entity, event.payload.clone());
                 }
             }
+            // An event kind this version does not publish.
+            _ => p.dropped_events += 1,
         }
     }
 }
@@ -1080,6 +1082,11 @@ fn present(world: &World, p: &mut Progression, npc: Entity, player: Entity, outp
             json!({"prompt":prompt,"options":options,"node":node}),
         ),
         Output::Ended { reason } => (EVENT_DIALOGUE_ENDED, json!({"reason":reason})),
+        // An output kind this version does not publish.
+        _ => {
+            p.dropped_events += 1;
+            return;
+        }
     };
     for key in ["npc", "player"] {
         payload[key] = who[key].clone();

@@ -307,10 +307,11 @@ fn check_recursion(g: &mut G, flow: &Flow) {
         }
         color.insert(start, 1);
         let mut stack: Vec<(usize, usize)> = vec![(start, 0)];
-        while let Some(&(node_idx, next)) = stack.last() {
+        while let Some(top) = stack.last_mut() {
+            let (node_idx, next) = *top;
             let children = callees.get(&node_idx).map_or(&[][..], Vec::as_slice);
             if let Some(&child) = children.get(next) {
-                stack.last_mut().expect("non-empty").1 += 1;
+                top.1 += 1;
                 match color.get(&child) {
                     None => {
                         color.insert(child, 1);

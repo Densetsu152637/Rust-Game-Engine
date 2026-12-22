@@ -127,7 +127,7 @@ pub(crate) struct RuntimeAcoustics {
 }
 
 fn audio_error(error: engine_audio::AudioError) -> (String, String) {
-    (error.code.to_owned(), error.message)
+    (error.code().to_owned(), error.message().to_owned())
 }
 fn backend_name(kind: BackendKind) -> &'static str {
     match kind {
@@ -733,6 +733,8 @@ impl RuntimeAcoustics {
                 ServiceEvent::Warning { code, message } => {
                     self.warnings.push(format!("{code}: {message}"))
                 }
+                // `ServiceEvent` is non-exhaustive; every current variant is handled above.
+                _ => {}
             }
         }
         self.warnings.truncate(MAX_WARNINGS);
@@ -773,5 +775,5 @@ pub fn set_bus_effect(
         .ok_or_else(|| Error::new("audio.unavailable", "Host did not configure audio"))?
         .control
         .set_bus_effect(bus, effect)
-        .map_err(|e| Error::new(e.code, e.message))
+        .map_err(|e| Error::new(e.code(), e.message().to_owned()))
 }

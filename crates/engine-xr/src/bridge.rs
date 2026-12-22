@@ -45,12 +45,18 @@ pub fn session_config(settings: &px::XrSettings) -> XrSessionConfig {
 }
 
 /// World-side half of an XR host.
+#[must_use]
 pub struct XrWorldBridge {
     feed: XrInputFeed,
 }
 impl XrWorldBridge {
     /// Register the XR controller input source (deadzones from the active
     /// `engine.XrSettings`, else defaults) and an empty [`px::XrTracking`].
+    ///
+    /// # Errors
+    ///
+    /// An invalid authored `engine.XrSettings`, or the XR input source cannot be
+    /// registered.
     pub fn install(world: &mut World) -> engine_project::Result<Self> {
         let settings = px::active_settings(world)?
             .map(|(_, s)| s)
@@ -63,6 +69,7 @@ impl XrWorldBridge {
         world.insert_resource(px::XrTracking::default());
         Ok(Self { feed })
     }
+    /// The controller state this bridge publishes to the input source.
     pub fn feed(&self) -> &XrInputFeed {
         &self.feed
     }

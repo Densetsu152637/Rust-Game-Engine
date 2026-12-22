@@ -20,6 +20,8 @@ bytemuck = { version = "1", features = ["derive"] }
 engine-acoustics = { path = "../engine-acoustics" }
 engine-acoustics-gpu = { path = "../engine-acoustics-gpu" }
 engine-core = { path = "../engine-core" }
+# CPU baseline check at the runner entry (docs/platforms.md).
+engine-cpu = { path = "../engine-cpu" }
 engine-audio = { path = "../engine-audio" }
 engine-dlss = { path = "../engine-dlss", optional = true }
 engine-mesh-lod = { path = "../engine-mesh-lod" }
@@ -36,6 +38,7 @@ gilrs = "=0.11.2"
 glam.workspace = true
 pollster = "0.4"
 serde = { version = "1", features = ["derive"] }
+thiserror.workspace = true
 wgpu = { version = "=30.0.1", default-features = false, features = ["std", "parking_lot", "dx12", "metal", "vulkan", "wgsl"] }
 winit = "=0.30.13"
 

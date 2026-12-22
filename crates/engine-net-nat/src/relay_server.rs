@@ -1,7 +1,7 @@
 //! Self-hostable discovery + relay server: a sans-IO core ([`RelayServer`]) and a socket
 //! driver ([`RelayService`]).
 use crate::{
-    Error, Result,
+    Result,
     agent::is_transient,
     limiter::{SourceLimiter, TokenBucket},
     wire::{self, AllocateOk, COOKIE_LEN, KEY_LEN, RefreshOk, TxId, kind},
@@ -16,6 +16,9 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+
+mod limits;
+pub use limits::RelayLimits;
 
 /// Opaque identifier of one two-party relay channel, chosen by the credential issuer (for
 /// example derived from a lobby session and the pair of players).
@@ -35,7 +38,9 @@ impl fmt::Debug for ChannelId {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Party {
+    /// First party of the channel.
     A,
+    /// Second party of the channel.
     B,
 }
 impl Party {
@@ -61,7 +66,9 @@ impl Party {
 /// hard deadline (for example the credential's own expiry) that refreshes cannot extend.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Grant {
+    /// Channel the holder may join.
     pub channel: ChannelId,
+    /// Slot the holder occupies.
     pub party: Party,
     /// Absolute allocation lifetime from the allocate request; `None` lets refreshes extend
     /// the allocation indefinitely.
@@ -73,87 +80,10 @@ pub struct Grant {
 /// and fails closed by returning `None`. Integration passes relay-scoped online tokens here.
 pub type Authorizer = dyn Fn(&[u8], SocketAddr) -> Option<Grant> + Send + Sync;
 
-/// Trusted server limits, validated by [`RelayServer::new`]. JSON field names match.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
-pub struct RelayLimits {
-    /// Live allocations (two per channel); 0 disables relaying (discovery only).
-    pub max_allocations: usize,
-    /// Lifetime granted per allocate/refresh; clients refresh before it ends.
-    pub allocation_lifetime_secs: u32,
-    /// Forwarded payload bytes per second per allocation (one-second burst).
-    pub allocation_bytes_per_second: u64,
-    pub allocation_packets_per_second: u32,
-    /// Forwarded bytes and packets per second across all allocations.
-    pub global_bytes_per_second: u64,
-    pub global_packets_per_second: u32,
-    /// Control requests per second per source. IPv4 sources are keyed by address and IPv6
-    /// sources by /64. The rate applies separately to unauthenticated binding requests,
-    /// unauthenticated allocate challenges, verified (cookie-bearing) allocates per source
-    /// address and port, and refreshes per allocation. Spoofed traffic can only drain the
-    /// unauthenticated buckets of the address it forges.
-    pub control_requests_per_second_per_ip: u32,
-    pub control_burst_per_ip: u32,
-    /// Sources tracked by each control limiter table; new sources are refused when full of
-    /// active ones.
-    pub max_tracked_ips: usize,
-    /// Credential checks ([`Authorizer`] calls) per second across all sources, and the burst.
-    /// Only requests that proved return routability and passed their own source bucket can
-    /// consume it.
-    pub global_authorizations_per_second: u32,
-    pub global_authorization_burst: u32,
-    /// Largest relayed payload (QUIC datagram) in bytes.
-    pub max_payload_bytes: usize,
-    pub max_credential_bytes: usize,
-    /// Validity window of return-routability cookies (accepted for one to two windows).
-    pub cookie_lifetime_secs: u32,
-}
-impl Default for RelayLimits {
-    fn default() -> Self {
-        Self {
-            max_allocations: 1024,
-            allocation_lifetime_secs: 120,
-            allocation_bytes_per_second: 1024 * 1024,
-            allocation_packets_per_second: 2000,
-            global_bytes_per_second: 64 * 1024 * 1024,
-            global_packets_per_second: 100_000,
-            control_requests_per_second_per_ip: 20,
-            control_burst_per_ip: 40,
-            max_tracked_ips: 4096,
-            global_authorizations_per_second: 200,
-            global_authorization_burst: 400,
-            max_payload_bytes: 1472,
-            max_credential_bytes: 512,
-            cookie_lifetime_secs: 10,
-        }
-    }
-}
-impl RelayLimits {
-    pub fn validate(&self) -> Result<()> {
-        if self.max_allocations > 16_384
-            || !(1..=3600).contains(&self.allocation_lifetime_secs)
-            || self.allocation_bytes_per_second < self.max_payload_bytes as u64
-            || self.allocation_packets_per_second == 0
-            || self.global_bytes_per_second < self.allocation_bytes_per_second
-            || self.global_packets_per_second < self.allocation_packets_per_second
-            || self.control_requests_per_second_per_ip == 0
-            || self.control_burst_per_ip == 0
-            || !(1..=1_000_000).contains(&self.max_tracked_ips)
-            || self.global_authorizations_per_second == 0
-            || self.global_authorization_burst == 0
-            || !(1200..=65_000).contains(&self.max_payload_bytes)
-            || !(1..=wire::MAX_CREDENTIAL_BYTES).contains(&self.max_credential_bytes)
-            || !(1..=300).contains(&self.cookie_lifetime_secs)
-        {
-            return Err(Error::Invalid("invalid relay limits"));
-        }
-        Ok(())
-    }
-}
-
 /// Reasons the relay refuses a request (wire error codes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum RelayRefusal {
     /// The credential failed the authorizer, or a refresh key/source did not match.
     Unauthorized,
@@ -184,31 +114,53 @@ impl RelayRefusal {
 /// larger than its request) and forwarded datagrams keep their size.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct RelayStats {
+    /// Datagrams received.
     pub datagrams_in: u64,
+    /// Bytes received.
     pub bytes_in: u64,
+    /// Datagrams sent.
     pub datagrams_out: u64,
+    /// Bytes sent.
     pub bytes_out: u64,
     /// Bytes of every non-data datagram received (requests, garbage, foreign kinds).
     pub control_bytes_in: u64,
     /// Bytes of every response sent back to a request's source.
     pub control_bytes_out: u64,
+    /// Reflexive discovery requests answered.
     pub binding_responses: u64,
+    /// Return-routability cookies issued.
     pub challenges: u64,
+    /// Allocations created.
     pub allocations_created: u64,
+    /// Allocations currently held.
     pub allocations_active: u64,
+    /// Allocations removed after expiry.
     pub allocations_expired: u64,
+    /// Allocation refreshes accepted.
     pub refreshes: u64,
+    /// Allocations released by their owner.
     pub releases: u64,
+    /// Requests refused as unauthorized.
     pub refused_unauthorized: u64,
+    /// Allocations refused because the party slot was held.
     pub refused_party_taken: u64,
+    /// Allocations refused for capacity.
     pub refused_capacity: u64,
+    /// Control requests dropped by a rate limit.
     pub rate_limited_control: u64,
+    /// Datagrams that did not decode.
     pub malformed: u64,
+    /// Data datagrams forwarded.
     pub forwarded_packets: u64,
+    /// Bytes of forwarded data datagrams.
     pub forwarded_bytes: u64,
+    /// Data for no live allocation.
     pub data_refused_unknown: u64,
+    /// Data from an address other than the bound one.
     pub data_refused_source: u64,
+    /// Data for a destination other than the counterpart.
     pub data_refused_permission: u64,
+    /// Data dropped by a rate limit.
     pub data_refused_rate: u64,
     /// Responses withheld because they would have exceeded the request size (never expected).
     pub suppressed_amplification: u64,
@@ -276,6 +228,12 @@ pub struct RelayServer {
     stats: RelayStats,
 }
 impl RelayServer {
+    /// A server applying `limits` and asking `authorize` about each credential.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::Error::Invalid`] when `limits` fails [`RelayLimits::validate`] and
+    /// [`crate::Error::Random`] when no cookie key can be generated.
     pub fn new(
         now: Instant,
         limits: RelayLimits,
@@ -323,9 +281,11 @@ impl RelayServer {
             f64::from(limits.control_burst_per_ip),
         )
     }
+    /// The limits in force.
     pub fn limits(&self) -> &RelayLimits {
         &self.limits
     }
+    /// Counters so far.
     pub fn stats(&self) -> RelayStats {
         RelayStats {
             allocations_active: self.allocations.len() as u64,
@@ -712,6 +672,8 @@ pub struct RelayService<S> {
     out: Vec<u8>,
 }
 impl<S: DatagramSocket> RelayService<S> {
+    /// Drives `server` over a nonblocking `socket`.
+    #[must_use]
     pub fn new(socket: S, server: RelayServer) -> Self {
         Self {
             socket,
@@ -720,16 +682,27 @@ impl<S: DatagramSocket> RelayService<S> {
             out: Vec::with_capacity(2048),
         }
     }
+    /// The address the socket is bound to.
+    ///
+    /// # Errors
+    ///
+    /// Returns the socket's error.
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
         self.socket.local_addr()
     }
+    /// The driven server.
     pub fn server(&self) -> &RelayServer {
         &self.server
     }
+    /// The driven server, mutably.
     pub fn server_mut(&mut self) -> &mut RelayServer {
         &mut self.server
     }
     /// Handles up to `max_datagrams` queued datagrams; returns how many were read.
+    ///
+    /// # Errors
+    ///
+    /// Returns the socket's receive error unless it is `WouldBlock` or transient.
     pub fn poll(&mut self, max_datagrams: usize) -> io::Result<usize> {
         let mut read = 0;
         for _ in 0..max_datagrams {

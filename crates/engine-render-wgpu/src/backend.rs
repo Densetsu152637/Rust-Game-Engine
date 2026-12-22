@@ -2,7 +2,7 @@
 
 use crate::context::{GpuContext, WgpuOptions};
 use crate::core::Core;
-use crate::error::{backend_error, check_gpu};
+use crate::error::{GpuError, backend_error, check_gpu};
 use crate::frame::Destination;
 use crate::surface::{SurfaceState, WindowRef, WindowSource};
 use crate::target::RenderTargetInfo;
@@ -23,11 +23,17 @@ enum Source {
 /// Counters describing the live state of an initialized backend.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WgpuStats {
+    /// Live shaders.
     pub shaders: usize,
+    /// Live meshes.
     pub meshes: usize,
+    /// Live textures.
     pub textures: usize,
+    /// Live offscreen targets.
     pub targets: usize,
+    /// Cached render pipelines.
     pub pipelines: usize,
+    /// Cached bind groups.
     pub bind_groups: usize,
     /// Size of the per-frame uniform arena buffer (0 before the first uniform).
     pub uniform_arena_bytes: u64,
@@ -46,6 +52,7 @@ pub struct WgpuBackend {
 
 impl WgpuBackend {
     /// Backend without a presentation surface (offscreen targets only).
+    #[must_use]
     pub fn offscreen(options: WgpuOptions) -> Self {
         Self::build(options, Source::Offscreen)
     }
@@ -53,6 +60,7 @@ impl WgpuBackend {
     /// Backend presenting to `window`, whose current inner size is `size`. The
     /// backend owns the surface and keeps the window alive. Nothing is created
     /// until [`RenderBackend::initialize`].
+    #[must_use]
     pub fn for_window<W: WindowSource + 'static>(
         window: Arc<W>,
         size: (u32, u32),
@@ -64,11 +72,13 @@ impl WgpuBackend {
 
     /// Backend sharing an existing device (offscreen and external targets only;
     /// the options' backend, preference and requirements are ignored).
+    #[must_use]
     pub fn from_context(gpu: GpuContext) -> Self {
         Self::from_context_with(gpu, WgpuOptions::default())
     }
 
     /// [`Self::from_context`] with explicit frames in flight.
+    #[must_use]
     pub fn from_context_with(gpu: GpuContext, options: WgpuOptions) -> Self {
         Self::build(options, Source::Context(gpu))
     }
@@ -93,6 +103,7 @@ impl WgpuBackend {
         self.external = Some((view, info));
     }
 
+    /// Stop drawing surface frames into the external view.
     pub fn clear_external_target(&mut self) {
         self.external = None;
     }
@@ -109,11 +120,15 @@ impl WgpuBackend {
     }
 
     /// The underlying device, once initialized.
+    ///
+    /// # Panics
+    /// Before `initialize` and after `shutdown`; [`Self::try_gpu`] does not panic.
+    #[allow(clippy::expect_used)]
     pub fn gpu(&self) -> &GpuContext {
         &self
             .core
             .as_ref()
-            .expect("WgpuBackend::gpu requires an initialized backend")
+            .expect("WgpuBackend::gpu requires an initialized backend") // documented `# Panics`
             .gpu
     }
 
@@ -148,6 +163,9 @@ impl WgpuBackend {
     /// ignored; the view's size and format come from `info`. The backend owns a
     /// depth attachment per size. The frame is submitted before this returns, so
     /// later submissions on the same queue (custom passes) run after it.
+    ///
+    /// # Errors
+    /// [`RenderError::NotReady`] before `initialize`, or a failure of the frame.
     pub fn render_to_view(
         &mut self,
         view: &wgpu::TextureView,
@@ -185,7 +203,7 @@ impl WgpuBackend {
     }
 }
 
-fn unavailable(error: anyhow::Error) -> RenderError {
+fn unavailable(error: GpuError) -> RenderError {
     RenderError::Unavailable(format!("{error:#}"))
 }
 

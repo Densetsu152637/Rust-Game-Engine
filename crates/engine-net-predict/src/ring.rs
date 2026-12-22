@@ -15,6 +15,11 @@ pub struct TickRing<T> {
     newest: Option<u64>,
 }
 impl<T> TickRing<T> {
+    /// Creates an empty ring of `capacity` slots.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when `capacity` is outside 1..=65536.
     pub fn new(capacity: usize) -> Result<Self> {
         if capacity == 0 || capacity > MAX_RING_CAPACITY {
             return Err(PredictError::Invalid("ring capacity must be 1..=65536"));
@@ -24,9 +29,11 @@ impl<T> TickRing<T> {
             newest: None,
         })
     }
+    /// Number of slots.
     pub fn capacity(&self) -> usize {
         self.slots.len()
     }
+    /// Newest tick ever inserted since the last clear.
     pub fn newest(&self) -> Option<u64> {
         self.newest
     }
@@ -43,6 +50,10 @@ impl<T> TickRing<T> {
             .is_some_and(|n| tick <= n && n - tick < self.capacity() as u64)
     }
     /// Stores `value` at `tick`, replacing any value for the same tick.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] when `tick` is older than the window.
     pub fn insert(&mut self, tick: u64, value: T) -> Result<()> {
         if let Some(n) = self.newest
             && tick < n
@@ -55,6 +66,7 @@ impl<T> TickRing<T> {
         self.newest = Some(self.newest.map_or(tick, |n| n.max(tick)));
         Ok(())
     }
+    /// Value stored at `tick`, if still in the window.
     pub fn get(&self, tick: u64) -> Option<&T> {
         if !self.in_window(tick) {
             return None;
@@ -64,6 +76,7 @@ impl<T> TickRing<T> {
             _ => None,
         }
     }
+    /// Mutable value stored at `tick`, if still in the window.
     pub fn get_mut(&mut self, tick: u64) -> Option<&mut T> {
         if !self.in_window(tick) {
             return None;
@@ -74,9 +87,11 @@ impl<T> TickRing<T> {
             _ => None,
         }
     }
+    /// True when a value is stored at `tick`.
     pub fn contains(&self, tick: u64) -> bool {
         self.get(tick).is_some()
     }
+    /// Removes and returns the value at `tick`.
     pub fn remove(&mut self, tick: u64) -> Option<T> {
         if !self.contains(tick) {
             return None;
@@ -84,6 +99,7 @@ impl<T> TickRing<T> {
         let slot = self.slot(tick);
         self.slots[slot].take().map(|(_, v)| v)
     }
+    /// Empties the ring.
     pub fn clear(&mut self) {
         self.slots.iter_mut().for_each(|s| *s = None);
         self.newest = None;
@@ -95,6 +111,7 @@ impl<T> TickRing<T> {
             .filter(|s| s.as_ref().is_some_and(|(t, _)| self.in_window(*t)))
             .count()
     }
+    /// True when no entry is visible.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }

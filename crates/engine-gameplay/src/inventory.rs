@@ -5,6 +5,7 @@
 //! returns an [`InventoryError`] and leaves every container exactly as it was. Order is
 //! deterministic: adding fills existing stacks of the item in ascending slot order, then
 //! empty slots in ascending order; removing takes from the highest slot first.
+pub use crate::error::{CapacityError, EquipmentError, ItemError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,11 +25,13 @@ pub const MAX_EQUIPMENT_SLOTS: usize = 16;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ItemDef {
+    /// Unique item id.
     pub id: String,
     /// Most units one stack holds.
     pub stack: u32,
     /// Weight of one unit.
     pub weight: f32,
+    /// Tags; equipment slots accept items by tag.
     pub tags: Vec<String>,
     /// Free-form data for the game (damage, description key, ...).
     pub properties: BTreeMap<String, Value>,
@@ -61,36 +64,48 @@ fn name_ok(name: &str) -> bool {
 ///
 /// # Errors
 /// The first problem, naming the item.
-pub fn validate_items(items: &[ItemDef]) -> Result<(), String> {
+pub fn validate_items(items: &[ItemDef]) -> Result<(), ItemError> {
     if items.len() > MAX_ITEMS {
-        return Err(format!("more than {MAX_ITEMS} items"));
+        return Err(ItemError::TooMany);
     }
     let mut ids = BTreeSet::new();
     for item in items {
+        let invalid = |reason| ItemError::Invalid {
+            item: item.id.clone(),
+            reason,
+        };
         if !name_ok(&item.id) || !ids.insert(item.id.as_str()) {
-            return Err(format!("item id {:?} is invalid or repeated", item.id));
-        }
-        if item.stack == 0 || item.stack > MAX_STACK {
-            return Err(format!("item {}: stack must be 1..={MAX_STACK}", item.id));
-        }
-        if !item.weight.is_finite() || !(0.0..=1.0e6).contains(&item.weight) {
-            return Err(format!("item {}: weight must be 0..=1e6", item.id));
-        }
-        if item.tags.len() > 16 || !item.tags.iter().all(|t| name_ok(t)) {
-            return Err(format!("item {}: at most 16 valid tags", item.id));
-        }
-        if item.properties.len() > MAX_PROPERTIES
-            || item.properties.keys().any(|k| !name_ok(k))
-            || item.properties.values().any(|v| v.to_string().len() > 1024)
-        {
-            return Err(format!(
-                "item {}: at most {MAX_PROPERTIES} small properties with valid names",
+            return Err(invalid(format!(
+                "item id {:?} is invalid or repeated",
                 item.id
-            ));
+            )));
         }
-        if item.equip_effect.as_ref().is_some_and(|e| !name_ok(e)) {
-            return Err(format!("item {}: invalid equip_effect", item.id));
-        }
+        check_item(item).map_err(invalid)?;
+    }
+    Ok(())
+}
+
+fn check_item(item: &ItemDef) -> Result<(), String> {
+    if item.stack == 0 || item.stack > MAX_STACK {
+        return Err(format!("item {}: stack must be 1..={MAX_STACK}", item.id));
+    }
+    if !item.weight.is_finite() || !(0.0..=1.0e6).contains(&item.weight) {
+        return Err(format!("item {}: weight must be 0..=1e6", item.id));
+    }
+    if item.tags.len() > 16 || !item.tags.iter().all(|t| name_ok(t)) {
+        return Err(format!("item {}: at most 16 valid tags", item.id));
+    }
+    if item.properties.len() > MAX_PROPERTIES
+        || item.properties.keys().any(|k| !name_ok(k))
+        || item.properties.values().any(|v| v.to_string().len() > 1024)
+    {
+        return Err(format!(
+            "item {}: at most {MAX_PROPERTIES} small properties with valid names",
+            item.id
+        ));
+    }
+    if item.equip_effect.as_ref().is_some_and(|e| !name_ok(e)) {
+        return Err(format!("item {}: invalid equip_effect", item.id));
     }
     Ok(())
 }
@@ -102,20 +117,25 @@ pub struct ItemTable {
 }
 
 impl ItemTable {
+    /// Validates and indexes `items`.
+    ///
     /// # Errors
     /// Invalid definitions (see [`validate_items`]).
-    pub fn new(items: &[ItemDef]) -> Result<Self, String> {
+    pub fn new(items: &[ItemDef]) -> Result<Self, ItemError> {
         validate_items(items)?;
         Ok(Self {
             items: items.iter().map(|i| (i.id.clone(), i.clone())).collect(),
         })
     }
+    /// The definition of `id`.
     pub fn get(&self, id: &str) -> Option<&ItemDef> {
         self.items.get(id)
     }
+    /// Number of definitions.
     pub fn len(&self) -> usize {
         self.items.len()
     }
+    /// Whether there are no definitions.
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
@@ -123,7 +143,9 @@ impl ItemTable {
 
 /// Why an operation was refused. Nothing changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum InventoryError {
+    /// No item has that id.
     UnknownItem,
     /// A count of 0 or a split that leaves nothing.
     InvalidCount,
@@ -133,12 +155,15 @@ pub enum InventoryError {
     Overweight,
     /// Fewer units than asked for.
     NotEnough,
+    /// The slot does not exist.
     BadSlot,
+    /// The slot holds nothing.
     EmptySlot,
     /// The destination holds a different item and the move is partial.
     Mismatch,
     /// The item does not fit the equipment slot's tag.
     NotEquippable,
+    /// The equipment slot already holds an item.
     SlotOccupied,
 }
 
@@ -170,14 +195,18 @@ impl std::error::Error for InventoryError {}
 /// Units of one item in one slot.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stack {
+    /// Item id.
     pub item: String,
+    /// Units in the stack.
     pub count: u32,
 }
 
 /// Net change of one item caused by an operation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Delta {
+    /// Item id.
     pub item: String,
+    /// Units added (positive) or removed (negative).
     pub delta: i64,
 }
 
@@ -185,6 +214,7 @@ pub struct Delta {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Capacity {
+    /// Number of slots.
     pub slots: u32,
     /// Largest total weight; 0 means unlimited.
     pub max_weight: f32,
@@ -200,20 +230,37 @@ impl Default for Capacity {
 }
 
 impl Capacity {
+    /// Checks the limits.
+    ///
     /// # Errors
     /// Out-of-range limits.
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate(&self) -> Result<(), CapacityError> {
         if self.slots == 0 || self.slots > MAX_SLOTS {
-            return Err(format!("slots must be 1..={MAX_SLOTS}"));
+            return Err(CapacityError::Slots);
         }
         if !self.max_weight.is_finite() || !(0.0..=1.0e9).contains(&self.max_weight) {
-            return Err("max_weight must be 0..=1e9".into());
+            return Err(CapacityError::MaxWeight);
         }
         Ok(())
     }
 }
 
 /// A fixed-slot container.
+///
+/// ```
+/// use engine_gameplay::inventory::{Capacity, Container, ItemDef, ItemTable};
+///
+/// let table = ItemTable::new(&[ItemDef {
+///     id: "coin".into(),
+///     stack: 10,
+///     ..ItemDef::default()
+/// }])?;
+/// let mut bag = Container::new(Capacity::default());
+/// bag.add(&table, "coin", 15)?;
+/// assert_eq!(bag.count("coin"), 15);
+/// assert_eq!(bag.slots().iter().flatten().count(), 2);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Container {
     capacity: Capacity,
@@ -221,18 +268,23 @@ pub struct Container {
 }
 
 impl Container {
+    /// An empty container; slots above [`MAX_SLOTS`] are not created.
+    #[must_use]
     pub fn new(capacity: Capacity) -> Self {
         Self {
             capacity,
             slots: vec![None; capacity.slots.min(MAX_SLOTS) as usize],
         }
     }
+    /// The size limits.
     pub fn capacity(&self) -> Capacity {
         self.capacity
     }
+    /// Every slot in order.
     pub fn slots(&self) -> &[Option<Stack>] {
         &self.slots
     }
+    /// The stack in slot `index`.
     pub fn slot(&self, index: usize) -> Option<&Stack> {
         self.slots.get(index)?.as_ref()
     }
@@ -245,6 +297,7 @@ impl Container {
             .map(|s| s.count)
             .sum()
     }
+    /// Whether at least `count` units of `item` are held.
     pub fn has(&self, item: &str, count: u32) -> bool {
         self.count(item) >= count
     }
@@ -413,7 +466,9 @@ impl Container {
                 if room == 0 {
                     return Err(InventoryError::Full);
                 }
-                self.slots[to].as_mut().expect("occupied").count += room;
+                if let Some(stack) = self.slots[to].as_mut() {
+                    stack.count += room;
+                }
                 self.shrink(from, room);
             }
             Some(_) if count == source.count => self.slots.swap(from, to),
@@ -423,12 +478,12 @@ impl Container {
     }
 
     fn shrink(&mut self, slot: usize, by: u32) {
-        let empty = {
-            let stack = self.slots[slot].as_mut().expect("occupied");
-            stack.count -= by;
-            stack.count == 0
+        // Callers pass an occupied slot.
+        let Some(stack) = self.slots[slot].as_mut() else {
+            return;
         };
-        if empty {
+        stack.count -= by;
+        if stack.count == 0 {
             self.slots[slot] = None;
         }
     }
@@ -496,7 +551,9 @@ pub fn transfer(
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EquipmentSlotDef {
+    /// Slot name.
     pub name: String,
+    /// Item tag the slot accepts.
     pub tag: String,
 }
 
@@ -508,19 +565,20 @@ pub struct Equipment {
 }
 
 impl Equipment {
+    /// Empty equipment with the slots `defs`.
+    ///
     /// # Errors
     /// Too many, invalid or repeated slots.
-    pub fn new(defs: Vec<EquipmentSlotDef>) -> Result<Self, String> {
+    pub fn new(defs: Vec<EquipmentSlotDef>) -> Result<Self, EquipmentError> {
         if defs.len() > MAX_EQUIPMENT_SLOTS {
-            return Err(format!("more than {MAX_EQUIPMENT_SLOTS} equipment slots"));
+            return Err(EquipmentError::TooManySlots);
         }
         let mut names = BTreeSet::new();
         for def in &defs {
             if !name_ok(&def.name) || !name_ok(&def.tag) || !names.insert(def.name.as_str()) {
-                return Err(format!(
-                    "equipment slot {:?} is invalid or repeated",
-                    def.name
-                ));
+                return Err(EquipmentError::InvalidSlot {
+                    name: def.name.clone(),
+                });
             }
         }
         Ok(Self {
@@ -528,9 +586,11 @@ impl Equipment {
             worn: BTreeMap::new(),
         })
     }
+    /// Worn item ids by slot name.
     pub fn worn(&self) -> &BTreeMap<String, String> {
         &self.worn
     }
+    /// Equipment slot names, in definition order.
     pub fn slot_names(&self) -> impl Iterator<Item = &str> {
         self.defs.iter().map(|d| d.name.as_str())
     }

@@ -14,6 +14,10 @@ use engine_project::acoustics::{
 };
 use serde_json::{Map, Value, json};
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "data table: one literal registry entry per tool"
+)]
 pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     let scene_arg = || {
         schema::string(

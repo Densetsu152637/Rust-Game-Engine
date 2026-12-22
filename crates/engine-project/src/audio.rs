@@ -14,7 +14,7 @@ use std::{
     sync::Arc,
 };
 fn audio_error(error: engine_audio::AudioError) -> Error {
-    Error::new(error.code, error.message)
+    Error::new(error.code(), error.message().to_owned())
 }
 #[derive(Resource)]
 pub struct RuntimeAudio {

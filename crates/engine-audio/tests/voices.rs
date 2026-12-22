@@ -37,7 +37,7 @@ fn voice_limit_rejects_the_next_play_and_leaves_existing_voices_intact() {
         e.play(clip.clone(), looped()).unwrap();
     }
     let error = e.play(clip, looped()).unwrap_err();
-    assert_eq!(error.code, "audio.voice.limit");
+    assert_eq!(error.code(), "audio.voice.limit");
     assert_eq!(e.voice_count(), 3);
 }
 
@@ -186,7 +186,7 @@ fn voices_cannot_be_routed_to_the_master_bus() {
             },
         )
         .unwrap_err();
-    assert_eq!(error.code, "audio.play.invalid");
+    assert_eq!(error.code(), "audio.play.invalid");
 }
 
 #[test]
@@ -261,7 +261,10 @@ fn configure_validates_even_for_unknown_voices() {
         pitch: 100.0,
         ..looped()
     };
-    assert_eq!(e.configure(v, bad).unwrap_err().code, "audio.play.invalid");
+    assert_eq!(
+        e.configure(v, bad).unwrap_err().code(),
+        "audio.play.invalid"
+    );
 }
 
 #[test]
@@ -318,7 +321,7 @@ macro_rules! invalid_config {
             let error = AudioEngine::offline(AudioConfig { sample_rate: $rate, max_voices: $voices })
                 .err()
                 .expect("config must be rejected");
-            assert_eq!(error.code, "audio.options.invalid");
+            assert_eq!(error.code(), "audio.options.invalid");
         }
     )*};
 }
@@ -357,7 +360,7 @@ fn device_constructor_validates_config_before_touching_hardware() {
     })
     .err()
     .unwrap();
-    assert_eq!(error.code, "audio.options.invalid");
+    assert_eq!(error.code(), "audio.options.invalid");
 }
 
 #[test]
@@ -377,19 +380,19 @@ fn shutdown_clears_voices_and_rejects_further_playback() {
     assert_eq!(e.voice_state(v), VoiceState::Stopped);
     let clip = mono(48_000, &[0.1]);
     assert_eq!(
-        e.play(clip, looped()).unwrap_err().code,
+        e.play(clip, looped()).unwrap_err().code(),
         "audio.not_initialized"
     );
     assert_eq!(
-        e.set_bus_gain(Bus::Music, 0.5).unwrap_err().code,
+        e.set_bus_gain(Bus::Music, 0.5).unwrap_err().code(),
         "audio.not_initialized"
     );
     assert_eq!(
-        e.set_listener(Default::default()).unwrap_err().code,
+        e.set_listener(Default::default()).unwrap_err().code(),
         "audio.not_initialized"
     );
     assert_eq!(
-        e.mix(&mut [0.0; 2]).unwrap_err().code,
+        e.mix(&mut [0.0; 2]).unwrap_err().code(),
         "audio.not_initialized"
     );
 }
@@ -426,7 +429,7 @@ fn controls_cloned_before_drop_become_inert_afterwards() {
         control
             .play(mono(48_000, &[0.1]), looped())
             .unwrap_err()
-            .code,
+            .code(),
         "audio.not_initialized"
     );
 }
@@ -561,7 +564,7 @@ fn observer_on_unknown_source_is_rejected() {
         sources
             .observe("x", s, SourceAction::Play)
             .unwrap_err()
-            .code,
+            .code(),
         "audio.source.missing"
     );
 }
@@ -576,11 +579,11 @@ fn unknown_source_operations_report_missing() {
         sources
             .control(foreign, SourceAction::Play)
             .unwrap_err()
-            .code,
+            .code(),
         "audio.source.missing"
     );
     assert_eq!(
-        sources.configure(foreign, looped()).unwrap_err().code,
+        sources.configure(foreign, looped()).unwrap_err().code(),
         "audio.source.missing"
     );
     assert!(sources.options(foreign).is_none());
@@ -620,7 +623,7 @@ fn source_play_fails_with_voice_limit_and_leaves_the_source_stopped() {
     let mut sources = AudioSources::new(e.control(), "s").unwrap();
     let s = sources.create(clip, looped()).unwrap();
     assert_eq!(
-        sources.control(s, SourceAction::Play).unwrap_err().code,
+        sources.control(s, SourceAction::Play).unwrap_err().code(),
         "audio.voice.limit"
     );
     assert_eq!(sources.state(s), VoiceState::Stopped);

@@ -1,0 +1,49 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-project-split-world-size-3",
+      "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-world-size-3",
+      "text": "no public `engine_project::` path changes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-world-size-3",
+      "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-world-size-3",
+      "text": "`bash scripts/ci/check-project-layers.sh` passes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-world-size-3",
+      "text": "PR CI green"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-project-split-logic"
+  ],
+  "group": "std-project-split",
+  "id": "std-project-split-world-size-3",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** phase 3, procedure step 5 for `engine-project-world`: engine-project-world\n  streaming partition split; module paths are kept (the parent re-exports the new\n  submodules). Estimated about 800 counted lines (decision appendix).\n**Checklist:** \n  - [ ] split the owned files under the size limits; the parent module re-exports the new\n    submodules so module paths do not change;\n**Aliases:** `std-project-split`\n**Edge notes:** after the extraction that creates `engine-project-world`. Size nodes keep\n  module paths, so they never conflict with a later extraction node.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.",
+  "paths": [
+    "crates/engine-project-world/src/world/streaming/partition.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "engine-project-world streaming partition split"
+}

@@ -94,6 +94,7 @@ pub type ToolOutcome = std::result::Result<ToolResult, ToolFailure>;
 
 /// Extra MCP content blocks returned next to the structured JSON result.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub enum Content {
     Text(String),
     /// Base64-encoded image data.
@@ -139,10 +140,12 @@ impl ToolResult {
         }
     }
     /// Marks the payload as project content that must not be path-scrubbed.
+    #[must_use]
     pub fn verbatim(mut self) -> Self {
         self.verbatim = true;
         self
     }
+    #[must_use]
     pub fn with_content(mut self, content: Content) -> Self {
         self.extra_content.push(content);
         self
@@ -189,14 +192,17 @@ impl ToolFailure {
             diagnostics: Vec::new(),
         }))
     }
+    #[must_use]
     pub fn with_hint(mut self, hint: impl Into<String>) -> Self {
         self.0.hint = Some(hint.into());
         self
     }
+    #[must_use]
     pub fn with_details(mut self, details: Value) -> Self {
         self.0.details = Some(details);
         self
     }
+    #[must_use]
     pub fn with_diagnostics(mut self, diagnostics: Vec<Value>) -> Self {
         self.0.diagnostics = diagnostics;
         self

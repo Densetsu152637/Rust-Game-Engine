@@ -1,4 +1,17 @@
-use super::*;
+//! Kernel: resources, components and the host trait that areas share with the runtime.
+//! Imports only core-layer modules (`scripts/ci/check-project-layers.sh`).
+use crate::{
+    Error, Result,
+    gameplay2d::TriggerEvent,
+    input::BindingMap,
+    persistence::PersistenceStore,
+    schema::{Project, Scene},
+};
+use bevy_ecs::prelude::{Component, Entity, Resource, World};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 #[derive(Component, Clone, Debug)]
 pub struct AuthoredId {
@@ -57,3 +70,41 @@ pub struct PendingScene(pub Option<SceneRequest>);
 pub struct SpriteFrame(pub usize);
 #[derive(Component, Clone, Copy, Debug)]
 pub struct OwnedBy(pub Entity);
+/// Extra condition on scene changes, run before a requested scene is prepared. The runtime
+/// installs the check that refuses while a network session is attached; `services` sits below
+/// `networking` and cannot name it.
+#[derive(Resource, Clone, Copy)]
+pub(crate) struct SceneChangeGuard(pub(crate) fn(&World) -> Result<()>);
+/// Absolute world-space position, in f64 metres, of the local simulation origin.
+///
+/// Local `Transform`/`WorldTransform` values are f32 and relative to this origin, so an
+/// absolute position is `offset + local`. Installed into every runtime world. A value written
+/// before the first tick is the initial origin; later changes should go through
+/// [`rebase_now`](crate::world::coordinates::rebase_now) (a direct write is reconciled by the
+/// next tick, see [`crate::world::coordinates`]).
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct WorldOrigin {
+    pub offset: [f64; 3],
+}
+impl WorldOrigin {
+    /// Absolute f64 position of a local f32 position.
+    pub fn absolute(&self, local: [f32; 3]) -> [f64; 3] {
+        std::array::from_fn(|i| self.offset[i] + f64::from(local[i]))
+    }
+    /// Local f32 position of an absolute f64 position (rounded once, after the subtraction).
+    pub fn local(&self, absolute: [f64; 3]) -> [f32; 3] {
+        std::array::from_fn(|i| (absolute[i] - self.offset[i]) as f32)
+    }
+}
+/// The view of a live runtime that code below it may use. [`Runtime`](crate::Runtime)
+/// implements it, so every function that takes a host accepts a runtime.
+pub trait RuntimeHost {
+    /// The scene the runtime is playing.
+    fn active_scene(&self) -> &Scene;
+    /// Whether the runtime has started and not stopped.
+    fn running(&self) -> bool;
+    /// The ECS world.
+    fn world(&self) -> &World;
+    /// The ECS world, for changes.
+    fn world_mut(&mut self) -> &mut World;
+}

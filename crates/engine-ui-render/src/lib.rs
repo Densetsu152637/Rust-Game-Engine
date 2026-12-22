@@ -14,15 +14,30 @@
 //! (`RuntimeSnapshot.ui_render`, `TextRenderStatus`). Desktop window and
 //! screenshot hosts install defaults. Standalone renderers can opt in:
 //!
-//! ```ignore
-//! engine_ui_render::install(runtime.app_mut())?;
+//! ```
+//! # fn main() -> engine_core::Result<()> {
+//! let mut app = engine_core::EngineApp::new();
+//! engine_ui_render::install(&mut app)?;
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! or, when the game builds its own `PipelineFeatures` resource,
 //! `engine_ui_render::register(&mut features, &queue)`. Content is routed to a
 //! feature only while it is prepared on a renderer; otherwise it keeps its 2D
 //! path and the status says why (see `docs/ui-render.md`).
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
+
 pub mod color;
+mod error;
 mod filter;
 pub mod gpu;
 pub mod layout;
@@ -33,11 +48,11 @@ pub use engine_project::ui_tree::{
     FEATURE_COLOR_FILTER, FEATURE_SDF_TEXT, FEATURE_WORLD, UiFeatureState, UiFeatureStatus,
     UiGpuFeature, UiGpuQueue, UiRenderStatus,
 };
+pub use error::{Error, Result};
 pub use filter::ColorFilterFeature;
 pub use sdf_text::SdfTextFeature;
 pub use world::WorldUiFeature;
 
-use anyhow::Result;
 use engine_core::{EngineApp, bevy_ecs};
 use engine_render_pipeline::PipelineFeatures;
 
@@ -47,8 +62,11 @@ use engine_render_pipeline::PipelineFeatures;
 /// frames. A host can install defaults while explicit options preserve opt-out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, bevy_ecs::prelude::Resource)]
 pub struct UiRenderOptions {
+    /// Add `ui.sdf_text`.
     pub sdf_text: bool,
+    /// Add `ui.world`.
     pub world_ui: bool,
+    /// Add `ui.color_filter`.
     pub color_filter: bool,
 }
 
@@ -65,11 +83,19 @@ impl Default for UiRenderOptions {
 /// Register the three UI features into `features`, sharing `queue` (the
 /// runtime's `UiGpuQueue` resource). Registering a name twice (for example
 /// calling this twice) is an error.
+///
+/// # Errors
+///
+/// [`Error::Pipeline`] when `features` already holds one of the names.
 pub fn register(features: &mut PipelineFeatures, queue: &UiGpuQueue) -> Result<()> {
     register_with(features, queue, UiRenderOptions::default())
 }
 
 /// [`register`] with a choice of features.
+///
+/// # Errors
+///
+/// [`Error::Pipeline`] when `features` already holds one of the chosen names.
 pub fn register_with(
     features: &mut PipelineFeatures,
     queue: &UiGpuQueue,
@@ -90,11 +116,19 @@ pub fn register_with(
 /// Register the UI features into the app's `PipelineFeatures` resource (created
 /// when absent), using the runtime's `UiGpuQueue`. Call once before the
 /// runner starts.
+///
+/// # Errors
+///
+/// [`Error::Pipeline`] when the app's features already hold one of the names.
 pub fn install(app: &mut EngineApp) -> Result<()> {
     install_with(app, UiRenderOptions::default())
 }
 
 /// [`install`] with a choice of features.
+///
+/// # Errors
+///
+/// [`Error::Pipeline`] when the app's features already hold one of the chosen names.
 pub fn install_with(app: &mut EngineApp, options: UiRenderOptions) -> Result<()> {
     let world = app.world_mut();
     world.insert_resource(options);
@@ -116,6 +150,10 @@ pub fn install_with(app: &mut EngineApp, options: UiRenderOptions) -> Result<()>
 
 /// Install defaults for GPU hosts while respecting explicit installation,
 /// explicit all-false options, and features already supplied by game code.
+///
+/// # Errors
+///
+/// [`Error::Pipeline`] when a feature cannot be registered.
 pub fn install_defaults(app: &mut EngineApp) -> Result<()> {
     let world = app.world();
     if world.contains_resource::<UiRenderOptions>()

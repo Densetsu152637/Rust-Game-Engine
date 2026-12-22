@@ -28,38 +28,56 @@ pub const LEGACY_DOCUMENT_VERSION: u32 = 1;
 /// Largest serialized document accepted by loaders (section 7.6).
 pub const MAX_DOCUMENT_BYTES: usize = 64 * 1024 * 1024;
 
+/// One instance of a document mesh.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DocumentInstance {
+    /// Index of the mesh in the document.
     pub mesh: MeshId,
+    /// World-from-object transform.
     pub transform: Affine3,
+    /// Static or dynamic.
     pub mobility: Mobility,
+    /// 8-bit instance mask.
     pub mask: u8,
 }
+/// One acoustic volume and where it sits.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DocumentVolume {
+    /// The volume.
     pub volume: AcousticVolume,
+    /// World-from-object transform of the volume.
     pub transform: Affine3,
 }
+/// The inputs of the 2D proxy.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DocumentProxy {
+    /// Footprints in game units.
     pub footprints: Vec<Footprint>,
+    /// How the footprints are extruded and enclosed.
     pub settings: Proxy2DSettings,
 }
 
+/// The serialisable source of an acoustic world (see the module documentation).
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(try_from = "RawDocument")]
 pub struct AcousticWorldDocument {
+    /// Format version, [`DOCUMENT_VERSION`] for new documents.
     pub version: u32,
     /// The scene the geometry was baked from (informational).
     #[serde(default)]
     pub source_scene: Option<String>,
+    /// Materials, in `MaterialId` order.
     pub materials: Vec<AcousticMaterial>,
+    /// Meshes, in `MeshId` order.
     #[serde(default)]
     pub meshes: Vec<AcousticMesh>,
+    /// Instances, in `InstanceId` order.
     #[serde(default)]
     pub instances: Vec<DocumentInstance>,
+    /// Acoustic volumes.
     #[serde(default)]
     pub volumes: Vec<DocumentVolume>,
+    /// The 2D proxy, if the world has one.
     #[serde(default)]
     pub proxy: Option<DocumentProxy>,
     /// [`Self::compute_hash`] of the other fields; empty skips the check.
@@ -260,6 +278,7 @@ fn hash_proxy(h: &mut Fnv, p: &DocumentProxy) {
 }
 
 impl AcousticWorldDocument {
+    /// An empty current-version document; `source_scene` names the scene it came from.
     pub fn new(source_scene: Option<String>) -> Self {
         Self {
             version: DOCUMENT_VERSION,
@@ -365,6 +384,11 @@ impl AcousticWorldDocument {
 
     /// Checks the version and (when present) the hash, then replays the document
     /// into a builder under `limits`.
+    ///
+    /// # Errors
+    /// `acoustics.world.invalid` for an unsupported version, a content hash mismatch or a
+    /// missing mesh reference; otherwise the error of the builder call that rejected the
+    /// contents.
     pub fn to_builder(
         &self,
         limits: WorldLimits,
@@ -407,6 +431,9 @@ impl AcousticWorldDocument {
     }
 
     /// Validates and builds the world (the proxy mapping is also `world.proxy()`).
+    ///
+    /// # Errors
+    /// The errors of [`Self::to_builder`] and [`AcousticWorldBuilder::build`].
     pub fn build(&self, limits: WorldLimits) -> Result<AcousticWorld> {
         self.to_builder(limits)?.0.build()
     }

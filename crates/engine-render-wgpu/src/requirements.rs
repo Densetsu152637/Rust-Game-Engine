@@ -11,11 +11,81 @@
 //! requester, which features were actually enabled.
 
 use bevy_ecs::prelude::Resource;
+use std::fmt;
 
 /// Longest requester name accepted.
 pub const MAX_REQUESTER_BYTES: usize = 64;
 /// Most requests one device may compose.
 pub const MAX_DEVICE_REQUESTS: usize = 32;
+
+/// Why a device requirement was rejected.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum RequirementError {
+    /// A requester name that is empty or longer than [`MAX_REQUESTER_BYTES`].
+    RequesterName,
+    /// A second request under the same requester name.
+    DuplicateRequester(String),
+    /// More than [`MAX_DEVICE_REQUESTS`] requests.
+    TooManyRequests,
+    /// Required features the adapter does not support.
+    MissingFeatures {
+        /// Who required them.
+        requester: String,
+        /// The unsupported features.
+        missing: wgpu::Features,
+    },
+    /// Required experimental features without an enabled token.
+    MissingExperimentalToken {
+        /// Who required them.
+        requester: String,
+        /// The experimental features.
+        features: wgpu::Features,
+    },
+    /// Required limits the adapter does not support.
+    UnsupportedLimits {
+        /// Who required them.
+        requester: String,
+        /// Each failed limit with the wanted and allowed values.
+        limits: String,
+    },
+}
+
+impl fmt::Display for RequirementError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::RequesterName => write!(
+                f,
+                "device feature requester names must be 1..={MAX_REQUESTER_BYTES} bytes"
+            ),
+            Self::DuplicateRequester(name) => {
+                write!(f, "duplicate device feature requester {name}")
+            }
+            Self::TooManyRequests => write!(
+                f,
+                "at most {MAX_DEVICE_REQUESTS} device feature requests are supported"
+            ),
+            Self::MissingFeatures { requester, missing } => write!(
+                f,
+                "{requester} requires GPU features the adapter does not support: {missing:?}"
+            ),
+            Self::MissingExperimentalToken {
+                requester,
+                features,
+            } => write!(
+                f,
+                "{requester} requires experimental GPU features {features:?} without an enabled \
+                 wgpu::ExperimentalFeatures token"
+            ),
+            Self::UnsupportedLimits { requester, limits } => write!(
+                f,
+                "{requester} requires GPU limits the adapter does not support: {limits}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for RequirementError {}
 
 /// One crate's contribution to device creation.
 #[derive(Clone, Debug)]
@@ -38,6 +108,7 @@ pub struct DeviceFeatureRequest {
 
 impl DeviceFeatureRequest {
     /// A request needing nothing beyond the WebGPU defaults.
+    #[must_use]
     pub fn new(requester: impl Into<String>) -> Self {
         Self {
             requester: requester.into(),
@@ -48,22 +119,29 @@ impl DeviceFeatureRequest {
         }
     }
 
+    /// Add required features.
+    #[must_use]
     pub fn require(mut self, features: wgpu::Features) -> Self {
         self.required |= features;
         self
     }
 
+    /// Add optional features.
+    #[must_use]
     pub fn prefer(mut self, features: wgpu::Features) -> Self {
         self.optional |= features;
         self
     }
 
+    /// Set the minimum limits.
+    #[must_use]
     pub fn with_limits(mut self, limits: wgpu::Limits) -> Self {
         self.limits = limits;
         self
     }
 
     /// Attach the requesting crate's experimental-features token.
+    #[must_use]
     pub fn with_experimental(mut self, token: wgpu::ExperimentalFeatures) -> Self {
         self.experimental = Some(token);
         self
@@ -86,31 +164,34 @@ pub struct GpuRequirements {
 impl GpuRequirements {
     /// Add a request. Names must be nonempty, unique and at most
     /// [`MAX_REQUESTER_BYTES`]; at most [`MAX_DEVICE_REQUESTS`] are kept.
-    pub fn request(&mut self, request: DeviceFeatureRequest) -> Result<(), String> {
+    ///
+    /// # Errors
+    /// [`RequirementError`] for a bad or repeated name, or too many requests.
+    pub fn request(&mut self, request: DeviceFeatureRequest) -> Result<(), RequirementError> {
         let name = request.requester.as_str();
         if name.is_empty() || name.len() > MAX_REQUESTER_BYTES {
-            return Err(format!(
-                "device feature requester names must be 1..={MAX_REQUESTER_BYTES} bytes"
-            ));
+            return Err(RequirementError::RequesterName);
         }
         if self.requests.iter().any(|r| r.requester == name) {
-            return Err(format!("duplicate device feature requester {name}"));
+            return Err(RequirementError::DuplicateRequester(name.to_owned()));
         }
         if self.requests.len() >= MAX_DEVICE_REQUESTS {
-            return Err(format!(
-                "at most {MAX_DEVICE_REQUESTS} device feature requests are supported"
-            ));
+            return Err(RequirementError::TooManyRequests);
         }
         self.requests.push(request);
         Ok(())
     }
 
     /// [`Self::request`] by value, for builder-style setup.
-    pub fn with(mut self, request: DeviceFeatureRequest) -> Result<Self, String> {
+    ///
+    /// # Errors
+    /// See [`Self::request`].
+    pub fn with(mut self, request: DeviceFeatureRequest) -> Result<Self, RequirementError> {
         self.request(request)?;
         Ok(self)
     }
 
+    /// The requests, in insertion order.
     pub fn requests(&self) -> &[DeviceFeatureRequest] {
         &self.requests
     }
@@ -118,11 +199,14 @@ impl GpuRequirements {
     /// Merge every request against an adapter's `features` and `limits`.
     /// `Err` names the first requester whose required features or limits the
     /// adapter cannot provide.
+    ///
+    /// # Errors
+    /// [`RequirementError`] naming the requester whose need cannot be met.
     pub fn compose(
         &self,
         features: wgpu::Features,
         limits: &wgpu::Limits,
-    ) -> Result<ComposedDevice, String> {
+    ) -> Result<ComposedDevice, RequirementError> {
         let experimental_mask = wgpu::Features::all_experimental_mask();
         let mut enabled = wgpu::Features::empty();
         let mut merged = wgpu::Limits::default();
@@ -132,16 +216,17 @@ impl GpuRequirements {
             let name = &request.requester;
             let missing = request.required - features;
             if !missing.is_empty() {
-                return Err(format!(
-                    "{name} requires GPU features the adapter does not support: {missing:?}"
-                ));
+                return Err(RequirementError::MissingFeatures {
+                    requester: name.clone(),
+                    missing,
+                });
             }
             let experimental = request.required & experimental_mask;
             if !experimental.is_empty() && !request.has_token() {
-                return Err(format!(
-                    "{name} requires experimental GPU features {experimental:?} without an enabled \
-                     wgpu::ExperimentalFeatures token"
-                ));
+                return Err(RequirementError::MissingExperimentalToken {
+                    requester: name.clone(),
+                    features: experimental,
+                });
             }
             let mut failed = Vec::new();
             request
@@ -150,10 +235,10 @@ impl GpuRequirements {
                     failed.push(format!("{limit} {wanted} (adapter {allowed})"));
                 });
             if !failed.is_empty() {
-                return Err(format!(
-                    "{name} requires GPU limits the adapter does not support: {}",
-                    failed.join(", ")
-                ));
+                return Err(RequirementError::UnsupportedLimits {
+                    requester: name.clone(),
+                    limits: failed.join(", "),
+                });
             }
             let mut optional = request.optional & features;
             if !request.has_token() {
@@ -189,11 +274,14 @@ impl GpuRequirements {
     /// runtime's Vulkan device wrapped by the caller through wgpu-hal) against
     /// these requests: required features and limits must be present on the
     /// device; optional features count as enabled when the device has them.
+    ///
+    /// # Errors
+    /// See [`Self::compose`].
     pub fn verify_device(
         &self,
         device_features: wgpu::Features,
         device_limits: &wgpu::Limits,
-    ) -> Result<DeviceFeatureReport, String> {
+    ) -> Result<DeviceFeatureReport, RequirementError> {
         let mut composed = self.compose(device_features, device_limits)?;
         composed.report.device_features = device_features;
         composed.report.experimental_enabled = device_features
@@ -206,13 +294,18 @@ impl GpuRequirements {
 /// The merged request handed to `Adapter::request_device`.
 #[derive(Clone, Debug)]
 pub struct ComposedDevice {
+    /// Features to enable.
     pub features: wgpu::Features,
+    /// Limits to request.
     pub limits: wgpu::Limits,
+    /// Experimental features token.
     pub experimental: wgpu::ExperimentalFeatures,
+    /// What each requester got.
     pub report: DeviceFeatureReport,
 }
 
 impl ComposedDevice {
+    /// Device descriptor requesting the merged features and limits.
     pub fn descriptor(&self, label: &'static str) -> wgpu::DeviceDescriptor<'static> {
         wgpu::DeviceDescriptor {
             label: Some(label),
@@ -227,8 +320,11 @@ impl ComposedDevice {
 /// What one requester asked for and what the device enabled.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RequestOutcome {
+    /// Name from the request.
     pub requester: String,
+    /// Required features of the request.
     pub required: wgpu::Features,
+    /// Optional features of the request.
     pub optional: wgpu::Features,
     /// Required plus the supported optional features.
     pub enabled: wgpu::Features,
@@ -239,6 +335,7 @@ pub struct RequestOutcome {
 /// Which requested features a device actually enabled.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DeviceFeatureReport {
+    /// One outcome per request, in request order.
     pub requests: Vec<RequestOutcome>,
     /// Every feature the device was created with.
     pub device_features: wgpu::Features,
@@ -306,7 +403,8 @@ mod tests {
             .with(DeviceFeatureRequest::new("rt").require(F::EXPERIMENTAL_RAY_QUERY))
             .unwrap()
             .compose(features, &limits)
-            .unwrap_err();
+            .unwrap_err()
+            .to_string();
         assert!(error.starts_with("rt requires GPU features"), "{error}");
         let error = GpuRequirements::default()
             .with(DeviceFeatureRequest::new("big").with_limits(wgpu::Limits {
@@ -315,7 +413,8 @@ mod tests {
             }))
             .unwrap()
             .compose(features, &limits)
-            .unwrap_err();
+            .unwrap_err()
+            .to_string();
         assert!(
             error.contains("big requires GPU limits") && error.contains("max_storage_buffer"),
             "{error}"
@@ -329,7 +428,7 @@ mod tests {
         let required = GpuRequirements::default()
             .with(DeviceFeatureRequest::new("rt").require(F::EXPERIMENTAL_RAY_QUERY))
             .unwrap();
-        let error = required.compose(features, &limits).unwrap_err();
+        let error = required.compose(features, &limits).unwrap_err().to_string();
         assert!(error.contains("without an enabled"), "{error}");
         // A disabled token is no token.
         let disabled = GpuRequirements::default()
@@ -362,7 +461,8 @@ mod tests {
             .unwrap();
         let error = requirements
             .request(DeviceFeatureRequest::new("a"))
-            .unwrap_err();
+            .unwrap_err()
+            .to_string();
         assert!(error.contains("duplicate"), "{error}");
         for index in 1..MAX_DEVICE_REQUESTS {
             requirements
@@ -398,7 +498,8 @@ mod tests {
         );
         let error = requirements
             .verify_device(F::SHADER_F16, &limits)
-            .unwrap_err();
+            .unwrap_err()
+            .to_string();
         assert!(error.contains("xr requires"), "{error}");
     }
 }

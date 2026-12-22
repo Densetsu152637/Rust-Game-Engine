@@ -29,6 +29,7 @@ use engine_project::accessibility::{ColorFilterKind, ColorFilterMode, ColorFilte
 /// A row-major 3x3 matrix: `out = M * [r, g, b]`.
 pub type Matrix3 = [[f32; 3]; 3];
 
+/// The matrix that leaves colours unchanged.
 pub const IDENTITY: Matrix3 = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 /// Machado 2009, protanopia, severity 1.0.
@@ -72,6 +73,7 @@ pub fn simulation_matrix(kind: ColorFilterKind) -> Option<Matrix3> {
     }
 }
 
+/// The matrix product `a * b`.
 pub fn multiply(a: Matrix3, b: Matrix3) -> Matrix3 {
     let mut out = [[0.0; 3]; 3];
     for (r, row) in out.iter_mut().enumerate() {
@@ -138,6 +140,7 @@ pub fn apply_linear(rgb: [f32; 3], settings: ColorFilterSettings) -> [f32; 3] {
     apply_matrix(&filter_matrix(settings), rgb)
 }
 
+/// `matrix * rgb`, with negative channels clamped to 0.
 pub fn apply_matrix(matrix: &Matrix3, rgb: [f32; 3]) -> [f32; 3] {
     matrix.map(|row| (row[0] * rgb[0] + row[1] * rgb[1] + row[2] * rgb[2]).max(0.0))
 }
@@ -165,10 +168,12 @@ pub fn linear_to_srgb(c: f32) -> f32 {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct FilterUniform {
+    /// The rows of the matrix, each padded to four floats.
     pub rows: [[f32; 4]; 3],
 }
 
 impl FilterUniform {
+    /// The uniform holding `matrix`.
     pub fn new(matrix: &Matrix3) -> Self {
         Self {
             rows: matrix.map(|r| [r[0], r[1], r[2], 0.0]),

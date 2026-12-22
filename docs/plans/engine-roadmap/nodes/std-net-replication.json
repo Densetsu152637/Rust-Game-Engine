@@ -1,0 +1,37 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-net-replication",
+      "text": "procedure steps 1-6 for both crates"
+    },
+    {
+      "done": true,
+      "origin": "std-net-replication",
+      "text": "`cargo test -p engine-net-replication -p engine-net-predict --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-network-platform",
+  "id": "std-net-replication",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** the full procedure for `engine-net-replication` (5.1k lines) and\n  `engine-net-predict` (3.3k); 1 oversize file. About 1,300 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #73; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone.",
+  "paths": [
+    "crates/engine-net-predict/",
+    "crates/engine-net-replication/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#73"
+  ],
+  "repos": [],
+  "security": true,
+  "securityReason": "deserialises peer replication and prediction packets",
+  "size": "large",
+  "status": "done",
+  "title": "replication and prediction standards"
+}

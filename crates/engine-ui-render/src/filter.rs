@@ -2,8 +2,8 @@
 //! Runs in Composite for both 2D and 3D, and once on each late real/generated
 //! output. sRGB target views decode the sampled image to linear light.
 use crate::color::{FilterUniform, filter_matrix};
+use crate::error::Error;
 use crate::gpu::uniform_buffer;
-use anyhow::Context;
 use engine_project::ui_tree::{FEATURE_COLOR_FILTER, UiFeatureReport, UiGpuFeature, UiGpuQueue};
 use engine_render_pipeline::{
     FeatureContext, FeatureDescriptor, FeatureSetup, PipelineFeature, Stage, ViewData, ViewKind,
@@ -28,6 +28,8 @@ pub struct ColorFilterFeature {
 }
 
 impl ColorFilterFeature {
+    /// A `ui.color_filter` feature reading `queue`; marks it registered until dropped.
+    #[must_use]
     pub fn new(queue: UiGpuQueue) -> Self {
         queue.mark_registered(UiGpuFeature::ColorFilter);
         Self {
@@ -121,7 +123,7 @@ impl PipelineFeature for ColorFilterFeature {
         let device = self
             .device
             .as_mut()
-            .context("ui.color_filter was not prepared")?;
+            .ok_or(Error::NotPrepared(FEATURE_COLOR_FILTER))?;
         let uniform = FilterUniform::new(&filter_matrix(settings));
         if uniform != device.uploaded {
             ctx.gpu

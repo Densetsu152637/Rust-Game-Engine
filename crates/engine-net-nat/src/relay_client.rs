@@ -26,12 +26,14 @@ pub struct RelaySocketConfig {
     pub peer_poll_interval: Duration,
     /// Lifetime asked for on refresh; the server caps it.
     pub requested_lifetime: Duration,
+    /// Allocations one socket may hold.
     pub max_allocations: usize,
     /// Largest QUIC datagram accepted by `send_to`; keep at or below the server's limit.
     pub max_payload_bytes: usize,
     /// Relayed datagrams received during [`RelaySocket::poll_control`] and held for
     /// `recv_from`.
     pub max_queued_datagrams: usize,
+    /// Socket reads one call may perform.
     pub max_reads_per_call: usize,
 }
 impl Default for RelaySocketConfig {
@@ -49,6 +51,11 @@ impl Default for RelaySocketConfig {
     }
 }
 impl RelaySocketConfig {
+    /// Checks the bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         if self.request_interval < Duration::from_millis(10)
             || self.request_interval > Duration::from_secs(10)
@@ -73,9 +80,12 @@ impl RelaySocketConfig {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct AllocationId(usize);
 
+/// Why an allocation stopped working.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum RelayFailure {
+    /// The relay refused the request.
     Refused(RelayRefusal),
     /// No response to allocate after every attempt.
     TimedOut,
@@ -85,26 +95,34 @@ pub enum RelayFailure {
     Released,
 }
 
+/// Progress of one allocation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AllocationStatus {
+    /// Waiting for the relay to grant the allocation.
     Requesting,
     /// Allocated; the other party has not allocated yet.
     WaitingForPeer,
     /// `peer` is the counterpart's virtual address: hand it to QUIC (for example
     /// `QuicClient::with_socket(relay_socket, peer, ..)`); a server receives from it.
     Ready {
+        /// The counterpart's virtual address.
         peer: SocketAddr,
     },
+    /// The allocation is unusable.
     Failed(RelayFailure),
 }
 
 /// Nonsecret counters of a [`RelaySocket`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct RelaySocketStats {
+    /// Relayed datagrams sent.
     pub data_sent: u64,
+    /// Relayed datagrams accepted.
     pub data_received: u64,
+    /// Control requests sent.
     pub control_sent: u64,
+    /// Control datagrams from the relay.
     pub control_received: u64,
     /// Datagrams not from the relay address (ignored).
     pub dropped_foreign: u64,
@@ -160,6 +178,11 @@ pub struct RelaySocket<S> {
     stats: RelaySocketStats,
 }
 impl<S: DatagramSocket> RelaySocket<S> {
+    /// Wraps a nonblocking socket talking to `relay`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] for an invalid config or relay address.
     pub fn new(inner: S, relay: SocketAddr, config: RelaySocketConfig) -> Result<Self> {
         config.validate()?;
         if !wire::valid_endpoint(&relay) {
@@ -176,19 +199,28 @@ impl<S: DatagramSocket> RelaySocket<S> {
             stats: RelaySocketStats::default(),
         })
     }
+    /// The relay server's address.
     pub fn relay_addr(&self) -> SocketAddr {
         self.relay
     }
+    /// The wrapped socket.
     pub fn inner(&self) -> &S {
         &self.inner
     }
+    /// The wrapped socket, mutably.
     pub fn inner_mut(&mut self) -> &mut S {
         &mut self.inner
     }
+    /// Counters so far.
     pub fn stats(&self) -> RelaySocketStats {
         self.stats
     }
     /// Starts an allocation with an opaque credential (validated by the relay's authorizer).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] when the credential is empty or too long, or the socket already
+    /// holds `max_allocations`.
     pub fn allocate(&mut self, credential: &[u8]) -> Result<AllocationId> {
         if credential.is_empty() || credential.len() > wire::MAX_CREDENTIAL_BYTES {
             return Err(Error::Invalid("relay credential must be 1..=1024 bytes"));
@@ -205,6 +237,7 @@ impl<S: DatagramSocket> RelaySocket<S> {
         });
         Ok(AllocationId(self.allocations.len() - 1))
     }
+    /// Status of `id`, or `None` for an unknown handle.
     pub fn status(&self, id: AllocationId) -> Option<AllocationStatus> {
         Some(match &self.allocations.get(id.0)?.phase {
             Phase::Allocating { .. } => AllocationStatus::Requesting,
@@ -252,6 +285,10 @@ impl<S: DatagramSocket> RelaySocket<S> {
     }
     /// Sends due control requests and reads replies; relayed data read here is held (bounded)
     /// for `recv_from`. Call while establishing allocations before QUIC owns the socket.
+    ///
+    /// # Errors
+    ///
+    /// Returns the socket's receive error unless it is `WouldBlock` or transient.
     pub fn poll_control(&mut self) -> io::Result<()> {
         let now = Instant::now();
         self.drive_timers(now);

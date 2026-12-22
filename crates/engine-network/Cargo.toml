@@ -8,7 +8,9 @@ publish.workspace = true
 
 [features]
 # Shared `MessageEndpoint` contract checks (`engine_network::contract`) for transport crates' tests.
-test-support = []
+testing = []
+# Former name of `testing`.
+test-support = ["testing"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

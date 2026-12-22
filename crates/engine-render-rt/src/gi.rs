@@ -12,10 +12,13 @@ use std::sync::Arc;
 
 /// Textures, materials and lighting of one diffuse GI dispatch.
 pub struct GiInputs<'a> {
+    /// G-buffer views of this dispatch.
     pub gbuffer: RtGBuffer<'a>,
     /// `Rgba16Float` storage view, `width x height`.
     pub output: &'a wgpu::TextureView,
+    /// Hit materials, created on the same device.
     pub materials: &'a RtMaterialTable,
+    /// Sun and sky of this frame.
     pub lighting: &'a RtLighting,
     /// Decorrelates the paths between frames.
     pub frame_index: u32,
@@ -49,6 +52,7 @@ const GI_SEED: u32 = 0x61b0_0c35;
 /// write>`, 3 `array<RtMaterialRecord>`, 4 uniform (112 bytes: lighting,
 /// `vec4(normal_bias, max_distance)`, `vec4<u32>(width, height, mask,
 /// material_count)`, `vec4<u32>(frame, seed, rays, bounces)`).
+#[must_use]
 pub struct DiffuseGiKernel {
     core: Arc<Core>,
     pipeline: wgpu::ComputePipeline,
@@ -56,6 +60,11 @@ pub struct DiffuseGiKernel {
 }
 
 impl DiffuseGiKernel {
+    /// Builds the diffuse GI pipeline.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU failure.
     pub fn new(rt: &RtDevice) -> Result<Self, RtError> {
         let core = rt.core().clone();
         core.ensure_usable()?;
@@ -87,6 +96,14 @@ impl DiffuseGiKernel {
 
     /// Records one dispatch. The scene must be committed and the materials
     /// created on the same device.
+    ///
+    /// # Errors
+    ///
+    /// [`RtError::Unavailable`](crate::RtError::Unavailable) after a recorded GPU
+    /// failure; [`RtError::Invalid`](crate::RtError::Invalid) when the scene is
+    /// uncommitted or from another device, the materials are from another device,
+    /// the size is zero or beyond the device limit, or a setting or the lighting is
+    /// out of range.
     pub fn record(
         &self,
         encoder: &mut wgpu::CommandEncoder,

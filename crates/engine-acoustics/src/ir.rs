@@ -63,6 +63,10 @@ fn band_chain(sample_rate: f64, band: usize) -> Vec<Biquad> {
 
 /// Synthesizes a stereo IR from `h` at `sample_rate` (8-192 kHz), at most
 /// `MAX_IMPULSE_SECONDS` long. Deterministic for a given `seed`.
+///
+/// # Errors
+/// The errors of [`validate_histogram`], and `acoustics.request.invalid` for a sample
+/// rate outside 8-192 kHz.
 pub fn synthesize_ir(
     h: &EnergyHistogram,
     sample_rate: u32,

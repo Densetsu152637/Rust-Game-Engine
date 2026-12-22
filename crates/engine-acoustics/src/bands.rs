@@ -140,11 +140,18 @@ pub mod serde_bands {
     }
 
     /// Writes the band list as a sequence.
+    ///
+    /// # Errors
+    /// Passes on the serializer's error.
     pub fn serialize<S: Serializer>(values: &BandGains, s: S) -> Result<S::Ok, S::Error> {
         serde::Serialize::serialize(values, s)
     }
 
     /// Reads a band list of either layout.
+    ///
+    /// # Errors
+    /// Passes on the deserializer's error, and rejects a list that has neither the current
+    /// nor the four-band length.
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<BandGains, D::Error> {
         let values = Vec::<f32>::deserialize(d)?;
         convert(&values)
@@ -156,6 +163,9 @@ pub mod serde_bands {
         use serde::{Deserialize, Deserializer, Serializer};
 
         /// Writes `Some` as a sequence and `None` as null.
+        ///
+        /// # Errors
+        /// Passes on the serializer's error.
         pub fn serialize<S: Serializer>(
             values: &Option<BandGains>,
             s: S,
@@ -164,6 +174,10 @@ pub mod serde_bands {
         }
 
         /// Reads null or a band list of either layout.
+        ///
+        /// # Errors
+        /// Passes on the deserializer's error, and rejects a list that has neither the current
+        /// nor the four-band length.
         pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<BandGains>, D::Error> {
             Option::<Vec<f32>>::deserialize(d)?
                 .map(|v| convert(&v))
@@ -180,11 +194,18 @@ pub mod serde_air_bands {
     use serde::{Deserialize, Deserializer, Serializer, de::Error};
 
     /// Writes `Some` as a sequence and `None` as null.
+    ///
+    /// # Errors
+    /// Passes on the serializer's error.
     pub fn serialize<S: Serializer>(values: &Option<BandGains>, s: S) -> Result<S::Ok, S::Error> {
         serde::Serialize::serialize(values, s)
     }
 
     /// Reads null or an air absorption list of either layout.
+    ///
+    /// # Errors
+    /// Passes on the deserializer's error, and rejects a list that has neither the current
+    /// nor the four-band length.
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<BandGains>, D::Error> {
         Option::<Vec<f32>>::deserialize(d)?
             .map(|v| {

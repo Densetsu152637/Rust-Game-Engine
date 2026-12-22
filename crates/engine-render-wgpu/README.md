@@ -72,6 +72,13 @@ and distinct contents never overlap within a frame), the draw's texture at
 clear color, pipelines cached per `(shader, vertex layout, pipeline state, target
 format)`.
 
+## Errors
+
+The backend trait reports `engine_render::RenderError`. The native device API
+(`GpuContext`, `OffscreenTarget`, `read_texture_rgba`) reports `GpuError`: `{}`
+prints what failed and `{:#}` appends the causes. `GpuRequirements` reports
+`RequirementError`, naming the requester.
+
 ## Tests
 
 ```text
@@ -79,6 +86,7 @@ cargo test -p engine-render-wgpu                        # pure translation tests
 cargo test -p engine-render-wgpu -- --ignored --nocapture   # real adapter
 ```
 
-The ignored tests in `tests/gpu_offscreen.rs` cover the contract on a real device;
+The ignored tests in `tests/gpu_offscreen.rs` (drawing) and `tests/gpu_lifecycle.rs`
+(resource lifetimes and load) cover the contract on a real device;
 `tests/gpu_limits.rs` covers the error model (each bad input fails its own call and
 the device then still renders). They fail (not skip) without an adapter.

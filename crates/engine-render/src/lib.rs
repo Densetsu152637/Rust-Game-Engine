@@ -23,6 +23,33 @@
 //! Textures and targets are RGBA8 sRGB. Meshes are triangle lists (optionally
 //! indexed with `u32`), clip space is WebGPU-style (y up, depth 0..1) and the
 //! scissor rectangle uses a top-left pixel origin.
+//!
+//! ## Example
+//!
+//! One cleared offscreen frame on the recording backend:
+//!
+//! ```
+//! use engine_render::headless::RecordingBackend;
+//! use engine_render::{DeviceConfig, FrameDesc, RenderDevice, RenderTarget};
+//!
+//! let mut device = RenderDevice::new(RecordingBackend::new(), DeviceConfig::default())?;
+//! let target = device.create_target(4, 4)?;
+//! let commands = device.make_frame();
+//! device.submit(FrameDesc::new(RenderTarget::Offscreen(target)), commands)?;
+//! assert_eq!(device.read_target(target)?.width, 4);
+//! device.shutdown()?;
+//! # Ok::<(), engine_render::RenderError>(())
+//! ```
+
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod backend;
 pub mod command;

@@ -24,6 +24,7 @@ pub mod tags;
 mod abilities;
 mod system;
 
+pub use crate::error::{ActorError, DefinitionError, RegisterError};
 pub use abilities::{
     AbilityBehaviour, AbilityRuntime, ActivationRequest, BehaviourContext, BehaviourFactory,
     BehaviourRegistry, BehaviourStatus, InstanceInfo,

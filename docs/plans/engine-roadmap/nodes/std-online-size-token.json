@@ -1,0 +1,38 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-online-size-token",
+      "text": "`find crates/engine-online/src/token* crates/engine-online/src/service* crates/engine-online/src/protocol* -name '*.rs' | xargs wc -l` shows no file over 800 lines"
+    },
+    {
+      "done": true,
+      "origin": "std-online-size-token",
+      "text": "`cargo test -p engine-online --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-network-platform",
+  "id": "std-online-size-token",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-online/src/token.rs`, `src/service.rs`, `src/protocol.rs` and their new submodules\n**Objective:** procedure step 5 for `crates/engine-online/src/token.rs` (1,366 lines),\n  `src/service.rs` (1,142) and `src/protocol.rs` (867): files under 800 lines, functions\n  under 100. Estimate: about 1,425 moved lines, about 2,850 counted, mostly moves.\n**Checklist:** \n  - [ ] split the three files and their functions over 100 lines.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-foundations-core` supplies the procedure. Disjoint files from\n  `std-online-size-lobby` (parallel).\n**Outcome:** pending.\n**Handoff notes:** behaviour-neutral.\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #63; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone.",
+  "paths": [
+    "crates/engine-online/src/protocol.rs",
+    "crates/engine-online/src/service.rs",
+    "crates/engine-online/src/token.rs"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#63"
+  ],
+  "repos": [],
+  "security": true,
+  "securityReason": "authentication tokens and service protocol",
+  "size": "large",
+  "status": "done",
+  "title": "engine-online token, service and protocol splits"
+}

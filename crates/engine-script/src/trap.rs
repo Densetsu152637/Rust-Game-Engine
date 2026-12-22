@@ -5,8 +5,15 @@ use std::fmt;
 /// Where in a script a problem happened: a graph node id or a text position.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Site {
+    /// A graph node, by id.
     Node(String),
-    Pos { line: u32, col: u32 },
+    /// A position in text source.
+    Pos {
+        /// Line, starting at 1.
+        line: u32,
+        /// Column.
+        col: u32,
+    },
 }
 
 impl fmt::Display for Site {
@@ -21,12 +28,16 @@ impl fmt::Display for Site {
 /// A coded script error with an optional site.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScriptError {
+    /// Stable code from [`codes`].
     pub code: &'static str,
+    /// Human-readable detail.
     pub message: String,
+    /// Where the error happened, if known.
     pub site: Option<Site>,
 }
 
 impl ScriptError {
+    /// An error without a site.
     pub fn new(code: &'static str, message: impl Into<String>) -> Self {
         Self {
             code,
@@ -34,6 +45,8 @@ impl ScriptError {
             site: None,
         }
     }
+    /// Sets the site.
+    #[must_use]
     pub fn at(mut self, site: Site) -> Self {
         self.site = Some(site);
         self
@@ -54,19 +67,26 @@ impl std::error::Error for ScriptError {}
 
 /// Why one script run stopped abnormally. A trap discards the run's staged writes.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Trap {
+    /// The fuel budget ran out.
     Fuel,
+    /// A memory limit was exceeded.
     Memory,
+    /// The call depth limit was exceeded.
     CallDepth,
     /// A host function failed or rejected its arguments (`script.host.*`).
     Host(ScriptError),
     /// The script used a capability it was not granted.
     Capability(String),
+    /// A non-finite number reached a boundary.
     NonFinite,
+    /// The per-tick emit limit was exceeded.
     EventLimit,
 }
 
 impl Trap {
+    /// The stable code of this trap.
     pub fn code(&self) -> &'static str {
         match self {
             Self::Fuel => codes::FUEL_EXHAUSTED,
@@ -78,6 +98,7 @@ impl Trap {
             Self::EventLimit => codes::EVENT_LIMIT,
         }
     }
+    /// Human-readable detail.
     pub fn message(&self) -> String {
         match self {
             Self::Fuel => "the fuel budget is exhausted".to_owned(),
@@ -104,11 +125,14 @@ impl From<ScriptError> for Trap {
 /// A trap plus the site where the instance trapped.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fault {
+    /// Why the instance trapped.
     pub trap: Trap,
+    /// Where it trapped, if known.
     pub site: Option<Site>,
 }
 
 impl Fault {
+    /// The stable code of the trap.
     pub fn code(&self) -> &'static str {
         self.trap.code()
     }
@@ -143,8 +167,11 @@ pub const MAX_EMITS_PER_TICK: u16 = 16;
 /// tick and passes it to every `handle` call of that tick.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Budget {
+    /// Fuel left.
     pub fuel: u64,
+    /// Deepest guest call stack.
     pub max_call_depth: u16,
+    /// Most accounted state bytes.
     pub max_state_bytes: usize,
     /// Most pending latent waits (or timers) an instance may hold.
     pub max_pending: u16,
@@ -160,6 +187,7 @@ impl Default for Budget {
 
 impl Budget {
     /// The default limits with `fuel` clamped to the authorable range.
+    #[must_use]
     pub fn with_fuel(fuel: u64) -> Self {
         Self {
             fuel: fuel.clamp(FUEL_RANGE.0, FUEL_RANGE.1),

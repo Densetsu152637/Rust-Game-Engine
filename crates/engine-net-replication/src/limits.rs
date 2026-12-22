@@ -9,6 +9,7 @@ pub struct ReplicationLimits {
     pub max_entities: usize,
     /// Entities tracked per peer (relevant plus pending despawns).
     pub max_entities_per_peer: usize,
+    /// Connected peers.
     pub max_peers: usize,
     /// Largest encoded spawn block of one entity. Choose `max_payload` above this plus ~32.
     pub max_entity_bytes: usize,
@@ -18,6 +19,7 @@ pub struct ReplicationLimits {
     pub max_blocks_per_packet: usize,
     /// Largest packet any `receive` accepts.
     pub max_packet_bytes: usize,
+    /// RPC calls accepted in one packet.
     pub max_rpcs_per_packet: usize,
     /// Encoded argument bytes of one RPC call.
     pub max_rpc_payload_bytes: usize,
@@ -52,6 +54,11 @@ impl Default for ReplicationLimits {
 }
 
 impl ReplicationLimits {
+    /// Checks that the limits are usable.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::Invalid`] when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         let ok = self.max_entities > 0
             && self.max_entities <= (1 << 24)
@@ -118,6 +125,11 @@ impl Default for ServerConfig {
 }
 
 impl ServerConfig {
+    /// Checks that the settings are usable.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ReplicationError::Invalid`] when a value is out of range.
     pub fn validate(&self) -> Result<()> {
         let ok = (1..=1000).contains(&self.tick_rate_hz)
             && self.grid_cell_size.is_finite()
@@ -153,6 +165,7 @@ pub struct BandwidthBudget {
 }
 
 impl BandwidthBudget {
+    /// Creates a budget; a tick rate of 0 is treated as 1.
     pub fn new(bytes_per_sec: u64, tick_rate_hz: u32) -> Self {
         Self {
             bytes_per_sec,

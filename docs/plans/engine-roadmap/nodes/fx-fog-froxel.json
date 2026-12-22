@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "fx-fog-froxel",
+      "text": "GPU readback tests (a shadowed in-scatter shaft visible behind an occluder, multi-light contribution)"
+    },
+    {
+      "done": false,
+      "origin": "fx-fog-froxel",
+      "text": "no performance claim without a `std-perf` benchmark. The new tests live in `crates/engine-render-pipeline/tests/gpu_fog.rs` (ignored without a GPU): `cargo test -p engine-render-pipeline --test gpu_fog --locked -- --include-ignored --test-threads=1` passes on the RTX 5080 (local run, recorded in the PR) and `cargo test -p engine-render-pipeline --locked` passes in CI"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "render-pipelining-thread",
+    "render-round2",
+    "std-perf-render"
+  ],
+  "group": "render-effects-followups",
+  "id": "fx-fog-froxel",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-render-pipeline/src/fog/`, fog WGSL in `src/wgsl/`, `crates/engine-desktop/src/renderer/fog.rs`, `docs/rendering-fog.md`\n**Objective:** a froxel grid with shadowed in-scatter and light shafts, more than the first\n  directional light, more than one noise octave ([fog](../../rendering-fog.md)). About\n  1,300 lines.\n**Checklist:** \n  - [ ] froxel grid and integration;\n  - [ ] shadowed in-scatter and light shafts;\n  - [ ] multiple lights; noise octaves.\n**Aliases:** `render-effects-followups`\n**Edge notes:** the same upstream edges as the other effect chain roots (see\n  `fx-atmosphere-luts`); runs in parallel with the atmosphere and particles\n  chains (separate WGSL files: `fog.wgsl` here, `atmosphere*.wgsl` there); `fx-decals-material-response` comes after this chain.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: owned paths are render-pipeline, desktop renderer and docs only; no project-crate file Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of render-pipelining-thread Dropped edge `std-render-shaders`: transitively redundant: std-render-shaders is an ancestor of render-pipelining-thread Added edge `std-perf-render`: consumes its benchmark harness (acceptance: no performance claim without it) and both write render-pipeline paths; was unordered",
+  "paths": [
+    "crates/engine-desktop/src/renderer/fog.rs",
+    "crates/engine-render-pipeline/src/fog/",
+    "crates/engine-render-pipeline/src/wgsl/fog.wgsl",
+    "docs/rendering-fog.md"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "froxel fog with shadowed in-scatter"
+}

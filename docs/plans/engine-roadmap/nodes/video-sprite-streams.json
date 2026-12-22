@@ -1,0 +1,40 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "video-sprite-streams",
+      "text": "a sprite bound to a video stream shows the decoded frame in a GPU readback test (`cargo test -p engine-render-pipeline --locked -- --include-ignored` on a GPU runner)"
+    },
+    {
+      "done": false,
+      "origin": "video-sprite-streams",
+      "text": "seek, pause and EOF behave as they do for 3D streams (`cargo test -p engine-project --locked`)"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "platform-services",
+    "std-audio-voice-video",
+    "std-perf-render",
+    "std-project-split-core-lints-b",
+    "std-project-split-runtime-lints"
+  ],
+  "group": "render-features",
+  "id": "video-sprite-streams",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: the project crate's video adapter and 2D sprite extraction, `crates/engine-render-pipeline/src/streams.rs` and the sprite path, `crates/engine-video/` (only for a 2D entry point), `docs/video.md`\n**Objective:** decoded video frames as 2D sprite textures, reusing the existing 3D\n  material texture-stream contract. One PR, about 700 lines; the scope mirrors the 3D\n  path, so it is no longer coarse.\n**Checklist:** \n  - [ ] sprite component field or binding for a stream id;\n  - [ ] extraction support;\n  - [ ] render-pipeline sprite sampling from the stream texture;\n  - [ ] `docs/video.md`.\n**Aliases:** none\n**Edge notes:** consumes the video player and texture-stream contract from\n  `platform-services`; refactors first: waits for `std-project-split-runtime-lints` (project video adapter and sprite extraction), `std-project-split-core-lints-b` (sprite component), `std-render-pipeline-lints` (sprite rendering) and\n  `std-audio-voice-video` (`engine-video`).\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: needs only video.rs, sprite extraction (runtime/) and the sprite component refactored Dropped edge `std-render-pipeline-lints`: transitively redundant: std-render-pipeline-lints is an ancestor of std-perf-render Added edge `std-project-split-runtime-lints`: video.rs and runtime/render3d.rs sprite extraction Added edge `std-project-split-core-lints-b`: sprite component/binding lives in the core crate's schema and document halves Added edge `std-perf-render`: both write engine-render-pipeline/src/streams.rs; was unordered",
+  "paths": [
+    "crates/engine-render-pipeline/src/streams.rs",
+    "crates/engine-video/",
+    "docs/video.md"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "video on 2D sprites"
+}

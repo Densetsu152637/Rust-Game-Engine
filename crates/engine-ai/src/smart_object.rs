@@ -21,9 +21,11 @@ const EPS: f64 = 1e-6;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct SlotDef {
+    /// Slot name, unique within the object.
     pub name: String,
     /// Position relative to the object's transform.
     pub offset: [f32; 3],
+    /// Tags used to find the slot.
     pub tags: Vec<String>,
     /// Id of the behaviour the user runs at the slot (resolved by the game).
     pub behavior: String,
@@ -44,6 +46,7 @@ impl Default for SlotDef {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ObjectDef {
+    /// The slots, addressed by index.
     pub slots: Vec<SlotDef>,
     /// Seconds a claim may wait for its occupation before it expires; 0 never expires.
     pub claim_timeout: f32,
@@ -113,7 +116,9 @@ impl ObjectDef {
 /// Address of one slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct SlotRef {
+    /// Id of the object.
     pub object: Id,
+    /// Index of the slot.
     pub slot: u32,
 }
 
@@ -121,24 +126,31 @@ pub struct SlotRef {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SlotState {
+    /// Nobody holds the slot.
     Free,
     /// Reserved by `user`; `remaining` seconds until the claim expires (`None`: never).
     Claimed {
+        /// The user holding the claim.
         user: Id,
+        /// Seconds until the claim expires (`None`: never).
         remaining: Option<f64>,
     },
+    /// In use by `user`.
     Occupied {
+        /// The user occupying the slot.
         user: Id,
     },
 }
 
 impl SlotState {
+    /// The user holding the slot, or `None` when it is free.
     pub fn user(&self) -> Option<Id> {
         match self {
             Self::Free => None,
             Self::Claimed { user, .. } | Self::Occupied { user } => Some(*user),
         }
     }
+    /// Whether nobody holds the slot.
     pub fn is_free(&self) -> bool {
         matches!(self, Self::Free)
     }
@@ -147,6 +159,7 @@ impl SlotState {
 /// Why a slot was released.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ReleaseReason {
     /// The user finished.
     Completed,
@@ -159,6 +172,7 @@ pub enum ReleaseReason {
 }
 
 impl ReleaseReason {
+    /// The snake_case name, as serialized.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Completed => "completed",
@@ -173,25 +187,36 @@ impl ReleaseReason {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SmartEvent {
+    /// A user claimed the slot.
     Claimed {
+        /// The slot concerned.
         slot: SlotRef,
+        /// The user that claimed the slot.
         user: Id,
     },
     /// The user began using the slot.
     Activated {
+        /// The slot concerned.
         slot: SlotRef,
+        /// The user that began using the slot.
         user: Id,
     },
+    /// A slot was freed.
     Released {
+        /// The slot concerned.
         slot: SlotRef,
+        /// The user that held the slot.
         user: Id,
+        /// Why the slot was freed.
         reason: ReleaseReason,
     },
 }
 
 /// Why a claim or occupation was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SlotError {
+    /// No such object or slot.
     UnknownSlot,
     /// Another user holds the slot.
     Taken(Id),
@@ -213,7 +238,9 @@ impl std::error::Error for SlotError {}
 /// A user asking for any slot with all of `tags`.
 #[derive(Clone, Debug)]
 pub struct ClaimRequest {
+    /// The user asking for a slot.
     pub user: Id,
+    /// Tags used to find the slot.
     pub tags: Vec<String>,
     /// Where the user is; nearer slots win.
     pub position: [f32; 3],
@@ -228,12 +255,31 @@ struct Object {
 }
 
 /// The slot registry.
+///
+/// ```
+/// use engine_ai::smart_object::{ObjectDef, SlotDef, SlotError, SlotRef, SmartObjects};
+///
+/// let mut objects = SmartObjects::default();
+/// let def = ObjectDef {
+///     slots: vec![SlotDef {
+///         name: "seat".into(),
+///         ..SlotDef::default()
+///     }],
+///     ..ObjectDef::default()
+/// };
+/// objects.set_object(1, def)?;
+/// let slot = SlotRef { object: 1, slot: 0 };
+/// assert!(objects.claim(slot, 7).is_ok());
+/// assert_eq!(objects.claim(slot, 8), Err(SlotError::Taken(7)));
+/// # Ok::<(), String>(())
+/// ```
 #[derive(Clone, Debug, Default)]
 pub struct SmartObjects {
     objects: BTreeMap<Id, Object>,
 }
 
 impl SmartObjects {
+    /// Number of registered objects.
     pub fn object_count(&self) -> usize {
         self.objects.len()
     }
@@ -299,9 +345,11 @@ impl SmartObjects {
             .collect()
     }
 
+    /// The definition of `object`, or `None` when it is not registered.
     pub fn def(&self, object: Id) -> Option<&ObjectDef> {
         self.objects.get(&object).map(|o| &o.def)
     }
+    /// The definition of `slot`, or `None` when it does not exist.
     pub fn slot_def(&self, slot: SlotRef) -> Option<&SlotDef> {
         self.objects
             .get(&slot.object)?
@@ -309,6 +357,7 @@ impl SmartObjects {
             .slots
             .get(slot.slot as usize)
     }
+    /// The state of `slot`, or `None` when it does not exist.
     pub fn state(&self, slot: SlotRef) -> Option<SlotState> {
         self.objects
             .get(&slot.object)?

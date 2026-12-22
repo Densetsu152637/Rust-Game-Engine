@@ -1,9 +1,9 @@
 use crate::{DecoderTools, MediaInfo, Result, VideoError, VideoFrame};
-use engine_audio::{AudioError, StreamWriter};
+use engine_audio::{AudioError, StreamGeneration, StreamWriter};
 use std::{
     io::{ErrorKind, Read},
     path::Path,
-    process::{Child, Command, Stdio},
+    process::{Child, ChildStdout, Command, Stdio},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -40,7 +40,18 @@ impl Drop for ProbeProcess {
         let _ = self.0.wait();
     }
 }
+fn spawn_error(tool: &'static str, e: &std::io::Error) -> VideoError {
+    VideoError::Spawn {
+        tool,
+        kind: e.kind(),
+        message: e.to_string(),
+    }
+}
 pub(crate) fn probe(tools: &DecoderTools, path: &Path) -> Result<MediaInfo> {
+    parse_probe(&run_probe(tools, path)?)
+}
+/// Runs ffprobe under its time and output bounds and returns its JSON.
+fn run_probe(tools: &DecoderTools, path: &Path) -> Result<Vec<u8>> {
     let mut c = command(&tools.ffprobe);
     c.args(["-v", "error", "-max_alloc", "67108864"]);
     input(&mut c, path);
@@ -51,15 +62,12 @@ pub(crate) fn probe(tools: &DecoderTools, path: &Path) -> Result<MediaInfo> {
         "json",
     ])
     .stdout(Stdio::piped());
-    let mut child = ProbeProcess(
-        c.spawn()
-            .map_err(|e| VideoError(format!("Cannot start configured ffprobe: {e}")))?,
-    );
+    let mut child = ProbeProcess(c.spawn().map_err(|e| spawn_error("ffprobe", &e))?);
     let mut stdout = child
         .0
         .stdout
         .take()
-        .ok_or_else(|| VideoError("Missing probe pipe".into()))?;
+        .ok_or_else(|| VideoError::Playback("Missing probe pipe".into()))?;
     let read = thread::Builder::new()
         .name("media-probe".into())
         .spawn(move || {
@@ -86,29 +94,32 @@ pub(crate) fn probe(tools: &DecoderTools, path: &Path) -> Result<MediaInfo> {
             let _ = child.0.kill();
             let _ = child.0.wait();
             let _ = read.join();
-            return Err(VideoError(
-                "Media probe timed out or exceeded output limit".into(),
+            return Err(VideoError::Limit(
+                "Media probe timed out or exceeded output limit",
             ));
         }
         thread::sleep(Duration::from_millis(5));
     };
     let bytes = read
         .join()
-        .map_err(|_| VideoError("Probe reader panicked".into()))??;
+        .map_err(|_| VideoError::Playback("Probe reader panicked".into()))??;
     if !status.success() || bytes.len() > 65536 {
-        return Err(VideoError(
+        return Err(VideoError::InvalidMedia(
             "Unsupported or invalid local media (probe failed)".into(),
         ));
     }
+    Ok(bytes)
+}
+fn parse_probe(bytes: &[u8]) -> Result<MediaInfo> {
     let v: serde_json::Value =
-        serde_json::from_slice(&bytes).map_err(|e| VideoError(e.to_string()))?;
+        serde_json::from_slice(bytes).map_err(|e| VideoError::InvalidMedia(e.to_string()))?;
     let streams = v["streams"]
         .as_array()
-        .ok_or_else(|| VideoError("No media streams".into()))?;
+        .ok_or_else(|| VideoError::InvalidMedia("No media streams".into()))?;
     let video = streams
         .iter()
         .find(|s| s["codec_type"] == "video")
-        .ok_or_else(|| VideoError("No video stream".into()))?;
+        .ok_or_else(|| VideoError::InvalidMedia("No video stream".into()))?;
     let width = video["width"].as_u64().unwrap_or(0);
     let height = video["height"].as_u64().unwrap_or(0);
     let start = v["format"]["start_time"]
@@ -153,7 +164,9 @@ pub(crate) fn probe(tools: &DecoderTools, path: &Path) -> Result<MediaInfo> {
         reported_duration
     };
     if !start.is_finite() {
-        return Err(VideoError("Invalid container time origin".into()));
+        return Err(VideoError::InvalidMedia(
+            "Invalid container time origin".into(),
+        ));
     }
     if width == 0
         || height == 0
@@ -167,8 +180,8 @@ pub(crate) fn probe(tools: &DecoderTools, path: &Path) -> Result<MediaInfo> {
         || duration <= 0.
         || duration > 86400.
     {
-        return Err(VideoError(
-            "Media exceeds limits: 4096px edge, 8M pixels, duration (0,86400] seconds".into(),
+        return Err(VideoError::Limit(
+            "Media exceeds limits: 4096px edge, 8M pixels, duration (0,86400] seconds",
         ));
     }
     Ok(MediaInfo {
@@ -217,8 +230,6 @@ impl Workers {
         writer: Option<StreamWriter>,
         tail: Arc<Mutex<Option<engine_audio::StreamSnapshot>>>,
     ) -> Result<Self> {
-        let video_offset = (offset * 30.).floor() / 30.;
-        let first_video = video_offset.max((info.video_start * 30.).round() / 30.);
         let (tx, frames) = mpsc::sync_channel(3);
         let mut w = Self {
             frames: Mutex::new(frames),
@@ -227,230 +238,74 @@ impl Workers {
             threads: vec![],
             error: Arc::new(Mutex::new(None)),
         };
-        let mut c = command(&tools.ffmpeg);
-        c.args([
-            "-nostdin",
-            "-xerror",
-            "-filter_threads",
-            "1",
-            "-v",
-            "error",
-            "-threads",
-            "1",
-            "-max_alloc",
-            "67108864",
-        ]);
-        input(&mut c, path);
-        c.args([
-            "-ss",
-            &video_offset.to_string(),
-            "-t",
-            &(info.duration - video_offset).to_string(),
-            "-map",
-            "0:v:0",
-            "-an",
-            "-vf",
-            &format!(
-                "scale={}:{}:flags=bilinear,tpad=stop_mode=clone:stop_duration={},fps=fps=30:start_time={}",
-                info.width, info.height, info.duration, info.video_start
-            ),
-            "-fps_mode",
-            "passthrough",
-            "-threads",
-            "1",
-            "-pix_fmt",
-            "rgba",
-            "-f",
-            "rawvideo",
-            "pipe:1",
-        ])
-        .stdout(Stdio::piped());
-        let (child, mut out) = w.spawn(c)?;
-        let cancel = w.cancel.clone();
-        let error = w.error.clone();
-        let size = info.width as usize * info.height as usize * 4;
-        w.threads.push(
-            thread::Builder::new()
-                .name("media-decode".into())
-                .spawn(move || {
-                    let mut index = 0u64;
-                    loop {
-                        let mut rgba = vec![0; size];
-                        match out.read(&mut rgba[..1]) {
-                            Ok(0) => break,
-                            Ok(_) => {}
-                            Err(e) => {
-                                if !cancel.load(Ordering::Acquire) {
-                                    fail(&error, e.to_string());
-                                }
-                                return;
-                            }
-                        }
-                        if let Err(e) = out.read_exact(&mut rgba[1..]) {
-                            if !cancel.load(Ordering::Acquire) {
-                                fail(&error, format!("Truncated video frame: {e}"));
-                            }
-                            return;
-                        }
-                        if !send(
-                            &tx,
-                            VideoFrame {
-                                seconds: first_video + index as f64 / 30.,
-                                rgba,
-                            },
-                            &cancel,
-                        ) {
-                            return;
-                        }
-                        index += 1;
-                    }
-                    if index == 0 && !cancel.load(Ordering::Acquire) {
-                        fail(&error, "Decoder produced no video frames".into());
-                    }
-                    check_exit(&child, &cancel, &error, "video");
-                })?,
-        );
-        if let Some(mut writer) = writer {
-            let generation = writer.snapshot()?.generation;
-            let mut c = command(&tools.ffmpeg);
-            c.args([
-                "-nostdin",
-                "-xerror",
-                "-filter_threads",
-                "1",
-                "-v",
-                "error",
-                "-threads",
-                "1",
-                "-max_alloc",
-                "67108864",
-            ]);
-            input(&mut c, path);
-            c.args([
-                "-ss",
-                &offset.to_string(),
-                "-map",
-                "0:a:0",
-                "-vn",
-                "-af",
-                &format!(
-                    "aresample=48000:async=1:first_pts=0,apad=whole_dur={}",
-                    info.duration
-                ),
-                "-t",
-                &(info.duration - offset).to_string(),
-                "-ac",
-                "2",
-                "-ar",
-                "48000",
-                "-f",
-                "f32le",
-                "pipe:1",
-            ])
-            .stdout(Stdio::piped());
-            let (child, mut out) = w.spawn(c)?;
-            let cancel = w.cancel.clone();
-            let error = w.error.clone();
-            w.threads
-                .push(
-                    thread::Builder::new()
-                        .name("media-decode".into())
-                        .spawn(move || {
-                            let result = (|| -> Result<()> {
-                                loop {
-                                    let mut bytes = [0u8; 8192];
-                                    let mut count = 0;
-                                    while count < bytes.len() {
-                                        match out.read(&mut bytes[count..]) {
-                                            Ok(0) => break,
-                                            Ok(n) => count += n,
-                                            Err(e) if e.kind() == ErrorKind::Interrupted => {
-                                                continue;
-                                            }
-                                            Err(e) => return Err(e.into()),
-                                        }
-                                    }
-                                    if count == 0 {
-                                        break;
-                                    }
-                                    if count % 8 != 0 {
-                                        return Err(VideoError("Truncated PCM frame".into()));
-                                    }
-                                    let pcm: Vec<f32> = bytes[..count]
-                                        .as_chunks::<4>()
-                                        .0
-                                        .iter()
-                                        .map(|b| f32::from_le_bytes(*b).clamp(-1., 1.))
-                                        .collect();
-                                    let mut at = 0;
-                                    while at < pcm.len() {
-                                        if cancel.load(Ordering::Acquire) {
-                                            return Ok(());
-                                        }
-                                        let n = writer.write(generation, &pcm[at..])?;
-                                        at += n * 2;
-                                        if n == 0 {
-                                            thread::sleep(Duration::from_millis(2));
-                                        }
-                                    }
-                                }
-                                check_exit(&child, &cancel, &error, "audio");
-                                if let Some(message) = error.lock().ok().and_then(|e| e.clone()) {
-                                    writer.fail(
-                                        generation,
-                                        AudioError {
-                                            code: "video.decode",
-                                            message,
-                                        },
-                                    )?;
-                                } else {
-                                    writer.finish(generation)?;
-                                    while !cancel.load(Ordering::Acquire) {
-                                        let snapshot = writer.snapshot()?;
-                                        let done = matches!(
-                                            snapshot.state,
-                                            engine_audio::StreamState::Drained
-                                                | engine_audio::StreamState::Stopped
-                                                | engine_audio::StreamState::Failed
-                                        );
-                                        if let Ok(mut t) = tail.lock() {
-                                            *t = Some(snapshot);
-                                        }
-                                        if done {
-                                            break;
-                                        }
-                                        thread::sleep(Duration::from_millis(2));
-                                    }
-                                }
-                                Ok(())
-                            })();
-                            if let Err(e) = result
-                                && !cancel.load(Ordering::Acquire)
-                            {
-                                fail(&error, e.to_string());
-                                let _ = writer.fail(
-                                    generation,
-                                    AudioError {
-                                        code: "video.decode",
-                                        message: e.to_string(),
-                                    },
-                                );
-                            }
-                        })?,
-                );
+        w.start_video(tools, path, info, offset, tx)?;
+        if let Some(writer) = writer {
+            w.start_audio(tools, path, info, offset, writer, tail)?;
         }
         Ok(w)
     }
-    fn spawn(&mut self, mut c: Command) -> Result<(Arc<Mutex<Child>>, std::process::ChildStdout)> {
-        let mut child = c
-            .spawn()
-            .map_err(|e| VideoError(format!("Cannot start configured ffmpeg: {e}")))?;
+    fn start_video(
+        &mut self,
+        tools: &DecoderTools,
+        path: &Path,
+        info: &MediaInfo,
+        offset: f64,
+        tx: SyncSender<VideoFrame>,
+    ) -> Result<()> {
+        let video_offset = (offset * 30.).floor() / 30.;
+        let first_video = video_offset.max((info.video_start * 30.).round() / 30.);
+        let (child, out) = self.spawn(video_command(tools, path, info, video_offset))?;
+        let monitor = self.monitor(child);
+        let size = info.width as usize * info.height as usize * 4;
+        self.threads.push(
+            thread::Builder::new()
+                .name("media-decode".into())
+                .spawn(move || read_video(out, &tx, size, first_video, &monitor))?,
+        );
+        Ok(())
+    }
+    fn start_audio(
+        &mut self,
+        tools: &DecoderTools,
+        path: &Path,
+        info: &MediaInfo,
+        offset: f64,
+        mut writer: StreamWriter,
+        tail: Arc<Mutex<Option<engine_audio::StreamSnapshot>>>,
+    ) -> Result<()> {
+        let generation = writer.snapshot()?.generation;
+        let (child, out) = self.spawn(audio_command(tools, path, info, offset))?;
+        let monitor = self.monitor(child);
+        self.threads.push(
+            thread::Builder::new()
+                .name("media-decode".into())
+                .spawn(move || {
+                    let result = write_audio(out, &mut writer, generation, &monitor, &tail);
+                    if let Err(e) = result
+                        && !monitor.cancel.load(Ordering::Acquire)
+                    {
+                        fail(&monitor.error, e.to_string());
+                        let _ = writer.fail(generation, decode_failure(e.to_string()));
+                    }
+                })?,
+        );
+        Ok(())
+    }
+    fn monitor(&self, child: Arc<Mutex<Child>>) -> Monitor {
+        Monitor {
+            child,
+            cancel: self.cancel.clone(),
+            error: self.error.clone(),
+        }
+    }
+    fn spawn(&mut self, mut c: Command) -> Result<(Arc<Mutex<Child>>, ChildStdout)> {
+        let mut child = c.spawn().map_err(|e| spawn_error("ffmpeg", &e))?;
         let out = match child.stdout.take() {
             Some(out) => out,
             None => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(VideoError("Missing decoder pipe".into()));
+                return Err(VideoError::Playback("Missing decoder pipe".into()));
             }
         };
         let child = Arc::new(Mutex::new(child));
@@ -477,37 +332,233 @@ impl Workers {
         self.children.clear();
     }
 }
-fn check_exit(
-    child: &Mutex<Child>,
-    cancel: &AtomicBool,
-    error: &Mutex<Option<String>>,
-    stream: &str,
-) {
-    while !cancel.load(Ordering::Acquire) {
-        let status = match child.lock() {
-            Ok(mut c) => c.try_wait(),
-            Err(_) => {
-                fail(error, "Decoder process lock poisoned".into());
-                return;
-            }
-        };
-        match status {
-            Ok(Some(status)) => {
-                if !status.success() {
-                    fail(
-                        error,
-                        format!("FFmpeg {stream} decoder exited with {status}"),
-                    );
+/// What a decoder thread shares with its owner.
+struct Monitor {
+    child: Arc<Mutex<Child>>,
+    cancel: Arc<AtomicBool>,
+    error: Arc<Mutex<Option<String>>>,
+}
+impl Monitor {
+    fn check_exit(&self, stream: &str) {
+        while !self.cancel.load(Ordering::Acquire) {
+            let status = match self.child.lock() {
+                Ok(mut c) => c.try_wait(),
+                Err(_) => {
+                    fail(&self.error, "Decoder process lock poisoned".into());
+                    return;
                 }
-                return;
-            }
-            Ok(None) => thread::sleep(Duration::from_millis(2)),
-            Err(e) => {
-                fail(error, e.to_string());
-                return;
+            };
+            match status {
+                Ok(Some(status)) => {
+                    if !status.success() {
+                        fail(
+                            &self.error,
+                            format!("FFmpeg {stream} decoder exited with {status}"),
+                        );
+                    }
+                    return;
+                }
+                Ok(None) => thread::sleep(Duration::from_millis(2)),
+                Err(e) => {
+                    fail(&self.error, e.to_string());
+                    return;
+                }
             }
         }
     }
+}
+fn ffmpeg_command(tools: &DecoderTools) -> Command {
+    let mut c = command(&tools.ffmpeg);
+    c.args([
+        "-nostdin",
+        "-xerror",
+        "-filter_threads",
+        "1",
+        "-v",
+        "error",
+        "-threads",
+        "1",
+        "-max_alloc",
+        "67108864",
+    ]);
+    c
+}
+fn video_command(
+    tools: &DecoderTools,
+    path: &Path,
+    info: &MediaInfo,
+    video_offset: f64,
+) -> Command {
+    let mut c = ffmpeg_command(tools);
+    input(&mut c, path);
+    c.args([
+        "-ss",
+        &video_offset.to_string(),
+        "-t",
+        &(info.duration - video_offset).to_string(),
+        "-map",
+        "0:v:0",
+        "-an",
+        "-vf",
+        &format!(
+            "scale={}:{}:flags=bilinear,tpad=stop_mode=clone:stop_duration={},fps=fps=30:start_time={}",
+            info.width, info.height, info.duration, info.video_start
+        ),
+        "-fps_mode",
+        "passthrough",
+        "-threads",
+        "1",
+        "-pix_fmt",
+        "rgba",
+        "-f",
+        "rawvideo",
+        "pipe:1",
+    ])
+    .stdout(Stdio::piped());
+    c
+}
+fn audio_command(tools: &DecoderTools, path: &Path, info: &MediaInfo, offset: f64) -> Command {
+    let mut c = ffmpeg_command(tools);
+    input(&mut c, path);
+    c.args([
+        "-ss",
+        &offset.to_string(),
+        "-map",
+        "0:a:0",
+        "-vn",
+        "-af",
+        &format!(
+            "aresample=48000:async=1:first_pts=0,apad=whole_dur={}",
+            info.duration
+        ),
+        "-t",
+        &(info.duration - offset).to_string(),
+        "-ac",
+        "2",
+        "-ar",
+        "48000",
+        "-f",
+        "f32le",
+        "pipe:1",
+    ])
+    .stdout(Stdio::piped());
+    c
+}
+/// Reads raw RGBA frames of `size` bytes and queues them.
+fn read_video(
+    mut out: ChildStdout,
+    tx: &SyncSender<VideoFrame>,
+    size: usize,
+    first_video: f64,
+    monitor: &Monitor,
+) {
+    let mut index = 0u64;
+    loop {
+        let mut rgba = vec![0; size];
+        match out.read(&mut rgba[..1]) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(e) => {
+                if !monitor.cancel.load(Ordering::Acquire) {
+                    fail(&monitor.error, e.to_string());
+                }
+                return;
+            }
+        }
+        if let Err(e) = out.read_exact(&mut rgba[1..]) {
+            if !monitor.cancel.load(Ordering::Acquire) {
+                fail(&monitor.error, format!("Truncated video frame: {e}"));
+            }
+            return;
+        }
+        if !send(
+            tx,
+            VideoFrame {
+                seconds: first_video + index as f64 / 30.,
+                rgba,
+            },
+            &monitor.cancel,
+        ) {
+            return;
+        }
+        index += 1;
+    }
+    if index == 0 && !monitor.cancel.load(Ordering::Acquire) {
+        fail(&monitor.error, "Decoder produced no video frames".into());
+    }
+    monitor.check_exit("video");
+}
+fn decode_failure(message: String) -> AudioError {
+    AudioError::new("video.decode", message)
+}
+/// Feeds decoded PCM into the audio stream, then publishes its tail until it drains.
+fn write_audio(
+    mut out: ChildStdout,
+    writer: &mut StreamWriter,
+    generation: StreamGeneration,
+    monitor: &Monitor,
+    tail: &Mutex<Option<engine_audio::StreamSnapshot>>,
+) -> Result<()> {
+    loop {
+        let mut bytes = [0u8; 8192];
+        let mut count = 0;
+        while count < bytes.len() {
+            match out.read(&mut bytes[count..]) {
+                Ok(0) => break,
+                Ok(n) => count += n,
+                Err(e) if e.kind() == ErrorKind::Interrupted => {
+                    continue;
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        if count == 0 {
+            break;
+        }
+        if count % 8 != 0 {
+            return Err(VideoError::Playback("Truncated PCM frame".into()));
+        }
+        let pcm: Vec<f32> = bytes[..count]
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b).clamp(-1., 1.))
+            .collect();
+        let mut at = 0;
+        while at < pcm.len() {
+            if monitor.cancel.load(Ordering::Acquire) {
+                return Ok(());
+            }
+            let n = writer.write(generation, &pcm[at..])?;
+            at += n * 2;
+            if n == 0 {
+                thread::sleep(Duration::from_millis(2));
+            }
+        }
+    }
+    monitor.check_exit("audio");
+    if let Some(message) = monitor.error.lock().ok().and_then(|e| e.clone()) {
+        writer.fail(generation, decode_failure(message))?;
+    } else {
+        writer.finish(generation)?;
+        while !monitor.cancel.load(Ordering::Acquire) {
+            let snapshot = writer.snapshot()?;
+            let done = matches!(
+                snapshot.state,
+                engine_audio::StreamState::Drained
+                    | engine_audio::StreamState::Stopped
+                    | engine_audio::StreamState::Failed
+            );
+            if let Ok(mut t) = tail.lock() {
+                *t = Some(snapshot);
+            }
+            if done {
+                break;
+            }
+            thread::sleep(Duration::from_millis(2));
+        }
+    }
+    Ok(())
 }
 impl Drop for Workers {
     fn drop(&mut self) {

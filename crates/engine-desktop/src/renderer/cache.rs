@@ -7,7 +7,7 @@
 //! defers the backend release across frames in flight.
 
 use super::vertex::mesh_resource;
-use anyhow::Result;
+use crate::error::Result;
 use engine_project::{
     content::{Mesh, Texture},
     runtime::Draw,

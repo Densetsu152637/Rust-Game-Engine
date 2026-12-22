@@ -3,6 +3,16 @@
 //! [`AudioEngine`] owns the output device; [`AudioControl`] can be cloned into
 //! application resources. Dropping a source controller stops its voices, and
 //! dropping the engine stops the device and invalidates surviving controls.
+//! Every fallible function returns [`Result`] with [`AudioError`].
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod acoustic;
 mod clip;
@@ -10,6 +20,7 @@ mod decode;
 mod decode_worker;
 mod device;
 mod dsp;
+mod error;
 pub mod graph;
 mod mixer;
 mod sources;
@@ -18,6 +29,7 @@ mod stream;
 pub use clip::{Clip, decode_wav, load_wav};
 pub use decode::{AudioDecoder, DecodeLimits, DecodeProgress, DecoderInfo, load_resident};
 pub use decode_worker::{DecodeWorkerState, DecodeWorkerStatus, DecodedStream};
+pub use error::AudioError;
 pub use mixer::{AudioControl, VoiceHandle, VoiceSnapshot, VoiceState};
 pub use sources::{
     AudioSources, ObserverHandle, ProceduralSourceConfig, SourceAction, SourceHandle,
@@ -32,28 +44,7 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 
-/// Audio failures retain a stable machine-readable code and a human message.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct AudioError {
-    pub code: &'static str,
-    pub message: String,
-}
-
-impl AudioError {
-    pub(crate) fn new(code: &'static str, message: impl Into<String>) -> Self {
-        Self {
-            code,
-            message: message.into(),
-        }
-    }
-}
-
-impl std::fmt::Display for AudioError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}: {}", self.code, self.message)
-    }
-}
-impl std::error::Error for AudioError {}
+/// Result of audio operations.
 pub type Result<T> = std::result::Result<T, AudioError>;
 
 pub(crate) const MAX_WAV_BYTES: usize = 64 * 1024 * 1024;
@@ -78,7 +69,9 @@ pub(crate) fn gain(value: f32) -> f32 {
 /// Output rate in Hz and the maximum number of simultaneous playing/paused voices.
 #[derive(Clone, Copy, Debug)]
 pub struct AudioConfig {
+    /// Output sample rate in hertz, 8-192 kHz.
     pub sample_rate: u32,
+    /// Most simultaneous voices, 1-1024.
     pub max_voices: usize,
 }
 impl Default for AudioConfig {
@@ -101,12 +94,18 @@ impl AudioConfig {
     }
 }
 
+/// Mix bus of a voice.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Bus {
+    /// Sum of all buses; voices cannot be assigned to it.
     Master,
+    /// Music bus.
     Music,
+    /// Effects bus (the default).
     #[default]
     Effects,
+    /// Dialogue bus.
     Dialogue,
 }
 impl Bus {
@@ -115,11 +114,17 @@ impl Bus {
     }
 }
 
+/// Position or direction in world units.
 pub type Vec3 = [f32; 3];
+/// Distance attenuation law.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Attenuation {
+    /// No attenuation with distance.
     None,
+    /// Linear fall-off between the minimum and maximum distance.
     Linear,
+    /// Inverse-distance fall-off (the default).
     #[default]
     Inverse,
 }
@@ -127,11 +132,17 @@ pub enum Attenuation {
 /// Distances use world units. Stereo clips become mono emitters when enabled.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SpatialOptions {
+    /// Enables positional playback.
     pub enabled: bool,
+    /// Source position in world units.
     pub position: Vec3,
+    /// Distance below which there is no attenuation.
     pub min_distance: f32,
+    /// Distance at which the source is silent.
     pub max_distance: f32,
+    /// Attenuation strength.
     pub rolloff: f32,
+    /// Attenuation law.
     pub attenuation: Attenuation,
 }
 impl Default for SpatialOptions {
@@ -150,8 +161,11 @@ impl Default for SpatialOptions {
 /// Right-handed world: +X right, +Y up, default forward -Z.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Listener {
+    /// Listener position in world units.
     pub position: Vec3,
+    /// Look direction.
     pub forward: Vec3,
+    /// Up direction.
     pub up: Vec3,
 }
 impl Default for Listener {
@@ -164,6 +178,11 @@ impl Default for Listener {
     }
 }
 impl Listener {
+    /// Checks that the listener vectors are usable.
+    ///
+    /// # Errors
+    ///
+    /// `audio.listener.invalid` for nonfinite, zero or parallel vectors.
     pub fn validate(&self) -> Result<()> {
         let f = self.forward.map(f64::from);
         let u = self.up.map(f64::from);
@@ -188,13 +207,20 @@ impl Listener {
     }
 }
 
+/// Configuration of one voice.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlayOptions {
+    /// Repeats the clip.
     pub looped: bool,
+    /// Mix bus.
     pub bus: Bus,
+    /// Voice gain, clamped to `0..=1`.
     pub gain: f32,
+    /// Owner name used by [`AudioControl::stop_owner`].
     pub owner: String,
+    /// Playback-rate multiplier, `0.125..=8`.
     pub pitch: f32,
+    /// Positional options.
     pub spatial: SpatialOptions,
     /// Acoustic propagation options. The default is disabled, which keeps the
     /// legacy mixing path and bit-identical output.
@@ -216,6 +242,10 @@ impl Default for PlayOptions {
 impl PlayOptions {
     /// Validates configuration before mutation. Gain is separately clamped to
     /// [0,1], with nonfinite gain becoming silence; pitch is restricted to 1/8-8.
+    ///
+    /// # Errors
+    ///
+    /// `audio.play.invalid` for an invalid bus, owner, pitch, spatial or acoustic option.
     pub fn validate(&self) -> Result<()> {
         let s = &self.spatial;
         if self.bus == Bus::Master
@@ -242,12 +272,31 @@ impl PlayOptions {
 
 /// Owns a live CPAL stream or a deterministic offline mixer. Construct/drop on
 /// the host lifecycle thread; cloned controls are safe to use across threads.
+#[must_use = "dropping the engine stops the device"]
 pub struct AudioEngine {
     control: AudioControl,
     stream: Option<cpal::Stream>,
     device_frames: Arc<AtomicU64>,
 }
 impl AudioEngine {
+    /// Builds a mixer without a device; drive it with [`mix`](Self::mix).
+    ///
+    /// # Errors
+    ///
+    /// `audio.options.invalid` for a rate or voice limit out of range.
+    ///
+    /// ```
+    /// use engine_audio::{AudioConfig, AudioEngine, Clip, PlayOptions};
+    ///
+    /// # fn main() -> engine_audio::Result<()> {
+    /// let mut engine = AudioEngine::offline(AudioConfig::default())?;
+    /// engine.play(Clip::new(48_000, 1, vec![0.5; 64])?, PlayOptions::default())?;
+    /// let mut output = [0.0; 128];
+    /// engine.mix(&mut output)?;
+    /// assert!(output.iter().any(|sample| *sample != 0.0));
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn offline(config: AudioConfig) -> Result<Self> {
         let config = config.validate()?;
         Ok(Self {
@@ -260,6 +309,10 @@ impl AudioEngine {
     }
     /// Opens and starts the default native output device. Failure never falls
     /// back to offline success. The device must support the requested stereo rate.
+    ///
+    /// # Errors
+    ///
+    /// `audio.options.invalid`, `audio.device.unavailable` or `audio.device.failed`.
     pub fn device(config: AudioConfig) -> Result<Self> {
         let mut engine = Self::offline(config)?;
         engine.control.lock()?.realtime = true;
@@ -267,11 +320,17 @@ impl AudioEngine {
         engine.control.lock()?.ready()?;
         Ok(engine)
     }
+    /// Returns a cloneable handle to the mixer controls.
     pub fn control(&self) -> AudioControl {
         self.control.clone()
     }
     /// Fills interleaved stereo; odd output lengths are rejected atomically.
     /// Live output owns its cursor, so offline mixing on a device engine is rejected.
+    ///
+    /// # Errors
+    ///
+    /// `audio.mix.device_active`, `audio.mix.invalid` for an odd length, and
+    /// the errors of a shut down or failed engine.
     pub fn mix(&mut self, output: &mut [f32]) -> Result<()> {
         if self.stream.is_some() {
             return Err(AudioError::new(
@@ -290,9 +349,11 @@ impl AudioEngine {
         mixer.mix(output);
         Ok(())
     }
+    /// Whether a device stream is open and the mixer is running.
     pub fn playback_enabled(&self) -> bool {
         self.stream.is_some() && self.control.lock().is_ok_and(|m| m.ready().is_ok())
     }
+    /// The sticky device failure, if any.
     pub fn device_error(&self) -> Option<AudioError> {
         self.control.lock().map_or_else(Some, |m| m.failure.clone())
     }
@@ -300,6 +361,7 @@ impl AudioEngine {
     pub fn device_frames(&self) -> u64 {
         self.device_frames.load(Ordering::Relaxed)
     }
+    /// Stops the device and every voice; surviving controls reject playback.
     pub fn shutdown(&mut self) {
         // Stop callbacks before invalidating state. Surviving controls remain
         // valid handles but reject playback after shutdown.

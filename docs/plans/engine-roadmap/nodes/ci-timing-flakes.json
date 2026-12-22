@@ -1,0 +1,28 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "ci-timing-flakes",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Merged: #50 (merged `2309771`)\n**Objective:** stop three tests flaking on shared runners, which assert wall-clock bounds\n  or race a fixed sleep.\n**Outcome:** merged as `2309771` (PR #50): each test waits on a condition it controls or\n  keeps a justified bound, and the PR fixed a real EPERM bug in engine-tooling\n  `terminate_tree`.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-acoustics/tests/service.rs",
+    "crates/engine-online/tests/common/mod.rs",
+    "crates/engine-online/tests/e2e.rs",
+    "crates/engine-tooling/src/compiler/process.rs",
+    "crates/engine-tooling/tests/native_compiler.rs",
+    "docs/spatial-audio-design.md"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#50"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "harden timing-sensitive tests against runner jitter"
+}

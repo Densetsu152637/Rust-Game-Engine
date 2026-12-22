@@ -1,0 +1,19 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "render-features",
+  "id": "render-lightmap-baker",
+  "issues": [],
+  "kind": "unrefined",
+  "notes": "Objective (old node `render-lightmap-baker`): bake lightmaps (UV2 unwrap, atlas packing,\nbaking, denoising) into the existing `indirect` asset format (up to 8 RGB32F lightmaps,\n`MeshLightmap` atlas regions) that the renderer already consumes. Roadmap-scale\n(probably 3,000+ lines) and its home is undecided (new baker crate or `engine-tooling`).\nProbable split: `lightmap-uv2-atlas` (unwrap and packing, project UV2 import),\n`lightmap-bake` (GPU or CPU path-traced bake into the indirect format),\n`lightmap-denoise-tooling` (denoise plus CLI/editor/MCP entry). Carried acceptance\nchecks: a baked scene renders within a stated error of a reference path trace; the\ncompaction WGSL and instance layout stay consistent (Hi-Z residual risk). Future edges:\n`render-round2` (done; consumption format), `std-render-pipeline-lints`, `std-tooling`\n(if the baker lives in `engine-tooling`), `std-desktop-lints` (if it touches the desktop\nrenderer), the `std-project-split` group (asset and UV2 import; `model_import` is in\n`std-project-split-core-lints-a`).",
+  "paths": [],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "pending",
+  "title": "lightmap baker (needs an architect split)"
+}

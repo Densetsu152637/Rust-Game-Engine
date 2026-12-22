@@ -18,6 +18,10 @@ pub struct ErrorSmoother {
 impl ErrorSmoother {
     /// Corrections whose accumulated translation exceeds `snap_distance` are applied instantly
     /// (teleports); smaller ones decay with the given half-life.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] unless both arguments are finite and positive.
     pub fn new(half_life_ticks: f32, snap_distance: f32) -> Result<Self> {
         if !half_life_ticks.is_finite() || half_life_ticks <= 0.0 {
             return Err(PredictError::Invalid("half-life must be finite and > 0"));
@@ -36,6 +40,10 @@ impl ErrorSmoother {
         })
     }
     /// Offsets (metres, radians) below which the smoother snaps to zero; default 1e-4.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PredictError::Invalid`] unless `epsilon` is finite and positive.
     pub fn with_epsilon(mut self, epsilon: f32) -> Result<Self> {
         if !epsilon.is_finite() || epsilon <= 0.0 {
             return Err(PredictError::Invalid("epsilon must be finite and > 0"));
@@ -83,9 +91,11 @@ impl ErrorSmoother {
     pub fn apply(&self, translation: Vec3, rotation: Quat) -> (Vec3, Quat) {
         (translation + self.translation, self.rotation * rotation)
     }
+    /// Current translation offset to add when rendering.
     pub fn translation_offset(&self) -> Vec3 {
         self.translation
     }
+    /// Current rotation offset to apply when rendering.
     pub fn rotation_offset(&self) -> Quat {
         self.rotation
     }
@@ -93,9 +103,11 @@ impl ErrorSmoother {
     pub fn rotation_error(&self) -> f32 {
         rotation_angle(self.rotation)
     }
+    /// True when no offset remains.
     pub fn is_settled(&self) -> bool {
         self.translation == Vec3::ZERO && self.rotation == Quat::IDENTITY
     }
+    /// Drops the offset at once.
     pub fn reset(&mut self) {
         self.translation = Vec3::ZERO;
         self.rotation = Quat::IDENTITY;

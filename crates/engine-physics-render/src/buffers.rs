@@ -25,6 +25,8 @@ pub struct GrowBuffer {
 }
 
 impl GrowBuffer {
+    /// An empty buffer with `usage` plus `COPY_DST` that never exceeds `cap_bytes`.
+    #[must_use]
     pub fn new(label: &'static str, usage: wgpu::BufferUsages, cap_bytes: u64) -> Self {
         Self {
             label,
@@ -36,10 +38,12 @@ impl GrowBuffer {
         }
     }
 
+    /// Allocated size in bytes (0 before the first non-empty write).
     pub fn capacity(&self) -> u64 {
         self.capacity
     }
 
+    /// The buffer, once allocated.
     pub fn buffer(&self) -> Option<&wgpu::Buffer> {
         self.buffer.as_ref()
     }

@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "plan-data-migration",
+      "text": "plan.mjs check reports 0 errors"
+    },
+    {
+      "done": true,
+      "origin": "plan-data-migration",
+      "text": "no node text, edge or acceptance check is lost without a recorded reason"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "plan-maintenance",
+  "id": "plan-data-migration",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** move the roadmap from one Markdown file to plan data kept with Doctrine's plan.mjs, and re-cut edges so more nodes run in parallel.",
+  "paths": [
+    "docs/plans/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#55"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "done",
+  "title": "roadmap as plan data, edges re-cut for parallel work"
+}

@@ -544,7 +544,7 @@ fn dlss_motion_vectors_let_history_track_camera_and_object_motion() -> anyhow::R
                 renderer.render_scene(&frame, &target.view, None)?;
                 assert_eq!(renderer.upscaler_status().state, UpscalerState::Active);
             }
-            target.read_rgba(&renderer.gpu)
+            Ok(target.read_rgba(&renderer.gpu)?)
         };
     let per_frame = run(&mut renderer, true)?;
     let accumulated = run(&mut renderer, false)?;

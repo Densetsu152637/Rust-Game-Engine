@@ -17,15 +17,21 @@ use std::sync::Arc;
 /// Measured self-test values.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SelfTestReport {
+    /// Rays traced.
     pub rays: u32,
+    /// Rays the CPU reference says hit.
     pub expected_hits: u32,
+    /// Rays the CPU reference says miss.
     pub expected_misses: u32,
     /// Hits whose instance, primitive, custom index, material and facing matched.
     pub matched_hits: u32,
+    /// Largest absolute error of the hit parameter `t`.
     pub max_t_error: f32,
+    /// Largest absolute barycentric error.
     pub max_barycentric_error: f32,
     /// `1 - dot(expected, actual)` over geometric and shading normals.
     pub max_normal_error: f32,
+    /// Largest distance between expected and actual hit positions.
     pub max_position_error: f32,
     /// Rays whose closest hit is decided by an instance mask.
     pub mask_rays: u32,
@@ -391,6 +397,110 @@ fn mismatch(i: usize, ray: &ProbeRay, what: String) -> String {
     )
 }
 
+/// A probe result where the reference says the ray misses.
+fn check_miss(got: &ProbeHit) -> Result<(), String> {
+    if got.hit() {
+        return Err(format!(
+            "expected a miss, hit instance {} primitive {} at t = {}",
+            got.instance_index, got.primitive_index, got.t
+        ));
+    }
+    if got.occluded() {
+        return Err("expected a miss, rt_occluded is true".into());
+    }
+    Ok(())
+}
+
+/// The exact parts of an expected hit: occlusion, ids and facing.
+fn check_identity(want: &ExpectedHit, got: &ProbeHit) -> Result<(), String> {
+    if !got.hit() {
+        return Err(format!(
+            "missed; expected instance {} primitive {} at t = {:.6}",
+            want.instance_index, want.primitive_index, want.t
+        ));
+    }
+    if !got.occluded() {
+        return Err("hit, but rt_occluded is false".into());
+    }
+    let ids = (
+        got.instance_index,
+        got.custom_index,
+        got.primitive_index,
+        got.material_index,
+    );
+    let want_ids = (
+        want.instance_index,
+        want.custom_index,
+        want.primitive_index,
+        want.material_index,
+    );
+    if ids != want_ids {
+        return Err(format!(
+            "(instance, custom index, primitive, material) = {ids:?}, expected {want_ids:?}"
+        ));
+    }
+    if got.front_face() != want.front_face {
+        return Err(format!(
+            "front_face = {}, expected {}",
+            got.front_face(),
+            want.front_face
+        ));
+    }
+    Ok(())
+}
+
+/// Measured errors of one hit that is within tolerance.
+struct HitErrors {
+    t: f64,
+    barycentric: f64,
+    normal: f64,
+    position: f64,
+}
+
+/// The measured parts of an expected hit, within the self-test tolerances.
+fn check_geometry(want: &ExpectedHit, got: &ProbeHit) -> Result<HitErrors, String> {
+    let normal_error = |e: V3, a: [f32; 3]| 1.0 - dot(e, f64x3(a));
+    let t_error = (f64::from(got.t) - want.t).abs();
+    if t_error.is_nan() || t_error > T_TOLERANCE * want.t.abs().max(1.0) {
+        return Err(format!(
+            "t = {}, expected {:.6} (|error| {t_error:e})",
+            got.t, want.t
+        ));
+    }
+    let b_error = (f64::from(got.barycentrics[0]) - want.barycentrics[0])
+        .abs()
+        .max((f64::from(got.barycentrics[1]) - want.barycentrics[1]).abs());
+    if b_error.is_nan() || b_error > BARYCENTRIC_TOLERANCE {
+        return Err(format!(
+            "barycentrics = {:?}, expected [{:.6}, {:.6}]",
+            got.barycentrics, want.barycentrics[0], want.barycentrics[1]
+        ));
+    }
+    let n_error = normal_error(want.geometric_normal, got.geometric_normal)
+        .max(normal_error(want.shading_normal, got.shading_normal));
+    if n_error.is_nan() || n_error > NORMAL_TOLERANCE {
+        return Err(format!(
+            "normals geometric {:?} shading {:?}, expected {:?} and {:?}",
+            got.geometric_normal, got.shading_normal, want.geometric_normal, want.shading_normal
+        ));
+    }
+    let p = f64x3(got.position);
+    let p_error = dot(sub(p, want.position), sub(p, want.position)).sqrt();
+    let p_scale = dot(want.position, want.position).sqrt().max(1.0);
+    if p_error.is_nan() || p_error > POSITION_TOLERANCE * p_scale {
+        return Err(format!(
+            "position {:?}, expected {:?}",
+            got.position, want.position
+        ));
+    }
+    Ok(HitErrors {
+        t: t_error,
+        barycentric: b_error,
+        normal: n_error,
+        position: p_error,
+    })
+}
+
 /// Compares GPU results with the reference; the first mismatch is the error,
 /// with the measured and expected numbers.
 pub(crate) fn compare(
@@ -411,132 +521,23 @@ pub(crate) fn compare(
             expected.len()
         ));
     }
-    let normal_error = |e: V3, a: [f32; 3]| 1.0 - dot(e, f64x3(a));
     for (i, ((ray, want), got)) in rays.iter().zip(expected).zip(actual).enumerate() {
         let Some(want) = want else {
             report.expected_misses += 1;
-            if got.hit() {
-                return Err(mismatch(
-                    i,
-                    ray,
-                    format!(
-                        "expected a miss, hit instance {} primitive {} at t = {}",
-                        got.instance_index, got.primitive_index, got.t
-                    ),
-                ));
-            }
-            if got.occluded() {
-                return Err(mismatch(
-                    i,
-                    ray,
-                    "expected a miss, rt_occluded is true".into(),
-                ));
-            }
+            check_miss(got).map_err(|what| mismatch(i, ray, what))?;
             continue;
         };
         report.expected_hits += 1;
-        if !got.hit() {
-            return Err(mismatch(
-                i,
-                ray,
-                format!(
-                    "missed; expected instance {} primitive {} at t = {:.6}",
-                    want.instance_index, want.primitive_index, want.t
-                ),
-            ));
-        }
-        if !got.occluded() {
-            return Err(mismatch(i, ray, "hit, but rt_occluded is false".into()));
-        }
-        let ids = (
-            got.instance_index,
-            got.custom_index,
-            got.primitive_index,
-            got.material_index,
-        );
-        let want_ids = (
-            want.instance_index,
-            want.custom_index,
-            want.primitive_index,
-            want.material_index,
-        );
-        if ids != want_ids {
-            return Err(mismatch(
-                i,
-                ray,
-                format!(
-                    "(instance, custom index, primitive, material) = {ids:?}, expected {want_ids:?}"
-                ),
-            ));
-        }
-        if got.front_face() != want.front_face {
-            return Err(mismatch(
-                i,
-                ray,
-                format!(
-                    "front_face = {}, expected {}",
-                    got.front_face(),
-                    want.front_face
-                ),
-            ));
-        }
-        let t_error = (f64::from(got.t) - want.t).abs();
-        if t_error.is_nan() || t_error > T_TOLERANCE * want.t.abs().max(1.0) {
-            return Err(mismatch(
-                i,
-                ray,
-                format!(
-                    "t = {}, expected {:.6} (|error| {t_error:e})",
-                    got.t, want.t
-                ),
-            ));
-        }
-        let b_error = (f64::from(got.barycentrics[0]) - want.barycentrics[0])
-            .abs()
-            .max((f64::from(got.barycentrics[1]) - want.barycentrics[1]).abs());
-        if b_error.is_nan() || b_error > BARYCENTRIC_TOLERANCE {
-            return Err(mismatch(
-                i,
-                ray,
-                format!(
-                    "barycentrics = {:?}, expected [{:.6}, {:.6}]",
-                    got.barycentrics, want.barycentrics[0], want.barycentrics[1]
-                ),
-            ));
-        }
-        let n_error = normal_error(want.geometric_normal, got.geometric_normal)
-            .max(normal_error(want.shading_normal, got.shading_normal));
-        if n_error.is_nan() || n_error > NORMAL_TOLERANCE {
-            return Err(mismatch(
-                i,
-                ray,
-                format!(
-                    "normals geometric {:?} shading {:?}, expected {:?} and {:?}",
-                    got.geometric_normal,
-                    got.shading_normal,
-                    want.geometric_normal,
-                    want.shading_normal
-                ),
-            ));
-        }
-        let p = f64x3(got.position);
-        let p_error = dot(sub(p, want.position), sub(p, want.position)).sqrt();
-        let p_scale = dot(want.position, want.position).sqrt().max(1.0);
-        if p_error.is_nan() || p_error > POSITION_TOLERANCE * p_scale {
-            return Err(mismatch(
-                i,
-                ray,
-                format!("position {:?}, expected {:?}", got.position, want.position),
-            ));
-        }
+        check_identity(want, got).map_err(|what| mismatch(i, ray, what))?;
+        let errors = check_geometry(want, got).map_err(|what| mismatch(i, ray, what))?;
         report.matched_hits += 1;
         if !want.front_face {
             report.back_face_hits += 1;
         }
-        report.max_t_error = report.max_t_error.max(t_error as f32);
-        report.max_barycentric_error = report.max_barycentric_error.max(b_error as f32);
-        report.max_normal_error = report.max_normal_error.max(n_error.max(0.0) as f32);
-        report.max_position_error = report.max_position_error.max(p_error as f32);
+        report.max_t_error = report.max_t_error.max(errors.t as f32);
+        report.max_barycentric_error = report.max_barycentric_error.max(errors.barycentric as f32);
+        report.max_normal_error = report.max_normal_error.max(errors.normal.max(0.0) as f32);
+        report.max_position_error = report.max_position_error.max(errors.position as f32);
     }
     Ok(report)
 }

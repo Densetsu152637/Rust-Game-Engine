@@ -1,0 +1,138 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "decision recorded in `docs/coding-standards.md` (Errors section) with the rejected options"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "`rg -n \"pub struct Error|pub enum ErrorKind\" crates/engine-core/src` finds the new type"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "`rg -n \"impl std::error::Error for Error\" crates/engine-core/src` prints nothing"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "a compile test in `crates/engine-core/tests/error_conversion.rs` defines a foreign `thiserror` enum, returns it through `?` from a function returning `Result<T, engine_core::Error>`, and asserts `kind()`, `chain()` and the context message"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "the same file (with `anyhow` as an engine-core dev-dependency) returns that error through `.map_err(IntoStdError::into_std)?` from a function returning `anyhow::Result`, asserting that `anyhow::Error::chain` still yields the context message and the foreign enum, and through `?` into `Result<T, Box<dyn std::error::Error + Send + Sync>>`"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "a round trip `let back: engine_core::Error = err.into_std().into();` asserts `back.kind()` equals the original `kind()` and the message is unchanged (no extra wrapping layer in `chain()`)"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "`rg -n \"use anyhow::.*Result\" crates/engine-core/src` prints nothing"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "a `#[cfg(engine_typed_result)]` test in `crates/engine-core/tests/` builds an `EngineApp`, binds `let ok: Result<(), engine_core::Error> = app.tick(dt);` and asserts it is `Ok`, then calls `app.tick_with_post_update(dt, |_| Err(engine_core::Error::msg(\"boom\")))` and asserts the typed error's message, so the typed check exercises the real `EngineApp` API"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "in the same file, a twin pair applies the prescribed call-site pattern to an `EngineApp` result from a function returning `anyhow::Result`: `app.tick_with_post_update(dt, failing).map_err(IntoStdError::into_std)?`, where `failing` returns `Err(engine_core::Error::msg(\"boom\"))` in the `#[cfg(engine_typed_result)]` variant and `Err(anyhow::anyhow!(\"boom\"))` in the `#[cfg(not(engine_typed_result))]` variant, each asserting the anyhow error's message is `boom`, so the pattern is proven under both aliases by `cargo test -p engine-core --locked` and the `engine_typed_result` run"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "`RUSTFLAGS=\"--cfg engine_typed_result\" cargo test -p engine-core --locked` passes"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "`scripts/ci/check-typed-result.sh` and `scripts/ci/check-anyhow-reexport.sh` exist and run in the CI job (see below)"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "`bash scripts/ci/check-anyhow-reexport.sh crates/engine-editor crates/engine-tooling examples/first-project` fails while those users remain, as they do at this node's completion (it must catch the rustfmt-split and `core::{..}` imports listed in the `std-editor` and `std-tooling` checklists) and `bash scripts/ci/check-anyhow-reexport.sh crates/engine-ecs` passes"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "`rg -n \"pub type Result\" crates/engine-core/src` shows the `anyhow` alias by default"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "`cargo test --workspace --locked`"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "`bash scripts/ci/check-template.sh`"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "`bash scripts/ci/check-desktop-examples.sh`"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "`cargo clippy --workspace --all-targets --locked -- -D warnings`"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "Typed-result CI job: `scripts/ci/check-typed-result.sh` runs `RUSTFLAGS=\"--cfg engine_typed_result\" cargo check -p engine-core --all-targets --locked` (engine-core has no engine dev-dependencies, so `--all-targets` builds no unmigrated crate), then `RUSTFLAGS=\"--cfg engine_typed_result\" cargo check -p <crate> --lib --locked` for every crate that has finished the procedure (marker: its `src/lib.rs` matches `rg -U -q 'deny\\(\\s*missing_docs'`). The crate list is computed from that marker, so parallel `std-*` nodes never edit a shared list. Every run prints the marked crate list and the count of unmarked workspace crates (from `cargo metadata --no-deps`), so the CI log shows migration progress without a shared list. Migrated crates are checked `--lib` only: the `RUSTFLAGS` cfg reaches every crate in the build graph, and `--all-targets` adds dev-dependencies to that graph (for example `engine-ui-render` and `engine-steam` dev-depend on `engine-desktop`), so a migrated crate would fail on an unmigrated dev-dependency until `std-desktop-lints` lands. Test, example and bench targets get the typed check only in `std-errors-contract`'s workspace run. A workspace-wide `RUSTFLAGS=\"--cfg engine_typed_result\" cargo check --workspace` cannot pass before the contract step, because unmigrated crates still use `anyhow::bail!` with `engine_core::Result`"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "it becomes the contract node's check. If a marked crate's `--lib` check fails only because an unmigrated normal dependency uses `anyhow`, record the missing edge here (dev-dependency failures are not edges; the `--lib` scope excludes them)"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "Re-export guard, the single source of truth for finding users of the `engine_core::anyhow` re-export (no other node repeats the pattern): `scripts/ci/check-anyhow-reexport.sh [paths...]` runs `rg -U -n 'engine_core::(\\{[^}]*)?anyhow|engine(::core)?::(\\{[^}]*)?anyhow' \"$@\"` and exits non-zero on any match (and on an `rg` error), zero when `rg` finds nothing. Multiline mode catches rustfmt-split groups such as `use engine_core::{\\n    anyhow,` and `engine::core::{..}` imports"
+    },
+    {
+      "done": true,
+      "origin": "std-errors-core",
+      "text": "extra `rg` arguments pass through (for example `--glob '!**/plans/**'`). The typed-result CI job calls it with the directory of every marked crate except `engine-core` and `engine` (exempt until the contract step)"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "standards-batch-0"
+  ],
+  "group": "coding-standards",
+  "id": "std-errors-core",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-core/`, `Cargo.toml` `[workspace.dependencies]` (`thiserror`) and `[workspace.lints.rust]` (check-cfg `engine_typed_result`), `scripts/ci/check-typed-result.sh`, `scripts/ci/check-anyhow-reexport.sh`, the typed-result job in `.github/workflows/ci.yml`, `docs/coding-standards.md` (Errors section)\nMerged: #19 (merged `6e9859b`)\n**Objective:** decide the error type per layer and complete the expand step in\n  `engine-core`, so downstream crates can migrate without breaking.\n**Edge notes:** consumes from `standards-batch-0` the lint inheritance and the errors\n  rule in `docs/coding-standards.md`.\n- Decision (option A confirmed by the plan owner; alternatives compared on standards\n  R6/D5/D9, game-code breakage, migration cost):\n  - A (chosen): each library crate exposes a `thiserror` error enum;\n    `engine_core::Error` is the engine-wide carrier (see the design of record below);\n    `engine_core::Result<T>` = `Result<T, engine_core::Error>` after the contract step;\n    `anyhow` stays only in `engine-tooling` and the `engine-desktop` runner, which\n    convert with `IntoStdError::into_std` (below).\n  - B: keep `pub use anyhow::{self, Result}` (no migration; fails R6 and D5). Rejected.\n  - C: one workspace-wide error enum. Rejected: couples every crate to every other\n    crate's failure modes.\n- Design of record for `engine_core::Error` (decided by the plan owner 2026-12-20,\n  plan-gate round 3), anyhow-style:\n  - A blanket `impl<E: std::error::Error + Send + Sync + 'static> From<E> for Error`,\n    so `?` on any crate's `thiserror` enum converts into `engine_core::Error` without\n    per-crate `From` impls (engine-core cannot depend on downstream crates). This keeps\n    game code's `?` ergonomics unchanged at the alias switch. The blanket `from`\n    unwraps instead of re-wrapping an adapter that carries an `engine_core::Error`, so\n    `kind()` survives a tooling-to-core round trip (`Error` -> `into_std()` -> `?` back\n    into `engine_core::Result`): it downcasts in place, so `e` is never moved into a box\n    it cannot be recovered from without `unwrap` (`let mut slot = Some(e);` then\n    `(&mut slot as &mut dyn Any).downcast_mut::<Option<StdErrorAdapter>>()\n    .and_then(Option::take)`; `E: 'static`), then downcasts the adapter's inner\n    `Box<dyn std::error::Error + Send + Sync>` to the private `ErrorBox` (below) and\n    returns the original `Error`; otherwise it wraps what remains in `slot`, with no\n    `unwrap`. Known limit: through the expand bridge (`lift`'s default arm,\n    `IntoStdError for anyhow::Error` and `From<Error> for anyhow::Error`) the inner box is anyhow's, so default builds fall\n    back to wrapping and lose `kind()`; the round-trip test covers the typed path.\n  - `Error` therefore does not implement `std::error::Error` (that would overlap the\n    blanket impl with `From<T> for T`). It exposes `kind()` (a `#[non_exhaustive]`\n    `ErrorKind` enum), `source()` and `chain()` over the wrapped error,\n    `as_dyn_error() -> &(dyn std::error::Error + Send + Sync + 'static)`, and\n    `Deref`/`AsRef` to that trait object, plus `Display` and `Debug`.\n  - A context extension trait (`engine_core::Context`, `.context(..)` and\n    `.with_context(..)` on `Result<T, E>` and `Option<T>`) and `Error::msg(..)` for\n    ad-hoc messages, replacing `anyhow!`/`bail!`/`ensure!` at migrated call sites.\n  - No `From<anyhow::Error>`: it would conflict with the blanket impl under coherence\n    rules (anyhow may implement `std::error::Error` upstream). During the expand phase\n    an inherent `Error::from_anyhow(anyhow::Error)` bridges the few places that need it;\n    `std-errors-contract` deletes it.\n  - Outbound conversion, because `Error` is not `std::error::Error` and so `?` from\n    `engine_core::Result` into `anyhow::Result` (or any `E: std::error::Error` sink)\n    does not compile: a public trait\n    `engine_core::IntoStdError { fn into_std(self) -> StdErrorAdapter; }`, where\n    `engine_core::StdErrorAdapter` wraps a `Box<dyn std::error::Error + Send + Sync>`\n    (for an `engine_core::Error`, a boxed private `ErrorBox(Error)` that implements\n    `std::error::Error`, so the blanket `from` above can downcast it back; for an\n    `anyhow::Error` in the bridge, anyhow's own box, which wraps as usual) and\n    implements `std::error::Error` (`Display` and `Debug` from the wrapped error,\n    `source()` delegating to it, so the whole source chain survives). The return type\n    is the adapter, not the bare box, because a `Box<dyn Error>` does not itself\n    implement `std::error::Error` and so would not convert into `anyhow::Error` with\n    `?`. `IntoStdError` is implemented permanently for `engine_core::Error` and, in the\n    expand bridge only, for `anyhow::Error` (through anyhow's\n    `From<anyhow::Error> for Box<dyn StdError + Send + Sync>`), so one call-site\n    pattern type-checks whichever alias is active. Also permanent:\n    `impl From<Error> for Box<dyn std::error::Error + Send + Sync + 'static>`\n    (coherent: `Error` is local and does not implement `std::error::Error`). Code that\n    keeps `anyhow` (`engine-tooling`, the `engine-desktop` runner, for example\n    `self.tick(..)?` in `crates/engine-desktop/src/runner.rs:513`, and tests returning\n    `anyhow::Result`) calls engine-core with `.map_err(IntoStdError::into_std)?`\n    (trait imported from `engine_core`), valid under both aliases: by default it\n    converts the `anyhow::Error` that `EngineApp` returns, under `engine_typed_result` the\n    `engine_core::Error`.\n  - A rustc cfg `engine_typed_result` (set through `RUSTFLAGS`; never a Cargo feature,\n    because `--all-features` would flip the alias for every crate, as PR #19's CI\n    showed; its check-cfg is declared in `[workspace.lints.rust]` and in the crates\n    that opt out of workspace lints) switches `engine_core::Result` to the\n    typed alias early, so migrated crates prove they compile under both aliases.\n  - `engine-core`'s own internals move off `anyhow` in this node, so the cfg flips\n    the real API: `crates/engine-core/src/app.rs` (today\n    `use anyhow::{Result, anyhow, bail, ensure};`, so `EngineApp::startup`, `tick`,\n    `run_fixed`, `shutdown`, `set_profile_capacity` and the `post_update` closure type\n    of `tick_with_post_update` are `anyhow::Result` whatever the cfg) and\n    `src/profile.rs` use\n    `crate::Result`, `Error::msg` and `Context`. Internal helpers return\n    `std::result::Result<T, Error>`; where a value crosses into `crate::Result`, a\n    crate-private, cfg-switched `fn lift(Error) -> <the alias's error type>`\n    converts it (identity under `engine_typed_result`, `anyhow::Error::from(e.into_std())`\n    otherwise), so the same source compiles under both aliases. The only `anyhow`\n    left in `crates/engine-core/src` after this node is the expand bridge:\n    `pub use anyhow`, the default alias, `Error::from_anyhow`, the\n    `IntoStdError for anyhow::Error` impl, the `cfg(not(engine_typed_result))`\n    `From<Error> for anyhow::Error` impl and the default arm of `lift`.\n    `engine_core::prelude` re-exports `Error`, and `Context` only under the name\n    `ContextExt`, so ours shadows bevy's glob `ContextExt` in game modules while an\n    explicit `use bevy_ecs::error::ContextExt;` still replaces it cleanly for code that\n    wants bevy's version for `BevyError`; code that names the trait uses\n    `engine_core::Context` (decided 2026-12-20 at the std-errors-core gate).\n**Compatibility:** breaking for game code that names `anyhow` through `engine_core`\n  (`PlayHost` and `configure` return `engine_core::Result`). The user approved the\n  v0.2.0 boundary on 2026-12-20. Expand, migrate, contract: this node only adds\n  `engine_core::Error`, the context trait, the outbound conversion and the\n  `engine_typed_result` cfg, and moves engine-core's internals onto `crate::Result`;\n  by default `engine_core::Result` stays\n  `anyhow::Result` and `pub use anyhow` stays, so no existing crate or game breaks\n  (for example `engine_core::anyhow::bail!` in `engine-editor/src/lib.rs`). Each `std-*`\n  node migrates its crates to their own error types; `std-errors-contract` makes the\n  typed alias the default and deletes the expand bridge (`Error::from_anyhow`, the\n  `IntoStdError for anyhow::Error` impl, `From<Error> for anyhow::Error`, the default\n  arm of `lift`), the re-export and the `engine_typed_result` cfg. The step 1 `rg`\n  check of each crate tracks migration progress.\n**Outcome:** merged as `6e9859b` (PR #19); the typed-result CI job and both scripts run on\n  `main`.",
+  "paths": [
+    ".github/workflows/ci.yml",
+    "Cargo.toml",
+    "[workspace.dependencies]",
+    "[workspace.lints.rust]",
+    "crates/engine-core/",
+    "docs/coding-standards.md",
+    "scripts/ci/check-anyhow-reexport.sh",
+    "scripts/ci/check-typed-result.sh"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#19"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "error strategy decision and engine-core expand step (audit batch 1, F1)"
+}

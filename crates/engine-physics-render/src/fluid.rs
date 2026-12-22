@@ -12,6 +12,7 @@ use engine_render_pipeline::{
     names,
 };
 
+/// Feature name.
 pub const NAME: &str = "physics.fluid";
 const SHADER: &str = include_str!("wgsl/fluid.wgsl");
 
@@ -19,14 +20,18 @@ const SHADER: &str = include_str!("wgsl/fluid.wgsl");
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct ParticleInstance {
+    /// World-space centre.
     pub center: [f32; 3],
+    /// Impostor radius in world units.
     pub radius: f32,
+    /// Linear RGBA.
     pub color: [f32; 4],
 }
 
 /// Result of [`build_particles`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ParticleBatch {
+    /// One instance per accepted particle.
     pub instances: Vec<ParticleInstance>,
     /// Particles beyond the cap.
     pub truncated: bool,
@@ -110,6 +115,7 @@ pub fn build_particles<'a>(
     batch
 }
 
+/// The `physics.fluid` render feature.
 pub struct FluidFeature {
     config: PhysicsRenderConfig,
     status: PhysicsRenderStatusHandle,
@@ -121,6 +127,8 @@ pub struct FluidFeature {
 }
 
 impl FluidFeature {
+    /// A feature drawing with `config` and reporting to `status`.
+    #[must_use]
     pub fn new(config: PhysicsRenderConfig, status: PhysicsRenderStatusHandle) -> Self {
         let cap = config.max_fluid_particles as u64 * size_of::<ParticleInstance>() as u64;
         Self {

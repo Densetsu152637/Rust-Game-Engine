@@ -87,6 +87,19 @@ With an archive format the same tree sits inside the archive's top-level folder.
   declared license expression and whether the package is local) in
   `licenses/dependencies.json`. Projects remain responsible for their own content
   and asset licenses.
+- **CPU requirement.** x86_64 packages (Windows, Linux and the Intel slice of the
+  macOS bundle) are compiled for x86-64-v3 and need a CPU with AVX2 and FMA. The
+  runtime checks this as the first statement of `main` and exits with status 1 and
+  `error: this CPU does not support AVX2/FMA, required by this game` otherwise. Code
+  that runs before `main` (static initializers, Rust runtime start-up, dynamic-library
+  constructors) can still fault with an illegal instruction first: the package ships
+  `run.cmd`/`run.sh` and the runtime, with no separately compiled launcher. The Intel
+  slice of a universal `.app` is not supported under Rosetta, which does not report
+  AVX2/FMA on CI's runner; its start-up check refuses there (the arm64 slice is
+  unaffected). Packaging passes
+  the flag to Cargo itself; a `RUSTFLAGS` environment variable overrides it and yields
+  a package without the baseline. See
+  [Platforms](platforms.md#cpu-requirement-x86-64-v3).
 - **Player data.** Saves and settings live in the user-data profile, never in the
   package; `--user-data <dir>` selects another root. See
   [Audio and persistence](desktop-services.md).
@@ -389,8 +402,10 @@ even when an earlier one failed, and the script fails if any did.
   with `ditto -x -k` so the signature of what a user downloads is what is checked:
   `plutil -lint`, `Contents/Resources/<id>.icns` is the only icon, no launcher scripts, `lipo -archs` lists `x86_64` and `arm64`,
   `codesign --verify --deep --strict`, a resolve-only run that prints
-  `.../Resources/game/project.json`, a headless run, and the same two runs under
-  `arch -x86_64` when Rosetta is installed (otherwise the slice is built but not run).
+  `.../Resources/game/project.json`, a headless run, and under `arch -x86_64` when Rosetta is installed
+  the same two runs if the translated CPU meets the x86-64-v3 baseline, otherwise a
+  check that the start-up check refuses cleanly (without Rosetta the slice is built
+  but not run).
   `ditto` is used because `zip` drops the extended attributes and symbolic links a
   signature depends on.
 - Steam depots (`scripts/package/smoke-steam-depot.sh`, after `zip-depot.sh` made the zip:

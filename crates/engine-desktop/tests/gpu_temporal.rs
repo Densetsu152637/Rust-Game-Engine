@@ -116,7 +116,7 @@ impl Rig {
 
     fn render(&mut self, scene: &SceneRenderFrame) -> Result<Vec<u8>> {
         self.renderer.render_scene(scene, &self.target.view, None)?;
-        self.target.read_rgba(&self.renderer.gpu)
+        Ok(self.target.read_rgba(&self.renderer.gpu)?)
     }
 
     fn status(&self) -> UpscalerStatus {

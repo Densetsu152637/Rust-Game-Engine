@@ -1,0 +1,41 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-dlss",
+      "text": "procedure steps 1-6"
+    },
+    {
+      "done": true,
+      "origin": "std-dlss",
+      "text": "every `unsafe` block in the two files has a `// SAFETY:` comment"
+    },
+    {
+      "done": true,
+      "origin": "std-dlss",
+      "text": "`cargo test -p engine-dlss --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-network-platform",
+  "id": "std-dlss",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** the full procedure for `engine-dlss` (2.6k lines, 2 oversize files, unsafe\n  FFI), including F6 `// SAFETY:` comments in `src/native.rs` and\n  `src/framegen/native.rs`. Separate so the DLSS chain waits only on this PR. About 800\n  lines.\n**Checklist:** \n  - [ ] F6 comments; steps 1-6.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** `dlss-fg-presentation` depends on this node.\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #68; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone. The SDK-only modules were type-checked once with a temporary cfg.",
+  "paths": [
+    "crates/engine-dlss/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#68"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "done",
+  "title": "engine-dlss standards"
+}

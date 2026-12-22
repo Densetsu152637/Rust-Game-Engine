@@ -3,23 +3,45 @@
 //! (generation only; presenting generated frames is the renderer's job, see
 //! docs/dlss.md). Ordinary builds need no
 //! NVIDIA SDK and must continue using their normal render path.
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines,
+    clippy::undocumented_unsafe_blocks
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
-use std::{fmt, path::PathBuf};
+use std::path::PathBuf;
 
+/// A DLSS capability, each with its own requirements.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Feature {
+    /// Upscaling and anti-aliasing (DLSS SR and DLAA).
     SuperResolution,
+    /// Generation of frames between two rendered frames (DLSS-G).
     FrameGeneration,
+    /// Ray-traced lighting reconstruction; no adapter yet.
     RayReconstruction,
+    /// Neural rendering; no public SDK ABI.
     NeuralRendering,
 }
 
+/// Super resolution quality mode; NGX chooses the render size for each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quality {
+    /// NGX maximum-performance mode.
     Performance,
+    /// NGX balanced mode.
     Balanced,
+    /// NGX maximum-quality mode.
     Quality,
+    /// NGX ultra-performance mode.
     UltraPerformance,
+    /// Anti-aliasing at native resolution.
     Dlaa,
 }
 
@@ -36,25 +58,45 @@ impl Quality {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Why a DLSS operation could not be completed.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
+    /// This build, machine, driver or runtime cannot provide the feature.
+    #[error("{0}")]
     Unavailable(String),
+    /// The caller supplied values or resources the contract rejects.
+    #[error("{0}")]
     InvalidInput(String),
-    Native { operation: &'static str, code: u32 },
+    /// An NGX call returned a failure code.
+    #[error("NGX {operation} failed (0x{code:08x})")]
+    Native {
+        /// The step that failed.
+        operation: &'static str,
+        /// The raw NGX result code.
+        code: u32,
+    },
+    /// wgpu or Vulkan reported a failure.
+    #[error("{0}")]
     Gpu(String),
 }
-impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unavailable(s) | Self::InvalidInput(s) | Self::Gpu(s) => f.write_str(s),
-            Self::Native { operation, code } => write!(f, "NGX {operation} failed (0x{code:08x})"),
-        }
-    }
-}
-impl std::error::Error for Error {}
+/// A DLSS result with this crate's [`Error`].
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// Build availability only; hardware/driver/plugin support is checked by Session::new.
+///
+/// # Errors
+///
+/// [`Error::Unavailable`] when this build has no adapter for `feature`.
+///
+/// # Examples
+///
+/// ```
+/// use engine_dlss::{Error, Feature, build_support};
+///
+/// let support = build_support(Feature::RayReconstruction);
+/// assert!(matches!(support, Err(Error::Unavailable(_))));
+/// ```
 pub fn build_support(feature: Feature) -> Result<()> {
     match feature {
         Feature::SuperResolution if cfg!(ngx_available) => Ok(()),
@@ -66,13 +108,16 @@ pub fn build_support(feature: Feature) -> Result<()> {
     }
 }
 
+/// Per-frame super resolution constants.
 #[derive(Clone, Copy, Debug)]
 pub struct Frame {
     /// Projection jitter in render pixels. Motion vectors exclude jitter.
     pub jitter: [f32; 2],
     /// Multiply stored motion components by these values to obtain pixel motion.
     pub motion_scale: [f32; 2],
+    /// Discard history, for example after a camera cut.
     pub reset: bool,
+    /// Time since the previous frame in milliseconds.
     pub delta_ms: f32,
 }
 impl Default for Frame {
@@ -86,6 +131,18 @@ impl Default for Frame {
     }
 }
 impl Frame {
+    /// Check the constants before evaluation.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`] unless every value is finite, the motion scale is
+    /// nonzero and the frame time is positive.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// assert!(engine_dlss::Frame::default().validate().is_ok());
+    /// ```
     pub fn validate(&self) -> Result<()> {
         if !self
             .jitter
@@ -106,6 +163,11 @@ impl Frame {
 }
 
 /// NGX project IDs are GUID-shaped (`8-4-4-4-12` hexadecimal digits).
+///
+/// ```
+/// assert!(engine_dlss::is_project_id("c8091997-e7fa-48f6-8ef7-bf2211936fb5"));
+/// assert!(!engine_dlss::is_project_id("test"));
+/// ```
 pub fn is_project_id(id: &str) -> bool {
     let groups: Vec<&str> = id.split('-').collect();
     groups.len() == 5
@@ -119,22 +181,35 @@ pub fn is_project_id(id: &str) -> bool {
 /// directory must contain the official NVIDIA DLSS SR plugin.
 #[derive(Clone, Debug)]
 pub struct SessionOptions {
+    /// GUID-shaped NGX project ID, see [`is_project_id`].
     pub project_id: String,
+    /// Absolute directory holding the official NVIDIA runtime libraries.
     pub runtime_dir: PathBuf,
+    /// Absolute existing directory for NGX logs.
     pub log_dir: PathBuf,
+    /// Width and height of the upscaled output.
     pub output_size: [u32; 2],
+    /// Quality mode, which decides the render size.
     pub quality: Quality,
 }
+/// What a live SR session reports about itself.
 #[derive(Clone, Debug)]
 pub struct Status {
+    /// Vulkan physical device name.
     pub device_name: String,
+    /// Vulkan driver version of the device.
     pub driver_version: u32,
+    /// NGX-reported minimum driver as `[major, minor]`.
     pub minimum_driver: [u32; 2],
+    /// NGX API version of the SDK headers the adapter was built with.
     pub sdk_api_version: u32,
     /// None means the plugin version was not queried; no marketing version is inferred.
     pub runtime_version: Option<String>,
+    /// Input color, depth and motion size.
     pub render_size: [u32; 2],
+    /// Upscaled output size.
     pub output_size: [u32; 2],
+    /// Successful evaluations.
     pub evaluated_frames: u64,
 }
 

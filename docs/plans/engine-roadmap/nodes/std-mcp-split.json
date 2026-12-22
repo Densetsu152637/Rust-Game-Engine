@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-mcp-split",
+      "text": "step 4 and step 5 checks for `engine-mcp`"
+    },
+    {
+      "done": true,
+      "origin": "std-mcp-split",
+      "text": "`cargo test -p engine-mcp --locked` with tool-count fixtures unchanged unless intentionally updated"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "acoustics-cathedral",
+    "std-foundations-core",
+    "std-foundations-graph",
+    "std-foundations-leaves"
+  ],
+  "group": "std-desktop-tooling",
+  "id": "std-mcp-split",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** procedure steps 4-5 for `engine-mcp` (13.7k lines): 25 oversize `tools()`\n  registries (justify as data tables with a documented exception, or split per tool)\n  and 3 oversize files. About 1,400 lines.\n**Checklist:** \n  - [ ] decide per registry: data-table exception or per-tool split;\n  - [ ] split the 3 oversize files.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** `std-foundations-core` (procedure); `std-foundations-leaves`\n  (`engine-mcp` depends on `engine-editor-settings`, migrated there; `std-mcp-lints`\n  reaches it through this node); `std-foundations-graph`\n  (`tools/graph.rs` builds `engine-graph` types);  `acoustics-cathedral` (done) wrote\n  `crates/engine-mcp/tests/acoustics.rs`.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: consumes no split output: engine_project paths are unchanged (docs/decisions/engine-project-split.md:190-200,'Downstream: none' and 'No public path changes'); owned files are outside the project crates\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #77; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone.",
+  "paths": [
+    "crates/engine-mcp/src/tools/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#77"
+  ],
+  "repos": [],
+  "security": true,
+  "securityReason": "MCP tools parse client-supplied arguments",
+  "size": "large",
+  "status": "done",
+  "title": "engine-mcp tool registry split"
+}

@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-mcp-lints",
+      "text": "procedure steps 1-6 for `engine-mcp`"
+    },
+    {
+      "done": false,
+      "origin": "std-mcp-lints",
+      "text": "`cargo test -p engine-mcp --locked` (tool-count fixtures again)"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-mcp-split"
+  ],
+  "group": "std-desktop-tooling",
+  "id": "std-mcp-lints",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-mcp/` (docs, panics, crate-root deny marker)\n**Objective:** procedure steps 1, 2, 3 and 6 for `engine-mcp` after the split. About\n  1,200 lines.\n**Checklist:** \n  - [ ] error enum, docs, panics, crate-root deny marker.\n**Aliases:** `std-desktop-tooling`\n**Edge notes:** follows `std-mcp-split` (same crate).\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "paths": [
+    "crates/engine-mcp/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": true,
+  "securityReason": "error and panic handling of untrusted MCP input",
+  "size": "large",
+  "status": "pending",
+  "title": "engine-mcp errors, docs, panics and marker"
+}

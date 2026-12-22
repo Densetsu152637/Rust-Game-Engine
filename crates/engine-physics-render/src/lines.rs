@@ -11,6 +11,7 @@ use engine_render_pipeline::{
     names,
 };
 
+/// Feature name.
 pub const NAME: &str = "physics.debug_lines";
 const SHADER: &str = include_str!("wgsl/lines.wgsl");
 
@@ -18,16 +19,22 @@ const SHADER: &str = include_str!("wgsl/lines.wgsl");
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct LineInstance {
+    /// World-space start.
     pub from: [f32; 3],
+    /// Width in render pixels.
     pub width: f32,
+    /// World-space end.
     pub to: [f32; 3],
+    /// Padding; written as 0.
     pub pad: f32,
+    /// Linear RGBA.
     pub color: [f32; 4],
 }
 
 /// Result of [`build_lines`].
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct LineBatch {
+    /// One instance per accepted segment.
     pub instances: Vec<LineInstance>,
     /// More segments were given than `cap`.
     pub truncated: bool,
@@ -64,6 +71,7 @@ pub fn build_lines(segments: &[DebugSegment], width: f32, cap: usize) -> LineBat
     batch
 }
 
+/// The `physics.debug_lines` render feature.
 pub struct DebugLinesFeature {
     config: PhysicsRenderConfig,
     status: PhysicsRenderStatusHandle,
@@ -75,6 +83,8 @@ pub struct DebugLinesFeature {
 }
 
 impl DebugLinesFeature {
+    /// A feature drawing with `config` and reporting to `status`.
+    #[must_use]
     pub fn new(config: PhysicsRenderConfig, status: PhysicsRenderStatusHandle) -> Self {
         let cap = config.max_debug_segments as u64 * size_of::<LineInstance>() as u64;
         Self {

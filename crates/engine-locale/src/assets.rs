@@ -28,6 +28,7 @@ pub struct LocaleAssetMap {
 
 impl LocaleAssetMap {
     /// Empty map.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }

@@ -59,6 +59,9 @@ pub fn box_mesh(min: [f32; 3], max: [f32; 3], material: MaterialId) -> AcousticM
 }
 
 /// A shoebox world of size `dims` at the origin with one material.
+///
+/// # Errors
+/// The errors of the builder calls that add the box.
 pub fn shoebox_world(dims: [f32; 3], material: AcousticMaterial) -> Result<AcousticWorld> {
     let mut b = AcousticWorldBuilder::new(WorldLimits::default()).with_revision(1);
     let m = b.add_material(material)?;
@@ -69,6 +72,9 @@ pub fn shoebox_world(dims: [f32; 3], material: AcousticMaterial) -> Result<Acous
 
 /// The section 8 reference room: [`SHOEBOX_DIMS_M`] with
 /// [`SHOEBOX_ABSORPTION`], no transmission and the given scattering.
+///
+/// # Errors
+/// The errors of [`shoebox_world`].
 pub fn reference_shoebox(scattering: f32) -> Result<AcousticWorld> {
     shoebox_world(
         SHOEBOX_DIMS_M,
@@ -105,6 +111,10 @@ pub fn reference_job(rays: u32, seed: u64) -> crate::EnergyJob {
 }
 
 /// The CPU reference histogram for one job, for comparison with GPU tiers.
+///
+/// # Errors
+/// A [`BackendError`](crate::BackendError) converted to [`AcousticsError`](crate::AcousticsError)
+/// for an invalid thread count, job or setting.
 pub fn cpu_reference_histogram(
     world: &AcousticWorld,
     settings: &crate::TraceSettings,

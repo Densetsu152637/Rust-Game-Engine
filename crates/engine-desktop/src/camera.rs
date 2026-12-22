@@ -1,4 +1,4 @@
-use anyhow::{Result, ensure};
+use crate::error::{Result, ensure};
 use engine_project::Camera2D;
 
 /// Physical framebuffer rectangle, with a top-left origin.

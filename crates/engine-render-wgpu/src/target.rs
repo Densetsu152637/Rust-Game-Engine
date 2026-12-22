@@ -1,32 +1,43 @@
 //! Render target description, offscreen targets and texture readback.
 
-use crate::GpuContext;
-use anyhow::{Context, Result, ensure};
+use crate::{GpuContext, GpuError};
 
 /// Size and color format of a render target.
 #[derive(Clone, Copy, Debug)]
 pub struct RenderTargetInfo {
+    /// Width in pixels.
     pub width: u32,
+    /// Height in pixels.
     pub height: u32,
+    /// Color format.
     pub format: wgpu::TextureFormat,
 }
 
 /// Real renderable RGBA target, with padded GPU readback stripped to tightly
 /// packed top-left rows. This uses the same render path as a native surface.
+#[must_use]
 pub struct OffscreenTarget {
+    /// The color texture.
     pub texture: wgpu::Texture,
+    /// Default view of `texture`.
     pub view: wgpu::TextureView,
+    /// Size and format.
     pub info: RenderTargetInfo,
 }
 
 impl OffscreenTarget {
-    pub fn new(gpu: &GpuContext, width: u32, height: u32) -> Result<Self> {
-        ensure!(width > 0 && height > 0, "offscreen size must be positive");
-        ensure!(
-            width <= gpu.device.limits().max_texture_dimension_2d
-                && height <= gpu.device.limits().max_texture_dimension_2d,
-            "offscreen size exceeds device limit"
-        );
+    /// An sRGB RGBA8 target of `width` x `height`.
+    ///
+    /// # Errors
+    /// [`GpuError::InvalidTargetSize`], [`GpuError::TargetTooLarge`], or recorded device errors.
+    pub fn new(gpu: &GpuContext, width: u32, height: u32) -> Result<Self, GpuError> {
+        if width == 0 || height == 0 {
+            return Err(GpuError::InvalidTargetSize);
+        }
+        let limit = gpu.device.limits().max_texture_dimension_2d;
+        if width > limit || height > limit {
+            return Err(GpuError::TargetTooLarge);
+        }
         let info = RenderTargetInfo {
             width,
             height,
@@ -55,7 +66,11 @@ impl OffscreenTarget {
         })
     }
 
-    pub fn read_rgba(&self, gpu: &GpuContext) -> Result<Vec<u8>> {
+    /// The target's pixels as tightly packed RGBA8, top row first.
+    ///
+    /// # Errors
+    /// See [`read_texture_rgba`].
+    pub fn read_rgba(&self, gpu: &GpuContext) -> Result<Vec<u8>, GpuError> {
         read_texture_rgba(gpu, &self.texture, self.info.width, self.info.height)
     }
 }
@@ -82,19 +97,22 @@ pub fn unpad_rows(mapped: &[u8], padded_row: usize, row: usize) -> Vec<u8> {
 
 /// Copy a `COPY_SRC` RGBA8 texture to tightly packed rows (top row first). Waits
 /// for the GPU to finish all submitted work first.
+///
+/// # Errors
+/// [`GpuError::RowOverflow`] or [`GpuError::ReadbackTooLarge`] for an oversized
+/// request, or a failure to wait for, map or read the copy.
 pub fn read_texture_rgba(
     gpu: &GpuContext,
     texture: &wgpu::Texture,
     width: u32,
     height: u32,
-) -> Result<Vec<u8>> {
-    let row = rgba_row_bytes(width).context("readback row overflow")?;
+) -> Result<Vec<u8>, GpuError> {
+    let row = rgba_row_bytes(width).ok_or(GpuError::RowOverflow)?;
     let padded = padded_row_bytes(row);
     let size = u64::from(padded) * u64::from(height);
-    ensure!(
-        size <= gpu.device.limits().max_buffer_size,
-        "readback exceeds buffer limit"
-    );
+    if size > gpu.device.limits().max_buffer_size {
+        return Err(GpuError::ReadbackTooLarge);
+    }
     let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("offscreen readback"),
         size,
@@ -132,12 +150,12 @@ pub fn read_texture_rgba(
         });
     gpu.wait_idle()?;
     rx.recv_timeout(std::time::Duration::from_secs(10))
-        .context("readback callback timed out")?
-        .context("mapping readback buffer")?;
+        .map_err(GpuError::ReadbackTimeout)?
+        .map_err(GpuError::Map)?;
     let mapped = buffer
         .slice(..)
         .get_mapped_range()
-        .context("accessing mapped readback")?;
+        .map_err(GpuError::MappedRange)?;
     let pixels = unpad_rows(&mapped, padded as usize, row as usize);
     drop(mapped);
     buffer.unmap();

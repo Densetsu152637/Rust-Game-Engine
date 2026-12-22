@@ -12,6 +12,7 @@ default = []
 ngx-vulkan = ["dep:wgpu", "dep:ash", "dep:pollster"]
 
 [dependencies]
+thiserror = { workspace = true }
 wgpu = { workspace = true, optional = true, features = ["std", "vulkan", "wgsl", "parking_lot"] }
 ash = { version = "0.38", optional = true }
 pollster = { version = "0.4", optional = true }

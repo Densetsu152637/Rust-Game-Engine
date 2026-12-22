@@ -1,0 +1,37 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "std-assets-streaming",
+      "text": "procedure steps 1-6 for both crates"
+    },
+    {
+      "done": true,
+      "origin": "std-assets-streaming",
+      "text": "`cargo test -p engine-assets -p engine-streaming --locked`"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-foundations-core"
+  ],
+  "group": "std-network-platform",
+  "id": "std-assets-streaming",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Objective:** the full procedure for `engine-assets` (1.5k lines) and `engine-streaming`\n  (1.4k); no oversize files, no `anyhow`. About 600 lines.\n**Checklist:** \n  - [ ] steps 1-6 per crate.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-foundations-core` supplies the procedure.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Outcome 2026-12-22:** squashed into `train/v0.2.0` as #65; checks shown on the combined train by `train-v0.2.0-fixes` (#80), not on the node alone.",
+  "paths": [
+    "crates/engine-assets/",
+    "crates/engine-streaming/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#65"
+  ],
+  "repos": [],
+  "security": true,
+  "securityReason": "deserialises asset and streaming data files",
+  "size": "few-medium",
+  "status": "done",
+  "title": "assets and streaming standards"
+}

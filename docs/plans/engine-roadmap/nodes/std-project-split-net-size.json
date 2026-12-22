@@ -1,0 +1,49 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "std-project-split-net-size",
+      "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-net-size",
+      "text": "no public `engine_project::` path changes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-net-size",
+      "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-net-size",
+      "text": "`bash scripts/ci/check-project-layers.sh` passes"
+    },
+    {
+      "done": false,
+      "origin": "std-project-split-net-size",
+      "text": "PR CI green"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "std-project-split-net"
+  ],
+  "group": "std-project-split",
+  "id": "std-project-split-net-size",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Owned paths: `crates/engine-project-net/src/networking/delta.rs` (split in half)\n**Objective:** phase 3, procedure step 5 for `engine-project-net`: engine-project-net delta\n  split; module paths are kept (the parent re-exports the new submodules). Estimated about\n  1,450 counted lines (decision appendix).\n**Checklist:** \n  - [ ] split the owned files under the size limits; the parent module re-exports the new\n    submodules so module paths do not change;\n**Aliases:** `std-project-split`\n**Edge notes:** after the extraction that creates `engine-project-net`. Size nodes keep\n  module paths, so they never conflict with a later extraction node.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.",
+  "paths": [
+    "crates/engine-project-net/src/networking/delta.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": true,
+  "securityReason": "splits replication delta decoding of peer data",
+  "size": "large",
+  "status": "pending",
+  "title": "engine-project-net delta split"
+}

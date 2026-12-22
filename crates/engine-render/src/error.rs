@@ -1,3 +1,5 @@
+//! [`RenderError`], the typed error of the adapter layer.
+
 use crate::resources::ResourceId;
 use std::fmt;
 
@@ -10,7 +12,12 @@ use std::fmt;
 #[non_exhaustive]
 pub enum RenderError {
     /// The backend cannot provide a requested feature.
-    Unsupported { feature: String, reason: String },
+    Unsupported {
+        /// Name of the feature or binding.
+        feature: String,
+        /// Why it is not supported.
+        reason: String,
+    },
     /// Resource data failed validation before reaching the backend.
     InvalidResource(String),
     /// A draw or frame description is inconsistent with the resources it names.
@@ -18,15 +25,23 @@ pub enum RenderError {
     /// The handle was destroyed, never created by this device, or of the wrong kind.
     StaleHandle(ResourceId),
     /// Two draws in one command buffer carried the same stable order key.
-    DuplicateDrawKey { producer: u64, draw: u64 },
+    DuplicateDrawKey {
+        /// Producer of the repeated key.
+        producer: u64,
+        /// Draw index of the repeated key.
+        draw: u64,
+    },
     /// Serial and keyed recording were mixed inside one command buffer.
     MixedDrawOrdering,
     /// A resource exceeds a device limit (bind group index, vertex stride,
     /// uniform size, ...). Detected before the GPU is involved; the device stays
     /// usable.
     LimitExceeded {
+        /// Name of the device limit.
         limit: &'static str,
+        /// Value the resource needs.
         requested: u64,
+        /// Largest value the device accepts.
         max: u64,
     },
     /// WGSL parse/validation/translation diagnostics.

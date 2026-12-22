@@ -11,8 +11,11 @@ use std::collections::BTreeMap;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Status {
+    /// Not finished yet; ticked again next tick.
     Running,
+    /// Completed successfully.
     Success,
+    /// Completed unsuccessfully.
     Failure,
 }
 
@@ -21,7 +24,9 @@ pub enum Status {
 pub enum MoveStatus {
     /// The agent is travelling, or the request was not yet acknowledged.
     Moving,
+    /// The destination was reached.
     Arrived,
+    /// The destination cannot be reached.
     Failed,
 }
 
@@ -64,8 +69,11 @@ pub trait Host {
 /// State handed to a [`NativeTask`] callback. `W` is the world type of the host
 /// (a Bevy `World` in `engine-project`); `subject` is the agent's opaque id.
 pub struct TaskContext<'a, W: ?Sized> {
+    /// The host's world.
     pub world: &'a mut W,
+    /// Opaque id of the agent.
     pub subject: u64,
+    /// The agent's blackboard.
     pub blackboard: &'a mut Blackboard,
     /// Authored parameters of the node (`null` when absent).
     pub params: &'a Value,
@@ -81,8 +89,11 @@ pub struct TaskContext<'a, W: ?Sized> {
 /// Used as a service, `tick` runs at the authored interval and its result is
 /// ignored.
 pub trait NativeTask<W: ?Sized>: Send + Sync {
+    /// Runs when the node activates.
     fn start(&mut self, cx: &mut TaskContext<'_, W>) -> Status;
+    /// Advances a running task; a service's result is ignored.
     fn tick(&mut self, cx: &mut TaskContext<'_, W>) -> Status;
+    /// Runs when the tree interrupts the running task.
     fn abort(&mut self, cx: &mut TaskContext<'_, W>);
 }
 
@@ -112,6 +123,9 @@ impl<W: ?Sized> Clone for NativeTaskRegistry<W> {
 
 impl<W: ?Sized> NativeTaskRegistry<W> {
     /// Registers `factory` under `name`; a repeated name is an error.
+    ///
+    /// # Errors
+    /// A message when `name` is not 1-128 characters or is already registered.
     pub fn register(&mut self, name: &str, factory: TaskFactory<W>) -> Result<(), String> {
         if name.is_empty() || name.len() > 128 {
             return Err("native task names are 1-128 characters".to_owned());
@@ -122,9 +136,11 @@ impl<W: ?Sized> NativeTaskRegistry<W> {
         self.factories.insert(name.to_owned(), factory);
         Ok(())
     }
+    /// Whether a factory is registered under `name`.
     pub fn contains(&self, name: &str) -> bool {
         self.factories.contains_key(name)
     }
+    /// Registered names, in order.
     pub fn names(&self) -> impl Iterator<Item = &String> {
         self.factories.keys()
     }
@@ -197,6 +213,7 @@ impl<W: ?Sized> NativeTaskInstances<W> {
         })
     }
 
+    /// Runs the site's task `tick`; a task that cannot be created fails.
     pub fn tick(
         &mut self,
         registry: &NativeTaskRegistry<W>,
@@ -218,6 +235,7 @@ impl<W: ?Sized> NativeTaskInstances<W> {
         })
     }
 
+    /// Runs the site's task `abort`, if the task exists.
     pub fn abort(
         &mut self,
         world: &mut W,

@@ -186,12 +186,16 @@ pub fn run_with_wgpu_backends(
 /// exists (an error ends the run); `before_tick` runs once before every fixed
 /// tick; `after_gpu_idle` runs in reverse order once the runtime has stopped and
 /// the GPU is idle. Services also run in headless mode.
+///
+/// The first thing it does is check the CPU for the x86-64-v3 baseline (AVX2 and
+/// FMA on x86_64; see `engine_cpu::check_cpu_baseline`) and fail with that error.
 pub fn run_with_services(
     mut runtime: Runtime,
     options: RunOptions,
     backends: Option<WgpuBackends>,
     services: Vec<Box<dyn HostService>>,
 ) -> Result<RunReport> {
+    engine_cpu::check_cpu_baseline()?;
     let mut services = ServiceSet(services);
     let backends = resolve_backends_from_environment(backends)?;
     ensure!(
@@ -286,10 +290,9 @@ pub fn run_with_services(
     let cleanup = app.runtime.stop().map_err(anyhow::Error::from);
     let audio_error = app.audio.device_error();
     app.audio.shutdown();
-    let gpu_cleanup = app
-        .surface
-        .as_ref()
-        .map_or(Ok(()), |host| host.renderer.gpu.wait_idle());
+    let gpu_cleanup = app.surface.as_ref().map_or(Ok(()), |host| {
+        host.renderer.gpu.wait_idle().map_err(anyhow::Error::from)
+    });
     app.services.finish();
     combine(
         app.error.take().map_or(event_result, Err),
@@ -647,7 +650,7 @@ impl ApplicationHandler for DesktopRunner {
             // rendered: temporal history (SR and frame generation) restarts.
             host.renderer.reset_temporal_history();
             if let Err(error) = host.resize(size.width, size.height) {
-                self.fail(event_loop, error);
+                self.fail(event_loop, error.into());
             }
             self.present_skipped = false;
             self.pacer.reset();
@@ -745,7 +748,7 @@ impl ApplicationHandler for DesktopRunner {
         if let Some(host) = &mut self.surface
             && let Err(error) = host.resize(0, 0)
         {
-            self.fail(event_loop, error);
+            self.fail(event_loop, error.into());
         }
     }
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
@@ -799,11 +802,13 @@ impl ApplicationHandler for DesktopRunner {
                     .as_mut()
                     .unwrap()
                     .resize(size.width, size.height)
+                    .map_err(anyhow::Error::from)
             }
             WindowEvent::ScaleFactorChanged { .. } => {
                 let host = self.surface.as_mut().unwrap();
                 let size = host.window.inner_size();
                 host.resize(size.width, size.height)
+                    .map_err(anyhow::Error::from)
             }
             WindowEvent::RedrawRequested => self.redraw(event_loop),
             _ => Ok(()),

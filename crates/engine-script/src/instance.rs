@@ -35,5 +35,6 @@ pub trait ScriptInstance: Send + Sync {
     ) -> Result<(), Fault>;
     /// Event names this instance wants delivered (static, sorted).
     fn subscriptions(&self) -> &[String];
+    /// A bounded view of the current state.
     fn debug(&self) -> InstanceDebug;
 }

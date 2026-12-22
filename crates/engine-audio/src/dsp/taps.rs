@@ -141,6 +141,19 @@ struct Group {
     shape: [f32; BANDS],
 }
 
+/// Per-mix-call targets of a voice's taps.
+pub(crate) struct TapTargets {
+    pub(crate) renderer: SpatialRenderer,
+    /// Voice gain times bus gain, zero when the voice is out of range.
+    pub(crate) gain: f32,
+    /// Frames of this mix call.
+    pub(crate) frames: usize,
+    /// Parameter ramp in frames (0 on a fresh voice).
+    pub(crate) ramp: usize,
+    /// Restarts the spatialiser ramps.
+    pub(crate) fresh: bool,
+}
+
 /// Read-only parameters of one tap render call.
 pub(crate) struct TapBlock<'a> {
     pub(crate) renderer: SpatialRenderer,
@@ -296,19 +309,14 @@ impl TapBank {
     }
 
     /// Per-mix-call targets: group filter shapes, tap gains and spatialisation.
-    /// `ramp` is the parameter ramp (0 on a fresh voice), `fresh` restarts the
-    /// spatialiser ramps.
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn prepare(
-        &mut self,
-        design: &BandDesign,
-        head: &HeadModel,
-        renderer: SpatialRenderer,
-        gain: f32,
-        frames: usize,
-        ramp: usize,
-        fresh: bool,
-    ) {
+    pub(crate) fn prepare(&mut self, design: &BandDesign, head: &HeadModel, to: &TapTargets) {
+        let &TapTargets {
+            renderer,
+            gain,
+            frames,
+            ramp,
+            fresh,
+        } = to;
         for group in &mut self.groups {
             group.lanes.set(design.lanes(group.shape), ramp);
         }
@@ -361,10 +369,12 @@ impl TapBank {
     /// Renders every live tap of the block into `vout`.
     pub(crate) fn render(&mut self, block: &TapBlock<'_>, vout: &mut [[f32; 2]]) {
         let n = vout.len();
-        let mut tmp = [0.0f32; BLOCK];
-        let mut gains = [0.0f32; BLOCK];
-        let mut pos = [0.0f64; BLOCK];
-        let mut itd = [0.0f32; BLOCK];
+        let mut scratch = Scratch {
+            tmp: [0.0; BLOCK],
+            gains: [0.0; BLOCK],
+            pos: [0.0; BLOCK],
+            itd: [0.0; BLOCK],
+        };
         // Binaural: per ear, the sum of every tap's gained shadow numerator.
         let mut acc = [[0.0f32; BLOCK]; 2];
         let (taps, groups) = (&mut self.taps, &self.groups);
@@ -373,84 +383,25 @@ impl TapBank {
             let gliding = tap.delay != tap.target_delay;
             let fixed = block.steady && !gliding && tap.gain.settled();
             if !fixed {
-                tap.glide(block.base, &mut pos[..n]);
+                tap.glide(block.base, &mut scratch.pos[..n]);
             }
             let gain_settled = tap.gain.settled();
             let g = tap.gain.value();
             if !gain_settled {
-                tap.gain.fill(&mut gains[..n]);
+                tap.gain.fill(&mut scratch.gains[..n]);
             }
+            let read = TapRead {
+                block,
+                n,
+                line,
+                fixed,
+                gliding,
+                ramped: !gain_settled,
+                gain: g,
+            };
             match block.renderer {
-                SpatialRenderer::StereoPan => {
-                    let pan_settled = tap.pan[0].settled() && tap.pan[1].settled();
-                    if fixed {
-                        line.read_linear_block(block.d0 + tap.delay, &mut tmp[..n]);
-                    } else if block.linear && !gliding {
-                        let (a, b) = (block.first + tap.delay, block.last + tap.delay);
-                        line.read_sweep(a, b, false, &mut tmp[..n]);
-                    } else {
-                        tmp[..n]
-                            .iter_mut()
-                            .zip(&pos[..n])
-                            .for_each(|(t, p)| *t = line.read_linear(*p));
-                    }
-                    if gain_settled && pan_settled {
-                        let (l, r) = (tap.pan[0].value() * g, tap.pan[1].value() * g);
-                        for (o, s) in vout.iter_mut().zip(&tmp[..n]) {
-                            o[0] += s * l;
-                            o[1] += s * r;
-                        }
-                    } else {
-                        if gain_settled {
-                            gains[..n].fill(g);
-                        }
-                        for i in 0..n {
-                            let s = tmp[i] * gains[i];
-                            vout[i][0] += s * tap.pan[0].next();
-                            vout[i][1] += s * tap.pan[1].next();
-                        }
-                    }
-                }
-                SpatialRenderer::Binaural => {
-                    for (e, ear) in tap.ears.iter_mut().enumerate() {
-                        let ear_fixed = ear.itd.settled();
-                        if fixed && ear_fixed {
-                            let d = block.d0 + tap.delay + f64::from(ear.itd.value());
-                            line.read_linear_block(d, &mut tmp[..n]);
-                        } else if ear_fixed {
-                            let offset = f64::from(ear.itd.value());
-                            if block.linear && !gliding {
-                                let (a, b) = (
-                                    block.first + tap.delay + offset,
-                                    block.last + tap.delay + offset,
-                                );
-                                line.read_sweep(a, b, false, &mut tmp[..n]);
-                            } else {
-                                for i in 0..n {
-                                    tmp[i] = line.read_linear(pos[i] + offset);
-                                }
-                            }
-                        } else {
-                            if fixed {
-                                for (i, p) in pos[..n].iter_mut().enumerate() {
-                                    *p = block.base[i] + tap.delay;
-                                }
-                            }
-                            ear.itd.fill(&mut itd[..n]);
-                            for i in 0..n {
-                                tmp[i] = line.read_linear(pos[i] + f64::from(itd[i]));
-                            }
-                        }
-                        let ramped = (!gain_settled).then_some(&gains[..n]);
-                        ear.shadow.add_numerator(
-                            &tmp[..n],
-                            &mut ear.prev,
-                            ramped,
-                            g,
-                            &mut acc[e][..n],
-                        );
-                    }
-                }
+                SpatialRenderer::StereoPan => render_pan_tap(tap, &read, &mut scratch, vout),
+                SpatialRenderer::Binaural => render_ear_tap(tap, &read, &mut scratch, &mut acc),
             }
             if tap.gain.settled() && tap.gain.value() == 0.0 && tap.amp == 0.0 {
                 tap.live = false;
@@ -459,6 +410,121 @@ impl TapBank {
         if block.renderer == SpatialRenderer::Binaural {
             self.run_poles(block.a1, &mut acc, vout);
         }
+    }
+}
+
+/// Scratch buffers shared by the taps of one block.
+struct Scratch {
+    tmp: [f32; BLOCK],
+    gains: [f32; BLOCK],
+    pos: [f64; BLOCK],
+    itd: [f32; BLOCK],
+}
+
+/// How one tap reads its group line in this block.
+struct TapRead<'a, 'b> {
+    block: &'a TapBlock<'b>,
+    /// Frames in this block.
+    n: usize,
+    line: &'a DelayLine,
+    /// The read delay is constant across the block.
+    fixed: bool,
+    gliding: bool,
+    /// The tap gain is ramping (`Scratch::gains` holds it).
+    ramped: bool,
+    /// The tap gain when settled.
+    gain: f32,
+}
+
+/// Reads one tap and pans it into `vout`.
+fn render_pan_tap(
+    tap: &mut Tap,
+    read: &TapRead<'_, '_>,
+    scratch: &mut Scratch,
+    vout: &mut [[f32; 2]],
+) {
+    let n = read.n;
+    let pan_settled = tap.pan[0].settled() && tap.pan[1].settled();
+    if read.fixed {
+        read.line
+            .read_linear_block(read.block.d0 + tap.delay, &mut scratch.tmp[..n]);
+    } else if read.block.linear && !read.gliding {
+        let (a, b) = (read.block.first + tap.delay, read.block.last + tap.delay);
+        read.line.read_sweep(a, b, false, &mut scratch.tmp[..n]);
+    } else {
+        scratch.tmp[..n]
+            .iter_mut()
+            .zip(&scratch.pos[..n])
+            .for_each(|(t, p)| *t = read.line.read_linear(*p));
+    }
+    if !read.ramped && pan_settled {
+        let (l, r) = (
+            tap.pan[0].value() * read.gain,
+            tap.pan[1].value() * read.gain,
+        );
+        for (o, s) in vout.iter_mut().zip(&scratch.tmp[..n]) {
+            o[0] += s * l;
+            o[1] += s * r;
+        }
+    } else {
+        if !read.ramped {
+            scratch.gains[..n].fill(read.gain);
+        }
+        for i in 0..n {
+            let s = scratch.tmp[i] * scratch.gains[i];
+            vout[i][0] += s * tap.pan[0].next();
+            vout[i][1] += s * tap.pan[1].next();
+        }
+    }
+}
+
+/// Reads one tap for both ears and adds its shadow numerators to `acc`.
+fn render_ear_tap(
+    tap: &mut Tap,
+    read: &TapRead<'_, '_>,
+    scratch: &mut Scratch,
+    acc: &mut [[f32; BLOCK]; 2],
+) {
+    let n = read.n;
+    for (e, ear) in tap.ears.iter_mut().enumerate() {
+        let ear_fixed = ear.itd.settled();
+        if read.fixed && ear_fixed {
+            let d = read.block.d0 + tap.delay + f64::from(ear.itd.value());
+            read.line.read_linear_block(d, &mut scratch.tmp[..n]);
+        } else if ear_fixed {
+            let offset = f64::from(ear.itd.value());
+            if read.block.linear && !read.gliding {
+                let (a, b) = (
+                    read.block.first + tap.delay + offset,
+                    read.block.last + tap.delay + offset,
+                );
+                read.line.read_sweep(a, b, false, &mut scratch.tmp[..n]);
+            } else {
+                for i in 0..n {
+                    scratch.tmp[i] = read.line.read_linear(scratch.pos[i] + offset);
+                }
+            }
+        } else {
+            if read.fixed {
+                for (i, p) in scratch.pos[..n].iter_mut().enumerate() {
+                    *p = read.block.base[i] + tap.delay;
+                }
+            }
+            ear.itd.fill(&mut scratch.itd[..n]);
+            for i in 0..n {
+                scratch.tmp[i] = read
+                    .line
+                    .read_linear(scratch.pos[i] + f64::from(scratch.itd[i]));
+            }
+        }
+        let ramped = read.ramped.then_some(&scratch.gains[..n]);
+        ear.shadow.add_numerator(
+            &scratch.tmp[..n],
+            &mut ear.prev,
+            ramped,
+            read.gain,
+            &mut acc[e][..n],
+        );
     }
 }
 

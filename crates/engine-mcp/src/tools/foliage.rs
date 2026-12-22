@@ -24,6 +24,10 @@ use std::sync::Arc;
 
 const MAX_OPS: usize = 256;
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "data table: one literal registry entry per tool"
+)]
 pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     let ground = json!({"type":"object","additionalProperties":false,
         "description":"The ground: {height} flat at that y (default 0), or {terrain, origin?} a terrain asset id or .terrain file placed at `origin` [x,y,z] (translation only); terrain holes stay empty and terrain paint layers can drive density.",

@@ -16,6 +16,10 @@ use engine_water::{GRAVITY, GerstnerSet, GerstnerWave, OceanSettings, OceanSpect
 use serde_json::{Map, Value, json};
 use std::f32::consts::TAU;
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "data table: one literal registry entry per tool"
+)]
 pub(super) fn tools() -> Vec<Box<dyn Tool>> {
     vec![
         tool(

@@ -1,0 +1,26 @@
+{
+  "acceptance": [],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "parity-wave"
+  ],
+  "group": "pre-rule-history",
+  "id": "ai-gameplay-scripting",
+  "issues": [],
+  "kind": "pr",
+  "notes": "PR record: pre-rule (`d10b6a9`)\n**Objective:** stage 2: crowds, BT/ST graphs, perception, EQS, smart objects, abilities,\n  inventory, quests, dialogue; script core V0-V4, visual scripting and the Rhai text\n  backend with an independent security review.\n**Outcome:** gameplay `d88464d`, integrated `6f515bd`; visual runtime `a4968ff`; Rhai\n  `cdce954` with adversarial suite `535814a`; recorded `d10b6a9`. Residual risks (no\n  global script heap cap; worker panic propagates; native stack overflow aborts) are in\n  [scripting](../../scripting.md).",
+  "paths": [
+    "crates/engine-ai",
+    "crates/engine-gameplay",
+    "crates/engine-graph",
+    "crates/engine-script"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": null,
+  "status": "done",
+  "title": "AI gameplay and scripting"
+}

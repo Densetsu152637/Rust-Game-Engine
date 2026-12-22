@@ -1,6 +1,6 @@
 //! Small wgpu helpers shared by the features.
 
-use anyhow::Result;
+use crate::error::Result;
 use engine_render_pipeline::{DEPTH_FORMAT, FeatureSetup};
 
 /// Composes `source` (resolving `#import`) and validates it with naga before creating the module.
