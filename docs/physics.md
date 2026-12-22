@@ -1,12 +1,14 @@
 # Physics core
 
-Rigid-body physics has two layers:
+Rigid-body physics has three layers:
 
 - `crates/engine-physics`: ECS-free Rapier 0.36.1 worlds (`World2D`, `World3D`) with
   caller-assigned `u64` body IDs. See its [README](../crates/engine-physics/README.md).
-- `crates/engine-project/src/simulation/physics/`: the authored components
-  (`engine.PhysicsBody2D`, `engine.PhysicsBody3D`, `engine.PhysicsSettings`), the service that
-  mirrors them into engine-physics every tick, and the native Rust API.
+- `crates/engine-project-core/src/simulation/physics/`: the authored components
+  (`engine.PhysicsBody2D`, `engine.PhysicsBody3D`, `engine.PhysicsSettings`), their
+  validation and their descriptors.
+- `crates/engine-project/src/simulation/physics/`: the service that mirrors them into
+  engine-physics every tick, and the native Rust API. It re-exports the components.
 
 Units are meters, seconds and kilograms. 2D uses XY and radians about Z; 3D uses XYZ and
 XYZW quaternions. Body behaviour, transform authority, substepping and contact events are
@@ -248,8 +250,9 @@ Fallible calls return `engine_physics::Result<T>` with the `#[non_exhaustive]`
 2. Add `mod foo;` in `physics/mod.rs` and ONE entry in `fn features()`; registry order is
    execution order.
 3. Put authored components, their validation and descriptors in `physics/foo/component.rs`
-   of `crates/engine-project-core` (use the `engine.` namespace) and re-export the
-   components by name from `physics/foo.rs`. Add its
+   of `crates/engine-project-core` (use the `engine.` namespace). Declare `foo` and its
+   `component` submodule there as `#[doc(hidden)] pub mod`, so `engine-project` can reach
+   them, and re-export the components by name from `engine-project`'s `physics/foo.rs`. Add its
    descriptors to `component_descriptors` in the core's `physics/descriptors.rs`, which feeds the
    catalog, and register the adapters in `Feature::register_components(app)`.
 4. Hooks, each with a `Context { worlds, bodies, settings }` (`worlds.two`/`worlds.three`
