@@ -21,6 +21,11 @@ pub struct LocaleId {
 
 impl LocaleId {
     /// Parses an identifier. Accepts `-` and `_` separators; the result is canonical.
+    ///
+    /// # Errors
+    ///
+    /// [`LocaleError::InvalidLocale`] when `input` is empty, longer than [`MAX_LOCALE_BYTES`]
+    /// or not a language identifier.
     pub fn parse(input: &str) -> Result<Self, LocaleError> {
         let invalid = |reason: &str| LocaleError::InvalidLocale {
             input: input.chars().take(MAX_LOCALE_BYTES).collect(),

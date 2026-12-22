@@ -51,6 +51,10 @@ impl Default for PseudoOptions {
 
 impl PseudoOptions {
     /// Checks ranges.
+    ///
+    /// # Errors
+    ///
+    /// [`LocaleError::InvalidPseudo`] when `expansion_percent` or a marker is too large.
     pub fn validate(&self) -> Result<(), LocaleError> {
         let bad = |reason: String| Err(LocaleError::InvalidPseudo { reason });
         if self.expansion_percent > MAX_EXPANSION_PERCENT {
