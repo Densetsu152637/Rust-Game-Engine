@@ -10,6 +10,36 @@
 //!
 //! Every runtime is a pure function of authored data, its inputs and `dt`; games embed it
 //! through a host trait (see `engine-project` for the ECS binding).
+//!
+//! # Example
+//!
+//! ```
+//! use engine_ai::{BbValue, Blackboard, BlackboardError};
+//! use engine_graph::{GraphVariable, PortType};
+//!
+//! let mut board = Blackboard::from_variables(&[GraphVariable {
+//!     name: "health".into(),
+//!     ty: PortType::Float,
+//!     default: None,
+//!     description: String::new(),
+//! }])?;
+//! assert!(board.set("health", BbValue::Int(3))?);
+//! assert_eq!(board.get("health"), Some(&BbValue::Float(3.0)));
+//! assert_eq!(
+//!     board.clear("mana"),
+//!     Err(BlackboardError::UnknownKey("mana".into()))
+//! );
+//! # Ok::<(), BlackboardError>(())
+//! ```
+#![deny(
+    missing_docs,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines
+)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 pub mod behavior_tree;
 pub mod blackboard;
 pub mod env_query;

@@ -13,16 +13,27 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Diagnostic codes added by the behavior tree compiler.
 pub mod bt_codes {
+    /// A composite has no children.
     pub const COMPOSITE_EMPTY: &str = "bt.composite.empty";
+    /// A composite has more than `MAX_CHILDREN` children.
     pub const CHILDREN_LIMIT: &str = "bt.composite.children";
+    /// The tree nests deeper than `MAX_DEPTH`.
     pub const DEPTH: &str = "bt.tree.depth";
+    /// A condition's comparison value is missing or does not fit the key.
     pub const CONDITION_VALUE: &str = "bt.condition.value";
+    /// A condition's operator does not apply to the key's type.
     pub const CONDITION_OPERATOR: &str = "bt.condition.operator";
+    /// A lower-priority abort has no sequence or selector above it.
     pub const OBSERVER_PRIORITY: &str = "bt.observer.priority";
+    /// A blackboard value does not match the key's declared type.
     pub const VALUE_TYPE: &str = "bt.value.type";
+    /// A `move_to` node's target is invalid.
     pub const MOVE_TARGET: &str = "bt.move_to.target";
+    /// An event name is invalid.
     pub const EVENT_NAME: &str = "bt.event.name";
+    /// An event payload is invalid.
     pub const EVENT_PAYLOAD: &str = "bt.event.payload";
+    /// A native task or service name is invalid.
     pub const NATIVE_NAME: &str = "bt.native.name";
     /// Every code above.
     pub const ALL: &[&str] = &[
@@ -43,37 +54,54 @@ pub mod bt_codes {
 /// How a parallel node counts child outcomes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Policy {
+    /// One child with the outcome is enough.
     RequireOne,
+    /// Every child must have the outcome.
     RequireAll,
 }
 
 /// Which child outcome starts a cooldown.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CooldownLock {
+    /// Either outcome starts the cooldown.
     Any,
+    /// Only success starts the cooldown.
     Success,
+    /// Only failure starts the cooldown.
     Failure,
 }
 
 /// Comparison of a blackboard condition.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operator {
+    /// The key has a value.
     IsSet,
+    /// The key has no value.
     IsNotSet,
+    /// The value equals the operand.
     Eq,
+    /// The value differs from the operand.
     Ne,
+    /// The value is less than the operand.
     Lt,
+    /// The value is at most the operand.
     Le,
+    /// The value is greater than the operand.
     Gt,
+    /// The value is at least the operand.
     Ge,
 }
 
 /// Unreal-style observer abort mode of a condition.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AbortMode {
+    /// The condition never aborts.
     None,
+    /// Aborts its own branch when it turns false.
     SelfAbort,
+    /// Aborts lower-priority branches when it turns true.
     LowerPriority,
+    /// Both self and lower-priority aborts.
     Both,
 }
 
@@ -215,6 +243,7 @@ impl BehaviorTree {
     pub fn node_id(&self, index: usize) -> Option<&str> {
         self.nodes.get(index).map(|n| n.id.as_str())
     }
+    /// The graph node type of the node at depth-first `index`, or `None` past the end.
     pub fn node_type(&self, index: usize) -> Option<&str> {
         self.nodes.get(index).map(|n| n.node_type.as_str())
     }
@@ -237,6 +266,28 @@ impl BehaviorTree {
 }
 
 /// Validates `doc` completely, then compiles it.
+///
+/// ```
+/// use engine_ai::behavior_tree::compile;
+/// use engine_graph::GraphDocument;
+/// use serde_json::json;
+///
+/// let doc = GraphDocument::from_value(json!({
+///     "version": 1,
+///     "kind": "behavior_tree",
+///     "nodes": [
+///         {"id": "root", "node_type": "root"},
+///         {"id": "pause", "node_type": "wait", "params": {"seconds": 1.0}},
+///     ],
+///     "edges": [{
+///         "from": {"node": "root", "port": "child"},
+///         "to": {"node": "pause", "port": "parent"},
+///     }],
+/// }))
+/// .expect("the document parses");
+/// let tree = compile(&doc).expect("the tree compiles");
+/// assert_eq!(tree.node_type(1), Some("wait"));
+/// ```
 ///
 /// # Errors
 /// Returns every graph and behavior tree diagnostic; nothing compiles on error.

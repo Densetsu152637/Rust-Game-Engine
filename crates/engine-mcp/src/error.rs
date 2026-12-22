@@ -4,6 +4,7 @@
 use std::{fmt, io};
 
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
     Io(io::Error),
     InvalidRoot,

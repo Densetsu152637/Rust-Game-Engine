@@ -31,6 +31,7 @@ pub enum RayTracingTier {
 /// Machine-readable category of an [`RayTracingTier::Unavailable`] status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum RtUnavailableCause {
     /// No hardware (non-software) adapter was found.
     NoAdapter,
@@ -55,10 +56,12 @@ pub enum RtUnavailableCause {
 /// passed and that has seen no device loss or GPU error since.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RayTracingStatus {
+    /// The tier that runs.
     pub tier: RayTracingTier,
     /// `None` for `Hardware`; otherwise why the hardware tier is unavailable,
     /// at most [`MAX_REASON_BYTES`].
     pub cause: Option<RtUnavailableCause>,
+    /// Human-readable reason behind `cause`.
     pub reason: Option<String>,
     /// Adapter name and backend, for example `"NVIDIA GeForce RTX 5080 (Vulkan)"`,
     /// when an adapter was involved.
@@ -115,9 +118,13 @@ impl std::fmt::Display for RayTracingStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RtEffect {
+    /// Sun shadows.
     Shadows,
+    /// Ambient occlusion.
     AmbientOcclusion,
+    /// Reflections.
     Reflections,
+    /// Diffuse global illumination.
     DiffuseGi,
 }
 
@@ -136,7 +143,9 @@ pub enum RtEffectMode {
 /// Status of one effect, from [`crate::RtEffectsSettings::status`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RtEffectStatus {
+    /// The effect described.
     pub effect: RtEffect,
+    /// How it runs.
     pub mode: RtEffectMode,
     /// The signal goes through the spatio-temporal denoiser.
     pub denoised: bool,
@@ -165,9 +174,13 @@ impl RtEffectStatus {
 /// Status of every RT lighting effect.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RtEffectsStatus {
+    /// Status of the sun shadows.
     pub shadows: RtEffectStatus,
+    /// Status of ambient occlusion.
     pub ambient_occlusion: RtEffectStatus,
+    /// Status of the reflections.
     pub reflections: RtEffectStatus,
+    /// Status of diffuse global illumination.
     pub diffuse_gi: RtEffectStatus,
 }
 

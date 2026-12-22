@@ -53,6 +53,7 @@ const EPS: f64 = 1e-6;
 pub enum Phase {
     /// Created, no tick yet.
     Idle,
+    /// The tree is ticking.
     Running,
     /// A transition or an unhandled completion ended the tree.
     Finished(Status),
@@ -63,10 +64,15 @@ pub enum Phase {
 /// What a log entry records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum LogEvent {
+    /// A state was entered.
     Entered,
+    /// A state was exited.
     Exited,
+    /// A transition fired.
     Transition,
+    /// The tree finished with this status.
     Finished(Status),
 }
 
@@ -94,13 +100,16 @@ pub struct TransitionRecord {
     pub from: String,
     /// The leaf state entered; absent when the transition completed the tree.
     pub to: Option<String>,
+    /// Authored name of the trigger that fired.
     pub trigger: &'static str,
 }
 
 /// One state entered or exited, in the order it happened.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StateChange {
+    /// A state was entered.
     Entered(String),
+    /// A state was exited.
     Exited(String),
 }
 
@@ -159,6 +168,7 @@ struct State {
 }
 
 /// One agent's running state tree: active path, per-state runtime and blackboard.
+#[must_use]
 pub struct StateTreeInstance {
     tree: Arc<StateTree>,
     state: State,
@@ -337,9 +347,11 @@ impl StateTreeInstance {
         })
     }
 
+    /// The shared compiled tree this instance runs.
     pub fn tree(&self) -> &Arc<StateTree> {
         &self.tree
     }
+    /// The agent's blackboard.
     pub fn blackboard(&self) -> &Blackboard {
         &self.state.blackboard
     }
@@ -347,9 +359,11 @@ impl StateTreeInstance {
     pub fn blackboard_mut(&mut self) -> &mut Blackboard {
         &mut self.state.blackboard
     }
+    /// Number of ticks run so far.
     pub fn ticks(&self) -> u64 {
         self.state.ticks
     }
+    /// What the tree is doing.
     pub fn phase(&self) -> Phase {
         self.state.phase
     }
@@ -499,7 +513,9 @@ impl StateTreeInstance {
 /// Last known state of one state node.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct StateDebug {
+    /// Graph node id of the state.
     pub id: String,
+    /// Whether the state is on the active path.
     pub active: bool,
     /// The completion latched by the state's own tasks while active.
     pub result: Option<Status>,
@@ -508,7 +524,9 @@ pub struct StateDebug {
 /// One entry of the bounded transition log.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct LogRecord {
+    /// Tick number the entry was made on.
     pub tick: u64,
+    /// What happened.
     pub event: LogEvent,
     /// State id for enter/exit, transition id for transitions, empty for the tree.
     pub id: String,
@@ -520,10 +538,13 @@ pub struct LogRecord {
 /// The bounded debug view of an agent.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct StateTreeDebug {
+    /// Number of ticks run so far.
     pub ticks: u64,
     /// Accumulated tree time in seconds.
     pub time: f64,
+    /// What the tree is doing.
     pub phase: Phase,
+    /// State ids from the top-level state to the leaf.
     pub active_path: Vec<String>,
     /// Every state in depth-first order.
     pub states: Vec<StateDebug>,

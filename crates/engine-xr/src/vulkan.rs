@@ -65,12 +65,85 @@ fn xr_proc_addr(entry: &ash::Entry) -> xr::sys::platform::VkGetInstanceProcAddr 
     }
 }
 
+/// The runtime-created Vulkan instance, as adopted by wgpu-hal.
+struct RuntimeInstance {
+    hal: hal_vk::Instance,
+    ash: ash::Instance,
+    raw: vk::Instance,
+    api_version: u32,
+}
+
+/// The runtime-created Vulkan device, as adopted by wgpu-hal.
+struct RuntimeDevice {
+    open: wgpu::hal::OpenDevice<HalVulkan>,
+    raw: vk::Device,
+    queue_family_index: u32,
+    queue_index: u32,
+}
+
 /// Create the runtime-chosen Vulkan instance and device and adopt them in wgpu.
 pub(crate) fn create_graphics(
     xr_instance: &xr::Instance,
     system: xr::SystemId,
     request: &GraphicsRequest,
 ) -> Result<VulkanGraphics, String> {
+    let RuntimeInstance {
+        hal: hal_instance,
+        ash: ash_instance,
+        raw: raw_instance,
+        api_version,
+    } = create_instance(xr_instance, system)?;
+    let (raw_physical_device, exposed) =
+        runtime_adapter(xr_instance, system, &hal_instance, raw_instance, request)?;
+    let RuntimeDevice {
+        open,
+        raw: raw_device,
+        queue_family_index,
+        queue_index,
+    } = open_device(
+        xr_instance,
+        system,
+        (&hal_instance, &ash_instance),
+        (raw_physical_device, &exposed),
+        request,
+    )?;
+    // SAFETY: the hal instance is a valid Vulkan instance owned by wgpu now.
+    let instance = unsafe { wgpu::Instance::from_hal::<HalVulkan>(hal_instance) };
+    // SAFETY: `exposed` was produced by this instance's hal instance.
+    let adapter = unsafe { instance.create_adapter_from_hal(exposed) };
+    // SAFETY: `open` was created from `adapter`'s hal adapter with exactly
+    // `request.features`.
+    let (device, queue) = unsafe {
+        adapter.create_device_from_hal(
+            open,
+            &wgpu::DeviceDescriptor {
+                label: Some("engine-xr device"),
+                required_features: request.features,
+                required_limits: request.limits.clone(),
+                ..Default::default()
+            },
+        )
+    }
+    .map_err(|e| format!("wgpu device import failed: {e}"))?;
+    Ok(VulkanGraphics {
+        device,
+        queue,
+        adapter,
+        instance,
+        raw_instance,
+        raw_physical_device,
+        raw_device,
+        queue_family_index,
+        queue_index,
+        api_version,
+    })
+}
+
+/// Have the runtime create the Vulkan instance and hand it to wgpu-hal.
+fn create_instance(
+    xr_instance: &xr::Instance,
+    system: xr::SystemId,
+) -> Result<RuntimeInstance, String> {
     let requirements = xr_instance
         .graphics_requirements::<xr::Vulkan>(system)
         .map_err(|r| {
@@ -143,6 +216,22 @@ pub(crate) fn create_graphics(
             return Err(format!("wgpu-hal rejected the Vulkan instance: {error}"));
         }
     };
+    Ok(RuntimeInstance {
+        hal: hal_instance,
+        ash: ash_instance,
+        raw: raw_instance,
+        api_version,
+    })
+}
+
+/// The physical device the runtime selected, checked against `request`.
+fn runtime_adapter(
+    xr_instance: &xr::Instance,
+    system: xr::SystemId,
+    hal_instance: &hal_vk::Instance,
+    raw_instance: vk::Instance,
+    request: &GraphicsRequest,
+) -> Result<(vk::PhysicalDevice, wgpu::hal::ExposedAdapter<HalVulkan>), String> {
     // SAFETY: the instance handle is the one the runtime created for `system`.
     let physical = unsafe {
         xr_instance.vulkan_graphics_device(system, raw_instance.as_raw() as usize as *const c_void)
@@ -166,6 +255,17 @@ pub(crate) fn create_graphics(
     if !request.limits.check_limits(&exposed.capabilities.limits) {
         return Err("the XR GPU does not satisfy the requested limits".into());
     }
+    Ok((raw_physical_device, exposed))
+}
+
+/// Have the runtime create the Vulkan device and hand it to wgpu-hal.
+fn open_device(
+    xr_instance: &xr::Instance,
+    system: xr::SystemId,
+    (hal_instance, ash_instance): (&hal_vk::Instance, &ash::Instance),
+    (raw_physical_device, exposed): (vk::PhysicalDevice, &wgpu::hal::ExposedAdapter<HalVulkan>),
+    request: &GraphicsRequest,
+) -> Result<RuntimeDevice, String> {
     // SAFETY: physical device of this live instance.
     let families =
         unsafe { ash_instance.get_physical_device_queue_family_properties(raw_physical_device) };
@@ -239,35 +339,11 @@ pub(crate) fn create_graphics(
             return Err(format!("wgpu-hal rejected the Vulkan device: {error}"));
         }
     };
-    // SAFETY: the hal instance is a valid Vulkan instance owned by wgpu now.
-    let instance = unsafe { wgpu::Instance::from_hal::<HalVulkan>(hal_instance) };
-    // SAFETY: `exposed` was produced by this instance's hal instance.
-    let adapter = unsafe { instance.create_adapter_from_hal(exposed) };
-    // SAFETY: `open` was created from `adapter`'s hal adapter with exactly
-    // `request.features`.
-    let (device, queue) = unsafe {
-        adapter.create_device_from_hal(
-            open,
-            &wgpu::DeviceDescriptor {
-                label: Some("engine-xr device"),
-                required_features: request.features,
-                required_limits: request.limits.clone(),
-                ..Default::default()
-            },
-        )
-    }
-    .map_err(|e| format!("wgpu device import failed: {e}"))?;
-    Ok(VulkanGraphics {
-        device,
-        queue,
-        adapter,
-        instance,
-        raw_instance,
-        raw_physical_device,
-        raw_device,
+    Ok(RuntimeDevice {
+        open,
+        raw: raw_device,
         queue_family_index,
         queue_index,
-        api_version,
     })
 }
 

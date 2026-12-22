@@ -8,7 +8,10 @@
 //! math), `engine::lighting` (direct lighting of the light list),
 //! `engine::mesh` (engine vertex input, group 3 instance data),
 //! `engine::material` (material bindings, groups 1 and 2, plus lighting) and
-//! `engine::fullscreen`, `engine::tonemap` and `engine::hdr`. Features
+//! `engine::fullscreen`, `engine::tonemap` and `engine::hdr`.
+//! `engine::light_contribution` (imported by every implementation of the light
+//! list) and `engine::sprite_common` (imported by the two sprite
+//! `engine::material` implementations) hold the code those share. Features
 //! register their own modules with [`ShaderComposer::register_module`] to keep
 //! shared code in separate files.
 
@@ -100,6 +103,14 @@ impl ShaderComposer {
         modules.insert(
             "engine::material_bindings".to_owned(),
             include_str!("wgsl/material_bindings.wgsl").to_owned(),
+        );
+        modules.insert(
+            "engine::light_contribution".to_owned(),
+            include_str!("wgsl/light_contribution.wgsl").to_owned(),
+        );
+        modules.insert(
+            "engine::sprite_common".to_owned(),
+            include_str!("wgsl/material_sprite_common.wgsl").to_owned(),
         );
         Self { modules }
     }
@@ -594,6 +605,22 @@ mod tests {
     fn the_lit_material_satisfies_both_material_targets() {
         compose_material(LIT_WGSL, MaterialTarget::Mesh).unwrap();
         compose_material(LIT_WGSL, MaterialTarget::Sprite).unwrap();
+    }
+
+    #[test]
+    fn every_material_implementation_composes_one_light_contribution() {
+        for target in [
+            MaterialTarget::Mesh,
+            MaterialTarget::Sprite,
+            MaterialTarget::SpriteLit,
+        ] {
+            let composed = ShaderComposer::for_target(target)
+                .compose("#import engine::material")
+                .unwrap();
+            let definitions = composed.matches("fn engine_light_contribution(").count();
+            assert_eq!(definitions, 1, "{target:?}");
+            validate_wgsl(&composed).unwrap();
+        }
     }
 
     #[test]

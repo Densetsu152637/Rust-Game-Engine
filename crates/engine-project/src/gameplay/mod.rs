@@ -242,7 +242,9 @@ pub fn validate_scene(project: &Project, scene: &Scene) -> Result<()> {
             }
         };
         let mut probe = AbilitySystem::new(library.clone());
-        probe.add_actor(1, &component.init()).map_err(invalid)?;
+        probe
+            .add_actor(1, &component.init())
+            .map_err(|e| invalid(e.into()))?;
         for effect in &component.effects {
             if library.effect(&effect.effect).is_none() || effect.level == 0 {
                 return Err(invalid(format!(
@@ -415,7 +417,7 @@ fn sync(world: &mut World, service: &mut Gameplay, project: &Project) -> Result<
         runtime
             .system
             .add_actor(actor, &config.init())
-            .map_err(invalid)?;
+            .map_err(|e| invalid(e.into()))?;
         for effect in &config.effects {
             // Requirements and capacity are runtime outcomes, not authoring errors.
             if let Err(ApplyFailure::UnknownEffect) =

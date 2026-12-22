@@ -11,8 +11,11 @@ pub trait DialogueHost {
     fn quest_state(&mut self, quest: &str) -> QuestState;
     /// Whether the owner holds `count` of `item`.
     fn has_item(&mut self, item: &str, count: u32) -> bool;
+    /// Raises an engine event for an `emit_event` node.
     fn emit_event(&mut self, name: &str, payload: &Value);
+    /// Starts a quest for a `start_quest` node.
     fn start_quest(&mut self, quest: &str);
+    /// Gives items for a `give_item` node.
     fn give_item(&mut self, item: &str, count: u32);
 }
 
@@ -29,30 +32,43 @@ pub struct OfferedOption {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Output {
+    /// A line to show; continue with [`Conversation::advance`].
     Line {
+        /// Speaker id.
         speaker: String,
+        /// Localisation key.
         text: String,
+        /// Id of the graph node.
         node: String,
     },
+    /// Choices to offer; continue with [`Conversation::select`].
     Choices {
+        /// Localisation key shown with the choices.
         prompt: Option<String>,
+        /// Options whose conditions hold, in edge order.
         options: Vec<OfferedOption>,
+        /// Id of the graph node.
         node: String,
     },
+    /// The conversation is over.
     Ended {
+        /// The `end` node's reason, or `end`, `no_choices` or `loop`.
         reason: String,
     },
 }
 
 /// Why a call was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DialogueError {
     /// The conversation waits for something else (or is over).
     WrongState,
+    /// The index was not offered.
     BadChoice,
 }
 
 impl DialogueError {
+    /// Stable code for events and diagnostics.
     pub fn code(self) -> &'static str {
         match self {
             Self::WrongState => "dialogue.wrong_state",
@@ -60,6 +76,13 @@ impl DialogueError {
         }
     }
 }
+
+impl std::fmt::Display for DialogueError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.code())
+    }
+}
+impl std::error::Error for DialogueError {}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Wait {
@@ -81,6 +104,8 @@ pub struct Conversation {
 }
 
 impl Conversation {
+    /// A conversation not yet begun, with the variables' default values.
+    #[must_use]
     pub fn new(dialogue: Arc<Dialogue>) -> Self {
         let variables = dialogue
             .variables
@@ -93,9 +118,11 @@ impl Conversation {
             wait: Wait::Idle,
         }
     }
+    /// Whether the conversation has ended.
     pub fn is_over(&self) -> bool {
         self.wait == Wait::Over
     }
+    /// Current variable values.
     pub fn variables(&self) -> &BTreeMap<String, Value> {
         &self.variables
     }

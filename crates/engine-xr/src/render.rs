@@ -6,12 +6,17 @@ use crate::view::XrView;
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// One of the two stereo eyes.
 pub enum Eye {
+    /// The left eye.
     Left,
+    /// The right eye.
     Right,
 }
 impl Eye {
+    /// Both eyes, left first.
     pub const BOTH: [Self; 2] = [Self::Left, Self::Right];
+    /// Index into left/right pairs: left 0, right 1.
     pub fn index(self) -> usize {
         self as usize
     }
@@ -23,9 +28,13 @@ impl Eye {
 /// textures, views and recorded commands may safely outlive the frame/session.
 /// Runtime-owned swapchain images are private and receive an internal blit.
 pub struct XrRenderTarget<'a> {
+    /// Pose, projection and size for this eye.
     pub view: &'a XrView,
+    /// The texture to render into.
     pub texture: &'a wgpu::Texture,
+    /// Colour attachment view of `texture`.
     pub color: &'a wgpu::TextureView,
+    /// Format of `texture`.
     pub format: wgpu::TextureFormat,
 }
 
@@ -83,6 +92,11 @@ pub struct XrFrameContext<'a> {
 /// once per rendered XR frame between swapchain acquire/wait and release.
 pub trait XrViewRenderer {
     /// Record and submit all work for `frame.targets` on `frame.queue`.
+    ///
+    /// # Errors
+    ///
+    /// A description of the failure; [`crate::XrSession::frame`] reports it as
+    /// [`crate::XrError::Render`].
     fn render_views(&mut self, frame: &XrFrameContext<'_>) -> Result<(), String>;
 }
 
@@ -114,6 +128,7 @@ fn fullscreen_vertex() -> &'static str {
 
 /// Checkerboard of 64-pixel cells: dark grey and an eye tint (left orange,
 /// right cyan), so each eye is identifiable in the headset and in readback.
+#[must_use]
 pub struct TestPattern {
     module: wgpu::ShaderModule,
     pipeline_layout: wgpu::PipelineLayout,
@@ -129,6 +144,7 @@ impl TestPattern {
     /// Linear RGB tints of the left and right eye cells.
     pub const TINTS: [[f32; 3]; 2] = [[1.0, 0.5, 0.0], [0.0, 0.8, 1.0]];
 
+    /// Build the shader and tint resources on `device`.
     pub fn new(device: &wgpu::Device) -> Self {
         let source = format!(
             "{}
@@ -307,6 +323,7 @@ fn fullscreen_pipeline(
 /// Scales one eye texture into a desktop texture (bilinear, full target).
 /// Source and target must belong to the same device; colour is sampled and
 /// written through each view's format, so sRGB/linear mixes are handled.
+#[must_use]
 pub struct MirrorBlit {
     module: wgpu::ShaderModule,
     layout: wgpu::BindGroupLayout,
@@ -315,6 +332,7 @@ pub struct MirrorBlit {
     pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
 }
 impl MirrorBlit {
+    /// Build the blit shader and sampler on `device`.
     pub fn new(device: &wgpu::Device) -> Self {
         let source = format!(
             "{}
