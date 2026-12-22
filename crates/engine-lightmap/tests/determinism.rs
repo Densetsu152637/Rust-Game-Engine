@@ -211,7 +211,9 @@ fn a_mesh_deeper_than_48_levels_bakes() {
     let deep = deep_mesh();
     let bounds: Vec<Aabb> = deep
         .indices
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|corners| {
             let mut bounds = Aabb::EMPTY;
             for &corner in corners {

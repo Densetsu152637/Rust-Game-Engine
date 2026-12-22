@@ -93,7 +93,7 @@ impl<'a> Integrator<'a> {
                         + columns[3][row]
                 })
             };
-            for chunk in mesh.indices.chunks_exact(3) {
+            for chunk in mesh.indices.as_chunks::<3>().0 {
                 let corner = |at: usize| {
                     let vertex = chunk[at] as usize;
                     Corner {

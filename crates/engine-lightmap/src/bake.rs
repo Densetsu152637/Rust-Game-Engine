@@ -404,7 +404,7 @@ fn run_tiles<T: Send>(
         let helpers: Vec<_> = (1..threads.min(count))
             .map_while(|_| {
                 let builder = std::thread::Builder::new();
-                builder.spawn_scoped(scope, &run).ok()
+                builder.spawn_scoped(scope, run).ok()
             })
             .collect();
         let mut finished = run();
