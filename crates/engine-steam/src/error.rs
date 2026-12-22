@@ -4,6 +4,7 @@ use std::fmt;
 
 /// Why Steam cannot be used right now.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum UnavailableReason {
     /// The `steam` Cargo feature is off (or the platform is unsupported).
     NotCompiled,
@@ -25,6 +26,7 @@ impl fmt::Display for UnavailableReason {
 
 /// Failure of a Steam operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SteamError {
     /// Steam is not usable; the reason says why.
     Unavailable(UnavailableReason),

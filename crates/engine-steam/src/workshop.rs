@@ -15,11 +15,14 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use bevy_ecs::prelude::Resource;
-use engine_project::content_roots::{ContentRoots, RootRevision};
 
 use crate::error::{SteamError, SteamResult};
 use crate::session::SteamSession;
 use crate::types::{InstalledItem, SteamEvent, SteamId, SteamStatus, WorkshopItemId};
+
+mod content;
+
+pub use content::{WorkshopContent, WorkshopContentEvent};
 
 /// Most ids one by-id query may name (Steam's page size).
 pub const MAX_QUERY_IDS: usize = 50;
@@ -45,17 +48,24 @@ pub struct RequestId(pub u64);
 /// Who can see a Workshop item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemVisibility {
+    /// Visible to everyone.
     Public,
+    /// Visible to the owner's friends.
     FriendsOnly,
+    /// Visible to the owner only.
     Private,
+    /// Visible to anyone with the link, not listed.
     Unlisted,
 }
 
 /// A change to a Workshop item; unset fields are left as they are.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ItemUpdate {
+    /// New title, 1 to 128 bytes.
     pub title: Option<String>,
+    /// New description, at most 7999 bytes.
     pub description: Option<String>,
+    /// New visibility.
     pub visibility: Option<ItemVisibility>,
     /// Replaces all tags.
     pub tags: Option<Vec<String>>,
@@ -63,37 +73,63 @@ pub struct ItemUpdate {
     pub content_folder: Option<PathBuf>,
     /// Preview image file.
     pub preview: Option<PathBuf>,
+    /// Note attached to this submission.
     pub change_note: Option<String>,
 }
 
 impl ItemUpdate {
+    /// An update that changes nothing.
+    ///
+    /// ```
+    /// use engine_steam::{ItemUpdate, ItemVisibility};
+    ///
+    /// let update = ItemUpdate::new()
+    ///     .title("Castle pack")
+    ///     .visibility(ItemVisibility::Private);
+    /// assert_eq!(update.title.as_deref(), Some("Castle pack"));
+    /// ```
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
+    /// Sets the title.
+    #[must_use]
     pub fn title(mut self, title: &str) -> Self {
         self.title = Some(title.to_owned());
         self
     }
+    /// Sets the description.
+    #[must_use]
     pub fn description(mut self, description: &str) -> Self {
         self.description = Some(description.to_owned());
         self
     }
+    /// Sets the visibility.
+    #[must_use]
     pub fn visibility(mut self, visibility: ItemVisibility) -> Self {
         self.visibility = Some(visibility);
         self
     }
+    /// Replaces all tags.
+    #[must_use]
     pub fn tags(mut self, tags: &[&str]) -> Self {
         self.tags = Some(tags.iter().map(|t| (*t).to_owned()).collect());
         self
     }
+    /// Sets the folder to upload.
+    #[must_use]
     pub fn content_folder(mut self, folder: impl Into<PathBuf>) -> Self {
         self.content_folder = Some(folder.into());
         self
     }
+    /// Sets the preview image file.
+    #[must_use]
     pub fn preview(mut self, file: impl Into<PathBuf>) -> Self {
         self.preview = Some(file.into());
         self
     }
+    /// Sets the change note.
+    #[must_use]
     pub fn change_note(mut self, note: &str) -> Self {
         self.change_note = Some(note.to_owned());
         self
@@ -154,46 +190,72 @@ impl ItemUpdate {
 /// Which phase of a submission Steam is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdateStage {
+    /// Steam reports no valid stage.
     Invalid,
+    /// Preparing the item configuration.
     PreparingConfig,
+    /// Reading and preparing the content.
     PreparingContent,
+    /// Uploading the content.
     UploadingContent,
+    /// Uploading the preview image.
     UploadingPreview,
+    /// Committing the changes.
     CommittingChanges,
 }
 
 /// Progress of a submission: `done` of `total` bytes in the current stage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UpdateProgress {
+    /// Current stage.
     pub stage: UpdateStage,
+    /// Bytes done in this stage.
     pub done: u64,
+    /// Bytes in this stage.
     pub total: u64,
 }
 
 /// A Workshop item as reported by a query.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorkshopItem {
+    /// Item id.
     pub id: WorkshopItemId,
+    /// Title.
     pub title: String,
+    /// Description.
     pub description: String,
+    /// Publishing user.
     pub owner: SteamId,
+    /// Who can see it.
     pub visibility: ItemVisibility,
+    /// Tags.
     pub tags: Vec<String>,
+    /// Creation time in Unix seconds.
     pub time_created: u32,
+    /// Last update time in Unix seconds.
     pub time_updated: u32,
+    /// Content size in bytes.
     pub file_size: u32,
+    /// Up votes.
     pub votes_up: u32,
+    /// Down votes.
     pub votes_down: u32,
+    /// Number of subscribers.
     pub subscriptions: u64,
+    /// Whether Steam banned the item.
     pub banned: bool,
 }
 
 /// Ordering of a public query.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PublicSort {
+    /// By votes.
     MostVoted,
+    /// By publication date.
     Newest,
+    /// By unique subscriptions.
     MostSubscribed,
+    /// By recent trend.
     Trending,
     /// Needs [`PublicQuery::search`].
     TextSearch,
@@ -202,7 +264,9 @@ pub enum PublicSort {
 /// A basic query of the app's public Workshop.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicQuery {
+    /// Result ordering.
     pub sort: PublicSort,
+    /// Search text, at most 255 bytes.
     pub search: Option<String>,
     /// Items must carry every one of these tags.
     pub required_tags: Vec<String>,
@@ -224,13 +288,16 @@ impl Default for PublicQuery {
 /// What a query asks the backend for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UgcQuery {
+    /// The named items.
     ById(Vec<WorkshopItemId>),
+    /// A search of the public Workshop.
     Public(PublicQuery),
 }
 
 /// One page of query results.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct QueryPage {
+    /// Items on this page.
     pub items: Vec<WorkshopItem>,
     /// Matches across all pages.
     pub total: u32,
@@ -239,10 +306,15 @@ pub struct QueryPage {
 /// Local state of an item.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ItemState {
+    /// The user is subscribed.
     pub subscribed: bool,
+    /// Content is on disk.
     pub installed: bool,
+    /// A newer version is available.
     pub needs_update: bool,
+    /// A download is running.
     pub downloading: bool,
+    /// A download is queued.
     pub download_pending: bool,
 }
 
@@ -252,26 +324,41 @@ pub struct ItemState {
 pub enum UgcRaw {
     /// `(item, user must accept the Workshop legal agreement)`.
     Created {
+        /// The request answered.
         request: RequestId,
+        /// `(item, legal agreement needed)`, or the failure message.
         result: Result<(WorkshopItemId, bool), String>,
     },
+    /// A submission finished.
     Submitted {
+        /// The request answered.
         request: RequestId,
+        /// `(item, legal agreement needed)`, or the failure message.
         result: Result<(WorkshopItemId, bool), String>,
     },
+    /// A subscribe or unsubscribe finished.
     Subscription {
+        /// The request answered.
         request: RequestId,
+        /// The item.
         item: WorkshopItemId,
+        /// `true` for a subscribe request, `false` for an unsubscribe.
         subscribed: bool,
+        /// Success, or the failure message.
         result: Result<(), String>,
     },
+    /// A query finished.
     Queried {
+        /// The request answered.
         request: RequestId,
+        /// The page, or the failure message.
         result: Result<QueryPage, String>,
     },
     /// Steam finished (or failed) downloading an item.
     Downloaded {
+        /// The item.
         item: WorkshopItemId,
+        /// Success, or the failure message.
         result: Result<(), String>,
     },
 }
@@ -284,19 +371,26 @@ pub enum UgcEvent {
     Reply(UgcRaw),
     /// A submission moved to a new stage or byte count.
     UpdateProgress {
+        /// The submission.
         request: RequestId,
+        /// The item being submitted.
         item: WorkshopItemId,
+        /// Stage and bytes.
         progress: UpdateProgress,
     },
     /// A download moved forward (bytes).
     DownloadProgress {
+        /// The item downloading.
         item: WorkshopItemId,
+        /// Bytes downloaded.
         done: u64,
+        /// Bytes to download.
         total: u64,
     },
 }
 
 /// Game-facing Workshop handle.
+#[must_use]
 #[derive(Resource)]
 pub struct UgcService {
     session: SteamSession,
@@ -309,6 +403,10 @@ pub struct UgcService {
 
 impl UgcService {
     /// A service over a ready session.
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Unavailable`] when the session is not ready.
     pub fn new(session: SteamSession) -> SteamResult<Self> {
         match session.status() {
             SteamStatus::Ready { .. } => Ok(Self {
@@ -333,6 +431,10 @@ impl UgcService {
 
     /// Creates an empty (private) Workshop item for this app. Reply: [`UgcRaw::Created`].
     /// The item is invisible to others until a submission makes it public.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`crate::SteamBackend::ugc_create_item`].
     pub fn create_item(&mut self) -> SteamResult<RequestId> {
         self.session.with_backend(|b| b.ugc_create_item())
     }
@@ -340,6 +442,12 @@ impl UgcService {
     /// Updates an existing item and uploads it. **This publishes to the Steam Workshop**
     /// (according to the item's visibility); only call it from a deliberate, manual flow.
     /// Progress arrives as [`UgcEvent::UpdateProgress`], the result as [`UgcRaw::Submitted`].
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Rejected`] for an update over Steam's limits or with missing paths, or
+    /// with too many submissions in flight; then those of
+    /// [`crate::SteamBackend::ugc_submit_item`].
     pub fn submit_item(
         &mut self,
         item: WorkshopItemId,
@@ -358,15 +466,30 @@ impl UgcService {
         Ok(request)
     }
 
+    /// Subscribes to an item. Reply: [`UgcRaw::Subscription`].
+    ///
+    /// # Errors
+    ///
+    /// Those of [`crate::SteamBackend::ugc_subscribe`].
     pub fn subscribe(&mut self, item: WorkshopItemId) -> SteamResult<RequestId> {
         self.session.with_backend(|b| b.ugc_subscribe(item, true))
     }
 
+    /// Unsubscribes from an item. Reply: [`UgcRaw::Subscription`].
+    ///
+    /// # Errors
+    ///
+    /// Those of [`crate::SteamBackend::ugc_subscribe`].
     pub fn unsubscribe(&mut self, item: WorkshopItemId) -> SteamResult<RequestId> {
         self.session.with_backend(|b| b.ugc_subscribe(item, false))
     }
 
     /// Queries the given items (at most [`MAX_QUERY_IDS`]). Reply: [`UgcRaw::Queried`].
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Rejected`] for no ids or more than [`MAX_QUERY_IDS`]; then those of
+    /// [`crate::SteamBackend::ugc_query`].
     pub fn query_items(&mut self, ids: &[WorkshopItemId]) -> SteamResult<RequestId> {
         if ids.is_empty() || ids.len() > MAX_QUERY_IDS {
             return Err(SteamError::Rejected(format!(
@@ -379,6 +502,10 @@ impl UgcService {
 
     /// Queries the player's subscribed items (the first [`MAX_QUERY_IDS`]). When there are
     /// none, the reply is an empty page delivered by the next `poll`.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Self::subscribed`] and [`crate::SteamBackend::ugc_query`].
     pub fn query_subscribed(&mut self) -> SteamResult<RequestId> {
         let mut ids = self.subscribed()?;
         ids.truncate(MAX_QUERY_IDS);
@@ -388,6 +515,11 @@ impl UgcService {
     }
 
     /// Queries the app's public Workshop.
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Rejected`] for page 0, an over-long or NUL search, bad or too many tags,
+    /// or a text search without text; then those of [`crate::SteamBackend::ugc_query`].
     pub fn query_public(&mut self, query: &PublicQuery) -> SteamResult<RequestId> {
         let search_ok = query
             .search
@@ -409,15 +541,28 @@ impl UgcService {
     }
 
     /// Ids of the subscribed items.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`crate::SteamBackend::subscribed_items`].
     pub fn subscribed(&self) -> SteamResult<Vec<WorkshopItemId>> {
         self.session.with_backend(|b| b.subscribed_items())
     }
 
     /// Install details of an item, or `None` when it is not subscribed or not installed.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`crate::SteamBackend::installed_item`].
     pub fn installed(&self, item: WorkshopItemId) -> SteamResult<Option<InstalledItem>> {
         self.session.with_backend(|b| b.installed_item(item))
     }
 
+    /// Local state of an item.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`crate::SteamBackend::ugc_item_state`].
     pub fn item_state(&self, item: WorkshopItemId) -> SteamResult<ItemState> {
         self.session.with_backend(|b| b.ugc_item_state(item))
     }
@@ -425,6 +570,11 @@ impl UgcService {
     /// Asks Steam to download (or update) a subscribed item. Progress arrives as
     /// [`UgcEvent::DownloadProgress`], completion as [`UgcRaw::Downloaded`] (and a
     /// `SteamEvent::WorkshopItemInstalled` from the session on success).
+    ///
+    /// # Errors
+    ///
+    /// [`SteamError::Rejected`] with too many downloads in flight; then those of
+    /// [`crate::SteamBackend::ugc_download`].
     pub fn download_item(&mut self, item: WorkshopItemId, high_priority: bool) -> SteamResult<()> {
         if self.downloads.len() >= MAX_TRACKED && !self.downloads.contains_key(&item) {
             return Err(SteamError::Rejected("too many downloads in flight".into()));
@@ -547,175 +697,5 @@ impl UgcService {
                 .extend(installed.into_iter().map(SteamEvent::WorkshopItemInstalled));
         }
         events
-    }
-}
-
-/// What [`WorkshopContent`] did with a Workshop item.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum WorkshopContentEvent {
-    /// The item folder was mounted as `@workshop-<id>/...`.
-    Mounted {
-        item: WorkshopItemId,
-        revision: RootRevision,
-    },
-    /// An updated item folder replaced the previous mount.
-    Replaced {
-        item: WorkshopItemId,
-        revision: RootRevision,
-    },
-    /// The mount was removed. `reason` is `None` for a completed unsubscribe; otherwise the
-    /// item is no longer subscribed, or an update failed validation and the stale mount was
-    /// dropped instead of serving the old version against the new files.
-    Unmounted {
-        item: WorkshopItemId,
-        reason: Option<String>,
-    },
-    /// The item folder was not mounted (it failed validation); the game carries on.
-    Skipped {
-        item: WorkshopItemId,
-        reason: String,
-    },
-}
-
-/// Mounts installed Workshop items as read-only content roots.
-///
-/// Feed it the events of [`UgcService::poll`]: a finished download mounts (or replaces) the
-/// item as mount `workshop-<id>`, an unsubscribe removes it, and an item whose folder fails
-/// validation is skipped and reported. At startup call [`WorkshopContent::mount_subscribed`].
-/// Item content is other players' data: it is mounted under the content-root rules (leaf
-/// kinds only, no links, confined below the folder Steam installs items into).
-pub struct WorkshopContent {
-    roots: ContentRoots,
-    mounted: BTreeSet<WorkshopItemId>,
-}
-
-impl WorkshopContent {
-    /// Mounts into `roots` (usually `project.content_roots`).
-    pub fn new(roots: ContentRoots) -> Self {
-        Self {
-            roots,
-            mounted: BTreeSet::new(),
-        }
-    }
-
-    /// The mount name of an item.
-    pub fn mount_name(item: WorkshopItemId) -> String {
-        format!("workshop-{}", item.0)
-    }
-
-    /// The full asset id of `id` inside an item's content root.
-    pub fn asset_id(item: WorkshopItemId, id: &str) -> String {
-        format!("@{}/{id}", Self::mount_name(item))
-    }
-
-    /// Mounts every subscribed item that Steam reports installed, after dropping mounts of
-    /// items that are no longer subscribed (see [`WorkshopContent::reconcile`]).
-    pub fn mount_subscribed(&mut self, ugc: &UgcService) -> Vec<WorkshopContentEvent> {
-        let mut out = self.reconcile(ugc);
-        let items = ugc.subscribed().unwrap_or_default();
-        out.extend(items.into_iter().filter_map(|item| self.mount(ugc, item)));
-        out
-    }
-
-    /// Unmounts items that are mounted but no longer subscribed, so an unsubscribe made
-    /// outside the game (the Steam client, another machine) is picked up. Call it
-    /// occasionally, for instance at startup or when the game regains focus. It does
-    /// nothing when Steam cannot list the subscriptions. A successful but transiently
-    /// empty list unmounts every item; the next [`mount_subscribed`](Self::mount_subscribed)
-    /// remounts the installed ones.
-    pub fn reconcile(&mut self, ugc: &UgcService) -> Vec<WorkshopContentEvent> {
-        let Ok(subscribed) = ugc.subscribed() else {
-            return Vec::new();
-        };
-        let gone: Vec<_> = self
-            .mounted
-            .iter()
-            .copied()
-            .filter(|item| !subscribed.contains(item))
-            .collect();
-        gone.into_iter()
-            .map(|item| {
-                self.mounted.remove(&item);
-                self.roots.unregister(&Self::mount_name(item));
-                WorkshopContentEvent::Unmounted {
-                    item,
-                    reason: Some("the item is no longer subscribed".into()),
-                }
-            })
-            .collect()
-    }
-
-    /// Reacts to the events of one [`UgcService::poll`].
-    pub fn process(&mut self, ugc: &UgcService, events: &[UgcEvent]) -> Vec<WorkshopContentEvent> {
-        let mut out = Vec::new();
-        for event in events {
-            match event {
-                UgcEvent::Reply(UgcRaw::Downloaded {
-                    item,
-                    result: Ok(()),
-                }) => out.extend(self.mount(ugc, *item)),
-                UgcEvent::Reply(UgcRaw::Subscription {
-                    item,
-                    subscribed: false,
-                    result: Ok(()),
-                    ..
-                }) => {
-                    self.mounted.remove(item);
-                    if self.roots.unregister(&Self::mount_name(*item)) {
-                        out.push(WorkshopContentEvent::Unmounted {
-                            item: *item,
-                            reason: None,
-                        });
-                    }
-                }
-                _ => {}
-            }
-        }
-        out
-    }
-
-    fn mount(&mut self, ugc: &UgcService, item: WorkshopItemId) -> Option<WorkshopContentEvent> {
-        let info = ugc.installed(item).ok()??;
-        // An update is still downloading: keep the mounted version until it finishes.
-        if info.needs_update && self.mounted.contains(&item) {
-            return None;
-        }
-        // A folder that fails validation is skipped; if the item was mounted, its stale mount
-        // is dropped too so the old manifest is never served against the new files.
-        let skipped = |this: &mut Self, reason: String| {
-            if this.mounted.remove(&item) {
-                this.roots.unregister(&Self::mount_name(item));
-                return Some(WorkshopContentEvent::Unmounted {
-                    item,
-                    reason: Some(format!("the updated item failed validation: {reason}")),
-                });
-            }
-            Some(WorkshopContentEvent::Skipped { item, reason })
-        };
-        let Some(parent) = info.path.parent() else {
-            return skipped(self, "the install folder has no parent".into());
-        };
-        match self
-            .roots
-            .register(&Self::mount_name(item), &info.path, parent)
-        {
-            Ok(revision) => {
-                let replaced = !self.mounted.insert(item);
-                Some(if replaced {
-                    WorkshopContentEvent::Replaced { item, revision }
-                } else {
-                    WorkshopContentEvent::Mounted { item, revision }
-                })
-            }
-            Err(error) => {
-                let reason = error
-                    .diagnostics
-                    .first()
-                    .map(|d| format!("{}: {}", d.code, d.message))
-                    .unwrap_or_else(|| "registration failed".into());
-                skipped(self, reason)
-            }
-        }
     }
 }
