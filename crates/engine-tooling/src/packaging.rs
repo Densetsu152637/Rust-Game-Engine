@@ -304,6 +304,14 @@ pub fn package_app_with_library(
     app: &AppInputs<'_>,
     library: Option<&steam::SteamLibrary>,
 ) -> Result<PathBuf> {
+    let AppInputs {
+        project,
+        builds,
+        destination,
+        engine_root,
+        bundle_id,
+        tooling,
+    } = *app;
     macos::bundle_file_stem(destination)?;
     macos::bundle_identifier(&project.name, bundle_id)?;
     macos::check_steam_bundle(tooling, library.is_some())?;
