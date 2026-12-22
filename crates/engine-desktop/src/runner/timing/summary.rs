@@ -11,6 +11,7 @@ pub(super) struct Summary {
     /// Fixed ticks those frames ran.
     ticks: u64,
     simulation_ms: Option<Stats>,
+    sync_wait_ms: Option<Stats>,
     extraction_ms: Option<Stats>,
     present_cpu_ms: Option<Stats>,
     acquire_wait_ms: Option<Stats>,
@@ -28,6 +29,7 @@ impl Summary {
             frames: samples.clone().count(),
             ticks: samples.clone().map(|sample| u64::from(sample.ticks)).sum(),
             simulation_ms: stats(|sample| Some(sample.simulation_ns)),
+            sync_wait_ms: stats(|sample| Some(sample.sync_wait_ns)),
             extraction_ms: stats(|sample| Some(sample.extraction_ns)),
             present_cpu_ms: stats(|sample| Some(sample.present_cpu_ns)),
             acquire_wait_ms: stats(|sample| Some(sample.acquire_wait_ns)),

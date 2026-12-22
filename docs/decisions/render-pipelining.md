@@ -2,12 +2,13 @@
 
 Design record of roadmap node `render-pipelining-baseline`. It settles how the desktop
 runner overlaps the presentation of redraw K with the fixed ticks of redraw K+1, and it
-holds the "before" numbers. Nothing here is built yet except the engine-core half
-(`EngineApp::tick_update`, `tick_extract`, `RenderJob`, `finish_render`, PR #33) and the
-frame timing in [CPU profiling](../profiling.md#frame-timing-of-a-windowed-run). The desktop
-half is node `render-pipelining-thread`.
+holds the "before" numbers. It is built: the engine-core half in PR #33
+(`EngineApp::tick_update`, `tick_extract`, `RenderJob`, `finish_render`), the rest by node
+`render-pipelining-thread` (`crates/engine-desktop/src/runner/render_thread.rs` and
+`runner/desktop/pipelined.rs`). [Built differently](#built-differently) lists what the code
+settled that the design left open or got wrong.
 
-File and line references are to the commit that added this record. Performance statements
+File and line references, and "today", are to the commit that added this record. Performance statements
 are expectations until the [baseline](#baseline) and its rerun are filled in.
 
 ## Decision in short
@@ -303,6 +304,41 @@ The pools are built in `Runtime::start`, before the window exists
 runtime that a render thread will run. Both threads run schedules on the one compute pool, so
 one side's `scope` can execute the other's tasks; the timings will show whether that matters.
 
+## Built differently
+
+- **A third limit.** Building the renderer and the first packet have 120 s each, not 30 s: both
+  compile shaders, which takes longer than any later frame on a cold driver cache. From the
+  second packet on the limits are the 30 s and 60 s above.
+- **Frames before the first tick.** There is no `RenderJob` to send then, but render features
+  still read the render world. The packet carries the world itself, taken out of the app, and
+  the sync point puts it back before anything is extracted.
+- **The surface is configured on the main thread** before the `Send` parts, the configured
+  surface among them, move to the render thread, which builds only the renderer.
+- **An occluded or minimised window** runs the held job on the main thread and keeps it, so the
+  first visible redraw without a tick can still draw with it.
+- **A failure in the first half of a tick** (`Runtime::tick_update`) does not stop the runtime,
+  unlike `Runtime::tick`: the frame is still in flight. The runner ends the run, which takes the
+  frame back first.
+- **After a stop** nothing more is presented. In place, the redraw in which a system asked for the
+  stop still presents its frame.
+- **Dropping the main thread's end** without the shutdown order, as a panic there does, closes the
+  channel and detaches the render thread; it drops the renderer and ends by itself.
+- **The first half of a tick must not write what a presentation reads.** Host services
+  (`HostService::before_tick`) run in it: they may not extract a frame or write to
+  `EngineApp::render_world_mut`, which is a placeholder while a job is lent.
+
+| Way out | Released by | Test |
+| --- | --- | --- |
+| Render thread panics | its sender drops, `wait` joins and reports | `a_panicking_render_system_ends_the_run_with_its_message`, `a_panic_reaches_the_waiting_main_thread_after_the_presenter_is_dropped` |
+| Presentation or device error | the packet returns with it | `a_presentation_error_ends_the_run_at_the_next_sync_point`, `a_presentation_error_returns_the_world_and_leaves_the_thread_usable` |
+| Render stage fails or asks to stop | the job returns with it | `a_failing_render_stage_ends_the_run_at_the_next_sync_point`, `a_stop_from_the_render_stage_ends_the_run_at_the_next_sync_point` |
+| Render thread stuck in a packet | the 30 s limit; detached | `a_render_thread_that_keeps_its_packet_ends_the_run_without_a_second_wait` |
+| Render thread stuck at the end | the 60 s limit; detached | `a_render_thread_that_never_reports_done_ends_the_run_with_the_timeout` |
+| Renderer cannot be built | the `Ready` answer, or the panic | `a_renderer_that_cannot_be_built_fails_the_start` |
+| Run ends with a packet in flight | taken back first | `ending_the_run_takes_back_the_frame_in_flight_before_the_runtime_stops` |
+| Main thread fails before the sync point | taken back first | `a_failing_update_ends_the_run_after_the_frame_in_flight` |
+| Main thread panics or drops its end | the closed channel | `a_main_thread_panic_releases_the_render_thread`, `dropping_the_main_threads_end_ends_an_idle_and_a_busy_thread` |
+
 ## Consequences for `render-pipelining-thread`
 
 For root to put into the plan:
@@ -366,13 +402,15 @@ EXE="$CARGO_TARGET_DIR/release/programmable-world.exe"
 
 # Throughput: no vsync. Let each run go for 30 s, hands off, then close the window.
 for run in 1 2 3; do
-  ENGINE_PRESENT_MODE=immediate ENGINE_FRAME_TIMING="$OUT/immediate-$run.json" "$EXE" --window
+  ENGINE_PIPELINED=0 ENGINE_PRESENT_MODE=immediate \
+    ENGINE_FRAME_TIMING="$OUT/immediate-$run.json" "$EXE" --window
 done
 
 # Latency: vsync, as players run it. For 60 s press Tab about twice a second at an uneven
 # rhythm (at least 100 presses), then close the window.
 for run in 1 2 3; do
-  ENGINE_PRESENT_MODE=fifo ENGINE_FRAME_TIMING="$OUT/fifo-$run.json" "$EXE" --window
+  ENGINE_PIPELINED=0 ENGINE_PRESENT_MODE=fifo \
+    ENGINE_FRAME_TIMING="$OUT/fifo-$run.json" "$EXE" --window
 done
 ```
 
@@ -384,11 +422,12 @@ Print the table cells (mean / p50 / p99 in ms):
 ```bash
 python - "$OUT"/*.json <<'PY'
 import json, sys
-KEYS = ["simulation_ms", "extraction_ms", "present_cpu_ms", "acquire_wait_ms",
+KEYS = ["simulation_ms", "sync_wait_ms", "extraction_ms", "present_cpu_ms", "acquire_wait_ms",
         "gpu_span_ms", "frame_ms", "input_to_present_ms"]
 for path in sys.argv[1:]:
     report = json.load(open(path))
-    print(path, report["context"], "debug:", report["debug_assertions"])
+    print(path, report["context"], "debug:", report["debug_assertions"],
+          "pipelined:", report["pipelined"])
     for group in ("all_frames", "frames_with_ticks"):
         summary = report[group]
         print(" ", group, "frames", summary["frames"], "ticks", summary["ticks"])
@@ -437,4 +476,40 @@ The photon number needs an outside observer. Use one and name it in the table:
   text, which changes on the click: 20 clicks, count frames.
 
 When the numbers are in, copy both tables to the Outcome of `render-pipelining-baseline`.
-`render-pipelining-thread` repeats the same commands with `ENGINE_PIPELINED=1`.
+
+### Pipelined rerun
+
+`render-pipelining-thread` repeats the same commands with `ENGINE_PIPELINED=1` and other file
+names; the option is on by default, so the baseline runs need the `0`. Still to be measured by
+root, on the same machine and commit:
+
+```bash
+for run in 1 2 3; do
+  ENGINE_PIPELINED=1 ENGINE_PRESENT_MODE=immediate \
+    ENGINE_FRAME_TIMING="$OUT/pipelined-immediate-$run.json" "$EXE" --window
+done
+for run in 1 2 3; do
+  ENGINE_PIPELINED=1 ENGINE_PRESENT_MODE=fifo \
+    ENGINE_FRAME_TIMING="$OUT/pipelined-fifo-$run.json" "$EXE" --window
+done
+```
+
+The frame-time check of the node, on `frames_with_ticks` p50 of the `immediate` runs: `frame_ms`
+is at most `max(simulation_ms + extraction_ms, present_cpu_ms + acquire_wait_ms) + sync_wait_ms`
+plus 10 %. Measure input to photon in `fifo` with the same tool, once per setting.
+
+Two manual checks belong to the rerun:
+
+- **Windows, Vulkan and DX12** (`ENGINE_RENDER_BACKEND=vulkan`, then `dx12`): resize, maximise,
+  minimise and restore the window for a minute while it runs with `ENGINE_PIPELINED=1`. No hang,
+  no `did not finish presenting a frame` error.
+- **macOS** (Apple silicon, release build), the check that decides its default:
+
+  ```bash
+  cargo build --release --manifest-path examples/programmable-world/Cargo.toml --features desktop
+  ENGINE_PIPELINED=1 ENGINE_FRAME_TIMING=macos-pipelined.json \
+    examples/programmable-world/target/release/programmable-world --window
+  ```
+
+  Run it for 10 minutes with live resize, full screen, minimise and moving between displays. Until
+  that passes the fallback holds: macOS stays `pipelined: false`.

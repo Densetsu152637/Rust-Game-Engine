@@ -138,6 +138,7 @@ fn execute(configure: fn(&mut EngineApp) -> engine_core::Result<()>) -> Result<s
             user_data: arguments.user_data,
             acoustics_backend: arguments.acoustics_backend,
             shutdown: Some(monitor.shutdown.clone()),
+            pipelined: pipelined(editor_generation()),
         },
         arguments.render_backend,
         services,
@@ -149,9 +150,16 @@ fn execute(configure: fn(&mut EngineApp) -> engine_core::Result<()>) -> Result<s
     Ok(value)
 }
 
-/// True in a generation started by the editor for play: those never touch Steam.
+/// True in a generation started by the editor for play: those never touch Steam and never
+/// use a render thread.
 fn editor_generation() -> bool {
     std::env::var_os("ENGINE_GENERATION_READY_FILE").is_some()
+}
+
+/// Editor play presents on the main thread, so a crash or a reload has one thread to
+/// unwind; other generations use the platform default.
+fn pipelined(editor_generation: bool) -> bool {
+    !editor_generation && RunOptions::default().pipelined
 }
 
 /// The Steam settings a run acts on: none for editor play generations or for
@@ -299,6 +307,12 @@ mod tests {
                     .all(|d| d.code != "render.gpu.unavailable")),
             "a bad selection is not a missing GPU"
         );
+    }
+
+    #[test]
+    fn editor_play_is_never_pipelined() {
+        assert!(!pipelined(true));
+        assert_eq!(pipelined(false), RunOptions::default().pipelined);
     }
 
     #[test]

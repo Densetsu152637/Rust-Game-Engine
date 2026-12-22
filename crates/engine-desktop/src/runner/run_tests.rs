@@ -44,6 +44,22 @@ fn default_options_describe_a_native_open_ended_run() {
     assert!(options.inputs.is_empty());
     assert!(options.user_data.is_none());
     assert!(options.shutdown.is_none());
+    assert_eq!(options.pipelined, cfg!(not(target_os = "macos")));
+}
+
+#[test]
+fn the_environment_overrides_pipelining_and_rejects_other_values() {
+    for option in [false, true] {
+        for unset in [None, Some(""), Some("  ")] {
+            assert_eq!(resolve_pipelined(option, unset).unwrap(), option);
+        }
+        assert!(!resolve_pipelined(option, Some("0")).unwrap());
+        assert!(resolve_pipelined(option, Some(" 1 ")).unwrap());
+    }
+    let error = resolve_pipelined(true, Some("yes"))
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains(PIPELINED_ENV_VAR), "{error}");
 }
 
 #[test]

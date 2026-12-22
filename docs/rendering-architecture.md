@@ -499,6 +499,44 @@ the sprite texture before the sprites draw). At most 64 streams, 8192 px edges.
 - Without the NGX SDK at build time the DLSS paths compile but cannot run and
   report the build reason (this machine has no SDK; see Verification).
 
+## Render thread
+
+The windowed runner presents on a thread of its own, `engine render`, while the main thread
+already simulates the next redraw (`RunOptions::pipelined`, on by default except on macOS;
+`ENGINE_PIPELINED=0` or `1` overrides it). The reasons and the alternatives are in the
+[decision record](decisions/render-pipelining.md).
+
+```text
+main    | input, tick 1 update | WAIT | extract 1 | tick 1 rest | ticks 2..n | scene | send |
+render  | present K ................. | idle                                         | present K+1
+```
+
+- The render thread builds, owns and drops the `GpuRenderer`, the swapchain and the NGX context.
+  The main thread keeps winit, the input, the `Runtime` and the window, and creates the
+  replacement of a lost surface.
+- One packet is in flight: the `SceneRenderFrame`, the last tick's `RenderJob`, one
+  `ParticleFrame` per tick, and the window size. It moves to the render thread and only the job,
+  the result and the renderer's statuses come back, at the sync point: after the first tick's
+  update, before its extraction. No state is shared, so a presentation never sees the next
+  frame's data. The exception by design is `UiGpuQueue`, which is written only between the sync
+  point and the send. State a render feature shares with the simulation in another way must keep
+  to the same window.
+- The simulation is the same with and without the thread. The statuses reach it one presented
+  frame later, and so do a stop request, a Render stage error or a presentation error, which end
+  the run there.
+- A press reaches the screen at most one presented frame later than in place, and only when
+  presentation is the bottleneck.
+- Render features run on the render thread. The Render stage runs there for the last tick of a
+  redraw, and on the main thread for the earlier ones and while nothing can be shown. So a
+  resource that is bound to one thread (`insert_non_send_resource`) must not be in the render
+  world.
+- A render thread that does not answer within 30 s ends the run with
+  `RenderThreadError::Timeout`; a panic there ends it with `RenderThreadError::Panicked`.
+
+Headless runs, screenshots and editor play present in place or not at all: they never start the
+thread. A host of its own drives the split tick with `Runtime::tick_update`,
+`Runtime::frame_boundary`, `Runtime::tick_extract` and `Runtime::finish_render`.
+
 ## Authored data, status and MCP
 
 `Camera3D.render_features` (object, at most 64 entries, names
