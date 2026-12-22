@@ -3,17 +3,23 @@ use glam::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Replicated transform of one entity.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EntitySnapshot {
+    /// Stable entity ID.
     pub id: String,
+    /// World position.
     pub translation: [f32; 3],
     /// Unit quaternion, xyzw order.
     pub rotation: [f32; 4],
+    /// Per-axis scale.
     pub scale: [f32; 3],
+    /// Linear velocity.
     pub velocity: [f32; 3],
 }
 impl EntitySnapshot {
+    /// An entity at the origin with identity rotation, unit scale and no velocity.
     pub fn identity(id: impl Into<String>) -> Self {
         Self {
             id: id.into(),
@@ -29,7 +35,9 @@ impl EntitySnapshot {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Snapshot {
+    /// Server simulation tick.
     pub tick: u64,
+    /// Every live entity.
     pub entities: Vec<EntitySnapshot>,
 }
 impl Snapshot {
@@ -61,13 +69,33 @@ impl Snapshot {
 }
 
 /// Two validated snapshots; interpolation never extrapolates or invents despawned entities.
+///
+/// ```
+/// use engine_network::{EntitySnapshot, Limits, ReplicationState, Snapshot};
+///
+/// let mut state = ReplicationState::new(Limits::default())?;
+/// for tick in [10, 20] {
+///     let mut entity = EntitySnapshot::identity("player");
+///     entity.translation = [tick as f32, 0.0, 0.0];
+///     state.apply(Snapshot { tick, entities: vec![entity] })?;
+/// }
+/// let halfway = state.sample(15.0).map(|s| s.entities[0].translation);
+/// assert_eq!(halfway, Some([15.0, 0.0, 0.0]));
+/// # Ok::<(), engine_network::Error>(())
+/// ```
 #[derive(Default)]
+#[must_use]
 pub struct ReplicationState {
     limits: Limits,
     previous: Option<Snapshot>,
     current: Option<Snapshot>,
 }
 impl ReplicationState {
+    /// An empty state that validates snapshots against `limits`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for invalid `limits`.
     pub fn new(limits: Limits) -> Result<Self> {
         limits.validate()?;
         Ok(Self {
@@ -76,9 +104,16 @@ impl ReplicationState {
             current: None,
         })
     }
+    /// The newest applied snapshot.
     pub fn latest(&self) -> Option<&Snapshot> {
         self.current.as_ref()
     }
+    /// Validates `snapshot` and makes it the newest.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for too many entities, a duplicate or invalid ID, a non-finite or
+    /// non-unit transform, or a tick that does not increase.
     pub fn apply(&mut self, snapshot: Snapshot) -> Result<()> {
         snapshot.validate(&self.limits)?;
         if self

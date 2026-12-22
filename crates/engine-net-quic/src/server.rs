@@ -19,6 +19,7 @@ const RECEIVE_BUFFER_BYTES: usize = 64 * 1024;
 /// [`MessageEndpoint::poll`]; no method blocks, sleeps or spawns threads. Peers appear as
 /// `Authenticated` then `Connected` only after TLS 1.3 verification, the ALPN check and the
 /// native policy all pass; `Disconnected` is reported only for admitted peers.
+#[must_use]
 pub struct QuicServer {
     socket: Box<dyn DatagramSocket>,
     endpoint: Endpoint,
@@ -32,6 +33,10 @@ pub struct QuicServer {
 }
 impl QuicServer {
     /// Binds a nonblocking UDP socket.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] when the socket cannot be bound; [`Error::Invalid`] for invalid limits.
     pub fn bind(
         addr: SocketAddr,
         config: QuicServerConfig,
@@ -40,6 +45,10 @@ impl QuicServer {
         Self::with_socket(bind_nonblocking(addr)?, config, security)
     }
     /// Uses a caller-supplied nonblocking socket (for example a NAT-traversed or relayed path).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for invalid limits.
     pub fn with_socket(
         socket: impl DatagramSocket + 'static,
         config: QuicServerConfig,
@@ -70,6 +79,11 @@ impl QuicServer {
             send_buffer: Vec::new(),
         })
     }
+    /// The socket's local address.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] when the socket cannot report it.
     pub fn local_addr(&self) -> Result<SocketAddr> {
         Ok(self.socket.local_addr()?)
     }

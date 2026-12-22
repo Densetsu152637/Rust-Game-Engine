@@ -11,11 +11,14 @@ use std::{sync::Arc, time::Duration};
 pub const TCP_ALPN: &[u8] = b"rust-game-engine/1";
 pub(crate) type Authorize = dyn Fn(crate::PeerId, &[CertificateDer<'_>]) -> bool + Send + Sync;
 
+/// Protection a transport applies to its links.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum TransportSecurity {
+    /// No encryption or authentication; only for a trusted LAN.
     TrustedLanPlaintext,
+    /// TLS 1.3 with certificates verified in both directions.
     MutualTls13,
     /// The platform encrypts and authenticates the link and supplies the peer identity
     /// (Steam Networking Sockets); there is no engine-visible certificate.
@@ -25,10 +28,15 @@ pub enum TransportSecurity {
 /// Trusted configuration. Rate windows reset once per second; a boundary can admit two bursts.
 #[derive(Clone, Debug)]
 pub struct SecurityLimits {
+    /// Deadline for completing TLS authentication.
     pub handshake_timeout: Duration,
+    /// Bytes a peer may send before it is authenticated.
     pub max_handshake_bytes: usize,
+    /// Socket reads, and writes, per connection per poll.
     pub max_tls_steps_per_poll: usize,
+    /// Received TLS bytes per connection per second.
     pub max_received_bytes_per_second: usize,
+    /// Received messages per connection per second.
     pub max_messages_per_second: usize,
 }
 impl Default for SecurityLimits {
@@ -60,12 +68,19 @@ impl SecurityLimits {
 /// Policy receives the assigned peer ID and TLS-verified chain exactly once, before Connected or gameplay delivery.
 /// It must be fast, nonblocking and fail closed; map a certificate to your application allowlist.
 #[derive(Clone)]
+#[must_use]
 pub struct ServerSecurity {
     pub(crate) config: Arc<ServerConfig>,
     pub(crate) authorize: Arc<Authorize>,
+    /// Handshake and rate caps applied to every connection.
     pub limits: SecurityLimits,
 }
 impl ServerSecurity {
+    /// Builds the default server identity, client trust roots and admission policy.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for empty or invalid trust roots, or an invalid certificate or key.
     pub fn new(
         chain: Vec<CertificateDer<'static>>,
         key: PrivateKeyDer<'static>,
@@ -82,6 +97,10 @@ impl ServerSecurity {
     /// closes every connection that does not negotiate TLS 1.3 with the engine ALPN, rejects
     /// connections without a presented client certificate chain, and runs `authorize` exactly
     /// once before Connected.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when the configuration cannot be hardened.
     pub fn from_rustls_config(
         config: Arc<ServerConfig>,
         authorize: impl Fn(crate::PeerId, &[CertificateDer<'_>]) -> bool + Send + Sync + 'static,
@@ -103,14 +122,23 @@ impl ServerSecurity {
     }
 }
 
+/// Client identity, server trust roots and the expected server name. No Debug/Serialize
+/// implementation exposes keys or identities.
 #[derive(Clone)]
+#[must_use]
 pub struct ClientSecurity {
     pub(crate) config: Arc<ClientConfig>,
     pub(crate) server_name: ServerName<'static>,
+    /// Handshake and rate caps applied to the connection.
     pub limits: SecurityLimits,
 }
 impl ClientSecurity {
     /// The DNS name (or IP SAN) must match the verified server certificate, independently of address.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for empty or invalid trust roots, an invalid certificate or key, or an
+    /// invalid server name.
     pub fn new(
         server_name: impl Into<String>,
         server_roots: impl IntoIterator<Item = CertificateDer<'static>>,
@@ -126,6 +154,10 @@ impl ClientSecurity {
     /// client-certificate resolver become trusted configuration. A configuration without client
     /// certificates is rejected; ALPN, early data, resumption and key logging are overridden
     /// (see [`tls::harden_client`]) and TLS 1.3 + ALPN is still checked after the handshake.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] without a client certificate or with an invalid server name.
     pub fn from_rustls_config(
         config: Arc<ClientConfig>,
         server_name: impl Into<String>,
@@ -164,6 +196,10 @@ pub mod tls {
 
     /// Builds the engine's default server configuration: ring provider, TLS 1.3 only,
     /// mandatory WebPKI client certificates from `client_roots`, hardened per [`harden_server`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for empty or invalid trust roots, or an invalid certificate or key.
     pub fn server_config(
         chain: Vec<CertificateDer<'static>>,
         key: PrivateKeyDer<'static>,
@@ -188,6 +224,10 @@ pub mod tls {
 
     /// Builds the engine's default client configuration: ring provider, TLS 1.3 only, WebPKI
     /// server verification against `server_roots`, a mandatory client certificate.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for empty or invalid trust roots, or an invalid certificate or key.
     pub fn client_config(
         server_roots: impl IntoIterator<Item = CertificateDer<'static>>,
         chain: Vec<CertificateDer<'static>>,
@@ -207,6 +247,10 @@ pub mod tls {
     /// ALPN protocol, no 0-RTT or half-RTT data, no TLS 1.3 tickets or stateful resumption (each
     /// connection freshly proves key possession and runs policy), no key logging and no secret
     /// extraction. Protocol version and client-certificate presence are checked per connection.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `alpn` is empty.
     pub fn harden_server(config: Arc<ServerConfig>, alpn: &[u8]) -> Result<Arc<ServerConfig>> {
         if alpn.is_empty() {
             return Err(Error::Invalid("ALPN must not be empty"));
@@ -226,6 +270,10 @@ pub mod tls {
     /// Copies a client configuration, rejects one that cannot present a client certificate, and
     /// enforces one ALPN protocol (checked against the server's selection), no early data, no
     /// session resumption, no key logging and no secret extraction.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `alpn` is empty or there is no client certificate.
     pub fn harden_client(config: Arc<ClientConfig>, alpn: &[u8]) -> Result<Arc<ClientConfig>> {
         if alpn.is_empty() {
             return Err(Error::Invalid("ALPN must not be empty"));
@@ -244,11 +292,19 @@ pub mod tls {
     }
 
     /// Validates a DNS name or IP address used for server-certificate verification.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `name` is neither a DNS name nor an IP address.
     pub fn server_name(name: impl Into<String>) -> Result<ServerName<'static>> {
         ServerName::try_from(name.into()).map_err(|_| Error::Invalid("invalid TLS server name"))
     }
 
     /// Builds a nonempty root store.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a certificate is rejected or none is given.
     pub fn roots(
         certificates: impl IntoIterator<Item = CertificateDer<'static>>,
     ) -> Result<RootCertStore> {
