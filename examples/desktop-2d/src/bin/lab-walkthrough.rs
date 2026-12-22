@@ -1,19 +1,22 @@
 //! Separate-process acceptance driver; the same configure/scripts are loaded by
 //! the native runtime compiler and desktop launcher.
 use engine::audio::{AudioConfig, AudioEngine};
+use engine::core::{Error, Result};
 use engine::project::{ActionFrame, Project, Runtime};
 use std::path::PathBuf;
-fn run() -> engine::core::Result<serde_json::Value> {
+fn run() -> Result<serde_json::Value> {
     let args: Vec<_> = std::env::args().collect();
-    engine::core::anyhow::ensure!(
-        args.len() >= 4,
-        "usage: lab-walkthrough new|restore male|female USER_DATA [--omit-confirm]"
-    );
+    if args.len() < 4 {
+        return Err(Error::msg(
+            "usage: lab-walkthrough new|restore male|female USER_DATA [--omit-confirm]",
+        ));
+    }
     let (mode, variant) = (&args[1], &args[2]);
-    engine::core::anyhow::ensure!(
-        matches!(mode.as_str(), "new" | "restore") && matches!(variant.as_str(), "male" | "female"),
-        "invalid walkthrough mode/variant"
-    );
+    let valid =
+        matches!(mode.as_str(), "new" | "restore") && matches!(variant.as_str(), "male" | "female");
+    if !valid {
+        return Err(Error::msg("invalid walkthrough mode/variant"));
+    }
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join(format!("project-test-{mode}-{variant}.json"));
     let mut runtime = Runtime::new(Project::load(manifest)?)?;
@@ -51,12 +54,13 @@ fn run() -> engine::core::Result<serde_json::Value> {
         }
     );
     let snapshot = runtime.snapshot();
-    engine::core::anyhow::ensure!(
-        snapshot.logs.iter().any(|s| s == &marker),
-        "walkthrough did not reach {marker}"
-    );
+    if !snapshot.logs.iter().any(|s| s == &marker) {
+        return Err(Error::msg(format!("walkthrough did not reach {marker}")));
+    }
     runtime.stop()?;
-    engine::core::anyhow::ensure!(audio.voice_count() == 0, "scene teardown leaked voices");
+    if audio.voice_count() != 0 {
+        return Err(Error::msg("scene teardown leaked voices"));
+    }
     Ok(
         serde_json::json!({"ok":true,"snapshot":snapshot,"audioVoicesAfterStop":audio.voice_count()}),
     )

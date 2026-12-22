@@ -1,6 +1,6 @@
 //! Conversions of `engine_core::Error`: foreign `thiserror` enums in through `?`,
 //! out through `IntoStdError::into_std` into `anyhow` and `Box<dyn Error>`, and the
-//! round trip back, under both `engine_core::Result` aliases.
+//! round trip back, and the typed `engine_core::Result` alias.
 
 use engine_core::{Context, EngineApp, Error, ErrorKind, IntoStdError};
 
@@ -121,9 +121,13 @@ fn round_trip_through_into_std_keeps_kind_and_chain() {
     assert_eq!(boxed.to_string(), message);
 }
 
+#[derive(Debug, thiserror::Error)]
+#[error("outer")]
+struct Outer(#[source] std::io::Error);
+
 #[test]
-fn from_anyhow_bridges_with_the_chain() {
-    let error = Error::from_anyhow(anyhow::anyhow!("inner").context("outer"));
+fn a_foreign_error_with_a_source_keeps_its_chain() {
+    let error = Error::from(Outer(std::io::Error::other("inner")));
     assert_eq!(error.kind(), ErrorKind::External);
     let messages: Vec<String> = error.chain().map(ToString::to_string).collect();
     assert_eq!(messages, ["outer", "inner"]);
@@ -131,25 +135,20 @@ fn from_anyhow_bridges_with_the_chain() {
 
 const DT: f32 = 1.0 / 60.0;
 
-// Regression guard: the typed alias is switched only by the `engine_typed_result`
-// rustc cfg, never by a Cargo feature, so builds with `--all-features` (CI's
-// all-features clippy compiles this file) keep the anyhow alias for unmigrated crates.
-// The identity fn fails to compile if the default alias is anything else.
-#[cfg(not(engine_typed_result))]
-const _DEFAULT_ALIAS_IS_ANYHOW: fn(engine_core::Result<()>) -> anyhow::Result<()> =
-    std::convert::identity;
+// Regression guard for the v0.2.0 contract, with any feature set (CI's all-features
+// clippy compiles this file). The identity fn fails to compile if the alias's error is
+// anything but `engine_core::Error`.
+const _ALIAS_IS_TYPED: fn(engine_core::Result<()>) -> Result<(), Error> = std::convert::identity;
 
-#[cfg(not(engine_typed_result))]
 #[test]
-fn default_alias_is_anyhow_without_the_cfg() {
+fn the_alias_error_is_the_engine_error() {
     fn error_type<T, E: 'static>(_: &std::result::Result<T, E>) -> std::any::TypeId {
         std::any::TypeId::of::<E>()
     }
     let result: engine_core::Result<()> = Ok(());
-    assert_eq!(error_type(&result), std::any::TypeId::of::<anyhow::Error>());
+    assert_eq!(error_type(&result), std::any::TypeId::of::<Error>());
 }
 
-#[cfg(engine_typed_result)]
 #[test]
 fn typed_engine_app_api_returns_engine_errors() {
     let mut app = EngineApp::new();
@@ -162,14 +161,8 @@ fn typed_engine_app_api_returns_engine_errors() {
     assert_eq!(error.kind(), ErrorKind::Message);
 }
 
-#[cfg(engine_typed_result)]
 fn failing(_: &mut engine_core::bevy_ecs::world::World) -> engine_core::Result<()> {
     Err(engine_core::Error::msg("boom"))
-}
-
-#[cfg(not(engine_typed_result))]
-fn failing(_: &mut engine_core::bevy_ecs::world::World) -> engine_core::Result<()> {
-    Err(anyhow::anyhow!("boom"))
 }
 
 fn tick_from_anyhow(app: &mut EngineApp) -> anyhow::Result<()> {
@@ -179,7 +172,7 @@ fn tick_from_anyhow(app: &mut EngineApp) -> anyhow::Result<()> {
 }
 
 #[test]
-fn into_std_call_site_pattern_works_under_the_active_alias() {
+fn into_std_call_site_pattern_reaches_anyhow() {
     let mut app = EngineApp::new();
     let error = tick_from_anyhow(&mut app).unwrap_err();
     assert_eq!(error.to_string(), "boom");
@@ -187,9 +180,7 @@ fn into_std_call_site_pattern_works_under_the_active_alias() {
 
 fn read_config(fail_at: u8) -> engine_core::Result<u32> {
     if fail_at == 0 {
-        // `?` converts under either alias; `.into()` would trip clippy's
-        // `useless_conversion` under `engine_typed_result`.
-        Err(Error::msg("config disabled"))?;
+        return Err(Error::msg("config disabled"));
     }
     let spawn: Option<u32> = (fail_at != 1).then_some(3);
     let spawn = spawn.context("no spawn point")?;
@@ -207,7 +198,7 @@ fn read_config(fail_at: u8) -> engine_core::Result<u32> {
 }
 
 #[test]
-fn engine_result_code_compiles_under_the_active_alias() {
+fn engine_result_code_converts_every_failure() {
     assert_eq!(read_config(9).unwrap(), 12);
     let messages = [
         (0, "config disabled"),
@@ -236,6 +227,17 @@ fn context_on_an_engine_result_goes_through_into_std() {
     let error = tick_with_context(&mut EngineApp::new()).unwrap_err();
     assert_eq!(error.to_string(), "ticking the app");
     assert!(format!("{error:#}").contains("dt must be finite"));
+}
+
+#[test]
+fn context_applies_directly_to_an_engine_result_and_keeps_the_kind() {
+    let error = EngineApp::new()
+        .tick(f32::NAN)
+        .context("ticking the app")
+        .unwrap_err();
+    assert_eq!(error.kind(), ErrorKind::InvalidInput);
+    assert_eq!(error.to_string(), "ticking the app");
+    assert_eq!(error.chain().count(), 2);
 }
 
 mod through_the_prelude {

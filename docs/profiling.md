@@ -20,7 +20,7 @@ app.run_fixed(300, 1.0 / 60.0)?;
 let profile = app.profile();
 assert_eq!(profile.frames.len(), 240);
 assert_eq!(profile.frames_dropped, 60);
-# Ok::<(), engine_core::anyhow::Error>(())
+# Ok::<(), engine_core::Error>(())
 ```
 
 `ProfileSnapshot` and its nested records implement `serde::Serialize`. The
