@@ -411,7 +411,7 @@ fn build_batches(
         .position(|&i| meshes[i].params.transparent)
         .unwrap_or(order.len());
     let mut instances: Vec<GpuInstance> = Vec::with_capacity(meshes.len());
-    let mut current_models = HashMap::with_capacity(meshes.len());
+    state.models.begin(meshes.len());
     state.opaque.clear();
     state.transparent.clear();
     let mut opaque_sources = Vec::with_capacity(split);
@@ -430,9 +430,9 @@ fn build_batches(
                 let previous = if reset_history {
                     model
                 } else {
-                    state.previous_models.get(mesh.id).copied().unwrap_or(model)
+                    state.models.previous(mesh.id).unwrap_or(model)
                 };
-                current_models.insert(mesh.id.to_owned(), model);
+                state.models.record(mesh.id, model);
                 instances.push(instance(mesh, model, previous));
                 if !transparent {
                     let instance_index = instances.len() as u32 - 1;
@@ -470,7 +470,7 @@ fn build_batches(
             }
         }
     }
-    state.pending_models = Some(current_models);
+    state.models.finish(meshes.len());
     state.draws = meshes.len();
     // Casters are drawn one by one only when some keep level-zero geometry;
     // otherwise the instanced batches already draw exactly their meshes.
