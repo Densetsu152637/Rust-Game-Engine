@@ -610,6 +610,58 @@ fn diagnostics_with_location_serialize_to_json() {
 }
 
 #[test]
+fn the_render_thread_is_off_unless_the_manifest_turns_it_on() {
+    let mut p = Proj::new();
+    assert!(!p.project().threading.render_thread);
+    for (threading, expected) in [
+        (json!({}), false),
+        (json!({"affinity": "all"}), false),
+        (json!({"render_thread": false}), false),
+        (json!({"render_thread": true}), true),
+        (json!({"affinity": "all", "render_thread": true}), true),
+    ] {
+        p.manifest["threading"] = threading.clone();
+        assert_eq!(p.project().threading.render_thread, expected, "{threading}");
+    }
+}
+
+#[test]
+fn a_threading_block_without_the_render_thread_is_written_unchanged() {
+    for text in [
+        r#"{"affinity":"auto"}"#,
+        r#"{"affinity":"auto","render_thread":true}"#,
+    ] {
+        let threading: engine_project::ThreadingManifest = serde_json::from_str(text).unwrap();
+        assert_eq!(serde_json::to_string(&threading).unwrap(), text);
+    }
+}
+
+#[test]
+fn a_bad_render_thread_setting_is_reported_with_its_location() {
+    for (threading, expected) in [
+        (json!({"render_thread": "on"}), "expected a boolean"),
+        (json!({"render_thread": 1}), "expected a boolean"),
+        (json!({"render_thread": null}), "expected a boolean"),
+        (
+            json!({"renderThread": true}),
+            "unknown field `renderThread`",
+        ),
+    ] {
+        let mut p = Proj::new();
+        p.manifest["threading"] = threading;
+        let error = p.load().unwrap_err();
+        let diagnostic = &error.diagnostics[0];
+        assert_eq!(diagnostic.code, "project.document.malformed");
+        assert!(
+            diagnostic.message.contains(expected)
+                && diagnostic.message.contains("at line 1 column"),
+            "{}",
+            diagnostic.message
+        );
+    }
+}
+
+#[test]
 fn project_without_steam_block_has_no_steam_settings() {
     let p = Proj::new();
     assert_eq!(p.project().steam, None);

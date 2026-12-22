@@ -112,6 +112,29 @@ frame; `complete_*` and `cull_*` cases include the wait for the GPU. A case name
 `--` filters, for example `-- record_meshes`. To claim a gain, compare both revisions on
 the same machine and report the median and the allocation count.
 
+### Extraction benchmark
+
+`Runtime::extract_scene_frame` has a benchmark in the same style. It needs no GPU, gates
+nothing, and CI only compiles it.
+
+```text
+cargo bench -p engine-project --bench extraction --locked
+```
+
+Every case runs at 256, 4096 and 16384 entities, one sample is one extraction, and the
+allocation figures are those of the extracting thread. Half of the meshes in the `extract_*`
+mesh scenes are outside the camera's view.
+
+- `extract_static`: nothing changed since the previous frame.
+- `extract_moving`: one mesh in 16 moved, before the timer starts.
+- `extract_from_scratch`: every retained mesh record is rebuilt.
+- `extract_sprites`: a 2D scene of sprites, which retains no records.
+
+The `bench` profile inherits `release`, so `CARGO_PROFILE_RELEASE_LTO` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS` try another release profile without an edit to
+`Cargo.toml`. Cargo ignores `panic` for benchmarks: `CARGO_PROFILE_RELEASE_PANIC` changes
+the built binaries only.
+
 ## What the tests establish
 
 Ordinary tests are headless: they use temporary directories, injected input and the
@@ -181,7 +204,7 @@ runs, pinned action SHAs and the toolchain installed from `rust-toolchain.toml` 
 | Job | Runner | What it runs | Runs on `train/*` pull requests |
 | --- | --- | --- | --- |
 | Format and Clippy | `windows-latest` | `cargo fmt --check` for the workspace and each example crate, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and clippy for each example crate, the game template check and the Steam-feature steps | Partly: fmt, workspace clippy and the x86-64-v3 baseline guard only |
-| Typed engine_core::Result check (Linux) | `ubuntu-latest` | `scripts/ci/check-typed-result.sh` type-checks engine-core and the migrated crates under the typed `engine_core::Result` cfg, and `scripts/ci/check-anyhow-reexport.sh --self-test` guards against the anyhow re-export | Yes (fast feedback) |
+| Workspace check (Linux) | `ubuntu-latest` | `cargo check --workspace --all-targets --locked` with warnings denied, the x86-64-v3 baseline guard under the same `RUSTFLAGS`, and `scripts/ci/check-anyhow-reexport.sh` (self-test, then crates, templates, examples, README and docs) against the removed anyhow re-export | Yes (fast feedback) |
 | Workspace tests | `windows-latest` | `cargo test --workspace --locked`, `engine project validate` of the data-only `examples/pbr-shadows` project (its renderer example is built by the workspace tests) and a passed-test count | No (skipped) |
 | Example tests | `windows-latest`, one job per example | `cargo test --manifest-path` for `desktop-2d`, `first-project`, `native-extension`, `programmable-world` (default features) and `assets/scripts/moving_entity` (plus the desktop-2d fixture validator) and a passed-test count | No (skipped) |
 | Test count gate | `ubuntu-latest` | Collects the passed-test counts of the three workspace test jobs and the example jobs; fails when any OS is below its own minimum or the total is below the overall minimum | No (skipped) |
@@ -202,7 +225,7 @@ can be made. The train's own pull request into `main` is the one place the expen
 set runs for those changes.
 
 - A pull request whose base starts with `train/` runs only the fast-feedback jobs: Format and
-  Clippy, the typed-result check, the portable WebAssembly compile and supply-chain.
+  Clippy, the Linux workspace check, the portable WebAssembly compile and supply-chain.
   These are not free: node pull requests still compile the workspace on every push.
 - Format and Clippy is split by step for those pull requests:
   - Run: `cargo fmt --check` for the workspace and each example crate,

@@ -45,8 +45,7 @@ pub fn register_default_render_features(
     features: &mut PipelineFeatures,
     physics: &PhysicsRenderConfig,
 ) -> Result<DefaultRenderFeatures> {
-    // engine-world-render returns `engine_core::Result`; bridge it into this crate's error
-    // under either alias.
+    // engine-world-render returns `engine_core::Result`; bridge it into this crate's error.
     let world = engine_world_render::register_missing(features).map_err(IntoStdError::into_std)?;
     let present = features.0.names();
     let physics = if engine_physics_render::names::ALL

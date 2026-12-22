@@ -109,7 +109,7 @@ and the import scan below:
     to the core, and both of its area imports are document halves that move down with
     it: `scripting::project_check` (`scripting/check.rs`, the graph kind's project
     check) and the `simulation::load_clip` and `imported_skeleton` asset loaders. The
-    runtime half of `scripting` (`scripting/runtime.rs`, which calls `graphs`) stays in
+    runtime half of `scripting` (`scripting/runtime.rs` and `scripting/runtime/`, which call `graphs`) stays in
     `engine-project-logic` and imports the core.
   - `simulation` -> `world`: `simulation/navigation.rs` reads the
     `world::coordinates::WorldOrigin` resource (`#[derive(Resource)]`,

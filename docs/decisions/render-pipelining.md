@@ -227,12 +227,24 @@ measured both ways.
 
 ### How a game opts in
 
-- A game that calls `engine::desktop::run` itself sets the option:
-  `RunOptions { pipelined: true, ..RunOptions::default() }`.
-- Any built game, including one that runs through the engine tooling, takes
-  `ENGINE_PIPELINED=1` in its environment when it is started directly.
-- `engine run` and editor play set `ENGINE_PIPELINED=0` for the game they start, so neither way
-  turns the thread on under them.
+- The project manifest says so: `"threading": { "render_thread": true }`
+  ([Project format](../project-format.md#manifest)). A manifest without the field leaves it off.
+  Use it for a game with a heavy simulation, and measure both ways; the cost is
+  [about one refresh of input delay](#default-off).
+- The generated entry point (`engine_tooling::runtime_entry::run`) passes the setting to the
+  runner, so `engine run` and every package honour it.
+- A game that calls `engine::desktop::run` itself passes the option, as the template does:
+  `RunOptions { pipelined: runtime.project().threading.render_thread, ..Default::default() }`.
+- `ENGINE_PIPELINED=0` or `1` in the game's environment overrides the setting, under
+  `engine run` too.
+- Editor play sets `ENGINE_PIPELINED=0` for the game it starts, so no way turns the thread on
+  under it.
+
+Until node `project-render-thread-option` the launcher forced the thread off for `engine run` as
+well, only because both share `RunningGeneration`. The reason, one thread to unwind when another
+generation takes over, does not hold there: `engine run` starts one process, waits for it to end
+and never replaces it, and the runner's [bounded shutdown](#errors-stops-and-shutdown) is the one
+a package uses. The launcher now names the difference, `GenerationRole`.
 
 `false` is not a render thread that the main thread waits for: it is today's code path, with
 `Runtime::tick` and `EngineApp::tick_with_post_update` unchanged. Who uses it:
@@ -242,7 +254,7 @@ measured both ways.
 | Headless runs | `run_headless` has no renderer (`runner/headless.rs:12`); the flag is ignored |
 | Screenshots | Drive `Runtime::tick` and `extract_scene_frame` directly (`crates/engine-tooling/src/runtime_entry/screenshot.rs:112-145`) |
 | Tests | Deterministic order; the thread node adds tests that turn it on |
-| Editor play | One thread to unwind after a crash or a reload. The generation passes `false`, and its launcher (`RunningGeneration`, which `engine run` uses too) sets `ENGINE_PIPELINED=0`, so an inherited variable does not turn the thread on |
+| Editor play | One thread to unwind after a crash or a reload. The launcher (`RunningGeneration` with `GenerationRole::Replaceable`) sets `ENGINE_PIPELINED=0`, so neither the project setting nor an inherited variable turns the thread on |
 
 Both settings give the same simulation: ticks run in the same order with the same inputs, and
 only statuses and stop requests flow back. The thread node proves it with a state hash.

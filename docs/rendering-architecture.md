@@ -506,8 +506,9 @@ sprites draw). At most 64 streams, 8192 px edges.
 
 When a game [opts in](decisions/render-pipelining.md#how-a-game-opts-in), the windowed runner
 presents on a thread of its own, `engine render`, while the main thread already simulates the
-next redraw (`RunOptions::pipelined`, off by default on every platform; `ENGINE_PIPELINED=0` or
-`1` overrides it). The reasons and the alternatives are in the
+next redraw (the project's `threading.render_thread`, which its host passes on as
+`RunOptions::pipelined`; off by default on every platform; `ENGINE_PIPELINED=0` or `1` overrides
+it). The reasons and the alternatives are in the
 [decision record](decisions/render-pipelining.md).
 
 ```text
@@ -538,9 +539,9 @@ render  | present K ................. | idle                                    
   `RenderThreadError::Timeout`; a panic there ends it with `RenderThreadError::Panicked`.
 
 Headless runs, screenshots and editor play present in place or not at all: they never start the
-thread. The launcher of editor play and `engine run` sets `ENGINE_PIPELINED=0` for the game it
-starts, whatever its own environment says; to choose the setting, start the built game directly. A
-Shutdown system may release state that a render feature shares: it runs after the last
+thread. The launcher of editor play and hot reload sets `ENGINE_PIPELINED=0` for the game it
+starts, whatever its own environment says; `engine run` leaves the variable and the project's
+setting alone. A Shutdown system may release state that a render feature shares: it runs after the last
 presentation came back, unless that one timed out. A host of its own drives the split tick with
 `Runtime::tick_update`, `Runtime::frame_boundary`, `Runtime::tick_extract` and
 `Runtime::finish_render`.

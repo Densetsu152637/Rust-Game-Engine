@@ -126,10 +126,10 @@ one executable, so game code and engine code share one Rust type universe; Rust
 objects never cross independently compiled library boundaries.
 
 ```rust
-use engine_core::{anyhow, prelude::*};
+use engine_core::prelude::*;
 use engine_project::{NativeScript, Transform, register_script};
 
-pub fn configure(app: &mut EngineApp) -> anyhow::Result<()> {
+pub fn configure(app: &mut EngineApp) -> Result<()> {
     register_script(app, "asset:player-script", |_, _| Ok(Box::new(Player)))?;
     Ok(())
 }

@@ -1,5 +1,9 @@
-fn main() -> engine::Result<()> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let runtime = my_game::load()?;
-    engine::desktop::run(runtime, engine::desktop::RunOptions::default())?;
+    let options = engine::desktop::RunOptions {
+        pipelined: runtime.project().threading.render_thread,
+        ..Default::default()
+    };
+    engine::desktop::run(runtime, options)?;
     Ok(())
 }

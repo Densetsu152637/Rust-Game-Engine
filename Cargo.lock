@@ -2048,6 +2048,7 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "blake3",
+ "divan",
  "engine-acoustics",
  "engine-ai",
  "engine-assets",

@@ -24,6 +24,29 @@ use std::time::Duration;
 /// once, so only a hung one waits it out.
 pub const GRACEFUL_STOP_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// What a launcher starts a generation for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GenerationRole {
+    /// Editor play and hot reload: another generation may replace this one while it runs. It
+    /// presents on its main thread, whatever the project and the caller's environment say, so
+    /// a reload has one thread to unwind. Its standard output is the caller's.
+    Replaceable,
+    /// `engine run` and the MCP run tools: nothing replaces the generation, so the project's
+    /// `threading.render_thread` and an inherited `ENGINE_PIPELINED` apply. Its standard
+    /// output is piped for [`RunningGeneration::take_stdout`].
+    SingleRun,
+}
+impl GenerationRole {
+    /// The value the launcher gives [`engine_desktop::PIPELINED_ENV_VAR`], which overrides the
+    /// generation's own choice; `None` leaves the variable as inherited.
+    pub(crate) fn pipelined_override(self) -> Option<&'static str> {
+        match self {
+            Self::Replaceable => Some("0"),
+            Self::SingleRun => None,
+        }
+    }
+}
+
 /// Owns and reaps a child process. Dropping it cancels a still-running child.
 #[must_use]
 pub struct RunningGeneration {
@@ -62,22 +85,23 @@ impl RunningGeneration {
         Ok(running)
     }
 
-    /// Start the executable behind its readiness barrier. No gameplay runs until
+    /// Start the executable behind its readiness barrier, as a
+    /// [`GenerationRole::Replaceable`] generation. No gameplay runs until
     /// `start` is called, so preparation cannot claim save/window ownership.
     ///
     /// # Errors
     ///
-    /// Returns the failures of [`Self::prepare_with_output`].
+    /// Returns the failures of [`Self::prepare_as`].
     pub fn prepare(
         artifact: BuildArtifact,
         arguments: &[OsString],
         cancel: &AtomicBool,
     ) -> Result<Self, BuildFailure> {
-        Self::prepare_with_output(artifact, arguments, cancel, false)
+        Self::prepare_as(GenerationRole::Replaceable, artifact, arguments, cancel)
     }
 
-    /// As [`Self::prepare`]; `capture_stdout` pipes the generation's standard
-    /// output for [`Self::take_stdout`] instead of inheriting the caller's.
+    /// As [`Self::prepare`], for the given `role`, which decides where the standard
+    /// output goes and whether the generation may use a render thread.
     ///
     /// # Errors
     ///
@@ -85,11 +109,11 @@ impl RunningGeneration {
     /// is raised (`compiler.cancelled`), when it exits before readiness
     /// (`process.ready`) or when it is not ready within 5 seconds
     /// (`process.ready_timeout`).
-    pub fn prepare_with_output(
+    pub fn prepare_as(
+        role: GenerationRole,
         artifact: BuildArtifact,
         arguments: &[OsString],
         cancel: &AtomicBool,
-        capture_stdout: bool,
     ) -> Result<Self, BuildFailure> {
         let control = format!(
             "control-{}",
@@ -97,11 +121,13 @@ impl RunningGeneration {
         );
         let ready_file = artifact.directory.join(format!("{control}.ready"));
         let stop_file = artifact.directory.join(format!("{control}.stop"));
-        let mut command =
-            generation_command(&artifact.executable, arguments, &ready_file, &stop_file);
-        if capture_stdout {
-            command.stdout(Stdio::piped());
-        }
+        let command = generation_command(
+            role,
+            &artifact.executable,
+            arguments,
+            &ready_file,
+            &stop_file,
+        );
         let mut child = spawn_owned(command)?;
         let stdin = child.stdin().take();
         let stdout = child.stdout().take();
@@ -158,7 +184,7 @@ impl RunningGeneration {
         self.started = true;
         Ok(())
     }
-    /// The piped standard output when prepared with `capture_stdout`.
+    /// The piped standard output of a [`GenerationRole::SingleRun`] generation, once.
     pub fn take_stdout(&mut self) -> Option<ChildStdout> {
         self.stdout.take()
     }
@@ -335,10 +361,10 @@ impl GenerationManager {
     }
 }
 
-/// The command of a generation with its control files. It presents on its main thread, so a
-/// crash or a reload has one thread to unwind: the variable is set here because one inherited
-/// from the caller would override the generation's own option.
+/// The command of a generation with its control files, standard output and render-thread
+/// override for `role`.
 fn generation_command(
+    role: GenerationRole,
     executable: &Path,
     arguments: &[OsString],
     ready_file: &Path,
@@ -349,8 +375,13 @@ fn generation_command(
         .args(arguments)
         .stdin(Stdio::piped())
         .env("ENGINE_GENERATION_READY_FILE", ready_file)
-        .env("ENGINE_GENERATION_STOP_FILE", stop_file)
-        .env(engine_desktop::PIPELINED_ENV_VAR, "0");
+        .env("ENGINE_GENERATION_STOP_FILE", stop_file);
+    if role == GenerationRole::SingleRun {
+        command.stdout(Stdio::piped());
+    }
+    if let Some(value) = role.pipelined_override() {
+        command.env(engine_desktop::PIPELINED_ENV_VAR, value);
+    }
     command
 }
 
@@ -359,16 +390,26 @@ mod lifecycle_regressions {
     use super::super::process::run_compiler;
     use super::*;
 
-    #[test]
-    fn a_generation_never_inherits_a_render_thread() {
+    /// What the launcher itself sets the variable to; `None` when it leaves it as inherited.
+    fn launcher_value(role: GenerationRole) -> Option<String> {
         let path = Path::new("file");
-        let command = generation_command(path, &[], path, path);
-        // What the generation will read, whatever this process's own variable says.
-        let value = command
+        generation_command(role, path, &[], path, path)
             .get_envs()
             .find(|(name, _)| *name == engine_desktop::PIPELINED_ENV_VAR)
-            .and_then(|(_, value)| value?.to_str());
-        assert!(!engine_desktop::resolve_pipelined(true, value).unwrap());
+            .map(|(_, value)| value.unwrap().to_str().unwrap().to_owned())
+    }
+
+    #[test]
+    fn a_replaceable_generation_never_inherits_a_render_thread() {
+        // What the generation will read, whatever this process's own variable says.
+        let value = launcher_value(GenerationRole::Replaceable);
+        assert_eq!(value.as_deref(), Some("0"));
+        assert!(!engine_desktop::resolve_pipelined(true, value.as_deref()).unwrap());
+    }
+
+    #[test]
+    fn a_single_run_keeps_the_callers_render_thread_variable() {
+        assert_eq!(launcher_value(GenerationRole::SingleRun), None);
     }
 
     #[test]
