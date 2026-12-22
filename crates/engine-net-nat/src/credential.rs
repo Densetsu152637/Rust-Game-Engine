@@ -81,7 +81,6 @@ impl HmacCredentials {
         })
     }
     /// An authorizer using the system clock.
-    #[must_use]
     pub fn into_authorizer(self) -> impl Fn(&[u8], SocketAddr) -> Option<Grant> + Send + Sync {
         move |credential, _| self.verify(credential, unix_now())
     }
@@ -151,7 +150,6 @@ impl StaticCredentials {
         found
     }
     /// An authorizer over this list.
-    #[must_use]
     pub fn into_authorizer(self) -> impl Fn(&[u8], SocketAddr) -> Option<Grant> + Send + Sync {
         move |credential, _| self.verify(credential)
     }

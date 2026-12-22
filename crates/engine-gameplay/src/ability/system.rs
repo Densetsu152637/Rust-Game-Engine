@@ -46,7 +46,6 @@ pub struct EffectHandle(pub u64);
 
 /// Identifies an ability activation; ids grow in activation order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[must_use]
 pub struct InstanceId(pub u64);
 
 /// The two values of an attribute.

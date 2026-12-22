@@ -202,7 +202,7 @@ impl VideoPlayer {
         let (voice, writer) = if info.has_audio {
             let (voice, writer) = audio
                 .as_ref()
-                .ok_or_else(|| VideoError::InvalidRequest("Audio output required"))?
+                .ok_or(VideoError::InvalidRequest("Audio output required"))?
                 .play_stream(
                     StreamConfig {
                         sample_rate: 48000,
@@ -214,7 +214,7 @@ impl VideoPlayer {
             if offset > 0. {
                 audio
                     .as_ref()
-                    .ok_or_else(|| VideoError::InvalidRequest("Audio output required"))?
+                    .ok_or(VideoError::InvalidRequest("Audio output required"))?
                     .seek_stream(voice, (offset * 48000.).round() as u64)?;
             }
             if paused {

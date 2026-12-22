@@ -1,5 +1,8 @@
 use super::*;
 
+/// The eye views of one frame: as the runtime located them and as the renderer sees them.
+type EyeViews = (Vec<xr::View>, Vec<XrView>);
+
 fn locate(space: &xr::Space, base: &xr::Space, time: xr::Time) -> Result<XrPose, XrError> {
     let location = space.locate(base, time).map_err(runtime("xrLocateSpace"))?;
     let valid = xr::SpaceLocationFlags::POSITION_VALID | xr::SpaceLocationFlags::ORIENTATION_VALID;
@@ -212,7 +215,7 @@ impl XrSession {
 
     /// Eye views for `time`, as the runtime reported them and as the renderer
     /// sees them; `None` without a valid stereo orientation.
-    fn locate_eyes(&self, time: xr::Time) -> Result<Option<(Vec<xr::View>, Vec<XrView>)>, XrError> {
+    fn locate_eyes(&self, time: xr::Time) -> Result<Option<EyeViews>, XrError> {
         let (flags, located) = self
             .session
             .locate_views(

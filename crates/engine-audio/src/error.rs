@@ -189,9 +189,11 @@ impl AudioError {
 mod tests {
     use super::*;
 
+    type IsFamily = fn(&AudioError) -> bool;
+
     #[test]
     fn code_selects_the_family_and_survives_display() {
-        let cases: [(&str, fn(&AudioError) -> bool); 12] = [
+        let cases: [(&str, IsFamily); 12] = [
             ("audio.play.invalid", |e| {
                 matches!(e, AudioError::Invalid { .. })
             }),
