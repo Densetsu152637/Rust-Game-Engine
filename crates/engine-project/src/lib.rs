@@ -2,19 +2,17 @@
 //! Native game systems register directly on [`engine_core::EngineApp`].
 //!
 //! The schema, catalog, authored components and runtime kernel are in `engine-project-core`,
-//! the game UI in `engine-project-ui`, networking in `engine-project-net` and the simulation
-//! services in `engine-project-sim`; all four are re-exported here at their module paths.
+//! the game UI in `engine-project-ui`, networking in `engine-project-net`, the simulation
+//! services in `engine-project-sim`, world building and sequencing in
+//! `engine-project-world` and the game logic (AI, gameplay, scripting) in
+//! `engine-project-logic`; all six are re-exported here at their module paths.
 pub mod acoustics;
-pub mod ai;
 pub mod audio;
 pub mod document;
-pub mod gameplay;
 pub mod host_service;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ml;
 pub mod runtime;
-pub mod scripting;
-pub mod sequencer;
 pub mod simulation;
 pub mod video;
 pub mod world;
@@ -26,8 +24,10 @@ pub use engine_project_core::{
     lights, model_import, particles, persistence, post, raytracing, rendering3d, scheduled_events,
     schema, services, threading, transforms, ui,
 };
+pub use engine_project_logic::{ai, gameplay, scripting};
 pub use engine_project_net::networking;
 pub use engine_project_ui::{accessibility, captions, localization, remap_ui, ui_tree, world_text};
+pub use engine_project_world::sequencer;
 
 pub use document::{EditOperation, SceneDocument};
 pub use engine_project_core::schema::{

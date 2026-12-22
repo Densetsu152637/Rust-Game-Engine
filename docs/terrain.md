@@ -5,7 +5,7 @@ Terrain is a heightfield asset plus a runtime service:
 | Part | Where | What |
 | --- | --- | --- |
 | Data model | [`engine-terrain`](../crates/engine-terrain/README.md) | heightfield, holes, splat layers, LOD selection and geomorphing, chunk meshes, brushes, the `.terrain` file, collision tiles, navigation input |
-| Scene integration | `engine_project::world::terrain` (`crates/engine-project/src/world/terrain/`) | `engine.Terrain`, collider tiles, PCG surfaces, CPU fallback chunks, the GPU render set, the native editing API |
+| Scene integration | `engine_project::world::terrain` (`crates/engine-project-world/src/world/terrain/`) | `engine.Terrain`, collider tiles, PCG surfaces, CPU fallback chunks, the GPU render set, the native editing API |
 | GPU rendering | [`engine-world-render`](../crates/engine-world-render/README.md) | the `world.terrain` and `world.terrain.normals` render features |
 | Authoring | `crates/engine-mcp/src/tools/terrain.rs` | the `terrain_*` MCP tools |
 

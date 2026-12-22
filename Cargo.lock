@@ -2062,17 +2062,16 @@ dependencies = [
  "engine-material-graph",
  "engine-mesh-lod",
  "engine-ml",
- "engine-navigation",
  "engine-net-quic",
  "engine-network",
  "engine-pcg",
  "engine-project-core",
+ "engine-project-logic",
  "engine-project-net",
  "engine-project-sim",
  "engine-project-ui",
+ "engine-project-world",
  "engine-script",
- "engine-sequencer",
- "engine-streaming",
  "engine-terrain",
  "engine-text",
  "engine-tilemap",
@@ -2134,6 +2133,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-project-logic"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "engine-ai",
+ "engine-core",
+ "engine-gameplay",
+ "engine-navigation",
+ "engine-project-core",
+ "engine-project-sim",
+ "engine-script",
+ "glam 0.34.1",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "engine-project-net"
 version = "0.1.0"
 dependencies = [
@@ -2184,6 +2200,27 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode-linebreak",
+]
+
+[[package]]
+name = "engine-project-world"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "engine-core",
+ "engine-foliage",
+ "engine-pcg",
+ "engine-project-core",
+ "engine-project-net",
+ "engine-project-sim",
+ "engine-sequencer",
+ "engine-streaming",
+ "engine-terrain",
+ "engine-tilemap",
+ "engine-water",
+ "glam 0.34.1",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

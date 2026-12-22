@@ -1,6 +1,6 @@
 # World building
 
-`engine_project::world` (crates/engine-project/src/world) groups the world-building
+`engine_project::world` (crates/engine-project-world/src/world) groups the world-building
 features. Each feature is one submodule that owns its authored `engine.*` component
 descriptors, typed ECS adapters, installed services and per-tick hooks:
 

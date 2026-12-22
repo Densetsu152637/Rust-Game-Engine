@@ -5,7 +5,7 @@ Surface water is a pure model crate plus a runtime service, a GPU feature and MC
 | Part | Where | What |
 | --- | --- | --- |
 | Model | [`engine-water`](../crates/engine-water/README.md) | Gerstner sets, the FFT ocean, rivers, displacement inversion, optics, underwater fog, shoreline attenuation, buoyancy impulses |
-| Scene integration | `engine_project::world::water` (`crates/engine-project/src/world/water/`) | `engine.WaterBody`, `engine.Buoyancy`, the water clock, terrain ground, CPU fallback meshes, the GPU render set, native queries |
+| Scene integration | `engine_project::world::water` (`crates/engine-project-world/src/world/water/`) | `engine.WaterBody`, `engine.Buoyancy`, the water clock, terrain ground, CPU fallback meshes, the GPU render set, native queries |
 | GPU rendering | [`engine-world-render`](../crates/engine-world-render/README.md) | `world.water` and `world.water.underwater` |
 | Authoring | `crates/engine-mcp/src/tools/water.rs` | `water_sample`, `water_spectrum`; bodies are edited with `component_set` |
 
