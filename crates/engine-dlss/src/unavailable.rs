@@ -1,55 +1,91 @@
 //! An uninhabited session keeps the optional API usable without an installed SDK.
 use crate::{Error, Frame, Result, SessionOptions, Status};
+/// Uninhabited stand-in for the SDK-enabled shared NGX runtime.
 #[derive(Clone)]
+#[must_use]
 pub enum Context {}
 impl Context {
     /// Unavailable constructor.
     /// Same API as the SDK-enabled context constructor.
+    ///
+    /// # Errors
+    ///
+    /// Always [`Error::Unavailable`] in this build.
     pub fn new(_: &wgpu::Device, _: &wgpu::Queue, _: &SessionOptions) -> Result<Self> {
         Err(unavailable())
     }
+    /// Device of the runtime.
     pub fn device(&self) -> &wgpu::Device {
         match *self {}
     }
+    /// Queue of the runtime.
     pub fn queue(&self) -> &wgpu::Queue {
         match *self {}
     }
+    /// Vulkan physical device name.
     pub fn device_name(&self) -> &str {
         match *self {}
     }
+    /// Vulkan driver version.
     pub fn driver_version(&self) -> u32 {
         match *self {}
     }
 }
+/// Uninhabited stand-in for the SDK-enabled SR session.
+#[must_use]
 pub enum Session {}
 impl Session {
     /// Unavailable constructor.
     /// Same device/queue/lifetime contract as the SDK-enabled constructor.
+    ///
+    /// # Errors
+    ///
+    /// Always [`Error::Unavailable`] in this build.
     pub fn new(_: &wgpu::Device, _: &wgpu::Queue, _: SessionOptions) -> Result<Self> {
         Err(unavailable())
     }
+    /// Cannot be called: no [`Context`] exists.
+    ///
+    /// # Errors
+    ///
+    /// None; no value of [`Context`] exists.
     pub fn with_context(context: Context, _: [u32; 2], _: crate::Quality) -> Result<Self> {
         match context {}
     }
+    /// The shared runtime.
     pub fn context(&self) -> &Context {
         match *self {}
     }
+    /// Session facts.
     pub fn status(&self) -> &Status {
         match *self {}
     }
+    /// Color, depth and motion input views.
     pub fn inputs(&self) -> [&wgpu::TextureView; 3] {
         match *self {}
     }
+    /// Output view.
     pub fn output(&self) -> &wgpu::TextureView {
         match *self {}
     }
+    /// Output texture.
     pub fn output_texture(&self) -> &wgpu::Texture {
         match *self {}
     }
+    /// Cannot be called: no session exists.
+    ///
+    /// # Errors
+    ///
+    /// None; no value of [`Session`] exists.
     pub fn evaluate(&mut self, _: Frame) -> Result<()> {
         match *self {}
     }
 }
+/// Unavailable device creation.
+///
+/// # Errors
+///
+/// Always [`Error::Unavailable`] in this build.
 pub fn create_device(
     _: &wgpu::Adapter,
     _: &wgpu::DeviceDescriptor<'_>,
@@ -60,6 +96,11 @@ pub fn create_device(
 fn unavailable() -> Error {
     Error::Unavailable("NGX adapter unavailable: build with official SDK on Windows/Linux".into())
 }
+/// Unavailable device creation.
+///
+/// # Errors
+///
+/// Always [`Error::Unavailable`] in this build.
 pub fn create_device_for_features(
     _: &wgpu::Adapter,
     _: &wgpu::DeviceDescriptor<'_>,
@@ -70,8 +111,14 @@ pub fn create_device_for_features(
 }
 
 /// Unavailable FG adapter with the SDK-enabled generator's API.
+#[must_use]
 pub enum FrameGenerator {}
 impl FrameGenerator {
+    /// Unavailable constructor.
+    ///
+    /// # Errors
+    ///
+    /// Always [`Error::Unavailable`] in this build.
     pub fn new(
         _: &wgpu::Device,
         _: &wgpu::Queue,
@@ -80,6 +127,11 @@ impl FrameGenerator {
     ) -> Result<Self> {
         Err(frame_generation_unavailable())
     }
+    /// Cannot be called: no [`Context`] exists.
+    ///
+    /// # Errors
+    ///
+    /// None; no value of [`Context`] exists.
     pub fn with_context(
         context: Context,
         _: &SessionOptions,
@@ -87,12 +139,19 @@ impl FrameGenerator {
     ) -> Result<Self> {
         match context {}
     }
+    /// The shared runtime.
     pub fn context(&self) -> &Context {
         match *self {}
     }
+    /// Generator facts.
     pub fn status(&self) -> &crate::FrameGenerationStatus {
         match *self {}
     }
+    /// Cannot be called: no generator exists.
+    ///
+    /// # Errors
+    ///
+    /// None; no value of [`FrameGenerator`] exists.
     pub fn evaluate(
         &mut self,
         _: &crate::GenerationInputs<'_>,
