@@ -36,13 +36,13 @@ use std::{
     sync::Arc,
 };
 
-pub(crate) mod component;
-
-pub use component::{
+use engine_project_core::gameplay::progression::component::{
+    InvState, build_inventory, compile_dialogue, invalid,
+};
+pub use engine_project_core::gameplay::progression::{
     DIALOGUE_PARTICIPANT, DialogueParticipantComponent, INVENTORY, InitialItem, InventoryComponent,
     QUEST_LOG, QuestLogComponent, descriptors, validate_scene,
 };
-use component::{InvState, build_inventory, compile_dialogue, invalid};
 
 /// Engine events one tick may emit from this service; the rest are dropped and counted.
 pub const MAX_EVENTS_PER_TICK: usize = 256;

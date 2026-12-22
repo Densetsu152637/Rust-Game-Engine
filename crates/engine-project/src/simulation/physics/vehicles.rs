@@ -17,9 +17,7 @@ use glam::{Quat, Vec3};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-pub(super) mod component;
-
-pub use component::{
+pub use engine_project_core::simulation::physics::vehicles::{
     AntiRollSettings, CastKind, CurveSettings, DifferentialKind, DifferentialSettings,
     EngineSettings, GearMode, GearboxSettings, InputMapping, SteeringSettings, TyreSettings,
     Vehicle3D, WheelSettings,

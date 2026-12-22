@@ -13,19 +13,19 @@
 //!
 //! See `docs/streaming.md`.
 mod api;
-pub(crate) mod component;
 mod partition;
 mod status;
 
 use crate::Result;
 use bevy_ecs::prelude::*;
 use engine_core::EngineApp;
+use engine_project_core::world::streaming::component;
 
 pub use api::{
     cell_infos, cell_state, force_load_cell, layer_enabled, partition_status, release_cell,
     request_cell, set_layer_enabled, snapshot,
 };
-pub use component::{
+pub use engine_project_core::world::streaming::{
     DataLayer, DataLayerSetting, LAYER_NAME, MANIFEST_KIND, PARTITION_NAME, SOURCE_NAME,
     StreamingSource, WorldPartition, component_descriptors, load_manifest, validate_scene,
 };

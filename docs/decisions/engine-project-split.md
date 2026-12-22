@@ -431,6 +431,17 @@ counted lines (appendix):
    path changes" still holds for paths but those call sites break, and root weighs that
    against the v0.2.0 breaking boundary.
 
+Corrected by `std-project-split-core`: this record first left every runtime half of
+`ui_tree` and `accessibility` to `engine-project-ui`. An inherent `impl` must be in the crate
+of its type, and public methods of the authored UI types are such impls: the `UiNode` and
+`UiTree` constructors, `UiTree::layout`, `UiRoot::extract_draws`,
+`AccessibilitySettings::scaling` and `caption_settings`. To keep those calls unchanged the core
+also takes `ui_tree/{builder,layout,chrome,render,text,text_edit}.rs`, the per-item text source
+of the bindings, `AccessibilityControl`, `UiScaling` and `CaptionSettings`, about 3,500 lines
+more than estimated, with `taffy`. `engine-project-ui` keeps `SelectingTextBackend` (it names
+the shaping backend), interaction, bindings, documents and the ECS integration; the
+`ui-size-6` (`render.rs`) and `ui-size-7` (`layout.rs`) splits are therefore core files.
+
 Target crates (sizes are current `src` lines of the modules they take):
 
 | Crate | Takes | Lines | Depends on (project crates) |

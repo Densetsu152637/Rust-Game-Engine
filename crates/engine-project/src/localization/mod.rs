@@ -24,11 +24,10 @@ use std::{
     },
 };
 
-pub(crate) mod document;
 pub mod ftl;
 
-use document::locale_error;
-pub use document::{
+use engine_project_core::localization::document::locale_error;
+pub use engine_project_core::localization::{
     LocaleConfigInfo, MAX_ASSET_KEY_BYTES, MAX_LOCALE_CONFIG_BYTES, MAX_STRING_TABLE_BYTES,
     StringTable, build_localizer, load_locale_config, load_string_table, locale_config,
     parse_locale_config, parse_string_table, validate_project,

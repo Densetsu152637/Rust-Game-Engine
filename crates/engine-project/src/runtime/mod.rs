@@ -20,18 +20,14 @@ use std::{
 mod acoustics;
 mod cull;
 mod events;
-mod frame;
 mod host;
 mod locale;
 mod render;
 mod render3d;
-mod resources;
 mod retained;
 mod scene;
 mod scheduled;
-mod script_registry;
 mod scripts;
-mod spawn;
 
 pub use crate::audio::RuntimeAudio;
 pub use crate::services::{
@@ -39,17 +35,18 @@ pub use crate::services::{
     safe_position,
 };
 pub use cull::ExtractionStats;
-pub use frame::{BlendMode, Draw, DrawMotion, DrawSpace, DrawState, RenderFrame, snap_to_pixels};
+pub(crate) use engine_project_core::runtime::spawn::{collision_from_scene, spawn};
+pub use engine_project_core::runtime::{
+    AuthoredId, BlendMode, ControlLocks, Draw, DrawMotion, DrawSpace, DrawState, EntityLookup,
+    GameState, InputSettings, NativeScript, OwnedBy, PendingScene, Persistence, ProjectResource,
+    RenderFrame, RuntimeHost, RuntimeLog, SceneRequest, ScriptFactory, ScriptRegistry, SpriteFrame,
+    TriggerEvents, WorldOrigin, register_script, snap_to_pixels, spawn_owned,
+};
+use engine_project_core::runtime::{SceneChangeGuard, spawn::apply_components};
 use render::Content;
-pub use resources::*;
 pub use retained::ExtractionDelta;
 pub use scene::RuntimeSnapshot;
-pub use script_registry::{
-    NativeScript, ScriptFactory, ScriptRegistry, register_script, spawn_owned,
-};
 use scripts::{ActiveScript, destroy_script, invoke_owned};
-use spawn::apply_components;
-pub(crate) use spawn::{collision_from_scene, spawn};
 
 pub struct Runtime {
     app: EngineApp,

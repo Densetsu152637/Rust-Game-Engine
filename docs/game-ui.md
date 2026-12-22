@@ -13,7 +13,8 @@ use the same computed rectangles and the same widget chrome geometry. Rendering
 reuses native `Draw`, mesh, font-atlas and clipping interfaces, avoiding an
 editor toolkit dependency in game executables.
 
-Module map (`crates/engine-project/src/ui_tree/`): `style` (layout and paint
+Module map (`crates/engine-project/src/ui_tree/`, with the authored document, styling,
+layout, text contract and draw extraction in `crates/engine-project-core/src/ui_tree/`): `style` (layout and paint
 style), `widget` (widget kinds and their state), `tree` (hierarchy and
 validation), `layout` (taffy integration), `text` (text backend contract), `shaped_text` (the `engine-text` backend),
 `navigation` (tab order and spatial focus), `text_edit` (text-input event

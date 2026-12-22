@@ -34,9 +34,9 @@ use std::{
     sync::Arc,
 };
 
-pub(crate) mod component;
-
-pub use component::{ENVIRONMENT_QUERIES, EnvironmentQueries, MAX_TEMPLATES, descriptor};
+pub use engine_project_core::ai::env_query::{
+    ENVIRONMENT_QUERIES, EnvironmentQueries, MAX_TEMPLATES, descriptor,
+};
 
 /// Queries in flight (or finished and not yet taken) at once.
 pub const MAX_JOBS: usize = 64;

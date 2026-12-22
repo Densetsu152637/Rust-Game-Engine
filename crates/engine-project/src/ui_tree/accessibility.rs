@@ -17,9 +17,9 @@ use super::{
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-pub(crate) mod component;
-
-pub use component::{AccessLive, AccessRole, MAX_ACCESS_DESCRIPTION, UiAccessibility};
+pub use engine_project_core::ui_tree::accessibility::{
+    AccessLive, AccessRole, MAX_ACCESS_DESCRIPTION, UiAccessibility,
+};
 
 /// Pending assistive-technology action requests per tick.
 pub const MAX_ACCESS_REQUESTS: usize = 64;
@@ -358,40 +358,6 @@ impl AccessTree {
             removed,
             focus: self.focus.clone(),
         }
-    }
-}
-
-impl UiNode {
-    /// Set the accessible name.
-    pub fn with_access_label(mut self, label: impl Into<String>) -> Self {
-        self.accessibility
-            .get_or_insert_with(Default::default)
-            .label = Some(label.into());
-        self
-    }
-    /// Set the accessible description.
-    pub fn with_access_description(mut self, description: impl Into<String>) -> Self {
-        self.accessibility
-            .get_or_insert_with(Default::default)
-            .description = Some(description.into());
-        self
-    }
-    /// Replace the role mapped from the widget kind.
-    pub fn with_access_role(mut self, role: AccessRole) -> Self {
-        self.accessibility.get_or_insert_with(Default::default).role = Some(role);
-        self
-    }
-    /// Make changes of this node announced.
-    pub fn with_access_live(mut self, live: AccessLive) -> Self {
-        self.accessibility.get_or_insert_with(Default::default).live = Some(live);
-        self
-    }
-    /// Keep the node and its subtree out of the accessibility tree.
-    pub fn access_hidden(mut self) -> Self {
-        self.accessibility
-            .get_or_insert_with(Default::default)
-            .hidden = true;
-        self
     }
 }
 

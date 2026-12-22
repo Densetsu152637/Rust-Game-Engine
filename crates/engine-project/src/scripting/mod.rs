@@ -20,28 +20,20 @@
 //! step. See `docs/scripting.md` and `docs/visual-scripting.md`.
 use crate::Result;
 use engine_core::EngineApp;
+use engine_project_core::scripting::{check, component, functions};
 
 mod builtins;
-pub(crate) mod check;
-pub(crate) mod component;
-pub(crate) mod functions;
 mod register;
 mod runtime;
 #[cfg_attr(not(feature = "text-scripting"), path = "text_off.rs")]
 mod text;
 
 pub use builtins::{MAX_EMITS_GLOBAL, MAX_EMITS_PER_INSTANCE};
-pub use check::{
-    MAX_TEXT_SOURCE_BYTES, TEXT_SCRIPTING, TextReport, check_text_asset, check_text_source,
-    text_limits, validate_scene,
-};
-pub use component::{
-    FaultPolicy, MAX_OVERRIDES, SCRIPT_GRAPH, ScriptCapabilities, ScriptGraph, TEXT_SCRIPT,
-    TextScript, descriptor, descriptors, text_descriptor,
-};
-pub use functions::{
-    MAX_FUNCTIONS, MAX_FUNCTIONS_BYTES, ScriptFunctionDecl, builtin_signatures, parse_declarations,
-    signature_table,
+pub use engine_project_core::scripting::{
+    FaultPolicy, MAX_FUNCTIONS, MAX_FUNCTIONS_BYTES, MAX_OVERRIDES, MAX_TEXT_SOURCE_BYTES,
+    SCRIPT_GRAPH, ScriptCapabilities, ScriptFunctionDecl, ScriptGraph, TEXT_SCRIPT, TEXT_SCRIPTING,
+    TextReport, TextScript, builtin_signatures, check_text_asset, check_text_source, descriptor,
+    descriptors, parse_declarations, signature_table, text_descriptor, text_limits, validate_scene,
 };
 pub use register::register_script_fn;
 pub use runtime::{

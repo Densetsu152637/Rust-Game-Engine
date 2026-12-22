@@ -13,28 +13,20 @@ use engine_network::{
     Client, ClientEvent, EntitySnapshot, InputCommand, LinkStats, MessageEndpoint, PeerId, Server,
     ServerEvent, Snapshot, TransportKind, TransportSecurity,
 };
+use engine_project_core::networking::{components, settings};
 use serde::Serialize;
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{Mutex, PoisonError},
 };
 
-pub(crate) mod components;
 mod delta;
-mod errors;
 mod inspect;
 mod lagcomp;
 mod lane;
 mod registry;
-pub(crate) mod replica;
-mod settings;
 mod voice;
 
-pub use components::{
-    HITBOXES_COMPONENT, HitboxShape, HitboxSpec, NAMES as COMPONENT_NAMES, NetworkHitboxes,
-    NetworkReplication, NetworkSessionSettings, NetworkVoice, REPLICATION_COMPONENT, RelevanceRule,
-    SESSION_COMPONENT, VOICE_COMPONENT, validate_component, validate_scene,
-};
 pub use delta::{
     ClientRpcTarget, DeltaCounters, LanePayload, RpcRecipient, is_prediction_payload,
     rpc_to_clients, rpc_to_server, send_lane_payload, set_peer_view, set_state, state,
@@ -48,16 +40,19 @@ pub use engine_net_replication as replication;
 /// Voice codec and routing types.
 pub use engine_net_voice as voice_types;
 pub use engine_network::NetworkConditions;
-use errors::{error, transport, voice_error};
+use engine_project_core::networking::errors::{error, transport, voice_error};
+pub use engine_project_core::networking::{
+    COMPONENT_NAMES, ConditionsConfig, HITBOXES_COMPONENT, HitboxShape, HitboxSpec,
+    NetworkHitboxes, NetworkMode, NetworkReplica, NetworkReplication, NetworkSessionConfig,
+    NetworkSessionSettings, NetworkSettings, NetworkVoice, REPLICA_COMPONENT,
+    REPLICATION_COMPONENT, RelevanceRule, ReplicaAuthority, SESSION_COMPONENT, StateKind,
+    StateProperty, VOICE_COMPONENT, VoiceCodecFactory, VoiceConfig, VoiceRoutingKind,
+    VoiceSettings, descriptor, descriptors, validate_component, validate_scene,
+};
 pub use inspect::{inspect_report, inspect_scene};
 pub use lagcomp::{
     LagCompStatus, LagHit, LagRaycast, LagRaycastResult, hitbox_pose_at,
     lag_compensated_overlap_sphere, lag_compensated_raycast,
-};
-pub use replica::{NetworkReplica, REPLICA_COMPONENT, ReplicaAuthority, descriptor, descriptors};
-pub use settings::{
-    ConditionsConfig, NetworkMode, NetworkSessionConfig, NetworkSettings, StateKind, StateProperty,
-    VoiceCodecFactory, VoiceConfig, VoiceRoutingKind, VoiceSettings,
 };
 pub use voice::{
     VoiceStatus, pull_voice, send_voice_frame, set_voice_channel, set_voice_muted,

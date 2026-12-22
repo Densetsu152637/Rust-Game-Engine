@@ -25,9 +25,9 @@ use std::{
     sync::Arc,
 };
 
-pub(crate) mod component;
-
-pub use component::{MAX_PANEL_PIXELS, UiBillboard, UiWorldPanel, UiWorldPointer};
+pub use engine_project_core::ui_tree::world_panel::{
+    MAX_PANEL_PIXELS, UiBillboard, UiWorldPanel, UiWorldPointer,
+};
 
 /// Panel-local depth offset between consecutive draws, so stacked layers do
 /// not share a plane (world units).

@@ -9,14 +9,15 @@ use std::{
     sync::Arc,
 };
 
-pub(crate) mod component;
-
-pub use component::{
+pub use engine_project_core::ui_tree::binding::{
     MAX_BIND_ARGS, MAX_BIND_FORMAT, MAX_BIND_PATH, MAX_BIND_SEGMENTS, MAX_DATA_BYTES,
     MAX_DATA_DEPTH, MAX_DATA_ITEMS, MAX_DATA_STRING, MAX_UI_BINDINGS, UiBindMode, UiBindProperty,
-    UiBinding, UiData, UiPathSegment, parse_path,
+    UiBinding, UiData, UiItemTextSource, UiItemTexts, UiPathSegment, parse_path,
 };
-use component::{bind_error, measure, path_error};
+use engine_project_core::ui_tree::binding::{
+    apply_value,
+    component::{bind_error, measure, path_error},
+};
 
 fn walk<'a>(mut value: &'a Value, segments: &[UiPathSegment]) -> Option<&'a Value> {
     for segment in segments {
@@ -333,195 +334,82 @@ fn render_template(template: &str, cx: &TemplateContext<'_>) -> String {
     out
 }
 
-impl UiBinding {
-    /// The text a `text` or `itemText` binding shows for `primary`.
-    fn text(
-        &self,
-        cx: &TemplateContext<'_>,
-        resolver: Option<&dyn UiStringResolver>,
-        item: bool,
-    ) -> Option<String> {
-        if let (Some(key), Some(resolver)) = (&self.message, resolver) {
-            let mut args = BTreeMap::new();
-            for (name, path) in &self.args {
-                let found = parse_path(path).ok().and_then(|s| {
-                    if item {
-                        cx.item.and_then(|(v, _)| walk(v, &s))
-                    } else {
-                        walk(cx.data, &s)
-                    }
-                });
-                args.insert(name.clone(), found.cloned().unwrap_or(Value::Null));
-            }
-            if let Some(text) = resolver.resolve(key, &args) {
-                return Some(text);
-            }
-        }
-        if let Some(format) = &self.format {
-            return Some(render_template(format, cx));
-        }
-        cx.primary.map(|v| value_text(v, None))
-    }
-
-    /// The normalized value this binding wants its property to have, or `None`
-    /// while the data has no value at the binding's `path` yet.
-    fn evaluate(&self, data: &Value, resolver: Option<&dyn UiStringResolver>) -> Option<Value> {
-        let segments = parse_path(&self.path).ok()?;
-        let primary = walk(data, &segments);
-        let cx = TemplateContext {
-            data,
-            primary,
-            item: None,
-        };
-        match self.property {
-            UiBindProperty::Text => {
-                primary?;
-                self.text(&cx, resolver, false).map(Value::String)
-            }
-            UiBindProperty::Value => {
-                let f = primary?.as_f64().filter(|f| f.is_finite())?;
-                Number::from_f64(f).map(Value::Number)
-            }
-            UiBindProperty::Checked | UiBindProperty::Visible | UiBindProperty::Enabled => {
-                match primary? {
-                    Value::Bool(b) => Some(Value::Bool(*b)),
-                    Value::Number(n) => Some(Value::Bool(n.as_f64() != Some(0.0))),
-                    _ => None,
+/// The text a `text` or `itemText` binding shows for `primary`.
+fn binding_text(
+    binding: &UiBinding,
+    cx: &TemplateContext<'_>,
+    resolver: Option<&dyn UiStringResolver>,
+    item: bool,
+) -> Option<String> {
+    if let (Some(key), Some(resolver)) = (&binding.message, resolver) {
+        let mut args = BTreeMap::new();
+        for (name, path) in &binding.args {
+            let found = parse_path(path).ok().and_then(|s| {
+                if item {
+                    cx.item.and_then(|(v, _)| walk(v, &s))
+                } else {
+                    walk(cx.data, &s)
                 }
-            }
-            UiBindProperty::Selected => match primary? {
-                Value::Null => Some(Value::Null),
-                Value::Number(n) => n.as_u64().map(|v| Value::Number(v.into())),
+            });
+            args.insert(name.clone(), found.cloned().unwrap_or(Value::Null));
+        }
+        if let Some(text) = resolver.resolve(key, &args) {
+            return Some(text);
+        }
+    }
+    if let Some(format) = &binding.format {
+        return Some(render_template(format, cx));
+    }
+    cx.primary.map(|v| value_text(v, None))
+}
+
+/// The normalized value `binding` wants its property to have, or `None`
+/// while the data has no value at its `path` yet.
+fn evaluate_binding(
+    binding: &UiBinding,
+    data: &Value,
+    resolver: Option<&dyn UiStringResolver>,
+) -> Option<Value> {
+    let segments = parse_path(&binding.path).ok()?;
+    let primary = walk(data, &segments);
+    let cx = TemplateContext {
+        data,
+        primary,
+        item: None,
+    };
+    match binding.property {
+        UiBindProperty::Text => {
+            primary?;
+            binding_text(binding, &cx, resolver, false).map(Value::String)
+        }
+        UiBindProperty::Value => {
+            let f = primary?.as_f64().filter(|f| f.is_finite())?;
+            Number::from_f64(f).map(Value::Number)
+        }
+        UiBindProperty::Checked | UiBindProperty::Visible | UiBindProperty::Enabled => {
+            match primary? {
+                Value::Bool(b) => Some(Value::Bool(*b)),
+                Value::Number(n) => Some(Value::Bool(n.as_f64() != Some(0.0))),
                 _ => None,
-            },
-            UiBindProperty::ItemCount => {
-                let count = match primary? {
-                    Value::Array(a) => a.len() as u64,
-                    Value::Object(o) => o.len() as u64,
-                    Value::Number(n) => n.as_u64()?,
-                    _ => return None,
-                };
-                Some(Value::Number(
-                    count.min(u64::from(MAX_VIRTUAL_ITEMS)).into(),
-                ))
-            }
-            UiBindProperty::ItemText => None,
-        }
-    }
-}
-
-fn clip_text(mut text: String, limit: usize) -> String {
-    if text.len() > limit {
-        text.truncate(text.floor_char_boundary(limit));
-    }
-    text
-}
-
-/// Store a normalized binding value into the widget or node. `spare` is how
-/// many bytes the root's text budget still has room for: bound text is cut to
-/// its slot plus that, so a binding cannot make the root invalid.
-fn apply_value(node: &mut UiNode, property: UiBindProperty, value: &Value, spare: usize) {
-    use UiBindProperty as P;
-    match property {
-        P::Text => {
-            let text = value.as_str().unwrap_or_default().to_owned();
-            let cap = |current: &str| MAX_UI_TEXT.min(current.len().saturating_add(spare));
-            match &mut node.widget {
-                UiWidget::Label { text: t }
-                | UiWidget::Button { text: t, .. }
-                | UiWidget::Toggle { text: t, .. } => *t = clip_text(text, cap(t)),
-                // Bound markup is run-time data nobody validated: a cut or
-                // malformed tag shows literally instead of failing the frame.
-                UiWidget::RichLabel { markup } => *markup = markup::fit_markup(&text, cap(markup)),
-                UiWidget::TextInput {
-                    text: t,
-                    max_length,
-                    caret,
-                    anchor,
-                    multiline,
-                    ..
-                } => {
-                    // `maxLength` counts characters; the value is bounded in bytes too.
-                    let max_bytes = cap(t);
-                    let mut bytes = 0;
-                    let cleaned: String = text
-                        .chars()
-                        .map(|c| if c == '\n' && !*multiline { ' ' } else { c })
-                        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
-                        .take(*max_length as usize)
-                        .take_while(|c| {
-                            bytes += c.len_utf8();
-                            bytes <= max_bytes
-                        })
-                        .collect();
-                    let chars = cleaned.chars().count() as u32;
-                    *caret = (*caret).min(chars);
-                    *anchor = (*anchor).min(chars);
-                    *t = cleaned;
-                }
-                _ => {}
             }
         }
-        P::Value => {
-            if let Some(f) = value.as_f64().map(|f| f as f32).filter(|f| f.is_finite()) {
-                match &mut node.widget {
-                    UiWidget::Slider {
-                        value: v, min, max, ..
-                    }
-                    | UiWidget::Progress {
-                        value: v, min, max, ..
-                    } => *v = f.clamp(*min, *max),
-                    _ => {}
-                }
-            }
+        UiBindProperty::Selected => match primary? {
+            Value::Null => Some(Value::Null),
+            Value::Number(n) => n.as_u64().map(|v| Value::Number(v.into())),
+            _ => None,
+        },
+        UiBindProperty::ItemCount => {
+            let count = match primary? {
+                Value::Array(a) => a.len() as u64,
+                Value::Object(o) => o.len() as u64,
+                Value::Number(n) => n.as_u64()?,
+                _ => return None,
+            };
+            Some(Value::Number(
+                count.min(u64::from(MAX_VIRTUAL_ITEMS)).into(),
+            ))
         }
-        P::Checked => {
-            if let (UiWidget::Toggle { checked, .. }, Some(b)) = (&mut node.widget, value.as_bool())
-            {
-                *checked = b;
-            }
-        }
-        P::Selected => {
-            let index = value.as_u64().map(|v| v.min(u64::from(u32::MAX)) as u32);
-            match &mut node.widget {
-                UiWidget::Dropdown {
-                    selected, options, ..
-                } => *selected = index.filter(|i| (*i as usize) < options.len()),
-                UiWidget::List { selected, .. } => *selected = index,
-                UiWidget::VirtualList {
-                    selected,
-                    item_count,
-                    ..
-                } => *selected = index.filter(|i| i < item_count),
-                UiWidget::Tabs {
-                    selected, labels, ..
-                } => {
-                    if let Some(i) = index {
-                        *selected = i.min(labels.len().saturating_sub(1) as u32);
-                    }
-                }
-                _ => {}
-            }
-        }
-        P::Visible => node.visible = value.as_bool().unwrap_or(node.visible),
-        P::Enabled => node.enabled = value.as_bool().unwrap_or(node.enabled),
-        P::ItemCount => {
-            if let (
-                UiWidget::VirtualList {
-                    item_count,
-                    selected,
-                    ..
-                },
-                Some(count),
-            ) = (&mut node.widget, value.as_u64())
-            {
-                *item_count = count.min(u64::from(MAX_VIRTUAL_ITEMS)) as u32;
-                if selected.is_some_and(|s| s >= *item_count) {
-                    *selected = None;
-                }
-            }
-        }
-        P::ItemText => {}
+        UiBindProperty::ItemText => None,
     }
 }
 
@@ -551,47 +439,6 @@ fn read_widget(node: &UiNode, property: UiBindProperty) -> Option<Value> {
     }
 }
 
-/// Text of virtual-list template nodes for an item (render-time hook).
-pub trait UiItemTextSource: Send + Sync {
-    fn text(&self, node: &str, item: u32) -> Option<String>;
-}
-
-/// Optional per-item text source carried by [`UiRenderState`].
-#[derive(Clone, Default)]
-pub struct UiItemTexts(Option<Arc<dyn UiItemTextSource>>);
-
-impl UiItemTexts {
-    pub fn new(source: Arc<dyn UiItemTextSource>) -> Self {
-        Self(Some(source))
-    }
-    pub fn text(&self, node: &str, item: u32) -> Option<String> {
-        self.0.as_ref()?.text(node, item)
-    }
-    pub fn is_empty(&self) -> bool {
-        self.0.is_none()
-    }
-}
-
-impl std::fmt::Debug for UiItemTexts {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(if self.0.is_some() {
-            "UiItemTexts(source)"
-        } else {
-            "UiItemTexts(none)"
-        })
-    }
-}
-
-impl PartialEq for UiItemTexts {
-    fn eq(&self, other: &Self) -> bool {
-        match (&self.0, &other.0) {
-            (None, None) => true,
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-            _ => false,
-        }
-    }
-}
-
 struct DataItemText {
     data: Arc<Value>,
     by_node: BTreeMap<String, UiBinding>,
@@ -612,21 +459,7 @@ impl UiItemTextSource for DataItemText {
             primary,
             item: Some((element, item)),
         };
-        binding.text(&cx, self.resolver.as_deref(), true)
-    }
-}
-
-impl UiNode {
-    /// Copy of this node showing `text` (labels, buttons, toggles, rich labels).
-    pub(super) fn with_bound_text(&self, text: String) -> Self {
-        let mut node = self.clone();
-        apply_value(
-            &mut node,
-            UiBindProperty::Text,
-            &Value::String(text),
-            MAX_UI_TEXT,
-        );
-        node
+        binding_text(binding, &cx, self.resolver.as_deref(), true)
     }
 }
 
@@ -781,7 +614,7 @@ impl UiBindingState {
                 continue;
             }
             stats.evaluated += 1;
-            let source = binding.evaluate(&data.root, resolver);
+            let source = evaluate_binding(binding, &data.root, resolver);
             let node = &mut root.tree.nodes[node];
             match source {
                 Some(value) if state.last[i].as_ref() != Some(&value) => {

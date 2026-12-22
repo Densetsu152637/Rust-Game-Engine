@@ -11,9 +11,7 @@ use std::{
     sync::Arc,
 };
 
-pub(crate) mod component;
-
-pub use component::{VIDEO_PLAYER_COMPONENT, VideoPlayerComponent, descriptor};
+pub use engine_project_core::video::{VIDEO_PLAYER_COMPONENT, VideoPlayerComponent, descriptor};
 
 struct AttachedVideo {
     config: VideoPlayerComponent,

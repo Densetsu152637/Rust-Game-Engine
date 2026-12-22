@@ -9,24 +9,20 @@
 //! * The cues are presented as a generated `UiRoot` on [`CAPTION_LAYER`] by
 //!   [`present`], which applies the player's caption preferences from
 //!   `engine.AccessibilitySettings`.
-pub(crate) mod component;
 pub mod import;
 mod player;
 mod present;
-pub(crate) mod track;
 
-pub use component::{CAPTION_PLAYER_COMPONENT, CaptionPlayer, descriptor, validate_component};
+use engine_project_core::captions::track::{invalid, validate_cue_text};
+pub use engine_project_core::captions::{
+    CAPTION_PLAYER_COMPONENT, CAPTION_TRACK_KIND, CaptionCategory, CaptionCue, CaptionPlayer,
+    CaptionSettings, CaptionSpeaker, CaptionTrack, MAX_CAPTION_CUES, MAX_CAPTION_FILE_BYTES,
+    MAX_CAPTION_LINES, MAX_CAPTION_SPEAKERS, MAX_CAPTION_TEXT, MAX_CAPTION_TIME, descriptor,
+    load_caption_track, parse_caption_track, validate_component,
+};
 pub use player::{
     ActiveCue, AdHocCue, CaptionClock, CaptionEvent, CaptionStyle, Captions, PlayOptions,
     PlaybackId, PlaybackInfo,
 };
-pub use present::{
-    CAPTION_LAYER, CAPTION_ROOT_ID, CaptionSettings, build_root, cue_markup, visible,
-};
+pub use present::{CAPTION_LAYER, CAPTION_ROOT_ID, build_root, cue_markup, visible};
 pub(crate) use present::{register, tick};
-pub use track::{
-    CAPTION_TRACK_KIND, CaptionCategory, CaptionCue, CaptionSpeaker, CaptionTrack,
-    MAX_CAPTION_CUES, MAX_CAPTION_FILE_BYTES, MAX_CAPTION_LINES, MAX_CAPTION_SPEAKERS,
-    MAX_CAPTION_TEXT, MAX_CAPTION_TIME, load_caption_track, parse_caption_track,
-};
-use track::{invalid, validate_cue_text};

@@ -17,10 +17,10 @@ use glam::Vec3;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) mod component;
-
-use component::MAX_AXES;
-pub use component::{AxisKind, AxisSetting, JointKind, JointMotor, PhysicsJoint2D, PhysicsJoint3D};
+use engine_project_core::simulation::physics::joints::component::MAX_AXES;
+pub use engine_project_core::simulation::physics::joints::{
+    AxisKind, AxisSetting, JointKind, JointMotor, PhysicsJoint2D, PhysicsJoint3D,
+};
 
 /// Lifecycle of an authored joint in the simulation.
 #[derive(Clone, Copy, Debug, PartialEq)]

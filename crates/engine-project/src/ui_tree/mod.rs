@@ -17,38 +17,25 @@
 //! features of `engine-ui-render` (`docs/ui-render.md`). `localize` applies message references and
 //! per-locale asset overrides (`docs/localization.md`).
 use crate::{Error, Result, ui::Rect};
+use engine_project_core::ui_tree::{
+    animation, chrome, layout, markup, stylesheet, text, text_edit,
+};
 use serde::{Deserialize, Serialize};
 
 mod accessibility;
-mod animation;
 mod binding;
-mod builder;
-mod chrome;
 mod diff;
 mod document;
 mod gpu;
 mod inspect;
 mod interaction;
-mod layout;
 mod localize;
-pub(crate) mod markup;
 mod navigation;
 mod preview;
 mod raster;
-mod render;
 mod resolve;
-mod root;
-mod schema;
-mod selector;
+mod selecting_text;
 mod shaped_text;
-mod state;
-mod style;
-pub(crate) mod style_schema;
-mod stylesheet;
-mod text;
-mod text_edit;
-mod tree;
-mod widget;
 mod world;
 mod world_panel;
 
@@ -57,11 +44,6 @@ pub use accessibility::{
     AccessStates, AccessTree, AccessUpdate, AccessValue, MAX_ACCESS_DESCRIPTION, MAX_ACCESS_NAME,
     MAX_ACCESS_OUTCOMES, MAX_ACCESS_REQUESTS, UiAccessAction, UiAccessOutcome, UiAccessRequest,
     UiAccessStatus, UiAccessibility,
-};
-pub use animation::{
-    Easing, InfiniteTag, MAX_ANIMATION_ITERATIONS, MAX_KEYFRAMES, MAX_MOTION_SECONDS,
-    MAX_RULE_TRANSITIONS, UiAnimProperty, UiAnimation, UiAnimationDirection, UiAnimationPhase,
-    UiIterations, UiKeyframe, UiKeyframes, UiTransition, UiValue,
 };
 pub use binding::{
     MAX_BIND_ARGS, MAX_BIND_FORMAT, MAX_BIND_PATH, MAX_BIND_SEGMENTS, MAX_DATA_BYTES,
@@ -74,6 +56,25 @@ pub use document::{
     DEFAULT_UI_HISTORY, MAX_UI_HISTORY, MAX_UI_OPS, MAX_UI_PATCH_BYTES, UI_WIDGET_KINDS, UiChange,
     UiChangeKind, UiDocument, UiOp, UiOpReport, apply_ops,
 };
+pub use engine_project_core::ui_tree::{
+    BitmapTextBackend, Easing, InfiniteTag, MAX_ANIMATION_ITERATIONS, MAX_COMPILED_RULES,
+    MAX_DIALOG_BUTTONS, MAX_DROPDOWN_OPTIONS, MAX_GRID_TRACKS, MAX_KEYFRAMES, MAX_MOTION_SECONDS,
+    MAX_RULE_TRANSITIONS, MAX_SELECTOR_COMPOUNDS, MAX_SELECTOR_LEN, MAX_SELECTOR_LIST, MAX_TABS,
+    MAX_TEMPLATE_NODES, MAX_TEXT_EVENT_BYTES, MAX_TEXT_EVENTS, MAX_THEME_COST, MAX_THEME_DEPTH,
+    MAX_THEME_KEYFRAMES, MAX_THEME_RULES, MAX_THEME_TOKENS, MAX_UI_BOXES, MAX_UI_DEPTH,
+    MAX_UI_EXTENT, MAX_UI_LABEL, MAX_UI_NODES, MAX_UI_ROOT_TEXT, MAX_UI_TEXT, MAX_VIRTUAL_ITEMS,
+    MAX_VIRTUAL_VISIBLE, MemoryClipboard, NullTextBackend, UI_DIALOG_LAYER, UI_POPUP_LAYER,
+    UiAlign, UiAnimProperty, UiAnimation, UiAnimationDirection, UiAnimationPhase, UiBox,
+    UiCaretStop, UiClipboard, UiComposedTheme, UiEdges, UiEditKey, UiEditModifiers, UiGlyphQuad,
+    UiGridFlow, UiGridPlacement, UiImageFit, UiInlineImage, UiInset, UiIterations, UiJustify,
+    UiKeyframe, UiKeyframes, UiLayout, UiLength, UiLinkRegion, UiNavigation, UiNode, UiPosition,
+    UiPreedit, UiRenderState, UiRoot, UiRule, UiScrollAxes, UiStateFlags, UiStyle, UiStyleDelta,
+    UiTextBackend, UiTextEvent, UiTextGeometry, UiTextKind, UiTextLayout, UiTextMetrics,
+    UiTextRequest, UiTheme, UiThemeSet, UiToken, UiTokens, UiTooltip, UiTrack, UiTrackSize,
+    UiTransition, UiTree, UiValue, UiWidget, UiWrap, descriptor, descriptors, escape_markup,
+    strip_markup, validate_component, validate_markup, virtual_range,
+};
+use engine_project_core::ui_tree::{contains, root::invalid, viewport_rect};
 pub use gpu::{
     FEATURE_COLOR_FILTER, FEATURE_SDF_TEXT, FEATURE_WORLD, UiFeatureReport, UiFeatureState,
     UiFeatureStatus, UiGpuFeature, UiGpuFrame, UiGpuQueue, UiGpuRouting, UiRenderStatus,
@@ -84,9 +85,7 @@ pub use inspect::{
     state_flag, state_names,
 };
 pub use interaction::{GameUi, UiInteraction, UiTickContext, UiWidgetEvent};
-pub use layout::{MAX_UI_BOXES, UiBox};
 pub use localize::localize_root;
-pub use markup::{escape_markup, validate_markup};
 pub use navigation::UiDirection;
 pub use preview::{
     UiPreview, UiPreviewAssets, UiPreviewOptions, UiViewOptions, effective_root,
@@ -96,40 +95,11 @@ pub use raster::{
     MAX_RASTER_DIMENSION, MAX_RASTER_DRAWS, MAX_RASTER_FILL, MAX_RASTER_TRIANGLES, RasterImage,
     RasterOptions, UiSampling, painted_bounds, rasterize,
 };
-pub use render::{UI_DIALOG_LAYER, UI_POPUP_LAYER, UiRenderState};
 pub use resolve::{UiStyleRuntime, UiStyleSettings};
-use root::invalid;
-pub use root::{MAX_UI_DEPTH, MAX_UI_NODES, UiNode, UiRoot, UiTree};
-pub use schema::descriptor;
-pub use selector::{MAX_SELECTOR_COMPOUNDS, MAX_SELECTOR_LEN, MAX_SELECTOR_LIST};
+pub use selecting_text::SelectingTextBackend;
 pub(crate) use shaped_text::PlacedText;
 pub use shaped_text::{
     EngineTextBackend, SdfPathStatus, TextRenderState, TextRenderStatus, UiTextStats,
-};
-pub use state::UiStateFlags;
-pub use style::{
-    MAX_GRID_TRACKS, MAX_UI_EXTENT, UiAlign, UiEdges, UiGridFlow, UiGridPlacement, UiInset,
-    UiJustify, UiLayout, UiLength, UiPosition, UiStyle, UiTrack, UiTrackSize, UiWrap,
-};
-pub use style_schema::{descriptors, validate_component};
-pub use stylesheet::{
-    MAX_COMPILED_RULES, MAX_THEME_COST, MAX_THEME_DEPTH, MAX_THEME_KEYFRAMES, MAX_THEME_RULES,
-    MAX_THEME_TOKENS, UiComposedTheme, UiRule, UiStyleDelta, UiTheme, UiThemeSet, UiToken,
-    UiTokens,
-};
-pub use text::{
-    BitmapTextBackend, NullTextBackend, SelectingTextBackend, UiCaretStop, UiGlyphQuad,
-    UiInlineImage, UiLinkRegion, UiTextBackend, UiTextGeometry, UiTextKind, UiTextLayout,
-    UiTextMetrics, UiTextRequest, strip_markup,
-};
-pub use text_edit::{
-    MAX_TEXT_EVENT_BYTES, MAX_TEXT_EVENTS, MemoryClipboard, UiClipboard, UiEditKey,
-    UiEditModifiers, UiPreedit, UiTextEvent,
-};
-pub use widget::{
-    MAX_DIALOG_BUTTONS, MAX_DROPDOWN_OPTIONS, MAX_TABS, MAX_TEMPLATE_NODES, MAX_UI_LABEL,
-    MAX_UI_ROOT_TEXT, MAX_UI_TEXT, MAX_VIRTUAL_ITEMS, MAX_VIRTUAL_VISIBLE, UiImageFit,
-    UiNavigation, UiScrollAxes, UiTooltip, UiWidget, virtual_range,
 };
 pub use world::{
     UiExtraction, UiTickEvents, extract_world, extract_world_routed, extract_world_with, register,
@@ -142,30 +112,3 @@ pub use world_panel::{
 
 /// Retained roots per world.
 pub const MAX_UI_ROOTS: usize = 64;
-
-fn intersection(a: Rect, b: Rect) -> Rect {
-    let x = a.x.max(b.x);
-    let y = a.y.max(b.y);
-    Rect {
-        x,
-        y,
-        width: (a.x + a.width).min(b.x + b.width).max(x) - x,
-        height: (a.y + a.height).min(b.y + b.height).max(y) - y,
-    }
-}
-
-fn contains(rect: Rect, point: [f32; 2]) -> bool {
-    point[0] >= rect.x
-        && point[1] >= rect.y
-        && point[0] < rect.x + rect.width
-        && point[1] < rect.y + rect.height
-}
-
-fn viewport_rect(viewport: [u32; 2]) -> Rect {
-    Rect {
-        x: 0.0,
-        y: 0.0,
-        width: viewport[0] as f32,
-        height: viewport[1] as f32,
-    }
-}

@@ -25,9 +25,9 @@ use glam::{Quat, Vec3};
 use serde_json::json;
 use std::collections::BTreeMap;
 
-pub(super) mod component;
-
-pub use component::{AutostepSettings, CharacterController2D, CharacterController3D};
+pub use engine_project_core::simulation::physics::character::{
+    AutostepSettings, CharacterController2D, CharacterController3D,
+};
 
 /// Largest distance (meters) the `Transform` may differ from what the feature wrote before the
 /// difference counts as a teleport.
