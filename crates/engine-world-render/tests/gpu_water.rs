@@ -701,7 +701,7 @@ fn water_follows_the_scene_colour_after_aerial_perspective() -> Result<()> {
         ..Default::default()
     };
     let (inscatter, transmittance) = atmosphere::aerial(
-        &atmosphere::Medium::new(&settings),
+        &atmosphere::SkyModel::new(&settings),
         ALTITUDE_BELOW,
         [0.0, 0.0, -1.0],
         sun_toward.as_dvec3().to_array(),

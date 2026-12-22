@@ -60,8 +60,9 @@ L      = L_scene * T + source * (1 - T)
 ```
 
 - `E_sun` is the irradiance of the view's **first directional light** in shading
-  units (lux times lighting exposure), exactly what the atmosphere uses (`scatter_sun`
-  in `scatter.wgsl`; no sun means no sun term). `P_CS` is the same Cornette-Shanks
+  units (lux times lighting exposure), read with `scatter_sun` in `scatter.wgsl`; no
+  sun means no sun term. In a view with an atmosphere the desktop host has already
+  reddened it (see [Limits](#limits-honest-list)). `P_CS` is the same Cornette-Shanks
   function as the atmosphere's Mie phase (`scatter_cornette_shanks`, shared by both
   shaders; CPU twin `atmosphere::mie_phase`). `L_ambient` is the view's ambient
   radiance (`Camera3D.lighting.ambient`, `engine_view.ambient`), scattered isotropically
@@ -278,8 +279,10 @@ change `Camera3D.fog.wind` between ticks.
   and no other light scatters.
 - **Shadow maps only.** Lights without shadows light the fog through walls, and the
   screen-space sun visibility of ray-traced shadows does not apply inside the fog.
-  There is no planet shadow, clouds do not shadow the fog, and lights are not
-  attenuated by the atmosphere or by the fog between the light and the sample.
+  There is no planet shadow, clouds do not shadow the fog, and the fog
+  does not attenuate lights for the air or the fog between the light and the sample.
+  In a view with an atmosphere the desktop host has already reddened the sun at the
+  camera's altitude, see [rendering-atmosphere.md](rendering-atmosphere.md).
 - The ambient term is the flat view ambient, not the IBL.
 - In an orthographic view the density uses the camera's height for every pixel.
 - **Opaque and sky pixels only.** Transparent geometry (glass, particles, the

@@ -78,8 +78,9 @@
   manual and histogram auto-exposure, bloom, HDR colour grading with a `.cube` 3D LUT,
   vignette and film grain; the `PostProcess` and `PostProcessVolume` components,
   volume blending and post status.
-- [Atmosphere](rendering-atmosphere.md): physically based single-scattering sky, planet,
-  sun disk and aerial perspective (`Camera3D.atmosphere`), model, placement and limits.
+- [Atmosphere](rendering-atmosphere.md): physically based sky with multiple scattering,
+  planet, sun disk, aerial perspective and reddened sunlight (`Camera3D.atmosphere`),
+  model, lookup tables, placement and limits.
 - [Fog](rendering-fog.md): height fog with wind-advected 3D noise on opaque geometry and sky
   (`Camera3D.fog`), analytic optical depth, in-scatter of the lights and the ambient, placement after
   aerial perspective, sky and underwater behaviour, scene-clock wind and limits.
