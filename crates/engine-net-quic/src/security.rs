@@ -18,11 +18,17 @@ pub(crate) type Authorize = dyn Fn(PeerId, &[CertificateDer<'_>]) -> bool + Send
 /// TLS-verified client chain exactly once per connection, before `Authenticated`/`Connected`;
 /// it must be fast, nonblocking and fail closed.
 #[derive(Clone)]
+#[must_use]
 pub struct QuicServerSecurity {
     pub(crate) config: Arc<QuicServerConfig>,
     pub(crate) authorize: Arc<Authorize>,
 }
 impl QuicServerSecurity {
+    /// Builds the default server identity, client trust roots and admission policy.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for empty or invalid trust roots, or an invalid certificate or key.
     pub fn new(
         chain: Vec<CertificateDer<'static>>,
         key: PrivateKeyDer<'static>,
@@ -40,6 +46,10 @@ impl QuicServerSecurity {
     /// secret extraction ([`tls::harden_server`]), requires a presented client chain and runs
     /// `authorize` exactly once before Connected. QUIC itself only negotiates TLS 1.3. The
     /// provider must include `TLS13_AES_128_GCM_SHA256` (QUIC's initial suite).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when the provider lacks the QUIC initial suite.
     pub fn from_rustls_config(
         config: Arc<ServerConfig>,
         authorize: impl Fn(PeerId, &[CertificateDer<'_>]) -> bool + Send + Sync + 'static,
@@ -63,11 +73,18 @@ impl QuicServerSecurity {
 /// Client identity and server trust roots. The server name (DNS name or IP SAN) must match the
 /// verified server certificate, independently of the address dialled.
 #[derive(Clone)]
+#[must_use]
 pub struct QuicClientSecurity {
     pub(crate) config: Arc<QuicClientConfig>,
     pub(crate) server_name: String,
 }
 impl QuicClientSecurity {
+    /// Builds the default client identity and server trust roots.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for empty or invalid trust roots, an invalid certificate or key, or an
+    /// invalid server name.
     pub fn new(
         server_name: impl Into<String>,
         server_roots: impl IntoIterator<Item = CertificateDer<'static>>,
@@ -83,6 +100,11 @@ impl QuicClientSecurity {
     /// certificate resolver become trusted configuration. A configuration without client
     /// certificates is rejected; ALPN, early data, resumption and key logging are overridden
     /// ([`tls::harden_client`]) and the negotiated ALPN is rechecked after the handshake.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] without a client certificate, with an invalid server name or when the
+    /// provider lacks the QUIC initial suite.
     pub fn from_rustls_config(
         config: Arc<ClientConfig>,
         server_name: impl Into<String>,

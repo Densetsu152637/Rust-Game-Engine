@@ -41,6 +41,10 @@ pub struct NetworkConditions {
     pub seed: u64,
 }
 impl NetworkConditions {
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] for a probability outside `[0, 1]`, a delay above
+    /// [`MAX_CONDITION_DELAY_MS`] or a zero bandwidth.
     pub fn validate(&self) -> Result<()> {
         let probability = |p: f64| (0.0..=1.0).contains(&p);
         if !probability(self.loss)
@@ -59,20 +63,29 @@ impl NetworkConditions {
 /// What a [`Conditioner`] decided for one item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fate {
+    /// The item is lost.
     Dropped,
+    /// Deliver once at this instant.
     Deliver(Instant),
+    /// Deliver twice, at these instants.
     Duplicate(Instant, Instant),
 }
 
 /// Seeded scheduler shared by message-level and datagram-level simulation. Items are serialized
 /// through the configured bandwidth, then delayed by latency, jitter and reordering.
 #[derive(Clone, Debug)]
+#[must_use]
 pub struct Conditioner {
     conditions: NetworkConditions,
     state: u64,
     link_free_at: Option<Instant>,
 }
 impl Conditioner {
+    /// Starts a scheduler seeded from `conditions.seed`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `conditions` fails [`NetworkConditions::validate`].
     pub fn new(conditions: NetworkConditions) -> Result<Self> {
         conditions.validate()?;
         Ok(Self {
@@ -81,6 +94,7 @@ impl Conditioner {
             link_free_at: None,
         })
     }
+    /// The impairment being simulated.
     pub fn conditions(&self) -> &NetworkConditions {
         &self.conditions
     }
@@ -140,6 +154,7 @@ pub const DEFAULT_MAX_HELD_BYTES: usize = 8 * 1024 * 1024;
 /// directions. While the held queue is at capacity the inner endpoint is polled with zero
 /// message/byte budgets (timers and lifecycle only), so held memory is bounded by the capacity
 /// plus one inner poll; unreliable payloads arriving over capacity are discarded and counted.
+#[must_use]
 pub struct ConditionedEndpoint<E> {
     inner: E,
     conditioner: Conditioner,
@@ -161,6 +176,11 @@ struct Held {
     event: LinkEvent,
 }
 impl<E: MessageEndpoint> ConditionedEndpoint<E> {
+    /// Wraps `inner` with the default held-event and held-byte bounds.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when `conditions` is invalid.
     pub fn new(inner: E, conditions: NetworkConditions) -> Result<Self> {
         Self::with_capacity(
             inner,
@@ -169,6 +189,11 @@ impl<E: MessageEndpoint> ConditionedEndpoint<E> {
             DEFAULT_MAX_HELD_BYTES,
         )
     }
+    /// Wraps `inner` with explicit held-event and held-byte bounds.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] when a bound is zero or `conditions` is invalid.
     pub fn with_capacity(
         inner: E,
         conditions: NetworkConditions,
@@ -196,12 +221,15 @@ impl<E: MessageEndpoint> ConditionedEndpoint<E> {
             ready: VecDeque::new(),
         })
     }
+    /// The wrapped endpoint.
     pub fn inner(&self) -> &E {
         &self.inner
     }
+    /// Mutable access to the wrapped endpoint.
     pub fn inner_mut(&mut self) -> &mut E {
         &mut self.inner
     }
+    /// Returns the wrapped endpoint, discarding held events.
     pub fn into_inner(self) -> E {
         self.inner
     }
