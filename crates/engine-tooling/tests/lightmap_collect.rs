@@ -217,15 +217,21 @@ fn a_child_mesh_gets_its_world_matrix_material_and_receiver() {
 }
 
 #[test]
-fn an_atmosphere_on_an_inactive_camera_is_refused() {
+fn an_atmosphere_on_an_inactive_camera_only_warns_unless_it_is_out_of_range() {
+    let plain = fixture().collect();
     let mut fixture = fixture();
     fixture.camera("second", json!({"active": false, "atmosphere": {}}));
-    let error = fixture.error();
-    assert_eq!(error.code(), "lightmap.atmosphere.unsupported");
-    assert!(matches!(
-        error,
-        LightmapToolError::AtmosphereUnsupported { cameras } if cameras == ["second"]
-    ));
+    let collected = fixture.collect();
+    // The bake is that of the primary camera, which has none.
+    assert_eq!(collected.input, plain.input);
+    assert_eq!(collected.input_hash, plain.input_hash);
+    let differs = ToolWarning::CameraAtmosphereDiffers {
+        camera: "second".into(),
+    };
+    assert!(collected.warnings.contains(&differs));
+
+    fixture.of("second")["Camera3D"]["atmosphere"] = json!({"planet_radius": -1});
+    assert_eq!(fixture.code(), "camera3d.atmosphere.invalid");
 }
 
 #[test]

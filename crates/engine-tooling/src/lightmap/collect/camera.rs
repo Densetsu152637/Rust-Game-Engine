@@ -1,12 +1,15 @@
-//! The cameras of the scene: whose exposure and ambient the bake uses, which asset they name,
-//! and the sky that they show.
+//! The cameras of the scene: whose exposure, ambient and atmosphere the bake uses, which asset they
+//! name, and the sky that they show without an atmosphere.
 use super::limits::{GlobalEnvironment, IndirectSet};
+use super::{Matrix, matrix_of};
+use crate::lightmap::atmosphere::Air;
 use crate::lightmap::{LightmapToolError, Result, ToolWarning};
 use engine_lightmap::{LightmapError, Sky};
 use engine_project::Scene;
 use engine_project::raytracing::RayTracing;
 use engine_project::rendering3d::Camera3D;
 use engine_render_pipeline::indirect::DiffusePolynomial;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// The render feature that ray-traced diffuse GI runs as (`rt_names::GI` of `engine-desktop`).
@@ -25,7 +28,8 @@ struct SceneCamera<'a> {
 /// Every `Camera3D` of the scene, active or not, in entity ID order.
 pub(super) struct SceneCameras<'a> {
     all: Vec<SceneCamera<'a>>,
-    primary: usize,
+    /// Index in `all`.
+    pub(super) primary: usize,
 }
 
 impl<'a> SceneCameras<'a> {
@@ -33,8 +37,7 @@ impl<'a> SceneCameras<'a> {
     /// the runtime chooses it, else the first one.
     ///
     /// # Errors
-    /// Returns [`LightmapToolError::NoCamera`], [`LightmapToolError::AtmosphereUnsupported`]
-    /// when any camera has an atmosphere, and `lightmap.setting` when `requested` is not a
+    /// Returns [`LightmapToolError::NoCamera`], and `lightmap.setting` when `requested` is not a
     /// camera.
     pub(super) fn read(scene: &'a Scene, requested: Option<&str>) -> Result<Self> {
         let mut all: Vec<SceneCamera<'a>> = scene
@@ -52,14 +55,6 @@ impl<'a> SceneCameras<'a> {
             return Err(LightmapToolError::NoCamera);
         }
         all.sort_by_key(|camera| camera.id);
-        let cameras: Vec<String> = all
-            .iter()
-            .filter(|camera| camera.camera.atmosphere.is_some())
-            .map(|camera| camera.id.to_owned())
-            .collect();
-        if !cameras.is_empty() {
-            return Err(LightmapToolError::AtmosphereUnsupported { cameras });
-        }
         let primary = match requested {
             Some(id) => all
                 .iter()
@@ -84,6 +79,42 @@ impl<'a> SceneCameras<'a> {
     }
     pub(super) fn ambient(&self) -> f32 {
         self.primary().lighting.ambient
+    }
+
+    /// The cameras that author an atmosphere, active or not.
+    pub(super) fn with_atmosphere(&self) -> impl Iterator<Item = &'a str> {
+        self.all
+            .iter()
+            .filter(|camera| camera.camera.atmosphere.is_some())
+            .map(|camera| camera.id)
+    }
+
+    /// Every camera with its active atmosphere. `worlds` holds the matrices of those with one.
+    ///
+    /// # Errors
+    /// Returns [`LightmapToolError::AtmosphereUnsupported`] with the cameras whose settings are out
+    /// of range.
+    pub(super) fn airs(
+        &self,
+        worlds: &BTreeMap<&str, Matrix>,
+    ) -> Result<Vec<(&'a str, Option<Air>)>> {
+        let mut airs = Vec::with_capacity(self.all.len());
+        let mut cameras = Vec::new();
+        for SceneCamera { id, camera, .. } in &self.all {
+            if camera.atmosphere.is_none() {
+                airs.push((*id, None));
+                continue;
+            }
+            let [_, height, ..] = matrix_of(worlds, id)?[3];
+            match Air::of(camera, height) {
+                Ok(air) => airs.push((*id, air)),
+                Err(_) => cameras.push((*id).to_owned()),
+            }
+        }
+        if !cameras.is_empty() {
+            return Err(LightmapToolError::AtmosphereUnsupported { cameras });
+        }
+        Ok(airs)
     }
 
     /// The one `indirect` asset that the cameras name, if any does.
@@ -149,7 +180,7 @@ fn replaces_diffuse(camera: &SceneCamera<'_>) -> bool {
         && camera.camera.render_features.get(RT_GI_FEATURE) != Some(&false)
 }
 
-/// The sky of the target as it will be after publishing: its global environment, or the same
+/// The sky of the target as it will be after publishing, without an atmosphere: its global environment, or the same
 /// `ambient` from every direction without one. Both are exposed values as authored.
 ///
 /// # Errors
@@ -241,7 +272,7 @@ fn axis_irradiance(edge: u32, faces: &[Vec<[f32; 3]>; 6]) -> [[f32; 3]; 6] {
 
 /// The direction through (`s`, `t`) of a face; `s` runs right and `t` down, both -1..1. The
 /// inverse of the table in `docs/rendering-indirect.md`.
-fn cube_direction(face: usize, s: f64, t: f64) -> [f64; 3] {
+pub(in crate::lightmap) fn cube_direction(face: usize, s: f64, t: f64) -> [f64; 3] {
     match face {
         0 => [1.0, -t, -s],
         1 => [-1.0, -t, s],

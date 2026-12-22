@@ -8,9 +8,8 @@ publishes the result.
 Games do not compile it. They link `engine-tooling` for their entry point, but the baker is
 behind that crate's default feature `lightmap`, which the generated game manifest turns off.
 
-**Status: `plan` and `bake` work.** The denoiser and the seam fit do not exist yet: a bake with
-`BakeSettings::denoise` or `BakeSettings::seams` on returns `LightmapError::Unsupported` before it
-traces anything.
+**Status: `plan`, `bake` and the denoiser work.** The seam fit does not exist yet: a bake with
+`BakeSettings::seams` on returns `LightmapError::Unsupported` before it traces anything.
 
 - `plan(input, settings, texel_budget)` checks the second UV sets and packs one region per
   receiver into at most 8 maps. It rejects UVs that are not finite or outside 0..=1, charts
@@ -49,7 +48,8 @@ its units and densities, and names the shader lines that it agrees with.
   `BakeStats::noise` shows it.
 
 A bake accepts at most 4,000,000 triangles over all instances, 1024 lights, 1 GiB of textures and 256
-threads. It holds about 110 bytes per texel of the plan while it runs.
+threads. It holds about 110 bytes per texel of the plan while it runs. The denoiser starts when the
+trace has ended, and adds about 60 bytes per texel of the region that it works on.
 
 Speed of a release build on a Core i7-13700KF, as `BakeStats::rays` over the time that `bake` takes,
 with 256 samples and 4 bounces. The bake ran on 10 of the 24 hardware threads (5 performance cores),
@@ -60,11 +60,25 @@ and other builds kept the PC busy, so treat these as rough lower values:
 | Room with a window, sun and sky, 30 triangles | 5.8 M rays/s | 36 M rays/s |
 | The same with a bumpy ground, 199,742 triangles | 2.2 M rays/s | 17 M rays/s |
 
+## The denoiser
+
+Both presets turn on `BakeSettings::denoise`. It is an edge-avoiding a-trous filter that reaches 14
+texels and works on one region at a time. It does not mix light across creases of more than 18 degrees,
+between charts, with texels inside solids or across such texels, and it stops at edges of the light that
+are stronger than the noise. The noise is known from the two half-sample buffers of the tracer. Detail
+that is weak against the noise gets softer; more samples keep it. Texels exchange light in equal
+amounts, so the mean of a region stays the same but for rounding. `BakeStats::noise` is the noise before
+the filter. The module documentation of `src/denoise.rs` says how the filter works and what is lost.
+
+The filter runs on one thread, and the cancel flag is read between regions.
+
 ## Tests
 
 `tests/analytic.rs` compares bakes with closed-form solutions, and `tests/reference.rs` with a separate
 brute-force integrator. `tests/winding.rs`, `tests/orientation.rs` and `tests/determinism.rs` cover the
 baked side and solids, the way the renderer reads the maps, and repeatability, cancelling and bad input.
+They bake without the denoiser unless they say otherwise. `tests/denoise.rs` covers the filter: the noise
+that it removes, and the borders that it keeps.
 
 The design, limits and validation targets are in the
 [lightmap baker decision](../../docs/decisions/lightmap-baker.md).

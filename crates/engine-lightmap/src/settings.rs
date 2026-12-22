@@ -20,8 +20,8 @@ pub struct BakeSettings {
     pub sky: SkyMode,
     /// Varies the noise; default 0.
     pub seed: u64,
-    /// Whether the denoiser runs; default false. While the baker has no denoiser, a bake with it on
-    /// fails with [`LightmapError::Unsupported`].
+    /// Whether the denoiser runs; default true. It smooths what looks like noise within each
+    /// surface, and stops at walls, creases and other edges of the light.
     pub denoise: bool,
     /// Whether seams between charts are fitted; default false. While the baker has no
     /// seam fit, a bake with it on fails with [`LightmapError::Unsupported`].
@@ -41,9 +41,9 @@ pub enum SkyMode {
 /// Named settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BakePreset {
-    /// Quick look: 2 texels per metre, 64 samples and 2 bounces.
+    /// Quick look: 2 texels per metre, 64 samples and 2 bounces, denoised.
     Draft,
-    /// The default settings: 8 texels per metre, 256 samples and 4 bounces.
+    /// The default settings: 8 texels per metre, 256 samples and 4 bounces, denoised.
     Final,
 }
 
@@ -63,13 +63,13 @@ impl BakeSettings {
             padding: 2,
             sky: SkyMode::Baked,
             seed: 0,
-            denoise: false,
+            denoise: true,
             seams: false,
         }
     }
 
-    /// Checks that every number is in its range. It accepts `denoise` and `seams` even while
-    /// a bake does not support them.
+    /// Checks that every number is in its range. It accepts `seams` even while a bake does not
+    /// support it.
     ///
     /// # Errors
     /// Returns [`LightmapError::Setting`] for the first number out of range, or for an odd

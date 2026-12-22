@@ -11,8 +11,8 @@ pub type Result<T> = std::result::Result<T, LightmapToolError>;
 pub struct CollectRequest {
     /// Project-relative scene path; the startup scene when absent.
     pub scene: Option<PathBuf>,
-    /// Entity ID of the camera whose exposure and ambient the bake uses; the first active one by
-    /// ID when absent.
+    /// Entity ID of the camera whose exposure, ambient and atmosphere the bake uses; the first
+    /// active one by ID when absent.
     pub camera: Option<String>,
     /// Quality and layout.
     pub settings: engine_lightmap::BakeSettings,
@@ -92,6 +92,12 @@ pub enum ToolWarning {
         camera: String,
         /// Its exposure.
         exposure: f32,
+    },
+    /// Another camera of the scene has an atmosphere, or an altitude in it, that would give other
+    /// maps. An atmosphere of only one of the two counts.
+    CameraAtmosphereDiffers {
+        /// Entity ID of the camera.
+        camera: String,
     },
     /// The diffuse coefficients of the global environment do not match its cube.
     EnvironmentMismatch {

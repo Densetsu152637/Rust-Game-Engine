@@ -78,13 +78,22 @@ fn bits(output: &BakeOutput) -> Vec<u32> {
 #[test]
 fn one_and_eight_threads_give_the_same_bytes() {
     let input = mixed_scene();
-    let settings = settings(64, 3);
-    let one = bake_on(&input, &settings, 1);
+    for denoise in [false, true] {
+        let settings = BakeSettings {
+            denoise,
+            ..settings(64, 3)
+        };
+        assert_repeatable(&input, settings);
+    }
+}
+
+fn assert_repeatable(input: &BakeInput, settings: BakeSettings) {
+    let one = bake_on(input, &settings, 1);
     // 576 texels of the floor are three tiles. Some texels are filled.
     assert_eq!(one.stats.covered_texels, 24 * 24 + 9 * 9);
     assert!(one.stats.filled_texels > 0 && one.stats.noise > 0.0);
     for _ in 0..3 {
-        let eight = bake_on(&input, &settings, 8);
+        let eight = bake_on(input, &settings, 8);
         assert_eq!(bits(&one), bits(&eight));
         assert_eq!(one, eight);
     }
@@ -92,7 +101,7 @@ fn one_and_eight_threads_give_the_same_bytes() {
         seed: 1,
         ..settings
     };
-    assert_ne!(bits(&one), bits(&bake_on(&input, &other_seed, 8)));
+    assert_ne!(bits(&one), bits(&bake_on(input, &other_seed, 8)));
 }
 
 #[test]
@@ -161,16 +170,11 @@ fn a_cancelled_bake_returns_the_error() {
 }
 
 #[test]
-fn filters_that_do_not_exist_yet_fail_before_the_trace() {
+fn a_filter_that_does_not_exist_yet_fails_before_the_trace() {
     let input = mixed_scene();
     let costly = settings(16_384, 16);
     let run =
         |settings: &BakeSettings| try_bake(&input, settings, 1, &AtomicBool::new(false), &never);
-    let denoise = BakeSettings {
-        denoise: true,
-        ..costly.clone()
-    };
-    assert_eq!(run(&denoise), Err(LightmapError::Unsupported("denoise")));
     let seams = BakeSettings {
         seams: true,
         ..costly
@@ -311,11 +315,17 @@ fn extreme_values_stay_finite() {
             .iter()
             .map(|shape| light(*shape, [f32::MAX, 1.0, 0.0]))
             .collect();
-        let output = bake_on(&input, &settings(64, 16), 4);
-        for value in output.maps.iter().flat_map(|map| map.pixels.as_flattened()) {
-            assert!((0.0..=65_504.0).contains(value), "{value}");
+        for denoise in [false, true] {
+            let settings = BakeSettings {
+                denoise,
+                ..settings(64, 16)
+            };
+            let output = bake_on(&input, &settings, 4);
+            for value in output.maps.iter().flat_map(|map| map.pixels.as_flattened()) {
+                assert!((0.0..=65_504.0).contains(value), "{value}");
+            }
+            assert!(output.stats.noise.is_finite());
         }
-        assert!(output.stats.noise.is_finite());
     }
 }
 
