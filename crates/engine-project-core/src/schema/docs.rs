@@ -157,7 +157,7 @@ fn atmosphere_schema() -> Value {
         "sun_angular_diameter":{"type":"number","minimum":0,"maximum":0.5,"default":0.0093,"description":"Sun disk angular diameter in radians; zero hides the disk."},
         "intensity":{"type":"number","minimum":0,"maximum":1000,"default":1.0,"description":"Multiplier on the sun irradiance (lux times lighting exposure) seen by the atmosphere; zero skips both passes."},
         "aerial_perspective_scale":{"type":"number","minimum":0,"maximum":1000,"default":1.0,"description":"Multiplier on geometry view distance for aerial perspective on opaque meshes; one is physical, zero disables it."}
-    }), &[]), {"type":"null"}],"description":"Optional atmosphere with multiple scattering (sky, planet, sun disk, aerial perspective); absent or null disables it. The sun is the first directional light, whose lux is then the sun above the atmosphere: the air also dims and reddens it on surfaces, fog and clouds, down to zero after sunset. With no directional light the atmosphere draws nothing. Camera3D.render_features.engine.atmosphere=false and engine.atmosphere.aerial=false disable the passes individually."})
+    }), &[]), {"type":"null"}],"description":"Optional atmosphere with multiple scattering (sky, planet, sun disks, aerial perspective, sky light on surfaces); absent or null disables it. The suns are the first four directional lights, whose lux is then the sun above the atmosphere: the air also dims and reddens it on surfaces, fog and clouds, down to zero after sunset. With no directional light the atmosphere draws nothing. Camera3D.render_features.engine.atmosphere=false and engine.atmosphere.aerial=false disable the passes individually."})
 }
 
 fn fog_schema() -> Value {

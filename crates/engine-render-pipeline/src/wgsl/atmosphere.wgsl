@@ -4,7 +4,7 @@
 //
 // Self-contained apart from what each pass declares: `atmosphere` (uniform),
 // `transmittance_lut` and `lut_sampler`, and the ATM_* and SUN_STEPS constants
-// that `pass_source` injects.
+// that `gpu::constants` injects.
 //
 // Heights. A point P with |P|^2 - R^2 = u has altitude u / (|P| + R), which
 // avoids the |P| - R cancellation at planetary radii. A ray from altitude a
@@ -17,18 +17,20 @@ struct Atmosphere {
     rayleigh: vec4<f32>,
     // x Mie scattering, y Mie absorption (1/m), z scale height (m), w anisotropy g.
     mie: vec4<f32>,
-    // rgb ozone absorption (1/m).
+    // rgb ozone absorption (1/m), w farthest scaled distance the aerial
+    // volume covers (m).
     ozone: vec4<f32>,
     // x ozone layer centre, y ozone half width (m), z aerial distance scale,
     // w sun angular radius (radians).
     layer: vec4<f32>,
     // rgb ground albedo, w intensity multiplier.
     ground: vec4<f32>,
-    // x planet radius, y atmosphere thickness, z camera altitude (m).
+    // x planet radius, y atmosphere thickness, z camera altitude (m), w index of
+    // the sun a sky-view table is rendered for.
     geometry: vec4<f32>,
-    // rgb sun irradiance above the atmosphere, w 1 when set; 0 reads the
-    // first directional light instead.
-    sun: vec4<f32>,
+    // One per directional light, in list order: rgb irradiance above the
+    // atmosphere, w 1 when set; 0 reads the light itself instead.
+    suns: array<vec4<f32>, ATM_MAX_SUNS>,
 }
 
 const ATM_PI: f32 = 3.14159265358979;
@@ -98,7 +100,9 @@ fn atm_interval(a: f32, mu: f32) -> vec3<f32> {
     result.y = -b + root;
     let disc_ground = b * b - a * (2.0 * planet + a);
     if b < 0.0 && disc_ground > 0.0 {
-        result.z = max(-b - sqrt(disc_ground), 0.0);
+        // -b - sqrt(disc_ground) without the cancellation, which is worth half a
+        // metre near the ground.
+        result.z = max(a * (2.0 * planet + a) / (sqrt(disc_ground) - b), 0.0);
     }
     return result;
 }

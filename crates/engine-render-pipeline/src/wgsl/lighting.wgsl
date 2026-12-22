@@ -374,6 +374,166 @@ fn engine_direct_lighting(surface: EngineSurface, world: vec3<f32>, v: vec3<f32>
     return sum;
 }
 
+// ------------------------------------------------------------------ sky
+
+// What the atmosphere gives lit and blended surfaces of the view
+// (docs/rendering-atmosphere.md); all zero without one.
+struct EngineSky {
+    // x 1 when the sky lights surfaces.
+    environment: vec4<f32>,
+    // x 1 when aerial perspective is available, y distance scale, z farthest
+    // scaled distance covered (metres).
+    aerial: vec4<f32>,
+    // With aerial perspective: x planet radius, y camera altitude (metres).
+    planet: vec4<f32>,
+}
+
+@group(0) @binding(11) var<uniform> engine_sky: EngineSky;
+// Slices of ENGINE_SKY_EDGE^2 texels. First ENGINE_SKY_AERIAL_SLICES of light
+// scattered between the camera and the end of slice k, over the screen, and as
+// many of the transmittance there. Then octahedral maps of the sky around the
+// camera: ENGINE_SKY_ROUGHNESS_SLICES of radiance prefiltered for roughness 0 to
+// 1 and one of the cosine-weighted mean radiance (irradiance / pi).
+@group(0) @binding(12) var engine_sky_volume: texture_3d<f32>;
+// Linear, clamped.
+@group(0) @binding(13) var engine_sky_sampler: sampler;
+
+const ENGINE_SKY_EDGE: f32 = 64.0;
+const ENGINE_SKY_AERIAL_SLICES: f32 = 32.0;
+const ENGINE_SKY_ROUGHNESS_SLICES: f32 = 5.0;
+const ENGINE_SKY_SLICES: f32 = 70.0;
+
+// uv addressing the texel centres of a slice: 0 is the first texel, 1 the last.
+fn engine_sky_uv(position: vec2<f32>) -> vec2<f32> {
+    let inside = clamp(position, vec2<f32>(0.0), vec2<f32>(1.0));
+    return (inside * (ENGINE_SKY_EDGE - 1.0) + vec2<f32>(0.5)) / ENGINE_SKY_EDGE;
+}
+
+fn engine_sky_texel(position: vec2<f32>, slice: f32) -> vec3<f32> {
+    let uvw = vec3<f32>(engine_sky_uv(position), (slice + 0.5) / ENGINE_SKY_SLICES);
+    return textureSampleLevel(engine_sky_volume, engine_sky_sampler, uvw, 0.0).rgb;
+}
+
+// Octahedral position (0 to 1) of a direction, world up at the centre.
+fn engine_sky_octahedral(dir: vec3<f32>) -> vec2<f32> {
+    let p = dir / max(abs(dir.x) + abs(dir.y) + abs(dir.z), 0.000001);
+    let sides = select(vec2<f32>(-1.0), vec2<f32>(1.0), p.xz >= vec2<f32>(0.0));
+    let folded = (vec2<f32>(1.0) - abs(p.zx)) * sides;
+    return select(p.xz, folded, p.y < 0.0) * 0.5 + vec2<f32>(0.5);
+}
+
+// Unit direction of an octahedral position; inverse of engine_sky_octahedral.
+fn engine_sky_direction(position: vec2<f32>) -> vec3<f32> {
+    let p = position * 2.0 - vec2<f32>(1.0);
+    let y = 1.0 - abs(p.x) - abs(p.y);
+    let sides = select(vec2<f32>(-1.0), vec2<f32>(1.0), p >= vec2<f32>(0.0));
+    let folded = (vec2<f32>(1.0) - abs(p.yx)) * sides;
+    let h = select(p, folded, y < 0.0);
+    return normalize(vec3<f32>(h.x, y, h.y));
+}
+
+// Sky radiance around `dir` for a surface roughness. Without the sun disk:
+// the directional light is its reflection.
+fn engine_sky_reflection(dir: vec3<f32>, roughness: f32) -> vec3<f32> {
+    let level = clamp(roughness, 0.0, 1.0) * (ENGINE_SKY_ROUGHNESS_SLICES - 1.0);
+    return engine_sky_texel(engine_sky_octahedral(dir), 2.0 * ENGINE_SKY_AERIAL_SLICES + level);
+}
+
+// Incident diffuse sky radiance (irradiance / pi) on a surface facing `n`.
+fn engine_sky_irradiance(n: vec3<f32>) -> vec3<f32> {
+    return engine_sky_texel(engine_sky_octahedral(n), ENGINE_SKY_SLICES - 1.0);
+}
+
+// Analytic split-sum environment BRDF (Karis), as in engine.ssr.
+fn engine_environment_brdf(f0: vec3<f32>, roughness: f32, n_dot_v: f32) -> vec3<f32> {
+    let r = roughness * vec4<f32>(-1.0, -0.0275, -0.572, 0.022) + vec4<f32>(1.0, 0.0425, 1.04, -0.04);
+    let a004 = min(r.x * r.x, exp2(-9.28 * n_dot_v)) * r.x + r.y;
+    let ab = vec2<f32>(-1.04, 1.04) * a004 + r.zw;
+    // The fit dips below zero at roughness 1, facing the viewer.
+    return max(f0 * ab.x + vec3<f32>(ab.y), vec3<f32>(0.0));
+}
+
+// Diffuse light of the sky reflected by a surface; zero without an atmosphere.
+fn engine_sky_diffuse_light(surface: EngineSurface, v: vec3<f32>) -> vec3<f32> {
+    if engine_sky.environment.x < 0.5 {
+        return vec3<f32>(0.0);
+    }
+    let f0 = mix(vec3<f32>(0.04), surface.albedo, surface.metallic);
+    let n_dot_v = clamp(dot(surface.normal, v), 0.0, 1.0);
+    let grazing = max(vec3<f32>(1.0 - surface.roughness), f0);
+    let fresnel = f0 + (grazing - f0) * pow(1.0 - n_dot_v, 5.0);
+    return surface.albedo * (1.0 - surface.metallic) * (vec3<f32>(1.0) - fresnel)
+        * engine_sky_irradiance(surface.normal);
+}
+
+// Specular light of the sky reflected by a surface; zero without an atmosphere.
+fn engine_sky_specular_light(surface: EngineSurface, v: vec3<f32>) -> vec3<f32> {
+    if engine_sky.environment.x < 0.5 {
+        return vec3<f32>(0.0);
+    }
+    let f0 = mix(vec3<f32>(0.04), surface.albedo, surface.metallic);
+    let n_dot_v = clamp(dot(surface.normal, v), 0.0, 1.0);
+    return engine_sky_reflection(reflect(-v, surface.normal), surface.roughness)
+        * engine_environment_brdf(f0, surface.roughness, n_dot_v);
+}
+
+// Distance at which a ray from the camera with vertical cosine `mu` meets the
+// planet, as atm_interval's z; beyond any scene without a hit or from altitude 0,
+// where geometry may lie below the surface.
+fn engine_sky_planet_distance(mu: f32) -> f32 {
+    let altitude = engine_sky.planet.y;
+    let b = (engine_sky.planet.x + altitude) * mu;
+    let c = altitude * (2.0 * engine_sky.planet.x + altitude);
+    let disc = b * b - c;
+    if altitude <= 0.0 || b >= 0.0 || disc <= 0.0 {
+        return 1.0e30;
+    }
+    return c / (sqrt(disc) - b);
+}
+
+// `color` of a surface at `world` seen through the air in front of it. For
+// blended surfaces, before their alpha: opaque ones get it from the
+// engine.atmosphere.aerial pass. `frag` is the fragment's @builtin(position).xy.
+// Returns `color` without aerial perspective.
+fn engine_aerial_perspective(color: vec3<f32>, world: vec3<f32>, frag: vec2<f32>) -> vec3<f32> {
+    if engine_sky.aerial.x < 0.5 {
+        return color;
+    }
+    let offset = world - engine_camera_position();
+    var reach = length(offset);
+    var mu = offset.y / max(reach, 0.000001);
+    if engine_view.clip_from_view[3][3] > 0.5 {
+        reach = engine_view_depth(world);
+        mu = -normalize(engine_view.world_from_view[2].xyz).y;
+    }
+    // The scaled path ends at the planet, as in engine.atmosphere.aerial. The
+    // volume itself runs on, so its columns interpolate across the horizon.
+    let path = min(reach * engine_sky.aerial.y, engine_sky_planet_distance(mu));
+    // Slice k ends at the share ((k + 1) / slices)^2 of the covered distance.
+    let share = clamp(path / engine_sky.aerial.z, 0.0, 1.0);
+    let slices = ENGINE_SKY_AERIAL_SLICES;
+    let index = min(floor(sqrt(share) * slices), slices - 1.0);
+    let position = frag * engine_view.render_size.zw;
+    var near_light = vec3<f32>(0.0);
+    var near_clear = vec3<f32>(1.0);
+    if index > 0.5 {
+        near_light = engine_sky_texel(position, index - 1.0);
+        near_clear = engine_sky_texel(position, slices + index - 1.0);
+    }
+    let far_light = engine_sky_texel(position, index);
+    let far_clear = engine_sky_texel(position, slices + index);
+    // Inside a slice: exponential extinction and a constant source.
+    let along = clamp((share * slices * slices - index * index) / (2.0 * index + 1.0), 0.0, 1.0);
+    let ratio = clamp(far_clear / max(near_clear, vec3<f32>(0.000001)), vec3<f32>(0.000001), vec3<f32>(1.0));
+    let kept = pow(ratio, vec3<f32>(along));
+    let filled = select(
+        (vec3<f32>(1.0) - kept) / max(vec3<f32>(1.0) - ratio, vec3<f32>(0.01)),
+        vec3<f32>(along),
+        ratio > vec3<f32>(0.99),
+    );
+    return color * near_clear * kept + mix(near_light, far_light, filled);
+}
+
 // Ambient / indirect lighting of a surface at render pixel `frag`: the
 // diffuse term (constant ambient, or the screen indirect radiance where
 // present) times the screen ambient occlusion, plus screen reflections for
@@ -403,8 +563,10 @@ fn engine_resolve_indirect_lighting(surface: EngineSurface, v: vec3<f32>, frag: 
     return diffuse * ao + specular;
 }
 
-// Generic ambient/screen helper retained for feature and custom shader users.
+// Generic ambient/sky/screen helper retained for feature and custom shader
+// users. Without an atmosphere the sky terms are zero.
 fn engine_indirect_lighting(surface: EngineSurface, v: vec3<f32>, frag: vec2<f32>) -> vec3<f32> {
     return engine_resolve_indirect_lighting(surface, v, frag,
-        surface.albedo * (1.0-surface.metallic) * engine_ambient(), vec3<f32>(0.0));
+        surface.albedo * (1.0-surface.metallic) * engine_ambient() + engine_sky_diffuse_light(surface, v),
+        engine_sky_specular_light(surface, v));
 }

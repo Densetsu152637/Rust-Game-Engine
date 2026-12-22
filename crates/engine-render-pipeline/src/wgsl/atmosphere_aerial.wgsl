@@ -34,14 +34,19 @@ fn atm_aerial(dir: vec3<f32>, sun: vec3<f32>, distance: f32) -> AtmScatter {
     let pixel = vec2<i32>(frag.xy);
     let color = textureLoad(scene_color, pixel, 0);
     let depth = textureLoad(scene_depth, pixel, 0);
-    var sun = vec3<f32>(0.0, 1.0, 0.0);
-    var irradiance = vec3<f32>(0.0);
-    if depth >= 1.0 || atmosphere.layer.z <= 0.0 || !atm_sun_irradiance(&sun, &irradiance) {
+    if depth >= 1.0 || atmosphere.layer.z <= 0.0 || atm_sun_count() == 0u {
         return color;
     }
     let dir = atm_view_direction(frag.xy);
     let distance = scatter_view_distance(frag.xy, depth);
-    let s = atm_aerial(dir, sun, distance * atmosphere.layer.z);
-    let inscatter = min(atm_inscatter(s, dot(dir, sun)) * irradiance, vec3<f32>(ATM_MAX_RADIANCE));
-    return vec4<f32>(color.rgb * s.transmittance + inscatter, color.a);
+    var inscatter = vec3<f32>(0.0);
+    // The same for every sun.
+    var transmittance = vec3<f32>(1.0);
+    for (var i = 0u; i < atm_sun_count(); i++) {
+        let sun = atm_sun(i);
+        let s = atm_aerial(dir, sun.direction, distance * atmosphere.layer.z);
+        inscatter += atm_inscatter(s, dot(dir, sun.direction)) * sun.irradiance;
+        transmittance = s.transmittance;
+    }
+    return vec4<f32>(color.rgb * transmittance + min(inscatter, vec3<f32>(ATM_MAX_RADIANCE)), color.a);
 }

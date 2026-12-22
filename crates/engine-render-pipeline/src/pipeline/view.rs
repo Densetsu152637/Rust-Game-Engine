@@ -170,6 +170,9 @@ impl ScenePipeline {
                 .entry(names::PARTICLES.to_owned())
                 .or_insert(true);
         }
+        // An atmosphere lights surfaces and tints blended ones unless the view says
+        // otherwise.
+        crate::atmosphere::enable_surface_inputs(&self.registry, &mut overrides);
         let resolved = self.registry.resolve(&overrides);
         if !resolved.is_enabled(names::DECALS)
             && let Ok(mut reports) = self.decals.reports.lock()
@@ -358,13 +361,20 @@ fn prepare_lighting(
             .as_ref()
             .filter(|_| run.needs.screen_lighting),
     );
+    state.lighting.set_sky(
+        run.gpu,
+        run.layouts,
+        run.lighting,
+        crate::atmosphere::SURFACE_INPUTS
+            .iter()
+            .any(|(_, input)| resolved.is_enabled(input)),
+    );
     state
         .lighting
         .prepare(
             run.gpu,
             run.layouts,
             run.lighting,
-            &state.uniform,
             &LightingFrame {
                 view: run.view,
                 lights: run.frame.lights,

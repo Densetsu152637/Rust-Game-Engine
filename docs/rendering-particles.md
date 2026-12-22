@@ -213,7 +213,8 @@ pipelines. The colour is `start_color` to `end_color` over the lifetime, as befo
   and without mipmaps, so a detailed texture can shimmer when it is small on screen.
 - `lit`: the colour becomes the surface colour of a matte sphere (metallic 0, roughness 1)
   that fills the billboard, lit like a mesh by the view's direct lights with their shadows
-  and by the constant ambient, with the screen lighting inputs. Environment and probe
+  and by the constant ambient and the sky of an atmosphere, with the screen lighting
+  inputs. Environment and probe
   lighting do not apply, and particles cast no shadow. Without lights and ambient the
   particle is black.
 

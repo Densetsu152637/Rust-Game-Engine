@@ -1,5 +1,6 @@
 //! Per-view lighting: CPU culling of the light list, the uploaded GPU light
-//! list, shadow view allocation in the shadow atlas, the light cluster grid
+//! list, shadow view allocation in the shadow atlas, the sky inputs an atmosphere
+//! fills, the light cluster grid
 //! (built on the GPU by `engine.lights.clusters`), the `engine::view` bind
 //! groups and the per-view [`LightingReport`].
 
@@ -7,11 +8,15 @@ mod groups;
 mod plan;
 mod renderer;
 mod resources;
+mod sky;
 mod view;
 
 pub(crate) use groups::view_layout_entries;
 pub(crate) use plan::plan_lights;
 pub(crate) use renderer::LightingRenderer;
+#[cfg(test)]
+pub(crate) use sky::{SKY_AERIAL_SLICES, SKY_ROUGHNESS_SLICES, SKY_VOLUME_SIZE};
+pub(crate) use sky::{SKY_EDGE, SKY_MAP_SLICES};
 pub(crate) use view::ViewLighting;
 
 use crate::lights::{GpuLight, GpuShadow, LightList};

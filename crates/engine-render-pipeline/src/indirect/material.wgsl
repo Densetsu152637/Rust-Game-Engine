@@ -21,8 +21,23 @@ fn engine_diffuse_polynomial(c: array<vec4<f32>, 9>, n: vec3<f32>) -> vec3<f32> 
         + c[5].rgb*n.y*n.z + c[6].rgb*(3.0*n.z*n.z-1.0) + c[7].rgb*n.x*n.z + c[8].rgb*(n.x*n.x-n.y*n.y), vec3<f32>(0.0));
 }
 
+// Share of the sky in this draw's indirect light: the atmosphere stands in for
+// a missing global environment, blended with a local probe like one.
+fn engine_indirect_sky_weight() -> f32 {
+    let p = engine_indirect_material;
+    return select(0.0, p.weights_lods.x, engine_sky.environment.x > 0.5 && p.scales.z < 0.5);
+}
+
+fn engine_indirect_sky_radiance(dir: vec3<f32>, roughness: f32) -> vec3<f32> {
+    let sky = engine_indirect_sky_weight();
+    if sky <= 0.0 {
+        return vec3<f32>(0.0);
+    }
+    return engine_sky_reflection(dir, roughness)*sky;
+}
+
 // Materials opt in by calling this helper. Legacy engine_indirect_lighting
-// remains ambient/screen-only, and the sprite implementation remains neutral.
+// uses ambient, sky and screen inputs only, and the sprite implementation remains neutral.
 fn engine_material_indirect_lighting(surface: EngineSurface, v: vec3<f32>, frag: vec2<f32>) -> vec3<f32> {
     return engine_material_indirect_lighting_lightmap(surface, v, frag, vec2<f32>(0.0), 0u);
 }
@@ -41,9 +56,14 @@ fn engine_material_indirect_lighting_lightmap(surface: EngineSurface, v: vec3<f3
     let incident0 = mix(p.diffuse0[0].rgb,engine_diffuse_polynomial(p.diffuse0,n0),p.scales.z)*p.scales.x;
     let incident1 = engine_diffuse_polynomial(p.diffuse1,n1)*p.scales.y;
     // Missing global data preserves legacy ambient, including its weighting.
-    let probe_diffuse = surface.albedo*(1.0-surface.metallic) * (
+    var probe_diffuse = surface.albedo*(1.0-surface.metallic) * (
         incident0*p.weights_lods.x*mix(vec3<f32>(1.0),vec3<f32>(1.0)-fresnel,p.scales.z)
         + incident1*p.weights_lods.y*(vec3<f32>(1.0)-fresnel));
+    let sky = engine_indirect_sky_weight();
+    if sky > 0.0 {
+        probe_diffuse += surface.albedo*(1.0-surface.metallic)*(vec3<f32>(1.0)-fresnel)
+            * engine_sky_irradiance(surface.normal)*sky;
+    }
     var diffuse = probe_diffuse;
     if (flags & 1u) != 0u {
         let baked = textureSampleLevel(engine_lightmap, engine_environment_sampler, lightmap_uv, 0.0).rgb;
@@ -56,7 +76,7 @@ fn engine_material_indirect_lighting_lightmap(surface: EngineSurface, v: vec3<f3
     let radiance = textureSampleLevel(engine_environment0,engine_environment_sampler,r0,surface.roughness*p.weights_lods.z).rgb*p.scales.x*p.weights_lods.x
         + textureSampleLevel(engine_environment1,engine_environment_sampler,r1,surface.roughness*p.weights_lods.w).rgb*p.scales.y*p.weights_lods.y;
     let brdf = textureSampleLevel(engine_brdf_lut,engine_environment_sampler,vec2<f32>(nv,surface.roughness),0.0).rg;
-    let specular = radiance*(f0*brdf.x+vec3<f32>(brdf.y));
+    let specular = (radiance+engine_indirect_sky_radiance(reflected,surface.roughness))*(f0*brdf.x+vec3<f32>(brdf.y));
     return engine_resolve_indirect_lighting(surface,v,frag,diffuse,specular);
 }
 
@@ -74,5 +94,5 @@ fn engine_material_indirect_specular(surface: EngineSurface, v: vec3<f32>) -> ve
     let radiance = textureSampleLevel(engine_environment0,engine_environment_sampler,r0,surface.roughness*p.weights_lods.z).rgb*p.scales.x*p.weights_lods.x
         + textureSampleLevel(engine_environment1,engine_environment_sampler,r1,surface.roughness*p.weights_lods.w).rgb*p.scales.y*p.weights_lods.y;
     let brdf = textureSampleLevel(engine_brdf_lut,engine_environment_sampler,vec2<f32>(nv,surface.roughness),0.0).rg;
-    return radiance*(f0*brdf.x+vec3<f32>(brdf.y));
+    return (radiance+engine_indirect_sky_radiance(reflected,surface.roughness))*(f0*brdf.x+vec3<f32>(brdf.y));
 }

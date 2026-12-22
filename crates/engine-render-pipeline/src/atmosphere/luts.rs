@@ -1,7 +1,7 @@
 //! The baked atmosphere tables: transmittance and multiple scattering.
 
 use super::AtmosphereFrame;
-use super::gpu::{self, PassDescriptor, uniform_buffer};
+use super::gpu::{self, AtmosphereUniform, PassDescriptor, uniform_buffer};
 use super::model::{MULTI_SCATTERING_SIZE, Medium, TRANSMITTANCE_SIZE};
 use crate::error::Result;
 use crate::pipeline::HdrImage;
@@ -43,11 +43,13 @@ impl AtmosphereLuts {
             device,
             "engine.atmosphere transmittance",
             TRANSMITTANCE_SIZE,
+            1,
         );
         let multi_scattering_texture = gpu::create_table(
             device,
             "engine.atmosphere multiple scattering",
             MULTI_SCATTERING_SIZE,
+            1,
         );
         Self {
             transmittance: transmittance_texture.create_view(&Default::default()),
@@ -87,11 +89,13 @@ impl Baker {
         let transmittance_layout = gpu::create_layout(
             device,
             "engine.atmosphere transmittance",
+            wgpu::ShaderStages::FRAGMENT,
             &[gpu::uniform_binding()],
         );
         let multi_scattering_layout = gpu::create_layout(
             device,
             "engine.atmosphere multiple scattering",
+            wgpu::ShaderStages::FRAGMENT,
             &[
                 gpu::uniform_binding(),
                 gpu::texture_binding(true),
@@ -140,7 +144,11 @@ impl Baker {
     /// Render both tables of `frame`'s medium in a submission of their own.
     fn bake(&self, gpu: &GpuContext, frame: &AtmosphereFrame, luts: &AtmosphereLuts) {
         let device = &gpu.device;
-        let uniform = uniform_buffer(gpu, "engine.atmosphere tables", frame);
+        let uniform = uniform_buffer(
+            gpu,
+            "engine.atmosphere tables",
+            &AtmosphereUniform::new(frame),
+        );
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("engine.atmosphere tables"),
         });
