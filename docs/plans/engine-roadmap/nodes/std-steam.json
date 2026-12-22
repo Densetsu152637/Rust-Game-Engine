@@ -1,22 +1,22 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-steam",
       "text": "procedure steps 1-6"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-steam",
       "text": "`cargo clippy -p engine-steam --features steam --all-targets --locked -- -D warnings`"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-steam",
       "text": "default `cargo tree -p engine` has no `steamworks`"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-steam",
       "text": "`cargo test -p engine-steam --locked`"
     }
@@ -30,15 +30,17 @@
   "id": "std-steam",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** the full procedure for `engine-steam` (9.0k lines, 2 oversize files),\n  including F9: the Steam `FakeBackend` behind a `testing` feature. About 1,300 lines.\n**Checklist:** \n  - [ ] `FakeBackend` behind `testing`; `tests/net.rs` uses the moved contract;\n  - [ ] steps 1-6.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-net-core` moves `engine_network::contract` behind a feature, which\n  `tests/net.rs` uses.\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "notes": "**Objective:** the full procedure for `engine-steam` (9.0k lines, 2 oversize files),\n  including F9: the Steam `FakeBackend` behind a `testing` feature. About 1,300 lines.\n**Checklist:** \n  - [ ] `FakeBackend` behind `testing`; `tests/net.rs` uses the moved contract;\n  - [ ] steps 1-6.\n**Aliases:** `std-network-platform`\n**Edge notes:** `std-net-core` moves `engine_network::contract` behind a feature, which\n  `tests/net.rs` uses.\n**Outcome:** pending.\n**Handoff notes:** none.\n**Outcome:** squashed into `train/v0.3.0` as #91 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).",
   "paths": [
     "crates/engine-steam/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#91"
+  ],
   "repos": [],
   "security": true,
   "securityReason": "Steam networking and Workshop content from other users",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "engine-steam standards"
 }

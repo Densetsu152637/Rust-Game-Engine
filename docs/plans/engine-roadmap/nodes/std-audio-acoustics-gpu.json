@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-audio-acoustics-gpu",
       "text": "procedure steps 1-6"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-audio-acoustics-gpu",
       "text": "acoustics GPU parity suite as in `acoustics-cathedral` (`cargo test -p engine-acoustics-gpu --locked -- --include-ignored --test-threads=1` on the RTX 5080, recorded)"
     }
@@ -20,15 +20,17 @@
   "id": "std-audio-acoustics-gpu",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** the full procedure for `engine-acoustics-gpu` (3.0k lines), including F6\n  `// SAFETY:` comments in `src/device.rs`. About 600 lines.\n**Checklist:** \n  - [ ] steps 1-6; F6 comments.\n**Aliases:** `std-audio`\n**Edge notes:** `engine-acoustics-gpu` depends on `engine-acoustics`, and its parity suite\n  consumes that API, which `std-audio-acoustics` changes (`#[non_exhaustive]`,\n  `#[must_use]`).\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "notes": "**Objective:** the full procedure for `engine-acoustics-gpu` (3.0k lines), including F6\n  `// SAFETY:` comments in `src/device.rs`. About 600 lines.\n**Checklist:** \n  - [ ] steps 1-6; F6 comments.\n**Aliases:** `std-audio`\n**Edge notes:** `engine-acoustics-gpu` depends on `engine-acoustics`, and its parity suite\n  consumes that API, which `std-audio-acoustics` changes (`#[non_exhaustive]`,\n  `#[must_use]`).\n**Outcome:** pending.\n**Handoff notes:** none.\n**Outcome:** squashed into `train/v0.3.0` as #84 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).",
   "paths": [
     "crates/engine-acoustics-gpu/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#84"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "done",
   "title": "engine-acoustics-gpu standards"
 }

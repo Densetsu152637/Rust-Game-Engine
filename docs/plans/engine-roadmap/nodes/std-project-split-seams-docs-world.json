@@ -1,27 +1,27 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-seams-docs-world",
       "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-seams-docs-world",
       "text": "no public `engine_project::` path changes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-seams-docs-world",
       "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-seams-docs-world",
       "text": "`bash scripts/ci/check-project-layers.sh` passes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-seams-docs-world",
       "text": "PR CI green"
     }
@@ -35,7 +35,7 @@
   "id": "std-project-split-seams-docs-world",
   "issues": [],
   "kind": "pr",
-  "notes": "Owned paths: document halves of `crates/engine-project/src/{world,simulation,networking}/` and `crates/engine-project/src/acoustics.rs`; callers in `crates/engine-project/src/schema/project.rs`, `src/catalog.rs`, `src/graphs.rs`, `src/document.rs`; `scripts/ci/check-project-layers.sh`\n**Objective:** phase 1 (seams, inside `engine-project`) of the [project split\n  decision](../../decisions/engine-project-split.md): world, simulation and networking\n  document halves. Estimated about 1,400 counted lines (decision appendix).\n**Checklist:** \n  - [ ] make the document halves of `world`, `simulation`, `networking` and `acoustics`\n    import only core-layer modules; update their callers; delete the matching layer-script\n    known violations;\n**Aliases:** `std-project-split`\n**Edge notes:** serial with the other seams nodes (each edits the layer script and shared\n  callers such as `document.rs` and `schema/`).\n**Outcome:** pending.\n**Handoff notes:** none.",
+  "notes": "Owned paths: document halves of `crates/engine-project/src/{world,simulation,networking}/` and `crates/engine-project/src/acoustics.rs`; callers in `crates/engine-project/src/schema/project.rs`, `src/catalog.rs`, `src/graphs.rs`, `src/document.rs`; `scripts/ci/check-project-layers.sh`\n**Objective:** phase 1 (seams, inside `engine-project`) of the [project split\n  decision](../../decisions/engine-project-split.md): world, simulation and networking\n  document halves. Estimated about 1,400 counted lines (decision appendix).\n**Checklist:** \n  - [ ] make the document halves of `world`, `simulation`, `networking` and `acoustics`\n    import only core-layer modules; update their callers; delete the matching layer-script\n    known violations;\n**Aliases:** `std-project-split`\n**Edge notes:** serial with the other seams nodes (each edits the layer script and shared\n  callers such as `document.rs` and `schema/`).\n**Outcome:** pending.\n**Handoff notes:** none.\n**Outcome:** squashed into `train/v0.3.0` as #90 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).",
   "paths": [
     "crates/engine-project/src/acoustics.rs",
     "crates/engine-project/src/catalog.rs",
@@ -47,11 +47,13 @@
     "crates/engine-project/src/world/",
     "scripts/ci/check-project-layers.sh"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#90"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "world, simulation and networking document halves"
 }

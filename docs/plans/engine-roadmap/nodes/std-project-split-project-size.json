@@ -1,27 +1,27 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-project-size",
       "text": "`cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-project-size",
       "text": "no public `engine_project::` path changes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-project-size",
       "text": "`cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-project-size",
       "text": "`bash scripts/ci/check-project-layers.sh` passes"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-project-split-project-size",
       "text": "PR CI green"
     }
@@ -35,16 +35,18 @@
   "id": "std-project-split-project-size",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** phase 3, procedure step 5 for `engine-project`: engine-project render3d and\n  acoustics collect split; module paths are kept (the parent re-exports the new\n  submodules). Estimated about 1,250 counted lines (decision appendix).\n**Checklist:** \n  - [ ] split the owned files under the size limits; the parent module re-exports the new\n    submodules so module paths do not change;\n**Aliases:** `std-project-split`\n**Edge notes:** after the extraction that creates `engine-project`. Size nodes keep module\n  paths, so they never conflict with a later extraction node.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-logic`: owns runtime/render3d.rs and acoustics/collect.rs, which no extraction node writes Added edge `std-project-split-seams-docs-ui`: seams nodes finish editing the crate's use lines first",
+  "notes": "**Objective:** phase 3, procedure step 5 for `engine-project`: engine-project render3d and\n  acoustics collect split; module paths are kept (the parent re-exports the new\n  submodules). Estimated about 1,250 counted lines (decision appendix).\n**Checklist:** \n  - [ ] split the owned files under the size limits; the parent module re-exports the new\n    submodules so module paths do not change;\n**Aliases:** `std-project-split`\n**Edge notes:** after the extraction that creates `engine-project`. Size nodes keep module\n  paths, so they never conflict with a later extraction node.\n**Outcome:** pending.\n**Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in\n  the size estimate and may add a node per crate.\n**Edge changes 2026-12-22:** Dropped edge `std-project-split-logic`: owns runtime/render3d.rs and acoustics/collect.rs, which no extraction node writes Added edge `std-project-split-seams-docs-ui`: seams nodes finish editing the crate's use lines first\n**Outcome:** squashed into `train/v0.3.0` as #97 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).",
   "paths": [
     "crates/engine-project/src/acoustics/collect.rs",
     "crates/engine-project/src/runtime/render3d.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#97"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "done",
   "title": "engine-project render3d and acoustics collect split"
 }

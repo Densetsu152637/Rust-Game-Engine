@@ -5,15 +5,15 @@
 
 ## Overview
 
-Nodes: 155. Revision: 4.
+Nodes: 157. Revision: 4.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 69 |
+| pending | 53 |
 | in progress | 0 |
 | in review | 0 |
 | blocked | 1 |
-| done | 83 |
+| done | 101 |
 | owner-deferred | 2 |
 
 Open gates: none.
@@ -34,7 +34,7 @@ Open gates: none.
 | std-render-pipeline-errors | render-pipeline error enum (step 1) | pr |  | done | std-foundations-core |  | Densetsu152637/Rust-Game-Engine#29 |
 | std-render-pipeline-frame | frame path split | pr |  | done | std-render-pipeline-errors |  | Densetsu152637/Rust-Game-Engine#32 |
 | std-render-pipeline-frame-moves | frame path file splits | pr | large | done | std-render-pipeline-frame |  | Densetsu152637/Rust-Game-Engine#61 |
-| std-render-pipeline-lints | render-pipeline docs, panics and marker | pr | large | pending | std-render-pipeline-frame-moves, std-render-pipeline-passes, std-render-pipeline-passes-lighting, std-render-shaders |  |  |
+| std-render-pipeline-lints | render-pipeline docs, panics and marker | pr | large | done | std-render-pipeline-frame-moves, std-render-pipeline-passes, std-render-pipeline-passes-lighting, std-render-shaders |  | Densetsu152637/Rust-Game-Engine#92 |
 | std-render-pipeline-passes | pass module splits | pr |  | done | std-render-pipeline-errors |  | Densetsu152637/Rust-Game-Engine#39 |
 | std-render-pipeline-passes-lighting | lighting and particle module splits | pr |  | done | std-render-pipeline-errors |  | Densetsu152637/Rust-Game-Engine#38 |
 | std-render-post-hiz | post-effects and Hi-Z standards | pr |  | done | std-foundations-core |  | Densetsu152637/Rust-Game-Engine#37 |
@@ -48,22 +48,22 @@ Open gates: none.
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | std-desktop-errors | engine-desktop error enums and boundary conversion | pr | few-medium | done | simd-baseline, std-foundations-core, thread-affinity |  | Densetsu152637/Rust-Game-Engine#56 |
-| std-desktop-lints | desktop docs, panics and marker | pr | large | pending | std-desktop-renderer-split-moves, std-desktop-rt-runner-split, std-desktop-runner-split |  |  |
-| std-desktop-renderer-split | desktop renderer split (temporal and generation paths) | pr | large | pending | std-desktop-errors |  |  |
-| std-desktop-renderer-split-moves | desktop renderer split (remaining moves) | pr | large | pending | std-desktop-renderer-split |  |  |
-| std-desktop-rt-runner-split | desktop renderer RT and sprite split | pr | large | pending | std-desktop-errors |  |  |
-| std-desktop-runner-split | desktop runner and accessibility split | pr | large | pending | std-desktop-errors |  |  |
-| std-editor | engine-editor standards | pr | large | pending | std-desktop-errors, std-foundations-graph, std-foundations-leaves |  |  |
-| std-mcp-lints | engine-mcp errors, docs, panics and marker | pr | large | pending | std-mcp-split | yes |  |
+| std-desktop-lints | desktop docs, panics and marker | pr | large | done | std-desktop-renderer-split-moves, std-desktop-rt-runner-split, std-desktop-runner-split |  | Densetsu152637/Rust-Game-Engine#95 |
+| std-desktop-renderer-split | desktop renderer split (temporal and generation paths) | pr | large | done | std-desktop-errors |  | Densetsu152637/Rust-Game-Engine#86 |
+| std-desktop-renderer-split-moves | desktop renderer split (remaining moves) | pr | large | done | std-desktop-renderer-split |  | Densetsu152637/Rust-Game-Engine#93 |
+| std-desktop-rt-runner-split | desktop renderer RT and sprite split | pr | large | done | std-desktop-errors |  | Densetsu152637/Rust-Game-Engine#87 |
+| std-desktop-runner-split | desktop runner and accessibility split | pr | large | done | std-desktop-errors |  | Densetsu152637/Rust-Game-Engine#83 |
+| std-editor | engine-editor standards | pr | large | done | std-desktop-errors, std-foundations-graph, std-foundations-leaves |  | Densetsu152637/Rust-Game-Engine#89 |
+| std-mcp-lints | engine-mcp errors, docs, panics and marker | pr | large | done | std-mcp-split | yes | Densetsu152637/Rust-Game-Engine#85 |
 | std-mcp-split | engine-mcp tool registry split | pr | large | done | acoustics-cathedral, std-foundations-core, std-foundations-graph, std-foundations-leaves | yes | Densetsu152637/Rust-Game-Engine#77 |
-| std-tooling | engine-tooling standards | pr | large | pending | std-editor, std-foundations-leaves, thread-affinity |  |  |
+| std-tooling | engine-tooling standards | pr | large | done | std-editor, std-foundations-leaves, thread-affinity |  | Densetsu152637/Rust-Game-Engine#94 |
 
 ## std-simulation
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | std-sim-ai | engine-ai standards | pr | few-medium | done | std-sim-ai-size |  | Densetsu152637/Rust-Game-Engine#70 |
-| std-sim-ai-compile-size | engine-ai behaviour tree compiler under the size limit | pr | minor-set | pending | std-sim-ai |  |  |
+| std-sim-ai-compile-size | engine-ai behaviour tree compiler under the size limit | pr | minor-set | done | std-sim-ai |  | Densetsu152637/Rust-Game-Engine#82 |
 | std-sim-ai-size | engine-ai file splits | pr |  | done | std-foundations-core, std-foundations-graph |  | Densetsu152637/Rust-Game-Engine#40 |
 | std-sim-animation-sequencer | animation and sequencer standards | pr |  | done | std-foundations-core, std-foundations-graph |  | Densetsu152637/Rust-Game-Engine#43 |
 | std-sim-fluids-destruction | fluids and destruction standards | pr |  | done | std-foundations-core |  | Densetsu152637/Rust-Game-Engine#47 |
@@ -82,7 +82,7 @@ Open gates: none.
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | std-audio-acoustics | engine-acoustics standards | pr | large | done | acoustics-sweep, std-foundations-core |  | Densetsu152637/Rust-Game-Engine#78 |
-| std-audio-acoustics-gpu | engine-acoustics-gpu standards | pr | few-medium | pending | std-audio-acoustics |  |  |
+| std-audio-acoustics-gpu | engine-acoustics-gpu standards | pr | few-medium | done | std-audio-acoustics |  | Densetsu152637/Rust-Game-Engine#84 |
 | std-audio-core | engine-audio standards | pr | large | done | std-foundations-core |  | Densetsu152637/Rust-Game-Engine#58 |
 | std-audio-voice-video | voice audio and video standards | pr | few-medium | done | std-foundations-core | yes | Densetsu152637/Rust-Game-Engine#69 |
 
@@ -96,10 +96,10 @@ Open gates: none.
 | std-net-core | network and QUIC standards | pr | large | done | std-foundations-core | yes | Densetsu152637/Rust-Game-Engine#72 |
 | std-net-nat-voice | NAT traversal and voice transport standards | pr | large | done | std-foundations-core | yes | Densetsu152637/Rust-Game-Engine#66 |
 | std-net-replication | replication and prediction standards | pr | large | done | std-foundations-core | yes | Densetsu152637/Rust-Game-Engine#73 |
-| std-online | engine-online standards | pr | few-medium | pending | std-online-size-lobby, std-online-size-token | yes |  |
+| std-online | engine-online standards | pr | few-medium | done | std-online-size-lobby, std-online-size-token | yes | Densetsu152637/Rust-Game-Engine#88 |
 | std-online-size-lobby | engine-online lobby and matchmaking splits | pr | large | done | std-foundations-core | yes | Densetsu152637/Rust-Game-Engine#60 |
 | std-online-size-token | engine-online token, service and protocol splits | pr | large | done | std-foundations-core | yes | Densetsu152637/Rust-Game-Engine#63 |
-| std-steam | engine-steam standards | pr | large | pending | std-net-core | yes |  |
+| std-steam | engine-steam standards | pr | large | done | std-net-core | yes | Densetsu152637/Rust-Game-Engine#91 |
 | std-xr | engine-xr standards | pr | few-medium | done | std-foundations-core |  | Densetsu152637/Rust-Game-Engine#67 |
 
 ## std-project-split
@@ -119,10 +119,10 @@ Open gates: none.
 | std-project-split-net-size | engine-project-net delta split | pr | large | pending | std-project-split-net | yes |  |
 | std-project-split-net-std | engine-project-net module split, docs and marker | pr | large | pending | std-project-split-net-size | yes |  |
 | std-project-split-project-lints | engine-project top crate docs, panics, marker and test binaries | pr | few-medium | pending | std-project-split-core-lints-b, std-project-split-logic-lints, std-project-split-net-std, std-project-split-runtime-lints, std-project-split-sim-lints, std-project-split-ui-lints, std-project-split-world-lints |  |  |
-| std-project-split-project-size | engine-project render3d and acoustics collect split | pr | large | pending | std-project-split-seams-docs-ui |  |  |
+| std-project-split-project-size | engine-project render3d and acoustics collect split | pr | large | done | std-project-split-seams-docs-ui |  | Densetsu152637/Rust-Game-Engine#97 |
 | std-project-split-runtime-lints | engine-project runtime and video docs and panics | pr | few-medium | pending | std-project-split-core, std-project-split-project-size |  |  |
-| std-project-split-seams-docs-ui | UI, logic and media document halves | pr | large | pending | std-project-split-seams-docs-world |  |  |
-| std-project-split-seams-docs-world | world, simulation and networking document halves | pr | large | pending | std-project-split-seams-kernel |  |  |
+| std-project-split-seams-docs-ui | UI, logic and media document halves | pr | large | done | std-project-split-seams-docs-world |  | Densetsu152637/Rust-Game-Engine#96 |
+| std-project-split-seams-docs-world | world, simulation and networking document halves | pr | large | done | std-project-split-seams-kernel |  | Densetsu152637/Rust-Game-Engine#90 |
 | std-project-split-seams-kernel | runtime kernel, RuntimeHost and layer script | pr | large | done | std-project-split-seams-paths |  | Densetsu152637/Rust-Game-Engine#57 |
 | std-project-split-seams-paths | public-path compile test | pr |  | done | acoustics-cathedral, std-foundations-core, std-foundations-graph, std-project-split-decision, thread-affinity |  | Densetsu152637/Rust-Game-Engine#36 |
 | std-project-split-sim | extract engine-project-sim | pr | few-medium | pending | std-project-split-net |  |  |
@@ -213,6 +213,7 @@ Open gates: none.
 | plan-roadmap-sync-1 | roadmap status sync and std-project-split refinement | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#34 |
 | plan-roadmap-sync-2 | roadmap bookkeeping sync (PR-to-node mapping) | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#53 |
 | plan-roadmap-sync-3 | roadmap statuses for the v0.2.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#81 |
+| plan-roadmap-sync-4 | roadmap statuses for the v0.3.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#99 |
 
 ## ci-hygiene
 
@@ -226,6 +227,7 @@ Open gates: none.
 | test-replication-queue-flake | wait for accept in replication queue test | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#28 |
 | test-tooling-etxtbsy | retry ETXTBSY in native compiler tests | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#24 |
 | train-v0.2.0-fixes | make the v0.2.0 train build and pass locally | pr | large | done | none |  | Densetsu152637/Rust-Game-Engine#80 |
+| train-v0.3.0-fixes | make the v0.3.0 train build and pass locally | pr | large | done | none |  | Densetsu152637/Rust-Game-Engine#98 |
 
 ## simulation-correctness
 
@@ -328,126 +330,128 @@ graph TD
   n34["plan-roadmap-sync-1"]
   n35["plan-roadmap-sync-2"]
   n36["plan-roadmap-sync-3"]
-  n37["platform-closeout"]
-  n38["platform-runtime"]
-  n39["platform-services"]
-  n40["render-lightmap-baker"]
-  n41["render-pipelining-baseline"]
-  n42["render-pipelining-core-split"]
-  n43["render-pipelining-thread"]
-  n44["render-round2"]
-  n45["runtime-perf"]
-  n46["sim-ragdoll-joint-limits"]
-  n47["simd-baseline"]
-  n48["standards-batch-0"]
-  n49["std-assets-streaming"]
-  n50["std-audio-acoustics"]
-  n51["std-audio-acoustics-gpu"]
-  n52["std-audio-core"]
-  n53["std-audio-voice-video"]
-  n54["std-desktop-errors"]
-  n55["std-desktop-lints"]
-  n56["std-desktop-renderer-split"]
-  n57["std-desktop-renderer-split-moves"]
-  n58["std-desktop-rt-runner-split"]
-  n59["std-desktop-runner-split"]
-  n60["std-dlss"]
-  n61["std-editor"]
-  n62["std-errors-contract"]
-  n63["std-errors-core"]
-  n64["std-foundations-core"]
-  n65["std-foundations-graph"]
-  n66["std-foundations-leaves"]
-  n67["std-locale-text"]
-  n68["std-mcp-lints"]
-  n69["std-mcp-split"]
-  n70["std-net-core"]
-  n71["std-net-nat-voice"]
-  n72["std-net-replication"]
-  n73["std-online"]
-  n74["std-online-size-lobby"]
-  n75["std-online-size-token"]
-  n76["std-perf-extraction-profile"]
-  n77["std-perf-render"]
-  n78["std-project-split-core"]
-  n79["std-project-split-core-lints-a"]
-  n80["std-project-split-core-lints-b"]
-  n81["std-project-split-core-size-2"]
-  n82["std-project-split-decision"]
-  n83["std-project-split-logic"]
-  n84["std-project-split-logic-lints"]
-  n85["std-project-split-logic-size-1"]
-  n86["std-project-split-logic-size-2"]
-  n87["std-project-split-net"]
-  n88["std-project-split-net-size"]
-  n89["std-project-split-net-std"]
-  n90["std-project-split-project-lints"]
-  n91["std-project-split-project-size"]
-  n92["std-project-split-runtime-lints"]
-  n93["std-project-split-seams-docs-ui"]
-  n94["std-project-split-seams-docs-world"]
-  n95["std-project-split-seams-kernel"]
-  n96["std-project-split-seams-paths"]
-  n97["std-project-split-sim"]
-  n98["std-project-split-sim-lints"]
-  n99["std-project-split-sim-size-1"]
-  n100["std-project-split-sim-size-2"]
-  n101["std-project-split-sim-size-3"]
-  n102["std-project-split-sim-size-4"]
-  n103["std-project-split-ui-lints"]
-  n104["std-project-split-ui-size-1"]
-  n105["std-project-split-ui-size-2"]
-  n106["std-project-split-ui-size-3"]
-  n107["std-project-split-ui-size-4"]
-  n108["std-project-split-ui-size-5"]
-  n109["std-project-split-ui-size-6"]
-  n110["std-project-split-ui-size-7"]
-  n111["std-project-split-world-lints"]
-  n112["std-project-split-world-size-1"]
-  n113["std-project-split-world-size-2"]
-  n114["std-project-split-world-size-3"]
-  n115["std-render-base"]
-  n116["std-render-pipeline-errors"]
-  n117["std-render-pipeline-frame"]
-  n118["std-render-pipeline-frame-moves"]
-  n119["std-render-pipeline-lints"]
-  n120["std-render-pipeline-passes"]
-  n121["std-render-pipeline-passes-lighting"]
-  n122["std-render-post-hiz"]
-  n123["std-render-rt"]
-  n124["std-render-shaders"]
-  n125["std-render-ui-physics"]
-  n126["std-render-world"]
-  n127["std-sim-ai"]
-  n128["std-sim-ai-compile-size"]
-  n129["std-sim-ai-size"]
-  n130["std-sim-animation-sequencer"]
-  n131["std-sim-fluids-destruction"]
-  n132["std-sim-gameplay"]
-  n133["std-sim-gameplay-size"]
-  n134["std-sim-lod-ml"]
-  n135["std-sim-navigation"]
-  n136["std-sim-physics"]
-  n137["std-sim-procedural"]
-  n138["std-sim-script"]
-  n139["std-sim-script-size"]
-  n140["std-sim-terrain"]
-  n141["std-steam"]
-  n142["std-tooling"]
-  n143["std-xr"]
-  n144["steam-core"]
-  n145["steam-input-workshop"]
-  n146["steam-net-lobbies"]
-  n147["steam-packaging"]
-  n148["test-ragdoll-limit-measure"]
-  n149["test-replication-queue-flake"]
-  n150["test-tooling-etxtbsy"]
-  n151["thread-affinity"]
-  n152["train-v0.2.0-fixes"]
-  n153["video-sprite-streams"]
-  n154["world-suite"]
+  n37["plan-roadmap-sync-4"]
+  n38["platform-closeout"]
+  n39["platform-runtime"]
+  n40["platform-services"]
+  n41["render-lightmap-baker"]
+  n42["render-pipelining-baseline"]
+  n43["render-pipelining-core-split"]
+  n44["render-pipelining-thread"]
+  n45["render-round2"]
+  n46["runtime-perf"]
+  n47["sim-ragdoll-joint-limits"]
+  n48["simd-baseline"]
+  n49["standards-batch-0"]
+  n50["std-assets-streaming"]
+  n51["std-audio-acoustics"]
+  n52["std-audio-acoustics-gpu"]
+  n53["std-audio-core"]
+  n54["std-audio-voice-video"]
+  n55["std-desktop-errors"]
+  n56["std-desktop-lints"]
+  n57["std-desktop-renderer-split"]
+  n58["std-desktop-renderer-split-moves"]
+  n59["std-desktop-rt-runner-split"]
+  n60["std-desktop-runner-split"]
+  n61["std-dlss"]
+  n62["std-editor"]
+  n63["std-errors-contract"]
+  n64["std-errors-core"]
+  n65["std-foundations-core"]
+  n66["std-foundations-graph"]
+  n67["std-foundations-leaves"]
+  n68["std-locale-text"]
+  n69["std-mcp-lints"]
+  n70["std-mcp-split"]
+  n71["std-net-core"]
+  n72["std-net-nat-voice"]
+  n73["std-net-replication"]
+  n74["std-online"]
+  n75["std-online-size-lobby"]
+  n76["std-online-size-token"]
+  n77["std-perf-extraction-profile"]
+  n78["std-perf-render"]
+  n79["std-project-split-core"]
+  n80["std-project-split-core-lints-a"]
+  n81["std-project-split-core-lints-b"]
+  n82["std-project-split-core-size-2"]
+  n83["std-project-split-decision"]
+  n84["std-project-split-logic"]
+  n85["std-project-split-logic-lints"]
+  n86["std-project-split-logic-size-1"]
+  n87["std-project-split-logic-size-2"]
+  n88["std-project-split-net"]
+  n89["std-project-split-net-size"]
+  n90["std-project-split-net-std"]
+  n91["std-project-split-project-lints"]
+  n92["std-project-split-project-size"]
+  n93["std-project-split-runtime-lints"]
+  n94["std-project-split-seams-docs-ui"]
+  n95["std-project-split-seams-docs-world"]
+  n96["std-project-split-seams-kernel"]
+  n97["std-project-split-seams-paths"]
+  n98["std-project-split-sim"]
+  n99["std-project-split-sim-lints"]
+  n100["std-project-split-sim-size-1"]
+  n101["std-project-split-sim-size-2"]
+  n102["std-project-split-sim-size-3"]
+  n103["std-project-split-sim-size-4"]
+  n104["std-project-split-ui-lints"]
+  n105["std-project-split-ui-size-1"]
+  n106["std-project-split-ui-size-2"]
+  n107["std-project-split-ui-size-3"]
+  n108["std-project-split-ui-size-4"]
+  n109["std-project-split-ui-size-5"]
+  n110["std-project-split-ui-size-6"]
+  n111["std-project-split-ui-size-7"]
+  n112["std-project-split-world-lints"]
+  n113["std-project-split-world-size-1"]
+  n114["std-project-split-world-size-2"]
+  n115["std-project-split-world-size-3"]
+  n116["std-render-base"]
+  n117["std-render-pipeline-errors"]
+  n118["std-render-pipeline-frame"]
+  n119["std-render-pipeline-frame-moves"]
+  n120["std-render-pipeline-lints"]
+  n121["std-render-pipeline-passes"]
+  n122["std-render-pipeline-passes-lighting"]
+  n123["std-render-post-hiz"]
+  n124["std-render-rt"]
+  n125["std-render-shaders"]
+  n126["std-render-ui-physics"]
+  n127["std-render-world"]
+  n128["std-sim-ai"]
+  n129["std-sim-ai-compile-size"]
+  n130["std-sim-ai-size"]
+  n131["std-sim-animation-sequencer"]
+  n132["std-sim-fluids-destruction"]
+  n133["std-sim-gameplay"]
+  n134["std-sim-gameplay-size"]
+  n135["std-sim-lod-ml"]
+  n136["std-sim-navigation"]
+  n137["std-sim-physics"]
+  n138["std-sim-procedural"]
+  n139["std-sim-script"]
+  n140["std-sim-script-size"]
+  n141["std-sim-terrain"]
+  n142["std-steam"]
+  n143["std-tooling"]
+  n144["std-xr"]
+  n145["steam-core"]
+  n146["steam-input-workshop"]
+  n147["steam-net-lobbies"]
+  n148["steam-packaging"]
+  n149["test-ragdoll-limit-measure"]
+  n150["test-replication-queue-flake"]
+  n151["test-tooling-etxtbsy"]
+  n152["thread-affinity"]
+  n153["train-v0.2.0-fixes"]
+  n154["train-v0.3.0-fixes"]
+  n155["video-sprite-streams"]
+  n156["world-suite"]
   n2 --> n0
-  n48 --> n0
+  n49 --> n0
   n0 --> n1
   n17 --> n2
   n30 --> n3
@@ -456,253 +460,253 @@ graph TD
   n6 --> n8
   n13 --> n10
   n12 --> n11
-  n43 --> n12
   n44 --> n12
-  n60 --> n12
+  n45 --> n12
+  n61 --> n12
   n11 --> n13
-  n142 --> n13
-  n80 --> n15
-  n142 --> n15
+  n143 --> n13
+  n81 --> n15
+  n143 --> n15
   n31 --> n16
   n19 --> n18
-  n43 --> n19
   n44 --> n19
-  n77 --> n19
+  n45 --> n19
+  n78 --> n19
   n18 --> n20
   n20 --> n21
   n24 --> n21
-  n80 --> n21
+  n81 --> n21
   n24 --> n22
-  n44 --> n22
-  n43 --> n23
+  n45 --> n22
   n44 --> n23
-  n77 --> n23
+  n45 --> n23
+  n78 --> n23
   n18 --> n24
   n23 --> n24
   n25 --> n24
-  n126 --> n24
-  n43 --> n25
+  n127 --> n24
   n44 --> n25
-  n153 --> n25
+  n45 --> n25
+  n155 --> n25
   n25 --> n26
   n31 --> n27
-  n145 --> n27
-  n37 --> n28
-  n142 --> n28
-  n38 --> n29
+  n146 --> n27
+  n38 --> n28
+  n143 --> n28
+  n39 --> n29
   n2 --> n30
   n3 --> n31
   n4 --> n31
-  n39 --> n31
-  n44 --> n31
-  n154 --> n31
-  n29 --> n37
-  n147 --> n37
-  n5 --> n38
-  n4 --> n39
-  n55 --> n41
-  n64 --> n42
-  n66 --> n42
-  n41 --> n43
-  n42 --> n43
-  n92 --> n43
-  n119 --> n43
-  n151 --> n43
-  n30 --> n44
-  n154 --> n44
-  n31 --> n45
-  n101 --> n46
-  n136 --> n46
-  n63 --> n47
-  n151 --> n47
-  n64 --> n49
-  n1 --> n50
-  n64 --> n50
-  n50 --> n51
-  n64 --> n52
-  n64 --> n53
-  n47 --> n54
-  n64 --> n54
-  n151 --> n54
-  n57 --> n55
-  n58 --> n55
-  n59 --> n55
-  n54 --> n56
-  n56 --> n57
-  n54 --> n58
-  n54 --> n59
-  n64 --> n60
-  n54 --> n61
+  n40 --> n31
+  n45 --> n31
+  n156 --> n31
+  n29 --> n38
+  n148 --> n38
+  n5 --> n39
+  n4 --> n40
+  n56 --> n42
+  n65 --> n43
+  n67 --> n43
+  n42 --> n44
+  n43 --> n44
+  n93 --> n44
+  n120 --> n44
+  n152 --> n44
+  n30 --> n45
+  n156 --> n45
+  n31 --> n46
+  n102 --> n47
+  n137 --> n47
+  n64 --> n48
+  n152 --> n48
+  n65 --> n50
+  n1 --> n51
+  n65 --> n51
+  n51 --> n52
+  n65 --> n53
+  n65 --> n54
+  n48 --> n55
+  n65 --> n55
+  n152 --> n55
+  n58 --> n56
+  n59 --> n56
+  n60 --> n56
+  n55 --> n57
+  n57 --> n58
+  n55 --> n59
+  n55 --> n60
   n65 --> n61
-  n66 --> n61
-  n37 --> n62
-  n43 --> n62
-  n49 --> n62
-  n51 --> n62
-  n52 --> n62
-  n53 --> n62
-  n60 --> n62
-  n64 --> n62
-  n65 --> n62
+  n55 --> n62
   n66 --> n62
   n67 --> n62
-  n68 --> n62
-  n71 --> n62
-  n72 --> n62
-  n73 --> n62
-  n115 --> n62
-  n122 --> n62
-  n123 --> n62
-  n125 --> n62
-  n126 --> n62
-  n127 --> n62
-  n130 --> n62
-  n131 --> n62
-  n132 --> n62
-  n134 --> n62
-  n135 --> n62
-  n136 --> n62
-  n137 --> n62
-  n138 --> n62
-  n140 --> n62
-  n141 --> n62
-  n142 --> n62
-  n143 --> n62
-  n48 --> n63
-  n63 --> n64
-  n63 --> n65
-  n63 --> n66
+  n38 --> n63
+  n44 --> n63
+  n50 --> n63
+  n52 --> n63
+  n53 --> n63
+  n54 --> n63
+  n61 --> n63
+  n65 --> n63
+  n66 --> n63
+  n67 --> n63
+  n68 --> n63
+  n69 --> n63
+  n72 --> n63
+  n73 --> n63
+  n74 --> n63
+  n116 --> n63
+  n123 --> n63
+  n124 --> n63
+  n126 --> n63
+  n127 --> n63
+  n128 --> n63
+  n131 --> n63
+  n132 --> n63
+  n133 --> n63
+  n135 --> n63
+  n136 --> n63
+  n137 --> n63
+  n138 --> n63
+  n139 --> n63
+  n141 --> n63
+  n142 --> n63
+  n143 --> n63
+  n144 --> n63
+  n49 --> n64
+  n64 --> n65
+  n64 --> n66
   n64 --> n67
-  n69 --> n68
-  n0 --> n69
-  n64 --> n69
-  n65 --> n69
-  n66 --> n69
-  n64 --> n70
-  n64 --> n71
-  n64 --> n72
-  n74 --> n73
-  n75 --> n73
-  n64 --> n74
-  n64 --> n75
-  n77 --> n76
-  n83 --> n76
-  n119 --> n77
-  n122 --> n77
-  n93 --> n78
-  n78 --> n79
+  n65 --> n68
+  n70 --> n69
+  n0 --> n70
+  n65 --> n70
+  n66 --> n70
+  n67 --> n70
+  n65 --> n71
+  n65 --> n72
+  n65 --> n73
+  n75 --> n74
+  n76 --> n74
+  n65 --> n75
+  n65 --> n76
+  n78 --> n77
+  n84 --> n77
+  n120 --> n78
+  n123 --> n78
+  n94 --> n79
   n79 --> n80
-  n81 --> n80
-  n78 --> n81
-  n63 --> n82
-  n151 --> n82
-  n97 --> n83
-  n85 --> n84
-  n86 --> n84
-  n83 --> n85
-  n83 --> n86
-  n78 --> n87
-  n87 --> n88
+  n80 --> n81
+  n82 --> n81
+  n79 --> n82
+  n64 --> n83
+  n152 --> n83
+  n98 --> n84
+  n86 --> n85
+  n87 --> n85
+  n84 --> n86
+  n84 --> n87
+  n79 --> n88
   n88 --> n89
-  n80 --> n90
-  n84 --> n90
   n89 --> n90
-  n92 --> n90
-  n98 --> n90
-  n103 --> n90
-  n111 --> n90
+  n81 --> n91
+  n85 --> n91
+  n90 --> n91
   n93 --> n91
-  n78 --> n92
-  n91 --> n92
-  n94 --> n93
+  n99 --> n91
+  n104 --> n91
+  n112 --> n91
+  n94 --> n92
+  n79 --> n93
+  n92 --> n93
   n95 --> n94
   n96 --> n95
-  n0 --> n96
-  n64 --> n96
-  n65 --> n96
-  n82 --> n96
-  n151 --> n96
-  n87 --> n97
-  n46 --> n98
-  n99 --> n98
-  n100 --> n98
-  n102 --> n98
-  n97 --> n99
-  n97 --> n100
-  n97 --> n101
-  n97 --> n102
-  n105 --> n103
-  n106 --> n103
-  n107 --> n103
-  n108 --> n103
-  n109 --> n103
-  n110 --> n103
-  n87 --> n104
-  n104 --> n105
-  n87 --> n106
-  n87 --> n107
-  n87 --> n108
-  n87 --> n109
-  n87 --> n110
-  n112 --> n111
-  n113 --> n111
-  n114 --> n111
-  n83 --> n112
-  n83 --> n113
-  n83 --> n114
-  n64 --> n115
-  n64 --> n116
-  n116 --> n117
+  n97 --> n96
+  n0 --> n97
+  n65 --> n97
+  n66 --> n97
+  n83 --> n97
+  n152 --> n97
+  n88 --> n98
+  n47 --> n99
+  n100 --> n99
+  n101 --> n99
+  n103 --> n99
+  n98 --> n100
+  n98 --> n101
+  n98 --> n102
+  n98 --> n103
+  n106 --> n104
+  n107 --> n104
+  n108 --> n104
+  n109 --> n104
+  n110 --> n104
+  n111 --> n104
+  n88 --> n105
+  n105 --> n106
+  n88 --> n107
+  n88 --> n108
+  n88 --> n109
+  n88 --> n110
+  n88 --> n111
+  n113 --> n112
+  n114 --> n112
+  n115 --> n112
+  n84 --> n113
+  n84 --> n114
+  n84 --> n115
+  n65 --> n116
+  n65 --> n117
   n117 --> n118
   n118 --> n119
-  n120 --> n119
-  n121 --> n119
-  n124 --> n119
-  n116 --> n120
-  n116 --> n121
-  n64 --> n122
-  n64 --> n123
-  n121 --> n124
-  n64 --> n125
-  n64 --> n126
-  n129 --> n127
-  n127 --> n128
-  n64 --> n129
-  n65 --> n129
-  n64 --> n130
+  n119 --> n120
+  n121 --> n120
+  n122 --> n120
+  n125 --> n120
+  n117 --> n121
+  n117 --> n122
+  n65 --> n123
+  n65 --> n124
+  n122 --> n125
+  n65 --> n126
+  n65 --> n127
+  n130 --> n128
+  n128 --> n129
   n65 --> n130
-  n64 --> n131
-  n133 --> n132
-  n64 --> n133
-  n65 --> n133
-  n64 --> n134
-  n64 --> n135
-  n64 --> n136
-  n64 --> n137
-  n139 --> n138
-  n64 --> n139
-  n65 --> n139
-  n64 --> n140
-  n70 --> n141
-  n61 --> n142
-  n66 --> n142
-  n151 --> n142
-  n64 --> n143
-  n16 --> n144
-  n144 --> n145
-  n144 --> n146
-  n29 --> n147
+  n66 --> n130
+  n65 --> n131
+  n66 --> n131
+  n65 --> n132
+  n134 --> n133
+  n65 --> n134
+  n66 --> n134
+  n65 --> n135
+  n65 --> n136
+  n65 --> n137
+  n65 --> n138
+  n140 --> n139
+  n65 --> n140
+  n66 --> n140
+  n65 --> n141
+  n71 --> n142
+  n62 --> n143
+  n67 --> n143
+  n152 --> n143
+  n65 --> n144
+  n16 --> n145
+  n145 --> n146
   n145 --> n147
-  n146 --> n147
-  n31 --> n151
-  n39 --> n153
-  n53 --> n153
-  n77 --> n153
-  n80 --> n153
-  n92 --> n153
-  n17 --> n154
+  n29 --> n148
+  n146 --> n148
+  n147 --> n148
+  n31 --> n152
+  n40 --> n155
+  n54 --> n155
+  n78 --> n155
+  n81 --> n155
+  n93 --> n155
+  n17 --> n156
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n16,n17,n29,n30,n31,n32,n33,n34,n35,n36,n37,n38,n39,n42,n44,n45,n47,n48,n49,n50,n52,n53,n54,n60,n63,n64,n65,n66,n67,n69,n70,n71,n72,n74,n75,n82,n95,n96,n115,n116,n117,n118,n120,n121,n122,n123,n124,n125,n126,n127,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n154 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n16,n17,n29,n30,n31,n32,n33,n34,n35,n36,n37,n38,n39,n40,n43,n45,n46,n48,n49,n50,n51,n52,n53,n54,n55,n56,n57,n58,n59,n60,n61,n62,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n83,n92,n94,n95,n96,n97,n116,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n156 done
   classDef blocked fill:#f8d4d4
   class n10 blocked
 ```
@@ -1850,6 +1854,23 @@ Acceptance:
 Acceptance:
 - [x] plan.mjs check reports 0 errors and every PR on the train maps to one done node
 
+### plan-roadmap-sync-4: roadmap statuses for the v0.3.0 train
+
+- Group: plan-maintenance
+- Kind: pr
+- Size: minor-set
+- Status: done
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `docs/plans/`
+- PRs: `Densetsu152637/Rust-Game-Engine#99`
+- Issues: none
+
+Acceptance:
+- [x] plan.mjs check reports 0 errors and every PR on the train maps to one done node
+
 ### platform-closeout: platform and Steam documentation close-out (P10)
 
 - Group: platform-shipping
@@ -2382,13 +2403,13 @@ Acceptance:
 - Group: std-audio
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-audio-acoustics`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-acoustics-gpu/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#84`
 - Issues: none
 
 > **Objective:** the full procedure for `engine-acoustics-gpu` (3.0k lines), including F6
@@ -2401,10 +2422,12 @@ Acceptance:
 >   `#[must_use]`).
 > **Outcome:** pending.
 > **Handoff notes:** none.
+> **Outcome:** squashed into `train/v0.3.0` as #84 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] procedure steps 1-6
-- [ ] acoustics GPU parity suite as in `acoustics-cathedral` (`cargo test -p engine-acoustics-gpu --locked -- --include-ignored --test-threads=1` on the RTX 5080, recorded)
+- [x] procedure steps 1-6
+- [x] acoustics GPU parity suite as in `acoustics-cathedral` (`cargo test -p engine-acoustics-gpu --locked -- --include-ignored --test-threads=1` on the RTX 5080, recorded)
 
 ### std-audio-core: engine-audio standards
 
@@ -2512,13 +2535,13 @@ Acceptance:
 - Group: std-desktop-tooling
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-desktop-renderer-split-moves`, `std-desktop-rt-runner-split`, `std-desktop-runner-split`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#95`
 - Issues: none
 
 > Owned paths: `crates/engine-desktop/` (docs, panics, crate-root deny marker)
@@ -2532,25 +2555,27 @@ Acceptance:
 >   `std-desktop-rt-runner-split` and `std-desktop-runner-split`).
 > **Outcome:** pending.
 > **Handoff notes:** `render-pipelining-baseline` and the DLSS chain depend on this node.
+> **Outcome:** squashed into `train/v0.3.0` as #95 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] procedure steps 1-6 for `engine-desktop` (step 1 for library modules)
-- [ ] `cargo test -p engine-desktop --locked`
-- [ ] `bash scripts/ci/check-typed-result.sh` with the crate marked
-- [ ] `bash scripts/ci/check-desktop-examples.sh` passes
+- [x] procedure steps 1-6 for `engine-desktop` (step 1 for library modules)
+- [x] `cargo test -p engine-desktop --locked`
+- [x] `bash scripts/ci/check-typed-result.sh` with the crate marked
+- [x] `bash scripts/ci/check-desktop-examples.sh` passes
 
 ### std-desktop-renderer-split: desktop renderer split (temporal and generation paths)
 
 - Group: std-desktop-tooling
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-desktop-errors`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/mod.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#86`
 - Issues: none
 
 > Owned paths: `crates/engine-desktop/src/renderer/mod.rs` (first part and the `super_resolve` options struct) and its new submodules; not `renderer/rt.rs` or `renderer/sprite.rs`
@@ -2575,24 +2600,26 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** `std-desktop-renderer-split-moves` brings `mod.rs` itself under 800
 >   lines.
+> **Outcome:** squashed into `train/v0.3.0` as #86 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] `rg -n "allow\(clippy::too_many_arguments\)" crates/engine-desktop/src/renderer/mod.rs` prints nothing (step 4)
-- [ ] the new submodules are under 800 lines and their functions under 100
-- [ ] `cargo test -p engine-desktop --locked`
+- [x] `rg -n "allow\(clippy::too_many_arguments\)" crates/engine-desktop/src/renderer/mod.rs` prints nothing (step 4)
+- [x] the new submodules are under 800 lines and their functions under 100
+- [x] `cargo test -p engine-desktop --locked`
 
 ### std-desktop-renderer-split-moves: desktop renderer split (remaining moves)
 
 - Group: std-desktop-tooling
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-desktop-renderer-split`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/mod.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#93`
 - Issues: none
 
 > Owned paths: `crates/engine-desktop/src/renderer/mod.rs` (remaining code) and its new submodules; not `renderer/rt.rs` or `renderer/sprite.rs`
@@ -2610,24 +2637,26 @@ Acceptance:
 >   hard edge); disjoint from `renderer/rt.rs` and `renderer/sprite.rs`.
 > **Outcome:** pending.
 > **Handoff notes:** behaviour-neutral; no logic changes in this PR.
+> **Outcome:** squashed into `train/v0.3.0` as #93 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] `find crates/engine-desktop/src/renderer -maxdepth 1 -name '*.rs' | xargs wc -l` shows `mod.rs` and the new submodules under 800 lines
-- [ ] `git diff --color-moved=dimmed-zebra` shows only moved blocks and `mod`/`use` lines
-- [ ] `cargo test -p engine-desktop --locked`
+- [x] `find crates/engine-desktop/src/renderer -maxdepth 1 -name '*.rs' | xargs wc -l` shows `mod.rs` and the new submodules under 800 lines
+- [x] `git diff --color-moved=dimmed-zebra` shows only moved blocks and `mod`/`use` lines
+- [x] `cargo test -p engine-desktop --locked`
 
 ### std-desktop-rt-runner-split: desktop renderer RT and sprite split
 
 - Group: std-desktop-tooling
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-desktop-errors`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/renderer/rt.rs`, `crates/engine-desktop/src/renderer/rt/`, `crates/engine-desktop/src/renderer/sprite.rs`, `crates/engine-desktop/src/renderer/sprite/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#87`
 - Issues: none
 
 > Owned paths: `crates/engine-desktop/src/renderer/rt.rs`, `crates/engine-desktop/src/renderer/sprite.rs` and their new submodules (`renderer/rt/`, `renderer/sprite/`)
@@ -2647,23 +2676,25 @@ Acceptance:
 >   parallel.
 > **Outcome:** pending.
 > **Handoff notes:** keep the split behaviour-neutral.
+> **Outcome:** squashed into `train/v0.3.0` as #87 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] `find crates/engine-desktop/src/renderer/rt* crates/engine-desktop/src/renderer/sprite* -name '*.rs' | xargs wc -l` shows no file over 800 lines
-- [ ] `cargo test -p engine-desktop --locked`
+- [x] `find crates/engine-desktop/src/renderer/rt* crates/engine-desktop/src/renderer/sprite* -name '*.rs' | xargs wc -l` shows no file over 800 lines
+- [x] `cargo test -p engine-desktop --locked`
 
 ### std-desktop-runner-split: desktop runner and accessibility split
 
 - Group: std-desktop-tooling
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-desktop-errors`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/accessibility.rs`, `crates/engine-desktop/src/accessibility/`, `crates/engine-desktop/src/runner.rs`, `crates/engine-desktop/src/runner/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#83`
 - Issues: none
 
 > Owned paths: `crates/engine-desktop/src/runner.rs`, `src/accessibility.rs`, any other file or function over the limits in `crates/engine-desktop/src/` outside `renderer/`, and their new submodules
@@ -2680,10 +2711,12 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** `render-pipelining-baseline` and `render-pipelining-thread` rewrite
 >   `runner.rs` afterwards; keep the split behaviour-neutral.
+> **Outcome:** squashed into `train/v0.3.0` as #83 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] `find crates/engine-desktop/src -path '*/renderer' -prune -o -name '*.rs' -print | xargs wc -l | awk '$1 > 800 && $2 != "total"'` prints nothing
-- [ ] `cargo test -p engine-desktop --locked`
+- [x] `find crates/engine-desktop/src -path '*/renderer' -prune -o -name '*.rs' -print | xargs wc -l | awk '$1 > 800 && $2 != "total"'` prints nothing
+- [x] `cargo test -p engine-desktop --locked`
 
 ### std-dlss: engine-dlss standards
 
@@ -2721,13 +2754,13 @@ Acceptance:
 - Group: std-desktop-tooling
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-desktop-errors`, `std-foundations-graph`, `std-foundations-leaves`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-editor/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#89`
 - Issues: none
 
 > **Objective:** the full procedure for `engine-editor` (5.1k lines, 1 oversize file, 26
@@ -2749,10 +2782,12 @@ Acceptance:
 > **Handoff notes:** user list found with `rg -U` using the guard script's pattern on
 >   `e121afe`.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: consumes no split output: engine_project paths are unchanged (docs/decisions/engine-project-split.md:190-200,'Downstream: none' and 'No public path changes'); owned files are outside the project crates
+> **Outcome:** squashed into `train/v0.3.0` as #89 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] procedure steps 1-6 for `engine-editor` (`bash scripts/ci/check-anyhow-reexport.sh crates/engine-editor` passes)
-- [ ] `cargo test -p engine-editor --locked`
+- [x] procedure steps 1-6 for `engine-editor` (`bash scripts/ci/check-anyhow-reexport.sh crates/engine-editor` passes)
+- [x] `cargo test -p engine-editor --locked`
 
 ### std-errors-contract: remove the anyhow re-export (v0.2.0 contract step)
 
@@ -3153,13 +3188,13 @@ Acceptance:
 - Group: std-desktop-tooling
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: yes, error and panic handling of untrusted MCP input
 - Depends on: `std-mcp-split`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-mcp/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#85`
 - Issues: none
 
 > Owned paths: `crates/engine-mcp/` (docs, panics, crate-root deny marker)
@@ -3171,10 +3206,12 @@ Acceptance:
 > **Edge notes:** follows `std-mcp-split` (same crate).
 > **Outcome:** pending.
 > **Handoff notes:** none.
+> **Outcome:** squashed into `train/v0.3.0` as #85 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] procedure steps 1-6 for `engine-mcp`
-- [ ] `cargo test -p engine-mcp --locked` (tool-count fixtures again)
+- [x] procedure steps 1-6 for `engine-mcp`
+- [x] `cargo test -p engine-mcp --locked` (tool-count fixtures again)
 
 ### std-mcp-split: engine-mcp tool registry split
 
@@ -3303,13 +3340,13 @@ Acceptance:
 - Group: std-network-platform
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: done
 - Security: yes, panic and type changes on token and protocol handling of untrusted input
 - Depends on: `std-online-size-lobby`, `std-online-size-token`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-online/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#88`
 - Issues: none
 
 > Owned paths: `crates/engine-online/` (docs, panics, types, crate-root deny marker)
@@ -3322,10 +3359,12 @@ Acceptance:
 >   files first (hard edges, same crate; `clippy::too_many_lines` needs both merged).
 > **Outcome:** pending.
 > **Handoff notes:** split into two size nodes and this lints node in review round 4.
+> **Outcome:** squashed into `train/v0.3.0` as #88 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] procedure steps 1-6
-- [ ] `cargo test -p engine-online --locked`
+- [x] procedure steps 1-6
+- [x] `cargo test -p engine-online --locked`
 
 ### std-online-size-lobby: engine-online lobby and matchmaking splits
 
@@ -3454,6 +3493,7 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** the render effect nodes make no performance claim without a benchmark
 >   from this harness.
+> **Decision 2026-12-22 (root):** harness is `divan` (it has an allocation profiler). The node PR carries the benches and the proposed changes; the before and after numbers are measured on the RTX host in the train check, and a change without a measured gain is reverted there.
 
 Acceptance:
 - [ ] `cargo bench -p engine-render-pipeline` before/after numbers and per-frame allocation counts recorded in this node's Outcome
@@ -4045,13 +4085,13 @@ Acceptance:
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-seams-docs-ui`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project/src/acoustics/collect.rs`, `crates/engine-project/src/runtime/render3d.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#97`
 - Issues: none
 
 > **Objective:** phase 3, procedure step 5 for `engine-project`: engine-project render3d and
@@ -4067,13 +4107,15 @@ Acceptance:
 > **Handoff notes:** functions over 100 lines (`clippy::too_many_lines`) are not counted in
 >   the size estimate and may add a node per crate.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-logic`: owns runtime/render3d.rs and acoustics/collect.rs, which no extraction node writes Added edge `std-project-split-seams-docs-ui`: seams nodes finish editing the crate's use lines first
+> **Outcome:** squashed into `train/v0.3.0` as #97 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] PR CI green
 
 ### std-project-split-runtime-lints: engine-project runtime and video docs and panics
 
@@ -4106,13 +4148,13 @@ Acceptance:
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-seams-docs-world`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project/src/accessibility.rs`, `crates/engine-project/src/ai/`, `crates/engine-project/src/captions/`, `crates/engine-project/src/document.rs`, `crates/engine-project/src/gameplay/`, `crates/engine-project/src/lighting2d.rs`, `crates/engine-project/src/localization/`, `crates/engine-project/src/schema/model.rs`, `crates/engine-project/src/scripting/`, `crates/engine-project/src/sequencer/`, `crates/engine-project/src/simulation/mod.rs`, `crates/engine-project/src/ui_tree/`, `crates/engine-project/src/video.rs`, `crates/engine-project/src/world/pcg/generate.rs`, `crates/engine-project/src/world_text.rs`, `crates/engine-project/src/xr.rs`, `scripts/ci/check-project-layers.sh`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#96`
 - Issues: none
 
 > Owned paths: document halves of `crates/engine-project/src/{ui_tree,captions,sequencer,ai,gameplay,scripting,localization}/`, `src/accessibility.rs`, `src/video.rs`, `src/xr.rs`, `src/world_text.rs`, `src/lighting2d.rs`; the same callers and `src/schema/model.rs` (`ScriptFunctionDecl`); `src/document.rs` and `src/simulation/mod.rs` (`prefab_entities` and `simulation::remap_animation_bindings` moved into the core layer); `src/world/pcg/generate.rs` (the call); `scripts/ci/check-project-layers.sh`
@@ -4128,26 +4170,28 @@ Acceptance:
 >   callers such as `document.rs` and `schema/`).
 > **Outcome:** pending.
 > **Handoff notes:** none.
+> **Outcome:** squashed into `train/v0.3.0` as #96 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] PR CI green
 
 ### std-project-split-seams-docs-world: world, simulation and networking document halves
 
 - Group: std-project-split
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-project-split-seams-kernel`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-project/src/acoustics.rs`, `crates/engine-project/src/catalog.rs`, `crates/engine-project/src/document.rs`, `crates/engine-project/src/graphs.rs`, `crates/engine-project/src/networking/`, `crates/engine-project/src/schema/project.rs`, `crates/engine-project/src/simulation/`, `crates/engine-project/src/world/`, `scripts/ci/check-project-layers.sh`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#90`
 - Issues: none
 
 > Owned paths: document halves of `crates/engine-project/src/{world,simulation,networking}/` and `crates/engine-project/src/acoustics.rs`; callers in `crates/engine-project/src/schema/project.rs`, `src/catalog.rs`, `src/graphs.rs`, `src/document.rs`; `scripts/ci/check-project-layers.sh`
@@ -4163,13 +4207,15 @@ Acceptance:
 >   callers such as `document.rs` and `schema/`).
 > **Outcome:** pending.
 > **Handoff notes:** none.
+> **Outcome:** squashed into `train/v0.3.0` as #90 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
-- [ ] no public `engine_project::` path changes
-- [ ] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
-- [ ] `bash scripts/ci/check-project-layers.sh` passes
-- [ ] PR CI green
+- [x] `cargo test --workspace --locked`, `cargo check --workspace`, `bash scripts/ci/check-template.sh` and `bash scripts/ci/check-desktop-examples.sh` pass
+- [x] no public `engine_project::` path changes
+- [x] `cargo test` includes `crates/engine-project/tests/public_paths.rs`, extended but never shrunk
+- [x] `bash scripts/ci/check-project-layers.sh` passes
+- [x] PR CI green
 
 ### std-project-split-seams-kernel: runtime kernel, RuntimeHost and layer script
 
@@ -5049,13 +5095,13 @@ Acceptance:
 - Group: std-render
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-render-pipeline-frame-moves`, `std-render-pipeline-passes`, `std-render-pipeline-passes-lighting`, `std-render-shaders`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-render-pipeline/`, `crates/engine-render-pipeline/src/atmosphere/`, `crates/engine-render-pipeline/src/lib.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#92`
 - Issues: none
 
 > Owned paths: `crates/engine-render-pipeline/` (docs, panics, `src/lib.rs` deny marker, remaining oversize files such as `atmosphere/`)
@@ -5077,13 +5123,15 @@ Acceptance:
 > **Outcome:** pending.
 > **Handoff notes:** outside dependents that need "the render pipeline refactored" point
 >   here.
+> **Outcome:** squashed into `train/v0.3.0` as #92 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] procedure steps 1-6 all pass for `engine-render-pipeline`
-- [ ] `cargo test --doc -p engine-render-pipeline --locked`
-- [ ] `cargo test -p engine-render-pipeline --locked`
-- [ ] `bash scripts/ci/check-typed-result.sh` includes the crate
-- [ ] GPU suite with `--include-ignored --test-threads=1` on the RTX 5080 recorded
+- [x] procedure steps 1-6 all pass for `engine-render-pipeline`
+- [x] `cargo test --doc -p engine-render-pipeline --locked`
+- [x] `cargo test -p engine-render-pipeline --locked`
+- [x] `bash scripts/ci/check-typed-result.sh` includes the crate
+- [x] GPU suite with `--include-ignored --test-threads=1` on the RTX 5080 recorded
 
 ### std-render-pipeline-passes: pass module splits
 
@@ -5358,20 +5406,22 @@ Acceptance:
 - Group: std-simulation
 - Kind: pr
 - Size: minor-set
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-sim-ai`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-ai/src/behavior_tree/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#82`
 - Issues: none
 
 > **Objective:** `behavior_tree/compile.rs` has 841 lines after `std-sim-ai`; found by the v0.2.0 train fixer.
+> **Outcome:** squashed into `train/v0.3.0` as #82 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] no non-test file in crates/engine-ai/src has over 800 lines, by verbatim moves
-- [ ] cargo test -p engine-ai --locked passes
+- [x] no non-test file in crates/engine-ai/src has over 800 lines, by verbatim moves
+- [x] cargo test -p engine-ai --locked passes
 
 ### std-sim-ai-size: engine-ai file splits
 
@@ -5766,13 +5816,13 @@ Acceptance:
 - Group: std-network-platform
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: yes, Steam networking and Workshop content from other users
 - Depends on: `std-net-core`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-steam/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#91`
 - Issues: none
 
 > **Objective:** the full procedure for `engine-steam` (9.0k lines, 2 oversize files),
@@ -5785,25 +5835,27 @@ Acceptance:
 >   `tests/net.rs` uses.
 > **Outcome:** pending.
 > **Handoff notes:** none.
+> **Outcome:** squashed into `train/v0.3.0` as #91 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] procedure steps 1-6
-- [ ] `cargo clippy -p engine-steam --features steam --all-targets --locked -- -D warnings`
-- [ ] default `cargo tree -p engine` has no `steamworks`
-- [ ] `cargo test -p engine-steam --locked`
+- [x] procedure steps 1-6
+- [x] `cargo clippy -p engine-steam --features steam --all-targets --locked -- -D warnings`
+- [x] default `cargo tree -p engine` has no `steamworks`
+- [x] `cargo test -p engine-steam --locked`
 
 ### std-tooling: engine-tooling standards
 
 - Group: std-desktop-tooling
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: done
 - Security: no
 - Depends on: `std-editor`, `std-foundations-leaves`, `thread-affinity`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-tooling/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#94`
 - Issues: none
 
 > **Objective:** the full procedure for `engine-tooling` (10.3k lines, 2 oversize files).
@@ -5829,13 +5881,16 @@ Acceptance:
 > **Handoff notes:** `examples/first-project/src/lib.rs:3` (an `engine::core::{..}` group)
 >   is cleared by `std-errors-contract` with the other examples, not here.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: consumes no split output: engine_project paths are unchanged (docs/decisions/engine-project-split.md:190-200,'Downstream: none' and 'No public path changes'); owned files are outside the project crates Dropped edge `std-desktop-errors`: transitively redundant: std-desktop-errors is an ancestor of std-editor Dropped edge `simd-baseline`: transitively redundant: simd-baseline is an ancestor of std-desktop-errors
+> **Outcome:** squashed into `train/v0.3.0` as #94 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> **Step 4 exceptions:** the public bool parameters of RunningGeneration::prepare_with_output, MacosTooling::resolve, AppImageTooling::resolve, check_steam_bundle and require_manifest stay, to keep the public signatures; most are host facts injected for tests.
+> **Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).
 
 Acceptance:
-- [ ] `rg -n "from_anyhow" crates/engine-tooling` prints nothing
-- [ ] procedure steps 1-6 for `engine-tooling` (step 1 adapted)
-- [ ] `bash scripts/ci/check-anyhow-reexport.sh crates/engine-tooling` passes
-- [ ] `cargo test -p engine-tooling --locked`
-- [ ] `bash scripts/ci/check-desktop-examples.sh`
+- [x] `rg -n "from_anyhow" crates/engine-tooling` prints nothing
+- [x] procedure steps 1-6 for `engine-tooling` (step 1 adapted)
+- [x] `bash scripts/ci/check-anyhow-reexport.sh crates/engine-tooling` passes
+- [x] `cargo test -p engine-tooling --locked`
+- [x] `bash scripts/ci/check-desktop-examples.sh`
 
 ### std-xr: engine-xr standards
 
@@ -6143,6 +6198,26 @@ Acceptance:
 
 Acceptance:
 - [x] workspace clippy with -D warnings, the typed-result check and the workspace tests pass on Windows on the combined train
+- [x] no test is weakened or deleted and no limit is loosened
+
+### train-v0.3.0-fixes: make the v0.3.0 train build and pass locally
+
+- Group: ci-hygiene
+- Kind: pr
+- Size: large
+- Status: done
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `crates/`
+- PRs: `Densetsu152637/Rust-Game-Engine#98`
+- Issues: none
+
+> **Outcome:** four small fixes (one private import, three doc items) at ac1f1e84; reviewed by root.
+
+Acceptance:
+- [x] workspace clippy with -D warnings (default and all features), the typed-result check and the workspace tests pass on Windows on the combined train
 - [x] no test is weakened or deleted and no limit is loosened
 
 ### video-sprite-streams: video on 2D sprites

@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "std-sim-ai-compile-size",
       "text": "no non-test file in crates/engine-ai/src has over 800 lines, by verbatim moves"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "std-sim-ai-compile-size",
       "text": "cargo test -p engine-ai --locked passes"
     }
@@ -20,15 +20,17 @@
   "id": "std-sim-ai-compile-size",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** `behavior_tree/compile.rs` has 841 lines after `std-sim-ai`; found by the v0.2.0 train fixer.",
+  "notes": "**Objective:** `behavior_tree/compile.rs` has 841 lines after `std-sim-ai`; found by the v0.2.0 train fixer.\n**Outcome:** squashed into `train/v0.3.0` as #82 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\n**Checked 2026-12-22:** the combined train passed locally in #98 (6,454 workspace tests, clippy default and all features, typed-result, examples, template, Steam).",
   "paths": [
     "crates/engine-ai/src/behavior_tree/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#82"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "minor-set",
-  "status": "pending",
+  "status": "done",
   "title": "engine-ai behaviour tree compiler under the size limit"
 }
