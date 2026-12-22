@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex};
 /// Reports shared with [`crate::ScenePipeline`].
 #[derive(Default)]
 pub(crate) struct DecalShared {
+    /// The last report of each view.
     pub reports: Mutex<HashMap<ViewId, DecalReport>>,
 }
 
@@ -41,6 +42,7 @@ pub(crate) struct DecalFeature {
 }
 
 impl DecalFeature {
+    ///
     pub fn new(shared: Arc<DecalShared>) -> Self {
         Self {
             shared,

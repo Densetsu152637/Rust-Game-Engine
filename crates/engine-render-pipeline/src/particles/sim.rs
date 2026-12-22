@@ -10,13 +10,18 @@ use glam::Vec3;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct GpuParticle {
+    /// World position.
     pub position: [f32; 3],
+    /// Seconds since spawn.
     pub age: f32,
+    /// Velocity in world units per second.
     pub velocity: [f32; 3],
+    /// Total life in seconds; zero for a dead slot.
     pub lifetime: f32,
 }
 
 impl GpuParticle {
+    /// Whether the slot holds a live particle.
     pub fn is_alive(&self) -> bool {
         self.lifetime > 0.0
     }
@@ -74,7 +79,9 @@ pub struct EmitterUniform {
     pub counts: [u32; 4],
     /// x spawn index of this tick's first spawn.
     pub base: [u32; 4],
+    /// Linear RGBA at birth.
     pub start_color: [f32; 4],
+    /// Linear RGBA at death.
     pub end_color: [f32; 4],
     /// x start size, y end size.
     pub size: [f32; 4],
@@ -255,12 +262,16 @@ pub enum IntegrateResult {
 /// reference the GPU state is read back against.
 #[derive(Clone, Debug)]
 pub struct ParticleReference {
+    /// Every slot of the pool.
     pub particles: Vec<GpuParticle>,
+    /// The spawn clock.
     pub cursor: EmitterCursor,
+    /// The mirrored GPU counters.
     pub counters: ParticleCounters,
 }
 
 impl ParticleReference {
+    /// An empty pool of `capacity` slots.
     pub fn new(capacity: u32) -> Self {
         Self {
             particles: vec![GpuParticle::default(); capacity as usize],

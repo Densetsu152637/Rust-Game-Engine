@@ -81,6 +81,7 @@ impl PartialEq for DecalTexture {
 /// decorated when its normal points back toward +Z (within `max_angle`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Decal {
+    /// World position of the box centre.
     pub center: Vec3,
     /// Orientation of the box; must be finite and nonzero (normalised on use).
     pub rotation: Quat,
@@ -90,11 +91,13 @@ pub struct Decal {
     pub albedo: Vec3,
     /// Opacity, `0..=1`.
     pub opacity: f32,
+    /// How the albedo combines with the scene.
     pub blend: DecalBlend,
     /// Radiance added where the decal covers the surface: scaled by the
     /// texture alpha, edge fade and angle fade, but not by `opacity`. Each
     /// channel `0..=MAX_DECAL_EMISSIVE`.
     pub emissive: Vec3,
+    /// The optional colour texture.
     pub texture: DecalTexture,
     /// Largest angle in radians between the surface normal and the decal
     /// axis (+Z) that still receives the decal, `(0, pi/2]`.
@@ -132,6 +135,10 @@ fn in_range(value: f32, low: f32, high: f32) -> bool {
 impl Decal {
     /// Reject non-finite transforms, zero or negative extents, and values
     /// outside their documented ranges. Pure; does not touch the GPU.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Invalid`] for a value that is not finite or out of range.
     pub fn validate(&self) -> Result<()> {
         ensure!(
             self.center.is_finite() && self.center.abs().max_element() <= MAX_DECAL_EXTENT,
@@ -215,16 +222,22 @@ pub struct DecalReport {
 /// A pixel rectangle `x0..x1`, `y0..y1` (top-left origin) in render pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PixelRect {
+    /// First column.
     pub x0: u32,
+    /// First row.
     pub y0: u32,
+    /// Column past the last.
     pub x1: u32,
+    /// Row past the last.
     pub y1: u32,
 }
 
 impl PixelRect {
+    /// Width in pixels.
     pub fn width(&self) -> u32 {
         self.x1 - self.x0
     }
+    /// Height in pixels.
     pub fn height(&self) -> u32 {
         self.y1 - self.y0
     }
@@ -314,6 +327,7 @@ pub struct DecalUniform {
 pub const DECAL_UNIFORM_BYTES: u64 = std::mem::size_of::<DecalUniform>() as u64;
 
 impl DecalUniform {
+    /// The uniform of `decal` seen through `world_from_clip` at `render_size`.
     pub fn new(decal: &Decal, world_from_clip: Mat4, render_size: [u32; 2]) -> Self {
         let size = [render_size[0] as f32, render_size[1] as f32];
         let textured = matches!(decal.texture, DecalTexture::Texture(_));
@@ -339,14 +353,18 @@ impl DecalUniform {
 pub(crate) struct PlannedDecal {
     /// Index into the submitted list.
     pub index: usize,
+    /// The pixels the decal can touch.
     pub rect: PixelRect,
+    /// Its GPU uniform.
     pub uniform: DecalUniform,
 }
 
 /// The validated, bounded draw list of one view and frame.
 #[derive(Clone, Debug)]
 pub(crate) struct DecalPlan {
+    /// The decals to draw, in order.
     pub items: Vec<PlannedDecal>,
+    /// What the plan accepted and dropped.
     pub report: DecalReport,
 }
 
