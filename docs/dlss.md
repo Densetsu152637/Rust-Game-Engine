@@ -220,7 +220,7 @@ motion vectors beats per-frame resets on a panning scene. Results are in
 
 ## Frame Generation
 
-`FrameGenerator` (`src/framegen.rs`, `src/framegen/native.rs`,
+`FrameGenerator` (`src/framegen.rs`, `src/framegen/native.rs` and `src/framegen/native/`,
 `native/ngx_dlssg.cpp`) drives NGX `NVSDK_NGX_Feature_FrameGeneration` through
 the official `nvsdk_ngx_helpers_dlssg_vk.h` create/evaluate helpers. Like SR, it
 never redeclares NVIDIA structures in Rust. The bridge passes only engine-owned
