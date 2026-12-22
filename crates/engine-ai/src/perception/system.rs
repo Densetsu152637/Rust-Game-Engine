@@ -51,18 +51,24 @@ pub trait PerceptionHost {
 /// One perceiver this update.
 #[derive(Clone, Debug)]
 pub struct PerceiverInput {
+    /// Entity id.
     pub id: Id,
+    /// World position.
     pub position: [f32; 3],
     /// World-space forward direction (any non-zero length).
     pub forward: [f32; 3],
+    /// Team and senses of the perceiver.
     pub config: SensorConfig,
 }
 
 /// Something sight can see.
 #[derive(Clone, Copy, Debug)]
 pub struct TargetInput {
+    /// Entity id.
     pub id: Id,
+    /// World position.
     pub position: [f32; 3],
+    /// Team of the entity.
     pub team: u32,
     /// Height of the point sight aims at above `position` (world +Y).
     pub height_offset: f32,
@@ -71,22 +77,28 @@ pub struct TargetInput {
 /// A noise made this update.
 #[derive(Clone, Copy, Debug)]
 pub struct Noise {
+    /// Entity that made the noise, if any.
     pub source: Option<Id>,
+    /// World position.
     pub position: [f32; 3],
     /// Nominal loudness in `[0, 1]` (larger values are clamped by the strength).
     pub loudness: f32,
     /// Distance at which the noise fades to nothing.
     pub range: f32,
+    /// Team of the entity.
     pub team: u32,
 }
 
 /// Damage taken this update.
 #[derive(Clone, Copy, Debug)]
 pub struct Damage {
+    /// Entity that was damaged.
     pub victim: Id,
+    /// Entity that caused the damage, if known.
     pub instigator: Option<Id>,
     /// Where the instigator was (the victim learns it).
     pub position: [f32; 3],
+    /// Damage dealt.
     pub amount: f32,
     /// Team of the instigator.
     pub team: u32,
@@ -95,9 +107,13 @@ pub struct Damage {
 /// Everything one update consumes.
 #[derive(Clone, Debug, Default)]
 pub struct UpdateInput {
+    /// Entities that sense.
     pub perceivers: Vec<PerceiverInput>,
+    /// Entities sight can see.
     pub targets: Vec<TargetInput>,
+    /// Noises made this update.
     pub noises: Vec<Noise>,
+    /// Damage dealt this update.
     pub damages: Vec<Damage>,
     /// Sight rays allowed this update.
     pub max_rays: usize,
@@ -116,6 +132,7 @@ pub enum EventKind {
 }
 
 impl EventKind {
+    /// The snake_case name, as serialized.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Sensed => "sensed",
@@ -125,32 +142,46 @@ impl EventKind {
     }
 }
 
+/// A change in what a perceiver knows.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct PerceptionEvent {
+    /// What changed.
     pub kind: EventKind,
+    /// Entity whose memory changed.
     pub perceiver: Id,
+    /// Entity the stimulus is about, or [`ANONYMOUS`](super::ANONYMOUS).
     pub subject: Id,
+    /// Sense the stimulus arrived through.
     pub sense: Sense,
+    /// World position.
     pub position: [f32; 3],
+    /// Strength of the stimulus at the time of the event.
     pub strength: f32,
 }
 
 /// What one update did.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UpdateReport {
+    /// Memory changes, in order.
     pub events: Vec<PerceptionEvent>,
+    /// Line of sight rays used.
     pub rays_cast: usize,
     /// Candidate pairs that waited for a later update.
     pub rays_deferred: usize,
+    /// Events discarded because the report was full.
     pub dropped_events: usize,
 }
 
 /// A memory record as seen from outside.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Known {
+    /// Entity the stimulus is about, or [`ANONYMOUS`](super::ANONYMOUS).
     pub subject: Id,
+    /// Sense the stimulus arrived through.
     pub sense: Sense,
+    /// How the perceiver relates to the subject.
     pub affiliation: Affiliation,
+    /// World position.
     pub position: [f32; 3],
     /// Strength at the last sensing, scaled down linearly with age.
     pub strength: f32,
@@ -208,6 +239,7 @@ struct Observation {
 /// Per-perceiver stimulus memory plus the update that feeds it.
 #[derive(Clone, Debug, Default)]
 pub struct Perception {
+    /// Team relations used to classify stimuli.
     pub teams: TeamTable,
     memories: BTreeMap<Id, Memory>,
     last_served: Option<(Id, Id)>,
@@ -238,6 +270,8 @@ fn within(sight_limit: f32, angle_limit: f32, to_target: [f32; 3], forward: [f32
 }
 
 impl Perception {
+    /// An empty memory using `teams`.
+    #[must_use]
     pub fn new(teams: TeamTable) -> Self {
         Self {
             teams,
@@ -260,6 +294,7 @@ impl Perception {
         })
     }
 
+    /// Number of records `perceiver` remembers.
     pub fn record_count(&self, perceiver: Id) -> usize {
         self.memories.get(&perceiver).map_or(0, |m| m.records.len())
     }
@@ -532,7 +567,10 @@ fn merge(
             memory.records.remove(&key);
             continue;
         };
-        let record = memory.records.get_mut(&key).expect("key came from the map");
+        // `keys` was copied from the map and only the current key is ever removed.
+        let Some(record) = memory.records.get_mut(&key) else {
+            continue;
+        };
         record.max_age = max_age;
         if let Some(observation) = seen.get(&key) {
             let regained = !record.sensed;
@@ -602,9 +640,9 @@ fn evict(memory: &mut Memory, perceiver: Id, report: &mut UpdateReport) -> bool 
                 .then(kb.cmp(ka))
         })
         .map(|(k, _)| *k);
-    match victim {
-        Some(key) => {
-            let record = memory.records.remove(&key).expect("victim exists");
+    // The victim's key was read from the map, so removing it yields its record.
+    match victim.and_then(|key| memory.records.remove(&key).map(|record| (key, record))) {
+        Some((key, record)) => {
             report
                 .events
                 .push(event(EventKind::Forgotten, perceiver, key, &record));

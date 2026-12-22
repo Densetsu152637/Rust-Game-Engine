@@ -34,6 +34,7 @@ const EPS: f64 = 1e-6;
 /// Why a running branch was interrupted.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum AbortReason {
     /// A condition with `self` aborts turned false.
     ObserverSelf,
@@ -50,6 +51,7 @@ pub enum AbortReason {
 }
 
 impl AbortReason {
+    /// The snake_case name, as serialized.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ObserverSelf => "observer_self",
@@ -66,7 +68,9 @@ impl AbortReason {
 /// branch are not listed separately).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AbortRecord {
+    /// Graph node id of the aborted branch's top node.
     pub node: String,
+    /// Why the branch was interrupted.
     pub reason: AbortReason,
     /// The blackboard key that triggered an observer abort.
     pub key: Option<String>,
@@ -79,15 +83,20 @@ pub struct TickReport {
     pub finished: Option<Status>,
     /// Traversals performed (more than one only after observer aborts).
     pub passes: u32,
+    /// Branches interrupted during this tick, in order.
     pub aborts: Vec<AbortRecord>,
 }
 
 /// What a log entry records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum LogEvent {
+    /// The node started.
     Started,
+    /// The node completed with this status.
     Finished(Status),
+    /// The node was interrupted.
     Aborted(AbortReason),
 }
 
@@ -137,6 +146,7 @@ struct State {
 }
 
 /// One agent's running tree: per-node state plus its blackboard.
+#[must_use]
 pub struct TreeInstance {
     tree: Arc<BehaviorTree>,
     state: State,
@@ -230,9 +240,11 @@ impl TreeInstance {
         })
     }
 
+    /// The shared compiled tree this instance runs.
     pub fn tree(&self) -> &Arc<BehaviorTree> {
         &self.tree
     }
+    /// The agent's blackboard.
     pub fn blackboard(&self) -> &Blackboard {
         &self.state.blackboard
     }
@@ -240,6 +252,7 @@ impl TreeInstance {
     pub fn blackboard_mut(&mut self) -> &mut Blackboard {
         &mut self.state.blackboard
     }
+    /// Number of ticks run so far.
     pub fn ticks(&self) -> u64 {
         self.state.ticks
     }
@@ -356,7 +369,9 @@ impl TreeInstance {
 /// Last known state of one node.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct NodeDebug {
+    /// Graph node id.
     pub id: String,
+    /// Graph node type.
     pub node_type: String,
     /// Currently between start and completion.
     pub running: bool,
@@ -367,14 +382,18 @@ pub struct NodeDebug {
 /// One entry of the bounded transition log.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct LogRecord {
+    /// Tick number the event happened on.
     pub tick: u64,
+    /// Graph node id.
     pub node: String,
+    /// What happened to the node.
     pub event: LogEvent,
 }
 
 /// The bounded debug view of an agent.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct TreeDebug {
+    /// Number of ticks run.
     pub ticks: u64,
     /// Accumulated tree time in seconds.
     pub time: f64,
