@@ -3,21 +3,32 @@
 //! One [`Definitions`] document (the `gameplay` asset in `engine-project`) holds every
 //! definition of a game. [`Definitions::compile`] validates it and indexes it by name into a
 //! [`Library`] that the runtime shares.
-use super::tags::{Requirements, valid_tag};
+use super::tags::Requirements;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
+mod validate;
+
+/// The only supported [`Definitions::version`].
 pub const DOCUMENT_VERSION: u32 = 1;
+/// Most attribute sets one document may hold.
 pub const MAX_ATTRIBUTE_SETS: usize = 64;
+/// Most attributes one set may hold.
 pub const MAX_ATTRIBUTES_PER_SET: usize = 64;
+/// Most effects one document may hold.
 pub const MAX_EFFECTS: usize = 1024;
+/// Most abilities one document may hold.
 pub const MAX_ABILITIES: usize = 512;
+/// Most modifiers one effect may have.
 pub const MAX_MODIFIERS: usize = 16;
+/// Most tags in one authored tag list.
 pub const MAX_TAGS: usize = 32;
+/// Most data-only steps one ability may have.
 pub const MAX_STEPS: usize = 32;
+/// Largest stack limit an effect may declare.
 pub const MAX_STACKS: u32 = 1024;
+/// Longest attribute set, attribute, effect or ability name, in bytes.
 pub const MAX_NAME_LEN: usize = 64;
 /// Shortest period of a periodic effect, in seconds.
 pub const MIN_PERIOD: f32 = 0.01;
@@ -30,9 +41,13 @@ pub const MAX_ABS_VALUE: f32 = 1.0e9;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Definitions {
+    /// Document format version; must be [`DOCUMENT_VERSION`].
     pub version: u32,
+    /// Attribute sets actors may be given.
     pub attribute_sets: Vec<AttributeSetDef>,
+    /// Gameplay effects.
     pub effects: Vec<EffectDef>,
+    /// Abilities actors may be granted.
     pub abilities: Vec<AbilityDef>,
     /// Inventory item definitions (see `crate::inventory`).
     pub items: Vec<crate::inventory::ItemDef>,
@@ -53,15 +68,18 @@ impl Default for Definitions {
     }
 }
 
+/// A named group of attributes an actor is given together.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AttributeSetDef {
+    /// Set name, unique in the document.
     pub name: String,
     /// Attributes in evaluation order: a clamp bound may only name an earlier attribute of
     /// the same set.
     pub attributes: Vec<AttributeDef>,
 }
 
+/// One numeric attribute and its clamp bounds.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AttributeDef {
@@ -69,8 +87,10 @@ pub struct AttributeDef {
     pub name: String,
     /// Initial base value.
     pub base: f32,
+    /// Lower clamp bound.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min: Option<Bound>,
+    /// Upper clamp bound.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max: Option<Bound>,
 }
@@ -79,7 +99,9 @@ pub struct AttributeDef {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Bound {
+    /// A fixed number.
     Value(f32),
+    /// The current value of the named attribute.
     Attribute(String),
 }
 
@@ -87,19 +109,27 @@ pub enum Bound {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ModOp {
+    /// Added to the base value.
     #[default]
     Add,
+    /// Multiplies the value; multipliers are summed as `1 + (m - 1)`.
     Multiply,
+    /// Divides the value; divisors are summed as `1 + (d - 1)`.
     Divide,
+    /// Replaces the value; the latest applied wins.
     Override,
 }
 
+/// One attribute change an effect makes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModifierDef {
+    /// Name of the modified attribute.
     pub attribute: String,
+    /// How the magnitude combines with the value.
     #[serde(default)]
     pub op: ModOp,
+    /// Size of the change.
     pub magnitude: Magnitude,
 }
 
@@ -113,14 +143,18 @@ pub enum Magnitude {
     AttributeBased(AttributeMagnitude),
 }
 
+/// A number that grows linearly with the level.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ScalableFloat {
+    /// Value at level 1.
     pub value: f32,
+    /// Added for every level above 1.
     pub per_level: f32,
 }
 
 impl ScalableFloat {
+    /// The value at `level` (levels below 1 count as 1).
     pub fn at(&self, level: u32) -> f32 {
         self.value + self.per_level * level.saturating_sub(1) as f32
     }
@@ -130,8 +164,10 @@ impl ScalableFloat {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CaptureFrom {
+    /// The actor that applied the effect.
     #[default]
     Source,
+    /// The actor the effect is on.
     Target,
 }
 
@@ -146,14 +182,21 @@ pub enum Capture {
     Live,
 }
 
+/// A magnitude computed from an attribute.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AttributeMagnitude {
+    /// Name of the attribute read.
     pub attribute: String,
+    /// Whose attribute is read.
     pub from: CaptureFrom,
+    /// When it is read.
     pub capture: Capture,
+    /// Multiplies the attribute plus `pre_add`.
     pub coefficient: f32,
+    /// Added before multiplying.
     pub pre_add: f32,
+    /// Added after multiplying.
     pub post_add: f32,
 }
 
@@ -171,11 +214,13 @@ impl Default for AttributeMagnitude {
 }
 
 impl AttributeMagnitude {
+    /// The magnitude for an attribute value of `attribute`.
     pub fn from_value(&self, attribute: f32) -> f32 {
         self.coefficient * (attribute + self.pre_add) + self.post_add
     }
 }
 
+/// How long an effect lasts.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DurationPolicy {
@@ -201,6 +246,7 @@ pub enum InhibitionPolicy {
     ExecuteAndResetPeriod,
 }
 
+/// How repeated applications of an effect combine.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StackKind {
@@ -213,24 +259,29 @@ pub enum StackKind {
     ByTarget,
 }
 
+/// What a stack application does to the duration.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DurationRefresh {
     /// A successful stack application restarts the duration.
     #[default]
     RefreshOnSuccess,
+    /// The running duration is kept.
     NeverRefresh,
 }
 
+/// What a stack application does to the period schedule.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PeriodReset {
     /// A successful stack application restarts the period schedule.
     #[default]
     ResetOnSuccess,
+    /// The running schedule is kept.
     NeverReset,
 }
 
+/// What happens to a stack when the duration ends.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StackExpiration {
@@ -243,14 +294,19 @@ pub enum StackExpiration {
     RefreshDuration,
 }
 
+/// Stacking rules of an effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Stacking {
+    /// How applications are grouped.
     pub kind: StackKind,
     /// Most stacks (1..=1024).
     pub limit: u32,
+    /// What a stack application does to the duration.
     pub duration_refresh: DurationRefresh,
+    /// What a stack application does to the period schedule.
     pub period_reset: PeriodReset,
+    /// What happens when the duration ends.
     pub expiration: StackExpiration,
     /// Reject applications to a full stack instead of refreshing it.
     pub deny_overflow: bool,
@@ -269,19 +325,26 @@ impl Default for Stacking {
     }
 }
 
+/// A gameplay effect.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EffectDef {
+    /// Effect name, unique in the document.
     pub name: String,
+    /// How long the effect lasts.
     pub policy: DurationPolicy,
     /// Seconds, for the `duration` policy.
     pub duration: f32,
     /// Seconds between executions; 0 is not periodic. A periodic effect executes its
     /// modifiers on the base value instead of modifying the current value.
     pub period: f32,
+    /// Whether a periodic effect also executes when applied.
     pub execute_on_application: bool,
+    /// What happens to the period schedule when an inhibited effect resumes.
     pub inhibition: InhibitionPolicy,
+    /// Attribute changes the effect makes.
     pub modifiers: Vec<ModifierDef>,
+    /// How repeated applications combine.
     pub stacking: Stacking,
     /// Granted to the target while active (not instant).
     pub granted_tags: Vec<String>,
@@ -297,11 +360,13 @@ pub struct EffectDef {
 }
 
 impl EffectDef {
+    /// Whether the effect executes on a period (not instant and `period > 0`).
     pub fn is_periodic(&self) -> bool {
         self.policy != DurationPolicy::Instant && self.period > 0.0
     }
 }
 
+/// How behaviour objects are shared between activations.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Instancing {
@@ -312,6 +377,7 @@ pub enum Instancing {
     PerExecution,
 }
 
+/// When an ability's cost and cooldown are committed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CommitPolicy {
@@ -322,11 +388,14 @@ pub enum CommitPolicy {
     Manual,
 }
 
+/// Which actor a step affects.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StepTarget {
+    /// The actor running the ability.
     #[default]
     Owner,
+    /// The activation's target.
     Target,
 }
 
@@ -336,37 +405,50 @@ pub enum StepTarget {
 pub enum Step {
     /// Commits cost and cooldown; failure cancels the ability.
     Commit,
+    /// Applies a gameplay effect.
     ApplyEffect(ApplyEffectStep),
+    /// Waits before the next step.
     Wait(WaitStep),
+    /// Emits a gameplay event.
     EmitEvent(EmitEventStep),
 }
 
+/// Parameters of an `apply_effect` step.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ApplyEffectStep {
+    /// Name of the effect applied.
     pub effect: String,
+    /// Which actor receives it.
     pub to: StepTarget,
     /// Effect level; the ability level when absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub level: Option<u32>,
 }
 
+/// Parameters of a `wait` step.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WaitStep {
+    /// Time to wait, in seconds.
     pub seconds: f32,
 }
 
+/// Parameters of an `emit_event` step.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct EmitEventStep {
+    /// Event name.
     pub event: String,
+    /// Event payload, passed through unchanged.
     pub payload: Value,
 }
 
+/// An ability actors can be granted and activate.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AbilityDef {
+    /// Ability name, unique in the document.
     pub name: String,
     /// Describe the ability; matched by cancel/block lists.
     pub tags: Vec<String>,
@@ -379,14 +461,19 @@ pub struct AbilityDef {
     pub cooldown: Option<String>,
     /// Granted to the owner while the ability is active.
     pub activation_owned_tags: Vec<String>,
+    /// Tag rule the owner must meet to activate.
     pub owner: Requirements,
+    /// Tag rule the instigator must meet to activate.
     pub source: Requirements,
+    /// Tag rule the target must meet to activate.
     pub target: Requirements,
     /// Active abilities of the owner with a matching tag are cancelled on activation.
     pub cancel_abilities_with_tags: Vec<String>,
     /// Abilities with a matching tag cannot activate while this one is active.
     pub block_abilities_with_tags: Vec<String>,
+    /// How behaviour objects are shared between activations.
     pub instancing: Instancing,
+    /// When cost and cooldown are committed.
     pub commit: CommitPolicy,
     /// Registered native behaviour; exclusive with `steps`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -400,6 +487,7 @@ pub struct AbilityDef {
 }
 
 impl AbilityDef {
+    /// Whether any step affects the target.
     pub fn needs_target(&self) -> bool {
         self.steps
             .iter()
@@ -418,350 +506,55 @@ pub struct Library {
 }
 
 impl Library {
+    /// The validated document.
     pub fn definitions(&self) -> &Definitions {
         &self.doc
     }
+    /// The attribute set `name` and its index.
     pub fn set(&self, name: &str) -> Option<(usize, &AttributeSetDef)> {
         self.sets
             .get(name)
             .map(|&i| (i, &self.doc.attribute_sets[i]))
     }
+    /// The attribute set at `index`.
+    ///
+    /// # Panics
+    /// When `index` is not the index of a set.
     pub fn set_at(&self, index: usize) -> &AttributeSetDef {
         &self.doc.attribute_sets[index]
     }
+    /// The definition of the attribute `name`.
     pub fn attribute(&self, name: &str) -> Option<&AttributeDef> {
         self.attributes
             .get(name)
             .map(|&(s, a)| &self.doc.attribute_sets[s].attributes[a])
     }
+    /// Whether some set defines the attribute `name`.
     pub fn has_attribute(&self, name: &str) -> bool {
         self.attributes.contains_key(name)
     }
+    /// The effect `name` and its index.
     pub fn effect(&self, name: &str) -> Option<(usize, &EffectDef)> {
         self.effects.get(name).map(|&i| (i, &self.doc.effects[i]))
     }
+    /// The effect at `index`.
+    ///
+    /// # Panics
+    /// When `index` is not the index of an effect.
     pub fn effect_at(&self, index: usize) -> &EffectDef {
         &self.doc.effects[index]
     }
+    /// The ability `name` and its index.
     pub fn ability(&self, name: &str) -> Option<(usize, &AbilityDef)> {
         self.abilities
             .get(name)
             .map(|&i| (i, &self.doc.abilities[i]))
     }
+    /// The ability at `index`.
+    ///
+    /// # Panics
+    /// When `index` is not the index of an ability.
     pub fn ability_at(&self, index: usize) -> &AbilityDef {
         &self.doc.abilities[index]
     }
-}
-
-fn name_ok(name: &str) -> bool {
-    !name.is_empty() && name.len() <= MAX_NAME_LEN && !name.chars().any(char::is_control)
-}
-
-fn finite(v: f32, what: &str) -> Result<(), String> {
-    if v.is_finite() && v.abs() <= MAX_ABS_VALUE {
-        Ok(())
-    } else {
-        Err(format!("{what} must be finite and within ±{MAX_ABS_VALUE}"))
-    }
-}
-
-fn tags_ok<'a>(tags: impl IntoIterator<Item = &'a String>, what: &str) -> Result<(), String> {
-    let mut n = 0;
-    for tag in tags {
-        n += 1;
-        if !valid_tag(tag) {
-            return Err(format!(
-                "{what}: invalid tag {tag:?} (dotted segments of letters, digits and _)"
-            ));
-        }
-    }
-    if n > MAX_TAGS * 2 {
-        return Err(format!("{what}: at most {MAX_TAGS} tags per list"));
-    }
-    Ok(())
-}
-
-fn list_ok(tags: &[String], what: &str) -> Result<(), String> {
-    if tags.len() > MAX_TAGS {
-        return Err(format!("{what}: at most {MAX_TAGS} tags"));
-    }
-    tags_ok(tags, what)
-}
-
-fn seconds_ok(v: f32, what: &str) -> Result<(), String> {
-    if v.is_finite() && (0.0..=MAX_SECONDS).contains(&v) {
-        Ok(())
-    } else {
-        Err(format!("{what} must be 0..={MAX_SECONDS} seconds"))
-    }
-}
-
-impl Definitions {
-    /// Parses and validates a JSON document.
-    pub fn from_json(bytes: &[u8]) -> Result<Arc<Library>, String> {
-        let doc: Definitions = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
-        doc.compile()
-    }
-
-    /// Validates the document and indexes it by name.
-    pub fn compile(self) -> Result<Arc<Library>, String> {
-        if self.version != DOCUMENT_VERSION {
-            return Err(format!(
-                "gameplay definitions version must be {DOCUMENT_VERSION}"
-            ));
-        }
-        if self.attribute_sets.len() > MAX_ATTRIBUTE_SETS
-            || self.effects.len() > MAX_EFFECTS
-            || self.abilities.len() > MAX_ABILITIES
-        {
-            return Err(format!(
-                "at most {MAX_ATTRIBUTE_SETS} attribute sets, {MAX_EFFECTS} effects and {MAX_ABILITIES} abilities"
-            ));
-        }
-        crate::inventory::validate_items(&self.items)?;
-        let effect_names: std::collections::BTreeSet<&str> =
-            self.effects.iter().map(|e| e.name.as_str()).collect();
-        let item_ids: std::collections::BTreeSet<&str> =
-            self.items.iter().map(|i| i.id.as_str()).collect();
-        for item in &self.items {
-            if let Some(effect) = &item.equip_effect
-                && !effect_names.contains(effect.as_str())
-            {
-                return Err(format!("item {}: unknown equip_effect {effect:?}", item.id));
-            }
-        }
-        crate::quest::validate_quests(&self.quests, &item_ids, &effect_names)?;
-        let mut sets = BTreeMap::new();
-        let mut attributes = BTreeMap::new();
-        for (si, set) in self.attribute_sets.iter().enumerate() {
-            if !name_ok(&set.name) || sets.insert(set.name.clone(), si).is_some() {
-                return Err(format!(
-                    "attribute set name {:?} is empty, too long or repeated",
-                    set.name
-                ));
-            }
-            if set.attributes.len() > MAX_ATTRIBUTES_PER_SET {
-                return Err(format!(
-                    "attribute set {}: at most {MAX_ATTRIBUTES_PER_SET} attributes",
-                    set.name
-                ));
-            }
-            let mut earlier: Vec<&str> = Vec::new();
-            for (ai, attribute) in set.attributes.iter().enumerate() {
-                if !name_ok(&attribute.name)
-                    || attributes
-                        .insert(attribute.name.clone(), (si, ai))
-                        .is_some()
-                {
-                    return Err(format!(
-                        "attribute name {:?} is empty, too long or repeated across sets",
-                        attribute.name
-                    ));
-                }
-                let what = format!("attribute {}", attribute.name);
-                finite(attribute.base, &what)?;
-                for bound in [&attribute.min, &attribute.max].into_iter().flatten() {
-                    match bound {
-                        Bound::Value(v) => finite(*v, &what)?,
-                        Bound::Attribute(other) if !earlier.contains(&other.as_str()) => {
-                            return Err(format!(
-                                "{what}: bound {other:?} must be an earlier attribute of set {}",
-                                set.name
-                            ));
-                        }
-                        Bound::Attribute(_) => {}
-                    }
-                }
-                if let (Some(Bound::Value(lo)), Some(Bound::Value(hi))) =
-                    (&attribute.min, &attribute.max)
-                    && lo > hi
-                {
-                    return Err(format!("{what}: min is above max"));
-                }
-                earlier.push(&attribute.name);
-            }
-        }
-        let mut effects = BTreeMap::new();
-        for (i, effect) in self.effects.iter().enumerate() {
-            if !name_ok(&effect.name) || effects.insert(effect.name.clone(), i).is_some() {
-                return Err(format!(
-                    "effect name {:?} is empty, too long or repeated",
-                    effect.name
-                ));
-            }
-            check_effect(effect, &attributes)?;
-        }
-        let mut abilities = BTreeMap::new();
-        for (i, ability) in self.abilities.iter().enumerate() {
-            if !name_ok(&ability.name) || abilities.insert(ability.name.clone(), i).is_some() {
-                return Err(format!(
-                    "ability name {:?} is empty, too long or repeated",
-                    ability.name
-                ));
-            }
-            check_ability(ability, &self.effects, &effects)?;
-        }
-        Ok(Arc::new(Library {
-            doc: self,
-            sets,
-            attributes,
-            effects,
-            abilities,
-        }))
-    }
-}
-
-fn check_effect(
-    effect: &EffectDef,
-    attributes: &BTreeMap<String, (usize, usize)>,
-) -> Result<(), String> {
-    let what = format!("effect {}", effect.name);
-    seconds_ok(effect.duration, &format!("{what}: duration"))?;
-    seconds_ok(effect.period, &format!("{what}: period"))?;
-    match effect.policy {
-        DurationPolicy::Instant => {
-            if effect.period != 0.0
-                || !effect.granted_tags.is_empty()
-                || effect.stacking.kind != StackKind::None
-                || !effect.ongoing.is_empty()
-            {
-                return Err(format!(
-                    "{what}: instant effects cannot be periodic, stack, grant tags or have ongoing requirements"
-                ));
-            }
-        }
-        DurationPolicy::Duration if effect.duration <= 0.0 => {
-            return Err(format!("{what}: the duration policy needs duration > 0"));
-        }
-        _ => {}
-    }
-    if effect.period != 0.0 && effect.period < MIN_PERIOD {
-        return Err(format!("{what}: period must be 0 or at least {MIN_PERIOD}"));
-    }
-    if effect.modifiers.len() > MAX_MODIFIERS {
-        return Err(format!("{what}: at most {MAX_MODIFIERS} modifiers"));
-    }
-    for modifier in &effect.modifiers {
-        if !attributes.contains_key(&modifier.attribute) {
-            return Err(format!(
-                "{what}: unknown attribute {:?}",
-                modifier.attribute
-            ));
-        }
-        match &modifier.magnitude {
-            Magnitude::Scalable(s) => {
-                finite(s.value, &what)?;
-                finite(s.per_level, &what)?;
-            }
-            Magnitude::AttributeBased(a) => {
-                if !attributes.contains_key(&a.attribute) {
-                    return Err(format!(
-                        "{what}: magnitude reads unknown attribute {:?}",
-                        a.attribute
-                    ));
-                }
-                for v in [a.coefficient, a.pre_add, a.post_add] {
-                    finite(v, &what)?;
-                }
-            }
-        }
-    }
-    let stacking = &effect.stacking;
-    if !(1..=MAX_STACKS).contains(&stacking.limit) {
-        return Err(format!("{what}: stack limit must be 1..={MAX_STACKS}"));
-    }
-    list_ok(&effect.granted_tags, &what)?;
-    list_ok(&effect.asset_tags, &what)?;
-    list_ok(&effect.remove_effects_with_tags, &what)?;
-    tags_ok(effect.application.tags(), &what)?;
-    tags_ok(effect.ongoing.tags(), &what)?;
-    Ok(())
-}
-
-fn check_ability(
-    ability: &AbilityDef,
-    effect_defs: &[EffectDef],
-    effects: &BTreeMap<String, usize>,
-) -> Result<(), String> {
-    let what = format!("ability {}", ability.name);
-    let effect = |name: &str| {
-        effects
-            .get(name)
-            .map(|&i| &effect_defs[i])
-            .ok_or_else(|| format!("{what}: unknown effect {name:?}"))
-    };
-    if let Some(cost) = &ability.cost
-        && effect(cost)?.policy != DurationPolicy::Instant
-    {
-        return Err(format!("{what}: cost effect {cost} must be instant"));
-    }
-    if let Some(cooldown) = &ability.cooldown {
-        let def = effect(cooldown)?;
-        if def.policy != DurationPolicy::Duration || def.granted_tags.is_empty() {
-            return Err(format!(
-                "{what}: cooldown effect {cooldown} must use the duration policy and grant a tag"
-            ));
-        }
-    }
-    for list in [
-        &ability.tags,
-        &ability.activation_owned_tags,
-        &ability.cancel_abilities_with_tags,
-        &ability.block_abilities_with_tags,
-    ] {
-        list_ok(list, &what)?;
-    }
-    for rule in [&ability.owner, &ability.source, &ability.target] {
-        tags_ok(rule.tags(), &what)?;
-    }
-    if ability.native.is_some() && !ability.steps.is_empty() {
-        return Err(format!("{what}: native and steps are exclusive"));
-    }
-    if let Some(native) = &ability.native
-        && (native.is_empty() || native.len() > 128)
-    {
-        return Err(format!(
-            "{what}: native behaviour names are 1-128 characters"
-        ));
-    }
-    if ability.steps.len() > MAX_STEPS {
-        return Err(format!("{what}: at most {MAX_STEPS} steps"));
-    }
-    let mut commits = 0;
-    for step in &ability.steps {
-        match step {
-            Step::Commit => commits += 1,
-            Step::ApplyEffect(a) => {
-                effect(&a.effect)?;
-                if a.level == Some(0) {
-                    return Err(format!("{what}: effect levels start at 1"));
-                }
-            }
-            Step::Wait(w) => seconds_ok(w.seconds, &format!("{what}: wait"))?,
-            Step::EmitEvent(e) => {
-                if e.event.is_empty()
-                    || e.event.len() > 128
-                    || e.event.chars().any(char::is_control)
-                {
-                    return Err(format!("{what}: event names are 1-128 characters"));
-                }
-            }
-        }
-    }
-    if ability.commit == CommitPolicy::Manual && ability.native.is_none() && commits == 0 {
-        return Err(format!(
-            "{what}: a manual commit policy needs a commit step"
-        ));
-    }
-    if ability.triggers.len() > MAX_TAGS
-        || ability
-            .triggers
-            .iter()
-            .any(|t| t.is_empty() || t.len() > 128 || t.chars().any(char::is_control))
-    {
-        return Err(format!(
-            "{what}: at most {MAX_TAGS} triggers of 1-128 characters"
-        ));
-    }
-    Ok(())
 }

@@ -4,14 +4,18 @@ use crate::ability::defs::{CommitPolicy, Instancing};
 use crate::ability::system::{
     AbilitySystem, ActorId, CancelReason, FailReason, InstanceId, Outcome,
 };
+use crate::error::RegisterError;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// Result of a native behaviour callback.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BehaviourStatus {
+    /// Keep the instance active and call `tick` again.
     Running,
+    /// Finish the instance normally.
     Ended,
+    /// Cancel the instance.
     Cancelled,
 }
 
@@ -19,10 +23,15 @@ pub enum BehaviourStatus {
 /// `engine-project`, without the gameplay service while the callback runs); use `system`
 /// for ability-system calls.
 pub struct BehaviourContext<'a, W: ?Sized> {
+    /// The game world.
     pub host: &'a mut W,
+    /// The ability system that owns the instance.
     pub system: &'a mut AbilitySystem,
+    /// The running instance.
     pub instance: InstanceId,
+    /// Actor running it.
     pub actor: ActorId,
+    /// Target of the activation.
     pub target: Option<ActorId>,
     /// The ability definition's `params`.
     pub params: &'a Value,
@@ -37,6 +46,7 @@ pub struct BehaviourContext<'a, W: ?Sized> {
 /// until it returns `Ended` or `Cancelled`. `end` runs once whenever the instance finishes,
 /// whatever ended it (prediction undo delivers it on the next runtime call).
 pub trait AbilityBehaviour<W: ?Sized>: Send + Sync {
+    /// Extra activation check, run after the built-in rules; true by default.
     fn can_activate(
         &mut self,
         _host: &mut W,
@@ -45,13 +55,17 @@ pub trait AbilityBehaviour<W: ?Sized>: Send + Sync {
     ) -> bool {
         true
     }
+    /// Starts the ability.
     fn activate(&mut self, cx: &mut BehaviourContext<'_, W>) -> BehaviourStatus;
+    /// Advances a running ability by `cx.dt` seconds.
     fn tick(&mut self, cx: &mut BehaviourContext<'_, W>) -> BehaviourStatus;
+    /// Releases whatever the activation set up; does nothing by default.
     fn end(&mut self, _cx: &mut BehaviourContext<'_, W>, _cancelled: bool) {}
 }
 
 /// Builds a behaviour for an actor (once per actor and ability for `per_actor`
-/// instancing, once per activation for `per_execution`).
+/// instancing, once per activation for `per_execution`). A factory's error message is not
+/// reported: the activation fails with [`FailReason::Behaviour`].
 pub type BehaviourFactory<W> = fn(&mut W, ActorId) -> Result<Box<dyn AbilityBehaviour<W>>, String>;
 
 /// Names to behaviour factories.
@@ -76,21 +90,31 @@ impl<W: ?Sized> Clone for BehaviourRegistry<W> {
 }
 
 impl<W: ?Sized> BehaviourRegistry<W> {
+    /// Adds a behaviour factory under `name`.
+    ///
     /// # Errors
     /// An empty, overlong or repeated name.
-    pub fn register(&mut self, name: &str, factory: BehaviourFactory<W>) -> Result<(), String> {
+    pub fn register(
+        &mut self,
+        name: &str,
+        factory: BehaviourFactory<W>,
+    ) -> Result<(), RegisterError> {
         if name.is_empty() || name.len() > 128 {
-            return Err("ability behaviour names are 1-128 characters".to_owned());
+            return Err(RegisterError::NameLength);
         }
         if self.factories.contains_key(name) {
-            return Err(format!("ability behaviour {name:?} is already registered"));
+            return Err(RegisterError::Duplicate {
+                name: name.to_owned(),
+            });
         }
         self.factories.insert(name.to_owned(), factory);
         Ok(())
     }
+    /// Whether `name` is registered.
     pub fn contains(&self, name: &str) -> bool {
         self.factories.contains_key(name)
     }
+    /// Registered names, in order.
     pub fn names(&self) -> impl Iterator<Item = &String> {
         self.factories.keys()
     }
@@ -98,6 +122,7 @@ impl<W: ?Sized> BehaviourRegistry<W> {
 
 /// [`AbilitySystem`] plus the native behaviours, driven with the host world `W`.
 pub struct AbilityRuntime<W: ?Sized> {
+    /// The ability system driven by this runtime.
     pub system: AbilitySystem,
     registry: BehaviourRegistry<W>,
     per_actor: BTreeMap<(ActorId, usize), Box<dyn AbilityBehaviour<W>>>,
@@ -105,6 +130,8 @@ pub struct AbilityRuntime<W: ?Sized> {
 }
 
 impl<W: ?Sized> AbilityRuntime<W> {
+    /// A runtime over `system` with the given behaviours.
+    #[must_use]
     pub fn new(system: AbilitySystem, registry: BehaviourRegistry<W>) -> Self {
         Self {
             system,
@@ -114,10 +141,12 @@ impl<W: ?Sized> AbilityRuntime<W> {
         }
     }
 
+    /// The registered behaviours.
     pub fn registry(&self) -> &BehaviourRegistry<W> {
         &self.registry
     }
 
+    /// The registered behaviours, to add more.
     pub fn registry_mut(&mut self) -> &mut BehaviourRegistry<W> {
         &mut self.registry
     }
@@ -163,7 +192,11 @@ impl<W: ?Sized> AbilityRuntime<W> {
             }
             let behaviour = match fresh.as_mut() {
                 Some(b) => b,
-                None => self.per_actor.get_mut(&slot).expect("reused behaviour"),
+                // `reuse` saw the entry, so this arm does not fail.
+                None => match self.per_actor.get_mut(&slot) {
+                    Some(b) => b,
+                    None => return self.fail(&request, FailReason::Behaviour),
+                },
             };
             let allowed = behaviour.can_activate(host, &self.system, &request);
             if ability.instancing == Instancing::PerActor

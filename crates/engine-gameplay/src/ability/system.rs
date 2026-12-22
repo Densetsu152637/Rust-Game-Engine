@@ -11,6 +11,7 @@ mod prediction;
 
 use super::defs::{Library, ModOp};
 use super::tags::{TagContainer, valid_tag};
+use crate::error::ActorError;
 use engine_net_predict::PredictionKey;
 use serde::Serialize;
 use serde_json::Value;
@@ -20,9 +21,13 @@ use std::sync::Arc;
 /// Opaque actor id (an entity's bits in `engine-project`).
 pub type ActorId = u64;
 
+/// Most actors one system may hold.
 pub const MAX_ACTORS: usize = 1024;
+/// Most active effects one actor may hold.
 pub const MAX_EFFECTS_PER_ACTOR: usize = 64;
+/// Most ability instances one actor may run at once.
 pub const MAX_INSTANCES_PER_ACTOR: usize = 8;
+/// Most distinct loose tags an actor may have.
 pub const MAX_LOOSE_TAGS: usize = 64;
 /// Most periodic executions of one effect in one tick; later due executions are skipped.
 pub const MAX_EXECUTIONS_PER_TICK: u64 = 256;
@@ -34,23 +39,33 @@ pub const MAX_PENDING_EVENTS: usize = 4096;
 /// their exact tick.
 pub const TIME_EPSILON: f64 = 1e-5;
 
+/// Identifies an active effect; handles grow in application order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[must_use]
 pub struct EffectHandle(pub u64);
 
+/// Identifies an ability activation; ids grow in activation order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[must_use]
 pub struct InstanceId(pub u64);
 
+/// The two values of an attribute.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct AttributeValue {
+    /// Value before active modifiers.
     pub base: f32,
+    /// Value after active modifiers and clamping.
     pub current: f32,
 }
 
 /// An effect definition bound to a source and level, ready to apply.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EffectSpec {
+    /// Name of the effect.
     pub effect: String,
+    /// Effect level, at least 1.
     pub level: u32,
+    /// Actor that applies the effect.
     pub source: ActorId,
     /// Tags every side effect of the application with this prediction key.
     pub key: Option<PredictionKey>,
@@ -61,8 +76,11 @@ pub struct EffectSpec {
 
 /// Why an effect did not apply.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ApplyFailure {
+    /// No effect has that name or index.
     UnknownEffect,
+    /// The target actor does not exist.
     UnknownActor,
     /// The target misses a required tag or holds a blocked one.
     ApplicationTags,
@@ -73,6 +91,7 @@ pub enum ApplyFailure {
 }
 
 impl ApplyFailure {
+    /// Stable snake_case name, as reported to games.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::UnknownEffect => "unknown_effect",
@@ -84,27 +103,47 @@ impl ApplyFailure {
     }
 }
 
+impl std::fmt::Display for ApplyFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+impl std::error::Error for ApplyFailure {}
+
 /// Why an ability did not activate or commit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FailReason {
+    /// The actor does not exist.
     UnknownActor,
+    /// No ability or instance matches.
     UnknownAbility,
+    /// The actor was not granted the ability.
     NotGranted,
+    /// A per-actor instanced ability is already running.
     AlreadyActive,
     /// An active ability blocks abilities with this one's tags.
     Blocked,
+    /// The owner fails the ability's tag rule.
     OwnerTags,
+    /// The instigator fails the ability's tag rule.
     SourceTags,
+    /// The target fails the ability's tag rule.
     TargetTags,
+    /// The ability needs a target that does not exist.
     NoTarget,
+    /// The cooldown effect's tags are still held.
     Cooldown,
+    /// The owner cannot pay the cost.
     Cost,
     /// The native behaviour is missing, failed to build or refused `can_activate`.
     Behaviour,
+    /// The actor already runs [`MAX_INSTANCES_PER_ACTOR`] instances.
     Capacity,
 }
 
 impl FailReason {
+    /// Stable snake_case name, as reported to games.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::UnknownActor => "unknown_actor",
@@ -124,15 +163,29 @@ impl FailReason {
     }
 }
 
+impl std::fmt::Display for FailReason {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+impl std::error::Error for FailReason {}
+
+/// Why an active effect was removed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RemoveReason {
+    /// Its duration ended.
     Expired,
+    /// The game removed it.
     Removed,
+    /// Another effect or call removed it by tag.
     RemovedByTags,
+    /// The prediction that applied it was undone.
     PredictionUndone,
 }
 
 impl RemoveReason {
+    /// Stable snake_case name, as reported to games.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Expired => "expired",
@@ -143,20 +196,32 @@ impl RemoveReason {
     }
 }
 
+/// Why an ability instance was cancelled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CancelReason {
+    /// The game cancelled it.
     Requested,
+    /// Another ability cancelled it by tag.
     CancelledByTags,
+    /// Cost or cooldown could not be committed.
     CommitFailed,
+    /// The step target no longer exists.
     TargetLost,
+    /// The native behaviour returned `Cancelled`.
     Behaviour,
+    /// The prediction that activated it was undone.
     PredictionUndone,
+    /// The ability was revoked.
     Revoked,
+    /// The actor was removed.
     ActorRemoved,
+    /// The runtime shut down.
     Shutdown,
 }
 
 impl CancelReason {
+    /// Stable snake_case name, as reported to games.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Requested => "requested",
@@ -175,8 +240,11 @@ impl CancelReason {
 /// Lifecycle state of an ability instance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
+    /// The instance is running.
     Active,
+    /// The instance finished normally.
     Ended,
+    /// The instance was cancelled.
     Cancelled(CancelReason),
 }
 
@@ -184,61 +252,103 @@ pub enum Outcome {
 /// [`AbilitySystem::drain_events`].
 #[derive(Clone, Debug, PartialEq)]
 pub enum GameplayEvent {
+    /// An ability instance started.
     AbilityActivated {
+        /// Actor running the ability.
         actor: ActorId,
+        /// Ability name.
         ability: String,
+        /// The new instance.
         instance: InstanceId,
+        /// Target of the activation.
         target: Option<ActorId>,
+        /// Whether the activation carries a prediction key.
         predicted: bool,
     },
+    /// An instance committed its cost and cooldown.
     AbilityCommitted {
+        /// Actor running the ability.
         actor: ActorId,
+        /// Ability name.
         ability: String,
+        /// The instance.
         instance: InstanceId,
     },
+    /// An instance finished normally.
     AbilityEnded {
+        /// Actor that ran the ability.
         actor: ActorId,
+        /// Ability name.
         ability: String,
+        /// The instance.
         instance: InstanceId,
     },
+    /// An instance was cancelled.
     AbilityCancelled {
+        /// Actor that ran the ability.
         actor: ActorId,
+        /// Ability name.
         ability: String,
+        /// The instance.
         instance: InstanceId,
+        /// Why it was cancelled.
         reason: CancelReason,
     },
+    /// An activation or its initial commit was refused.
     AbilityFailed {
+        /// Actor the activation was requested for.
         actor: ActorId,
+        /// Ability name as requested.
         ability: String,
+        /// The failing rule.
         reason: FailReason,
     },
+    /// An effect was applied, stacked or executed.
     EffectApplied {
+        /// Actor receiving the effect.
         target: ActorId,
+        /// Actor that applied it.
         source: ActorId,
+        /// Effect name.
         effect: String,
         /// `None` for an executed instant effect.
         handle: Option<EffectHandle>,
+        /// Stack count after the application.
         stacks: u32,
+        /// Whether the application carries a prediction key.
         predicted: bool,
     },
+    /// An active effect was removed.
     EffectRemoved {
+        /// Actor that held the effect.
         target: ActorId,
+        /// Effect name.
         effect: String,
+        /// The removed effect.
         handle: EffectHandle,
+        /// Why it was removed.
         reason: RemoveReason,
     },
     /// The current value changed (bitwise).
     AttributeChanged {
+        /// Actor whose attribute changed.
         actor: ActorId,
+        /// Attribute name.
         attribute: String,
+        /// Previous current value.
         old: f32,
+        /// New current value.
         new: f32,
+        /// Base value.
         base: f32,
     },
     /// An `emit_event` step.
     Custom {
+        /// Actor the event is raised on.
         actor: ActorId,
+        /// Event name.
         event: String,
+        /// Event payload.
         payload: Value,
     },
 }
@@ -246,15 +356,23 @@ pub enum GameplayEvent {
 /// Read-only view of an active effect.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EffectInfo {
+    /// Handle of the effect.
     pub handle: EffectHandle,
+    /// Effect name.
     pub effect: String,
+    /// Actor that applied it.
     pub source: ActorId,
+    /// Effect level.
     pub level: u32,
+    /// Current stack count.
     pub stacks: u32,
     /// Seconds left; `None` for infinite effects.
     pub remaining: Option<f32>,
+    /// Periodic executions so far.
     pub executions: u64,
+    /// Whether ongoing requirements currently suppress it.
     pub inhibited: bool,
+    /// Whether it awaits confirmation of a prediction.
     pub predicted: bool,
 }
 
@@ -389,6 +507,8 @@ pub(crate) fn execute_op(op: ModOp, base: f32, magnitude: f32, stacks: f32) -> f
 }
 
 impl AbilitySystem {
+    /// A system with no actors, at time 0.
+    #[must_use]
     pub fn new(library: Arc<Library>) -> Self {
         Self {
             library,
@@ -405,6 +525,7 @@ impl AbilitySystem {
         }
     }
 
+    /// The shared definitions.
     pub fn library(&self) -> &Arc<Library> {
         &self.library
     }
@@ -443,24 +564,42 @@ impl AbilitySystem {
     ///
     /// # Errors
     /// Unknown names, an existing id, invalid tags or the actor limit.
-    pub fn add_actor(&mut self, id: ActorId, init: &ActorInit) -> Result<(), String> {
+    pub fn add_actor(&mut self, id: ActorId, init: &ActorInit) -> Result<(), ActorError> {
         if self.actors.contains_key(&id) {
-            return Err(format!("actor {id} already exists"));
+            return Err(ActorError::AlreadyExists { actor: id });
         }
         if self.actors.len() >= MAX_ACTORS {
-            return Err(format!("at most {MAX_ACTORS} actors"));
+            return Err(ActorError::TooManyActors);
         }
         if init.tags.len() > MAX_LOOSE_TAGS {
-            return Err(format!("at most {MAX_LOOSE_TAGS} tags"));
+            return Err(ActorError::TooManyTags);
         }
+        let mut actor = self.new_actor(init)?;
+        // Clamp initial bases in evaluation order.
+        for i in 0..actor.slots.len() {
+            let (lo, hi) = self.bounds(&actor, i, None);
+            let v = clamp(actor.slots[i].value.base, lo, hi);
+            actor.slots[i].value = AttributeValue {
+                base: v,
+                current: v,
+            };
+        }
+        actor.tags = actor.loose.clone();
+        self.actors.insert(id, actor);
+        self.recompute(id, false);
+        Ok(())
+    }
+
+    /// The unclamped actor `init` describes.
+    fn new_actor(&self, init: &ActorInit) -> Result<Actor, ActorError> {
         let mut actor = Actor::default();
         for name in &init.sets {
             let (set, def) = self
                 .library
                 .set(name)
-                .ok_or_else(|| format!("unknown attribute set {name:?}"))?;
+                .ok_or_else(|| ActorError::UnknownSet { name: name.clone() })?;
             if actor.slots.iter().any(|s| s.set == set) {
-                return Err(format!("attribute set {name:?} is listed twice"));
+                return Err(ActorError::DuplicateSet { name: name.clone() });
             }
             for (index, attribute) in def.attributes.iter().enumerate() {
                 actor
@@ -481,9 +620,9 @@ impl AbilitySystem {
             let &i = actor
                 .lookup
                 .get(name)
-                .ok_or_else(|| format!("attribute {name:?} is not in the actor's sets"))?;
+                .ok_or_else(|| ActorError::UnknownAttribute { name: name.clone() })?;
             if !value.is_finite() {
-                return Err(format!("attribute {name:?} must be finite"));
+                return Err(ActorError::NonFiniteAttribute { name: name.clone() });
             }
             actor.slots[i].value = AttributeValue {
                 base: *value,
@@ -492,29 +631,17 @@ impl AbilitySystem {
         }
         for (name, level) in &init.abilities {
             if self.library.ability(name).is_none() || *level == 0 {
-                return Err(format!("unknown ability {name:?} or level 0"));
+                return Err(ActorError::UnknownAbility { name: name.clone() });
             }
             actor.granted.insert(name.clone(), *level);
         }
         for tag in &init.tags {
             if !valid_tag(tag) {
-                return Err(format!("invalid tag {tag:?}"));
+                return Err(ActorError::InvalidTag { tag: tag.clone() });
             }
             actor.loose.add(tag);
         }
-        // Clamp initial bases in evaluation order.
-        for i in 0..actor.slots.len() {
-            let (lo, hi) = self.bounds(&actor, i, None);
-            let v = clamp(actor.slots[i].value.base, lo, hi);
-            actor.slots[i].value = AttributeValue {
-                base: v,
-                current: v,
-            };
-        }
-        actor.tags = actor.loose.clone();
-        self.actors.insert(id, actor);
-        self.recompute(id, false);
-        Ok(())
+        Ok(actor)
     }
 
     /// Removes an actor: its ability instances are cancelled, its effects dropped (no
@@ -532,16 +659,19 @@ impl AbilitySystem {
         self.actors.remove(&id).is_some()
     }
 
+    /// Whether the actor exists.
     pub fn has_actor(&self, id: ActorId) -> bool {
         self.actors.contains_key(&id)
     }
 
+    /// Every actor id, in ascending order.
     pub fn actor_ids(&self) -> Vec<ActorId> {
         self.actors.keys().copied().collect()
     }
 
     // ------------------------------------------------------------ attributes
 
+    /// The values of attribute `name`, or `None` for an unknown actor or attribute.
     pub fn attribute(&self, actor: ActorId, name: &str) -> Option<AttributeValue> {
         let actor = self.actors.get(&actor)?;
         actor.lookup.get(name).map(|&i| actor.slots[i].value)

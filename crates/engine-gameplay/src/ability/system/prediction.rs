@@ -22,11 +22,13 @@ impl PredictionHooks for AbilitySystem {
                     }
                     touched.insert(actor);
                     if effect.stand_in {
-                        let a = self.actors.get_mut(&actor).expect("effect owner");
-                        let i = a
-                            .effects
-                            .binary_search_by_key(&handle, |e| e.handle)
-                            .expect("effect present");
+                        // `effect_mut` found both just above.
+                        let Some(a) = self.actors.get_mut(&actor) else {
+                            continue;
+                        };
+                        let Ok(i) = a.effects.binary_search_by_key(&handle, |e| e.handle) else {
+                            continue;
+                        };
                         let e = a.effects.remove(i);
                         self.execute(actor, e.def, &e.spec, &e.captures, 1);
                     } else {

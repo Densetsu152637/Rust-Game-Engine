@@ -2,8 +2,10 @@
 use super::{AbilitySystem, ActorId, MAX_LOOSE_TAGS};
 use crate::ability::defs::InhibitionPolicy;
 use crate::ability::tags::{TagContainer, valid_tag};
+use crate::error::ActorError;
 
 impl AbilitySystem {
+    /// The tags the actor owns, or `None` for an unknown actor.
     pub fn tags(&self, actor: ActorId) -> Option<&TagContainer> {
         self.actors.get(&actor).map(|a| &a.tags)
     }
@@ -19,22 +21,25 @@ impl AbilitySystem {
     ///
     /// # Errors
     /// Unknown actor, invalid tag or [`MAX_LOOSE_TAGS`] distinct loose tags.
-    pub fn add_loose_tag(&mut self, actor: ActorId, tag: &str) -> Result<(), String> {
+    pub fn add_loose_tag(&mut self, actor: ActorId, tag: &str) -> Result<(), ActorError> {
         if !valid_tag(tag) {
-            return Err(format!("invalid tag {tag:?}"));
+            return Err(ActorError::InvalidTag {
+                tag: tag.to_owned(),
+            });
         }
         let a = self
             .actors
             .get_mut(&actor)
-            .ok_or_else(|| format!("unknown actor {actor}"))?;
+            .ok_or(ActorError::UnknownActor { actor })?;
         if a.loose.count(tag) == 0 && a.loose.len() >= MAX_LOOSE_TAGS {
-            return Err(format!("at most {MAX_LOOSE_TAGS} loose tags"));
+            return Err(ActorError::TooManyLooseTags);
         }
         a.loose.add(tag);
         self.refresh(actor);
         Ok(())
     }
 
+    /// Drops one count of a loose tag; false for an unknown actor or an absent tag.
     pub fn remove_loose_tag(&mut self, actor: ActorId, tag: &str) -> bool {
         let removed = self
             .actors
