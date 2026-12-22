@@ -268,7 +268,7 @@ impl GpuRenderer {
         let size = (output.size[0], output.size[1]);
         // Every check runs before any upload or submission.
         self.sprites.validate_scene(frame, size)?;
-        let lights = scene3d::light_list(frame)?;
+        let mut lights = scene3d::light_list(frame)?;
         let mode = if sprites {
             SpriteMode::Over(self.sprites.build_overlay(frame, size)?.into())
         } else {
@@ -288,7 +288,8 @@ impl GpuRenderer {
             upscale.is_some() || temporal.is_some(),
         )?;
         ssr::prepare(frame, &mut view)?;
-        atmosphere::prepare(&self.atmosphere, frame, &view)?;
+        // Before anything reads the lights: reddens the sun on surfaces.
+        atmosphere::prepare(&self.atmosphere, frame, &view, &mut lights)?;
         fog::prepare(&self.fog, frame, &view, world)?;
         clouds::prepare(&self.clouds, frame, &view, world)?;
         decals::prepare(frame, &mut view)?;

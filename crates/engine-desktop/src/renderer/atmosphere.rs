@@ -1,13 +1,13 @@
 //! Map the authored camera atmosphere into the native per-view controls.
 
-use crate::error::{Context, Result};
+use crate::error::{Context, Error, Result};
 use engine_project::rendering3d::{
     ATMOSPHERE_AERIAL_FEATURE, ATMOSPHERE_FEATURE, Atmosphere3D, SceneRenderFrame,
 };
-use engine_render_pipeline::ViewData;
 use engine_render_pipeline::atmosphere::{
     AtmosphereControls, AtmosphereFrame, AtmosphereSettings, absolute_altitude,
 };
+use engine_render_pipeline::{LightList, ViewData};
 
 fn settings(authored: &Atmosphere3D) -> AtmosphereSettings {
     AtmosphereSettings {
@@ -33,10 +33,16 @@ fn settings(authored: &Atmosphere3D) -> AtmosphereSettings {
 /// absolute height: the applied floating origin plus the origin-relative
 /// camera position, summed in `f64`. `view.features` must already hold the
 /// camera's effective overrides.
+///
+/// `lights` is the view's light list before anything reads it: an active
+/// atmosphere attenuates its sun by the air between space and the camera's
+/// altitude, so surfaces, fog and clouds receive reddened sunlight while the
+/// atmosphere keeps the authored irradiance.
 pub(super) fn prepare(
     controls: &AtmosphereControls,
     frame: &SceneRenderFrame,
     view: &ViewData,
+    lights: &mut LightList,
 ) -> Result<()> {
     let instance = frame
         .camera3d
@@ -53,7 +59,9 @@ pub(super) fn prepare(
     let atmosphere = active
         .map(|authored| {
             let altitude = absolute_altitude(frame.applied_origin[1], instance.world[3][1]);
-            AtmosphereFrame::new(settings(&authored), altitude)
+            let mut atmosphere = AtmosphereFrame::new(settings(&authored), altitude)?;
+            atmosphere.attenuate_sun(lights);
+            Ok::<_, Error>(atmosphere)
         })
         .transpose()?;
     Ok(controls.set(view.id, atmosphere)?)
@@ -67,7 +75,7 @@ mod tests {
         rendering3d::{Camera3D, CameraInstance3D},
         runtime::RenderFrame,
     };
-    use engine_render_pipeline::{FeatureOverrides, ViewId};
+    use engine_render_pipeline::{FeatureOverrides, Light, ViewId};
     use glam::{Mat4, Vec3};
 
     fn frame_at(camera: Camera3D, y: f32, origin_y: f64) -> SceneRenderFrame {
@@ -81,6 +89,18 @@ mod tests {
         });
         frame.applied_origin = [10.0, origin_y, -20.0];
         frame
+    }
+
+    /// A sun 5 degrees above the horizon.
+    fn low_sun() -> LightList {
+        let e = 5.0f32.to_radians();
+        LightList {
+            lights: vec![Light::directional(
+                Vec3::new(0.0, -e.sin(), e.cos()),
+                Vec3::ONE,
+                3.0,
+            )],
+        }
     }
 
     fn view(id: u64, camera: &Camera3D) -> ViewData {
@@ -107,12 +127,30 @@ mod tests {
         let altitude =
             |controls: &AtmosphereControls| controls.get(v.id).unwrap().unwrap().camera_altitude;
         // The same absolute height reached with and without a rebase.
-        prepare(&controls, &frame_at(camera.clone(), 2.5, 2000.0), &v).unwrap();
+        prepare(
+            &controls,
+            &frame_at(camera.clone(), 2.5, 2000.0),
+            &v,
+            &mut low_sun(),
+        )
+        .unwrap();
         assert_eq!(altitude(&controls), 2002.5);
-        prepare(&controls, &frame_at(camera.clone(), 2002.5, 0.0), &v).unwrap();
+        prepare(
+            &controls,
+            &frame_at(camera.clone(), 2002.5, 0.0),
+            &v,
+            &mut low_sun(),
+        )
+        .unwrap();
         assert_eq!(altitude(&controls), 2002.5);
         // A far origin keeps sub-metre precision an f32 sum would lose.
-        prepare(&controls, &frame_at(camera.clone(), 1.5, 1.0e9), &v).unwrap();
+        prepare(
+            &controls,
+            &frame_at(camera.clone(), 1.5, 1.0e9),
+            &v,
+            &mut low_sun(),
+        )
+        .unwrap();
         assert!((altitude(&controls) - 1_000_000_001.5).abs() < 1e-6);
     }
 
@@ -128,7 +166,7 @@ mod tests {
         };
         let frame = frame_at(camera.clone(), 0.0, 0.0);
         let on = view(6, &camera);
-        prepare(&controls, &frame, &on).unwrap();
+        prepare(&controls, &frame, &on, &mut low_sun()).unwrap();
         assert_eq!(
             controls.get(on.id).unwrap().unwrap().settings.intensity,
             2.0
@@ -139,18 +177,24 @@ mod tests {
         sky_only
             .render_features
             .insert(ATMOSPHERE_AERIAL_FEATURE.into(), false);
-        prepare(&controls, &frame, &view(6, &sky_only)).unwrap();
+        prepare(&controls, &frame, &view(6, &sky_only), &mut low_sun()).unwrap();
         assert!(controls.get(on.id).unwrap().is_some());
 
         // Both passes disabled, then no authored atmosphere at all.
         let mut off = sky_only.clone();
         off.render_features.insert(ATMOSPHERE_FEATURE.into(), false);
-        prepare(&controls, &frame, &view(6, &off)).unwrap();
+        prepare(&controls, &frame, &view(6, &off), &mut low_sun()).unwrap();
         assert!(controls.get(on.id).unwrap().is_none());
-        prepare(&controls, &frame, &on).unwrap();
+        prepare(&controls, &frame, &on, &mut low_sun()).unwrap();
         assert!(controls.get(on.id).unwrap().is_some());
         let plain = frame_at(Default::default(), 0.0, 0.0);
-        prepare(&controls, &plain, &view(6, &Default::default())).unwrap();
+        prepare(
+            &controls,
+            &plain,
+            &view(6, &Default::default()),
+            &mut low_sun(),
+        )
+        .unwrap();
         assert!(controls.get(on.id).unwrap().is_none());
     }
 
@@ -165,7 +209,37 @@ mod tests {
             ..Default::default()
         };
         let frame = frame_at(camera.clone(), 0.0, 0.0);
-        assert!(prepare(&controls, &frame, &view(7, &camera)).is_err());
+        assert!(prepare(&controls, &frame, &view(7, &camera), &mut low_sun()).is_err());
         assert_eq!(controls.view_count(), 0);
+    }
+
+    #[test]
+    fn an_active_atmosphere_reddens_the_surface_sun_and_keeps_its_irradiance() {
+        let controls = AtmosphereControls::default();
+        let camera = Camera3D {
+            atmosphere: Some(Atmosphere3D::default()),
+            ..Default::default()
+        };
+        let frame = frame_at(camera.clone(), 2.0, 0.0);
+        let mut lights = low_sun();
+        let v = view(8, &camera);
+        prepare(&controls, &frame, &v, &mut lights).unwrap();
+        let color = lights.lights[0].color;
+        assert!(color.x < 1.0 && color.x > color.y && color.y > color.z && color.z > 0.0);
+        let stored = controls.get(v.id).unwrap().unwrap();
+        assert_eq!(stored.sun_irradiance, Some([3.0; 3]));
+
+        // Without an atmosphere, or with both passes disabled, the authored
+        // light reaches surfaces unchanged.
+        let mut off = camera.clone();
+        for feature in [ATMOSPHERE_FEATURE, ATMOSPHERE_AERIAL_FEATURE] {
+            off.render_features.insert(feature.into(), false);
+        }
+        for camera in [Camera3D::default(), off] {
+            let mut lights = low_sun();
+            let frame = frame_at(camera.clone(), 2.0, 0.0);
+            prepare(&controls, &frame, &view(8, &camera), &mut lights).unwrap();
+            assert_eq!(lights, low_sun());
+        }
     }
 }

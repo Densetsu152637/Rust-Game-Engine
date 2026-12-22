@@ -1,17 +1,21 @@
 //! Real-adapter readbacks of `engine.atmosphere` and `engine.atmosphere.aerial`.
-//! Sky pixels are compared with the CPU reference in `atmosphere::model`
-//! (same integral, `f64`); aerial perspective uses an opaque wall at a chosen
-//! view distance. Run:
+//! The baked tables are read back and compared texel by texel with the CPU
+//! ones ([`SkyModel`]). Sky pixels are compared with the CPU reference, which
+//! integrates every ray over the same tables in `f64` (no sky-view table);
+//! aerial perspective uses an opaque wall at a chosen view distance. Run:
 //! `cargo test -p engine-render-pipeline --test gpu_atmosphere -- --ignored --test-threads=1 --nocapture`.
 
 use engine_render_pipeline::BoxResult as Result;
 use engine_render_pipeline::atmosphere::{
     ATMOSPHERE_AERIAL_FEATURE, ATMOSPHERE_FEATURE, AtmosphereControls, AtmosphereFrame,
-    AtmosphereSettings, Medium, aerial, register_features, sky_radiance,
+    AtmosphereSettings, MULTI_SCATTERING_SIZE, SkyModel, TRANSMITTANCE_SIZE, aerial,
+    register_features, sky_radiance,
 };
 use engine_render_pipeline::*;
 use engine_render_wgpu::WgpuOptions;
 use glam::{DQuat, DVec3, EulerRot, Mat4, Quat, Vec3};
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 const FOV: f32 = 1.0;
@@ -139,6 +143,23 @@ impl PipelineFeature for WallProducer {
     }
 }
 
+thread_local! {
+    /// The CPU tables of every settings value a test used.
+    static MODELS: RefCell<Vec<(AtmosphereSettings, Rc<SkyModel>)>> =
+        const { RefCell::new(Vec::new()) };
+}
+
+fn model_of(settings: AtmosphereSettings) -> Rc<SkyModel> {
+    MODELS.with_borrow_mut(|models| {
+        if let Some((_, model)) = models.iter().find(|(known, _)| *known == settings) {
+            return model.clone();
+        }
+        let model = Rc::new(SkyModel::new(&settings));
+        models.push((settings, model.clone()));
+        model
+    })
+}
+
 #[derive(Clone)]
 struct Shot {
     id: ViewId,
@@ -156,6 +177,8 @@ struct Shot {
     ortho: bool,
     /// Sub-pixel projection jitter in render pixels (x right, y down).
     jitter: [f32; 2],
+    /// Attenuate the light list's sun as the desktop host does.
+    attenuated: bool,
 }
 
 impl Shot {
@@ -175,6 +198,7 @@ impl Shot {
             sun: true,
             ortho: false,
             jitter: [0.0; 2],
+            attenuated: false,
         }
     }
 
@@ -248,15 +272,15 @@ impl Shot {
         [i; 3]
     }
 
-    fn medium(&self) -> Medium {
-        Medium::new(&self.settings.expect("shot has settings"))
+    fn model(&self) -> Rc<SkyModel> {
+        model_of(self.settings.expect("shot has settings"))
     }
 
     /// CPU reference radiance of a sky pixel.
     fn expected_sky(&self, x: u32, y: u32) -> [f64; 3] {
         let s = self.settings.expect("shot has settings");
         sky_radiance(
-            &self.medium(),
+            &self.model(),
             self.altitude,
             self.dir(x, y),
             self.sun(),
@@ -316,13 +340,23 @@ impl Rig {
             shot.size,
         )?;
         view.jitter = shot.jitter;
+        let [x, y, z] = shot.sun().map(|v| -v as f32);
+        let mut lights = LightList {
+            lights: if shot.sun {
+                vec![Light::directional(Vec3::new(x, y, z), Vec3::ONE, shot.lux)]
+            } else {
+                vec![]
+            },
+        };
         if self.atmosphere {
-            self.controls.set(
-                shot.id,
-                shot.settings
-                    .map(|s| AtmosphereFrame::new(s, shot.altitude))
-                    .transpose()?,
-            )?;
+            let mut frame = shot
+                .settings
+                .map(|s| AtmosphereFrame::new(s, shot.altitude))
+                .transpose()?;
+            if let Some(frame) = frame.as_mut().filter(|_| shot.attenuated) {
+                frame.attenuate_sun(&mut lights);
+            }
+            self.controls.set(shot.id, frame)?;
             view.features.set(ATMOSPHERE_FEATURE, shot.sky);
             view.features.set(ATMOSPHERE_AERIAL_FEATURE, shot.aerial);
         }
@@ -345,14 +379,6 @@ impl Rig {
             format: wgpu::TextureFormat::Rgba8UnormSrgb,
             size: shot.size,
             viewport: Viewport::full(shot.size),
-        };
-        let [x, y, z] = shot.sun().map(|v| -v as f32);
-        let lights = LightList {
-            lights: if shot.sun {
-                vec![Light::directional(Vec3::new(x, y, z), Vec3::ONE, shot.lux)]
-            } else {
-                vec![]
-            },
         };
         self.scene.render_view(
             &SceneFrame {
@@ -665,12 +691,22 @@ fn denser_media_and_albedo_change_the_sky_as_the_model_predicts() -> Result<()> 
         0.05,
         "lit planet vs reference",
     );
-    // Albedo does not touch the sky above the horizon.
-    assert_eq!(
-        dark_ground.pixel(32, 2),
-        bright_ground.pixel(32, 2),
-        "sky unaffected by albedo"
-    );
+    // Above the horizon the ground shows only through the light it reflects into
+    // the air, which the multiple scattering carries on: both skies match their
+    // reference and the brighter ground gives the brighter sky.
+    let above = |image: &HdrImage, albedo: f32| -> [f64; 3] {
+        let mut shot = base.clone();
+        shot.pitch = -0.3;
+        shot.settings = Some(AtmosphereSettings {
+            ground_albedo: [albedo; 3],
+            ..Default::default()
+        });
+        let pixel = rgb(image.pixel(32, 2));
+        assert_close(pixel, shot.expected_sky(32, 2), 0.04, "sky over the ground");
+        pixel
+    };
+    let (dim, lit) = (above(&dark_ground, 0.0), above(&bright_ground, 0.9));
+    assert!((0..3).all(|k| lit[k] > 1.2 * dim[k]), "{dim:?} vs {lit:?}");
     Ok(())
 }
 
@@ -729,7 +765,7 @@ fn aerial_perspective_tints_far_geometry_more_than_near_geometry() -> Result<()>
         rig.set_wall(Some((wall, shot.wall_depth(distance))));
         let pixel = rgb(rig.render(&shot)?.pixel(centre.0, centre.1));
         let (inscatter, transmittance) = aerial(
-            &shot.medium(),
+            &shot.model(),
             shot.altitude,
             shot.dir(centre.0, centre.1),
             shot.sun(),
@@ -945,7 +981,7 @@ fn jittered_views_use_the_shifted_ray_for_sky_and_aerial_perspective() -> Result
     let image = rig.render(&shot)?;
     let wall_reference = |shot: &Shot, x: u32, y: u32| -> [f64; 3] {
         let (inscatter, transmittance) = aerial(
-            &shot.medium(),
+            &shot.model(),
             shot.altitude,
             shot.dir(x, y),
             shot.sun(),
@@ -984,5 +1020,165 @@ fn jittered_views_use_the_shifted_ray_for_sky_and_aerial_perspective() -> Result
         sensitive >= 20,
         "only {sensitive} jitter-sensitive wall pixels"
     );
+    Ok(())
+}
+
+/// Largest error of a table: `relative` of each reference texel plus `floor`.
+fn assert_table(image: &HdrImage, texels: &[[f64; 3]], relative: f64, floor: f64, what: &str) {
+    assert_eq!(image.pixels.len(), texels.len(), "{what}");
+    for (i, (pixel, want)) in image.pixels.iter().zip(texels).enumerate() {
+        let (got, x, y) = (
+            rgb(*pixel),
+            i as u32 % image.size[0],
+            i as u32 / image.size[0],
+        );
+        assert!(
+            (0..3).all(|k| (got[k] - want[k]).abs() <= relative * want[k] + floor),
+            "{what} texel ({x},{y}): {got:?} vs reference {want:?}"
+        );
+    }
+}
+
+/// Both baked tables equal their CPU twins, for the default and a hazier,
+/// smaller planet, and a view's tables follow its settings.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn baked_tables_match_the_cpu_tables_and_follow_the_medium() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let hazy = AtmosphereSettings {
+        planet_radius: 600_000.0,
+        atmosphere_radius: 660_000.0,
+        mie_scattering: 4.0e-5,
+        mie_scale_height: 2500.0,
+        ground_albedo: [0.7, 0.5, 0.2],
+        ..Default::default()
+    };
+    let shot = Shot::new(50);
+    for settings in [AtmosphereSettings::default(), hazy, Default::default()] {
+        rig.render(&Shot {
+            settings: Some(settings),
+            ..shot.clone()
+        })?;
+        let luts = rig
+            .controls
+            .luts(&rig.gpu, shot.id)?
+            .ok_or("the view has tables")?;
+        let images = luts.read_back(&rig.gpu)?;
+        rig.gpu.check_errors()?;
+        assert_eq!(images.transmittance.size, TRANSMITTANCE_SIZE);
+        assert_eq!(images.multi_scattering.size, MULTI_SCATTERING_SIZE);
+        let model = model_of(settings);
+        assert_table(
+            &images.transmittance,
+            model.transmittance_texels(),
+            0.01,
+            1.0e-5,
+            "transmittance",
+        );
+        assert_table(
+            &images.multi_scattering,
+            model.multi_scattering_texels(),
+            0.02,
+            2.0e-5,
+            "multiple scattering",
+        );
+    }
+    // Without settings there is nothing to bake.
+    rig.controls.set(shot.id, None)?;
+    assert!(rig.controls.luts(&rig.gpu, shot.id)?.is_none());
+    Ok(())
+}
+
+/// Every pixel of day, sunset, twilight and high-altitude views, horizon rows
+/// included, against the reference that does not use a sky-view table.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn the_sky_view_table_matches_per_ray_integration_everywhere() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    for (altitude, sun_elevation, pitch, yaw) in [
+        (2.0, 60.0, 0.35, 0.0),
+        (2.0, 2.0, 0.05, 0.0),
+        (2.0, -4.0, 0.2, 0.0),
+        (500.0, 8.0, 0.0, 2.5),
+        (30_000.0, 50.0, -0.1, 0.0),
+        // On the surface itself: the lower half is the planet, not the sky.
+        (0.0, 40.0, -0.1, 1.0),
+    ] {
+        let shot = Shot {
+            altitude,
+            sun_elevation,
+            pitch,
+            yaw,
+            // The disk's limb is steeper than a pixel: other tests cover it.
+            settings: Some(AtmosphereSettings {
+                sun_angular_diameter: 0.0,
+                ..Default::default()
+            }),
+            ..Shot::new(51)
+        };
+        let image = rig.render(&shot)?;
+        for y in 0..shot.size[1] {
+            for x in 0..shot.size[0] {
+                assert_close(
+                    rgb(image.pixel(x, y)),
+                    shot.expected_sky(x, y),
+                    0.04,
+                    &format!("{altitude} m, sun {sun_elevation}, pixel ({x},{y})"),
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// With the sun 3 degrees below the horizon the sky still glows, and the
+/// forward peak of a very anisotropic haze keeps its shape.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn twilight_glows_and_a_sharp_mie_peak_is_not_blurred() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut dusk = Shot::new(52);
+    dusk.sun_elevation = -3.0;
+    dusk.pitch = 1.4;
+    dusk.lux = 1000.0;
+    let zenith = rgb(rig.render(&dusk)?.pixel(32, 18));
+    assert!(zenith.iter().all(|v| *v > 0.05), "{zenith:?}");
+    assert_close(zenith, dusk.expected_sky(32, 18), 0.04, "dusk zenith");
+
+    let mut sharp = Shot::new(52);
+    sharp.sun_elevation = 15.0;
+    sharp.pitch = 0.2;
+    sharp.settings = Some(AtmosphereSettings {
+        mie_anisotropy: 0.98,
+        sun_angular_diameter: 0.0,
+        ..Default::default()
+    });
+    let image = rig.render(&sharp)?;
+    for y in 8..26 {
+        assert_close(
+            rgb(image.pixel(32, y)),
+            sharp.expected_sky(32, y),
+            0.04,
+            &format!("sharp peak row {y}"),
+        );
+    }
+    Ok(())
+}
+
+/// A sun attenuated for surfaces leaves the sky as it was: the frame keeps the
+/// irradiance above the atmosphere.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn the_sky_ignores_the_attenuation_of_the_surface_sun() -> Result<()> {
+    let mut rig = Rig::new(true)?;
+    let mut shot = Shot::new(53);
+    shot.sun_elevation = 4.0;
+    shot.pitch = 0.2;
+    let plain = rig.render(&shot)?;
+    shot.attenuated = true;
+    let attenuated = rig.render(&shot)?;
+    for (a, b) in all_pixels(&attenuated).zip(all_pixels(&plain)) {
+        assert_close(rgb(a), rgb(b), 0.002, "sky with an attenuated light");
+    }
     Ok(())
 }
