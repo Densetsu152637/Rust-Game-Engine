@@ -35,6 +35,7 @@ struct WorldState {
 /// The tier is unusable until [`PropagationBackend::initialize`] has opened a
 /// device and passed the self-test; until then every call fails with
 /// `acoustics.backend.unavailable` and `info().hardware_rt` is false.
+#[must_use]
 pub struct GpuBackend {
     tier: Tier,
     options: GpuOptions,
@@ -115,6 +116,7 @@ impl GpuBackend {
         self
     }
 
+    /// The options this backend was built with.
     pub fn options(&self) -> &GpuOptions {
         &self.options
     }
@@ -283,7 +285,9 @@ impl GpuBackend {
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GpuHit {
+    /// Ray parameter of the hit: the point is `origin + t * dir`.
     pub t: f32,
+    /// Index of the instance hit, into `GpuWorldView::instances`.
     pub instance: u32,
     /// Index into `GpuWorldView::triangles` (its `v1[3]` bits hold the
     /// original triangle index).
@@ -294,6 +298,19 @@ impl GpuBackend {
     /// Nearest hits of `(origin, dir, t_max)` rays through this tier's
     /// intersection routine (all instance masks). For parity tests against the
     /// CPU BVH; not part of the propagation contract.
+    ///
+    /// Returns one entry per ray, `None` for a miss.
+    ///
+    /// # Errors
+    ///
+    /// - `acoustics.backend.unavailable` if the tier is not initialized.
+    /// - `acoustics.request.invalid` if the tier cannot hold `world`.
+    /// - `acoustics.backend.timeout` if a readback exceeds
+    ///   [`GpuOptions::readback_timeout_ms`], or an earlier timed-out
+    ///   submission is still running.
+    /// - `acoustics.backend.failed` on a GPU validation or device failure, an
+    ///   aborted probe ray, or a world that changed shape or mesh without a
+    ///   new revision.
     #[doc(hidden)]
     pub fn raycast_batch(
         &mut self,
@@ -427,16 +444,15 @@ impl PropagationBackend for GpuBackend {
                 elapsed_us: 0,
             });
         };
-        let result = kernel::trace_blocking(
-            &runtime.gpu,
-            &runtime.kernel,
-            gpu_scene,
+        let request = kernel::TraceRequest {
+            scene: gpu_scene,
             settings,
             jobs,
             timeout,
-            self.segment_budget,
-            &mut self.guard,
-        );
+            segment_budget: self.segment_budget,
+        };
+        let result =
+            kernel::trace_blocking(&runtime.gpu, &runtime.kernel, &request, &mut self.guard);
         let trace = match result {
             Ok(trace) => trace,
             Err(e) => {
