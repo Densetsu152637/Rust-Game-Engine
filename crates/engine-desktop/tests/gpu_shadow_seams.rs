@@ -96,14 +96,14 @@ fn image(lux: f32, gap: f32, bumps: bool) -> Result<render_pipeline::HdrImage> {
 }
 
 /// A normal map of 16 x 16 patches that tilt 10 degrees to eight sides in turn.
-fn bumps_ppm() -> Vec<u8> {
-    let mut image = b"P6\n16 16\n255\n".to_vec();
+fn bumps_ppm() -> String {
     let (tilt, up) = f32::to_radians(10.0).sin_cos();
-    for i in 0..256 {
+    let texels = (0..256).map(|i| {
         let (sin, cos) = ((i * 5 + i / 16) as f32 * PI * 0.25).sin_cos();
-        image.extend([cos * tilt, sin * tilt, up].map(|v| (v * 127.5 + 127.5).round() as u8));
-    }
-    image
+        let [r, g, b] = [cos * tilt, sin * tilt, up].map(|v| (v * 127.5 + 127.5).round());
+        format!("{r} {g} {b}\n")
+    });
+    format!("P3\n16 16\n255\n{}", texels.collect::<String>())
 }
 
 /// Turned 1.25 radians to the right of -z, then 0.75 down.
