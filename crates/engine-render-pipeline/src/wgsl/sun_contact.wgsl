@@ -9,8 +9,9 @@
 // (NVIDIA RTX 5080, Vulkan).
 
 // Distance behind the receiver, seen from the sun, at which the map is read. All distances
-// here are in shadow texels.
-const ENGINE_CONTACT_DISTANCE: f32 = 3.0;
+// here are in shadow texels. The four texels read lie within about 4 of the point, so walls
+// farther than that from a corner of a room do not disturb each other.
+const ENGINE_CONTACT_DISTANCE: f32 = 2.75;
 // Smallest height of the caster above the receiver at the place read, and the largest. A
 // standing caster is higher there only while the sun is within about 6 degrees of the
 // receiver's normal or 5 of the caster's own plane; its seam then stays partly lit. Both

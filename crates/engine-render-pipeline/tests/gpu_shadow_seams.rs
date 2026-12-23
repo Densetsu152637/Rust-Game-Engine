@@ -39,7 +39,8 @@ struct Output {
 }
 ";
 
-/// The direct light of all lights with `engine_sun_contact` (r) and without (b).
+/// The direct light of all lights with `engine_sun_contact` (r) and without (b), and that
+/// contact (g).
 const DIRECT_WGSL: &str = "
 #import engine::material
 struct Output {
@@ -65,7 +66,7 @@ struct Output {
     let sun = engine_sun_contact(input.world, cross(dpdx(input.world), dpdy(input.world)), v);
     let contact = engine_direct_lighting_with_sun(surface, input.world, v, input.position.xy, true, sun);
     let plain = engine_direct_lighting(surface, input.world, v, input.position.xy, true);
-    return vec4<f32>(contact.r, 0.0, plain.r, 1.0);
+    return vec4<f32>(contact.r, sun, plain.r, 1.0);
 }
 ";
 
@@ -623,7 +624,8 @@ fn rooms_with_leaning_walls_lose_most_of_the_sun_along_their_seams() -> Result<(
 }
 
 /// `engine_sun_contact` is for the sun alone: local lights keep their line along the seams
-/// (docs/rendering-lights.md), and not a bit of their light changes.
+/// (docs/rendering-lights.md), and not a bit of their light changes. A black sun beside
+/// them shows its contacts without light of its own.
 #[test]
 #[ignore = "requires a GPU adapter"]
 fn local_lights_are_unchanged_by_the_contact_of_the_sun() -> Result<()> {
@@ -632,6 +634,8 @@ fn local_lights_are_unchanged_by_the_contact_of_the_sun() -> Result<()> {
     let planes = room(false);
     let position = Vec3::new(-7.0, 5.0, 1.5);
     let toward_room = (Vec3::new(0.0, 1.0, 0.0) - position).normalize();
+    let sun = Light::directional((-position).normalize(), Vec3::ZERO, 1.0)
+        .with_shadow(ShadowSettings::default());
     let lights = [
         Light::spot(position, toward_room, Vec3::ONE, 100.0, 40.0, 0.6, 0.8),
         Light::point(position, Vec3::ONE, 100.0, 40.0),
@@ -639,15 +643,18 @@ fn local_lights_are_unchanged_by_the_contact_of_the_sun() -> Result<()> {
     for light in lights {
         let light = light.with_shadow(ShadowSettings::default());
         let mut lines = 0;
+        let mut contacts = 0;
         for camera in CAMERAS {
-            let shot = bench.render(&planes, &[], &[light], camera)?;
-            for [contact, _, plain, _] in &shot.image.pixels {
+            let shot = bench.render(&planes, &[], &[sun, light], camera)?;
+            for [contact, behind, plain, _] in &shot.image.pixels {
                 assert_eq!(contact.to_bits(), plain.to_bits(), "{:?}", light.kind());
                 lines += usize::from(*plain > DARK);
+                contacts += usize::from(*plain > DARK && *behind < 0.5);
             }
         }
         eprintln!("{:?}: {lines} pixels lit in a closed room", light.kind());
         assert!(lines > 1_000, "the line along the seams: {lines}");
+        assert!(contacts > 100, "the sun has contacts there: {contacts}");
     }
     Ok(())
 }

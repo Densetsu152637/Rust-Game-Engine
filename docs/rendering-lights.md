@@ -124,7 +124,7 @@ approximation rather than a reference integral.
   without thickness, such as a wall made of one plane, so on their own they light a
   line along the seam where it stands on the floor. For the sun, which is the first
   directional light, the built-in lit material therefore reads the map once more,
-  3 texels behind the point as seen from the sun. If the four texels there show a
+  2.75 texels behind the point as seen from the sun. If the four texels there show a
   plane that meets the surface between the point and the sun, the point is behind it
   and gets no sun. The test uses no bias and can only darken. It takes the plane of the
   surface from the screen-space derivatives of its world position, not from the
