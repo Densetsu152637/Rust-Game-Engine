@@ -92,7 +92,7 @@ fn path_trace(@builtin(global_invocation_id) id: vec3<u32>) {
     let finite = rt_all_finite(sample);
     var previous = vec4<f32>(0.0);
     if frame > 0u {
-        previous = textureLoad(pt_previous, id.xy, 0);
+        previous = textureLoad(pt_previous, vec2<i32>(id.xy), 0);
     }
     if !finite {
         atomicAdd(&pt_stats[0], 1u);
