@@ -17,7 +17,7 @@ const SIZE: [u32; 2] = [640, 480];
 /// Width and height of the impostor cards in metres.
 const CARD: [f32; 2] = [2.0, 3.0];
 
-/// Shadow visibility of light 0 with the receiver's plane set (r) and without (g), and 1
+/// Shadow visibility of light 0 with `engine_sun_contact` (r) and without (g), and 1
 /// in blue where the ground shows.
 const GROUND_WGSL: &str = "
 #import engine::material
@@ -35,8 +35,9 @@ struct Output {
 @fragment fn fs_main(input: Output) -> @location(0) vec4<f32> {
     let n = vec3<f32>(0.0, 1.0, 0.0);
     let filtered = engine_light_visibility(engine_light(0u), input.world, n);
-    engine_set_receiver(n, dpdx(input.world), dpdy(input.world));
-    return vec4<f32>(engine_light_visibility(engine_light(0u), input.world, n), filtered, 1.0, 1.0);
+    let v = normalize(engine_camera_position() - input.world);
+    let contact = engine_sun_contact(input.world, cross(dpdx(input.world), dpdy(input.world)), v);
+    return vec4<f32>(filtered * contact, filtered, 1.0, 1.0);
 }
 ";
 

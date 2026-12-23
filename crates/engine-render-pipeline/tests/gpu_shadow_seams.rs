@@ -9,7 +9,7 @@ use engine_render_wgpu::WgpuOptions;
 use glam::{Mat4, Quat, Vec3, Vec4};
 use std::sync::Arc;
 
-/// Light 0's shadow visibility with the receiver's plane set (r) and without (b), zero on
+/// Light 0's shadow visibility with `engine_sun_contact` (r) and without (b), zero on
 /// surfaces facing away from it, and cascade index (g).
 const VISIBILITY_WGSL: &str = "
 #import engine::material
@@ -33,10 +33,39 @@ struct Output {
     let lit = any(engine_light_incident(light, input.world, n, v).irradiance > vec3<f32>(0.0));
     let facing = select(0.0, 1.0, lit);
     let filtered = engine_light_visibility(light, input.world, n);
-    engine_set_receiver(n, dpdx(input.world), dpdy(input.world));
-    let visibility = engine_light_visibility(light, input.world, n);
+    let visibility = filtered * engine_sun_contact(input.world, cross(dpdx(input.world), dpdy(input.world)), v);
     return vec4<f32>(facing * visibility, f32(engine_cascade_index(light, input.world)),
         facing * filtered, 1.0);
+}
+";
+
+/// The direct light of all lights with `engine_sun_contact` (r) and without (b).
+const DIRECT_WGSL: &str = "
+#import engine::material
+struct Output {
+    @builtin(position) position: vec4<f32>,
+    @location(0) world: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+}
+@vertex fn vs_main(vertex: EngineVertex, @builtin(instance_index) instance: u32) -> Output {
+    var out: Output;
+    let world = engine_world_from_local(instance) * vec4<f32>(vertex.position, 1.0);
+    out.position = engine_clip_from_world() * world;
+    out.world = world.xyz;
+    out.normal = (engine_normal_from_local(instance) * vec4<f32>(vertex.normal, 0.0)).xyz;
+    return out;
+}
+@fragment fn fs_main(input: Output) -> @location(0) vec4<f32> {
+    var surface: EngineSurface;
+    surface.albedo = vec3<f32>(1.0);
+    surface.metallic = 0.0;
+    surface.roughness = 1.0;
+    surface.normal = normalize(input.normal);
+    let v = normalize(engine_camera_position() - input.world);
+    let sun = engine_sun_contact(input.world, cross(dpdx(input.world), dpdy(input.world)), v);
+    let contact = engine_direct_lighting_with_sun(surface, input.world, v, input.position.xy, true, sun);
+    let plain = engine_direct_lighting(surface, input.world, v, input.position.xy, true);
+    return vec4<f32>(contact.r, 0.0, plain.r, 1.0);
 }
 ";
 
@@ -184,12 +213,12 @@ fn ball_mesh(gpu: &GpuContext) -> Result<Arc<GpuMesh>> {
     )?)
 }
 
-/// The HDR image of `meshes` under `light`.
+/// The HDR image of `meshes` under `lights`.
 fn draw(
     pipeline: &mut ScenePipeline,
     view: &ViewData,
     meshes: &[SceneMesh<'_>],
-    light: Light,
+    lights: &[Light],
 ) -> Result<HdrImage> {
     let [width, height] = view.output_size;
     let format = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -215,7 +244,7 @@ fn draw(
             view,
             meshes,
             lights: &LightList {
-                lights: vec![light],
+                lights: lights.to_vec(),
             },
             world: None,
         },
@@ -232,6 +261,8 @@ fn draw(
 
 struct Bench {
     pipeline: ScenePipeline,
+    /// The material of every shape.
+    shader: &'static str,
     mesh: Arc<GpuMesh>,
     ball: Arc<GpuMesh>,
 }
@@ -257,17 +288,18 @@ impl Bench {
         let ball = ball_mesh(&gpu)?;
         Ok(Self {
             pipeline: ScenePipeline::new(gpu)?,
+            shader: VISIBILITY_WGSL,
             mesh,
             ball,
         })
     }
 
-    /// The visibility of `light` on `planes`, also shadowed by `balls`.
+    /// `planes` under `lights`, also shadowed by `balls`.
     fn render(
         &mut self,
         planes: &[Plane],
         balls: &[Ball],
-        light: Light,
+        lights: &[Light],
         camera: ([f32; 3], [f32; 3]),
     ) -> Result<Shot> {
         let size = [960, 540];
@@ -289,7 +321,7 @@ impl Bench {
                 id,
                 mesh: (*mesh).clone(),
                 world_from_local: *world,
-                shader: Some(VISIBILITY_WGSL),
+                shader: Some(self.shader),
                 params: MaterialParams::default(),
                 base_color: None,
                 metallic_roughness: None,
@@ -297,8 +329,8 @@ impl Bench {
                 lightmap: None,
             })
             .collect();
-        let image = draw(&mut self.pipeline, &view, &meshes, light)?;
-        let texels = light.shadow.map_or_else(Vec::new, |shadow| {
+        let image = draw(&mut self.pipeline, &view, &meshes, lights)?;
+        let texels = lights[0].shadow.map_or_else(Vec::new, |shadow| {
             let c = shadow.cascades;
             cascade_splits(0.1, c.max_distance, c.count, c.split_lambda)
                 .windows(2)
@@ -427,7 +459,7 @@ fn sun_leaks(
     let light = Light::directional(-toward, Vec3::ONE, 3.0).with_shadow(shadow);
     let mut leaks = Leaks::default();
     for camera in CAMERAS {
-        let shot = bench.render(planes, &[], light, camera)?;
+        let shot = bench.render(planes, &[], &[light], camera)?;
         for sample in shot.samples(planes) {
             if planes[sample.plane].normal.dot(toward) <= 0.0 {
                 continue;
@@ -590,50 +622,32 @@ fn rooms_with_leaning_walls_lose_most_of_the_sun_along_their_seams() -> Result<(
     Ok(())
 }
 
+/// `engine_sun_contact` is for the sun alone: local lights keep their line along the seams
+/// (docs/rendering-lights.md), and not a bit of their light changes.
 #[test]
 #[ignore = "requires a GPU adapter"]
-fn a_closed_room_of_planes_keeps_out_local_lights() -> Result<()> {
+fn local_lights_are_unchanged_by_the_contact_of_the_sun() -> Result<()> {
     let mut bench = Bench::new()?;
+    bench.shader = DIRECT_WGSL;
     let planes = room(false);
     let position = Vec3::new(-7.0, 5.0, 1.5);
-    let shadow = ShadowSettings::default();
-    let texels = 2.0 / shadow.resolution as f32;
-    // With the size of a shadow texel one metre from the light.
+    let toward_room = (Vec3::new(0.0, 1.0, 0.0) - position).normalize();
     let lights = [
-        (
-            "spot",
-            Light::spot(
-                position,
-                (Vec3::new(0.0, 1.0, 0.0) - position).normalize(),
-                Vec3::ONE,
-                100.0,
-                40.0,
-                0.6,
-                0.8,
-            ),
-            texels * 0.8f32.tan(),
-        ),
-        (
-            "point",
-            Light::point(position, Vec3::ONE, 100.0, 40.0),
-            texels,
-        ),
+        Light::spot(position, toward_room, Vec3::ONE, 100.0, 40.0, 0.6, 0.8),
+        Light::point(position, Vec3::ONE, 100.0, 40.0),
     ];
-    for (name, light, texel) in lights {
-        let mut leaks = Leaks::default();
+    for light in lights {
+        let light = light.with_shadow(ShadowSettings::default());
+        let mut lines = 0;
         for camera in CAMERAS {
-            let shot = bench.render(&planes, &[], light.with_shadow(shadow), camera)?;
-            for sample in shot.samples(&planes) {
-                let to_light = position - sample.point;
-                if planes[sample.plane].normal.dot(to_light) > 0.0 {
-                    leaks.count(&planes, &sample, texel * to_light.length());
-                }
+            let shot = bench.render(&planes, &[], &[light], camera)?;
+            for [contact, _, plain, _] in &shot.image.pixels {
+                assert_eq!(contact.to_bits(), plain.to_bits(), "{:?}", light.kind());
+                lines += usize::from(*plain > DARK);
             }
         }
-        eprintln!("{name}: {leaks:?}");
-        assert!(leaks.dark > 100_000 && leaks.filtered_seams > 1_000);
-        assert_eq!(leaks.seams, 0, "{name}: {leaks:?}");
-        assert!(leaks.corners * 20_000 <= leaks.dark, "{name}: {leaks:?}");
+        eprintln!("{:?}: {lines} pixels lit in a closed room", light.kind());
+        assert!(lines > 1_000, "the line along the seams: {lines}");
     }
     Ok(())
 }
@@ -698,7 +712,7 @@ fn ground(bench: &mut Bench, planes: &[Plane], balls: &[Ball], toward: Vec3) -> 
         ([1.0, 2.0, 5.0], [0.5, 0.0, -0.5]),
         ([3.0, 6.0, 14.0], [0.5, 0.0, -0.5]),
     ] {
-        let shot = bench.render(planes, balls, light, camera)?;
+        let shot = bench.render(planes, balls, &[light], camera)?;
         for (index, sample) in shot.samples(planes).enumerate() {
             let distance = (sample.point - shot.eye).length();
             let direction = (sample.point - shot.eye) / distance;
@@ -869,7 +883,7 @@ fn cards_with_normals_pointing_up_keep_their_sun() -> Result<()> {
                     normal_map: None,
                     lightmap: None,
                 };
-                let image = draw(&mut bench.pipeline, &view, &[mesh], light)?;
+                let image = draw(&mut bench.pipeline, &view, &[mesh], &[light])?;
                 Ok(image.pixels.iter().map(|p| p[0]).sum())
             };
             let share = brightness(Some(ShadowSettings::default()))? / brightness(None)?;

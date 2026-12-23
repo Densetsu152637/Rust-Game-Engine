@@ -33,7 +33,6 @@ struct Output {
     if length(input.normal) > 0.000001 { n = normalize(input.normal) * select(-1.0, 1.0, front); }
     let dx = dpdx(input.world);
     let dy = dpdy(input.world);
-    engine_set_receiver(n, dx, dy); // The surface itself, before its normal map.
     // Only the directions of the UV derivatives matter. Dividing both by their largest component
     // keeps the products in range and the test below independent of magnification and UV scale.
     let uv_dx = dpdx(input.uv);
@@ -70,7 +69,8 @@ struct Output {
     surface.normal = n;
     // Decals describe the opaque surface of the pixel, not a blended one before it.
     if maps.w <= 0.5 { surface = engine_decal_surface(surface, input.position.xy); }
-    let direct = engine_direct_lighting(surface, input.world, v, input.position.xy, material.options.w > 0.5);
+    let sun = engine_sun_contact(input.world, cross(dx, dy), v);
+    let direct = engine_direct_lighting_with_sun(surface, input.world, v, input.position.xy, material.options.w > 0.5, sun);
     let ambient = engine_material_indirect_lighting(surface, v, input.position.xy);
     let shaded = direct + ambient;
     var result = select(shaded, color.rgb, material.options.x > 0.5);

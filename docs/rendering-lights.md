@@ -119,27 +119,27 @@ approximation rather than a reference integral.
   lights, `tan(angular_diameter / 2) x (receiver - blocker)` for directional
   ones), then a 32-tap Vogel-disk filter of that radius. Filtering is selected
   per light.
-- **Casters that meet the receiver** (`engine::shadow_contact`). The filter's
-  area and the biases reach past a caster without thickness, such as a wall made
-  of one plane, so on their own they light a line along the seam where it stands
-  on the floor. Where the filter finds light on a surface whose plane is known,
-  the map is therefore read again 1.5 and 3 texels behind the point, seen from
-  the light. If the four texels there show a plane that meets the receiver
-  between the point and the light, the point is behind it and gets no light. The
-  test uses no bias, and it can only darken. It applies to every shadowed light
-  and filter. The caster may lean up to 52 degrees from the receiver's normal if
-  its foot is within 3 texels to the side of the place read, so a flat slab above
-  the ground does not count. It fades out where the filter finds the caster
-  itself, and for casters more than 16 texels (32 at the second reading) up.
-- **Which surfaces ask.** A fragment shader opts in with
-  `engine_set_receiver(n, dpdx(world), dpdy(world))`, `n` being its normal before
-  a normal map. The built-in lit material does, and so do material graphs, which
-  extend it. Without that call, and where the
-  shading normal is more than 60 degrees from the surface, the filter alone
-  decides, as it did before. That holds for terrain, foliage and its impostor
-  cards, fluids, physics surfaces, particles, fog and custom shaders. An impostor
-  card is lit as if it lay on the ground, so the test would find the card itself.
-  See [limits](#limits) for what remains.
+- **The sun where casters meet a surface** (`engine_sun_contact`, module
+  `engine::sun_contact`). The filter's area and the biases reach past a caster
+  without thickness, such as a wall made of one plane, so on their own they light a
+  line along the seam where it stands on the floor. For the sun, which is the first
+  directional light, the built-in lit material therefore reads the map once more,
+  3 texels behind the point as seen from the sun. If the four texels there show a
+  plane that meets the surface between the point and the sun, the point is behind it
+  and gets no sun. The test uses no bias and can only darken. It takes the plane of the
+  surface from the screen-space derivatives of its world position, not from the
+  normal map, and reads only the cascade that holds the point. The caster may lean up
+  to 52 degrees from the surface's normal if its foot is within 6 texels to the side of
+  the place read, so a flat slab above the ground does not count. The test fades out
+  where the filter finds the caster itself, and for casters more than 32 texels up.
+- **Which lights and surfaces.** Only the sun gets this test, once per fragment and
+  outside the loops over the lights. Further directional lights and all local lights
+  have the filter alone. So have surfaces that do not call it: terrain, foliage and
+  its impostor cards, fluids, physics surfaces, particles, fog and custom shaders.
+  The lit material calls it, and so do material graphs, which extend that material. A
+  custom shader can: `engine_direct_lighting_with_sun(surface, world, v, frag,
+  receive_shadows, engine_sun_contact(world, cross(dpdx(world), dpdy(world)), v))`. The
+  surface must cast the shape it shows. See [limits](#limits) for what remains.
 
 ### Shadow atlas
 
@@ -245,9 +245,11 @@ screen-space visibility), `engine_indirect_lighting(surface, v, frag)` (the ambi
 indirect term with the screen-lighting inputs), `engine_brdf(surface, v, l)`,
 `engine_cascade_index(light, world)` (debug views), `engine_cluster_index(frag,
 depth)`, `engine_view_depth(world)`, `engine_range_window` and
-`engine_distance_falloff`. `engine_set_receiver(n, world_dx, world_dy)` tells the shadow
-lookups that follow it the plane of the surface ([shadow filtering](#shadows)). Every function is valid in non-uniform control flow
-(no derivatives). The sprite implementation of `engine::material` provides
+`engine_distance_falloff`. `engine_direct_lighting_with_sun(..., sun)` is
+`engine_direct_lighting` with a further visibility of the sun, which
+`engine_sun_contact(world, facing, v)` can give ([shadows](#shadows)); the caller takes the
+derivatives for `facing`. Every function is valid in non-uniform control flow (no
+derivatives). The sprite implementation of `engine::material` provides
 `engine::brdf` and unlit stand-ins for `engine_direct_lighting`,
 `engine_light_contribution`, `engine_light_incident`, `engine_light_visibility`,
 `engine_cascade_index` and `engine_view_depth`, so a material using those
@@ -315,10 +317,10 @@ Seams of rooms (`--test gpu_shadow_seams`, same adapter): a closed room of plane
 6 x 3 x 8 m, seen by three cameras at 960x540 and compared with traced rays, for seven
 sun directions with and without a window and four filters.
 
-| Check | Filter alone | What the tests allow with `engine_set_receiver` |
+| Check | Filter alone | What the tests allow with `engine_sun_contact` |
 | --- | --- | --- |
 | Rectangular room, 56 combinations of sun, window and filter | 3758 to 18863 lit pixels along the seams each, visibility up to 1.0 | None along seams; at most 1 in 20000 dark pixels, within four texels of a corner |
-| Spot and point light outside the room | 5013 and 6138 along the seams | None along seams; at most 1 in 20000, at corners |
+| Spot and point light outside the room | 5013 and 6138 along the seams | The same: local lights do not get the test |
 | Sun parallel to two walls | 5548, up to 0.96 | A fifth of that, up to 0.65, within 2.5 texels of the wall. 3 degrees off a hundredth, 8 degrees off a thousandth (see limits) |
 | Walls leaning 5, 10, 20, 30 degrees over the room, seven suns | 39003, 38541, 36662, 35307 | 1, 1, 1 and 5% of that |
 | Walls leaning 5, 10, 20, 30 degrees outward | 41331, 43319, 44026, 45329 | 1, 1, 12 and 12% of that |
@@ -342,11 +344,13 @@ sun directions with and without a window and four filters.
   wall): most of it is gone up to 20 degrees off the vertical, less at 30, and little at
   45. Walls that lean over the point lose the line up to about 45 degrees. The line also
   stays where the light runs almost along the seam.
-- The seams of surfaces that do not call `engine_set_receiver` (terrain, foliage, custom
-  shaders) keep the line.
-- Casters that float close above a receiver get a wider shadow on the side of the light: up
-  to about 3 shadow texels across the light, for upright sides at most 16 to 32 texels
-  up. The map cannot tell such a side from one that reaches the ground.
+- Spot, point and area lights and further directional lights keep the lit line along the
+  seams of walls without thickness. So do all lights on surfaces that do not call
+  `engine_sun_contact`, such as terrain, foliage and custom shaders. Give such walls a
+  thickness of a few shadow texels.
+- Casters that float close above a surface get a wider shadow of the sun on the side of the
+  sun: up to about 3 shadow texels across the light, for upright sides at most about 32
+  to 48 texels up. The map cannot tell such a side from one that reaches the ground.
 - A normal map that turns a surface facing away from the light toward it is lit by the
   filter's bias, as before, if the surface has no thickness.
 - Authored image-based lighting is not integrated. A source-only native per-view

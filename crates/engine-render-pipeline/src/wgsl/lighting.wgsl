@@ -122,7 +122,7 @@ fn engine_light_incident(light: EngineLight, world: vec3<f32>, n: vec3<f32>, v: 
 }
 
 // ------------------------------------------------------------- shadows
-#import engine::shadow_contact
+
 fn engine_shadow_linear(shadow: EngineShadow, raw: f32) -> f32 {
     let near = shadow.range.x;
     let far = shadow.range.y;
@@ -161,9 +161,9 @@ fn engine_shadow_compare(t: EngineShadowTexel, offset: vec2<f32>, reference: f32
     return textureSampleCompareLevel(engine_shadow_atlas, engine_shadow_sampler, uv, t.layer, reference);
 }
 
-// Filtered visibility (0 shadowed .. 1 lit) of `world` (normal `n`) in one shadow
-// view, before engine::shadow_contact. Points outside the view are lit.
-fn engine_shadow_filtered(index: u32, world: vec3<f32>, n: vec3<f32>) -> f32 {
+// Visibility (0 shadowed .. 1 lit) of `world` (normal `n`) in one shadow
+// view. Points outside the view are lit.
+fn engine_shadow_view_visibility(index: u32, world: vec3<f32>, n: vec3<f32>) -> f32 {
     let shadow = engine_shadows[index];
     let perspective = shadow.bias.w > 0.5;
     let p0 = shadow.clip_from_world * vec4<f32>(world, 1.0);
@@ -409,11 +409,19 @@ fn engine_decal_surface(surface: EngineSurface, frag: vec2<f32>) -> EngineSurfac
 // then the local lights of the fragment's cluster (or every local light
 // when clustering is off). `frag` is the fragment's @builtin(position).xy.
 fn engine_direct_lighting(surface: EngineSurface, world: vec3<f32>, v: vec3<f32>, frag: vec2<f32>, receive_shadows: bool) -> vec3<f32> {
+    return engine_direct_lighting_with_sun(surface, world, v, frag, receive_shadows, 1.0);
+}
+
+// engine_direct_lighting with a further visibility of the sun, the first directional light:
+// the shadow of the sun is multiplied with `sun`, such as engine_sun_contact, unless the
+// screen visibility replaces it. The other lights are unchanged.
+fn engine_direct_lighting_with_sun(surface: EngineSurface, world: vec3<f32>, v: vec3<f32>, frag: vec2<f32>, receive_shadows: bool, sun: f32) -> vec3<f32> {
     var sum = vec3<f32>(0.0);
     let directional = engine_lights.counts.y;
     if directional > 0u {
         // The first directional light (the sun) takes the screen visibility.
-        let screen = engine_screen_shadow_at(frag).xy;
+        var screen = engine_screen_shadow_at(frag).xy;
+        screen.x *= select(sun, 1.0, screen.y > 0.5);
         sum += engine_light_contribution_screen(engine_lights.lights[0], surface, world, v, receive_shadows, screen);
     }
     for (var i = 1u; i < directional; i++) {
