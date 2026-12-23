@@ -96,6 +96,10 @@
     {
       "id": "release-trains",
       "title": "release-trains"
+    },
+    {
+      "id": "game-requests",
+      "title": "game-requests"
     }
   ],
   "moves": [],

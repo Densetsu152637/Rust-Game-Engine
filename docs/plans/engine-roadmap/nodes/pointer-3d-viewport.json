@@ -1,0 +1,36 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "pointer-3d-viewport",
+      "text": "ActionFrame gives game code the pointer in the 3D viewport together with that viewport's size."
+    },
+    {
+      "done": false,
+      "origin": "pointer-3d-viewport",
+      "text": "A test maps the pointer correctly in a window that is not a whole multiple of the 2D camera's logical size."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "game-requests",
+  "id": "pointer-3d-viewport",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Needed by Recursio-Game exact-pointer-picking (its gap E2). Today ActionFrame.pointer is in the 2D camera's letterboxed logical pixels, so a 3D ray is off by the letterbox bars.",
+  "paths": [
+    "crates/engine-desktop/src/camera.rs",
+    "crates/engine-desktop/src/input",
+    "docs/custom-input.md"
+  ],
+  "prs": [],
+  "repos": [
+    "Densetsu152637/Rust-Game-Engine"
+  ],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "pending",
+  "title": "pointer position in the 3D viewport"
+}
