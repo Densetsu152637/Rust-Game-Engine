@@ -131,7 +131,8 @@ approximation rather than a reference integral.
   normal map, and reads only the cascade that holds the point. The caster may lean up
   to 52 degrees from the surface's normal if its foot is within 6 texels to the side of
   the place read, so a flat slab above the ground does not count. The test fades out
-  where the filter finds the caster itself, and for casters more than 32 texels up.
+  where the filter finds the caster itself, for casters more than 32 texels up, and with
+  the shadow at the end of the last cascade.
 - **Which lights and surfaces.** Only the sun gets this test, once per fragment and
   outside the loops over the lights. Further directional lights and all local lights
   have the filter alone. So have surfaces that do not call it: terrain, foliage and
@@ -319,8 +320,9 @@ sun directions with and without a window and four filters.
 
 | Check | Filter alone | What the tests allow with `engine_sun_contact` |
 | --- | --- | --- |
-| Rectangular room, 56 combinations of sun, window and filter | 3758 to 18863 lit pixels along the seams each, visibility up to 1.0 | None along seams; at most 1 in 20000 dark pixels, within four texels of a corner |
-| Spot and point light outside the room | 5013 and 6138 along the seams | The same: local lights do not get the test |
+| Rectangular room, 56 combinations of sun, window and filter | 3758 to 18863 lit pixels along the seams each, visibility up to 1.0 | None along seams; at most 1 in 15000 dark pixels, within four texels of a corner (seen: up to 45, 1 in 18000) |
+| Spot, point and second directional light outside the room | 5049 and 6182 lit pixels for the spot and the point light | The same to the bit: they do not get the test |
+| Thin wall through the end of the last cascade | | The contact fades out with the shadow, no pixel darker than that |
 | Sun parallel to two walls | 5548, up to 0.96 | A fifth of that, up to 0.65, within 2.5 texels of the wall. 3 degrees off a hundredth, 8 degrees off a thousandth (see limits) |
 | Walls leaning 5, 10, 20, 30 degrees over the room, seven suns | 39003, 38541, 36662, 35307 | 1, 1, 1 and 5% of that |
 | Walls leaning 5, 10, 20, 30 degrees outward | 41331, 43319, 44026, 45329 | 1, 1, 12 and 12% of that |

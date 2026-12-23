@@ -5,8 +5,9 @@
 // map a different question: does a plane that meets the receiver between this point and
 // the sun cover it?
 // It is one function without a loop, to be called once per fragment and outside the loops
-// over the lights: an earlier form that sat in the path of every light hung the device
-// (NVIDIA RTX 5080, Vulkan).
+// over the lights. Two earlier forms in the path of every light hung the device (NVIDIA RTX
+// 5080, Vulkan), another such form ran clean. The cause is unknown; this form only stays
+// away from what set it off.
 
 // Distance behind the receiver, seen from the sun, at which the map is read. All distances
 // here are in shadow texels. The four texels read lie within about 4 of the point, so walls
@@ -31,7 +32,8 @@ const ENGINE_CONTACT_EPSILON: f32 = 0.003;
 // normal of the surface's plane, cross(dpdx(world), dpdy(world)), and `v` the direction
 // toward the viewer, which chooses its side. Multiply the sun's shadow with the result, for
 // a surface that casts the shape it shows. 1 without a sun or its shadow map.
-// Only the cascade that holds the point is read. A lit surface is never ahead of itself, so
+// Only the cascade that holds the point is read; at the end of the last one the test fades
+// out with the shadow. A lit surface is never ahead of itself, so
 // the test needs no bias, and the lit side of a caster stays lit.
 fn engine_sun_contact(world: vec3<f32>, facing: vec3<f32>, v: vec3<f32>) -> f32 {
     if engine_lights.counts.y == 0u || engine_lights.lights[0].shadow_index < 0 {
@@ -46,6 +48,9 @@ fn engine_sun_contact(world: vec3<f32>, facing: vec3<f32>, v: vec3<f32>) -> f32 
         + u32(view_depth > engine_shadows[start + min(1u, last)].range.w)
         + u32(view_depth > engine_shadows[start + min(2u, last)].range.w);
     let shadow = engine_shadows[start + min(beyond, last)];
+    // The last cascade fades out, as in engine_shadow_map_visibility.
+    let band = engine_lights.lights[0].params.y * (shadow.range.w - shadow.range.z);
+    let fade = clamp((view_depth - shadow.range.w + band) / max(band, 0.000001), 0.0, 1.0) * f32(beyond >= last);
 
     // The axes of the map in the world, u to the right and v down, and the receiver's plane.
     let rows = transpose(shadow.clip_from_world);
@@ -109,5 +114,5 @@ fn engine_sun_contact(world: vec3<f32>, facing: vec3<f32>, v: vec3<f32>) -> f32 
         smoothstep(reach, 1.5 * reach, foot * cosine),
         smoothstep(ENGINE_CONTACT_HIGH, 1.5 * ENGINE_CONTACT_HIGH, low),
     );
-    return select(1.0, past, covered);
+    return select(1.0, mix(past, 1.0, fade), covered);
 }

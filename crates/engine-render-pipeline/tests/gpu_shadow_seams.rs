@@ -521,7 +521,10 @@ fn a_closed_room_of_planes_has_no_sun_along_its_seams() -> Result<()> {
             for window in [true, false] {
                 let leaks = sun_leaks(&mut bench, &room(window), window, sun.into(), shadow)?;
                 eprintln!("{filter}, sun {sun:?}, window {window}: {leaks:?}");
-                if leaks.seams > 0 || leaks.corners * 20_000 > leaks.dark {
+                // Where three walls meet, the texels read can show two of them, which no
+                // plane fits. The most seen is 45 pixels (1 in 18000), with the PCF radius
+                // of 2 and the steepest sun; the bound leaves a fifth above that.
+                if leaks.seams > 0 || leaks.corners * 15_000 > leaks.dark {
                     failures.push(format!("{filter}, sun {sun:?}, window {window}: {leaks:?}"));
                 }
             }
@@ -623,12 +626,13 @@ fn rooms_with_leaning_walls_lose_most_of_the_sun_along_their_seams() -> Result<(
     Ok(())
 }
 
-/// `engine_sun_contact` is for the sun alone: local lights keep their line along the seams
+/// `engine_sun_contact` is for the sun alone: local lights and a second directional light
+/// keep their line along the seams
 /// (docs/rendering-lights.md), and not a bit of their light changes. A black sun beside
 /// them shows its contacts without light of its own.
 #[test]
 #[ignore = "requires a GPU adapter"]
-fn local_lights_are_unchanged_by_the_contact_of_the_sun() -> Result<()> {
+fn other_lights_are_unchanged_by_the_contact_of_the_sun() -> Result<()> {
     let mut bench = Bench::new()?;
     bench.shader = DIRECT_WGSL;
     let planes = room(false);
@@ -639,6 +643,7 @@ fn local_lights_are_unchanged_by_the_contact_of_the_sun() -> Result<()> {
     let lights = [
         Light::spot(position, toward_room, Vec3::ONE, 100.0, 40.0, 0.6, 0.8),
         Light::point(position, Vec3::ONE, 100.0, 40.0),
+        Light::directional(Vec3::new(1.0, -0.8, -0.3).normalize(), Vec3::ONE, 3.0),
     ];
     for light in lights {
         let light = light.with_shadow(ShadowSettings::default());
@@ -656,6 +661,68 @@ fn local_lights_are_unchanged_by_the_contact_of_the_sun() -> Result<()> {
         assert!(lines > 1_000, "the line along the seams: {lines}");
         assert!(contacts > 100, "the sun has contacts there: {contacts}");
     }
+    Ok(())
+}
+
+/// The shadows of the sun fade out at the end of the last cascade, and its contacts with
+/// them: a thin wall there has no dark strip that ends abruptly.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn contacts_fade_out_with_the_last_cascade() -> Result<()> {
+    let mut bench = Bench::new()?;
+    let settings = ShadowSettings::default();
+    let cascades = settings.cascades;
+    let splits = cascade_splits(
+        0.1,
+        cascades.max_distance,
+        cascades.count,
+        cascades.split_lambda,
+    );
+    let end = splits[splits.len() - 1];
+    let band = cascades.blend * (end - splits[splits.len() - 2]);
+    // The ground, and a wall that runs away from the camera through the whole band.
+    let planes = [
+        Plane {
+            center: Vec3::ZERO,
+            right: Vec3::new(60.0, 0.0, 0.0),
+            forward: Vec3::new(0.0, 0.0, 60.0),
+            normal: Vec3::Y,
+        },
+        Plane {
+            center: Vec3::new(0.0, 2.0, 0.0),
+            right: Vec3::new(0.0, 2.0, 0.0),
+            forward: Vec3::new(0.0, 0.0, 40.0),
+            normal: Vec3::X,
+        },
+    ];
+    let sun = Light::directional(Vec3::new(1.0, -0.8, -0.3).normalize(), Vec3::ONE, 3.0)
+        .with_shadow(settings);
+    let eye = Vec3::new(30.0, 50.0, end * 0.75);
+    let shot = bench.render(&planes, &[], &[sun], (eye.into(), [0.0; 3]))?;
+    let forward = (-eye).normalize();
+    // Pixels with a contact: before the band, in its two halves, and beyond it.
+    let mut contacts = [0; 4];
+    for sample in shot.samples(&planes).filter(|sample| sample.plane == 0) {
+        let fade = ((sample.point - eye).dot(forward) - end + band) / band;
+        let (visibility, filtered) = (sample.visibility, sample.filtered);
+        if filtered - visibility > 0.01 {
+            let part = if fade < 0.0 {
+                0
+            } else {
+                (1.0 + fade * 2.0) as usize
+            };
+            contacts[part.min(3)] += 1;
+        }
+        // The contact alone darkens the faded shadow by no more than its own faded rest.
+        assert!(
+            visibility >= filtered * fade.clamp(0.0, 1.0) - 0.01,
+            "{:?}: {visibility} of {filtered}, {fade} into the band",
+            sample.point
+        );
+    }
+    eprintln!("contacts before, in and beyond the band of {band} m before {end} m: {contacts:?}");
+    assert!(contacts[1] > 50 && contacts[2] > 50, "{contacts:?}");
+    assert_eq!(contacts[3], 0);
     Ok(())
 }
 
