@@ -319,7 +319,7 @@ sun directions with and without a window and four filters.
 | --- | --- | --- |
 | Rectangular room, 56 combinations of sun, window and filter | 3758 to 18863 lit pixels along the seams each, visibility up to 1.0 | None along seams; at most 1 in 50000 dark pixels, within four texels of a corner |
 | Spot and point light outside the room | 5013 and 6138 along the seams | None along seams; at most 1 in 20000, at corners |
-| Sun parallel to two walls | 5548, up to 0.96 | Up to 0.65, within 2.5 texels of the wall (see limits) |
+| Sun parallel to two walls | 5548, up to 0.96 | A fifth of that, up to 0.65, within 2.5 texels of the wall; the same 3 degrees off, none 8 degrees off (see limits) |
 | Walls leaning 5, 10, 20, 30 degrees over the room, seven suns | 39003, 38541, 36662, 35307 | 1, 2, 2 and 10% of that |
 | Walls leaning 5, 10, 20, 30 degrees outward | 41331, 43319, 44026, 45329 | 1, 2, 25 and 60% of that |
 | Ground of open scenes (boxes, pole, step, slopes, ball, slabs) | | Farther than the filter's reach from a shadow, no pixel changes. Nearer, sunny pixels darken for at most 1 in 20000 with standing casters and 1 in 1000 with floating ones |
@@ -327,14 +327,16 @@ sun directions with and without a window and four filters.
 
 ## Limits
 
-- A wall without thickness that the light sees edge-on covers no shadow texel, so
-  the map of a room is the same as that of a roof without the wall. Within a few
-  texels of such a wall the filter softens the roof's edge as it would in the open,
-  and the seam is up to about 0.6 lit with the default filter. This happens while the
-  wall, seen from the light, is narrower than about three texels: for a wall 3 m high
-  and texels of 2 cm, within a degree or so of the wall's plane. The outer corners of a
-  room, a texel or two wide, have the same cause. Walls with a thickness of a few shadow
-  texels have no such seams.
+- A seam stays partly lit, within a few texels, while the light is less than about 5
+  degrees off the plane of the wall. Seen exactly edge-on, a wall without thickness covers
+  no shadow texel, so the map of a room is the same as that of a roof without the wall,
+  and the filter softens the roof's edge as it would in the open. A few degrees off, the
+  map shows the wall, but at the places read it is so high above the receiver that it
+  cannot be told from a caster floating there, and the height limit rejects it. That limit
+  is an angle: a map with more texels makes the line thinner, but does not narrow the
+  range. The seam is up to about 0.6 lit with the default filter, 0.8 with the hard one.
+  The outer corners of a room, a texel or two wide, stay lit too: there the filter reaches
+  past the room's outline. Walls with a thickness of a few shadow texels have no such seams.
 - Seams at other than right angles keep part of their lit line where the wall leans away
   from the point, toward the light (an angle of more than 90 degrees between floor and
   wall): most of it is gone up to 20 degrees off the vertical, less at 30, and little at

@@ -499,21 +499,30 @@ fn a_closed_room_of_planes_has_no_sun_along_its_seams() -> Result<()> {
 }
 
 /// A wall seen edge-on by the sun covers no texel, so the map cannot tell a room from a
-/// roof without that wall. The filter then softens the roof's edge as it would there.
+/// roof without that wall. The filter then softens the roof's edge as it would there. A
+/// few degrees off the wall's plane the map shows it, but too high above the receiver to
+/// be told from a caster that floats there, so part of the line stays.
 #[test]
 #[ignore = "requires a GPU adapter"]
 fn walls_edge_on_to_the_sun_leak_no_more_than_the_soft_edge_of_the_roof() -> Result<()> {
     let mut bench = Bench::new()?;
-    let leaks = sun_leaks(
-        &mut bench,
-        &room(false),
-        false,
-        Vec3::new(-1.0, 0.8, 0.0),
-        ShadowSettings::default(),
-    )?;
-    eprintln!("sun along the north and south walls: {leaks:?}");
-    assert!(leaks.brightest < 0.65, "{leaks:?}");
-    assert!(leaks.farthest < 2.5, "{leaks:?}");
+    for degrees in [0.0f32, 3.0, 8.0] {
+        // Off the plane of the north and south walls.
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let toward = Vec3::new(-0.78 * cos, 0.62 * cos, sin);
+        let shadow = ShadowSettings::default();
+        let leaks = sun_leaks(&mut bench, &room(false), false, toward, shadow)?;
+        eprintln!("sun {degrees} degrees off the north and south walls: {leaks:?}");
+        assert!(leaks.brightest < 0.65, "{degrees}: {leaks:?}");
+        assert!(leaks.farthest < 2.5, "{degrees}: {leaks:?}");
+        assert!(
+            leaks.seams * 5 < leaks.filtered_seams,
+            "{degrees}: {leaks:?}"
+        );
+        if degrees > 5.0 {
+            assert_eq!(leaks.seams, 0, "{degrees}: {leaks:?}");
+        }
+    }
     Ok(())
 }
 

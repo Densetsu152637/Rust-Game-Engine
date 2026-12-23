@@ -23,8 +23,10 @@ const ENGINE_CONTACT_EPSILON: f32 = 0.003;
 // slab above the receiver has a foot far away or none.
 const ENGINE_CONTACT_LEAN: f32 = 1.3;
 const ENGINE_CONTACT_SIDE: f32 = 3.0;
-// Largest height of a caster above the receiver, per texel of the distance read. A
-// standing caster is higher there only under a light within 6 degrees of the normal.
+// Largest height of a caster above the receiver, per texel of the distance read. It keeps
+// casters high above the receiver out. A standing caster is higher there only under a light
+// within about 6 degrees of the receiver's normal or 5 of the caster's own plane; its seam
+// then stays partly lit. Both limits are angles, so a finer map does not move them.
 const ENGINE_CONTACT_RISE: f32 = 10.7;
 
 // Unit normal of the plane of the fragment's surface; zero (the default) without one.
