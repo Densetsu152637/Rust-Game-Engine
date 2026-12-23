@@ -135,7 +135,7 @@ fn engine_contact_read(contact: EngineContact, distance: f32) -> vec2<f32> {
     let across = cross(u, v);
     let normal = across * select(-1.0, 1.0, across.x >= 0.0);
     let level = length(normal.xy);
-    if twist > 0.3 * (length(u) + length(v)) || abs(normal.z) > ENGINE_CONTACT_LEAN * level {
+    if level < 0.000001 || twist > 0.3 * (length(u) + length(v)) || abs(normal.z) > ENGINE_CONTACT_LEAN * level {
         return vec2<f32>(1.0, above);
     }
     // Distance on the receiver from the point to the caster's foot, at right angles to it,

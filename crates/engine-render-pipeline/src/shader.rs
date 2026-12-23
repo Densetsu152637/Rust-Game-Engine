@@ -15,8 +15,9 @@
 //! list) and `engine::sprite_common` (imported by the two sprite
 //! `engine::material` implementations) hold the code those share.
 //! `engine::shadow_contact` is the part of `engine::lighting` that shadows receivers
-//! behind casters meeting them, for shaders that call `engine_set_receiver`. Features register their own modules with
-//! [`ShaderComposer::register_module`] to keep shared code in separate files.
+//! behind casters meeting them, for shaders that call `engine_set_receiver`. Features
+//! register their own modules with [`ShaderComposer::register_module`] to keep shared
+//! code in separate files.
 
 use crate::error::{Context, Error, Result, bail, ensure};
 use std::collections::{BTreeMap, BTreeSet};

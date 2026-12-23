@@ -133,7 +133,8 @@ approximation rather than a reference integral.
   itself, and for casters more than 16 texels (32 at the second reading) up.
 - **Which surfaces ask.** A fragment shader opts in with
   `engine_set_receiver(n, dpdx(world), dpdy(world))`, `n` being its normal before
-  a normal map. The built-in lit material does. Without that call, and where the
+  a normal map. The built-in lit material does, and so do material graphs, which
+  extend it. Without that call, and where the
   shading normal is more than 60 degrees from the surface, the filter alone
   decides, as it did before. That holds for terrain, foliage and its impostor
   cards, fluids, physics surfaces, particles, fog and custom shaders. An impostor
