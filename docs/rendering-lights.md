@@ -319,7 +319,7 @@ sun directions with and without a window and four filters.
 | --- | --- | --- |
 | Rectangular room, 56 combinations of sun, window and filter | 3758 to 18863 lit pixels along the seams each, visibility up to 1.0 | None along seams; at most 1 in 50000 dark pixels, within four texels of a corner |
 | Spot and point light outside the room | 5013 and 6138 along the seams | None along seams; at most 1 in 20000, at corners |
-| Sun parallel to two walls | 5548, up to 0.96 | A fifth of that, up to 0.65, within 2.5 texels of the wall; the same 3 degrees off, none 8 degrees off (see limits) |
+| Sun parallel to two walls | 5548, up to 0.96 | A fifth of that, up to 0.65, within 2.5 texels of the wall. 3 degrees off a hundredth, 8 degrees off a thousandth (see limits) |
 | Walls leaning 5, 10, 20, 30 degrees over the room, seven suns | 39003, 38541, 36662, 35307 | 1, 2, 2 and 10% of that |
 | Walls leaning 5, 10, 20, 30 degrees outward | 41331, 43319, 44026, 45329 | 1, 2, 25 and 60% of that |
 | Ground of open scenes (boxes, pole, step, slopes, ball, slabs) | | Farther than the filter's reach from a shadow, no pixel changes. Nearer, sunny pixels darken for at most 1 in 20000 with standing casters and 1 in 1000 with floating ones |

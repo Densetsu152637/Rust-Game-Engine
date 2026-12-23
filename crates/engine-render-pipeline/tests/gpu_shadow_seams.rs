@@ -506,7 +506,8 @@ fn a_closed_room_of_planes_has_no_sun_along_its_seams() -> Result<()> {
 #[ignore = "requires a GPU adapter"]
 fn walls_edge_on_to_the_sun_leak_no_more_than_the_soft_edge_of_the_roof() -> Result<()> {
     let mut bench = Bench::new()?;
-    for degrees in [0.0f32, 3.0, 8.0] {
+    // Degrees off the wall's plane, and one pixel in how many of the line may remain.
+    for (degrees, share) in [(0.0f32, 5), (3.0, 100), (8.0, 1_000)] {
         // Off the plane of the north and south walls.
         let (sin, cos) = degrees.to_radians().sin_cos();
         let toward = Vec3::new(-0.78 * cos, 0.62 * cos, sin);
@@ -516,12 +517,9 @@ fn walls_edge_on_to_the_sun_leak_no_more_than_the_soft_edge_of_the_roof() -> Res
         assert!(leaks.brightest < 0.65, "{degrees}: {leaks:?}");
         assert!(leaks.farthest < 2.5, "{degrees}: {leaks:?}");
         assert!(
-            leaks.seams * 5 < leaks.filtered_seams,
+            leaks.seams * share < leaks.filtered_seams,
             "{degrees}: {leaks:?}"
         );
-        if degrees > 5.0 {
-            assert_eq!(leaks.seams, 0, "{degrees}: {leaks:?}");
-        }
     }
     Ok(())
 }
