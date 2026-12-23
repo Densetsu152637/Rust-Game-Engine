@@ -22,7 +22,7 @@ digraph plan {
   "editor-open-project" [label="editor-open-project\ndone"];
   "engine-facade" [label="engine-facade\ndone"];
   "expansion-baseline" [label="expansion-baseline\ndone"];
-  "fix-doc-links" [label="fix-doc-links\nin progress"];
+  "fix-doc-links" [label="fix-doc-links\ndone"];
   "fix-normal-map-close-up" [label="fix-normal-map-close-up\ndone"];
   "fix-sun-seam-lines" [label="fix-sun-seam-lines\nin progress"];
   "fx-atmosphere-integration" [label="fx-atmosphere-integration\ndone"];
@@ -67,7 +67,8 @@ digraph plan {
   "plan-roadmap-sync-8" [label="plan-roadmap-sync-8\ndone"];
   "plan-roadmap-sync-9" [label="plan-roadmap-sync-9\ndone"];
   "plan-roadmap-sync-10" [label="plan-roadmap-sync-10\ndone"];
-  "plan-roadmap-sync-11" [label="plan-roadmap-sync-11\nin progress"];
+  "plan-roadmap-sync-11" [label="plan-roadmap-sync-11\ndone"];
+  "plan-roadmap-sync-12" [label="plan-roadmap-sync-12\nin progress"];
   "platform-closeout" [label="platform-closeout\ndone"];
   "platform-runtime" [label="platform-runtime\ndone"];
   "platform-services" [label="platform-services\ndone"];
