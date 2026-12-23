@@ -6,7 +6,7 @@
 //! [`trace_cpu`], [`direct`], [`image_source`]), Schroeder fitting, analytic
 //! estimates, IR synthesis, the world document and the `AcousticsService` worker.
 //! [`rng`] and [`trace_cpu`] specify the energy model the GPU tiers mirror, and
-//! [`reference`] holds the parity fixtures. See the crate README.
+//! [`reference`](mod@reference) holds the parity fixtures. See the crate README.
 
 #![deny(
     missing_docs,

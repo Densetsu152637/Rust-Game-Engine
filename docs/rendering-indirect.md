@@ -40,7 +40,7 @@ or negative radiance, radiance above 65504, invalid references/transforms,
 duplicate probe IDs, and incomplete mips. It preflights every descriptor and
 face length before bulk decoding, retaining the opened face handles through
 decoding: at most 1 MiB per descriptor, 16 MiB for all descriptors, 4096 face
-files, and 128 MiB decoded RGB32F across all indirect assets. Concurrent
+files, and 128 MiB of decoded texels across all indirect assets. Concurrent
 modification of project files during loading remains unsupported; canonical
 path checks and opening a file are not an atomic cross-platform operation. GPU
 resources are separately bounded to 128 MiB across active view sets. The
@@ -59,7 +59,9 @@ world-space volumes; World terrain and foliage shaders do not yet sample IBL.
 `RadianceImage::new(size, pixels)` accepts top-row-first, linear RGB32 radiance.
 Dimensions are 1..2048 per edge, pixel count must match exactly, and every channel
 must be finite and within 0..65504. Upload converts to `Rgba16Float` (alpha 1) using the engine's repaired carry-aware half conversion. This introduces approximately 1/1024
-relative quantization for normal half values; tiny values can underflow. It never
+relative quantization for normal half values; tiny values can underflow.
+`RadianceImage::from_rgb9e5(size, words)` holds a lightmap as RGB9E5 words instead, which
+upload unchanged to `Rgb9e5Ufloat`; environment faces cannot be RGB9E5. Upload never
 applies sRGB conversion, exposure or an implicit clamp to 0..1. `scaled` is an
 explicit validated operation: unrepresentable results fail rather than saturate.
 Integrators must apply camera exposure exactly once, separately from already
@@ -109,8 +111,8 @@ adapter samples at a draw's transformed origin; there is no dense probe grid,
 per-fragment volume interpolation or box-projected reflection correction.
 
 `IndirectBudget` admits distinct resources atomically: at most 17 environments,
-8 lightmaps, 128 MiB decoded RGB32 payload, and separately 128 MiB resident RGBA16
-payload. `GpuIndirectResources::prepare` validates the whole set and device sizes
+8 lightmaps, 128 MiB decoded payload (12 bytes per RGB32 texel, 4 per RGB9E5 texel), and
+separately 128 MiB resident textures (8 per RGBA16 texel, 4 per RGB9E5 texel). `GpuIndirectResources::prepare` validates the whole set and device sizes
 before uploading anything; its aggregate budget includes the shared BRDF LUT.
 Callers sharing assets count them once in the set. This is not a global GPU
 allocator, cache eviction policy or a budget for all unrelated engine textures.
@@ -149,7 +151,7 @@ y=roughness at `(i+0.5)/size`. Size is 8..128, samples 64..4096, with at most
 baking. The LUT uploads as R=A, G=B, B=0, A=1 in `Rgba16Float`.
 
 `check_capabilities` requires filterable Rgba16Float sampled/copy usages and six
-array layers. Unsupported capability returns an error naming the missing resource
+array layers; `prepare` asks the same of Rgb9e5Ufloat when a lightmap uses it. Unsupported capability returns an error naming the missing resource
 requirement. No successful
 material feature status is fabricated. No optional feature is requested after the
 device has been created. The native material adapter additionally validates its optional layout limits;
@@ -170,11 +172,11 @@ another tool work the same way. The renderer only consumes the data, and
 validation cannot tell whether a texture really holds irradiance.
 
 - **Lightmap data.** `indirect` descriptors list up to 8 `lightmaps`:
-  `{"size": [w, h], "path": "x.rgb32f"}`, each `w * h * 12` bytes of little-endian,
-  top-row-first RGB32F (1..=2048 per edge, finite, 0..=65504), counted in the same
+  `{"size": [w, h], "path": "x.rgb9e5", "format": "rgb9e5"}`, 1..=2048 per edge,
+  top row first, in one of two [formats](#lightmap-formats), counted in the same
   decoded and resident byte budgets as the cube faces. Texels are **incident diffuse
   radiance (irradiance / pi) with exposure already applied**, the same convention as
-  `DiffusePolynomial`; they are uploaded as `Rgba16Float` with no sRGB conversion.
+  `DiffusePolynomial`; they are uploaded with no sRGB conversion.
   The natively prepared set is `GpuIndirectResources::lightmaps`.
 - **Second UV set.** `GpuMesh::from_engine_vertices_with_uv2` adds one finite pair
   per vertex in a separate vertex buffer (slot 1, `@location(4)`; `ENGINE_UV2_LAYOUT`),
@@ -220,6 +222,27 @@ validation cannot tell whether a texture really holds irradiance.
   mesh. Multiple UV-set conflicts, lightmap streaming, directional
   or spherical-harmonic lightmaps, lightmapped World terrain/foliage/water and custom
   shader opt-in remain unimplemented.
+
+### Lightmap formats
+
+`format` is optional and chosen per map; one asset, and one scene, can mix both. Another value
+is an error.
+
+| `format` | File, little endian | Bytes per texel: file and memory / GPU | 1024 x 1024 map | Such maps in the 128 MiB of a project |
+| --- | --- | --- | --- | --- |
+| `rgb32f` (default) | three `f32`: R, G, B; finite, 0..=65504 | 12 / 8 (`Rgba16Float`) | 12 MiB | 10 |
+| `rgb9e5` | one `u32` | 4 / 4 (`Rgb9e5Ufloat`) | 4 MiB | 31 from a bake, which keeps 32 KiB free for the BRDF table |
+
+An `rgb9e5` word has the red mantissa in bits 0-8, green in bits 9-17, blue in bits 18-26 and
+the shared exponent `e` in bits 27-31. A channel is `mantissa * 2^(e - 24)`, so the colour
+(2, 0.5, 0.25) is the word `0x88808100` and the bytes `00 81 80 88`. Every word is valid, and
+the largest value is 65408. This is the format of `EXT_texture_shared_exponent`.
+
+`engine_project::indirect::encode_rgb9e5` rounds to the nearest value and refuses what
+`rgb32f` refuses. No channel is off by more than 1/256 of the largest channel of its texel
+(or by 2^-25, which matters only below 2^-17), so a weak channel beside a strong one loses
+precision. Values from 65408 to 65504 become 65408. `engine project lightmaps` writes
+`rgb9e5`; its older maps in `rgb32f` keep working.
 
 ## Verification
 

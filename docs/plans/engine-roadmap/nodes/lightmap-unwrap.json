@@ -1,7 +1,7 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-unwrap",
       "text": "`cargo test -p engine-tooling --test lightmap_unwrap --locked` exits 0: cube, sphere and a 100k-triangle mesh valid; source file unchanged; two runs identical. `cargo deny check` exits 0"
     }
@@ -15,7 +15,7 @@
   "id": "lightmap-unwrap",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** Owner approved uvunwrap on 2026-12-23 after a source review by root. `engine project unwrap-uv2 <manifest> <mesh> --output-id <id>`; attributes copied through the source map; result passes our UV2 validation; dependency review in the PR\n**Paths:** `Cargo.lock`, `crates/engine-tooling/{Cargo.toml,src/lightmap.rs,src/lightmap/unwrap.rs,src/cli.rs,src/cli/{lightmaps,project}.rs,tests/lightmap_unwrap.rs}`, guide\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.\n**Outcome:** squashed into `train/v0.10.0` as #186 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.",
+  "notes": "**Objective:** Owner approved uvunwrap on 2026-12-23 after a source review by root. `engine project unwrap-uv2 <manifest> <mesh> --output-id <id>`; attributes copied through the source map; result passes our UV2 validation; dependency review in the PR\n**Paths:** `Cargo.lock`, `crates/engine-tooling/{Cargo.toml,src/lightmap.rs,src/lightmap/unwrap.rs,src/cli.rs,src/cli/{lightmaps,project}.rs,tests/lightmap_unwrap.rs}`, guide\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.\n**Outcome:** squashed into `train/v0.10.0` as #186 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.\nChecked on the combined train on Windows: tests, cargo-deny and a real unwrap, bake and render passed.",
   "paths": [
     "Cargo.lock",
     "crates/engine-tooling/{Cargo.toml,src/lightmap.rs,src/lightmap/unwrap.rs,src/cli.rs,src/cli/{lightmaps,project}.rs,tests/lightmap_unwrap.rs}"

@@ -1,0 +1,29 @@
+{
+  "acceptance": [
+    {
+      "done": true,
+      "origin": "fix-doc-links",
+      "text": "`cargo doc --workspace --no-deps --locked` with RUSTDOCFLAGS=\"-D warnings\" exits 0"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "fix-doc-links",
+  "issues": [],
+  "kind": "pr",
+  "notes": "**Outcome:** the strict documentation build of the whole workspace passes on Windows. Only comments changed.",
+  "paths": [
+    "crates/"
+  ],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#192"
+  ],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "done",
+  "title": "broken rustdoc links across the workspace"
+}

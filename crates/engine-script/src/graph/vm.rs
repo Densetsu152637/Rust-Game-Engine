@@ -1,6 +1,6 @@
 //! The `script_graph` virtual machine: a non-recursive register VM.
 //!
-//! Guest calls push explicit [`Frame`]s onto a vector, so the guest call depth is
+//! Guest calls push explicit `Frame`s onto a vector, so the guest call depth is
 //! data (limited by the [`Budget`]) and never native stack. Every op costs one
 //! fuel (host calls cost their signature's `cost`); a trap discards the run.
 use super::program::{BinOp, EntryKey, Op, Program, Reg, UnOp};

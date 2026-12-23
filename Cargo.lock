@@ -2427,6 +2427,7 @@ dependencies = [
  "thiserror 2.0.21",
  "toml",
  "tracing",
+ "uvunwrap",
  "zip",
 ]
 
@@ -6507,6 +6508,12 @@ dependencies = [
  "serde_core",
  "wasm-bindgen",
 ]
+
+[[package]]
+name = "uvunwrap"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eab9296304e561888cf8c4f34b12d0d878eed288c793394c1ee855eaf9d0af1b"
 
 [[package]]
 name = "variadics_please"

@@ -3,6 +3,7 @@
 //! maps, never by a record.
 use crate::lightmap::error::LightmapToolError;
 use crate::lightmap::types::{PayloadRecord, Result, ToolWarning};
+use engine_project::indirect::LightmapFormat;
 use engine_project::{Error, confined_file, persistence::atomic_replace, schema::read_bounded};
 use std::collections::BTreeSet;
 use std::fs;
@@ -15,10 +16,14 @@ const MIB: u64 = 1024 * 1024;
 pub(crate) const DOCUMENT_LIMIT: u64 = 16 * MIB;
 /// Largest `indirect` descriptor that the project loader reads.
 pub(crate) const DESCRIPTOR_LIMIT: u64 = MIB;
+/// Largest mesh file that the project loader reads.
+pub(crate) const MESH_LIMIT: u64 = 64 * MIB;
 pub(crate) const RECORD_LIMIT: u64 = 4 * MIB;
 pub(crate) const PENDING_LIMIT: u64 = 32 * MIB;
 /// Largest edge of a map that the project loader reads.
 pub(crate) const MAX_MAP_EDGE: u32 = 2048;
+/// The format of the maps that a bake writes. Bakes before it have [`LightmapFormat::Rgb32f`].
+pub(crate) const BAKED_FORMAT: LightmapFormat = LightmapFormat::Rgb9e5;
 
 fn path_error(path: &Path, message: &str) -> LightmapToolError {
     Error::new("lightmap.path", message).at(path, "").into()
@@ -279,14 +284,28 @@ pub(crate) fn remove_file(path: &Path) -> Result<()> {
     }
 }
 
-/// The file name of map `index` whose bytes have `hash`.
-pub(crate) fn payload_name(hash: &str, index: usize) -> String {
-    format!("lm-{hash:.16}-{index}.rgb32f")
+/// The file name of map `index` in `format` whose bytes have `hash`.
+pub(crate) fn payload_name(hash: &str, index: usize, format: LightmapFormat) -> String {
+    let extension = match format {
+        LightmapFormat::Rgb32f => "rgb32f",
+        LightmapFormat::Rgb9e5 => "rgb9e5",
+    };
+    format!("lm-{hash:.16}-{index}.{extension}")
 }
 
-/// Bytes of a map with `size` texels.
-pub(crate) fn payload_length(size: [u32; 2]) -> u64 {
-    u64::from(size[0]) * u64::from(size[1]) * 12
+/// The format of a recorded map, which only its name states. Whether the whole name is valid is
+/// for [`payload_name`] to say.
+pub(crate) fn payload_format(payload: &PayloadRecord) -> LightmapFormat {
+    if payload.file.ends_with(".rgb9e5") {
+        LightmapFormat::Rgb9e5
+    } else {
+        LightmapFormat::Rgb32f
+    }
+}
+
+/// Bytes of a map with `size` texels in `format`.
+pub(crate) fn payload_length(size: [u32; 2], format: LightmapFormat) -> u64 {
+    u64::from(size[0]) * u64::from(size[1]) * format.texel_bytes()
 }
 
 /// What is on disk under the name of a map.
@@ -305,7 +324,7 @@ pub(crate) fn check_payload(path: &Path, payload: &PayloadRecord) -> Result<Payl
     if !found.is_file() || is_link(&found) {
         return Ok(PayloadFile::Damaged);
     }
-    let length = payload_length(payload.size);
+    let length = payload_length(payload.size, payload_format(payload));
     let mut hasher = blake3::Hasher::new();
     // From here on everything is read from the one open handle.
     let intact = fs::File::open(path)

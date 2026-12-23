@@ -118,6 +118,7 @@ use engine_project::graphs::validate_document_with_project as _;
 use engine_project::indirect::EnvironmentLightingAsset as _;
 use engine_project::indirect::IndirectAsset as _;
 use engine_project::indirect::IndirectEnvironment as _;
+use engine_project::indirect::LightmapFormat as _;
 use engine_project::indirect::RadianceFace as _;
 use engine_project::input::ActionBehavior as _;
 use engine_project::input::ActionBehavior::Toggle as _;

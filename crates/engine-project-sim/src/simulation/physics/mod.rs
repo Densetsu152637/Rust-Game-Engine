@@ -3,13 +3,13 @@
 //! # Feature seam
 //!
 //! A physics feature lives in `simulation/physics/<feature>.rs` (or a directory) and
-//! implements [`Feature`]. It is registered by adding its `mod` item below and ONE entry
-//! to [`features`]; the registry order is the execution order of every hook. Hooks run:
+//! implements `Feature`. It is registered by adding its `mod` item below and ONE entry
+//! to `features`; the registry order is the execution order of every hook. Hooks run:
 //!
 //! 1. `validate` — every prepare/step, before any sync (reject bad authored data);
 //! 2. `sync` — after authored bodies were mirrored into engine-physics;
 //! 3. per substep: `before_substep`, engine-physics 2D and 3D steps, `after_substep`
-//!    (drain engine-physics feature output, emit `physics.<feature>.<event>` via [`emit`]);
+//!    (drain engine-physics feature output, emit `physics.<feature>.<event>` via `emit`);
 //! 4. `after_step` — after dynamic body poses were written back to `Transform`s.
 //!
 //! Authored components, their validation and descriptors go in the feature's document file

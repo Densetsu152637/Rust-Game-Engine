@@ -1,6 +1,7 @@
 # Decision: lightmap baker
 
-Status: implemented (node `render-lightmap-baker`), 2026-12-23. The baker, its command line and its MCP
+Status: implemented (node `render-lightmap-baker`), 2026-12-23. The maps are RGB9E5 since node
+`lightmap-compact-storage` ([Map format](#map-format)); the context below describes the state before it. The baker, its command line and its MCP
 tools exist; the guide is [Baking lightmaps](../rendering-lightmaps.md). Source references are to
 `train/v0.7.0` at `a874d6d6d`. No code was written or run for this record: figures marked
 *estimate* or *target* are not measurements.
@@ -69,8 +70,9 @@ Dependencies: `engine-lightmap` -> `engine-bvh`, `glam`, `thiserror`. New crate 
 takes `bvh.rs`, `rng.rs`, `math.rs` (`Affine3`, `Aabb`, ray tests) and the 32-byte
 `BvhNode` out of `engine-acoustics`, which re-exports them at the old paths.
 `engine-tooling` -> `engine-lightmap`, `engine-render-pipeline`, `blake3`, `fs2` and `thiserror`, all already in the lock
-file, and `engine-render-rt` for tests. `lightmap-core` adds them all. No new
-third-party dependency and no `engine-project-*` layer change.
+file, and `engine-render-rt` for tests. `lightmap-core` adds them all. The only new
+third-party dependency is the optional `uvunwrap` of `lightmap-unwrap` (Decision 3), and there is no
+`engine-project-*` layer change.
 
 **Games link `engine-tooling`.** The generated package of every game depends on it for
 `runtime_entry::run`, so an unconditional dependency would compile the baker into each Play and
@@ -112,15 +114,37 @@ platforms `sin` and `cos` may differ in the last bit, so cross-platform tests us
 - **Author-supplied UV2 first.** Baking never edits a mesh. A static receiver without UV2 is
   an error that lists the meshes. UV2 outside 0..1, zero-area charts and overlaps (two
   non-adjacent triangles own one texel centre) are errors.
-- **Generated unwrap second, optional and explicit** (`lightmap-unwrap`): a command that writes
+- **Generated unwrap second, optional and explicit** (`lightmap-unwrap`): the command `engine project unwrap-uv2` writes
   a *new* mesh asset, because an unwrap duplicates seam vertices. Candidates:
 
 | Candidate | Licence, state (crates.io, 2026-12-23) | Verdict |
 | --- | --- | --- |
-| [`uvunwrap`](https://crates.io/crates/uvunwrap) 0.3.0 | MIT; pure Rust; no mandatory dependency; documents deterministic output; first published 2026-10-18, one publisher | Recommended behind our validator, pinned, `default-features = false`, after a source review. **Needs owner approval.** |
+| [`uvunwrap`](https://crates.io/crates/uvunwrap) 0.3.0 | MIT; pure Rust; no mandatory dependency; documents deterministic output; first published 2026-10-18, one publisher | **Approved by the owner on 2026-12-23** after a review of its whole source, pinned to `=0.3.0`, with `default-features = false`, in `engine-tooling` only, under the conditions below |
 | [`xatlas-rs-v2`](https://crates.io/crates/xatlas-rs-v2) 0.1.4 | C++ FFI fork of an unmaintained wrapper; licence not confirmed | Rejected: C++ build and FFI on untrusted meshes |
 | [`viewport-lib-lightbake`](https://crates.io/crates/viewport-lib-lightbake) 0.3.0 | GPL-3.0-only | Rejected by `deny.toml` |
 | In-house normal-cone charts with planar projection | None | Fallback, about 800 lines (*estimate*), weaker on curved meshes |
+
+  The review found no unsafe code, build script, macro, or access to files, network, processes, environment or clock.
+  Without its default features the crate has no dependencies, uses one thread and does not call the platform's math
+  library. Its conditions, and how `engine-tooling/src/lightmap/unwrap.rs` meets them:
+
+| Condition | Implementation |
+| --- | --- |
+| The overlap check takes far more than linear time and memory on slivers that share a point (1,000, 4,000 and 10,000 triangles: 0.06, 0.94 and 10.4 s), and cannot be interrupted. So a limit on triangles, and no use in the runtime, the editor or MCP | At most 200,000 triangles, and at most 4096 around one point, checked before the unwrap. Only the command line calls it. The dependency is behind the feature `lightmap`, so games do not compile it |
+| Chart splitting recurses, in the worst case once per triangle | A thread with 256 MiB of stack. A panic there is `lightmap.internal` |
+| Triangles thinner than about a millionth of the mesh's diagonal get no UV area | They collapse onto a point of a chart that they touch, which `plan` accepts, and are counted. One that touches no chart is refused with `lightmap.unwrap.degenerate` and the number of them |
+| Several pages, or a cropped page whose UVs are divided by different width and height, would not fit one region | A fixed density on one page that grows. Any other number of pages is an error. UVs are scaled to the longer side |
+
+- **The result is checked** as the baker will read it: the bytes of the new file are parsed again and laid out by `plan`
+  at region edges from 64 to 2000 texels, because overlaps are counted at texel centres.
+- **Density of the unwrap:** 8 texels per metre, as in the `final` preset, so that charts are 4 texels apart in the bake. The
+  automatic density of `uvunwrap` on a 1024 page would leave a fraction of a texel between the charts of a small object.
+  The density is lowered for surfaces over 128 m x 128 m and raised under 0.5 m x 0.5 m.
+- **Publishing** uses the lock and the undo list of Decision 5: first the mesh, beside its source, then the manifest. The lock is taken
+  after the unwrap, and a manifest or source that changed meanwhile is `lightmap.conflict`. A crash between the two
+  writes leaves an unlisted mesh, which the next identical run adopts.
+- **Not carried over:** the mesh format holds no submeshes, materials, skin or morph data. Fields that the loader would ignore
+  are refused.
 
 - **Packing:** in-house deterministic skyline packer, no rotation, sorted by height, width,
   then entity ID. Regions start on whole texels. Default 1024 edge, allowed 64..=2048,
@@ -250,7 +274,7 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
   same transaction: the target is the one asset that they name, or a new asset if none names one, and
   every camera without an asset is pointed at it. If any camera names a different asset, the bake is
   refused and names the camera (`lightmap.camera.conflict`). A camera that gains an asset also gains its environment; the report lists these cameras.
-- **Files** in `assets/lightmaps/<scene key>/`: payloads `lm-<16 hex>-<n>.rgb32f`, the record `bake.json` and, during
+- **Files** in `assets/lightmaps/<scene key>/`: payloads `lm-<16 hex>-<n>.rgb9e5` (`.rgb32f` from earlier bakes), the record `bake.json` and, during
   a publish, `bake.pending.json`. The scene key is a sanitised scene ID plus 8 hex digits of the hash of its path. The hex digits
   in a payload name come from the BLAKE3 hash of **its own bytes**, so a different result never reuses a name. The runtime never reads the
   records. A `bake` field in the descriptor was rejected: `deny_unknown_fields` (`indirect.rs:107`) would make it a format change.
@@ -321,7 +345,7 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
   the camera references, the manifest entry and the descriptor file, because an empty descriptor does not load (`indirect.rs:232-236`). It works on the
   JSON files without `Project::load`, so it also works with missing payloads.
 - **The records are untrusted.**
-  - Payload deletion accepts only a name matching `lm-[0-9a-f]{16}-[0-7].rgb32f`, directly in this scene's directory, a regular file and
+  - Payload deletion accepts only a name matching `lm-[0-9a-f]{16}-[0-7].(rgb32f|rgb9e5)`, directly in this scene's directory, a regular file and
     not a link, whose content has the recorded hash. A damaged file of that name stays, with a warning, unless a new payload replaces it.
     A payload that the former `lightmaps` name too, in any spelling of its path, is never deleted.
   - Before the first write, a bake and a clear check every other asset of the manifest, also a created asset that got another ID.
@@ -337,6 +361,29 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
   - Restored bindings must be valid `MeshLightmap` values on existing entities, and restored camera references must name `indirect` assets.
   - Descriptor, manifest and scene paths come from the project, never from a record. `confined_file` needs an existing file
     (`schema/files.rs:26-28`), so new files are built from a fixed name under a canonicalised, link-checked directory inside the root.
+
+#### Map format
+
+| Option | Bytes per texel in the file and in memory / on the GPU | Assessment |
+| --- | --- | --- |
+| RGB32F | 12 / 8 (`Rgba16Float`) | The first format. It stays the default of a descriptor, so existing projects load and count as before |
+| **RGB9E5 (chosen for new bakes)** | 4 / 4 (`Rgb9e5Ufloat`) | Filterable on every device, needs no other binding layout, sampler or shader. Cannot be a render target or storage texture, which no lightmap is |
+| BC6H | 1 / 1 | Needs an encoder and an optional device feature |
+
+- **Descriptor.** Each entry of `lightmaps` takes an optional `format`, `rgb32f` (default) or `rgb9e5`. One asset can hold both.
+  Any other value is an error that names the two. Environments and probes keep RGB32F.
+- **One codec**, `encode_rgb9e5` and `decode_rgb9e5` in `engine-project-core/src/indirect/rgb9e5.rs`. It follows
+  `EXT_texture_shared_exponent`: round to nearest, and raise the exponent when the largest mantissa rounds up to 512. The error
+  of a channel is at most 1/256 of the texel's largest one, or 2^-25 for texels darker than 2^-17. Values that are not finite, negative or over
+  65504 are refused as before. The format ends at 65408, so 65408..=65504 is stored as 65408, inside the same bound.
+- **Validation.** The length must be exact. Every word is a finite value of at most 65408, so no content is invalid.
+- **Input hash.** The format is not in it: it changes how a result is stored, not what is computed. So an RGB32F bake of an earlier version stays
+  `fresh` when nothing else changed, and `--force` stores it again in RGB9E5. The next bake writes RGB9E5 in any case. The hash still
+  has the version of the engine in it, so a release with another version makes bakes `stale`, as before this change.
+- **Record.** `bake.json` keeps version 1 and its fields. The extension of a payload name states the format, and the whole name must follow
+  from the recorded hash, the index and one of the two extensions. The length of the file is checked in that format, so a file that was only renamed is damaged, and is not deleted.
+  A descriptor entry whose format differs from the record makes the state `incomplete`.
+- **Older engines** refuse a descriptor with `format`, and a record with an `.rgb9e5` name. They never misread a map.
 
 ### 6. Denoising and seams
 
@@ -354,6 +401,7 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
   [--samples N] [--bounces N] [--sky baked|realtime] [--threads N] [--check | --clear] [--force]
   [--replace-supplied]`. One JSON envelope on stdout, progress and warnings on stderr. `--check` exits 1 unless `fresh`,
   and its envelope then holds the state beside `diagnostics`. An option that the action would ignore is a usage error.
+- **Unwrap:** `engine project unwrap-uv2 <manifest> <mesh-asset> --output-id <new-asset>` (Decision 3), on the command line only.
 - **MCP:** `lightmap_inspect` (read) and `lightmap_bake` (write, not exec: no project code runs), from a
   provider in `engine-tooling` like `ExecTools`. The server has no progress or cancel support (`engine-mcp/src/protocol.rs:167`),
   so `lightmap_bake` takes `timeout_s` (1..=1800, default 600). The limit is checked between the steps of `run` and before every
@@ -367,7 +415,7 @@ dynamic is baked by accident. The declaration is under [Interfaces](#interfaces-
 - **Cancel:** an atomic flag, as in the compiler (`compiler/cargo.rs:43`), polled per tile of 256 texels. Nothing is written before the bake ends, so cancel or Ctrl-C while baking leaves the project unchanged.
 - **Limits, checked before allocating:** 4096 receivers, 4 M static triangles, 1024 static lights, 1 GiB decoded textures, 16384 samples,
   16 bounces, 256 threads, 4 MiB for a record and 32 MiB for a pending one. The texel budget is 128 MiB, less the 32 KiB LUT reserve
-  (`indirect.rs:183`), less all other indirect data of the project, **not counting the maps being replaced**, divided by 12. Degenerate triangles are dropped and counted.
+  (`indirect.rs:183`), less all other indirect data of the project, **not counting the maps being replaced**, divided by the 4 bytes of an RGB9E5 texel. Maps that stay count 12 or 4 bytes per texel, by their format. Degenerate triangles are dropped and counted.
 - **Deep BVH.** The shared builder rejects trees deeper than 48 (`bvh.rs:32`). For a legal mesh that hits it, `engine-lightmap` builds a median-split
   tree instead (depth at most 22 for 4 M triangles). The shared builder stays unchanged for GPU parity.
 - **Optimised in dev builds.** The dev profile has no optimisation (`Cargo.toml:40-44`). `[profile.dev.package]` sets `opt-level = 3` for `engine-lightmap` and
@@ -396,7 +444,7 @@ The path tracer has no punctual lights, so the GPU reference covers sky and emis
 
 ## Interfaces between nodes
 
-Everything that one node calls and another implements. `lightmap-core` creates every file below except the two marked,
+Everything that one node calls and another implements. `lightmap-core` creates every file below except the two marked and `unwrap.rs`,
 with full declarations and documentation. A function that a later node owns starts as a stub: one that returns a `Result`
 returns `Unsupported`, `texels` returns an empty list and `dilate` does nothing. No caller sees the last two, because the `bake` stub
 returns `Unsupported` first. So later nodes replace bodies in files that only they own. No new trait crosses a node boundary: the tools
@@ -417,6 +465,7 @@ its files below at `engine_tooling::lightmap`.
 | `engine-tooling/src/lightmap/collect.rs` | core | `lightmap-collect` |
 | `engine-tooling/src/lightmap/{publish,state,clear}.rs` | core | `lightmap-publish` |
 | `engine-tooling/src/lightmap/run.rs` | core | `lightmap-cli-mcp` |
+| `engine-tooling/src/lightmap/unwrap.rs` | `lightmap-unwrap` | `lightmap-unwrap` |
 | `engine-bvh/src/lib.rs` | core, empty with crate docs | `lightmap-bvh-extract` (exception) |
 | `engine-project-core/src/rendering3d/lightmap_static.rs` | `lightmap-authoring` (exception: it needs the schema files) | `lightmap-authoring` |
 
@@ -831,7 +880,7 @@ pub struct BakeRecord {
 }
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct PayloadRecord { pub file: String, pub size: [u32; 2], pub hash: String }
+pub struct PayloadRecord { pub file: String, pub size: [u32; 2], pub hash: String } // `file` ends in the format
 /// What `clear` restores. An absent value means the field was absent.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -926,12 +975,12 @@ mode: `Baked` gives `Replace`, `Realtime` gives `Add`.
 - `engine-lightmap` and `engine-bvh` are optimised in dev builds, so debugging them is harder and their first build slower.
 - Dynamic objects get no baked light: probe capture is separate work.
 - AO still darkens the baked diffuse, and screen or ray-traced GI still replaces it. The bake warns if a camera enables the latter.
-- Baked files are large binaries (12 MiB per 1024 map). Each game decides whether to commit them.
+- Baked files are large binaries (4 MiB per 1024 map, 12 MiB in RGB32F). Each game decides whether to commit them.
 
 ## Risks
 
 - **The project-wide 128 MiB limit** will be the first practical limit for multi-scene games.
-  `lightmap-compact-storage` (RGB9E5, 4 bytes per texel) triples capacity; per-scene loading would be a separate design.
+  RGB9E5 maps triple the capacity, to 31 maps of 1024 x 1024 for the whole project; per-scene loading would be a separate design.
 - **Fireflies** from small unlit emitters, which are found only by chance. The noise estimate exposes them; emitter sampling is the later fix.
 - **Moved acoustics code** could break CPU/GPU parity. The node is a pure move, checked by byte-level tests and one local GPU parity run.
 - **Light leaks** through thin walls: normal offset and the solid test only. Lights without shadows leak by design and are listed.

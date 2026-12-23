@@ -97,7 +97,7 @@
 //! segment (no separate vertex diffraction); the wedge angle is not used (every
 //! edge diffracts like a thin screen, which overestimates the loss behind wide
 //! wedges by a few dB); curved occluders tessellated finer than
-//! [`crate::edges::MAX_WEDGE_ANGLE_DEG`] have no edges (they keep the
+//! `crate::edges::MAX_WEDGE_ANGLE_DEG` have no edges (they keep the
 //! volumetric soft shadow); the candidate query stops at
 //! [`MAX_DIFFRACTION_CANDIDATES`] edges, so in very dense geometry the set can
 //! depend on traversal order; a segment evaluates at most twice its budget

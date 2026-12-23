@@ -15,7 +15,7 @@ pub const XR_TRIGGER_DEADZONE: f32 = 0.05;
 pub const XR_THUMBSTICK_DEADZONE: f32 = 0.15;
 
 const HANDS: [&str; 2] = ["Left", "Right"];
-/// Analog controls in [0,1]; bound positively only.
+/// Analog controls in `[0,1]`; bound positively only.
 const PULLS: [&str; 2] = ["Trigger", "Grip"];
 /// Signed analog controls in [-1,1]; tokens carry `Positive`/`Negative`.
 const STICK_AXES: [&str; 2] = ["ThumbstickX", "ThumbstickY"];

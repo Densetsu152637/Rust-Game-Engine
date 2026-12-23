@@ -19,7 +19,7 @@ const MAX_PATH_BYTES: usize = 1024;
 pub const MAX_GLOB_BYTES: usize = 512;
 const MAX_DEPTH: usize = 32;
 
-/// "path" for the `path` argument, "<field> path" for others (`scene path`).
+/// "path" for the `path` argument, `<field> path` for others (`scene path`).
 fn subject(field: &str) -> String {
     if field == "path" {
         "path".to_owned()

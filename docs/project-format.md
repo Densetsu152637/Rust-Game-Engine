@@ -90,8 +90,8 @@ asset is a `.rhai` source of at most 256 KiB (any other extension is
 `project.script.language`) that the `engine.TextScript` component runs; project
 validation parses it without executing it and reports `script.text.*` diagnostics, see
 [Scripting](scripting.md#text-scripts-rhai). An `indirect` asset
-names a bounded descriptor, binary RGB32F cube faces and optional supplied RGB32F
-`lightmaps` as documented in
+names a bounded descriptor, binary RGB32F cube faces and optional supplied `lightmaps` in
+RGB32F or [RGB9E5](rendering-indirect.md#lightmap-formats) as documented in
 [Indirect lighting](rendering-indirect.md#authored-project-input). A `graph` asset is one JSON graph
 document (behavior trees today) validated at project load against the kind named in
 the document; see [Graph documents](ai-graphs.md).

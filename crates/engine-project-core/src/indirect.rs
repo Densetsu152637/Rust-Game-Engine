@@ -1,11 +1,11 @@
 //! Bounded CPU loading of externally prepared image-based lighting and lightmaps.
-//! Cube faces and lightmaps contain linear RGB32F texels; no convolution,
-//! UV unwrapping or baking occurs here.
+//! Cube faces contain linear RGB32F texels, lightmaps RGB32F or RGB9E5 ones; no
+//! convolution, UV unwrapping or baking occurs here.
 use crate::{
     Error, Project, Result,
     schema::{confined_file, read_bounded},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
@@ -13,6 +13,10 @@ use std::{
     path::PathBuf,
     sync::Arc,
 };
+
+mod rgb9e5;
+
+pub use rgb9e5::{decode_rgb9e5, encode_rgb9e5};
 
 const MAX_DESCRIPTOR_BYTES: u64 = 1024 * 1024;
 const MAX_DESCRIPTORS_BYTES: u64 = 16 * MAX_DESCRIPTOR_BYTES;
@@ -39,14 +43,46 @@ pub struct RadianceFace {
     /// Linear RGB texels.
     pub pixels: Vec<[f32; 3]>,
 }
-/// A supplied baked lightmap: linear RGB32F incident diffuse radiance
-/// (irradiance / pi, exposure applied), top row first. Addressed by mesh UV2.
+/// How the texels of a lightmap are stored in its file, in memory and on the GPU.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum LightmapFormat {
+    /// Three little-endian `f32` per texel. The GPU gets half floats.
+    #[default]
+    Rgb32f,
+    /// One little-endian `u32` per texel with a shared exponent. See [`encode_rgb9e5`].
+    Rgb9e5,
+}
+
+impl LightmapFormat {
+    /// Bytes of a texel in the file, and in memory once loaded.
+    pub const fn texel_bytes(self) -> u64 {
+        match self {
+            Self::Rgb32f => 12,
+            Self::Rgb9e5 => 4,
+        }
+    }
+
+    /// Bytes of a texel in the GPU texture.
+    pub const fn texture_texel_bytes(self) -> u64 {
+        match self {
+            Self::Rgb32f => 8,
+            Self::Rgb9e5 => 4,
+        }
+    }
+}
+
+/// A supplied baked lightmap: linear incident diffuse radiance (irradiance / pi, exposure
+/// applied), top row first. Addressed by mesh UV2. The texels are in `rgb9e5` when that is set,
+/// and in `pixels` otherwise.
 #[derive(Clone, Debug)]
 pub struct LightmapImage {
     /// Width and height in texels.
     pub size: [u32; 2],
-    /// Linear RGB texels.
+    /// Linear RGB texels of an RGB32F lightmap; empty for an RGB9E5 one.
     pub pixels: Vec<[f32; 3]>,
+    /// The words of an RGB9E5 lightmap; [`decode_rgb9e5`] reads them.
+    pub rgb9e5: Option<Vec<u32>>,
 }
 /// One image-based lighting environment.
 #[derive(Clone, Debug)]
@@ -120,6 +156,8 @@ struct Source {
 struct LightmapSource {
     size: [u32; 2],
     path: PathBuf,
+    #[serde(default)]
+    format: LightmapFormat,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -369,12 +407,16 @@ fn prepare_lightmaps(
             ));
         }
         let texels = u64::from(width) * u64::from(height);
-        let expected = texels * 12;
+        let expected = texels * lightmap.format.texel_bytes();
         let path = confined_file(&project.root, &lightmap.path)?;
         let file = fs::File::open(&path)?;
         if file.metadata()?.len() != expected {
+            let format = match lightmap.format {
+                LightmapFormat::Rgb32f => "RGB32F",
+                LightmapFormat::Rgb9e5 => "RGB9E5",
+            };
             return Err(invalid(format!(
-                "lightmap {:?} needs exactly {expected} bytes for {width}x{height} RGB32F",
+                "lightmap {:?} needs exactly {expected} bytes for {width}x{height} {format}",
                 lightmap.path
             )));
         }
@@ -382,7 +424,7 @@ fn prepare_lightmaps(
             .checked_add(expected)
             .ok_or_else(|| invalid("indirect size overflow"))?;
         *texture_bytes = texture_bytes
-            .checked_add(texels * 8)
+            .checked_add(texels * lightmap.format.texture_texel_bytes())
             .ok_or_else(|| invalid("indirect size overflow"))?;
         lightmaps.push(PreparedFace { path, file });
     }
@@ -447,6 +489,12 @@ fn rgb32f(bytes: &[u8]) -> Vec<[f32; 3]> {
         .collect()
 }
 
+/// Little-endian RGB9E5 texels of `bytes`.
+fn rgb9e5_words(bytes: &[u8]) -> Vec<u32> {
+    let words = bytes.as_chunks::<4>().0.iter();
+    words.map(|word| u32::from_le_bytes(*word)).collect()
+}
+
 fn in_radiance_range(pixels: &[[f32; 3]]) -> bool {
     pixels
         .iter()
@@ -477,7 +525,8 @@ fn decode_face(face: &mut PreparedFace, edge: u32) -> Result<RadianceFace> {
 }
 
 fn decode_lightmap(spec: &LightmapSource, file: &mut PreparedFace) -> Result<LightmapImage> {
-    let expected = u64::from(spec.size[0]) * u64::from(spec.size[1]) * 12;
+    let texels = u64::from(spec.size[0]) * u64::from(spec.size[1]);
+    let expected = texels * spec.format.texel_bytes();
     let mut bytes = Vec::new();
     (&mut file.file)
         .take(expected + 1)
@@ -487,6 +536,15 @@ fn decode_lightmap(spec: &LightmapSource, file: &mut PreparedFace) -> Result<Lig
             "lightmap changed size during load: {:?}",
             file.path
         )));
+    }
+    if spec.format == LightmapFormat::Rgb9e5 {
+        // Every word is a finite radiance within the limit (`rgb9e5.rs` asserts it), so the
+        // length is all that can be wrong.
+        return Ok(LightmapImage {
+            size: spec.size,
+            pixels: Vec::new(),
+            rgb9e5: Some(rgb9e5_words(&bytes)),
+        });
     }
     let pixels = rgb32f(&bytes);
     if !in_radiance_range(&pixels) {
@@ -498,5 +556,6 @@ fn decode_lightmap(spec: &LightmapSource, file: &mut PreparedFace) -> Result<Lig
     Ok(LightmapImage {
         size: spec.size,
         pixels,
+        rgb9e5: None,
     })
 }

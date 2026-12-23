@@ -4,7 +4,7 @@
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum MeshLodError {
-    /// The mesh has no vertices or no triangles. [`crate::simplify`] counts a mesh
+    /// The mesh has no vertices or no triangles. [`crate::simplify`](fn@crate::simplify) counts a mesh
     /// whose triangles are all degenerate (after welding) as having no triangles.
     #[error("mesh has no vertices or no triangles")]
     EmptyMesh,

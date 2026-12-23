@@ -29,6 +29,7 @@ engine project validate <manifest> [--no-rust]
 engine project assets <manifest>
 engine project shaders <manifest>
 engine project lightmaps <manifest> [--scene S] [--camera C] [--preset draft|final] [--density N] [--samples N] [--bounces N] [--sky baked|realtime] [--threads N] [--check | --clear] [--force] [--replace-supplied]
+engine project unwrap-uv2 <manifest> <mesh-asset> --output-id <new-asset>
 engine project package <manifest> <destination> [--profile release|dev] [--format dir|zip|tar.gz|appimage|app|steam-depot] [--bundle-id reverse.dns] [--depot-id n]
 engine scene inspect <scene> --project-root <project-directory>
 engine run <manifest> [--headless] [--ticks N] [--input action:tick]... [--user-data dir] [--scene-override file] [--render-backend api] [--acoustics-backend tier] [--screenshot file.png [--screenshot-size WxH]]
@@ -70,6 +71,9 @@ directory.
   are up to date, unless `--force` is given. `--check` only reports the state and exits with 1
   unless it is `fresh`; `--clear` removes the bake. Progress and warnings go to stderr. An error
   or Ctrl-C while it bakes leaves the project unchanged. See [Baking lightmaps](rendering-lightmaps.md).
+- **`project unwrap-uv2`** copies a mesh asset into a new asset with a generated second UV set, which
+  a lightmap needs. It never changes the source or an existing asset. See
+  [Generate a second UV set](rendering-lightmaps.md#generate-a-second-uv-set).
 - **`project package`** compiles the game (release by default, `--profile dev` for a
   debug build) and exports a relocatable directory: `runtime` (`runtime.exe` on
   Windows), `game/` (the project content with `project.json`), `licenses/` (the

@@ -1,5 +1,5 @@
 //! `engine project <action>`: init, validate, assets, import-model, shaders and package. The
-//! `lightmaps` action has its own module.
+//! `lightmaps` and `unwrap-uv2` actions have their own module.
 
 use super::build::{compile_request, prune, rust_crate};
 use super::errors::{compiler_diagnostic, usage};
@@ -37,9 +37,11 @@ pub(super) fn project(action: &str, arguments: &[OsString]) -> Result<Outcome> {
         }
         #[cfg(feature = "lightmap")]
         "lightmaps" => super::lightmaps::lightmaps(arguments),
+        #[cfg(feature = "lightmap")]
+        "unwrap-uv2" => super::lightmaps::unwrap_mesh(arguments),
         #[cfg(not(feature = "lightmap"))]
-        "lightmaps" => Err(usage(
-            "This tool was built without the `lightmap` feature, so it cannot bake",
+        "lightmaps" | "unwrap-uv2" => Err(usage(
+            "This tool was built without the `lightmap` feature, so it cannot bake or unwrap",
         )),
         "package" => package(arguments),
         "" => Err(usage(format!("Expected a project command\n{USAGE}"))),

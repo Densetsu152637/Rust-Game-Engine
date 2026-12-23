@@ -1,6 +1,10 @@
-use engine_project::{Project, Runtime, indirect::load_indirect_assets, world::coordinates};
+use engine_project::{
+    Project, Runtime,
+    indirect::{IndirectAsset, decode_rgb9e5, encode_rgb9e5, load_indirect_assets},
+    world::coordinates,
+};
 use serde_json::json;
-use std::fs;
+use std::{fs, sync::Arc};
 
 fn project(face_value: f32) -> (tempfile::TempDir, serde_json::Value) {
     let dir = tempfile::tempdir().unwrap();
@@ -178,4 +182,95 @@ fn aggregate_payload_budget_rejects_many_valid_sparse_faces_before_decoding() {
             .contains("project payloads exceed 128 MiB"),
         "{error}"
     );
+}
+
+/// The set of [`project`] with `lightmaps`, whose files `write` creates.
+fn with_lightmaps(
+    lightmaps: serde_json::Value,
+    write: impl Fn(&std::path::Path),
+) -> engine_project::Result<Arc<IndirectAsset>> {
+    let (dir, mut descriptor) = project(1.0);
+    write(dir.path());
+    descriptor["lightmaps"] = lightmaps;
+    let text = serde_json::to_vec(&descriptor).unwrap();
+    fs::write(dir.path().join("sky.json"), text).unwrap();
+    let project = Project::load(dir.path().join("project.json"))?;
+    Ok(load_indirect_assets(&project)?.remove("sky").unwrap())
+}
+
+#[test]
+fn lightmaps_of_both_formats_load_and_count_what_they_hold() {
+    // 2, 0.5, 0.25 is 256, 64 and 32 steps of 2^-7: exponent 17. The word is 0x88808100, and the
+    // file holds its lowest byte first.
+    let packed = [0x00, 0x81, 0x80, 0x88, 0xff, 0x01, 0x00, 0xf8];
+    let float = [2.0_f32, 0.5, 0.25].map(f32::to_le_bytes).concat();
+    let set = with_lightmaps(
+        json!([
+            {"size": [1, 1], "path": "a.rgb32f"},
+            {"size": [2, 1], "path": "b.rgb9e5", "format": "rgb9e5"},
+            {"size": [1, 1], "path": "a.rgb32f", "format": "rgb32f"}]),
+        |root| {
+            fs::write(root.join("a.rgb32f"), &float).unwrap();
+            fs::write(root.join("b.rgb9e5"), packed).unwrap();
+        },
+    )
+    .unwrap();
+    for index in [0, 2] {
+        assert_eq!(set.lightmaps[index].pixels, vec![[2.0, 0.5, 0.25]]);
+        assert_eq!(set.lightmaps[index].rgb9e5, None);
+    }
+    let map = &set.lightmaps[1];
+    assert_eq!((map.size, map.pixels.len()), ([2, 1], 0));
+    let words = map.rgb9e5.as_ref().unwrap();
+    assert_eq!(*words, [0x8880_8100, 0xf800_01ff]);
+    assert_eq!(decode_rgb9e5(words[0]), [2.0, 0.5, 0.25]);
+    assert_eq!(decode_rgb9e5(words[1]), [65_408.0, 0.0, 0.0]);
+    assert_eq!(encode_rgb9e5([2.0, 0.5, 0.25]), Some(words[0]));
+    // The six faces, then 12 and 8 bytes per RGB32F texel and 4 per RGB9E5 texel.
+    assert_eq!(set.decoded_bytes, 72 + 2 * 12 + 2 * 4);
+    assert_eq!(set.texture_bytes, 48 + 2 * 8 + 2 * 4);
+}
+
+#[test]
+fn a_lightmap_with_a_wrong_format_or_length_is_refused() {
+    let map = |format: &str| json!([{"size": [2, 1], "path": "map", "format": format}]);
+    let refused = |format: &str, length: usize| {
+        let bytes = vec![0_u8; length];
+        let set = with_lightmaps(map(format), |root| {
+            fs::write(root.join("map"), &bytes).unwrap();
+        });
+        set.unwrap_err().to_string()
+    };
+    for length in [0, 4, 7, 9, 24] {
+        let message = refused("rgb9e5", length);
+        assert!(message.contains("exactly 8 bytes"), "{message}");
+        assert!(message.contains("RGB9E5"), "{message}");
+    }
+    assert!(refused("rgb32f", 8).contains("exactly 24 bytes"));
+    for format in ["rgba16f", "RGB9E5", ""] {
+        let message = refused(format, 8);
+        assert!(
+            message.contains("rgb32f") && message.contains("rgb9e5"),
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn the_budget_admits_three_times_the_texels_in_rgb9e5() {
+    let load = |count: usize, format: &str, texel_bytes: u64| {
+        let map = json!({"size": [2048, 2048], "path": "map", "format": format});
+        with_lightmaps(json!(vec![map; count]), |root| {
+            let file = fs::File::create(root.join("map")).unwrap();
+            file.set_len(2048 * 2048 * texel_bytes).unwrap();
+        })
+    };
+    let set = load(3, "rgb9e5", 4).unwrap();
+    assert_eq!(set.decoded_bytes, 72 + 48 * 1024 * 1024);
+    assert_eq!(set.texture_bytes, 48 + 48 * 1024 * 1024);
+    // 144 MiB, and 128 MiB beside the faces and the BRDF table.
+    for (count, format, texel_bytes) in [(3, "rgb32f", 12), (8, "rgb9e5", 4)] {
+        let message = load(count, format, texel_bytes).unwrap_err().to_string();
+        assert!(message.contains("128 MiB"), "{format}: {message}");
+    }
 }

@@ -13,15 +13,17 @@
   "id": "fix-sun-seam-lines",
   "issues": [],
   "kind": "pr",
-  "notes": "Seen while checking train v0.8.0: in a room of planes with a window, thin lines of sun show along wall seams in the live image but not in the baked map. The shadow map at planes without thickness is suspected, not proven.",
+  "notes": "Seen while checking train v0.8.0: in a room of planes with a window, thin lines of sun show along wall seams in the live image but not in the baked map. The shadow map at planes without thickness is suspected, not proven.\nMoves to train v0.11.0: the first version darkened foliage impostors, and the corrected one still needs its GPU tests.",
   "paths": [
     "crates/engine-render-pipeline/src/shadows.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#193"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "minor-set",
-  "status": "pending",
+  "status": "in progress",
   "title": "thin lines of direct sun along wall seams"
 }

@@ -1,7 +1,7 @@
 //! `script_graph`: visual scripting on the shared graph model.
 //!
 //! * [`kind`](mod@kind): the graph kind, its node types, ports and parameters.
-//! * [`compile`]: kind check and code generation into an immutable [`Program`].
+//! * [`compile`](mod@compile): kind check and code generation into an immutable [`Program`].
 //! * [`program`]: the compiled form and instance creation.
 //! * [`vm`]: [`GraphInstance`], the non-recursive register VM.
 //!

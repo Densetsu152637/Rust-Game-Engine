@@ -1,6 +1,6 @@
 //! Desktop packaging: one staged directory layout, exported in several formats.
 //!
-//! [`stage`] is the single source of the package layout. Directory output renames
+//! `stage` is the single source of the package layout. Directory output renames
 //! the staged tree into place; archive formats ([`archive`]) are built from the
 //! same staged tree, so a new format only adds a writer.
 //!
