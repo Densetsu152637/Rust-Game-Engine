@@ -1,0 +1,32 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "fix-hiz-texture-coordinates",
+      "text": "the SPIR-V that naga writes for the Hi-Z shaders with clamped image reads is valid"
+    },
+    {
+      "done": false,
+      "origin": "fix-hiz-texture-coordinates",
+      "text": "the Hi-Z GPU tests pass with unchanged results"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "fix-hiz-texture-coordinates",
+  "issues": [],
+  "kind": "pr",
+  "notes": "",
+  "paths": [
+    "crates/engine-render-hiz/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "in progress",
+  "title": "signed texture coordinates in the Hi-Z shaders"
+}

@@ -5,12 +5,12 @@
 
 ## Overview
 
-Nodes: 196. Revision: 4.
+Nodes: 197. Revision: 4.
 
 | Status | Nodes |
 | ------ | ----- |
 | pending | 6 |
-| in progress | 3 |
+| in progress | 4 |
 | in review | 0 |
 | blocked | 1 |
 | done | 184 |
@@ -238,6 +238,7 @@ Open gates: none.
 | ci-train-cheap-lint | keep the lint job on train node PRs under about 6 minutes | pr | minor-set | done | ci-release-train |  | Densetsu152637/Rust-Game-Engine#59 |
 | deps-rustix-advisory | rustix 1.1.6 soundness advisory | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#22 |
 | fix-doc-links | broken rustdoc links across the workspace | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#192 |
+| fix-hiz-texture-coordinates | signed texture coordinates in the Hi-Z shaders | pr | minor-set | in progress | none |  |  |
 | test-ragdoll-limit-measure | measure ragdoll limits like rapier, over several poses | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#51 |
 | test-replication-queue-flake | wait for accept in replication queue test | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#28 |
 | test-tooling-etxtbsy | retry ETXTBSY in native compiler tests | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#24 |
@@ -359,458 +360,459 @@ graph TD
   n20["engine-facade"]
   n21["expansion-baseline"]
   n22["fix-doc-links"]
-  n23["fix-normal-map-close-up"]
-  n24["fix-sun-seam-lines"]
-  n25["fx-atmosphere-integration"]
-  n26["fx-atmosphere-luts"]
-  n27["fx-clouds-lighting"]
-  n28["fx-clouds-temporal-weather"]
-  n29["fx-decals-material-response"]
-  n30["fx-fog-froxel"]
-  n31["fx-fog-volumes-transparency"]
-  n32["fx-particles-gpu-pools"]
-  n33["fx-particles-shading"]
-  n34["hw-verification"]
-  n35["lightmap-atlas"]
-  n36["lightmap-atmosphere"]
-  n37["lightmap-authoring"]
-  n38["lightmap-baked-lights"]
-  n39["lightmap-bvh-extract"]
-  n40["lightmap-cli-mcp"]
-  n41["lightmap-collect"]
-  n42["lightmap-compact-storage"]
-  n43["lightmap-core"]
-  n44["lightmap-denoise"]
-  n45["lightmap-editor"]
-  n46["lightmap-gpu-validation"]
-  n47["lightmap-publish"]
-  n48["lightmap-seams"]
-  n49["lightmap-trace"]
-  n50["lightmap-unwrap"]
-  n51["macos-signing"]
-  n52["packaging-release"]
-  n53["parity-wave"]
-  n54["pending-gate"]
-  n55["plan-data-migration"]
-  n56["plan-node-per-pr"]
-  n57["plan-roadmap-sync-1"]
-  n58["plan-roadmap-sync-2"]
-  n59["plan-roadmap-sync-3"]
-  n60["plan-roadmap-sync-4"]
-  n61["plan-roadmap-sync-5"]
-  n62["plan-roadmap-sync-6"]
-  n63["plan-roadmap-sync-7"]
-  n64["plan-roadmap-sync-8"]
-  n65["plan-roadmap-sync-9"]
-  n66["plan-roadmap-sync-10"]
-  n67["plan-roadmap-sync-11"]
-  n68["plan-roadmap-sync-12"]
-  n69["plan-roadmap-sync-13"]
-  n70["platform-closeout"]
-  n71["platform-runtime"]
-  n72["platform-services"]
-  n73["project-render-thread-option"]
-  n74["render-pipelining-baseline"]
-  n75["render-pipelining-core-split"]
-  n76["render-pipelining-thread"]
-  n77["render-round2"]
-  n78["runtime-perf"]
-  n79["sim-ragdoll-joint-limits"]
-  n80["simd-baseline"]
-  n81["standards-batch-0"]
-  n82["std-assets-streaming"]
-  n83["std-audio-acoustics"]
-  n84["std-audio-acoustics-gpu"]
-  n85["std-audio-core"]
-  n86["std-audio-voice-video"]
-  n87["std-desktop-errors"]
-  n88["std-desktop-lints"]
-  n89["std-desktop-renderer-split"]
-  n90["std-desktop-renderer-split-moves"]
-  n91["std-desktop-rt-runner-split"]
-  n92["std-desktop-runner-split"]
-  n93["std-dlss"]
-  n94["std-editor"]
-  n95["std-errors-contract"]
-  n96["std-errors-core"]
-  n97["std-foundations-core"]
-  n98["std-foundations-graph"]
-  n99["std-foundations-leaves"]
-  n100["std-locale-text"]
-  n101["std-mcp-lints"]
-  n102["std-mcp-split"]
-  n103["std-net-core"]
-  n104["std-net-nat-voice"]
-  n105["std-net-replication"]
-  n106["std-online"]
-  n107["std-online-size-lobby"]
-  n108["std-online-size-token"]
-  n109["std-perf-extraction-profile"]
-  n110["std-perf-render"]
-  n111["std-project-split-core"]
-  n112["std-project-split-core-lints-a"]
-  n113["std-project-split-core-lints-b"]
-  n114["std-project-split-core-size-2"]
-  n115["std-project-split-decision"]
-  n116["std-project-split-logic"]
-  n117["std-project-split-logic-lints"]
-  n118["std-project-split-logic-size-1"]
-  n119["std-project-split-logic-size-2"]
-  n120["std-project-split-net"]
-  n121["std-project-split-net-size"]
-  n122["std-project-split-net-std"]
-  n123["std-project-split-project-lints"]
-  n124["std-project-split-project-size"]
-  n125["std-project-split-runtime-lints"]
-  n126["std-project-split-seams-docs-ui"]
-  n127["std-project-split-seams-docs-world"]
-  n128["std-project-split-seams-kernel"]
-  n129["std-project-split-seams-paths"]
-  n130["std-project-split-sim"]
-  n131["std-project-split-sim-lints"]
-  n132["std-project-split-sim-size-1"]
-  n133["std-project-split-sim-size-2"]
-  n134["std-project-split-sim-size-3"]
-  n135["std-project-split-sim-size-4"]
-  n136["std-project-split-ui-lints"]
-  n137["std-project-split-ui-size-1"]
-  n138["std-project-split-ui-size-2"]
-  n139["std-project-split-ui-size-3"]
-  n140["std-project-split-ui-size-4"]
-  n141["std-project-split-ui-size-5"]
-  n142["std-project-split-ui-size-6"]
-  n143["std-project-split-ui-size-7"]
-  n144["std-project-split-world-lints"]
-  n145["std-project-split-world-size-1"]
-  n146["std-project-split-world-size-2"]
-  n147["std-project-split-world-size-3"]
-  n148["std-render-base"]
-  n149["std-render-pipeline-errors"]
-  n150["std-render-pipeline-frame"]
-  n151["std-render-pipeline-frame-moves"]
-  n152["std-render-pipeline-lints"]
-  n153["std-render-pipeline-passes"]
-  n154["std-render-pipeline-passes-lighting"]
-  n155["std-render-post-hiz"]
-  n156["std-render-rt"]
-  n157["std-render-shaders"]
-  n158["std-render-ui-physics"]
-  n159["std-render-world"]
-  n160["std-sim-ai"]
-  n161["std-sim-ai-compile-size"]
-  n162["std-sim-ai-size"]
-  n163["std-sim-animation-sequencer"]
-  n164["std-sim-fluids-destruction"]
-  n165["std-sim-gameplay"]
-  n166["std-sim-gameplay-size"]
-  n167["std-sim-lod-ml"]
-  n168["std-sim-navigation"]
-  n169["std-sim-physics"]
-  n170["std-sim-procedural"]
-  n171["std-sim-script"]
-  n172["std-sim-script-size"]
-  n173["std-sim-terrain"]
-  n174["std-steam"]
-  n175["std-tooling"]
-  n176["std-xr"]
-  n177["steam-core"]
-  n178["steam-input-workshop"]
-  n179["steam-net-lobbies"]
-  n180["steam-packaging"]
-  n181["test-ragdoll-limit-measure"]
-  n182["test-replication-queue-flake"]
-  n183["test-tooling-etxtbsy"]
-  n184["thread-affinity"]
-  n185["train-v0.2.0-fixes"]
-  n186["train-v0.3.0-fixes"]
-  n187["train-v0.4.0-fixes"]
-  n188["train-v0.5.0-fixes"]
-  n189["train-v0.6.0-fixes"]
-  n190["train-v0.7.0-fixes"]
-  n191["train-v0.8.0-fixes"]
-  n192["train-v0.9.0-fixes"]
-  n193["train-v0.10.0-fixes"]
-  n194["video-sprite-streams"]
-  n195["world-suite"]
+  n23["fix-hiz-texture-coordinates"]
+  n24["fix-normal-map-close-up"]
+  n25["fix-sun-seam-lines"]
+  n26["fx-atmosphere-integration"]
+  n27["fx-atmosphere-luts"]
+  n28["fx-clouds-lighting"]
+  n29["fx-clouds-temporal-weather"]
+  n30["fx-decals-material-response"]
+  n31["fx-fog-froxel"]
+  n32["fx-fog-volumes-transparency"]
+  n33["fx-particles-gpu-pools"]
+  n34["fx-particles-shading"]
+  n35["hw-verification"]
+  n36["lightmap-atlas"]
+  n37["lightmap-atmosphere"]
+  n38["lightmap-authoring"]
+  n39["lightmap-baked-lights"]
+  n40["lightmap-bvh-extract"]
+  n41["lightmap-cli-mcp"]
+  n42["lightmap-collect"]
+  n43["lightmap-compact-storage"]
+  n44["lightmap-core"]
+  n45["lightmap-denoise"]
+  n46["lightmap-editor"]
+  n47["lightmap-gpu-validation"]
+  n48["lightmap-publish"]
+  n49["lightmap-seams"]
+  n50["lightmap-trace"]
+  n51["lightmap-unwrap"]
+  n52["macos-signing"]
+  n53["packaging-release"]
+  n54["parity-wave"]
+  n55["pending-gate"]
+  n56["plan-data-migration"]
+  n57["plan-node-per-pr"]
+  n58["plan-roadmap-sync-1"]
+  n59["plan-roadmap-sync-2"]
+  n60["plan-roadmap-sync-3"]
+  n61["plan-roadmap-sync-4"]
+  n62["plan-roadmap-sync-5"]
+  n63["plan-roadmap-sync-6"]
+  n64["plan-roadmap-sync-7"]
+  n65["plan-roadmap-sync-8"]
+  n66["plan-roadmap-sync-9"]
+  n67["plan-roadmap-sync-10"]
+  n68["plan-roadmap-sync-11"]
+  n69["plan-roadmap-sync-12"]
+  n70["plan-roadmap-sync-13"]
+  n71["platform-closeout"]
+  n72["platform-runtime"]
+  n73["platform-services"]
+  n74["project-render-thread-option"]
+  n75["render-pipelining-baseline"]
+  n76["render-pipelining-core-split"]
+  n77["render-pipelining-thread"]
+  n78["render-round2"]
+  n79["runtime-perf"]
+  n80["sim-ragdoll-joint-limits"]
+  n81["simd-baseline"]
+  n82["standards-batch-0"]
+  n83["std-assets-streaming"]
+  n84["std-audio-acoustics"]
+  n85["std-audio-acoustics-gpu"]
+  n86["std-audio-core"]
+  n87["std-audio-voice-video"]
+  n88["std-desktop-errors"]
+  n89["std-desktop-lints"]
+  n90["std-desktop-renderer-split"]
+  n91["std-desktop-renderer-split-moves"]
+  n92["std-desktop-rt-runner-split"]
+  n93["std-desktop-runner-split"]
+  n94["std-dlss"]
+  n95["std-editor"]
+  n96["std-errors-contract"]
+  n97["std-errors-core"]
+  n98["std-foundations-core"]
+  n99["std-foundations-graph"]
+  n100["std-foundations-leaves"]
+  n101["std-locale-text"]
+  n102["std-mcp-lints"]
+  n103["std-mcp-split"]
+  n104["std-net-core"]
+  n105["std-net-nat-voice"]
+  n106["std-net-replication"]
+  n107["std-online"]
+  n108["std-online-size-lobby"]
+  n109["std-online-size-token"]
+  n110["std-perf-extraction-profile"]
+  n111["std-perf-render"]
+  n112["std-project-split-core"]
+  n113["std-project-split-core-lints-a"]
+  n114["std-project-split-core-lints-b"]
+  n115["std-project-split-core-size-2"]
+  n116["std-project-split-decision"]
+  n117["std-project-split-logic"]
+  n118["std-project-split-logic-lints"]
+  n119["std-project-split-logic-size-1"]
+  n120["std-project-split-logic-size-2"]
+  n121["std-project-split-net"]
+  n122["std-project-split-net-size"]
+  n123["std-project-split-net-std"]
+  n124["std-project-split-project-lints"]
+  n125["std-project-split-project-size"]
+  n126["std-project-split-runtime-lints"]
+  n127["std-project-split-seams-docs-ui"]
+  n128["std-project-split-seams-docs-world"]
+  n129["std-project-split-seams-kernel"]
+  n130["std-project-split-seams-paths"]
+  n131["std-project-split-sim"]
+  n132["std-project-split-sim-lints"]
+  n133["std-project-split-sim-size-1"]
+  n134["std-project-split-sim-size-2"]
+  n135["std-project-split-sim-size-3"]
+  n136["std-project-split-sim-size-4"]
+  n137["std-project-split-ui-lints"]
+  n138["std-project-split-ui-size-1"]
+  n139["std-project-split-ui-size-2"]
+  n140["std-project-split-ui-size-3"]
+  n141["std-project-split-ui-size-4"]
+  n142["std-project-split-ui-size-5"]
+  n143["std-project-split-ui-size-6"]
+  n144["std-project-split-ui-size-7"]
+  n145["std-project-split-world-lints"]
+  n146["std-project-split-world-size-1"]
+  n147["std-project-split-world-size-2"]
+  n148["std-project-split-world-size-3"]
+  n149["std-render-base"]
+  n150["std-render-pipeline-errors"]
+  n151["std-render-pipeline-frame"]
+  n152["std-render-pipeline-frame-moves"]
+  n153["std-render-pipeline-lints"]
+  n154["std-render-pipeline-passes"]
+  n155["std-render-pipeline-passes-lighting"]
+  n156["std-render-post-hiz"]
+  n157["std-render-rt"]
+  n158["std-render-shaders"]
+  n159["std-render-ui-physics"]
+  n160["std-render-world"]
+  n161["std-sim-ai"]
+  n162["std-sim-ai-compile-size"]
+  n163["std-sim-ai-size"]
+  n164["std-sim-animation-sequencer"]
+  n165["std-sim-fluids-destruction"]
+  n166["std-sim-gameplay"]
+  n167["std-sim-gameplay-size"]
+  n168["std-sim-lod-ml"]
+  n169["std-sim-navigation"]
+  n170["std-sim-physics"]
+  n171["std-sim-procedural"]
+  n172["std-sim-script"]
+  n173["std-sim-script-size"]
+  n174["std-sim-terrain"]
+  n175["std-steam"]
+  n176["std-tooling"]
+  n177["std-xr"]
+  n178["steam-core"]
+  n179["steam-input-workshop"]
+  n180["steam-net-lobbies"]
+  n181["steam-packaging"]
+  n182["test-ragdoll-limit-measure"]
+  n183["test-replication-queue-flake"]
+  n184["test-tooling-etxtbsy"]
+  n185["thread-affinity"]
+  n186["train-v0.2.0-fixes"]
+  n187["train-v0.3.0-fixes"]
+  n188["train-v0.4.0-fixes"]
+  n189["train-v0.5.0-fixes"]
+  n190["train-v0.6.0-fixes"]
+  n191["train-v0.7.0-fixes"]
+  n192["train-v0.8.0-fixes"]
+  n193["train-v0.9.0-fixes"]
+  n194["train-v0.10.0-fixes"]
+  n195["video-sprite-streams"]
+  n196["world-suite"]
   n2 --> n0
-  n81 --> n0
+  n82 --> n0
   n0 --> n1
   n21 --> n2
-  n53 --> n3
-  n53 --> n4
+  n54 --> n3
+  n54 --> n4
   n20 --> n5
   n7 --> n10
   n16 --> n13
   n15 --> n14
-  n76 --> n15
   n77 --> n15
-  n93 --> n15
+  n78 --> n15
+  n94 --> n15
   n14 --> n16
-  n175 --> n16
-  n113 --> n19
-  n175 --> n19
-  n54 --> n20
-  n26 --> n25
-  n76 --> n26
-  n77 --> n26
-  n110 --> n26
-  n25 --> n27
-  n27 --> n28
-  n31 --> n28
-  n113 --> n28
-  n31 --> n29
-  n77 --> n29
-  n76 --> n30
-  n77 --> n30
-  n110 --> n30
-  n25 --> n31
-  n30 --> n31
-  n32 --> n31
-  n159 --> n31
-  n76 --> n32
-  n77 --> n32
-  n194 --> n32
-  n32 --> n33
-  n54 --> n34
-  n178 --> n34
-  n43 --> n35
-  n40 --> n36
-  n40 --> n38
-  n43 --> n39
-  n41 --> n40
-  n47 --> n40
-  n49 --> n40
-  n37 --> n41
-  n43 --> n41
-  n41 --> n42
-  n47 --> n42
-  n49 --> n44
-  n40 --> n45
-  n40 --> n46
-  n43 --> n47
-  n49 --> n48
-  n35 --> n49
-  n39 --> n49
+  n176 --> n16
+  n114 --> n19
+  n176 --> n19
+  n55 --> n20
+  n27 --> n26
+  n77 --> n27
+  n78 --> n27
+  n111 --> n27
+  n26 --> n28
+  n28 --> n29
+  n32 --> n29
+  n114 --> n29
+  n32 --> n30
+  n78 --> n30
+  n77 --> n31
+  n78 --> n31
+  n111 --> n31
+  n26 --> n32
+  n31 --> n32
+  n33 --> n32
+  n160 --> n32
+  n77 --> n33
+  n78 --> n33
+  n195 --> n33
+  n33 --> n34
+  n55 --> n35
+  n179 --> n35
+  n44 --> n36
+  n41 --> n37
+  n41 --> n39
+  n44 --> n40
+  n42 --> n41
+  n48 --> n41
+  n50 --> n41
+  n38 --> n42
+  n44 --> n42
+  n42 --> n43
+  n48 --> n43
+  n50 --> n45
+  n41 --> n46
+  n41 --> n47
+  n44 --> n48
+  n50 --> n49
+  n36 --> n50
   n40 --> n50
-  n70 --> n51
-  n175 --> n51
+  n41 --> n51
   n71 --> n52
-  n2 --> n53
-  n3 --> n54
-  n4 --> n54
-  n72 --> n54
-  n77 --> n54
-  n195 --> n54
-  n52 --> n70
-  n180 --> n70
-  n5 --> n71
-  n4 --> n72
-  n76 --> n73
-  n88 --> n74
-  n97 --> n75
-  n99 --> n75
-  n74 --> n76
-  n75 --> n76
-  n125 --> n76
-  n152 --> n76
-  n184 --> n76
-  n53 --> n77
-  n195 --> n77
+  n176 --> n52
+  n72 --> n53
+  n2 --> n54
+  n3 --> n55
+  n4 --> n55
+  n73 --> n55
+  n78 --> n55
+  n196 --> n55
+  n53 --> n71
+  n181 --> n71
+  n5 --> n72
+  n4 --> n73
+  n77 --> n74
+  n89 --> n75
+  n98 --> n76
+  n100 --> n76
+  n75 --> n77
+  n76 --> n77
+  n126 --> n77
+  n153 --> n77
+  n185 --> n77
   n54 --> n78
-  n134 --> n79
-  n169 --> n79
-  n96 --> n80
-  n184 --> n80
-  n97 --> n82
-  n1 --> n83
-  n97 --> n83
-  n83 --> n84
-  n97 --> n85
-  n97 --> n86
-  n80 --> n87
-  n97 --> n87
-  n184 --> n87
-  n90 --> n88
-  n91 --> n88
-  n92 --> n88
-  n87 --> n89
-  n89 --> n90
-  n87 --> n91
-  n87 --> n92
-  n97 --> n93
-  n87 --> n94
+  n196 --> n78
+  n55 --> n79
+  n135 --> n80
+  n170 --> n80
+  n97 --> n81
+  n185 --> n81
+  n98 --> n83
+  n1 --> n84
+  n98 --> n84
+  n84 --> n85
+  n98 --> n86
+  n98 --> n87
+  n81 --> n88
+  n98 --> n88
+  n185 --> n88
+  n91 --> n89
+  n92 --> n89
+  n93 --> n89
+  n88 --> n90
+  n90 --> n91
+  n88 --> n92
+  n88 --> n93
   n98 --> n94
-  n99 --> n94
-  n70 --> n95
-  n76 --> n95
-  n82 --> n95
-  n84 --> n95
-  n85 --> n95
-  n86 --> n95
-  n93 --> n95
-  n97 --> n95
-  n98 --> n95
+  n88 --> n95
   n99 --> n95
   n100 --> n95
-  n101 --> n95
-  n104 --> n95
-  n105 --> n95
-  n106 --> n95
-  n148 --> n95
-  n155 --> n95
-  n156 --> n95
-  n158 --> n95
-  n159 --> n95
-  n160 --> n95
-  n163 --> n95
-  n164 --> n95
-  n165 --> n95
-  n167 --> n95
-  n168 --> n95
-  n169 --> n95
-  n170 --> n95
-  n171 --> n95
-  n173 --> n95
-  n174 --> n95
-  n175 --> n95
-  n176 --> n95
-  n81 --> n96
-  n96 --> n97
-  n96 --> n98
-  n96 --> n99
+  n71 --> n96
+  n77 --> n96
+  n83 --> n96
+  n85 --> n96
+  n86 --> n96
+  n87 --> n96
+  n94 --> n96
+  n98 --> n96
+  n99 --> n96
+  n100 --> n96
+  n101 --> n96
+  n102 --> n96
+  n105 --> n96
+  n106 --> n96
+  n107 --> n96
+  n149 --> n96
+  n156 --> n96
+  n157 --> n96
+  n159 --> n96
+  n160 --> n96
+  n161 --> n96
+  n164 --> n96
+  n165 --> n96
+  n166 --> n96
+  n168 --> n96
+  n169 --> n96
+  n170 --> n96
+  n171 --> n96
+  n172 --> n96
+  n174 --> n96
+  n175 --> n96
+  n176 --> n96
+  n177 --> n96
+  n82 --> n97
+  n97 --> n98
+  n97 --> n99
   n97 --> n100
-  n102 --> n101
-  n0 --> n102
-  n97 --> n102
-  n98 --> n102
-  n99 --> n102
-  n97 --> n103
-  n97 --> n104
-  n97 --> n105
-  n107 --> n106
-  n108 --> n106
-  n97 --> n107
-  n97 --> n108
-  n110 --> n109
-  n116 --> n109
-  n152 --> n110
-  n155 --> n110
-  n126 --> n111
-  n111 --> n112
+  n98 --> n101
+  n103 --> n102
+  n0 --> n103
+  n98 --> n103
+  n99 --> n103
+  n100 --> n103
+  n98 --> n104
+  n98 --> n105
+  n98 --> n106
+  n108 --> n107
+  n109 --> n107
+  n98 --> n108
+  n98 --> n109
+  n111 --> n110
+  n117 --> n110
+  n153 --> n111
+  n156 --> n111
+  n127 --> n112
   n112 --> n113
-  n114 --> n113
-  n142 --> n113
-  n143 --> n113
-  n111 --> n114
-  n96 --> n115
-  n184 --> n115
-  n130 --> n116
-  n118 --> n117
-  n119 --> n117
-  n116 --> n118
-  n116 --> n119
-  n111 --> n120
-  n120 --> n121
+  n113 --> n114
+  n115 --> n114
+  n143 --> n114
+  n144 --> n114
+  n112 --> n115
+  n97 --> n116
+  n185 --> n116
+  n131 --> n117
+  n119 --> n118
+  n120 --> n118
+  n117 --> n119
+  n117 --> n120
+  n112 --> n121
   n121 --> n122
-  n113 --> n123
-  n117 --> n123
   n122 --> n123
-  n125 --> n123
-  n131 --> n123
-  n136 --> n123
-  n144 --> n123
+  n114 --> n124
+  n118 --> n124
+  n123 --> n124
   n126 --> n124
-  n111 --> n125
-  n124 --> n125
-  n127 --> n126
+  n132 --> n124
+  n137 --> n124
+  n145 --> n124
+  n127 --> n125
+  n112 --> n126
+  n125 --> n126
   n128 --> n127
   n129 --> n128
-  n0 --> n129
-  n97 --> n129
-  n98 --> n129
-  n115 --> n129
-  n184 --> n129
-  n120 --> n130
-  n79 --> n131
-  n132 --> n131
-  n133 --> n131
-  n135 --> n131
-  n130 --> n132
-  n130 --> n133
-  n130 --> n134
-  n130 --> n135
-  n138 --> n136
-  n139 --> n136
-  n140 --> n136
-  n141 --> n136
-  n142 --> n136
-  n143 --> n136
-  n120 --> n137
-  n137 --> n138
-  n120 --> n139
-  n120 --> n140
-  n120 --> n141
-  n120 --> n142
-  n111 --> n143
-  n145 --> n144
-  n146 --> n144
-  n147 --> n144
-  n116 --> n145
-  n116 --> n146
-  n116 --> n147
-  n97 --> n148
-  n97 --> n149
-  n149 --> n150
+  n130 --> n129
+  n0 --> n130
+  n98 --> n130
+  n99 --> n130
+  n116 --> n130
+  n185 --> n130
+  n121 --> n131
+  n80 --> n132
+  n133 --> n132
+  n134 --> n132
+  n136 --> n132
+  n131 --> n133
+  n131 --> n134
+  n131 --> n135
+  n131 --> n136
+  n139 --> n137
+  n140 --> n137
+  n141 --> n137
+  n142 --> n137
+  n143 --> n137
+  n144 --> n137
+  n121 --> n138
+  n138 --> n139
+  n121 --> n140
+  n121 --> n141
+  n121 --> n142
+  n121 --> n143
+  n112 --> n144
+  n146 --> n145
+  n147 --> n145
+  n148 --> n145
+  n117 --> n146
+  n117 --> n147
+  n117 --> n148
+  n98 --> n149
+  n98 --> n150
   n150 --> n151
   n151 --> n152
-  n153 --> n152
-  n154 --> n152
-  n157 --> n152
-  n149 --> n153
-  n149 --> n154
-  n97 --> n155
-  n97 --> n156
-  n154 --> n157
-  n97 --> n158
-  n97 --> n159
-  n162 --> n160
-  n160 --> n161
-  n97 --> n162
-  n98 --> n162
-  n97 --> n163
+  n152 --> n153
+  n154 --> n153
+  n155 --> n153
+  n158 --> n153
+  n150 --> n154
+  n150 --> n155
+  n98 --> n156
+  n98 --> n157
+  n155 --> n158
+  n98 --> n159
+  n98 --> n160
+  n163 --> n161
+  n161 --> n162
   n98 --> n163
-  n97 --> n164
-  n166 --> n165
-  n97 --> n166
-  n98 --> n166
-  n97 --> n167
-  n97 --> n168
-  n97 --> n169
-  n97 --> n170
-  n172 --> n171
-  n97 --> n172
-  n98 --> n172
-  n97 --> n173
-  n103 --> n174
-  n94 --> n175
-  n99 --> n175
-  n184 --> n175
-  n97 --> n176
-  n20 --> n177
-  n177 --> n178
-  n177 --> n179
-  n52 --> n180
+  n99 --> n163
+  n98 --> n164
+  n99 --> n164
+  n98 --> n165
+  n167 --> n166
+  n98 --> n167
+  n99 --> n167
+  n98 --> n168
+  n98 --> n169
+  n98 --> n170
+  n98 --> n171
+  n173 --> n172
+  n98 --> n173
+  n99 --> n173
+  n98 --> n174
+  n104 --> n175
+  n95 --> n176
+  n100 --> n176
+  n185 --> n176
+  n98 --> n177
+  n20 --> n178
+  n178 --> n179
   n178 --> n180
-  n179 --> n180
-  n54 --> n184
-  n72 --> n194
-  n86 --> n194
-  n110 --> n194
-  n113 --> n194
-  n125 --> n194
-  n21 --> n195
+  n53 --> n181
+  n179 --> n181
+  n180 --> n181
+  n55 --> n185
+  n73 --> n195
+  n87 --> n195
+  n111 --> n195
+  n114 --> n195
+  n126 --> n195
+  n21 --> n196
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n18,n19,n20,n21,n22,n23,n25,n26,n27,n28,n29,n30,n31,n32,n33,n35,n36,n37,n39,n40,n41,n42,n43,n44,n45,n46,n47,n49,n50,n52,n53,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n70,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n110,n111,n112,n113,n114,n115,n116,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n18,n19,n20,n21,n22,n24,n26,n27,n28,n29,n30,n31,n32,n33,n34,n36,n37,n38,n40,n41,n42,n43,n44,n45,n46,n47,n48,n50,n51,n53,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n111,n112,n113,n114,n115,n116,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196 done
   classDef blocked fill:#f8d4d4
   class n13 blocked
 ```
@@ -1495,6 +1497,24 @@ Acceptance:
 
 Acceptance:
 - [x] `cargo doc --workspace --no-deps --locked` with RUSTDOCFLAGS="-D warnings" exits 0
+
+### fix-hiz-texture-coordinates: signed texture coordinates in the Hi-Z shaders
+
+- Group: ci-hygiene
+- Kind: pr
+- Size: minor-set
+- Status: in progress
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-render-hiz/`
+- PRs: none
+- Issues: none
+
+Acceptance:
+- [ ] the SPIR-V that naga writes for the Hi-Z shaders with clamped image reads is valid
+- [ ] the Hi-Z GPU tests pass with unchanged results
 
 ### fix-normal-map-close-up: normal maps keep working on magnified surfaces
 
