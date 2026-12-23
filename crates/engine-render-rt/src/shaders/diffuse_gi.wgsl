@@ -62,8 +62,8 @@ fn diffuse_gi(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x >= size.x || id.y >= size.y {
         return;
     }
-    let p = textureLoad(gi_world_position, id.xy, 0);
-    let raw_n = textureLoad(gi_world_normal, id.xy, 0).xyz;
+    let p = textureLoad(gi_world_position, vec2<i32>(id.xy), 0);
+    let raw_n = textureLoad(gi_world_normal, vec2<i32>(id.xy), 0).xyz;
     if p.w < 0.5 || dot(raw_n, raw_n) <= 1e-12 {
         textureStore(gi_output, id.xy, vec4<f32>(0.0));
         return;
