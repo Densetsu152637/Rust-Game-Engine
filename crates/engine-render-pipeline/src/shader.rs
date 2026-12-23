@@ -13,9 +13,10 @@
 //! `engine::material`), over the phase function and pixel rays of `engine::scatter`.
 //! `engine::light_contribution` (imported by every implementation of the light
 //! list) and `engine::sprite_common` (imported by the two sprite
-//! `engine::material` implementations) hold the code those share. Features
-//! register their own modules with [`ShaderComposer::register_module`] to keep
-//! shared code in separate files.
+//! `engine::material` implementations) hold the code those share.
+//! `engine::sun_contact` (imported by the mesh `engine::material`) shadows surfaces
+//! behind planes that meet them. Features register their own modules with
+//! [`ShaderComposer::register_module`] to keep shared code in separate files.
 
 use crate::error::{Context, Error, Result, bail, ensure};
 use std::collections::{BTreeMap, BTreeSet};
@@ -135,6 +136,10 @@ impl ShaderComposer {
         modules.insert(
             "engine::light_contribution".to_owned(),
             include_str!("wgsl/light_contribution.wgsl").to_owned(),
+        );
+        modules.insert(
+            "engine::sun_contact".to_owned(),
+            include_str!("wgsl/sun_contact.wgsl").to_owned(),
         );
         modules.insert(
             "engine::sprite_common".to_owned(),
@@ -379,7 +384,7 @@ pub(crate) fn lit_lightmap_source() -> Result<String> {
 /// Opening of the fragment entry point and the lighting tail of [`LIT_WGSL`]
 /// that the surface-material variant replaces.
 const SURFACE_SIGNATURE: &str = "@fragment fn fs_main(input: Output, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {";
-const SURFACE_TAIL_START: &str = "    let direct = engine_direct_lighting(";
+const SURFACE_TAIL_START: &str = "    let sun = engine_sun_contact(";
 const SURFACE_TAIL_END: &str = "    return vec4<f32>(result, color.a);";
 
 /// The built-in lit material with its lighting tail replaced by the
@@ -573,7 +578,7 @@ mod tests {
         // So is the response of the decals, which reflections therefore see.
         assert!(plain.contains("surface = engine_decal_surface(surface, input.position.xy);"));
         assert!(plain.contains("vec4<f32>(surface.normal, surface.roughness)"));
-        assert!(!plain.contains("engine_direct_lighting("));
+        assert!(!plain.contains("engine_direct_lighting"));
         assert!(plain.contains("engine_material_indirect_specular(surface, v)"));
         assert!(!plain.contains("return vec4<f32>(result, color.a);"));
         assert!(lit_surface_source("fn fs_main() {}").is_err());
@@ -669,6 +674,18 @@ mod tests {
     fn the_lit_material_satisfies_both_material_targets() {
         compose_material(LIT_WGSL, MaterialTarget::Mesh).unwrap();
         compose_material(LIT_WGSL, MaterialTarget::Sprite).unwrap();
+    }
+
+    /// The test of the sun's contacts is large. Called once, outside the loops over the
+    /// lights, it stays out of the path of every light.
+    #[test]
+    fn the_lit_material_calls_the_contact_of_the_sun_once() {
+        let composed = compose_material(LIT_WGSL, MaterialTarget::Mesh).unwrap();
+        let mentions = composed.matches("engine_sun_contact(").count();
+        assert_eq!(mentions, 2, "its definition and one call");
+        for target in [MaterialTarget::Sprite, MaterialTarget::SpriteLit] {
+            compose_material(LIT_WGSL, target).unwrap();
+        }
     }
 
     #[test]
