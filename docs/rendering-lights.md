@@ -323,7 +323,7 @@ sun directions with and without a window and four filters.
 | Rectangular room, 56 combinations of sun, window and filter | 3758 to 18863 lit pixels along the seams each, visibility up to 1.0 | None along seams; at most 1 in 15000 dark pixels, within four texels of a corner (seen: up to 45, 1 in 18000) |
 | Spot, point and second directional light outside the room | 5049 and 6182 lit pixels for the spot and the point light | The same to the bit: they do not get the test |
 | Thin wall through the end of the last cascade | | The contact fades out with the shadow, no pixel darker than that |
-| Sun parallel to two walls | 5548, up to 0.96 | A fifth of that, up to 0.65, within 2.5 texels of the wall. 3 degrees off a hundredth, 8 degrees off a thousandth (see limits) |
+| Sun parallel to two walls | 5814 | A fifth of that, up to 0.65, within 2.5 texels of the wall. 3 degrees off a hundredth, 8 degrees off a thousandth (see limits) |
 | Walls leaning 5, 10, 20, 30 degrees over the room, seven suns | 39003, 38541, 36662, 35307 | 1, 1, 1 and 5% of that |
 | Walls leaning 5, 10, 20, 30 degrees outward | 41331, 43319, 44026, 45329 | 1, 1, 12 and 12% of that |
 | Ground of open scenes (boxes, pole, step, slopes, ball, slabs) | | Farther than the filter's reach from a shadow, no pixel changes. Nearer, sunny pixels darken for at most 1 in 20000 with standing casters and 1 in 1000 with floating ones |
@@ -343,7 +343,7 @@ sun directions with and without a window and four filters.
   past the room's outline. Walls with a thickness of a few shadow texels have no such seams.
 - Seams at other than right angles keep part of their lit line where the wall leans away
   from the point, toward the light (an angle of more than 90 degrees between floor and
-  wall): most of it is gone up to 20 degrees off the vertical, less at 30, and little at
+  wall): about nine tenths of it is gone up to 30 degrees off the vertical, two thirds at
   45. Walls that lean over the point lose the line up to about 45 degrees. The line also
   stays where the light runs almost along the seam.
 - Spot, point and area lights and further directional lights keep the lit line along the
