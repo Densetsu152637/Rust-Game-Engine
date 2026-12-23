@@ -9,8 +9,8 @@ use engine_render_wgpu::WgpuOptions;
 use glam::{Mat4, Quat, Vec3, Vec4};
 use std::sync::Arc;
 
-/// Light 0's shadow visibility (r), zero on surfaces facing away from it, and cascade
-/// index (g).
+/// Light 0's shadow visibility with the receiver's plane set (r) and without (b), zero on
+/// surfaces facing away from it, and cascade index (g).
 const VISIBILITY_WGSL: &str = "
 #import engine::material
 struct Output {
@@ -30,9 +30,13 @@ struct Output {
     let light = engine_light(0u);
     let n = normalize(input.normal);
     let v = normalize(engine_camera_position() - input.world);
-    let facing = any(engine_light_incident(light, input.world, n, v).irradiance > vec3<f32>(0.0));
-    return vec4<f32>(select(0.0, engine_light_visibility(light, input.world, n), facing),
-        f32(engine_cascade_index(light, input.world)), 0.0, 1.0);
+    let lit = any(engine_light_incident(light, input.world, n, v).irradiance > vec3<f32>(0.0));
+    let facing = select(0.0, 1.0, lit);
+    let filtered = engine_light_visibility(light, input.world, n);
+    engine_set_receiver(n, dpdx(input.world), dpdy(input.world));
+    let visibility = engine_light_visibility(light, input.world, n);
+    return vec4<f32>(facing * visibility, f32(engine_cascade_index(light, input.world)),
+        facing * filtered, 1.0);
 }
 ";
 
@@ -131,9 +135,105 @@ const CAMERAS: [([f32; 3], [f32; 3]); 3] = [
     ([-2.0, 0.4, 3.0], [3.0, 3.0, -4.0]),
 ];
 
+/// A sphere with smooth normals: its centre and radius.
+#[derive(Clone, Copy)]
+struct Ball {
+    center: Vec3,
+    radius: f32,
+}
+
+impl Ball {
+    fn world(&self) -> Mat4 {
+        Mat4::from_translation(self.center) * Mat4::from_scale(Vec3::splat(self.radius))
+    }
+
+    /// Distance along a ray from outside to the sphere.
+    fn hit(&self, origin: Vec3, direction: Vec3) -> Option<f32> {
+        let to = origin - self.center;
+        let along = to.dot(direction);
+        let depth = along * along - to.length_squared() + self.radius * self.radius;
+        (depth > 0.0 && along < 0.0).then(|| -along - depth.sqrt())
+    }
+}
+
+/// The unit sphere in 96 x 48 faces.
+fn ball_mesh(gpu: &GpuContext) -> Result<Arc<GpuMesh>> {
+    let vertex = |i: u32, j: u32| {
+        let (sin_u, cos_u) = (i as f32 / 96.0 * std::f32::consts::TAU).sin_cos();
+        let (sin_v, cos_v) = (j as f32 / 48.0 * std::f32::consts::PI).sin_cos();
+        let place = [cos_u * sin_v, cos_v, sin_u * sin_v];
+        EngineVertex {
+            position: place,
+            uv: [0.0; 2],
+            color: [1.0; 4],
+            normal: place,
+        }
+    };
+    let vertices: Vec<_> = (0..=48)
+        .flat_map(|j| (0..=96).map(move |i| vertex(i, j)))
+        .collect();
+    let indices: Vec<u32> = (0..48)
+        .flat_map(|j| (0..96).map(move |i| j * 97 + i))
+        .flat_map(|a| [a, a + 1, a + 98, a, a + 98, a + 97])
+        .collect();
+    Ok(GpuMesh::from_engine_vertices(
+        &gpu.device,
+        "ball",
+        &vertices,
+        &indices,
+    )?)
+}
+
+/// The HDR image of `meshes` under `light`.
+fn draw(
+    pipeline: &mut ScenePipeline,
+    view: &ViewData,
+    meshes: &[SceneMesh<'_>],
+    light: Light,
+) -> Result<HdrImage> {
+    let [width, height] = view.output_size;
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let texture = pipeline
+        .gpu()
+        .device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: Some("test target"),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+    pipeline.render_view(
+        &SceneFrame {
+            view,
+            meshes,
+            lights: &LightList {
+                lights: vec![light],
+            },
+            world: None,
+        },
+        &OutputTarget {
+            view: texture.create_view(&Default::default()),
+            format,
+            size: view.output_size,
+            viewport: Viewport::full(view.output_size),
+        },
+        &mut NoHost,
+    )?;
+    Ok(pipeline.read_scene_hdr(view.id)?)
+}
+
 struct Bench {
     pipeline: ScenePipeline,
     mesh: Arc<GpuMesh>,
+    ball: Arc<GpuMesh>,
 }
 
 impl Bench {
@@ -154,16 +254,19 @@ impl Bench {
         ];
         let mesh =
             GpuMesh::from_engine_vertices(&gpu.device, "plane", &corners, &[0, 3, 2, 0, 2, 1])?;
+        let ball = ball_mesh(&gpu)?;
         Ok(Self {
             pipeline: ScenePipeline::new(gpu)?,
             mesh,
+            ball,
         })
     }
 
-    /// The visibility of `light` on `planes`: what each pixel shows, and its image.
+    /// The visibility of `light` on `planes`, also shadowed by `balls`.
     fn render(
         &mut self,
         planes: &[Plane],
+        balls: &[Ball],
         light: Light,
         camera: ([f32; 3], [f32; 3]),
     ) -> Result<Shot> {
@@ -173,14 +276,19 @@ impl Bench {
             glam::camera::rh::view::look_at_mat4(eye, camera.1.into(), Vec3::Y).inverse();
         let projection = glam::camera::rh::proj::directx::perspective(1.3, 16.0 / 9.0, 0.1, 200.0);
         let view = ViewData::new(ViewId::MAIN, world_from_view, projection, size, size)?;
-        let ids: Vec<String> = (0..planes.len()).map(|i| format!("plane {i}")).collect();
-        let meshes: Vec<_> = planes
+        let shapes: Vec<_> = planes
             .iter()
-            .zip(&ids)
-            .map(|(plane, id)| SceneMesh {
+            .map(|plane| (&self.mesh, plane.world()))
+            .chain(balls.iter().map(|ball| (&self.ball, ball.world())))
+            .enumerate()
+            .map(|(i, (mesh, world))| (format!("shape {i}"), mesh, world))
+            .collect();
+        let meshes: Vec<_> = shapes
+            .iter()
+            .map(|(id, mesh, world)| SceneMesh {
                 id,
-                mesh: self.mesh.clone(),
-                world_from_local: plane.world(),
+                mesh: (*mesh).clone(),
+                world_from_local: *world,
                 shader: Some(VISIBILITY_WGSL),
                 params: MaterialParams::default(),
                 base_color: None,
@@ -189,42 +297,7 @@ impl Bench {
                 lightmap: None,
             })
             .collect();
-        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-        let texture = self
-            .pipeline
-            .gpu()
-            .device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("test target"),
-                size: wgpu::Extent3d {
-                    width: size[0],
-                    height: size[1],
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-            });
-        self.pipeline.render_view(
-            &SceneFrame {
-                view: &view,
-                meshes: &meshes,
-                lights: &LightList {
-                    lights: vec![light],
-                },
-                world: None,
-            },
-            &OutputTarget {
-                view: texture.create_view(&Default::default()),
-                format,
-                size,
-                viewport: Viewport::full(size),
-            },
-            &mut NoHost,
-        )?;
+        let image = draw(&mut self.pipeline, &view, &meshes, light)?;
         let texels = light.shadow.map_or_else(Vec::new, |shadow| {
             let c = shadow.cascades;
             cascade_splits(0.1, c.max_distance, c.count, c.split_lambda)
@@ -235,7 +308,7 @@ impl Bench {
                 .collect()
         });
         Ok(Shot {
-            image: self.pipeline.read_scene_hdr(view.id)?,
+            image,
             world_from_clip: view.clip_from_world().inverse(),
             eye,
             texels,
@@ -256,6 +329,8 @@ struct Sample {
     point: Vec3,
     plane: usize,
     visibility: f32,
+    /// The visibility the filter alone gives.
+    filtered: f32,
     /// World size of a shadow texel there, of the next cascade where they may blend.
     texel: f32,
 }
@@ -278,12 +353,13 @@ impl Shot {
                 .enumerate()
                 .filter_map(|(i, plane)| Some((i, plane.hit(self.eye, direction)?)))
                 .min_by(|a, b| a.1.total_cmp(&b.1))?;
-            let [visibility, cascade, ..] = self.image.pixel(x, y);
+            let [visibility, cascade, filtered, _] = self.image.pixel(x, y);
             let next = (cascade.max(0.0) as usize + 1).min(self.texels.len().max(1) - 1);
             Some(Sample {
                 point: self.eye + direction * distance,
                 plane,
                 visibility,
+                filtered,
                 texel: self.texels.get(next).copied().unwrap_or(0.0),
             })
         })
@@ -297,32 +373,63 @@ struct Leaks {
     dark: usize,
     /// Those of them that are lit, away from the corners where three walls meet.
     seams: usize,
+    /// As `seams`, with the filter alone.
+    filtered_seams: usize,
     /// Those of them that are lit, near such a corner.
     corners: usize,
-    /// The brightest of them away from corners, and its distance from the nearest seam
-    /// in shadow texels.
+    /// The brightest of `seams`.
     brightest: f32,
-    /// The farthest of them from a seam, in shadow texels.
+    /// The farthest of `seams` from its seam, in shadow texels.
     farthest: f32,
 }
 
-/// Compare the shots of a room with a window in its west wall, or without one, with rays
-/// toward the sun.
+impl Leaks {
+    /// Count a pixel on one of the walls `planes` that no light may reach.
+    fn count(&mut self, planes: &[Plane], sample: &Sample, texel: f32) {
+        self.dark += 1;
+        if sample.visibility <= DARK && sample.filtered <= DARK {
+            return;
+        }
+        // Distances along the wall to the walls that meet it; parts of one wall once.
+        let normal = planes[sample.plane].normal;
+        let mut walls: Vec<(Vec3, f32)> = Vec::new();
+        for plane in planes {
+            let distance = (sample.point - plane.center).dot(plane.normal).abs();
+            let sine = plane.normal.cross(normal).length();
+            let known = walls.iter().any(|w| w.0.dot(plane.normal) > 0.999);
+            if sine > 0.05 && !known {
+                walls.push((plane.normal, distance / sine / texel));
+            }
+        }
+        walls.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let corner = walls[1].1 < 4.0;
+        self.filtered_seams += usize::from(!corner && sample.filtered > DARK);
+        if sample.visibility > DARK && corner {
+            self.corners += 1;
+        } else if sample.visibility > DARK {
+            self.seams += 1;
+            self.brightest = self.brightest.max(sample.visibility);
+            self.farthest = self.farthest.max(walls[0].1);
+        }
+    }
+}
+
+/// Compare the shots of the closed room `planes` with rays toward the sun. With
+/// `window`, the surroundings of the patch of sun from the window of [`room`] are left out.
 fn sun_leaks(
     bench: &mut Bench,
+    planes: &[Plane],
     window: bool,
     toward: Vec3,
     shadow: ShadowSettings,
 ) -> Result<Leaks> {
-    let planes = room(window);
     let toward = toward.normalize();
     let light = Light::directional(-toward, Vec3::ONE, 3.0).with_shadow(shadow);
     let mut leaks = Leaks::default();
     for camera in CAMERAS {
-        let shot = bench.render(&planes, light, camera)?;
-        for sample in shot.samples(&planes) {
-            let normal = planes[sample.plane].normal;
-            if normal.dot(toward) <= 0.0 {
+        let shot = bench.render(planes, &[], light, camera)?;
+        for sample in shot.samples(planes) {
+            if planes[sample.plane].normal.dot(toward) <= 0.0 {
                 continue;
             }
             // Where the ray meets the west wall; the filter may light the surroundings
@@ -333,26 +440,8 @@ fn sun_leaks(
                 && toward.x < 0.0
                 && (west.y - 1.5).abs() < 0.5 + margin
                 && west.z.abs() < 1.0 + margin;
-            if near_window {
-                continue;
-            }
-            leaks.dark += 1;
-            if sample.visibility <= DARK {
-                continue;
-            }
-            let mut seams: Vec<f32> = planes
-                .iter()
-                .filter(|other| other.normal.dot(normal).abs() < 0.5)
-                .filter(|other| other.normal != Vec3::X || other.center.y == 0.5 || !window)
-                .map(|other| (sample.point - other.center).dot(other.normal).abs() / sample.texel)
-                .collect();
-            seams.sort_by(f32::total_cmp);
-            if seams[1] < 4.0 {
-                leaks.corners += 1;
-            } else {
-                leaks.seams += 1;
-                leaks.brightest = leaks.brightest.max(sample.visibility);
-                leaks.farthest = leaks.farthest.max(seams[0]);
+            if !near_window {
+                leaks.count(planes, &sample, sample.texel);
             }
         }
     }
@@ -378,25 +467,26 @@ fn filters() -> [(&'static str, ShadowSettings); 4] {
     ]
 }
 
+/// Directions toward the sun, through a wall and the roof, at different angles to the seams.
+const SUNS: [[f32; 3]; 7] = [
+    [-1.0, 0.8, 0.3],
+    [-1.0, 0.8, -0.35],
+    [-1.0, 1.0, 1.0],
+    [-0.6, 0.5, -1.0],
+    [-1.0, 0.35, 0.5],
+    [-0.7, 1.2, 0.6],
+    [1.0, 0.7, 0.4],
+];
+
 #[test]
 #[ignore = "requires a GPU adapter"]
 fn a_closed_room_of_planes_has_no_sun_along_its_seams() -> Result<()> {
     let mut bench = Bench::new()?;
-    // Through the west wall and the roof, at different angles to the seams.
-    let suns = [
-        [-1.0, 0.8, 0.3],
-        [-1.0, 0.8, -0.35],
-        [-1.0, 1.0, 1.0],
-        [-0.6, 0.5, -1.0],
-        [-1.0, 0.35, 0.5],
-        [-0.7, 1.2, 0.6],
-        [1.0, 0.7, 0.4],
-    ];
     let mut failures = Vec::new();
     for (filter, shadow) in filters() {
-        for sun in suns {
+        for sun in SUNS {
             for window in [true, false] {
-                let leaks = sun_leaks(&mut bench, window, sun.into(), shadow)?;
+                let leaks = sun_leaks(&mut bench, &room(window), window, sun.into(), shadow)?;
                 eprintln!("{filter}, sun {sun:?}, window {window}: {leaks:?}");
                 if leaks.seams > 0 || leaks.corners * 50_000 > leaks.dark {
                     failures.push(format!("{filter}, sun {sun:?}, window {window}: {leaks:?}"));
@@ -416,6 +506,7 @@ fn walls_edge_on_to_the_sun_leak_no_more_than_the_soft_edge_of_the_roof() -> Res
     let mut bench = Bench::new()?;
     let leaks = sun_leaks(
         &mut bench,
+        &room(false),
         false,
         Vec3::new(-1.0, 0.8, 0.0),
         ShadowSettings::default(),
@@ -426,6 +517,70 @@ fn walls_edge_on_to_the_sun_leak_no_more_than_the_soft_edge_of_the_roof() -> Res
     Ok(())
 }
 
+/// A closed room whose west and east walls lean by `lean` radians: inward (positive), so
+/// the floor meets them at less than a right angle, or outward.
+fn leaning_room(lean: f32) -> Vec<Plane> {
+    let mut planes = room(false);
+    // Wide enough to close the room whichever way the walls lean.
+    for plane in &mut planes {
+        if plane.right.x != 0.0 {
+            plane.right.x = 9.0;
+        }
+    }
+    let (sin, cos) = lean.sin_cos();
+    for plane in planes.iter_mut().filter(|plane| plane.normal.x != 0.0) {
+        let inward = plane.normal.x;
+        let up = Vec3::new(inward * sin, cos, 0.0);
+        plane.normal = Vec3::new(inward * cos, -sin, 0.0);
+        plane.right = up * (1.5 / cos);
+        // The narrow end stays 6 metres wide, around the cameras.
+        let foot = 3.0 + 3.0 * (sin / cos).max(0.0);
+        plane.center = Vec3::new(-foot * inward, 0.0, 0.0) + plane.right;
+    }
+    planes
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn rooms_with_leaning_walls_lose_most_of_the_sun_along_their_seams() -> Result<()> {
+    let mut bench = Bench::new()?;
+    let mut failures = Vec::new();
+    // Degrees off the vertical, and the largest share of the lit pixels that may remain.
+    for (degrees, share) in [
+        (5.0, 0.01),
+        (-5.0, 0.01),
+        (10.0, 0.02),
+        (-10.0, 0.02),
+        (20.0, 0.02),
+        (-20.0, 0.25),
+        (30.0, 0.1),
+        (-30.0, 0.6),
+    ] {
+        let planes = leaning_room(f32::to_radians(degrees));
+        let (mut filtered, mut seams, mut corners) = (0, 0, 0);
+        let mut suns = Vec::new();
+        for sun in SUNS {
+            let shadow = ShadowSettings::default();
+            let leaks = sun_leaks(&mut bench, &planes, false, sun.into(), shadow)?;
+            filtered += leaks.filtered_seams;
+            seams += leaks.seams;
+            corners += leaks.corners;
+            suns.push(leaks.seams);
+        }
+        let result = format!(
+            "walls leaning {degrees} degrees: {filtered} lit pixels along seams with the filter \
+             alone, {seams} now (per sun {suns:?}), {corners} in corners"
+        );
+        eprintln!("{result}");
+        assert!(filtered > 5_000, "{result}");
+        if seams as f32 > share * filtered as f32 {
+            failures.push(result);
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    Ok(())
+}
+
 #[test]
 #[ignore = "requires a GPU adapter"]
 fn a_closed_room_of_planes_keeps_out_local_lights() -> Result<()> {
@@ -433,6 +588,8 @@ fn a_closed_room_of_planes_keeps_out_local_lights() -> Result<()> {
     let planes = room(false);
     let position = Vec3::new(-7.0, 5.0, 1.5);
     let shadow = ShadowSettings::default();
+    let texels = 2.0 / shadow.resolution as f32;
+    // With the size of a shadow texel one metre from the light.
     let lights = [
         (
             "spot",
@@ -445,24 +602,29 @@ fn a_closed_room_of_planes_keeps_out_local_lights() -> Result<()> {
                 0.6,
                 0.8,
             ),
+            texels * 0.8f32.tan(),
         ),
-        ("point", Light::point(position, Vec3::ONE, 100.0, 40.0)),
+        (
+            "point",
+            Light::point(position, Vec3::ONE, 100.0, 40.0),
+            texels,
+        ),
     ];
-    for (name, light) in lights {
-        let (mut dark, mut lit) = (0, 0);
+    for (name, light, texel) in lights {
+        let mut leaks = Leaks::default();
         for camera in CAMERAS {
-            let shot = bench.render(&planes, light.with_shadow(shadow), camera)?;
+            let shot = bench.render(&planes, &[], light.with_shadow(shadow), camera)?;
             for sample in shot.samples(&planes) {
-                if planes[sample.plane].normal.dot(position - sample.point) <= 0.0 {
-                    continue;
+                let to_light = position - sample.point;
+                if planes[sample.plane].normal.dot(to_light) > 0.0 {
+                    leaks.count(&planes, &sample, texel * to_light.length());
                 }
-                dark += 1;
-                lit += usize::from(sample.visibility > DARK);
             }
         }
-        eprintln!("{name}: {lit} of {dark} pixels lit");
-        assert!(dark > 100_000);
-        assert!(lit * 20_000 <= dark, "{name}: {lit} of {dark} pixels lit");
+        eprintln!("{name}: {leaks:?}");
+        assert!(leaks.dark > 100_000 && leaks.filtered_seams > 1_000);
+        assert_eq!(leaks.seams, 0, "{name}: {leaks:?}");
+        assert!(leaks.corners * 20_000 <= leaks.dark, "{name}: {leaks:?}");
     }
     Ok(())
 }
@@ -484,76 +646,224 @@ fn solid(center: Vec3, half: Vec3, yaw: f32) -> Vec<Plane> {
         .collect()
 }
 
+/// What the sun does on the ground of an open scene.
+#[derive(Debug, Default)]
+struct Ground {
+    /// Pixels in the sun, and in shadow, farther from a shadow's edge than the filter reaches.
+    lit: usize,
+    dark: usize,
+    /// Those of them that came out wrong.
+    darkened: usize,
+    leaked: usize,
+    /// Pixels in the sun that are darker than the filter alone makes them.
+    widened: usize,
+    /// Those of them farther from a shadow than 4 texels across the light.
+    widened_far: usize,
+}
+
+/// Compare the ground (`planes[0]`, facing up) of an open scene with rays toward the sun.
+fn ground(bench: &mut Bench, planes: &[Plane], balls: &[Ball], toward: Vec3) -> Result<Ground> {
+    let toward = toward.normalize();
+    let sun = |point: Vec3| {
+        let origin = point + Vec3::Y * 1e-4;
+        !planes
+            .iter()
+            .any(|plane| plane.hit(origin, toward).is_some())
+            && !balls.iter().any(|ball| ball.hit(origin, toward).is_some())
+    };
+    // How many of 288 points up to `reach` around `point` are in the sun.
+    let around = |point: Vec3, reach: f32| {
+        let around = (0..288).filter(|&i| {
+            let (sin, cos) = (i as f32 * std::f32::consts::TAU / 71.5).sin_cos();
+            let reach = reach * (1 + i / 72) as f32 * 0.25;
+            sun(point + Vec3::new(cos, 0.0, sin) * reach)
+        });
+        around.count()
+    };
+    let light = Light::directional(-toward, Vec3::ONE, 3.0).with_shadow(ShadowSettings::default());
+    let mut ground = Ground::default();
+    for camera in [
+        ([1.0, 2.0, 5.0], [0.5, 0.0, -0.5]),
+        ([3.0, 6.0, 14.0], [0.5, 0.0, -0.5]),
+    ] {
+        let shot = bench.render(planes, balls, light, camera)?;
+        for (index, sample) in shot.samples(planes).enumerate() {
+            let distance = (sample.point - shot.eye).length();
+            let direction = (sample.point - shot.eye) / distance;
+            let hidden = |ball: &Ball| ball.hit(shot.eye, direction).is_some_and(|d| d < distance);
+            if sample.plane != 0 || sample.point.length() > 25.0 || balls.iter().any(hidden) {
+                continue;
+            }
+            let texel = sample.texel / toward.y;
+            if sample.visibility < sample.filtered - 0.01 && sun(sample.point) {
+                ground.widened += 1;
+                ground.widened_far += usize::from(around(sample.point, 4.0 * texel) == 288);
+            }
+            if index % 23 != 0 {
+                continue;
+            }
+            let around = around(sample.point, 3.5 * texel);
+            if around == 288 && sun(sample.point) {
+                ground.lit += 1;
+                ground.darkened += usize::from(sample.visibility < 0.99);
+            } else if around == 0 && !sun(sample.point) {
+                ground.dark += 1;
+                ground.leaked += usize::from(sample.visibility > DARK);
+            }
+        }
+    }
+    Ok(ground)
+}
+
 #[test]
 #[ignore = "requires a GPU adapter"]
 fn open_scenes_keep_their_light_and_their_shadows() -> Result<()> {
     let mut bench = Bench::new()?;
     let v = Vec3::new;
-    let mut planes = vec![Plane {
+    let floor = Plane {
         center: Vec3::ZERO,
         right: Vec3::X * 30.0,
         forward: Vec3::Z * 30.0,
         normal: Vec3::Y,
-    }];
-    // A box, a pole, a slab in the air, a step, a slab just above the ground, a wall.
-    for (center, half, yaw) in [
-        (v(0.0, 0.5, 0.0), v(0.5, 0.5, 0.5), 0.4),
-        (v(-2.0, 1.0, 1.0), v(0.04, 1.0, 0.04), 0.0),
-        (v(2.0, 0.55, 1.0), v(0.5, 0.05, 0.5), 0.2),
-        (v(-1.5, 0.05, -1.5), v(0.6, 0.05, 0.6), 0.3),
-        (v(2.0, 0.11, -1.0), v(0.4, 0.01, 0.4), 0.2),
-        (v(0.0, 1.0, -3.0), v(3.0, 1.0, 0.15), 0.0),
-    ] {
-        planes.extend(solid(center, half, yaw));
+    };
+    let boxes = |boxes: &[(Vec3, Vec3, f32)]| {
+        let mut planes = vec![floor];
+        for &(center, half, yaw) in boxes {
+            planes.extend(solid(center, half, yaw));
+        }
+        planes
+    };
+    // Two slopes that meet in a ridge.
+    let mut slopes = vec![floor];
+    for (side, angle) in [(-1.0, 0.45f32), (1.0, 1.0)] {
+        let (sin, cos) = angle.sin_cos();
+        let up = v(-side * cos, sin, 0.0);
+        slopes.push(Plane {
+            center: v(0.0, 0.8, 0.0) - up * (0.4 / sin),
+            right: up * (0.4 / sin),
+            forward: Vec3::Z * 1.2,
+            normal: v(side * sin, cos, 0.0),
+        });
     }
-    for toward in [
-        v(-1.0, 0.8, 0.3),
-        v(1.0, 0.6, 0.4),
-        v(-0.15, 1.0, 0.1),
-        v(0.3, 0.7, -1.0),
-    ] {
-        let toward = toward.normalize();
-        let sun = |point: Vec3| {
-            let origin = point + Vec3::Y * 1e-4;
-            !planes
-                .iter()
-                .any(|plane| plane.hit(origin, toward).is_some())
-        };
-        let light =
-            Light::directional(-toward, Vec3::ONE, 3.0).with_shadow(ShadowSettings::default());
-        let (mut lit, mut dark, mut darkened, mut leaked) = (0, 0, 0, 0);
-        for camera in [
-            ([1.0, 2.0, 5.0], [0.5, 0.0, -0.5]),
-            ([3.0, 6.0, 14.0], [0.5, 0.0, -0.5]),
+    let ball = |height: f32| Ball {
+        center: v(0.0, 0.5 + height, 0.0),
+        radius: 0.5,
+    };
+    // Name, planes, spheres, and whether the casters float above the ground.
+    let scenes = [
+        (
+            "standing boxes, a pole, a step and a wall",
+            boxes(&[
+                (v(0.0, 0.5, 0.0), v(0.5, 0.5, 0.5), 0.4),
+                (v(-2.0, 1.0, 1.0), v(0.04, 1.0, 0.04), 0.0),
+                (v(-1.5, 0.05, -1.5), v(0.6, 0.05, 0.6), 0.3),
+                (v(0.0, 1.0, -3.0), v(3.0, 1.0, 0.15), 0.0),
+            ]),
+            vec![],
+            false,
+        ),
+        (
+            "slabs above the ground",
+            boxes(&[
+                (v(1.5, 0.55, 0.5), v(0.5, 0.05, 0.5), 0.2),
+                (v(0.0, 0.2, 0.0), v(0.5, 0.03, 0.5), 0.0),
+                (v(1.5, 0.11, -1.0), v(0.4, 0.01, 0.4), 0.2),
+            ]),
+            vec![],
+            true,
+        ),
+        ("slopes", slopes, vec![], false),
+        ("a ball on the ground", vec![floor], vec![ball(0.0)], true),
+        (
+            "a ball above the ground",
+            vec![floor],
+            vec![ball(0.1)],
+            true,
+        ),
+    ];
+    let (mut failures, mut shadowed) = (Vec::new(), 0);
+    for (name, planes, balls, floating) in &scenes {
+        for toward in [
+            v(-1.0, 0.8, 0.3),
+            v(1.0, 0.6, 0.4),
+            v(-0.15, 1.0, 0.1),
+            v(0.3, 0.7, -1.0),
         ] {
-            let shot = bench.render(&planes, light, camera)?;
-            for sample in shot
-                .samples(&planes)
-                .filter(|sample| sample.plane == 0)
-                .step_by(23)
-            {
-                // Points at least the reach of the filter away from any edge.
-                let reach = 3.5 * sample.texel / toward.y;
-                let around = (0..288).filter(|&i| {
-                    let (sin, cos) = (i as f32 * std::f32::consts::TAU / 71.5).sin_cos();
-                    let reach = reach * (1 + i / 72) as f32 * 0.25;
-                    sun(sample.point + v(cos, 0.0, sin) * reach)
-                });
-                let around = around.count();
-                if around == 288 && sun(sample.point) && sample.point.length() < 25.0 {
-                    lit += 1;
-                    darkened += usize::from(sample.visibility < 0.99);
-                } else if around == 0 && !sun(sample.point) {
-                    dark += 1;
-                    leaked += usize::from(sample.visibility > DARK);
-                }
+            let ground = ground(&mut bench, planes, balls, toward)?;
+            eprintln!("{name}, sun {toward}: {ground:?}");
+            assert!(ground.lit > 20_000, "{name}: {ground:?}");
+            shadowed += ground.dark;
+            let wrong = ground.darkened + ground.leaked + ground.widened_far;
+            // `lit` counts one pixel in 23. The shadow of a caster above the ground may
+            // widen by a texel or two; that of a standing one keeps its edge.
+            let share = if *floating { 1_000 } else { 20_000 };
+            if wrong > 0 || ground.widened * share > ground.lit * 23 {
+                failures.push(format!("{name}, sun {toward}: {ground:?}"));
             }
         }
-        eprintln!(
-            "sun {toward}: {darkened} of {lit} sunny pixels darkened, {leaked} of {dark} shadowed pixels lit"
-        );
-        assert!(lit > 20_000 && dark > 50);
-        assert_eq!((darkened, leaked), (0, 0), "sun {toward}");
+    }
+    assert!(shadowed > 200, "{shadowed} shadowed pixels");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    Ok(())
+}
+
+/// Cards that stand for plants, lit as the ground they stand on: upright planes whose
+/// normals point up. They cast shadows, and stand in their own.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn cards_with_normals_pointing_up_keep_their_sun() -> Result<()> {
+    let mut bench = Bench::new()?;
+    let vertex = |x: f32, y: f32| EngineVertex {
+        position: [x, y, 0.0],
+        uv: [0.0; 2],
+        color: [1.0; 4],
+        normal: [0.0, 1.0, 0.0],
+    };
+    let corners = [
+        vertex(-1.0, 0.0),
+        vertex(1.0, 0.0),
+        vertex(1.0, 3.0),
+        vertex(-1.0, 3.0),
+    ];
+    let gpu = bench.pipeline.gpu().clone();
+    let card = GpuMesh::from_engine_vertices(&gpu.device, "card", &corners, &[0, 1, 2, 0, 2, 3])?;
+    for lean in [0.0, 0.3, -0.3] {
+        for toward in [
+            Vec3::new(-0.4, 0.8, 1.0),
+            Vec3::new(0.7, 0.8, 0.8),
+            Vec3::new(0.2, 0.5, 1.0),
+        ] {
+            // Mean brightness of the card with the built-in material.
+            let mut brightness = |shadow: Option<ShadowSettings>| -> Result<f32> {
+                let mut light = Light::directional(-toward.normalize(), Vec3::ONE, 3.0);
+                light.shadow = shadow;
+                let size = [320, 240];
+                let camera = Mat4::from_translation(Vec3::new(0.0, 1.5, 6.0));
+                let projection =
+                    glam::camera::rh::proj::directx::perspective(0.7, 4.0 / 3.0, 0.1, 200.0);
+                let mut view = ViewData::new(ViewId::MAIN, camera, projection, size, size)?;
+                view.ambient = Vec3::ZERO;
+                let mesh = SceneMesh {
+                    id: "card",
+                    mesh: card.clone(),
+                    world_from_local: Mat4::from_rotation_x(lean),
+                    shader: None,
+                    params: MaterialParams {
+                        roughness: 1.0,
+                        ..Default::default()
+                    },
+                    base_color: None,
+                    metallic_roughness: None,
+                    normal_map: None,
+                    lightmap: None,
+                };
+                let image = draw(&mut bench.pipeline, &view, &[mesh], light)?;
+                Ok(image.pixels.iter().map(|p| p[0]).sum())
+            };
+            let share = brightness(Some(ShadowSettings::default()))? / brightness(None)?;
+            eprintln!("card leaning {lean}, sun {toward}: keeps {share:.3} of its sun");
+            assert!(share > 0.45, "card leaning {lean}, sun {toward}: {share}");
+        }
     }
     Ok(())
 }

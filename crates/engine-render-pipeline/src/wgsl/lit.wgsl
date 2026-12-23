@@ -33,6 +33,7 @@ struct Output {
     if length(input.normal) > 0.000001 { n = normalize(input.normal) * select(-1.0, 1.0, front); }
     let dx = dpdx(input.world);
     let dy = dpdy(input.world);
+    engine_set_receiver(n, dx, dy); // The surface itself, before its normal map.
     // Only the directions of the UV derivatives matter. Dividing both by their largest component
     // keeps the products in range and the test below independent of magnification and UV scale.
     let uv_dx = dpdx(input.uv);

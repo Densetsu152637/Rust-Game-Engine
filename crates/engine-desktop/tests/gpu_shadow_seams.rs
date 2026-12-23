@@ -28,11 +28,11 @@ fn wall(id: &str, position: [f32; 3], rotation: [f32; 4], scale: [f32; 3]) -> Va
 }
 
 /// The HDR image of a room of 4 x 3 x 6 metres; `gap` metres are missing from the wall
-/// toward the sun, which lights with `lux`.
-fn image(lux: f32, gap: f32) -> Result<render_pipeline::HdrImage> {
+/// toward the sun, which lights with `lux`. With `bumps`, every wall has a normal map.
+fn image(lux: f32, gap: f32, bumps: bool) -> Result<render_pipeline::HdrImage> {
     let quarter = PI * 0.5;
     let west = 6.0 - gap;
-    let entities = json!([
+    let mut entities = json!([
         {"id": "camera", "name": "camera", "components": {
             "Transform": {"position": EYE, "rotation": turn(1, 0.45)},
             "Camera3D": {
@@ -51,6 +51,13 @@ fn image(lux: f32, gap: f32) -> Result<render_pipeline::HdrImage> {
         wall("east", [2.0, 1.5, 0.0], turn(2, quarter), [3.0, 1.0, 6.0]),
         wall("west", [-2.0, 1.5, -gap * 0.5], turn(2, -quarter), [3.0, 1.0, west]),
     ]);
+    if bumps {
+        for entity in entities.as_array_mut().into_iter().flatten() {
+            if let Some(material) = entity["components"].get_mut("MeshMaterial") {
+                material["normal_texture"] = json!("bumps");
+            }
+        }
+    }
     let vertices = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(
         |[x, z]| json!({"position": [x, 0.0, z], "uv": [x + 0.5, z + 0.5], "color": [1, 1, 1, 1]}),
     );
@@ -61,7 +68,10 @@ fn image(lux: f32, gap: f32) -> Result<render_pipeline::HdrImage> {
     });
     let project = json!({
         "schema": 1, "name": "room", "startup_scene": "scene.json",
-        "assets": [{"id": "quad", "kind": "mesh", "path": "quad.json"}]
+        "assets": [
+            {"id": "quad", "kind": "mesh", "path": "quad.json"},
+            {"id": "bumps", "kind": "texture", "path": "bumps.ppm"}
+        ]
     });
     let scene = json!({"schema": 1, "scene_id": "room", "entities": entities});
     let dir = tempfile::tempdir()?;
@@ -72,6 +82,7 @@ fn image(lux: f32, gap: f32) -> Result<render_pipeline::HdrImage> {
     ] {
         fs::write(dir.path().join(name), value.to_string())?;
     }
+    fs::write(dir.path().join("bumps.ppm"), bumps_ppm())?;
     let mut runtime = Runtime::new(Project::load(dir.path().join("project.json"))?)?;
     runtime.start()?;
     let frame = runtime.extract_scene_frame()?;
@@ -84,6 +95,17 @@ fn image(lux: f32, gap: f32) -> Result<render_pipeline::HdrImage> {
         .read_scene_hdr(render_pipeline::ViewId::MAIN)?)
 }
 
+/// A normal map of 16 x 16 patches that tilt 10 degrees to eight sides in turn.
+fn bumps_ppm() -> Vec<u8> {
+    let mut image = b"P6\n16 16\n255\n".to_vec();
+    let (tilt, up) = f32::to_radians(10.0).sin_cos();
+    for i in 0..256 {
+        let (sin, cos) = ((i * 5 + i / 16) as f32 * PI * 0.25).sin_cos();
+        image.extend([cos * tilt, sin * tilt, up].map(|v| (v * 127.5 + 127.5).round() as u8));
+    }
+    image
+}
+
 /// Turned 1.25 radians to the right of -z, then 0.75 down.
 fn sun_rotation() -> [f32; 4] {
     let ([_, y, _, yw], [x, _, _, xw]) = (turn(1, -1.25), turn(0, -0.75));
@@ -93,9 +115,19 @@ fn sun_rotation() -> [f32; 4] {
 #[test]
 #[ignore = "requires a GPU adapter"]
 fn the_sun_does_not_enter_a_closed_room_along_its_seams() -> Result<()> {
-    let night = image(0.0, 0.0)?;
-    let day = image(300.0, 0.0)?;
-    let open = image(300.0, 2.0)?;
+    closed_room(false)
+}
+
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn the_sun_does_not_enter_a_closed_room_with_normal_mapped_walls() -> Result<()> {
+    closed_room(true)
+}
+
+fn closed_room(bumps: bool) -> Result<()> {
+    let night = image(0.0, 0.0, bumps)?;
+    let day = image(300.0, 0.0, bumps)?;
+    let open = image(300.0, 2.0, bumps)?;
     let brighter = |image: &render_pipeline::HdrImage| -> Vec<Vec2> {
         (0..image.pixels.len() as u32)
             .map(|index| (index % image.size[0], index / image.size[0]))
@@ -117,7 +149,7 @@ fn the_sun_does_not_enter_a_closed_room_along_its_seams() -> Result<()> {
     let (closed, open) = (brighter(&day), brighter(&open));
     let (at_corners, seams): (Vec<_>, Vec<_>) = closed.into_iter().partition(at_corner);
     println!(
-        "pixels the sun lights: closed room {} along seams, {} at corners; with a gap in the \
+        "normal maps {bumps}: the sun lights {} pixels along seams, {} at corners; with a gap in the \
          wall {}",
         seams.len(),
         at_corners.len(),

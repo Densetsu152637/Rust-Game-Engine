@@ -15,7 +15,7 @@
 //! list) and `engine::sprite_common` (imported by the two sprite
 //! `engine::material` implementations) hold the code those share.
 //! `engine::shadow_contact` is the part of `engine::lighting` that shadows receivers
-//! behind casters standing on them. Features register their own modules with
+//! behind casters meeting them, for shaders that call `engine_set_receiver`. Features register their own modules with
 //! [`ShaderComposer::register_module`] to keep shared code in separate files.
 
 use crate::error::{Context, Error, Result, bail, ensure};
@@ -674,6 +674,21 @@ mod tests {
     fn the_lit_material_satisfies_both_material_targets() {
         compose_material(LIT_WGSL, MaterialTarget::Mesh).unwrap();
         compose_material(LIT_WGSL, MaterialTarget::Sprite).unwrap();
+    }
+
+    /// A material compiles for every target with the call and without it.
+    #[test]
+    fn a_material_may_tell_the_shadow_lookups_its_plane() {
+        let without = LIT_WGSL.replace("engine_set_receiver(n, dx, dy);", "");
+        assert_ne!(without, LIT_WGSL);
+        for target in [
+            MaterialTarget::Mesh,
+            MaterialTarget::Sprite,
+            MaterialTarget::SpriteLit,
+        ] {
+            compose_material(LIT_WGSL, target).unwrap();
+            compose_material(&without, target).unwrap();
+        }
     }
 
     #[test]

@@ -55,6 +55,9 @@ fn engine_light_visibility(light: EngineLight, world: vec3<f32>, n: vec3<f32>) -
     return 1.0;
 }
 
+// Sprites have no shadow maps to look up.
+fn engine_set_receiver(n: vec3<f32>, world_dx: vec3<f32>, world_dy: vec3<f32>) {}
+
 fn engine_cascade_index(light: EngineLight, world: vec3<f32>) -> i32 {
     return -1;
 }
