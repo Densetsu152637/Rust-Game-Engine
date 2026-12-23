@@ -31,12 +31,12 @@ fn shadow_mask(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x >= size.x || id.y >= size.y {
         return;
     }
-    let p = textureLoad(shadow_world_position, id.xy, 0);
+    let p = textureLoad(shadow_world_position, vec2<i32>(id.xy), 0);
     var visibility = 1.0;
     if p.w >= 0.5 {
         let l = shadow_params.direction_to_light.xyz;
         let cos_max = shadow_params.direction_to_light.w;
-        let raw_n = textureLoad(shadow_world_normal, id.xy, 0).xyz;
+        let raw_n = textureLoad(shadow_world_normal, vec2<i32>(id.xy), 0).xyz;
         var origin = p.xyz;
         var facing = true;
         if dot(raw_n, raw_n) > 1e-12 {
