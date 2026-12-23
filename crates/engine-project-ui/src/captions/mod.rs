@@ -7,7 +7,7 @@
 //!   push ad-hoc cues, and read the cues active at the current time. The
 //!   authored component is [`CaptionPlayer`] (`engine.CaptionPlayer`).
 //! * The cues are presented as a generated `UiRoot` on [`CAPTION_LAYER`] by
-//!   [`present`], which applies the player's caption preferences from
+//!   `present`, which applies the player's caption preferences from
 //!   `engine.AccessibilitySettings`.
 pub mod import;
 mod player;

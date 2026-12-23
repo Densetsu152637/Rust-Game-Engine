@@ -46,7 +46,7 @@ impl NetworkConditions {
     /// # Errors
     ///
     /// [`Error::Invalid`] for a probability outside `[0, 1]`, a delay above
-    /// [`MAX_CONDITION_DELAY_MS`] or a zero bandwidth.
+    /// `MAX_CONDITION_DELAY_MS` or a zero bandwidth.
     pub fn validate(&self) -> Result<()> {
         let probability = |p: f64| (0.0..=1.0).contains(&p);
         if !probability(self.loss)

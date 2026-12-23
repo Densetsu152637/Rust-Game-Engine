@@ -295,7 +295,7 @@ impl DepotPlan {
 /// The depot id used when `--depot-id` is not given: the app id plus one.
 ///
 /// This is the engine's convention, not a Steamworks guarantee: Valve's uploading
-/// guide (https://partner.steamgames.com/doc/sdk/uploading) uses depot 1001 for app
+/// guide (<https://partner.steamgames.com/doc/sdk/uploading>) uses depot 1001 for app
 /// 1000 in its examples, but states no rule, and depot ids are assigned in the
 /// partner site. Pass `--depot-id` with the real id (always, for a second or third
 /// platform depot).

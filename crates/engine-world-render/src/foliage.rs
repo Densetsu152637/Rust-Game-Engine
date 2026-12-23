@@ -9,7 +9,7 @@
 //! shader (`#import engine::lighting`) lights two-sided, alpha-cut surfaces with the engine's
 //! direct and indirect lighting.
 //!
-//! [`install`] adds the extraction and the `FoliageGpuRenderer` marker that keeps
+//! `install` adds the extraction and the `FoliageGpuRenderer` marker that keeps
 //! `render_mode: auto` foliage off the CPU cluster path. The feature draws in the `Opaque`
 //! stage; `world.foliage.shadow` adds casters to allocated shared shadow tiles. Foliage writes
 //! no normals or motion vectors.

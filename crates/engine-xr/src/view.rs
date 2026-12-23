@@ -41,7 +41,7 @@ impl From<openxr::Fovf> for Fov {
     }
 }
 
-/// Right-handed, depth [0,1] projection for an asymmetric fov.
+/// Right-handed, depth `[0,1]` projection for an asymmetric fov.
 ///
 /// # Errors
 ///
@@ -141,7 +141,7 @@ pub struct XrView {
     pub pose: Pose,
     /// Field of view of the eye.
     pub fov: Fov,
-    /// View-to-clip projection (depth [0,1], right-handed).
+    /// View-to-clip projection (depth `[0,1]`, right-handed).
     pub projection: Mat4,
     /// Tracking-space-to-view matrix.
     pub view: Mat4,

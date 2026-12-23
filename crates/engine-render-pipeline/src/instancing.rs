@@ -100,7 +100,7 @@ impl<T: bytemuck::Pod> InstanceBatcher<T> {
     /// # Errors
     ///
     /// Returns [`Error::Invalid`](crate::Error::Invalid) if more than
-    /// [`MAX_INSTANCES`] instances are queued; the queue is then kept.
+    /// `MAX_INSTANCES` instances are queued; the queue is then kept.
     pub fn finish(
         &mut self,
         device: &wgpu::Device,

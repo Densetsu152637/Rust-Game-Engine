@@ -1,7 +1,7 @@
 //! Accessibility settings (`engine.AccessibilitySettings`, `docs/accessibility.md`).
 //!
 //! The component, the [`AccessibilityControl`] resource and [`UiScaling`] are in
-//! `engine_project_core::accessibility`; this module drives them. Every UI tick [`sync`]
+//! `engine_project_core::accessibility`; this module drives them. Every UI tick `sync`
 //! copies a changed component into the resource and applies the resource: reduced motion
 //! and the high-contrast theme reach [`UiStyleSettings`], the screen-reader hint reaches
 //! `GameUi`, and [`UiScaling`] scales layout, hit testing and text.
@@ -18,7 +18,7 @@ pub use engine_project_core::accessibility::{
     descriptor, validate_component,
 };
 
-/// Bookkeeping of what [`sync`] last applied. Starts from the default
+/// Bookkeeping of what `sync` last applied. Starts from the default
 /// settings, so default settings never override values native code set
 /// directly on `UiStyleSettings`.
 #[derive(Resource)]

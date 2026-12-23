@@ -241,7 +241,7 @@ impl Default for PlayOptions {
 }
 impl PlayOptions {
     /// Validates configuration before mutation. Gain is separately clamped to
-    /// [0,1], with nonfinite gain becoming silence; pitch is restricted to 1/8-8.
+    /// `[0,1]`, with nonfinite gain becoming silence; pitch is restricted to 1/8-8.
     ///
     /// # Errors
     ///

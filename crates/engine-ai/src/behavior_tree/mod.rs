@@ -2,7 +2,7 @@
 //!
 //! * [`kind`](mod@kind): the `behavior_tree` [`GraphKind`](engine_graph::GraphKind), its node
 //!   types, ports and parameter schemas.
-//! * [`compile`]: turns a validated document into an immutable [`BehaviorTree`].
+//! * [`compile`](mod@compile): turns a validated document into an immutable [`BehaviorTree`].
 //! * [`exec`]: [`TreeInstance`], the per-agent tick executor with observer aborts,
 //!   services and a bounded debug view.
 //! * [`host`]: the [`Host`] seam (navigation, events, native tasks).

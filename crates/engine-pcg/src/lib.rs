@@ -3,7 +3,7 @@
 //! * [`noise`]: seeded Perlin, Simplex and Worley noise with fBm/ridged fractals.
 //! * [`rng`]: platform-independent random numbers and per-node seed derivation.
 //! * [`graph`]: the serde graph model (nodes with typed ports, edges, parameters).
-//! * [`Registry`]: node kinds, including the built-in library ([`nodes`]) and game-defined
+//! * [`Registry`]: node kinds, including the built-in library (`nodes`) and game-defined
 //!   kinds registered with [`Registry::register`].
 //! * [`run`]: the bounded topological executor, run against a [`Surface`].
 //!

@@ -124,7 +124,7 @@ impl CloudFrame {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::Invalid`](crate::Error::Invalid) for invalid settings, camera
+    /// Returns [`Error::Invalid`] for invalid settings, camera
     /// position or time.
     pub fn new(settings: CloudSettings, camera_position: [f64; 3], time: f64) -> Result<Self> {
         settings.validate()?;
@@ -215,8 +215,8 @@ impl CloudControls {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::Invalid`](crate::Error::Invalid) for an invalid frame and
-    /// [`Error::Poisoned`](crate::Error::Poisoned) if the lock is poisoned.
+    /// Returns [`Error::Invalid`] for an invalid frame and
+    /// [`Error::Poisoned`] if the lock is poisoned.
     pub fn set(&self, view: ViewId, frame: Option<CloudFrame>) -> Result<()> {
         if let Some(frame) = frame {
             CloudFrame::new(frame.settings, frame.camera_position, frame.time)?;
@@ -245,7 +245,7 @@ impl CloudControls {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::Poisoned`](crate::Error::Poisoned) if the lock is poisoned.
+    /// Returns [`Error::Poisoned`] if the lock is poisoned.
     pub fn get(&self, view: ViewId) -> Result<Option<CloudFrame>> {
         Ok(self
             .views
@@ -301,7 +301,7 @@ impl CloudControls {
 ///
 /// # Errors
 ///
-/// Returns [`Error::Invalid`](crate::Error::Invalid) if the feature cannot be
+/// Returns [`Error::Invalid`] if the feature cannot be
 /// registered.
 pub fn register_features(registry: &mut FeatureRegistry, controls: &CloudControls) -> Result<()> {
     registry.register_engine(CloudShadowFeature::new(controls.clone()))?;
