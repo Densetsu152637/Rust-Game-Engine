@@ -43,6 +43,14 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# The lightmap baker traces billions of rays: unoptimised, its tests and a bake from a dev-built
+# `engine` would take far too long (docs/decisions/lightmap-baker.md).
+[profile.dev.package.engine-bvh]
+opt-level = 3
+
+[profile.dev.package.engine-lightmap]
+opt-level = 3
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 

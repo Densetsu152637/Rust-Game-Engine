@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-bvh-extract",
       "text": "`cargo test -p engine-bvh -p engine-acoustics --locked` exits 0, and `git diff --exit-code <base> -- crates/engine-acoustics/tests crates/engine-acoustics-gpu` exits 0"
     },
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-bvh-extract",
       "text": "Local GPU: `cargo test -p engine-acoustics-gpu --test bvh_parity --test parity -- --include-ignored --test-threads=1` exits 0"
     }

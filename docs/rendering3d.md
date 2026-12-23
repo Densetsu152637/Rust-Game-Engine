@@ -69,6 +69,22 @@ positive Y convention, with `normal_scale` applied to XY. Data textures use a
 linear GPU view of their original bytes, even when the same image is also used
 as an sRGB base color. Sampling currently remains nearest/clamp without mips.
 
+The tangent frame of a normal map comes from the screen derivatives of position and
+UV, and does not depend on magnification, resolution or UV scale. UVs that collapse
+to a point or a line skip the map and keep the unmapped normal, close up too. The
+test allows for f32 rounding of the UVs, so the map is also skipped where the UV
+frame cannot be told from a line: derivatives within about 0.03 degrees of parallel,
+one UV direction changing more than about 2,000 times faster on screen than the
+other, or vertex UVs so large that one pixel changes them by only a few rounding
+steps. With vertex UVs near 50 that starts where the texture covers about 40,000
+pixels per side seen face-on, or 16,000 pixels where the view shortens one axis more
+than about 2.6 times. The size of the vertex UVs counts, not the UV at the pixel, so
+keep the UVs of large close-up triangles small. Before v0.8.0 the mesh and sprite lit
+shaders dropped the normal map where the texture covered more than about 1,000
+pixels per side, so close-up surfaces looked flat; the map now stays visible there,
+and existing scenes look the same at ordinary distances. The normal derived for
+geometry without vertex normals keeps unit length close up for the same reason.
+
 JSON meshes may provide `normals`, one finite vector per vertex. An empty array
 uses flat geometric normals derived from transformed triangle positions. Source
 normals use the inverse-transpose model transform, including nonuniform scale;
@@ -82,8 +98,9 @@ the `MeshLightmap` component: the built-in lit shader samples a supplied
 lightmap at `uv2 * scale + offset`, so instances sharing one mesh can address
 different atlas regions, and replaces or adds to the probe or ambient diffuse.
 Specular is unchanged, custom material shaders and sprites are not lightmapped
-(a custom shader with a binding is an error), and nothing is baked: lightmaps are
-supplied RGB32F data in an `indirect` asset. Details and limits are in
+(a custom shader with a binding is an error). Lightmaps are RGB32F data in an
+`indirect` asset, baked by [`engine project lightmaps`](rendering-lightmaps.md) or
+supplied by another tool. Details and limits are in
 [indirect lighting](rendering-indirect.md#supplied-lightmaps-uv2).
 
 The model importer maps glTF base-color, metallic/roughness factors and textures,

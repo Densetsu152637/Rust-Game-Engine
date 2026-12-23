@@ -77,6 +77,7 @@ A logging initialisation failure prints a warning and the command continues.
 | `project validate <manifest> [--no-rust]` | Validates the manifest, every scene and content asset, then compile-only checks the Rust crate (`rust` is `null` for content-only projects) |
 | `project assets <manifest>` | Writes the stable-ID, content-hashed `.derived/assets.json` index |
 | `project shaders <manifest>` | Validates every WGSL shader without a GPU, then publishes content-hashed sources and `index.json` under `.derived/shaders` |
+| `project lightmaps <manifest> [options]` | Bakes, checks (`--check`) or removes (`--clear`) the lightmaps of one scene; needs the default feature `lightmap`. Options, states and exit codes: [Baking lightmaps](../../docs/rendering-lightmaps.md) |
 | `project package <manifest> <destination> [--profile release\|dev] [--format dir\|zip\|tar.gz\|appimage\|app\|steam-depot] [--bundle-id reverse.dns] [--depot-id n]` | Builds a generation (release by default) and exports `runtime(.exe)`, `game/`, `licenses/`, `generation.json` and `run.cmd`/`run.sh` launchers that work from any working directory, as a directory (default) or a zip / tar.gz archive file, or a Linux AppImage file (Linux host with `appimagetool`; `ENGINE_APPIMAGETOOL`, optional `ENGINE_APPIMAGE_RUNTIME`), or a macOS `.app` bundle (`--format app`; macOS host, targets `aarch64-apple-darwin` and `x86_64-apple-darwin` installed; universal runtime joined with `lipo`, ad-hoc signed or signed with `ENGINE_MACOS_SIGN_IDENTITY`), or a SteamPipe depot directory (`--format steam-depot`; `content/<platform>/`, `scripts/*.vdf`, `README.txt`; needs a `steam` manifest block and tooling built with `--features steam`; `--depot-id` defaults to app id + 1). Steam builds of the tooling also stage Valve's `steam_api` library into every format (`ENGINE_STEAM_API_LIB`, then `STEAM_SDK_LOCATION`, then the pinned `steamworks-sys` source) |
 | `scene inspect <scene> --project-root <dir>` | Validated scene document, entity count and revision |
 | `run <manifest> [--headless] [--ticks N] [--input action:tick]... [--user-data dir] [--scene-override file] [--render-backend api]` | Compiles and runs the generation; forwards its `run` result. `--render-backend primary\|vulkan\|dx12\|metal\|gl\|all` picks the wgpu graphics API (overrides `ENGINE_RENDER_BACKEND`; headless runs ignore it) |
@@ -130,6 +131,38 @@ than being cleanup-only commands. Editor-private data inside a retired generatio
 is removed with that generation. This is an explicit cache policy, not automatic
 bounded editor retention or a cross-process lease protocol. See
 [Native hot reload](../../docs/editor-hot-reload.md).
+
+## Lightmap publishing
+
+`engine_tooling::lightmap` (default feature `lightmap`) writes a bake into a project, reports its
+state and removes it. The design is in the
+[decision record](../../docs/decisions/lightmap-baker.md), Decision 5.
+
+- `run` is the whole bake: lock, checks, `collect`, `engine_lightmap::plan` and `bake`, `publish`.
+  The command line and the MCP tool `lightmap_bake` both call it. `inspect` finds the state without a
+  lock and without writing. `run` reads the cancel flag for the last time right before the publish.
+- `lock` takes `.lightmap-bake.lock` in the project root. Hold it from before `collect` until after
+  `publish` or `clear`.
+- `publish` writes the maps to `assets/lightmaps/<scene key>/` and changes the `indirect`
+  descriptor, the manifest (for a new asset only) and the scene. It edits these files as text, so
+  all other values keep their digits, order and spaces. An error before `bake.json` is written puts
+  every file back. If one cannot be put back, for example because the disk is full or an editor saved
+  it meanwhile, the rest stays as it is: the project loads and the next bake or clear repairs it.
+- `preflight` and `state` report `missing`, `fresh`, `stale`, `incomplete` or `supplied`. A publish
+  or clear that was killed leaves `bake.pending.json` and the state `incomplete`; the project still
+  loads, and the next bake or clear repairs it.
+- `clear` restores the maps, bindings and camera references from before the first bake. It refuses
+  when a former map is missing, or when another scene uses the asset that it would remove.
+- `publish` and `clear` refuse with `lightmap.record` when another `indirect` asset uses a file that
+  they would delete. That is a copy of the baked asset, or the baked asset after its ID was changed in
+  the manifest. The error names the asset. Give it the old ID again, or remove the maps from the copy.
+- They also refuse when the asset had other maps before the first bake and the manifest does not
+  declare it any more, because those maps could not be restored. Declare it under the same ID again.
+- Records are untrusted. A file is deleted only if it lies in the directory of the scene, is not a
+  link, has the name of a map and has the recorded content; any other file stays, and
+  `ToolWarning::FileNotDeleted` names it.
+
+An open editor does not notice a publish: reload the scene, or saving it writes the old bindings back.
 
 ## Tests
 

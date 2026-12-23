@@ -121,6 +121,18 @@ fn generations(manifest: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Names of the packages that Cargo resolved for a generation.
+fn resolved_packages(generation: &Path) -> Vec<String> {
+    let metadata: Value =
+        serde_json::from_slice(&fs::read(generation.join("cargo-metadata.json")).unwrap()).unwrap();
+    metadata["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|package| package["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
 fn wait_for_play(host: &mut NativePlayHost) -> PlayStatus {
     let deadline = Instant::now() + Duration::from_secs(300);
     loop {
@@ -196,6 +208,17 @@ fn cli_compiles_runs_packages_and_editor_play_uses_unsaved_scene_without_saving(
             .iter()
             .any(|v| v == "clean native teardown")
     );
+    // The game links engine-tooling, but never its offline lightmap baker.
+    let built = generations(&manifest);
+    assert!(!built.is_empty());
+    for generation in built {
+        let packages = resolved_packages(&generation);
+        assert!(packages.iter().any(|name| name == "engine-tooling"));
+        assert!(
+            !packages.iter().any(|name| name == "engine-lightmap"),
+            "{packages:?}"
+        );
+    }
 
     let mut document = SceneDocument::new(Project::load(&manifest).unwrap());
     let revision = document.revision().to_owned();

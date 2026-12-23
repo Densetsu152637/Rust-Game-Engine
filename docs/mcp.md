@@ -45,8 +45,8 @@ clients take the same `command` and `args`.
 
 | Level | Flag | Tools | What it can do |
 | --- | --- | --- | --- |
-| Read | always on | 37 read tools, resources | Inspect the project and read or search its text files. Never changes anything. |
-| Write | `--allow-write` | `entity_create`, `entity_update`, `entity_delete`, `component_set`, `component_remove`, `file_write` | Change scenes and text files inside the project root. |
+| Read | always on | 38 read tools, resources | Inspect the project and read or search its text files. Never changes anything. |
+| Write | `--allow-write` | `entity_create`, `entity_update`, `entity_delete`, `component_set`, `component_remove`, `file_write`, `lightmap_bake` and the other [write tools](#write-tools---allow-write) | Change scenes, text files and assets inside the project root. |
 | Exec | `--allow-exec` | `project_build`, `project_run_headless`, `render_screenshot` | Compile and run the project's native game code. |
 
 The three levels are independent: `--allow-exec` does not enable writing. Calling a
@@ -119,7 +119,8 @@ Common error codes: `path_invalid`, `path_protected`, `path_link`,
 `content_too_large`, `not_text`, `line_out_of_range`, `scene_invalid`,
 `component_invalid`, `output_too_large`, `internal_error`, and the engine's dotted
 diagnostic codes such as `project.asset.unknown`, `scene.camera.follow` or
-`scene.entity.id.duplicate`. Exec tools add `compiler.build`, `build_timeout`,
+`scene.entity.id.duplicate`. The lightmap tools add `lightmap.*` codes and `bake_timeout`.
+Exec tools add `compiler.build`, `build_timeout`,
 `run_timeout`, `unknown_action`, `rust_crate_missing`, `gpu_unavailable`,
 `image_too_large` and `runtime.*` codes.
 
@@ -142,7 +143,7 @@ All carry `readOnlyHint: true`, `idempotentHint: true`, `openWorldHint: false`.
 | `scene_list` | none | Every scene (startup plus scene assets): path, asset ID, scene ID, entity count, `revision`, validity. |
 | `scene_inspect` | `scene` (required), `entities` (ID filter), `offset`, `limit` | The scene's `schema`, `scene_id`, `revision`, `entity_count` and the requested `entities` page, checked against the asset catalog. |
 | `entity_get` | `scene`, `id` (both required) | One entity by stable authored ID, the catalog assets it references (id, kind, path) and the scene `revision`. Unknown IDs return suggestions. |
-| `component_schema` | `component` (optional enum) | The authored components (`Transform`, `Script`, `MeshRenderer`, `MeshLods`, `HiZOccluder`, `MeshLightmap`, `SpriteRenderer`, `Camera2D`, `Collider2D`) as JSON Schema with defaults and a valid example each, an entity schema and the rules the engine enforces. |
+| `component_schema` | `component` (optional enum) | The authored components (`Transform`, `Script`, `MeshRenderer`, `MeshLods`, `HiZOccluder`, `MeshLightmap`, `LightmapStatic`, `SpriteRenderer`, `Camera2D`, `Collider2D`) as JSON Schema with defaults and a valid example each, an entity schema and the rules the engine enforces. |
 | `asset_list` | `kind` (enum), `offset`, `limit` | Catalog entries: ID, kind, path, size. |
 | `asset_info` | `asset` (ID) | Kind, path, size, kind-specific details (texture size and format, mesh vertex/triangle count and bounds, font glyphs, script line count, scene entity count) and where the asset is used (scene, entity, component, field), including `MeshMaterial` `shader`, `texture`, `normal_texture` and `metallic_roughness_texture` references and `MeshLods` `meshes`. |
 | `navigation_query` | `path`, `start`, `goal`, `query` | A bounded path through a saved navigation document: `status` (`reached`, `unreachable` or `budget_exceeded`), `points` and `polygons`. Uses the same query API as native agents; see [Navigation meshes](navigation.md). |
@@ -169,6 +170,7 @@ All carry `readOnlyHint: true`, `idempotentHint: true`, `openWorldHint: false`.
 | `streaming_info` | `manifest`, `offset`, `limit`, `position`, `radius` | Summary of a world-partition manifest: grid, cell, entity and byte counts, data layers, HLOD coverage, key bounds, missing cell files and a page of cells; with `position` and `radius` the cells within that distance, nearest first (what a source there would load). See [Level streaming](streaming.md). |
 | `file_list` | `path`, `recursive`, `extension`, `glob`, `offset`, `limit` | Sorted, paged entries (`file`/`dir`, size). `glob` (at most 512 bytes, otherwise `invalid_argument`) supports `*`, `**` and `?`; a pattern without `/` matches file names. |
 | `file_read` | `path`, `start_line`, `end_line` | UTF-8 text (line endings preserved), `total_lines`, `hash` of the whole file, and `next_start_line` when the output was cut. |
+| `lightmap_inspect` | `scene` (default: startup scene), `camera`, `preset`, `density`, `samples`, `bounces`, `sky` | The `state` of the scene's baked lightmaps (`missing`, `fresh`, `stale`, `incomplete`, `supplied`), `advice`, the `record` of the last bake (asset, maps, exposure, noise) and at most 40 `warnings`. The settings must be those of the bake, or the state is `stale`. |
 | `search_text` | `query`, `regex`, `case_sensitive`, `path`, `extension`, `glob` (at most 512 bytes), `max_results`, `context_lines` | Matches with path, line, column and text (optionally context), plus counts of scanned, binary and oversized files and why the search stopped. Case-insensitive substring by default. |
 
 Scene results use the project's serialization schema, keep stable authored IDs and
@@ -204,6 +206,7 @@ nothing). They return `scene`, `scene_id`, `saved`, `previous_revision`, the new
 | `tilemap_create` | `output`, `tileset`, `bounds`, `layers` | no / no | Writes a new empty tilemap JSON file and returns the `tilemap` asset entry plus an `engine.Tilemap` component snippet. Never overwrites. |
 | `tilemap_define_rules` | `path`, `rule_tile`, `expected_hash` | yes / yes | Adds or replaces a rule tile (`blob47`, `four_neighbour16` or custom neighbour rules) in an existing tileset file, validated before an atomic rewrite; a stale `expected_hash` fails with `stale_hash` and writes nothing. |
 | `tilemap_paint` | `path`, `tileset`, `layer`, `ops` (1-256), `expected_hash` | yes / yes | Applies `set`, `erase`, `rect`, `flood` and `layer` edits to an existing tilemap file, all or nothing; a stale `expected_hash` fails with `stale_hash`. |
+| `lightmap_bake` | the arguments of `lightmap_inspect`, `force`, `replace_supplied`, `timeout_s` (1-1800, default 600) | yes / yes | Bakes the lightmaps of a scene and publishes them in one transaction: maps and record in `assets/lightmaps`, the `indirect` asset, the manifest when the asset is new, and the scene. Deletes the maps of the last bake. Does nothing when they are `fresh`, unless `force` is set. An error or a timeout (`bake_timeout`) leaves the project unchanged. Runs no project code. Scene revisions change, so read the scene again. See [Baking lightmaps](rendering-lightmaps.md). |
 | `terrain_create` | `output`, `columns`, `rows`, `spacing`, `height`, `noise`, `layers` | no / no | Writes a new binary `.terrain` heightmap and returns the `terrain` asset entry plus an `engine.Terrain` component snippet. Never overwrites. |
 | `terrain_sculpt` | `path`, `expected_hash`, `ops` (1-256) | yes / no | Applies `raise`, `lower`, `smooth`, `flatten`, `set_height` and `noise` brushes, all or nothing, with an atomic rewrite. |
 | `terrain_paint` | `path`, `expected_hash`, `ops` (1-256) | yes / no | Applies splat `paint`, `add_layer` and `set_layer` edits, all or nothing. |
@@ -422,6 +425,7 @@ while a malformed complete line reports a parse error and the session continues.
 | Page size (`limit`) | 1000 (default 200); resources 100 |
 | `search_text` results | 500 (default 50); a line is clipped at 300 characters |
 | Build / run time | 600 s default, 1800 s / 600 s maximum |
+| Lightmap bake time | 600 s default, 1800 s maximum; reading the scene is not interrupted, and a publish that has begun is finished |
 | Run output | 8 MiB read (more is `output_too_large`), summary of at most 200 entities (300 KB), 200 log lines |
 | `glob` argument | 512 bytes (`invalid_argument` above) |
 | Scripted input | 400 ticks of input |

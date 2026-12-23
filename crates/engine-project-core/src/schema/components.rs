@@ -256,6 +256,14 @@ pub struct Components {
         skip_serializing_if = "Option::is_none"
     )]
     pub mesh_lightmap: Option<crate::rendering3d::MeshLightmap>,
+    /// `LightmapStatic`: marks the mesh or light as static for lightmap baking; needs a
+    /// `MeshRenderer` or a light.
+    #[serde(
+        rename = "LightmapStatic",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub lightmap_static: Option<crate::rendering3d::LightmapStatic>,
     /// `SpriteRenderer`; needs a `Transform`.
     #[serde(
         rename = "SpriteRenderer",

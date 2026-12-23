@@ -56,6 +56,9 @@ CI verifies builds and tests on all three. It does not verify interactive execut
   Debugger variable inspection is reduced in workspace crates and absent for
   dependencies. The profile settings apply on all OSes but were measured on Windows
   only.
+- `Cargo.toml`: `opt-level = 3` in the dev profile for `engine-bvh` and `engine-lightmap`,
+  because an unoptimised lightmap bake is too slow to test. Its effect on build time has not
+  been measured.
 - `.cargo/config.toml`: `linker = "rust-lld"` for `x86_64-pc-windows-msvc`. rust-lld
   ships with the pinned toolchain. All 57 crates' test binaries (including
   CMake-built native dependencies) linked with it, and an ignored GPU suite passed. The DLSS NGX static link (`engine-dlss` feature
@@ -157,7 +160,7 @@ Under the kept settings: `cargo build --release -p engine-desktop` succeeded
 
 ## Rollback
 
-Remove the two `[profile.dev*]` tables from `Cargo.toml` and/or delete
+Remove the `[profile.dev*]` tables from `Cargo.toml` and/or delete
 `.cargo/config.toml`. To use the MSVC linker for one command:
 `CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=link.exe` or
 `cargo --config "target.x86_64-pc-windows-msvc.linker='link.exe'" ...`.

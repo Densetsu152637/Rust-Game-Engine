@@ -48,11 +48,14 @@ const ORIENTED_UVS: [[usize; 4]; 8] = [
     [0, 3, 2, 1],
 ];
 fn quad(uv: [[f32; 2]; 4]) -> Result<MeshResource> {
+    sized_quad(uv, 1.0)
+}
+fn sized_quad(uv: [[f32; 2]; 4], half: f32) -> Result<MeshResource> {
     let points = [
-        [-1.0, -1.0, 0.5],
-        [1.0, -1.0, 0.5],
-        [1.0, 1.0, 0.5],
-        [-1.0, 1.0, 0.5],
+        [-half, -half, 0.5],
+        [half, -half, 0.5],
+        [half, half, 0.5],
+        [-half, half, 0.5],
     ];
     let vertices: Vec<_> = points
         .into_iter()
@@ -450,6 +453,115 @@ fn normal_data_texture_and_oriented_uvs_change_lighting_without_geometry_changes
         b.pixel(32, 32),
         "data-texture identity belongs in the backend binding cache"
     );
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a real wgpu adapter; normal map on magnified sprites"]
+fn the_normal_map_does_not_depend_on_sprite_magnification() -> Result<()> {
+    let mut h = Harness::new()?;
+    let sun = lighting(
+        Vec3::ZERO,
+        vec![Light::directional(
+            -Vec3::new(0.5, 0.3, 1.0).normalize(),
+            Vec3::ONE,
+            0.5,
+        )],
+    );
+    let u = h.uniforms(&sun, &[Vec3::ZERO])?;
+    let normal = h.texture([255, 128, 255, 255])?;
+    let expected = reference(
+        [1.0; 3],
+        0.0,
+        1.0,
+        unit([1.0, -1.0 / 255.0, 1.0]),
+        unit([0.5, 0.3, 1.0]),
+        [0.5; 3],
+    );
+    // The sprite spans 32 pixels, so a UV span of 1/256 is a texture 8,192 pixels wide. A half
+    // size of 0.001 world units also makes the normal derived from positions a tiny vector.
+    for (span, half) in [
+        (1.0, 1.0),
+        (1.0 / 32.0, 1.0),
+        (1.0 / 256.0, 1.0),
+        (1.0, 0.001),
+        (1.0 / 256.0, 0.001),
+    ] {
+        let uv = UV.map(|[u, v]| [u * span, v * span]);
+        let mesh = h.device.create_mesh(&sized_quad(uv, half)?)?;
+        let mut draw = h.command(Some(&u[0]), params(), [None, None, Some(normal)])?;
+        draw.mesh = mesh;
+        // The first uniform is the clip matrix; keep the sprite the same size on the target.
+        draw.uniforms[0] = DrawUniform::from_pod(
+            "clip",
+            UniformSlot::new(0, 0),
+            &Mat4::from_scale(Vec3::new(0.5 / half, 0.5 / half, 1.0)).to_cols_array(),
+        );
+        let image = h.render(vec![draw])?;
+        close(image.pixel(32, 32).unwrap(), expected);
+        h.device.destroy(mesh)?;
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a real wgpu adapter; collapsed UVs on magnified sprites"]
+fn degenerate_uvs_give_the_unmapped_sprite_normal() -> Result<()> {
+    let mut h = Harness::new()?;
+    let to_light = Vec3::new(0.5, 0.3, 1.0).normalize();
+    let sun = lighting(
+        Vec3::ZERO,
+        vec![Light::directional(-to_light, Vec3::ONE, 0.5)],
+    );
+    let u = h.uniforms(&sun, &[Vec3::ZERO])?;
+    let normal = h.texture([255, 128, 255, 255])?;
+    let expected = reference(
+        [1.0; 3],
+        0.0,
+        1.0,
+        [0.0, 0.0, 1.0],
+        unit([0.5, 0.3, 1.0]),
+        [0.5; 3],
+    );
+    // Values that are not exact in binary, so the UV derivatives carry rounding error. The sprite
+    // spans 32 pixels times the zoom. In the last two it is 8,192 and 131,072 pixels wide with UV
+    // zero in the visible centre: the rounding error follows the vertex UVs, not the small UV of
+    // the pixel, and a floor that ignores them fails at the larger size.
+    let through_zero = |x: f32, y: f32| {
+        let u = (x - 0.5) + 0.6 * (y - 0.5);
+        [u, u / 3.0]
+    };
+    type Uv = fn(f32, f32) -> [f32; 2];
+    let cases: [(&str, f32, Uv); 5] = [
+        ("point", 1.0, |_, _| [0.3, 0.7]),
+        ("constant u", 1.0, |_, y| [0.3, y / 256.0 + 0.7]),
+        ("sloped line", 1.0, |x, y| {
+            let u = (x + 0.6 * y) / 256.0 + 0.3;
+            [u, 0.7 * u + 0.1]
+        }),
+        ("sloped line through zero", 256.0, through_zero),
+        ("sloped line through zero, larger", 4096.0, through_zero),
+    ];
+    for (name, zoom, map) in cases {
+        eprintln!("case: {name}");
+        let mesh = h
+            .device
+            .create_mesh(&sized_quad(UV.map(|[x, y]| map(x, y)), 1.0)?)?;
+        let mut draw = h.command(Some(&u[0]), params(), [None, None, Some(normal)])?;
+        draw.mesh = mesh;
+        draw.uniforms[0] = DrawUniform::from_pod(
+            "clip",
+            UniformSlot::new(0, 0),
+            &Mat4::from_scale(Vec3::new(0.5 * zoom, 0.5 * zoom, 1.0)).to_cols_array(),
+        );
+        let image = h.render(vec![draw])?;
+        for y in 20..44 {
+            for x in 20..44 {
+                close(image.pixel(x, y).unwrap(), expected);
+            }
+        }
+        h.device.destroy(mesh)?;
+    }
     Ok(())
 }
 
