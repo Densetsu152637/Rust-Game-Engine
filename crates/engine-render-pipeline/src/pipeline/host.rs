@@ -130,7 +130,7 @@ pub struct ViewReport {
     /// Mesh draws submitted to the built-in path.
     pub draws: usize,
     /// Instanced draw calls and instances (built-ins and features that
-    /// called [`FeatureContext::record_draws`]).
+    /// called [`FeatureContext::record_draws`](crate::FeatureContext::record_draws)).
     pub draw_calls: usize,
     /// Instances drawn by [`Self::draw_calls`].
     pub instances: usize,

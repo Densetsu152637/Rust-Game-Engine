@@ -6,10 +6,10 @@
 //! compile or run project code (see `engine-tooling`). Input and output are
 //! injected streams; nothing is ever written to process-global stdout.
 //!
-//! Module map: [`framing`] (bounded line transport), [`protocol`] (envelopes,
-//! version modes, dispatch), [`registry`] (the [`Tool`] trait and registry),
-//! [`tools`] (built-in tools by family), [`resources`] (`project://` files),
-//! [`paths`] (confinement), [`schema`] (schema and argument helpers).
+//! Module map: `framing` (bounded line transport), `protocol` (envelopes,
+//! version modes, dispatch), `registry` (the [`Tool`] trait and registry),
+//! `tools` (built-in tools by family), `resources` (`project://` files),
+//! `paths` (confinement), [`schema`] (schema and argument helpers).
 
 #![deny(
     missing_docs,

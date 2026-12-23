@@ -9,7 +9,7 @@
 //! # Adding a graph kind
 //!
 //! A domain defines `fn kind() -> GraphKind` in its own crate (see
-//! `engine_ai::behavior_tree::kind`) and appends it to the array in [`build`].
+//! `engine_ai::behavior_tree::kind`) and appends it to the array in `build`.
 //! Nothing else changes: `graph_schema`, `graph_validate`, `graph_edit` and
 //! project validation pick it up. See `docs/ai-graphs.md`.
 use crate::{Diagnostic, Error, Project, Result};

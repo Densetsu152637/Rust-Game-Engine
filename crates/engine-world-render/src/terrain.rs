@@ -20,7 +20,7 @@
 //!   the host (DLSS) needs motion, where terrain is the visible surface.
 //!
 //! The features read `engine_project::world::terrain::TerrainRenderSet` from the extracted
-//! world; [`install`] adds the extraction and the `TerrainGpuRenderer` marker that keeps
+//! world; `install` adds the extraction and the `TerrainGpuRenderer` marker that keeps
 //! `render_mode: auto` terrains off the CPU fallback path.
 mod extract;
 mod gpu;

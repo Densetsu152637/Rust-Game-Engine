@@ -6,9 +6,9 @@
 //!   spacing, per-type exclusion and LOD distances.
 //! * [`FoliageField`]: instances in spatial cells; bounded ([`MAX_INSTANCES`]), revisioned
 //!   per cell and serializable.
-//! * [`scatter`]: deterministic placement over an `engine_pcg::Surface` with density maps
+//! * [`scatter`](fn@scatter): deterministic placement over an `engine_pcg::Surface` with density maps
 //!   (a terrain paint layer, an explicit grid), exclusion zones and minimum-distance thinning.
-//! * [`paint`]: add / erase instances in a brush with deterministic seeds.
+//! * [`paint`](fn@paint): add / erase instances in a brush with deterministic seeds.
 //! * [`LodBands`] / [`LodTracker`]: distance bands with hysteresis, impostor beyond the last
 //!   mesh band, culling.
 //! * [`WindParams`]: the wind model and its CPU sway evaluation (the GPU shader contract).

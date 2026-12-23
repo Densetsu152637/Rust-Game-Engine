@@ -22,7 +22,7 @@ pub fn f16_to_f32(bits: u16) -> f32 {
 ///
 /// # Errors
 ///
-/// Returns [`Error::Invalid`](crate::Error::Invalid) for another texture format, and
+/// Returns [`Error::Invalid`] for another texture format, and
 /// an error if waiting for the GPU or mapping the readback fails.
 pub fn read_rgba16f(gpu: &GpuContext, texture: &wgpu::Texture) -> Result<HdrImage> {
     let channels = match texture.format() {

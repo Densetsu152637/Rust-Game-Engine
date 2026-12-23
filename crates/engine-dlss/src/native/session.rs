@@ -176,7 +176,7 @@ impl Session {
     pub fn status(&self) -> &Status {
         &self.status
     }
-    /// Color HDR, linear clip depth in [0,1], and current-to-previous pixel motion.
+    /// Color HDR, linear clip depth in `[0,1]`, and current-to-previous pixel motion.
     /// Submit all producers to the session's queue before calling evaluate.
     /// Returns the color, depth and motion views in that order.
     pub fn inputs(&self) -> [&wgpu::TextureView; 3] {

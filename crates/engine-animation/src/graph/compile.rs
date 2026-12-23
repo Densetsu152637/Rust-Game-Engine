@@ -129,7 +129,7 @@ impl Graph {
     ///
     /// # Errors
     ///
-    /// Every structural diagnostic of [`engine_graph::validate`], or else the first
+    /// Every structural diagnostic of [`engine_graph::validate`](fn@engine_graph::validate), or else the first
     /// semantic one (code `animation.graph.invalid`), such as a bad blend space, IK chain,
     /// state machine, retarget map or pose cycle.
     pub fn compile(document: &GraphDocument) -> Result<Self, Vec<GraphDiagnostic>> {

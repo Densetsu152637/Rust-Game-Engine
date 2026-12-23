@@ -61,7 +61,7 @@ pub struct CloudSettings {
     pub light_distance: f32,
     /// Radius of the planet the layer curves around, metres; its surface is world
     /// `y = 0`. Zero is a flat layer. A view with an atmosphere uses that planet
-    /// instead ([`CloudControls::with_atmosphere`]).
+    /// instead ([`CloudControls::with_atmosphere`](super::CloudControls::with_atmosphere)).
     pub planet_radius: f32,
     /// Share of the direct sunlight the shadow of an opaque cloud removes, `0..=1`;
     /// zero turns the shadows off.

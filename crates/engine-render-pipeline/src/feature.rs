@@ -31,7 +31,7 @@ pub const MAX_CONSTRAINTS: usize = 16;
 /// A render feature: a pass (or group of passes) in one [`Stage`].
 ///
 /// `prepare` runs once per device before the first frame (create pipelines
-/// against [`FeatureSetup::view_layout`]); `encode` runs each frame for every
+/// against the view layout in [`FeatureSetup::layouts`]); `encode` runs each frame for every
 /// view that has the feature enabled, in stage order. Implementations own
 /// their GPU objects. Errors stop the frame and name the feature.
 pub trait PipelineFeature: Send + Sync + 'static {
@@ -208,7 +208,7 @@ impl FeatureRegistry {
     /// Returns [`Error::Invalid`](crate::Error::Invalid), leaving the registry
     /// unchanged, if the name is reserved (`engine.`) or malformed, is already
     /// registered, the registry holds [`MAX_FEATURES`] features, there are more than
-    /// [`MAX_CONSTRAINTS`] constraints, a constraint name is malformed or names the
+    /// `MAX_CONSTRAINTS` constraints, a constraint name is malformed or names the
     /// feature itself or a feature of another stage, or the constraints form a cycle.
     pub fn register_boxed(&mut self, feature: Box<dyn PipelineFeature>) -> Result<()> {
         let descriptor = feature.descriptor();
