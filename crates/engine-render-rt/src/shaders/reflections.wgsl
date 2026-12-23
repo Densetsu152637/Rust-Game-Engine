@@ -56,13 +56,13 @@ fn reflections(@builtin(global_invocation_id) id: vec3<u32>) {
     if id.x >= size.x || id.y >= size.y {
         return;
     }
-    let p = textureLoad(refl_world_position, id.xy, 0);
-    let raw_n = textureLoad(refl_world_normal, id.xy, 0).xyz;
+    let p = textureLoad(refl_world_position, vec2<i32>(id.xy), 0);
+    let raw_n = textureLoad(refl_world_normal, vec2<i32>(id.xy), 0).xyz;
     if p.w < 0.5 || dot(raw_n, raw_n) <= 1e-12 {
         textureStore(refl_output, id.xy, vec4<f32>(0.0, 0.0, 0.0, REFL_NONE));
         return;
     }
-    let roughness = clamp(textureLoad(refl_roughness, id.xy, 0).x, 0.0, 1.0);
+    let roughness = clamp(textureLoad(refl_roughness, vec2<i32>(id.xy), 0).x, 0.0, 1.0);
     if roughness > refl_params.eye.w {
         textureStore(refl_output, id.xy, vec4<f32>(0.0, 0.0, 0.0, REFL_ROUGH));
         return;

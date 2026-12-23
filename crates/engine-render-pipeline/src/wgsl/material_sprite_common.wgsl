@@ -55,6 +55,15 @@ fn engine_light_visibility(light: EngineLight, world: vec3<f32>, n: vec3<f32>) -
     return 1.0;
 }
 
+// Sprites have no shadow maps.
+fn engine_sun_contact(world: vec3<f32>, facing: vec3<f32>, v: vec3<f32>) -> f32 {
+    return 1.0;
+}
+
+fn engine_direct_lighting_with_sun(surface: EngineSurface, world: vec3<f32>, v: vec3<f32>, frag: vec2<f32>, receive_shadows: bool, sun: f32) -> vec3<f32> {
+    return engine_direct_lighting(surface, world, v, frag, receive_shadows);
+}
+
 fn engine_cascade_index(light: EngineLight, world: vec3<f32>) -> i32 {
     return -1;
 }

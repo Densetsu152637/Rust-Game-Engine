@@ -132,15 +132,42 @@ pub(crate) fn module(device: &wgpu::Device, label: &str, source: String) -> wgpu
 mod tests {
     use super::*;
 
+    /// Also rejects unsigned `textureLoad` coordinates: when naga clamps them
+    /// itself (Vulkan devices without robust image access) its SPIR-V is
+    /// invalid. Every id here is below a size bounded by the device's 2D
+    /// texture limit, so the signed conversion keeps the texel.
     fn validate(label: &str, source: &str) {
         let module = naga::front::wgsl::parse_str(source)
             .unwrap_or_else(|e| panic!("{label}: {}", e.emit_to_string(source)));
-        naga::valid::Validator::new(
+        let info = naga::valid::Validator::new(
             naga::valid::ValidationFlags::all(),
             naga::valid::Capabilities::all(),
         )
         .validate(&module)
         .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+
+        let functions = module
+            .functions
+            .iter()
+            .map(|(handle, function)| (function, &info[handle]));
+        let entry_points = module
+            .entry_points
+            .iter()
+            .enumerate()
+            .map(|(index, entry)| (&entry.function, info.get_entry_point(index)));
+        for (function, info) in functions.chain(entry_points) {
+            for (_, expression) in function.expressions.iter() {
+                if let naga::Expression::ImageLoad { coordinate, .. } = *expression {
+                    let kind = info[coordinate].ty.inner_with(&module.types).scalar_kind();
+                    assert_eq!(
+                        kind,
+                        Some(naga::ScalarKind::Sint),
+                        "{label}: textureLoad with unsigned coordinates in {:?}",
+                        function.name
+                    );
+                }
+            }
+        }
     }
 
     #[test]

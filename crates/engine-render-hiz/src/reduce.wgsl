@@ -13,7 +13,10 @@ fn main(@builtin(global_invocation_id) id: vec3<u32>) {
     var greatest = 0.0;
     for (var y = y0; y < y1; y++) {
         for (var x = x0; x < x1; x++) {
-            let value = textureLoad(source, vec2<u32>(x, y), 0).x;
+            // Signed: naga writes invalid SPIR-V when it clamps unsigned
+            // coordinates. x < x1 <= source_width and y < y1 <= source_height,
+            // at most MAX_EDGE, so both fit in i32 unchanged.
+            let value = textureLoad(source, vec2<i32>(i32(x), i32(y)), 0).x;
             greatest = max(greatest, select(1.0, value, value >= 0.0 && value <= 1.0));
         }
     }
