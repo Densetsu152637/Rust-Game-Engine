@@ -119,6 +119,17 @@ approximation rather than a reference integral.
   lights, `tan(angular_diameter / 2) x (receiver - blocker)` for directional
   ones), then a 32-tap Vogel-disk filter of that radius. Filtering is selected
   per light.
+- **Casters on a receiver** (`engine::shadow_contact`). The filter's area and
+  the biases reach past a caster without thickness, such as a wall made of one
+  plane, so on their own they light a line along the seam where it stands on
+  the floor. Where the filter finds light, the map is therefore read again 1.5
+  and 3 texels behind the receiver, seen from the light. If the four texels
+  there show an upright surface whose foot on the receiver's plane lies toward
+  the light, the point is behind that surface and gets no light. The test uses
+  no bias. It fades out for casters more than 16 texels above the receiver
+  there, and where the filter finds the caster itself. It applies to every
+  shadowed light and filter, but not to points without a normal (fog). See
+  [limits](#limits) for what remains.
 
 ### Shadow atlas
 
@@ -289,8 +300,31 @@ faces, one spot), checks the helper scissor independently of its viewport,
 checks stale tiles clear, and confirms disabling the master makes no atlas
 writes. The six `gpu_pipeline` regression tests also pass.
 
+Seams of rooms, 2026-12-23 (`--test gpu_shadow_seams`, same adapter): a closed
+room of planes, 6 x 3 x 8 m, seen by three cameras at 960x540 and compared with
+traced rays, for seven sun directions with and without a window and four filters.
+
+| Check | Without `engine::shadow_contact` | With it |
+| --- | --- | --- |
+| Default filter, sun toward (-1, 0.8, 0.3), no window: lit pixels of 850208 dark ones | 9023 along seams (visibility up to 0.94), 462 in corners | 0 and 0 |
+| All 56 combinations | 3758 to 18863 along the seams each | 0 along seams, at most 8 within four texels of a corner |
+| Spot and point light outside the room, of 893437 dark pixels | Spot 5083 | Spot 6, point 37 |
+| Authored room through the desktop renderer (`engine-desktop --test gpu_shadow_seams`), lit pixels | 1346 along seams | 0, and 1 in a corner |
+| Sun parallel to two walls, of 751445 dark pixels | 5548 (up to 0.96) | 531 (up to 0.62) |
+
+The second look costs up to 0.06 ms of GPU time per 2560x1440 frame filled with
+sunlit surfaces (one light, PCF radius 1, RTX 5080).
+
 ## Limits
 
+- A wall without thickness that the light sees edge-on covers no shadow texel, so
+  the map of a room is the same as that of a roof without the wall. Within a few
+  texels of such a wall the filter softens the roof's edge as it would in the open,
+  and the seam is up to about 0.6 lit. This happens while the wall, seen from the
+  light, is narrower than about three texels: for a wall 3 m high and texels of
+  2 cm, within a degree or so of the wall's plane. The outer corners of a room, a texel or two wide,
+  have the same cause. Walls with a thickness of a few shadow texels have no such
+  seams.
 - Authored image-based lighting is not integrated. A source-only native per-view
   IBL/probe material adapter is described in [indirect lighting](rendering-indirect.md).
   Without that configuration the ambient term is a constant unless the ray-traced GI,

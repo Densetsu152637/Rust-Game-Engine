@@ -15,7 +15,7 @@ const ENGINE_CONTACT_FAR: f32 = 3.0;
 // Smallest height above the receiver of a caster, in shadow texels.
 const ENGINE_CONTACT_HEIGHT: f32 = 0.02;
 // Tolerance for rounding of a point on the seam itself, in shadow texels.
-const ENGINE_CONTACT_EPSILON: f32 = 0.005;
+const ENGINE_CONTACT_EPSILON: f32 = 0.001;
 
 // A receiver in one shadow view. The axes give world offsets from the view's clip
 // coordinates before the division by w.
@@ -73,26 +73,37 @@ fn engine_contact_visibility(contact: EngineContact, place: vec2<f32>) -> f32 {
     let size = shadow.rect.z * page;
     let first = floor(place * size - vec2<f32>(0.5));
     let part = place * size - vec2<f32>(0.5) - first;
-    let origin = vec2<i32>(round(shadow.rect.xy * page));
-    let side = cross(contact.normal, contact.ahead);
-    var feet: array<vec2<f32>, 4>;
-    var low = 1000.0;
-    for (var i = 0u; i < 4u; i++) {
-        let texel = first + vec2<f32>(f32(i & 1u), f32(i >> 1u));
-        let stored = textureLoad(engine_shadow_atlas, origin + vec2<i32>(texel), i32(shadow.rect.w), 0);
-        let depth = engine_shadow_linear(shadow, stored);
-        let ndc = ((texel + vec2<f32>(0.5)) / size - vec2<f32>(0.5)) * vec2<f32>(2.0, -2.0);
-        let clip = ndc * select(1.0, depth, perspective) - contact.clip.xy;
-        let offset = (contact.right * clip.x + contact.up * clip.y
-            + contact.forward * (depth - contact.clip.w)) / contact.texel;
-        feet[i] = vec2<f32>(dot(offset, contact.ahead), dot(offset, side));
-        low = min(low, dot(offset, contact.normal));
-    }
-    let across = feet[3] - feet[0];
-    let along = feet[2] - feet[1];
+    let origin = vec2<i32>(round(shadow.rect.xy * page)) + vec2<i32>(first);
+    let layer = i32(shadow.rect.w);
+    // Written out: the same in a loop over an array lost the device in the lit material
+    // (NVIDIA RTX 5080, Vulkan).
+    let depth = vec4<f32>(
+        engine_shadow_linear(shadow, textureLoad(engine_shadow_atlas, origin, layer, 0)),
+        engine_shadow_linear(shadow, textureLoad(engine_shadow_atlas, origin + vec2<i32>(1, 0), layer, 0)),
+        engine_shadow_linear(shadow, textureLoad(engine_shadow_atlas, origin + vec2<i32>(0, 1), layer, 0)),
+        engine_shadow_linear(shadow, textureLoad(engine_shadow_atlas, origin + vec2<i32>(1, 1), layer, 0)),
+    );
+    // Offsets of the four surfaces from the receiver along the axes of the view.
+    let scale = select(vec4<f32>(1.0), depth, perspective);
+    let corner = (first + vec2<f32>(0.5)) / size * vec2<f32>(2.0, -2.0) + vec2<f32>(-1.0, 1.0);
+    let step = 2.0 / size;
+    let x = (corner.x + vec4<f32>(0.0, step, 0.0, step)) * scale - contact.clip.x;
+    let y = (corner.y - vec4<f32>(0.0, 0.0, step, step)) * scale - contact.clip.y;
+    let z = depth - contact.clip.w;
+    // The same, in texels, along the receiver toward the light, across that and along
+    // the normal.
+    let across = cross(contact.normal, contact.ahead);
+    let axes = mat3x3<f32>(contact.right, contact.up, contact.forward);
+    let to_ahead = contact.ahead * axes / contact.texel;
+    let to_side = across * axes / contact.texel;
+    let to_height = contact.normal * axes / contact.texel;
+    let feet = x * to_ahead.x + y * to_ahead.y + z * to_ahead.z;
+    let sides = x * to_side.x + y * to_side.y + z * to_side.z;
+    let heights = x * to_height.x + y * to_height.y + z * to_height.z;
+    let low = min(min(heights.x, heights.y), min(heights.z, heights.w));
     // A surface parallel to the receiver spreads by two texel areas or more.
-    let spread = abs(across.x * along.y - across.y * along.x);
-    let ahead = mix(mix(feet[0].x, feet[1].x, part.x), mix(feet[2].x, feet[3].x, part.x), part.y);
+    let spread = abs((feet.w - feet.x) * (sides.z - sides.y) - (sides.w - sides.x) * (feet.z - feet.y));
+    let ahead = mix(mix(feet.x, feet.y, part.x), mix(feet.z, feet.w, part.x), part.y);
     if low < ENGINE_CONTACT_HEIGHT || spread > 0.4 || ahead < -ENGINE_CONTACT_EPSILON {
         return 1.0;
     }
