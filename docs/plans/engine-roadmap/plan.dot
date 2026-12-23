@@ -9,7 +9,7 @@ digraph plan {
   "ci-all-platforms" [label="ci-all-platforms\ndone"];
   "ci-release-paths" [label="ci-release-paths\ndone"];
   "ci-release-train" [label="ci-release-train\ndone"];
-  "ci-test-time" [label="ci-test-time\nin progress"];
+  "ci-test-time" [label="ci-test-time\ndone"];
   "ci-timing-flakes" [label="ci-timing-flakes\ndone"];
   "ci-train-cheap-lint" [label="ci-train-cheap-lint\ndone"];
   "deps-rustix-advisory" [label="deps-rustix-advisory\ndone"];

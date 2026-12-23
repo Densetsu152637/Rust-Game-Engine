@@ -1,7 +1,7 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "ci-test-time",
       "text": "the macOS and Windows workspace test jobs have at least 50 percent headroom over their slowest passing run, or run measurably faster, with every test still run"
     }
@@ -13,15 +13,17 @@
   "id": "ci-test-time",
   "issues": [],
   "kind": "pr",
-  "notes": "",
+  "notes": "**Outcome:** the macOS limit is 90 minutes. The job usually runs without a cache, because the 10 GB cache quota of the repository evicts it.",
   "paths": [
     ".github/workflows/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#197"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "minor-set",
-  "status": "in progress",
+  "status": "done",
   "title": "time limits and duration of the workspace test jobs"
 }
