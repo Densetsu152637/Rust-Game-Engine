@@ -122,7 +122,7 @@ fn engine_light_incident(light: EngineLight, world: vec3<f32>, n: vec3<f32>, v: 
 }
 
 // ------------------------------------------------------------- shadows
-
+#import engine::shadow_contact
 fn engine_shadow_linear(shadow: EngineShadow, raw: f32) -> f32 {
     let near = shadow.range.x;
     let far = shadow.range.y;
@@ -161,9 +161,9 @@ fn engine_shadow_compare(t: EngineShadowTexel, offset: vec2<f32>, reference: f32
     return textureSampleCompareLevel(engine_shadow_atlas, engine_shadow_sampler, uv, t.layer, reference);
 }
 
-// Visibility (0 shadowed .. 1 lit) of `world` (normal `n`) in one shadow
-// view. Points outside the view are lit.
-fn engine_shadow_view_visibility(index: u32, world: vec3<f32>, n: vec3<f32>) -> f32 {
+// Filtered visibility (0 shadowed .. 1 lit) of `world` (normal `n`) in one shadow
+// view, before engine::shadow_contact. Points outside the view are lit.
+fn engine_shadow_filtered(index: u32, world: vec3<f32>, n: vec3<f32>) -> f32 {
     let shadow = engine_shadows[index];
     let perspective = shadow.bias.w > 0.5;
     let p0 = shadow.clip_from_world * vec4<f32>(world, 1.0);

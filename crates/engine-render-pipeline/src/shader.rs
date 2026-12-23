@@ -13,9 +13,10 @@
 //! `engine::material`), over the phase function and pixel rays of `engine::scatter`.
 //! `engine::light_contribution` (imported by every implementation of the light
 //! list) and `engine::sprite_common` (imported by the two sprite
-//! `engine::material` implementations) hold the code those share. Features
-//! register their own modules with [`ShaderComposer::register_module`] to keep
-//! shared code in separate files.
+//! `engine::material` implementations) hold the code those share.
+//! `engine::shadow_contact` is the part of `engine::lighting` that shadows receivers
+//! behind casters standing on them. Features register their own modules with
+//! [`ShaderComposer::register_module`] to keep shared code in separate files.
 
 use crate::error::{Context, Error, Result, bail, ensure};
 use std::collections::{BTreeMap, BTreeSet};
@@ -135,6 +136,10 @@ impl ShaderComposer {
         modules.insert(
             "engine::light_contribution".to_owned(),
             include_str!("wgsl/light_contribution.wgsl").to_owned(),
+        );
+        modules.insert(
+            "engine::shadow_contact".to_owned(),
+            include_str!("wgsl/shadow_contact.wgsl").to_owned(),
         );
         modules.insert(
             "engine::sprite_common".to_owned(),
