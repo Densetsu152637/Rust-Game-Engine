@@ -26,7 +26,7 @@ digraph plan {
   "fix-doc-links" [label="fix-doc-links\ndone"];
   "fix-hiz-texture-coordinates" [label="fix-hiz-texture-coordinates\ndone"];
   "fix-normal-map-close-up" [label="fix-normal-map-close-up\ndone"];
-  "fix-sun-seam-lines" [label="fix-sun-seam-lines\nin progress"];
+  "fix-sun-seam-lines" [label="fix-sun-seam-lines\ndone"];
   "fx-atmosphere-integration" [label="fx-atmosphere-integration\ndone"];
   "fx-atmosphere-luts" [label="fx-atmosphere-luts\ndone"];
   "fx-clouds-lighting" [label="fx-clouds-lighting\ndone"];
@@ -71,7 +71,7 @@ digraph plan {
   "plan-roadmap-sync-10" [label="plan-roadmap-sync-10\ndone"];
   "plan-roadmap-sync-11" [label="plan-roadmap-sync-11\ndone"];
   "plan-roadmap-sync-12" [label="plan-roadmap-sync-12\ndone"];
-  "plan-roadmap-sync-13" [label="plan-roadmap-sync-13\nin progress"];
+  "plan-roadmap-sync-13" [label="plan-roadmap-sync-13\ndone"];
   "platform-closeout" [label="platform-closeout\ndone"];
   "platform-runtime" [label="platform-runtime\ndone"];
   "platform-services" [label="platform-services\ndone"];

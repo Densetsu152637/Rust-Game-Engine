@@ -1,7 +1,7 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "fix-sun-seam-lines",
       "text": "the cause is shown by a reproduction, and a GPU test of a closed room with planes for walls shows no lit pixel along the seams"
     }
@@ -13,7 +13,7 @@
   "id": "fix-sun-seam-lines",
   "issues": [],
   "kind": "pr",
-  "notes": "Seen while checking train v0.8.0: in a room of planes with a window, thin lines of sun show along wall seams in the live image but not in the baked map. The shadow map at planes without thickness is suspected, not proven.\nMoves to train v0.11.0: the first version darkened foliage impostors, and the corrected one still needs its GPU tests.",
+  "notes": "Seen while checking train v0.8.0: in a room of planes with a window, thin lines of sun show along wall seams in the live image but not in the baked map. The shadow map at planes without thickness is suspected, not proven.\nMoves to train v0.11.0: the first version darkened foliage impostors, and the corrected one still needs its GPU tests.\n**Outcome:** the shadow filter and its bias reach past the foot of a wall without thickness. The lit material now tests once per fragment whether a caster stands between the point and the sun; the test room went from 1346 lit seam pixels to 0. Local lights keep their line. Two earlier forms hung an RTX 5080 (driver 621.47); the cause is unknown and this form avoids what set it off.",
   "paths": [
     "crates/engine-render-pipeline/src/shadows.rs"
   ],
@@ -24,6 +24,6 @@
   "security": false,
   "securityReason": "",
   "size": "minor-set",
-  "status": "in progress",
+  "status": "done",
   "title": "thin lines of direct sun along wall seams"
 }

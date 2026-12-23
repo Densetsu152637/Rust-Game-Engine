@@ -10,10 +10,10 @@ Nodes: 197. Revision: 4.
 | Status | Nodes |
 | ------ | ----- |
 | pending | 6 |
-| in progress | 3 |
+| in progress | 1 |
 | in review | 0 |
 | blocked | 1 |
-| done | 185 |
+| done | 187 |
 | owner-deferred | 2 |
 
 Open gates: none.
@@ -225,7 +225,7 @@ Open gates: none.
 | plan-roadmap-sync-10 | roadmap statuses for the v0.9.0 train and the first v0.10.0 nodes | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#189 |
 | plan-roadmap-sync-11 | roadmap statuses for the v0.10.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#191 |
 | plan-roadmap-sync-12 | last roadmap statuses for the v0.10.0 train | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#195 |
-| plan-roadmap-sync-13 | roadmap statuses for the v0.11.0 train | pr | minor-set | in progress | none |  |  |
+| plan-roadmap-sync-13 | roadmap statuses for the v0.11.0 train | pr | minor-set | done | none |  |  |
 
 ## ci-hygiene
 
@@ -304,7 +304,7 @@ No nodes.
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | fix-normal-map-close-up | normal maps keep working on magnified surfaces | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#174 |
-| fix-sun-seam-lines | thin lines of direct sun along wall seams | pr | minor-set | in progress | none |  | Densetsu152637/Rust-Game-Engine#193 |
+| fix-sun-seam-lines | thin lines of direct sun along wall seams | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#193 |
 | lightmap-atlas | UV2 checks, atlas, texels, dilation | pr | large | done | lightmap-core |  | Densetsu152637/Rust-Game-Engine#168 |
 | lightmap-atmosphere | Atmosphere sky and attenuated sun | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#181 |
 | lightmap-authoring | LightmapStatic component | pr | few-medium | done | none |  | Densetsu152637/Rust-Game-Engine#165 |
@@ -812,7 +812,7 @@ graph TD
   n126 --> n195
   n21 --> n196
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n18,n19,n20,n21,n22,n23,n24,n26,n27,n28,n29,n30,n31,n32,n33,n34,n36,n37,n38,n40,n41,n42,n43,n44,n45,n46,n47,n48,n50,n51,n53,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n111,n112,n113,n114,n115,n116,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n18,n19,n20,n21,n22,n23,n24,n25,n26,n27,n28,n29,n30,n31,n32,n33,n34,n36,n37,n38,n40,n41,n42,n43,n44,n45,n46,n47,n48,n50,n51,n53,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n111,n112,n113,n114,n115,n116,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196 done
   classDef blocked fill:#f8d4d4
   class n13 blocked
 ```
@@ -1513,10 +1513,11 @@ Acceptance:
 - Issues: none
 
 > **Outcome:** also fixed the same fault in five ray-tracing shaders. The acceptance items are ticked when the combined train passes its build and GPU tests.
+> Checked on the merged train on an RTX 5080: the Hi-Z, ray-tracing and lightmap bake tests passed.
 
 Acceptance:
-- [ ] the SPIR-V that naga writes for the Hi-Z shaders with clamped image reads is valid
-- [ ] the Hi-Z GPU tests pass with unchanged results
+- [x] the SPIR-V that naga writes for the Hi-Z shaders with clamped image reads is valid
+- [x] the Hi-Z GPU tests pass with unchanged results
 
 ### fix-normal-map-close-up: normal maps keep working on magnified surfaces
 
@@ -1545,7 +1546,7 @@ Acceptance:
 - Group: render-features
 - Kind: pr
 - Size: minor-set
-- Status: in progress
+- Status: done
 - Security: no
 - Depends on: none
 - Aliases: none
@@ -1556,9 +1557,10 @@ Acceptance:
 
 > Seen while checking train v0.8.0: in a room of planes with a window, thin lines of sun show along wall seams in the live image but not in the baked map. The shadow map at planes without thickness is suspected, not proven.
 > Moves to train v0.11.0: the first version darkened foliage impostors, and the corrected one still needs its GPU tests.
+> **Outcome:** the shadow filter and its bias reach past the foot of a wall without thickness. The lit material now tests once per fragment whether a caster stands between the point and the sun; the test room went from 1346 lit seam pixels to 0. Local lights keep their line. Two earlier forms hung an RTX 5080 (driver 621.47); the cause is unknown and this form avoids what set it off.
 
 Acceptance:
-- [ ] the cause is shown by a reproduction, and a GPU test of a closed room with planes for walls shows no lit pixel along the seams
+- [x] the cause is shown by a reproduction, and a GPU test of a closed room with planes for walls shows no lit pixel along the seams
 
 ### fx-atmosphere-integration: atmosphere in lighting, IBL and transparency
 
@@ -2733,7 +2735,7 @@ Acceptance:
 - Group: plan-maintenance
 - Kind: pr
 - Size: minor-set
-- Status: in progress
+- Status: done
 - Security: no
 - Depends on: none
 - Aliases: none
@@ -2743,7 +2745,7 @@ Acceptance:
 - Issues: none
 
 Acceptance:
-- [ ] plan.mjs check reports 0 errors and every PR on the train maps to one done node
+- [x] plan.mjs check reports 0 errors and every PR on the train maps to one done node
 
 ### platform-closeout: platform and Steam documentation close-out (P10)
 

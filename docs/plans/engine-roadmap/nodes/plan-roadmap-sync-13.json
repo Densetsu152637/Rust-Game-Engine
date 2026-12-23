@@ -1,7 +1,7 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "plan-roadmap-sync-13",
       "text": "plan.mjs check reports 0 errors and every PR on the train maps to one done node"
     }
@@ -22,6 +22,6 @@
   "security": false,
   "securityReason": "",
   "size": "minor-set",
-  "status": "in progress",
+  "status": "done",
   "title": "roadmap statuses for the v0.11.0 train"
 }
