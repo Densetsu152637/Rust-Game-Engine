@@ -72,7 +72,7 @@ digraph plan {
   "plan-roadmap-sync-11" [label="plan-roadmap-sync-11\ndone"];
   "plan-roadmap-sync-12" [label="plan-roadmap-sync-12\ndone"];
   "plan-roadmap-sync-13" [label="plan-roadmap-sync-13\ndone"];
-  "plan-roadmap-sync-14" [label="plan-roadmap-sync-14\nin progress"];
+  "plan-roadmap-sync-14" [label="plan-roadmap-sync-14\ndone"];
   "platform-closeout" [label="platform-closeout\ndone"];
   "platform-runtime" [label="platform-runtime\ndone"];
   "platform-services" [label="platform-services\ndone"];

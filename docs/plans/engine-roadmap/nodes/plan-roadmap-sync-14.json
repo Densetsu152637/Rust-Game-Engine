@@ -1,7 +1,7 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "plan-roadmap-sync-14",
       "text": "Every engine node that a game roadmap depends on exists in this plan, and the plan check passes."
     }
@@ -17,13 +17,15 @@
   "paths": [
     "docs/plans/engine-roadmap"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#201"
+  ],
   "repos": [
     "Densetsu152637/Rust-Game-Engine"
   ],
   "security": false,
   "securityReason": "",
   "size": "minor-set",
-  "status": "in progress",
+  "status": "done",
   "title": "engine work the game roadmaps wait for"
 }
