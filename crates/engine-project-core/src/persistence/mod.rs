@@ -11,10 +11,10 @@ use std::{
 mod atomic;
 mod limits;
 
-#[doc(hidden)]
-pub use atomic::atomic_replace;
 use atomic::reject_link;
 pub use atomic::{FailureInjection, PersistenceStage};
+#[doc(hidden)]
+pub use atomic::{atomic_replace, atomic_replace_if};
 use limits::{depth, parser_nesting_within, safe_name};
 /// Upgrades older snapshot data: receives the stored schema version, content version and data.
 pub type Migration = fn(u32, u32, Map<String, Value>) -> Result<Map<String, Value>>;
@@ -744,6 +744,21 @@ mod tests {
     #[test]
     fn interrupted_replace_keeps_the_target_and_removes_the_temporary() {
         interrupted(PersistenceStage::Replace, "persistence.replace.failed");
+    }
+
+    #[test]
+    fn a_refused_replacement_is_asked_last_and_keeps_the_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.json");
+        atomic_replace(&path, b"previous", None).unwrap();
+        let error = atomic_replace_if(&path, b"next", None, || {
+            assert_eq!(temp_files(dir.path()).len(), 2, "the new file is ready");
+            Err(Error::new("test.refused", "No"))
+        })
+        .unwrap_err();
+        assert_eq!(error.diagnostics[0].code, "test.refused");
+        assert_eq!(fs::read(&path).unwrap(), b"previous");
+        assert_eq!(temp_files(dir.path()), vec!["a.json"]);
     }
 
     #[test]

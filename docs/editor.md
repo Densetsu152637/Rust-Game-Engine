@@ -43,6 +43,10 @@ this activation can wait up to the host's graceful shutdown deadline. The host
 owns candidate builds, cancellation and process cleanup. `stop` releases both
 pending and active generations; errors remain visible so cleanup can be retried.
 
+A host can also bake lightmaps, with four more methods that have defaults: `offers_lightmaps`,
+`start_lightmaps`, `poll_lightmaps` and `cancel_lightmaps`. They return at once. See
+[Lightmaps](portable-editor.md#lightmaps).
+
 Play receives the isolated `Project` clone from `SceneDocument::begin_play`,
 including unsaved edits and the original asset root. Reload Game receives a fresh
 clone of the current authored scene without ending the document's play session.

@@ -58,7 +58,10 @@ impl PortableEditor {
         if self.graph_is_dirty() {
             self.save_graph()?;
         }
-        self.controller.save()
+        if self.controller.is_dirty() {
+            self.controller.save()?;
+        }
+        Ok(())
     }
     pub(super) fn graph_panel(&mut self, ui: &mut egui::Ui) {
         let Some(tab) = &mut self.graph else {

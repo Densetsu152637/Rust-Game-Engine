@@ -131,6 +131,41 @@ fn progress_reaches_the_end_of_every_phase() {
     assert_eq!(ends, [(3, 3), (texels, texels), (2, 2)]);
 }
 
+/// The denoiser takes longer than the trace in a bake with many texels. So it shows how far it is, and
+/// a cancel does not wait for its end.
+#[test]
+fn the_denoiser_shows_its_progress_and_stops_when_cancelled() {
+    let input = mixed_scene();
+    let denoised = BakeSettings {
+        denoise: true,
+        ..settings(8, 1)
+    };
+    let done = std::sync::Mutex::new(Vec::new());
+    let output = try_bake(&input, &denoised, 4, &AtomicBool::new(false), &|progress| {
+        if progress.phase == BakePhase::Filter {
+            assert!(progress.done <= progress.total);
+            let permille = progress.done * 1000 / progress.total;
+            done.lock().unwrap().push(permille);
+        }
+    });
+    output.unwrap();
+    let done = done.into_inner().unwrap();
+    assert_eq!(done.first(), Some(&0));
+    assert_eq!(done.last(), Some(&1000));
+    for step in done.windows(2) {
+        assert!((step[0]..=step[0] + 50).contains(&step[1]), "{step:?}");
+    }
+
+    let cancel = AtomicBool::new(false);
+    let result = try_bake(&input, &denoised, 4, &cancel, &|progress| {
+        if progress.phase == BakePhase::Filter && progress.done > 0 {
+            assert!(!cancel.load(Ordering::Relaxed), "stops at the next step");
+            cancel.store(true, Ordering::Relaxed);
+        }
+    });
+    assert_eq!(result, Err(LightmapError::Cancelled));
+}
+
 fn never(_: BakeProgress) {
     panic!("the bake started");
 }

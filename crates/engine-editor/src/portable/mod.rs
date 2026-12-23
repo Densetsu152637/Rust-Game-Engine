@@ -41,9 +41,11 @@ fn window_options() -> eframe::NativeOptions {
     options
 }
 
+mod disk;
 mod gizmo;
 mod graph;
 mod launcher;
+mod lightmap;
 mod panels;
 mod picking;
 mod recent;
@@ -76,9 +78,15 @@ struct PortableEditor {
     settings_valid: bool,
     bookmark_name: String,
     picker: picking::Picker,
+    lightmaps: lightmap::LightmapPanel,
+    disk_question: Option<disk::Question>,
     confirm_close: bool,
     close_approved: bool,
     viewport_rect: Option<egui::Rect>,
+    /// The window without the toolbar, where questions are placed.
+    question_area: egui::Rect,
+    /// The button that opened the question on screen. No answer may lie there.
+    asked_from: Option<egui::Rect>,
     #[cfg(test)]
     play_control_rects: Option<[egui::Rect; 2]>,
 }
@@ -114,9 +122,13 @@ impl PortableEditor {
             settings_valid,
             bookmark_name: String::new(),
             picker: Default::default(),
+            lightmaps: Default::default(),
+            disk_question: None,
             confirm_close: false,
             close_approved: false,
             viewport_rect: None,
+            question_area: egui::Rect::EVERYTHING,
+            asked_from: None,
             #[cfg(test)]
             play_control_rects: None,
         }
@@ -127,7 +139,14 @@ impl PortableEditor {
                 self.error.clear();
                 self.dirty_preview = true;
             }
-            Err(error) => self.error = format!("{error:#}"),
+            Err(error) => {
+                self.error = format!("{error:#}");
+                if let Some(EditorError::ChangedOnDisk { file }) = error.downcast_ref() {
+                    self.disk_question = Some(disk::Question::Choose(file.clone()));
+                    // One question at a time; the window can be closed after the answer.
+                    self.confirm_close = false;
+                }
+            }
         }
     }
     fn selected(&self) -> Option<SceneEntity> {
@@ -186,12 +205,13 @@ impl PortableEditor {
                 .entity_mut(entity)
                 .remove::<Camera3D>();
         }
+        let camera = preview_camera(document.snapshot());
         if self.navigation.three_dimensional {
             self.preview_camera = Some(
                 runtime
                     .app_mut()
                     .world_mut()
-                    .spawn((Camera3D::default(), engine_project::Transform::default()))
+                    .spawn((camera.clone(), engine_project::Transform::default()))
                     .id(),
             );
         }
@@ -204,10 +224,10 @@ impl PortableEditor {
         frame.sprites.camera.pixel_snap = false;
         if self.navigation.three_dimensional {
             frame.camera3d = Some(CameraInstance3D {
-                camera: Camera3D::default(),
+                camera,
                 world: self.navigation.camera_world().to_cols_array_2d(),
             });
-            if frame.lights.is_empty() {
+            if frame.lights.is_empty() && frame.indirect.is_none() {
                 // Unlit scenes preview with a default directional light.
                 frame
                     .lights
@@ -244,6 +264,88 @@ impl PortableEditor {
         self.dirty_preview = false;
         Ok(())
     }
+    /// Answers a request to close the window. Nothing here waits for a running bake.
+    fn handle_close(&mut self, ctx: &egui::Context) {
+        if !ctx.input(|i| i.viewport().close_requested()) || self.close_approved {
+            return;
+        }
+        if self.defer_close(ctx) {
+            return;
+        }
+        if self.controller.is_dirty() || self.graph_is_dirty() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.confirm_close = true;
+        } else if let Err(error) = self.controller.close(false) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.error = error.to_string();
+        }
+    }
+    /// A window with a question. It never covers the toolbar, where egui would put it by itself.
+    fn question_window(&self, title: &'static str) -> egui::Window<'static> {
+        egui::Window::new(title)
+            .collapsible(false)
+            .resizable(false)
+            .constrain_to(self.question_area)
+    }
+    /// The answers to a question in one row. They leave the place of the button free that opened the
+    /// question, so that pressing it twice answers nothing. Returns which answer was pressed.
+    fn answers(&mut self, ui: &mut egui::Ui, answers: &[&str]) -> Option<usize> {
+        let mut pressed = None;
+        let row = egui::Rect::from_min_size(ui.cursor().min, row_size(ui, answers));
+        let opener = self.asked_from.map(|rect| rect.expand(8.0));
+        let taken = opener.filter(|opener| opener.intersects(row));
+        // Beside the opener, or below it in a window that is too narrow for that.
+        let fits = |opener: &egui::Rect| {
+            opener.right() + row.width() < self.question_area.right() - row.height()
+        };
+        let beside = taken.filter(fits);
+        if let Some(opener) = taken.filter(|opener| !fits(opener)) {
+            ui.add_space(opener.bottom() - row.top());
+        }
+        ui.horizontal(|ui| {
+            if let Some(opener) = beside {
+                ui.add_space(opener.right() - row.left());
+            }
+            for (index, answer) in answers.iter().enumerate() {
+                let button = ui.button(*answer);
+                if button.clicked() {
+                    pressed = Some(index);
+                    // This answer can open the next question.
+                    self.asked_from = Some(button.rect);
+                }
+            }
+        });
+        pressed
+    }
+    /// The question about unsaved changes, while it is open.
+    fn close_prompt(&mut self, ctx: &egui::Context) {
+        if !self.confirm_close {
+            return;
+        }
+        self.question_window("Unsaved changes").show(ctx, |ui| {
+            ui.label("Save scene and graph changes before closing?");
+            let answers = ["Save and close", "Discard and close", "Cancel"];
+            let result = match self.answers(ui, &answers) {
+                Some(0) => self
+                    .save_all_documents()
+                    .and_then(|()| self.controller.close(false)),
+                Some(1) => self.controller.close(true),
+                Some(_) => {
+                    self.confirm_close = false;
+                    self.asked_from = None;
+                    return;
+                }
+                None => return,
+            };
+            let success = result.is_ok();
+            self.report(result);
+            if success {
+                self.close_approved = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                self.confirm_close = false;
+            }
+        });
+    }
     fn world_position(&self, entity: &SceneEntity) -> Option<[f32; 3]> {
         let world = self.runtime.as_ref()?.app().world();
         let id = engine_project::runtime::find_entity(world, &entity.id)?;
@@ -252,6 +354,37 @@ impl PortableEditor {
             .map(|transform| transform.position())
     }
 }
+
+/// The size of a row of buttons with these texts.
+fn row_size(ui: &egui::Ui, texts: &[&str]) -> egui::Vec2 {
+    let spacing = ui.spacing();
+    let widths = texts.iter().map(|text| {
+        let text = egui::WidgetText::from(*text);
+        let galley = text.into_galley(ui, None, f32::INFINITY, egui::TextStyle::Button);
+        galley.size().x + 2.0 * spacing.button_padding.x + spacing.item_spacing.x
+    });
+    egui::vec2(widths.sum(), spacing.interact_size.y)
+}
+
+/// The camera of the 3D preview. A scene with lightmaps is drawn with the lighting of its own camera:
+/// the maps belong to that camera's `indirect` asset and hold its exposure.
+fn preview_camera(scene: &engine_project::Scene) -> Camera3D {
+    let entities = scene.entities.iter();
+    let has_lightmaps = |e: &SceneEntity| e.components.mesh_lightmap.is_some();
+    if !entities.clone().any(has_lightmaps) {
+        return Camera3D::default();
+    }
+    let cameras = entities.filter_map(|e| Some((&e.id, e.components.camera3d.as_ref()?)));
+    // The active camera first, and the first one by ID, as in a bake.
+    let shown = cameras
+        .filter(|(_, camera)| camera.lighting.indirect.is_some())
+        .min_by_key(|(id, camera)| (!camera.active, *id));
+    Camera3D {
+        lighting: shown.map_or_else(Default::default, |(_, camera)| camera.lighting.clone()),
+        ..Camera3D::default()
+    }
+}
+
 impl eframe::App for PortableEditor {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -271,16 +404,12 @@ impl eframe::App for PortableEditor {
         {
             self.dirty_preview = true;
         }
-        if ctx.input(|i| i.viewport().close_requested()) && !self.close_approved {
-            if self.controller.is_dirty() || self.graph_is_dirty() {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.confirm_close = true;
-            } else if let Err(error) = self.controller.close(false) {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                self.error = error.to_string();
-            }
-        }
-        egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui));
+        self.poll_lightmaps(&ctx);
+        self.handle_close(&ctx);
+        let toolbar = egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui));
+        self.question_area = ctx
+            .content_rect()
+            .with_min_y(toolbar.response.rect.bottom());
         egui::Panel::bottom("console")
             .min_size(90.0)
             .show(ui, |ui| {
@@ -298,11 +427,17 @@ impl eframe::App for PortableEditor {
             });
         egui::Panel::left("hierarchy")
             .default_size(210.0)
-            .show(ui, |ui| self.hierarchy(ui));
+            .show(ui, |ui| {
+                let scroll = egui::ScrollArea::vertical().auto_shrink(false);
+                scroll.show(ui, |ui| self.hierarchy(ui));
+            });
         if !self.graph_view {
             egui::Panel::right("inspector")
                 .default_size(300.0)
-                .show(ui, |ui| self.inspector(ui));
+                .show(ui, |ui| {
+                    let scroll = egui::ScrollArea::vertical().auto_shrink(false);
+                    scroll.show(ui, |ui| self.inspector(ui));
+                });
         }
         egui::CentralPanel::default().show(ui, |ui| {
             if self.graph_view {
@@ -311,41 +446,9 @@ impl eframe::App for PortableEditor {
                 self.viewport(ui);
             }
         });
-        if self.confirm_close {
-            egui::Window::new("Unsaved changes")
-                .collapsible(false)
-                .resizable(false)
-                .show(&ctx, |ui| {
-                    ui.label("Save scene and graph changes before closing?");
-                    ui.horizontal(|ui| {
-                        if ui.button("Save and close").clicked() {
-                            let r = self
-                                .save_all_documents()
-                                .and_then(|()| self.controller.close(false));
-                            let success = r.is_ok();
-                            self.report(r);
-                            if success {
-                                self.close_approved = true;
-                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                                self.confirm_close = false;
-                            }
-                        }
-                        if ui.button("Discard and close").clicked() {
-                            let r = self.controller.close(true);
-                            let success = r.is_ok();
-                            self.report(r);
-                            if success {
-                                self.close_approved = true;
-                                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                                self.confirm_close = false;
-                            }
-                        }
-                        if ui.button("Cancel").clicked() {
-                            self.confirm_close = false;
-                        }
-                    });
-                });
-        }
+        self.lightmap_windows(&ctx);
+        self.close_prompt(&ctx);
+        self.disk_window(&ctx);
         ctx.request_repaint_after(std::time::Duration::from_millis(33));
     }
 }

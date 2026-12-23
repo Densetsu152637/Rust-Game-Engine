@@ -122,7 +122,7 @@ impl PortableEditor {
 
 impl PortableEditor {
     pub(super) fn toolbar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.heading("Editor");
             if ui.selectable_label(!self.graph_view, "Scene").clicked() {
                 if let Some(tab) = &mut self.graph {
@@ -137,6 +137,7 @@ impl PortableEditor {
             self.history_buttons(ui);
             self.play_buttons(ui);
             self.view_buttons(ui);
+            self.lightmap_button(ui);
             if self.controller.is_dirty() || self.graph_is_dirty() {
                 ui.label("Unsaved");
             }
@@ -147,7 +148,9 @@ impl PortableEditor {
     }
     /// Save, Undo and Redo for whichever of the scene and graph is shown.
     fn history_buttons(&mut self, ui: &mut egui::Ui) {
-        if ui.button("Save").clicked() {
+        let save = ui.button("Save");
+        if save.clicked() {
+            self.asked_from = Some(save.rect);
             let r = if self.graph_view {
                 self.save_graph()
             } else {
@@ -279,16 +282,13 @@ impl PortableEditor {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            for asset in assets {
-                ui.label(format!("{} · {}", asset.kind, asset.id));
-                if asset.kind == "graph" && ui.button(format!("Open graph {}", asset.id)).clicked()
-                {
-                    let result = self.open_graph(&asset.id);
-                    self.report(result);
-                }
+        for asset in assets {
+            ui.label(format!("{} · {}", asset.kind, asset.id));
+            if asset.kind == "graph" && ui.button(format!("Open graph {}", asset.id)).clicked() {
+                let result = self.open_graph(&asset.id);
+                self.report(result);
             }
-        });
+        }
     }
     pub(super) fn inspector(&mut self, ui: &mut egui::Ui) {
         ui.heading("Inspector");
@@ -342,6 +342,8 @@ impl PortableEditor {
                 ui.add(
                     egui::TextEdit::multiline(&mut self.entity_json)
                         .code_editor()
+                        // Tab goes on to the next control, or the keyboard could not leave the field.
+                        .lock_focus(false)
                         .desired_rows(22),
                 );
             });

@@ -27,8 +27,17 @@ trait PlayHost {
     fn cancel_reload(&mut self) -> engine_core::Result<()>;
     fn stop(&mut self) -> engine_core::Result<()>;
     fn poll(&mut self) -> engine_core::Result<engine_editor::PlayStatus>;
+    // Optional; the defaults say that the host has no lightmap baker.
+    fn offers_lightmaps(&self) -> bool;
+    fn start_lightmaps(&mut self, request: engine_editor::LightmapRequest) -> engine_core::Result<()>;
+    fn poll_lightmaps(&mut self) -> engine_core::Result<engine_editor::LightmapStatus>;
+    fn cancel_lightmaps(&mut self) -> engine_core::Result<()>;
 }
 ```
+
+The lightmap methods must return at once: the host works on its own thread. While a bake or clear runs,
+and until the project has been read again after it, the controller refuses edits, saves and play. See
+[Lightmaps](../../docs/portable-editor.md#lightmaps).
 
 `PlayStatus` is `Compiling`, `Running`, `Reloading`,
 `ReloadFailed { message: String }`, or `Stopped { success: bool, message: String }`.
@@ -48,7 +57,9 @@ play state, and terminal runtime failures appear in the log pane.
 
 `EditorController::apply(operation, expected_revision)` exposes the same stale
 revision protection as `SceneDocument`. `open`/`reload` require an explicit
-discard flag when dirty. `select`, `save`, `undo`, `redo`, `play`, `stop`, `poll`,
+discard flag when dirty. `save` writes nothing and returns `EditorError::ChangedOnDisk` when another
+program changed the scene or the manifest after they were read; the answers are `reload(true)` and
+`save_over_changes`, which replaces only the change that the refused save found. `select`, `save`, `undo`, `redo`, `play`, `stop`, `poll`,
 `reload_play`, `cancel_play_reload`, and `close` are independently testable without a native window.
 Reload Game uses the current authored snapshot while project-file `reload` still
 protects unsaved edits and reads disk content. See [Native hot reload](../../docs/editor-hot-reload.md)
