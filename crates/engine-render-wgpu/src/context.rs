@@ -418,7 +418,7 @@ impl GpuContext {
 
     /// Sticky device errors: device loss, out-of-memory, and validation errors of
     /// calls made directly on the public `device` outside a scope. Validation
-    /// errors of the backend's own calls are scoped (see [`Self::validated`]) and
+    /// errors of the backend's own calls are scoped (see `Self::validated`) and
     /// never appear here. The caller can tear down and recreate the host.
     ///
     /// # Errors

@@ -273,10 +273,10 @@ pub trait RenderBackend {
     /// Capability snapshot; meaningful after `initialize`.
     fn capabilities(&self) -> RenderCapabilities;
     /// Acquire device resources. Must be idempotent. Returns
-    /// [`RenderError::Unavailable`] with a clear message when no loader/adapter exists.
+    /// [`RenderError::Unavailable`](crate::RenderError::Unavailable) with a clear message when no loader/adapter exists.
     ///
     /// # Errors
-    /// [`RenderError::Unavailable`] as above, or another backend failure.
+    /// [`RenderError::Unavailable`](crate::RenderError::Unavailable) as above, or another backend failure.
     fn initialize(&mut self) -> Result<()>;
     /// Create the shader program behind `handle`.
     ///

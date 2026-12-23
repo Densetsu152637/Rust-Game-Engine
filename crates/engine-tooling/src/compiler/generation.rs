@@ -213,7 +213,7 @@ impl RunningGeneration {
             })
         })
     }
-    /// Stops the generation, waiting [`GRACEFUL_STOP_TIMEOUT`] before killing it.
+    /// Stops the generation, waiting `GRACEFUL_STOP_TIMEOUT` before killing it.
     ///
     /// # Errors
     ///

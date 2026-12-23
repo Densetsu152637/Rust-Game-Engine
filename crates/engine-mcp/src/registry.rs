@@ -152,7 +152,7 @@ pub struct ToolResult {
     pub extra_content: Vec<Content>,
     /// The result carries project file text or authored data that must reach the
     /// client unchanged. The registry scrubs host paths from every other result
-    /// (see [`crate::scrub`]); rewriting file content would corrupt what an agent
+    /// (see `crate::scrub`); rewriting file content would corrupt what an agent
     /// reads, edits and writes back.
     pub verbatim: bool,
 }

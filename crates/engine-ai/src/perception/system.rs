@@ -150,7 +150,7 @@ pub struct PerceptionEvent {
     pub kind: EventKind,
     /// Entity whose memory changed.
     pub perceiver: Id,
-    /// Entity the stimulus is about, or [`ANONYMOUS`](super::ANONYMOUS).
+    /// Entity the stimulus is about, or [`ANONYMOUS`].
     pub subject: Id,
     /// Sense the stimulus arrived through.
     pub sense: Sense,
@@ -176,7 +176,7 @@ pub struct UpdateReport {
 /// A memory record as seen from outside.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Known {
-    /// Entity the stimulus is about, or [`ANONYMOUS`](super::ANONYMOUS).
+    /// Entity the stimulus is about, or [`ANONYMOUS`].
     pub subject: Id,
     /// Sense the stimulus arrived through.
     pub sense: Sense,

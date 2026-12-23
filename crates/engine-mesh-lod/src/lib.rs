@@ -1,6 +1,6 @@
 //! Pure-Rust CPU mesh LOD toolkit.
 //!
-//! * [`simplify`]: quadric edge-collapse simplification with attribute costs.
+//! * [`simplify`](fn@simplify): quadric edge-collapse simplification with attribute costs.
 //! * [`build_lod_chain`], [`select_lod`], [`ScreenSizeLods`]: LOD chains and selection.
 //! * [`build_hlod`]: spatial clustering and proxy meshes for static instances.
 //! * [`Frustum`], [`cull_spheres`], [`cull_aabbs`]: culling math (WebGPU depth 0..1).

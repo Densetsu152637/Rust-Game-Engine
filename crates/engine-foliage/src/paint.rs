@@ -1,6 +1,6 @@
 //! Brush painting: add or erase instances inside a circle with deterministic seeds.
 //!
-//! A stroke adds instances of one type exactly as [`crate::scatter`] would place them
+//! A stroke adds instances of one type exactly as [`crate::scatter`](fn@crate::scatter) would place them
 //! (same candidate grid, same limits, same minimum spacing against what is already there),
 //! with the type's density scaled by the brush weight; the same stroke with the same seed is
 //! therefore idempotent. Erasing removes the instances inside the circle whose brush weight
