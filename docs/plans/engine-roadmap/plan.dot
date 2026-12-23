@@ -9,6 +9,7 @@ digraph plan {
   "ci-all-platforms" [label="ci-all-platforms\ndone"];
   "ci-release-paths" [label="ci-release-paths\ndone"];
   "ci-release-train" [label="ci-release-train\ndone"];
+  "ci-test-time" [label="ci-test-time\nin progress"];
   "ci-timing-flakes" [label="ci-timing-flakes\ndone"];
   "ci-train-cheap-lint" [label="ci-train-cheap-lint\ndone"];
   "deps-rustix-advisory" [label="deps-rustix-advisory\ndone"];
@@ -68,7 +69,8 @@ digraph plan {
   "plan-roadmap-sync-9" [label="plan-roadmap-sync-9\ndone"];
   "plan-roadmap-sync-10" [label="plan-roadmap-sync-10\ndone"];
   "plan-roadmap-sync-11" [label="plan-roadmap-sync-11\ndone"];
-  "plan-roadmap-sync-12" [label="plan-roadmap-sync-12\nin progress"];
+  "plan-roadmap-sync-12" [label="plan-roadmap-sync-12\ndone"];
+  "plan-roadmap-sync-13" [label="plan-roadmap-sync-13\nin progress"];
   "platform-closeout" [label="platform-closeout\ndone"];
   "platform-runtime" [label="platform-runtime\ndone"];
   "platform-services" [label="platform-services\ndone"];

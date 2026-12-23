@@ -1,0 +1,27 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "ci-test-time",
+      "text": "the macOS and Windows workspace test jobs have at least 50 percent headroom over their slowest passing run, or run measurably faster, with every test still run"
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "ci-hygiene",
+  "id": "ci-test-time",
+  "issues": [],
+  "kind": "pr",
+  "notes": "",
+  "paths": [
+    ".github/workflows/"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "in progress",
+  "title": "time limits and duration of the workspace test jobs"
+}
