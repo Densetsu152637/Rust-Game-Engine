@@ -24,7 +24,7 @@ digraph plan {
   "engine-facade" [label="engine-facade\ndone"];
   "expansion-baseline" [label="expansion-baseline\ndone"];
   "fix-doc-links" [label="fix-doc-links\ndone"];
-  "fix-hiz-texture-coordinates" [label="fix-hiz-texture-coordinates\nin progress"];
+  "fix-hiz-texture-coordinates" [label="fix-hiz-texture-coordinates\ndone"];
   "fix-normal-map-close-up" [label="fix-normal-map-close-up\ndone"];
   "fix-sun-seam-lines" [label="fix-sun-seam-lines\nin progress"];
   "fx-atmosphere-integration" [label="fx-atmosphere-integration\ndone"];

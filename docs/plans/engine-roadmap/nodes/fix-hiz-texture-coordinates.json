@@ -18,15 +18,17 @@
   "id": "fix-hiz-texture-coordinates",
   "issues": [],
   "kind": "pr",
-  "notes": "",
+  "notes": "**Outcome:** also fixed the same fault in five ray-tracing shaders. The acceptance items are ticked when the combined train passes its build and GPU tests.",
   "paths": [
     "crates/engine-render-hiz/"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#198"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "minor-set",
-  "status": "in progress",
+  "status": "done",
   "title": "signed texture coordinates in the Hi-Z shaders"
 }

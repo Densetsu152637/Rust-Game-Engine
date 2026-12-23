@@ -10,10 +10,10 @@ Nodes: 197. Revision: 4.
 | Status | Nodes |
 | ------ | ----- |
 | pending | 6 |
-| in progress | 4 |
+| in progress | 3 |
 | in review | 0 |
 | blocked | 1 |
-| done | 184 |
+| done | 185 |
 | owner-deferred | 2 |
 
 Open gates: none.
@@ -238,7 +238,7 @@ Open gates: none.
 | ci-train-cheap-lint | keep the lint job on train node PRs under about 6 minutes | pr | minor-set | done | ci-release-train |  | Densetsu152637/Rust-Game-Engine#59 |
 | deps-rustix-advisory | rustix 1.1.6 soundness advisory | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#22 |
 | fix-doc-links | broken rustdoc links across the workspace | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#192 |
-| fix-hiz-texture-coordinates | signed texture coordinates in the Hi-Z shaders | pr | minor-set | in progress | none |  |  |
+| fix-hiz-texture-coordinates | signed texture coordinates in the Hi-Z shaders | pr | minor-set | done | none |  | Densetsu152637/Rust-Game-Engine#198 |
 | test-ragdoll-limit-measure | measure ragdoll limits like rapier, over several poses | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#51 |
 | test-replication-queue-flake | wait for accept in replication queue test | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#28 |
 | test-tooling-etxtbsy | retry ETXTBSY in native compiler tests | pr |  | done | none |  | Densetsu152637/Rust-Game-Engine#24 |
@@ -812,7 +812,7 @@ graph TD
   n126 --> n195
   n21 --> n196
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n18,n19,n20,n21,n22,n24,n26,n27,n28,n29,n30,n31,n32,n33,n34,n36,n37,n38,n40,n41,n42,n43,n44,n45,n46,n47,n48,n50,n51,n53,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n111,n112,n113,n114,n115,n116,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n18,n19,n20,n21,n22,n23,n24,n26,n27,n28,n29,n30,n31,n32,n33,n34,n36,n37,n38,n40,n41,n42,n43,n44,n45,n46,n47,n48,n50,n51,n53,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n111,n112,n113,n114,n115,n116,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196 done
   classDef blocked fill:#f8d4d4
   class n13 blocked
 ```
@@ -1503,14 +1503,16 @@ Acceptance:
 - Group: ci-hygiene
 - Kind: pr
 - Size: minor-set
-- Status: in progress
+- Status: done
 - Security: no
 - Depends on: none
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-render-hiz/`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#198`
 - Issues: none
+
+> **Outcome:** also fixed the same fault in five ray-tracing shaders. The acceptance items are ticked when the combined train passes its build and GPU tests.
 
 Acceptance:
 - [ ] the SPIR-V that naga writes for the Hi-Z shaders with clamped image reads is valid
