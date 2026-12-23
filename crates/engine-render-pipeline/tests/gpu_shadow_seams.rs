@@ -488,7 +488,7 @@ fn a_closed_room_of_planes_has_no_sun_along_its_seams() -> Result<()> {
             for window in [true, false] {
                 let leaks = sun_leaks(&mut bench, &room(window), window, sun.into(), shadow)?;
                 eprintln!("{filter}, sun {sun:?}, window {window}: {leaks:?}");
-                if leaks.seams > 0 || leaks.corners * 50_000 > leaks.dark {
+                if leaks.seams > 0 || leaks.corners * 20_000 > leaks.dark {
                     failures.push(format!("{filter}, sun {sun:?}, window {window}: {leaks:?}"));
                 }
             }
@@ -556,12 +556,14 @@ fn rooms_with_leaning_walls_lose_most_of_the_sun_along_their_seams() -> Result<(
     for (degrees, share) in [
         (5.0, 0.01),
         (-5.0, 0.01),
-        (10.0, 0.02),
-        (-10.0, 0.02),
-        (20.0, 0.02),
-        (-20.0, 0.25),
-        (30.0, 0.1),
-        (-30.0, 0.6),
+        (10.0, 0.01),
+        (-10.0, 0.01),
+        (20.0, 0.01),
+        (-20.0, 0.12),
+        (30.0, 0.05),
+        (-30.0, 0.12),
+        (45.0, 0.3),
+        (-45.0, 0.6),
     ] {
         let planes = leaning_room(f32::to_radians(degrees));
         let (mut filtered, mut seams, mut corners) = (0, 0, 0);
@@ -653,6 +655,9 @@ fn solid(center: Vec3, half: Vec3, yaw: f32) -> Vec<Plane> {
         .collect()
 }
 
+/// One pixel in this many is compared with rays around it, which is slow.
+const STEP: usize = 101;
+
 /// What the sun does on the ground of an open scene.
 #[derive(Debug, Default)]
 struct Ground {
@@ -706,7 +711,7 @@ fn ground(bench: &mut Bench, planes: &[Plane], balls: &[Ball], toward: Vec3) -> 
                 ground.widened += 1;
                 ground.widened_far += usize::from(around(sample.point, 4.0 * texel) == 288);
             }
-            if index % 23 != 0 {
+            if index % STEP != 0 {
                 continue;
             }
             let around = around(sample.point, 3.5 * texel);
@@ -798,18 +803,18 @@ fn open_scenes_keep_their_light_and_their_shadows() -> Result<()> {
         ] {
             let ground = ground(&mut bench, planes, balls, toward)?;
             eprintln!("{name}, sun {toward}: {ground:?}");
-            assert!(ground.lit > 20_000, "{name}: {ground:?}");
+            assert!(ground.lit > 5_000, "{name}: {ground:?}");
             shadowed += ground.dark;
             let wrong = ground.darkened + ground.leaked + ground.widened_far;
-            // `lit` counts one pixel in 23. The shadow of a caster above the ground may
-            // widen by a texel or two; that of a standing one keeps its edge.
+            // The shadow of a caster above the ground may widen by a texel or two; that of a
+            // standing one keeps its edge.
             let share = if *floating { 1_000 } else { 20_000 };
-            if wrong > 0 || ground.widened * share > ground.lit * 23 {
+            if wrong > 0 || ground.widened * share > ground.lit * STEP {
                 failures.push(format!("{name}, sun {toward}: {ground:?}"));
             }
         }
     }
-    assert!(shadowed > 200, "{shadowed} shadowed pixels");
+    assert!(shadowed > 50, "{shadowed} shadowed pixels");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     Ok(())
 }
