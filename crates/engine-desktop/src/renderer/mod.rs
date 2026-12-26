@@ -342,6 +342,15 @@ impl GpuRenderer {
         }
     }
 
+    /// Select 3D framing for this host. A change invalidates temporal history.
+    /// Use the same [`crate::SceneFraming::fit`] for picking.
+    pub fn set_scene_framing(&mut self, framing: crate::SceneFraming) {
+        if self.sprites.scene_framing != framing {
+            self.sprites.scene_framing = framing;
+            self.reset_temporal_history();
+        }
+    }
+
     /// Discard upscaler and frame generation history before the next frame
     /// (camera cut, teleport, scene transition, resume after a pause). Resizes
     /// and quality changes reset automatically.
@@ -691,6 +700,9 @@ impl GpuRenderer {
             "render target exceeds device limit"
         );
         self.gpu.wait_idle().map_err(Error::external)?;
+        if (self.info.width, self.info.height) != (width, height) {
+            self.reset_temporal_history();
+        }
         self.info.width = width;
         self.info.height = height;
         self.sprites.set_surface_size((width, height));

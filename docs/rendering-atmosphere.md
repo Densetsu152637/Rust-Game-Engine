@@ -396,5 +396,5 @@ GPU (ignored, real adapter, `-- --ignored --test-threads=1`):
   re-enabling restores the atmosphere exactly, the preview status lists all
   four features and keeps the ones the camera turned off; a lit wall gets the authored sun times the transmittance at 40 and 4
   degrees and no light 2 degrees below the horizon (sky light off), and more with the
-  sky light on. The `Camera2D` logical size fixes the 3D viewport, so true size
-  changes are covered by the pipeline-level resize test.
+  sky light on. The pipeline-level resize test covers changes to the 3D
+  viewport size.

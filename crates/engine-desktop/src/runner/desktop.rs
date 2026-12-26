@@ -354,7 +354,8 @@ impl DesktopRunner {
             let mut controllers = world.get_resource_or_init::<crate::Controllers>();
             gamepads.sample(&mut self.raw, &mut controllers);
         }
-        let camera = CameraView::new(&self.runtime.extract_camera(), width, height)?;
+        let (camera, scene) =
+            crate::SceneFraming::default().fit(&self.runtime.extract_camera(), width, height)?;
         self.raw.pointer = camera.logical_pointer(self.pointer.position);
         if self.mapper.bindings() != self.runtime.bindings() {
             let validation = self.mapper.rebind(self.runtime.bindings().clone(), false);
@@ -381,7 +382,7 @@ impl DesktopRunner {
             &mut self.previous,
         );
         if self.pointer.current {
-            input.pointer_3d = camera.viewport_pointer(self.pointer.position);
+            input.pointer_3d = scene.viewport_pointer(self.pointer.position);
         }
         self.timing.input_sampled();
         self.runtime

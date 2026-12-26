@@ -65,6 +65,11 @@ after a resize. Its `position` is measured in physical pixels from the top left
 of the viewport, with Y increasing downwards. Its `size` is the output width
 and height in the same units, independent of internal render resolution.
 
+On a wider desktop output through 4:1, the 3D viewport fills the framebuffer
+while the HUD stays centred. With a 320×180 camera at 3440×1440, the left
+edge at (0, 720) gives a valid 3D position of (0, 720) and a logical HUD
+position of (−55, 90). See [desktop framing](rendering3d.md#desktop-framing).
+
 For example, a 320×180 camera in a 1000×700 window fits a 960×540 viewport.
 The window position (140, 140) gives a 3D position of (120, 60) and a logical
 2D position of (40, 20). Positions in the bars stay outside the viewport.

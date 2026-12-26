@@ -23,7 +23,7 @@ use glam::{Mat4, Vec3, Vec4};
 use std::collections::HashMap;
 
 /// The widest output aspect (width over height) the frustum is built for.
-pub(super) const MAX_ASPECT: f32 = 4.0;
+pub const MAX_ASPECT: f32 = 4.0;
 /// Metres the frustum planes are pushed outward.
 const SLACK: f32 = 0.05;
 

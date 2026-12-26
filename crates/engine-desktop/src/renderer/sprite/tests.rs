@@ -1,4 +1,5 @@
 use super::*;
+use crate::CameraView;
 use engine_project::runtime::{BlendMode, Draw, DrawSpace};
 use engine_project::{
     Camera2D,
@@ -65,6 +66,46 @@ fn frame(draws: Vec<Draw>) -> RenderFrame {
         camera: camera(),
         draws,
     }
+}
+
+#[test]
+fn ultrawide_scene_and_overlay_have_independent_output_rectangles() {
+    let (mut renderer, _) = renderer(RenderLimits::default());
+    let mut scene = engine_project::rendering3d::SceneRenderFrame::from(frame(Vec::new()));
+    scene.sprites.camera.logical_size = [320, 180];
+    for (width, height, inset) in [(2560, 1080, 320), (3440, 1440, 440)] {
+        let size = (width, height);
+        let world = renderer.scene_viewport(&scene, size).unwrap();
+        assert_eq!(
+            world,
+            CameraRect {
+                x: 0,
+                y: 0,
+                width,
+                height
+            }
+        );
+        let hud = renderer.build_overlay(&scene, size).unwrap();
+        assert_eq!(
+            hud.viewport,
+            PixelRect::new(inset, 0, width - 2 * inset, height)
+        );
+    }
+    renderer.scene_framing = SceneFraming::Fixed;
+    let fixed = renderer.scene_viewport(&scene, (3440, 1440)).unwrap();
+    assert_eq!(
+        fixed,
+        CameraRect {
+            x: 440,
+            y: 0,
+            width: 2560,
+            height: 1440
+        }
+    );
+    assert_eq!(
+        fixed.viewport_pointer([0.0, 0.0]).unwrap().position,
+        [-440.0, 0.0]
+    );
 }
 
 fn frames(log: &RecordingLog) -> Vec<engine_render::headless::RecordedFrame> {

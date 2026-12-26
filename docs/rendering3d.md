@@ -19,6 +19,27 @@ opaque draws from entities marked `HiZOccluder`, with authored `MeshLods`
 selected per camera; see [camera visibility](rendering-hiz.md#camera-visibility-consumer)
 for what is certified, what always stays visible and the direct fallbacks.
 
+## Desktop framing
+
+The desktop runner uses `SceneFraming::ExpandHorizontal`. When the framebuffer
+is wider than `Camera2D.logical_size` and at most 4:1, the 3D scene fills it.
+The projection keeps its vertical field of view or orthographic height and
+reveals more on each side. A 2560×1080 framebuffer uses 64:27 and a
+3440×1440 framebuffer uses 43:18. Resizing recalculates the projection from
+the output pixels, including when the internal render resolution is lower.
+Other aspect ratios keep the centred camera fit. The upper bound matches
+the runtime's conservative extraction frustum.
+
+Sprites and HUD elements keep the centred 2D pixel fit. For a 320×180
+logical camera the HUD spans 1920×1080 or 2560×1440 on those two displays.
+Use `ActionFrame.pointer_3d` for world picking and `ActionFrame.pointer` for UI.
+
+Custom hosts can call `GpuRenderer::set_scene_framing` with
+`SceneFraming::Fixed` to keep the world inside the 2D rectangle.
+Call the same framing mode's `fit` with the 2D camera and framebuffer
+dimensions to obtain the HUD camera and world rectangle. The rectangle's
+`viewport_pointer` converts physical cursor positions to world viewport pixels.
+
 ## Desktop VSync
 
 Insert or replace the `engine_desktop::PresentModeSetting` resource in the

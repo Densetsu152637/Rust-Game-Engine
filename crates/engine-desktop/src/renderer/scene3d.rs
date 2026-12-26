@@ -597,6 +597,43 @@ mod tests {
     use engine_project::rendering3d::Camera3D;
 
     #[test]
+    fn ultrawide_preserves_vertical_framing_and_reveals_distinct_horizontal_extents() {
+        for projection in [
+            Projection3D::default(),
+            Projection3D::Orthographic {
+                height: 10.0,
+                near: 0.1,
+                far: 100.0,
+            },
+        ] {
+            let camera = CameraInstance3D {
+                camera: Camera3D {
+                    projection,
+                    ..Default::default()
+                },
+                world: Mat4::IDENTITY.to_cols_array_2d(),
+            };
+            let base = camera_matrix(&camera, 16.0 / 9.0).unwrap();
+            for (width, height, aspect) in [(2560, 1080, 64.0 / 27.0), (3440, 1440, 43.0 / 18.0)] {
+                let (_, rect) = crate::SceneFraming::default()
+                    .fit(&Default::default(), width, height)
+                    .unwrap();
+                let view = camera_view(
+                    &camera,
+                    ViewId::MAIN,
+                    [1280, 720],
+                    [rect.width, rect.height],
+                )
+                .unwrap();
+                let matrix = view.clip_from_world();
+                assert_eq!(matrix.y_axis, base.y_axis);
+                assert!(matrix.x_axis.x < base.x_axis.x);
+                assert!((matrix.y_axis.y / matrix.x_axis.x - aspect).abs() < 1e-5);
+            }
+        }
+    }
+
+    #[test]
     fn camera_views_carry_projection_ambient_and_overrides() {
         let mut camera = CameraInstance3D {
             camera: Camera3D::default(),

@@ -14,6 +14,64 @@ pub struct PixelRect {
     pub height: u32,
 }
 
+impl PixelRect {
+    /// Map a physical cursor to unclamped output pixels for 3D picking.
+    /// Empty viewports and non-finite samples have no pointer.
+    pub fn viewport_pointer(self, physical: [f32; 2]) -> Option<ViewportPointer> {
+        if self.width == 0 || self.height == 0 || !physical.into_iter().all(f32::is_finite) {
+            return None;
+        }
+        Some(ViewportPointer {
+            position: [physical[0] - self.x as f32, physical[1] - self.y as f32],
+            size: [self.width, self.height],
+        })
+    }
+}
+
+/// Desktop 3D framing. The 2D camera always keeps its centred pixel fit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SceneFraming {
+    /// Reveal more of the world horizontally on wider outputs within the culling frustum.
+    #[default]
+    ExpandHorizontal,
+    /// Keep the 3D world inside the authored 2D viewport.
+    Fixed,
+}
+
+impl SceneFraming {
+    /// Return the 2D camera and physical 3D output rectangle for a framebuffer.
+    /// Use the rectangle for both projection and picking, even when upscaling.
+    ///
+    /// # Errors
+    ///
+    /// Returns the validation errors of [`CameraView::new`].
+    pub fn fit(
+        self,
+        camera: &Camera2D,
+        width: u32,
+        height: u32,
+    ) -> Result<(CameraView, PixelRect)> {
+        let hud = CameraView::new(camera, width, height)?;
+        let [lw, lh] = camera.logical_size;
+        let wider = u64::from(width) * u64::from(lh) > u64::from(height) * u64::from(lw);
+        let limit = f64::from(engine_project::runtime::MAX_CULLED_ASPECT);
+        let scene = if self == Self::ExpandHorizontal
+            && wider
+            && f64::from(width) <= limit * f64::from(height)
+        {
+            PixelRect {
+                x: 0,
+                y: 0,
+                width,
+                height,
+            }
+        } else {
+            hud.viewport
+        };
+        Ok((hud, scene))
+    }
+}
+
 /// A 2D camera fitted into a framebuffer: the letterboxed viewport and the matrices
 /// of the world and UI spaces.
 #[derive(Clone, Copy, Debug)]
@@ -174,18 +232,6 @@ impl CameraView {
         }))
     }
 
-    /// The 3D renderer uses the fitted output rectangle even when it upscales.
-    pub(crate) fn viewport_pointer(&self, physical: [f32; 2]) -> Option<ViewportPointer> {
-        let v = self.viewport;
-        if v.width == 0 || v.height == 0 || !physical.into_iter().all(f32::is_finite) {
-            return None;
-        }
-        Some(ViewportPointer {
-            position: [physical[0] - v.x as f32, physical[1] - v.y as f32],
-            size: [v.width, v.height],
-        })
-    }
-
     /// Convert a physical framebuffer position to logical UI pixels. A position outside
     /// the viewport maps outside the logical size; a zero scale gives `[0.0, 0.0]`.
     pub fn logical_pointer(&self, physical: [f32; 2]) -> [f32; 2] {
@@ -241,14 +287,31 @@ mod tests {
     }
 
     #[test]
+    fn scene_expansion_respects_authored_aspect_and_extraction_limit() {
+        let camera = Camera2D::default();
+        let framing = SceneFraming::default();
+        for (width, height) in [(0, 0), (1000, 700), (1600, 900), (4001, 1000)] {
+            let (hud, world) = framing.fit(&camera, width, height).unwrap();
+            assert_eq!(world, hud.viewport);
+        }
+        let (hud, world) = framing.fit(&camera, 4000, 1000).unwrap();
+        assert_eq!((world.width, world.height), (4000, 1000));
+        assert_eq!((hud.viewport.width, hud.viewport.height), (1600, 900));
+        assert_eq!(
+            world.viewport_pointer([0.0, 0.0]).unwrap().position,
+            [0.0, 0.0]
+        );
+    }
+
+    #[test]
     fn viewport_pointer_preserves_bars_and_rejects_invalid_samples() {
         let camera = Camera2D::default();
         let view = CameraView::new(&camera, 1000, 700).unwrap();
-        let bar = view.viewport_pointer([10.5, 78.0]).unwrap();
+        let bar = view.viewport.viewport_pointer([10.5, 78.0]).unwrap();
         assert_eq!(bar.position, [-9.5, -2.0]);
-        assert!(view.viewport_pointer([f32::NAN, 80.0]).is_none());
+        assert!(view.viewport.viewport_pointer([f32::NAN, 80.0]).is_none());
         let empty = CameraView::new(&camera, 0, 700).unwrap();
-        assert!(empty.viewport_pointer([0.0; 2]).is_none());
+        assert!(empty.viewport.viewport_pointer([0.0; 2]).is_none());
     }
 
     #[test]

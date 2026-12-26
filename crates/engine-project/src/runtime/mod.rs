@@ -40,7 +40,7 @@ pub use crate::services::{
     find_entity, gameplay_input, move_entity, refresh_gameplay_input, request_scene, resolve_asset,
     safe_position,
 };
-pub use cull::ExtractionStats;
+pub use cull::{ExtractionStats, MAX_ASPECT as MAX_CULLED_ASPECT};
 pub(crate) use engine_project_core::runtime::spawn::{collision_from_scene, spawn};
 pub use engine_project_core::runtime::{
     AuthoredId, BlendMode, ControlLocks, Draw, DrawMotion, DrawSpace, DrawState, EntityLookup,

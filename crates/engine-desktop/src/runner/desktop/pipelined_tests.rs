@@ -307,6 +307,33 @@ fn run(steps: &[u32], pipelined: bool) -> (Vec<String>, RunReport, Trace) {
 }
 
 #[test]
+fn ultrawide_resize_remaps_hud_without_clamping_world_picks() {
+    let mut runner = runner(3, &Trace::default(), |_, _| {});
+    runner.pointer.current = true;
+    runner.pointer.position = [1280.0, 540.0];
+    runner.tick(2560, 1080).unwrap();
+    let input = runner.runtime.app().world().resource::<ActionFrame>();
+    assert_eq!(input.pointer, [160.0, 90.0]);
+    let pick = input.pointer_3d.unwrap();
+    assert_eq!(pick.position, [1280.0, 540.0]);
+    assert_eq!(pick.size, [2560, 1080]);
+
+    runner.tick(3440, 1440).unwrap();
+    let input = runner.runtime.app().world().resource::<ActionFrame>();
+    assert_eq!(input.pointer, [105.0, 67.5]);
+    let pick = input.pointer_3d.unwrap();
+    assert_eq!(pick.position, [1280.0, 540.0]);
+    assert_eq!(pick.size, [3440, 1440]);
+
+    runner.pointer.position = [3439.0, 1439.0];
+    runner.tick(3440, 1440).unwrap();
+    let input = runner.runtime.app().world().resource::<ActionFrame>();
+    assert!(input.pointer[0] > 320.0);
+    assert_eq!(input.pointer_3d.unwrap().position, [3439.0, 1439.0]);
+    runner.finish(Ok(())).unwrap();
+}
+
+#[test]
 fn gameplay_gets_both_pointer_spaces_after_a_resize() {
     use crate::input::window_input;
     use winit::dpi::PhysicalPosition;

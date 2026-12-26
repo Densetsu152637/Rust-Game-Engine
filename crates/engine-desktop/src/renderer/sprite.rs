@@ -13,7 +13,7 @@ mod validate;
 use super::cache::ResourceCache;
 use super::{RenderLimits, RenderStats};
 use crate::error::{Context, Result, ensure};
-use crate::{CameraView, PixelRect as CameraRect};
+use crate::{PixelRect as CameraRect, SceneFraming};
 use engine_project::runtime::RenderFrame;
 use engine_render::{
     DeviceConfig, FrameDesc, FrameOutcome, PixelRect, RenderBackend, RenderCommandBuffer,
@@ -80,6 +80,7 @@ pub struct SpriteRenderer<B: RenderBackend = Box<dyn RenderBackend>> {
     cache: ResourceCache,
     materials: super::material2d::Materials2d,
     surface_size: (u32, u32),
+    pub(super) scene_framing: SceneFraming,
     lighting_limits: wgpu::Limits,
 }
 
@@ -110,6 +111,7 @@ impl<B: RenderBackend> SpriteRenderer<B> {
             cache: ResourceCache::default(),
             materials: Default::default(),
             surface_size: (0, 0),
+            scene_framing: SceneFraming::default(),
             lighting_limits: wgpu::Limits::default(),
         })
     }
@@ -250,13 +252,16 @@ impl<B: RenderBackend> SpriteRenderer<B> {
         self.cache.texture_handle(texture)
     }
 
-    /// The 3D viewport of `frame` on a target of `size` (the 2D camera fit).
+    /// Physical output rectangle shared by all 3D rendering paths.
     pub(crate) fn scene_viewport(
         &self,
         frame: &engine_project::rendering3d::SceneRenderFrame,
         size: (u32, u32),
     ) -> Result<CameraRect> {
-        Ok(CameraView::new(&frame.sprites.camera, size.0, size.1)?.viewport)
+        let (_, viewport) = self
+            .scene_framing
+            .fit(&frame.sprites.camera, size.0, size.1)?;
+        Ok(viewport)
     }
 
     /// Submit commands built for this device. `false` when the backend
