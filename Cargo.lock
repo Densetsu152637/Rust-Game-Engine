@@ -2237,20 +2237,24 @@ name = "engine-project-world"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "blake3",
  "engine-core",
  "engine-foliage",
  "engine-pcg",
  "engine-project-core",
  "engine-project-net",
  "engine-project-sim",
+ "engine-replay",
  "engine-sequencer",
  "engine-streaming",
  "engine-terrain",
  "engine-tilemap",
  "engine-water",
  "glam 0.34.1",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

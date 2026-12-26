@@ -31,7 +31,8 @@ pub use engine_project_core::world::streaming::{
 };
 pub use engine_streaming::{CellKey, CellState, PartitionManifest};
 pub use partition::{
-    EVENT_CELL_FAILED, EVENT_CELL_LOADED, EVENT_CELL_UNLOADED, StreamedCell, StreamingRuntime,
+    EVENT_CELL_FAILED, EVENT_CELL_LOADED, EVENT_CELL_UNLOADED, ProxyCache, ProxyCacheStats,
+    StreamedCell, StreamingRuntime,
 };
 pub use status::{
     CellInfo, LayerStatus, MAX_DIAGNOSTICS, MAX_LISTED_CELLS, MAX_PARTITIONS, PartitionStatus,
