@@ -17,7 +17,7 @@ digraph plan {
   "dlss5-neural" [label="dlss5-neural\nblocked"];
   "dlss-fg-context-params" [label="dlss-fg-context-params\ndone"];
   "dlss-fg-presentation" [label="dlss-fg-presentation\ndone"];
-  "dlss-linux-iq-validation" [label="dlss-linux-iq-validation\nin review"];
+  "dlss-linux-iq-validation" [label="dlss-linux-iq-validation\nblocked"];
   "dlss-ray-reconstruction" [label="dlss-ray-reconstruction\npending"];
   "dlss-reflex" [label="dlss-reflex\nowner-deferred"];
   "dlss-rr-evaluate" [label="dlss-rr-evaluate\nin review"];
@@ -118,7 +118,7 @@ digraph plan {
   "std-online" [label="std-online\ndone"];
   "std-online-size-lobby" [label="std-online-size-lobby\ndone"];
   "std-online-size-token" [label="std-online-size-token\ndone"];
-  "std-perf-extraction-profile" [label="std-perf-extraction-profile\nin progress"];
+  "std-perf-extraction-profile" [label="std-perf-extraction-profile\nin review"];
   "std-perf-render" [label="std-perf-render\ndone"];
   "std-project-split-core" [label="std-project-split-core\ndone"];
   "std-project-split-core-lints-a" [label="std-project-split-core-lints-a\ndone"];

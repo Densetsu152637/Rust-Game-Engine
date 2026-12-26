@@ -10,9 +10,9 @@ Nodes: 204. Revision: 7.
 | Status | Nodes |
 | ------ | ----- |
 | pending | 1 |
-| in progress | 1 |
+| in progress | 0 |
 | in review | 2 |
-| blocked | 1 |
+| blocked | 2 |
 | done | 196 |
 | owner-deferred | 3 |
 
@@ -148,7 +148,7 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| std-perf-extraction-profile | extraction benchmark and release profile | pr | few-medium | in progress | std-perf-render, std-project-split-logic |  | Densetsu152637/Rust-Game-Engine#139, Densetsu152637/Rust-Game-Engine#202 |
+| std-perf-extraction-profile | extraction benchmark and release profile | pr | few-medium | in review | std-perf-render, std-project-split-logic |  | Densetsu152637/Rust-Game-Engine#139, Densetsu152637/Rust-Game-Engine#202 |
 | std-perf-render | render benchmarks and measured render changes | pr | large | done | std-render-pipeline-lints, std-render-post-hiz |  | Densetsu152637/Rust-Game-Engine#100 |
 
 ## render-pipelining
@@ -169,7 +169,7 @@ Open gates: none.
 | dlss5-neural | DLSS 5 neural rendering | pr | large | blocked | dlss-linux-iq-validation, dlss-ray-reconstruction |  |  |
 | dlss-fg-context-params | FG-only context and evaluate parameters | pr | few-medium | done | dlss-fg-presentation |  | Densetsu152637/Rust-Game-Engine#211 |
 | dlss-fg-presentation | DLSS frame-generation presentation | pr | large | done | render-pipelining-thread, render-round2, std-dlss |  | Densetsu152637/Rust-Game-Engine#208 |
-| dlss-linux-iq-validation | Linux FG packaging and image-quality validation | pr | few-medium | in review | dlss-fg-context-params, std-tooling |  | Densetsu152637/Rust-Game-Engine#212 |
+| dlss-linux-iq-validation | Linux FG packaging and image-quality validation | pr | few-medium | blocked | dlss-fg-context-params, std-tooling |  | Densetsu152637/Rust-Game-Engine#212 |
 | dlss-ray-reconstruction | Integrate ray reconstruction into desktop rendering | pr | large | pending | dlss-rr-evaluate, rt-guide-buffers |  |  |
 | dlss-reflex | Enable NVIDIA Reflex when wgpu supports low-latency swapchain creation | pr | large | owner-deferred | dlss-fg-presentation |  |  |
 | dlss-rr-evaluate | Evaluate ray reconstruction through the native NGX bridge | pr | large | in review | dlss-fg-context-params, std-dlss |  | Densetsu152637/Rust-Game-Engine#213 |
@@ -840,7 +840,7 @@ graph TD
   classDef done fill:#d4f4d4
   class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n14,n15,n20,n21,n22,n23,n24,n25,n26,n27,n28,n29,n30,n31,n32,n33,n34,n35,n36,n38,n39,n40,n41,n42,n43,n44,n45,n46,n47,n48,n49,n50,n51,n52,n53,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n76,n77,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n116,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196,n197,n198,n199,n200,n201,n202,n203 done
   classDef blocked fill:#f8d4d4
-  class n13 blocked
+  class n13,n16 blocked
 ```
 
 ## Nodes
@@ -1334,7 +1334,7 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: few-medium
-- Status: in review
+- Status: blocked (The Linux container lacks an NVIDIA Vulkan driver. A Linux RTX 5080 with native Vulkan is required for the FG run.)
 - Security: no
 - Depends on: `dlss-fg-context-params`, `std-tooling`
 - Aliases: none
@@ -1348,8 +1348,8 @@ Acceptance:
 >   unvalidated) and image-quality validation (disocclusion, transparency, UI, camera
 >   motion) as recorded captures or metric tests. About 450 lines.
 > **Checklist:** 
->   - [ ] Linux runtime lookup and bundling;
->   - [ ] image-quality capture set.
+>   - [x] Linux runtime lookup and bundling;
+>   - [x] image-quality capture set on Windows.
 > **Aliases:** `dlss-completion`
 > **Edge notes:** the same `engine-dlss` paths and the finished FG parameters from
 >   `dlss-fg-context-params`; `std-tooling` owns `crates/engine-tooling/`, where the Linux
@@ -1358,7 +1358,7 @@ Acceptance:
 >   edit `src/packaging/mod.rs` here: `macos-signing` is owner-deferred, and an edge to it
 >   would block this node; if `mod.rs` must change, `macos-signing` rebases over this node
 >   when the owner reinstates it).
-> **Outcome:** pending.
+> **Outcome** #212 merged as a3aa0b1d. Packaging is opt-in. Linux GPU verification remains blocked.
 > **Handoff notes:** none.
 > Docker Desktop on Windows exposed the RTX 5080 through nvidia-smi with --gpus all and graphics enabled. The Linux Vulkan loader reported no drivers and ERROR_INCOMPATIBLE_DRIVER. Native Linux NVIDIA Vulkan validation remains open.
 > At 8e557e93 on Windows, RTX 5080 tests passed, including rejection of both endpoint copies. RGB mean absolute error was 32.319 across 630 disoccluded pixels, 7.416 across 546 remaining foreground pixels and 0.175 across 5950 transparency pixels. Linux GPU execution is still unverified.
@@ -4492,7 +4492,7 @@ Acceptance:
 - Group: std-perf
 - Kind: pr
 - Size: few-medium
-- Status: in progress
+- Status: in review
 - Security: no
 - Depends on: `std-perf-render`, `std-project-split-logic`
 - Aliases: none
@@ -4505,22 +4505,23 @@ Acceptance:
 > **Objective:** first performance numbers for runtime extraction and a release profile
 >   chosen by measurement (audit F5 profile). About 600 lines.
 > **Checklist:** 
->   - [ ] extraction bench in the crate that holds runtime extraction after the split;
->   - [ ] measure candidate `[profile.release]` settings; decide `panic = "abort"` only if
+>   - [x] extraction bench in the crate that holds runtime extraction after the split;
+>   - [x] measure candidate `[profile.release]` settings; decide `panic = "abort"` only if
 >     `EngineApp` supervision does not rely on unwinding.
 > **Aliases:** `std-perf`
 > **Edge notes:** consumes the harness from `std-perf-render` and the final project crate layout from the last extraction, `std-project-split-logic`.
-> **Outcome:** pending.
+> **Outcome** Retain Cargo defaults and panic unwinding. The measurements below cover the chosen profile.
 > **Handoff notes:** none.
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: bench and release profile need the final crate layout, which the last extraction fixes, not the lints Added edge `std-project-split-logic`: final crate layout; also writes crates/engine-project/Cargo.toml after the last extraction
-> **Outcome:** squashed into `train/v0.5.0` as #139 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
-> **Open:** #139 brings the bench only. Root measures extraction and the release profile candidates in a quiet session; the winning profile is set by a follow-up PR, which closes this node.
+> **Earlier benchmark** The benchmark was squashed into `train/v0.5.0` as #139 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
+> #139 provided the benchmark. #202 repairs the fixture and records the hosted profile comparison.
 > Hosted run 51894836148, job 160444465469 recorded 180 run medians. At 16384 entities, medians of five medians with Cargo defaults were 5.888 ms moving and 38.44 ms sprites. A single codegen unit reduced CLI size from 116004040 to 92824432 bytes but slowed sprite extraction by 14.57 to 24.24 percent. The thin LTO ranges overlapped the defaults. Keep 16 units, lto=false and unwind. See docs/testing.md in #202 for every size and profile.
+> The defaults step in run 51901449083 completed the locked engine-tooling release build on 7c04841e.
 
 Acceptance:
-- [ ] extraction numbers recorded in Outcome
-- [ ] the chosen profile's numbers recorded
-- [ ] `cargo build --release -p engine-tooling --locked` with the chosen profile
+- [x] extraction numbers recorded in Outcome
+- [x] the chosen profile's numbers recorded
+- [x] `cargo build --release -p engine-tooling --locked` with the chosen profile
 - [ ] `cargo test --workspace --locked`
 
 ### std-perf-render: render benchmarks and measured render changes
