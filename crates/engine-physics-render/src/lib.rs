@@ -35,6 +35,7 @@ mod config;
 mod error;
 mod extract;
 mod fluid;
+mod fluid_surface;
 mod gpu;
 mod lines;
 mod status;
@@ -51,6 +52,7 @@ pub use extract::{
     extract_physics_render, install_physics_extraction, transform_matrix,
 };
 pub use fluid::{FluidFeature, ParticleBatch, ParticleInstance, build_particles, particle_color};
+pub use fluid_surface::{FluidSurface, FluidSurfaceSink};
 pub use lines::{DebugLinesFeature, LineBatch, LineInstance, build_lines};
 pub use status::{
     FeatureActivity, FeatureStatus, PhysicsRenderStatus, PhysicsRenderStatusHandle, ShadingReport,
