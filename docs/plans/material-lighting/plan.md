@@ -11,9 +11,9 @@ Nodes: 6. Revision: 1.
 | ------ | ----- |
 | pending | 5 |
 | in progress | 0 |
-| in review | 1 |
+| in review | 0 |
 | blocked | 0 |
-| done | 0 |
+| done | 1 |
 | owner-deferred | 0 |
 
 Open gates: none.
@@ -42,7 +42,7 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| intro | Reuse sky lighting for the mirrored ocean | pr | large | in review | none |  |  |
+| intro | Reuse sky lighting for the mirrored ocean | pr | large | done | none |  |  |
 
 ## Dependency graph
 
@@ -58,6 +58,8 @@ graph TD
   n4 --> n2
   n5 --> n4
   n0 --> n5
+  classDef done fill:#d4f4d4
+  class n3 done
 ```
 
 ## Nodes
@@ -127,7 +129,7 @@ Acceptance:
 - Group: branding
 - Kind: pr
 - Size: large
-- Status: in review
+- Status: done
 - Security: no
 - Depends on: none
 - Aliases: none
@@ -136,9 +138,11 @@ Acceptance:
 - PRs: none
 - Issues: none
 
+> 47fe6023. Native vs reused sky five-run medians 39.815 vs 21.117 ms, 11 matched frames, 4K120 video verified. Static review passed.
+
 Acceptance:
-- [ ] Compare native and reused sky timings and imagery on matched frames including sunrise, fades and title.
-- [ ] Keep native resolution export, custom backdrops and the inexpensive movie option available.
+- [x] Compare native and reused sky timings and imagery on matched frames including sunrise, fades and title.
+- [x] Keep native resolution export, custom backdrops and the inexpensive movie option available.
 
 ### layers: Layer dielectric clear coat and fabric sheen
 

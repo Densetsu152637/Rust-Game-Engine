@@ -9,8 +9,8 @@ Nodes: 1. Revision: 1.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 1 |
-| in progress | 0 |
+| pending | 0 |
+| in progress | 1 |
 | in review | 0 |
 | blocked | 0 |
 | done | 0 |
@@ -22,7 +22,7 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| weather | Drive sky, visibility and precipitation from scene weather | pr | large | pending | none |  |  |
+| weather | Drive sky, visibility and precipitation from scene weather | pr | large | in progress | none |  |  |
 
 ## Dependency graph
 
@@ -38,7 +38,7 @@ graph TD
 - Group: environment
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in progress
 - Security: no
 - Depends on: none
 - Aliases: none

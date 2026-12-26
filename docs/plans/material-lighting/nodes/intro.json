@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "intro",
       "text": "Compare native and reused sky timings and imagery on matched frames including sunrise, fades and title."
     },
     {
-      "done": false,
+      "done": true,
       "origin": "intro",
       "text": "Keep native resolution export, custom backdrops and the inexpensive movie option available."
     }
@@ -18,7 +18,7 @@
   "id": "intro",
   "issues": [],
   "kind": "pr",
-  "notes": "",
+  "notes": "47fe6023. Native vs reused sky five-run medians 39.815 vs 21.117 ms, 11 matched frames, 4K120 video verified. Static review passed.",
   "paths": [
     "loading-screen"
   ],
@@ -27,6 +27,6 @@
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "in review",
+  "status": "done",
   "title": "Reuse sky lighting for the mirrored ocean"
 }
