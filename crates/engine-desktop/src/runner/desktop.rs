@@ -8,7 +8,7 @@ use super::{
 use crate::{
     CameraView, FrameHistory, FramePacer, FrameStep, WgpuBackends,
     accessibility::AccessBridge,
-    input::{Gamepads, PressLatch, TextBridge, sample_tick},
+    input::{Gamepads, PressLatch, TextBridge, WindowPointer, sample_tick},
 };
 use anyhow::{Context, Result, ensure};
 use engine_audio::AudioEngine;
@@ -71,7 +71,7 @@ struct DesktopRunner {
     surface: Option<Host>,
     mapper: ActionMapper,
     raw: RawInput,
-    pointer: [f32; 2],
+    pointer: WindowPointer,
     gamepads: Option<Gamepads>,
     occluded: bool,
     /// The last present produced no image (surface occluded, lost, timed out
@@ -113,7 +113,7 @@ impl DesktopRunner {
             surface: None,
             mapper,
             raw: RawInput::default(),
-            pointer: [0.0; 2],
+            pointer: WindowPointer::default(),
             gamepads: None,
             occluded: false,
             present_skipped: false,
@@ -335,7 +335,7 @@ impl DesktopRunner {
             gamepads.sample(&mut self.raw);
         }
         let camera = CameraView::new(&self.runtime.extract_camera(), width, height)?;
-        self.raw.pointer = camera.logical_pointer(self.pointer);
+        self.raw.pointer = camera.logical_pointer(self.pointer.position);
         if self.mapper.bindings() != self.runtime.bindings() {
             let validation = self.mapper.rebind(self.runtime.bindings().clone(), false);
             ensure!(
@@ -360,7 +360,9 @@ impl DesktopRunner {
             injected,
             &mut self.previous,
         );
-        input.pointer_3d = camera.viewport_pointer(self.pointer);
+        if self.pointer.current {
+            input.pointer_3d = camera.viewport_pointer(self.pointer.position);
+        }
         self.timing.input_sampled();
         self.runtime
             .enqueue_scheduled_events(&self.options.events, self.ticks)?;

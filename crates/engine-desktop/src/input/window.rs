@@ -7,11 +7,14 @@ use winit::{
     keyboard::PhysicalKey,
 };
 
-pub(crate) fn window_input(
-    raw: &mut RawInput,
-    event: &WindowEvent,
-    physical_pointer: &mut [f32; 2],
-) {
+/// 2D retains the last known position even when 3D picking has no current sample.
+#[derive(Default)]
+pub(crate) struct WindowPointer {
+    pub(crate) position: [f32; 2],
+    pub(crate) current: bool,
+}
+
+pub(crate) fn window_input(raw: &mut RawInput, event: &WindowEvent, pointer: &mut WindowPointer) {
     match event {
         WindowEvent::KeyboardInput { event, .. } => {
             if let PhysicalKey::Code(code) = event.physical_key
@@ -36,8 +39,10 @@ pub(crate) fn window_input(
             );
         }
         WindowEvent::CursorMoved { position, .. } => {
-            *physical_pointer = [position.x as f32, position.y as f32]
+            pointer.position = [position.x as f32, position.y as f32];
+            pointer.current = true;
         }
+        WindowEvent::CursorLeft { .. } => pointer.current = false,
         WindowEvent::MouseWheel { delta, .. } => {
             let [x, y] = match delta {
                 MouseScrollDelta::LineDelta(x, y) => [*x, *y],
@@ -49,6 +54,7 @@ pub(crate) fn window_input(
         WindowEvent::Focused(focused) => {
             raw.focused = *focused;
             if !focused {
+                pointer.current = false;
                 raw.down.retain(|k| k.starts_with("Gamepad:"));
                 raw.wheel = [0.0; 2];
             }
@@ -85,9 +91,12 @@ mod tests {
         }
     }
     fn apply(raw: &mut RawInput, event: &WindowEvent) -> [f32; 2] {
-        let mut pointer = [-1.0; 2];
+        let mut pointer = WindowPointer {
+            position: [-1.0; 2],
+            current: true,
+        };
         window_input(raw, event, &mut pointer);
-        pointer
+        pointer.position
     }
 
     macro_rules! mouse_cases {
@@ -192,6 +201,23 @@ mod tests {
             ))),
         );
         assert_eq!(raw.wheel, [0.5, 3.0]);
+    }
+
+    #[test]
+    fn focus_restoration_waits_for_a_fresh_pointer_sample() {
+        let mut raw = RawInput::default();
+        let mut pointer = WindowPointer::default();
+        let moved = WindowEvent::CursorMoved {
+            device_id: id(),
+            position: PhysicalPosition::new(0.0, 0.0),
+        };
+        window_input(&mut raw, &moved, &mut pointer);
+        assert!(pointer.current);
+        window_input(&mut raw, &WindowEvent::Focused(false), &mut pointer);
+        window_input(&mut raw, &WindowEvent::Focused(true), &mut pointer);
+        assert!(!pointer.current);
+        window_input(&mut raw, &moved, &mut pointer);
+        assert!(pointer.current);
     }
 
     #[test]

@@ -25,4 +25,4 @@ pub use text::{
     ImeCursorArea, KeyPress, TextInputState, TextModifiers, ime_cursor_area, translate_ime,
     translate_key, translate_window_event,
 };
-pub(crate) use window::window_input;
+pub(crate) use window::{WindowPointer, window_input};

@@ -153,6 +153,7 @@ impl ApplicationHandler for DesktopRunner {
         }
     }
     fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        self.pointer.current = false;
         self.raw.focused = false;
         self.raw.down.clear();
         self.latch.clear();

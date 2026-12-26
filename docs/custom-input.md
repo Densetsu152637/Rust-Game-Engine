@@ -71,6 +71,9 @@ The window position (140, 140) gives a 3D position of (120, 60) and a logical
 For in-view picks, check that each coordinate is at least zero and less than
 the corresponding size. Skip the pick when the field is `None`, as with an
 empty viewport, non-finite coordinates or input without a desktop sample.
+The first cursor movement supplies the position. Leaving the window, losing
+focus or suspending the app clears the 3D sample until the next movement.
+The 2D pointer keeps its last position.
 
 ## Edges, focus and accessibility
 

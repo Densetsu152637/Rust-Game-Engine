@@ -305,8 +305,22 @@ fn run(steps: &[u32], pipelined: bool) -> (Vec<String>, RunReport, Trace) {
 
 #[test]
 fn gameplay_gets_both_pointer_spaces_after_a_resize() {
-    let mut runner = runner(2, &Trace::default(), |_, _| {});
-    runner.pointer = [140.0, 140.0];
+    use crate::input::window_input;
+    use winit::dpi::PhysicalPosition;
+    use winit::event::{DeviceId, WindowEvent};
+
+    let mut runner = runner(4, &Trace::default(), |_, _| {});
+    runner.tick(960, 540).unwrap();
+    let input = runner.runtime.app().world().resource::<ActionFrame>();
+    assert_eq!(input.pointer, [0.0; 2]);
+    assert!(input.pointer_3d.is_none());
+
+    let device_id = DeviceId::dummy();
+    let moved = WindowEvent::CursorMoved {
+        device_id,
+        position: PhysicalPosition::new(140.0, 140.0),
+    };
+    window_input(&mut runner.raw, &moved, &mut runner.pointer);
     // At 3x the 320x180 camera leaves 20 pixels on the left and 80 above.
     runner.tick(1000, 700).unwrap();
     let input = runner.runtime.app().world().resource::<ActionFrame>();
@@ -322,6 +336,13 @@ fn gameplay_gets_both_pointer_spaces_after_a_resize() {
     let pointer = input.pointer_3d.unwrap();
     assert_eq!(pointer.position, [140.0, 85.0]);
     assert_eq!(pointer.size, [160, 90]);
+
+    let left = WindowEvent::CursorLeft { device_id };
+    window_input(&mut runner.raw, &left, &mut runner.pointer);
+    runner.tick(160, 200).unwrap();
+    let input = runner.runtime.app().world().resource::<ActionFrame>();
+    assert_eq!(input.pointer, [280.0, 170.0]);
+    assert!(input.pointer_3d.is_none());
     runner.finish(Ok(())).unwrap();
 }
 
