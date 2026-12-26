@@ -919,7 +919,7 @@ fn adjacent_mixed_levels_share_the_edge_over_repeated_round_trips() {
     let mut square: Value = serde_json::from_str(PROXY).unwrap();
     let corner = json!({"position":[100,0,100],"uv":[1,1],"color":[1,1,1,1]});
     square["vertices"].as_array_mut().unwrap().push(corner);
-    square["indices"] = json!([0,1,2,1,3,2]);
+    square["indices"] = json!([0, 1, 2, 1, 3, 2]);
     for i in 0..2 {
         let file = dir.path().join(format!("cells/{i}.hlod.json"));
         fs::write(file, square.to_string()).unwrap();
