@@ -329,6 +329,30 @@ mod tests {
     }
 
     #[test]
+    fn motion_history_changes_on_equal_size_region_transition() {
+        use engine_project_core::rendering3d::{MeshMotion, MotionSnapshot};
+
+        let mut world = World::new();
+        let owner = world.spawn(MeshMotion::default()).id();
+        let region = Region {
+            joint: 0,
+            center: Vec3::ZERO,
+            distances: [1., 2.],
+            coarse: level(3),
+            detail: [Some(level(3)), Some(level(3))],
+        };
+        let mut skin = RegionSkin::new(owner, vec![region]).unwrap();
+        let mut publish = |eye| {
+            skin.publish(&mut world, &[Mat4::IDENTITY], Some(eye))
+                .unwrap();
+            MotionSnapshot::extract(&world, owner, 0).unwrap().owner
+        };
+        let first = publish(Vec3::ZERO);
+        assert_eq!(first, publish(Vec3::ZERO));
+        assert_ne!(first, publish(Vec3::X * 10.));
+    }
+
+    #[test]
     fn medium_can_be_the_only_level_that_fits() {
         let region = Region {
             joint: 0,
