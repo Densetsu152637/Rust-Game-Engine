@@ -190,23 +190,24 @@ fn create_bridge(
     Ok((bridge, caps))
 }
 pub(crate) fn validate_runtime(directory: &std::path::Path) -> Result<()> {
-    if !cfg!(windows) {
-        return Ok(());
-    }
     let path = directory.join(FG_RUNTIME);
-    let mut magic = [0u8; 2];
+    #[cfg(windows)]
+    let expected = b"MZ";
+    #[cfg(not(windows))]
+    let expected = b"\x7fELF";
+    let mut magic = [0u8; 4];
     use std::io::Read;
     std::fs::File::open(&path)
-        .and_then(|mut file| file.read_exact(&mut magic))
+        .and_then(|mut file| file.read_exact(&mut magic[..expected.len()]))
         .map_err(|e| {
             Error::Unavailable(format!(
                 "official DLSS Frame Generation runtime missing or unreadable: {} ({e})",
                 path.display()
             ))
         })?;
-    if magic != *b"MZ" {
+    if &magic[..expected.len()] != expected {
         return Err(Error::InvalidInput(format!(
-            "{} is not a native Windows library",
+            "{} is not a native library for this platform",
             path.display()
         )));
     }

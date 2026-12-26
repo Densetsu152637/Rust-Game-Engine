@@ -187,12 +187,11 @@ impl Drop for FrameGenerator {
     }
 }
 
-/// Official runtime file NGX loads for DLSS-G. Linux packaging of DLSS-G is not
-/// validated here; NGX reports a missing runtime through FeatureInitResult.
+/// Match the pinned SDK's official NGX plugin filename.
 const FG_RUNTIME: &str = if cfg!(windows) {
     "nvngx_dlssg.dll"
 } else {
-    "the NGX DLSS-G library"
+    "libnvidia-ngx-dlssg.so.310.9.16"
 };
 fn extent(size: [u32; 2]) -> wgpu::Extent3d {
     wgpu::Extent3d {
@@ -213,14 +212,13 @@ fn check(operation: &'static str, code: u32) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
-    #[cfg(windows)]
     fn rejects_missing_and_malformed_frame_generation_runtime() {
         let folder =
             std::env::temp_dir().join(format!("engine-dlss-fg-runtime-{}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("temporary directory");
         let error = validate_runtime(&folder).expect_err("missing runtime");
-        assert!(matches!(&error, Error::Unavailable(m) if m.contains("nvngx_dlssg.dll")));
-        let library = folder.join("nvngx_dlssg.dll");
+        assert!(matches!(&error, Error::Unavailable(m) if m.contains(FG_RUNTIME)));
+        let library = folder.join(FG_RUNTIME);
         std::fs::write(&library, b"not a library").expect("test library");
         assert!(matches!(
             validate_runtime(&folder),
