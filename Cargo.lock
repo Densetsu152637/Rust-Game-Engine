@@ -1723,6 +1723,7 @@ dependencies = [
  "engine-render-post-effects",
  "engine-render-rt",
  "engine-render-wgpu",
+ "engine-replay",
  "engine-terrain",
  "engine-ui-render",
  "engine-video",

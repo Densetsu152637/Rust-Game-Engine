@@ -25,6 +25,8 @@ impl Backend for Memory {
         self.0.clone()
     }
 
+    fn release(&self, _image: Self::Image) {}
+
     fn drain(&self) -> Result<()> {
         self.0.store(true, Ordering::Release);
         Ok(())

@@ -325,14 +325,17 @@ impl GpuTexture {
     }
 
     /// Queue consecutive, tightly packed RGBA8 rows at the given vertical offset.
+    ///
+    /// # Errors
+    ///
     /// Returns an error for empty, incomplete or out-of-range rows.
     pub fn write_rows(&self, queue: &wgpu::Queue, start: u32, pixels: &[u8]) -> Result<()> {
-        let stride = self.size[0] as usize * 4;
+        let stride = self.texture.width() as usize * 4;
         let rows = pixels.len() / stride;
         ensure!(
             rows > 0
                 && pixels.len().is_multiple_of(stride)
-                && rows <= self.size[1].saturating_sub(start) as usize,
+                && rows <= self.texture.height().saturating_sub(start) as usize,
             "invalid texture row range"
         );
         queue.write_texture(
@@ -349,11 +352,11 @@ impl GpuTexture {
             pixels,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(self.size[0] * 4),
+                bytes_per_row: Some(self.texture.width() * 4),
                 rows_per_image: Some(rows as u32),
             },
             wgpu::Extent3d {
-                width: self.size[0],
+                width: self.texture.width(),
                 height: rows as u32,
                 depth_or_array_layers: 1,
             },

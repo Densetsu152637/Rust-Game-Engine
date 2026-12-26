@@ -15,6 +15,7 @@ pub(super) trait Backend {
     fn write(&self, image: &Self::Image, row: u32, data: &[u8]) -> Result<()>;
     fn fence(&self) -> Arc<AtomicBool>;
     fn drain(&self) -> Result<()>;
+    fn release(&self, image: Self::Image);
 }
 
 pub(super) struct Request<'a> {
@@ -45,7 +46,7 @@ impl<T> Entry<T> {
 struct Retirement<T> {
     done: Arc<AtomicBool>,
     bytes: usize,
-    _images: Vec<T>,
+    images: Vec<T>,
 }
 
 pub(in crate::renderer::scene3d) struct Cache<T> {
@@ -131,7 +132,11 @@ impl<T> Cache<T> {
         // Only a new pinned set can require a wait. Optional detail always defers.
         if self.stats.retiring_bytes > self.budget - coarse - active {
             backend.drain()?;
-            self.retired.clear();
+            for retirement in self.retired.drain(..) {
+                for image in retirement.images {
+                    backend.release(image);
+                }
+            }
             self.stats.retiring_bytes = 0;
         }
         self.stats.committed_bytes = active + coarse + self.stats.retiring_bytes;
@@ -153,7 +158,14 @@ impl<T> Cache<T> {
         live: &HashSet<usize>,
         wanted: &HashSet<usize>,
     ) {
-        self.retired.retain(|r| !r.done.load(Ordering::Acquire));
+        let completed = self
+            .retired
+            .extract_if(.., |r| r.done.load(Ordering::Acquire));
+        for retirement in completed {
+            for image in retirement.images {
+                backend.release(image);
+            }
+        }
         let mut images = Vec::new();
         let mut bytes = 0;
         for (key, entry) in &mut self.entries {
@@ -173,7 +185,7 @@ impl<T> Cache<T> {
             self.retired.push(Retirement {
                 done: backend.fence(),
                 bytes,
-                _images: images,
+                images,
             });
         }
     }

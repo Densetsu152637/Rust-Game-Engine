@@ -35,6 +35,9 @@ pub struct TextureResidencyStats {
 impl GpuRenderer {
     /// Opt into coarse and high-detail material textures before the first scene.
     /// Budgets cover sampled 3D material storage and RGBA8 transfer per rendered view.
+    ///
+    /// # Errors
+    ///
     /// Returns an error for zero budgets, repeated setup or an existing 3D pipeline.
     pub fn enable_texture_streaming(
         &mut self,
@@ -109,6 +112,11 @@ impl Backend for GpuContext {
 
     fn write(&self, image: &Self::Image, row: u32, data: &[u8]) -> Result<()> {
         Ok(image.write_rows(&self.queue, row, data)?)
+    }
+
+    fn release(&self, image: Self::Image) {
+        // A previous view may still cache a bind group for this obsolete ID.
+        image.texture.destroy();
     }
 
     fn drain(&self) -> Result<()> {
