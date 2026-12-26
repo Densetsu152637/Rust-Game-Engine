@@ -20,6 +20,7 @@ wgpu.workspace = true
 [dev-dependencies]
 engine-render-wgpu.workspace = true
 engine-replay.workspace = true
+naga = { workspace = true, features = ["wgsl-in"] }
 serde_json = "1"
 tempfile = "3"
 
