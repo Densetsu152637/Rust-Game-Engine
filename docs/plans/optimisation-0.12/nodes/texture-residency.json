@@ -25,7 +25,7 @@
   "id": "texture-residency",
   "issues": [],
   "kind": "pr",
-  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.\nOn Windows RTX 5080 Vulkan, f79c21c9 completed five runs of 224 frames per variant. Peak texture payload fell from 512 MiB to 64.5 MiB. Peak per-frame uploads fell from 512 MiB to 8 MiB. Median CPU ranges overlapped. Payload excludes driver overhead and staging.",
   "paths": [
     "crates/engine-render-pipeline/src/resources.rs"
   ],

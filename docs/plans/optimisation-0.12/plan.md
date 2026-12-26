@@ -595,6 +595,7 @@ Acceptance:
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.
+> On Windows RTX 5080 Vulkan, f79c21c9 completed five runs of 224 frames per variant. Peak texture payload fell from 512 MiB to 64.5 MiB. Peak per-frame uploads fell from 512 MiB to 8 MiB. Median CPU ranges overlapped. Payload excludes driver overhead and staging.
 
 Acceptance:
 - [ ] Budget texture residency and per-frame uploads. Retain a coarse mip while detail loads and evict only resources safe to release.
