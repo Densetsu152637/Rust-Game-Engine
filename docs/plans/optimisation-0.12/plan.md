@@ -623,6 +623,7 @@ Acceptance:
 Acceptance:
 - [ ] Audit engine-owned disk access across production crates and templates, including platform startup, compiler, packaging, diagnostics and metadata. Fix remaining blocking work on responsive threads. Verify ordinary OS operations stay direct inside isolated jobs.
 - [ ] Run a hosted contention replay with real concurrent reads and writes, stalled I/O workers, forced loading, audio and CPU tasks. Check progress, bounded memory, recovery and shutdown. Report queue delay, throughput and CPU latency distributions with a baseline.
+- [ ] Verify there are no new file wrappers or disk schedulers. Check priority and byte admission before direct submission to the existing executor.
 
 ### io-workers: Schedule runtime disk work on persistent priority workers
 
