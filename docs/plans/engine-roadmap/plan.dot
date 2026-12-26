@@ -15,11 +15,11 @@ digraph plan {
   "deps-rustix-advisory" [label="deps-rustix-advisory\ndone"];
   "desktop-dx12-startup" [label="desktop-dx12-startup\ndone"];
   "dlss5-neural" [label="dlss5-neural\nblocked"];
-  "dlss-fg-context-params" [label="dlss-fg-context-params\nin progress"];
+  "dlss-fg-context-params" [label="dlss-fg-context-params\nin review"];
   "dlss-fg-presentation" [label="dlss-fg-presentation\nin review"];
-  "dlss-linux-iq-validation" [label="dlss-linux-iq-validation\npending"];
+  "dlss-linux-iq-validation" [label="dlss-linux-iq-validation\nin progress"];
   "dlss-ray-reconstruction" [label="dlss-ray-reconstruction\npending"];
-  "dlss-rr-evaluate" [label="dlss-rr-evaluate\npending"];
+  "dlss-rr-evaluate" [label="dlss-rr-evaluate\nin progress"];
   "dxc-third-party-notices" [label="dxc-third-party-notices\ndone"];
   "editor-open-project" [label="editor-open-project\ndone"];
   "engine-facade" [label="engine-facade\ndone"];

@@ -21,15 +21,17 @@
   "id": "dlss-rr-evaluate",
   "issues": [],
   "kind": "pr",
-  "notes": "",
+  "notes": "Native Windows RTX 5080 verification on 0fdb930b completed three evaluations at 853 by 480 to 1280 by 720. Native SR and FG regression tests and five library tests passed.",
   "paths": [
     "crates/engine-dlss"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#213"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in progress",
   "title": "Evaluate ray reconstruction through the native NGX bridge"
 }

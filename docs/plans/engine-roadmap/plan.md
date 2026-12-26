@@ -5,13 +5,13 @@
 
 ## Overview
 
-Nodes: 203. Revision: 6.
+Nodes: 203. Revision: 7.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 3 |
-| in progress | 3 |
-| in review | 4 |
+| pending | 1 |
+| in progress | 4 |
+| in review | 5 |
 | blocked | 1 |
 | done | 190 |
 | owner-deferred | 2 |
@@ -167,11 +167,11 @@ Open gates: none.
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | dlss5-neural | DLSS 5 neural rendering | pr | large | blocked | dlss-linux-iq-validation, dlss-ray-reconstruction |  |  |
-| dlss-fg-context-params | FG-only context and evaluate parameters | pr | few-medium | in progress | dlss-fg-presentation |  | Densetsu152637/Rust-Game-Engine#211 |
+| dlss-fg-context-params | FG-only context and evaluate parameters | pr | few-medium | in review | dlss-fg-presentation |  | Densetsu152637/Rust-Game-Engine#211 |
 | dlss-fg-presentation | DLSS frame-generation presentation | pr | large | in review | render-pipelining-thread, render-round2, std-dlss |  | Densetsu152637/Rust-Game-Engine#208 |
-| dlss-linux-iq-validation | Linux FG packaging and image-quality validation | pr | few-medium | pending | dlss-fg-context-params, std-tooling |  |  |
+| dlss-linux-iq-validation | Linux FG packaging and image-quality validation | pr | few-medium | in progress | dlss-fg-context-params, std-tooling |  | Densetsu152637/Rust-Game-Engine#212 |
 | dlss-ray-reconstruction | Integrate ray reconstruction into desktop rendering | pr | large | pending | dlss-rr-evaluate, rt-guide-buffers |  |  |
-| dlss-rr-evaluate | Evaluate ray reconstruction through the native NGX bridge | pr | large | pending | dlss-fg-context-params, std-dlss |  |  |
+| dlss-rr-evaluate | Evaluate ray reconstruction through the native NGX bridge | pr | large | in progress | dlss-fg-context-params, std-dlss |  | Densetsu152637/Rust-Game-Engine#213 |
 | rt-guide-buffers | Produce material guide buffers for ray reconstruction | pr | few-medium | done | std-render-rt |  | Densetsu152637/Rust-Game-Engine#210 |
 
 ## render-effects-followups
@@ -1255,7 +1255,7 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: few-medium
-- Status: in progress
+- Status: in review
 - Security: no
 - Depends on: `dlss-fg-presentation`
 - Aliases: none
@@ -1279,9 +1279,11 @@ Acceptance:
 >   `dlss-fg-presentation`.
 > **Outcome:** pending.
 > **Handoff notes:** none.
+> At 9b295b7a, four targeted RTX 5080 offscreen checks passed. With only nvngx_dlssg.dll, generated linear HDR scene and UI were 3.9961 and 2.4980 vs 4 and 2.5 for scRGB and PQ. Higher brightness, moving UI recomposition, fallback, 2x/4x and SR+FG passed. The normalized path can saturate above four display peaks.
+> Merged to train/v0.11.0 at 2ca00293 (#211). Remaining acceptance checks run on the combined train.
 
 Acceptance:
-- [ ] FG GPU tests on the RTX 5080 for the FG-only context and the HDR/UI-alpha paths (`cargo test -p engine-desktop --locked -- --include-ignored`, local run recorded)
+- [x] FG GPU tests on the RTX 5080 for the FG-only context and the HDR/UI-alpha paths (`cargo test -p engine-desktop --locked -- --include-ignored`, local run recorded)
 - [ ] explicit unsupported errors on other hardware (`cargo test -p engine-dlss --locked`)
 - [ ] workspace clippy and tests pass in CI (`cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`)
 
@@ -1330,13 +1332,13 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: in progress
 - Security: no
 - Depends on: `dlss-fg-context-params`, `std-tooling`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/tests/`, `crates/engine-dlss/`, `crates/engine-tooling/src/packaging/appimage.rs`, `crates/engine-tooling/src/packaging/archive.rs`, `docs/dlss.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#212`
 - Issues: none
 
 > Owned paths: `crates/engine-dlss/` (Linux runtime lookup), `crates/engine-tooling/src/packaging/appimage.rs` and `archive.rs` (Linux FG runtime bundling), `crates/engine-desktop/tests/` (image-quality captures), `docs/dlss.md`
@@ -1388,14 +1390,16 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in progress
 - Security: no
 - Depends on: `dlss-fg-context-params`, `std-dlss`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-dlss`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#213`
 - Issues: none
+
+> Native Windows RTX 5080 verification on 0fdb930b completed three evaluations at 853 by 480 to 1280 by 720. Native SR and FG regression tests and five library tests passed.
 
 Acceptance:
 - [ ] Use the official NGX headers and validate input guides, dimensions, lifetime and reset.
@@ -4484,6 +4488,7 @@ Acceptance:
 > **Edge changes 2026-12-22:** Dropped edge `std-project-split-project-lints`: bench and release profile need the final crate layout, which the last extraction fixes, not the lints Added edge `std-project-split-logic`: final crate layout; also writes crates/engine-project/Cargo.toml after the last extraction
 > **Outcome:** squashed into `train/v0.5.0` as #139 after a clean critic review; cargo, test and GPU checks run on the combined train, and the acceptance items are ticked when that passes.
 > **Open:** #139 brings the bench only. Root measures extraction and the release profile candidates in a quiet session; the winning profile is set by a follow-up PR, which closes this node.
+> Hosted run 51894836148, job 160444465469 recorded 180 run medians. At 16384 entities, medians of five medians with Cargo defaults were 5.888 ms moving and 38.44 ms sprites. A single codegen unit reduced CLI size from 116004040 to 92824432 bytes but slowed sprite extraction by 14.57 to 24.24 percent. The thin LTO ranges overlapped the defaults. Keep 16 units, lto=false and unwind. See docs/testing.md in #202 for every size and profile.
 
 Acceptance:
 - [ ] extraction numbers recorded in Outcome

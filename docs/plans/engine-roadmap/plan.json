@@ -1,5 +1,11 @@
 {
   "delivery": {
+    "dlss-fg-context-params": {
+      "date": "2026-12-26",
+      "prs": [
+        "Densetsu152637/Rust-Game-Engine#211"
+      ]
+    },
     "dlss-fg-presentation": {
       "date": "2026-12-26",
       "prs": [
@@ -167,6 +173,13 @@
       "note": "confirmed Densetsu152637/Rust-Game-Engine#208 as all pull requests of dlss-fg-presentation",
       "op": "complete",
       "rev": 6
+    },
+    {
+      "date": "2026-12-26",
+      "node": "dlss-fg-context-params",
+      "note": "confirmed Densetsu152637/Rust-Game-Engine#211 as all pull requests of dlss-fg-context-params",
+      "op": "complete",
+      "rev": 7
     }
   ],
   "schema": 1,

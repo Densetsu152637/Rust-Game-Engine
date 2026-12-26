@@ -34,11 +34,13 @@
     "crates/engine-tooling/src/packaging/archive.rs",
     "docs/dlss.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#212"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "in progress",
   "title": "Linux FG packaging and image-quality validation"
 }
