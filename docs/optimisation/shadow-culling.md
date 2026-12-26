@@ -10,15 +10,16 @@ Omit uncertain bounds. Each light face or cascade rejects a box only when
 all eight corners lie outside the same clip plane with a numerical margin.
 Invalid or absent bounds keep that instance. Surviving consecutive instances
 share a draw with their original buffer offsets. Scattered survivors can
-increase draw counts.
+increase draw counts. Opaque instances with different shadow casting flags
+use separate batches even when they share geometry and material.
 
 A camera retains one submitted atlas. Reuse skips both clears and draws only
 when the allocation, tile placements, shadow projections, ordered geometry
 identities, transforms, cast flags and bounds match. Geometry references are
 weak. Material shading, bias and filter changes that leave the depth projection
 unchanged only affect receivers. Any miss redraws the whole atlas. A missing
-metadata slice, mixed caster flags in a direct batch, writable geometry or a
-second active shadow writer uses the ordinary path. `shadow_stats(view)`
+metadata slice, writable geometry or a second active shadow writer uses
+the ordinary path. `shadow_stats(view)`
 reports the reason, cache hit and per-tile draw and instance counts after
 submission. Always check the renderer's normal device error reporting.
 

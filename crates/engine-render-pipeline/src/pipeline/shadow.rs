@@ -60,19 +60,15 @@ impl ShadowWork {
         &mut self,
         meshes: &[SceneMesh<'_>],
         visibility: Option<&[MeshVisibility]>,
-        sources: Option<&[usize]>,
+        sources: &[usize],
         enabled: bool,
     ) {
         self.pending.tiles.clear();
         self.pending.reused = false;
         self.pending.fallback = None;
         self.eligible = false;
-        let (Some(input), Some(sources)) = (visibility, sources) else {
-            self.pending.fallback = enabled.then_some(if visibility.is_none() {
-                "missing mesh visibility"
-            } else {
-                "mixed cast flags in an instanced batch"
-            });
+        let Some(input) = visibility.filter(|_| enabled) else {
+            self.pending.fallback = enabled.then_some("missing mesh visibility");
             self.casters.clear();
             self.valid = false;
             return;
@@ -288,7 +284,7 @@ mod tests {
         assert!(!exclusive(&features));
 
         let mut work = ShadowWork::default();
-        work.prepare(&[], None, None, true);
+        work.prepare(&[], None, &[], true);
         assert!(work.selection(Mat4::IDENTITY).is_none());
         work.submitted();
         let report = work.last.unwrap();

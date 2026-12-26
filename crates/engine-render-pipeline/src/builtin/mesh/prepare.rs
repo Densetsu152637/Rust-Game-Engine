@@ -153,26 +153,13 @@ impl MeshRenderer {
                 },
             );
         }
-        if state.use_shadow_sources {
-            // Direct batches use the first member's cast flag. Mixed flags
-            // would make material regrouping another depth dependency.
-            state.use_shadow_sources = state.shadow_base.is_some()
-                || state.opaque.iter().all(|batch| {
-                    batch.instances.clone().all(|index| {
-                        let source = opaque_sources[index as usize];
-                        meshes[source].params.cast_shadows == batch.casts
-                    })
-                });
-        }
         let uploads = UploadInputs {
             gpu,
             layouts,
             meshes,
             indirect,
         };
-        if self.incremental || state.use_shadow_sources {
-            state.sources = opaque_sources;
-        }
+        state.sources = opaque_sources;
         upload_instances(&uploads, state, instances);
         upload_materials(&uploads, state, material_bytes, &arena)?;
         self.upload_texture_groups(&uploads, state, &indirect_sources)
@@ -462,8 +449,12 @@ fn build_batches(
         let group_input: Vec<_> = range
             .clone()
             .map(|k| {
-                let custom = guides && meshes[order[k]].shader.is_some();
-                (keys[k].0, keys[k].1 | (u64::from(custom) << 32))
+                let mesh = &meshes[order[k]];
+                let custom = guides && mesh.shader.is_some();
+                // Direct shadow draws take the cast flag from the first member.
+                let casts = !transparent && mesh.params.cast_shadows;
+                let flags = (u64::from(custom) << 32) | (u64::from(casts) << 33);
+                (keys[k].0, keys[k].1 | flags)
             })
             .collect();
         for (members, _) in mesh_groups(&group_input, grouping, batching) {

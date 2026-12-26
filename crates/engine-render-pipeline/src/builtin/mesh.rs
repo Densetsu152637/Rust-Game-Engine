@@ -199,7 +199,6 @@ pub(crate) struct MeshViewState {
     indirect_output: Option<IndirectOutput>,
     occluders: Vec<(Arc<GpuMesh>, u32)>,
     shadow_base: Option<Vec<(Arc<GpuMesh>, u32)>>,
-    pub(crate) use_shadow_sources: bool,
     transparent: Vec<Batch>,
     pub draws: usize,
     indirect: bool,

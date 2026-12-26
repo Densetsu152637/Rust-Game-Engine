@@ -94,13 +94,21 @@ impl Hall {
     }
 
     fn render(&self, pipeline: &mut ScenePipeline, step: usize) -> BoxResult<HdrImage> {
+        self.render_meshes(pipeline, step, &self.meshes(step >= 2))
+    }
+
+    fn render_meshes(
+        &self,
+        pipeline: &mut ScenePipeline,
+        step: usize,
+        meshes: &[SceneMesh<'_>],
+    ) -> BoxResult<HdrImage> {
         let size = self.target.size;
         let eye = Vec3::new(0.0, 4.0, if step >= 5 { -12.0 } else { 10.0 });
         let aim = eye + Vec3::new(0.0, -3.0, -12.0);
         let camera = glam::camera::rh::view::look_at_mat4(eye, aim, Vec3::Y).inverse();
         let projection = glam::camera::rh::proj::directx::perspective(1.0, 16.0 / 9.0, 0.1, 100.0);
         let view = ViewData::new(ViewId::MAIN, camera, projection, size, size)?;
-        let meshes = self.meshes(step >= 2);
         let mut input = vec![
             MeshVisibility {
                 bounds: Some(([-1.0; 3], [1.0; 3])),
@@ -116,7 +124,7 @@ impl Hall {
         }
         let frame = SceneFrame {
             view: &view,
-            meshes: &meshes,
+            meshes,
             lights: &lights(step >= 3),
             world: None,
         };
@@ -233,6 +241,33 @@ fn main() -> BoxResult<()> {
         );
     }
     println!("{}", report.json()?);
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn opposite_cast_flags_match_singleton_draws_in_both_orders() -> BoxResult<()> {
+    let gpu = gpu()?;
+    let hall = Hall::new(&gpu, false)?;
+    let mut reference = ScenePipeline::new(gpu.clone())?;
+    reference.set_mesh_batching(false);
+    let mut candidate = ScenePipeline::new(gpu.clone())?;
+    candidate.set_mesh_batching(true);
+    let mut meshes = hall.meshes(false);
+    meshes.truncate(2);
+    for first_casts in [false, true] {
+        meshes[0].params.cast_shadows = first_casts;
+        meshes[1].params.cast_shadows = !first_casts;
+        let expected = hall.render_meshes(&mut reference, 0, &meshes)?;
+        let actual = hall.render_meshes(&mut candidate, 0, &meshes)?;
+        assert_eq!(actual.pixels, expected.pixels);
+        let single = reference.shadow_stats(ViewId::MAIN).unwrap();
+        let grouped = candidate.shadow_stats(ViewId::MAIN).unwrap();
+        assert_eq!(single.tiles.len(), 9);
+        assert!(single.tiles.iter().all(|tile| tile.instances == 1));
+        assert_eq!(grouped.tiles, single.tiles);
+    }
+    gpu.check_errors()?;
     Ok(())
 }
 

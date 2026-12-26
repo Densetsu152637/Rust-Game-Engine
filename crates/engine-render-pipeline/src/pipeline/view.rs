@@ -274,7 +274,6 @@ fn prepare_meshes(
     resolved: &ResolvedFeatures,
     shadow_culling: bool,
 ) -> Result<()> {
-    run.state.mesh.use_shadow_sources = shadow_culling && visibility.is_some();
     let view = run.view;
     if view.reset_history && indirect.is_some() {
         run.state.mesh.invalidate_material_bindings();
@@ -303,11 +302,10 @@ fn prepare_meshes(
     if prepared.is_err() {
         abort_run(run);
     } else {
-        let mesh = &run.state.mesh;
         run.state.shadow_work.prepare(
             run.frame.meshes,
             visibility,
-            mesh.use_shadow_sources.then_some(mesh.sources.as_slice()),
+            &run.state.mesh.sources,
             shadow_culling,
         );
     }
