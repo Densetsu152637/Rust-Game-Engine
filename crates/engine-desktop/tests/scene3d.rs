@@ -9,6 +9,9 @@ use engine_project::{
 use glam::{Mat4, Vec3};
 use std::sync::Arc;
 
+#[path = "scene3d/skin_parity.rs"]
+mod skin_parity;
+
 fn scene() -> SceneRenderFrame {
     SceneRenderFrame {
         indirect: None,

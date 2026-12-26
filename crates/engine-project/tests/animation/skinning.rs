@@ -419,3 +419,53 @@ fn morph_components_require_enabled_simulation_transform_and_weight_binding() {
             .any(|r| r == "engine.MorphWeights")
     );
 }
+
+#[test]
+fn optional_compute_feeds_render_history_and_falls_back_on_bad_output() {
+    use engine_project::simulation::refresh_deformation;
+    use engine_project::simulation::skin_compute::{PreviousSkin, SkinCompute, SkinOutput};
+    use std::sync::Arc;
+
+    let dir = fixture(false);
+    let mut runtime =
+        Runtime::new(Project::load(dir.path().join("project.json")).unwrap()).unwrap();
+    runtime.start().unwrap();
+    let primitive = runtime.entity("primitive").unwrap();
+    let world = runtime.app_mut().world_mut();
+    let original = world.get::<GeometryOverride>(primitive).unwrap().0.clone();
+    world.insert_resource(SkinCompute(Box::new(|input| {
+        let (mut positions, normals) = input.cpu().ok()?;
+        for p in &mut positions {
+            p.y += 2.;
+        }
+        Some(SkinOutput {
+            positions,
+            normals,
+            gpu_ns: None,
+            upload_bytes: 0,
+        })
+    })));
+    refresh_deformation(world).unwrap();
+    let previous = world.get::<PreviousSkin>(primitive).unwrap();
+    assert!(Arc::ptr_eq(&previous.0, &original));
+    let current = world.get::<GeometryOverride>(primitive).unwrap().0.clone();
+    assert_eq!(current.vertices[0].position[1], 2.);
+    world.insert_resource(SkinCompute(Box::new(|_| {
+        Some(SkinOutput {
+            positions: vec![],
+            normals: vec![],
+            gpu_ns: None,
+            upload_bytes: 0,
+        })
+    })));
+    refresh_deformation(world).unwrap();
+    let previous = world.get::<PreviousSkin>(primitive).unwrap();
+    assert!(Arc::ptr_eq(&previous.0, &current));
+    let restored = world.get::<GeometryOverride>(primitive).unwrap();
+    assert_eq!(restored.0, original);
+    world
+        .entity_mut(primitive)
+        .remove::<engine_project::simulation::SkinBinding>();
+    refresh_deformation(world).unwrap();
+    assert!(world.get::<PreviousSkin>(primitive).is_none());
+}
