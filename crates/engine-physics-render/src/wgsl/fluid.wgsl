@@ -37,7 +37,15 @@ struct FragmentOut {
     return out;
 }
 
-@fragment fn fs(in: Out) -> FragmentOut {
+struct SurfaceOut {
+    @location(0) color: vec4<f32>,
+    @location(1) front: f32,
+    @location(2) thickness: f32,
+    @location(3) normal: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
+}
+
+fn shade(in: Out) -> SurfaceOut {
     let r2 = dot(in.corner, in.corner);
     if r2 > 1.0 {
         discard;
@@ -56,8 +64,20 @@ struct FragmentOut {
     surface.normal = n;
     let direct = engine_direct_lighting(surface, world, v, in.position.xy, true);
     let ambient = engine_indirect_lighting(surface, v, in.position.xy);
-    var out: FragmentOut;
+    var out: SurfaceOut;
+    out.front = clip.z / clip.w;
+    out.thickness = 2.0 * in.center.w * sqrt(1.0 - r2);
+    out.normal = vec4<f32>(0.5 * n + vec3<f32>(0.5), 1.0);
     out.color = vec4<f32>(direct + ambient, in.color.a);
-    out.depth = clip.z / clip.w;
+    out.depth = out.front;
     return out;
+}
+
+@fragment fn fs(in: Out) -> FragmentOut {
+    let hit = shade(in);
+    return FragmentOut(hit.color, hit.depth);
+}
+
+@fragment fn fs_surface(in: Out) -> SurfaceOut {
+    return shade(in);
 }

@@ -116,6 +116,9 @@ fn occluder(gpu: &GpuContext, min: [f32; 2], max: [f32; 2], z: f32) -> SceneMesh
     }
 }
 
+#[path = "fluid_surface/pixels.rs"]
+mod fluid_surface;
+
 struct Scene {
     gpu: GpuContext,
     pipeline: ScenePipeline,
