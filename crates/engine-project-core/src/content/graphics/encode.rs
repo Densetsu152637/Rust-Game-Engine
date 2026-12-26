@@ -4,7 +4,8 @@ use crate::{Project, Result, schema::read_bounded};
 use std::io::Write;
 
 /// Cook one declared mesh or texture into a fresh staging root. Mounted IDs
-/// resolve through the project but never write to the mount.
+/// resolve through the project but never write to the mount. Use only in a
+/// private staging tree. Finished packs have Unix package data mode 0644.
 ///
 /// # Errors
 /// Propagates resolution, decode and I/O errors. Existing files are never replaced.
@@ -41,6 +42,17 @@ pub fn cook(project: &Project, id: &str) -> Result<()> {
     }
     output.write_all(&hashes)?;
     output.write_all(&index_hash(&encoded, &hashes))?;
+    #[cfg(unix)]
+    {
+        use std::fs::Permissions;
+        use std::os::unix::fs::PermissionsExt;
+
+        // The temporary file starts owner-only. Publish only the finished
+        // pack with package data permissions, leaving the source untouched.
+        output
+            .as_file()
+            .set_permissions(Permissions::from_mode(0o644))?;
+    }
     output.as_file().sync_all()?;
     output
         .persist_noclobber(project.root.join(filename(id)))

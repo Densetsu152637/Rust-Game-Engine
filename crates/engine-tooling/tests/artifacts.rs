@@ -371,6 +371,27 @@ fn published_archive_and_directory_modes_are_not_private() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn directory_export_publishes_readable_graphics_without_changing_the_source() {
+    use engine_project::content::graphics::Pack;
+    use std::os::unix::fs::PermissionsExt;
+
+    let fixture = package_fixture();
+    let id = "asset:color";
+    let source = fixture.project.resolve_asset(id).unwrap();
+    fs::set_permissions(&source, fs::Permissions::from_mode(0o600)).unwrap();
+    let export = package_as(&fixture, "graphics", PackageFormat::Dir);
+    let project = Project::load(export.join("game/project.json")).unwrap();
+    let name = format!("graphics-{}.pack", blake3::hash(id.as_bytes()));
+    let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&project.root.join(&name)), 0o644);
+    assert_eq!(mode(&source), 0o600);
+    assert!(!fixture.project.root.join(name).exists());
+    let mut pack = Pack::open(&project, id).unwrap();
+    assert_eq!(&pack.read(0, &mut [0; 256]).unwrap()[..4], &[255; 4]);
+}
+
 #[test]
 fn degenerate_archive_names_are_refused_before_any_work() {
     let fixture = package_fixture();

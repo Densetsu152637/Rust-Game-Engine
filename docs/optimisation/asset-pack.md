@@ -5,7 +5,10 @@ An authored LOD is a separate mesh ID. The source stays in the package for CPU
 consumers and the eager loaders. Models, animations, dynamic geometry and texture
 streams stay on their existing paths. Packaging requires additional disk space
 for the uncompressed data, row padding, mip chain and index. A name collision
-fails staging. Use a fresh staging directory for each cook.
+fails staging. Use a fresh private staging directory for each cook. On Unix,
+the finished pack receives mode 0644 before publication. Source permissions
+stay unchanged. Directory exports retain source modes, so other accounts
+also need read access to the packaged originals to check freshness.
 
 For content roots, register the mount on the staged project, then call
 `engine_project::content::graphics::cook(&project, "@mount/id")` for each
