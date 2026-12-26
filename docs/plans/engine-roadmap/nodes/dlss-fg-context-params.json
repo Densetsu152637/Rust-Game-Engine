@@ -34,11 +34,13 @@
     "docs/dlss.md",
     "docs/rendering-hdr-output.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#211"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "in progress",
   "title": "FG-only context and evaluate parameters"
 }

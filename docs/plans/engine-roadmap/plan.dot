@@ -15,7 +15,7 @@ digraph plan {
   "deps-rustix-advisory" [label="deps-rustix-advisory\ndone"];
   "desktop-dx12-startup" [label="desktop-dx12-startup\ndone"];
   "dlss5-neural" [label="dlss5-neural\nblocked"];
-  "dlss-fg-context-params" [label="dlss-fg-context-params\npending"];
+  "dlss-fg-context-params" [label="dlss-fg-context-params\nin progress"];
   "dlss-fg-presentation" [label="dlss-fg-presentation\nin review"];
   "dlss-linux-iq-validation" [label="dlss-linux-iq-validation\npending"];
   "dlss-ray-reconstruction" [label="dlss-ray-reconstruction\npending"];
@@ -88,7 +88,7 @@ digraph plan {
   "runtime-perf" [label="runtime-perf\ndone"];
   "sim-ragdoll-joint-limits" [label="sim-ragdoll-joint-limits\ndone"];
   "simd-baseline" [label="simd-baseline\ndone"];
-  "software-vulkan" [label="software-vulkan\nin review"];
+  "software-vulkan" [label="software-vulkan\ndone"];
   "standards-batch-0" [label="standards-batch-0\ndone"];
   "std-assets-streaming" [label="std-assets-streaming\ndone"];
   "std-audio-acoustics" [label="std-audio-acoustics\ndone"];

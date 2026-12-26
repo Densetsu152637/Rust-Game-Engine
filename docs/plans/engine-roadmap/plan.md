@@ -9,11 +9,11 @@ Nodes: 203. Revision: 6.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 4 |
-| in progress | 2 |
-| in review | 5 |
+| pending | 3 |
+| in progress | 3 |
+| in review | 4 |
 | blocked | 1 |
-| done | 189 |
+| done | 190 |
 | owner-deferred | 2 |
 
 Open gates: none.
@@ -167,7 +167,7 @@ Open gates: none.
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | dlss5-neural | DLSS 5 neural rendering | pr | large | blocked | dlss-linux-iq-validation, dlss-ray-reconstruction |  |  |
-| dlss-fg-context-params | FG-only context and evaluate parameters | pr | few-medium | pending | dlss-fg-presentation |  |  |
+| dlss-fg-context-params | FG-only context and evaluate parameters | pr | few-medium | in progress | dlss-fg-presentation |  | Densetsu152637/Rust-Game-Engine#211 |
 | dlss-fg-presentation | DLSS frame-generation presentation | pr | large | in review | render-pipelining-thread, render-round2, std-dlss |  | Densetsu152637/Rust-Game-Engine#208 |
 | dlss-linux-iq-validation | Linux FG packaging and image-quality validation | pr | few-medium | pending | dlss-fg-context-params, std-tooling |  |  |
 | dlss-ray-reconstruction | Integrate ray reconstruction into desktop rendering | pr | large | pending | dlss-rr-evaluate, rt-guide-buffers |  |  |
@@ -324,7 +324,7 @@ No nodes.
 | lightmap-seams | Least-squares seam fit | pr | few-medium | in review | lightmap-trace |  | Densetsu152637/Rust-Game-Engine#204 |
 | lightmap-trace | CPU path-traced bake | pr | large | done | lightmap-atlas, lightmap-bvh-extract |  | Densetsu152637/Rust-Game-Engine#175 |
 | lightmap-unwrap | Generated UV2 as a new mesh asset | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#186 |
-| software-vulkan | Compare headless CPU Vulkan drivers on hosted Linux | pr | few-medium | in review | none |  | Densetsu152637/Rust-Game-Engine#205 |
+| software-vulkan | Compare headless CPU Vulkan drivers on hosted Linux | pr | few-medium | done | none |  | Densetsu152637/Rust-Game-Engine#205 |
 | video-sprite-streams | video on 2D sprites | pr | few-medium | done | platform-services, std-audio-voice-video, std-perf-render, std-project-split-core-lints-b, std-project-split-runtime-lints |  | Densetsu152637/Rust-Game-Engine#128 |
 
 ## runtime-threading
@@ -835,7 +835,7 @@ graph TD
   n132 --> n201
   n22 --> n202
   classDef done fill:#d4f4d4
-  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n19,n20,n21,n22,n23,n24,n25,n26,n27,n28,n29,n30,n31,n32,n33,n34,n35,n37,n38,n39,n41,n42,n43,n44,n45,n46,n47,n48,n49,n51,n52,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n78,n79,n80,n81,n82,n83,n84,n85,n86,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196,n197,n198,n199,n200,n201,n202 done
+  class n0,n1,n2,n3,n4,n5,n6,n7,n8,n9,n10,n11,n12,n19,n20,n21,n22,n23,n24,n25,n26,n27,n28,n29,n30,n31,n32,n33,n34,n35,n37,n38,n39,n41,n42,n43,n44,n45,n46,n47,n48,n49,n51,n52,n54,n55,n56,n57,n58,n59,n60,n61,n62,n63,n64,n65,n66,n67,n68,n69,n70,n71,n72,n73,n74,n75,n78,n79,n80,n81,n82,n83,n84,n85,n86,n87,n88,n89,n90,n91,n92,n93,n94,n95,n96,n97,n98,n99,n100,n101,n102,n103,n104,n105,n106,n107,n108,n109,n110,n111,n112,n113,n114,n115,n117,n118,n119,n120,n121,n122,n123,n124,n125,n126,n127,n128,n129,n130,n131,n132,n133,n134,n135,n136,n137,n138,n139,n140,n141,n142,n143,n144,n145,n146,n147,n148,n149,n150,n151,n152,n153,n154,n155,n156,n157,n158,n159,n160,n161,n162,n163,n164,n165,n166,n167,n168,n169,n170,n171,n172,n173,n174,n175,n176,n177,n178,n179,n180,n181,n182,n183,n184,n185,n186,n187,n188,n189,n190,n191,n192,n193,n194,n195,n196,n197,n198,n199,n200,n201,n202 done
   classDef blocked fill:#f8d4d4
   class n13 blocked
 ```
@@ -1255,13 +1255,13 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: few-medium
-- Status: pending
+- Status: in progress
 - Security: no
 - Depends on: `dlss-fg-presentation`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/dlss.rs`, `crates/engine-desktop/src/renderer/framegen.rs`, `crates/engine-desktop/src/renderer/hdr.rs`, `crates/engine-dlss/`, `docs/dlss.md`, `docs/rendering-hdr-output.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#211`
 - Issues: none
 
 > Owned paths: `crates/engine-dlss/` (FG-only context, evaluate parameters), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/renderer/hdr.rs`, `docs/dlss.md`, `docs/rendering-hdr-output.md`
@@ -3309,7 +3309,7 @@ Acceptance:
 - Group: render-features
 - Kind: pr
 - Size: few-medium
-- Status: in review
+- Status: done
 - Security: no
 - Depends on: none
 - Aliases: none
@@ -3318,11 +3318,14 @@ Acceptance:
 - PRs: `Densetsu152637/Rust-Game-Engine#205`
 - Issues: none
 
+> Hosted run 51896012855 at 7537922f. Five 64x64 trials per driver were repeatable. Median elapsed time including process startup was 0.08 s for Lavapipe vs 0.14 s for VROOOM. Maximum peak RSS 127164 vs 263688 KiB. Both compute readbacks passed. Four scenes matched byte for byte; both blend scenes produced 187 vs 188 in red and green, within the existing oracle. VROOOM allowed six compute storage buffers and could not run the seven-buffer engine ray self-test.
+> Merged as 19661381 (#205). Hosted run 51898038803 passed: both CPU drivers passed five repeatable captures, 30 compute samples and direct hit/miss checks. Median elapsed time and maximum peak RSS were 0.11 s / 128008 KiB for Lavapipe and 0.19 s / 263724 KiB for VROOOM. Only scenes 4 and 5 differed by one byte per red and green channel, allowed by the blend oracle. Lavapipe passed the 3173-ray self-test. VROOOM has six storage buffers, below the seven required by that larger workload.
+
 Acceptance:
-- [ ] Lavapipe and pinned VROOOM report actual CPU Vulkan adapter identity and exact offscreen pixels. A missing adapter cannot pass.
-- [ ] Compare repeated readbacks, timing and peak memory. Report compute and ray-query results separately, including unavailable features.
-- [ ] Retain a screenshot for inspection and keep the drivers out of distribution builds.
-- [ ] Match each requested driver by identity. Verify compute dispatch and readback and, when supported, ray-query execution and results. Explicitly report unsupported ray queries. Repeat elapsed time and peak RSS measurements for identical workloads.
+- [x] Lavapipe and pinned VROOOM report actual CPU Vulkan adapter identity and exact offscreen pixels. A missing adapter cannot pass.
+- [x] Compare repeated readbacks, timing and peak memory. Report compute and ray-query results separately, including unavailable features.
+- [x] Retain a screenshot for inspection and keep the drivers out of distribution builds.
+- [x] Match each requested driver by identity. Verify compute dispatch and readback and, when supported, ray-query execution and results. Explicitly report unsupported ray queries. Repeat elapsed time and peak RSS measurements for identical workloads.
 
 ### standards-batch-0: lint inheritance, cargo-deny, advisories, CI
 
