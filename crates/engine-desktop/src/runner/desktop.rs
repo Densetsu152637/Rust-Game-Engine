@@ -256,6 +256,8 @@ impl DesktopRunner {
                 host.renderer.reset_temporal_history();
             }
             self.timing.extracted(extracting);
+            let mode = crate::PresentModeSetting::from_world(self.runtime.app().world());
+            host.set_present_mode(mode)?;
             let presenting = self.timing.begin_present(host);
             let shown = host
                 .present_scene(&scene, Some(self.runtime.app().render_world()))?

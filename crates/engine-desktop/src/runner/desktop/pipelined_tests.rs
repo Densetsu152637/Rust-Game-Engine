@@ -51,6 +51,7 @@ struct Events {
     particles: Vec<u64>,
     /// Horizontal position of the sprite in every presented scene.
     drawn: Vec<f32>,
+    modes: Vec<crate::PresentModeSetting>,
     resizes: Vec<[u32; 2]>,
     /// The end of presents, and the steps of ending a run.
     steps: Vec<&'static str>,
@@ -109,8 +110,10 @@ impl Presenter for Fake {
         &mut self,
         scene: &SceneRenderFrame,
         world: Option<&World>,
+        mode: crate::PresentModeSetting,
         _: Option<u64>,
     ) -> Result<Presented> {
+        self.trace.edit(|events| events.modes.push(mode));
         let world = world.expect("a drawn frame has its render world");
         let draws = &scene.sprites.draws;
         let sprite = draws.iter().find(|draw| draw.id == "sprite:sprite");
@@ -852,4 +855,22 @@ fn an_unshown_frame_stops_back_to_back_redraws_until_one_is_shown() {
     // Each redraw learns about the frame before it.
     assert_eq!(skipped, [false, false, true, false]);
     assert_eq!(runner.finish(Ok(())).unwrap().presented_frames, 3);
+}
+
+#[test]
+fn presentation_follows_the_game_setting_across_redraws() {
+    use crate::PresentModeSetting::{Fifo, Immediate};
+
+    let trace = Trace::default();
+    let mut runner = runner(3, &trace, |_, _| {});
+    attach(&mut runner, &trace, GENEROUS, |_| shown(), || {});
+    redraw(&mut runner, 1).unwrap();
+    let world = runner.runtime.app_mut().world_mut();
+    world.insert_resource(Immediate);
+    redraw(&mut runner, 1).unwrap();
+    let world = runner.runtime.app_mut().world_mut();
+    world.remove_resource::<crate::PresentModeSetting>();
+    redraw(&mut runner, 1).unwrap();
+    runner.finish(Ok(())).unwrap();
+    trace.edit(|events| assert_eq!(events.modes, [Fifo, Immediate, Fifo]));
 }

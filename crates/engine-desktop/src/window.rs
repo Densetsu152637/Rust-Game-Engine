@@ -15,6 +15,39 @@ pub(crate) use parts::RendererParts;
 use parts::{choose_surface_mode, configure_checked, sdr_surface};
 pub(crate) use swapchain::{SurfaceOwner, Swapchain};
 
+/// Insert this resource in the simulation world to change VSync on the next
+/// desktop redraw. Removing it restores FIFO. A nonblank [`PRESENT_MODE_ENV_VAR`]
+/// read when the window opens takes precedence.
+#[derive(bevy_ecs::prelude::Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PresentModeSetting {
+    /// Wait for vertical blank.
+    #[default]
+    Fifo,
+    /// Keep the latest frame for vertical blank, falling back to FIFO.
+    Mailbox,
+    /// Allow tearing when supported, falling back to FIFO.
+    Immediate,
+    /// Let wgpu choose an uncapped mode when available.
+    AutoNoVsync,
+}
+
+impl PresentModeSetting {
+    /// Read the current preference without changing the simulation world.
+    pub(crate) fn from_world(world: &World) -> Self {
+        world.get_resource::<Self>().copied().unwrap_or_default()
+    }
+
+    fn supported(self, modes: &[wgpu::PresentMode]) -> wgpu::PresentMode {
+        use wgpu::PresentMode;
+        match self {
+            Self::AutoNoVsync => PresentMode::AutoNoVsync,
+            Self::Mailbox if modes.contains(&PresentMode::Mailbox) => PresentMode::Mailbox,
+            Self::Immediate if modes.contains(&PresentMode::Immediate) => PresentMode::Immediate,
+            Self::Fifo | Self::Mailbox | Self::Immediate => PresentMode::Fifo,
+        }
+    }
+}
+
 /// Environment variable that selects the swapchain present mode of window
 /// surfaces: `fifo` (vsync, the default), `mailbox`, `immediate` or `auto`
 /// (the platform's lowest-latency mode, without vsync). Mailbox, immediate and
@@ -34,23 +67,24 @@ pub fn resolve_present_mode(
     value: Option<&str>,
     supported: &[wgpu::PresentMode],
 ) -> Result<wgpu::PresentMode> {
-    let wanted = match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
-        None | Some("" | "fifo" | "vsync") => return Ok(wgpu::PresentMode::Fifo),
-        Some("mailbox") => wgpu::PresentMode::Mailbox,
-        Some("immediate") => wgpu::PresentMode::Immediate,
-        Some("auto" | "novsync") => wgpu::PresentMode::AutoNoVsync,
-        Some(other) => bail!(
-            "{PRESENT_MODE_ENV_VAR}={other:?} is not a present mode; \
+    let setting = mode_override(value)?.unwrap_or_default();
+    Ok(setting.supported(supported))
+}
+
+fn mode_override(value: Option<&str>) -> Result<Option<PresentModeSetting>> {
+    Ok(
+        match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+            None | Some("") => None,
+            Some("fifo" | "vsync") => Some(PresentModeSetting::Fifo),
+            Some("mailbox") => Some(PresentModeSetting::Mailbox),
+            Some("immediate") => Some(PresentModeSetting::Immediate),
+            Some("auto" | "novsync") => Some(PresentModeSetting::AutoNoVsync),
+            Some(other) => bail!(
+                "{PRESENT_MODE_ENV_VAR}={other:?} is not a present mode; \
              expected fifo, mailbox, immediate or auto"
-        ),
-    };
-    // The auto modes are always available and resolve inside wgpu.
-    let usable = wanted == wgpu::PresentMode::AutoNoVsync || supported.contains(&wanted);
-    Ok(if usable {
-        wanted
-    } else {
-        wgpu::PresentMode::Fifo
-    })
+            ),
+        },
+    )
 }
 
 /// Reusable native surface host for games and the editor. Create on the winit
@@ -226,6 +260,17 @@ impl WindowSurface {
     /// set.
     pub fn hdr_request(&self) -> &HdrRequest {
         &self.hdr_request
+    }
+
+    /// Change presentation between frames. The startup environment override and
+    /// surface capabilities determine the effective mode returned.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the GPU reports a reconfiguration failure.
+    pub fn set_present_mode(&mut self, mode: PresentModeSetting) -> Result<wgpu::PresentMode> {
+        self.swapchain.set_present_mode(&self.renderer.gpu, mode)?;
+        Ok(self.swapchain.present_mode())
     }
 
     /// Whether the window currently has a zero side, so nothing is presented.

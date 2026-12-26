@@ -162,6 +162,7 @@ impl PipelinedHost {
         }
         let mut packet = std::mem::take(&mut self.pending);
         if scene.is_some() {
+            packet.present_mode = crate::PresentModeSetting::from_world(app.world());
             packet.world = match self.job.take() {
                 Some(job) => FrameWorld::Job(job),
                 None => FrameWorld::Taken(Box::new(std::mem::take(app.render_world_mut()))),

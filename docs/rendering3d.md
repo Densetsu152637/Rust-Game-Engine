@@ -19,6 +19,23 @@ opaque draws from entities marked `HiZOccluder`, with authored `MeshLods`
 selected per camera; see [camera visibility](rendering-hiz.md#camera-visibility-consumer)
 for what is certified, what always stays visible and the direct fallbacks.
 
+## Desktop VSync
+
+Insert or replace the `engine_desktop::PresentModeSetting` resource in the
+simulation world when a player changes VSync or you load a saved preference.
+Both desktop runners apply the setting on the next frame they send for
+presentation. A frame already on the render thread keeps its original mode.
+Custom window hosts can call `WindowSurface::set_present_mode` between frames.
+
+Use `Fifo` for VSync (the default when the resource is absent) or
+`AutoNoVsync` to let wgpu choose an uncapped mode where available.
+`Mailbox` keeps the newest frame for vertical blank. `Immediate` allows
+tearing. These last two modes fall back to FIFO when unsupported.
+
+A nonblank `ENGINE_PRESENT_MODE` at window creation overrides later game
+settings. It accepts `fifo` (or `vsync`), `mailbox`, `immediate` and
+`auto` (or `novsync`). An unknown value prevents the window from opening.
+
 ## Camera and lighting
 
 `Camera3D` is an authored/native component. Projection is tagged `perspective`
