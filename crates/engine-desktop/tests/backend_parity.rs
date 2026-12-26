@@ -454,10 +454,50 @@ api_test!(
     primary_api_renders_the_exact_expected_pixels,
     WgpuBackends::Primary
 );
-api_test!(
-    vulkan_api_renders_the_exact_expected_pixels,
-    WgpuBackends::Vulkan
-);
+
+#[test]
+#[ignore = "requires a Vulkan adapter"]
+fn vulkan_api_renders_the_exact_expected_pixels() {
+    let result = run_api(WgpuBackends::Vulkan);
+    // Local API sweeps can skip unavailable APIs. CI requires a named device.
+    if let Some(directory) = std::env::var_os("ENGINE_PARITY_OUTPUT") {
+        let (description, images) = result.expect("required Vulkan renderer unavailable");
+        let name = std::env::var("ENGINE_PARITY_DEVICE").unwrap();
+        assert_eq!(description, format!("wgpu/vulkan on {name}"));
+        assert_eq!(images.len(), 6);
+        for (index, pixels) in images.iter().enumerate() {
+            let path = std::path::Path::new(&directory).join(format!("scene-{index}.png"));
+            assert_eq!(pixels.len(), 64 * 64 * 4);
+            image::save_buffer(path, pixels, 64, 64, image::ColorType::Rgba8).unwrap();
+        }
+    }
+}
+
+#[test]
+#[ignore = "requires a Vulkan adapter"]
+fn vulkan_adapter_capabilities() {
+    use engine_render_wgpu::{GpuContext, WgpuOptions};
+
+    let Some(expected) = std::env::var_os("ENGINE_PARITY_DEVICE") else {
+        eprintln!("Skipping software Vulkan probe without a requested adapter");
+        return;
+    };
+    let instance = GpuContext::instance_with(WgpuBackends::Vulkan);
+    let options = WgpuOptions::default();
+    let request = GpuContext::request_adapter(&instance, None, &options);
+    let adapter = pollster::block_on(request).unwrap();
+    let info = adapter.get_info();
+    eprintln!("{info:?}");
+    assert_eq!(info.backend, wgpu::Backend::Vulkan);
+    assert_eq!(info.name, expected.into_string().unwrap());
+    let flags = adapter.get_downlevel_capabilities().flags;
+    let features = adapter.features();
+    let compute = flags.contains(wgpu::DownlevelFlags::COMPUTE_SHADERS);
+    let ray_query = features.contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
+    println!("\ncompute={compute}");
+    println!("ray_query={ray_query}");
+}
+
 api_test!(
     dx12_api_renders_the_exact_expected_pixels,
     WgpuBackends::Dx12
