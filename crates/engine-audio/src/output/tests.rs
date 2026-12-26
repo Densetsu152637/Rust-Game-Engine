@@ -66,6 +66,27 @@ fn removed_output_retries_default_and_ignores_retired_callback_errors() {
 }
 
 #[test]
+fn invalidated_default_reopens_on_the_replacement_device() {
+    let engine = AudioEngine::offline(AudioConfig::default()).unwrap();
+    let mut live = None;
+    Route::replace(&mut live, &engine, None, |_, _| Ok("original")).unwrap();
+    let original = live.as_ref().unwrap().state.clone();
+    assert!(original.active());
+    assert!(!original.fatal(ErrorKind::StreamInvalidated));
+    assert!(!original.active());
+
+    let recovered = Route::recover(&mut live, &engine, |target, _| {
+        assert!(target.is_none());
+        Ok("replacement")
+    });
+    assert!(recovered.unwrap());
+    let current = live.unwrap();
+    assert_eq!(current._stream, "replacement");
+    assert!(current.active());
+    assert!(!original.active());
+}
+
+#[test]
 fn offline_engine_cannot_open_a_device_by_switching() {
     let mut engine = AudioEngine::offline(AudioConfig::default()).unwrap();
     assert!(engine.select_output(None).is_err());

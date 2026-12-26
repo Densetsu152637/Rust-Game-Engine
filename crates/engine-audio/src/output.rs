@@ -66,8 +66,13 @@ impl StreamState {
             // CPAL has already rerouted this stream to the new default.
             return false;
         }
+        // WASAPI invalidates a default stream when another default takes its place.
+        let lost = matches!(
+            kind,
+            cpal::ErrorKind::DeviceNotAvailable | cpal::ErrorKind::StreamInvalidated
+        );
         match self.0.load(Ordering::Relaxed) {
-            ACTIVE if kind != cpal::ErrorKind::DeviceNotAvailable => return true,
+            ACTIVE if !lost => return true,
             STARTING | ACTIVE => self.0.store(LOST, Ordering::Release),
             _ => {}
         }
