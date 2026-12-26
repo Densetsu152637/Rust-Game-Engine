@@ -44,8 +44,12 @@ pub struct Texture {
 /// when the file cannot be read.
 pub fn load_mesh(path: &Path) -> Result<Mesh> {
     let bytes = read_bounded(path, 64 * 1024 * 1024)?;
+    decode_mesh(&bytes)
+}
+
+pub(super) fn decode_mesh(bytes: &[u8]) -> Result<Mesh> {
     if bytes.iter().copied().find(|b| !b.is_ascii_whitespace()) == Some(b'{') {
-        let mesh: Mesh = serde_json::from_slice(&bytes)?;
+        let mesh: Mesh = serde_json::from_slice(bytes)?;
         if (!mesh.normals.is_empty() && mesh.normals.len() != mesh.vertices.len())
             || (!mesh.uv2.is_empty() && mesh.uv2.len() != mesh.vertices.len())
             || mesh.normals.iter().flatten().any(|n| !n.is_finite())
@@ -75,7 +79,7 @@ pub fn load_mesh(path: &Path) -> Result<Mesh> {
         return Ok(mesh);
     }
     let source =
-        std::str::from_utf8(&bytes).map_err(|e| Error::new("asset.mesh.invalid", e.to_string()))?;
+        std::str::from_utf8(bytes).map_err(|e| Error::new("asset.mesh.invalid", e.to_string()))?;
     let mut tokens = source
         .lines()
         .map(|line| line.split('#').next().unwrap_or(""))
@@ -124,6 +128,10 @@ pub fn load_mesh(path: &Path) -> Result<Mesh> {
 /// `project.file.too_large` or `project.file.io` when the file cannot be read.
 pub fn load_texture(path: &Path) -> Result<Texture> {
     let bytes = read_bounded(path, 128 * 1024 * 1024)?;
+    decode_texture(&bytes)
+}
+
+pub(super) fn decode_texture(bytes: &[u8]) -> Result<Texture> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         let mut reader =
             image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Png);
@@ -142,7 +150,7 @@ pub fn load_texture(path: &Path) -> Result<Texture> {
             pixels: image.into_raw(),
         });
     }
-    let source = std::str::from_utf8(&bytes)
+    let source = std::str::from_utf8(bytes)
         .map_err(|_| Error::new("asset.texture.invalid", "Expected PNG or PPM P3"))?;
     let mut tokens = source
         .lines()

@@ -5,6 +5,7 @@ use std::{collections::BTreeMap, path::Path};
 mod font;
 mod font_face;
 mod geometry;
+pub mod graphics;
 mod loaders;
 mod viewport;
 

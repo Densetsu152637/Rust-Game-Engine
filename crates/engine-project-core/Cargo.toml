@@ -53,5 +53,8 @@ glam.workspace = true
 # Flexbox, CSS grid and absolute layout for retained game UI (MIT).
 taffy = { version = "=0.15.0", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "content_size"] }
 
+[dev-dependencies]
+engine-replay.workspace = true
+
 [lints]
 workspace = true
