@@ -3,16 +3,69 @@
 use crate::Stage;
 use crate::{Error, ErrorKind};
 use serde::Serialize;
+use std::sync::atomic::Ordering;
 use std::{collections::VecDeque, time::Duration};
 
 /// The largest frame retention [`EngineApp::set_profile_capacity`](crate::EngineApp::set_profile_capacity) accepts.
 pub const MAX_PROFILE_CAPACITY: usize = 10_000;
+
+/// A named CPU interval within a stage. Intervals can overlap.
+#[derive(Debug, Clone, Serialize)]
+pub struct CallbackTiming {
+    /// Stable system or callback label.
+    pub name: &'static str,
+    /// CPU wall time in nanoseconds.
+    pub duration_ns: u64,
+}
+
+/// A stage's recorder. Capture it in a system scheduled on that stage.
+#[derive(Clone, Default)]
+pub struct CallbackTimings(std::sync::Arc<Recorder>);
+
+#[derive(Default)]
+struct Recorder {
+    active: std::sync::atomic::AtomicBool,
+    entries: std::sync::Mutex<Vec<CallbackTiming>>,
+}
+
+impl CallbackTimings {
+    /// Run a system body or callback once. Outside a profiled stage this
+    /// invokes the callback directly without timing, allocation or locking.
+    pub fn measure<T>(&self, name: &'static str, run: impl FnOnce() -> T) -> T {
+        if !self.0.active.load(Ordering::Relaxed) {
+            return run();
+        }
+        let start = std::time::Instant::now();
+        let result = run();
+        let duration_ns = nanoseconds(start.elapsed());
+        let mut entries = self.entries();
+        if entries.len() < MAX_PROFILE_CAPACITY {
+            entries.push(CallbackTiming { name, duration_ns });
+        }
+        result
+    }
+
+    fn entries(&self) -> std::sync::MutexGuard<'_, Vec<CallbackTiming>> {
+        self.0.entries.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn start(&self) {
+        self.0.active.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn finish(&self) -> Vec<CallbackTiming> {
+        self.0.active.store(false, Ordering::Relaxed);
+        std::mem::take(&mut *self.entries())
+    }
+}
 
 /// CPU wall-clock time of one stage run inside a frame.
 #[derive(Debug, Clone, Serialize)]
 pub struct StageTiming {
     /// The stage that ran.
     pub stage: Stage,
+    /// Instrumented system bodies and callbacks in recording order.
+    pub callbacks: Vec<CallbackTiming>,
     /// Wall-clock duration in nanoseconds, saturating at `u64::MAX`.
     pub duration_ns: u64,
     /// Whether the stage returned without an error.
@@ -51,6 +104,8 @@ pub struct StageProfile {
     pub max_ns: u64,
     /// Most recent run in nanoseconds.
     pub last_ns: u64,
+    /// Most recent run, including detached render, startup and shutdown.
+    pub last_callbacks: Vec<CallbackTiming>,
 }
 
 /// Serializable profile of an [`EngineApp`](crate::EngineApp), from
@@ -74,6 +129,8 @@ pub struct ProfileSnapshot {
 }
 
 pub(crate) struct Profiler {
+    pub(crate) callbacks_enabled: bool,
+    pub(crate) timers: [CallbackTimings; 6],
     capacity: usize,
     frames_recorded: u64,
     frames_dropped: u64,
@@ -87,6 +144,8 @@ pub(crate) struct Profiler {
 impl Default for Profiler {
     fn default() -> Self {
         Self {
+            callbacks_enabled: false,
+            timers: Stage::ALL.map(|_| CallbackTimings::default()),
             capacity: 120,
             frames_recorded: 0,
             frames_dropped: 0,
@@ -100,6 +159,7 @@ impl Default for Profiler {
                 total_ns: 0,
                 max_ns: 0,
                 last_ns: 0,
+                last_callbacks: Vec::new(),
             }),
         }
     }
@@ -133,10 +193,17 @@ impl Profiler {
         });
     }
 
-    pub(crate) fn record_stage(&mut self, stage: Stage, elapsed: Duration, succeeded: bool) {
-        let duration_ns = self.record_detached_stage(stage, elapsed, succeeded);
+    pub(crate) fn record_stage(
+        &mut self,
+        stage: Stage,
+        elapsed: Duration,
+        succeeded: bool,
+        callbacks: Vec<CallbackTiming>,
+    ) {
+        let duration_ns = self.record_detached_stage(stage, elapsed, succeeded, callbacks);
         if let Some(frame) = &mut self.current {
             frame.stages.push(StageTiming {
+                callbacks: self.stages[stage.index()].last_callbacks.clone(),
                 stage,
                 duration_ns,
                 succeeded,
@@ -152,6 +219,7 @@ impl Profiler {
         stage: Stage,
         elapsed: Duration,
         succeeded: bool,
+        callbacks: Vec<CallbackTiming>,
     ) -> u64 {
         let duration_ns = nanoseconds(elapsed);
         let aggregate = &mut self.stages[stage.index()];
@@ -160,6 +228,7 @@ impl Profiler {
         aggregate.total_ns = aggregate.total_ns.saturating_add(duration_ns);
         aggregate.max_ns = aggregate.max_ns.max(duration_ns);
         aggregate.last_ns = duration_ns;
+        aggregate.last_callbacks = callbacks;
         duration_ns
     }
 
