@@ -22,6 +22,33 @@ pub(super) struct TraceRequest<'a> {
     pub(super) screen: &'a [wgpu::TextureView; 4],
 }
 
+impl TraceRequest<'_> {
+    fn observe(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        observer: &mut engine_render_rt::ReconstructionObserver,
+        noisy: &wgpu::Texture,
+        size: [u32; 2],
+    ) {
+        let Some([normal_roughness, specular, diffuse]) = self.guides else {
+            return;
+        };
+        let inputs = engine_render_rt::ReconstructionInputs {
+            view: self.view.id.0,
+            frame: self.frame.serial,
+            size,
+            effect: self.effect.rt(),
+            noisy,
+            diffuse,
+            specular,
+            normal_roughness,
+        };
+        if inputs.is_compatible() {
+            observer(encoder, inputs);
+        }
+    }
+}
+
 impl Shared {
     /// Trace, denoise and blit the requested effect; `Ok(denoised)`.
     pub(super) fn trace(
@@ -34,9 +61,9 @@ impl Shared {
             frame,
             view,
             normals,
-            guides,
             motion,
             screen,
+            ..
         } = request;
         let rt = self.rt.as_ref().ok_or("RT device missing")?;
         let Some(Ok(kernels)) = &self.kernels else {
@@ -69,24 +96,19 @@ impl Shared {
                 eye,
             },
         )?;
-        if let (Some(observer), Some([normal_roughness, specular, diffuse])) =
-            (&mut self.observer, guides)
+        let reconstruct = self.reconstruction.is_some();
+        for observer in [&mut self.observer, &mut self.reconstruction]
+            .into_iter()
+            .flatten()
         {
-            let inputs = engine_render_rt::ReconstructionInputs {
-                view: view.id.0,
-                frame: frame.serial,
-                size,
-                effect: effect.rt(),
-                noisy: &targets.outputs[index].texture,
-                diffuse,
-                specular,
-                normal_roughness,
-            };
-            if inputs.is_compatible() {
-                observer(encoder, inputs);
-            }
+            request.observe(encoder, observer, &targets.outputs[index].texture, size);
         }
-        let denoised_view = if traced.denoise {
+        let denoised_view = if reconstruct {
+            // Lighting must combine raw signals. Do not reuse conventional
+            // history across the gap when the camera switches back.
+            targets.denoisers[index] = None;
+            None
+        } else if traced.denoise {
             denoise_signal(
                 rt,
                 &mut targets.denoisers[index],

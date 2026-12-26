@@ -193,9 +193,9 @@ with a native authorization policy; it has no prediction, rollback, matchmaking 
 NAT traversal, and plaintext APIs remain for trusted LANs
 ([Multiplayer](docs/networking.md)). The optional `engine-dlss` crate provides
 [DLSS Super Resolution and Frame Generation](docs/dlss.md) for desktop Vulkan.
-The native [Ray Reconstruction adapter](docs/dlss-rr.md) is available separately.
-Desktop integration for Ray Reconstruction is pending. DLSS 5 neural rendering
-remains unavailable. Packages are host-native
+For hardware ray-traced scenes, [desktop Ray Reconstruction](docs/desktop-ray-reconstruction.md)
+combines denoising and upscaling using the [DLSSD adapter](docs/dlss-rr.md).
+DLSS 5 neural rendering remains unavailable. Packages are host-native
 directories, not signed installers or store submissions. Domain documentation
 records these limits and the tests that establish each feature.
 

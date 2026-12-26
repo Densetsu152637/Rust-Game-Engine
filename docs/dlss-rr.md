@@ -10,7 +10,8 @@ Pass `Feature::RayReconstruction` to `create_device_for_features`, then call
 The session checks NGX feature 13 and asks DLSSD for the render size.
 An unavailable adapter, missing runtime or unsupported device returns
 `Error::Unavailable`. Preserve ordinary rendering when setup or evaluation fails.
-This API does not enable reconstruction in the desktop renderer.
+For the desktop renderer, follow the [Ray Reconstruction host setup](desktop-ray-reconstruction.md)
+to opt in and check the active backend.
 
 ## Producing a frame
 
