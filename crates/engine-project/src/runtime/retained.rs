@@ -45,7 +45,7 @@
 //!   volatile, and a holder of record copies must carry it separately;
 //! * a box is in world space, under the draw's model matrix, and is absent when the mesh cannot
 //!   be bounded or has a custom shader, which the culling then never rejects;
-//! * [`ExtractionDelta`] lists what that extraction rebuilt and, unless `reset` is set, what it
+//! * [`ExtractionDelta`] lists records rebuilt or updated in place and, unless `reset`, those it
 //!   dropped; on a reset `removed` is empty.
 //!
 //! A scene frame without an active `Camera3D` leaves the records and the delta as they were.
@@ -136,6 +136,7 @@ struct Record {
     options: Option<MeshDrawOptions3D>,
     /// World box for the culling; `None` when the mesh cannot be bounded or has a custom shader.
     bounds: Option<Aabb>,
+    local: Option<Aabb>,
     casts_shadows: bool,
 }
 
@@ -143,7 +144,7 @@ struct Record {
 /// copy of them would be sent.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ExtractionDelta {
-    /// Entities whose record was rebuilt (new, changed or volatile).
+    /// Entities whose record was rebuilt or whose model and bounds were updated.
     pub upserted: Vec<Entity>,
     /// Entities whose record was dropped.
     pub removed: Vec<Entity>,
@@ -156,6 +157,7 @@ pub struct ExtractionDelta {
 #[derive(Default)]
 pub(super) struct Retained {
     records: EntityHashMap<Record>,
+    rigid_updates: bool,
     /// Tick of the previous successful extraction.
     last_run: Option<Tick>,
     world: Option<WorldId>,
@@ -231,36 +233,70 @@ fn mask_of(row: &Row) -> Mask {
     ])
 }
 
-/// Whether the record of the entity of `row` has to be rebuilt: there is none, it is volatile,
-/// or something it was built from changed (`newer` tells whether a tick is from after the
-/// previous successful extraction).
-fn record_changed(
-    world: &World,
-    record: Option<&Record>,
-    row: &Row,
-    mask: Mask,
-    lookup_changed: bool,
-    newer: &impl Fn(Tick) -> bool,
-) -> bool {
-    let (_, renderer, geometry, material, lightmap, lods, occluder, id, transform, parent, _, _) =
-        row;
-    let Some(record) = record else {
-        return true;
-    };
-    record.volatile
-        || record.mask != mask
-        || newer(renderer.last_changed())
-        || is_newer(geometry, newer)
-        || is_newer(material, newer)
-        || is_newer(lightmap, newer)
-        || is_newer(lods, newer)
-        || is_newer(occluder, newer)
-        || is_newer(id, newer)
-        || is_newer(transform, newer)
-        || is_newer(parent, newer)
-        || parent
-            .as_ref()
-            .is_some_and(|parent| lookup_changed || ancestors_changed(world, &parent.0, newer))
+enum Update {
+    Keep,
+    Rebuild,
+    Moved,
+}
+
+impl Record {
+    fn update(
+        &mut self,
+        world: &World,
+        row: &Row,
+        mask: Mask,
+        lookup_changed: bool,
+        newer: &impl Fn(Tick) -> bool,
+        rigid_updates: bool,
+    ) -> Result<Update> {
+        let (entity, renderer, geometry, material, lightmap, lods, occluder, id, tr, parent, _, _) =
+            row;
+        if self.volatile
+            || self.mask != mask
+            || newer(renderer.last_changed())
+            || is_newer(geometry, newer)
+            || is_newer(material, newer)
+            || is_newer(lightmap, newer)
+            || is_newer(lods, newer)
+            || is_newer(occluder, newer)
+            || is_newer(id, newer)
+        {
+            return Ok(Update::Rebuild);
+        }
+        let changed = is_newer(tr, newer) || is_newer(parent, newer);
+        if rigid_updates
+            && let (Some(draw), Some(tr)) = (&mut self.draw, tr)
+        {
+            // An ancestor can lose its Parent without leaving a change tick.
+            let model = if parent.is_some() {
+                Mat4::from_cols_array_2d(&crate::world_transform(world, *entity)?.matrix)
+            } else if changed {
+                let local = crate::transforms::local_matrix(tr)?;
+                if !local.is_finite() {
+                    // Use the reference resolver's overflow diagnostic.
+                    return Ok(Update::Rebuild);
+                }
+                local
+            } else {
+                return Ok(Update::Keep);
+            };
+            let matrix = model.to_cols_array_2d();
+            if !changed && draw.model == matrix {
+                return Ok(Update::Keep);
+            }
+            draw.model = matrix;
+            self.bounds = self.local.map(|local| local.transformed(&model));
+            return Ok(Update::Moved);
+        }
+        if changed
+            || parent
+                .as_ref()
+                .is_some_and(|parent| lookup_changed || ancestors_changed(world, &parent.0, newer))
+        {
+            return Ok(Update::Rebuild);
+        }
+        Ok(Update::Keep)
+    }
 }
 
 /// Add the draw of `record` to the frame unless it has none or the culling rejects it.
@@ -291,7 +327,19 @@ fn add_to_frame(
 }
 
 impl Runtime {
-    /// What the last scene extraction rebuilt and dropped in the retained mesh records.
+    /// Opt into in-place rigid model and bounds updates. Disabled by default.
+    pub fn set_rigid_extraction(&self, enabled: bool) {
+        self.retained.borrow_mut().rigid_updates = enabled;
+    }
+
+    /// World bounds of a retained mesh, including culled meshes. Absent for missing,
+    /// non-drawn or unbounded records. Read after a successful camera extraction.
+    pub fn retained_world_bounds(&self, entity: Entity) -> Option<[[f32; 3]; 2]> {
+        let bounds = self.retained.borrow().records.get(&entity)?.bounds?;
+        Some([bounds.min.to_array(), bounds.max.to_array()])
+    }
+
+    /// What the last scene extraction updated and dropped in the retained mesh records.
     pub fn extraction_delta(&self) -> ExtractionDelta {
         self.retained.borrow().delta.clone()
     }
@@ -356,12 +404,22 @@ impl Runtime {
             for row in query.iter(world) {
                 stats.meshes += 1;
                 let (entity, mask) = (row.0, mask_of(&row));
-                let record = retained.records.get(&entity);
-                let changed = record_changed(world, record, &row, mask, lookup_changed, &newer);
-                if changed {
+                let update = match retained.records.get_mut(&entity) {
+                    None => Update::Rebuild,
+                    Some(record) => record.update(
+                        world,
+                        &row,
+                        mask,
+                        lookup_changed,
+                        &newer,
+                        retained.rigid_updates,
+                    )?,
+                };
+                if !matches!(update, Update::Keep) {
                     stats.changed += 1;
+                    delta.upserted.push(entity);
                 }
-                if changed || full {
+                if matches!(update, Update::Rebuild) {
                     let mut record = self.build_record(
                         world,
                         entity,
@@ -373,7 +431,6 @@ impl Runtime {
                     record.seen = epoch;
                     retained.records.insert(entity, record);
                     stats.copied += 1;
-                    delta.upserted.push(entity);
                 }
                 #[allow(clippy::expect_used)] // Invariant: built above, or already there.
                 let record = retained
@@ -422,6 +479,7 @@ impl Runtime {
             draw: None,
             options: None,
             bounds: None,
+            local: None,
             casts_shadows: true,
         };
         if !is_drawn_mesh(world, &entity, pass.lit_2d, pass.fragments_drawn) {
@@ -448,6 +506,7 @@ impl Runtime {
         if material.shader.is_none()
             && let Some(local) = self.local_bounds(bounds, &entity, &mesh)
         {
+            record.local = Some(local);
             record.bounds = Some(local.transformed(&Mat4::from_cols_array_2d(&model)));
         }
         record.casts_shadows = material.cast_shadows;
