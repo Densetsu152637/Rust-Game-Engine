@@ -46,5 +46,7 @@ static uint32_t evaluate_rr(Bridge& b, VkCommandBuffer cmd, NVSDK_NGX_Resource_V
     eval.InRenderSubrectDimensions.Width = b.width;
     eval.InRenderSubrectDimensions.Height = b.height;
     const auto result = NGX_VULKAN_EVALUATE_DLSSD_EXT(cmd, b.feature, b.params, &eval);
-    return NVSDK_NGX_FAILED(result) ? result : 0;
+    if (NVSDK_NGX_FAILED(result)) return result;
+    b.last_rr_reset = eval.InReset;
+    return 0;
 }

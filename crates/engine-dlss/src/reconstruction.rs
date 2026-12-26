@@ -67,6 +67,12 @@ impl RayReconstruction {
         self.0.status()
     }
 
+    /// The reset flag submitted to DLSSD on the most recent successful frame.
+    /// Returns `None` before the first evaluation or after a native/GPU failure.
+    pub fn last_reset(&self) -> Option<bool> {
+        self.0.last_rr_reset()
+    }
+
     /// Render-sized linear HDR color (unit pre-exposure, automatic exposure),
     /// R32F hardware depth (near 0, far 1), RG16F current-to-previous motion
     /// in render pixels excluding jitter, diffuse albedo, specular albedo and

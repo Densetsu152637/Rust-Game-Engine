@@ -94,6 +94,7 @@ unsafe extern "C" {
         frame: *const NativeFrame,
         camera: *const CameraMatrices,
     ) -> u32;
+    fn engine_ngx_last_rr_reset(session: *const c_void) -> u32;
     fn engine_ngx_close(session: *mut c_void);
 }
 static SESSION_ACTIVE: AtomicBool = AtomicBool::new(false);

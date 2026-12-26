@@ -27,6 +27,7 @@ fn evaluates_real_ray_reconstruction() {
         &[Feature::RayReconstruction],
     )
     .expect("RR-compatible device");
+    reject_foreign_queue(&adapter, &device, options.clone());
     let mut session = RayReconstruction::new(&device, &queue, options).expect("DLSSD setup");
     eprintln!("RR initialized: {:?}", session.status());
     let identity = std::array::from_fn(|i| if i % 5 == 0 { 1. } else { 0. });
@@ -35,10 +36,12 @@ fn evaluates_real_ray_reconstruction() {
         world_to_view: identity,
         view_to_clip: identity,
     };
-    for reset in [false, false, true] {
+    assert_eq!(session.last_reset(), None);
+    for (reset, expected) in [(false, true), (false, false), (true, true)] {
         fill_scene(&session);
         inputs.frame.reset = reset;
         session.evaluate(inputs).expect("DLSSD evaluation");
+        assert_eq!(session.last_reset(), Some(expected));
     }
     assert_eq!(session.status().evaluated_frames, 3);
     check_center(&session);
@@ -48,6 +51,17 @@ fn evaluates_real_ray_reconstruction() {
         Err(Error::InvalidInput(_))
     ));
     assert_eq!(session.status().evaluated_frames, 3);
+}
+
+fn reject_foreign_queue(adapter: &wgpu::Adapter, device: &wgpu::Device, options: SessionOptions) {
+    let (_other_device, other_queue) =
+        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default()))
+            .expect("second Vulkan device");
+    let result = RayReconstruction::new(device, &other_queue, options);
+    assert!(matches!(
+        result,
+        Err(Error::InvalidInput(msg)) if msg.contains("queue and device do not match")
+    ));
 }
 
 fn fill_scene(session: &RayReconstruction) {

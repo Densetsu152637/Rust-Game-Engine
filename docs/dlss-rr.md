@@ -29,7 +29,8 @@ Submit all producers to the session queue. Supply unjittered world-to-view
 and view-to-clip transforms as 16 row-major floats each. Pass projection jitter
 in render pixels, motion scale [1, 1] for pixel vectors and positive frame time
 in milliseconds. Set reset on camera cuts. The first evaluation resets
-automatically. Recreate the session on resolution or quality changes.
+automatically. Inspect `last_reset()` for the flag passed to DLSSD.
+Recreate the session on resolution or quality changes.
 
 The session fixes formats, extents, device and distinct output by construction.
 It cannot check the semantic contents of the pixels. Destroyed staging textures

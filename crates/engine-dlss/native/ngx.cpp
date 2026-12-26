@@ -10,6 +10,7 @@
 
 struct Bridge {
     bool reconstruction = false;
+    unsigned last_rr_reset = 0;
     VkDevice device;
     NVSDK_NGX_Parameter* params = nullptr;
     NVSDK_NGX_Handle* feature = nullptr;
@@ -185,6 +186,7 @@ uint32_t engine_ngx_evaluate(Bridge* b, uint64_t command, int quality, const Ima
     auto r = NGX_VULKAN_EVALUATE_DLSS_EXT(cmd, b->feature, b->params, &eval);
     return NVSDK_NGX_FAILED(r) ? r : 0;
 }
+unsigned engine_ngx_last_rr_reset(const Bridge* b) { return b->last_rr_reset; }
 void engine_ngx_close(Bridge* b) {
     if (!b) return;
     if (b->feature) NVSDK_NGX_VULKAN_ReleaseFeature(b->feature);

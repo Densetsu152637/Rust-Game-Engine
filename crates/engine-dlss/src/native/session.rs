@@ -206,6 +206,14 @@ impl Session {
             &self.staging[2].view,
         ]
     }
+    pub(crate) fn last_rr_reset(&self) -> Option<bool> {
+        if self.status.evaluated_frames == 0 || self.failure.is_some() {
+            return None;
+        }
+        // SAFETY: this session owns the live bridge and serializes all evaluations.
+        Some(unsafe { super::engine_ngx_last_rr_reset(self.bridge.0.as_ptr()) != 0 })
+    }
+
     pub(crate) fn reconstruction_inputs(&self) -> [&wgpu::TextureView; 6] {
         [0, 1, 2, 4, 5, 6].map(|i| &self.staging[i].view)
     }

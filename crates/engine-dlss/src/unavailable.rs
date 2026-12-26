@@ -56,6 +56,9 @@ impl Session {
             "Ray Reconstruction adapter not built".into(),
         ))
     }
+    pub(crate) fn last_rr_reset(&self) -> Option<bool> {
+        match *self {}
+    }
     pub(crate) fn reconstruction_inputs(&self) -> [&wgpu::TextureView; 6] {
         match *self {}
     }
