@@ -12,7 +12,8 @@ use crate::error::{Context, Result, ensure};
 use crate::indirect::{
     INDIRECT_UNIFORM_BYTES, IndirectScene, LightmapBinding, MAX_INDIRECT_MATERIALS, MaterialArena,
 };
-use crate::instancing::{Grouping, group_keys};
+use crate::instance_upload::mesh_groups;
+use crate::instancing::Grouping;
 use crate::shader::LIT_WGSL;
 use crate::visibility::project::project_bounds;
 use crate::visibility::{
@@ -53,6 +54,7 @@ struct BatchInputs<'a, 'm> {
     meshes: &'a [SceneMesh<'m>],
     order: &'a [usize],
     keys: &'a [DrawKey],
+    batching: bool,
     guides: bool,
     programs: &'a [u64],
     reset_history: bool,
@@ -94,6 +96,14 @@ impl MeshRenderer {
             guides,
         } = frame;
         self.begin_frame(gpu, state, &frame_check(meshes, indirect, visibility))?;
+        if self.incremental {
+            state.scratch.get_or_insert_default();
+        } else {
+            state.scratch = None;
+            state.previous_upload = Vec::new();
+            state.staging = Vec::new();
+            state.sources = Vec::new();
+        }
         let indirect_enabled = indirect.is_some();
         let arena = MaterialArena::new(self.uniform_alignment, indirect_enabled);
         let sources = validate_meshes(meshes, indirect)?;
@@ -123,6 +133,7 @@ impl MeshRenderer {
                 meshes,
                 order: &order,
                 keys: &keys,
+                batching: self.batching,
                 guides,
                 programs: &programs,
                 reset_history,
@@ -160,6 +171,9 @@ impl MeshRenderer {
             meshes,
             indirect,
         };
+        if self.incremental {
+            state.sources = opaque_sources;
+        }
         upload_instances(&uploads, state, instances);
         upload_materials(&uploads, state, material_bytes, &arena)?;
         self.upload_texture_groups(&uploads, state, &indirect_sources)
@@ -407,6 +421,13 @@ fn draw_order(meshes: &[SceneMesh<'_>], camera: glam::Vec3) -> Vec<usize> {
     order
 }
 
+fn take_scratch<T>(storage: &mut Vec<T>, count: usize) -> Vec<T> {
+    let mut records = std::mem::take(storage);
+    records.clear();
+    records.reserve(count);
+    records
+}
+
 /// Instances: opaque groups by (mesh, material); transparent keeps its
 /// sorted order and merges only neighbours. Returns the frame's instances
 /// and the mesh index of each opaque instance.
@@ -418,6 +439,7 @@ fn build_batches(
         meshes,
         order,
         keys,
+        batching,
         guides,
         programs,
         reset_history,
@@ -427,11 +449,11 @@ fn build_batches(
         .iter()
         .position(|&i| meshes[i].params.transparent)
         .unwrap_or(order.len());
-    let mut instances: Vec<GpuInstance> = Vec::with_capacity(meshes.len());
+    let mut instances = take_scratch(&mut state.staging, meshes.len().max(1));
     state.models.begin(meshes.len());
     state.opaque.clear();
     state.transparent.clear();
-    let mut opaque_sources = Vec::with_capacity(split);
+    let mut opaque_sources = take_scratch(&mut state.sources, split);
     for (range, grouping, transparent) in [
         (0..split, Grouping::ByKey, false),
         (split..order.len(), Grouping::Consecutive, true),
@@ -445,7 +467,7 @@ fn build_batches(
                 (keys[k].0, keys[k].1 | (u64::from(custom) << 32))
             })
             .collect();
-        for (members, _) in group_keys(&group_input, grouping) {
+        for (members, _) in mesh_groups(&group_input, grouping, batching) {
             let first = members[0] + range.start;
             let start = instances.len() as u32;
             for &member in &members {
@@ -539,9 +561,11 @@ fn build_visibility(state: &mut MeshViewState, inputs: CullInputs<'_, '_>) {
         clip_from_world,
         render_size,
     } = inputs;
-    state
-        .opaque_instances
-        .extend_from_slice(&instances[..opaque_sources.len()]);
+    if state.scratch.is_none() {
+        state
+            .opaque_instances
+            .extend_from_slice(&instances[..opaque_sources.len()]);
+    }
     for &source in opaque_sources {
         let mesh = &meshes[source];
         // Custom material code may displace vertices or discard

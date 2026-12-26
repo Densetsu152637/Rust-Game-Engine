@@ -9,7 +9,9 @@ use engine_render_hiz::VisibilityOutput;
 use engine_render_wgpu::GpuContext;
 use std::ops::Range;
 use std::sync::Arc;
-use wgpu::util::DeviceExt;
+mod scratch;
+use scratch::IndirectBuffers;
+pub(crate) use scratch::{InstanceSource, VisibilityScratch};
 
 pub use diagnostic::{BatchSurvivors, VisibilityDiagnostic};
 
@@ -268,11 +270,34 @@ impl HiZIndirect {
         batches: &[VisibilityBatch],
         group3_layout: &wgpu::BindGroupLayout,
     ) -> Result<IndirectOutput> {
-        let limits = gpu.device.limits();
-        let input_bytes = check_inputs(&limits, masks, instances.len(), batches)?;
-        let plan = plan_batches(&limits, instances.len(), batches)?;
+        self.encode_source(
+            gpu,
+            encoder,
+            masks,
+            InstanceSource::Cpu(instances),
+            batches,
+            group3_layout,
+        )
+    }
+
+    pub(crate) fn encode_source(
+        &self,
+        gpu: &GpuContext,
+        encoder: &mut wgpu::CommandEncoder,
+        masks: &VisibilityOutput,
+        source: InstanceSource<'_>,
+        batches: &[VisibilityBatch],
+        group3_layout: &wgpu::BindGroupLayout,
+    ) -> Result<IndirectOutput> {
         let device = &gpu.device;
-        let buffers = IndirectBuffers::new(gpu, instances, input_bytes, &plan);
+        let limits = device.limits();
+        let count = match &source {
+            InstanceSource::Cpu(records) => records.len(),
+            InstanceSource::Resident { count, .. } => *count,
+        };
+        let input_bytes = check_inputs(&limits, masks, count, batches)?;
+        let plan = plan_batches(&limits, count, batches)?;
+        let buffers = source.buffers(gpu, input_bytes, &plan)?;
         let render_batches = crate::scoped(device, || {
             Ok(render_batches(
                 device,
@@ -481,82 +506,6 @@ fn plan_batches(
         draw_bytes,
         indexed_bytes,
     })
-}
-
-/// The buffers one compaction reads and writes.
-struct IndirectBuffers {
-    input: wgpu::Buffer,
-    output: wgpu::Buffer,
-    draw_args: wgpu::Buffer,
-    indexed_args: wgpu::Buffer,
-    metadata: wgpu::Buffer,
-}
-
-impl IndirectBuffers {
-    /// Create the planned buffers and upload the instances and metadata.
-    fn new(
-        gpu: &GpuContext,
-        instances: &[GpuInstance],
-        input_bytes: u64,
-        plan: &BatchPlan,
-    ) -> Self {
-        let device = &gpu.device;
-        let input = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("hiz indirect source instances"),
-            size: input_bytes,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        if !instances.is_empty() {
-            gpu.queue
-                .write_buffer(&input, 0, bytemuck::cast_slice(instances));
-        }
-        let output = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("hiz indirect compacted instances"),
-            size: plan.output_bytes,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        let draw_args = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("hiz draw indirect args"),
-            size: plan.draw_bytes,
-            usage: wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::INDIRECT
-                | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        let indexed_args = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("hiz draw indexed indirect args"),
-            size: plan.indexed_bytes,
-            usage: wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::INDIRECT
-                | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        let empty = [BatchMeta {
-            first: 0,
-            count: 0,
-            output_base: 0,
-            draw_count: 0,
-        }];
-        let metas: &[BatchMeta] = if plan.meta.is_empty() {
-            &empty
-        } else {
-            &plan.meta
-        };
-        let metadata = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("hiz indirect batch metadata"),
-            contents: bytemuck::cast_slice(metas),
-            usage: wgpu::BufferUsages::STORAGE,
-        });
-        Self {
-            input,
-            output,
-            draw_args,
-            indexed_args,
-            metadata,
-        }
-    }
 }
 
 /// One group-3 binding and command offset pair per batch.

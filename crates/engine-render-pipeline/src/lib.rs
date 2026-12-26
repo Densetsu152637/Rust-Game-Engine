@@ -52,6 +52,7 @@ mod feature;
 pub mod fog;
 pub mod hdr;
 pub mod indirect;
+pub mod instance_upload;
 mod instancing;
 pub mod jitter;
 mod lighting;
