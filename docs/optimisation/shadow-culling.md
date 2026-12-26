@@ -33,8 +33,11 @@ cargo run --locked --release -p engine-render-pipeline --example opt_shadow_cull
 cargo run --locked --release -p engine-render-pipeline --example opt_shadow_culling -- --full
 ```
 
-The ignored hardware test compares exact scene HDR pixels against ordinary
-rendering and checks counts, static hits and invalidation. Seed 73 generates
+The ignored hardware tests compare exact scene HDR pixels against ordinary
+rendering and check counts, static hits and invalidation. The replacement
+pillar must change the reference image. A failed prepass after a caster move
+must leave the submitted report intact and force a redraw on retry.
+Seed 73 generates
 32 pillars and a floor at 160 x 90 for smoke or 512 pillars at 1280 x 720 for
 full runs. Each nine-frame cycle holds still, moves a pillar, turns the sun,
 repacks the atlas, crosses cascades, holds still, replaces shadow geometry

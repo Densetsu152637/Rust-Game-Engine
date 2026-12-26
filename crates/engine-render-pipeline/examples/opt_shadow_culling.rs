@@ -110,7 +110,9 @@ impl Hall {
             meshes.len()
         ];
         if step == 7 {
-            input[7].shadow_mesh = Some(self.alternate.clone());
+            // After the camera crosses the cascades it looks down -Z from
+            // z = -12. Pillar 15 is at z = -24 and shadows the visible floor.
+            input[15].shadow_mesh = Some(self.alternate.clone());
         }
         let frame = SceneFrame {
             view: &view,
@@ -248,7 +250,7 @@ fn hall_matches_reference_through_invalidation_and_fallback() -> BoxResult<()> {
         let image = hall.render(&mut reference, step)?;
         let result = hall.render(&mut candidate, step)?;
         assert_eq!(image.pixels, result.pixels, "step {step}");
-        if matches!(step, 2 | 3 | 5) {
+        if matches!(step, 2 | 3 | 5 | 7) {
             assert_ne!(image.pixels, previous, "fixture did not change at {step}");
         }
         previous = image.pixels;
@@ -274,6 +276,58 @@ fn hall_matches_reference_through_invalidation_and_fallback() -> BoxResult<()> {
         assert_eq!(candidate.take_shadow_gpu_ns(ViewId::MAIN)?.is_some(), timed);
         assert_eq!(candidate.take_shadow_gpu_ns(ViewId::MAIN)?, None);
     }
+    gpu.check_errors()?;
+    Ok(())
+}
+
+#[cfg(test)]
+struct AbortOnce {
+    armed: bool,
+}
+
+#[cfg(test)]
+impl PipelineFeature for AbortOnce {
+    fn descriptor(&self) -> FeatureDescriptor {
+        FeatureDescriptor::new("test.abort_after_shadow", Stage::Prepass)
+    }
+
+    fn encode(&mut self, _ctx: &mut FeatureContext<'_>) -> BoxResult<()> {
+        if std::mem::take(&mut self.armed) {
+            return Err("intentional pre-submit abort".into());
+        }
+        Ok(())
+    }
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
+fn discarded_shadow_commands_cannot_seed_the_retry() -> BoxResult<()> {
+    let gpu = gpu()?;
+    let hall = Hall::new(&gpu, false)?;
+    let mut reference = ScenePipeline::new(gpu.clone())?;
+    let moved = hall.render(&mut reference, 2)?;
+    let mut candidate = ScenePipeline::new(gpu.clone())?;
+    candidate.set_shadow_culling(true);
+    hall.render(&mut candidate, 0)?;
+    let still = hall.render(&mut candidate, 1)?;
+    assert_ne!(still.pixels, moved.pixels);
+    let committed = candidate.shadow_stats(ViewId::MAIN).unwrap().clone();
+    assert!(committed.reused);
+
+    candidate.register(AbortOnce { armed: true })?;
+    let Err(error) = hall.render(&mut candidate, 2) else {
+        panic!("expected the prepass to abort before submission");
+    };
+    assert!(error.to_string().contains("test.abort_after_shadow"));
+    assert_eq!(candidate.shadow_stats(ViewId::MAIN), Some(&committed));
+
+    let retry = hall.render(&mut candidate, 2)?;
+    assert_eq!(retry.pixels, moved.pixels);
+    let stats = candidate.shadow_stats(ViewId::MAIN).unwrap();
+    assert!(!stats.reused);
+    assert!(stats.tiles.iter().any(|tile| tile.draw_calls > 0));
+    hall.render(&mut candidate, 2)?;
+    assert!(candidate.shadow_stats(ViewId::MAIN).unwrap().reused);
     gpu.check_errors()?;
     Ok(())
 }
