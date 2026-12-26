@@ -61,6 +61,7 @@ Acceptance:
 - [ ] Select progressive primary-ray rendering from an authored camera in the desktop and screenshot paths. Show the traced image without adding raster lighting twice. Preserve UI and display transform.
 - [ ] Check sample, resolution and bounce limits, per-view accumulation and reset for camera, geometry, material, light, size and scene changes. Explicit raster fallback and status for unsupported devices or scene features.
 - [ ] Render a runnable game scene on the RTX 5080, test disabled parity, fallback and accumulation. Measure timings, utilization and memory. Document costs and supported features.
+- [ ] Trace an authored textured cutout, emission, metal, glass and moving geometry under multiple lights. Verify desktop and screenshot output respond to movement and lighting edits without falling back.
 
 ### sunrise: Trace the Farwake sunrise and render a matched movie
 

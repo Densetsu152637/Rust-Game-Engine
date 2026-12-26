@@ -14,6 +14,11 @@
       "done": false,
       "origin": "camera",
       "text": "Render a runnable game scene on the RTX 5080, test disabled parity, fallback and accumulation. Measure timings, utilization and memory. Document costs and supported features."
+    },
+    {
+      "done": false,
+      "origin": "camera",
+      "text": "Trace an authored textured cutout, emission, metal, glass and moving geometry under multiple lights. Verify desktop and screenshot output respond to movement and lighting edits without falling back."
     }
   ],
   "aliases": [],
