@@ -9,16 +9,23 @@ use std::sync::Arc;
 pub struct PreviousSkin(pub Arc<Mesh>);
 
 /// Four influences per vertex, after morph targets have been applied.
+#[derive(Clone)]
+pub struct SkinSource {
+    /// Mesh-local positions.
+    pub positions: Vec<Vec3>,
+    /// Mesh-local normals.
+    pub normals: Vec<Vec3>,
+    /// Palette indices.
+    pub joints: Vec<[u16; 4]>,
+    /// Nonnegative blend weights.
+    pub weights: Vec<[f32; 4]>,
+}
+
+/// Shared source geometry and a per-pose palette.
 #[derive(Clone, Copy)]
 pub struct SkinInput<'a> {
-    /// Mesh-local positions.
-    pub positions: &'a [Vec3],
-    /// Mesh-local normals.
-    pub normals: &'a [Vec3],
-    /// Palette indices.
-    pub joints: &'a [[u16; 4]],
-    /// Nonnegative blend weights.
-    pub weights: &'a [[f32; 4]],
+    /// Replace the Arc or use Arc::make_mut when changing geometry.
+    pub source: &'a Arc<SkinSource>,
     /// Current mesh-local bone transforms.
     pub matrices: &'a [Mat4],
 }
@@ -30,10 +37,10 @@ impl SkinInput<'_> {
     /// Rejects invalid influences, transforms and numerical overflow.
     pub fn cpu(self) -> Result<(Vec<Vec3>, Vec<Vec3>)> {
         engine_animation::skin_vertices(
-            self.positions,
-            self.normals,
-            self.joints,
-            self.weights,
+            &self.source.positions,
+            &self.source.normals,
+            &self.source.joints,
+            &self.source.weights,
             self.matrices,
         )
         .map_err(mapped)
@@ -60,8 +67,8 @@ pub struct SkinCompute(pub Box<dyn Fn(SkinInput<'_>) -> Option<SkinOutput> + Sen
 impl SkinCompute {
     pub(super) fn evaluate(&self, input: SkinInput<'_>) -> Result<(Vec<Vec3>, Vec<Vec3>)> {
         if let Some(output) = (self.0)(input)
-            && output.positions.len() == input.positions.len()
-            && output.normals.len() == input.normals.len()
+            && output.positions.len() == input.source.positions.len()
+            && output.normals.len() == input.source.normals.len()
             && output
                 .positions
                 .iter()
@@ -125,17 +132,22 @@ mod tests {
     #[test]
     fn failed_compute_runs_reference_and_rejects_invalid_weights() {
         let backend = SkinCompute(Box::new(|_| None));
-        let mut input = SkinInput {
-            positions: &[Vec3::ZERO],
-            normals: &[Vec3::Y],
-            joints: &[[0; 4]],
-            weights: &[[1.; 4]],
-            matrices: &[Mat4::from_translation(Vec3::X)],
+        let mut source = Arc::new(SkinSource {
+            positions: vec![Vec3::ZERO],
+            normals: vec![Vec3::Y],
+            joints: vec![[0; 4]],
+            weights: vec![[1.; 4]],
+        });
+        let evaluate = |source: &Arc<SkinSource>| {
+            backend.evaluate(SkinInput {
+                source,
+                matrices: &[Mat4::from_translation(Vec3::X)],
+            })
         };
         let expected = (vec![Vec3::X], vec![Vec3::Y]);
-        assert_eq!(backend.evaluate(input).unwrap(), expected);
-        input.weights = &[[0.; 4]];
-        assert!(backend.evaluate(input).is_err());
+        assert_eq!(evaluate(&source).unwrap(), expected);
+        Arc::make_mut(&mut source).weights[0] = [0.; 4];
+        assert!(evaluate(&source).is_err());
     }
 
     #[test]

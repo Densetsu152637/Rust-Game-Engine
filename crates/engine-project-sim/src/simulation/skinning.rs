@@ -1,5 +1,5 @@
 use super::morph::EvaluatedMorphWeights;
-use super::skin_compute::{PoseCache, PreviousSkin, SkinCompute, SkinInput};
+use super::skin_compute::{PoseCache, PreviousSkin, SkinCompute, SkinInput, SkinSource};
 use super::*;
 use crate::{
     GeometryOverride,
@@ -26,8 +26,8 @@ struct BoundSkin {
     skin: Option<ImportedSkin>,
     morph: Option<ImportedMorphPrimitive>,
     defaults: Vec<f32>,
-    joints: Vec<[u16; 4]>,
-    weights: Vec<[f32; 4]>,
+    inputs: Arc<SkinSource>,
+    applied: Option<Vec<f32>>,
     poses: PoseCache,
     output: Option<Arc<Mesh>>,
 }
@@ -133,8 +133,13 @@ fn bind_primitive(
         .cloned()
         .unwrap_or_else(|| morph.as_ref().map_or_else(Vec::new, |m| m.weights.clone()));
     Ok(BoundSkin {
-        joints: source.vertices.iter().filter_map(|v| v.joints).collect(),
-        weights: source.vertices.iter().filter_map(|v| v.weights).collect(),
+        inputs: Arc::new(SkinSource {
+            positions: Vec::new(),
+            normals: Vec::new(),
+            joints: source.vertices.iter().filter_map(|v| v.joints).collect(),
+            weights: source.vertices.iter().filter_map(|v| v.weights).collect(),
+        }),
+        applied: None,
         poses: PoseCache::default(),
         config,
         targets,
@@ -334,9 +339,13 @@ impl Skins {
                 };
                 weights = morph::sample(channel, binding.defaults.len(), time)?;
             }
-            let (mut positions, mut normals) =
-                morph::deform(&binding.source, binding.morph.as_ref(), &weights)?;
-            if let Some(skin) = &binding.skin {
+            let (positions, normals) = if let Some(skin) = &binding.skin {
+                if binding.applied.as_deref() != Some(weights.as_slice()) {
+                    let pose = morph::deform(&binding.source, binding.morph.as_ref(), &weights)?;
+                    let inputs = Arc::make_mut(&mut binding.inputs);
+                    (inputs.positions, inputs.normals) = pose;
+                    binding.applied = Some(weights.clone());
+                }
                 let globals = binding
                     .targets
                     .iter()
@@ -348,17 +357,16 @@ impl Skins {
                 let matrices = skin_palette(skin, &globals, binding.config.node)?;
 
                 let input = SkinInput {
-                    positions: &positions,
-                    normals: &normals,
-                    joints: &binding.joints,
-                    weights: &binding.weights,
+                    source: &binding.inputs,
                     matrices: &matrices,
                 };
-                (positions, normals) = match world.get_resource::<SkinCompute>() {
+                match world.get_resource::<SkinCompute>() {
                     Some(backend) => backend.evaluate(input)?,
                     None => input.cpu()?,
-                };
-            }
+                }
+            } else {
+                morph::deform(&binding.source, binding.morph.as_ref(), &weights)?
+            };
             let mut entity = world.entity_mut(owner);
             entity.remove::<PreviousSkin>();
             let source = &binding.source;

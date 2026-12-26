@@ -469,3 +469,32 @@ fn optional_compute_feeds_render_history_and_falls_back_on_bad_output() {
     refresh_deformation(world).unwrap();
     assert!(world.get::<PreviousSkin>(primitive).is_none());
 }
+
+#[test]
+fn unchanged_morph_reuses_source_and_weight_changes_invalidate_it() {
+    use engine_project::simulation::skin_compute::SkinCompute;
+    use engine_project::simulation::{MorphWeights, refresh_deformation};
+    use std::sync::{Arc, Mutex};
+
+    let (_dir, mut runtime) = morph_runtime(true);
+    let entity = runtime.entity("primitive").unwrap();
+    let world = runtime.app_mut().world_mut();
+    let observations = Arc::new(Mutex::new(Vec::new()));
+    let observed = observations.clone();
+    world.insert_resource(SkinCompute(Box::new(move |input| {
+        let mut records = observed.lock().unwrap();
+        records.push(Arc::downgrade(input.source));
+        None
+    })));
+    refresh_deformation(world).unwrap();
+    refresh_deformation(world).unwrap();
+    world.get_mut::<MorphWeights>(entity).unwrap().weights = vec![-1.];
+    refresh_deformation(world).unwrap();
+    let sources = observations.lock().unwrap();
+    assert_eq!(sources.len(), 3);
+    assert!(sources[0].ptr_eq(&sources[1]));
+    assert!(sources[0].upgrade().is_none());
+    let current = sources[2].upgrade().unwrap();
+    assert_eq!(current.positions[0].x, -2.);
+    assert_eq!(morph_position(&runtime)[0], -6.);
+}

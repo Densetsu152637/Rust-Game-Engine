@@ -1,6 +1,6 @@
 use super::*;
 use engine_desktop::skin_compute::GpuSkin;
-use engine_project::simulation::skin_compute::{PoseCache, SkinInput};
+use engine_project::simulation::skin_compute::{PoseCache, SkinInput, SkinSource};
 
 const EPSILON: f32 = 0.00002;
 
@@ -44,21 +44,27 @@ fn gpu_skin_matches_animated_geometry_and_shadow_pixels() -> anyhow::Result<()> 
         .collect();
     let mut cache = PoseCache::default();
     let normal = Vec3::new(0.1, 0., 1.).normalize();
-    for angle in [-0.25, 0., 0.375] {
+    let mut geometry = Arc::new(SkinSource {
+        positions,
+        normals: vec![normal; 4],
+        joints: vec![[0, 1, 0, 1]; 4],
+        weights: vec![[1., 2., 0., 1.]; 4],
+    });
+    for (angle, bytes) in [(-0.25, 512), (0., 256), (0.375, 512)] {
+        if angle > 0. {
+            Arc::make_mut(&mut geometry).positions[0].y += 0.05;
+        }
         let matrices = [
             Mat4::from_translation(Vec3::Y * angle),
             Mat4::from_rotation_y(angle) * Mat4::from_scale(Vec3::new(0.8, 1., 1.2)),
         ];
         let input = SkinInput {
-            positions: &positions,
-            normals: &[normal; 4],
-            joints: &[[0, 1, 0, 1]; 4],
-            weights: &[[1., 2., 0., 1.]; 4],
+            source: &geometry,
             matrices: &matrices,
         };
         let (p, n) = input.cpu()?;
         let result = backend.deform(input).unwrap();
-        assert_eq!(result.upload_bytes, 512);
+        assert_eq!(result.upload_bytes, bytes);
         let points = p.iter().zip(&result.positions);
         for (a, b) in points.chain(n.iter().zip(&result.normals)) {
             assert!(a.abs_diff_eq(*b, EPSILON));

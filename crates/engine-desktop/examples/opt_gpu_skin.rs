@@ -2,11 +2,12 @@
 use engine_desktop::{DeviceFeatureRequest, GpuContext, WgpuOptions, skin_compute::GpuSkin};
 use engine_project::{
     content::{Mesh, Vertex},
-    simulation::skin_compute::{PoseCache, SkinInput, SkinOutput},
+    simulation::skin_compute::{PoseCache, SkinInput, SkinOutput, SkinSource},
 };
 use engine_replay::{Conditions, Sample, Variant, compare};
 use glam::{Mat4, Vec3};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 use std::time::Instant;
 
 const BONES: usize = 16;
@@ -14,10 +15,7 @@ const SEED: u64 = 17;
 
 struct Rig {
     mesh: Mesh,
-    positions: Vec<Vec3>,
-    normals: Vec<Vec3>,
-    joints: Vec<[u16; 4]>,
-    weights: Vec<[f32; 4]>,
+    source: Arc<SkinSource>,
 }
 
 impl Rig {
@@ -60,10 +58,12 @@ impl Rig {
         }
         Self {
             mesh,
-            positions,
-            normals,
-            joints,
-            weights,
+            source: Arc::new(SkinSource {
+                positions,
+                normals,
+                joints,
+                weights,
+            }),
         }
     }
 
@@ -74,10 +74,7 @@ impl Rig {
                 * Mat4::from_translation(Vec3::Y * phase.cos() * 0.3)
         });
         let input = SkinInput {
-            positions: &self.positions,
-            normals: &self.normals,
-            joints: &self.joints,
-            weights: &self.weights,
+            source: &self.source,
             matrices: &matrices,
         };
         if let Some(gpu) = gpu {
@@ -146,10 +143,12 @@ fn main() -> Result<(), String> {
     let accepted = (0..frames)
         .map(|frame| validate(&rig, gpu, frame))
         .collect::<Result<Vec<_>, _>>()?;
+    drop(rig);
     let failure = std::cell::OnceCell::new();
     let result = compare(conditions, frames, |variant| {
         let mut cache = PoseCache::default();
-        let rig = &rig;
+        // Include a cold source upload once per run, even after validation.
+        let rig = Rig::new(side);
         let accepted = &accepted;
         let candidate = variant == Variant::Candidate;
         let backend = if candidate { gpu } else { None };
