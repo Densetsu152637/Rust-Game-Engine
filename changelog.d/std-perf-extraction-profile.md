@@ -1,4 +1,4 @@
 ---
 section: Added
 ---
-- A hosted comparison measures scene extraction, clean build time and CLI size for three Rust release profiles.
+- Added a hosted comparison of scene extraction, build time and CLI size. The workspace retains Cargo's release defaults to avoid slower 2D sprite extraction with a single codegen unit.

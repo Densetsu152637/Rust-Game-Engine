@@ -36,6 +36,13 @@ divan = { version = "0.1.21", default-features = false }
 engine-render = { path = "crates/engine-render" }
 engine-render-wgpu = { path = "crates/engine-render-wgpu" }
 
+# Retain the measured defaults and allow EngineApp callers to catch panics.
+# See docs/testing.md for the extraction and binary size comparison.
+[profile.release]
+lto = false
+codegen-units = 16
+panic = "unwind"
+
 # Dev build speed and memory: see docs/building.md for measurements and rollback.
 [profile.dev]
 debug = "line-tables-only"

@@ -114,10 +114,11 @@ the same machine and report the median and the allocation count.
 
 ### Extraction benchmark
 
-`Runtime::extract_scene_frame` has a benchmark in the same style. It needs no GPU, gates
-nothing, and CI only compiles it.
+`Runtime::extract_scene_frame` needs no GPU. Run the first command to exercise all
+fixtures once, then the second to measure them. Timings have no pass threshold.
 
 ```text
+cargo test -p engine-project --bench extraction --locked -- --test
 cargo bench -p engine-project --bench extraction --locked
 ```
 
@@ -134,6 +135,60 @@ The `bench` profile inherits `release`, so `CARGO_PROFILE_RELEASE_LTO` and
 `CARGO_PROFILE_RELEASE_CODEGEN_UNITS` try another release profile without an edit to
 `Cargo.toml`. Cargo ignores `panic` for benchmarks: `CARGO_PROFILE_RELEASE_PANIC` changes
 the built binaries only.
+
+#### Release profile decision
+
+The workspace keeps Cargo's release defaults (`lto = false`, 16 codegen units and
+`panic = "unwind"`). The [EngineApp lifecycle test](../crates/engine-core/tests/lifecycle.rs)
+requires a panicking system to unwind to its caller. Aborting would bypass that recovery.
+
+The [comparison job](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51894836148/job/160444465469)
+for `938839d2` ran on one Ubuntu 24.04 runner with an AMD EPYC 9V74 and rustc 1.99.1
+(x86-64-v3). The [workflow](../.github/workflows/extraction-profile.yml) runs manually
+or on train pull requests changing the workflow, [script](../scripts/ci/extraction-profile.sh)
+or benchmark. It checks the fixtures first, then runs these profiles in order. Each
+uses a fresh target directory after fetching dependencies. Each build time is a
+single observation of `cargo build --release -p engine-tooling --locked`. Runner load
+and warm filesystem caches could affect the order, so these times cannot establish a
+build speed improvement.
+
+| Profile | LTO | Codegen units | Build (s) | `engine` bytes |
+| --- | --- | ---: | ---: | ---: |
+| Defaults | false | 16 | 612.855 | 116004040 |
+| Thin LTO | thin | 16 | 555.410 | 113871272 |
+| Single unit | false | 1 | 573.475 | 92824432 |
+
+Each cell below gives **microseconds per extraction** as the median of five Divan
+run medians, followed by their minimum and maximum. Each run measured 200 frames per
+case. The table includes all 180 run medians in the calculation (12 cases × 5 runs ×
+3 profiles). Convert milliseconds to microseconds before sorting each group of five.
+
+| Case | Entities | Defaults | Thin LTO | Single unit |
+| --- | ---: | ---: | ---: | ---: |
+| from scratch | 256 | 174.3 (173.8–183.8) | 179.9 (174.5–206.6) | 169.9 (165.8–205.1) |
+| from scratch | 4096 | 2606 (2549–2646) | 2575 (2563–2673) | 2475 (2424–2516) |
+| from scratch | 16384 | 11890 (11180–12150) | 11030 (10600–12160) | 10500 (10120–10680) |
+| moving | 256 | 95.77 (94.97–97.7) | 95.13 (94.8–95.36) | 90.05 (89.45–90.62) |
+| moving | 4096 | 1352 (1344–1369) | 1345 (1336–1350) | 1289 (1272–1354) |
+| moving | 16384 | 5888 (5575–5959) | 5509 (5473–5651) | 5304 (5265–5372) |
+| sprites | 256 | 495.9 (492.4–500.7) | 501.8 (495.3–589.8) | 616.1 (611–618.4) |
+| sprites | 4096 | 8726 (8519–8763) | 8647 (8497–8744) | 10360 (10330–10410) |
+| sprites | 16384 | 38440 (36890–38920) | 37040 (36320–37140) | 44040 (43940–44250) |
+| static | 256 | 86.27 (85.53–90.64) | 85.04 (84.55–86.4) | 81.18 (80.67–81.8) |
+| static | 4096 | 1239 (1231–1293) | 1231 (1227–1254) | 1191 (1178–1220) |
+| static | 16384 | 5307 (5115–5607) | 5086 (4998–5225) | 4865 (4782–5113) |
+
+Thin LTO reduced the CLI size by 1.84%. Its median was lower in 10 of 12 cases.
+At 16,384 entities, medians fell by 7.23% for full rebuilds, 6.44% for moving
+meshes, 3.64% for sprites and 4.16% for static meshes. All 12 ranges overlapped
+the corresponding default ranges. A single runner and fixed profile order leave
+too much uncertainty to claim a repeatable gain.
+
+A single codegen unit produced a 19.98% smaller CLI and lower mesh medians, but
+sprite extraction took 24.24%, 18.73% and 14.57% longer at the three increasing
+sizes. None of those sprite ranges overlapped the defaults. The engine rebuilds
+and sorts sprite draws every frame, so 2D scenes would pay that cost repeatedly.
+Keeping the defaults avoids trading 2D frame time for a smaller executable.
 
 ## What the tests establish
 
