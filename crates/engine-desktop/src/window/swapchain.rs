@@ -1,6 +1,7 @@
 //! The swapchain of one window and how a frame reaches it. The main thread owns it inside
 //! a [`WindowSurface`](super::WindowSurface); a pipelined run moves it to the render thread.
 //! What the two owners do differently is their [`SurfaceOwner`].
+use super::PresentModeSetting;
 use crate::error::{Context, Error, Result, bail};
 use crate::present_timing::PresentTiming;
 use crate::{GpuContext, GpuRenderer, RenderStats};
@@ -41,6 +42,7 @@ impl SurfaceOwner for Arc<Window> {
 pub(crate) struct Swapchain {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
+    mode: ModeSelection,
     suspended: bool,
     /// The surface was lost and its owner could not recreate it.
     lost: bool,
@@ -49,16 +51,37 @@ pub(crate) struct Swapchain {
     timing: Option<PresentTiming>,
 }
 
+struct ModeSelection {
+    forced: Option<PresentModeSetting>,
+    requested: PresentModeSetting,
+}
+
+impl ModeSelection {
+    fn new(forced: Option<PresentModeSetting>) -> Self {
+        Self {
+            forced,
+            requested: forced.unwrap_or_default(),
+        }
+    }
+
+    fn change(&self, requested: PresentModeSetting) -> Option<PresentModeSetting> {
+        let next = self.forced.unwrap_or(requested);
+        (next != self.requested).then_some(next)
+    }
+}
+
 impl Swapchain {
     /// Present to `surface`, which was configured with `config`.
     pub(super) fn new(
         surface: wgpu::Surface<'static>,
         config: wgpu::SurfaceConfiguration,
         suspended: bool,
+        forced: Option<PresentModeSetting>,
     ) -> Self {
         Self {
             surface,
             config,
+            mode: ModeSelection::new(forced),
             suspended,
             lost: false,
             pacer: crate::PresentPacer::default(),
@@ -104,6 +127,34 @@ impl Swapchain {
         self.config.present_mode
     }
 
+    /// Apply the game setting between frames, before acquiring any image.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the GPU reports a reconfiguration failure.
+    pub(crate) fn set_present_mode(
+        &mut self,
+        gpu: &GpuContext,
+        mode: PresentModeSetting,
+    ) -> Result<()> {
+        let Some(requested) = self.mode.change(mode) else {
+            return Ok(());
+        };
+        if !self.lost {
+            let caps = self.surface.get_capabilities(&gpu.adapter);
+            let next = requested.supported(&caps.present_modes);
+            if next != self.config.present_mode && !self.suspended {
+                let mut config = self.config.clone();
+                config.present_mode = next;
+                self.surface.configure(&gpu.device, &config);
+                gpu.check_errors().map_err(Error::external)?;
+            }
+            self.config.present_mode = next;
+        }
+        self.mode.requested = requested;
+        Ok(())
+    }
+
     /// Resize the surface and `renderer`. A zero side suspends presentation.
     ///
     /// # Errors
@@ -140,6 +191,8 @@ impl Swapchain {
         gpu: &GpuContext,
         surface: wgpu::Surface<'static>,
     ) -> Result<()> {
+        let caps = surface.get_capabilities(&gpu.adapter);
+        self.config.present_mode = self.mode.requested.supported(&caps.present_modes);
         self.surface = surface;
         self.lost = false;
         self.surface.configure(&gpu.device, &self.config);
@@ -272,5 +325,32 @@ fn sleep_until(deadline: Instant) {
     let now = Instant::now();
     if deadline > now {
         std::thread::sleep(deadline - now);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::window::mode_override;
+    use wgpu::PresentMode::{Fifo, Immediate, Mailbox};
+
+    #[test]
+    fn runtime_changes_respect_the_window_override_and_available_modes() {
+        for (value, expected) in [
+            (None, Immediate),
+            (Some("  "), Immediate),
+            (Some("vsync"), Fifo),
+            (Some("mailbox"), Mailbox),
+        ] {
+            let forced = mode_override(value).unwrap();
+            let mode = ModeSelection::new(forced);
+            let change = mode.change(PresentModeSetting::Immediate);
+            assert_eq!(change.is_some(), expected == Immediate);
+            let selected = change.unwrap_or(mode.requested);
+            let available = [Fifo, Mailbox, Immediate];
+            assert_eq!(selected.supported(&available), expected);
+            assert_eq!(selected.supported(&[Fifo]), Fifo);
+            assert_eq!(mode.change(PresentModeSetting::Fifo), None);
+        }
     }
 }
