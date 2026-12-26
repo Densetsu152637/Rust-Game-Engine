@@ -25,6 +25,7 @@ compute adapter passing the backend self-test. No ray-query feature is needed.
 
 ```sh
 cargo test --locked -p engine-acoustics-gpu --test buffers
+cargo test --locked -p engine-acoustics-gpu --example opt_acoustic_buffers
 cargo test --release --locked -p engine-acoustics-gpu --test buffers -- --ignored
 cargo test --release --locked -p engine-acoustics-gpu --test parity timeout -- --ignored --test-threads=1
 cargo run --release --locked -p engine-acoustics-gpu --example opt_acoustic_buffers
@@ -50,6 +51,10 @@ measurements are unavailable.
 A concurrent offline mixer renders eight looping spatial voices at 48 kHz
 in 240-frame blocks. A block finishing after its scheduled 5 ms deadline
 counts as a miss and resets the schedule. Counts include scheduler delays.
+Each run owns deadlines at or after its start and strictly before its end.
+The replay joins the mixer before tallying, so a block finishing after the
+run still counts against its scheduled deadline. The replay fails if the
+one-million-block history fills.
 The independent mixer measures contention only. It does not consume the
 replayed histograms or measure a physical audio device. A run with zero
 blocks gives no deadline evidence. No speedup or deadline result is claimed.
