@@ -1274,16 +1274,16 @@ Acceptance:
 >   gate on FG); hardware validation of the replayable overlay/final-composite
 >   integration. About 800 lines.
 > **Checklist:** 
->   - [ ] FG-only context;
->   - [ ] the evaluate parameters listed above;
->   - [ ] overlay/final-composite hardware validation.
+>   - [x] FG-only context;
+>   - [x] the evaluate parameters listed above;
+>   - [x] overlay/final-composite hardware validation.
 > **Aliases:** `dlss-completion`
 > **Edge notes:** the same `engine-dlss` and desktop `dlss.rs` paths as
 >   `dlss-fg-presentation`.
-> **Outcome:** pending.
+> **Outcome** The FG-only context, extended evaluation and final composite passed the offscreen GPU checks.
 > **Handoff notes:** none.
 > At 9b295b7a, four targeted RTX 5080 offscreen checks passed. With only nvngx_dlssg.dll, generated linear HDR scene and UI were 3.9961 and 2.4980 vs 4 and 2.5 for scRGB and PQ. Higher brightness, moving UI recomposition, fallback, 2x/4x and SR+FG passed. The normalized path can saturate above four display peaks.
-> Merged to train/v0.11.0 at 2ca00293 (#211). Remaining acceptance checks run on the combined train.
+> Merged to train/v0.11.0 at 2ca00293 (#211).
 > The [Linux workspace tests](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51900723376/job/160463404778) passed at 2ca00293. Windows Clippy passed on the same revision.
 
 Acceptance:
@@ -1316,7 +1316,7 @@ Acceptance:
 > **Edge notes:** `render-pipelining-thread` (same desktop `dlss.rs`, `pacing.rs` and present
 >   thread; reaches `std-desktop-lints`); `std-dlss` owns `engine-dlss`; `render-round2`
 >   (done) supplied the temporal and HDR seams.
-> **Outcome:** pending.
+> **Outcome** Frame generation now uses asynchronous submission and paced presentation. Display timing remains unmeasured.
 > **Handoff notes:** none.
 > Revision 89dda9e2 passed 15 pacing tests, one native and two desktop offscreen tests on Windows with RTX 5080, driver 621.47 and SDK 310.9.16. Live display pacing requires separate validation.
 > After integration with runtime VSync at 4ee6a976, 17 pacing and swapchain tests and two desktop offscreen tests passed. Physical display timing remains unmeasured.
