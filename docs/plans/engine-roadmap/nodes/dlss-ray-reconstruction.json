@@ -21,7 +21,7 @@
   "id": "dlss-ray-reconstruction",
   "issues": [],
   "kind": "pr",
-  "notes": "Consume guide buffers and native evaluation, retain the default denoiser fallback, and reset history on discontinuity.\nOpt-in desktop integration requests Ray Reconstruction instead of Super Resolution. Frame Generation is disabled on that device. Missing guides or evaluation failure restore conventional rendering.\nAt 80f22384 the Windows RTX 5080 passed 18 checks including vendor and runtime rejection. Reconstructing 512x512 to 768x768 raised the floor red-to-green ratio from 0.999 to 1.133 with GI. Resets occurred at frames 2 and 10. Late overlay failure preserved history and missing guides triggered fallback.",
+  "notes": "Consume guide buffers and native evaluation, retain the default denoiser fallback, and reset history on discontinuity.\nOpt-in desktop integration requests Ray Reconstruction instead of Super Resolution. Frame Generation is disabled on that device. Missing guides or evaluation failure restore conventional rendering.\nAt 80f22384 the Windows RTX 5080 passed 18 checks including vendor and runtime rejection. Reconstructing 512x512 to 768x768 raised the floor red-to-green ratio from 0.999 to 1.133 with GI. Resets occurred at frames 2 and 10. Late overlay failure preserved history and missing guides triggered fallback.\nMerged as e97677aa (#215) after all four hosted checks passed. The only change after hardware testing was line wrapping.",
   "paths": [
     "crates/engine-desktop/src/renderer",
     "docs/dlss.md"
@@ -33,6 +33,6 @@
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "in review",
+  "status": "done",
   "title": "Integrate ray reconstruction into desktop rendering"
 }
