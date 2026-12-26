@@ -84,12 +84,13 @@ main() {
         exit 1
     fi
     export ENGINE_PARITY_DEVICE="$device"
+    printf 'Selected ICD %s for %s\n' "$VK_DRIVER_FILES" "$device"
     run_test backend_parity vulkan_adapter_capabilities "$output/adapter.log"
     measure_pixels "$output" || failed=1
     probe "$output" compute gpu_indirect \
         every_cube_face_mip_and_lightmap_is_uploaded_without_srgb_or_exposure | tee "$output/compute.txt" || failed=1
-    probe "$output" ray_query ray_tracing \
-        rt_shadows_darken_the_occluded_floor_and_fall_back_to_shadow_maps | tee "$output/ray_query.txt" || failed=1
+    probe "$output" ray_query engine_render_rt \
+        software_vulkan::ray_query_readback | tee "$output/ray_query.txt" || failed=1
     return "$failed"
 }
 

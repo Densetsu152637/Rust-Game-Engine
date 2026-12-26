@@ -40,9 +40,12 @@ jobs:
           bash scripts/ci/install-toolchain.sh
       - name: Build probe binaries once
         id: probes
+        env:
+          ENGINE_BUILD_VULKAN_PROBES: "1"
         run: |
           cargo test --locked --no-run -p engine-desktop -p engine-render-pipeline \
-            --test backend_parity --test ray_tracing --test gpu_indirect
+            --test backend_parity --test gpu_indirect
+          cargo test --locked --no-run -p engine-render-rt --lib
       - name: Measure Mesa Lavapipe
         run: bash scripts/ci/software-vulkan.sh lavapipe
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3

@@ -11,6 +11,12 @@ Ubuntu runner. It selects one ICD at a time with `VK_DRIVER_FILES`. The Mesa
 package comes from Ubuntu. The second checkout builds a pinned VROOOM release
 with its lockfile. Neither driver is installed by the game.
 
+VROOOM reports a zero Vulkan conformance major version. The comparison sets
+`ENGINE_BUILD_VULKAN_PROBES=1` only while compiling its test binaries. In that
+debug build, only a Vulkan probe requesting a VROOOM device enables wgpu's
+`ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER` flag. The test-only ray probe makes
+the same selection. This permits enumeration without claiming conformance.
+
 ## Reading the software-vulkan artifact
 
 Download the artifact within seven days. Each driver's directory includes
@@ -32,7 +38,9 @@ Check the failing step if setup stopped before those files were produced.
   runner load, cache warming and fixed driver order can affect these samples.
 * **Features** appear in `compute.txt` and `ray_query.txt`. Only a missing
   wgpu capability counts as unsupported. Advertised features must pass the
-  cube sampling compute readback or traced shadow and fallback checks. A
+  cube sampling compute readback or direct ray-query check. The latter builds
+  acceleration structures and checks GPU hits and misses against the engine's
+  CPU reference. Production hardware ray tracing still excludes CPU adapters. A
   timeout, missing test or failed assertion fails the job. A software ray
   query pass exercises the engine path and says nothing about hardware speed.
 

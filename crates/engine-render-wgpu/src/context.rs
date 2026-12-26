@@ -466,6 +466,16 @@ fn effective_backends(backends: WgpuBackends) -> wgpu::Backends {
 fn new_instance(backends: wgpu::Backends, compiler: &Dx12ShaderCompiler) -> wgpu::Instance {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     descriptor.backends = backends;
+    // The pinned VROOOM ICD reports conformance major zero. Only the hosted
+    // comparison builds this opt-in, and only its VROOOM process requests it.
+    if cfg!(debug_assertions)
+        && option_env!("ENGINE_BUILD_VULKAN_PROBES") == Some("1")
+        && backends == wgpu::Backends::VULKAN
+        && std::env::var("ENGINE_PARITY_DEVICE").is_ok_and(|name| name.starts_with("VROOOM ("))
+    {
+        descriptor.flags |= wgpu::InstanceFlags::ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER;
+        eprintln!("VROOOM probe enabled noncompliant Vulkan adapter enumeration");
+    }
     descriptor.backend_options.dx12.shader_compiler = compiler.to_wgpu();
     wgpu::Instance::new(descriptor)
 }

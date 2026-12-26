@@ -21,7 +21,7 @@ pub(crate) const WAIT_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The single audited opt-in to wgpu's experimental features.
 ///
-/// Only [`RtFeatureRequest::for_adapter`] calls this, after checking that the
+/// [`RtFeatureRequest::for_adapter`] and the software Vulkan test check that the
 /// adapter is a Vulkan adapter exposing `Features::EXPERIMENTAL_RAY_QUERY`, and
 /// the resulting request enables no other `EXPERIMENTAL_*` feature.
 #[allow(unsafe_code)]
@@ -32,12 +32,14 @@ pub(crate) fn experimental_features_token() -> wgpu::ExperimentalFeatures {
     // reachable from otherwise safe calls, plus an agreement to report such bugs
     // upstream. We accept that for exactly one experimental feature,
     // `EXPERIMENTAL_RAY_QUERY` (BLAS/TLAS creation and builds, acceleration
-    // structure bindings and WGSL `ray_query`): the only caller,
+    // structure bindings and WGSL `ray_query`). In production,
     // `RtFeatureRequest::for_adapter`, returns the token solely for a Vulkan
     // adapter that exposes that feature (the one backend verified on hardware,
     // docs/rendering-raytracing.md), and the request never adds another
     // `EXPERIMENTAL_*` feature, so a renderer merging it gains no other
-    // experimental API. The token is active from device creation, including
+    // experimental API. The software Vulkan test checks the same backend and
+    // feature before requesting only ray query for the self-test.
+    // The token is active from device creation, including
     // while the GPU self-test builds acceleration structures and traces; the
     // self-test then gates every later use, because no `RtDevice` (and so no
     // `RtScene`, kernel or scene bind group) exists until exact hit results

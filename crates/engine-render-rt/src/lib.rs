@@ -49,6 +49,8 @@ mod scene;
 mod selftest;
 mod settings;
 mod shadow;
+#[cfg(test)]
+mod software_vulkan;
 mod status;
 pub mod wgsl;
 
