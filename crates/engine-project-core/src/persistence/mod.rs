@@ -9,6 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 mod atomic;
+mod deletion;
 mod limits;
 
 use atomic::reject_link;
@@ -129,16 +130,20 @@ impl PersistenceStore {
     /// # Errors
     ///
     /// `persistence.slot.invalid` for an unsafe slot name, `persistence.path.link` when a path
-    /// component is a link, or `project.file.io` when the directories cannot be created or read.
+    /// component is a link, or an I/O error. A pending deletion is finished first and may
+    /// report `persistence.lock.busy` or a cleanup error.
     pub fn slot_path(&self, slot: &str) -> Result<PathBuf> {
-        self.path("saves", slot)
+        let path = self.path("saves", slot)?;
+        if deletion::pending(&path)? {
+            drop(Self::lock_slot(&path)?);
+        }
+        Ok(path)
     }
     /// Names of the existing save slots, sorted.
     ///
     /// # Errors
     ///
-    /// `persistence.path.link` or `project.file.io` when the save directory cannot be prepared or
-    /// listed.
+    /// The errors of [`Self::slot_path`] or an I/O error while listing the directory.
     pub fn slots(&self) -> Result<Vec<String>> {
         let probe = self.path("saves", "probe")?;
         let Some(dir) = probe.parent() else {
@@ -149,6 +154,7 @@ impl PersistenceStore {
             let name = entry?.file_name().to_string_lossy().into_owned();
             if let Some(stem) = name.strip_suffix(".json")
                 && safe_name(stem)
+                && self.slot_path(stem)?.try_exists()?
             {
                 slots.push(stem.to_owned());
             }
@@ -164,7 +170,7 @@ impl PersistenceStore {
     /// [`Self::parse_header`].
     pub fn slot_header(&self, slot: &str) -> Result<Option<SlotHeader>> {
         let path = self.path("saves", slot)?;
-        let _lock = Self::lock(&path)?;
+        let _lock = Self::lock_slot(&path)?;
         reject_link(&path)?;
         if !path.exists() {
             return Ok(None);
@@ -238,7 +244,7 @@ impl PersistenceStore {
     pub fn install_slot_bytes(&self, slot: &str, bytes: &[u8]) -> Result<()> {
         self.parse_header(bytes)?;
         let path = self.path("saves", slot)?;
-        let _lock = Self::lock(&path)?;
+        let _lock = Self::lock_slot(&path)?;
         if path.exists() {
             let previous = read_bounded(&path, self.options.max_bytes)?;
             atomic_replace(&path.with_extension("json.bak"), &previous, None)?;
@@ -440,7 +446,7 @@ impl PersistenceStore {
     /// `persistence.migration.invalid`, the migration's own error or a file read error.
     pub fn load(&self, slot: &str, migration: Option<Migration>) -> Result<Map<String, Value>> {
         let path = self.path("saves", slot)?;
-        let _lock = Self::lock(&path)?;
+        let _lock = Self::lock_slot(&path)?;
         self.read(&path, migration)
     }
     /// Writes `data` to a save slot, keeping the previous file as the backup, then calls the save
@@ -459,7 +465,7 @@ impl PersistenceStore {
     ) -> Result<()> {
         let path = self.path("saves", slot)?;
         {
-            let _lock = Self::lock(&path)?;
+            let _lock = Self::lock_slot(&path)?;
             self.write(&path, data, migration)?;
         }
         self.notify_saved(slot);
@@ -476,7 +482,7 @@ impl PersistenceStore {
         migration: Option<Migration>,
     ) -> Result<Map<String, Value>> {
         let path = self.path("saves", slot)?;
-        let _lock = Self::lock(&path)?;
+        let _lock = Self::lock_slot(&path)?;
         self.read(&path.with_extension("json.bak"), migration)
     }
     /// Replaces the slot file with its backup. The slot file may be readable, missing or
@@ -489,7 +495,7 @@ impl PersistenceStore {
     /// failure.
     pub fn recover_backup(&self, slot: &str, migration: Option<Migration>) -> Result<()> {
         let path = self.path("saves", slot)?;
-        let _lock = Self::lock(&path)?;
+        let _lock = Self::lock_slot(&path)?;
         // Explicit recovery may replace a recognized corrupt or missing primary,
         // but must never erase newer/unrecognized data or conceal an I/O refusal.
         if let Err(error) = self.read(&path, migration)
