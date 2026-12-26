@@ -1,0 +1,33 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "text-quality",
+      "text": "Round-trip a partial selection with multibyte text through the accessibility adapter without resetting both endpoints."
+    },
+    {
+      "done": false,
+      "origin": "text-quality",
+      "text": "Report mismatched translation variables by locale, key and name, with documented handling of intentional omissions."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "player",
+  "id": "text-quality",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-desktop/src/accessibility.rs",
+    "crates/engine-locale/src/localizer.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "Support accessible text ranges and translation variable checks"
+}

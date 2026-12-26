@@ -1,0 +1,32 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "timings",
+      "text": "Named callbacks appear under their stage and disabled collection adds no per-callback allocations."
+    },
+    {
+      "done": false,
+      "origin": "timings",
+      "text": "A deterministic replay reports CPU and GPU times separately when available, frame percentiles, upload bytes, allocations and device information. Missing counters are explicitly unavailable."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "measurement",
+  "id": "timings",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-core/src/profile.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "Profile individual systems and callbacks and record replay costs"
+}

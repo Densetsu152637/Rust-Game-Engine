@@ -36,9 +36,9 @@ PBR materials preserve base color, metallic/roughness, normal, occlusion and
 emissive properties and texture references, UV set numbers, alpha mode/cutoff and
 double-sided state. Texture samplers retain glTF/OpenGL filter/wrap constants.
 Images decode to source-space RGBA8; the GPU adapter selects sRGB interpretation
-for each material usage. PNG is the enabled image codec, consistent with the
-existing engine's image dependency. Image URIs and embedded image buffer views
-are supported.
+for each material usage. The importer recognizes PNG and JPEG by their bytes in
+external files, base64 data URIs and embedded buffer views. Both formats share
+the same decoded RGBA8 budget. JPEG pixels have opaque alpha.
 
 Skins retain joint node indices in palette order, the skeleton root and inverse
 bind matrices; absent inverse binds become identity matrices. Animation clips
@@ -52,7 +52,7 @@ nodes when computing global joint matrices.
 Explicitly unsupported inputs return errors: required glTF extensions, sparse
 accessors, non-triangle topology, morph targets/weight animation, extra vertex
 attribute sets beyond those listed above, non-base64 data URIs, remote URIs and
-image codecs other than PNG. Optional extensions are ignored in favor of the base
+image codecs other than PNG and JPEG. Optional extensions are ignored in favor of the base
 glTF representation. Cameras, lights and application-specific extras are not
 imported. This is a bounded subset importer, not a promise of all glTF features.
 
@@ -107,7 +107,8 @@ handles before slot reuse; generation overflow retires the slot.
 
 `cargo test -p engine-assets` constructs real triangle GLBs with vertex channels,
 PBR material, hierarchy, skin and skeletal animation. Tests also cover PNG texture
-association, base64 buffers, nonindexed triangles, cubic tangent triples,
+association, external and embedded JPEGs, corrupt JPEG headers, base64 buffers,
+nonindexed triangles, cubic tangent triples,
 source-relative external dependencies, checkout-stable fingerprints, dependency
 changes, malformed accessors, invalid skin/index/key data, unsupported required
 extensions, traversal/remote references, byte/entity/vertex/index/key/image limits,

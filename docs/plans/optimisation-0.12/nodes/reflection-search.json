@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "reflection-search",
+      "text": "In a hall with a moving listener, compare strongest K paths, delays, gains and tie breaks against exhaustive sorting. Revalidate listener visibility each update."
+    },
+    {
+      "done": false,
+      "origin": "reflection-search",
+      "text": "Invalidate discovery for geometry, dynamic state, source pose and quality changes. Measure cache hits, memory and p95 search latency."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "timings"
+  ],
+  "group": "acoustics",
+  "id": "reflection-search",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-acoustics/src/image_source.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "Cache reflection plane candidates and retain the strongest paths"
+}

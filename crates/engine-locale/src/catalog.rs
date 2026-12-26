@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::{FluentArgs, FluentResource};
-use fluent_syntax::ast::Entry;
+use fluent_syntax::ast::{Entry, Pattern};
 
 use crate::error::LocaleError;
 use crate::limits::LocaleLimits;
@@ -135,11 +135,7 @@ impl Catalog {
         attribute: Option<&str>,
         args: &FluentArgs<'_>,
     ) -> Option<Formatted> {
-        let message = self.bundle.get_message(id)?;
-        let pattern = match attribute {
-            Some(name) => message.get_attribute(name)?.value(),
-            None => message.value()?,
-        };
+        let pattern = self.pattern(id, attribute)?;
         let mut errors = Vec::new();
         let text = self
             .bundle
@@ -149,6 +145,14 @@ impl Catalog {
             text,
             errors: errors.iter().map(ToString::to_string).collect(),
         })
+    }
+
+    pub(crate) fn pattern(&self, id: &str, attribute: Option<&str>) -> Option<&Pattern<&str>> {
+        let message = self.bundle.get_message(id)?;
+        match attribute {
+            Some(name) => Some(message.get_attribute(name)?.value()),
+            None => message.value(),
+        }
     }
 
     pub(crate) fn defines(&self, id: &str, attribute: Option<&str>) -> bool {

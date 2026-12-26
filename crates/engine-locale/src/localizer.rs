@@ -11,6 +11,9 @@ use crate::limits::LocaleLimits;
 use crate::locale::{LocaleId, negotiate};
 use crate::pseudo::{PseudoOptions, pseudo_localize};
 
+mod variables;
+pub use variables::VariableMismatch;
+
 /// Construction options for a [`Localizer`].
 #[derive(Debug, Clone)]
 pub struct LocalizerConfig {

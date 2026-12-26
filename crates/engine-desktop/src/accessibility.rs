@@ -29,6 +29,8 @@ use std::sync::{
 };
 use winit::{event::WindowEvent, event_loop::ActiveEventLoop, window::Window};
 
+mod selection;
+
 /// Platform requests held between ticks; further ones are dropped.
 const MAX_PENDING_REQUESTS: usize = 128;
 
@@ -77,6 +79,7 @@ fn access_action(action: AccessAction) -> Action {
         AccessAction::Increment => Action::Increment,
         AccessAction::Decrement => Action::Decrement,
         AccessAction::SetValue => Action::SetValue,
+        AccessAction::SetTextSelection => Action::SetTextSelection,
         AccessAction::ScrollIntoView => Action::ScrollIntoView,
         AccessAction::Expand => Action::Expand,
         AccessAction::Collapse => Action::Collapse,
@@ -85,6 +88,7 @@ fn access_action(action: AccessAction) -> Action {
 
 /// One neutral node as an AccessKit node. `tree` supplies the set size that
 /// AccessKit stores on the container of list items, tabs and options.
+/// Only [`access_tree_update`] emits text runs and their selection references.
 pub fn access_node(node: &AccessNode, tree: &AccessTree) -> Node {
     // An unnamed group is a layout container, which assistive technology skips.
     let role = match (node.role, &node.name) {
@@ -151,7 +155,9 @@ pub fn access_node(node: &AccessNode, tree: &AccessTree) -> Node {
         out.set_clips_children();
     }
     for action in &node.actions {
-        out.add_action(access_action(*action));
+        if *action != AccessAction::SetTextSelection {
+            out.add_action(access_action(*action));
+        }
     }
     if node.live != AccessLive::Off {
         out.set_live(match node.live {
@@ -220,11 +226,12 @@ pub fn access_tree_update(
     window: &AccessWindow,
     refresh_root: bool,
 ) -> TreeUpdate {
-    let mut nodes: Vec<(NodeId, Node)> = update
-        .nodes
-        .iter()
-        .map(|n| (access_node_id(&n.id), access_node(n, tree)))
-        .collect();
+    let mut nodes = Vec::with_capacity(update.nodes.len());
+    for n in &update.nodes {
+        let mut parent = access_node(n, tree);
+        selection::append_runs(n, &mut parent, &mut nodes);
+        nodes.push((access_node_id(&n.id), parent));
+    }
     if refresh_root && !update.nodes.iter().any(|n| n.id == update.root) {
         nodes.push((access_node_id(&update.root), access_node(tree.root(), tree)));
     }
@@ -261,6 +268,12 @@ pub fn access_action_request(
         (Action::ScrollIntoView, _) => UiAccessAction::ScrollIntoView,
         (Action::SetValue, Some(ActionData::Value(text))) => {
             UiAccessAction::SetText(text.to_string())
+        }
+        (Action::SetTextSelection, Some(ActionData::SetTextSelection(range))) => {
+            if request.target_tree != TreeId::ROOT {
+                return None;
+            }
+            selection::request(node, range)?
         }
         (Action::SetValue, Some(ActionData::NumericValue(value))) => {
             UiAccessAction::SetNumeric(*value)

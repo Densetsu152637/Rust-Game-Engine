@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "world-lods",
+      "text": "Accept existing single-proxy manifests and optional multi-level static mesh proxies. Select by projected error with hysteresis for multiple cameras."
+    },
+    {
+      "done": false,
+      "origin": "world-lods",
+      "text": "Across a continuous flight and teleport, keep the last valid representation until its replacement is ready. Verify one visible representation, coherent boundaries and correct data layers. No gameplay or collision in distant proxies."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "timings"
+  ],
+  "group": "world",
+  "id": "world-lods",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-streaming/src/manifest.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Select multiple distant mesh levels for ordinary scene cells"
+}

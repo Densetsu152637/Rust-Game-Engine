@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "world-workers",
+      "text": "Replace per-load thread creation with bounded cancellable jobs. Prioritize visible near cells and keep deterministic main-thread world mutations."
+    },
+    {
+      "done": false,
+      "origin": "world-workers",
+      "text": "Compare planning costs against the current scheduler at 65,536 cells. Use indexed queries with identical layer, pin and unload semantics. Test stale jobs after teleport and shutdown."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "timings"
+  ],
+  "group": "world",
+  "id": "world-workers",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-project-world/src/world/streaming/partition/load.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Load scene cells using a bounded prioritized worker pool"
+}

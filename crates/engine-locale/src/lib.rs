@@ -41,7 +41,7 @@ pub use diagnostics::{Diagnostic, DiagnosticKind};
 pub use error::LocaleError;
 pub use limits::LocaleLimits;
 pub use locale::{LocaleId, MAX_LOCALE_BYTES, negotiate};
-pub use localizer::{Localizer, LocalizerConfig, MissingReport, Resolved};
+pub use localizer::{Localizer, LocalizerConfig, MissingReport, Resolved, VariableMismatch};
 pub use pseudo::{MAX_EXPANSION_PERCENT, MAX_MARKER_CHARS, PseudoOptions, pseudo_localize};
 pub use settings::{
     LocaleAssetEntry, LocaleResources, LocalizationSettings, MAX_FONTS_PER_LOCALE, MAX_NAME_BYTES,

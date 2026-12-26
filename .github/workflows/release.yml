@@ -20,7 +20,7 @@ name: Release
 # the baseline.
 #
 # Triggers:
-#   workflow_dispatch  package any project: inputs `project` and `profile`. GitHub
+#   workflow_dispatch  package any project: `project`, `profile`, optional `bundle_id`. GitHub
 #                      only offers the button once this file is on the default branch.
 #   push of v* tags    package examples/first-project, then draft a release.
 #   pull_request       only when the pipeline or the packaging code changes (paths
@@ -41,6 +41,10 @@ on:
         type: choice
         options: [release, dev]
         default: release
+      bundle_id:
+        description: Optional reverse-DNS identifier for macOS bundles
+        type: string
+        required: false
   push:
     tags: ["v*"]
   pull_request:
@@ -59,8 +63,8 @@ permissions:
   contents: read
 
 concurrency:
-  # Dispatches for different projects or profiles must not replace each other.
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.project }}-${{ inputs.profile }}
+  # Keep custom dispatches independent without appending a potentially 255-byte ID.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}-${{ inputs.project }}-${{ inputs.profile }}-${{ inputs.bundle_id && github.run_id || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Same runner images and build environment as ci.yml, so the packages are built
@@ -300,6 +304,8 @@ jobs:
       PROFILE: ${{ needs.prepare.outputs.profile }}
       ID: ${{ needs.prepare.outputs.id }}
       ARTIFACT: ${{ needs.prepare.outputs.id }}-${{ needs.prepare.outputs.version }}-macos-universal.app.zip
+      # CI's app job exercises the default. Exercise the override on packaging PRs.
+      MACOS_BUNDLE_ID: ${{ github.event_name == 'pull_request' && 'com.example.packaging-test' || inputs.bundle_id }}
       ENGINE_NATIVE_TARGET_DIR: ${{ github.workspace }}/target/native-generation-shared
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -321,9 +327,12 @@ jobs:
           out="$RUNNER_TEMP/release"
           rm -rf "$out"
           mkdir -p "$out/bundle"
+          args=(--profile "$PROFILE" --format app)
+          if [[ -n "$MACOS_BUNDLE_ID" ]]; then
+            args+=(--bundle-id "$MACOS_BUNDLE_ID")
+          fi
           cargo run --locked -q -p engine-tooling --bin engine -- \
-            project package "$MANIFEST" "$out/bundle/$ID.app" \
-            --profile "$PROFILE" --format app
+            project package "$MANIFEST" "$out/bundle/$ID.app" "${args[@]}"
           ditto -c -k --sequesterRsrc --keepParent "$out/bundle/$ID.app" "$out/$ARTIFACT"
           ls -l "$out"
       - name: Smoke test the zipped app
@@ -468,6 +477,7 @@ jobs:
       PROFILE: ${{ needs.prepare.outputs.profile }}
       ID: ${{ needs.prepare.outputs.id }}
       STEM: ${{ needs.prepare.outputs.id }}-${{ needs.prepare.outputs.version }}-steam-macos-universal
+      MACOS_BUNDLE_ID: ${{ inputs.bundle_id }}
       STEAM_APP_ID: "480"
       ENGINE_NATIVE_TARGET_DIR: ${{ github.workspace }}/target/native-generation-shared
     steps:
@@ -491,9 +501,12 @@ jobs:
           out="$RUNNER_TEMP/release"
           rm -rf "$out"
           mkdir -p "$out"
+          args=(--profile "$PROFILE" --format steam-depot)
+          if [[ -n "$MACOS_BUNDLE_ID" ]]; then
+            args+=(--bundle-id "$MACOS_BUNDLE_ID")
+          fi
           cargo run --locked -q -p engine-tooling --features steam --bin engine -- \
-            project package "$manifest" "$out/$STEM" \
-            --profile "$PROFILE" --format steam-depot
+            project package "$manifest" "$out/$STEM" "${args[@]}"
           bash scripts/package/zip-depot.sh "$out/$STEM" "$out/$STEM.zip"
       - name: Smoke test the depot
         run: bash scripts/package/smoke-steam-depot.sh "$RUNNER_TEMP/release/$STEM.zip" "$RUNNER_TEMP/release-smoke" "$ID" "$STEAM_APP_ID"

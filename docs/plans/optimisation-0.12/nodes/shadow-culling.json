@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "shadow-culling",
+      "text": "Compare images and caster counts in a static hall, then move a caster, change a light, repack the atlas and move the camera across cascades."
+    },
+    {
+      "done": false,
+      "origin": "shadow-culling",
+      "text": "Measure per-view draw calls, cache hits and GPU cost. Never reuse a cached shadow with stale dependencies."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "timings"
+  ],
+  "group": "lighting",
+  "id": "shadow-culling",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-render-pipeline/src/pipeline/view_stages.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "Cull shadow casters by light and reuse unchanged static shadow maps"
+}

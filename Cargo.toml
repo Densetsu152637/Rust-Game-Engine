@@ -24,6 +24,7 @@ winit = "=0.30.13"
 # `xdg-portal` needs no GTK development packages on Linux. The `wayland` feature (parents
 # the dialog on Wayland) stays off because it links the system libwayland.
 rfd = { version = "=0.17.2", default-features = false, features = ["xdg-portal"] }
+engine-replay = { path = "crates/engine-replay" }
 engine-core = { path = "crates/engine-core" }
 engine-ecs = { path = "crates/engine-ecs" }
 engine-log = { path = "crates/engine-log" }

@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "gpu-skin",
+      "text": "Compare CPU and GPU positions, normals, tangents, bounds and shadows across animated poses within documented tolerances."
+    },
+    {
+      "done": false,
+      "origin": "gpu-skin",
+      "text": "Report CPU time, GPU time, topology allocations and upload bytes. Unsupported devices retain the CPU path."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "timings"
+  ],
+  "group": "boss",
+  "id": "gpu-skin",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-project-sim/src/simulation/skinning.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Reuse mesh topology and optionally deform skinned meshes on GPU"
+}

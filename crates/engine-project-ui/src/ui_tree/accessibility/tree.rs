@@ -70,6 +70,9 @@ pub struct AccessNode {
     pub placeholder: Option<String>,
     /// The node's value.
     pub value: Option<AccessValue>,
+    /// Anchor and caret in Unicode scalar values, absent for passwords.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_selection: Option<(u32, u32)>,
     /// State flags.
     pub states: AccessStates,
     /// Border box in window logical pixels (after UI scale).
@@ -97,6 +100,7 @@ impl AccessNode {
             description: None,
             placeholder: None,
             value: None,
+            text_selection: None,
             states: AccessStates::default(),
             bounds: Rect::default(),
             clips_children: false,

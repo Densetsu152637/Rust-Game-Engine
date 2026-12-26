@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "caustics",
+      "text": "Use reconstructed normals and light visibility. Compare a flat surface to waves over a pool floor, reject dry, occluded and out-of-bounds samples."
+    },
+    {
+      "done": false,
+      "origin": "caustics",
+      "text": "Clamp concentrated energy, test temporal stability and measure full versus reduced resolution. Supply a projected-pattern fallback and an off switch."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "fluid-surface"
+  ],
+  "group": "effects",
+  "id": "caustics",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-physics-render/src"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Project bounded refractive caustics onto lit receivers"
+}

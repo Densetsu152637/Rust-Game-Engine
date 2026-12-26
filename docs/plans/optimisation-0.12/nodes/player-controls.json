@@ -1,0 +1,33 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "player-controls",
+      "text": "Select a connected controller, suppress held buttons through neutral and test hot unplug and reconnect."
+    },
+    {
+      "done": false,
+      "origin": "player-controls",
+      "text": "Enumerate, select and recover audio outputs on removal. Test default behavior and failed opens with fake devices."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "player",
+  "id": "player-controls",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-audio/src/device.rs",
+    "crates/engine-desktop/src/input/gamepad.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "Allow controller choice and audio output switching"
+}
