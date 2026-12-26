@@ -83,7 +83,9 @@ fn dense_hall_reuses_only_completed_active_ranges() {
     let mut high_water = 0;
     for index in [1, 0, 1, 2, 3, 0] {
         let (settings, jobs) = hall::frame(&mut world, door, index, true);
-        fresh.trace(&world, &settings, &jobs, &mut expected).unwrap();
+        fresh
+            .trace(&world, &settings, &jobs, &mut expected)
+            .unwrap();
         pooled.trace(&world, &settings, &jobs, &mut actual).unwrap();
         assert_eq!(actual, expected);
         let rays = vec![([8.1, 1.5, 16.0], [1.0, 0.0, 0.0], 50.0); jobs.len()];

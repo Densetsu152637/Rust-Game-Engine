@@ -13,7 +13,9 @@ pub fn hall(full: bool) -> (AcousticWorld, InstanceId) {
     let hard = b.add_material(material([0.08; BANDS], 0.3)).unwrap();
     let soft = b.add_material(material([0.75; BANDS], 0.5)).unwrap();
     let cells = if full { 91 } else { 4 };
-    let room = b.add_mesh(box_mesh([48.0, 9.0, 32.0], cells, hard)).unwrap();
+    let room = b
+        .add_mesh(box_mesh([48.0, 9.0, 32.0], cells, hard))
+        .unwrap();
     b.add_instance(room, IDENTITY, Mobility::Static, 0xff)
         .unwrap();
     let pillar = b.add_mesh(box_mesh([0.8, 8.9, 0.8], 2, hard)).unwrap();

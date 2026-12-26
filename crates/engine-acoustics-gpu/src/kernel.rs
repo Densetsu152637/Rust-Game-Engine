@@ -540,7 +540,9 @@ pub(crate) fn cast_rays(
             label: Some("acoustics probe"),
         });
     let payload = Payload::Probe(rays);
-    let buffers = guard.pool.acquire(gpu, &mut encoder, &uniform_data, payload);
+    let buffers = guard
+        .pool
+        .acquire(gpu, &mut encoder, &uniform_data, payload);
     let bind_group = kernel.bind_group(gpu, scene, &buffers)?;
     {
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
