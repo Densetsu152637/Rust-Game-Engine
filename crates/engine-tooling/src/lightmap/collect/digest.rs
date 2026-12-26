@@ -338,6 +338,7 @@ fn material(digest: &mut Digest, material: &MeshMaterial) {
         metallic_roughness_texture: _,
         normal_texture: _,
         normal_scale: _,
+        subsurface: _, // Direct lighting only.
         tint: [red, green, blue, _],
         unlit,
         transparent: _,

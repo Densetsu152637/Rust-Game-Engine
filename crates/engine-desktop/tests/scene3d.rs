@@ -457,3 +457,41 @@ fn pbr_texture_budgets_and_normal_arrays_fail_before_upload() {
             .contains("normals")
     );
 }
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn gpu_subsurface_moves_red_across_a_shadow_without_moving_blue() -> anyhow::Result<()> {
+    let mut renderer =
+        OffscreenSprites::wgpu(WgpuBackends::Primary, 64, 64, RenderLimits::default())?;
+    let mut s = scene();
+    let mut light = DirectionalLight::default();
+    light.shadows.enabled = true;
+    light.shadows.resolution = 512;
+    light.shadows.cascades = 1;
+    light.shadows.max_distance = 6.0;
+    light.shadows.caster_extension = 10.0;
+    s.lights = vec![sun([0.8, 0.0, 1.0], light)];
+    s.meshes = vec![quad("receiver", -3.0, 1.5), quad("occluder", -2.0, 0.3)];
+    renderer.render_scene(&s)?;
+    let local = renderer.read_rgba()?;
+    s.meshes[0].material.subsurface = Some(Subsurface {
+        strength: 1.0,
+        distance: [0.2, 0.0, 0.0],
+        ..Default::default()
+    });
+    renderer.render_scene(&s)?;
+    let diffused = renderer.read_rgba()?;
+    let pairs = local.chunks_exact(4).zip(diffused.chunks_exact(4));
+    let mut brighter = 0;
+    let mut darker = 0;
+    for (before, after) in pairs {
+        brighter += usize::from(after[0] > before[0].saturating_add(5));
+        darker += usize::from(before[0] > after[0].saturating_add(5));
+        assert!(after[2].abs_diff(before[2]) <= 1);
+    }
+    assert!(
+        brighter > 10 && darker > 10,
+        "{brighter} brighter, {darker} darker"
+    );
+    Ok(())
+}

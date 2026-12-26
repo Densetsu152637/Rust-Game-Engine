@@ -85,6 +85,7 @@ inspection and edits expose the same schema.
 Metallic/roughness factors must be finite and in 0..1. Texture references are
 catalog IDs validated as texture assets. `shader` selects custom WGSL; omitting
 it selects the built-in metallic-roughness shader. `unlit` bypasses lighting.
+For skin, wax or thin leaves, see [subsurface scattering](rendering-subsurface.md).
 `transparent` enables straight-alpha blending, disables depth writes, and sorts
 back-to-front by object origin, with stable IDs breaking ties. Opaque meshes
 write depth. The existing 2D extraction forces authored materials to unlit.

@@ -256,6 +256,21 @@ pub(crate) fn material_params(draw: &MeshDraw3D) -> MaterialParams {
         metallic: m.metallic,
         roughness: m.roughness,
         normal_scale: m.normal_scale,
+        subsurface: m.subsurface.map(|s| engine_render_pipeline::Subsurface {
+            distance: s.distance,
+            strength: s.strength,
+            tint: s.tint,
+            thickness: s.thickness,
+            thickness_from_red: s.thickness_from_red,
+            quality: match s.quality {
+                engine_project::rendering3d::SubsurfaceQuality::Low => {
+                    engine_render_pipeline::SubsurfaceQuality::Low
+                }
+                engine_project::rendering3d::SubsurfaceQuality::High => {
+                    engine_render_pipeline::SubsurfaceQuality::High
+                }
+            },
+        }),
         receive_shadows: m.receive_shadows,
         cast_shadows: m.cast_shadows,
         transparent: m.transparent,

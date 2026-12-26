@@ -177,6 +177,58 @@ impl MeshLightmap {
     }
 }
 
+/// Quadrature budget for direct-light diffusion.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SubsurfaceQuality {
+    /// Four off-center samples per light.
+    #[default]
+    Low,
+    /// Twelve off-center samples per light.
+    High,
+}
+
+/// Local diffusion of direct light in the built-in 3D material.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default, deny_unknown_fields)]
+pub struct Subsurface {
+    /// RGB diffusion lengths in metres, zero keeps that channel local.
+    pub distance: [f32; 3],
+    /// Fraction of diffuse light to redistribute.
+    pub strength: f32,
+    /// RGB fraction of scattered light retained.
+    pub tint: [f32; 3],
+    /// Optional slab thickness in metres for backlighting.
+    pub thickness: Option<f32>,
+    /// Multiply thickness by metallic-roughness red.
+    pub thickness_from_red: bool,
+    /// Samples per light.
+    pub quality: SubsurfaceQuality,
+}
+
+impl Default for Subsurface {
+    fn default() -> Self {
+        Self {
+            distance: [0.003, 0.001, 0.0005],
+            strength: 0.5,
+            tint: [1.0; 3],
+            thickness: None,
+            thickness_from_red: false,
+            quality: SubsurfaceQuality::Low,
+        }
+    }
+}
+
+impl Subsurface {
+    fn valid(self, mapped: bool) -> bool {
+        self.distance.into_iter().all(|v| (0.0..=1.0).contains(&v))
+            && self.tint.into_iter().all(|v| (0.0..=1.0).contains(&v))
+            && (0.0..=1.0).contains(&self.strength)
+            && self.thickness.is_none_or(|v| (0.0..=1.0).contains(&v))
+            && (!self.thickness_from_red || (mapped && self.thickness.is_some()))
+    }
+}
+
 /// Material of a mesh draw.
 #[derive(Component, Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default, deny_unknown_fields)]
@@ -191,6 +243,9 @@ pub struct MeshMaterial {
     pub metallic_roughness_texture: Option<String>,
     /// Normal map asset.
     pub normal_texture: Option<String>,
+    /// Optional built-in direct diffuse scattering profile.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subsurface: Option<Subsurface>,
     /// Normal map strength (0 to 10).
     pub normal_scale: f32,
     /// RGBA multiplier in 0..=1.
@@ -216,6 +271,7 @@ impl Default for MeshMaterial {
             texture: None,
             metallic_roughness_texture: None,
             normal_texture: None,
+            subsurface: None,
             normal_scale: 1.0,
             tint: [1.0; 4],
             unlit: false,
@@ -234,6 +290,14 @@ impl MeshMaterial {
     /// Returns `material.invalid` when the version, a factor, the tint or an asset reference is
     /// invalid.
     pub fn validate(&self) -> Result<()> {
+        if let Some(profile) = self.subsurface
+            && !profile.valid(self.metallic_roughness_texture.is_some())
+        {
+            return Err(Error::new(
+                "material.invalid",
+                "Subsurface factors and distances must be in 0..1. Red-channel thickness needs a thickness and metallic-roughness texture.",
+            ));
+        }
         if self.version != 1
             || !self.metallic.is_finite()
             || !(0.0..=1.0).contains(&self.metallic)

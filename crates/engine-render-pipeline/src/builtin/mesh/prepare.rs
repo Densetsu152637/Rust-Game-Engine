@@ -271,7 +271,7 @@ impl MeshRenderer {
                 indirect_sources.insert(textures, value.environments);
             }
             let (material, maps) = material_values(mesh);
-            let mut bits = [0u32; 12];
+            let mut bits = [0u32; 24];
             for (slot, value) in bits.iter_mut().zip(material.iter().chain(&maps)) {
                 *slot = value.to_bits();
             }
@@ -302,7 +302,8 @@ impl MeshRenderer {
                     "material uniform arena exceeds device/dynamic-offset budget"
                 );
                 material_bytes.resize(end as usize, 0);
-                material_bytes[start..start + 32].copy_from_slice(bytemuck::cast_slice(&material));
+                material_bytes[start..start + super::MATERIAL_BYTES as usize]
+                    .copy_from_slice(bytemuck::cast_slice(&material));
                 let maps_at = start + arena.maps as usize;
                 material_bytes[maps_at..maps_at + 16].copy_from_slice(bytemuck::cast_slice(&maps));
                 if let Some(value) = &resolved {
@@ -367,6 +368,12 @@ fn validate_meshes<'m>(
             mesh.id
         );
         validate_params(&mesh.params).with_context(|| format!("mesh {}", mesh.id))?;
+        ensure!(
+            !mesh.params.subsurface.is_some_and(|s| s.thickness_from_red)
+                || mesh.metallic_roughness.is_some(),
+            "mesh {} needs a metallic-roughness map for red-channel thickness",
+            mesh.id
+        );
         if let Some(binding) = &mesh.lightmap {
             validate_lightmap(mesh, binding, indirect)
                 .with_context(|| format!("lightmap of mesh {}", mesh.id))?;

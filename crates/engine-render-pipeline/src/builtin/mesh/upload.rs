@@ -219,7 +219,7 @@ pub(super) fn upload_materials(
         let mut entries = vec![
             wgpu::BindGroupEntry {
                 binding: 0,
-                resource: binding(32),
+                resource: binding(super::MATERIAL_BYTES),
             },
             wgpu::BindGroupEntry {
                 binding: 2,

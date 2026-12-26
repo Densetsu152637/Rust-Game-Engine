@@ -70,7 +70,7 @@ struct Output {
     // Decals describe the opaque surface of the pixel, not a blended one before it.
     if maps.w <= 0.5 { surface = engine_decal_surface(surface, input.position.xy); }
     let sun = engine_sun_contact(input.world, cross(dx, dy), v);
-    let direct = engine_direct_lighting_with_sun(surface, input.world, v, input.position.xy, material.options.w > 0.5, sun);
+    let direct = engine_lit_direct(surface, input.world, v, input.position.xy, sun, mr.r);
     let ambient = engine_material_indirect_lighting(surface, v, input.position.xy);
     let shaded = direct + ambient;
     var result = select(shaded, color.rgb, material.options.x > 0.5);

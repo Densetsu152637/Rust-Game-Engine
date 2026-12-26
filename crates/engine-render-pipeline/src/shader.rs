@@ -28,7 +28,11 @@ pub const MESH_WGSL: &str = include_str!("wgsl/mesh.wgsl");
 /// Source of the `engine::brdf` module.
 pub const BRDF_WGSL: &str = include_str!("wgsl/brdf.wgsl");
 /// Source of the `engine::lighting` module.
-pub const LIGHTING_WGSL: &str = include_str!("wgsl/lighting.wgsl");
+pub const LIGHTING_WGSL: &str = concat!(
+    include_str!("wgsl/lighting.wgsl"),
+    "\n",
+    include_str!("wgsl/subsurface.wgsl")
+);
 /// Source of the 3D mesh `engine::material` module.
 pub const MATERIAL_WGSL: &str = include_str!("wgsl/material.wgsl");
 /// Source of the unlit sprite `engine::material` module.

@@ -414,7 +414,10 @@ HDR colour, alpha for blending). It declares **no bindings**: any
   `metallic_roughness_map` and `normal_map` (linear views; white when absent).
 - Group 2: `material: EngineMaterial { tint, options }` (options: x unlit,
   y metallic, z roughness, w receive shadows) and `maps: vec4` (x normal map
-  present, y normal scale, z metallic-roughness map present).
+  present, y normal scale, z metallic-roughness map present). Mesh uniforms
+  append three vec4s (`scatter`, `scatter_tint`, `slab`) for
+  [subsurface scattering](rendering-subsurface.md). The mesh material binding
+  is 80 bytes. Sprite uniforms keep the original two vec4s.
 
 The same source runs on 2D sprites with a `MeshMaterial`: it is composed against
 the sprite implementation of `engine::material` (one per-draw clip-from-world

@@ -85,7 +85,10 @@ pub(super) fn layouts(device: &wgpu::Device) -> PipelineLayouts {
         }),
         material_params: device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("engine::material uniforms"),
-            entries: &[dynamic_uniform(0, 32), dynamic_uniform(2, 16)],
+            entries: &[
+                dynamic_uniform(0, crate::builtin::mesh::MATERIAL_BYTES),
+                dynamic_uniform(2, 16),
+            ],
         }),
         indirect_material: crate::indirect::material_layouts(device),
     }

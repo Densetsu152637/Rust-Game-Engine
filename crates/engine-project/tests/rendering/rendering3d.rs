@@ -732,3 +732,36 @@ fn fractured_entities_hide_their_intact_mesh_only_when_a_fragment_renderer_is_in
         1
     );
 }
+
+#[test]
+fn authored_subsurface_survives_extraction_and_rejects_invalid_inputs() {
+    let dir = fixture();
+    let path = dir.path().join("scene.json");
+    let mut scene: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let profile = json!({
+        "distance": [0.01, 0.004, 0.002], "strength": 0.7, "quality": "high",
+        "tint": [1.0, 0.9, 0.8], "thickness": 0.001
+    });
+    scene["entities"][2]["components"]["MeshMaterial"] = json!({"subsurface":profile});
+    fs::write(path, serde_json::to_vec(&scene).unwrap()).unwrap();
+    let project = Project::load(dir.path().join("project.json")).unwrap();
+    let runtime = Runtime::new(project).unwrap();
+    let frame = runtime.extract_scene_frame().unwrap();
+    let material = &frame.meshes[0].material;
+    let expected: Subsurface = serde_json::from_value(profile).unwrap();
+    assert_eq!(material.subsurface, Some(expected));
+    assert!(frame.meshes[0].shader.is_none());
+    assert_eq!(expected.quality, SubsurfaceQuality::High);
+    assert!(MeshMaterial::default().subsurface.is_none());
+    for invalid in [
+        json!({"strength":1.1}),
+        json!({"thickness":-0.1}),
+        json!({"distance":[-1,0,0]}),
+        json!({"tint":[0,0,2]}),
+        json!({"thickness_from_red":true,"thickness":0.2}),
+    ] {
+        let m: MeshMaterial = serde_json::from_value(json!({"subsurface":invalid})).unwrap();
+        assert!(m.validate().is_err());
+    }
+    assert!(serde_json::from_value::<Subsurface>(json!({"quality":"unknown"})).is_err());
+}

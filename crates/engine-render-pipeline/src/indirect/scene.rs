@@ -276,7 +276,7 @@ pub(crate) fn material_layouts(device: &wgpu::Device) -> Option<IndirectMaterial
     let params = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("engine indirect material params"),
         entries: &[
-            uniform(0, 32, both),
+            uniform(0, crate::builtin::mesh::MATERIAL_BYTES, both),
             uniform(1, INDIRECT_UNIFORM_BYTES, fragment),
             uniform(2, 16, both),
         ],
@@ -353,7 +353,7 @@ pub(crate) struct MaterialArena {
 impl MaterialArena {
     pub fn new(alignment: u32, indirect: bool) -> Self {
         let align = u64::from(alignment).max(16);
-        let maps = 32u64.div_ceil(align) * align;
+        let maps = crate::builtin::mesh::MATERIAL_BYTES.div_ceil(align) * align;
         let indirect_offset = (maps + 16).div_ceil(align) * align;
         let end = if indirect {
             indirect_offset + INDIRECT_UNIFORM_BYTES

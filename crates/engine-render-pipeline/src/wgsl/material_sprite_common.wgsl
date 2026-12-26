@@ -89,3 +89,8 @@ fn engine_aerial_perspective(color: vec3<f32>, world: vec3<f32>, frag: vec2<f32>
 fn engine_surface_fog(color: vec3<f32>, world: vec3<f32>, frag: vec2<f32>) -> vec3<f32> {
     return color;
 }
+
+// The shared lit source can also target sprites. Their layout has no diffusion profile.
+fn engine_lit_direct(surface: EngineSurface, world: vec3<f32>, v: vec3<f32>, frag: vec2<f32>, sun: f32, red: f32) -> vec3<f32> {
+    return engine_direct_lighting_with_sun(surface, world, v, frag, material.options.w > 0.5, sun);
+}

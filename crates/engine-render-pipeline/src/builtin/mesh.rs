@@ -20,6 +20,35 @@ use std::sync::Arc;
 /// Most meshes one view draws per frame.
 pub const MAX_SCENE_MESHES: usize = 1 << 20;
 
+/// Quadrature budget for direct diffuse scattering.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SubsurfaceQuality {
+    /// Four off-center samples per light.
+    Low,
+    /// Twelve off-center samples per light.
+    High,
+}
+
+/// Scattering profile of a built-in lit mesh. All scalar values are in 0..=1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Subsurface {
+    /// RGB diffusion lengths in metres.
+    pub distance: [f32; 3],
+    /// Fraction of diffuse light redistributed.
+    pub strength: f32,
+    /// RGB fraction of scattered light retained.
+    pub tint: [f32; 3],
+    /// Slab thickness in metres for transmission, if enabled.
+    pub thickness: Option<f32>,
+    /// Modulate slab thickness by metallic-roughness red.
+    pub thickness_from_red: bool,
+    /// Sample count per light.
+    pub quality: SubsurfaceQuality,
+}
+
+/// Five vec4s in mesh EngineMaterial. Sprites have a separate layout.
+pub(crate) const MATERIAL_BYTES: u64 = 80;
+
 /// Material values of the built-in contract (`EngineMaterial` + `maps`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MaterialParams {
@@ -31,6 +60,8 @@ pub struct MaterialParams {
     pub metallic: f32,
     /// Perceptual roughness, `0..=1`.
     pub roughness: f32,
+    /// Built-in mesh diffuse scattering. Disabled by default.
+    pub subsurface: Option<Subsurface>,
     /// Strength of the normal map.
     pub normal_scale: f32,
     /// Whether shadows darken the surface.
@@ -48,6 +79,7 @@ impl Default for MaterialParams {
             unlit: false,
             metallic: 0.0,
             roughness: 0.5,
+            subsurface: None,
             normal_scale: 1.0,
             receive_shadows: true,
             cast_shadows: true,
@@ -161,7 +193,7 @@ struct TextureKey([u64; 7]);
 struct MaterialKey {
     program: u64,
     textures: TextureKey,
-    values: [u32; 12],
+    values: [u32; 24],
     indirect: Option<Vec<u32>>,
 }
 
@@ -272,20 +304,37 @@ impl GpuInstance {
 }
 
 /// `EngineMaterial` (tint, options) and `maps` of a mesh.
-fn material_values(mesh: &SceneMesh<'_>) -> ([f32; 8], [f32; 4]) {
+fn material_values(mesh: &SceneMesh<'_>) -> ([f32; 20], [f32; 4]) {
     let p = &mesh.params;
     let flag = |b: bool| if b { 1.0 } else { 0.0 };
+    let mut material = [0.0; 20];
+    material[..8].copy_from_slice(&[
+        p.tint[0],
+        p.tint[1],
+        p.tint[2],
+        p.tint[3],
+        flag(p.unlit),
+        p.metallic,
+        p.roughness,
+        flag(p.receive_shadows),
+    ]);
+    if let Some(s) = p.subsurface
+        && mesh.shader.is_none()
+        && !p.unlit
+        && s.strength > 0.0
+    {
+        material[8..11].copy_from_slice(&s.distance);
+        material[11] = s.strength;
+        material[12..15].copy_from_slice(&s.tint);
+        material[15] = match s.quality {
+            SubsurfaceQuality::Low => 4.0,
+            SubsurfaceQuality::High => 12.0,
+        };
+        material[16] = s.thickness.unwrap_or(-1.0);
+        material[17] = flag(s.thickness_from_red);
+    }
     (
-        [
-            p.tint[0],
-            p.tint[1],
-            p.tint[2],
-            p.tint[3],
-            flag(p.unlit),
-            p.metallic,
-            p.roughness,
-            flag(p.receive_shadows),
-        ],
+        material,
         [
             flag(mesh.normal_map.is_some()),
             p.normal_scale,
@@ -321,6 +370,19 @@ fn validate_lightmap(
 /// Returns [`Error::Invalid`](crate::Error::Invalid) if a value is not finite or
 /// out of range.
 pub fn validate_params(params: &MaterialParams) -> Result<()> {
+    if let Some(profile) = params.subsurface {
+        ensure!(
+            profile
+                .distance
+                .into_iter()
+                .chain(profile.tint)
+                .chain(profile.thickness)
+                .chain([profile.strength])
+                .all(|v| (0.0..=1.0).contains(&v))
+                && (!profile.thickness_from_red || profile.thickness.is_some()),
+            "subsurface factors and distances must be in 0..1 and mapped thickness requires a scale"
+        );
+    }
     ensure!(
         params
             .tint
