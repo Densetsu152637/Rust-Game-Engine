@@ -712,7 +712,9 @@ fn check_late_failure(
     features.register(FailOnce(true))?;
     renderer.set_features(features)?;
     let before = renderer.upscaler_status().clone();
-    let failure = renderer.render_scene(scene, &target.view, None).unwrap_err();
+    let failure = renderer
+        .render_scene(scene, &target.view, None)
+        .unwrap_err();
     assert!(format!("{failure:#}").contains("injected late overlay failure"));
     let committed = renderer.upscaler_status();
     assert_eq!(committed.evaluated_frames, before.evaluated_frames + 1);

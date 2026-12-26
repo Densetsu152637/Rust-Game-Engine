@@ -156,7 +156,10 @@ impl GpuRenderer {
     ) -> Result<Option<RenderStats>> {
         let camera = frame.camera3d.as_ref().context("RR requires a camera")?;
         let output = target.viewport.size();
-        let lighting = frame.ray_tracing.as_ref().is_some_and(|rt| rt.any_enabled());
+        let lighting = frame
+            .ray_tracing
+            .as_ref()
+            .is_some_and(|rt| rt.any_enabled());
         if !lighting {
             self.upscaler
                 .fallback(request, "Ray Reconstruction requires active RT lighting");
