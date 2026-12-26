@@ -19,6 +19,11 @@
       "done": false,
       "origin": "weather",
       "text": "Document runnable project settings and budget controls with limitations."
+    },
+    {
+      "done": false,
+      "origin": "weather",
+      "text": "Run a scene with built-in presets alone and compare matched GPU readbacks for distinct rain, snow, hail, clear, cloudy and overcast output."
     }
   ],
   "aliases": [],

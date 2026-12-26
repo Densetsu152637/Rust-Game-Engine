@@ -52,3 +52,4 @@ Acceptance:
 - [ ] Verify deterministic blended transitions, height falloff for mist, wind, bounded cost, shelter and reduced lightning settings.
 - [ ] GPU readback distinguishes precipitation, dust, fog and mist in rendered scenes. Lightning drives delayed audible thunder without requiring a supplied asset. Test generated audio and timing.
 - [ ] Document runnable project settings and budget controls with limitations.
+- [ ] Run a scene with built-in presets alone and compare matched GPU readbacks for distinct rain, snow, hail, clear, cloudy and overcast output.
