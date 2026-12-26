@@ -780,6 +780,7 @@ mod tests {
             runtime_dir: ".".into(),
             log_dir: ".".into(),
             frame_generation: None,
+            ray_reconstruction: false,
             sr_unavailable: None,
             frame_generation_fps: None,
         }));

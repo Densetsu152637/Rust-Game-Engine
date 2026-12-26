@@ -148,7 +148,9 @@ impl RtHost {
         }
         if !wanted.is_empty() {
             shared.sync_scene(frame);
-            if shared.observer.is_some() && shared.hardware_blocker().is_none() {
+            if (shared.observer.is_some() || shared.reconstruction.is_some())
+                && shared.hardware_blocker().is_none()
+            {
                 view.features
                     .0
                     .entry(names::RT_GUIDES.to_owned())

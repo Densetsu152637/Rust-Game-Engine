@@ -145,8 +145,13 @@ impl GpuRenderer {
             self.upscaler.fallback(request, &reason);
             return Ok(None);
         }
-        let mut stage = self.take_stage();
         let output_target = self.output_target(target, viewport);
+        if let crate::dlss::DeviceSupport::Ready(paths) = &self.upscaler.device.0
+            && paths.ray_reconstruction
+        {
+            return self.reconstruct(frame, &output_target, world, request);
+        }
+        let mut stage = self.take_stage();
         let result = self.super_resolve(
             &mut stage,
             SuperResolveOptions {
@@ -352,7 +357,7 @@ impl GpuRenderer {
 /// Milliseconds since the last evaluation, clamped to NGX's sane range; one
 /// 60 Hz frame before the first.
 #[cfg(feature = "dlss")]
-fn evaluation_delta_ms(last: Option<Instant>, now: Instant) -> f32 {
+pub(super) fn evaluation_delta_ms(last: Option<Instant>, now: Instant) -> f32 {
     last.map_or(1000.0 / 60.0, |last| {
         (now.duration_since(last).as_secs_f32() * 1000.0).clamp(0.1, 1000.0)
     })
