@@ -7,9 +7,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-// Shadows the bevy prelude's `ContextExt` so `.context(..)` resolves to ours.
 use crate::{
-    Context as ContextExt, Error, ErrorKind, Result,
+    CallbackTimings, Error, ErrorKind, Result,
     profile::{ProfileSnapshot, Profiler},
 };
 use engine_ecs::{
@@ -276,6 +275,31 @@ impl EngineApp {
         self.profiler.snapshot()
     }
 
+    /// A handle to capture in systems or callbacks running in this stage.
+    #[must_use]
+    pub fn callback_timings(&self, stage: Stage) -> CallbackTimings {
+        self.profiler.timers[stage.index()].clone()
+    }
+
+    /// Schedule a named exclusive world system. For parallel systems, capture
+    /// [`Self::callback_timings`] in the existing system instead.
+    pub fn add_profiled_system(
+        &mut self,
+        stage: Stage,
+        name: &'static str,
+        mut system: impl FnMut(&mut World) + Send + Sync + 'static,
+    ) {
+        let timer = self.callback_timings(stage);
+        let wrapped = move |world: &mut World| timer.measure(name, || system(world));
+        self.schedule_mut(stage).add_systems(wrapped);
+    }
+
+    /// Enable named callback collection for future stages (off by default).
+    /// Render jobs inherit this setting when lent.
+    pub fn set_callback_profiling(&mut self, enabled: bool) {
+        self.profiler.callbacks_enabled = enabled;
+    }
+
     /// Retains the newest frames. Zero disables frame retention, not aggregates.
     ///
     /// # Errors
@@ -440,13 +464,22 @@ impl EngineApp {
     fn run_stage(&mut self, stage: Stage) -> Result<()> {
         let started = Instant::now();
         let result = tracing::trace_span!("stage", ?stage).in_scope(|| self.execute_stage(stage));
-        self.profiler
-            .record_stage(stage, started.elapsed(), result.is_ok());
+        self.finish_stage(stage, started.elapsed(), result.is_ok());
         if let Err(error) = &result {
             error!(?stage, %error, "stage failed; app marked failed");
             self.state = AppState::Failed;
         }
         result
+    }
+
+    fn finish_stage(&mut self, stage: Stage, elapsed: Duration, succeeded: bool) {
+        let callbacks = if self.profiler.callbacks_enabled {
+            self.profiler.timers[stage.index()].finish()
+        } else {
+            Vec::new()
+        };
+        self.profiler
+            .record_stage(stage, elapsed, succeeded, callbacks);
     }
 
     fn execute_stage(&mut self, stage: Stage) -> Result<()> {
@@ -468,6 +501,9 @@ impl EngineApp {
         } else {
             &mut self.world
         };
+        if self.profiler.callbacks_enabled {
+            self.profiler.timers[stage.index()].start();
+        }
         let result = run_schedule(stage, schedule, world);
         if stage == Stage::Extract {
             self.render = self.world.remove_resource::<RenderWorld>().ok_or_else(|| {
@@ -618,11 +654,13 @@ pub struct RenderJob {
     tick: u64,
     render: RenderWorld,
     schedule: Schedule,
+    timer: Option<CallbackTimings>,
     outcome: Option<RenderOutcome>,
 }
 
 /// How a frame's [`Stage::Render`] went, carried back to the app.
 struct RenderOutcome {
+    callbacks: Vec<crate::CallbackTiming>,
     elapsed: Duration,
     result: Result<()>,
 }
@@ -670,13 +708,21 @@ impl RenderJob {
             return outcome.result.is_ok();
         }
         let started = Instant::now();
+        if let Some(timer) = &self.timer {
+            timer.start();
+        }
         let result = tracing::trace_span!("stage", stage = ?Stage::Render)
             .in_scope(|| run_schedule(Stage::Render, &mut self.schedule, self.render.world_mut()));
         if let Err(error) = &result {
             error!(stage = ?Stage::Render, %error, "render frame failed");
         }
         let succeeded = result.is_ok();
+        let callbacks = match &self.timer {
+            Some(timer) => timer.finish(),
+            None => Vec::new(),
+        };
         self.outcome = Some(RenderOutcome {
+            callbacks,
             elapsed: started.elapsed(),
             result,
         });

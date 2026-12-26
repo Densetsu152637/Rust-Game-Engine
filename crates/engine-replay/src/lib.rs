@@ -207,7 +207,9 @@ where
                 if round == 0 && variant == Variant::Baseline {
                     reference.push(sample.state);
                 } else if reference.get(index) != Some(&sample.state) {
-                    return Err(format!("{variant:?} round {round} diverged at frame {index}"));
+                    return Err(format!(
+                        "{variant:?} round {round} diverged at frame {index}"
+                    ));
                 }
                 samples.push(Frame { cpu_ns, sample });
             }

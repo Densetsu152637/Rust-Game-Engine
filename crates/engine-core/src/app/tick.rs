@@ -1,4 +1,5 @@
 use super::*;
+use crate::Context as ContextExt;
 
 impl EngineApp {
     /// Advances one fixed update, extraction, and render. A stop request ends
@@ -219,6 +220,7 @@ impl EngineApp {
                 Stage::Render,
                 outcome.elapsed,
                 outcome.result.is_ok(),
+                outcome.callbacks,
             );
             if let Err(error) = outcome.result {
                 if self.state == AppState::Running {
@@ -316,11 +318,11 @@ impl EngineApp {
             return Ok(false);
         }
         let started = Instant::now();
-        let result = self
-            .execute_stage(Stage::PostUpdate)
-            .and_then(|_| post_update(&mut self.world));
-        self.profiler
-            .record_stage(Stage::PostUpdate, started.elapsed(), result.is_ok());
+        let result = self.execute_stage(Stage::PostUpdate).and_then(|_| {
+            let timer = &self.profiler.timers[Stage::PostUpdate.index()];
+            timer.measure("post_update", || post_update(&mut self.world))
+        });
+        self.finish_stage(Stage::PostUpdate, started.elapsed(), result.is_ok());
         if result.is_err() {
             self.state = AppState::Failed;
         }
@@ -337,11 +339,16 @@ impl EngineApp {
             &mut self.schedules[Stage::Render.index()],
             Schedule::new(Stage::Render),
         );
+        let timer = self
+            .profiler
+            .callbacks_enabled
+            .then(|| self.callback_timings(Stage::Render));
         RenderJob {
             owner: self.id,
             tick,
             render: std::mem::take(&mut self.render),
             schedule,
+            timer,
             outcome: None,
         }
     }
