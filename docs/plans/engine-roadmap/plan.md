@@ -1305,25 +1305,21 @@ Acceptance:
 - Issues: none
 
 > Owned paths: `crates/engine-dlss/` (frame-generation lifetime), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/pacing.rs`, `docs/dlss.md`
-> **Objective:** the presentation items from "Remaining for renderer integration" in
->   [DLSS](../../dlss.md): presentation pacing beyond the sleep/vsync baseline on the present
->   thread decided by `render-pipelining-thread` (or swapchain timing), an asynchronous
->   lifetime replacing the per-frame wait, VSync and frame-rate-limit interaction, and
->   latency reduction (Reflex). About 1,200 lines.
-> **Checklist:** 
->   - [ ] pacing on the present thread;
->   - [ ] asynchronous frame-generation lifetime;
->   - [ ] VSync and frame-limit interaction;
->   - [ ] Reflex.
+> **Objective** Pace presentation on the present thread, replace per-frame waits with asynchronous lifetimes and respect VSync and frame limits. See [dlss-reflex](nodes/dlss-reflex.json) for the separate latency feature.
+> **Checklist**
+>   - [x] pacing on the present thread
+>   - [x] asynchronous frame-generation lifetime
+>   - [x] VSync and frame-limit interaction
+>   - [ ] verify physical display timing
 > **Aliases:** `dlss-completion`
 > **Edge notes:** `render-pipelining-thread` (same desktop `dlss.rs`, `pacing.rs` and present
 >   thread; reaches `std-desktop-lints`); `std-dlss` owns `engine-dlss`; `render-round2`
 >   (done) supplied the temporal and HDR seams.
 > **Outcome:** pending.
 > **Handoff notes:** none.
-> Revision 89dda9e2 passed 15 pacing tests, one native and two desktop offscreen tests on Windows with RTX 5080, driver 621.47 and SDK 310.9.16. Reflex and live display pacing still require separate validation.
+> Revision 89dda9e2 passed 15 pacing tests, one native and two desktop offscreen tests on Windows with RTX 5080, driver 621.47 and SDK 310.9.16. Live display pacing requires separate validation.
 > After integration with runtime VSync at 4ee6a976, 17 pacing and swapchain tests and two desktop offscreen tests passed. Physical display timing remains unmeasured.
-> Merged as 74fae1b6 (#208). Remaining work concerns display validation and Reflex. The current wgpu HAL owns Vulkan swapchain creation and submission; the SDK headers alone cannot enable VK_NV_low_latency2.
+> Merged as 74fae1b6 (#208). Physical display timing remains open. The current wgpu HAL owns Vulkan swapchain creation and submission; the SDK headers alone cannot enable VK_NV_low_latency2.
 > Owner decision 2026-12-26: move the Reflex checklist item to owner-deferred dlss-reflex. Keep wgpu and revisit only after a supported swapchain hook becomes available.
 
 Acceptance:
