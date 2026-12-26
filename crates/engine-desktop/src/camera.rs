@@ -1,5 +1,5 @@
 use crate::error::{Result, ensure};
-use engine_project::Camera2D;
+use engine_project::{Camera2D, input::ViewportPointer};
 
 /// Physical framebuffer rectangle, with a top-left origin.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -174,6 +174,18 @@ impl CameraView {
         }))
     }
 
+    /// The 3D renderer uses the fitted output rectangle even when it upscales.
+    pub(crate) fn viewport_pointer(&self, physical: [f32; 2]) -> Option<ViewportPointer> {
+        let v = self.viewport;
+        if v.width == 0 || v.height == 0 || !physical.into_iter().all(f32::is_finite) {
+            return None;
+        }
+        Some(ViewportPointer {
+            position: [physical[0] - v.x as f32, physical[1] - v.y as f32],
+            size: [v.width, v.height],
+        })
+    }
+
     /// Convert a physical framebuffer position to logical UI pixels. A position outside
     /// the viewport maps outside the logical size; a zero scale gives `[0.0, 0.0]`.
     pub fn logical_pointer(&self, physical: [f32; 2]) -> [f32; 2] {
@@ -226,6 +238,17 @@ mod tests {
             view.world[..12],
             "only the translation changes"
         );
+    }
+
+    #[test]
+    fn viewport_pointer_preserves_bars_and_rejects_invalid_samples() {
+        let camera = Camera2D::default();
+        let view = CameraView::new(&camera, 1000, 700).unwrap();
+        let bar = view.viewport_pointer([10.5, 78.0]).unwrap();
+        assert_eq!(bar.position, [-9.5, -2.0]);
+        assert!(view.viewport_pointer([f32::NAN, 80.0]).is_none());
+        let empty = CameraView::new(&camera, 0, 700).unwrap();
+        assert!(empty.viewport_pointer([0.0; 2]).is_none());
     }
 
     #[test]
