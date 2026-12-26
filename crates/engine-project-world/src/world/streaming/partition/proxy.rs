@@ -1,4 +1,10 @@
 //! HLOD proxies: showing, hiding and the bounded proxy mesh cache.
+mod cache;
+mod codec;
+mod storage;
+
+pub use cache::{ProxyCache, ProxyCacheStats};
+
 use super::handoff::{release_visuals, retain_visuals};
 use super::reconcile::despawn_owned;
 use super::{Partition, StreamedCell};
@@ -30,22 +36,38 @@ fn load_proxy(
     level: usize,
 ) -> Option<Arc<Mesh>> {
     let file = partition.cells[&id].hlod.as_ref()?.level_file(level);
-    partition.mesh_clock += 1;
-    let clock = partition.mesh_clock;
-    if let Some((mesh, used)) = partition.mesh_cache.get_mut(file) {
-        *used = clock;
-        return Some(mesh.clone());
-    }
-    let root = &world.resource::<ProjectResource>().0.root;
-    partition.stats.proxy_mesh_reads += 1;
-    let path = crate::confined_file(root, Path::new(file));
-    let loaded = path.and_then(|path| crate::content::load_mesh(&path));
+    let loaded = if world.contains_resource::<ProxyCache>() {
+        partition.mesh_cache.clear();
+        partition.stats.proxy_mesh_reads += 1;
+        let root = world.resource::<ProjectResource>().0.root.clone();
+        let cell = &partition.cells[&id];
+        world.resource_mut::<ProxyCache>().load(
+            &root,
+            Path::new(&cell.file),
+            cell.hlod.as_ref()?,
+            level,
+        )
+    } else {
+        partition.mesh_clock += 1;
+        let clock = partition.mesh_clock;
+        if let Some(mesh) = cache::lookup(&mut partition.mesh_cache, file, clock) {
+            return Some(mesh);
+        }
+        let root = &world.resource::<ProjectResource>().0.root;
+        partition.stats.proxy_mesh_reads += 1;
+        crate::confined_file(root, Path::new(file))
+            .and_then(|path| crate::content::load_mesh(&path))
+            .map(Arc::new)
+    };
     match loaded {
         Ok(mesh) => {
-            let mesh = Arc::new(mesh);
-            let key = file.to_owned();
-            evict_unshown_meshes(partition);
-            partition.mesh_cache.insert(key, (mesh.clone(), clock));
+            if !world.contains_resource::<ProxyCache>() {
+                let key = file.to_owned();
+                evict_unshown_meshes(partition);
+                partition
+                    .mesh_cache
+                    .insert(key, (mesh.clone(), partition.mesh_clock));
+            }
             Some(mesh)
         }
         Err(error) => {
@@ -134,17 +156,8 @@ fn evict_unshown_meshes(partition: &mut Partition) {
                 Some(partition.cells.get(id)?.hlod.as_ref()?.level_file(*level))
             })
             .collect();
-        let victim = partition
-            .mesh_cache
-            .iter()
-            .filter(|(file, _)| !shown.contains(file.as_str()))
-            .min_by_key(|(_, (_, used))| *used)
-            .map(|(file, _)| file.clone());
-        match victim {
-            Some(file) => {
-                partition.mesh_cache.remove(&file);
-            }
-            None => break,
+        if cache::evict(&mut partition.mesh_cache, |key| shown.contains(key)).is_none() {
+            break;
         }
     }
 }

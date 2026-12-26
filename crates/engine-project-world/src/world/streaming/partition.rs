@@ -23,6 +23,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
 pub(super) use load::force_load;
+pub use proxy::{ProxyCache, ProxyCacheStats};
 pub(super) use tick::{emit, run, with_runtime};
 
 /// Event raised when a cell's content has been spawned. Payload: `partition`, `cell`, `layer`,
