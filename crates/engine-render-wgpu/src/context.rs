@@ -184,6 +184,8 @@ impl GpuContext {
     ///
     /// # Errors
     /// [`GpuError::NoAdapter`], [`GpuError::Requirements`] or [`GpuError::DeviceRequest`].
+    /// Software Vulkan probe builds also return [`GpuError::Faults`] if the
+    /// selected device differs from the requested CPU adapter.
     pub async fn request_with_options(
         instance: wgpu::Instance,
         surface: Option<&wgpu::Surface<'_>>,
@@ -199,9 +201,14 @@ impl GpuContext {
             && options.requirements.requests().is_empty()
         {
             let info = adapter.get_info();
-            assert_eq!(info.backend, wgpu::Backend::Vulkan);
-            assert_eq!(info.device_type, wgpu::DeviceType::Cpu);
-            assert_eq!(info.name, expected);
+            if info.backend != wgpu::Backend::Vulkan
+                || info.device_type != wgpu::DeviceType::Cpu
+                || info.name != expected
+            {
+                return Err(GpuError::Faults(format!(
+                    "expected Vulkan CPU adapter {expected:?}, selected {info:?}"
+                )));
+            }
             composed.limits = composed.limits.or_worse_values_from(&adapter.limits());
             eprintln!("Software Vulkan requested limits: {:?}", composed.limits);
         }
