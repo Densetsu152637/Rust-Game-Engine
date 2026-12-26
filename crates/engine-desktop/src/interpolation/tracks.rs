@@ -73,9 +73,6 @@ impl FrameHistory {
             }
         }
         self.push(frame, revision);
-        if !continuous {
-            self.previous = None;
-        }
         self.tracks.origin = origin;
         self.tracks.paused = paused;
         if !positions.is_empty() || !self.tracks.positions.is_empty() {
@@ -85,7 +82,6 @@ impl FrameHistory {
     }
 
     pub(crate) fn reset_motion(&mut self) {
-        self.previous = None;
         for sample in Arc::make_mut(&mut self.tracks.positions).values_mut() {
             sample.previous = None;
         }

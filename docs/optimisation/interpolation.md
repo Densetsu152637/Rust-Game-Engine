@@ -24,7 +24,9 @@ larger than one logical camera screen on any axis discard the previous
 position. Increment `InterpolatePosition::revision` on a shorter teleport.
 Insert `engine_desktop::InterpolationPaused` into the simulation world for
 paused ticks and remove it on resume. Both boundaries snap. Window resume,
-restored visibility and explicit temporal resets discard the blend too.
+restored visibility and explicit temporal resets discard the tracked blend.
+Untracked 2D meshes keep their sprite history across these resets. A scene
+revision change invalidates both histories.
 
 The CPU regression `conveyor_tracks_the_mesh_at_30_hz_across_144_redraws`
 advances the PBR example floor by 1/16 unit per tick for one second. It
