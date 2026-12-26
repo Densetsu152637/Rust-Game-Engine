@@ -1,0 +1,20 @@
+{
+  "gates": [],
+  "groups": [
+    {
+      "id": "environment",
+      "title": "environment"
+    }
+  ],
+  "moves": [],
+  "revisions": [
+    {
+      "date": "2026-12-26",
+      "note": "plan created",
+      "op": "init",
+      "rev": 1
+    }
+  ],
+  "schema": 1,
+  "title": "Weather presets for 3D scenes"
+}

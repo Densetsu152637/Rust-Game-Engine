@@ -1,0 +1,5 @@
+digraph plan {
+  rankdir=LR;
+  node [shape=box];
+  "weather" [label="weather\npending"];
+}
