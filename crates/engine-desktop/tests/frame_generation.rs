@@ -550,7 +550,7 @@ fn compare_panel(
         ("remaining foreground", 100, 50.0, 0, 0.0),
         ("transparency", 1000, 5.0, 0, 0.0),
     ];
-    for (i, native) in reference.chunks_exact(4).enumerate() {
+    for (i, native) in reference.as_chunks::<4>().0.iter().enumerate() {
         let rgb = 4 * i..4 * i + 3;
         let before = &previous[rgb.clone()];
         if !blend(&current[rgb.clone()]) {
