@@ -21,10 +21,10 @@ fn actor() -> Arc<SkinSource> {
     })
 }
 
-fn pose(source: &Arc<SkinSource>, x: f32, backend: Option<&GpuSkin>) -> Arc<Mesh> {
+fn pose(source: &Arc<SkinSource>, x: [f32; 2], backend: Option<&GpuSkin>) -> Arc<Mesh> {
     let input = SkinInput {
         source,
-        matrices: &[Mat4::IDENTITY, Mat4::from_translation(Vec3::X * x)],
+        matrices: &x.map(|offset| Mat4::from_translation(Vec3::X * offset)),
     };
     let positions = match backend {
         Some(gpu) => gpu.deform(input).unwrap().positions,
@@ -48,12 +48,12 @@ fn pose(source: &Arc<SkinSource>, x: f32, backend: Option<&GpuSkin>) -> Arc<Mesh
 fn cpu_skinned_limb_moves_from_last_presented_pose() {
     let source = actor();
     let mut history = PoseHistory::default();
-    let start = pose(&source, 0., None);
+    let start = pose(&source, [0., 0.], None);
     let key = MotionKey::new(1, 0, 0, 8, &start.indices);
     history.stage("actor", key, start);
     history.commit();
-    let _skipped = pose(&source, 0.1, None);
-    let current = pose(&source, 0.25, None);
+    let _skipped = pose(&source, [0., 0.1], None);
+    let current = pose(&source, [0., 0.25], None);
     let prior = history.stage("actor", key, current.clone()).unwrap();
     for (i, (now, old)) in current.vertices.iter().zip(&prior.vertices).enumerate() {
         let [dx, dy] = engine_desktop::pixel_motion(
@@ -86,20 +86,23 @@ fn gpu_prepass_tracks_cpu_and_gpu_skin_and_custom_positions() -> anyhow::Result<
             },
         );
         renderer.gpu_renderer().unwrap().reset_temporal_history();
-        frame.meshes[0].mesh = pose(&source, 0., backend);
-        render_motion(&mut renderer, &frame, 0.25, 0.)?;
-        let _skipped = pose(&source, 0.1, backend);
-        frame.meshes[0].mesh = pose(&source, 0.2, backend);
-        render_motion(&mut renderer, &frame, 0.45, -0.2)?;
+        frame.meshes[0].mesh = pose(&source, [-0.1, -0.1], backend);
+        render_motion(&mut renderer, &frame, [-0.55, 0.15], [0., 0.])?;
+        // Prove both sample points cover geometry before expecting a stationary torso.
+        frame.meshes[0].mesh = pose(&source, [0., 0.], backend);
+        render_motion(&mut renderer, &frame, [-0.45, 0.25], [-0.1, -0.1])?;
+        let _skipped = pose(&source, [0., 0.1], backend);
+        frame.meshes[0].mesh = pose(&source, [0., 0.2], backend);
+        render_motion(&mut renderer, &frame, [-0.45, 0.45], [0., -0.2])?;
         let motion = &mut frame.mesh_motion.get_mut("actor").unwrap().motion;
-        motion.displaced = Some(pose(&source, 0., backend));
-        render_motion(&mut renderer, &frame, 0.25, 0.2)?;
+        motion.displaced = Some(pose(&source, [0., 0.], backend));
+        render_motion(&mut renderer, &frame, [-0.45, 0.25], [0., 0.2])?;
         renderer.gpu_renderer().unwrap().reset_temporal_history();
         frame.mesh_motion.get_mut("actor").unwrap().motion.displaced = None;
-        render_motion(&mut renderer, &frame, 0.45, 0.)?;
+        render_motion(&mut renderer, &frame, [-0.45, 0.45], [0., 0.])?;
         frame.mesh_motion.clear();
-        frame.meshes[0].mesh = pose(&source, 0., backend);
-        render_motion(&mut renderer, &frame, 0.25, 0.)?;
+        frame.meshes[0].mesh = pose(&source, [0., 0.], backend);
+        render_motion(&mut renderer, &frame, [-0.45, 0.25], [0., 0.])?;
     }
     Ok(())
 }
@@ -107,18 +110,21 @@ fn gpu_prepass_tracks_cpu_and_gpu_skin_and_custom_positions() -> anyhow::Result<
 fn render_motion(
     renderer: &mut OffscreenSprites,
     frame: &SceneRenderFrame,
-    x: f32,
-    delta: f32,
+    centers: [f32; 2],
+    offsets: [f32; 2],
 ) -> anyhow::Result<()> {
     renderer.render_scene(frame)?;
     let pipeline = renderer.gpu_renderer().unwrap().pipeline()?;
     let motion = pipeline.read_motion(ViewId::MAIN)?;
     let camera = camera_matrix(frame.camera3d.as_ref().unwrap(), 1.)?;
     let column = |x| (camera.project_point3(Vec3::new(x, 0., -2.)).x + 1.) * 32.;
-    let torso = motion.pixel(column(-0.45) as u32, 32);
-    let limb = motion.pixel(column(x) as u32, 32);
-    let expected = column(x + delta) - column(x);
-    assert!(torso[0].abs() < 0.05 && torso[1].abs() < 0.05);
-    assert!((limb[0] - expected).abs() < 0.05 && limb[1].abs() < 0.05);
+    for (center, delta) in centers.into_iter().zip(offsets) {
+        let sample = motion.pixel(column(center) as u32, 32);
+        let expected = column(center + delta) - column(center);
+        if delta != 0. {
+            assert!(sample[0].abs() > 0.05, "missing motion at {center}");
+        }
+        assert!((sample[0] - expected).abs() < 0.05 && sample[1].abs() < 0.05);
+    }
     Ok(())
 }
