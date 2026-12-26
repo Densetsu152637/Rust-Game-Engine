@@ -578,6 +578,76 @@ fn enabled_rt_reflections_turn_ssr_off_for_that_view_with_a_reason() -> Result<(
 }
 
 #[test]
+#[ignore = "requires a real GPU; reads the reconstruction guides"]
+fn reconstruction_matches_the_lit_material_and_tracks_the_render_size() -> Result<()> {
+    let mut h = Harness::new()?;
+    let mut meshes = h.scene(0.25);
+    meshes[0].params.metallic = 0.5;
+    meshes[0].params.tint = [1.0, 0.5, 0.25, 1.0];
+    let baseline = h.draw(&meshes, |_| {})?;
+    for size in [SIZE, [64, 48]] {
+        let mut view = h.view(ViewId::MAIN, size);
+        view.features.set(names::RT_GUIDES, true);
+        h.render(&view, &meshes, None)?;
+        let targets = h.pipeline.targets(view.id).unwrap();
+        let guides = targets.rt_guides.as_ref().unwrap();
+        for target in guides {
+            assert_eq!(target.size(), size);
+            assert_eq!(target.texture.format(), wgpu::TextureFormat::Rgba16Float);
+        }
+        let [normal, specular, diffuse] = guides;
+        let read = |t: &Target| readback::read_rgba16f(&h.gpu, &t.texture);
+        let floor = pixel_of(&view, Vec3::new(-1.8, 0.0, 2.0));
+        let n = at(&read(normal)?, floor);
+        close(n, [0.0, 1.0, 0.0], 0.01, "world normal");
+        assert!((n[3] - 0.25).abs() < 0.002);
+        let f0 = read(specular)?;
+        close(at(&f0, floor), [0.52, 0.27, 0.145], 0.002, "F0");
+        assert_eq!(at(&f0, pixel_of(&view, wall_centre(0.0))), [0.0; 4]);
+        let albedo = read(diffuse)?;
+        close(at(&albedo, floor), [0.5, 0.25, 0.125], 0.002, "diffuse");
+        assert_eq!(at(&albedo, (1, 1)), [0.0; 4]);
+        if size == SIZE {
+            assert_eq!(h.pipeline.read_scene_hdr(view.id)?, baseline);
+        }
+    }
+    for disabled in [names::NORMALS, names::OPAQUE] {
+        let mut view = h.view(ViewId::MAIN, SIZE);
+        view.features.set(names::RT_GUIDES, true);
+        view.features.set(disabled, false);
+        h.render(&view, &meshes, None)?;
+        assert!(h.pipeline.targets(view.id).unwrap().rt_guides.is_none());
+    }
+    Ok(())
+}
+
+#[test]
+#[ignore = "requires a real GPU; reads coplanar guide coverage"]
+fn unsupported_coplanar_winners_clear_all_guides() -> Result<()> {
+    let mut h = Harness::new()?;
+    let mut view = h.view(ViewId::MAIN, SIZE);
+    view.features.set(names::RT_GUIDES, true);
+    let floor = pixel_of(&view, Vec3::new(-1.8, 0.0, 2.0));
+    for custom in [false, true] {
+        let lit = h.floor_mesh("a", 0.5, 0.25);
+        let mut winner = h.floor_mesh("b", 0.5, 0.25);
+        if custom {
+            // Same shader text and material slot, different coverage contract.
+            winner.shader = Some(LIT_WGSL);
+        } else {
+            winner.params.unlit = true;
+        }
+        h.render(&view, &[lit, winner], None)?;
+        let targets = h.pipeline.targets(view.id).unwrap();
+        for guide in targets.rt_guides.as_ref().unwrap() {
+            let image = readback::read_rgba16f(&h.gpu, &guide.texture)?;
+            assert_eq!(at(&image, floor), [0.0; 4], "custom={custom}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
 #[ignore = "requires a real GPU; the surface-material producer reads back normals, F0, coverage"]
 fn the_surface_material_describes_lit_surfaces_and_marks_the_rest_non_reflective() -> Result<()> {
     let mut h = Harness::new()?;

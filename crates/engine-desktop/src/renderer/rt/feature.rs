@@ -40,6 +40,7 @@ impl PipelineFeature for RtFeature {
         FeatureDescriptor::new(self.effect.feature(), Stage::Prepass)
             .after(names::NORMALS)
             .after(names::MOTION)
+            .after(names::RT_GUIDES)
             .disabled_by_default()
             .needs(FeatureNeeds {
                 normals: true,

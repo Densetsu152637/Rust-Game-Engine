@@ -599,6 +599,31 @@ result into its screen-lighting input. The sun is the first directional light of
 frame's light list (direction and `color x intensity` in shading units); the kernels' sky
 is the camera ambient (zenith = horizon), so open surfaces keep the ambient level.
 
+### Optional reconstruction inputs
+
+Install an `engine_render_rt::ReconstructionObserver` with
+`GpuRenderer::set_reconstruction_observer(Some(observer))`. Remove it with
+`None`. The renderer requests `engine.prepass.rt_guides` for hardware RT views
+with an observer unless the view disables it. The default path allocates no
+guide textures and records no extra draws.
+
+Each successful trace calls the observer on the encoding thread before its
+denoiser. Record reads on the supplied encoder and leave the textures intact.
+Group signals by view and frame serial. The raw signal is per effect, before
+the lighting composite. Shadows and AO use R32F. GI and reflections use
+RGBA16F with their kernel alpha values unchanged. The ordinary denoiser and
+blit still run according to the effect settings. This API produces inputs only.
+
+All three guides use RGBA16F at the current render size. They share the
+opaque lit shader's sampled base colour, metallic and roughness maps, normal
+mapping, jitter and prepass depth. Diffuse RGB is albedo times one minus
+metallic. Specular RGB is F0, interpolated from 0.04 to albedo by metallic.
+Alpha marks coverage in both. The third texture stores world normal XYZ and
+perceptual roughness in W. Background, custom shaders and unlit surfaces have
+zero coverage. Resizing replaces the targets. An incompatible size or format,
+a raster fallback, a disabled normal or opaque pass, or material-changing
+decals suppress the callback. Those decals first become available in the later Opaque stage.
+
 ### How the lit shader consumes the effects
 
 `engine::lighting` reads the four screen-lighting textures (`engine::view` bindings 7-10)
@@ -663,7 +688,7 @@ enabled effect as `fallback` ("no frame has been rendered").
   ray-tracing pipelines, no TLAS refit or BLAS compaction (wgpu 30).
 - Mesh edits that change a mesh's size repack all shared geometry buffers (CPU copies of
   mesh data are kept for this).
-- Frame integration: reflections trace mirror rays for every pixel (no roughness G-buffer;
+- Frame integration: reflections trace mirror rays for every pixel (even with guides,
   the lit shader applies the material roughness), so glossy lobes are not sampled; RT
   effects see opaque meshes only, with tint albedo and unlit emission (no textures);
   transparent meshes are lit without RT inputs (they read the screen inputs of the opaque
