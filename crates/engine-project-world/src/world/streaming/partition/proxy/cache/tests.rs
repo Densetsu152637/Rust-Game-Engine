@@ -202,6 +202,38 @@ fn replacing_the_path_does_not_redirect_an_open_cache() {
 }
 
 #[cfg(windows)]
+fn create_junction(sandbox: &Path) {
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    // Fixed relative operands keep temporary directory names out of cmd parsing.
+    let mut child = Command::new("cmd.exe")
+        .current_dir(sandbox)
+        .args(["/D", "/C", "mklink", "/J", "junction", "outside"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let failure = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                assert!(status.success(), "mklink exited with {status}");
+                return;
+            }
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Ok(None) => break "mklink timed out".to_owned(),
+            Err(error) => break format!("mklink wait failed: {error}"),
+        }
+    };
+    let killed = child.kill();
+    let reaped = child.wait();
+    panic!("{failure}, kill {killed:?}, wait {reaped:?}");
+}
+
+#[cfg(windows)]
 #[test]
 fn junction_cannot_redirect_cache_initialization_or_eviction() {
     let sandbox = tempdir().unwrap();
@@ -212,13 +244,7 @@ fn junction_cannot_redirect_cache_initialization_or_eviction() {
     for directory in [&outside, &nested] {
         fs::write(directory.join(&sentinel), b"preserve").unwrap();
     }
-    // Fixed relative operands keep temporary directory names out of cmd parsing.
-    let output = std::process::Command::new("cmd.exe")
-        .current_dir(sandbox.path())
-        .args(["/D", "/C", "mklink", "/J", "junction", "outside"])
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{output:?}");
+    create_junction(sandbox.path());
     let junction = sandbox.path().join("junction");
     let target = junction.canonicalize();
     let direct = ProxyCache::new(&junction, 0, 1).disk_available();
