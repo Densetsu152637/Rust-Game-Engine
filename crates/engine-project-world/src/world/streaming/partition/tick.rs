@@ -36,7 +36,13 @@ pub(in crate::world::streaming) fn run(world: &mut World) {
                 }
                 continue;
             }
-            step(world, partition, &component, cameras.as_deref(), &mut events);
+            step(
+                world,
+                partition,
+                &component,
+                cameras.as_deref(),
+                &mut events,
+            );
         }
         dispatch(world, &mut rt);
         publish_status(world, &rt);

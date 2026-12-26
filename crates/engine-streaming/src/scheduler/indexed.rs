@@ -159,7 +159,10 @@ mod tests {
             }
             assert_eq!(scan.counts(), indexed.counts());
             assert!(scan.cells().eq(indexed.cells()));
-            assert!(scan.cells().all(|(id, _)| scan.rank(id) == indexed.rank(id)));
+            assert!(
+                scan.cells()
+                    .all(|(id, _)| scan.rank(id) == indexed.rank(id))
+            );
         }
     }
 
