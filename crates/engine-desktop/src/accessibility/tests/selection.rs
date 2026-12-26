@@ -1,5 +1,6 @@
 use super::*;
 use accesskit::{TextPosition, TextSelection};
+use engine_project::ui_tree::{UiAccessStatus, UiTextEvent};
 
 fn field(value: &str, secret: bool) -> (GameUi, [(String, UiRoot); 1]) {
     let (mut ui, mut roots) = built();
@@ -74,6 +75,41 @@ fn backward_multibyte_selection_round_trips_without_replacing_text() {
     assert_eq!(delta.focus, name());
     assert_eq!(find(&delta, name()).text_selection(), Some(&range));
     assert_eq!(find(&delta, node).value(), Some("Aé🦀Z"));
+
+    ui.push_text_event(UiTextEvent::Commit("X".into())).unwrap();
+    tick(&mut ui, &mut roots, &ActionFrame::default());
+    let tree = ui.accessibility_tree().unwrap();
+    let edited = access_tree_update(&tree.diff(None), tree, &window(), false);
+    assert_eq!(find(&edited, node).value(), Some("AXZ"));
+}
+
+#[test]
+fn rejects_a_range_invalidated_by_a_queued_edit() {
+    let (mut ui, mut roots) = field("abc", false);
+    let tree = ui.accessibility_tree().unwrap();
+    let update = access_tree_update(&tree.diff(None), tree, &window(), false);
+    let pos = TextPosition {
+        node: find(&update, name()).children()[0],
+        character_index: 2,
+    };
+    let stale = select(TextSelection {
+        anchor: pos,
+        focus: pos,
+    });
+    let request = access_action_request(&stale, tree).unwrap();
+    ui.request_access(UiAccessRequest {
+        target: request.target.clone(),
+        action: UiAccessAction::SetText("é".into()),
+    })
+    .unwrap();
+    ui.request_access(request).unwrap();
+    tick(&mut ui, &mut roots, &ActionFrame::default());
+    let outcomes = ui.take_access_outcomes();
+    assert_eq!(outcomes[0].status, UiAccessStatus::Applied);
+    assert_eq!(outcomes[1].status, UiAccessStatus::Rejected);
+    let tree = ui.accessibility_tree().unwrap();
+    let input = tree.find("hud", "name").unwrap();
+    assert_eq!(input.text_selection, Some((1, 1)));
 }
 
 #[test]
