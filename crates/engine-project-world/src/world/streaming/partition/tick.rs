@@ -1,10 +1,12 @@
 //! The per-tick system: reconcile, plan and step every partition, then publish status and
 //! events.
-use super::load::{apply_ready, begin_load, drain_results, unload};
+use super::load::{apply_ready, begin_load, unload};
 use super::proxy::{HLOD_SPAWNS_PER_TICK, reserve_proxies, sync_proxies};
 use super::reconcile::reconcile;
+use super::workers::{View, dispatch, views};
 use super::{Partition, StreamingRuntime, limits, origin_of};
 use crate::runtime::RuntimeLog;
+use crate::world::streaming::ParallelStreaming;
 use crate::world::streaming::component::{StreamingSource, WorldPartition};
 use crate::world::streaming::status::{PartitionStatus, StreamingStatus, clip};
 use crate::{EngineEvent, Transform};
@@ -18,6 +20,8 @@ pub(in crate::world::streaming) fn run(world: &mut World) {
     world.resource_scope(|world, mut rt: Mut<StreamingRuntime>| {
         reconcile(world, &mut rt);
         let ids: Vec<String> = rt.partitions.keys().cloned().collect();
+        let cameras = (world.contains_resource::<ParallelStreaming>() && !ids.is_empty())
+            .then(|| views(world));
         for id in ids {
             let Some(partition) = rt.partitions.get_mut(&id) else {
                 continue;
@@ -32,8 +36,15 @@ pub(in crate::world::streaming) fn run(world: &mut World) {
                 }
                 continue;
             }
-            step(world, partition, &component, &mut events);
+            step(
+                world,
+                partition,
+                &component,
+                cameras.as_deref(),
+                &mut events,
+            );
         }
+        dispatch(world, &mut rt);
         publish_status(world, &rt);
     });
     emit(world, events);
@@ -75,6 +86,7 @@ fn step(
     world: &mut World,
     partition: &mut Partition,
     component: &WorldPartition,
+    cameras: Option<&[View]>,
     events: &mut Vec<EngineEvent>,
 ) {
     partition.stats.started = 0;
@@ -87,10 +99,16 @@ fn step(
     let sources = collect_sources(world, component, origin, views);
     partition.sources = sources.len();
 
-    let plan = partition.streamer.plan(&sources);
+    let plan = if let Some(cameras) = cameras {
+        let grid = *partition.streamer.grid();
+        partition.streamer.plan_indexed_with_view(&sources, |id| {
+            cameras.is_empty() || cameras.iter().any(|camera| camera.reaches(&grid, id))
+        })
+    } else {
+        partition.streamer.plan(&sources)
+    };
     for id in &plan.cancel_loads {
         partition.running.remove(id);
-        partition.ready.remove(id);
     }
     let mut budget = HLOD_SPAWNS_PER_TICK;
     if !plan.start_unloads.is_empty() && component.hlod {
@@ -103,7 +121,6 @@ fn step(
         begin_load(world, partition, *id, component.synchronous);
     }
     partition.stats.started = plan.start_loads.len();
-    drain_results(partition);
     apply_ready(world, partition, component, origin, events);
     sync_proxies(world, partition, component, &sources, origin, budget);
 }
