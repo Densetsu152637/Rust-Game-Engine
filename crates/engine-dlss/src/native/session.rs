@@ -1,9 +1,11 @@
-//! The DLSS Super Resolution feature and its private textures.
+//! Shared SR and RR upscaler recording and private texture ownership.
 use super::{
-    Image, NativeFrame, check, engine_ngx_api_version, engine_ngx_close, engine_ngx_create_sr,
-    engine_ngx_evaluate, engine_ngx_settings,
+    CameraMatrices, Image, NativeFrame, check, engine_ngx_api_version, engine_ngx_close,
+    engine_ngx_create_upscaler, engine_ngx_evaluate, engine_ngx_settings,
 };
-use crate::{Context, Error, Frame, Quality, Result, SessionOptions, Status};
+use crate::{
+    Context, Error, Feature, Frame, Quality, ReconstructionFrame, Result, SessionOptions, Status,
+};
 use ash::vk::{self, Handle};
 use std::{ffi::c_void, ptr::NonNull};
 
@@ -69,8 +71,8 @@ pub struct Session {
     bridge: Bridge,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    targets: [Target; 4],
-    staging: [Target; 4],
+    targets: Vec<Target>,
+    staging: Vec<Target>,
     quality: Quality,
     status: Status,
     failure: Option<Error>,
@@ -104,11 +106,24 @@ impl Session {
     /// [`Error::Unavailable`] without a native feature handle and [`Error::Gpu`] when
     /// the textures cannot be created.
     pub fn with_context(context: Context, output_size: [u32; 2], quality: Quality) -> Result<Self> {
-        if context.fg_only() {
+        if context.feature() != Feature::SuperResolution {
             return Err(Error::Unavailable(
                 "Super Resolution requires an SR-capable context".into(),
             ));
         }
+        Self::open(context, output_size, quality)
+    }
+
+    pub(crate) fn reconstruction(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        options: SessionOptions,
+    ) -> Result<Self> {
+        let context = Context::open(device, queue, &options, Feature::RayReconstruction)?;
+        Self::open(context, options.output_size, options.quality)
+    }
+
+    fn open(context: Context, output_size: [u32; 2], quality: Quality) -> Result<Self> {
         let device = context.device();
         let queue = context.queue();
         if output_size
@@ -120,11 +135,12 @@ impl Session {
         let mut raw = std::ptr::null_mut();
         // SAFETY: shared context is initialized, thread confined and retained by
         // this feature; the returned feature is uniquely owned by Bridge.
-        check("create SR parameter map", unsafe {
-            engine_ngx_create_sr(context.native_handle(), &mut raw)
+        check("create upscaler parameter map", unsafe {
+            engine_ngx_create_upscaler(context.native_handle(), &mut raw)
         })?;
-        let bridge =
-            Bridge(NonNull::new(raw).ok_or_else(|| Error::Unavailable("null SR bridge".into()))?);
+        let handle =
+            NonNull::new(raw).ok_or_else(|| Error::Unavailable("null NGX handle".into()))?;
+        let bridge = Bridge(handle);
         let (mut width, mut height, mut major, mut minor) = (0, 0, 0, 0);
         // SAFETY: live session and uniquely borrowed output integers.
         check("optimal settings", unsafe {
@@ -160,7 +176,7 @@ impl Session {
             output_size,
             evaluated_frames: 0,
         };
-        let (targets, staging) = create_targets(device, render_size, output_size)?;
+        let (targets, staging) = create_targets(&context, render_size, output_size)?;
         Ok(Self {
             bridge,
             device: device.clone(),
@@ -191,6 +207,18 @@ impl Session {
             &self.staging[2].view,
         ]
     }
+    pub(crate) fn last_rr_reset(&self) -> Option<bool> {
+        if self.status.evaluated_frames == 0 || self.failure.is_some() {
+            return None;
+        }
+        // SAFETY: this session owns the live bridge and serializes all evaluations.
+        Some(unsafe { super::engine_ngx_last_rr_reset(self.bridge.0.as_ptr()) != 0 })
+    }
+
+    pub(crate) fn reconstruction_inputs(&self) -> [&wgpu::TextureView; 6] {
+        [0, 1, 2, 4, 5, 6].map(|i| &self.staging[i].view)
+    }
+
     /// View of the upscaled output staging texture.
     pub fn output(&self) -> &wgpu::TextureView {
         &self.staging[3].view
@@ -209,6 +237,18 @@ impl Session {
     /// the session: later calls return the same error.
     pub fn evaluate(&mut self, frame: Frame) -> Result<()> {
         frame.validate()?;
+        self.submit(frame, None)
+    }
+
+    pub(crate) fn evaluate_reconstruction(&mut self, frame: ReconstructionFrame) -> Result<()> {
+        let camera = CameraMatrices {
+            world_to_view: frame.world_to_view,
+            view_to_clip: frame.view_to_clip,
+        };
+        self.submit(frame.frame, Some(&camera))
+    }
+
+    fn submit(&mut self, frame: Frame, camera: Option<&CameraMatrices>) -> Result<()> {
         if let Some(error) = &self.failure {
             return Err(error.clone());
         }
@@ -222,7 +262,7 @@ impl Session {
             }
         }
         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let result = self.evaluate_inner(frame);
+        let result = self.evaluate_inner(frame, camera);
         let validation = pollster::block_on(scope.pop());
         let result = match validation {
             Some(error) => Err(Error::Gpu(format!("DLSS GPU validation: {error}"))),
@@ -236,7 +276,7 @@ impl Session {
         }
         result
     }
-    fn evaluate_inner(&mut self, frame: Frame) -> Result<()> {
+    fn evaluate_inner(&mut self, frame: Frame, camera: Option<&CameraMatrices>) -> Result<()> {
         let transitions = self.tracked_transitions();
         // wgpu 30 forbids mixing its commands and raw commands in one encoder.
         // Submit the tracked transitions immediately before the native buffer.
@@ -269,6 +309,7 @@ impl Session {
                         self.quality.native(),
                         images.as_ptr(),
                         &native_frame,
+                        camera.map_or(std::ptr::null(), std::ptr::from_ref),
                     ),
                 )
             })
@@ -304,9 +345,12 @@ impl Session {
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("NGX SR evaluation"),
+                label: Some("NGX upscaler evaluation"),
             });
-        for (source, destination) in self.staging[..3].iter().zip(&self.targets[..3]) {
+        for (index, (source, destination)) in self.staging.iter().zip(&self.targets).enumerate() {
+            if index == 3 {
+                continue;
+            }
             encoder.copy_texture_to_texture(
                 source.texture.as_image_copy(),
                 destination.texture.as_image_copy(),
@@ -348,9 +392,9 @@ impl Session {
         encoder.finish()
     }
     /// Raw handles of the private targets, in bridge order.
-    fn native_images(&self) -> Result<Vec<Image>> {
-        let mut images = Vec::with_capacity(4);
-        for target in &self.targets {
+    fn native_images(&self) -> Result<[Image; 7]> {
+        let mut images = std::array::from_fn(|_| Image::default());
+        for (image_slot, target) in images.iter_mut().zip(&self.targets) {
             // Private owned textures on our live device. Extract handles
             // sequentially: wgpu's snatch lock cannot be recursively acquired.
             // The session retains all resource owners through GPU completion.
@@ -368,13 +412,13 @@ impl Session {
                 // SAFETY: copies the handle value; ownership stays with wgpu.
                 unsafe { hal.raw_handle().as_raw() }
             };
-            images.push(Image {
+            *image_slot = Image {
                 image,
                 view,
                 width: target.texture.width(),
                 height: target.texture.height(),
                 format: target.format.as_raw() as u32,
-            });
+            };
         }
         Ok(images)
     }
@@ -388,84 +432,57 @@ impl Drop for Session {
         });
     }
 }
-/// The private native targets and the caller-visible staging textures, each in
-/// color, depth, motion, output order.
+/// Both sets use the bridge order. The output stays at slot 3 even for RR.
 fn create_targets(
-    device: &wgpu::Device,
+    context: &Context,
     render_size: [u32; 2],
     output_size: [u32; 2],
-) -> Result<([Target; 4], [Target; 4])> {
+) -> Result<(Vec<Target>, Vec<Target>)> {
+    let device = context.device();
     let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-    let targets = [
-        Target::new(
-            device,
-            "DLSS scene HDR",
-            render_size,
-            wgpu::TextureFormat::Rgba16Float,
-            vk::Format::R16G16B16A16_SFLOAT,
-            false,
-        ),
-        Target::new(
-            device,
-            "DLSS clip depth",
-            render_size,
-            wgpu::TextureFormat::R32Float,
-            vk::Format::R32_SFLOAT,
-            false,
-        ),
-        Target::new(
-            device,
-            "DLSS motion",
-            render_size,
-            wgpu::TextureFormat::Rg16Float,
-            vk::Format::R16G16_SFLOAT,
-            false,
-        ),
-        Target::new(
-            device,
-            "DLSS output HDR",
-            output_size,
-            wgpu::TextureFormat::Rgba16Float,
-            vk::Format::R16G16B16A16_SFLOAT,
-            true,
-        ),
-    ];
-    let staging = [
-        Target::new(
-            device,
-            "DLSS staging color",
-            render_size,
-            wgpu::TextureFormat::Rgba16Float,
-            vk::Format::R16G16B16A16_SFLOAT,
-            false,
-        ),
-        Target::new(
-            device,
-            "DLSS staging depth",
-            render_size,
-            wgpu::TextureFormat::R32Float,
-            vk::Format::R32_SFLOAT,
-            false,
-        ),
-        Target::new(
-            device,
-            "DLSS staging motion",
-            render_size,
-            wgpu::TextureFormat::Rg16Float,
-            vk::Format::R16G16_SFLOAT,
-            false,
-        ),
-        Target::new(
-            device,
-            "DLSS staging output",
-            output_size,
-            wgpu::TextureFormat::Rgba16Float,
-            vk::Format::R16G16B16A16_SFLOAT,
-            true,
-        ),
-    ];
+    let make_set = || {
+        let hdr = |label, size, output| {
+            Target::new(
+                device,
+                label,
+                size,
+                wgpu::TextureFormat::Rgba16Float,
+                vk::Format::R16G16B16A16_SFLOAT,
+                output,
+            )
+        };
+        let mut targets = vec![
+            hdr("DLSS scene HDR", render_size, false),
+            Target::new(
+                device,
+                "DLSS clip depth",
+                render_size,
+                wgpu::TextureFormat::R32Float,
+                vk::Format::R32_SFLOAT,
+                false,
+            ),
+            Target::new(
+                device,
+                "DLSS motion",
+                render_size,
+                wgpu::TextureFormat::Rg16Float,
+                vk::Format::R16G16_SFLOAT,
+                false,
+            ),
+            hdr("DLSS output HDR", output_size, true),
+        ];
+        if context.feature() == Feature::RayReconstruction {
+            targets.extend([
+                hdr("RR diffuse", render_size, false),
+                hdr("RR specular", render_size, false),
+                hdr("RR normal and roughness", render_size, false),
+            ]);
+        }
+        targets
+    };
+    let sets = (make_set(), make_set());
     if let Some(error) = pollster::block_on(scope.pop()) {
         return Err(Error::Gpu(format!("DLSS resource creation: {error}")));
     }
-    Ok((targets, staging))
+    Ok(sets)
 }
