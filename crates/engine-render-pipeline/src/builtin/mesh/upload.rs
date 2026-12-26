@@ -166,11 +166,15 @@ pub(super) fn upload_instances(
     }
     if let Some((buffer, _, _)) = &state.instances {
         let stats = &mut state.upload_stats;
-        crate::instance_upload::write_changes(&state.previous_upload, &instances, |offset, data| {
-            uploads.gpu.queue.write_buffer(buffer, offset, data);
-            stats.bytes += data.len() as u64;
-            stats.writes += 1;
-        });
+        crate::instance_upload::write_changes(
+            &state.previous_upload,
+            &instances,
+            |offset, data| {
+                uploads.gpu.queue.write_buffer(buffer, offset, data);
+                stats.bytes += data.len() as u64;
+                stats.writes += 1;
+            },
+        );
         if state.scratch.is_some() {
             // This mirrors queued writes even when a later stage aborts. Motion
             // history instead advances only on scene commit.

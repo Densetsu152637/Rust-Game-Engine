@@ -157,7 +157,12 @@ fn main() -> Result<(), String> {
     let frames = if full { 30 } else { 4 };
     let mut reports = Vec::new();
     for &size in sizes {
-        for mode in [Motion::Static, Motion::Sparse, Motion::Dense, Motion::Reorder] {
+        for mode in [
+            Motion::Static,
+            Motion::Sparse,
+            Motion::Dense,
+            Motion::Reorder,
+        ] {
             reports.push(upload(size, mode, frames)?);
         }
         for materials in [1, 16] {

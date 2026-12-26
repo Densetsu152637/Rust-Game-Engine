@@ -49,7 +49,10 @@ impl InstanceSource<'_> {
                 allocations,
                 ..
             } => {
-                ensure!(buffer.size() >= input_bytes, "short resident instance buffer");
+                ensure!(
+                    buffer.size() >= input_bytes,
+                    "short resident instance buffer"
+                );
                 let buffers = scratch.prepare(gpu, buffer, plan, allocations);
                 Ok(buffers)
             }
