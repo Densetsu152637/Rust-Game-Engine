@@ -2,7 +2,7 @@
 //! resources passed to native/ngx_dlssg.cpp, which is compiled against
 //! NVIDIA's headers. Raw pointers never leave this module.
 mod evaluate;
-mod setup;
+pub(crate) mod setup;
 mod target;
 
 use super::{FrameGenerationOptions, FrameGenerationStatus};
@@ -67,15 +67,17 @@ struct NativeFrame {
     camera_motion_included: u32,
     hdr: u32,
     orthographic: u32,
+    non_game: u32,
     multi_frame_count: u32,
     multi_frame_index: u32,
     frame_id: u64,
 }
 #[repr(C)]
 struct Resources {
-    images: [Image; 5],
+    images: [Image; 7],
     disable_buffer: u64,
     disable_size: u32,
+    render_size: [u32; 2],
 }
 unsafe extern "C" {
     fn engine_ngx_api_version() -> u32;
@@ -87,6 +89,9 @@ unsafe extern "C" {
         render_height: u32,
         format: u32,
         hudless: u32,
+        ui_alpha: u32,
+        output_real: u32,
+        dynamic_resolution: u32,
         out: *mut *mut c_void,
         caps: *mut Caps,
     ) -> u32;
@@ -128,6 +133,8 @@ const DEPTH: usize = 1;
 const MOTION: usize = 2;
 const HUDLESS: usize = 3;
 const OUTPUT: usize = 4;
+const ALPHA: usize = 5;
+const REAL: usize = 6;
 const DISABLE_SIZE: u64 = 4;
 /// Written before every evaluation. NGX writes zero (interpolated) or a
 /// nonzero first byte (disabled); an intact sentinel means "not reported".
@@ -143,7 +150,7 @@ pub struct FrameGenerator {
     bridge: Bridge,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    targets: [Target; 5],
+    targets: [Target; 7],
     disable: wgpu::Buffer,
     readback: wgpu::Buffer,
     pending: Option<evaluate::Pending>,
@@ -226,11 +233,14 @@ mod tests {
     fn native_frame_flattens_rows_and_carries_flags() {
         let mut frame = GenerationFrame::default();
         frame.camera.clip_to_prev_clip[1][2] = 7.;
+        frame.not_rendering_game_frames = true;
+        frame.hdr = true;
         frame.interpolation = crate::Interpolation { index: 2, count: 3 };
         let native = native_frame(&frame, true, 9);
         assert_eq!(native.clip_to_prev_clip[6], 7.);
         assert_eq!(native.reset, 1);
         assert_eq!((native.multi_frame_index, native.multi_frame_count), (2, 3));
         assert_eq!(native.frame_id, 9);
+        assert_eq!((native.non_game, native.hdr), (1, 1));
     }
 }

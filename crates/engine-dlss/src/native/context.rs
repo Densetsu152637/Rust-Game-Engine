@@ -23,6 +23,7 @@ impl Drop for RuntimeBridge {
     }
 }
 struct Runtime {
+    fg_only: bool,
     bridge: RuntimeBridge,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -61,7 +62,38 @@ impl Context {
         queue: &wgpu::Queue,
         options: &SessionOptions,
     ) -> Result<Self> {
-        validate_options(options, device.limits().max_texture_dimension_2d)?;
+        Self::open(device, queue, options, crate::Feature::SuperResolution)
+    }
+
+    /// Open NGX for frame generation without requiring Super Resolution.
+    ///
+    /// # Errors
+    ///
+    /// As for [`Self::new`], checking FG runtime, extensions and capabilities.
+    pub fn for_frame_generation(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        options: &SessionOptions,
+    ) -> Result<Self> {
+        Self::open(device, queue, options, crate::Feature::FrameGeneration)
+    }
+
+    pub(super) fn fg_only(&self) -> bool {
+        self.inner.fg_only
+    }
+
+    fn open(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        options: &SessionOptions,
+        feature: crate::Feature,
+    ) -> Result<Self> {
+        let fg_only = feature == crate::Feature::FrameGeneration;
+        validate_options(
+            options,
+            device.limits().max_texture_dimension_2d,
+            &[feature],
+        )?;
         let project = CString::new(options.project_id.as_str())
             .map_err(|_| Error::InvalidInput("project ID contains NUL".into()))?;
         let logs = wide(&options.log_dir)?;
@@ -77,9 +109,8 @@ impl Context {
         // guard only borrows the backend; no handle is retained by Rust. A
         // different NGX integration in the process (e.g. Streamline) is not
         // detectable here and is unsupported (docs/dlss.md).
-        let hal = unsafe { device.as_hal::<wgpu::hal::api::Vulkan>() }.ok_or_else(|| {
-            Error::Unavailable("DLSS SR adapter requires the Vulkan backend".into())
-        })?;
+        let hal = unsafe { device.as_hal::<wgpu::hal::api::Vulkan>() }
+            .ok_or_else(|| Error::Unavailable("DLSS adapter requires the Vulkan backend".into()))?;
         // SAFETY: borrowed HAL handles only; neither is destroyed or retained.
         let queue_hal = unsafe { queue.as_hal::<wgpu::hal::api::Vulkan>() }
             .ok_or_else(|| Error::InvalidInput("DLSS queue is not Vulkan".into()))?;
@@ -101,7 +132,7 @@ impl Context {
                 "DLSS requires a supported NVIDIA GPU".into(),
             ));
         }
-        let bridge = open_runtime(&hal, &project, &logs, &plugins)?;
+        let bridge = open_runtime(&hal, &project, &logs, &plugins, fg_only)?;
 
         // SAFETY: Vulkan specifies a terminated device-name array.
         let device_name = unsafe { CStr::from_ptr(properties.device_name.as_ptr()) }
@@ -109,6 +140,7 @@ impl Context {
             .into_owned();
         Ok(Self {
             inner: Rc::new(Runtime {
+                fg_only,
                 bridge,
                 device: device.clone(),
                 queue: queue.clone(),
@@ -144,6 +176,7 @@ fn open_runtime(
     project: &CStr,
     logs: &[Wide],
     plugins: &[Wide],
+    fg_only: bool,
 ) -> Result<RuntimeBridge> {
     let instance = hal.shared_instance();
     let instance_ext: Vec<_> = instance.extensions().iter().map(|s| s.as_ptr()).collect();
@@ -158,6 +191,7 @@ fn open_runtime(
     // synchronous call; signatures/layout are defined in native/ngx.cpp.
     let result = unsafe {
         engine_ngx_open(
+            u32::from(fg_only),
             instance.raw_instance().handle().as_raw(),
             hal.raw_physical_device().as_raw(),
             hal.raw_device().handle().as_raw(),
@@ -180,6 +214,11 @@ fn open_runtime(
         let missing = unsafe { CStr::from_ptr(missing.as_ptr()) }.to_string_lossy();
         return Err(Error::Unavailable(format!(
             "Vulkan device lacks required DLSS extension {missing}; recreate it with this extension"
+        )));
+    }
+    if fg_only && result != 0 {
+        return Err(Error::Unavailable(format!(
+            "DLSS Frame Generation initialization/capability failed (NGX 0x{result:08x})"
         )));
     }
     check("initialization/capability", result)?;

@@ -38,7 +38,8 @@ pub fn create_device_for_features(
     options: &SessionOptions,
     features: &[Feature],
 ) -> Result<(wgpu::Device, wgpu::Queue)> {
-    validate_options(options, adapter.limits().max_texture_dimension_2d)?;
+    let maximum = adapter.limits().max_texture_dimension_2d;
+    validate_options(options, maximum, features)?;
     if adapter.get_info().vendor != 0x10de {
         return Err(Error::Unavailable(
             "DLSS requires an NVIDIA Vulkan adapter".into(),

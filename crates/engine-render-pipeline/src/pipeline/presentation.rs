@@ -179,7 +179,8 @@ impl ScenePipeline {
     }
 
     /// Composite overlays and final filters over an already tonemapped,
-    /// UI-free image. Source and target have equal size. The source may alias
+    /// UI-free image. A floating-point HDR target preserves display-linear
+    /// highlights. Source and target have equal size. The source may alias
     /// the target: it is sampled into an owned scratch image before any writes
     /// to the caller's target. Scene temporal histories are not advanced.
     ///
@@ -205,7 +206,7 @@ impl ScenePipeline {
                 target,
                 world,
                 overrides,
-                linear: false,
+                linear: target.format == crate::HDR_FORMAT,
             },
             host,
         )
@@ -236,6 +237,7 @@ impl ScenePipeline {
             size,
         )?;
         view.features = overrides.clone();
+        view.linear_output = linear;
         let device = self.gpu.device.clone();
         let gpu = &self.gpu;
         let layouts = &self.layouts;

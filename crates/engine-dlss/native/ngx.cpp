@@ -3,6 +3,7 @@
 #include "ngx_bridge.h"
 #include <nvsdk_ngx_vk.h>
 #include <nvsdk_ngx_helpers_vk.h>
+#include <nvsdk_ngx_defs_dlssg.h>
 #include <cstring>
 #include <new>
 
@@ -48,7 +49,7 @@ uint32_t engine_ngx_device_extensions(uint64_t instance, uint64_t physical, unsi
     return 0;
 }
 // Return 0 only on success; preserve NVIDIA error codes unchanged otherwise.
-uint32_t engine_ngx_open(uint64_t instance, uint64_t physical, uint64_t device,
+uint32_t engine_ngx_open(unsigned fg_only, uint64_t instance, uint64_t physical, uint64_t device,
     PFN_vkGetInstanceProcAddr gipa, PFN_vkGetDeviceProcAddr gdpa,
     const char* project, const wchar_t* logs, const wchar_t* plugins,
     const char* const* instance_extensions, unsigned instance_count,
@@ -61,7 +62,7 @@ uint32_t engine_ngx_open(uint64_t instance, uint64_t physical, uint64_t device,
     common.PathListInfo.Length = 1;
     NVSDK_NGX_FeatureDiscoveryInfo discovery{};
     discovery.SDKVersion = NVSDK_NGX_Version_API;
-    discovery.FeatureID = NVSDK_NGX_Feature_SuperSampling;
+    discovery.FeatureID = fg_only ? NVSDK_NGX_Feature_FrameGeneration : NVSDK_NGX_Feature_SuperSampling;
     discovery.Identifier.IdentifierType = NVSDK_NGX_Application_Identifier_Type_Project_Id;
     discovery.Identifier.v.ProjectDesc.ProjectId = project;
     discovery.Identifier.v.ProjectDesc.EngineType = NVSDK_NGX_ENGINE_TYPE_CUSTOM;
@@ -96,7 +97,8 @@ uint32_t engine_ngx_open(uint64_t instance, uint64_t physical, uint64_t device,
     result = NVSDK_NGX_VULKAN_GetCapabilityParameters(&bridge->params);
     if (NVSDK_NGX_FAILED(result)) { NVSDK_NGX_VULKAN_Shutdown1(bridge->device); delete bridge; return result; }
     int available = 0;
-    result = NVSDK_NGX_Parameter_GetI(bridge->params, NVSDK_NGX_Parameter_SuperSampling_Available, &available);
+    result = NVSDK_NGX_Parameter_GetI(bridge->params, fg_only ?
+        NVSDK_NGX_Parameter_FrameGeneration_Available : NVSDK_NGX_Parameter_SuperSampling_Available, &available);
     if (NVSDK_NGX_FAILED(result) || !available) {
         NVSDK_NGX_VULKAN_DestroyParameters(bridge->params);
         NVSDK_NGX_VULKAN_Shutdown1(bridge->device);

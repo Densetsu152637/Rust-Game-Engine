@@ -178,7 +178,7 @@ pub fn is_project_id(id: &str) -> bool {
 }
 
 /// Runtime and log paths must be explicit absolute directories. The runtime
-/// directory must contain the official NVIDIA DLSS SR plugin.
+/// directory must contain the official NVIDIA plugins for the requested features.
 #[derive(Clone, Debug)]
 pub struct SessionOptions {
     /// GUID-shaped NGX project ID, see [`is_project_id`].
