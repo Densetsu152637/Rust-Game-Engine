@@ -384,6 +384,20 @@ impl ScenePipeline {
         self.particles.set_budget(budget)
     }
 
+    /// Request half resolution for these IDs. Only soft alpha emitters also
+    /// listed as cosmetics in the active particle budget qualify. Pass an empty
+    /// set (the default) to restore full resolution without resetting simulation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the shared particle state is poisoned.
+    pub fn set_half_resolution_particles(
+        &mut self,
+        ids: std::collections::BTreeSet<String>,
+    ) -> Result<()> {
+        self.particles.set_half_resolution(ids)
+    }
+
     /// Advance the GPU particle simulation by one scene tick.
     ///
     /// This is the only call that simulates. It records and submits its own

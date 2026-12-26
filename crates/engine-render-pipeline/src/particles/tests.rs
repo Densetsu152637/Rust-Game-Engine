@@ -584,7 +584,7 @@ fn the_shaders_match_the_rust_layouts_and_workgroups() {
 
     assert_eq!(bound_layout(&draw, 2, 0), (SHADING_BYTES as u32, 0));
     let entries: Vec<_> = draw.entry_points.iter().map(|e| e.name.as_str()).collect();
-    assert_eq!(entries, ["vs", "vs_shaded", "fs", "fs_shaded"]);
+    assert_eq!(entries, ["vs", "vs_shaded", "fs", "fs_shaded", "fs_half"]);
 
     let collide = module(crate::shader::PARTICLES_COLLIDE_WGSL);
     assert_eq!(bound_layout(&collide, 0, 0), (COLLIDER_BYTES as u32, 0));

@@ -31,6 +31,7 @@ pub(super) fn shading_params(emitter: &ParticleEmitter, soft: bool) -> [f32; 4] 
 /// Pipelines and shared resources of the shaded billboards.
 pub(super) struct Shade {
     layout: wgpu::BindGroupLayout,
+    pub(super) reduced: super::resolution::Reduced,
     alpha: wgpu::RenderPipeline,
     additive: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
@@ -75,7 +76,16 @@ impl Shade {
             immediate_size: 0,
         });
         let entries = ["vs_shaded", "fs_shaded"];
-        let pipeline = |blend| render_pipeline(device, &pipeline_layout, module, entries, blend);
+        let pipeline = |blend| {
+            render_pipeline(
+                device,
+                Some(&pipeline_layout),
+                module,
+                entries,
+                blend,
+                Some(DEPTH_FORMAT),
+            )
+        };
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("engine particles"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -99,6 +109,7 @@ impl Shade {
         Ok(Self {
             alpha: pipeline(ParticleBlend::Alpha),
             additive: pipeline(ParticleBlend::Additive),
+            reduced: super::resolution::Reduced::new(pipeline_layout, module.clone()),
             layout,
             sampler,
             white,
