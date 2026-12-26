@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "present-mode-setting",
+      "text": "Game code or a saved player setting changes the present mode while the window is open, without a restart."
+    },
+    {
+      "done": false,
+      "origin": "present-mode-setting",
+      "text": "ENGINE_PRESENT_MODE still overrides the setting, and an unsupported mode falls back as it does today."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "game-requests",
+  "id": "present-mode-setting",
+  "issues": [],
+  "kind": "pr",
+  "notes": "Needed by Recursio-Game stage-23 (settings menu, its backlog item B5). Today only the ENGINE_PRESENT_MODE environment variable selects the mode, at start.",
+  "paths": [
+    "crates/engine-desktop/src/renderer",
+    "crates/engine-desktop/src/runner",
+    "crates/engine-desktop/src/runner.rs",
+    "crates/engine-desktop/src/window",
+    "crates/engine-desktop/src/window.rs",
+    "docs/rendering3d.md"
+  ],
+  "prs": [],
+  "repos": [
+    "Densetsu152637/Rust-Game-Engine"
+  ],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "pending",
+  "title": "vsync as a runtime setting"
+}
