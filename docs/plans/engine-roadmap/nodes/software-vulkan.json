@@ -1,22 +1,22 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "software-vulkan",
       "text": "Lavapipe and pinned VROOOM report actual CPU Vulkan adapter identity and exact offscreen pixels. A missing adapter cannot pass."
     },
     {
-      "done": false,
+      "done": true,
       "origin": "software-vulkan",
       "text": "Compare repeated readbacks, timing and peak memory. Report compute and ray-query results separately, including unavailable features."
     },
     {
-      "done": false,
+      "done": true,
       "origin": "software-vulkan",
       "text": "Retain a screenshot for inspection and keep the drivers out of distribution builds."
     },
     {
-      "done": false,
+      "done": true,
       "origin": "software-vulkan",
       "text": "Match each requested driver by identity. Verify compute dispatch and readback and, when supported, ray-query execution and results. Explicitly report unsupported ray queries. Repeat elapsed time and peak RSS measurements for identical workloads."
     }
@@ -28,7 +28,7 @@
   "id": "software-vulkan",
   "issues": [],
   "kind": "pr",
-  "notes": "",
+  "notes": "Hosted run 51896012855 at 7537922f. Five 64x64 trials per driver were repeatable. Median elapsed time including process startup was 0.08 s for Lavapipe vs 0.14 s for VROOOM. Maximum peak RSS 127164 vs 263688 KiB. Both compute readbacks passed. Four scenes matched byte for byte; both blend scenes produced 187 vs 188 in red and green, within the existing oracle. VROOOM allowed six compute storage buffers and could not run the seven-buffer engine ray self-test.\nMerged as 19661381 (#205). Hosted run 51898038803 passed: both CPU drivers passed five repeatable captures, 30 compute samples and direct hit/miss checks. Median elapsed time and maximum peak RSS were 0.11 s / 128008 KiB for Lavapipe and 0.19 s / 263724 KiB for VROOOM. Only scenes 4 and 5 differed by one byte per red and green channel, allowed by the blend oracle. Lavapipe passed the 3173-ray self-test. VROOOM has six storage buffers, below the seven required by that larger workload.",
   "paths": [
     ".github/workflows/software-vulkan.yml",
     "crates/engine-desktop/tests/backend_parity.rs",
@@ -41,6 +41,6 @@
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "in review",
+  "status": "done",
   "title": "Compare headless CPU Vulkan drivers on hosted Linux"
 }

@@ -1,7 +1,7 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "lightmap-seams",
       "text": "`cargo test -p engine-lightmap --test seams --locked` exits 0: mean seam difference falls by >= 80%; no texel becomes negative; hard-normal edges untouched"
     }
@@ -15,7 +15,7 @@
   "id": "lightmap-seams",
   "issues": [],
   "kind": "pr",
-  "notes": "**Objective:** Match shared 3D edges with different UV2; conjugate-gradient fit per map; the setting stays off by default\n**Paths:** `crates/engine-lightmap/{src/seams.rs,tests/seams.rs}`\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.",
+  "notes": "**Objective:** Match shared 3D edges with different UV2; conjugate-gradient fit per map; the setting stays off by default\n**Paths:** `crates/engine-lightmap/{src/seams.rs,tests/seams.rs}`\n**Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.\nMerged to train/v0.11.0 as 79b2a422 (#204) with world-space normal and split-chart regressions.\nThe [Linux workspace tests](https://github.com/Densetsu152637/Rust-Game-Engine/actions/runs/51900723376/job/160463404778) passed at 2ca00293.",
   "paths": [
     "crates/engine-lightmap/{src/seams.rs,tests/seams.rs}"
   ],
@@ -26,6 +26,6 @@
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "in review",
+  "status": "done",
   "title": "Least-squares seam fit"
 }
