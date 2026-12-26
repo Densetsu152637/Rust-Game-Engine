@@ -1,11 +1,11 @@
 //! Measures a split edge in the finished map using a known RGB gradient.
 mod common;
 
-use common::{add, empty, matte};
+use common::{add, baked, empty, matte, receive, region, settings};
 use engine_lightmap::denoise::TracedRegion;
 use engine_lightmap::seams::fit_seams;
 use engine_lightmap::texels::texels;
-use engine_lightmap::{BakeInput, BakeMesh, LightmapImage, Region, Sky};
+use engine_lightmap::{BakeInput, BakeMesh, BakeSide, LightmapImage, Region, Sky};
 
 // The shared edge runs in opposite directions in the index list. It maps
 // to columns 3 and 12 in the region, with eight empty columns between.
@@ -113,4 +113,41 @@ fn inconsistent_map_is_rejected_before_writing() {
     let (input, traced, mut map) = scene();
     map.pixels.pop();
     assert!(fit_seams(&input, &[traced], &mut [map]).is_err());
+}
+
+#[test]
+fn scale_exposes_a_hard_edge_in_world_space() {
+    let (mut input, mut traced, original) = scene();
+    input.meshes[0].normals[3] = [0.001, 0.0, 1.0];
+    input.instances[0].world_from_local[0][0] = 0.001;
+    traced.texels = texels(&input, &traced.region);
+    let mut maps = [original.clone()];
+    fit_seams(&input, &[traced], &mut maps).unwrap();
+    assert_eq!(maps[0], original);
+}
+
+#[test]
+fn bake_fits_the_split_before_padding() {
+    let (mut input, _, _) = scene();
+    input.sky = Sky::Cube {
+        edge: 1,
+        faces: [0.0, 1.0, 2.0, 3.0, 4.0, 5.0].map(|v| vec![[v; 3]]),
+        rotation: [0.0, 0.0, 0.0, 1.0],
+        intensity: 1.0,
+    };
+    // The two triangles span one square metre over a quarter of the UV plane.
+    receive(&mut input, 0, 16, 4.0, BakeSide::Front);
+    let mut options = settings(8, 1);
+    let (width, before) = region(&baked(&input, &options), 0);
+    assert_eq!(width, 16);
+    options.seams = true;
+    let (_, after) = region(&baked(&input, &options), 0);
+    let gap = |pixels: &[[f64; 3]]| {
+        pixels
+            .chunks_exact(width)
+            .map(|row| (row[3][0] - row[12][0]).abs())
+            .sum::<f64>()
+    };
+    assert!(gap(&before) > 0.0);
+    assert!(gap(&after) <= 0.2 * gap(&before));
 }

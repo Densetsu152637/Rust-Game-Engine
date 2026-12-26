@@ -11,7 +11,7 @@ behind that crate's default feature `lightmap`, which the generated game manifes
 Set `BakeSettings::seams` to `true` to reduce lighting differences across UV2 cuts.
 After denoising, the baker fits matching edges within each receiver before it fills padding.
 It pairs valid texels along edges with identical endpoint positions and matching shading
-normals. It skips hard edges and edges shared by more than two triangles. The fit uses
+normals in both mesh and world space. It skips hard and non-manifold edges. The fit uses
 conjugate gradients per map and leaves the rest of the chart alone. It defaults to off.
 
 - `plan(input, settings, texel_budget)` checks the second UV sets and packs one region per

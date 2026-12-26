@@ -1,5 +1,5 @@
 //! Least-squares fit across smooth edges split by UV2.
-use crate::atlas::geometry::{MAX_EDGE, area_normal, corners, pick, to_texels};
+use crate::atlas::geometry::{Affine, MAX_EDGE, area_normal, corners, pick, to_texels};
 use crate::denoise::TracedRegion;
 use crate::error::{LightmapError, Result};
 use crate::output::{LightmapImage, Region};
@@ -26,7 +26,7 @@ pub fn fit_seams(
         let instance = input.instances.get(region.instance).ok_or(INVALID)?;
         let mesh = input.meshes.get(instance.mesh).ok_or(INVALID)?;
         let map = maps.get(region.lightmap).ok_or(INVALID)?;
-        let grid = Grid::new(traced, map)?;
+        let grid = Grid::new(traced, map, Affine::new(&instance.world_from_local))?;
         let edges = edges(mesh)?;
         let system = &mut systems[region.lightmap];
         for group in edges.chunk_by(|a, b| a.key == b.key) {
@@ -78,17 +78,21 @@ fn edges(mesh: &BakeMesh) -> Result<Vec<Edge>> {
 }
 
 impl Edge {
-    fn normals(&self, mesh: &BakeMesh) -> Result<[DVec3; 2]> {
+    fn normals(&self, mesh: &BakeMesh, world: &Affine) -> Result<[DVec3; 4]> {
         let indices = corners(mesh, self.triangle).ok_or(INVALID)?;
         let positions = pick(&mesh.positions, indices).ok_or(INVALID)?;
         let face = DVec3::from(area_normal(positions)).normalize_or_zero();
-        Ok(self.vertices.map(|index| {
-            mesh.normals
-                .get(index)
-                .map(|n| DVec3::from(n.map(f64::from)))
-                .and_then(DVec3::try_normalize)
-                .unwrap_or(face)
-        }))
+        let transformed = area_normal(positions.map(|point| world.point(point)));
+        let winding = DVec3::from(transformed).normalize_or_zero() * world.handedness();
+        let [a, b] = self.vertices.map(|index| {
+            let normal = mesh.normals.get(index).map(|n| n.map(f64::from));
+            let local = normal.map(DVec3::from).and_then(DVec3::try_normalize);
+            let global = normal
+                .map(|n| DVec3::from(world.normal(n)))
+                .and_then(DVec3::try_normalize);
+            (local.unwrap_or(face), global.unwrap_or(winding))
+        });
+        Ok([a.0, b.0, a.1, b.1])
     }
 
     fn segment(&self, mesh: &BakeMesh, region: &Region) -> Result<[DVec2; 2]> {
@@ -106,12 +110,13 @@ impl Edge {
 
 struct Grid<'a> {
     region: &'a Region,
+    world: Affine,
     stride: usize,
     owners: Vec<Option<u32>>,
 }
 
 impl<'a> Grid<'a> {
-    fn new(traced: &'a TracedRegion, map: &LightmapImage) -> Result<Self> {
+    fn new(traced: &'a TracedRegion, map: &LightmapImage, world: Affine) -> Result<Self> {
         let region = &traced.region;
         for axis in 0..2 {
             if !(1..=MAX_EDGE).contains(&region.size[axis])
@@ -138,6 +143,7 @@ impl<'a> Grid<'a> {
         }
         Ok(Self {
             region,
+            world,
             stride,
             owners,
         })
@@ -149,11 +155,11 @@ impl<'a> Grid<'a> {
         if (p == r && q == s) || p == q || r == s {
             return Ok(());
         }
-        // Only allow rounding error between the two shading normals at each end.
+        // Nonuniform scale can hide a local crease or magnify a small normal split.
         let smooth = a
-            .normals(mesh)?
+            .normals(mesh, &self.world)?
             .into_iter()
-            .zip(b.normals(mesh)?)
+            .zip(b.normals(mesh, &self.world)?)
             .all(|(x, y)| x.dot(y) >= 1.0 - 1e-6);
         if !smooth {
             return Ok(());
