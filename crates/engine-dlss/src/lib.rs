@@ -216,6 +216,8 @@ pub struct Status {
 
 mod framegen;
 mod reconstruction;
+#[cfg(any(ngx_available, test))]
+mod runtime;
 #[cfg(ngx_available)]
 pub use framegen::FrameGenerator;
 #[cfg(feature = "ngx-vulkan")]

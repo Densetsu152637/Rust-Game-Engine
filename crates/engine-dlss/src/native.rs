@@ -134,45 +134,7 @@ fn validate_options(options: &SessionOptions, maximum: u32, features: &[Feature]
     if features.is_empty() {
         return Err(Error::InvalidInput("no DLSS features requested".into()));
     }
-    if features.contains(&Feature::FrameGeneration) {
-        crate::framegen::native::setup::validate_runtime(&options.runtime_dir)?;
-    }
-    if features.contains(&Feature::RayReconstruction) {
-        let name = if cfg!(windows) {
-            "nvngx_dlssd.dll"
-        } else {
-            "libnvidia-ngx-dlssd.so.310.9.16"
-        };
-        validate_library(&options.runtime_dir.join(name))?;
-    }
-    if !features.contains(&Feature::SuperResolution) {
-        return Ok(());
-    }
-    let name = if cfg!(windows) {
-        "nvngx_dlss.dll"
-    } else {
-        "libnvidia-ngx-dlss.so.310.9.16"
-    };
-    validate_library(&options.runtime_dir.join(name))
-}
-
-fn validate_library(path: &std::path::Path) -> Result<()> {
-    use std::io::Read;
-    let mut file = std::fs::File::open(path).map_err(|e| {
-        Error::Unavailable(format!(
-            "official DLSS runtime missing: {} ({e})",
-            path.display()
-        ))
-    })?;
-    let mut magic = [0; 4];
-    file.read_exact(&mut magic)
-        .map_err(|e| Error::InvalidInput(format!("cannot read DLSS runtime header: {e}")))?;
-    if (cfg!(windows) && magic[..2] != *b"MZ") || (cfg!(not(windows)) && magic != *b"\x7fELF") {
-        return Err(Error::InvalidInput(
-            "DLSS runtime is not a native library for this platform".into(),
-        ));
-    }
-    Ok(())
+    crate::runtime::validate_runtimes(&options.runtime_dir, features)
 }
 fn wide(path: &std::path::Path) -> Result<Vec<Wide>> {
     #[cfg(windows)]
