@@ -31,13 +31,15 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 mod budget;
 mod grid;
+mod lod;
 mod manifest;
 mod scheduler;
 
 pub use budget::TickBudget;
 pub use grid::{CellKey, Grid, GridError, GridPlane, MAX_CELL_SIZE};
+pub use lod::ProxyView;
 pub use manifest::{
-    HlodProxy, MANIFEST_SCHEMA, MAX_CELLS, ManifestCell, ManifestError, PartitionManifest,
+    HlodLevel, HlodProxy, MANIFEST_SCHEMA, MAX_CELLS, ManifestCell, ManifestError, PartitionManifest,
 };
 pub use scheduler::{
     CellId, CellState, Counts, Layer, Limits, MAX_AUTO_RETRIES, Plan, Rank, Source, StreamError,
