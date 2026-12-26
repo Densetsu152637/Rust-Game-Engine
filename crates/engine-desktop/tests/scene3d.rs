@@ -481,7 +481,11 @@ fn gpu_subsurface_moves_red_across_a_shadow_without_moving_blue() -> anyhow::Res
     });
     renderer.render_scene(&s)?;
     let diffused = renderer.read_rgba()?;
-    let pairs = local.chunks_exact(4).zip(diffused.chunks_exact(4));
+    let pairs = local
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(diffused.as_chunks::<4>().0);
     let mut brighter = 0;
     let mut darker = 0;
     for (before, after) in pairs {
