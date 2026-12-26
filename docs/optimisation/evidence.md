@@ -19,7 +19,7 @@ can vary. Overlap is inconclusive and no result changes automatic selection.
 | --- | --- |
 | optimisation-simulation | Swarm updates, flow fields and reflection search |
 | optimisation-scenes | Boss geometry at full and half pose rate, swarm extraction |
-| optimisation-world | Instance upload and grouped draws, distant world LOD, worker and cache examples when present |
+| optimisation-world | Instance upload and grouped draws, distant world LOD, world worker planning and the cache example when present |
 | optimisation-lavapipe | Software Vulkan correctness logs only |
 
 The artifacts expire after seven days. Each CPU group includes revision and
@@ -37,9 +37,9 @@ per-frame state digests, nonnegative counters, memory peaks and percentile
 ranges. A failed comparison, malformed output, timeout or missing required
 example fails the job. Partial files from failed jobs are diagnostic only.
 
-The world job also looks for `opt_world_workers` and `opt_world_cache` as
-single-file or directory examples. Absent examples are listed as unavailable.
-When present they must accept `--full`, read `REPLAY_CPU` and emit one or
+The world job requires `opt_world_workers` and looks for `opt_world_cache`
+as a single-file or directory example. A missing cache fixture is listed
+as unavailable. Both examples must accept `--full`, read `REPLAY_CPU` and emit one or
 more replay reports, directly or under `report` or `replay`. The full worker example
 uses 65,536 cells for 120 frames. The cache example uses 32 hills of
 128 by 128 quads for 64 frames. Update the reader and its tests when

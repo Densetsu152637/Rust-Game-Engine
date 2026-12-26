@@ -101,6 +101,21 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 summarize("opt_boss_lod", wrong, "test")
 
+    def test_full_world_workers(self) -> None:
+        """Check the full indexed planner run and reject its compact variant."""
+        report = _fixture(120)
+        conditions = report["conditions"]
+        conditions.update(
+            workload="65536 cells, full scan vs indexed planning",
+            seed=48,
+            camera="diagonal, teleport, return",
+        )
+        text = summarize("opt_world_workers", json.dumps(report), "test")
+        self.assertIn("65536 cells", text)
+        conditions["workload"] = "1024 cells, full scan vs indexed planning"
+        with self.assertRaises(ValueError):
+            summarize("opt_world_workers", json.dumps(report), "test")
+
     def test_truncated_sweep(self) -> None:
         """A partial sweep is not a successful full-size run."""
         with self.assertRaises(ValueError):

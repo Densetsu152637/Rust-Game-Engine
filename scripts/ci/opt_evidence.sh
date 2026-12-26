@@ -83,7 +83,7 @@ main() {
         world)
             cpu engine-render-pipeline opt_instance_upload
             cpu engine-streaming opt_world_lods
-            world_extension opt_world_workers
+            cpu engine-streaming opt_world_workers
             world_extension opt_world_cache
             ;;
         lavapipe) lavapipe ;;
