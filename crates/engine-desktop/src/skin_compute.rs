@@ -96,9 +96,10 @@ impl GpuSkin {
         }
         self.gpu.check_errors().ok()?;
         let palette = pack_palette(input.matrices)?;
-        if slot.as_ref().is_some_and(|b| {
-            b.vertices.size() != vertex_bytes || b.joints.size() != joint_bytes
-        }) {
+        if slot
+            .as_ref()
+            .is_some_and(|b| b.vertices.size() != vertex_bytes || b.joints.size() != joint_bytes)
+        {
             *slot = None;
         }
         let buffers = slot.get_or_insert_with(|| Buffers::new(self, vertex_bytes, joint_bytes));
