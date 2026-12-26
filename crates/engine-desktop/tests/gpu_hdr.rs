@@ -575,7 +575,13 @@ fn check_hdr_generation(choice: HdrChoice) -> anyhow::Result<()> {
         DlssRequest::for_frame(&scene, &config),
     ))?;
     assert_eq!(device.frame_generation_unavailable_reason(), None);
-    if cfg!(windows) && !config.resolved_runtime_dir().unwrap().join("nvngx_dlss.dll").is_file() {
+    if cfg!(windows)
+        && !config
+            .resolved_runtime_dir()
+            .unwrap()
+            .join("nvngx_dlss.dll")
+            .is_file()
+    {
         assert!(device.unavailable_reason().is_some());
     }
     let mut renderer = GpuRenderer::with_upscaler_device(
@@ -593,29 +599,42 @@ fn check_hdr_generation(choice: HdrChoice) -> anyhow::Result<()> {
     renderer.set_features(features)?;
     let settings = enable(&mut renderer, choice)?;
     let (texture, view) = target(&renderer.gpu, choice.format, SIDE);
-    for _ in 0..3 {
-        renderer.render_scene(&scene, &view, None)?;
-    }
-    let status = renderer.frame_generation_status();
-    assert_eq!(status.state, FrameGenerationState::Active, "{status:?}");
-    assert_eq!(renderer.generated_frame_count(), 1, "{status:?}");
-    assert!(renderer.capture_generated().is_err());
-    for generated in [false, true] {
-        if generated {
-            renderer.present_generated(0, &view)?;
+    for brightness in [4.0, 4.0 * settings.headroom()] {
+        scene.post = frame_of(SIDE, brightness, request).post;
+        for _ in 0..3 {
+            renderer.render_scene(&scene, &view, None)?;
         }
-        for ((x, y), value) in [(ui_at(SIDE), 2.5), (scene_at(SIDE), 4.0)] {
-            let linear = renderer.hdr_linear_texture().expect("linear HDR target");
-            let pixel = float_pixel(&renderer, linear, x, y);
-            assert!(pixel.iter().all(|&c| close(c, value, 0.02)), "{pixel:?}");
-            let actual = if choice == SCRGB_CHOICE {
-                float_pixel(&renderer, &texture, x, y)
-            } else {
-                rgb10a2_pixel(&renderer, &texture, x, y)
-            };
-            let expected = settings.encode([value; 3]);
-            for c in 0..3 {
-                assert!(close(actual[c], expected[c], 0.02), "{actual:?}");
+        let status = renderer.frame_generation_status();
+        assert_eq!(status.state, FrameGenerationState::Active, "{status:?}");
+        assert_eq!(renderer.generated_frame_count(), 1, "{status:?}");
+        assert!(renderer.capture_generated().is_err());
+        for generated in [false, true] {
+            if generated {
+                renderer.present_generated(0, &view)?;
+            }
+            for (region, (x, y), value) in [
+                ("scene", scene_at(SIDE), brightness),
+                ("UI", ui_at(SIDE), 0.5 * (brightness + 1.0)),
+            ] {
+                let linear = renderer.hdr_linear_texture().expect("linear HDR target");
+                let pixel = float_pixel(&renderer, linear, x, y);
+                eprintln!("{choice:?} generated={generated} {region} ({x},{y}): {pixel:?}");
+                assert!(
+                    pixel.iter().all(|&c| close(c, value, 0.02)),
+                    "expected {value}, got {pixel:?}"
+                );
+                let actual = if choice == SCRGB_CHOICE {
+                    float_pixel(&renderer, &texture, x, y)
+                } else {
+                    rgb10a2_pixel(&renderer, &texture, x, y)
+                };
+                let expected = settings.encode([value; 3]);
+                for c in 0..3 {
+                    assert!(
+                        close(actual[c], expected[c], 0.02),
+                        "channel {c}: {actual:?} vs {expected:?}"
+                    );
+                }
             }
         }
     }

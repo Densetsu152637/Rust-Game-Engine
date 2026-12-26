@@ -64,7 +64,9 @@ impl FrameGenerationOptions {
     /// ```
     pub fn validate(&self, maximum_dimension: u32) -> Result<()> {
         if self.ui_alpha && !self.hudless {
-            return Err(Error::InvalidInput("UI alpha requires HUD-less color".into()));
+            return Err(Error::InvalidInput(
+                "UI alpha requires HUD-less color".into(),
+            ));
         }
         let valid = |size: [u32; 2]| size.iter().all(|&x| x > 0 && x <= maximum_dimension);
         if !valid(self.output_size) || !valid(self.render_size) {

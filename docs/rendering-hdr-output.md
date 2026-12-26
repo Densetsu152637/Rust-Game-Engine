@@ -170,6 +170,13 @@ The host replays overlays and final filters once for each presented image,
 then applies the same scRGB or PQ output pass used for native frames.
 Changing the output encoding discards the prior generator and its history.
 
+On the tested RTX 5080, unscaled FP16 interpolation returned 1.0 for a
+4.0 highlight with the HDR flag set. The host divides linear RGB by
+`4 * peak_nits / paper_white_nits` before evaluation and restores the scale
+before drawing the overlay. This reserves four display peaks for highlight
+rolloff. Larger values can saturate in generated frames. The real frame
+retains its original display-linear range.
+
 A missing FP16 storage capability, unavailable NGX feature or incompatible
 overlay falls back to real HDR frames with a reason. The SDR path keeps
 its sRGB views over `Rgba8Unorm` textures. RGBA8 capture is SDR-only.

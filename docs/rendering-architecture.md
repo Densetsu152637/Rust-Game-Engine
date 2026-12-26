@@ -517,7 +517,8 @@ sprites draw). At most 64 streams, 8192 px edges.
   export depth/motion; feed UI-free SDR or linear HDR colour to NGX without a separate
   HUD-less input. Then late-compose the same ordered UI/final-filter snapshot
   on each generated and real output. Non-replayable enabled extensions still
-  cause a named fallback. This revised integration awaits runtime/GPU validation.
+  cause a named fallback. See [HDR presentation](rendering-hdr-output.md#frame-generation)
+  for the linear transport range.
 - Without the NGX SDK at build time the DLSS paths compile but cannot run and
   report the build reason (this machine has no SDK; see Verification).
 

@@ -401,8 +401,13 @@ impl GpuRenderer {
         self.hdr = Some(output);
         self.info.format = hdr::LINEAR_FORMAT;
         self.framegen.clear();
-        let formats = self.gpu.adapter.get_texture_format_features(hdr::LINEAR_FORMAT);
-        let writable = formats.allowed_usages.contains(wgpu::TextureUsages::STORAGE_BINDING);
+        let formats = self
+            .gpu
+            .adapter
+            .get_texture_format_features(hdr::LINEAR_FORMAT);
+        let writable = formats
+            .allowed_usages
+            .contains(wgpu::TextureUsages::STORAGE_BINDING);
         self.framegen
             .set_output_gate((!writable).then(|| HDR_FRAME_GENERATION_REASON.to_owned()));
         self.gpu.check_errors().map_err(Error::external)

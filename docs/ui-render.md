@@ -182,9 +182,9 @@ available in a poisoned stage. Only the real output is late-composited/presented
 scene rendering/history is not repeated for that source. Sticky failure blocks
 further same-request evaluations; a retry replaces a poisoned generator.
 
-The new integration has not been executed against NGX in this source checkpoint.
-Synthetic GPU regressions exercise the same late-composition API, but they do
-not establish hardware FG image quality or pacing.
+The RTX 5080 offscreen test exercises half-opacity UI and a replayable
+composite on real and generated frames with both HDR encodings.
+On-screen pacing remains a separate manual check.
 
 The follow-up repair checkpoint adds unexecuted regressions in
 `engine-render-pipeline/tests/gpu_pipeline.rs` for enabled participants, begin

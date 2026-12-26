@@ -282,9 +282,10 @@ impl GpuRenderer {
             .as_mut()
             .context("no frame generation stage")?;
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
-        let linear = self.hdr.as_mut().map(|hdr| {
-            hdr.linear_view(&self.gpu.device, self.info.width, self.info.height)
-        });
+        let linear = self
+            .hdr
+            .as_mut()
+            .map(|hdr| hdr.linear_view(&self.gpu.device, self.info.width, self.info.height));
         stage.encode_composite(
             &self.gpu.device,
             &self.gpu.queue,
@@ -294,6 +295,7 @@ impl GpuRenderer {
                 target: linear.as_ref().unwrap_or(target),
                 format: self.info.format,
                 viewport: self.framegen.viewport,
+                gain: 1.0,
             },
         );
         self.gpu.queue.submit([encoder.finish()]);

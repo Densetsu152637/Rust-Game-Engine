@@ -192,6 +192,13 @@ needs only `nvngx_dlssg.dll` on Windows. It renders a white 16-pixel bar that mo
 cargo test -p engine-dlss --features ngx-vulkan --test framegen_gpu -- --ignored --nocapture
 ```
 
+The RTX 5080 offscreen tests on Windows also exercised an FG-only runtime
+directory, native UI-alpha recomposition over a moving bar, real-frame
+readback and a smaller non-game depth/motion pair. The desktop test
+`frame_generation_replays_linear_hdr_once` checked both scRGB and PQ with
+a half-opacity overlay. At scene intensity 4.0, generated linear values were
+3.996 outside the overlay and 2.498 beneath it (expected 4.0 and 2.5).
+
 On 2026-10-24 the FG test passed on the RTX 5080 / driver 617.14 with the SDK's
 `nvngx_dlssg.dll` 310.9.16 (see [Frame Generation](#frame-generation)).
 

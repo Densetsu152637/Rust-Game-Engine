@@ -233,11 +233,14 @@ mod tests {
     fn native_frame_flattens_rows_and_carries_flags() {
         let mut frame = GenerationFrame::default();
         frame.camera.clip_to_prev_clip[1][2] = 7.;
+        frame.not_rendering_game_frames = true;
+        frame.hdr = true;
         frame.interpolation = crate::Interpolation { index: 2, count: 3 };
         let native = native_frame(&frame, true, 9);
         assert_eq!(native.clip_to_prev_clip[6], 7.);
         assert_eq!(native.reset, 1);
         assert_eq!((native.multi_frame_index, native.multi_frame_count), (2, 3));
         assert_eq!(native.frame_id, 9);
+        assert_eq!((native.non_game, native.hdr), (1, 1));
     }
 }

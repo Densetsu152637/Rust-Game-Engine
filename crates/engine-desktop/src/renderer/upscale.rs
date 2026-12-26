@@ -179,7 +179,7 @@ pub(super) mod dlss_stage {
 // the native 3D path (which has no tone mapper either).
 @fragment fn fs_main(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let color = textureLoad(scene, vec2<i32>(position.xy - origin.xy), 0).rgb;
-    return vec4<f32>(max(color, vec3<f32>(0.0)), 1.0);
+    return vec4<f32>(max(color, vec3<f32>(0.0)) * origin.z, 1.0);
 }
 ";
 
@@ -271,6 +271,8 @@ pub(super) mod dlss_stage {
         pub format: wgpu::TextureFormat,
         /// `[x, y, width, height]` of the scene within `target`.
         pub viewport: [u32; 4],
+        /// Linear RGB gain. Presentation uses unity.
+        pub gain: f32,
     }
 
     impl DlssStage {
@@ -391,6 +393,7 @@ pub(super) mod dlss_stage {
                 target,
                 format,
                 viewport,
+                gain,
             } = draw;
             let pipeline = self
                 .composite
@@ -408,7 +411,7 @@ pub(super) mod dlss_stage {
             queue.write_buffer(
                 &self.origin,
                 0,
-                bytemuck::cast_slice(&[viewport[0] as f32, viewport[1] as f32, 0.0, 0.0]),
+                bytemuck::cast_slice(&[viewport[0] as f32, viewport[1] as f32, gain, 0.0]),
             );
             let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("DLSS composite"),

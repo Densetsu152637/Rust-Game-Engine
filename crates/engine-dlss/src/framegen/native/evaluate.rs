@@ -210,7 +210,13 @@ impl FrameGenerator {
             checks.push(("HUD-less", hudless, out, color, copy_src));
         }
         if let Some(alpha) = inputs.ui_alpha {
-            checks.push(("UI alpha", alpha, out, wgpu::TextureFormat::R8Unorm, copy_src));
+            checks.push((
+                "UI alpha",
+                alpha,
+                out,
+                wgpu::TextureFormat::R8Unorm,
+                copy_src,
+            ));
         }
         if let Some(real) = inputs.output_real {
             if real == output || checks.iter().any(|(_, input, ..)| *input == real) {

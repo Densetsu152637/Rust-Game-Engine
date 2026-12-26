@@ -515,9 +515,15 @@ pub(super) mod stage {
         ) -> Result<Self, String> {
             let device = context.device().clone();
             let (color_format, view_format) = if hdr {
-                (engine_dlss::ColorFormat::Rgba16Float, crate::renderer::hdr::LINEAR_FORMAT)
+                (
+                    engine_dlss::ColorFormat::Rgba16Float,
+                    crate::renderer::hdr::LINEAR_FORMAT,
+                )
             } else {
-                (engine_dlss::ColorFormat::Rgba8Unorm, wgpu::TextureFormat::Rgba8UnormSrgb)
+                (
+                    engine_dlss::ColorFormat::Rgba8Unorm,
+                    wgpu::TextureFormat::Rgba8UnormSrgb,
+                )
             };
             let color = |label: &str| ColorTarget::new(&device, label, output, view_format);
             let generator = engine_dlss::FrameGenerator::with_context(

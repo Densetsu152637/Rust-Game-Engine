@@ -1,4 +1,4 @@
 ---
 section: Added
 ---
-- DLSS Frame Generation can run without the Super Resolution runtime.
+- DLSS Frame Generation supports independent runtime setup, HDR presentation and optional native UI recomposition, real-frame output and dynamic input sizes.

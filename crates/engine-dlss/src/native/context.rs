@@ -89,7 +89,11 @@ impl Context {
         feature: crate::Feature,
     ) -> Result<Self> {
         let fg_only = feature == crate::Feature::FrameGeneration;
-        validate_options(options, device.limits().max_texture_dimension_2d, &[feature])?;
+        validate_options(
+            options,
+            device.limits().max_texture_dimension_2d,
+            &[feature],
+        )?;
         let project = CString::new(options.project_id.as_str())
             .map_err(|_| Error::InvalidInput("project ID contains NUL".into()))?;
         let logs = wide(&options.log_dir)?;
@@ -105,9 +109,8 @@ impl Context {
         // guard only borrows the backend; no handle is retained by Rust. A
         // different NGX integration in the process (e.g. Streamline) is not
         // detectable here and is unsupported (docs/dlss.md).
-        let hal = unsafe { device.as_hal::<wgpu::hal::api::Vulkan>() }.ok_or_else(|| {
-            Error::Unavailable("DLSS adapter requires the Vulkan backend".into())
-        })?;
+        let hal = unsafe { device.as_hal::<wgpu::hal::api::Vulkan>() }
+            .ok_or_else(|| Error::Unavailable("DLSS adapter requires the Vulkan backend".into()))?;
         // SAFETY: borrowed HAL handles only; neither is destroyed or retained.
         let queue_hal = unsafe { queue.as_hal::<wgpu::hal::api::Vulkan>() }
             .ok_or_else(|| Error::InvalidInput("DLSS queue is not Vulkan".into()))?;

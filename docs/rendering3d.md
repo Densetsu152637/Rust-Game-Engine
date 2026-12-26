@@ -321,8 +321,8 @@ then SR alone, then FG alone. The omitted feature reports its fallback reason.
 
 ### Frame structure
 
-The late-UI revision below is a source checkpoint; it has not yet been executed
-against NGX. Earlier hardware observations describe the prior HUD-less/UI split.
+The desktop host uses late UI replay. For the FP16 interpolation range and
+surface encoding see [HDR presentation](rendering-hdr-output.md#frame-generation).
 
 For each real frame (sizes are the 3D viewport's output size):
 
@@ -385,10 +385,10 @@ for even motion without judder or a stuttering HUD, and compare the
 ### Frame generation limitations
 
 - Enabled Overlay/Composite features without replay support disable generation
-  with a named reason. SDF and final colour filtering opt in; revised hardware
-  FG execution remains unverified.
-- No UI alpha recomposition, `OutputReal`, `NotRenderingGameFrames`, HDR or
-  dynamic resolution parameters; SDR `Rgba8Unorm` only.
+  with a named reason. SDF and final colour filtering opt in.
+- The desktop host uses fixed-size scene inputs and draws UI after interpolation.
+  The [standalone API](dlss.md#api) also accepts dynamic depth and motion
+  sizes, UI alpha, real-frame output and a non-game flag.
 - Generated frames inherit the motion limits above (transparent surfaces,
   vertex displacement, CPU skinning).
 - Motion blur is not implemented, so the guide's motion-blur scaling does not
