@@ -24,11 +24,13 @@
   "paths": [
     "crates/engine-streaming/src/manifest.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#237"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in review",
   "title": "Select multiple distant mesh levels for ordinary scene cells"
 }

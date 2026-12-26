@@ -24,11 +24,13 @@
   "paths": [
     "crates/engine-render-pipeline/src/particles/gpu.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#235"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in review",
   "title": "Batch compatible emitter work and budget overdraw by screen coverage"
 }

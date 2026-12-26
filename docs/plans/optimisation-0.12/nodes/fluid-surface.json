@@ -24,11 +24,13 @@
   "paths": [
     "crates/engine-physics-render/src/fluid.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#231"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in review",
   "title": "Reconstruct visible fluid depth, thickness and normals"
 }

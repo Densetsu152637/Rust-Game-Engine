@@ -23,11 +23,13 @@
     "crates/engine-audio/src/device.rs",
     "crates/engine-desktop/src/input/gamepad.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#219"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "in review",
   "title": "Allow controller choice and audio output switching"
 }

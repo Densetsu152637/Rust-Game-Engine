@@ -24,11 +24,13 @@
   "paths": [
     "crates/engine-core/src"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#226"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in review",
   "title": "Process homogeneous agents in chunks with bounded scheduling overhead"
 }

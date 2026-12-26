@@ -29,11 +29,13 @@
   "paths": [
     "crates/engine-render-pipeline/src/resources.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#230"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in review",
   "title": "Stream high-detail material mips within a memory budget"
 }

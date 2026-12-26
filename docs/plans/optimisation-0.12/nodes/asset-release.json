@@ -24,11 +24,13 @@
     "crates/engine-assets/src/import.rs",
     "scripts/package/smoke-app.sh"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#220"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "minor-set",
-  "status": "pending",
+  "status": "in review",
   "title": "Support JPEG glTF textures and configurable macOS release identifiers"
 }

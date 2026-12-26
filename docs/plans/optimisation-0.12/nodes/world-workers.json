@@ -24,11 +24,13 @@
   "paths": [
     "crates/engine-project-world/src/world/streaming/partition/load.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#238"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in review",
   "title": "Load scene cells using a bounded prioritized worker pool"
 }

@@ -24,11 +24,13 @@
   "paths": [
     "crates/engine-acoustics/src/image_source.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#232"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "in review",
   "title": "Cache reflection plane candidates and retain the strongest paths"
 }

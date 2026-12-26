@@ -23,11 +23,13 @@
     "crates/engine-desktop/src/accessibility.rs",
     "crates/engine-locale/src/localizer.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#224"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "pending",
+  "status": "in review",
   "title": "Support accessible text ranges and translation variable checks"
 }

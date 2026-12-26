@@ -24,11 +24,13 @@
   "paths": [
     "crates/engine-project-sim/src/simulation/skinning.rs"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#227"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in review",
   "title": "Reuse mesh topology and optionally deform skinned meshes on GPU"
 }

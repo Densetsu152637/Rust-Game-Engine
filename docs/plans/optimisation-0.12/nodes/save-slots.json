@@ -27,11 +27,13 @@
   "paths": [
     "crates/engine-project-core/src/persistence"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#218"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "minor-set",
-  "status": "pending",
+  "status": "in review",
   "title": "Delete local save slots safely with recovery copies"
 }
