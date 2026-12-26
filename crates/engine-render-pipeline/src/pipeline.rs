@@ -24,6 +24,7 @@ mod host;
 mod presentation;
 mod readback;
 mod setup;
+mod shadow;
 mod view;
 mod view_stages;
 mod view_targets;
@@ -106,6 +107,7 @@ struct ViewState {
     uniform: wgpu::Buffer,
     /// Light list, shadows, atlas, clusters and the `engine::view` groups.
     lighting: ViewLighting,
+    shadow_work: shadow::ShadowWork,
     report: ViewReport,
     committed_report: Option<ViewReport>,
     final_hdr: Option<wgpu::Texture>,
@@ -138,6 +140,7 @@ impl ViewState {
             hiz_report: VisibilityReport::default(),
             uniform,
             lighting,
+            shadow_work: shadow::ShadowWork::default(),
             report: ViewReport::default(),
             committed_report: None,
             final_hdr: None,
@@ -186,6 +189,8 @@ pub struct ScenePipeline {
     shadow_alignment: u32,
     lighting: LightingRenderer,
     atlas: ShadowAtlasConfig,
+    shadow_culling: bool,
+    shadow_timing: bool,
     presentation_sequence: bool,
     presentation_sequence_features: Vec<usize>,
 }
@@ -269,9 +274,29 @@ impl ScenePipeline {
             shadow_alignment,
             lighting,
             atlas: ShadowAtlasConfig::default(),
+            shadow_culling: false,
+            shadow_timing: false,
             presentation_sequence: false,
             presentation_sequence_features: Vec::new(),
         })
+    }
+
+    /// Disable mesh grouping for a one-draw-per-instance reference render.
+    /// Grouping defaults to enabled. Hi-Z can fall back to direct rendering
+    /// when the reference plan exceeds its indirect batch limit.
+    pub fn set_mesh_batching(&mut self, enabled: bool) {
+        self.mesh.batching = enabled;
+    }
+
+    /// Enable per-view dirty instance uploads and persistent Hi-Z scratch.
+    /// Defaults to full uploads. Switching off releases caches on the next view update.
+    pub fn set_incremental_uploads(&mut self, enabled: bool) {
+        self.mesh.incremental = enabled;
+    }
+
+    /// Instance writes and buffer allocations at the most recent mesh preparation.
+    pub fn instance_uploads(&self, view: ViewId) -> Option<crate::instance_upload::UploadStats> {
+        self.views.get(&view).map(|state| state.mesh.upload_stats)
     }
 
     /// Shadow atlas page size and page budget of every view.
@@ -369,6 +394,19 @@ impl ScenePipeline {
     /// until `engine.decals` has run for the view, and after the view closes.
     pub fn decal_report(&self, view: ViewId) -> Option<crate::DecalReport> {
         self.decals.reports.lock().ok()?.get(&view).copied()
+    }
+
+    /// Opt into per-view cosmetic limits and optional compute pass batching.
+    /// Pass `None` to restore the original behavior without resetting pools.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the shared particle state is poisoned.
+    pub fn set_particle_budget(
+        &mut self,
+        budget: Option<crate::particles::ParticleBudget>,
+    ) -> Result<()> {
+        self.particles.set_budget(budget)
     }
 
     /// Advance the GPU particle simulation by one scene tick.

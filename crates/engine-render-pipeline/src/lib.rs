@@ -52,6 +52,7 @@ mod feature;
 pub mod fog;
 pub mod hdr;
 pub mod indirect;
+pub mod instance_upload;
 mod instancing;
 pub mod jitter;
 mod lighting;
@@ -60,6 +61,7 @@ mod overlay;
 pub mod particles;
 mod pipeline;
 pub mod post;
+mod presentation_motion;
 pub mod readback;
 mod resources;
 pub mod shader;
@@ -119,6 +121,7 @@ pub use post::{
     BloomSettings, ExposureMode, ExposureSettings, GradingSettings, GrainSettings, Lut3d,
     PostSettings, TonemapOperator, VignetteSettings,
 };
+pub use presentation_motion::{PresentationInterpolation, TickPositions};
 pub use resources::{
     ENGINE_UV2_LAYOUT, ENGINE_VERTEX_LAYOUT, EngineVertex, GpuMesh, GpuTexture, TEXTURE_USAGES,
 };

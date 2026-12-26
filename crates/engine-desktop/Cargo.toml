@@ -72,5 +72,9 @@ tempfile = "3"
 name = "pbr_shadows"
 test = true
 
+[[example]]
+name = "opt_texture_residency"
+test = true
+
 [lints]
 workspace = true

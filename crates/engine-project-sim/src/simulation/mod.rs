@@ -9,6 +9,7 @@ mod crowds;
 mod morph;
 mod navigation;
 pub mod physics;
+pub mod region_lod;
 /// Optional deformation backend and pose history.
 pub mod skin_compute;
 mod skinning;

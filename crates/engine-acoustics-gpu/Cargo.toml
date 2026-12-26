@@ -14,6 +14,8 @@ pollster = "0.4"
 wgpu = { workspace = true, features = ["std", "parking_lot", "vulkan", "dx12", "metal", "wgsl"] }
 
 [dev-dependencies]
+engine-audio = { path = "../engine-audio" }
+engine-replay.workspace = true
 naga = { workspace = true, features = ["wgsl-in"] }
 
 # Opts out of `[workspace.lints]` (which forbids unsafe code), as engine-dlss does.

@@ -24,6 +24,9 @@ use crate::world::ray_offset;
 use crate::{AcousticWorld, BANDS, BandGains, PlaneCluster, ReflectionPath};
 use std::collections::BTreeSet;
 
+mod cache;
+pub use cache::ReflectionCache;
+
 /// Most plane clusters discovered per source.
 pub const MAX_PLANES: usize = 64;
 /// Highest reflection order on the CPU.

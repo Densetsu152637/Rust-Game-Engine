@@ -23,6 +23,7 @@ mod dsp;
 mod error;
 pub mod graph;
 mod mixer;
+mod output;
 mod sources;
 mod stream;
 
@@ -31,6 +32,7 @@ pub use decode::{AudioDecoder, DecodeLimits, DecodeProgress, DecoderInfo, load_r
 pub use decode_worker::{DecodeWorkerState, DecodeWorkerStatus, DecodedStream};
 pub use error::AudioError;
 pub use mixer::{AudioControl, VoiceHandle, VoiceSnapshot, VoiceState};
+pub use output::{AudioOutput, output_devices};
 pub use sources::{
     AudioSources, ObserverHandle, ProceduralSourceConfig, SourceAction, SourceHandle,
     SourceStreamConfig,
@@ -275,7 +277,7 @@ impl PlayOptions {
 #[must_use = "dropping the engine stops the device"]
 pub struct AudioEngine {
     control: AudioControl,
-    stream: Option<cpal::Stream>,
+    stream: Option<output::Route<cpal::Stream>>,
     device_frames: Arc<AtomicU64>,
 }
 impl AudioEngine {
@@ -314,11 +316,7 @@ impl AudioEngine {
     ///
     /// `audio.options.invalid`, `audio.device.unavailable` or `audio.device.failed`.
     pub fn device(config: AudioConfig) -> Result<Self> {
-        let mut engine = Self::offline(config)?;
-        engine.control.lock()?.realtime = true;
-        engine.stream = Some(device::open(&engine.control, engine.device_frames.clone())?);
-        engine.control.lock()?.ready()?;
-        Ok(engine)
+        Self::device_on(config, None)
     }
     /// Returns a cloneable handle to the mixer controls.
     pub fn control(&self) -> AudioControl {
@@ -351,11 +349,15 @@ impl AudioEngine {
     }
     /// Whether a device stream is open and the mixer is running.
     pub fn playback_enabled(&self) -> bool {
-        self.stream.is_some() && self.control.lock().is_ok_and(|m| m.ready().is_ok())
+        self.stream.as_ref().is_some_and(output::Route::active)
+            && self.control.lock().is_ok_and(|m| m.ready().is_ok())
     }
-    /// The sticky device failure, if any.
+    /// The sticky mixer failure or a pending device removal, if any.
     pub fn device_error(&self) -> Option<AudioError> {
-        self.control.lock().map_or_else(Some, |m| m.failure.clone())
+        self.control
+            .lock()
+            .map_or_else(Some, |m| m.failure.clone())
+            .or_else(|| self.removal_error())
     }
     /// Frames actually submitted from the device callback (not proof of audibility).
     pub fn device_frames(&self) -> u64 {

@@ -66,6 +66,25 @@ impl PortableEditor {
     pub(super) fn graph_panel(&mut self, ui: &mut egui::Ui) {
         let Some(tab) = &mut self.graph else {
             ui.heading("Graph editor");
+            ui.horizontal_wrapped(|ui| {
+                let label = ui.label("Graph name");
+                ui.text_edit_singleline(&mut self.graph_name)
+                    .labelled_by(label.id);
+                if ui.button("Create behavior tree").clicked() {
+                    let name = self.graph_name.trim().to_owned();
+                    let result = self
+                        .controller
+                        .create_behavior_tree(&name)
+                        .and_then(|()| self.open_graph(&name));
+                    match result {
+                        Ok(()) => {
+                            self.graph_name.clear();
+                            self.error.clear();
+                        }
+                        Err(error) => self.error = error.to_string(),
+                    }
+                }
+            });
             ui.label("Choose Open graph beside a graph asset in the Assets list.");
             ui.label(format!(
                 "Registered graph kinds: {}",
@@ -126,6 +145,9 @@ impl PortableEditor {
         }
     }
 }
+
+#[cfg(test)]
+mod creation_tests;
 
 #[cfg(test)]
 mod tests {

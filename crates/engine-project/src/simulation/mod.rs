@@ -2,6 +2,7 @@
 //! `engine-project-core`, by name, plus the scene runs of [`physics`] that need a `Runtime`.
 pub mod physics;
 
+pub use engine_project_sim::simulation::region_lod;
 pub use engine_project_sim::simulation::skin_compute;
 pub use engine_project_sim::simulation::{
     AnimationGraphPlayer, AnimationPlayer, BakeInput, BakeSettings, BodyMaterial, ClipDocument,

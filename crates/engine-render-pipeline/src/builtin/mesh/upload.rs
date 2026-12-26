@@ -139,6 +139,7 @@ pub(super) fn upload_instances(
         instances.push(GpuInstance::zeroed_instance());
     }
     let bytes: &[u8] = bytemuck::cast_slice(&instances);
+    state.upload_stats = Default::default();
     if state
         .instances
         .as_ref()
@@ -160,9 +161,25 @@ pub(super) fn upload_instances(
             }],
         });
         state.instances = Some((buffer, capacity, group));
+        state.previous_upload.clear();
+        state.upload_stats.buffers = 1;
     }
     if let Some((buffer, _, _)) = &state.instances {
-        uploads.gpu.queue.write_buffer(buffer, 0, bytes);
+        let stats = &mut state.upload_stats;
+        crate::instance_upload::write_changes(
+            &state.previous_upload,
+            &instances,
+            |offset, data| {
+                uploads.gpu.queue.write_buffer(buffer, offset, data);
+                stats.bytes += data.len() as u64;
+                stats.writes += 1;
+            },
+        );
+        if state.scratch.is_some() {
+            // This mirrors queued writes even when a later stage aborts. Motion
+            // history instead advances only on scene commit.
+            state.staging = std::mem::replace(&mut state.previous_upload, instances);
+        }
     }
 }
 

@@ -51,7 +51,7 @@ mod vertex;
 pub use framegen::{MAX_GENERATION_GAP, MAX_PRESENT_SPACING, PresentPacer, presentation_offsets};
 pub use rt::{effects_settings, prepare_ray_tracing, request_ray_tracing, rt_names};
 pub use scene3d::ActiveIndirectBudgetExceeded;
-pub use scene3d::{LIT_WGSL, camera_matrix};
+pub use scene3d::{LIT_WGSL, TextureResidencyStats, camera_matrix};
 pub use sprite::{SpriteRenderer, TEXTURED_WGSL};
 pub use status::preview_pipeline_status;
 pub use temporal::{halton, jitter_matrix, jitter_offset, jitter_phase_count, pixel_motion};

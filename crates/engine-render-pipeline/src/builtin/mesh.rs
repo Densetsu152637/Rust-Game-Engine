@@ -188,12 +188,18 @@ pub(crate) struct MeshViewState {
     models: ModelHistory,
     opaque: Vec<Batch>,
     opaque_instances: Vec<GpuInstance>,
+    previous_upload: Vec<GpuInstance>,
+    staging: Vec<GpuInstance>,
+    sources: Vec<usize>,
+    pub(crate) upload_stats: crate::instance_upload::UploadStats,
+    scratch: Option<crate::visibility::VisibilityScratch>,
     queries: Vec<VisibilityQuery>,
     visibility_batches: Vec<VisibilityBatch>,
     indirect_ranges: Vec<std::ops::Range<usize>>,
     indirect_output: Option<IndirectOutput>,
     occluders: Vec<(Arc<GpuMesh>, u32)>,
     shadow_base: Option<Vec<(Arc<GpuMesh>, u32)>>,
+    pub(crate) shadow_sources: Option<Vec<usize>>,
     transparent: Vec<Batch>,
     pub draws: usize,
     indirect: bool,
@@ -209,7 +215,7 @@ impl MeshViewState {
         self.occluders.len()
     }
     pub(crate) fn candidate_count(&self) -> usize {
-        self.opaque_instances.len()
+        self.queries.len()
     }
     pub(crate) fn indirect_batch_count(&self) -> usize {
         self.visibility_batches.len()
@@ -231,6 +237,8 @@ impl MeshViewState {
 pub(crate) struct MeshRenderer {
     pipeline_layout: wgpu::PipelineLayout,
     indirect_pipeline_layout: Option<wgpu::PipelineLayout>,
+    pub(crate) batching: bool,
+    pub(crate) incremental: bool,
     uniform_alignment: u32,
     black_cube: Option<wgpu::TextureView>,
     black_lightmap: Option<wgpu::TextureView>,

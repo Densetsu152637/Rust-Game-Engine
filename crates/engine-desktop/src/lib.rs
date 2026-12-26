@@ -49,6 +49,7 @@ mod error;
 pub mod hdr;
 mod input;
 mod interpolation;
+mod outputs;
 mod pacing;
 mod present_timing;
 mod renderer;
@@ -66,6 +67,7 @@ pub use dlss::{
     DEFAULT_NGX_PROJECT_ID, DlssConfig, DlssRequest, NGX_LOG_DIR_ENV_VAR, NGX_RUNTIME_DIR_ENV_VAR,
     UpscalerDevice, build_unavailable_reason, fg_build_unavailable_reason, request_upscaler_gpu,
 };
+pub use engine_audio::{AudioOutput, output_devices};
 pub use engine_project::{HostService, HostServiceExit};
 pub use engine_render;
 pub use engine_render_pipeline as render_pipeline;
@@ -82,12 +84,12 @@ pub use hdr::{
 };
 #[cfg(feature = "system-clipboard")]
 pub use input::clipboard;
-pub use input::key_token;
 pub use input::{
-    ImeCursorArea, KeyPress, TextInputState, TextModifiers, ime_cursor_area, translate_ime,
-    translate_key, translate_window_event,
+    Controllers, ImeCursorArea, KeyPress, TextInputState, TextModifiers, ime_cursor_area,
+    key_token, translate_ime, translate_key, translate_window_event,
 };
 pub use interpolation::*;
+pub use outputs::OutputSelection;
 pub use pacing::*;
 pub use renderer::*;
 pub use runner::*;

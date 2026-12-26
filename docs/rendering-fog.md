@@ -122,14 +122,18 @@ between).
 ## Froxel grid
 
 `FogSettings::froxels` (`FroxelSettings`, `None` by default in the pipeline crate)
-adds light that varies along the ray: the sun with its shadow, and every other
-light of the view.
+adds light that varies along the ray. By default the grid includes the shadowed
+sun and every other light of the view.
 
 | Setting | Default | Range | Meaning |
 | --- | --- | --- | --- |
-| `grid` | `[160, 90, 64]` | 16..=256 columns and rows, 8..=128 slices | size of the grid; the render size does not change it |
+| `grid` | `[160, 90, 64]` | 16..=256 columns and rows, 8..=128 slices | fixed dimensions by default, upper bounds with a shaft budget |
 | `distance` | 100 | 1..=1000 m | distance from the camera the grid covers |
 | `local_intensity` | 1 | 0..=1000 | multiplies point, spot and area lights; 0 leaves them out |
+
+With an optional [shaft budget](optimisation/light-shafts.md), the render size
+and target tile size determine the column and row counts within those bounds.
+The budget can also cap depth slices and local lights.
 
 The grid is one `Rgba16Float` 3D texture per view that uses it (7 MiB at the
 default size, 64 MiB at the largest). A column covers one tile of the render target
@@ -141,7 +145,7 @@ slice.
 **What a texel holds.** Not a sum of radiance but the mean over the ray from the
 camera to the end of the slice, weighted by the opacity
 `T_front * (1 - e^{-tau_slice})` each slice contributes: the visibility `V` of the
-sun in alpha, and the phase-weighted light `G` of all other lights in rgb. The fog
+sun in alpha, and the phase-weighted light `G` of the other selected lights in rgb. The fog
 pass samples it (trilinear) at the pixel's distance and uses
 
 ```
@@ -155,9 +159,11 @@ whose only light is an unshadowed sun looks the same with and without a grid.
 - **Shadows** are the shadow maps and filters the surfaces use
   (`engine_light_visibility` in `lighting.wgsl`): cascades, spot views and cube
   faces, without a normal bias. Beyond the last cascade the sun is unshadowed.
-- **Lights.** Directional lights after the first are scaled by `sun_intensity`;
-  point, spot and area lights come from the light clusters (or all lights when
-  `engine.lights.clusters` is off) and are scaled by `local_intensity`. Their
+- **Lights.** Directional lights after the first are scaled by `sun_intensity`.
+  By default the pass uses every local light in the cluster, or every local
+  light in the view when `engine.lights.clusters` is off. A shaft budget caps
+  that list per cluster or per view, respectively. The pass scales the selected
+  point, spot and area lights by `local_intensity`. Their
   irradiance is that of a surface facing the light, and their phase function is
   evaluated per froxel. A point or spot light closer to a froxel's centre than half
   the froxel's size counts as that far away, which bounds the inverse square.

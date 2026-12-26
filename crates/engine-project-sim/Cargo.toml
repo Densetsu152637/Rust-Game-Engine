@@ -22,5 +22,12 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 glam.workspace = true
 
+[dev-dependencies]
+engine-replay.workspace = true
+
+[[example]]
+name = "opt_boss_lod"
+test = true
+
 [lints]
 workspace = true
