@@ -205,18 +205,19 @@ mod tests {
             Err(Error::InvalidInput(_))
         ));
         let fg = [Feature::FrameGeneration];
-        if cfg!(windows) {
-            let library = folder.join("nvngx_dlssg.dll");
-            assert!(matches!(
-                validate_options(&options, 4096, &fg),
-                Err(Error::Unavailable(_))
-            ));
-            std::fs::write(&library, b"MZ").expect("test FG header");
-            validate_options(&options, 4096, &fg).expect("FG alone needs no SR");
-            std::fs::remove_file(library).expect("remove FG header");
+        let (file, header): (&str, &[u8]) = if cfg!(windows) {
+            ("nvngx_dlssg.dll", b"MZ")
         } else {
-            validate_options(&options, 4096, &fg).expect("Linux defers FG to NGX");
-        }
+            ("libnvidia-ngx-dlssg.so.310.9.16", b"\x7fELF")
+        };
+        let library = folder.join(file);
+        assert!(matches!(
+            validate_options(&options, 4096, &fg),
+            Err(Error::Unavailable(_))
+        ));
+        std::fs::write(&library, header).expect("test FG header");
+        validate_options(&options, 4096, &fg).expect("FG alone needs no SR");
+        std::fs::remove_file(library).expect("remove FG header");
         let name = if cfg!(windows) {
             "nvngx_dlss.dll"
         } else {
