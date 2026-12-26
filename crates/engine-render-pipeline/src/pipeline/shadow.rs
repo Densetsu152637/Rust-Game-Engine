@@ -60,7 +60,7 @@ impl ShadowWork {
         &mut self,
         meshes: &[SceneMesh<'_>],
         visibility: Option<&[MeshVisibility]>,
-        sources: Option<Vec<usize>>,
+        sources: Option<&[usize]>,
         enabled: bool,
     ) {
         self.pending.tiles.clear();
@@ -79,7 +79,7 @@ impl ShadowWork {
         };
         self.valid &= self.casters.len() == sources.len();
         self.casters.truncate(sources.len());
-        for (index, source) in sources.into_iter().enumerate() {
+        for (index, &source) in sources.iter().enumerate() {
             let mesh = &meshes[source];
             let meta = &input[source];
             let geometry = meta.shadow_mesh.as_ref().unwrap_or(&mesh.mesh);

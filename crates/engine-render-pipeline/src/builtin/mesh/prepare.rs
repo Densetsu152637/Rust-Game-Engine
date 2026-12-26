@@ -153,17 +153,16 @@ impl MeshRenderer {
                 },
             );
         }
-        if state.shadow_sources.is_some() {
+        if state.use_shadow_sources {
             // Direct batches use the first member's cast flag. Mixed flags
             // would make material regrouping another depth dependency.
-            let uniform = state.shadow_base.is_some()
+            state.use_shadow_sources = state.shadow_base.is_some()
                 || state.opaque.iter().all(|batch| {
                     batch.instances.clone().all(|index| {
                         let source = opaque_sources[index as usize];
                         meshes[source].params.cast_shadows == batch.casts
                     })
                 });
-            state.shadow_sources = uniform.then_some(opaque_sources);
         }
         let uploads = UploadInputs {
             gpu,
@@ -171,7 +170,7 @@ impl MeshRenderer {
             meshes,
             indirect,
         };
-        if self.incremental {
+        if self.incremental || state.use_shadow_sources {
             state.sources = opaque_sources;
         }
         upload_instances(&uploads, state, instances);

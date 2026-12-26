@@ -244,6 +244,7 @@ fn hall_matches_reference_through_invalidation_and_fallback() -> BoxResult<()> {
     let mut reference = ScenePipeline::new(gpu.clone())?;
     let mut candidate = ScenePipeline::new(gpu.clone())?;
     candidate.set_shadow_culling(true);
+    candidate.set_incremental_uploads(true);
     let timed = candidate.set_shadow_timing(true);
     let mut previous = Vec::new();
     for step in 0..STEPS {
@@ -259,6 +260,9 @@ fn hall_matches_reference_through_invalidation_and_fallback() -> BoxResult<()> {
         assert_eq!(baseline.tiles.len(), 9);
         assert!(!baseline.reused);
         assert_eq!(stats.reused, matches!(step, 1 | 6));
+        if step == 1 {
+            assert_eq!(candidate.instance_uploads(ViewId::MAIN).unwrap().bytes, 0);
+        }
         assert_eq!(stats.fallback.is_some(), step == 8);
         assert_eq!(stats.tiles.len(), baseline.tiles.len());
         if stats.reused {
