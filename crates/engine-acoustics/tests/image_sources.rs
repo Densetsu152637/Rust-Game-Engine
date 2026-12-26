@@ -234,8 +234,14 @@ fn an_occluded_image_path_is_rejected() {
     let mut shifted = frame();
     shifted.position[0] += 2.5;
     let visible = cache.search(&world, SOURCE, &shifted, &settings(1));
-    assert_eq!(visible, image_sources(&world, SOURCE, &shifted, &settings(1)));
-    assert_eq!(cache.search(&world, SOURCE, &frame(), &settings(1)), blocked);
+    assert_eq!(
+        visible,
+        image_sources(&world, SOURCE, &shifted, &settings(1))
+    );
+    assert_eq!(
+        cache.search(&world, SOURCE, &frame(), &settings(1)),
+        blocked
+    );
     assert_eq!(cache.hits(), 1);
     let floor_delay = (dist(image, LISTENER) - dist(SOURCE, LISTENER)) / 343.0;
     assert_eq!(open.len(), 6);

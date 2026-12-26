@@ -182,7 +182,11 @@ impl Sweep<'_> {
 }
 
 fn search_summary(run: &engine_replay::Run) -> Value {
-    let mut times: Vec<_> = run.frames.iter().filter_map(|f| f.sample.audio_ns).collect();
+    let mut times: Vec<_> = run
+        .frames
+        .iter()
+        .filter_map(|f| f.sample.audio_ns)
+        .collect();
     times.sort_unstable();
     json!({
         "variant": run.variant,
