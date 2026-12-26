@@ -64,9 +64,8 @@ fn coverage(view: &ViewData, center: Vec3, emitter: &ParticleEmitter) -> u64 {
         return u64::from(width) * u64::from(height);
     }
     let radius = emitter.size[0].max(emitter.size[1]);
-    let span = |size: u32, scale: f32| {
-        (size as f32 * (radius * scale.abs() / w).min(1.0)).ceil() as u64
-    };
+    let span =
+        |size: u32, scale: f32| (size as f32 * (radius * scale.abs() / w).min(1.0)).ceil() as u64;
     span(width, projection.x_axis.x).saturating_mul(span(height, projection.y_axis.y))
 }
 
