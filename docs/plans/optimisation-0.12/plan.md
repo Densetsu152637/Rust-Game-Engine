@@ -10,8 +10,8 @@ Nodes: 39. Revision: 1.
 | Status | Nodes |
 | ------ | ----- |
 | pending | 12 |
-| in progress | 1 |
-| in review | 26 |
+| in progress | 0 |
+| in review | 27 |
 | blocked | 0 |
 | done | 0 |
 | owner-deferred | 0 |
@@ -103,7 +103,7 @@ Open gates: none.
 | gpu-textures | Stream graphics textures into GPU storage and demote to RAM on eviction | pr | large | pending | asset-pack, asset-runtime, texture-residency, transfer-window |  |  |
 | interactive-io | Isolate blocking editor and automation operations from compute | pr | large | pending | asset-pack, graph-authoring, io-workers |  |  |
 | io-audit | Prove CPU progress during concurrent OS file reads and writes | pr | large | pending | asset-triggers, interactive-io, runtime-io |  |  |
-| io-workers | Schedule runtime disk work on persistent priority workers | pr | large | in progress | world-workers |  |  |
+| io-workers | Schedule runtime disk work on persistent priority workers | pr | large | in review | world-workers |  | Densetsu152637/Rust-Game-Engine#246 |
 | runtime-io | Move remaining gameplay disk access to persistent workers | pr | large | pending | asset-audio, asset-runtime, save-slots, world-cache |  |  |
 | transfer-window | Bound asynchronous graphics transfers by measured bandwidth | pr | large | pending | io-workers |  |  |
 
@@ -630,13 +630,13 @@ Acceptance:
 - Group: assets
 - Kind: pr
 - Size: large
-- Status: in progress
+- Status: in review
 - Security: no
 - Depends on: `world-workers`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-cpu/src/pools.rs`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#246`
 - Issues: none
 
 > See release.md for the workload, comparison protocol and fallback requirements.

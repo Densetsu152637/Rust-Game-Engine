@@ -20,7 +20,7 @@ digraph plan {
   "interactive-io" [label="interactive-io\npending"];
   "interpolation" [label="interpolation\nin review"];
   "io-audit" [label="io-audit\npending"];
-  "io-workers" [label="io-workers\nin progress"];
+  "io-workers" [label="io-workers\nin review"];
   "light-shafts" [label="light-shafts\nin review"];
   "motion-history" [label="motion-history\npending"];
   "player-controls" [label="player-controls\nin review"];
