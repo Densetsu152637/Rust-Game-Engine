@@ -39,11 +39,13 @@
     "crates/engine-dlss",
     "docs/dlss.md"
   ],
-  "prs": [],
+  "prs": [
+    "Densetsu152637/Rust-Game-Engine#208"
+  ],
   "repos": [],
   "security": false,
   "securityReason": "",
   "size": "large",
-  "status": "pending",
+  "status": "in progress",
   "title": "DLSS frame-generation presentation"
 }

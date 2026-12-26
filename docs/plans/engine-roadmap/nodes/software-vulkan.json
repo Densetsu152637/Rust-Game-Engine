@@ -41,6 +41,6 @@
   "security": false,
   "securityReason": "",
   "size": "few-medium",
-  "status": "in progress",
+  "status": "in review",
   "title": "Compare headless CPU Vulkan drivers on hosted Linux"
 }

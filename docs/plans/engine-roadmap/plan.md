@@ -9,9 +9,9 @@ Nodes: 203. Revision: 4.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 6 |
-| in progress | 6 |
-| in review | 0 |
+| pending | 5 |
+| in progress | 3 |
+| in review | 4 |
 | blocked | 1 |
 | done | 188 |
 | owner-deferred | 2 |
@@ -168,7 +168,7 @@ Open gates: none.
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | dlss5-neural | DLSS 5 neural rendering | pr | large | blocked | dlss-linux-iq-validation, dlss-ray-reconstruction |  |  |
 | dlss-fg-context-params | FG-only context and evaluate parameters | pr | few-medium | pending | dlss-fg-presentation |  |  |
-| dlss-fg-presentation | DLSS frame-generation presentation | pr | large | pending | render-pipelining-thread, render-round2, std-dlss |  |  |
+| dlss-fg-presentation | DLSS frame-generation presentation | pr | large | in progress | render-pipelining-thread, render-round2, std-dlss |  | Densetsu152637/Rust-Game-Engine#208 |
 | dlss-linux-iq-validation | Linux FG packaging and image-quality validation | pr | few-medium | pending | dlss-fg-context-params, std-tooling |  |  |
 | dlss-ray-reconstruction | Integrate ray reconstruction into desktop rendering | pr | large | pending | dlss-rr-evaluate, rt-guide-buffers |  |  |
 | dlss-rr-evaluate | Evaluate ray reconstruction through the native NGX bridge | pr | large | pending | dlss-fg-context-params, std-dlss |  |  |
@@ -321,10 +321,10 @@ No nodes.
 | lightmap-editor | Bake action with progress and cancel | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#182 |
 | lightmap-gpu-validation | Rendered bake against the path tracer | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#179 |
 | lightmap-publish | States, transactional publish, clear | pr | large | done | lightmap-core | yes | Densetsu152637/Rust-Game-Engine#172 |
-| lightmap-seams | Least-squares seam fit | pr | few-medium | in progress | lightmap-trace |  | Densetsu152637/Rust-Game-Engine#204 |
+| lightmap-seams | Least-squares seam fit | pr | few-medium | in review | lightmap-trace |  | Densetsu152637/Rust-Game-Engine#204 |
 | lightmap-trace | CPU path-traced bake | pr | large | done | lightmap-atlas, lightmap-bvh-extract |  | Densetsu152637/Rust-Game-Engine#175 |
 | lightmap-unwrap | Generated UV2 as a new mesh asset | pr | few-medium | done | lightmap-cli-mcp |  | Densetsu152637/Rust-Game-Engine#186 |
-| software-vulkan | Compare headless CPU Vulkan drivers on hosted Linux | pr | few-medium | in progress | none |  | Densetsu152637/Rust-Game-Engine#205 |
+| software-vulkan | Compare headless CPU Vulkan drivers on hosted Linux | pr | few-medium | in review | none |  | Densetsu152637/Rust-Game-Engine#205 |
 | video-sprite-streams | video on 2D sprites | pr | few-medium | done | platform-services, std-audio-voice-video, std-perf-render, std-project-split-core-lints-b, std-project-split-runtime-lints |  | Densetsu152637/Rust-Game-Engine#128 |
 
 ## runtime-threading
@@ -341,8 +341,8 @@ No nodes.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| pointer-3d-viewport | pointer position in the 3D viewport | pr | minor-set | in progress | none |  | Densetsu152637/Rust-Game-Engine#203 |
-| present-mode-setting | vsync as a runtime setting | pr | minor-set | in progress | none |  | Densetsu152637/Rust-Game-Engine#206 |
+| pointer-3d-viewport | pointer position in the 3D viewport | pr | minor-set | in review | none |  | Densetsu152637/Rust-Game-Engine#203 |
+| present-mode-setting | vsync as a runtime setting | pr | minor-set | in review | none |  | Densetsu152637/Rust-Game-Engine#206 |
 
 ## Dependency graph
 
@@ -1290,13 +1290,13 @@ Acceptance:
 - Group: dlss-completion
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in progress
 - Security: no
 - Depends on: `render-pipelining-thread`, `render-round2`, `std-dlss`
 - Aliases: none
 - Repos: none
 - Paths: `crates/engine-desktop/src/dlss.rs`, `crates/engine-desktop/src/pacing.rs`, `crates/engine-desktop/src/renderer/framegen.rs`, `crates/engine-desktop/src/renderer/generation.rs`, `crates/engine-desktop/src/renderer/generation_stage.rs`, `crates/engine-desktop/src/renderer/upscale.rs`, `crates/engine-desktop/src/window/swapchain.rs`, `crates/engine-dlss`, `docs/dlss.md`
-- PRs: none
+- PRs: `Densetsu152637/Rust-Game-Engine#208`
 - Issues: none
 
 > Owned paths: `crates/engine-dlss/` (frame-generation lifetime), `crates/engine-desktop/src/dlss.rs`, `src/renderer/framegen.rs`, `src/pacing.rs`, `docs/dlss.md`
@@ -2062,6 +2062,7 @@ Acceptance:
 > **Objective:** Light setting `bake: indirect` (default) or `all`; `all` adds direct light to the map, and the runtime leaves the light out only while a scene-level "baked" flag written by publish is set; guide says dynamic objects do not receive it
 > **Paths:** `crates/engine-project-core/src/{rendering3d/lightmap_static.rs,schema/docs.rs}`, `crates/engine-project/src/runtime/render3d.rs`, `crates/engine-lightmap/src/{types.rs,bake/path.rs}`, `crates/engine-tooling/src/lightmap/{types,publish,clear}.rs`, `crates/engine-tooling/src/lightmap/collect/{light,digest}.rs`, tests
 > **Design:** docs/decisions/lightmap-baker.md. Optional: not part of the first version.
+> Windows offscreen rough_floor_matches_live_direct_light on e1d77731 passed. Each RGB channel measured live 0.69677734375 vs baked 0.6875 (1.3315% error, limit 5%). Adapter identity was not logged.
 
 Acceptance:
 - [ ] `cargo test -p engine-project -p engine-lightmap -p engine-tooling --locked` exits 0: light absent from the frame only when baked, back after `--clear`. Local GPU: baked and real-time direct light on a rough floor differ by <= 5%
@@ -2321,7 +2322,7 @@ Acceptance:
 - Group: render-features
 - Kind: pr
 - Size: few-medium
-- Status: in progress
+- Status: in review
 - Security: no
 - Depends on: `lightmap-trace`
 - Aliases: none
@@ -2886,7 +2887,7 @@ Acceptance:
 - Group: game-requests
 - Kind: pr
 - Size: minor-set
-- Status: in progress
+- Status: in review
 - Security: no
 - Depends on: none
 - Aliases: none
@@ -2906,7 +2907,7 @@ Acceptance:
 - Group: game-requests
 - Kind: pr
 - Size: minor-set
-- Status: in progress
+- Status: in review
 - Security: no
 - Depends on: none
 - Aliases: none
@@ -3297,7 +3298,7 @@ Acceptance:
 - Group: render-features
 - Kind: pr
 - Size: few-medium
-- Status: in progress
+- Status: in review
 - Security: no
 - Depends on: none
 - Aliases: none
