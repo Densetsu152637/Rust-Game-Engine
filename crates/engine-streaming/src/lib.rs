@@ -39,7 +39,8 @@ pub use budget::TickBudget;
 pub use grid::{CellKey, Grid, GridError, GridPlane, MAX_CELL_SIZE};
 pub use lod::ProxyView;
 pub use manifest::{
-    HlodLevel, HlodProxy, MANIFEST_SCHEMA, MAX_CELLS, ManifestCell, ManifestError, PartitionManifest,
+    HlodLevel, HlodProxy, MANIFEST_SCHEMA, MAX_CELLS, ManifestCell, ManifestError,
+    PartitionManifest,
 };
 pub use scheduler::{
     CellId, CellState, Counts, Layer, Limits, MAX_AUTO_RETRIES, Plan, Rank, Source, StreamError,

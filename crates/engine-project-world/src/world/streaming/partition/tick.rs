@@ -1,7 +1,7 @@
 //! The per-tick system: reconcile, plan and step every partition, then publish status and
 //! events.
 use super::load::{apply_ready, begin_load, drain_results, unload};
-use super::proxy::sync_proxies;
+use super::proxy::{HLOD_SPAWNS_PER_TICK, reserve_proxies, sync_proxies};
 use super::reconcile::reconcile;
 use super::{Partition, StreamingRuntime, limits, origin_of};
 use crate::runtime::RuntimeLog;
@@ -92,6 +92,10 @@ fn step(
         partition.running.remove(id);
         partition.ready.remove(id);
     }
+    let mut budget = HLOD_SPAWNS_PER_TICK;
+    if !plan.start_unloads.is_empty() && component.hlod {
+        budget = reserve_proxies(world, partition, component, &sources, origin);
+    }
     for id in &plan.start_unloads {
         unload(world, partition, *id, events);
     }
@@ -101,7 +105,7 @@ fn step(
     partition.stats.started = plan.start_loads.len();
     drain_results(partition);
     apply_ready(world, partition, component, origin, events);
-    sync_proxies(world, partition, component, &sources, origin);
+    sync_proxies(world, partition, component, &sources, origin, budget);
 }
 
 fn sync_config(partition: &mut Partition, component: &WorldPartition) {
@@ -149,7 +153,10 @@ fn collect_sources(
         }
         if let Some(position) = absolute_position(world, entity, origin) {
             if let Some(output) = &mut views {
-                output.push(ProxyView::perspective(position, std::f64::consts::FRAC_PI_3));
+                output.push(ProxyView::perspective(
+                    position,
+                    std::f64::consts::FRAC_PI_3,
+                ));
             }
             sources.push(Source {
                 position,

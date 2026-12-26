@@ -1,4 +1,5 @@
 //! HLOD proxies: showing, hiding and the bounded proxy mesh cache.
+use super::handoff::{release_visuals, retain_visuals};
 use super::reconcile::despawn_owned;
 use super::{Partition, StreamedCell};
 use crate::content::Mesh;
@@ -12,10 +13,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 /// Most proxies spawned per tick.
-const HLOD_SPAWNS_PER_TICK: usize = 64;
+pub(super) const HLOD_SPAWNS_PER_TICK: usize = 64;
 const MAX_MESH_CACHE: usize = 256;
 
 pub(super) fn remove_proxy(world: &mut World, partition: &mut Partition, id: CellId) {
+    release_visuals(world, partition, id);
     if let Some((entity_id, entity, _)) = partition.proxies.remove(&id) {
         despawn_owned(world, &entity_id, entity);
     }
@@ -119,6 +121,7 @@ fn show_proxy(
         },
     ));
     partition.proxies.insert(id, (name, entity, level));
+    release_visuals(world, partition, id);
 }
 
 /// Makes room for one more cached proxy mesh by dropping least recently used entries, never
@@ -147,24 +150,33 @@ fn evict_unshown_meshes(partition: &mut Partition) {
     }
 }
 
-/// Shows the proxies of cells that are not loaded (within `hlod_radius` of a source), at most
-/// `hlod_max_proxies` of them, nearest to a source first, and hides the rest.
-pub(super) fn sync_proxies(
-    world: &mut World,
-    partition: &mut Partition,
+enum Phase {
+    Reservation,
+    Display,
+}
+
+fn wanted_proxies(
+    partition: &Partition,
     component: &WorldPartition,
     sources: &[Source],
-    origin: [f64; 3],
-) {
+    phase: Phase,
+) -> Vec<(f64, CellId, usize)> {
     let mut wanted = Vec::new();
     for (id, cell) in &partition.cells {
         let Some(proxy) = &cell.hlod else {
             continue;
         };
+        let state = partition.streamer.state(*id);
+        // Loading cells may finish before display, freeing slots for outgoing cells.
+        if matches!(phase, Phase::Reservation) && state == Some(CellState::Loading) {
+            continue;
+        }
         if !component.hlod
             || !partition.streamer.layer_enabled(id.layer)
-            || partition.streamer.state(*id) == Some(CellState::Loaded)
-            || partition.bad_proxies.contains(id)
+            || state == Some(CellState::Loaded)
+            || (partition.bad_proxies.contains(id)
+                && !partition.handoffs.contains_key(id)
+                && state != Some(CellState::Unloading))
         {
             continue;
         }
@@ -191,10 +203,50 @@ pub(super) fn sync_proxies(
     }
     wanted.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
     wanted.truncate(component.hlod_max_proxies as usize);
+    wanted
+}
+
+/// Reserve the tick budget for cells losing their near representation first.
+/// The exclusive tick unloads their gameplay before any other system observes them.
+pub(super) fn reserve_proxies(
+    world: &mut World,
+    partition: &mut Partition,
+    component: &WorldPartition,
+    sources: &[Source],
+    origin: [f64; 3],
+) -> usize {
+    let mut budget = HLOD_SPAWNS_PER_TICK;
+    let candidates = wanted_proxies(partition, component, sources, Phase::Reservation);
+    for (_, id, level) in candidates {
+        if partition.streamer.state(id) != Some(CellState::Unloading) {
+            continue;
+        }
+        if budget > 0 && !partition.failed_levels.contains(&(id, level)) {
+            show_proxy(world, partition, id, level, origin);
+            budget -= 1;
+        }
+        if !partition.proxies.contains_key(&id) {
+            retain_visuals(world, partition, id);
+        }
+    }
+    budget
+}
+
+/// Reconcile coverage after near loads finish, spending only the remaining budget.
+pub(super) fn sync_proxies(
+    world: &mut World,
+    partition: &mut Partition,
+    component: &WorldPartition,
+    sources: &[Source],
+    origin: [f64; 3],
+    budget: usize,
+) {
+    let mut wanted = wanted_proxies(partition, component, sources, Phase::Display);
     let keep: BTreeSet<CellId> = wanted.iter().map(|(_, id, _)| *id).collect();
     let stale: Vec<CellId> = partition
         .proxies
         .keys()
+        .chain(partition.handoffs.keys())
         .filter(|id| !keep.contains(id))
         .copied()
         .collect();
@@ -203,13 +255,14 @@ pub(super) fn sync_proxies(
     }
     // Fill gaps before spending the remaining tick budget on detail changes.
     wanted.retain(|(_, id, level)| {
-        partition
-            .proxies
-            .get(id)
-            .is_none_or(|entry| entry.2 != *level)
+        !partition.failed_levels.contains(&(*id, *level))
+            && partition
+                .proxies
+                .get(id)
+                .is_none_or(|entry| entry.2 != *level)
     });
     wanted.sort_by_key(|(_, id, _)| partition.proxies.contains_key(id));
-    for (_, id, level) in wanted.into_iter().take(HLOD_SPAWNS_PER_TICK) {
+    for (_, id, level) in wanted.into_iter().take(budget) {
         show_proxy(world, partition, id, level, origin);
     }
 }

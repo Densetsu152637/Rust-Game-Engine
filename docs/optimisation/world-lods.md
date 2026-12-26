@@ -39,10 +39,16 @@ The runtime updates geometry in place after a successful read. A failed
 replacement keeps the displayed mesh. A missing initial level falls back to the
 base file. Failed levels are remembered until the partition reopens. Proxies
 stay visible while near cells load and carry no gameplay or collision components.
-A layer switch, radius or nearest-cell cap can remove coverage. The existing
-64 updates per tick prioritize uncovered cells over refinement. More simultaneous
-new cells, including mass unloads, can require several ticks to populate.
-Missing base files cannot guarantee coverage.
+A layer switch, radius or nearest-cell cap can remove coverage. The runtime
+reserves the 64 proxy updates per tick for outgoing near cells first. If the
+budget runs out or the proxy cannot load, the cell keeps its last static mesh
+tree under private IDs. Only transforms, hierarchy, mesh rendering data and
+streaming markers remain. Scripts, collision and gameplay retire with the near
+cell. The original IDs are available for reload. A retained tree counts as one
+visible cell against the proxy cap but may cost as many entities and draws as
+the original cell. Replacement, layer removal and partition teardown release it.
+Initial exposure without previous geometry still needs a valid file and may
+take multiple ticks when more than 64 proxies first enter range.
 
 ## Hosted validation and replay
 

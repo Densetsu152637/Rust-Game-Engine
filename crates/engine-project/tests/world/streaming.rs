@@ -811,6 +811,122 @@ fn proxy_flight_preserves_identity_coverage_and_layer() {
 }
 
 #[test]
+fn mass_unload_keeps_one_visual_tree_per_cell_until_all_proxies_are_ready() {
+    let dir = fixture(&Options {
+        cells: (0..65).map(|x| (x, "")).collect(),
+        hlod: true,
+        partition: json!({
+            "load_radius":7000.0,"unload_radius":7500.0,"loads_per_tick":64,
+            "max_loaded_cells":65,"hlod_radius":0.0,"hlod_max_proxies":256
+        }),
+        ..Options::default()
+    });
+    let mut runtime = start(&dir, [0.0; 3]);
+    tick(&mut runtime);
+    tick(&mut runtime);
+    assert_eq!(loaded(&runtime).len(), 65);
+    let old = runtime.entity("c0_a").unwrap();
+    let shape = json!({"size":[1,1]});
+    let collider: engine_project::Collider2D = serde_json::from_value(shape).unwrap();
+    let world = runtime.app_mut().world_mut();
+    world.entity_mut(old).insert(collider);
+    move_scout(&mut runtime, [20000.0, 0.0, 50.0]);
+    tick(&mut runtime);
+    assert!(loaded(&runtime).is_empty());
+    assert_eq!(status(&runtime).proxies, 65);
+    assert_eq!(cell_entity_count(&runtime), 0);
+    assert!(runtime.entity("c0_a").is_none());
+    let world = runtime.app().world();
+    assert!(world.get::<engine_project::Collider2D>(old).is_none());
+    assert!(world.get::<StreamedCell>(old).unwrap().proxy);
+    runtime.set_frustum_culling(false);
+    let frame = runtime.extract_scene_frame().unwrap();
+    assert_eq!(frame.meshes.len(), 66); // 64 proxies and one two-mesh tree.
+    tick(&mut runtime);
+    assert_eq!(runtime.extract_scene_frame().unwrap().meshes.len(), 65);
+    assert!(runtime.app().world().get_entity(old).is_err());
+    move_scout(&mut runtime, [50.0, 0.0, 50.0]);
+    tick(&mut runtime);
+    assert_ne!(runtime.entity("c0_a").unwrap(), old);
+}
+
+#[test]
+fn failed_base_preserves_visuals_and_releases_authored_ids_on_reload() {
+    let dir = fixture(&Options {
+        hlod: true,
+        cells: vec![(0, "")],
+        ..Options::default()
+    });
+    fs::write(dir.path().join("cells/0.hlod.json"), "broken").unwrap();
+    let mut runtime = start(&dir, [0.0; 3]);
+    tick(&mut runtime);
+    let old = runtime.entity("c0_a").unwrap();
+    move_scout(&mut runtime, [1000.0, 0.0, 0.0]);
+    for _ in 0..3 {
+        tick(&mut runtime);
+        assert_eq!(status(&runtime).proxies, 1);
+        assert_eq!(status(&runtime).proxy_mesh_reads, 1);
+        assert!(runtime.entity("c0_a").is_none());
+        assert_eq!(cell_entity_count(&runtime), 0);
+    }
+    move_scout(&mut runtime, [0.0; 3]);
+    tick(&mut runtime);
+    assert_ne!(runtime.entity("c0_a").unwrap(), old);
+    assert!(runtime.app().world().get_entity(old).is_err());
+    assert_eq!(status(&runtime).proxies, 0);
+}
+
+#[test]
+fn adjacent_mixed_levels_share_the_edge_over_repeated_round_trips() {
+    let dir = fixture(&Options {
+        cells: vec![(0, ""), (1, "")],
+        scout: [-550.0, 0.0, 50.0],
+        hlod: true,
+        ..Options::default()
+    });
+    let path = dir.path().join("world.partition.json");
+    let mut doc: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let mut square: Value = serde_json::from_str(PROXY).unwrap();
+    let corner = json!({"position":[100,0,100],"uv":[1,1],"color":[1,1,1,1]});
+    square["vertices"].as_array_mut().unwrap().push(corner);
+    square["indices"] = json!([0,1,2,1,3,2]);
+    for i in 0..2 {
+        let file = dir.path().join(format!("cells/{i}.hlod.json"));
+        fs::write(file, square.to_string()).unwrap();
+        doc["cells"][i]["hlod"]["levels"] = json!([{"file":"mid.json","error_mm":1400}]);
+    }
+    fs::write(path, doc.to_string()).unwrap();
+    square["vertices"][0]["color"][0] = json!(0);
+    fs::write(dir.path().join("mid.json"), square.to_string()).unwrap();
+    let mut runtime = start(&dir, [0.0; 3]);
+    tick(&mut runtime);
+    let left = runtime.entity("hlod:streaming:0_0_0").unwrap();
+    let right = runtime.entity("hlod:streaming:1_0_0").unwrap();
+    let mesh = |runtime: &Runtime, entity| {
+        let world = runtime.app().world();
+        let geometry = world
+            .get::<engine_project::GeometryOverride>(entity)
+            .unwrap();
+        geometry.0.clone()
+    };
+    let base = mesh(&runtime, left);
+    let mid = mesh(&runtime, right);
+    assert_eq!(base.vertices[0].color[0], 1.0);
+    assert_eq!(mid.vertices[0].color[0], 0.0);
+    for (a, b) in [(1, 0), (3, 2)] {
+        let mut edge = mid.vertices[b].position;
+        edge[0] += 100.0;
+        assert_eq!(base.vertices[a].position, edge);
+    }
+    for (x, expected) in [(-900.0, &mid), (-400.0, &base)].repeat(3) {
+        move_scout(&mut runtime, [x, 0.0, 50.0]);
+        tick(&mut runtime);
+        assert!(std::sync::Arc::ptr_eq(expected, &mesh(&runtime, left)));
+        assert_eq!(status(&runtime).proxies, 2);
+    }
+}
+
+#[test]
 fn hlod_respects_radius_layers_and_the_switch() {
     let mut cells: Vec<(i32, &'static str)> = (0..6).map(|x| (x, "")).collect();
     cells.push((5, "props"));
