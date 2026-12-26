@@ -113,6 +113,7 @@ pub(super) fn bake_light(
         entity: entity.to_owned(),
         intensity: color.map(|channel| channel * intensity),
         shape,
+        direct: false,
         casts_shadows: casts_shadows(light),
     })
 }

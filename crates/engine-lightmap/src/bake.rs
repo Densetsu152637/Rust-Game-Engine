@@ -20,7 +20,7 @@
 //!
 //! | Source | Reaches the texel over | In the map |
 //! | --- | --- | --- |
-//! | Static light | 0 reflections | no: `engine_direct_lighting` in `wgsl/lit.wgsl:56` draws it |
+//! | Static light | 0 reflections | only for fully baked lights |
 //! | Static light | 1 to `bounces` reflections | yes |
 //! | Sky, unlit mesh | 0 to `bounces` reflections | yes |
 //!

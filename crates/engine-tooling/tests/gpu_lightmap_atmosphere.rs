@@ -22,7 +22,7 @@ use engine_desktop::{GpuContext, GpuRenderer, OffscreenTarget, RenderLimits, Wgp
 use engine_lightmap::{BakeControl, BakeSettings};
 use engine_project::rendering3d::{LightmapMode, SceneRenderFrame};
 use engine_project::{Project, Runtime};
-use engine_tooling::lightmap::{CollectRequest, RunRequest, run};
+use engine_tooling::lightmap::{CollectRequest, PublishOptions, RunRequest, clear, lock, run};
 use serde_json::{Value, json};
 use std::num::NonZeroUsize;
 use std::path::Path;
@@ -202,5 +202,100 @@ fn baked_surfaces_get_the_light_that_the_live_sky_gives_them() -> Result<()> {
         toward[0] > away[0] * (1.0 + 1.5 * TARGET),
         "{toward:?} is not brighter than {away:?}"
     );
+    Ok(())
+}
+
+/// One matte floor under a single overhead light, with zero ambient or sky.
+fn direct_floor(root: &Path) -> Result<()> {
+    let surface = Surface {
+        name: "rough floor",
+        centre: Vec3::ZERO,
+        normal: Vec3::Y,
+    };
+    write(root, &surface)?;
+    let path = root.join("scene.json");
+    let mut scene: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+    scene["entities"][0]["components"]["Camera3D"]["atmosphere"] = Value::Null;
+    let sun = &mut scene["entities"][1]["components"];
+    sun["Transform"]["rotation"] = json!(Quat::from_rotation_arc(Vec3::Z, Vec3::Y).to_array());
+    sun["LightmapStatic"]["bake"] = json!("all");
+    std::fs::write(path, scene.to_string())?;
+    Ok(())
+}
+
+fn bake_floor(manifest: &Path) -> Result<bool> {
+    let request = RunRequest {
+        collect: CollectRequest {
+            settings: BakeSettings {
+                texels_per_metre: 2.0,
+                samples: 16,
+                bounces: 1,
+                ..BakeSettings::default()
+            },
+            ..CollectRequest::default()
+        },
+        ..RunRequest::default()
+    };
+    let control = BakeControl {
+        threads: NonZeroUsize::MIN,
+        cancel: &AtomicBool::new(false),
+        progress: &|_| {},
+    };
+    Ok(run(manifest, &request, &control)?.baked)
+}
+
+#[test]
+fn published_light_leaves_the_frame_until_clear() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    let root = directory.path();
+    direct_floor(root)?;
+    let manifest = root.join("project.json");
+    ensure!(extract(&manifest)?.lights.len() == 1);
+    ensure!(bake_floor(&manifest)?);
+    ensure!(extract(&manifest)?.lights.is_empty());
+    ensure!(!bake_floor(&manifest)?);
+
+    // Maps alone never suppress a light. The missing publication must invalidate the cache.
+    let path = root.join("scene.json");
+    let mut scene: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+    let fields = scene.as_object_mut().context("scene")?;
+    ensure!(fields.remove("baked_lights").is_some());
+    std::fs::write(&path, scene.to_string())?;
+    ensure!(extract(&manifest)?.lights.len() == 1);
+    ensure!(bake_floor(&manifest)?);
+    ensure!(extract(&manifest)?.lights.is_empty());
+
+    // Another component on the same entity was never baked.
+    let mut scene: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+    scene["entities"][1]["components"]["PointLight"] = json!({});
+    std::fs::write(&path, scene.to_string())?;
+    ensure!(extract(&manifest)?.lights.len() == 1);
+    clear(&lock(root)?, &manifest, None, PublishOptions::default())?;
+    let cleared = extract(&manifest)?;
+    ensure!(cleared.lights.len() == 2 && cleared.indirect.is_none());
+    let scene: Value = serde_json::from_slice(&std::fs::read(path)?)?;
+    ensure!(scene.get("baked_lights").is_none());
+    ensure!(scene["entities"][1]["components"]["LightmapStatic"]["bake"] == "all");
+    Ok(())
+}
+
+#[test]
+#[ignore = "needs a GPU"]
+fn rough_floor_matches_live_direct_light() -> Result<()> {
+    let directory = tempfile::tempdir()?;
+    direct_floor(directory.path())?;
+    let manifest = directory.path().join("project.json");
+    let gpu = GpuContext::headless_with_options(&WgpuOptions::default())?;
+    let target = OffscreenTarget::new(&gpu, SIZE, SIZE)?;
+    let mut renderer = GpuRenderer::new(gpu, target.info, RenderLimits::default())?;
+    let live = middle(&mut renderer, &target, &extract(&manifest)?)?;
+    ensure!(bake_floor(&manifest)?);
+    let baked = middle(&mut renderer, &target, &extract(&manifest)?)?;
+    for (actual, expected) in baked.into_iter().zip(live) {
+        ensure!(expected > 0.001, "unlit reference");
+        let error = (actual / expected - 1.0).abs();
+        println!("MEASURED direct light: live {expected}, baked {actual}, error {error}");
+        ensure!(error <= 0.05, "direct light differs by more than 5%");
+    }
     Ok(())
 }

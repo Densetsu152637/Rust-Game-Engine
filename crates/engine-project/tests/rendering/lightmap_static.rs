@@ -63,13 +63,17 @@ fn runtime(entities: &Value) -> (tempfile::TempDir, Runtime) {
 
 #[test]
 fn defaults_apply_and_json_round_trips_every_field() {
+    validate(&json!({"DirectionalLight": {}, "LightmapStatic": {"bake": "all"}})).unwrap();
+    assert!(validate(&marked_mesh(&json!({"bake": "all"}))).is_err());
+    assert!(serde_json::from_value::<LightmapStatic>(json!({"bake": "other"})).is_err());
     let empty: LightmapStatic = serde_json::from_value(json!({})).unwrap();
     assert_eq!(empty, LightmapStatic::default());
     assert_eq!(
         serde_json::to_value(&empty).unwrap(),
-        json!({"version":1,"density":1.0,"receive":true,"side":"front"})
+        json!({"version":1,"density":1.0,"receive":true,"side":"front","bake":"indirect"})
     );
-    let authored = json!({"version":1,"density":2.5,"receive":false,"side":"back"});
+    let authored =
+        json!({"version":1,"density":2.5,"receive":false,"side":"back","bake":"indirect"});
     let mark: LightmapStatic = serde_json::from_value(authored.clone()).unwrap();
     assert_eq!(
         mark,
@@ -78,6 +82,7 @@ fn defaults_apply_and_json_round_trips_every_field() {
             density: 2.5,
             receive: false,
             side: LightmapSide::Back,
+            bake: LightBake::Indirect,
         }
     );
     assert_eq!(serde_json::to_value(&mark).unwrap(), authored);
@@ -190,6 +195,7 @@ fn a_spawned_mark_reaches_the_scene_snapshot_unchanged() {
             density: 0.5,
             receive: false,
             side: LightmapSide::Back,
+            bake: LightBake::Indirect,
         })
     );
     assert_eq!(mark("lamp"), Some(LightmapStatic::default()));

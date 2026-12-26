@@ -23,6 +23,9 @@ pub struct Scene {
     /// Scene ID (`scene_id` in documents).
     #[serde(rename = "scene_id")]
     pub id: String,
+    /// Direct lighting published with the scene, removed by lightmap clear.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baked_lights: Option<crate::rendering3d::BakedLights>,
     /// The entities of the scene, at most 65536.
     pub entities: Vec<SceneEntity>,
     /// The project-relative path the scene was loaded from; not part of the document.

@@ -109,6 +109,8 @@ pub struct BakeLight {
     pub intensity: [f32; 3],
     /// Kind, placement and falloff.
     pub shape: BakeLightShape,
+    /// Include direct diffuse irradiance on the receiver in addition to reflections.
+    pub direct: bool,
     /// The light's `shadows.enabled`. False: nothing blocks this light.
     pub casts_shadows: bool,
 }

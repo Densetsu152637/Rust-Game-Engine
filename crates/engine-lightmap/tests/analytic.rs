@@ -56,10 +56,9 @@ fn an_open_plane_holds_the_radiance_of_an_even_sky() {
     assert_texels(&region(&output, ground), 0.0, |_, _| [0.0; 3]);
 }
 
-/// A light needs a surface to reflect it. Over an open plane, there is none, and the map leaves
-/// the direct light to the renderer.
+/// An open plane has no bounce. Only the selected sun adds its irradiance divided by pi.
 #[test]
-fn direct_light_is_not_in_the_map() {
+fn only_fully_baked_lights_contribute_directly() {
     let mut input = empty(Sky::Constant([0.5; 3]));
     let ground = floor([-2.0, 2.0], [-2.0, 2.0], 0.0);
     let ground = add(&mut input, "ground", ground.mesh(), matte([0.8; 3]));
@@ -81,6 +80,11 @@ fn direct_light_is_not_in_the_map() {
     ];
     let output = baked(&input, &settings(64, 4));
     assert_texels(&region(&output, ground), 1.0e-5, |_, _| [0.5; 3]);
+
+    input.lights[0].direct = true;
+    let output = baked(&input, &settings(64, 1));
+    let expected = 0.5 + 9.0 / std::f64::consts::PI;
+    assert_texels(&region(&output, ground), 1.0e-5, |_, _| [expected; 3]);
 }
 
 /// A panel that emits the radiance `Le` gives a patch of the floor the irradiance `pi * Le * F`,

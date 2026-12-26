@@ -55,7 +55,14 @@ impl Runtime {
         frame.applied_origin = crate::world::coordinates::render_origin(world);
         frame.scene_time = self.elapsed;
         let camera_world = crate::world_transform(world, entity)?.matrix;
-        let lights = extract_lights(world)?;
+        let baked = self.active_scene().baked_lights.as_ref().filter(|baked| {
+            camera.lighting.indirect.as_ref() == Some(&baked.asset)
+                && frame
+                    .indirect
+                    .as_ref()
+                    .is_some_and(|a| !a.lightmaps.is_empty())
+        });
+        let lights = extract_lights(world, baked)?;
         let culler = self.culler(world, entity, &camera, &camera_world, &lights);
         frame.camera3d = Some(CameraInstance3D {
             camera,
@@ -454,7 +461,10 @@ fn effective_frame_generation(world: &World, camera: &Camera3D) -> FrameGenerati
 /// Enabled light components in stable entity ID order, with validated
 /// values and world transforms (identity for a directional light without
 /// a Transform).
-fn extract_lights(world: &World) -> Result<Vec<crate::lights::LightInstance3D>> {
+fn extract_lights(
+    world: &World,
+    baked: Option<&BakedLights>,
+) -> Result<Vec<crate::lights::LightInstance3D>> {
     use crate::lights::{
         AreaLight, DirectionalLight, LightInstance3D, PointLight, SceneLight, SpotLight,
     };
@@ -485,6 +495,23 @@ fn extract_lights(world: &World) -> Result<Vec<crate::lights::LightInstance3D>> 
             .get::<AuthoredId>()
             .map(|id| id.id.clone())
             .unwrap_or_else(|| format!("entity:{}", entity.id().to_bits()));
+        if let Some(kinds) = baked.and_then(|record| record.entities.get(&id))
+            && entity
+                .get::<LightmapStatic>()
+                .is_some_and(|mark| mark.bake == LightBake::All)
+        {
+            found.retain(|light| {
+                !kinds.contains(&match light {
+                    SceneLight::Directional(_) => BakedLight::Directional,
+                    SceneLight::Point(_) => BakedLight::Point,
+                    SceneLight::Spot(_) => BakedLight::Spot,
+                    SceneLight::Area(_) => BakedLight::Area,
+                })
+            });
+            if found.is_empty() {
+                continue;
+            }
+        }
         let directional_only = found
             .iter()
             .all(|light| matches!(light, SceneLight::Directional(_)));

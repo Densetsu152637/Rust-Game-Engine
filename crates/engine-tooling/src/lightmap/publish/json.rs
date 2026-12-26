@@ -1,7 +1,7 @@
 //! Reads and edits the JSON files of a project as text, so that a publish leaves every byte that
 //! it does not have to change as the author or the editor wrote it.
 use engine_project::indirect::LightmapFormat;
-use engine_project::rendering3d::MeshLightmap;
+use engine_project::rendering3d::{BakedLights, MeshLightmap};
 use engine_project::{Asset, Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -36,6 +36,13 @@ impl Document {
 
     pub(crate) fn text(&self) -> &str {
         &self.text
+    }
+
+    pub(crate) fn baked_lights(&self) -> Result<Option<BakedLights>> {
+        match self.value(&self.root(), "baked_lights")? {
+            Some(span) => self.read(&span),
+            None => Ok(None),
+        }
     }
 
     fn root(&self) -> Span {
@@ -303,6 +310,15 @@ impl<'a> Edits<'a> {
         match value {
             Some(value) => self.set(&entity.components, "MeshLightmap", value),
             None => self.remove(&entity.components, "MeshLightmap"),
+        }
+    }
+
+    /// Publishes the direct lights with their maps, or clears a previous bake.
+    pub(crate) fn set_baked_lights(&mut self, lights: Option<&BakedLights>) -> Result<()> {
+        let root = self.document.root();
+        match lights {
+            Some(lights) => self.set(&root, "baked_lights", &serde_json::to_value(lights)?),
+            None => self.remove(&root, "baked_lights"),
         }
     }
 

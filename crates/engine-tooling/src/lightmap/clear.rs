@@ -272,6 +272,7 @@ fn current_maps(snapshot: &Snapshot) -> Result<usize> {
 fn restored_scene(snapshot: &Snapshot, maps: usize) -> Result<Change> {
     let none = Value::Null;
     let mut edits = Edits::new(&snapshot.scene.document);
+    edits.set_baked_lights(None)?;
     for entity in &snapshot.entities {
         // The first record that knows the entity saw its original state.
         let mut records = snapshot.records.all();
