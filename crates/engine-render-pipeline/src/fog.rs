@@ -22,6 +22,7 @@
 //! after `engine.ssr` and `engine.atmosphere.aerial`. See docs/rendering-fog.md
 //! for the model, placement and limits.
 
+mod budget;
 mod controls;
 mod froxel;
 mod model;
@@ -35,6 +36,7 @@ use crate::targets::HDR_FORMAT;
 use crate::view::ViewId;
 use bytemuck::{Pod, Zeroable};
 
+pub use budget::ShaftBudget;
 pub use controls::FogControls;
 use controls::{FogPlacement, ViewFog};
 use froxel::Froxels;
@@ -281,6 +283,34 @@ pub fn register_features(registry: &mut FeatureRegistry, controls: &FogControls)
     registry.register_engine(FogFeature::new(controls.clone()))
 }
 
+/// Register fog and request start/end timestamps for the froxel pass of one view.
+/// Use the scene's device. Resolve slots 0 and 1 after rendering an active grid
+/// and before rendering the next frame. Without timestamp support this registers
+/// ordinary fog and returns `None`.
+///
+/// # Errors
+///
+/// Returns the registration error if the feature cannot be added.
+pub fn register_profiled_features(
+    registry: &mut FeatureRegistry,
+    controls: &FogControls,
+    device: &wgpu::Device,
+    view: ViewId,
+) -> Result<Option<wgpu::QuerySet>> {
+    let mut feature = FogFeature::new(controls.clone());
+    if device.features().contains(wgpu::Features::TIMESTAMP_QUERY) {
+        let queries = device.create_query_set(&wgpu::QuerySetDescriptor {
+            label: Some("fog froxel timestamps"),
+            ty: wgpu::QueryType::Timestamp,
+            count: 2,
+        });
+        feature.timestamps = Some((view, queries));
+    }
+    let result = feature.timestamps.as_ref().map(|(_, set)| set.clone());
+    registry.register_engine(feature)?;
+    Ok(result)
+}
+
 /// `EngineFog` in `fog_medium.wgsl` before its volumes (std140: six `vec4`s).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
@@ -348,6 +378,9 @@ impl FogViewUniform {
     fn new(fog: &ViewFog) -> Self {
         let mut uniform = Self::none();
         uniform.medium = FogUniform::new(&fog.frame);
+        if let Some(budget) = fog.budget {
+            uniform.medium.origin[3] = (budget.local_lights + 1) as f32;
+        }
         uniform.medium.seed[2] = fog.volumes.len() as u32;
         uniform.medium.seed[3] = u32::from(fog.placement == FogPlacement::BeyondWater);
         for (slot, volume) in uniform.volumes.iter_mut().zip(fog.volumes.iter()) {
@@ -498,6 +531,7 @@ fn create_gpu(setup: &FeatureSetup<'_>) -> Result<Gpu> {
 pub struct FogFeature {
     controls: FogControls,
     gpu: Option<Gpu>,
+    timestamps: Option<(ViewId, wgpu::QuerySet)>,
 }
 
 impl FogFeature {
@@ -506,6 +540,7 @@ impl FogFeature {
         Self {
             controls,
             gpu: None,
+            timestamps: None,
         }
     }
 
@@ -558,7 +593,17 @@ impl PipelineFeature for FogFeature {
             return Ok(());
         }
         let gpu = self.gpu.as_mut().context("fog not prepared")?;
-        let grid = froxels.map(|settings| gpu.froxels.encode(ctx, &settings));
+        let grid = froxels.map(|mut settings| {
+            if let Some(budget) = fog.budget {
+                settings.grid = budget.grid(settings, ctx.view.render_size);
+            }
+            let queries = self
+                .timestamps
+                .as_ref()
+                .filter(|(id, _)| *id == ctx.view.id)
+                .map(|(_, set)| set);
+            gpu.froxels.encode(ctx, &settings, queries)
+        });
         // Every pass of the frame reads the uniform: it is written before they are
         // submitted.
         ctx.publish_fog(FogInputs {

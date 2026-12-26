@@ -105,7 +105,9 @@ error):
   (normal and `frag_depth`), so spheres intersect scene geometry and each other correctly
   and are lit like the surfaces. Colour: `Density` maps `density / rest_density` from 0.5
   (low) to 1.5 (high), `Speed` maps `|v| / max_speed`; surface particles blend towards
-  `surface_color` by `surface_emphasis`.
+  `surface_color` by `surface_emphasis`. A view can request the visible sphere's
+  depth, world normal and chord thickness through the optional
+  [fluid surface outputs](optimisation/fluid-surface.md).
 - **Status**: `PhysicsRenderStatusHandle::snapshot()` returns per feature the last activity
   (`NotRun`, `Idle`, `Drew`, `Skipped`), primitives, cap, `truncated`, the shading mode and a
   `reason` (missing extraction, debug view unavailable, dropped objects, invalid data).
@@ -154,9 +156,8 @@ Debug lines draw in `Transparent`.
 
 ## Deferred
 
-- **Screen-space fluid surface** (depth smoothing, thickness, refraction) and marching-cubes
-  meshing: particles draw as lit opaque sphere impostors. `FluidRender` already carries the
-  inputs (positions, densities, surface flags, radius, domain).
+- **Fluid depth smoothing, accumulated thickness, refraction and marching-cubes
+  meshing** remain deferred. Particles draw as lit opaque sphere impostors.
 - **Fragment materials** from the owner's `MeshMaterial`.
 - **Shadows, normal/motion prepass and ray-tracing acceleration structures** for physics
   surfaces and impostors (see [Draw path limits](#draw-path-limits)).

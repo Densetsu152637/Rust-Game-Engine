@@ -274,7 +274,6 @@ fn prepare_meshes(
     resolved: &ResolvedFeatures,
     shadow_culling: bool,
 ) -> Result<()> {
-    run.state.mesh.shadow_sources = (shadow_culling && visibility.is_some()).then(Vec::new);
     let view = run.view;
     if view.reset_history && indirect.is_some() {
         run.state.mesh.invalidate_material_bindings();
@@ -306,9 +305,13 @@ fn prepare_meshes(
         run.state.shadow_work.prepare(
             run.frame.meshes,
             visibility,
-            run.state.mesh.shadow_sources.take(),
+            &run.state.mesh.sources,
             shadow_culling,
         );
+    }
+    // Only incremental uploads retain the source allocation between frames.
+    if !run.mesh.incremental {
+        run.state.mesh.sources = Vec::new();
     }
     prepared
 }

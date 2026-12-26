@@ -39,6 +39,12 @@ pub use status::{
     StreamingStatus,
 };
 
+/// Insert this resource to opt into indexed planning and up to four shared scene readers.
+/// Removing it restores full scans and a single background reader for new submissions.
+/// Explicit synchronous partitions always read inline.
+#[derive(Resource)]
+pub struct ParallelStreaming;
+
 /// Registers the typed ECS adapters for `engine.WorldPartition`, `engine.StreamingSource` and
 /// `engine.DataLayer`.
 ///

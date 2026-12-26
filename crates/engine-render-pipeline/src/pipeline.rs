@@ -281,6 +281,24 @@ impl ScenePipeline {
         })
     }
 
+    /// Disable mesh grouping for a one-draw-per-instance reference render.
+    /// Grouping defaults to enabled. Hi-Z can fall back to direct rendering
+    /// when the reference plan exceeds its indirect batch limit.
+    pub fn set_mesh_batching(&mut self, enabled: bool) {
+        self.mesh.batching = enabled;
+    }
+
+    /// Enable per-view dirty instance uploads and persistent Hi-Z scratch.
+    /// Defaults to full uploads. Switching off releases caches on the next view update.
+    pub fn set_incremental_uploads(&mut self, enabled: bool) {
+        self.mesh.incremental = enabled;
+    }
+
+    /// Instance writes and buffer allocations at the most recent mesh preparation.
+    pub fn instance_uploads(&self, view: ViewId) -> Option<crate::instance_upload::UploadStats> {
+        self.views.get(&view).map(|state| state.mesh.upload_stats)
+    }
+
     /// Shadow atlas page size and page budget of every view.
     pub fn shadow_atlas(&self) -> ShadowAtlasConfig {
         self.atlas

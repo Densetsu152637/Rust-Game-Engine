@@ -221,6 +221,7 @@ fn the_view_uniform_carries_the_volumes_after_the_medium() {
         frame: frame(0.02),
         volumes: vec![one].into(),
         placement: FogPlacement::BeyondWater,
+        budget: None,
     };
     let uniform = FogViewUniform::new(&fog);
     assert_eq!(uniform.medium.seed[2..], [1, 1]);
