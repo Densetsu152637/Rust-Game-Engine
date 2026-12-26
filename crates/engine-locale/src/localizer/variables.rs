@@ -107,7 +107,9 @@ fn visit_inline(inline: &InlineExpression<&str>, names: &mut BTreeSet<String>) {
                 visit_inline(&arg.value, names);
             }
         }
-        TermReference { arguments: None, .. }
+        TermReference {
+            arguments: None, ..
+        }
         | MessageReference { .. }
         | NumberLiteral { .. }
         | StringLiteral { .. } => {}
