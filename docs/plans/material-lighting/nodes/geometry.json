@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "geometry",
+      "text": "Provide opt-in geometry-derived thickness and surface-aware diffusion. Keep the existing four and twelve tap paths available without extra per-frame work by default."
+    },
+    {
+      "done": false,
+      "origin": "geometry",
+      "text": "Verify thin versus thick, folded and separate surfaces, invalid open shapes and scale. Document limits and fallback."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "glass"
+  ],
+  "group": "diffusion",
+  "id": "geometry",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for scope and verification.",
+  "paths": [
+    "crates/engine-render-pipeline/src/wgsl/subsurface.wgsl"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Derive thickness and constrain scattering near folds"
+}

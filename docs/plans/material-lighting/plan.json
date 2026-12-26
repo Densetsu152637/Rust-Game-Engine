@@ -1,0 +1,28 @@
+{
+  "gates": [],
+  "groups": [
+    {
+      "id": "visibility",
+      "title": "visibility"
+    },
+    {
+      "id": "surface",
+      "title": "surface"
+    },
+    {
+      "id": "diffusion",
+      "title": "diffusion"
+    }
+  ],
+  "moves": [],
+  "revisions": [
+    {
+      "date": "2026-12-26",
+      "note": "plan created",
+      "op": "init",
+      "rev": 1
+    }
+  ],
+  "schema": 1,
+  "title": "Material lighting and visibility"
+}

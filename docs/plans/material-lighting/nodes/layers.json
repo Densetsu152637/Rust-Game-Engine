@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "layers",
+      "text": "Expose bounded energy-aware clear coat, roughness and tinted grazing sheen. Preserve default materials, light and shadow behavior."
+    },
+    {
+      "done": false,
+      "origin": "layers",
+      "text": "Test grazing and frontal response, extreme roughness, zero-weight parity and optional cost."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "maps"
+  ],
+  "group": "surface",
+  "id": "layers",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for scope and verification.",
+  "paths": [
+    "crates/engine-render-pipeline/src/wgsl/brdf.wgsl"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Layer dielectric clear coat and fabric sheen"
+}

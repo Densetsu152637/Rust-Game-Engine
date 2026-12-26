@@ -1,0 +1,32 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "alpha",
+      "text": "Apply glTF MASK cutoff to textured opacity including tint, validate thresholds and preserve opaque and blend modes."
+    },
+    {
+      "done": false,
+      "origin": "alpha",
+      "text": "Test matching visible pixels, depth and shadows. Protect motion and culling from solid proxy silhouettes."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "visibility",
+  "id": "alpha",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for scope and verification.",
+  "paths": [
+    "crates/engine-render-pipeline/src/builtin/mesh"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Render authored and imported alpha cutouts"
+}

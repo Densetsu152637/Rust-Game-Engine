@@ -1,0 +1,13 @@
+digraph plan {
+  rankdir=LR;
+  node [shape=box];
+  "alpha" [label="alpha\npending"];
+  "geometry" [label="geometry\npending"];
+  "glass" [label="glass\npending"];
+  "layers" [label="layers\npending"];
+  "maps" [label="maps\npending"];
+  "glass" -> "geometry";
+  "layers" -> "glass";
+  "maps" -> "layers";
+  "alpha" -> "maps";
+}
