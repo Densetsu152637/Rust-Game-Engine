@@ -14,7 +14,7 @@ success. Hosts retain their normal rendering path when setup fails.
 | Feature | This slice | Required renderer data |
 | --- | --- | --- |
 | Super Resolution / DLAA | Native NGX execution and desktop 3D renderer integration (`Camera3D.upscaler`), tested on Windows RTX 5080 | Jittered HDR color, clip depth, current-to-previous motion, temporal reset |
-| Frame Generation (2x and multi-frame) | Native NGX generation and desktop renderer/window integration (`Camera3D.frame_generation`, with or without SR), generation tested offscreen on Windows RTX 5080; on-screen pacing is a simple baseline needing human review | Backbuffer and HUD-less color, depth/motion, unjittered camera constants, reset, presentation pacing |
+| Frame Generation (2x and multi-frame) | Native NGX generation and desktop renderer/window integration (`Camera3D.frame_generation`, with or without SR), generation tested offscreen on Windows RTX 5080; deadline pacing needs human review | Backbuffer and HUD-less color, depth/motion, unjittered camera constants, reset, presentation pacing |
 | Ray Reconstruction | Separate integration pending | Noisy ray-traced lighting, diffuse/specular albedo, normals/roughness, depth/motion, camera matrices |
 | DLSS 5 neural rendering | Deferred by user: no SDK access | Requires NVIDIA's neural-rendering SDK/runtime/model access; do not infer its ABI |
 
@@ -396,8 +396,12 @@ timing or presentation, and this crate owns no swapchain. For each real frame N:
    generation, as the guide recommends.
 
 Holding frame N adds latency; the guide pairs FG with NVIDIA Reflex, which this
-crate does not provide. The synchronous submit-and-wait and the extra copies
-are a correctness baseline, not a performance claim.
+crate does not provide. The single-index `evaluate` API still waits for its
+result. For asynchronous generation, pass index 1 and one to three distinct
+outputs to `submit_pair`. Call `poll_pair` until it returns the ordered outcomes,
+or `wait_pair` for offscreen capture. Only one pair can be pending. The generator
+retains its context and private resources through readback and drains GPU work
+on drop.
 
 ### Resource states and synchronization (unverified)
 
@@ -434,12 +438,28 @@ Synthetic generated/real GPU tests use the same compositor but do not verify
 NGX image quality, synchronization or on-screen pacing. Prior camera/motion,
 reset and pacing evidence above remains evidence for the earlier integration.
 
+### Window timing
+
+The swapchain owner (the render thread in pipelined runs) schedules slots
+against absolute deadlines. The real image receives its UI while the disable
+flags are pending. Only confirmed generated images get an overlay and a
+presentation slot. Missed slots are skipped. A late batch stays owned until
+completion and cannot supply images for a later frame. The host still attempts
+the real image once, even when interpolation fails.
+
+Set `DlssConfig.frame_generation_fps` to a nonzero output rate before device
+creation to cap both generated and real presents. The default is uncapped.
+Time spent acquiring a FIFO image counts toward the next deadline. Each
+successful present also establishes the minimum interval to the next one.
+A surface size or mode change restarts the cadence. The cap does not change
+the simulation step. Use `..Default::default()` in existing config literals.
+
 ### Remaining for renderer integration
 
-- presentation pacing beyond the sleep/vsync baseline (a dedicated present
-  thread or swapchain timing) and human validation of on-screen pacing;
-- an asynchronous lifetime to replace the per-frame wait;
-- VSync and frame-rate-limit interaction, and latency reduction (Reflex);
+- human validation of on-screen pacing and latency with VSync and output caps
+- Reflex integration. The Vulkan low-latency extension needs device negotiation,
+  a latency-enabled native swapchain and coordinated simulation/present markers.
+  The current wgpu surface path does not configure these.
 - a context that does not require the SR runtime for FG-only use;
 - hardware validation of the revised replayable overlay/final-composite integration;
 - `OutputReal`, UI-alpha recomposition, `NotRenderingGameFrames`, HDR and

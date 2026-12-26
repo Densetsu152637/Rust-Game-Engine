@@ -34,13 +34,22 @@ pub fn presentation_offsets(interval: Duration, generated: usize) -> Vec<Duratio
 pub struct PresentPacer {
     last: Option<Instant>,
     interval: Option<Duration>,
+    last_present: Option<Instant>,
+    surface: Option<(u32, u32, wgpu::PresentMode)>,
+    floor: Duration,
+    spacing: Duration,
 }
 impl PresentPacer {
     /// Record a real frame's sequence start; returns the interval to pace with
     /// (zero before two frames, so the first sequence is not delayed).
     pub fn begin(&mut self, now: Instant) -> Duration {
         if let Some(last) = self.last {
-            let measured = now.duration_since(last).min(MAX_GENERATION_GAP);
+            let measured = now.duration_since(last);
+            if measured > MAX_GENERATION_GAP {
+                self.interval = None;
+                self.last = Some(now);
+                return Duration::ZERO;
+            }
             self.interval = Some(match self.interval {
                 Some(previous) => (previous * 3 + measured) / 4,
                 None => measured,
@@ -49,6 +58,41 @@ impl PresentPacer {
         self.last = Some(now);
         self.interval.unwrap_or_default()
     }
+    /// Plan absolute deadlines. Time already spent acquiring a FIFO image counts
+    /// towards the next deadline. A cap applies across pair boundaries too.
+    pub(crate) fn plan(
+        &mut self,
+        now: Instant,
+        surface: (u32, u32, wgpu::PresentMode),
+        slots: u32,
+        limit: Option<std::num::NonZeroU32>,
+    ) -> Duration {
+        if self.surface != Some(surface) {
+            self.reset();
+            self.surface = Some(surface);
+        }
+        let interval = self.begin(now);
+        self.floor = limit.map_or(Duration::ZERO, |fps| {
+            Duration::from_nanos(1_000_000_000_u64.div_ceil(u64::from(fps.get())))
+        });
+        self.spacing = (interval / slots).max(self.floor).min(MAX_PRESENT_SPACING);
+        (self.spacing * (slots - 1)).min(MAX_PRESENT_SPACING)
+    }
+
+    pub(crate) fn deadline(&self, start: Instant, slot: usize) -> Instant {
+        let target = start + self.spacing * slot as u32;
+        self.last_present
+            .map_or(target, |last| target.max(last + self.floor))
+    }
+
+    pub(crate) fn expired(&self, now: Instant, start: Instant, slot: usize) -> bool {
+        now >= start + self.spacing * (slot as u32 + 1)
+    }
+
+    pub(crate) fn presented(&mut self, now: Instant) {
+        self.last_present = Some(now);
+    }
+
     /// Forget timing after a pause so a stale interval is not reused.
     pub fn reset(&mut self) {
         *self = Self::default();
@@ -76,6 +120,9 @@ pub(crate) struct FrameGeneration {
     pub(super) presentable: Vec<usize>,
     /// The engine backbuffer holds a real frame ready to present.
     pub(super) real_ready: bool,
+    /// Window budget for collecting flags. Offscreen capture requires all flags.
+    pub(super) budget: Option<Duration>,
+    pub(super) submitted: Option<Instant>,
     /// 3D viewport of the last real frame in target pixels.
     pub(super) viewport: [u32; 4],
     #[cfg(feature = "dlss")]
@@ -97,6 +144,8 @@ impl FrameGeneration {
             last_completed_source: None,
             presentable: Vec::new(),
             real_ready: false,
+            budget: None,
+            submitted: None,
             viewport: [0; 4],
             #[cfg(feature = "dlss")]
             stage: None,
@@ -400,6 +449,8 @@ pub(super) mod stage {
         pub generator: engine_dlss::FrameGenerator,
         /// Failed interpolation keeps real colour presentable until replacement.
         pub poisoned: bool,
+        /// A late flag readback still owns the previous batch.
+        pub pending: bool,
         /// The scene without 2D/UI.
         pub hudless: ColorTarget,
         /// The real frame with 2D/UI.
@@ -444,6 +495,7 @@ pub(super) mod stage {
                 render,
                 generator,
                 poisoned: false,
+                pending: false,
                 hudless: ColorTarget::new(&device, "DLSS-G HUD-less scene", output),
                 backbuffer: ColorTarget::new(&device, "DLSS-G backbuffer", output),
                 generated,
@@ -508,6 +560,53 @@ mod tests {
         assert_eq!(next, Duration::from_millis(35), "(40*3+20)/4");
         pacer.reset();
         assert_eq!(pacer.begin(start), Duration::ZERO);
+    }
+
+    #[test]
+    fn delayed_flags_and_fifo_acquisition_skip_expired_slots() {
+        let mut pacer = PresentPacer::default();
+        let surface = (640, 480, wgpu::PresentMode::Fifo);
+        let start = Instant::now();
+        let ms = Duration::from_millis;
+        pacer.plan(start, surface, 4, None);
+        let next = start + ms(40);
+        assert_eq!(pacer.plan(next, surface, 4, None), ms(30));
+        assert!(pacer.expired(next + ms(12), next, 0));
+        assert!(!pacer.expired(next + ms(12), next, 1));
+        pacer.presented(next + ms(24));
+        assert_eq!(pacer.deadline(next, 2), next + ms(24));
+        assert_eq!(pacer.deadline(next, 3), next + ms(30));
+        assert!(pacer.expired(next + ms(30), next, 2));
+    }
+
+    #[test]
+    fn cap_crosses_pairs_and_resize_or_pause_discards_stale_cadence() {
+        let mut pacer = PresentPacer::default();
+        let surface = (640, 480, wgpu::PresentMode::Immediate);
+        let now = Instant::now();
+        let ms = Duration::from_millis;
+        let limit = std::num::NonZeroU32::new(100);
+        pacer.plan(now, surface, 2, limit);
+        pacer.presented(now + ms(10));
+        pacer.plan(now + ms(12), surface, 2, limit);
+        assert_eq!(pacer.deadline(now + ms(12), 0), now + ms(20));
+        let resized = (800, 600, wgpu::PresentMode::Immediate);
+        assert_eq!(pacer.plan(now + ms(30), resized, 2, None), Duration::ZERO);
+        assert_eq!(pacer.plan(now + ms(60), resized, 2, None), ms(15));
+        assert_eq!(pacer.plan(now + ms(600), resized, 2, None), Duration::ZERO);
+    }
+
+    #[test]
+    fn failure_keeps_only_previously_presented_counts() {
+        let mut state = FrameGeneration::new();
+        state.generated = 3;
+        state.presentable = vec![0, 1, 2];
+        state.active(fg(4), 3);
+        state.note_presented(1);
+        state.fallback(fg(4), "flag readback failed");
+        assert!(state.presentable.is_empty());
+        assert_eq!(state.status().generated_frames, 3);
+        assert_eq!(state.status().presented_frames, 1);
     }
 
     #[test]
@@ -577,6 +676,7 @@ mod tests {
             runtime_dir: ".".into(),
             log_dir: ".".into(),
             frame_generation: None,
+            frame_generation_fps: None,
         }));
         let sizes = ([64, 64], [64, 64]);
         assert!(state.precheck(fg(2), &ready, None, sizes).is_none());

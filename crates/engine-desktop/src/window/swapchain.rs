@@ -167,27 +167,60 @@ impl Swapchain {
         frame: &engine_project::rendering3d::SceneRenderFrame,
         world: Option<&World>,
     ) -> Result<Option<RenderStats>> {
-        if self.suspended {
+        if self.suspended || self.lost {
+            self.pacer.reset();
+            renderer.reset_temporal_history();
             return Ok(None);
         }
-        if let Some(stats) = renderer.render_generated_with_world(frame, world)? {
-            let generated = renderer.generated_frame_count();
-            let start = Instant::now();
-            let offsets = crate::presentation_offsets(self.pacer.begin(start), generated);
-            let mut shown = 0;
-            for (index, offset) in offsets.iter().take(generated).enumerate() {
-                sleep_until(start + *offset);
-                if self.present_with(renderer, owner, |renderer, view| {
+        let slots = frame
+            .camera3d
+            .as_ref()
+            .map_or(1, |camera| {
+                camera.camera.frame_generation.multiplier.clamp(1, 4)
+            });
+        let surface = (
+            self.config.width,
+            self.config.height,
+            self.config.present_mode,
+        );
+        let budget = self
+            .pacer
+            .plan(Instant::now(), surface, slots, renderer.generation_limit());
+        if let Some(stats) = renderer.render_window_generation(frame, world, budget)? {
+            let start = renderer.generation_start();
+            let mut shown = false;
+            for index in 0..renderer.generated_frame_count() {
+                let slot = renderer.generation_slot(index);
+                let deadline = self.pacer.deadline(start, slot);
+                if self.pacer.expired(deadline, start, slot) {
+                    continue;
+                }
+                sleep_until(deadline);
+                if self.pacer.expired(Instant::now(), start, slot) {
+                    continue;
+                }
+                if !self.present_with(renderer, owner, |renderer, view| {
                     renderer.present_generated(index, view)
                 })? {
-                    shown += 1;
+                    renderer.reset_temporal_history();
+                    break;
                 }
+                self.pacer.presented(Instant::now());
+                renderer.note_generated_presented(1);
+                shown = true;
             }
-            sleep_until(start + offsets[generated]);
+            // Always retain one real present, even after an acquire missed.
+            let real_slot = if shown { slots as usize - 1 } else { 0 };
+            sleep_until(self.pacer.deadline(start, real_slot));
             let real = self.present_with(renderer, owner, |renderer, view| {
                 renderer.present_real(view)
             })?;
-            renderer.note_generated_presented(shown);
+            if real {
+                self.pacer.presented(Instant::now());
+            } else {
+                self.pacer.reset();
+                renderer.reset_temporal_history();
+            }
             return Ok(real.then_some(stats));
         }
         self.pacer.reset();
