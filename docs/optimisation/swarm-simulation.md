@@ -25,12 +25,18 @@ for eight ticks with 4,096 agents. Append `-- --full` for 120 ticks at
 20% then 100% moving agents pursuing a moving target. No GPU is required.
 Record the revision, compiler and CPU as in [the replay guide](timings.md).
 
-Each JSON line contains a replay `report` plus `scheduling_ns` and `tasks`
-in measured run order, then frame order. Zero tasks means serial.
-Scheduling counts dispatch and completion outside the first-to-last
-worker interval. The interval itself is `simulation_ns` and includes
-overlapping dispatch and gaps. CPU totals include the ordered hash of all
-agent fields each tick. Work counts visited agents. Allocations and memory
-peaks are uninstrumented. Any hash mismatch or serial candidate fails
+Each JSON line contains a replay `report` plus `timings` in measured run
+order, then frame order. Zero tasks means serial. The union of worker
+update intervals gives `simulation_ns`. Overlapping updates count once.
+Time outside those intervals contributes to `scheduling_ns`, split into
+`dispatch_ns` before submission finishes and `join_ns` afterward. This
+includes idle gaps. Dispatch concurrent with simulation counts only toward
+simulation. CPU totals also include timing aggregation and the ordered
+hash of all agent fields each tick.
+
+Work counts visited agents. The replay records submitted tasks and the
+capacity of the pool's result vector in `result_buffer_bytes`. Total
+allocation counts and memory peaks remain null without instrumentation.
+Any hash mismatch or serial candidate fails
 the comparison. Rendering, visibility and material grouping are separate
 workloads. Commands and performance remain unverified pending hosted runs.

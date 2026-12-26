@@ -44,10 +44,18 @@ fn pursue(agent: &mut Agent, target: [i32; 2]) {
 }
 
 #[derive(Serialize)]
-struct Measurement {
+struct Measurement<'a> {
     report: Report,
-    scheduling_ns: Vec<u128>,
-    tasks: Vec<usize>,
+    timings: &'a [Timing],
+}
+
+#[derive(Serialize)]
+struct Timing {
+    scheduling_ns: u128,
+    dispatch_ns: u128,
+    join_ns: u128,
+    tasks: usize,
+    result_buffer_bytes: usize,
 }
 
 fn replay(count: usize, moving: usize, frames: usize) -> Result<String, String> {
@@ -72,8 +80,13 @@ fn replay(count: usize, moving: usize, frames: usize) -> Result<String, String> 
                 Execution::Batched(n) => n,
                 _ => 0,
             };
-            let ns = step.scheduling.as_nanos();
-            timings.borrow_mut().push((ns, tasks));
+            timings.borrow_mut().push(Timing {
+                scheduling_ns: step.scheduling.as_nanos(),
+                dispatch_ns: step.dispatch.as_nanos(),
+                join_ns: step.join.as_nanos(),
+                tasks,
+                result_buffer_bytes: step.result_buffer_bytes,
+            });
             let mut digest = DefaultHasher::new();
             agents.hash(&mut digest);
             Sample {
@@ -88,18 +101,13 @@ fn replay(count: usize, moving: usize, frames: usize) -> Result<String, String> 
     encode(report, &timings.into_inner()[2 * frames..], frames)
 }
 
-fn encode(report: Report, measured: &[(u128, usize)], frames: usize) -> Result<String, String> {
-    for (run, times) in report.runs.iter().zip(measured.chunks(frames)) {
-        if run.variant == Variant::Candidate && times.iter().any(|&(_, tasks)| tasks < 2) {
+fn encode(report: Report, timings: &[Timing], frames: usize) -> Result<String, String> {
+    for (run, times) in report.runs.iter().zip(timings.chunks(frames)) {
+        if run.variant == Variant::Candidate && times.iter().any(|time| time.tasks < 2) {
             return Err("candidate requires two workers and two batches".into());
         }
     }
-    let (scheduling_ns, tasks) = measured.iter().copied().unzip();
-    let measurement = Measurement {
-        report,
-        scheduling_ns,
-        tasks,
-    };
+    let measurement = Measurement { report, timings };
     serde_json::to_string(&measurement).map_err(|error| error.to_string())
 }
 
