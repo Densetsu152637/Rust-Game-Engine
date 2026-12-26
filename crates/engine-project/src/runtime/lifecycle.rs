@@ -142,17 +142,19 @@ impl Runtime {
         self.queue_trigger_events()?;
         crate::audio::notify_triggers(self.app.world_mut())?;
         self.retire_detached_scripts()?;
+        // The outgoing scene owns strikes during this tick. A transition
+        // clears its flash and any pending thunder before extraction.
+        weather::tick(
+            self.app.world_mut(),
+            self.elapsed,
+            self.elapsed + f64::from(dt),
+        )?;
         let request = self.app.world_mut().resource_mut::<PendingScene>().0.take();
         if let Some(request) = request {
             self.transition(request)?;
         }
         self.ticks += 1;
         self.last_dt = dt;
-        weather::tick(
-            self.app.world_mut(),
-            self.elapsed,
-            self.elapsed + f64::from(dt),
-        )?;
         self.elapsed += dt as f64;
         Ok(())
     }

@@ -8,6 +8,8 @@ use std::sync::Arc;
 
 #[derive(Resource, Default)]
 struct Thunder {
+    // Only an observed strike can produce a flash, even with no mixer.
+    strike: Option<(Entity, f64, f32)>,
     pending: Option<(Entity, f64, f32)>,
     clip: Option<Arc<Clip>>,
     voice: Option<VoiceHandle>,
@@ -40,21 +42,36 @@ fn generate() -> Result<Arc<Clip>> {
     Clip::new(RATE, 1, samples).map_err(diagnostic)
 }
 
+pub(in crate::runtime) fn pulse(world: &World, camera: Entity, now: f64) -> f32 {
+    let Some((_, at, intensity)) = world
+        .get_resource::<Thunder>()
+        .and_then(|s| s.strike)
+        .filter(|(owner, _, _)| *owner == camera)
+    else {
+        return 0.0;
+    };
+    let remaining = (1.0 - ((now - at) / 0.32) as f32).clamp(0.0, 1.0);
+    remaining * remaining * intensity
+}
+
 pub(in crate::runtime) fn tick(world: &mut World, before: f64, now: f64) -> Result<()> {
-    if !world.contains_resource::<RuntimeAudio>() {
-        return Ok(());
-    }
     let strike = last_strike(now);
     if strike > before
         && let Some((entity, camera)) = active_camera3d(world)
         && let Some(weather) = camera.weather
     {
         weather.validate()?;
-        let gain = weather.thunder * weather.storm(strike);
-        if gain > 0.0 {
-            let arrival = strike + f64::from(weather.strike_distance) / 343.0;
+        let weight = weather.storm(strike);
+        if weight > 0.0 {
+            let gain = weather.thunder * weight;
+            let audible = gain > 0.0 && world.contains_resource::<RuntimeAudio>();
             world.init_resource::<Thunder>();
             let mut state = world.resource_mut::<Thunder>();
+            state.strike = Some((entity, strike, weather.lightning * weight));
+            if !audible {
+                return Ok(());
+            }
+            let arrival = strike + f64::from(weather.strike_distance) / 343.0;
             state.pending = Some((entity, arrival, gain));
             if state.clip.is_none() {
                 state.clip = Some(generate()?);

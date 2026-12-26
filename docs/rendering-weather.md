@@ -52,6 +52,8 @@ particle budget between the two presets. Without `from`, the target applies
 immediately.
 
 Storm strikes follow the runtime clock at 1 second, then every 8 seconds.
+Only a strike observed by the active camera during a simulation tick can
+start a flash. Scene changes clear the outgoing flash and pending thunder.
 Storm weight at the strike drives both a 0.32 second sunlight and ambient
 pulse and its thunder. Set `lightning` to zero to remove flashes or reduce
 it below the default 0.5. Set `thunder` to zero to mute sound independently

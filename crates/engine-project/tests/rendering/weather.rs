@@ -148,3 +148,50 @@ fn weather_wind_moves_the_flakes_without_changing_the_particle_budget() {
         assert!((moved - 0.05).abs() < 0.00001);
     }
 }
+
+#[test]
+fn weather_scene_entry_does_not_inherit_an_unobserved_strike() {
+    let dir = tempfile::tempdir().unwrap();
+    for preset in ["clear", "thunderstorm"] {
+        let scene = json!({
+            "schema":1, "scene_id":preset, "entities":[
+                {"id":"camera","name":"Camera","components":{"Transform":{"position":[0,2,0]},
+                    "Camera3D":{"weather":{"preset":preset,"particles":0,"strike_distance":343}}}}
+            ]
+        });
+        fs::write(dir.path().join(format!("{preset}.json")), scene.to_string()).unwrap();
+    }
+    let path = dir.path().join("project.json");
+    let project = json!({"schema":1,"name":"weather","startup_scene":"clear.json",
+        "assets":[{"id":"storm","kind":"scene","path":"thunderstorm.json"}]});
+    fs::write(&path, project.to_string()).unwrap();
+    let mut game = Runtime::new(Project::load(path).unwrap()).unwrap();
+    let mut mixer = AudioEngine::offline(AudioConfig::default()).unwrap();
+    game.set_audio(mixer.control()).unwrap();
+    let mut output = [0.0; 1600];
+    for tick in 1..=600 {
+        if tick == 66 {
+            game.request_scene("storm", "", "").unwrap();
+        }
+        game.tick(1.0 / 60.0, Default::default()).unwrap();
+        if tick == 66 || tick == 540 {
+            let camera = game.extract_scene_frame().unwrap().camera3d.unwrap().camera;
+            assert_eq!(camera.weather.unwrap().preset, WeatherPreset::Thunderstorm);
+            if tick == 66 {
+                assert_eq!(
+                    camera.lighting.ambient,
+                    Camera3D::default().lighting.ambient
+                );
+            } else {
+                assert!(camera.lighting.ambient > Camera3D::default().lighting.ambient + 0.2);
+            }
+        }
+        mixer.mix(&mut output).unwrap();
+        assert_eq!(
+            output.iter().any(|s| s.abs() > 0.01),
+            tick == 600,
+            "tick {tick}"
+        );
+    }
+    game.stop().unwrap();
+}

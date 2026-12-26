@@ -8,7 +8,7 @@ use crate::rendering3d::{
 
 mod particles;
 mod thunder;
-pub(super) use thunder::{stop, tick};
+pub(super) use thunder::{pulse, stop, tick};
 
 const FIRST_STRIKE: f64 = 1.0;
 const STRIKE_PERIOD: f64 = 8.0;
@@ -48,7 +48,7 @@ fn air(preset: WeatherPreset) -> Air {
     }
 }
 
-pub(super) fn atmosphere(camera: &mut Camera3D, weather: Weather3D, time: f64) -> (f32, f32) {
+pub(super) fn atmosphere(camera: &mut Camera3D, weather: Weather3D, time: f64) -> f32 {
     let a = air(weather.from.unwrap_or(weather.preset));
     let b = air(weather.preset);
     let t = weather.blend(time);
@@ -82,21 +82,23 @@ pub(super) fn atmosphere(camera: &mut Camera3D, weather: Weather3D, time: f64) -
         noise_steps: if high { 12 } else { 4 },
         ..Default::default()
     });
-    let strike = last_strike(time);
-    let pulse = (1.0 - ((time - strike) / 0.32) as f32).max(0.0);
-    let flash = pulse * pulse * weather.lightning * weather.storm(strike);
-    camera.lighting.ambient = (camera.lighting.ambient + flash * 0.5).min(1.0);
-    (mix(a.sunlight, b.sunlight), flash)
+    mix(a.sunlight, b.sunlight)
 }
 
-pub(super) fn apply(frame: &mut SceneRenderFrame) -> Result<()> {
+pub(super) fn apply(frame: &mut SceneRenderFrame, pulse: f32) -> Result<()> {
     let Some(instance) = &mut frame.camera3d else {
         return Ok(());
     };
     let Some(weather) = instance.camera.weather else {
         return Ok(());
     };
-    let (sunlight, flash) = atmosphere(&mut instance.camera, weather, frame.scene_time);
+    let sunlight = atmosphere(&mut instance.camera, weather, frame.scene_time);
+    // Respect changes that reduce or disable flashes during a pulse.
+    let flash = pulse
+        .min(weather.lightning)
+        .min(weather.storm(frame.scene_time));
+    let lighting = &mut instance.camera.lighting;
+    lighting.ambient = (lighting.ambient + flash * 0.5).min(1.0);
     let sun = frame
         .lights
         .iter_mut()
