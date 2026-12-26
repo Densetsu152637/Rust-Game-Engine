@@ -72,17 +72,19 @@ pub fn resolve_present_mode(
 }
 
 fn mode_override(value: Option<&str>) -> Result<Option<PresentModeSetting>> {
-    Ok(match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
-        None | Some("") => None,
-        Some("fifo" | "vsync") => Some(PresentModeSetting::Fifo),
-        Some("mailbox") => Some(PresentModeSetting::Mailbox),
-        Some("immediate") => Some(PresentModeSetting::Immediate),
-        Some("auto" | "novsync") => Some(PresentModeSetting::AutoNoVsync),
-        Some(other) => bail!(
-            "{PRESENT_MODE_ENV_VAR}={other:?} is not a present mode; \
+    Ok(
+        match value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+            None | Some("") => None,
+            Some("fifo" | "vsync") => Some(PresentModeSetting::Fifo),
+            Some("mailbox") => Some(PresentModeSetting::Mailbox),
+            Some("immediate") => Some(PresentModeSetting::Immediate),
+            Some("auto" | "novsync") => Some(PresentModeSetting::AutoNoVsync),
+            Some(other) => bail!(
+                "{PRESENT_MODE_ENV_VAR}={other:?} is not a present mode; \
              expected fifo, mailbox, immediate or auto"
-        ),
-    })
+            ),
+        },
+    )
 }
 
 /// Reusable native surface host for games and the editor. Create on the winit
