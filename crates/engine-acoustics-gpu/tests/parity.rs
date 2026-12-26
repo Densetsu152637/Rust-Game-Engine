@@ -304,11 +304,24 @@ fn test18_compute_matches_cpu_and_ray_query() {
 #[test]
 #[ignore = "requires a native GPU adapter"]
 fn readback_timeout_is_not_fatal_and_keeps_one_submission_outstanding() {
+    timeout_recovery(false);
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter"]
+fn pooled_timeout_discards_the_in_flight_buffers() {
+    timeout_recovery(true);
+}
+
+fn timeout_recovery(reuse: bool) {
     let world = shoebox_world(REFERENCE_ALPHA, 1.0, 91);
     let mut backend = GpuBackend::compute(GpuOptions {
         readback_timeout_ms: 1,
         ..Default::default()
     });
+    if reuse {
+        backend = backend.with_buffer_reuse();
+    }
     backend.initialize().expect("compute tier");
     backend.sync_world(&world).expect("sync");
     let mut out = Vec::new();
@@ -361,6 +374,9 @@ fn readback_timeout_is_not_fatal_and_keeps_one_submission_outstanding() {
         "no trace was refused while the heavy piece ran"
     );
     assert!(ok, "the tier never recovered after a timeout");
+    assert_eq!(out[0].rays, light[0].rays);
+    let created = backend.dispatch_buffer_allocations();
+    assert_eq!(created, backend.submissions() * 6);
 }
 
 #[test]

@@ -1616,6 +1616,8 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "engine-acoustics",
+ "engine-audio",
+ "engine-replay",
  "naga",
  "pollster 0.4.0",
  "wgpu",

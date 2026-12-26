@@ -1,5 +1,8 @@
 //! WGSL module composition, compute pipelines, dispatch and readback.
 
+mod buffers;
+
+use self::buffers::{DispatchBuffers, Payload, Pool};
 use crate::device::{GpuDevice, Tier};
 use crate::error;
 pub(crate) use crate::plan::{Piece, plan_dispatches, validate_request};
@@ -225,6 +228,7 @@ impl Kernel {
             histogram,
             stats,
             probe,
+            ..
         } = buffers;
         let scene_binding = match self.tier {
             Tier::RayQuery => scene
@@ -258,18 +262,10 @@ impl Kernel {
     }
 }
 
-/// Per-dispatch buffers bound next to the scene.
-struct DispatchBuffers {
-    settings: wgpu::Buffer,
-    jobs: wgpu::Buffer,
-    histogram: wgpu::Buffer,
-    stats: wgpu::Buffer,
-    probe: wgpu::Buffer,
-}
-
 /// A submitted readback that has not completed yet.
 pub(crate) struct PendingReadback {
-    buffer: wgpu::Buffer,
+    buffers: DispatchBuffers,
+    size: u64,
     submission: wgpu::SubmissionIndex,
     state: Arc<AtomicU8>,
 }
@@ -286,7 +282,7 @@ pub(crate) enum ReadError {
 
 impl PendingReadback {
     /// Waits up to `timeout` for the readback.
-    pub fn wait(self, gpu: &GpuDevice, timeout: Duration) -> Result<Vec<u8>, ReadError> {
+    pub fn wait(&self, gpu: &GpuDevice, timeout: Duration) -> Result<Vec<u8>, ReadError> {
         let polled = gpu.device.poll(wgpu::PollType::Wait {
             submission_index: Some(self.submission.clone()),
             timeout: Some(timeout),
@@ -311,12 +307,13 @@ impl PendingReadback {
         match self.state.load(Ordering::Acquire) {
             MAP_DONE => {
                 let bytes = self
-                    .buffer
-                    .slice(..)
+                    .buffers
+                    .readback
+                    .slice(..self.size)
                     .get_mapped_range()
                     .map(|view| view.to_vec())
                     .map_err(|e| ReadError::Failed(error::failed(format!("GPU readback: {e}"))));
-                self.buffer.unmap();
+                self.buffers.readback.unmap();
                 bytes
             }
             MAP_FAILED => Err(ReadError::Failed(error::failed(
@@ -330,76 +327,36 @@ impl PendingReadback {
 fn submit_with_readback(
     gpu: &GpuDevice,
     mut encoder: wgpu::CommandEncoder,
-    sources: &[(&wgpu::Buffer, u64)],
-) -> Result<PendingReadback, BackendError> {
-    let total: u64 = sources.iter().map(|(_, size)| size).sum();
-    let readback = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("acoustics readback"),
-        size: total,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let mut offset = 0;
-    for (buffer, size) in sources {
-        encoder.copy_buffer_to_buffer(buffer, 0, &readback, offset, *size);
-        offset += size;
+    buffers: DispatchBuffers,
+    histogram: u64,
+    stats: u64,
+    probe: u64,
+) -> PendingReadback {
+    let readback = &buffers.readback;
+    let total = histogram + stats + probe;
+    if probe > 0 {
+        encoder.copy_buffer_to_buffer(&buffers.probe, 0, readback, 0, probe);
+    } else {
+        encoder.copy_buffer_to_buffer(&buffers.histogram, 0, readback, 0, histogram);
+        encoder.copy_buffer_to_buffer(&buffers.stats, 0, readback, histogram, stats);
     }
     let submission = gpu.queue.submit(Some(encoder.finish()));
     let state = Arc::new(AtomicU8::new(MAP_PENDING));
     let flag = state.clone();
     readback
-        .slice(..)
+        .slice(..total)
         .map_async(wgpu::MapMode::Read, move |result| {
             flag.store(
                 if result.is_ok() { MAP_DONE } else { MAP_FAILED },
                 Ordering::Release,
             );
         });
-    Ok(PendingReadback {
-        buffer: readback,
+    PendingReadback {
+        buffers,
+        size: total,
         submission,
         state,
-    })
-}
-
-fn uniform(gpu: &GpuDevice, settings: &SettingsUniform) -> wgpu::Buffer {
-    use wgpu::util::DeviceExt;
-    gpu.device
-        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("acoustics settings"),
-            contents: bytemuck::bytes_of(settings),
-            usage: wgpu::BufferUsages::UNIFORM,
-        })
-}
-
-fn zeroed_storage(gpu: &GpuDevice, label: &str, size: u64) -> wgpu::Buffer {
-    gpu.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size: size.max(16),
-        usage: wgpu::BufferUsages::STORAGE
-            | wgpu::BufferUsages::COPY_SRC
-            | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
-}
-
-fn init_storage(gpu: &GpuDevice, label: &str, bytes: &[u8]) -> wgpu::Buffer {
-    use wgpu::util::DeviceExt;
-    let padded;
-    let contents = if bytes.len() < 16 {
-        let mut p = [0u8; 16];
-        p[..bytes.len()].copy_from_slice(bytes);
-        padded = p;
-        &padded[..]
-    } else {
-        bytes
-    };
-    gpu.device
-        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some(label),
-            contents,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-        })
+    }
 }
 
 /// Keeps at most one submission outstanding after a readback timeout: until
@@ -407,6 +364,7 @@ fn init_storage(gpu: &GpuDevice, label: &str, bytes: &[u8]) -> wgpu::Buffer {
 /// without submitting anything.
 #[derive(Debug, Default)]
 pub(crate) struct QueueGuard {
+    pub pool: Pool,
     outstanding: Option<Arc<AtomicBool>>,
     /// Trace and probe submissions made through this guard.
     pub submitted: u64,
@@ -452,7 +410,10 @@ impl QueueGuard {
         what: &str,
     ) -> Result<Vec<u8>, BackendError> {
         match pending.wait(gpu, timeout) {
-            Ok(bytes) => Ok(bytes),
+            Ok(bytes) => {
+                self.pool.recycle(pending.buffers);
+                Ok(bytes)
+            }
             Err(ReadError::Timeout) => {
                 self.timed_out(gpu);
                 Err(error::timeout(format!(
@@ -469,11 +430,11 @@ impl QueueGuard {
 fn submit_trace(
     gpu: &GpuDevice,
     kernel: &Kernel,
-    scene: &GpuScene,
-    settings: &TraceSettings,
-    jobs: &[EnergyJob],
+    request: &TraceRequest<'_>,
     pieces: &[Piece],
+    pool: &mut Pool,
 ) -> Result<PendingReadback, BackendError> {
+    let (scene, settings, jobs) = (request.scene, request.settings, request.jobs);
     debug_assert!(!pieces.is_empty() && pieces.len() <= MAX_JOBS_PER_DISPATCH);
     let records: Vec<JobRecord> = pieces
         .iter()
@@ -516,20 +477,19 @@ fn submit_trace(
         ));
     }
     let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
-    let buffers = DispatchBuffers {
-        settings: uniform(gpu, &uniform_data),
-        jobs: init_storage(gpu, "acoustics jobs", bytemuck::cast_slice(&records)),
-        histogram: zeroed_storage(gpu, "acoustics histogram", histogram_size),
-        stats: zeroed_storage(gpu, "acoustics job stats", stats_size),
-        probe: zeroed_storage(gpu, "acoustics probe (unused)", 48),
-    };
-    let bind_group = kernel.bind_group(gpu, scene, &buffers)?;
-    let max_rays = pieces.iter().map(|p| p.rays).max().unwrap_or(0);
     let mut encoder = gpu
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("acoustics trace"),
         });
+    let payload = Payload::Trace {
+        records: &records,
+        histogram: histogram_size,
+        stats: stats_size,
+    };
+    let buffers = pool.acquire(gpu, &mut encoder, &uniform_data, payload);
+    let bind_group = kernel.bind_group(gpu, scene, &buffers)?;
+    let max_rays = pieces.iter().map(|p| p.rays).max().unwrap_or(0);
     {
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("acoustics trace"),
@@ -539,14 +499,7 @@ fn submit_trace(
         pass.set_bind_group(0, &bind_group, &[]);
         pass.dispatch_workgroups(max_rays.div_ceil(WORKGROUP), pieces.len() as u32, 1);
     }
-    let pending = submit_with_readback(
-        gpu,
-        encoder,
-        &[
-            (&buffers.histogram, histogram_size),
-            (&buffers.stats, stats_size),
-        ],
-    )?;
+    let pending = submit_with_readback(gpu, encoder, buffers, histogram_size, stats_size, 0);
     if let Some(e) = pollster::block_on(scope.pop()) {
         return Err(error::failed(format!("GPU validation error in trace: {e}")));
     }
@@ -581,19 +534,14 @@ pub(crate) fn cast_rays(
         ..Default::default()
     };
     let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
-    let buffers = DispatchBuffers {
-        settings: uniform(gpu, &uniform_data),
-        jobs: zeroed_storage(gpu, "acoustics jobs (unused)", 48),
-        histogram: zeroed_storage(gpu, "acoustics histogram (unused)", 16),
-        stats: zeroed_storage(gpu, "acoustics stats (unused)", 64),
-        probe: init_storage(gpu, "acoustics probe rays", bytemuck::cast_slice(rays)),
-    };
-    let bind_group = kernel.bind_group(gpu, scene, &buffers)?;
     let mut encoder = gpu
         .device
         .create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("acoustics probe"),
         });
+    let payload = Payload::Probe(rays);
+    let buffers = guard.pool.acquire(gpu, &mut encoder, &uniform_data, payload);
+    let bind_group = kernel.bind_group(gpu, scene, &buffers)?;
     {
         let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
             label: Some("acoustics probe"),
@@ -604,7 +552,7 @@ pub(crate) fn cast_rays(
         pass.dispatch_workgroups((rays.len() as u32).div_ceil(WORKGROUP), 1, 1);
     }
     let size = size_of_val(rays) as u64;
-    let pending = submit_with_readback(gpu, encoder, &[(&buffers.probe, size)])?;
+    let pending = submit_with_readback(gpu, encoder, buffers, 0, 0, size);
     guard.submitted += 1;
     if let Some(e) = pollster::block_on(scope.pop()) {
         return Err(error::failed(format!("GPU validation error in probe: {e}")));
@@ -633,11 +581,11 @@ pub(crate) fn trace_blocking(
     guard: &mut QueueGuard,
 ) -> Result<RawTrace, BackendError> {
     let &TraceRequest {
-        scene,
         settings,
         jobs,
         timeout,
         segment_budget,
+        ..
     } = request;
     validate_request(settings, jobs)?;
     let start = Instant::now();
@@ -647,7 +595,7 @@ pub(crate) fn trace_blocking(
         .collect();
     for pieces in plan_dispatches(jobs, segment_budget) {
         guard.ready(gpu)?;
-        let pending = submit_trace(gpu, kernel, scene, settings, jobs, &pieces)?;
+        let pending = submit_trace(gpu, kernel, request, &pieces, &mut guard.pool)?;
         guard.submitted += 1;
         let bytes = guard.wait(gpu, pending, timeout, "trace")?;
         accumulate(&bytes, settings, &pieces, &mut totals)?;

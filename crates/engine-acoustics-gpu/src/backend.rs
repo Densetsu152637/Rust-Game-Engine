@@ -81,6 +81,19 @@ impl GpuBackend {
         }
     }
 
+    /// Reuse completed dispatch and readback buffers on this backend's worker.
+    /// Disabled by default. Timed-out submissions never return to the pool.
+    pub fn with_buffer_reuse(mut self) -> Self {
+        self.guard.pool.enabled = true;
+        self
+    }
+
+    /// Dispatch GPU buffers created since initialization, excluding scene
+    /// uploads, driver staging, bind groups and the admission self-test.
+    pub fn dispatch_buffer_allocations(&self) -> u64 {
+        self.guard.pool.allocations
+    }
+
     /// Upper bound on estimated segments (rays x (bounces + 1)) per queue
     /// submission; larger requests are split into several dispatches whose
     /// integer results are summed, so the histogram does not depend on it.
@@ -157,6 +170,7 @@ impl GpuBackend {
     /// cannot be used again without a new `initialize`.
     fn check_device(&mut self) -> Result<(), BackendError> {
         if let Some(message) = self.runtime.as_ref().and_then(|r| r.gpu.failure()) {
+            self.guard.pool.discard();
             self.runtime = None;
             self.world = None;
             return Err(error::failed(format!(
@@ -169,6 +183,7 @@ impl GpuBackend {
 
     fn fatal(&mut self, e: BackendError) -> BackendError {
         if e.fatal {
+            self.guard.pool.discard();
             self.runtime = None;
             self.world = None;
         }
@@ -374,7 +389,9 @@ impl PropagationBackend for GpuBackend {
     fn initialize(&mut self) -> Result<(), BackendError> {
         self.runtime = None;
         self.world = None;
+        let reuse = self.guard.pool.enabled;
         self.guard = QueueGuard::default();
+        self.guard.pool.enabled = reuse;
         let gpu = GpuDevice::open(self.tier, &self.options, self.api)?;
         let kernel = Kernel::new(&gpu, self.tier)?;
         let self_test = selftest::run(
