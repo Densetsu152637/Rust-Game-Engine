@@ -85,7 +85,7 @@ impl Rig {
             {"id": "camera", "name": "Camera", "components": {
                 "Transform": {"position": [0, 0, 6]}, "Camera3D": {}}},
             {"id": "sun", "name": "Sun", "components": {"DirectionalLight": {}}},
-            {"id": "parent", "name": "Parent", "components": {"Transform": {}}},
+            {"id": "parent", "name": "Parent", "components": {"Transform": Transform::default()}},
         ]));
         let world = rig.runtime.app_mut().world_mut();
         for i in 0..count {
