@@ -22,6 +22,7 @@
   "paths": [
     "crates/engine-desktop/src/camera.rs",
     "crates/engine-desktop/src/input",
+    "crates/engine-project-core/src/input",
     "docs/custom-input.md"
   ],
   "prs": [],
