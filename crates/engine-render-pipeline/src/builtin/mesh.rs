@@ -97,6 +97,8 @@ pub(crate) struct MeshPreparation<'a, 'm> {
     /// Build the surface-material pipelines of the built-in lit programs
     /// (`engine.ssr` runs in this view).
     pub surface: bool,
+    /// Material guides for ray reconstruction.
+    pub guides: bool,
 }
 
 /// `EngineInstance` (208 bytes).
@@ -121,6 +123,7 @@ struct ProgramVariant {
     indirect: bool,
     /// Compile surface pipelines for built-in materials too.
     surface: bool,
+    guides: bool,
 }
 
 impl ProgramVariant {
@@ -148,6 +151,7 @@ struct Program {
     /// Surface-material variant of the built-in lit program, built the first
     /// time a view runs screen-space reflections. Custom shaders never have one.
     surface: Option<wgpu::RenderPipeline>,
+    guides: Option<wgpu::RenderPipeline>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -233,6 +237,8 @@ pub(crate) struct MeshRenderer {
     /// Legacy, native-indirect and lightmapped (native-indirect) programs.
     programs: [HashMap<String, Program>; ProgramVariant::SLOTS],
     next_program: u64,
+    /// Zero coverage for custom draws, using the legacy or indirect layout.
+    clear_guides: [Option<wgpu::RenderPipeline>; 2],
     shadow: wgpu::RenderPipeline,
     occluder_depth: wgpu::RenderPipeline,
     diagnostic: wgpu::RenderPipeline,
@@ -331,10 +337,12 @@ mod tests {
         let legacy = ProgramVariant {
             indirect: false,
             surface,
+            guides: false,
         };
         let indirect = ProgramVariant {
             indirect: true,
             surface,
+            guides: false,
         };
         [
             legacy.cache_slot(false),

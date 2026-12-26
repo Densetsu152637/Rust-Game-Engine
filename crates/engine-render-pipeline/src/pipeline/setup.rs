@@ -103,6 +103,13 @@ pub fn builtin_registry() -> Result<FeatureRegistry> {
         FeatureDescriptor::new(names::SHADOWS, Stage::Shadow),
         FeatureDescriptor::new(names::NORMALS, Stage::Prepass),
         FeatureDescriptor::new(names::MOTION, Stage::Prepass),
+        FeatureDescriptor::new(names::RT_GUIDES, Stage::Prepass)
+            .after(names::NORMALS)
+            .needs(crate::FeatureNeeds {
+                normals: true,
+                ..Default::default()
+            })
+            .disabled_by_default(),
         FeatureDescriptor::new(names::HIZ_DEPTH, Stage::OccluderDepth),
         FeatureDescriptor::new(names::HIZ_VISIBILITY, Stage::Visibility).disabled_by_default(),
         FeatureDescriptor::new(names::OPAQUE, Stage::Opaque),

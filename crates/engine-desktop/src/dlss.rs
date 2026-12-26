@@ -33,6 +33,9 @@ pub struct DlssConfig {
     /// when the first frame requests neither, so callbacks can enable them
     /// later at runtime.
     pub prepare_device: bool,
+    /// Optional cap on window presents per second during Frame Generation.
+    /// Includes both generated and real frames. Unset follows the surface.
+    pub frame_generation_fps: Option<std::num::NonZeroU32>,
 }
 impl Default for DlssConfig {
     fn default() -> Self {
@@ -41,6 +44,7 @@ impl Default for DlssConfig {
             runtime_dir: None,
             log_dir: None,
             prepare_device: false,
+            frame_generation_fps: None,
         }
     }
 }
@@ -98,6 +102,7 @@ pub(crate) struct DlssPaths {
     /// `None` when the device carries NGX's Frame Generation extensions;
     /// otherwise why frame generation cannot run on it.
     pub frame_generation: Option<String>,
+    pub frame_generation_fps: Option<std::num::NonZeroU32>,
 }
 
 /// Which NGX features the host device should be prepared for.
@@ -301,6 +306,7 @@ async fn try_dlss_device(
     }
     let mut paths = DlssPaths {
         project_id: config.project_id.clone(),
+        frame_generation_fps: config.frame_generation_fps,
         runtime_dir: config
             .resolved_runtime_dir()
             .ok_or("no DLSS runtime directory (set DlssConfig.runtime_dir or NGX_RUNTIME_DIR)")?,

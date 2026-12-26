@@ -497,6 +497,7 @@ mod tests {
                 runtime_dir: ".".into(),
                 log_dir: ".".into(),
                 frame_generation: None,
+                frame_generation_fps: None,
             }));
             assert!(
                 upscaler

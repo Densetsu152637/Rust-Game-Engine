@@ -7,6 +7,18 @@ use crate::framegen::check_sequence;
 use crate::{Error, Generated, GenerationFrame, GenerationInputs, Result};
 use ash::vk::Handle;
 
+pub(super) const MAX_BATCH: usize = 3;
+
+/// The generator owns the bridge, context, targets and mapped buffer throughout
+/// this submission. A second batch cannot reuse any of them before retirement.
+pub(super) struct Pending {
+    done: std::sync::mpsc::Receiver<Result<()>>,
+    submission: wgpu::SubmissionIndex,
+    reset: bool,
+    first: bool,
+    count: usize,
+}
+
 impl FrameGenerator {
     /// Generate the frame between the previous real frame and `inputs` (the
     /// current real frame) into `output`, which needs `COPY_DST`, the color
@@ -26,9 +38,68 @@ impl FrameGenerator {
         frame: &GenerationFrame,
         output: &wgpu::Texture,
     ) -> Result<Generated> {
+        self.enqueue(inputs, frame, &[output])?;
+        self.finish(true)?
+            .and_then(|batch| batch.first().copied())
+            .ok_or_else(|| Error::Gpu("missing DLSS-G evaluation".into()))
+    }
+
+    /// Queue one complete pair (one to three distinct outputs, in index order).
+    /// Supply the first index and the same textures as for [`Self::evaluate`].
+    /// Poll before reusing the generator or displaying any output.
+    ///
+    /// # Errors
+    ///
+    /// Returns evaluation errors or invalid input for an incomplete or overlapping batch.
+    pub fn submit_pair(
+        &mut self,
+        inputs: &GenerationInputs<'_>,
+        frame: &GenerationFrame,
+        outputs: &[&wgpu::Texture],
+    ) -> Result<()> {
+        if frame.interpolation.index != 1
+            || outputs.len() != frame.interpolation.count as usize
+            || !(1..=MAX_BATCH).contains(&outputs.len())
+        {
+            return Err(Error::InvalidInput(
+                "expected a complete DLSS-G pair".into(),
+            ));
+        }
+        self.enqueue(inputs, frame, outputs)
+    }
+
+    /// Retire the pending pair without waiting. Outcomes follow submission order.
+    /// `None` means its disable flags are still pending.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if idle or if GPU completion or readback failed.
+    pub fn poll_pair(&mut self) -> Result<Option<Vec<Generated>>> {
+        self.finish(false)
+    }
+
+    /// Wait for the queued pair when all outputs are required, e.g. for capture.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if idle or if completion or readback failed.
+    pub fn wait_pair(&mut self) -> Result<Vec<Generated>> {
+        self.finish(true)?
+            .ok_or_else(|| Error::Gpu("missing DLSS-G batch".into()))
+    }
+
+    fn enqueue(
+        &mut self,
+        inputs: &GenerationInputs<'_>,
+        frame: &GenerationFrame,
+        outputs: &[&wgpu::Texture],
+    ) -> Result<()> {
         frame.validate()?;
         if let Some(error) = &self.failure {
             return Err(error.clone());
+        }
+        if self.pending.is_some() {
+            return Err(Error::InvalidInput("DLSS-G batch still in flight".into()));
         }
         check_sequence(
             self.last,
@@ -36,27 +107,56 @@ impl FrameGenerator {
             frame.reset,
             self.status.multi_frame_max,
         )?;
-        self.check_inputs(inputs, output)?;
-        self.stage_inputs(inputs, output)?;
+        for (index, output) in outputs.iter().enumerate() {
+            self.check_inputs(inputs, output)?;
+            if outputs[..index].contains(output) {
+                return Err(Error::InvalidInput("duplicate DLSS-G output".into()));
+            }
+        }
+        self.stage_inputs(inputs, outputs)?;
         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let result = self.generate(frame, output);
+        let result = self.record_batch(frame, outputs);
         let result = match pollster::block_on(scope.pop()) {
             Some(error) => Err(Error::Gpu(format!("DLSS-G GPU validation: {error}"))),
             None => result,
         };
-        match &result {
-            Ok(_) => {
-                self.status.evaluated_frames += 1;
-                self.history = true;
-                self.last = Some(frame.interpolation);
-                if frame.interpolation.index == 1 {
-                    self.frame_id += 1;
-                }
-            }
-            Err(error) => self.failure = Some(error.clone()),
+        if let Err(error) = &result {
+            self.failure = Some(error.clone());
         }
         result
     }
+
+    fn record_batch(&mut self, frame: &GenerationFrame, outputs: &[&wgpu::Texture]) -> Result<()> {
+        let first = frame.interpolation.index == 1;
+        let mut last = None;
+        for (offset, output) in outputs.iter().enumerate() {
+            let mut current = *frame;
+            current.interpolation.index += offset as u32;
+            current.reset &= offset == 0;
+            last = Some(self.generate(&current, output, offset as u64 * DISABLE_SIZE)?);
+            self.last = Some(current.interpolation);
+            self.history = true;
+            if current.interpolation.index == 1 {
+                self.frame_id += 1;
+            }
+        }
+        let submission = last.ok_or_else(|| Error::InvalidInput("empty DLSS-G batch".into()))?;
+        let (tx, done) = std::sync::mpsc::sync_channel(1);
+        self.readback
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                let _ = tx.send(result.map_err(|e| Error::Gpu(format!("DLSS-G flag map: {e}"))));
+            });
+        self.pending = Some(Pending {
+            done,
+            submission,
+            reset: self.pair_reset,
+            first,
+            count: outputs.len(),
+        });
+        Ok(())
+    }
+
     fn check_inputs(&self, inputs: &GenerationInputs<'_>, output: &wgpu::Texture) -> Result<()> {
         if inputs.hudless.is_some() != self.options.hudless {
             return Err(Error::InvalidInput(format!(
@@ -114,7 +214,11 @@ impl FrameGenerator {
     /// submission. Also copies into `output`, which `generate` overwrites, so
     /// wgpu validates it (for example a texture from another device) before
     /// any native work. Failures here leave the generator usable.
-    fn stage_inputs(&self, inputs: &GenerationInputs<'_>, output: &wgpu::Texture) -> Result<()> {
+    fn stage_inputs(
+        &self,
+        inputs: &GenerationInputs<'_>,
+        outputs: &[&wgpu::Texture],
+    ) -> Result<()> {
         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let mut encoder = self
             .device
@@ -137,26 +241,29 @@ impl FrameGenerator {
                 );
             }
         }
-        encoder.copy_texture_to_texture(
-            self.targets[OUTPUT].texture.as_image_copy(),
-            output.as_image_copy(),
-            output.size(),
-        );
-        let index = self.queue.submit([encoder.finish()]);
-        let completion = self.device.poll(wgpu::PollType::Wait {
-            submission_index: Some(index),
-            timeout: None,
-        });
+        for output in outputs {
+            encoder.copy_texture_to_texture(
+                self.targets[OUTPUT].texture.as_image_copy(),
+                output.as_image_copy(),
+                output.size(),
+            );
+        }
+        // Queue order makes the copies visible to the following transitions.
+        self.queue.submit([encoder.finish()]);
         if let Some(error) = pollster::block_on(scope.pop()) {
             return Err(Error::InvalidInput(format!(
                 "DLSS-G inputs rejected before native work (wrong device or invalid texture): {error}"
             )));
         }
-        completion
-            .map(|_| ())
-            .map_err(|e| Error::Gpu(format!("DLSS-G input copy completion: {e}")))
+        Ok(())
     }
-    fn generate(&mut self, frame: &GenerationFrame, output: &wgpu::Texture) -> Result<Generated> {
+
+    fn generate(
+        &mut self,
+        frame: &GenerationFrame,
+        output: &wgpu::Texture,
+        offset: u64,
+    ) -> Result<wgpu::SubmissionIndex> {
         let first = frame.interpolation.index == 1;
         // check_sequence rejects reset after index 1, so later indices inherit
         // the pair's decision.
@@ -179,7 +286,7 @@ impl FrameGenerator {
         // SAFETY: no pass is open; native code records into this command buffer
         // only, never ends it, and leaves resources in the states transitioned
         // above. All referenced resources are private and live through the
-        // synchronous submission below.
+        // pending submission, including the drop path.
         unsafe {
             encoder.as_hal_mut::<wgpu::hal::api::Vulkan, _, _>(|hal| {
                 let hal =
@@ -206,29 +313,11 @@ impl FrameGenerator {
             output.as_image_copy(),
             output.size(),
         );
-        resolve.copy_buffer_to_buffer(&self.disable, 0, &self.readback, 0, DISABLE_SIZE);
-        let index = self.queue.submit([transitions, native, resolve.finish()]);
-        self.device
-            .poll(wgpu::PollType::Wait {
-                submission_index: Some(index),
-                timeout: None,
-            })
-            .map_err(|e| Error::Gpu(format!("DLSS-G GPU completion: {e}")))?;
-        let written = self.read_disable_flag()?;
-        let disabled = if first {
-            written
-        } else {
-            written.or(self.pair_disabled)
-        };
+        resolve.copy_buffer_to_buffer(&self.disable, 0, &self.readback, offset, DISABLE_SIZE);
         self.pair_reset = reset;
-        self.pair_disabled = disabled;
-        Ok(match (reset, disabled) {
-            (true, _) => Generated::NoHistory,
-            (false, None) => Generated::Unreported,
-            (false, Some(true)) => Generated::Disabled,
-            (false, Some(false)) => Generated::Presentable,
-        })
+        Ok(self.queue.submit([transitions, native, resolve.finish()]))
     }
+
     /// Clear the private destinations and the disable flag, and leave every
     /// resource in the state the native evaluation expects.
     fn tracked_transitions(&self) -> wgpu::CommandBuffer {
@@ -302,35 +391,80 @@ impl FrameGenerator {
             disable_size: DISABLE_SIZE as u32,
         })
     }
-    /// `None` when NGX left the sentinel untouched.
-    fn read_disable_flag(&self) -> Result<Option<bool>> {
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.readback
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |r| {
-                let _ = tx.send(r);
-            });
-        self.device
-            .poll(wgpu::PollType::Wait {
-                submission_index: None,
+    fn finish(&mut self, wait: bool) -> Result<Option<Vec<Generated>>> {
+        if let Some(error) = &self.failure {
+            return Err(error.clone());
+        }
+        let pending = self
+            .pending
+            .as_ref()
+            .ok_or_else(|| Error::InvalidInput("no pending DLSS-G batch".into()))?;
+        let result = self.read_flags(pending, wait);
+        match result {
+            Ok(None) => Ok(None),
+            Ok(Some((generated, disabled))) => {
+                self.pending = None;
+                self.status.evaluated_frames += generated.len() as u64;
+                self.pair_disabled = disabled;
+                Ok(Some(generated))
+            }
+            Err(error) => {
+                self.failure = Some(error.clone());
+                Err(error)
+            }
+        }
+    }
+
+    fn read_flags(&self, pending: &Pending, wait: bool) -> Result<Option<BatchResult>> {
+        let mode = if wait {
+            wgpu::PollType::Wait {
+                submission_index: Some(pending.submission.clone()),
                 timeout: None,
-            })
-            .map_err(|e| Error::Gpu(format!("DLSS-G flag readback: {e}")))?;
-        rx.recv()
-            .map_err(|_| Error::Gpu("DLSS-G flag readback dropped".into()))?
-            .map_err(|e| Error::Gpu(format!("DLSS-G flag map: {e}")))?;
-        let disabled = {
-            let data = self
-                .readback
-                .slice(..)
-                .get_mapped_range()
-                .map_err(|e| Error::Gpu(format!("DLSS-G flag range: {e}")))?;
-            (data[..] != DISABLE_SENTINEL).then_some(data[0] != 0)
+            }
+        } else {
+            wgpu::PollType::Poll
         };
+        self.device
+            .poll(mode)
+            .map_err(|e| Error::Gpu(format!("DLSS-G flag readback: {e}")))?;
+        match pending.done.try_recv() {
+            Ok(result) => result?,
+            Err(std::sync::mpsc::TryRecvError::Empty) if !wait => return Ok(None),
+            Err(_) => return Err(Error::Gpu("DLSS-G flag readback dropped".into())),
+        }
+        let flags = self
+            .readback
+            .slice(..)
+            .get_mapped_range()
+            .map_err(|e| Error::Gpu(format!("DLSS-G flag range: {e}")))?;
+        let mut disabled = if pending.first {
+            None
+        } else {
+            self.pair_disabled
+        };
+        let generated = flags
+            .chunks_exact(DISABLE_SIZE as usize)
+            .take(pending.count)
+            .map(|flag| {
+                if flag != DISABLE_SENTINEL {
+                    disabled = Some(flag[0] != 0);
+                }
+                match (pending.reset, disabled) {
+                    (true, _) => Generated::NoHistory,
+                    (false, None) => Generated::Unreported,
+                    (false, Some(true)) => Generated::Disabled,
+                    (false, Some(false)) => Generated::Presentable,
+                }
+            })
+            .collect();
+        drop(flags);
         self.readback.unmap();
-        Ok(disabled)
+        Ok(Some((generated, disabled)))
     }
 }
+
+type BatchResult = (Vec<Generated>, Option<bool>);
+
 pub(super) fn native_frame(frame: &GenerationFrame, reset: bool, frame_id: u64) -> NativeFrame {
     let c = &frame.camera;
     let flat = |m: [[f32; 4]; 4]| -> [f32; 16] {

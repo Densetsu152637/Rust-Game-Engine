@@ -14,6 +14,38 @@ use engine_render_pipeline::FeatureOverrides;
 use engine_render_pipeline::ViewId;
 
 impl GpuRenderer {
+    /// Render with a bounded flag-readback budget for the window presenter.
+    pub(crate) fn render_window_generation(
+        &mut self,
+        frame: &SceneRenderFrame,
+        world: Option<&World>,
+        budget: std::time::Duration,
+    ) -> Result<Option<RenderStats>> {
+        self.framegen.budget = Some(budget);
+        self.framegen.submitted = None;
+        let result = self.render_generated_with_world(frame, world);
+        self.framegen.budget = None;
+        result
+    }
+
+    pub(crate) fn generation_start(&self) -> std::time::Instant {
+        self.framegen
+            .submitted
+            .unwrap_or_else(std::time::Instant::now)
+    }
+
+    pub(crate) fn generation_slot(&self, index: usize) -> usize {
+        self.framegen.presentable[index]
+    }
+
+    pub(crate) fn generation_limit(&self) -> Option<std::num::NonZeroU32> {
+        #[cfg(feature = "dlss")]
+        if let crate::dlss::DeviceSupport::Ready(paths) = &self.upscaler.device.0 {
+            return paths.frame_generation_fps;
+        }
+        None
+    }
+
     /// Render the real frame through DLSS Frame Generation when requested and
     /// supported: the scene (optionally super-resolved) into the engine's
     /// HUD-less color, plus 2D/UI into its backbuffer, then NGX generates the

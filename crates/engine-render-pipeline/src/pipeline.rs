@@ -43,6 +43,8 @@ pub mod names {
     pub const SHADOWS: &str = "engine.shadows";
     /// Prepass stage: world normals, when a running feature needs them.
     pub const NORMALS: &str = "engine.prepass.normals";
+    /// Optional prepass of opaque material inputs for ray reconstruction.
+    pub const RT_GUIDES: &str = "engine.prepass.rt_guides";
     /// Prepass stage: motion vectors, when a feature or the host needs them.
     pub const MOTION: &str = "engine.prepass.motion";
     /// Certified current-frame depth pass for camera Hi-Z culling.

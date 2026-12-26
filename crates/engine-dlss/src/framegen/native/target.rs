@@ -132,7 +132,7 @@ pub(super) fn create_flag_buffers(device: &wgpu::Device) -> (wgpu::Buffer, wgpu:
     });
     let readback = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("DLSS-G disable readback"),
-        size: DISABLE_SIZE,
+        size: DISABLE_SIZE * super::evaluate::MAX_BATCH as u64,
         usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
     });
