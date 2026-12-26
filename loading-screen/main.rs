@@ -20,7 +20,6 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     }
     let choice = args.next();
     let scene = match choice.as_deref() {
-        Some("mountain") => include_str!("mountain.wgsl").to_owned(),
         Some("ocean" | "ocean-reuse") | None => include_str!("ocean.wgsl").to_owned(),
         Some(path) => std::fs::read_to_string(path)?,
     };
