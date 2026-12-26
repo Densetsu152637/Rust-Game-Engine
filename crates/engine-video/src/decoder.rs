@@ -47,7 +47,22 @@ fn spawn_error(tool: &'static str, e: &std::io::Error) -> VideoError {
         message: e.to_string(),
     }
 }
-pub(crate) fn probe(tools: &DecoderTools, path: &Path) -> Result<MediaInfo> {
+#[derive(Clone)]
+pub(crate) struct DecodeInfo {
+    pub(crate) media: MediaInfo,
+    fps: u32,
+}
+
+impl DecodeInfo {
+    fn video_times(&self, offset: f64) -> (f64, f64) {
+        let fps = f64::from(self.fps);
+        let seek = (offset * fps).floor() / fps;
+        let first = seek.max((self.media.video_start * fps).round() / fps);
+        (seek, first)
+    }
+}
+
+pub(crate) fn probe(tools: &DecoderTools, path: &Path) -> Result<DecodeInfo> {
     parse_probe(&run_probe(tools, path)?)
 }
 /// Runs ffprobe under its time and output bounds and returns its JSON.
@@ -57,7 +72,7 @@ fn run_probe(tools: &DecoderTools, path: &Path) -> Result<Vec<u8>> {
     input(&mut c, path);
     c.args([
         "-show_entries",
-        "stream=codec_type,width,height,start_time,duration:format=format_name,start_time,duration",
+        "stream=codec_type,width,height,start_time,duration,r_frame_rate,avg_frame_rate:format=format_name,start_time,duration",
         "-of",
         "json",
     ])
@@ -110,7 +125,7 @@ fn run_probe(tools: &DecoderTools, path: &Path) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
-fn parse_probe(bytes: &[u8]) -> Result<MediaInfo> {
+fn parse_probe(bytes: &[u8]) -> Result<DecodeInfo> {
     let v: serde_json::Value =
         serde_json::from_slice(bytes).map_err(|e| VideoError::InvalidMedia(e.to_string()))?;
     let streams = v["streams"]
@@ -184,13 +199,22 @@ fn parse_probe(bytes: &[u8]) -> Result<MediaInfo> {
             "Media exceeds limits: 4096px edge, 8M pixels, duration (0,86400] seconds",
         ));
     }
-    Ok(MediaInfo {
+    let media = MediaInfo {
         width: width as u32,
         height: height as u32,
         duration,
         video_start,
         has_audio: streams.iter().any(|s| s["codec_type"] == "audio"),
-    })
+    };
+    let fps = if !media.has_audio
+        && video["r_frame_rate"] == "120/1"
+        && video["avg_frame_rate"] == "120/1"
+    {
+        120
+    } else {
+        30
+    };
+    Ok(DecodeInfo { media, fps })
 }
 pub(crate) struct Workers {
     pub frames: Mutex<Receiver<VideoFrame>>,
@@ -225,7 +249,7 @@ impl Workers {
     pub fn start(
         tools: &DecoderTools,
         path: &Path,
-        info: &MediaInfo,
+        info: &DecodeInfo,
         offset: f64,
         writer: Option<StreamWriter>,
         tail: Arc<Mutex<Option<engine_audio::StreamSnapshot>>>,
@@ -240,7 +264,7 @@ impl Workers {
         };
         w.start_video(tools, path, info, offset, tx)?;
         if let Some(writer) = writer {
-            w.start_audio(tools, path, info, offset, writer, tail)?;
+            w.start_audio(tools, path, &info.media, offset, writer, tail)?;
         }
         Ok(w)
     }
@@ -248,19 +272,19 @@ impl Workers {
         &mut self,
         tools: &DecoderTools,
         path: &Path,
-        info: &MediaInfo,
+        info: &DecodeInfo,
         offset: f64,
         tx: SyncSender<VideoFrame>,
     ) -> Result<()> {
-        let video_offset = (offset * 30.).floor() / 30.;
-        let first_video = video_offset.max((info.video_start * 30.).round() / 30.);
+        let (video_offset, first_video) = info.video_times(offset);
+        let fps = f64::from(info.fps);
         let (child, out) = self.spawn(video_command(tools, path, info, video_offset))?;
         let monitor = self.monitor(child);
-        let size = info.width as usize * info.height as usize * 4;
+        let size = info.media.width as usize * info.media.height as usize * 4;
         self.threads.push(
             thread::Builder::new()
                 .name("media-decode".into())
-                .spawn(move || read_video(out, &tx, size, first_video, &monitor))?,
+                .spawn(move || read_video(out, &tx, size, first_video, fps, &monitor))?,
         );
         Ok(())
     }
@@ -386,9 +410,10 @@ fn ffmpeg_command(tools: &DecoderTools) -> Command {
 fn video_command(
     tools: &DecoderTools,
     path: &Path,
-    info: &MediaInfo,
+    decode: &DecodeInfo,
     video_offset: f64,
 ) -> Command {
+    let info = &decode.media;
     let mut c = ffmpeg_command(tools);
     input(&mut c, path);
     c.args([
@@ -401,8 +426,8 @@ fn video_command(
         "-an",
         "-vf",
         &format!(
-            "scale={}:{}:flags=bilinear,tpad=stop_mode=clone:stop_duration={},fps=fps=30:start_time={}",
-            info.width, info.height, info.duration, info.video_start
+            "scale={}:{}:flags=bilinear,tpad=stop_mode=clone:stop_duration={},fps=fps={}:start_time={}",
+            info.width, info.height, info.duration, decode.fps, info.video_start
         ),
         "-fps_mode",
         "passthrough",
@@ -450,6 +475,7 @@ fn read_video(
     tx: &SyncSender<VideoFrame>,
     size: usize,
     first_video: f64,
+    fps: f64,
     monitor: &Monitor,
 ) {
     let mut index = 0u64;
@@ -474,7 +500,7 @@ fn read_video(
         if !send(
             tx,
             VideoFrame {
-                seconds: first_video + index as f64 / 30.,
+                seconds: first_video + index as f64 / fps,
                 rgba,
             },
             &monitor.cancel,
@@ -563,5 +589,45 @@ fn write_audio(
 impl Drop for Workers {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_silent_exact_120_fps_uses_the_finer_seek_grid() {
+        for (rate, average, audio, fps) in [
+            ("120/1", "120/1", false, 120),
+            ("120/1", "120/1", true, 30),
+            ("120/1", "60/1", false, 30),
+            ("60/1", "120/1", false, 30),
+            ("0/0", "0/0", false, 30),
+        ] {
+            let mut probe = serde_json::json!({
+                "format": {"duration": "1"},
+                "streams": [{"codec_type": "video", "width": 3840, "height": 2160,
+                    "r_frame_rate": rate, "avg_frame_rate": average}]
+            });
+            if audio {
+                probe["streams"]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(serde_json::json!({"codec_type": "audio"}));
+            }
+            let info = parse_probe(probe.to_string().as_bytes()).unwrap();
+            let (seek, first) = info.video_times(0.01);
+            assert_eq!(seek, if fps == 120 { 1. / 120. } else { 0. });
+            assert_eq!(first, seek);
+            let command =
+                video_command(&DecoderTools::default(), Path::new("clip.mp4"), &info, seek);
+            let filter = format!("fps=fps={fps}:");
+            assert!(
+                command
+                    .get_args()
+                    .any(|arg| arg.to_string_lossy().contains(&filter))
+            );
+        }
     }
 }

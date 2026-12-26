@@ -153,7 +153,7 @@ impl PlaybackClock {
 pub struct VideoPlayer {
     tools: DecoderTools,
     path: PathBuf,
-    info: MediaInfo,
+    info: decoder::DecodeInfo,
     audio: Option<AudioControl>,
     voice: Option<VoiceHandle>,
     clock: PlaybackClock,
@@ -184,7 +184,7 @@ impl VideoPlayer {
             ));
         }
         let info = decoder::probe(&tools, &path)?;
-        if info.has_audio && audio.is_none() {
+        if info.media.has_audio && audio.is_none() {
             return Err(VideoError::InvalidRequest(
                 "Media has audio; an AudioControl is required",
             ));
@@ -194,12 +194,12 @@ impl VideoPlayer {
     fn start(
         path: PathBuf,
         tools: DecoderTools,
-        info: MediaInfo,
+        info: decoder::DecodeInfo,
         audio: Option<AudioControl>,
         offset: f64,
         paused: bool,
     ) -> Result<Self> {
-        let (voice, writer) = if info.has_audio {
+        let (voice, writer) = if info.media.has_audio {
             let (voice, writer) = audio
                 .as_ref()
                 .ok_or(VideoError::InvalidRequest("Audio output required"))?
@@ -240,7 +240,7 @@ impl VideoPlayer {
                 ended: false,
                 source,
             })),
-            duration: info.duration,
+            duration: info.media.duration,
         };
         let workers = match decoder::Workers::start(&tools, &path, &info, offset, writer, tail) {
             Ok(w) => w,
@@ -266,7 +266,7 @@ impl VideoPlayer {
     }
     /// Properties of the open media.
     pub fn info(&self) -> &MediaInfo {
-        &self.info
+        &self.info.media
     }
     /// A handle on this player's timeline that follows seeks.
     pub fn clock(&self) -> PlaybackClock {
@@ -299,7 +299,7 @@ impl VideoPlayer {
     /// Rejects a time outside `[0, duration)` and a file that is no longer regular, and
     /// reports failures to restart the decoders or the audio stream.
     pub fn seek(&mut self, seconds: f64) -> Result<()> {
-        if !seconds.is_finite() || seconds < 0. || seconds >= self.info.duration {
+        if !seconds.is_finite() || seconds < 0. || seconds >= self.info.media.duration {
             return Err(VideoError::InvalidRequest(
                 "Seek must be within [0,duration)",
             ));
