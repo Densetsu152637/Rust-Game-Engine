@@ -72,9 +72,12 @@ digraph plan {
   "plan-roadmap-sync-11" [label="plan-roadmap-sync-11\ndone"];
   "plan-roadmap-sync-12" [label="plan-roadmap-sync-12\ndone"];
   "plan-roadmap-sync-13" [label="plan-roadmap-sync-13\ndone"];
+  "plan-roadmap-sync-14" [label="plan-roadmap-sync-14\ndone"];
   "platform-closeout" [label="platform-closeout\ndone"];
   "platform-runtime" [label="platform-runtime\ndone"];
   "platform-services" [label="platform-services\ndone"];
+  "pointer-3d-viewport" [label="pointer-3d-viewport\npending"];
+  "present-mode-setting" [label="present-mode-setting\npending"];
   "project-render-thread-option" [label="project-render-thread-option\ndone"];
   "render-pipelining-baseline" [label="render-pipelining-baseline\ndone"];
   "render-pipelining-core-split" [label="render-pipelining-core-split\ndone"];

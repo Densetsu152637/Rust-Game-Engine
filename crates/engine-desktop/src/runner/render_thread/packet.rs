@@ -56,6 +56,8 @@ pub(in crate::runner) struct Packet {
     pub(in crate::runner) world: FrameWorld,
     /// The frame to draw; `None` only simulates the particles and applies the changes above.
     pub(in crate::runner) scene: Option<SceneRenderFrame>,
+    /// Presentation preference captured with the scene on the main thread.
+    pub(in crate::runner) present_mode: crate::PresentModeSetting,
     /// The frame index to measure, with frame timing on.
     pub(in crate::runner) timed: Option<u64>,
 }
@@ -111,6 +113,7 @@ pub(in crate::runner) trait Presenter: 'static {
         &mut self,
         scene: &SceneRenderFrame,
         world: Option<&World>,
+        mode: crate::PresentModeSetting,
         timed: Option<u64>,
     ) -> Result<Presented>;
     /// Wait for the GPU before the presenter is dropped.
@@ -142,7 +145,7 @@ pub(super) fn present(presenter: &mut impl Presenter, packet: Packet) -> Returne
             return Ok(None);
         };
         presenter
-            .present(scene, world.world(), packet.timed)
+            .present(scene, world.world(), packet.present_mode, packet.timed)
             .map(Some)
     })();
     Returned { world, outcome }

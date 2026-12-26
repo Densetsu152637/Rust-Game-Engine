@@ -1,6 +1,6 @@
 //! Opening a window's surface and GPU device on the main thread, and building the renderer
 //! from them on the thread that will use it.
-use super::{PRESENT_MODE_ENV_VAR, resolve_present_mode, swapchain::Swapchain};
+use super::{PRESENT_MODE_ENV_VAR, mode_override, swapchain::Swapchain};
 use crate::error::{Context, Result};
 use crate::hdr::{HdrChoice, HdrRequest, HdrSelection, HdrStatus};
 use crate::{
@@ -126,10 +126,8 @@ impl RendererParts {
         let caps = surface.get_capabilities(&gpu.adapter);
         let display = surface.display_hdr_info(&gpu.adapter);
         let hdr_request = HdrRequest::from_env()?;
-        config.present_mode = resolve_present_mode(
-            std::env::var(PRESENT_MODE_ENV_VAR).ok().as_deref(),
-            &caps.present_modes,
-        )?;
+        let forced = mode_override(std::env::var(PRESENT_MODE_ENV_VAR).ok().as_deref())?;
+        config.present_mode = forced.unwrap_or_default().supported(&caps.present_modes);
         config.desired_maximum_frame_latency = limits.max_frames_in_flight as u32;
         let (mut hdr, mut hdr_status) =
             choose_surface_mode(&hdr_request, &caps, &display, &mut config);
@@ -153,7 +151,7 @@ impl RendererParts {
             gpu,
             upscaler,
             limits,
-            swapchain: Swapchain::new(surface, config, suspended),
+            swapchain: Swapchain::new(surface, config, suspended, forced),
             hdr,
             hdr_status,
             hdr_request,

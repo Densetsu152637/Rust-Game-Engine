@@ -93,7 +93,7 @@ impl Runtime {
             .map(|control| control.status.clone())
             .unwrap_or_default();
         if status.state == RenderPipelineState::NotRendered {
-            status.authored = extract_lights(world).map_or(0, |lights| lights.len() as u64);
+            status.authored = extract_lights(world, None).map_or(0, |lights| lights.len() as u64);
         }
         Some(status)
     }

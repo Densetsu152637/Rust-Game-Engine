@@ -466,7 +466,7 @@ fn lightmap_static_doc() -> ComponentDoc {
     ComponentDoc {
         name: "LightmapStatic",
         description: "Marks the entity's mesh or light as static for lightmap baking. Authoring \
-            data for `engine project lightmaps`; rendering ignores the mark. MeshLightmap \
+            data for `engine project lightmaps`. MeshLightmap \
             binds a map that already exists. Requires a MeshRenderer or a light \
             (DirectionalLight, PointLight, SpotLight or AreaLight) on the same entity. density, \
             receive and side describe the mesh and must keep their defaults on a light without \
@@ -474,6 +474,8 @@ fn lightmap_static_doc() -> ComponentDoc {
         requires: &[],
         schema: closed(
             json!({"version": version(),
+                "bake": {"type": "string", "enum": ["indirect", "all"], "default": "indirect",
+                    "description": "For lights, all includes direct diffuse light and disables the live light after publishing. Dynamic objects lose this light."},
                 "density": {"type": "number", "minimum": 0.01, "maximum": 100, "default": 1.0,
                     "description": "Multiplier on the texels per metre that a bake gives this mesh."},
                 "receive": {"type": "boolean", "default": true,

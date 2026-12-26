@@ -100,8 +100,10 @@ impl Presenter for SurfacePresenter {
         &mut self,
         scene: &SceneRenderFrame,
         world: Option<&World>,
+        mode: crate::PresentModeSetting,
         timed: Option<u64>,
     ) -> Result<Presented> {
+        self.swapchain.set_present_mode(&self.renderer.gpu, mode)?;
         if let Some(frame) = timed {
             if self.swapchain.timing_mut().is_none() {
                 self.swapchain.enable_timing(&self.renderer.gpu);

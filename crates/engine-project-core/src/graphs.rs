@@ -308,6 +308,7 @@ mod tests {
             content_roots: Default::default(),
             scene: Scene {
                 schema: 1,
+                baked_lights: None,
                 id: "scene".into(),
                 entities: Vec::new(),
                 source: PathBuf::new(),

@@ -64,6 +64,8 @@ impl DesktopRunner {
         }
         match in_place {
             Some(mut host) => {
+                let mode = crate::PresentModeSetting::from_world(self.runtime.app().world());
+                host.set_present_mode(mode)?;
                 host.present_scene(&frame, Some(self.runtime.app().render_world()))?;
                 Statuses::of(&host.renderer).publish(&mut self.runtime);
                 self.timing.attach(&mut host);
@@ -153,6 +155,7 @@ impl ApplicationHandler for DesktopRunner {
         }
     }
     fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        self.pointer.current = false;
         self.raw.focused = false;
         self.raw.down.clear();
         self.latch.clear();

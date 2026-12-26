@@ -48,6 +48,7 @@ impl Presenter for Fake {
         &mut self,
         scene: &SceneRenderFrame,
         world: Option<&World>,
+        _: crate::PresentModeSetting,
         _: Option<u64>,
     ) -> Result<Presented> {
         self.call(format!("present, world {}", world.is_some()));

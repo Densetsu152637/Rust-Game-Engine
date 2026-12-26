@@ -217,6 +217,7 @@ impl Snapshot {
             && maps == map_entries(&self.site, &record.payloads)
             && self.bindings_match(record)
             && self.cameras_match(record)
+            && self.scene.document.baked_lights()? == record.baked_lights
             && self.payloads_match(record)?;
         Ok((!matches).then_some(BakeState::Incomplete))
     }

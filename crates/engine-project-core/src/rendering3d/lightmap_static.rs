@@ -8,7 +8,7 @@ use std::ops::RangeInclusive;
 const DENSITY_RANGE: RangeInclusive<f32> = 0.01..=100.0;
 
 /// Marks a mesh or light as static for lightmap baking. The mark is authoring data for
-/// `engine project lightmaps`; rendering ignores it. The bake binds the finished maps
+/// `engine project lightmaps`. The bake binds the finished maps
 /// with [`MeshLightmap`](crate::rendering3d::MeshLightmap).
 ///
 /// Scene validation requires a `MeshRenderer` or a light on the same entity. `density`,
@@ -26,6 +26,43 @@ pub struct LightmapStatic {
     pub receive: bool,
     /// The side of the surface whose light the region holds.
     pub side: LightmapSide,
+    /// Which terms to bake for enabled lights on this entity.
+    pub bake: LightBake,
+}
+
+/// Which light contributions belong in the lightmap.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum LightBake {
+    /// Keep direct light live.
+    #[default]
+    Indirect,
+    /// Include direct diffuse light and omit the published light from the live frame.
+    All,
+}
+
+/// The enabled lights included in the direct term of a published scene.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct BakedLights {
+    /// Indirect asset containing the maps.
+    pub asset: String,
+    /// Light components baked on each authored entity.
+    pub entities: std::collections::BTreeMap<String, Vec<BakedLight>>,
+}
+
+/// Identifies one light on an entity that can carry several kinds.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum BakedLight {
+    /// Directional light.
+    Directional,
+    /// Point light.
+    Point,
+    /// Spot light.
+    Spot,
+    /// Rectangular area light.
+    Area,
 }
 
 /// The side of a surface whose light a lightmap holds. One map serves both faces of a
@@ -47,6 +84,7 @@ impl Default for LightmapStatic {
             density: 1.0,
             receive: true,
             side: LightmapSide::Front,
+            bake: LightBake::Indirect,
         }
     }
 }
@@ -71,6 +109,7 @@ impl LightmapStatic {
     pub(crate) fn has_mesh_defaults(&self) -> bool {
         let Self {
             version: _,
+            bake: _,
             density,
             receive,
             side,
