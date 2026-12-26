@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "acoustic-buffers",
+      "text": "Compare impulse histograms across changing ray counts and dense halls. Clear active ranges, isolate timed-out submissions and exercise CPU fallback."
+    },
+    {
+      "done": false,
+      "origin": "acoustic-buffers",
+      "text": "Record allocations, p95 GPU turnaround and mixer deadline misses. No waiting for GPU completion in the audio callback."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "timings"
+  ],
+  "group": "acoustics",
+  "id": "acoustic-buffers",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-acoustics-gpu/src/kernel.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Reuse ray dispatch and readback buffers without blocking the mixer"
+}

@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "boss-lod",
+      "text": "An approach, orbit and retreat vary face, body and limb detail independently without cracks or visible oscillation. Missing levels retain a coarse fallback."
+    },
+    {
+      "done": false,
+      "origin": "boss-lod",
+      "text": "Keep one gameplay identity, skeleton and collision state. Count deformed vertices, shadow triangles and transition spikes."
+    },
+    {
+      "done": false,
+      "origin": "boss-lod",
+      "text": "Run the full generated boss with at least 2 million source triangles and record visible detail and triangle counts through close-up and retreat."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "timings"
+  ],
+  "group": "boss",
+  "id": "boss-lod",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-desktop/src/renderer/scene3d.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Select skinned level of detail per region of one logical actor"
+}

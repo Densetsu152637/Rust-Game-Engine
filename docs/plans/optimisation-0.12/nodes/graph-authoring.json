@@ -1,0 +1,33 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "graph-authoring",
+      "text": "Save a named graph, reopen it from the catalog and roll back failed registration without losing existing files."
+    },
+    {
+      "done": false,
+      "origin": "graph-authoring",
+      "text": "Select and center a node from its diagnostic. A stale diagnostic leaves selection and viewport unchanged."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "tooling",
+  "id": "graph-authoring",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-editor-graph/src/canvas.rs",
+    "crates/engine-editor/src/portable/graph.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "few-medium",
+  "status": "pending",
+  "title": "Create and register graphs and navigate diagnostics"
+}

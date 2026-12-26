@@ -1,0 +1,37 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "save-slots",
+      "text": "Remove primary and recovery copies under the slot lock. Handle missing slots, invalid paths, concurrent access and interruption."
+    },
+    {
+      "done": false,
+      "origin": "save-slots",
+      "text": "Prove a completed deletion cannot resurrect the slot or affect another slot. Test simulated write failures and document recovery."
+    },
+    {
+      "done": false,
+      "origin": "save-slots",
+      "text": "Define a durable deletion commit point. Inject interruptions after every durable step and reopen. Before commit the old slot must be intact, after commit it must stay deleted. Neighbouring slots are unchanged."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "player",
+  "id": "save-slots",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-project-core/src/persistence"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "minor-set",
+  "status": "pending",
+  "title": "Delete local save slots safely with recovery copies"
+}

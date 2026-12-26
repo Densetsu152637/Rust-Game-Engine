@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "swarm-extraction",
+      "text": "Compare full and incremental extraction for 1% and 100% moving agents. Include reparenting, visibility, despawn and mesh changes."
+    },
+    {
+      "done": false,
+      "origin": "swarm-extraction",
+      "text": "Report rebuilt records, allocations and p95 extraction time. World bounds and draw contents match the reference."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "timings"
+  ],
+  "group": "swarms",
+  "id": "swarm-extraction",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-project/src/runtime/retained.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Update retained rigid transforms and bounds without rebuilding mesh records"
+}

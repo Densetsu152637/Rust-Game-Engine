@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "light-shafts",
+      "text": "Exercise red and blue spotlights, a shadowed sun and moving occluders. Verify RGB separation, depth occlusion and history rejection after a cut."
+    },
+    {
+      "done": false,
+      "origin": "light-shafts",
+      "text": "Compare froxel resolutions and local-light budgets against the existing full grid. Report edge quality, ghosting and GPU costs."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "timings"
+  ],
+  "group": "lighting",
+  "id": "light-shafts",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-render-pipeline/src/fog/froxel.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Adapt coloured volumetric shafts to light and view budgets"
+}

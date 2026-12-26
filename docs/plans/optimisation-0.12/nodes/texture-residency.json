@@ -1,0 +1,39 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "texture-residency",
+      "text": "Budget texture residency and per-frame uploads. Retain a coarse mip while detail loads and evict only resources safe to release."
+    },
+    {
+      "done": false,
+      "origin": "texture-residency",
+      "text": "Measure peak memory, sharpness and p99 frame time through repeated close-ups. Test cancellation, oversized sources and missing mip data."
+    },
+    {
+      "done": false,
+      "origin": "texture-residency",
+      "text": "Exercise eight distinct 4096 by 4096 RGBA8 textures against a 128 MiB residency budget. Stream a sharp close-up, evict on retreat and return to the same detail without exceeding the budget."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "timings"
+  ],
+  "group": "boss",
+  "id": "texture-residency",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-render-pipeline/src/resources.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Stream high-detail material mips within a memory budget"
+}

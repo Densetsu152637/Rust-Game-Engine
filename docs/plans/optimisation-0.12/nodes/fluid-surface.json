@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "fluid-surface",
+      "text": "Validate a moving pool, droplets, dry areas, depth discontinuities and an occluded surface. Expose targets only for requesting views."
+    },
+    {
+      "done": false,
+      "origin": "fluid-surface",
+      "text": "Measure memory and GPU time by pixel coverage. Preserve the existing particle proxy fallback and simulation state."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "timings"
+  ],
+  "group": "effects",
+  "id": "fluid-surface",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-physics-render/src/fluid.rs"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Reconstruct visible fluid depth, thickness and normals"
+}

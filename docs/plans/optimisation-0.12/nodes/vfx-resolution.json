@@ -1,0 +1,34 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "vfx-resolution",
+      "text": "Compare full and half resolution smoke against opaque edges and moving characters. Keep sparks, text and important attack cues sharp."
+    },
+    {
+      "done": false,
+      "origin": "vfx-resolution",
+      "text": "Measure pixel cost, edge error and GPU time. Fall back to full resolution where depth or blending is incompatible."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [
+    "timings"
+  ],
+  "group": "effects",
+  "id": "vfx-resolution",
+  "issues": [],
+  "kind": "pr",
+  "notes": "See release.md for the workload, comparison protocol and fallback requirements.",
+  "paths": [
+    "crates/engine-render-pipeline/src/particles"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Render soft effects at reduced resolution with depth-aware composition"
+}
