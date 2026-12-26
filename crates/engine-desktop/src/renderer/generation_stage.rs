@@ -115,7 +115,8 @@ impl GpuRenderer {
 
         let count = request.multiplier - 1;
         let jitter = framegen::generation_jitter(jitter, render);
-        let generation = generation_frame(camera, &view, jitter, count);
+        let mut generation = generation_frame(camera, &view, jitter, count);
+        generation.hdr = self.hdr_frame;
         let (presentable, failure) = self.interpolate(frame, world, generation, &mut stats)?;
         let (success, ui_stats) = self.present_generation_source(
             frame,
@@ -157,7 +158,7 @@ impl GpuRenderer {
         let size = fg.output;
         let target = OutputTarget {
             view: fg.backbuffer.view.clone(),
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            format: fg.view_format,
             size,
             viewport: Viewport::full(size),
         };
@@ -229,7 +230,8 @@ impl GpuRenderer {
             return Some(false);
         }
         self.framegen.stage = None;
-        match framegen::stage::FgStage::new(context, session_options, output, render) {
+        let hdr = self.hdr_frame;
+        match framegen::stage::FgStage::new(context, session_options, output, render, hdr) {
             Ok(fg) => {
                 self.framegen.stage = Some(fg);
                 Some(true)
@@ -300,7 +302,7 @@ impl GpuRenderer {
         let fg = self.framegen.stage.as_ref().expect("generator");
         let hudless = OutputTarget {
             view: fg.hudless.view.clone(),
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            format: fg.view_format,
             size: output,
             viewport: Viewport::full(output),
         };
@@ -448,7 +450,7 @@ impl GpuRenderer {
             .cloned()
             .map(|view| OutputTarget {
                 view,
-                format: wgpu::TextureFormat::Rgba8UnormSrgb,
+                format: fg.view_format,
                 size: output,
                 viewport: Viewport::full(output),
             })
@@ -490,6 +492,7 @@ fn generation_frame(
         depth_inverted: false,
         camera_motion_included: true,
         hdr: false,
+        not_rendering_game_frames: false,
         orthographic: matches!(camera.camera.projection, Projection3D::Orthographic { .. }),
         interpolation: engine_dlss::Interpolation { index: 1, count },
     }
@@ -503,6 +506,8 @@ fn submit_pair(
     let inputs = engine_dlss::GenerationInputs {
         backbuffer: &fg.hudless.texture,
         hudless: None,
+        ui_alpha: None,
+        output_real: None,
         depth: &fg.depth.0,
         motion: &fg.motion.0,
     };

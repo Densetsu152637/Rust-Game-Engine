@@ -42,7 +42,7 @@ fn generates_real_dlss_interpolated_frame() {
         &adapter,
         &wgpu::DeviceDescriptor::default(),
         &session,
-        &[Feature::SuperResolution, Feature::FrameGeneration],
+        &[Feature::FrameGeneration],
     )
     .expect("DLSS-G-compatible Vulkan device");
     let options = FrameGenerationOptions {
@@ -50,6 +50,9 @@ fn generates_real_dlss_interpolated_frame() {
         render_size: [W, H],
         color_format: ColorFormat::Rgba8Unorm,
         hudless: false,
+        ui_alpha: false,
+        output_real: false,
+        dynamic_resolution: false,
     };
     let mut generator =
         FrameGenerator::new(&device, &queue, &session, options).expect("initialize real NGX FG");
@@ -64,6 +67,8 @@ fn generates_real_dlss_interpolated_frame() {
     let inputs = GenerationInputs {
         backbuffer: &scene.backbuffer,
         hudless: None,
+        ui_alpha: None,
+        output_real: None,
         depth: &scene.depth,
         motion: &scene.motion,
     };
@@ -230,6 +235,65 @@ fn generates_real_dlss_interpolated_frame() {
         )
         .expect_err("destroyed output must fail safely");
     assert!(error.to_string().contains("destroyed"), "{error}");
+    drop(generator);
+    check_recomposition(&device, &queue, &session, options);
+}
+
+fn check_recomposition(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    session: &SessionOptions,
+    options: FrameGenerationOptions,
+) {
+    let options = FrameGenerationOptions {
+        hudless: true,
+        ui_alpha: true,
+        output_real: true,
+        dynamic_resolution: true,
+        ..options
+    };
+    let mut generator = FrameGenerator::new(device, queue, session, options).expect("FG UIR");
+    let color = || texture(device, wgpu::TextureFormat::Rgba8Unorm);
+    let (scene, composited, real, output) = (color(), color(), color(), color());
+    let alpha = texture(device, wgpu::TextureFormat::R8Unorm);
+    // White UI at half opacity over a black scene.
+    for (image, stride) in [(&alpha, W), (&composited, W * 4)] {
+        queue.write_texture(
+            image.as_image_copy(),
+            &vec![128; (stride * H) as usize],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(stride),
+                rows_per_image: Some(H),
+            },
+            image.size(),
+        );
+    }
+    for (index, width) in [W, W, W / 2, W / 2].into_iter().enumerate() {
+        let data = |format| {
+            let mut desc = descriptor_for(format);
+            desc.size.width = width;
+            device.create_texture(&desc)
+        };
+        let depth = data(wgpu::TextureFormat::R32Float);
+        let motion = data(wgpu::TextureFormat::Rg16Float);
+        let inputs = GenerationInputs {
+            backbuffer: &composited,
+            hudless: Some(&scene),
+            ui_alpha: Some(&alpha),
+            output_real: Some(&real),
+            depth: &depth,
+            motion: &motion,
+        };
+        let mut constants = frame(index == 0, Interpolation::default());
+        constants.not_rendering_game_frames = index == 3;
+        generator.evaluate(&inputs, &constants, &output).expect("UIR");
+        assert_eq!(read(device, queue, &real)[0], 128);
+        if index == 1 {
+            let pixel = read(device, queue, &output)[(W * H * 2) as usize];
+            assert!(pixel.abs_diff(128) < 5, "UI recomposed once: {pixel}");
+        }
+    }
 }
 
 fn bar_x(k: u32) -> u32 {

@@ -155,6 +155,9 @@ fn create_bridge(
             options.render_size[1],
             native_color.as_raw() as u32,
             u32::from(options.hudless),
+            u32::from(options.ui_alpha),
+            u32::from(options.output_real),
+            u32::from(options.dynamic_resolution),
             &mut raw,
             &mut caps,
         )

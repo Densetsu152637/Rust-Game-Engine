@@ -25,13 +25,13 @@ struct FgFrame {
     float jitter[2], motion_scale[2], pinhole[2];
     float position[3], up[3], right[3], forward[3];
     float near_plane, far_plane, fov, aspect;
-    unsigned reset, depth_inverted, camera_motion_included, hdr, orthographic;
+    unsigned reset, depth_inverted, camera_motion_included, hdr, orthographic, non_game;
     unsigned multi_frame_count, multi_frame_index;
     uint64_t frame_id;
 };
-// images: backbuffer, depth, motion, HUD-less (view 0 when absent), output.
+// images: backbuffer, depth, motion, HUD-less, interpolated, UI alpha, real.
 struct FgResources {
-    Image images[5];
+    Image images[7];
     uint64_t disable_buffer;
-    unsigned disable_size;
+    unsigned disable_size, render_width, render_height;
 };

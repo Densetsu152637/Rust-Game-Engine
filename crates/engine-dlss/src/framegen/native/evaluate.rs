@@ -1,7 +1,7 @@
 //! Per-real-frame input staging and native generation.
 use super::{
-    BACKBUFFER, DEPTH, DISABLE_SENTINEL, DISABLE_SIZE, FrameGenerator, HUDLESS, MOTION,
-    NativeFrame, OUTPUT, Resources, check, engine_ngx_evaluate_fg, extent,
+    ALPHA, BACKBUFFER, DEPTH, DISABLE_SENTINEL, DISABLE_SIZE, FrameGenerator, HUDLESS, MOTION,
+    NativeFrame, OUTPUT, REAL, Resources, check, engine_ngx_evaluate_fg, extent,
 };
 use crate::framegen::check_sequence;
 use crate::{Error, Generated, GenerationFrame, GenerationInputs, Result};
@@ -95,6 +95,9 @@ impl FrameGenerator {
         outputs: &[&wgpu::Texture],
     ) -> Result<()> {
         frame.validate()?;
+        if frame.hdr && self.options.color_format != crate::ColorFormat::Rgba16Float {
+            return Err(Error::InvalidInput("HDR requires Rgba16Float".into()));
+        }
         if let Some(error) = &self.failure {
             return Err(error.clone());
         }
@@ -115,7 +118,7 @@ impl FrameGenerator {
         }
         self.stage_inputs(inputs, outputs)?;
         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let result = self.record_batch(frame, outputs);
+        let result = self.record_batch(frame, inputs, outputs);
         let result = match pollster::block_on(scope.pop()) {
             Some(error) => Err(Error::Gpu(format!("DLSS-G GPU validation: {error}"))),
             None => result,
@@ -126,14 +129,19 @@ impl FrameGenerator {
         result
     }
 
-    fn record_batch(&mut self, frame: &GenerationFrame, outputs: &[&wgpu::Texture]) -> Result<()> {
+    fn record_batch(
+        &mut self,
+        frame: &GenerationFrame,
+        inputs: &GenerationInputs<'_>,
+        outputs: &[&wgpu::Texture],
+    ) -> Result<()> {
         let first = frame.interpolation.index == 1;
         let mut last = None;
         for (offset, output) in outputs.iter().enumerate() {
             let mut current = *frame;
             current.interpolation.index += offset as u32;
             current.reset &= offset == 0;
-            last = Some(self.generate(&current, output, offset as u64 * DISABLE_SIZE)?);
+            last = Some(self.generate(&current, inputs, output, offset as u64 * DISABLE_SIZE)?);
             self.last = Some(current.interpolation);
             self.history = true;
             if current.interpolation.index == 1 {
@@ -165,7 +173,20 @@ impl FrameGenerator {
             )));
         }
         let color = self.targets[BACKBUFFER].texture.format();
-        let (out, render) = (self.options.output_size, self.options.render_size);
+        let out = self.options.output_size;
+        let render = [inputs.depth.width(), inputs.depth.height()];
+        let maximum = self.options.render_size;
+        if (!self.options.dynamic_resolution && render != maximum)
+            || render[0] > maximum[0]
+            || render[1] > maximum[1]
+        {
+            return Err(Error::InvalidInput("invalid DLSS-G render size".into()));
+        }
+        if inputs.ui_alpha.is_some() != self.options.ui_alpha
+            || inputs.output_real.is_some() != self.options.output_real
+        {
+            return Err(Error::InvalidInput("DLSS-G resource set changed".into()));
+        }
         let copy_src = wgpu::TextureUsages::COPY_SRC;
         let mut checks = vec![
             ("backbuffer", inputs.backbuffer, out, color, copy_src),
@@ -187,6 +208,15 @@ impl FrameGenerator {
         ];
         if let Some(hudless) = inputs.hudless {
             checks.push(("HUD-less", hudless, out, color, copy_src));
+        }
+        if let Some(alpha) = inputs.ui_alpha {
+            checks.push(("UI alpha", alpha, out, wgpu::TextureFormat::R8Unorm, copy_src));
+        }
+        if let Some(real) = inputs.output_real {
+            if real == output || checks.iter().any(|(_, input, ..)| *input == real) {
+                return Err(Error::InvalidInput("aliased real frame".into()));
+            }
+            checks.push(("real", real, out, color, wgpu::TextureUsages::COPY_DST));
         }
         for (name, texture, size, format, usage) in checks {
             if texture.size() != extent(size)
@@ -230,6 +260,7 @@ impl FrameGenerator {
             (Some(inputs.depth), DEPTH),
             (Some(inputs.motion), MOTION),
             (inputs.hudless, HUDLESS),
+            (inputs.ui_alpha, ALPHA),
         ];
         for (source, index) in sources {
             if let Some(source) = source {
@@ -237,11 +268,11 @@ impl FrameGenerator {
                 encoder.copy_texture_to_texture(
                     source.as_image_copy(),
                     destination.as_image_copy(),
-                    destination.size(),
+                    source.size(),
                 );
             }
         }
-        for output in outputs {
+        for output in outputs.iter().copied().chain(inputs.output_real) {
             encoder.copy_texture_to_texture(
                 self.targets[OUTPUT].texture.as_image_copy(),
                 output.as_image_copy(),
@@ -261,6 +292,7 @@ impl FrameGenerator {
     fn generate(
         &mut self,
         frame: &GenerationFrame,
+        inputs: &GenerationInputs<'_>,
         output: &wgpu::Texture,
         offset: u64,
     ) -> Result<wgpu::SubmissionIndex> {
@@ -273,7 +305,7 @@ impl FrameGenerator {
             self.pair_reset
         };
         let transitions = self.tracked_transitions();
-        let resources = self.native_resources()?;
+        let resources = self.native_resources([inputs.depth.width(), inputs.depth.height()])?;
         let frame_id = self.frame_id + u64::from(first);
         let native_frame = native_frame(frame, reset, frame_id);
         // wgpu 30 forbids mixing raw and wgpu commands in one encoder; the
@@ -313,6 +345,13 @@ impl FrameGenerator {
             output.as_image_copy(),
             output.size(),
         );
+        if let Some(real) = inputs.output_real {
+            resolve.copy_texture_to_texture(
+                self.targets[REAL].texture.as_image_copy(),
+                real.as_image_copy(),
+                real.size(),
+            );
+        }
         resolve.copy_buffer_to_buffer(&self.disable, 0, &self.readback, offset, DISABLE_SIZE);
         self.pair_reset = reset;
         Ok(self.queue.submit([transitions, native, resolve.finish()]))
@@ -330,6 +369,19 @@ impl FrameGenerator {
         // native writes; otherwise a later copy could lazily zero NGX's result.
         // The HUD-less placeholder is cleared for the same reason when unused.
         let mut clears = vec![OUTPUT];
+        if self.options.output_real {
+            let real = &self.targets[REAL].texture;
+            encoder.copy_texture_to_texture(
+                self.targets[BACKBUFFER].texture.as_image_copy(),
+                real.as_image_copy(),
+                real.size(),
+            );
+        } else {
+            clears.push(REAL);
+        }
+        if !self.options.ui_alpha {
+            clears.push(ALPHA);
+        }
         if !self.options.hudless {
             clears.push(HUDLESS);
         }
@@ -361,7 +413,7 @@ impl FrameGenerator {
                 .map(|(i, t)| wgpu::TextureTransition {
                     texture: &t.texture,
                     selector: None,
-                    state: if i == OUTPUT {
+                    state: if i == OUTPUT || i == REAL {
                         wgpu::TextureUses::STORAGE_READ_WRITE
                     } else {
                         wgpu::TextureUses::RESOURCE
@@ -371,8 +423,8 @@ impl FrameGenerator {
         encoder.finish()
     }
     /// Raw handles of the private targets and the disable flag buffer.
-    fn native_resources(&self) -> Result<Resources> {
-        let mut images = Vec::with_capacity(5);
+    fn native_resources(&self, render_size: [u32; 2]) -> Result<Resources> {
+        let mut images = Vec::with_capacity(self.targets.len());
         for target in &self.targets {
             images.push(target.native()?);
         }
@@ -389,6 +441,7 @@ impl FrameGenerator {
                 .map_err(|_| Error::Gpu("DLSS-G resource count".into()))?,
             disable_buffer,
             disable_size: DISABLE_SIZE as u32,
+            render_size,
         })
     }
     fn finish(&mut self, wait: bool) -> Result<Option<Vec<Generated>>> {
@@ -495,6 +548,7 @@ pub(super) fn native_frame(frame: &GenerationFrame, reset: bool, frame_id: u64) 
         depth_inverted: u32::from(frame.depth_inverted),
         camera_motion_included: u32::from(frame.camera_motion_included),
         hdr: u32::from(frame.hdr),
+        non_game: u32::from(frame.not_rendering_game_frames),
         orthographic: u32::from(frame.orthographic),
         multi_frame_count: frame.interpolation.count,
         multi_frame_index: frame.interpolation.index,

@@ -102,7 +102,7 @@ pub(crate) struct DlssPaths {
     /// `None` when the device carries NGX's Frame Generation extensions;
     /// otherwise why frame generation cannot run on it.
     pub frame_generation: Option<String>,
-    pub fg_only: bool,
+    pub sr_unavailable: Option<String>,
     pub frame_generation_fps: Option<std::num::NonZeroU32>,
 }
 
@@ -165,9 +165,7 @@ impl UpscalerDevice {
             })),
             DeviceSupport::Unavailable(reason) => Some(reason.clone()),
             #[cfg(feature = "dlss")]
-            DeviceSupport::Ready(paths) => paths
-                .fg_only
-                .then(|| "device prepared only for DLSS Frame Generation".into()),
+            DeviceSupport::Ready(paths) => paths.sr_unavailable.clone(),
         }
     }
 
@@ -306,8 +304,9 @@ async fn try_dlss_device(
             options.backends.name()
         ));
     }
-    let mut paths = DlssPaths {
-        fg_only: request.frame_generation && !request.super_resolution,
+    let paths = DlssPaths {
+        sr_unavailable: (!request.super_resolution)
+            .then(|| "device prepared only for DLSS Frame Generation".into()),
         project_id: config.project_id.clone(),
         frame_generation_fps: config.frame_generation_fps,
         runtime_dir: config
@@ -346,20 +345,31 @@ async fn try_dlss_device(
         output_size: [1, 1],
         quality: engine_dlss::Quality::Quality,
     };
+    prepare_features(adapter, &descriptor, &session, paths, request)
+}
+
+#[cfg(feature = "dlss")]
+fn prepare_features(
+    adapter: wgpu::Adapter,
+    descriptor: &wgpu::DeviceDescriptor<'_>,
+    session: &engine_dlss::SessionOptions,
+    mut paths: DlssPaths,
+    request: DlssRequest,
+) -> std::result::Result<Ready, String> {
     let name = adapter.get_info().name;
     if request.frame_generation {
         use engine_dlss::Feature;
-        let features: &[Feature] = if paths.fg_only {
+        let features: &[Feature] = if paths.sr_unavailable.is_some() {
             &[Feature::FrameGeneration]
         } else {
             &[Feature::SuperResolution, Feature::FrameGeneration]
         };
-        match engine_dlss::create_device_for_features(&adapter, &descriptor, &session, features) {
+        match engine_dlss::create_device_for_features(&adapter, descriptor, session, features) {
             Ok((device, queue)) => {
                 paths.frame_generation = None;
                 return Ok((adapter, device, queue, paths));
             }
-            Err(e) if paths.fg_only => {
+            Err(e) if paths.sr_unavailable.is_some() => {
                 return Err(format!("DLSS Frame Generation failed on {name}: {e}"));
             }
             Err(e) => {
@@ -369,8 +379,22 @@ async fn try_dlss_device(
             }
         }
     }
-    let (device, queue) = engine_dlss::create_device(&adapter, &descriptor, &session)
-        .map_err(|e| format!("DLSS device preparation failed on {name}: {e}"))?;
+    let (device, queue) = match engine_dlss::create_device(&adapter, descriptor, session) {
+        Ok(pair) => pair,
+        Err(sr) if request.frame_generation => {
+            paths.sr_unavailable = Some(format!("DLSS SR unavailable on {name}: {sr}"));
+            let pair = engine_dlss::create_device_for_features(
+                &adapter,
+                descriptor,
+                session,
+                &[engine_dlss::Feature::FrameGeneration],
+            )
+            .map_err(|fg| format!("DLSS unavailable on {name}: SR: {sr}, FG: {fg}"))?;
+            paths.frame_generation = None;
+            pair
+        }
+        Err(e) => return Err(format!("DLSS device preparation failed on {name}: {e}")),
+    };
     Ok((adapter, device, queue, paths))
 }
 

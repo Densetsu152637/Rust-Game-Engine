@@ -368,7 +368,7 @@ pub(super) mod dlss_stage {
                 output_size: output,
                 quality: engine_dlss::Quality::Quality,
             };
-            let context = if self.paths.fg_only {
+            let context = if self.paths.sr_unavailable.is_some() {
                 engine_dlss::Context::for_frame_generation(device, queue, &options)
             } else {
                 engine_dlss::Context::new(device, queue, &options)
@@ -501,7 +501,7 @@ mod tests {
                 runtime_dir: ".".into(),
                 log_dir: ".".into(),
                 frame_generation: None,
-                fg_only: false,
+                sr_unavailable: None,
                 frame_generation_fps: None,
             }));
             assert!(
