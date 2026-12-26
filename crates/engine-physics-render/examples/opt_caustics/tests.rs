@@ -59,7 +59,9 @@ fn escaped_rays_and_missing_surface() -> BoxResult<()> {
         gpu.check_errors()?;
         Ok((mode, pixels))
     };
-    let mut rays = vec![0; tiles.len()];
+    // Keep every receiver wet so a wrapped or clamped ray is visible.
+    // Only the corner faces the light and can scatter.
+    let mut rays = [128, 128, 0, 255].repeat(64 * 64);
     rays[..4].copy_from_slice(&[255, 128, 129, 255]);
     pool::upload(&gpu, &normal, &rays);
     assert_eq!(render(Some(&normal))?.1, tiles);

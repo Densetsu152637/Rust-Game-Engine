@@ -40,6 +40,7 @@ report the reason and keep the original floor.
 cargo test --locked -p engine-physics-render --lib caustics
 cargo test --locked -p engine-physics-render --example opt_caustics
 cargo test --locked -p engine-physics-render --example opt_caustics -- --ignored --test-threads=1
+cargo test --locked -p engine-physics-render --test gpu_physics_render caustics_follow_live_particle_coverage -- --ignored --test-threads=1
 cargo run --locked --release -p engine-physics-render --example opt_caustics
 cargo run --locked --release -p engine-physics-render --example opt_caustics -- --full
 ```
@@ -48,6 +49,8 @@ The first two commands run shader validation, budget and fixture checks
 without an adapter. The remaining commands require a headless compute
 adapter. TIMESTAMP_QUERY is optional. The ignored tests check moving waves,
 repeatability, escaped rays, concentration and missing surface data.
+The live particle test also requires fluid surface attachments. It reads
+the lit floor before, during and after occlusion, then removes the particles.
 
 The [replay](timings.md) uses seed 17 with flat water followed by moving
 waves over tiles, a dry margin and a rectangular shadow. Smoke uses three

@@ -1,4 +1,5 @@
 use super::*;
+use engine_physics_render::caustics::{Caustics, Mode};
 use engine_physics_render::{FluidFeature, FluidSurface, FluidSurfaceSink};
 use std::sync::Mutex;
 
@@ -48,6 +49,76 @@ fn capturing_scene() -> Result<(Scene, Capture)> {
         world: World::new(),
     };
     Ok((scene, capture))
+}
+
+fn pool_floor(gpu: &GpuContext, tiles: &[u8]) -> wgpu::Texture {
+    let floor = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("caustics receiver"),
+        size: wgpu::Extent3d {
+            width: SIZE[0],
+            height: SIZE[1],
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    gpu.queue.write_texture(
+        floor.as_image_copy(),
+        tiles,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(SIZE[0] * 4),
+            rows_per_image: Some(SIZE[1]),
+        },
+        floor.size(),
+    );
+    floor
+}
+
+#[test]
+#[ignore = "requires a native GPU adapter with fluid surface attachments and compute"]
+fn caustics_follow_live_particle_coverage() -> BoxResult<()> {
+    let gpu = gpu()?;
+    let tiles = [100, 100, 100, 255].repeat((SIZE[0] * SIZE[1]) as usize);
+    let floor = pool_floor(&gpu, &tiles);
+    let sink = Caustics::new(&gpu.device, &floor, Mode::Full)?;
+    let output = sink.output().clone();
+    let fallback = sink.fallback();
+    let mut pipeline = ScenePipeline::new(gpu.clone())?;
+    let status = PhysicsRenderStatusHandle::default();
+    let feature = FluidFeature::new(Default::default(), status.clone());
+    pipeline.register(feature.with_surface(sink))?;
+    let mut scene = Scene {
+        gpu,
+        pipeline,
+        status,
+        world: World::new(),
+    };
+    let read = |scene: &Scene| {
+        let [width, height] = SIZE;
+        engine_render_wgpu::read_texture_rgba(&scene.gpu, &output, width, height)
+    };
+    let center = Vec3::new(0.0, 0.0, -2.0);
+    scene.set_extract(fluid_extract(vec![center], 0.25));
+    scene.render(&[], &LightList::default())?;
+    assert_eq!(fallback.get(), None);
+    let lit = read(&scene)?;
+    assert!(pixel(&lit, 32, 32)[0] > 100);
+    assert_eq!(pixel(&lit, 32, 3), pixel(&tiles, 32, 3));
+
+    let wall = occluder(&scene.gpu, [-0.5, -0.5], [0.5, 0.5], -1.0);
+    scene.render(&[wall], &LightList::default())?;
+    assert_eq!(read(&scene)?, tiles);
+    scene.render(&[], &LightList::default())?;
+    assert_eq!(read(&scene)?, lit);
+    scene.world.remove_resource::<PhysicsRenderExtract>();
+    scene.render(&[], &LightList::default())?;
+    assert_eq!(read(&scene)?, tiles);
+    Ok(())
 }
 
 #[test]
