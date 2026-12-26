@@ -4,6 +4,7 @@ digraph plan {
   "alpha" [label="alpha\npending"];
   "geometry" [label="geometry\npending"];
   "glass" [label="glass\npending"];
+  "intro" [label="intro\npending"];
   "layers" [label="layers\npending"];
   "maps" [label="maps\npending"];
   "glass" -> "geometry";

@@ -5,11 +5,11 @@
 
 ## Overview
 
-Nodes: 5. Revision: 1.
+Nodes: 6. Revision: 1.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 5 |
+| pending | 6 |
 | in progress | 0 |
 | in review | 0 |
 | blocked | 0 |
@@ -38,6 +38,12 @@ Open gates: none.
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
 | geometry | Derive thickness and constrain scattering near folds | pr | large | pending | glass |  |  |
 
+## branding
+
+| ID | Title | Kind | Size | Status | Depends on | Security | PRs |
+| -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
+| intro | Reuse sky lighting for the mirrored ocean | pr | large | pending | none |  |  |
+
 ## Dependency graph
 
 ```mermaid
@@ -45,12 +51,13 @@ graph TD
   n0["alpha"]
   n1["geometry"]
   n2["glass"]
-  n3["layers"]
-  n4["maps"]
+  n3["intro"]
+  n4["layers"]
+  n5["maps"]
   n2 --> n1
-  n3 --> n2
-  n4 --> n3
-  n0 --> n4
+  n4 --> n2
+  n5 --> n4
+  n0 --> n5
 ```
 
 ## Nodes
@@ -114,6 +121,24 @@ Acceptance:
 Acceptance:
 - [ ] Support controllable transmission, IOR, thickness and absorption with reflected light. Sample an opaque scene snapshot safely without self feedback.
 - [ ] Test opaque background displacement, edge behavior, tint and zero effect parity. Bound resources and expose a cheaper fallback.
+
+### intro: Reuse sky lighting for the mirrored ocean
+
+- Group: branding
+- Kind: pr
+- Size: large
+- Status: pending
+- Security: no
+- Depends on: none
+- Aliases: none
+- Repos: none
+- Paths: `crates/engine-render-wgpu/examples/farwake`
+- PRs: none
+- Issues: none
+
+Acceptance:
+- [ ] Compare native and reused sky timings and imagery on matched frames including sunrise, fades and title.
+- [ ] Keep native resolution export, custom backdrops and the inexpensive movie option available.
 
 ### layers: Layer dielectric clear coat and fabric sheen
 

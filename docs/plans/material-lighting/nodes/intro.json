@@ -1,0 +1,32 @@
+{
+  "acceptance": [
+    {
+      "done": false,
+      "origin": "intro",
+      "text": "Compare native and reused sky timings and imagery on matched frames including sunrise, fades and title."
+    },
+    {
+      "done": false,
+      "origin": "intro",
+      "text": "Keep native resolution export, custom backdrops and the inexpensive movie option available."
+    }
+  ],
+  "aliases": [],
+  "blockedReason": "",
+  "depends": [],
+  "group": "branding",
+  "id": "intro",
+  "issues": [],
+  "kind": "pr",
+  "notes": "",
+  "paths": [
+    "crates/engine-render-wgpu/examples/farwake"
+  ],
+  "prs": [],
+  "repos": [],
+  "security": false,
+  "securityReason": "",
+  "size": "large",
+  "status": "pending",
+  "title": "Reuse sky lighting for the mirrored ocean"
+}
