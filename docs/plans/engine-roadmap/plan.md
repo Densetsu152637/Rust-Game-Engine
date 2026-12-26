@@ -1384,10 +1384,11 @@ Acceptance:
 
 > Consume guide buffers and native evaluation, retain the default denoiser fallback, and reset history on discontinuity.
 > Opt-in desktop integration requests Ray Reconstruction instead of Super Resolution. Frame Generation is disabled on that device. Missing guides or evaluation failure restore conventional rendering.
+> At 80f22384 the Windows RTX 5080 passed 18 checks including vendor and runtime rejection. Reconstructing 512x512 to 768x768 raised the floor red-to-green ratio from 0.999 to 1.133 with GI. Resets occurred at frames 2 and 10. Late overlay failure preserved history and missing guides triggered fallback.
 
 Acceptance:
-- [ ] Unsupported systems keep the default denoiser and report the reason.
-- [ ] Verify reconstructed output and history resets on the RTX 5080 with the owner present.
+- [x] Unsupported systems keep the default denoiser and report the reason.
+- [x] Verify reconstructed output and history resets on the RTX 5080 with the owner present.
 
 ### dlss-reflex: Enable NVIDIA Reflex when wgpu supports low-latency swapchain creation
 

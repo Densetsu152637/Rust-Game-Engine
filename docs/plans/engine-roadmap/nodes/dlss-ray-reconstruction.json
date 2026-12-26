@@ -1,12 +1,12 @@
 {
   "acceptance": [
     {
-      "done": false,
+      "done": true,
       "origin": "dlss-ray-reconstruction",
       "text": "Unsupported systems keep the default denoiser and report the reason."
     },
     {
-      "done": false,
+      "done": true,
       "origin": "dlss-ray-reconstruction",
       "text": "Verify reconstructed output and history resets on the RTX 5080 with the owner present."
     }
@@ -21,7 +21,7 @@
   "id": "dlss-ray-reconstruction",
   "issues": [],
   "kind": "pr",
-  "notes": "Consume guide buffers and native evaluation, retain the default denoiser fallback, and reset history on discontinuity.\nOpt-in desktop integration requests Ray Reconstruction instead of Super Resolution. Frame Generation is disabled on that device. Missing guides or evaluation failure restore conventional rendering.",
+  "notes": "Consume guide buffers and native evaluation, retain the default denoiser fallback, and reset history on discontinuity.\nOpt-in desktop integration requests Ray Reconstruction instead of Super Resolution. Frame Generation is disabled on that device. Missing guides or evaluation failure restore conventional rendering.\nAt 80f22384 the Windows RTX 5080 passed 18 checks including vendor and runtime rejection. Reconstructing 512x512 to 768x768 raised the floor red-to-green ratio from 0.999 to 1.133 with GI. Resets occurred at frames 2 and 10. Late overlay failure preserved history and missing guides triggered fallback.",
   "paths": [
     "crates/engine-desktop/src/renderer",
     "docs/dlss.md"
