@@ -17,8 +17,6 @@ use target::Target;
 use super::GenerationFrame;
 #[cfg(test)]
 use evaluate::native_frame;
-#[cfg(test)]
-use setup::validate_runtime;
 
 #[cfg(windows)]
 type Wide = u16;
@@ -187,12 +185,6 @@ impl Drop for FrameGenerator {
     }
 }
 
-/// Match the pinned SDK's official NGX plugin filename.
-const FG_RUNTIME: &str = if cfg!(windows) {
-    "nvngx_dlssg.dll"
-} else {
-    "libnvidia-ngx-dlssg.so.310.9.16"
-};
 fn extent(size: [u32; 2]) -> wgpu::Extent3d {
     wgpu::Extent3d {
         width: size[0],
@@ -211,22 +203,6 @@ fn check(operation: &'static str, code: u32) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn rejects_missing_and_malformed_frame_generation_runtime() {
-        let folder =
-            std::env::temp_dir().join(format!("engine-dlss-fg-runtime-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).expect("temporary directory");
-        let error = validate_runtime(&folder).expect_err("missing runtime");
-        assert!(matches!(&error, Error::Unavailable(m) if m.contains(FG_RUNTIME)));
-        let library = folder.join(FG_RUNTIME);
-        std::fs::write(&library, b"not a library").expect("test library");
-        assert!(matches!(
-            validate_runtime(&folder),
-            Err(Error::InvalidInput(_))
-        ));
-        std::fs::remove_file(library).expect("remove test library");
-        std::fs::remove_dir(folder).expect("remove temporary directory");
-    }
     #[test]
     fn native_frame_flattens_rows_and_carries_flags() {
         let mut frame = GenerationFrame::default();

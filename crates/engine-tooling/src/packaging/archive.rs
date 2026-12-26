@@ -132,18 +132,27 @@ pub(super) fn stage_linux_fg(root: &Path, plugin: Option<&Path>) -> Result<()> {
             format!("ENGINE_PACKAGE_DLSSG must be an absolute path to {FG_NAME}"),
         ));
     }
-    let mut file = File::open(path).map_err(|error| {
-        Error::new("package.dlssg", format!("Cannot open {FG_NAME}: {error}"))
-    })?;
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        // Linux x86_64 and aarch64 O_NONBLOCK. Opening a FIFO without a
+        // writer must not block before the regular-file check.
+        const O_NONBLOCK: i32 = 0o4000;
+        options.custom_flags(O_NONBLOCK);
+    }
+    let mut file = options
+        .open(path)
+        .map_err(|error| Error::new("package.dlssg", format!("Cannot open {FG_NAME}: {error}")))?;
     if !file.metadata()?.is_file() {
         return Err(Error::new("package.dlssg", "Expected a regular file"));
     }
     // ELF64, little-endian, ET_DYN and a matching e_machine. This is a
     // packaging sanity check. The publisher still verifies the SDK source.
     let mut header = [0; 20];
-    file.read_exact(&mut header).map_err(|error| {
-        Error::new("package.dlssg", format!("Cannot read {FG_NAME}: {error}"))
-    })?;
+    file.read_exact(&mut header)
+        .map_err(|error| Error::new("package.dlssg", format!("Cannot read {FG_NAME}: {error}")))?;
     let machine = match std::env::consts::ARCH {
         "x86_64" => 62,
         "aarch64" => 183,
@@ -320,7 +329,10 @@ pub(super) mod tests {
         };
         let mut zip = zip::ZipArchive::new(build("game.zip", PackageFormat::Zip)).unwrap();
         let mut bytes = Vec::new();
-        zip.by_name(member).unwrap().read_to_end(&mut bytes).unwrap();
+        zip.by_name(member)
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
         assert_eq!(bytes, plugin_header());
 
         let tar = build("game.tar.gz", PackageFormat::TarGz);
@@ -335,6 +347,86 @@ pub(super) mod tests {
         bytes.clear();
         entry.read_to_end(&mut bytes).unwrap();
         assert_eq!(bytes, plugin_header());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn plugin_selection_uses_only_explicit_linux_export_input() {
+        use std::process::Command;
+        const CHILD: &str = "ENGINE_TEST_FG_PACKAGE_CASE";
+        if let Ok(case) = std::env::var(CHILD) {
+            check_linux_exports(&case);
+            return;
+        }
+
+        let tmp = tempfile::tempdir().unwrap();
+        let plugin = tmp.path().join(FG_NAME);
+        fs::write(&plugin, plugin_header()).unwrap();
+        for case in ["unset", "valid", "invalid", "fifo"] {
+            let mut command = Command::new(std::env::current_exe().unwrap());
+            command
+                .arg("plugin_selection_uses_only_explicit_linux_export_input")
+                .env(CHILD, case)
+                .env("NGX_RUNTIME_DIR", tmp.path())
+                .env_remove("ENGINE_PACKAGE_DLSSG");
+            if case == "valid" {
+                command.env("ENGINE_PACKAGE_DLSSG", &plugin);
+            } else if case == "invalid" {
+                command.env("ENGINE_PACKAGE_DLSSG", tmp.path().join("wrong.so"));
+            } else if case == "fifo" {
+                fs::remove_file(&plugin).unwrap();
+                run_bounded(Command::new("mkfifo").arg(&plugin), "mkfifo");
+                command.env("ENGINE_PACKAGE_DLSSG", &plugin);
+            }
+            run_bounded(&mut command, case);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn run_bounded(command: &mut std::process::Command, case: &str) {
+        use std::time::{Duration, Instant};
+        let mut child = command.spawn().unwrap();
+        let start = Instant::now();
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    assert!(status.success(), "{case}: {status}");
+                    break;
+                }
+                Ok(None) if start.elapsed() < Duration::from_secs(15) => {
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                result => {
+                    let _ = child.kill();
+                    child.wait().unwrap();
+                    panic!("{case} failed or timed out: {result:?}");
+                }
+            }
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn check_linux_exports(case: &str) {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let dest = root.join("game.zip");
+        let export = export_new_archive(&dest, "game", PackageFormat::Zip, &["runtime"], |stage| {
+            fs::write(stage.join("runtime"), b"host")?;
+            Ok(())
+        });
+        fs::write(root.join("runtime"), b"host").unwrap();
+        let appdir = super::super::appimage::write_appdir_files(root, "Game");
+        if matches!(case, "invalid" | "fifo") {
+            assert!(export.is_err() && appdir.is_err());
+            assert!(!dest.exists() && !root.join(FG_NAME).exists());
+            return;
+        }
+        export.unwrap();
+        appdir.unwrap();
+        let mut zip = zip::ZipArchive::new(File::open(dest).unwrap()).unwrap();
+        let plugin = zip.by_name(&format!("game/{FG_NAME}"));
+        assert_eq!(plugin.is_ok(), case == "valid");
+        assert_eq!(root.join(FG_NAME).exists(), case == "valid");
     }
 
     #[test]
