@@ -10,6 +10,7 @@
 #   <id> is the project id (the .app is named <id>.app on macOS); <app-id> is the
 #   Steam app id the depot was built for.
 # Environment:
+#   MACOS_BUNDLE_ID  expected macOS identifier (default local.engine.<id>)
 #   SMOKE_EXPECT_STEAM_STATE  comma-separated steam.state values to accept (default
 #                             not_running,init_failed: CI runners have no Steam
 #                             client installed, which Steam reports as a failed init)
@@ -210,6 +211,7 @@ if depot=$(top_level 2>/dev/null); then
   phase "Check the depot layout" check_layout
   phase "Check how the runtime finds the Steam library" check_loading
   if [ "$platform" = macos ]; then
+    phase "Check the bundle identifier" check_bundle_id "$depot/content/macos/$id.app" "$id"
     phase "Verify the code signatures" check_signature
   fi
   phase "Run the packaged runtime with no Steam client" run_runtime

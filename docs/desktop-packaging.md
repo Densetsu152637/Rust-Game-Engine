@@ -401,10 +401,12 @@ formats with the dev profile and uploads nothing.
 
 **Triggers.**
 
-- `workflow_dispatch` (Actions, "Release", Run workflow) with two inputs: `project`,
+- `workflow_dispatch` (Actions, "Release", Run workflow) accepts `project`,
   the project's manifest directory relative to the repository root (it holds
   `project.json`; default `examples/first-project`), and `profile`, `release` (default)
-  or `dev`, the two values `engine project package --profile` accepts. GitHub offers the
+  or `dev`, the two values `engine project package --profile` accepts. The optional
+  `bundle_id` input sets `--bundle-id` for the macOS app and macOS Steam test depot.
+  GitHub offers the
   button only once the file is on the default branch; after that,
   `gh workflow run release.yml --ref <branch> -f project=<dir> -f profile=<profile>`
   also runs it from another branch.
@@ -449,8 +451,8 @@ they exist for the length of the job.
 Each job uses the CI setup: pinned action SHAs, the toolchain from `rust-toolchain.toml`
 (`scripts/ci/install-toolchain.sh`) and `Swatinem/rust-cache` with its own cache key
 (saved only on `main`). Workflow permissions are `contents: read`; only `publish` has
-`contents: write`. Runs of the same event and ref share a concurrency group (only pull
-request runs are cancelled by a newer push) and every job has a `timeout-minutes`.
+`contents: write`. Dispatches with a custom bundle identifier run independently.
+Only pull request runs are cancelled by a newer push. Every job has a timeout.
 
 **Artifact names.** `<id>` is the manifest `name` reduced exactly like the AppImage id
 (lowercase ASCII letters and digits, other runs one `-`, at most 64 characters, `game`
@@ -459,8 +461,11 @@ field (an unknown key is rejected), so `<version>` is the tag without its leadin
 a tag run and `dev-<first 7 characters of the commit>` otherwise; a tag with characters
 other than letters, digits, `.`, `_` and `-` is refused. An archive's top-level
 folder is its file name without `.zip` or `.tar.gz`. The macOS bundle inside the zip is
-`<id>.app`, built with the default bundle identifier `local.engine.<id>`; shipping a
-game needs a `--bundle-id` of its own, which the workflow does not pass yet.
+`<id>.app`. Tags and dispatches with an empty identifier use `local.engine.<id>`.
+For distribution, set `bundle_id` to a reverse-DNS identifier under a domain you own.
+This leaves the ad-hoc signature and notarisation status unchanged. Packaging PRs
+exercise a test identifier on the standalone app. Both macOS smoke tests compare
+`CFBundleIdentifier` in the extracted `Info.plist` with the expected value.
 
 **Smoke checks** run on the artifact itself, in `scripts/package/smoke-archive.sh`,
 `smoke-appimage.sh` and `smoke-app.sh`, which `ci.yml` calls too. Each check group runs

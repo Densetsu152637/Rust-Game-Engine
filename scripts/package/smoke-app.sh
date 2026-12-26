@@ -5,7 +5,7 @@
 #
 # usage: smoke-app.sh <bundle.app> [expected-id]
 #   With [expected-id] the bundle must hold Contents/Resources/<id>.icns; without it
-#   exactly one .icns file must be there.
+#   exactly one .icns file must be there. Set MACOS_BUNDLE_ID for a custom identifier.
 set -uo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -106,6 +106,9 @@ run_bundle_rosetta() {
 }
 
 phase "Check the bundle files" check_files
+if [ -n "$expected_id" ] || [ -n "${MACOS_BUNDLE_ID:-}" ]; then
+  phase "Check the bundle identifier" check_bundle_id "$bundle" "$expected_id"
+fi
 phase "Verify the code signature" check_signature
 phase "Resolve and run the bundle" run_bundle
 phase "Run the x86_64 slice under Rosetta when available" run_bundle_rosetta

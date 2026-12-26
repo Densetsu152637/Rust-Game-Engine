@@ -34,6 +34,17 @@ finish() {
   echo "all smoke phases passed"
 }
 
+# Check the archived app against the requested identifier or the CLI default.
+check_bundle_id() { # <bundle.app> <project-id>
+  local actual expected
+  expected=${MACOS_BUNDLE_ID:-local.engine.$2}
+  actual=$(plutil -extract CFBundleIdentifier raw -expect string "$1/Contents/Info.plist") || return 1
+  if [ "$actual" != "$expected" ]; then
+    printf 'Expected CFBundleIdentifier %s, got %s\n' "$expected" "$actual" >&2
+    return 1
+  fi
+}
+
 # is_windows: true under Git for Windows / MSYS / Cygwin bash.
 is_windows() {
   case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) return 0 ;; *) return 1 ;; esac
