@@ -320,13 +320,19 @@ mod ngx {
         let target = OffscreenTarget::new(&gpu, WIDTH, HEIGHT)?;
         let mut renderer =
             GpuRenderer::with_upscaler_device(gpu, target.info, RenderLimits::default(), device)?;
+        check_motion(&mut renderer, &target)?;
+        check_combined(&mut renderer, &target)?;
+        check_resets(&mut renderer, &target)
+    }
+
+    fn check_motion(renderer: &mut GpuRenderer, target: &OffscreenTarget) -> anyhow::Result<()> {
         let native = UpscalerSettings::default();
 
         // 2x at native resolution: object motion, static camera.
         let frames: Vec<_> = (0..5)
             .map(|k| (k as f32 * STEP, 0.0, dlss_fg(2), native))
             .collect();
-        let pairs = run(&mut renderer, &target, &frames)?;
+        let pairs = run(renderer, target, &frames)?;
         let status = renderer.frame_generation_status().clone();
         eprintln!("FG 2x status: {status:?}");
         assert_eq!(
@@ -362,7 +368,7 @@ mod ngx {
         let frames: Vec<_> = (0..4)
             .map(|k| (4.0 * STEP, k as f32 * STEP, dlss_fg(2), native))
             .collect();
-        let pairs = run(&mut renderer, &target, &frames)?;
+        let pairs = run(renderer, target, &frames)?;
         let error = spacing_error(&pairs);
         eprintln!("2x camera pan spacing error {error:.2} px");
         assert!(pairs.iter().all(|p| p.generated.len() == 1));
@@ -374,7 +380,7 @@ mod ngx {
             let frames: Vec<_> = (0..4)
                 .map(|k| (k as f32 * 2.0 * STEP, 3.0 * STEP, dlss_fg(4), native))
                 .collect();
-            let pairs = run(&mut renderer, &target, &frames)?;
+            let pairs = run(renderer, target, &frames)?;
             let status = renderer.frame_generation_status().clone();
             eprintln!("FG 4x status: {status:?}");
             assert_eq!(status.multiplier, Some(4));
@@ -394,6 +400,10 @@ mod ngx {
             eprintln!("NGX reports MultiFrameCountMax {maximum}; 4x skipped");
         }
 
+        Ok(())
+    }
+
+    fn check_combined(renderer: &mut GpuRenderer, target: &OffscreenTarget) -> anyhow::Result<()> {
         // Super Resolution plus frame generation: jittered, upscaled scene.
         let sr = UpscalerSettings {
             mode: UpscalerMode::DlssSr,
@@ -402,7 +412,7 @@ mod ngx {
         let frames: Vec<_> = (0..6)
             .map(|k| (k as f32 * STEP, 0.0, dlss_fg(2), sr))
             .collect();
-        let pairs = run(&mut renderer, &target, &frames)?;
+        let pairs = run(renderer, target, &frames)?;
         let upscaler = renderer.upscaler_status().clone();
         eprintln!("SR+FG upscaler status: {upscaler:?}");
         assert_eq!(upscaler.state, UpscalerState::Active);
@@ -439,6 +449,10 @@ mod ngx {
         eprintln!("SR+FG generated vs native midpoint: mean |diff| {difference:.3}");
         assert!(difference < 1.5, "generated frame {difference}");
 
+        Ok(())
+    }
+
+    fn check_resets(renderer: &mut GpuRenderer, target: &OffscreenTarget) -> anyhow::Result<()> {
         // An explicit cut and a pause without game frames both reset.
         let resets = renderer.frame_generation_status().history_resets;
         renderer.reset_temporal_history();
