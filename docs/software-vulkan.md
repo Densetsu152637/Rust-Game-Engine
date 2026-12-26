@@ -38,7 +38,8 @@ Check the failing step if setup stopped before those files were produced.
   runner load, cache warming and fixed driver order can affect these samples.
 * **Features** appear in `compute.txt` and `ray_query.txt`. Only a missing
   wgpu capability counts as unsupported. Advertised features must pass the
-  cube sampling compute readback or direct ray-query check. The latter builds
+  cube sampling compute readback or direct ray-query check. Both require the
+  named Vulkan CPU adapter. Compute verifies all 30 cube samples. Ray query builds
   acceleration structures and checks GPU hits and misses against the engine's
   CPU reference. Production hardware ray tracing still excludes CPU adapters. A
   timeout, missing test or failed assertion fails the job. A software ray
