@@ -26,7 +26,8 @@ impl Localizer {
     /// # Errors
     ///
     /// Returns [`LocaleError::InvalidLocale`] for an invalid tag and
-    /// [`LocaleError::UnknownLocale`] if either catalog is missing.
+    /// [`LocaleError::UnknownLocale`] if either catalog is missing. The requested
+    /// locale takes precedence when both catalogs are missing.
     pub fn variable_mismatches(&self, locale: &str) -> Result<Vec<VariableMismatch>, LocaleError> {
         let locale = LocaleId::parse(locale)?;
         let catalog = |id: &LocaleId| {
@@ -34,8 +35,8 @@ impl Localizer {
                 locale: id.to_string(),
             })
         };
-        let reference = catalog(&self.default_locale)?;
         let translation = catalog(&locale)?;
+        let reference = catalog(&self.default_locale)?;
         let mut differences = Vec::new();
         for key in flat_keys(reference) {
             let (id, attr) = match key.split_once('.') {
