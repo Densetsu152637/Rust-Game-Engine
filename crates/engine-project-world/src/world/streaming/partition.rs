@@ -7,6 +7,7 @@ mod load;
 mod proxy;
 mod reconcile;
 mod tick;
+mod workers;
 
 use super::component::{WorldPartition, load_manifest};
 use super::status::{
@@ -15,12 +16,11 @@ use super::status::{
 use crate::content::Mesh;
 use crate::runtime::{ProjectResource, RuntimeLog};
 use crate::world::coordinates::WorldOrigin;
-use crate::{Error, Result, Scene};
+use crate::{Error, Result};
 use bevy_ecs::prelude::*;
 use engine_streaming::{CellId, CellKey, CellState, Layer, Limits, Streamer};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 pub(super) use load::force_load;
 pub(super) use tick::{emit, run, with_runtime};
@@ -54,6 +54,20 @@ pub struct StreamingRuntime {
     /// changes.
     broken: BTreeMap<String, (Entity, String)>,
     errors: BTreeMap<String, String>,
+    readers: workers::Readers,
+}
+
+impl StreamingRuntime {
+    /// Invalidate outstanding loads and join the readers when the host stops the world.
+    ///
+    /// # Errors
+    /// Returns `streaming.shutdown` if any reader panicked outside a scene read.
+    pub fn shutdown(&mut self) -> Result<()> {
+        self.partitions.clear();
+        self.broken.clear();
+        self.errors.clear();
+        std::mem::take(&mut self.readers).shutdown()
+    }
 }
 
 struct CellRt {
@@ -62,12 +76,6 @@ struct CellRt {
     layer: String,
     name: String,
     spawned: Vec<(String, Entity)>,
-}
-
-struct JobResult {
-    id: CellId,
-    generation: u64,
-    scene: std::result::Result<Scene, String>,
 }
 
 #[derive(Default)]
@@ -87,11 +95,7 @@ pub(super) struct Partition {
     pub(super) manifest_id: String,
     streamer: Streamer,
     cells: BTreeMap<CellId, CellRt>,
-    tx: Sender<JobResult>,
-    rx: Mutex<Receiver<JobResult>>,
-    running: BTreeMap<CellId, u64>,
-    ready: BTreeMap<CellId, JobResult>,
-    next_generation: u64,
+    running: BTreeMap<CellId, workers::Job>,
     proxies: BTreeMap<CellId, (String, Entity, usize)>,
     handoffs: BTreeMap<CellId, Vec<(String, Entity)>>,
     failed_levels: BTreeSet<(CellId, usize)>,
@@ -163,18 +167,13 @@ impl Partition {
                 },
             );
         }
-        let (tx, rx) = channel();
         Ok(Self {
             id: id.to_owned(),
             entity,
             manifest_id: component.manifest.clone(),
             streamer,
             cells,
-            tx,
-            rx: Mutex::new(rx),
             running: BTreeMap::new(),
-            ready: BTreeMap::new(),
-            next_generation: 0,
             proxies: BTreeMap::new(),
             handoffs: BTreeMap::new(),
             failed_levels: BTreeSet::new(),
@@ -253,8 +252,8 @@ impl Partition {
         let counts = self.streamer.counts();
         let mut loaded_cells = Vec::new();
         let mut loaded_entities = 0;
-        for (id, cell) in &self.cells {
-            if self.streamer.state(*id) == Some(CellState::Loaded) {
+        for id in self.streamer.loaded_cells() {
+            if let Some(cell) = self.cells.get(&id) {
                 loaded_entities += cell.spawned.len();
                 if loaded_cells.len() < MAX_LISTED_CELLS {
                     loaded_cells.push(cell.name.clone());

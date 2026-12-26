@@ -119,9 +119,9 @@ Every tick, in the world `pre_simulation` hook (before `simulation::step`):
    reads the current `WorldOrigin.offset` when it converts source positions to absolute and
    cell corners to local positions, so content loaded after a shift lands consistently.
 3. **Plan** with the sources, then cancel, **unload** (despawn exactly the entities the cell
-   spawned, never an entity a later scene reused) and **start loads**: a short-lived thread
-   per cell reads and parses the document (`load_scene`, bounded to 16 MiB) and sends it
-   back over a channel; `synchronous` does it inline.
+   spawned, never an entity a later scene reused) and **start loads**. A reusable background
+   reader parses each document (`load_scene`, bounded to 16 MiB). With `synchronous` the
+   caller reads inline. Cancelled jobs cannot publish into a replacement load.
 4. **Apply** finished reads on the main thread in rank order within `loads_per_tick` and
    `bytes_per_tick`: the cell is checked (no entity id already in the world, every `parent`
    present, and the same feature-component validators as project validation pass, so for
@@ -230,9 +230,10 @@ is file-only; the live state of a running world is `RuntimeSnapshot.streaming`.
 
 ## Limits and limitations
 
-* The scheduler visits every known cell once per source per tick (no spatial index): fine for
-  tens of thousands of cells; the manifest cap is 65,536.
-* One background thread per in-flight cell (at most `max_in_flight`, 64); no shared pool.
+* The default scheduler scans all cells (manifest cap 65,536) with one background reader.
+  [Parallel streaming](optimisation/world-workers.md) opts into indexed planning and up to
+  four readers shared by all partitions. Each partition admits at most `max_in_flight`
+  jobs (up to 64), including completed reads awaiting application.
 * A cell's entities appear in one tick; spawning is not spread across ticks inside a cell.
   Large cells should be split (`cell_size`) rather than budgeted.
 * Entity ids must be unique across cells and the base scene; scripts and event bindings that
