@@ -21,6 +21,7 @@ type Wide = u16;
 type Wide = u32;
 
 #[repr(C)]
+#[derive(Default)]
 struct Image {
     image: u64,
     view: u64,
@@ -37,9 +38,14 @@ struct NativeFrame {
     delta_ms: f32,
     reset: u32,
 }
+#[repr(C)]
+struct CameraMatrices {
+    world_to_view: [f32; 16],
+    view_to_clip: [f32; 16],
+}
 unsafe extern "C" {
     fn engine_ngx_api_version() -> u32;
-    fn engine_ngx_create_sr(context: *mut c_void, out: *mut *mut c_void) -> u32;
+    fn engine_ngx_create_upscaler(context: *mut c_void, out: *mut *mut c_void) -> u32;
     fn engine_ngx_close_context(context: *mut c_void);
     fn engine_ngx_device_extensions(
         instance: u64,
@@ -53,7 +59,7 @@ unsafe extern "C" {
         count: *mut u32,
     ) -> u32;
     fn engine_ngx_open(
-        fg_only: u32,
+        feature: u32,
         instance: u64,
         physical: u64,
         device: u64,
@@ -86,6 +92,7 @@ unsafe extern "C" {
         quality: i32,
         images: *const Image,
         frame: *const NativeFrame,
+        camera: *const CameraMatrices,
     ) -> u32;
     fn engine_ngx_close(session: *mut c_void);
 }
@@ -128,25 +135,36 @@ fn validate_options(options: &SessionOptions, maximum: u32, features: &[Feature]
     }
     if features.contains(&Feature::FrameGeneration) {
         crate::framegen::native::setup::validate_runtime(&options.runtime_dir)?;
-        if features.iter().all(|f| *f == Feature::FrameGeneration) {
-            return Ok(());
-        }
+    }
+    if features.contains(&Feature::RayReconstruction) {
+        let name = if cfg!(windows) {
+            "nvngx_dlssd.dll"
+        } else {
+            "libnvidia-ngx-dlssd.so.310.9.16"
+        };
+        validate_library(&options.runtime_dir.join(name))?;
+    }
+    if !features.contains(&Feature::SuperResolution) {
+        return Ok(());
     }
     let name = if cfg!(windows) {
         "nvngx_dlss.dll"
     } else {
         "libnvidia-ngx-dlss.so.310.9.16"
     };
-    if !options.runtime_dir.join(name).is_file() {
-        return Err(Error::Unavailable(format!(
-            "official DLSS runtime missing: {}",
-            options.runtime_dir.join(name).display()
-        )));
-    }
+    validate_library(&options.runtime_dir.join(name))
+}
+
+fn validate_library(path: &std::path::Path) -> Result<()> {
     use std::io::Read;
+    let mut file = std::fs::File::open(path).map_err(|e| {
+        Error::Unavailable(format!(
+            "official DLSS runtime missing: {} ({e})",
+            path.display()
+        ))
+    })?;
     let mut magic = [0; 4];
-    std::fs::File::open(options.runtime_dir.join(name))
-        .and_then(|mut file| file.read_exact(&mut magic))
+    file.read_exact(&mut magic)
         .map_err(|e| Error::InvalidInput(format!("cannot read DLSS runtime header: {e}")))?;
     if (cfg!(windows) && magic[..2] != *b"MZ") || (cfg!(not(windows)) && magic != *b"\x7fELF") {
         return Err(Error::InvalidInput(
@@ -196,6 +214,9 @@ mod tests {
             Err(Error::InvalidInput(_))
         ));
         options.output_size = [512, 512];
+        let error = validate_options(&options, 4096, &[Feature::RayReconstruction])
+            .expect_err("missing RR runtime");
+        assert!(matches!(error, Error::Unavailable(msg) if msg.contains("dlssd")));
         assert!(matches!(
             validate_options(&options, 4096, &[Feature::SuperResolution]),
             Err(Error::Unavailable(_))

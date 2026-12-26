@@ -4,16 +4,19 @@
 #include <nvsdk_ngx_vk.h>
 #include <nvsdk_ngx_helpers_vk.h>
 #include <nvsdk_ngx_defs_dlssg.h>
+#include <nvsdk_ngx_defs_dlssd.h>
 #include <cstring>
 #include <new>
 
 struct Bridge {
+    bool reconstruction = false;
     VkDevice device;
     NVSDK_NGX_Parameter* params = nullptr;
     NVSDK_NGX_Handle* feature = nullptr;
     unsigned width = 0, height = 0, output_width = 0, output_height = 0;
 };
-struct EngineNgxContext { VkDevice device; NVSDK_NGX_Parameter* params = nullptr; };
+#include "ngx_rr.h"
+struct EngineNgxContext { bool reconstruction; VkDevice device; NVSDK_NGX_Parameter* params = nullptr; };
 
 static bool has_extension(const char* required, const char* const* enabled, unsigned count) {
     for (unsigned i = 0; i < count; ++i) if (std::strcmp(required, enabled[i]) == 0) return true;
@@ -49,7 +52,7 @@ uint32_t engine_ngx_device_extensions(uint64_t instance, uint64_t physical, unsi
     return 0;
 }
 // Return 0 only on success; preserve NVIDIA error codes unchanged otherwise.
-uint32_t engine_ngx_open(unsigned fg_only, uint64_t instance, uint64_t physical, uint64_t device,
+uint32_t engine_ngx_open(unsigned feature, uint64_t instance, uint64_t physical, uint64_t device,
     PFN_vkGetInstanceProcAddr gipa, PFN_vkGetDeviceProcAddr gdpa,
     const char* project, const wchar_t* logs, const wchar_t* plugins,
     const char* const* instance_extensions, unsigned instance_count,
@@ -62,7 +65,7 @@ uint32_t engine_ngx_open(unsigned fg_only, uint64_t instance, uint64_t physical,
     common.PathListInfo.Length = 1;
     NVSDK_NGX_FeatureDiscoveryInfo discovery{};
     discovery.SDKVersion = NVSDK_NGX_Version_API;
-    discovery.FeatureID = fg_only ? NVSDK_NGX_Feature_FrameGeneration : NVSDK_NGX_Feature_SuperSampling;
+    discovery.FeatureID = static_cast<NVSDK_NGX_Feature>(feature);
     discovery.Identifier.IdentifierType = NVSDK_NGX_Application_Identifier_Type_Project_Id;
     discovery.Identifier.v.ProjectDesc.ProjectId = project;
     discovery.Identifier.v.ProjectDesc.EngineType = NVSDK_NGX_ENGINE_TYPE_CUSTOM;
@@ -97,8 +100,11 @@ uint32_t engine_ngx_open(unsigned fg_only, uint64_t instance, uint64_t physical,
     result = NVSDK_NGX_VULKAN_GetCapabilityParameters(&bridge->params);
     if (NVSDK_NGX_FAILED(result)) { NVSDK_NGX_VULKAN_Shutdown1(bridge->device); delete bridge; return result; }
     int available = 0;
-    result = NVSDK_NGX_Parameter_GetI(bridge->params, fg_only ?
-        NVSDK_NGX_Parameter_FrameGeneration_Available : NVSDK_NGX_Parameter_SuperSampling_Available, &available);
+    bridge->reconstruction = feature == NVSDK_NGX_Feature_RayReconstruction;
+    const char* key = bridge->reconstruction ? NVSDK_NGX_Parameter_SuperSamplingDenoising_Available :
+        feature == NVSDK_NGX_Feature_FrameGeneration ? NVSDK_NGX_Parameter_FrameGeneration_Available :
+        NVSDK_NGX_Parameter_SuperSampling_Available;
+    result = NVSDK_NGX_Parameter_GetI(bridge->params, key, &available);
     if (NVSDK_NGX_FAILED(result) || !available) {
         NVSDK_NGX_VULKAN_DestroyParameters(bridge->params);
         NVSDK_NGX_VULKAN_Shutdown1(bridge->device);
@@ -109,11 +115,12 @@ uint32_t engine_ngx_open(unsigned fg_only, uint64_t instance, uint64_t physical,
     return 0;
 }
 VkDevice engine_ngx_context_device(const EngineNgxContext* context) { return context->device; }
-uint32_t engine_ngx_create_sr(EngineNgxContext* context, Bridge** out) {
+uint32_t engine_ngx_create_upscaler(EngineNgxContext* context, Bridge** out) {
     *out = nullptr;
     Bridge* bridge = new (std::nothrow) Bridge{};
     if (!bridge) return NVSDK_NGX_Result_FAIL_OutOfGPUMemory;
     bridge->device = context->device;
+    bridge->reconstruction = context->reconstruction;
     auto result = NVSDK_NGX_VULKAN_GetCapabilityParameters(&bridge->params);
     if (NVSDK_NGX_FAILED(result)) { delete bridge; return result; }
     *out = bridge;
@@ -127,7 +134,7 @@ void engine_ngx_close_context(EngineNgxContext* context) {
 }
 uint32_t engine_ngx_settings(Bridge* b, unsigned width, unsigned height, int quality, unsigned* render_width, unsigned* render_height, unsigned* driver_major, unsigned* driver_minor) {
     void* callback = nullptr;
-    auto r = NVSDK_NGX_Parameter_GetVoidPointer(b->params, NVSDK_NGX_Parameter_DLSSOptimalSettingsCallback, &callback);
+    auto r = NVSDK_NGX_Parameter_GetVoidPointer(b->params, b->reconstruction ? NVSDK_NGX_Parameter_DLSSDOptimalSettingsCallback : NVSDK_NGX_Parameter_DLSSOptimalSettingsCallback, &callback);
     if (NVSDK_NGX_FAILED(r) || !callback) return NVSDK_NGX_Result_FAIL_OutOfDate;
     NVSDK_NGX_Parameter_SetUI(b->params, NVSDK_NGX_Parameter_Width, width);
     NVSDK_NGX_Parameter_SetUI(b->params, NVSDK_NGX_Parameter_Height, height);
@@ -139,15 +146,19 @@ uint32_t engine_ngx_settings(Bridge* b, unsigned width, unsigned height, int qua
     if (NVSDK_NGX_FAILED(r)) return r;
     r = NVSDK_NGX_Parameter_GetUI(b->params, NVSDK_NGX_Parameter_OutHeight, render_height);
     if (NVSDK_NGX_FAILED(r)) return r;
-    NVSDK_NGX_Parameter_GetUI(b->params, NVSDK_NGX_Parameter_SuperSampling_MinDriverVersionMajor, driver_major);
-    NVSDK_NGX_Parameter_GetUI(b->params, NVSDK_NGX_Parameter_SuperSampling_MinDriverVersionMinor, driver_minor);
+    NVSDK_NGX_Parameter_GetUI(b->params, b->reconstruction ? NVSDK_NGX_Parameter_SuperSamplingDenoising_MinDriverVersionMajor : NVSDK_NGX_Parameter_SuperSampling_MinDriverVersionMajor, driver_major);
+    NVSDK_NGX_Parameter_GetUI(b->params, b->reconstruction ? NVSDK_NGX_Parameter_SuperSamplingDenoising_MinDriverVersionMinor : NVSDK_NGX_Parameter_SuperSampling_MinDriverVersionMinor, driver_minor);
     b->width = *render_width; b->height = *render_height;
     b->output_width = width; b->output_height = height;
     return 0;
 }
-uint32_t engine_ngx_evaluate(Bridge* b, uint64_t command, int quality, const Image* images, const Frame* frame) {
+uint32_t engine_ngx_evaluate(Bridge* b, uint64_t command, int quality, const Image* images, const Frame* frame, const CameraMatrices* camera) {
     auto cmd = reinterpret_cast<VkCommandBuffer>(command);
-    if (!b->feature) {
+    if (b->reconstruction != (camera != nullptr)) return NVSDK_NGX_Result_FAIL_InvalidParameter;
+    if (!b->feature && b->reconstruction) {
+        auto result = create_rr(*b, cmd, quality);
+        if (NVSDK_NGX_FAILED(result)) return result;
+    } else if (!b->feature) {
         NVSDK_NGX_DLSS_Create_Params create{};
         create.Feature.InWidth = b->width; create.Feature.InHeight = b->height;
         create.Feature.InTargetWidth = b->output_width; create.Feature.InTargetHeight = b->output_height;
@@ -156,12 +167,14 @@ uint32_t engine_ngx_evaluate(Bridge* b, uint64_t command, int quality, const Ima
         auto r = NGX_VULKAN_CREATE_DLSS_EXT1(b->device, cmd, 1, 1, &b->feature, b->params, &create);
         if (NVSDK_NGX_FAILED(r)) return r;
     }
-    NVSDK_NGX_Resource_VK resources[4]{};
-    for (unsigned i = 0; i < 4; ++i) {
+    NVSDK_NGX_Resource_VK resources[7]{};
+    const unsigned count = b->reconstruction ? 7 : 4;
+    for (unsigned i = 0; i < count; ++i) {
         VkImageSubresourceRange range{};
         range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT; range.levelCount = 1; range.layerCount = 1;
         resources[i] = NVSDK_NGX_Create_ImageView_Resource_VK(reinterpret_cast<VkImageView>(images[i].view), reinterpret_cast<VkImage>(images[i].image), range, static_cast<VkFormat>(images[i].format), images[i].width, images[i].height, i == 3);
     }
+    if (camera) return evaluate_rr(*b, cmd, resources, *frame, *camera);
     NVSDK_NGX_VK_DLSS_Eval_Params eval{};
     eval.Feature.pInColor = &resources[0]; eval.pInDepth = &resources[1];
     eval.pInMotionVectors = &resources[2]; eval.Feature.pInOutput = &resources[3];

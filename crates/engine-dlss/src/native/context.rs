@@ -1,9 +1,9 @@
-//! The shared NGX runtime that SR and frame-generation features retain.
+//! The shared NGX runtime that SR, RR and frame-generation features retain.
 use super::{
     Exclusive, SESSION_ACTIVE, Wide, check, engine_ngx_close_context, engine_ngx_open,
     validate_options, wide,
 };
-use crate::{Error, Result, SessionOptions};
+use crate::{Error, Feature, Result, SessionOptions};
 use ash::vk::Handle;
 use std::{
     ffi::{CStr, CString, c_char, c_void},
@@ -23,7 +23,7 @@ impl Drop for RuntimeBridge {
     }
 }
 struct Runtime {
-    fg_only: bool,
+    feature: Feature,
     bridge: RuntimeBridge,
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -78,17 +78,16 @@ impl Context {
         Self::open(device, queue, options, crate::Feature::FrameGeneration)
     }
 
-    pub(super) fn fg_only(&self) -> bool {
-        self.inner.fg_only
+    pub(super) fn feature(&self) -> Feature {
+        self.inner.feature
     }
 
-    fn open(
+    pub(super) fn open(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         options: &SessionOptions,
         feature: crate::Feature,
     ) -> Result<Self> {
-        let fg_only = feature == crate::Feature::FrameGeneration;
         validate_options(
             options,
             device.limits().max_texture_dimension_2d,
@@ -132,7 +131,7 @@ impl Context {
                 "DLSS requires a supported NVIDIA GPU".into(),
             ));
         }
-        let bridge = open_runtime(&hal, &project, &logs, &plugins, fg_only)?;
+        let bridge = open_runtime(&hal, &project, &logs, &plugins, feature)?;
 
         // SAFETY: Vulkan specifies a terminated device-name array.
         let device_name = unsafe { CStr::from_ptr(properties.device_name.as_ptr()) }
@@ -140,7 +139,7 @@ impl Context {
             .into_owned();
         Ok(Self {
             inner: Rc::new(Runtime {
-                fg_only,
+                feature,
                 bridge,
                 device: device.clone(),
                 queue: queue.clone(),
@@ -176,7 +175,7 @@ fn open_runtime(
     project: &CStr,
     logs: &[Wide],
     plugins: &[Wide],
-    fg_only: bool,
+    feature: Feature,
 ) -> Result<RuntimeBridge> {
     let instance = hal.shared_instance();
     let instance_ext: Vec<_> = instance.extensions().iter().map(|s| s.as_ptr()).collect();
@@ -191,7 +190,7 @@ fn open_runtime(
     // synchronous call; signatures/layout are defined in native/ngx.cpp.
     let result = unsafe {
         engine_ngx_open(
-            u32::from(fg_only),
+            feature.native_id()?,
             instance.raw_instance().handle().as_raw(),
             hal.raw_physical_device().as_raw(),
             hal.raw_device().handle().as_raw(),
@@ -216,9 +215,14 @@ fn open_runtime(
             "Vulkan device lacks required DLSS extension {missing}; recreate it with this extension"
         )));
     }
-    if fg_only && result != 0 {
+    if feature != Feature::SuperResolution && result != 0 {
         return Err(Error::Unavailable(format!(
-            "DLSS Frame Generation initialization/capability failed (NGX 0x{result:08x})"
+            "DLSS {} initialization/capability failed (NGX 0x{result:08x})",
+            if feature == Feature::FrameGeneration {
+                "Frame Generation"
+            } else {
+                "Ray Reconstruction"
+            }
         )));
     }
     check("initialization/capability", result)?;

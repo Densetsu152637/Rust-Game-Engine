@@ -47,6 +47,21 @@ impl Context {
 #[must_use]
 pub enum Session {}
 impl Session {
+    pub(crate) fn reconstruction(
+        _: &wgpu::Device,
+        _: &wgpu::Queue,
+        _: SessionOptions,
+    ) -> Result<Self> {
+        Err(Error::Unavailable(
+            "Ray Reconstruction adapter not built".into(),
+        ))
+    }
+    pub(crate) fn reconstruction_inputs(&self) -> [&wgpu::TextureView; 6] {
+        match *self {}
+    }
+    pub(crate) fn evaluate_reconstruction(&mut self, _: crate::ReconstructionFrame) -> Result<()> {
+        match *self {}
+    }
     /// Unavailable constructor.
     /// Same device/queue/lifetime contract as the SDK-enabled constructor.
     ///
