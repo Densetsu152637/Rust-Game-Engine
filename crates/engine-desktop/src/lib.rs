@@ -84,8 +84,8 @@ pub use hdr::{
 #[cfg(feature = "system-clipboard")]
 pub use input::clipboard;
 pub use input::{
-    Controllers, ImeCursorArea, KeyPress, TextInputState, TextModifiers, ime_cursor_area, key_token,
-    translate_ime, translate_key, translate_window_event,
+    Controllers, ImeCursorArea, KeyPress, TextInputState, TextModifiers, ime_cursor_area,
+    key_token, translate_ime, translate_key, translate_window_event,
 };
 pub use interpolation::*;
 pub use outputs::OutputSelection;
