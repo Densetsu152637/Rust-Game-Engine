@@ -29,6 +29,12 @@ use engine_project::{
 use std::borrow::Cow;
 use std::collections::HashMap;
 
+#[cfg(test)]
+mod conveyor;
+mod tracks;
+
+pub use tracks::{InterpolatePosition, InterpolationPaused};
+
 /// A one-tick displacement larger than this many screens (the camera's logical
 /// size over its pixels per unit) is a teleport, not motion, and is not blended.
 const TELEPORT_SCREENS: f32 = 1.0;
@@ -137,6 +143,7 @@ pub struct FrameHistory {
     previous: Option<RenderFrame>,
     current: Option<RenderFrame>,
     scene_revision: u64,
+    tracks: tracks::Tracks,
 }
 
 impl FrameHistory {
