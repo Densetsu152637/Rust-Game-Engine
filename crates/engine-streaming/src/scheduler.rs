@@ -20,8 +20,10 @@
 use crate::budget::TickBudget;
 use crate::grid::{CellKey, Grid};
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+
+mod indexed;
 
 /// A load fails this many times before it stops being retried automatically.
 pub const MAX_AUTO_RETRIES: u32 = 3;
@@ -179,6 +181,7 @@ struct Entry {
     retry_at: u64,
     pinned: bool,
     rank: Rank,
+    ranked_at: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -194,6 +197,8 @@ pub struct Streamer {
     limits: Limits,
     layers: Vec<LayerEntry>,
     cells: BTreeMap<CellId, Entry>,
+    active: BTreeSet<CellId>,
+    pinned: BTreeSet<CellId>,
     tick: u64,
 }
 
@@ -208,6 +213,8 @@ impl Streamer {
                 enabled: true,
             }],
             cells: BTreeMap::new(),
+            active: BTreeSet::new(),
+            pinned: BTreeSet::new(),
             tick: 0,
         }
     }
@@ -302,6 +309,7 @@ impl Streamer {
                 retry_at: 0,
                 pinned: false,
                 rank: Rank::NONE,
+                ranked_at: 0,
             },
         );
         Ok(())
@@ -324,7 +332,13 @@ impl Streamer {
     }
     /// Rank computed by the last plan (use it to order work such as applying finished loads).
     pub fn rank(&self, id: CellId) -> Option<Rank> {
-        self.cells.get(&id).map(|e| e.rank)
+        self.cells.get(&id).map(|e| {
+            if e.ranked_at == self.tick {
+                e.rank
+            } else {
+                Rank::NONE
+            }
+        })
     }
     /// Every registered cell and its state, in [`CellId`] order.
     pub fn cells(&self) -> impl Iterator<Item = (CellId, CellState)> + '_ {
@@ -336,15 +350,19 @@ impl Streamer {
     }
     /// Cells per state.
     pub fn counts(&self) -> Counts {
-        let mut counts = Counts::default();
-        for e in self.cells.values() {
+        let mut counts = Counts {
+            unloaded: self.cells.len() - self.active.len(),
+            pinned: self.pinned.len(),
+            ..Counts::default()
+        };
+        for id in &self.active {
+            let e = &self.cells[id];
             match e.state {
                 CellState::Unloaded => counts.unloaded += 1,
                 CellState::Loading => counts.loading += 1,
                 CellState::Loaded => counts.loaded += 1,
                 CellState::Unloading => counts.unloading += 1,
             }
-            counts.pinned += usize::from(e.pinned);
         }
         counts
     }
@@ -361,6 +379,7 @@ impl Streamer {
         entry.pinned = true;
         entry.failures = 0;
         entry.retry_at = 0;
+        self.pinned.insert(id);
         Ok(())
     }
     /// Removes the pin.
@@ -369,6 +388,7 @@ impl Streamer {
     /// [`StreamError`] for an unknown cell.
     pub fn unpin(&mut self, id: CellId) -> Result<(), StreamError> {
         self.entry_mut(id)?.pinned = false;
+        self.pinned.remove(&id);
         Ok(())
     }
     /// Clears the failure history so a failed cell may be retried.
@@ -391,6 +411,7 @@ impl Streamer {
         let entry = self.entry_mut(id)?;
         expect(entry.state, CellState::Unloaded, "force_begin_load", id)?;
         entry.state = CellState::Loading;
+        self.active.insert(id);
         Ok(())
     }
 
@@ -422,6 +443,7 @@ impl Streamer {
         entry.failures += 1;
         let backoff = (1u64 << entry.failures.min(6)).min(MAX_BACKOFF_TICKS);
         entry.retry_at = tick + backoff;
+        self.active.remove(&id);
         Ok(())
     }
     /// `Unloading -> Unloaded`.
@@ -433,6 +455,7 @@ impl Streamer {
         let entry = self.entry_mut(id)?;
         expect(entry.state, CellState::Unloading, "complete_unload", id)?;
         entry.state = CellState::Unloaded;
+        self.active.remove(&id);
         Ok(())
     }
     /// `Loaded -> Unloading` on request (for forced unloads); also drops the pin.
@@ -445,6 +468,7 @@ impl Streamer {
         expect(entry.state, CellState::Loaded, "force_begin_unload", id)?;
         entry.state = CellState::Unloading;
         entry.pinned = false;
+        self.pinned.remove(&id);
         Ok(())
     }
 
@@ -472,13 +496,28 @@ impl Streamer {
                 }
                 CellState::Loading => {
                     entry.state = CellState::Unloaded;
+                    self.active.remove(id);
                     plan.cancel_loads.push(*id);
                 }
                 _ => {}
             }
         }
 
-        let counts = self.counts();
+        let candidates: Vec<(Rank, CellId)> = self
+            .cells
+            .iter()
+            .filter(|(id, e)| e.state == CellState::Unloaded && wanted[id])
+            .map(|(id, e)| (e.rank, *id))
+            .collect();
+        self.admit(plan, self.counts(), candidates)
+    }
+
+    fn admit(
+        &mut self,
+        mut plan: Plan,
+        counts: Counts,
+        mut candidates: Vec<(Rank, CellId)>,
+    ) -> Plan {
         let mut occupancy =
             counts.loaded + counts.loading + counts.unloading - plan.start_unloads.len();
         let mut in_flight = counts.loading;
@@ -491,12 +530,6 @@ impl Streamer {
             occupancy -= 1;
         }
 
-        let mut candidates: Vec<(Rank, CellId)> = self
-            .cells
-            .iter()
-            .filter(|(id, e)| e.state == CellState::Unloaded && wanted[id])
-            .map(|(id, e)| (e.rank, *id))
-            .collect();
         candidates.sort();
         let mut budget = TickBudget::new(self.limits.cells_per_tick, self.limits.bytes_per_tick);
         for (rank, id) in candidates {
@@ -515,6 +548,7 @@ impl Streamer {
             if let Some(entry) = self.cells.get_mut(&id) {
                 entry.state = CellState::Loading;
             }
+            self.active.insert(id);
             plan.start_loads.push(id);
             plan.bytes = plan.bytes.saturating_add(bytes);
             occupancy += 1;
@@ -534,45 +568,18 @@ impl Streamer {
         let mut retained = BTreeMap::new();
         for (id, entry) in &mut self.cells {
             let enabled = self.layers[usize::from(id.layer.0)].enabled;
-            let (mut in_load, mut in_keep) = (false, false);
-            let mut rank = Rank::NONE;
-            for source in sources {
-                let d = self.grid.distance(source.position, id.key);
-                let keep = source.unload_radius.max(source.load_radius);
-                if d <= source.load_radius {
-                    in_load = true;
-                }
-                if d <= keep {
-                    in_keep = true;
-                    let candidate = Rank {
-                        neg_priority: -i64::from(source.priority),
-                        distance: d,
-                    };
-                    if candidate < rank {
-                        rank = candidate;
-                    }
-                }
-            }
-            if entry.pinned {
-                rank = Rank::PINNED;
-            }
-            entry.rank = rank;
-            retained.insert(*id, enabled && (in_keep || entry.pinned));
-            wanted.insert(
-                *id,
-                enabled
-                    && (in_load || entry.pinned)
-                    && entry.retry_at <= tick
-                    && (entry.failures < MAX_AUTO_RETRIES || entry.pinned),
-            );
+            let (load, keep) = entry.evaluate(self.grid, *id, sources, enabled, tick);
+            retained.insert(*id, keep);
+            wanted.insert(*id, load);
         }
         (wanted, retained)
     }
 
     /// The worst-ranked unpinned `Loaded` cell, which must rank strictly worse than `than`.
     fn worst_loaded(&self, than: Option<Rank>) -> Option<CellId> {
-        self.cells
+        self.active
             .iter()
+            .map(|id| (id, &self.cells[id]))
             .filter(|(_, e)| e.state == CellState::Loaded && !e.pinned)
             .filter(|(_, e)| than.is_none_or(|rank| e.rank > rank))
             .max_by(|a, b| a.1.rank.cmp(&b.1.rank).then(a.0.cmp(b.0)))
@@ -584,6 +591,47 @@ impl Streamer {
             entry.state = CellState::Unloading;
         }
         plan.start_unloads.push(id);
+    }
+}
+
+impl Entry {
+    fn evaluate(
+        &mut self,
+        grid: Grid,
+        id: CellId,
+        sources: &[Source],
+        enabled: bool,
+        tick: u64,
+    ) -> (bool, bool) {
+        let (mut in_load, mut in_keep) = (false, false);
+        let mut rank = Rank::NONE;
+        for source in sources {
+            let d = grid.distance(source.position, id.key);
+            let keep = source.unload_radius.max(source.load_radius);
+            if d <= source.load_radius {
+                in_load = true;
+            }
+            if d <= keep {
+                in_keep = true;
+                let candidate = Rank {
+                    neg_priority: -i64::from(source.priority),
+                    distance: d,
+                };
+                if candidate < rank {
+                    rank = candidate;
+                }
+            }
+        }
+        if self.pinned {
+            rank = Rank::PINNED;
+        }
+        self.rank = rank;
+        self.ranked_at = tick;
+        let wanted = enabled
+            && (in_load || self.pinned)
+            && self.retry_at <= tick
+            && (self.failures < MAX_AUTO_RETRIES || self.pinned);
+        (wanted, enabled && (in_keep || self.pinned))
     }
 }
 

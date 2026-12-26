@@ -401,6 +401,54 @@ fn background_loading_reaches_the_same_state_within_budget() {
 }
 
 #[test]
+fn parallel_teleport_cancels_pending_reads_and_allows_a_fresh_return() {
+    let dir = fixture(&Options {
+        partition: json!({"synchronous":false,"max_in_flight":2}),
+        ..Options::default()
+    });
+    let mut runtime = start(&dir, [0.0; 3]);
+    runtime
+        .app_mut()
+        .world_mut()
+        .insert_resource(streaming::ParallelStreaming);
+    tick(&mut runtime);
+    assert_eq!(status(&runtime).in_flight, 2);
+    move_scout(&mut runtime, [5000.0, 0.0, 50.0]);
+    tick(&mut runtime);
+    assert_eq!(status(&runtime).in_flight, 0);
+    assert_eq!(status(&runtime).total_loaded, 0);
+    assert_eq!(cell_entity_count(&runtime), 0);
+    move_scout(&mut runtime, [50.0, 0.0, 50.0]);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while loaded(&runtime) != [0, 1, 2] {
+        tick(&mut runtime);
+        assert!(Instant::now() < deadline, "parallel load stalled");
+        std::thread::yield_now();
+    }
+    assert_eq!(status(&runtime).total_loaded, 3);
+    assert_eq!(status(&runtime).total_failed, 0);
+    assert_eq!(cell_entity_count(&runtime), 6);
+}
+
+#[test]
+fn stopping_with_pending_cells_releases_the_reader_pool() {
+    let dir = fixture(&Options {
+        partition: json!({"synchronous":false}),
+        ..Options::default()
+    });
+    let mut runtime = start(&dir, [0.0; 3]);
+    runtime
+        .app_mut()
+        .world_mut()
+        .insert_resource(streaming::ParallelStreaming);
+    tick(&mut runtime);
+    assert_eq!(status(&runtime).in_flight, 2);
+    runtime.stop().unwrap();
+    assert!(streaming::partition_status(runtime.app().world(), "streaming").is_none());
+    assert_eq!(cell_entity_count(&runtime), 0);
+}
+
+#[test]
 fn cells_far_from_the_origin_keep_exact_f32_local_positions() {
     // Cell 500000 starts at x = 50,000,000 m; naive f32 positions there are 4 m apart.
     let options = Options {

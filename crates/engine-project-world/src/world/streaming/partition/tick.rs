@@ -1,10 +1,12 @@
 //! The per-tick system: reconcile, plan and step every partition, then publish status and
 //! events.
-use super::load::{apply_ready, begin_load, drain_results, unload};
+use super::load::{apply_ready, begin_load, unload};
 use super::proxy::sync_proxies;
 use super::reconcile::reconcile;
+use super::workers::dispatch;
 use super::{Partition, StreamingRuntime, limits, origin_of};
 use crate::runtime::RuntimeLog;
+use crate::world::streaming::ParallelStreaming;
 use crate::world::streaming::component::{StreamingSource, WorldPartition};
 use crate::world::streaming::status::{PartitionStatus, StreamingStatus, clip};
 use crate::{EngineEvent, Transform};
@@ -34,6 +36,7 @@ pub(in crate::world::streaming) fn run(world: &mut World) {
             }
             step(world, partition, &component, &mut events);
         }
+        dispatch(world, &mut rt);
         publish_status(world, &rt);
     });
     emit(world, events);
@@ -85,10 +88,13 @@ fn step(
     let sources = collect_sources(world, component, origin);
     partition.sources = sources.len();
 
-    let plan = partition.streamer.plan(&sources);
+    let plan = if world.contains_resource::<ParallelStreaming>() {
+        partition.streamer.plan_indexed(&sources)
+    } else {
+        partition.streamer.plan(&sources)
+    };
     for id in &plan.cancel_loads {
         partition.running.remove(id);
-        partition.ready.remove(id);
     }
     for id in &plan.start_unloads {
         unload(world, partition, *id, events);
@@ -97,7 +103,6 @@ fn step(
         begin_load(world, partition, *id, component.synchronous);
     }
     partition.stats.started = plan.start_loads.len();
-    drain_results(partition);
     apply_ready(world, partition, component, origin, events);
     sync_proxies(world, partition, component, &sources, origin);
 }

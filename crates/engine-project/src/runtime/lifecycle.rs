@@ -1,5 +1,6 @@
 //! The life of a [`Runtime`]: start, the fixed order of a tick, and stop.
 use super::*;
+use crate::world::streaming::{StreamingRuntime, StreamingStatus};
 
 impl Runtime {
     /// Start the runtime: check the scene's script and event bindings, prepare the services, run
@@ -307,6 +308,14 @@ impl Runtime {
         for entity in remaining {
             self.app.world_mut().despawn(entity);
         }
+        let world = self.app.world_mut();
+        if let Some(mut runtime) = world.get_resource_mut::<StreamingRuntime>()
+            && let Err(e) = runtime.shutdown()
+            && error.is_none()
+        {
+            error = Some(e);
+        }
+        world.insert_resource(StreamingStatus::default());
         crate::acoustics::shutdown(self.app.world_mut());
         // Back to the throughput profile with every parked worker released; the
         // next start resumes adapting.

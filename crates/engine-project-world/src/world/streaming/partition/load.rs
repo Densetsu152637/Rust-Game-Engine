@@ -2,9 +2,10 @@
 //! per-tick budget, and unloading.
 use super::proxy::remove_proxy;
 use super::reconcile::{despawn_cell, despawn_owned};
+use super::workers::Job;
 use super::{
-    EVENT_CELL_FAILED, EVENT_CELL_LOADED, EVENT_CELL_UNLOADED, JobResult, Partition, StreamedCell,
-    emit, origin_of,
+    EVENT_CELL_FAILED, EVENT_CELL_LOADED, EVENT_CELL_UNLOADED, Partition, StreamedCell, emit,
+    origin_of,
 };
 use crate::runtime::{EntityLookup, ProjectResource};
 use crate::world::streaming::component::WorldPartition;
@@ -14,12 +15,11 @@ use bevy_ecs::prelude::*;
 use engine_streaming::{CellId, CellState, TickBudget};
 use serde_json::json;
 use std::collections::BTreeSet;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 const MAX_CELL_ENTITIES: usize = 65_536;
 
-fn read_cell(root: &Path, file: &str) -> std::result::Result<Scene, String> {
+pub(super) fn read_cell(root: &Path, file: &str) -> std::result::Result<Scene, String> {
     crate::load_scene(root, Path::new(file)).map_err(|e| e.to_string())
 }
 
@@ -29,58 +29,13 @@ pub(super) fn begin_load(
     id: CellId,
     synchronous: bool,
 ) {
-    let root: PathBuf = world.resource::<ProjectResource>().0.root.clone();
-    let Some(file) = partition.cells.get(&id).map(|c| c.file.clone()) else {
-        return;
+    let job = if synchronous {
+        let root = &world.resource::<ProjectResource>().0.root;
+        Job::inline(read_cell(root, &partition.cells[&id].file))
+    } else {
+        Job::default()
     };
-    partition.next_generation += 1;
-    let generation = partition.next_generation;
-    partition.running.insert(id, generation);
-    if synchronous {
-        let scene = read_cell(&root, &file);
-        partition.ready.insert(
-            id,
-            JobResult {
-                id,
-                generation,
-                scene,
-            },
-        );
-        return;
-    }
-    let tx = partition.tx.clone();
-    let spawned = std::thread::Builder::new()
-        .name("engine-streaming".into())
-        .spawn(move || {
-            let scene = catch_unwind(AssertUnwindSafe(|| read_cell(&root, &file)))
-                .unwrap_or_else(|_| Err("cell reader panicked".into()));
-            let _ = tx.send(JobResult {
-                id,
-                generation,
-                scene,
-            });
-        });
-    if spawned.is_err() {
-        partition.ready.insert(
-            id,
-            JobResult {
-                id,
-                generation,
-                scene: Err("could not start a reader thread".into()),
-            },
-        );
-    }
-}
-
-pub(super) fn drain_results(partition: &mut Partition) {
-    let Ok(receiver) = partition.rx.lock() else {
-        return;
-    };
-    while let Ok(result) = receiver.try_recv() {
-        if partition.running.get(&result.id) == Some(&result.generation) {
-            partition.ready.insert(result.id, result);
-        }
-    }
+    partition.running.insert(id, job);
 }
 
 pub(super) fn apply_ready(
@@ -90,7 +45,7 @@ pub(super) fn apply_ready(
     origin: [f64; 3],
     events: &mut Vec<EngineEvent>,
 ) {
-    let mut order: Vec<CellId> = partition.ready.keys().copied().collect();
+    let mut order: Vec<CellId> = partition.running.keys().copied().collect();
     order.sort_by_key(|id| (partition.streamer.rank(*id), *id));
     let limits = partition.streamer.limits();
     let mut budget = TickBudget::new(
@@ -99,14 +54,17 @@ pub(super) fn apply_ready(
     );
     for id in order {
         let bytes = partition.streamer.bytes(id).unwrap_or(1);
-        if !budget.try_take(bytes) {
+        if !budget.can_take(bytes) {
             break;
         }
-        let Some(result) = partition.ready.remove(&id) else {
-            continue;
+        // A slower higher-priority read must not lose an entity-id conflict to a faster
+        // lower-priority one. Poll the ranked prefix without waiting for the next result.
+        let Some(scene) = partition.running.get_mut(&id).and_then(Job::take) else {
+            break;
         };
+        budget.try_take(bytes);
         partition.running.remove(&id);
-        let _ = complete(world, partition, id, result.scene, origin, events);
+        let _ = complete(world, partition, id, scene, origin, events);
         partition.stats.bytes += bytes;
     }
 }
@@ -281,7 +239,6 @@ pub(in crate::world::streaming) fn force_load(
         }
         Some(CellState::Loading) => {
             partition.running.remove(&id);
-            partition.ready.remove(&id);
         }
         _ => {
             return Err(Error::new(
@@ -295,9 +252,11 @@ pub(in crate::world::streaming) fn force_load(
     let scene = read_cell(&root, &file);
     let origin = origin_of(world);
     let result = complete(world, partition, id, scene, origin, &mut events);
-    remove_proxy(world, partition, id);
     match result {
-        Ok(()) => Ok(events),
+        Ok(()) => {
+            remove_proxy(world, partition, id);
+            Ok(events)
+        }
         Err(message) => {
             emit(world, events);
             Err(Error::new("streaming.cell.load", message))
