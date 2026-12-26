@@ -2238,6 +2238,7 @@ name = "engine-project-world"
 version = "0.1.0"
 dependencies = [
  "bevy_ecs",
+ "bevy_tasks",
  "engine-core",
  "engine-cpu",
  "engine-foliage",

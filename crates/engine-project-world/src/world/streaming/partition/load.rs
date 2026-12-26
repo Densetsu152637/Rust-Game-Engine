@@ -1,5 +1,6 @@
 //! Cell content: background and forced reads, applying a finished read to the world under the
 //! per-tick budget, and unloading.
+use super::decode::{MAX_ENTITIES, Outcome, READ_WINDOW, Reservation, Source};
 use super::proxy::remove_proxy;
 use super::reconcile::{despawn_cell, despawn_owned};
 use super::workers::Job;
@@ -12,26 +13,27 @@ use crate::world::streaming::component::WorldPartition;
 use crate::world::streaming::status::clip;
 use crate::{EngineEvent, Error, Result, Scene};
 use bevy_ecs::prelude::*;
-use engine_cpu::io::{self, Priority};
+use engine_cpu::io::{self, IoError, Priority};
 use engine_streaming::{CellId, CellState, Streamer, TickBudget};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-const MAX_CELL_ENTITIES: usize = 65_536;
-
-// Charge the loader's hard source limit and overflow probe, even for stale manifests.
-pub(super) const READ_WINDOW: u64 = 16 * 1024 * 1024 + 1;
-
-fn blocking_read(root: PathBuf, file: String) -> std::result::Result<Scene, String> {
-    io::run(Priority::Urgent, READ_WINDOW, move || {
-        read_cell(&root, &file)
-    })
-    .map_err(|error| error.to_string())?
+fn blocking_read(root: PathBuf, file: String) -> std::result::Result<Outcome, IoError> {
+    let _reservation = Reservation::acquire(Priority::Urgent)?;
+    let source = io::run(Priority::Urgent, READ_WINDOW, move || {
+        Source::read(&root, file.into())
+    })?;
+    // Explicit synchronous callers decode after the disk worker has returned.
+    Ok(source.and_then(Source::parse))
 }
 
-pub(super) fn read_cell(root: &Path, file: &str) -> std::result::Result<Scene, String> {
-    crate::load_scene(root, Path::new(file)).map_err(|e| e.to_string())
+fn sync_job(result: std::result::Result<Outcome, IoError>) -> Job {
+    match result {
+        Ok(scene) => Job::inline(scene),
+        Err(IoError::Busy) => Job::Pending,
+        Err(error) => Job::inline(Err(error.to_string())),
+    }
 }
 
 pub(super) fn begin_load(
@@ -42,7 +44,7 @@ pub(super) fn begin_load(
 ) {
     let job = if synchronous {
         let root = &world.resource::<ProjectResource>().0.root;
-        Job::inline(blocking_read(root.clone(), partition.cells[&id].file.clone()))
+        sync_job(blocking_read(root.clone(), partition.cells[&id].file.clone()))
     } else {
         Job::default()
     };
@@ -152,7 +154,7 @@ fn apply_cell(
     scene: Scene,
     origin: [f64; 3],
 ) -> std::result::Result<(), String> {
-    if scene.entities.len() > MAX_CELL_ENTITIES {
+    if scene.entities.len() > MAX_ENTITIES {
         return Err(format!(
             "{} entities exceed the cell limit",
             scene.entities.len()
@@ -250,24 +252,25 @@ pub(super) fn unload(
     events.push(event);
 }
 
-/// Reads and applies one cell right now, outside every budget.
+fn forced_result(result: std::result::Result<Outcome, IoError>) -> Result<Outcome> {
+    match result {
+        Ok(scene) => Ok(scene),
+        Err(IoError::Busy) => Err(Error::new("streaming.cell.busy", "retry the pinned cell")),
+        Err(error) => Ok(Err(error.to_string())),
+    }
+}
+
+/// Reads and applies one cell right now, outside the per-tick budget.
 pub(in crate::world::streaming) fn force_load(
     world: &mut World,
     partition: &mut Partition,
     id: CellId,
 ) -> Result<Vec<EngineEvent>> {
     let mut events = Vec::new();
-    match partition.streamer.state(id) {
+    let state = partition.streamer.state(id);
+    match state {
         Some(CellState::Loaded) => return Ok(events),
-        Some(CellState::Unloaded) => {
-            partition
-                .streamer
-                .force_begin_load(id)
-                .map_err(|e| Error::new("streaming.cell.state", e.0))?;
-        }
-        Some(CellState::Loading) => {
-            partition.running.remove(&id);
-        }
+        Some(CellState::Unloaded | CellState::Loading) => {}
         _ => {
             return Err(Error::new(
                 "streaming.cell.state",
@@ -277,7 +280,16 @@ pub(in crate::world::streaming) fn force_load(
     }
     let root = world.resource::<ProjectResource>().0.root.clone();
     let file = partition.cells[&id].file.clone();
-    let scene = blocking_read(root, file);
+    let scene = forced_result(blocking_read(root, file))?;
+    // On overload preserve the old generation and retry counters unchanged.
+    if state == Some(CellState::Unloaded) {
+        partition
+            .streamer
+            .force_begin_load(id)
+            .map_err(|e| Error::new("streaming.cell.state", e.0))?;
+    } else {
+        partition.running.remove(&id);
+    }
     let origin = origin_of(world);
     let result = complete(world, partition, id, scene, origin, &mut events);
     match result {
@@ -297,6 +309,17 @@ mod tests {
     use super::*;
     use crate::world::streaming::partition::workers::View;
     use engine_streaming::{CellKey, Grid, GridPlane, Limits, Source};
+
+    #[test]
+    fn saturation_keeps_synchronous_and_forced_cells_retryable() {
+        for _ in 0..16 {
+            assert!(matches!(sync_job(Err(IoError::Busy)), Job::Pending));
+            let error = forced_result(Err(IoError::Busy)).unwrap_err();
+            assert_eq!(error.diagnostics[0].code, "streaming.cell.busy");
+        }
+        let mut job = sync_job(Ok(Err("file missing".into())));
+        assert_eq!(job.take().unwrap().err().as_deref(), Some("file missing"));
+    }
 
     fn camera_plan(slots: usize) -> (Streamer, Vec<CellId>, CellId, CellId) {
         let grid = Grid::new(64.0, GridPlane::Xz).unwrap();

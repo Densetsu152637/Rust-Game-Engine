@@ -1,6 +1,6 @@
 //! Ranked cell requests share the process I/O pool. Each generation owns its result.
 use super::StreamingRuntime;
-use crate::Scene;
+use super::decode::{Outcome, Pending, READ_WINDOW, Reservation, Source};
 use crate::rendering3d::{Camera3D, Projection3D};
 use crate::runtime::ProjectResource;
 use bevy_ecs::prelude::*;
@@ -10,14 +10,14 @@ use glam::DVec3;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
-type Outcome = Result<Scene, String>;
 const PARALLEL_READERS: usize = 4;
 
 #[derive(Default)]
 pub(super) enum Job {
     #[default]
     Pending,
-    Running(io::Job<Outcome>),
+    Running(io::Job<Result<Pending, String>>),
+    Decoding(Pending),
     Ready(Box<Outcome>),
 }
 
@@ -27,7 +27,7 @@ impl Job {
     }
 
     pub(super) fn collect(&mut self) {
-        if matches!(self, Self::Running(_))
+        if matches!(self, Self::Running(_) | Self::Decoding(_))
             && let Some(outcome) = self.take()
         {
             *self = Self::inline(outcome);
@@ -37,10 +37,15 @@ impl Job {
     pub(super) fn take(&mut self) -> Option<Outcome> {
         match self {
             Self::Pending => None,
-            Self::Running(task) => Some(match task.try_take()? {
-                Ok(scene) => scene,
-                Err(error) => Err(error.to_string()),
-            }),
+            Self::Running(task) => match task.try_take()? {
+                Ok(Ok(pending)) => {
+                    *self = Self::Decoding(pending);
+                    self.take()
+                }
+                Ok(Err(error)) => Some(Err(error)),
+                Err(error) => Some(Err(error.to_string())),
+            },
+            Self::Decoding(pending) => pending.take(),
             Self::Ready(_) => match std::mem::take(self) {
                 Self::Ready(scene) => Some(*scene),
                 _ => unreachable!(),
@@ -79,12 +84,12 @@ impl Readers {
     fn submit(
         &self,
         priority: Priority,
-        read: impl FnOnce() -> Outcome + Send + 'static,
+        read: impl FnOnce() -> Result<Source, String> + Send + 'static,
     ) -> Result<Job, IoError> {
+        let reservation = Reservation::acquire(priority)?;
         let active = self.active.clone();
-        io::try_submit(priority, super::load::READ_WINDOW, move || {
-            let _active = active;
-            read()
+        io::try_submit(priority, READ_WINDOW, move || {
+            Pending::start(read()?, reservation, active)
         })
         .map(Job::Running)
     }
@@ -185,7 +190,7 @@ pub(super) fn dispatch(world: &World, runtime: &mut StreamingRuntime, cameras: &
         };
         let root = world.resource::<ProjectResource>().0.root.clone();
         let file = partition.cells[&id].file.clone();
-        let read = move || super::load::read_cell(&root, &file);
+        let read = move || Source::read(&root, file.into());
         match runtime.readers.submit(priority, read) {
             Ok(task) => *job = task,
             Err(IoError::Busy) => continue,

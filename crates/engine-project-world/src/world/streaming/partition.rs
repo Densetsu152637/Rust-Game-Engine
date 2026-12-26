@@ -2,6 +2,7 @@
 //! the world, unloading and HLOD proxies. Origin rebasing is owned by `world::coordinates`:
 //! it shifts the cell roots and proxies like every other root entity, so this module only
 //! reads `WorldOrigin` when it converts between absolute and local positions.
+mod decode;
 mod handoff;
 mod load;
 mod proxy;

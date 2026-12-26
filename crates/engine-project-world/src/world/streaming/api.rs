@@ -122,7 +122,7 @@ fn pin(world: &mut World, partition: &str, key: [i32; 3], layer: &str, pinned: b
     })
 }
 
-/// Loads a cell immediately (reading its file on the calling thread, ignoring the per-tick and
+/// Loads a cell immediately (waiting for a disk worker, ignoring the per-tick and
 /// in-flight budgets) and pins it. The cell's `streaming.cell_loaded` event is delivered on the
 /// next event dispatch. Fails if the layer is disabled or the cell cannot be read.
 ///
@@ -132,6 +132,7 @@ fn pin(world: &mut World, partition: &str, key: [i32; 3], layer: &str, pinned: b
 /// `streaming.cell.unknown` when its manifest has no such cell. `streaming.layer.disabled` for a
 /// disabled layer, `streaming.cell.state` when the cell is not in a loadable state (for example
 /// unloading), and `streaming.cell.load` when reading or applying it fails.
+/// `streaming.cell.busy` leaves the cell pinned and retryable under admission pressure.
 ///
 /// # Panics
 ///

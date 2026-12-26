@@ -40,7 +40,24 @@ a frame system or compute task in normal streaming.
 
 World streaming keeps its one-reader default and four-reader parallel limit.
 Each read reserves 16 MiB plus one overflow byte, independent of manifest
-estimates. Scene JSON needs full decoding. Decoded scenes are transferred
+estimates. An overloaded synchronous read remains pending for normal dispatch.
+An overloaded forced request returns `streaming.cell.busy`, keeps the pin and
+preserves any earlier read. Neither consumes a failed-load retry.
+
+The disk worker hands source bytes to `AsyncComputeTaskPool` without waiting.
+Before setup one private compute worker decodes scenes. Explicit synchronous
+callers decode on the calling thread after the disk worker returns. Full JSON
+decoding and scene validation are required. Runtime preflight bounds direct
+arrays to 65,536 entries and JSON structural markers (opening delimiters,
+commas and colons outside strings) to 4,194,304. Authoring uses its existing
+schema validation without the streaming guard.
+
+Before each read, reserve one of four process-wide decode windows. Background
+work can occupy three. Each charges twice the source window plus 65,536 inline
+`SceneEntity` values and 4,194,304 `serde_json::Value` slots. This estimate
+accounts for expansion separately from I/O. Nested collections, allocator
+capacity and validation scratch can vary. Only the input size, structural
+counts and number of active decodes are hard limits. Decoded scenes transfer
 into the streamer's bounded in-flight set before ranked application so a
 waiting result cannot block higher-priority admission. Explicit shutdown
 invalidates pending jobs and waits up to five seconds for this world's reads.
@@ -49,7 +66,8 @@ Timeout reports `streaming.shutdown`. Other worlds keep their pool.
 ## CPU evidence
 
 Pending hosted validation. Run `cargo test --locked -p engine-cpu -p engine-project-world`.
-The I/O tests use channel gates to simulate stalled operations, check CPU
+Run `cargo test --locked -p engine-project --test io_admission` for the isolated
+forced and synchronous overload regression. The I/O tests use channel gates to simulate stalled operations, check CPU
 progress, bootstrap and one-worker behavior, overload, delayed collection,
 worker reuse, cancellation and failures.
 
