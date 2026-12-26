@@ -52,7 +52,12 @@ fn scene(cell: usize) -> PathBuf {
 fn digest(mesh: &Mesh) -> u64 {
     let mut hash = blake3::Hasher::new();
     for vertex in &mesh.vertices {
-        for n in vertex.position.iter().chain(&vertex.uv).chain(&vertex.color) {
+        for n in vertex
+            .position
+            .iter()
+            .chain(&vertex.uv)
+            .chain(&vertex.color)
+        {
             hash.update(&n.to_le_bytes());
         }
     }
@@ -77,7 +82,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         prime(Path::new(&path), cells);
         return Ok(());
     }
-    let project = tempfile::tempdir()?;
+    let project = tempfile::tempdir_in(env::temp_dir().canonicalize()?)?;
     let root = project.path();
     fs::create_dir(root.join("warm"))?;
     for i in 0..cells {
@@ -98,19 +103,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut conditions = Conditions::new(&label, SEED, [0; 2], "out and back");
     conditions.device = env::var("REPLAY_CPU").ok();
     let counters = RefCell::new(Vec::new());
+    let mut directories = Vec::new();
     let frames = cells * 2;
     let report = compare(conditions, frames, |variant| {
         let counters = &counters;
-        let cold = tempfile::tempdir_in(root).unwrap();
+        directories.push(tempfile::tempdir_in(root).unwrap());
         let warm = root.join("warm");
         let directory = match variant {
-            Variant::Baseline => cold.path(),
+            Variant::Baseline => directories.last().unwrap().path(),
             Variant::Candidate => &warm,
         };
         let mut cache = ProxyCache::new(directory, RAM, DISK);
         assert!(cache.disk_available());
         move |frame| {
-            let _keep_alive = &cold;
             let i = frame.min(frames - frame - 1);
             let start = Instant::now();
             let mesh = cache.load(root, &scene(i), &proxy(i), 0).unwrap();

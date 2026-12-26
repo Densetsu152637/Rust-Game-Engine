@@ -6,7 +6,10 @@ file-keyed partition LRU and authored manifest defaults remain in effect.
 Use `ProxyCache::new(&directory, 64 << 20, 128 << 20)` for a 64 MiB shared
 mesh buffer cache and a 128 MiB disk cache. Zero disables the corresponding
 tier. Supply an existing private writable directory outside the project.
-Keep its ancestry stable and restrict access to the host. The cache owns
+Use a path without links or parent traversal and restrict access to the host.
+Unix opens components without following links and uses the retained directory
+descriptor for all entry operations. Windows pins directory handles without
+delete sharing and rejects reparse points. The cache owns
 `.hlod-lock`, temporary files and 64-hex-digit `.hlod` entries in that directory.
 A busy, missing, linked or read-only directory disables persistence. Inspect
 `disk_available()` and the counters from `stats()` to detect fallback.

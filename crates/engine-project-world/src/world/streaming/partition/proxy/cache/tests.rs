@@ -8,7 +8,8 @@ const SCENE: &str = "cell.json";
 
 fn fixture() -> (TempDir, TempDir, HlodProxy) {
     let project = tempdir().unwrap();
-    let disk = tempdir().unwrap();
+    let base = std::env::temp_dir().canonicalize().unwrap();
+    let disk = tempfile::tempdir_in(base).unwrap();
     let proxy = HlodProxy {
         file: "building.mesh".into(),
         triangles: 1,
@@ -158,4 +159,44 @@ fn binary_payload_checks_source_binding_indices_and_finite_values() {
     mesh.indices[0] = 0;
     mesh.vertices[0].position[0] = f32::NAN;
     assert!(codec::decode(key, &codec::encode(key, &mesh)).is_none());
+}
+
+#[cfg(unix)]
+#[test]
+fn trailing_separator_and_linked_ancestor_cannot_redirect_eviction() {
+    let (project, disk, proxy) = fixture();
+    let outside = project.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    let sentinel = outside.join(format!("{}.hlod", "a".repeat(64)));
+    fs::write(&sentinel, b"preserve").unwrap();
+    let link = disk.path().join("link");
+    std::os::unix::fs::symlink(&outside, &link).unwrap();
+    let ancestor = disk.path().join("ancestor");
+    std::os::unix::fs::symlink(project.path(), &ancestor).unwrap();
+    for path in [link.join(""), link.join("."), ancestor.join("outside")] {
+        let mut cache = ProxyCache::new(&path, 0, 1);
+        assert!(!cache.disk_available());
+        load(&mut cache, &project, &proxy);
+        assert_eq!(fs::read(&sentinel).unwrap(), b"preserve");
+        assert!(!outside.join(".hlod-lock").exists());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn replacing_the_path_does_not_redirect_an_open_cache() {
+    let (project, disk, proxy) = fixture();
+    let path = disk.path().join("store");
+    let moved = disk.path().join("moved");
+    fs::create_dir(&path).unwrap();
+    let mut cache = ProxyCache::new(&path, 0, 200);
+    assert!(cache.disk_available());
+    fs::rename(&path, &moved).unwrap();
+    std::os::unix::fs::symlink(project.path(), &path).unwrap();
+    let sentinel = project.path().join(format!("{}.hlod", "b".repeat(64)));
+    fs::write(&sentinel, [0; 201]).unwrap();
+    let first = load(&mut cache, &project, &proxy);
+    assert_eq!(load(&mut cache, &project, &proxy), first);
+    assert_eq!(cache.stats().disk_hits, 1);
+    assert_eq!(fs::read(sentinel).unwrap(), [0; 201]);
 }

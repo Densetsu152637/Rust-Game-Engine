@@ -29,7 +29,12 @@ pub(super) fn encode(key: Hash, mesh: &Mesh) -> Vec<u8> {
             bytes.extend_from_slice(&n.to_le_bytes());
         }
     }
-    for n in mesh.normals.iter().flatten().chain(mesh.uv2.iter().flatten()) {
+    for n in mesh
+        .normals
+        .iter()
+        .flatten()
+        .chain(mesh.uv2.iter().flatten())
+    {
         bytes.extend_from_slice(&n.to_le_bytes());
     }
     for index in &mesh.indices {
