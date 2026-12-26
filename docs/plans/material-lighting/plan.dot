@@ -1,7 +1,7 @@
 digraph plan {
   rankdir=LR;
   node [shape=box];
-  "alpha" [label="alpha\npending"];
+  "alpha" [label="alpha\nin progress"];
   "geometry" [label="geometry\npending"];
   "glass" [label="glass\npending"];
   "intro" [label="intro\ndone"];

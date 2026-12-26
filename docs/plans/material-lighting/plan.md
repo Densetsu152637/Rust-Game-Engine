@@ -9,8 +9,8 @@ Nodes: 6. Revision: 1.
 
 | Status | Nodes |
 | ------ | ----- |
-| pending | 5 |
-| in progress | 0 |
+| pending | 4 |
+| in progress | 1 |
 | in review | 0 |
 | blocked | 0 |
 | done | 1 |
@@ -22,7 +22,7 @@ Open gates: none.
 
 | ID | Title | Kind | Size | Status | Depends on | Security | PRs |
 | -- | ----- | ---- | ---- | ------ | ---------- | -------- | --- |
-| alpha | Render authored and imported alpha cutouts | pr | large | pending | none |  |  |
+| alpha | Render authored and imported alpha cutouts | pr | large | in progress | none |  |  |
 
 ## surface
 
@@ -69,7 +69,7 @@ graph TD
 - Group: visibility
 - Kind: pr
 - Size: large
-- Status: pending
+- Status: in progress
 - Security: no
 - Depends on: none
 - Aliases: none
