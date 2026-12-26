@@ -654,6 +654,12 @@ impl EditorController {
         self.append_log(message);
     }
 
+    /// Register a graph through the same write guard as scene edits.
+    pub(crate) fn create_behavior_tree(&mut self, name: &str) -> Result<()> {
+        self.document_mut()?.create_behavior_tree(name)?;
+        Ok(())
+    }
+
     /// The document for an edit, a save or play. Refused while a lightmap task writes the scene file,
     /// and until the project has been read again after that.
     fn document_mut(&mut self) -> Result<&mut SceneDocument> {

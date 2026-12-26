@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 use crate::GraphSession;
 use egui::{Align2, Color32, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use engine_graph::{
@@ -61,11 +64,15 @@ impl GraphCanvas {
         ui.horizontal_wrapped(|ui| self.toolbar(ui, session));
         ui.horizontal_wrapped(|ui| self.palette(ui, session));
         self.keyboard(ui, session);
+        let target = self.diagnostics_panel(ui, session);
+        if let Some(id) = &target {
+            self.cancel_gesture();
+            self.select(Some(id.clone()));
+        }
         egui::CollapsingHeader::new("Properties, variables and connections")
             .default_open(true)
             .show(ui, |ui| self.inspector(ui, session));
-        self.diagnostics_panel(ui, session);
-        self.canvas(ui, session);
+        self.canvas(ui, session, target.as_ref());
     }
     fn toolbar(&mut self, ui: &mut egui::Ui, session: &mut GraphSession) {
         ui.strong(&session.kind().name);
@@ -166,23 +173,38 @@ impl GraphCanvas {
             }
         }
     }
-    fn diagnostics_panel(&self, ui: &mut egui::Ui, session: &GraphSession) {
+    fn diagnostics_panel(&self, ui: &mut egui::Ui, session: &GraphSession) -> Option<NodeId> {
         let diagnostics = session.diagnostics();
-        egui::CollapsingHeader::new(format!(
-            "Diagnostics ({})",
-            diagnostics.len() + self.error.len()
-        ))
-        .show(ui, |ui| {
-            for diagnostic in self.error.iter().chain(&diagnostics) {
-                ui.colored_label(
-                    Color32::LIGHT_RED,
-                    format!(
-                        "{} {}: {}",
-                        diagnostic.code, diagnostic.path, diagnostic.message
-                    ),
-                );
-            }
-        });
+        let count = diagnostics.len() + self.error.len();
+        let mut target = None;
+        egui::CollapsingHeader::new(format!("Diagnostics ({count})"))
+            .id_salt("graph_diagnostics")
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .max_height(ui.available_height() / 3.0)
+                    .show(ui, |ui| {
+                        for diagnostic in self.error.iter().chain(&diagnostics) {
+                            let GraphDiagnostic {
+                                code,
+                                path,
+                                message,
+                            } = diagnostic;
+                            let text = format!("{code} {path}: {message}");
+                            let node = path
+                                .strip_prefix("/nodes/")
+                                .and_then(|rest| rest.split('/').next())
+                                .and_then(|id| session.document().node(id));
+                            if let Some(node) = node {
+                                if ui.link(text).clicked() {
+                                    target = Some(node.id.clone());
+                                }
+                            } else {
+                                ui.label(text);
+                            }
+                        }
+                    });
+            });
+        target
     }
     fn delete_selected(&mut self, session: &mut GraphSession) {
         if let Some(id) = self.selected.clone() {
@@ -334,7 +356,7 @@ impl GraphCanvas {
             }
         }
     }
-    fn canvas(&mut self, ui: &mut egui::Ui, session: &mut GraphSession) {
+    fn canvas(&mut self, ui: &mut egui::Ui, session: &mut GraphSession, target: Option<&NodeId>) {
         let (rect, background) = ui.allocate_exact_size(
             ui.available_size().max(Vec2::new(200.0, 250.0)),
             Sense::click_and_drag(),
@@ -347,16 +369,26 @@ impl GraphCanvas {
         if background.clicked() {
             self.select(None);
         }
+        if let Some(id) = target
+            && let Some((index, node)) = session
+                .document()
+                .nodes
+                .iter()
+                .enumerate()
+                .find(|(_, node)| node.id == *id)
+        {
+            let position = Vec2::from(self.node_position(index, node));
+            let size = node_size(effective_ports(session, node).len());
+            self.pan = (rect.size() - size) / 2.0 - position;
+        }
         let origin = rect.min + self.pan;
         let mut ports = BTreeMap::new();
         let nodes = session.document().nodes.clone();
         for (index, node) in nodes.iter().enumerate() {
             let position = self.node_position(index, node);
             let effective = effective_ports(session, node);
-            let node_rect = Rect::from_min_size(
-                origin + Vec2::from(position),
-                Vec2::new(WIDTH, HEADER + ROW * effective.len().max(1) as f32),
-            );
+            let node_rect =
+                Rect::from_min_size(origin + Vec2::from(position), node_size(effective.len()));
             self.paint_node(&painter, node, node_rect);
             let header = Rect::from_min_size(node_rect.min, Vec2::new(WIDTH, HEADER));
             self.node_header(ui, session, node, header, position);
@@ -513,6 +545,10 @@ impl GraphCanvas {
             );
         }
     }
+}
+
+fn node_size(port_count: usize) -> Vec2 {
+    Vec2::new(WIDTH, HEADER + ROW * port_count.max(1) as f32)
 }
 
 /// The node's own ports, or its type's declared ports when it lists none.
